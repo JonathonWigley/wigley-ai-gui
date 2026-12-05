@@ -195,6 +195,12 @@ export interface AgentFormHolds<Form, Body> {
   cancel(formId: string): 'cancelled' | 'not-open';
 }
 
+export interface AgentFormOpenQuery {
+  // Whether a live session whose app session id is `ownerId` holds a form
+  // with no end that has not closed: shown, held, or its submit held.
+  hasOpenForm(ownerId: string): boolean;
+}
+
 export interface AgentFormListener<Body> {
   // Rejects with an Error naming the reason when the draft could not be saved;
   // a form no longer open ignores the draft and resolves.

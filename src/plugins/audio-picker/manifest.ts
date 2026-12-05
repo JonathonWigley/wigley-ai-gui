@@ -9,7 +9,7 @@ export const audioPickerManifest = definePlugin({
   label: 'Audio picker',
   description:
     'Shows each audio picker an agent opens in a popup over its session, to play its candidate sounds and choose one per moment.',
-  dependsOn: { main: ['sessions', 'chat'], page: ['sessions'] },
+  dependsOn: { main: ['sessions', 'chat', 'forms'], page: ['sessions'] },
   reads: { main: [], page: [] },
   commands: {
     nextRow: { label: 'next row', group: 'rows', runsIn: 'page' },

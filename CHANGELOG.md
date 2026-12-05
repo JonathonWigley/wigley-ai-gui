@@ -9,6 +9,9 @@ changes for the user.
 ### Changed
 
 - The turn-end task reminder no longer fires after a turn that only read: Read, Grep, Glob, web fetches and searches, tool searches and skill loads count as no work.
+- The turn-end task reminder names every task in progress, and skips a turn only while a form, primer or audio picker of the session is still open when the turn ends.
+- After a compaction, the re-shown plan marks its running task (in progress).
+- The edit gate's denial no longer lists open items carried over from before.
 
 ## 1.50.0 — 2026-12-05
 

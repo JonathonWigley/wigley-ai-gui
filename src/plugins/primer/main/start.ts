@@ -21,6 +21,7 @@ import { presenterRouting } from '../../../shared/agent-forms/presenter-routing'
 import { createAgentFormToolSession } from '../../../shared/agent-forms/tool-session';
 import { callEach } from '../../../shared/call-each';
 import { chatMainKey } from '../../chat/contract';
+import { formsMainKey } from '../../forms/contract';
 import {
   DRIVE_SESSION_DEFAULTS,
   editableTitle,
@@ -89,7 +90,8 @@ export function addDriveActions(
 // finishes with no call waiting, registers the primer layouts, and opens the
 // layout preview on the page's ask over a service of its own whose store is in
 // memory and whose primers go through the presenter's quiet view, which the
-// `primer.primer` demo step asks through too; refuses a
+// `primer.primer` demo step asks through too; registers with forms whether a
+// session has an agent's primer open; refuses a
 // switch-off while an agent's primer is open; in the self-test it hands the
 // driver its script, and in a drive run it adds the drive actions.
 export const primerMainPart: MainPart<typeof primerManifest> = {
@@ -98,6 +100,7 @@ export const primerMainPart: MainPart<typeof primerManifest> = {
     const { services } = api;
     const sessions = api.dependency(sessionsMainKey);
     const chat = api.dependency(chatMainKey);
+    const forms = api.dependency(formsMainKey);
     const store = createFolderFormStore({
       files: services.files,
       dir: services.paths.join(services.homeDir, SAVED_PRIMERS_FOLDER),
@@ -136,6 +139,7 @@ export const primerMainPart: MainPart<typeof primerManifest> = {
       timers: services.timers,
     });
     const primer = afterLoad(loaded, primerForms);
+    forms.addOpenFormSource((sessionId) => primerForms.hasOpenForm(sessionId));
     const previewService = createAgentFormService({
       type: primerType,
       presenter: presenter.quiet,

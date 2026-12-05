@@ -21,19 +21,17 @@ ROW_ENV = {"WIGLEY_SESSION_ROW": "row-7"}
 DENIAL = ("auri: this app session has written no task list for this task yet. Before any edit, write the work's items "
           "with intake task (intake task batch, or intake task add --text …; the auri:workflows-and-checklist skill), "
           "then make this edit again.")
-DENIAL_CARRIED = (DENIAL + "\nOpen items carried over from before:\n"
-                  "- [T2 in progress] Write the hook\n"
-                  "- [T3 pending] Run the tests\n"
-                  "Finish or drop what no longer applies.")
-REMINDER_RUNNING = ("auri: this turn did work and left the task list as it was. T2 \"Write the hook\" is in "
-                    "progress: if it finished, run intake task done T2. If the work waits on the user or a later "
+REMINDER_RUNNING = ("auri: this turn did work and left the task list as it was. In progress: T2 \"Write the hook\". "
+                    "Run intake task done <id> for each one that finished. If the work waits on the user or a later "
                     "turn, leave the list as it is.")
+REMINDER_TWO_RUNNING = REMINDER_RUNNING.replace("\"Write the hook\".", "\"Write the hook\", T3 \"Run the tests\".")
 REMINDER_TWO_OPEN = ("auri: this turn did work and left the task list as it was, with 2 open items. Mark what "
                      "finished with intake task done <id>. If the work waits on the user or a later turn, leave the "
                      "list as it is.")
-PLAN_REMINDER_RUNNING = ("auri: this turn did work and left the plan's tasks as they were. Task 2 \"Write the hook\" "
-                         "is in progress: if it finished, set its Status and tick its box in the plan. If the work "
-                         "waits on the user or a later turn, leave the plan as it is.")
+PLAN_REMINDER_RUNNING = ("auri: this turn did work and left the plan's tasks as they were. In progress: Task 2 "
+                         "\"Write the hook\", Task 3 \"Run the tests\". Set the Status and tick the box of each one "
+                         "that finished in the plan. If the work waits on the user or a later turn, leave the plan as "
+                         "it is.")
 PLAN_REMINDER_TWO_OPEN = ("auri: this turn did work and left the plan's tasks as they were, with 2 open tasks. Set the "
                           "Status and tick the box of each finished task in the plan. If the work waits on the user "
                           "or a later turn, leave the plan as it is.")
@@ -49,20 +47,28 @@ STEP_LINE = "auri: this session's workflow step before the compaction: cold_read
 STEP_FOOTER = ("Report the step that matches the work in hand with set_workflow_step, and change the task list with "
                "intake task, in the same message as the next call.")
 COMPACT_STEP_LIST = STEP_LINE + COMPACT_LIST.rsplit("\n", 1)[0] + "\n" + STEP_FOOTER
+COMPACT_PLAN_LIST = ("auri: this session's task list before the compaction:\n"
+                     "- [x] Read the relay\n"
+                     "- [ ] Write the hook (in progress)\n"
+                     "- [ ] Run the tests\n" + hook.COMPACT_PLAN_FOOTER)
 
 ITEMS = [{"id": "T1", "text": "Read the relay", "done": True},
          {"id": "T2", "text": "Write the hook", "done": False, "running": True, "note": "waits on the relay"},
          {"id": "T3", "text": "Run the tests", "done": False, "running": False, "note": None}]
 REMINDER_ONE_OPEN = REMINDER_TWO_OPEN.replace("2 open items", "1 open item")
+PLAN_ITEMS = [{"text": "Read the relay", "done": True},
+              {"text": "Write the hook", "done": False, "running": True},
+              {"text": "Run the tests", "done": False, "running": False}]
 RUNNING_T2 = {"id": "T2", "number": 2, "text": "Write the hook"}
+RUNNING_T3 = {"id": "T3", "number": 3, "text": "Run the tests"}
 REPORTED = {"reported": True, "open": 2, "items": ITEMS, "step": None, "tracked": True, "remind": True,
-            "plan": False, "running": RUNNING_T2}
-REPORTED_NONE_RUNNING = {**REPORTED, "running": None}
+            "plan": False, "running": [RUNNING_T2]}
+REPORTED_NONE_RUNNING = {**REPORTED, "running": []}
 REPORTED_ON_STEP = {**REPORTED, "step": "cold_read"}
 REPORTED_ONE_OPEN = {**REPORTED_NONE_RUNNING, "open": 1, "items": ITEMS[:2]}
-PLAN_REPORTED = {**REPORTED, "plan": True, "running": {**RUNNING_T2, "id": None}}
+PLAN_REPORTED = {**REPORTED, "plan": True, "items": PLAN_ITEMS, "running": [{**RUNNING_T2, "id": None}]}
 NOT_REPORTED = {"reported": False, "open": 0, "items": [], "step": None, "tracked": True, "remind": False,
-                "plan": False, "running": None}
+                "plan": False, "running": []}
 CARRIED_OVER = {**NOT_REPORTED, "open": 2, "items": ITEMS}
 UNTRACKED = {**NOT_REPORTED, "tracked": False}
 
@@ -86,23 +92,30 @@ class DecideTests(unittest.TestCase):
     def test_decide(self):
         rows = [
             ("edit, no list sent", "edit", EDIT_INPUT, ROW_ENV, NOT_REPORTED, deny(DENIAL)),
-            ("edit, no list sent, open items carried over", "edit", EDIT_INPUT, ROW_ENV, CARRIED_OVER,
-             deny(DENIAL_CARRIED)),
+            ("edit, no list sent, open items carried over", "edit", EDIT_INPUT, ROW_ENV, CARRIED_OVER, deny(DENIAL)),
             ("edit, list sent", "edit", EDIT_INPUT, ROW_ENV, REPORTED, None),
             ("edit, list not tracked", "edit", EDIT_INPUT, ROW_ENV, UNTRACKED, None),
             ("stop, list item running", "stop", STOP_INPUT, ROW_ENV, REPORTED, context("Stop", REMINDER_RUNNING)),
-            ("stop, list 2 open", "stop", STOP_INPUT, ROW_ENV, REPORTED_NONE_RUNNING,
+            ("stop, two list items running", "stop", STOP_INPUT, ROW_ENV,
+             {**REPORTED, "running": [RUNNING_T2, RUNNING_T3]}, context("Stop", REMINDER_TWO_RUNNING)),
+            ("running an empty list", "stop", STOP_INPUT, ROW_ENV, REPORTED_NONE_RUNNING,
              context("Stop", REMINDER_TWO_OPEN)),
             ("stop, list 1 open", "stop", STOP_INPUT, ROW_ENV, REPORTED_ONE_OPEN, context("Stop", REMINDER_ONE_OPEN)),
-            ("stop, list item running with no id", "stop", STOP_INPUT, ROW_ENV,
-             {**REPORTED, "running": {**RUNNING_T2, "id": None}}, context("Stop", REMINDER_TWO_OPEN)),
-            ("stop, plan task running", "stop", STOP_INPUT, ROW_ENV, PLAN_REPORTED,
+            ("stop, list items running with no id", "stop", STOP_INPUT, ROW_ENV,
+             {**REPORTED, "running": [{**RUNNING_T2, "id": None}, {**RUNNING_T3, "id": None}]},
+             context("Stop", REMINDER_TWO_OPEN)),
+            ("stop, list items running, one with an id and one without", "stop", STOP_INPUT, ROW_ENV,
+             {**REPORTED, "running": [RUNNING_T2, {**RUNNING_T3, "id": None}]}, context("Stop", REMINDER_RUNNING)),
+            ("stop, plan tasks 2 and 3 running", "stop", STOP_INPUT, ROW_ENV,
+             {**PLAN_REPORTED, "running": [{**RUNNING_T2, "id": None}, {**RUNNING_T3, "id": None}]},
              context("Stop", PLAN_REMINDER_RUNNING)),
-            ("stop, plan 2 open", "stop", STOP_INPUT, ROW_ENV, {**PLAN_REPORTED, "running": None},
+            ("stop, plan 2 open", "stop", STOP_INPUT, ROW_ENV, {**PLAN_REPORTED, "running": []},
              context("Stop", PLAN_REMINDER_TWO_OPEN)),
             ("stop, no reminder due", "stop", STOP_INPUT, ROW_ENV, {**REPORTED, "remind": False}, None),
             ("compact, list not tracked", "compact", COMPACT_INPUT, ROW_ENV, {**REPORTED, "tracked": False}, None),
             ("compact, list sent", "compact", COMPACT_INPUT, ROW_ENV, REPORTED, context("SessionStart", COMPACT_LIST)),
+            ("compact, plan task running", "compact", COMPACT_INPUT, ROW_ENV, PLAN_REPORTED,
+             context("SessionStart", COMPACT_PLAN_LIST)),
             ("compact, no list sent", "compact", COMPACT_INPUT, ROW_ENV, NOT_REPORTED,
              context("SessionStart", COMPACT_NONE)),
             ("compact, list sent on a step", "compact", COMPACT_INPUT, ROW_ENV, REPORTED_ON_STEP,
@@ -127,9 +140,10 @@ class DecideTests(unittest.TestCase):
              {key: value for key, value in REPORTED.items() if key != "remind"}, None),
             ("a reply with no plan", "stop", STOP_INPUT, ROW_ENV,
              {key: value for key, value in REPORTED.items() if key != "plan"}, None),
-            ("running with no number", "stop", STOP_INPUT, ROW_ENV, {**REPORTED, "running": {"text": "a"}}, None),
-            ("running id not a string", "stop", STOP_INPUT, ROW_ENV, {**REPORTED, "running": {**RUNNING_T2, "id": 2}},
-             None),
+            ("running not a list", "stop", STOP_INPUT, ROW_ENV, {**REPORTED, "running": None}, None),
+            ("running with no number", "stop", STOP_INPUT, ROW_ENV, {**REPORTED, "running": [{"text": "a"}]}, None),
+            ("running id not a string", "stop", STOP_INPUT, ROW_ENV,
+             {**REPORTED, "running": [{**RUNNING_T2, "id": 2}]}, None),
             ("an item id not a string", "compact", COMPACT_INPUT, ROW_ENV,
              {**REPORTED, "items": [{"id": 1, "text": "a", "done": False}]}, None),
             ("an item note not a string", "compact", COMPACT_INPUT, ROW_ENV,
@@ -165,6 +179,9 @@ class DecideBashTests(unittest.TestCase):
             ("subagent, after a separator", "cd /w && intake task start T1", "agent-1", denied),
             ("subagent, by path", "~/.local/bin/intake task drop T1 --why x", "agent-1", denied),
             ("subagent, session flag first", "intake task --session row-7 reword T1 --text b", "agent-1", denied),
+            ("subagent, task run", "intake task run --label x", "agent-1", denied),
+            ("subagent, task run with the session flag first", "intake task --session row-7 run --label x", "agent-1",
+             denied),
             ("subagent, task show", "intake task show --json", "agent-1", None),
             ("subagent, task path", "intake task path", "agent-1", None),
             ("subagent, other command", "grep -n 'intake task add' README.md", "agent-1", None),

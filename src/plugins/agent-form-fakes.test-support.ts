@@ -7,6 +7,7 @@ import {
   chatMainKey,
   type ChatSessionInfo,
 } from './chat/contract';
+import { type FormsMainExports, formsMainKey } from './forms/contract';
 import {
   type AgentSession,
   type ConnectedSession,
@@ -73,6 +74,33 @@ export function fakeChat(
         },
       }) as unknown as ChatMainExports,
   );
+}
+
+// A fake forms main part holding each `addOpenFormSource` registration until
+// it or its consumer is disposed; `hasOpenForm` asks the sources it holds.
+export function fakeForms() {
+  const sources = new Set<{ hasOpenForm(sessionId: string): boolean }>();
+  const hasOpenForm = (sessionId: string) =>
+    [...sources].some((source) => source.hasOpenForm(sessionId));
+  const dependency = fakeDependency(
+    formsMainKey,
+    (consumer) =>
+      ({
+        hasOpenForm,
+        addOpenFormSource: (
+          sourceHasOpenForm: (sessionId: string) => boolean,
+        ) => {
+          const entry = { hasOpenForm: sourceHasOpenForm };
+          sources.add(entry);
+          return consumer.track({
+            dispose: () => {
+              sources.delete(entry);
+            },
+          });
+        },
+      }) as unknown as FormsMainExports,
+  );
+  return { dependency, hasOpenForm };
 }
 
 // A chat row of `sessionId`, its process running or not.

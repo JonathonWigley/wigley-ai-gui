@@ -849,7 +849,12 @@ export interface ConfirmRequest {
 // `roundId` saved for the host session `hostSessionId`, in the form's order;
 // `[]` when the form ended any other way (open, cancelled, answered by a
 // reviewer, auto-answered) or approved nothing; `null` when the store holds
-// no such form for that session.
+// no such form for that session. `hasOpenForm` is whether the app session
+// `sessionId` has an agents' round open (shown, held, or its submit held), or
+// any source `addOpenFormSource` registered says it has a form open; a
+// confirm round counts for neither, and a source that throws is logged and
+// counts as false. `addOpenFormSource`'s `Disposable` removes that one
+// registration, and the consumer's stop removes its sources.
 export interface FormsMainExports {
   registerKind(kind: MainItemKind): Disposable;
   registerFindingOrigin(spec: FindingOriginSpec): Disposable;
@@ -869,6 +874,8 @@ export interface FormsMainExports {
     hostSessionId: string,
     roundId: string,
   ): Promise<readonly string[] | null>;
+  hasOpenForm(sessionId: string): boolean;
+  addOpenFormSource(hasOpenForm: (sessionId: string) => boolean): Disposable;
 }
 
 export const formsMainKey: DependencyKey<FormsMainExports, 'main', 'forms'> = {

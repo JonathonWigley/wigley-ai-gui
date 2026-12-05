@@ -8,6 +8,7 @@ import {
 import {
   fakeChat,
   fakeEndedEvent,
+  fakeForms,
   fakeSessions,
   previewSessions,
   SUBMITTED,
@@ -100,7 +101,7 @@ describe('primer main part', () => {
   it('stops with nothing live and starts again', async () => {
     const harness = startMainPart(primerMainPart, {
       parts: [sessionsMainPart],
-      dependencies: [fakeChat()],
+      dependencies: [fakeChat(), fakeForms().dependency],
     });
     expect(harness.counts().registrations).toBeGreaterThan(0);
 
@@ -116,7 +117,7 @@ describe('primer main part', () => {
     const homeDir = '/home/user';
     const harness = startMainPart(primerMainPart, {
       parts: [sessionsMainPart],
-      dependencies: [fakeChat()],
+      dependencies: [fakeChat(), fakeForms().dependency],
       drive: true,
       services: {
         homeDir,
@@ -148,7 +149,7 @@ describe('primer main part', () => {
     const homeDir = '/home/user';
     const harness = startMainPart(primerMainPart, {
       parts: [sessionsMainPart],
-      dependencies: [fakeChat()],
+      dependencies: [fakeChat(), fakeForms().dependency],
       drive: true,
       services: {
         homeDir,
@@ -195,7 +196,7 @@ describe('primer main part', () => {
     const homeDir = '/home/user';
     const harness = startMainPart(primerMainPart, {
       parts: [sessionsMainPart],
-      dependencies: [fakeChat()],
+      dependencies: [fakeChat(), fakeForms().dependency],
       drive: true,
       services: {
         homeDir,
@@ -221,7 +222,7 @@ describe('primer main part', () => {
   it("stop ends the open preview's session", async () => {
     const sessions = previewSessions();
     const harness = startMainPart(primerMainPart, {
-      dependencies: [fakeChat(), sessions.dependency],
+      dependencies: [fakeChat(), sessions.dependency, fakeForms().dependency],
     });
     harness.invoke('openPreview');
 
@@ -237,7 +238,7 @@ describe('primer main part', () => {
       throw new Error('end refused');
     });
     const harness = startMainPart(primerMainPart, {
-      dependencies: [fakeChat(), sessions.dependency],
+      dependencies: [fakeChat(), sessions.dependency, fakeForms().dependency],
     });
     harness.invoke('openPreview');
 
@@ -262,7 +263,7 @@ describe('primer main part', () => {
       ]),
     );
     const harness = startMainPart(primerMainPart, {
-      dependencies: [fakeChat(), sessions.dependency],
+      dependencies: [fakeChat(), sessions.dependency, fakeForms().dependency],
       services: {
         homeDir: '/home/user',
         alerts: { setOpenCount() {} },
@@ -290,6 +291,41 @@ describe('primer main part', () => {
         label: 'Primer from row-w title',
       }),
     ]);
+    await harness.stop();
+  });
+
+  // Breaks if the start registers no source with forms, or one that ignores
+  // the primer's session or still counts the primer once it is answered.
+  it('registersItsOpenPrimersWithForms', async () => {
+    const sessions = toolSessionsFake();
+    const forms = fakeForms();
+    const harness = startMainPart(primerMainPart, {
+      dependencies: [fakeChat(), sessions.dependency, forms.dependency],
+      services: {
+        homeDir: '/home/user',
+        alerts: { setOpenCount() {} },
+        git: { originRepoName: () => Promise.resolve(null) } as never,
+      },
+    });
+    void sessions
+      .connect('row-a')
+      .call('open_primer', SAMPLE_PRIMER_ARGS, {
+        toolUseId: null,
+        signal: new AbortController().signal,
+      })
+      .catch(() => undefined);
+    await flush();
+    const [shown] = harness.sent
+      .filter((sent) => sent.message === 'formShown')
+      .map((sent) => sent.data as { formId: string });
+    const whileOpen = [forms.hasOpenForm('row-a'), forms.hasOpenForm('row-b')];
+
+    harness.invoke('finish', shown.formId, { kind: 'cancelled', body: {} });
+
+    expect({ whileOpen, answered: forms.hasOpenForm('row-a') }).toEqual({
+      whileOpen: [true, false],
+      answered: false,
+    });
     await harness.stop();
   });
 });

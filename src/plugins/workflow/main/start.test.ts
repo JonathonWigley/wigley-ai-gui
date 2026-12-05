@@ -20,6 +20,7 @@ import { harnessInfo } from '../../../shared/agent-harness-registry.test-support
 import { createDemoStepRegistry } from '../../../shared/demo-step-registry';
 import { FakeProcesses } from '../../../shared/fake-processes';
 import {
+  fakeDependency,
   noCounts,
   type MainPartHarness,
   startMainPart,
@@ -34,6 +35,7 @@ import {
   HEADLESS_NOTE,
   HEADLESS_OFF_NOTE,
 } from '../../chat/contract';
+import { type FormsMainExports, formsMainKey } from '../../forms/contract';
 import {
   type AgentSession,
   type ContributeToolsOptions,
@@ -280,10 +282,16 @@ function startWorkflowPart(
       };
     },
   };
+  // The sessions with a form open, which a test sets.
+  const openForms = new Set<string>();
+  const forms: Pick<FormsMainExports, 'hasOpenForm'> = {
+    hasOpenForm: (sessionId) => openForms.has(sessionId),
+  };
   const dependencies: Record<string, unknown> = {
     chat,
     sessions,
     contributions: contributionsFake.exports,
+    forms,
   };
   const api = {
     state: {
@@ -445,6 +453,7 @@ function startWorkflowPart(
     store,
     logged,
     hooks,
+    openForms,
     invokeHandlers,
     contributionsFake,
     pushSettings: async (next: typeof settings) => {
@@ -960,6 +969,24 @@ describe('workflowMainPart', () => {
       expect(await workflow.remind()).toBe(remind);
     },
   );
+
+  // Breaks if the hook stops reading the forms export, or reads another
+  // session's open form.
+  it('ChecklistHook_NoReminderWhileAFormIsOpen', async () => {
+    const workflow = startSmallAndMedium();
+    workflow.scriptTasks([]);
+    await workflow.openS1();
+    await workflow.agentEvent(skill('x:small', ''));
+    await workflow.changeTasks([T1_PENDING]);
+    await workflow.agentEvent({ type: 'turnStarted', at: 1 });
+    await workflow.agentEvent(EDIT_STARTED);
+
+    workflow.openForms.add('s1');
+    const whileOpen = await workflow.remind();
+    workflow.openForms.delete('s1');
+
+    expect([whileOpen, await workflow.remind()]).toEqual([false, true]);
+  });
 
   it('LedgerChange_TouchesTheTurnsList', async () => {
     const workflow = startSmallAndMedium();
@@ -1690,7 +1717,15 @@ describe('workflowMainPart', () => {
     );
     return startMainPart(workflowMainPart, {
       state,
-      dependencies: [FAKE_SESSIONS, FAKE_CHAT, FAKE_CONTRIBUTIONS],
+      dependencies: [
+        FAKE_SESSIONS,
+        FAKE_CHAT,
+        FAKE_CONTRIBUTIONS,
+        fakeDependency(
+          formsMainKey,
+          () => ({ hasOpenForm: () => false }) as unknown as FormsMainExports,
+        ),
+      ],
     });
   }
 
@@ -2181,7 +2216,7 @@ describe('workflowMainPart › declared workflows', () => {
         tracked: true,
         remind: false,
         plan: false,
-        running: { id: 'T2', number: 2, text: 'b' },
+        running: [{ id: 'T2', number: 2, text: 'b' }],
       });
     },
   );

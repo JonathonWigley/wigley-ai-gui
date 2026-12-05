@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DemoMainContext, DemoMainStep } from '../../../contracts/demo';
 import { createDemoStepRegistry } from '../../../shared/demo-step-registry';
 import { startMainPart } from '../../../shared/plugin-part-harness.test-support';
-import { fakeChat } from '../../agent-form-fakes.test-support';
+import { fakeChat, fakeForms } from '../../agent-form-fakes.test-support';
 import { sessionsMainPart } from '../../sessions/main/start';
 import { SAMPLE_SOUNDS } from './fixtures';
 import { audioPickerMainPart } from './start';
@@ -27,7 +27,7 @@ describe('audio picker demo steps', () => {
     const demoSteps = createDemoStepRegistry<DemoMainStep>();
     const harness = startMainPart(audioPickerMainPart, {
       parts: [sessionsMainPart],
-      dependencies: [fakeChat()],
+      dependencies: [fakeChat(), fakeForms().dependency],
       services: {
         demoSteps,
         homeDir: '/home/user',

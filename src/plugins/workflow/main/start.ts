@@ -18,6 +18,7 @@ import {
   chatSessionSlot,
 } from '../../chat/contract';
 import { contributionsMainKey } from '../../contributions/contract';
+import { formsMainKey } from '../../forms/contract';
 import {
   type SessionsMainEvents,
   sessionsMainKey,
@@ -131,6 +132,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     const { log, clock } = services;
     const chat = api.dependency(chatMainKey);
     const sessions = api.dependency(sessionsMainKey);
+    const forms = api.dependency(formsMainKey);
     const rows = api.state.read(sessionsRowsSlot);
     const chatSessions = api.state.read(chatSessionSlot);
     const harnesses = api.state.read(coreAgentHarnessesSlot);
@@ -549,6 +551,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         runFinished: (flow) => stageFinishes(flow),
         planFormatOf,
         reminderDue: (sessionId) => turnWork.reminderDue(sessionId),
+        formOpen: (sessionId) => forms.hasOpenForm(sessionId),
         refreshTasks: (sessionId) => taskLedger.refresh(sessionId),
         tasksReadable: (sessionId) => taskLedger.readable(sessionId),
       }),

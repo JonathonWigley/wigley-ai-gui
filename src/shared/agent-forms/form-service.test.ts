@@ -4211,6 +4211,119 @@ describe('the detach at an app quit', () => {
   });
 });
 
+describe('hasOpenForm', () => {
+  // Every form goes to 'app-1''s popup with `flags`, app-2's forms included.
+  function routingTo(
+    flags: Pick<AgentFormRoute, 'hold' | 'holdAnswers'>,
+  ): AgentFormRouting<TestForm, TestBody> {
+    return {
+      routeOf: () => ({
+        presentIn: 'app-1',
+        label: 'Form from gamma 2',
+        ...flags,
+      }),
+      onChanged: () => ({ dispose: () => {} }),
+      held: () => {},
+      answersHeld: () => {},
+    };
+  }
+
+  const SHOWN_HERE = routingTo({ hold: false, holdAnswers: false });
+
+  // Breaks if a closed, finished or ended form still counts, a held form or
+  // held submit stops counting, or another owner's form counts for 'app-1'.
+  it.each<{
+    case: string;
+    routing: AgentFormRouting<TestForm, TestBody>;
+    arrange(sessions: {
+      own: AgentFormSession<TestPayload>;
+      other: AgentFormSession<TestPayload>;
+    }): Promise<void>;
+    isOpen: boolean;
+  }>([
+    {
+      case: 'no form',
+      routing: SHOWN_HERE,
+      arrange: async () => {},
+      isOpen: false,
+    },
+    {
+      case: 'a wait: false form open',
+      routing: SHOWN_HERE,
+      arrange: async ({ own }) => {
+        await sendAtOnce(own, NAMING_ARGS);
+      },
+      isOpen: true,
+    },
+    {
+      case: 'the form submitted',
+      routing: SHOWN_HERE,
+      arrange: async ({ own }) => {
+        presenter.submit(await sendAtOnce(own, NAMING_ARGS), body('done'));
+      },
+      isOpen: false,
+    },
+    {
+      case: 'the form cancelled',
+      routing: SHOWN_HERE,
+      arrange: async ({ own }) => {
+        presenter.cancel(await sendAtOnce(own, NAMING_ARGS), HALF_BODY);
+      },
+      isOpen: false,
+    },
+    {
+      case: "another owner's form open",
+      routing: SHOWN_HERE,
+      arrange: async ({ other }) => {
+        await sendAtOnce(other, NAMING_ARGS);
+      },
+      isOpen: false,
+    },
+    {
+      case: 'a form held for review',
+      routing: routingTo({ hold: true, holdAnswers: false }),
+      arrange: async ({ own }) => {
+        void own.open(NAMING_ARGS, null, live());
+      },
+      isOpen: true,
+    },
+    {
+      case: "a user's submit held for review",
+      routing: routingTo({ hold: false, holdAnswers: true }),
+      arrange: async ({ own }) => {
+        void own.open(NAMING_ARGS, null, live());
+        await vi.advanceTimersByTimeAsync(0);
+        presenter.submit(presenter.latest().formId, body('user pick'));
+      },
+      isOpen: true,
+    },
+    {
+      case: 'the session ended',
+      routing: SHOWN_HERE,
+      arrange: async ({ own }) => {
+        await sendAtOnce(own, NAMING_ARGS);
+        own.end();
+      },
+      isOpen: false,
+    },
+  ])(
+    'hasOpenForm_FollowsTheOwnersOpenForms: $case',
+    async ({ routing, arrange, isOpen }) => {
+      const service = newService(globalTimers, { routing });
+      const own = service.startSession({ id: 'app-1', info: SESSION });
+      const other = service.startSession({
+        id: 'app-2',
+        info: { ...SESSION, sessionId: 'session-2' },
+      });
+
+      await arrange({ own, other });
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(service.hasOpenForm('app-1')).toBe(isOpen);
+    },
+  );
+});
+
 describe('afterLoad', () => {
   function startLoadingSession(loaded: Promise<void>) {
     return afterLoad(loaded, newService()).startSession({
