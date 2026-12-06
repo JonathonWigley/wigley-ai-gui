@@ -330,8 +330,10 @@ row shows it. The demo step's managers are not chat-only.
 - **The user's answers are held at the manager**: when the user submits a form that shows in the manager's popup
   and the manager's process runs, the answers do not reach the worker's call yet. The manager gets an `after-user`
   message with the user's picks, the form note and one `Settled` line per item the manager settled, with the user's comment on its notice. It calls `release_round` (round id) to send them on unchanged,
-  or `return_round` (round id and one callout per item it questions) to show the form to the user again, with the
-  answers as the draft and each callout on its item. The manager cannot change an answer. A manager whose process
+  or `return_round` (round id and one callout per item it questions) to show the user only the called-out items,
+  each with the user's answer as the draft and its callout, the other items held back with their answers (D64). The
+  next hand-off carries the whole answer set and names the items answered again, and the worker gets every item's
+  answer in its own order. The manager cannot change an answer. A manager whose process
   stops releases all its held answers unchanged; a turn end releases none (held until reviewed, above). When the
   answers are not held
   (the manager is not running), the manager gets a one-line copy of them. The copy goes by `chat.send`, so it wakes

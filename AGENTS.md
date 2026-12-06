@@ -468,8 +468,9 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  choice, an answer to the app's repeat question (left unanswered) and any round with a look item, so no reviewer's pick fills the user's form; its answers saved
                  `answered_by: reviewer`); the
                  user's submit of a reviewed round is held for the presenting session too (held answers, with the
-                 `after-user` hook lines), which sends it on unchanged with `release_round` or reopens the round with
-                 a callout on each item it questions with `return_round` (the item callout the round popup draws);
+                 `after-user` hook lines), which sends it on unchanged with `release_round` or reopens it with
+                 `return_round` showing only the items it questions, each with its callout (the item callout the
+                 round popup draws), the rest held back with their answers (`returnedRound`, `wholeOf`);
                  a submit with no hold sends the presenting session one answer copy line; the
                  agents' service draws probes over the round type (`withProbes`: probes and a repeat card on a new
                  round, the settle-audit line on submit) and the preview's shows fixed probes (`previewRoundType`);
