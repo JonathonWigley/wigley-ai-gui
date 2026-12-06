@@ -79,14 +79,13 @@ interface GameList {
   failure: string | null;
 }
 
-// A session's message about one event: `line` leads its log line; `sessionId` is null for a set run no session
-// queued.
+// A session's message about one event: `line` leads its log line.
 interface EventMessage {
-  sessionId: string | null;
+  sessionId: string;
   line: string;
   text: string;
   data: Extract<EventData, { kind: 'build-finished' }>;
-  key: string | null;
+  key: string;
 }
 
 // By build id, the files on disk of `builds`, each a build of game `game` of backend `backendId`.
@@ -672,10 +671,11 @@ export function createBuildsMainPart(): MainPart<typeof buildsManifest> {
         if (isStopped) {
           return;
         }
-        const { sessionId, line, text, data, key } = messageOf(event, filesOf);
-        if (sessionId === null) {
+        const message = messageOf(event, filesOf);
+        if (message === null) {
           return;
         }
+        const { sessionId, line, text, data, key } = message;
         if (!isWritten) {
           log(`${line}: not written, not sent`);
           return;
@@ -907,8 +907,12 @@ function isLinkOf(
 }
 
 // The message an event tells, a build's end naming the files `filesOf` finds on disk now. `data` and `key` are the
-// mail's record and retry key: ids and results, never the text, and the key names the linked session.
-function messageOf(event: BuildsEvent, filesOf: FilesLookup): EventMessage {
+// mail's record and retry key: ids and results, never the text, and the key names the linked session. Null for a set
+// run no session queued.
+function messageOf(
+  event: BuildsEvent,
+  filesOf: FilesLookup,
+): EventMessage | null {
   if (event.kind === 'failing') {
     return {
       sessionId: event.sessionId,
@@ -952,9 +956,13 @@ function messageOf(event: BuildsEvent, filesOf: FilesLookup): EventMessage {
       key: `build:${event.ref.backendId}/${event.ref.buildId}:${event.sessionId}:ended`,
     };
   }
+  const { sessionId } = event.setRun;
+  if (sessionId === null) {
+    return null;
+  }
   return {
-    sessionId: event.setRun.sessionId,
-    line: `set ended ${event.setRun.id} for ${event.setRun.sessionId}`,
+    sessionId,
+    line: `set ended ${event.setRun.id} for ${sessionId}`,
     text: setEndedMessage(
       event.game,
       event.setRun,
@@ -974,10 +982,7 @@ function messageOf(event: BuildsEvent, filesOf: FilesLookup): EventMessage {
           null,
       })),
     },
-    key:
-      event.setRun.sessionId === null
-        ? null
-        : `set:${event.setRun.id}:${event.setRun.sessionId}:ended`,
+    key: `set:${event.setRun.id}:${sessionId}:ended`,
   };
 }
 

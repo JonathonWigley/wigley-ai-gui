@@ -40,9 +40,11 @@ function managerOf(state: ManagersState, rowId: string): string | null {
 // manager's release line on a dropped link, and the note again when its manager's rules changed. Each note is worked
 // out from what the worker was last told, the last note sent it, else its link in the state before the change, so a
 // link that goes back to what the worker was last told sends nothing. A resting worker is sent nothing, and what it
-// was told is forgotten, since its next process start carries its current note in its row instructions. The row
-// `quietRowId` hears nothing of the change: a launch's row, whose start carried the note, or a closed row. `forget`
-// drops what a row was told: a closed row, or one whose process ended and whose next process start carries the note.
+// was told is forgotten, since its next process start carries its current note in its row instructions; a note still
+// owed at that start the mailbox drops. A note the mailbox refuses or a send that fails is not what the worker was
+// told. The row `quietRowId` hears nothing of the change: a launch's row, whose start carried the note, or a closed
+// row. `forget` drops what a row was told: a closed row, or one whose process ended and whose next process start
+// carries the note.
 export function createLinkNotes(deps: LinkNotesDeps): {
   changed(
     before: ManagersState,
@@ -52,8 +54,9 @@ export function createLinkNotes(deps: LinkNotesDeps): {
   forget(rowId: string): void;
 } {
   const { log } = deps;
-  // Row id → what the last note sent the worker told it, null for a release.
-  const lastNotes = new Map<string, Told | null>();
+  // Row id → what the last note sent the worker told it, `told` null for a release. Each send sets a new entry, so a
+  // send that fails drops the entry only while it is still that send's.
+  const lastNotes = new Map<string, { told: Told | null }>();
 
   // What `state` links the worker to, as it would be told; null for no link.
   const toldOf = (state: ManagersState, workerId: string): Told | null => {
@@ -105,12 +108,15 @@ export function createLinkNotes(deps: LinkNotesDeps): {
   };
 
   // What the worker was last told: the last note sent it, else what `before` linked it to.
-  const lastTold = (before: ManagersState, workerId: string): Told | null =>
-    lastNotes.has(workerId)
-      ? (lastNotes.get(workerId) ?? null)
-      : toldOf(before, workerId);
+  const lastTold = (before: ManagersState, workerId: string): Told | null => {
+    const last = lastNotes.get(workerId);
+    return last === undefined ? toldOf(before, workerId) : last.told;
+  };
 
-  const send = (workerId: string, note: LinkNote): void => {
+  // Sends `note` and records `told` as what the worker was last told, dropping that record when the send fails.
+  const send = (workerId: string, note: LinkNote, told: Told | null): void => {
+    const entry = { told };
+    lastNotes.set(workerId, entry);
     const workerTitle = deps.title(workerId);
     log(`link note: ${workerTitle}`);
     sendEvent(
@@ -122,7 +128,12 @@ export function createLinkNotes(deps: LinkNotesDeps): {
         managerRowId: note.managerRowId,
         managerTitle: note.managerTitle,
       },
-      (reason) => log(`link note not sent to ${workerTitle}: ${reason}`),
+      (reason) => {
+        log(`link note not sent to ${workerTitle}: ${reason}`);
+        if (lastNotes.get(workerId) === entry) {
+          lastNotes.delete(workerId);
+        }
+      },
     );
   };
 
@@ -142,8 +153,7 @@ export function createLinkNotes(deps: LinkNotesDeps): {
         }
         const note = noteOf(lastTold(before, workerId), after, workerId);
         if (note !== null) {
-          send(workerId, note);
-          lastNotes.set(workerId, toldOf(after, workerId));
+          send(workerId, note, toldOf(after, workerId));
         }
       }
     },

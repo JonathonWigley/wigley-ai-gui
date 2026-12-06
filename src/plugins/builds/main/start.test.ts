@@ -111,7 +111,8 @@ function setRun(overrides: Partial<SetRun> = {}): SetRun {
   };
 }
 
-// A `fixture` kind that makes a fixture backend per create, held in `instances`; the first one's lists wait on `listed`.
+// A `fixture` kind that makes a fixture backend per create, held in `instances`; the first one's lists wait on
+// `listed`.
 function hangingFirstListKind() {
   const listed = deferred<BuildRecord[]>();
   const instances: FixtureBackend[] = [];
@@ -132,10 +133,12 @@ function hangingFirstListKind() {
 
 interface StartOptions {
   backends?: unknown[];
-  // The kinds added through the exports before `ready`; the fixture kind `fixture` over the run's fixture when left out.
+  // The kinds added through the exports before `ready`; the fixture kind `fixture` over the run's fixture when left
+  // out.
   kinds?: (fixture: FixtureBackend) => BackendKind[];
   linksFile?: object;
-  // Every file write rejects from just before the restart that reads `linksFile`, so every write after the load rejects.
+  // Every file write rejects from just before the restart that reads `linksFile`, so every write after the load
+  // rejects.
   failWrites?: boolean;
   restored?: Promise<void>;
   rows?: string[];
@@ -952,8 +955,9 @@ describe('buildsMainPart', () => {
         sessionLink({ buildId: 'x', setRunId: 'r1' }),
         sessionLink({ buildId: 'z', setRunId: 'r1' }),
       ],
-      setRuns: [setRun({ createdAt: -UNLISTED_ACTIVE_MS })],
+      setRuns: [setRun()],
       builds: [finishedX],
+      waitMs: UNLISTED_ACTIVE_MS,
       request: {
         to: ['s1'],
         key: 'set:r1:s1:ended',
@@ -972,11 +976,14 @@ describe('buildsMainPart', () => {
     },
   ])(
     'tell_Request_CarriesStageIdsAndKey: $case',
-    async ({ links, setRuns, builds, request }) => {
+    async ({ links, setRuns, builds, waitMs, request }) => {
       const run = await startOnHarness({ linksFile: { links, setRuns } });
       run.fixture.setBuilds('g1', builds);
 
       await run.ready();
+      if (waitMs !== undefined) {
+        await run.advance(waitMs);
+      }
 
       expect(run.mailbox.send).toHaveBeenCalledTimes(1);
       const { kind, from, to, data, key } = run.mailbox.send.mock.calls[0][0];

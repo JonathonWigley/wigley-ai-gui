@@ -649,7 +649,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     // Brings the row's entry in line with its role: the tag or untag with its lines, a tagged row's model and effort, a
     // fresh read of the pinned rules at a tag, an untagged manager's stop hold released in the mailbox, and the role
-    // note, which `quiet` leaves out: a launch's first start, whose start carried the role, and the restore's reconcile.
+    // note, which `quiet` leaves out: a launch's first start, which carried the role, and the restore's reconcile.
     const applyRole = (
       rowId: string,
       role: string | null,
@@ -926,8 +926,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     api.events.on('sessions.ended', closed);
     api.events.on('chat.sessionClosed', closed);
 
-    // A row whose process ended rests, and its next process start carries its current note and role, so what it was
-    // told of its link is forgotten and a tag's note still reading its rules is dropped. Heard as the row's
+    // A row whose process ended rests, and its next process start carries its current note and role: the mailbox drops
+    // the `link-changed` and `role-changed` mail it still owes the row at that start, and here what the row was told of
+    // its link is forgotten and a tag's note still reading its rules is dropped. Heard as the row's
     // `chat.session` turning from running, which chat writes at every process end, one with no host session id
     // included and a clear's old process too. A clear's fresh process hears what changes after it starts, so
     // `chat.sessionCleared` forgets nothing.

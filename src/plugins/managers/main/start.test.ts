@@ -2071,24 +2071,28 @@ describe('managersMainPart', () => {
   });
 
   // Breaks if the restore keeps the entry of a row holding another role, drops a manager saved before roles or its
-  // workers, misses a row whose role is the setting's, or owes a reconciled row a role note.
+  // workers, misses a row whose role is the setting's, owes a reconciled row a role note, or leaves a running worker
+  // whose manager lost its entry untold of the release.
   it.each<{
     given: string;
     roles: Record<string, string>;
     state: ManagersState;
     roleOfM: string;
+    mailed: [string, MailKind, string][];
   }>([
     {
       given: 'a manager saved with role worker loses its entry',
       roles: { m: 'worker' },
       state: EMPTY_MANAGERS_STATE,
       roleOfM: 'worker',
+      mailed: [['w', 'link-changed', releaseLine('Docs')]],
     },
     {
       given: 'a manager saved with no role takes the role and keeps its worker',
       roles: {},
       state: LINKED,
       roleOfM: 'manager',
+      mailed: [],
     },
     {
       given: 'a row whose role is manager and has no entry gets one',
@@ -2102,6 +2106,7 @@ describe('managersMainPart', () => {
         ended: {},
       },
       roleOfM: 'manager',
+      mailed: [],
     },
   ])('restore_ReconcilesEachRowWithItsRole: $given', async (test) => {
     const part = await startPart({
@@ -2123,7 +2128,11 @@ describe('managersMainPart', () => {
       slot: part.slot(),
       roleOfM: part.roleOf('m'),
       mailed: part.mailed(),
-    }).toEqual({ slot: test.state, roleOfM: test.roleOfM, mailed: [] });
+    }).toEqual({
+      slot: test.state,
+      roleOfM: test.roleOfM,
+      mailed: test.mailed,
+    });
   });
 
   // Breaks if a toggle heard before chat's restore settles refuses a row chat has not written yet as connected.
@@ -2240,6 +2249,47 @@ describe('managersMainPart', () => {
     publishChat(part, { p: [] }, { running: test.running, activity: 'idle' });
 
     await part.call('toggleManager', 'p');
+    await flush();
+
+    expect(part.mailed()).toEqual(test.mailed);
+  });
+
+  // Breaks if a process end heard on `chat.session` does not reach the role and link notes' forget, so a tag's note
+  // still reading its rules goes to a row whose next process start carries its role.
+  it.each<{
+    given: string;
+    processEnds: boolean;
+    mailed: [string, MailKind, string][];
+  }>([
+    {
+      given: 'the process runs on',
+      processEnds: false,
+      mailed: [
+        ['p', 'role-changed', taggedNote(MANAGER_RULES, PINNED_MANAGER_READ)],
+      ],
+    },
+    { given: 'the process ends', processEnds: true, mailed: [] },
+  ])('processEnd_ForgetsANoteStillReadingRules: $given', async (test) => {
+    const part = await startPart({
+      rows: ROWS,
+      pinnedRules: true,
+      running: ['p'],
+    });
+    const pinnedHeld = deferred<void>();
+    const realRead = part.harness.files.read.bind(part.harness.files);
+    vi.spyOn(part.harness.files, 'read').mockImplementation(async (path) => {
+      if (path === PINNED_MANAGER_PATH) {
+        await pinnedHeld.promise;
+      }
+      return realRead(path);
+    });
+
+    await part.call('toggleManager', 'p');
+    await flush();
+    if (test.processEnds) {
+      part.chatSessions.set('p', RESTING);
+    }
+    pinnedHeld.resolve();
     await flush();
 
     expect(part.mailed()).toEqual(test.mailed);
@@ -2561,8 +2611,8 @@ describe('managersMainPart', () => {
     ).toEqual([STANDING_ARGS]);
   });
 
-  // Breaks if a row tagged as the manager of a known domain waits for a file change before its standing instructions are
-  // read.
+  // Breaks if a row tagged as the manager of a known domain waits for a file change before its standing instructions
+  // are read.
   it('ensure_RunsAtATag', async () => {
     const part = await startPart({ rows: ROWS });
     await flush();

@@ -3,17 +3,17 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 
 // Builds: the CI and local builds of the games each backend entry of `backends` tracks, polled through the backend
 // kinds that backend plugins register with `addBackend`, published in `builds.snapshot` and per session in
-// `builds.sessions`. Main names `chat` to launch a set's agent and `mailbox` to mail a session when its build fails or ends,
-// and reads `sessions` for the rows it messages; the page names `sessions` for the row line and activity and `chat`
-// for the hub section and the offer card. `queue` and `offer` take a kind or a set id as `kind`. `layout` names the
-// layout Builds mode and the session parts draw with. The page's commands run Builds mode (`showMode`), its queue
+// `builds.sessions`. Main names `chat` to launch a set's agent and `mailbox` to mail a session when its build fails or
+// ends, and reads `sessions` for the rows it messages; the page names `sessions` for the row line and activity and
+// `chat` for the hub section and the offer card. `queue` and `offer` take a kind or a set id as `kind`. `layout` names
+// the layout Builds mode and the session parts draw with. The page's commands run Builds mode (`showMode`), its queue
 // picker (`pickQueue` and the list picker's keys), its two lists' keys (the build list's `focusGraph` into the job
 // graph and `download` of the build's file among them), the job graph's keys in the `graph` scope (`leaveGraph`, the
-// four `graph<Direction>` moves, `graphTop`, `graphBottom`, `saveLog` and `openJob`), and the session's build offer (`queueOffer`,
-// `dismissOffer`, and the offer card's keys); the clicks `selectEntry` (a side-bar entry key), `selectBuild`
-// (`<backendId>/<buildId>`), `selectJob` (a job id), `downloadFile` (a file's entry), `showBuild` (`{ backend, build }`,
-// the hub's Open in Builds), `queueButton`, `withAgent`, `setFilter`, `openLink` (a URL), and the offer card's
-// `queueSessionOffer` and `dismissSessionOffer` (a session id) take an arg and have no key.
+// four `graph<Direction>` moves, `graphTop`, `graphBottom`, `saveLog` and `openJob`), and the session's build offer
+// (`queueOffer`, `dismissOffer`, and the offer card's keys); the clicks `selectEntry` (a side-bar entry key),
+// `selectBuild` (`<backendId>/<buildId>`), `selectJob` (a job id), `downloadFile` (a file's entry), `showBuild`
+// (`{ backend, build }`, the hub's Open in Builds), `queueButton`, `withAgent`, `setFilter`, `openLink` (a URL), and
+// the offer card's `queueSessionOffer` and `dismissSessionOffer` (a session id) take an arg and have no key.
 export const buildsManifest = definePlugin({
   id: 'builds',
   label: 'Builds',

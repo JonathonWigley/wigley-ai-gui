@@ -3,24 +3,23 @@
 // `managers.workerLine`), the app draws one `workerLine`: its running time or `idle`, context tokens, model and effort.
 // A manager's row is a brief card sessions draws, its title line holding the app's tags (Headless, the profile, Error,
 // Needs you); under its title while it is folded, as the brief build of the row part `managers.cardLine`, the app draws
-// one `cardLine`: the workers the fold hides. In a tagged manager session's hub, as the body of its Initiatives section (chat's side part
-// `managers.initiatives`), the app draws one `initiatives`: the initiatives that need the user, grouped by what they
-// wait on, then the Parked fold. The app sets
-// `data-layout-owner="managers"` and `data-layout="<name>"` on the element each part returns, `<name>` being the layout
-// that drew it, so `[data-layout-owner="managers"][data-layout="<name>"] …` in a layout's CSS selects only its own
-// parts.
+// one `cardLine`: the workers the fold hides. In a tagged manager session's hub, as the body of its Initiatives section
+// (chat's side part `managers.initiatives`), the app draws one `initiatives`: the initiatives that need the user,
+// grouped by what they wait on, then the Parked fold. The app sets `data-layout-owner="managers"` and
+// `data-layout="<name>"` on the element each part returns, `<name>` being the layout that drew it, so
+// `[data-layout-owner="managers"][data-layout="<name>"] …` in a layout's CSS selects only its own parts.
 //
 // The app keeps:
 // - the worker line's wrapper, on the slim worker row's second line, and the card line's, in the brief card's foot;
 // - which rows get a part: a worker's row the line, a manager's card the card line, drawn only while its fold hides a
-//   worker; which sessions get the initiatives: a tagged
-//   manager's, every other session's section drawing nothing and so hidden;
-// - each section's frame, title and summary (`<n> need you`), and each worker chip's content, which
-//   is the row parts' `slimBuild`s;
-// - every redraw: on each change of the managers and their links, of the session rows, of the layouts, and of the
-//   rows' activities (the initiatives); of a fold's toggle in the side bar (the card line); of a worker's chat session and controls, and of the usage
-//   snapshot (the line); of the manager's initiatives and of a fold's toggle (the initiatives); and a one-second tick
-//   while a worker's clock runs (the line).
+//   worker; which sessions get the initiatives: a tagged manager's, every other session's section drawing nothing and
+//   so hidden;
+// - each section's frame, title and summary (`<n> need you`), and each worker chip's content, which is the row parts'
+//   `slimBuild`s;
+// - every redraw: on each change of the managers and their links, of the session rows, of the layouts, and of the rows'
+//   activities (the initiatives); of a fold's toggle in the side bar (the card line); of a worker's chat session and
+//   controls, and of the usage snapshot (the line); of the manager's initiatives and of a fold's toggle (the
+//   initiatives); and a one-second tick while a worker's clock runs (the line).
 import type { BaseKit, DotStatus } from '../../../shared/page/layout-host/kit';
 
 // A worker's line, each field null while unknown: `model` and `effort` the shown choices of its controls;

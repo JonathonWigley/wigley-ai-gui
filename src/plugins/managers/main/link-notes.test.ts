@@ -122,7 +122,8 @@ const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 describe('createLinkNotes', () => {
   // Breaks if a worker whose process runs hears a change late, twice or not at all, a resting worker, whose next
   // process start carries the note, is sent one or keeps what it was told, a note is worked out from other than what
-  // the worker was last told, a release names no old manager, or the launch link sends the note its start carried.
+  // the worker was last told, a release names no old manager, the launch link sends the note its start carried, or a
+  // refused note counts as told.
   it.each<{
     given: string;
     from: ManagersState;
@@ -241,6 +242,17 @@ describe('createLinkNotes', () => {
       sent: [docs('w')],
       notSent: ['link note not sent to Fix login: no row w'],
     },
+    {
+      given: 'a refused note, then a link back to what it told',
+      from: UNLINKED,
+      changes: [{ to: ATTACHED }, { to: MOVED, quiet: 'w' }, { to: ATTACHED }],
+      refuses: true,
+      sent: [docs('w'), docs('w')],
+      notSent: [
+        'link note not sent to Fix login: no row w',
+        'link note not sent to Fix login: no row w',
+      ],
+    },
   ])('changed_TellsEachWorkerOnce: $given', async (row) => {
     let resting: readonly string[] = [];
     const { notes, sent, lines } = linkNotesOver({
@@ -256,8 +268,8 @@ describe('createLinkNotes', () => {
       resting = change.resting ?? [];
       notes.changed(state, change.to, change.quiet ?? null);
       state = change.to;
+      await settle();
     }
-    await settle();
 
     expect({
       sent,

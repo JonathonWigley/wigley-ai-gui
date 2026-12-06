@@ -36,8 +36,9 @@ export function taggedNote(
 // Tells a row whose process runs that it became a manager, with its role's rules and the app's manager rules, or
 // stopped being one, as a `role-changed` event through the mailbox, which leads the row's next turn. A tag's note goes
 // once the rules are read, only while no newer change or forget came during the read; an untag's goes at once. A
-// resting row is sent nothing, since its next process start carries its role, and so is a `quiet` change: a launch's
-// first start, whose start carried the role, and the restore's reconcile. A change back after a note went sends its
+// resting row is sent nothing, since its next process start carries its role, and a note still owed at that start the
+// mailbox drops; so is a `quiet` change: a launch's first start, whose start carried the role, and the restore's
+// reconcile. A change back after a note went sends its
 // own note, which leads the next turn after the first.
 export function createRoleNotes(deps: RoleNotesDeps): {
   changed(rowId: string, role: string | null, quiet: boolean): void;
