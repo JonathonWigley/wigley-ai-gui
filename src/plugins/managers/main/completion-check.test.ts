@@ -20,11 +20,25 @@ const REMINDER =
   "next. If the work was not the user's, end the turn.";
 
 function rowMail(id: number, kind: MailKind): RowMail {
-  return { message: { id, kind } as MailMessage, receipts: [] };
+  return {
+    message: { id, kind } as MailMessage,
+    receipts: [
+      {
+        messageId: id,
+        rowId: SESSION_ID,
+        state: 'delivered',
+        at: 1,
+        turn: id,
+        copy: false,
+        reason: null,
+      },
+    ],
+  };
 }
 
-function takenIn(...ids: number[]): CompletionCheckEvent {
-  return { type: 'mailTakenIn', ids };
+// A mail's delivery receipt carries its id as the turn that took it in, so a turn start for the id takes the mail in.
+function takenIn(...ids: number[]): CompletionCheckEvent[] {
+  return ids.map((turn) => ({ type: 'turnStarted', turn }));
 }
 
 // An app tool call of `agentId` that started and finished, ok or not.
@@ -75,77 +89,77 @@ describe('createCompletionCheck', () => {
   }>([
     {
       given: "a manager's mail-only turn that took in a result",
-      steps: [takenIn(7)],
+      steps: [...takenIn(7)],
       remind: true,
     },
     {
       given: 'the same turn after a tell_user finished ok',
-      steps: [takenIn(7), ...toolCall('tell_user')],
+      steps: [...takenIn(7), ...toolCall('tell_user')],
       remind: false,
     },
     {
       given: 'the same turn after a tell_user finished not ok',
-      steps: [takenIn(7), ...toolCall('tell_user', { ok: false })],
+      steps: [...takenIn(7), ...toolCall('tell_user', { ok: false })],
       remind: true,
     },
     {
       given: 'the same turn after another tool reaching the user finished ok',
-      steps: [takenIn(7), ...toolCall('ask_round')],
+      steps: [...takenIn(7), ...toolCall('ask_round')],
       remind: false,
     },
     {
       given: 'the same turn after a form read-back finished ok',
-      steps: [takenIn(7), ...toolCall('collect_last_round')],
+      steps: [...takenIn(7), ...toolCall('collect_last_round')],
       remind: true,
     },
     {
       given: 'the same turn after another app tool finished ok',
-      steps: [takenIn(7), ...toolCall('move_on')],
+      steps: [...takenIn(7), ...toolCall('move_on')],
       remind: true,
     },
     {
       given: "the same turn after a subagent's tell_user finished ok",
-      steps: [takenIn(7), ...toolCall('tell_user', { agentId: 'sub-1' })],
+      steps: [...takenIn(7), ...toolCall('tell_user', { agentId: 'sub-1' })],
       remind: true,
     },
     {
       given: 'a mail-only turn that took in only a progress message',
-      steps: [takenIn(8)],
+      steps: [...takenIn(8)],
       mail: [rowMail(7, 'result'), rowMail(8, 'progress')],
       remind: false,
     },
     {
       given: "a turn the user's message started that took in a result",
-      steps: [takenIn(7)],
+      steps: [...takenIn(7)],
       mailOnly: false,
       remind: false,
     },
     {
       given: 'a row that is no manager',
-      steps: [takenIn(7)],
+      steps: [...takenIn(7)],
       isManager: false,
       remind: false,
     },
     {
       given: 'a turn that took in a worker-stopped event',
-      steps: [takenIn(4)],
+      steps: [...takenIn(4)],
       mail: [rowMail(4, 'worker-stopped')],
       remind: true,
     },
     {
       given: 'the next turn, which took in nothing, after a turn end',
-      steps: [takenIn(7), TURN_FINISHED],
+      steps: [...takenIn(7), TURN_FINISHED],
       remind: false,
     },
     {
       given: 'the next turn, which took in only a progress message',
-      steps: [takenIn(7), TURN_FINISHED, takenIn(8)],
+      steps: [...takenIn(7), TURN_FINISHED, ...takenIn(8)],
       mail: [rowMail(7, 'result'), rowMail(8, 'progress')],
       remind: false,
     },
     {
       given: 'a turn whose mailbox read rejects',
-      steps: [takenIn(7)],
+      steps: [...takenIn(7)],
       mail: 'rejects',
       remind: false,
       logs: [
@@ -154,19 +168,19 @@ describe('createCompletionCheck', () => {
     },
     {
       given: 'ids that match no message or only a worker-ended one',
-      steps: [takenIn(7, 12)],
+      steps: [...takenIn(7, 12)],
       mail: [rowMail(99, 'result'), rowMail(7, 'worker-ended')],
       remind: false,
     },
     {
       given: 'a request whose mode is not stop',
-      steps: [takenIn(7)],
+      steps: [...takenIn(7)],
       mode: 'other',
       remind: false,
     },
     {
       given: 'a forgotten session',
-      steps: [takenIn(7), FORGET],
+      steps: [...takenIn(7), FORGET],
       remind: false,
     },
   ])('$given → remind $remind', async (row) => {

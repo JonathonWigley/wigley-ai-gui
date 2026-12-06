@@ -30,9 +30,9 @@ export interface CompletionCheckDeps {
   log: PluginLog;
 }
 
-// What the tracker hears of a session: mail its turn took in, a live agent event, and the turn's end.
+// What the tracker hears of a session: a turn that started, a live agent event, and the turn's end.
 export type CompletionCheckEvent =
-  | { type: 'mailTakenIn'; ids: readonly number[] }
+  | { type: 'turnStarted'; turn: number }
   | { type: 'agentEvent'; event: AgentEvent }
   | { type: 'turnFinished' };
 
@@ -43,7 +43,8 @@ export interface CompletionCheck {
 }
 
 interface SessionTurn {
-  mailIds: Set<number>;
+  // The row's turn numbers since the last turn end; mail delivered in one of them was taken in by this turn.
+  turnNumbers: Set<number>;
   // The main agent's calls that reach the user and have not finished yet.
   tellingCallIds: Set<string>;
   toldUser: boolean;
@@ -59,7 +60,7 @@ export function createCompletionCheck(
     let turn = turns.get(sessionId);
     if (turn === undefined) {
       turn = {
-        mailIds: new Set(),
+        turnNumbers: new Set(),
         tellingCallIds: new Set(),
         toldUser: false,
       };
@@ -71,10 +72,8 @@ export function createCompletionCheck(
   return {
     note(sessionId, event) {
       switch (event.type) {
-        case 'mailTakenIn':
-          for (const id of event.ids) {
-            turnOf(sessionId).mailIds.add(id);
-          }
+        case 'turnStarted':
+          turnOf(sessionId).turnNumbers.add(event.turn);
           break;
         case 'agentEvent': {
           // The turn told the user once a main-agent call that reaches the user finishes ok.
@@ -128,7 +127,7 @@ async function isReminderDue(
   sessionId: string,
   request: unknown,
 ): Promise<boolean> {
-  if (turn === undefined || turn.toldUser || turn.mailIds.size === 0) {
+  if (turn === undefined || turn.toldUser || turn.turnNumbers.size === 0) {
     return false;
   }
   const isStop = modeOf(request) === 'stop';
@@ -137,7 +136,7 @@ async function isReminderDue(
   if (!isStop || !isManagersMailOnlyTurn) {
     return false;
   }
-  const { mailIds } = turn;
+  const { turnNumbers } = turn;
   let mail: readonly RowMail[];
   try {
     mail = await deps.messagesOf(sessionId, deps.now());
@@ -148,8 +147,15 @@ async function isReminderDue(
     return false;
   }
   return mail.some(
-    ({ message }) =>
-      mailIds.has(message.id) && COMPLETION_KINDS.has(message.kind),
+    ({ message, receipts }) =>
+      COMPLETION_KINDS.has(message.kind) &&
+      receipts.some(
+        (receipt) =>
+          receipt.rowId === sessionId &&
+          receipt.state === 'delivered' &&
+          receipt.turn !== null &&
+          turnNumbers.has(receipt.turn),
+      ),
   );
 }
 

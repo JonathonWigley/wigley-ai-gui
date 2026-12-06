@@ -591,7 +591,17 @@ async function startPart(options: PartOptions = {}) {
             messagesOf: async (): Promise<readonly RowMail[]> => [
               {
                 message: { id: RESULT_MAIL_ID, kind: 'result' } as MailMessage,
-                receipts: [],
+                receipts: [
+                  {
+                    messageId: RESULT_MAIL_ID,
+                    rowId: 'm',
+                    state: 'delivered',
+                    at: 1,
+                    turn: 1,
+                    copy: false,
+                    reason: null,
+                  },
+                ],
               },
             ],
           }) as unknown as MailboxMainExports,
@@ -2809,11 +2819,7 @@ describe('managersMainPart', () => {
     },
   ])('completionCheck_HearsChatsTurn: $given', async (row) => {
     const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
-    await part.emit('chat.mailTakenIn', {
-      sessionId: 'm',
-      ids: [RESULT_MAIL_ID],
-      turn: 1,
-    });
+    await part.emit('chat.turnStarted', { sessionId: 'm', turn: 1 });
     for (const [event, data] of row.after) {
       await part.emit(event, data);
     }

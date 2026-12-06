@@ -1003,8 +1003,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
     });
     sessions.addHookHandler(COMPLETION_CHECK_HOOK, completionCheck.handler);
-    api.events.on('chat.mailTakenIn', ({ sessionId, ids }) => {
-      completionCheck.note(sessionId, { type: 'mailTakenIn', ids });
+    api.events.on('chat.turnStarted', ({ sessionId, turn }) => {
+      completionCheck.note(sessionId, { type: 'turnStarted', turn });
     });
     api.events.on('chat.agentEvent', ({ sessionId, event, replayed }) => {
       if (!replayed) {
