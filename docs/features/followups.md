@@ -1352,3 +1352,13 @@ because the earlier items rewrite many of these tests anyway.
 - **`agentPluginHooks_CommandsNameExistingScripts` fails on `main`** — *agent-ready*: 4059dd9e added a hook to
   `agent-plugin/hooks/hooks.json` (7 hooks) without its row in `HOOK_ROWS` (6) in `src/shared/agent-plugin.test.ts`.
   Add the row. Found by the forms-queue test gate.
+- **The board hook misses a commit behind `cd`, `--no-pager`, `-P` or `--git-dir`** — *agent-ready*: `_git_commands` in
+  `agent-plugin/scripts/board/hook.py` steps over only the `-C` and `-c` pairs (`GIT_PAIR_OPTIONS`) between `git` and
+  its subcommand, so `git --no-pager commit`, `git -P commit` and `git --git-dir=<dir> commit` are not seen as commits,
+  and a `cd <dir> && git commit` is checked against the hook input's folder, not the one `cd` moved to. The commit
+  check then names no path. Skip the no-value global options, read `--git-dir` and `--work-tree` as folders, and track
+  a leading `cd`, with a row in `tests/` for each. Source: the messaging rebuild review.
+- **Delete the one-release chatroom hook stub** — *agent-ready*: `agent-plugin/scripts/chatroom/hook.py` exits 0 and
+  prints nothing, kept so a live session whose `hooks.json` named it before the messaging rebuild keeps working from the
+  new plugin root; `scripts/board/hook.py` replaced it. A release after the rebuild ships, delete the file and its
+  folder; no `hooks.json` row or test names it. Source: the messaging rebuild review.

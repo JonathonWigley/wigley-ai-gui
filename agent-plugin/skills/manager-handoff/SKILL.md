@@ -162,15 +162,15 @@ already did changes nothing.
 5. **Each worker.** Every worker of the old manager, in progress or not, is handed off. Its workers are the rows linked
    to the old row in `read_state` `managers.state` (`workers` maps each worker row id to its manager's row id); for an
    ended record they are its `workers`, which step 6 drops, so keep the list; with no record, take them from the owners
-   in the brief's open items and from the board (the board plugin's `read_board` tool). Capture each one first: run `handoff worker --from <worker's
-   host session id> --tree <its folder> [--tree <its worktree>]`. The host session id is the worker's `hostSessionId` in
-   `read_state` `sessions.rows`; its folder is `projectDir` in `read_state` `chat.session`, and its worktrees are on
-   `read_board` and in its result messages. The output holds its original brief, its messages and form answers, its
-   open forms, each tree's branch, ahead and behind counts, uncommitted files and unpushed commits, its plan folders
-   with ticked and total boxes, and its last reply. Its resume note is the `--note` on its intake item. Then pick, for
-   each worker:
+   in the brief's open items and from the board (the board plugin's `read_board` tool). Capture each one first: run
+   `handoff worker --from <worker's host session id> --tree <its folder> [--tree <its worktree>]`. The host session id
+   is the worker's `hostSessionId` in `read_state` `sessions.rows`; its folder is `projectDir` in `read_state`
+   `chat.session`, and its worktrees are the `worktrees` names there and in its result messages. The output holds its
+   original brief, its messages and form answers, its open forms, each tree's branch, ahead and behind counts,
+   uncommitted files and unpushed commits, its plan folders with ticked and total boxes, and its last reply. Its
+   resume note is the `--note` on its intake item. Then pick, for each worker:
    - **Revive** when the worker's profile can still run and your profile is the old manager's (a restart). Keep its
-     session: step 6 re-links it, and a `send_message` after that resumes it from its note.
+     session: step 6 re-links it, and a `send_message` of kind `handoff` after that resumes it from its note.
    - **New** when your profile differs from the old manager's, or the worker's profile cannot run (the user said so,
      or a nudge fails with a sign-in or usage-limit error). Call `start_session` on your own profile, in the worker's
      folder, with a prompt built from the capture: its original brief, then `You take over from worker "<title>" (row
@@ -202,8 +202,8 @@ already did changes nothing.
      answered forms; on yes, run `run_command` command `managers.toggleAnswers` with no `session`.
 7. **First form.** Re-ask, in one form, every question of the old manager's open forms the brief lists, with its
    recommendation, and every approval the old manager owed a worker. Add each worker's revive or new pick from
-   step 5 as a Decided notice. Then send each revived worker a `send_message` (a `handoff`) to resume. Approvals given in the old
-   manager's forms cannot be forwarded from your session, so ask for each again with an `approves` choice.
+   step 5 as a Decided notice. Then send each revived worker a `send_message` (a `handoff`) to resume. Approvals given
+   in the old manager's forms cannot be forwarded from your session, so ask for each again with an `approves` choice.
 8. **Duties.** Run `intake due <ledger>` and do each duty that is due.
 
 Then manage as usual. Mark each re-asked item `--waits answer` in intake, and close the duties you did. The app

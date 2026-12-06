@@ -91,39 +91,6 @@ The manager session's hub (design.md § The manager's side pane). Cards under gr
 - Empty: one dim line `Nothing needs you`, colour `var(--wg-fg-tertiary)`, `var(--wg-text-12)`.
 - Fold (`▸` closed or `▾` open, then `Parked · <n>`; the foot row holds the Parked fold alone): a foot row, gap `var(--wg-space-4)`, margin-top `var(--wg-space-2)`, `var(--wg-text-12)`, colour `var(--wg-fg-tertiary)`; each fold a row, gap `var(--wg-space-1)`, pointer cursor. An open fold lists its initiatives' titles beneath the foot in the same dim colour, one line each, ellipsis.
 
-## Worker chat section
+## Messages section
 
-The mailbox's Messages section replaced this section and keeps its look (`docs/features/mailbox/design.md` § What the user sees); the values below are the look it draws, now for every session and both directions.
-
-The manager session's hub (design.md § The manager's side pane), after Initiatives in the same frame. Approved by the user on 2026-12-02 (Harness #400): the open variant without the right-hand bubbles, and the folded variant. Only inbound messages show; the manager's own messages come with the mailbox plan (D36). Every value is an app theme variable; the section frame, its chevron and its summary are chat's hub section, so these rules draw only the body.
-
-```
-▸ Worker chat                     1 not taken in      folded, the default
-
-▾ Worker chat                     1 not taken in      opened
-              Show 2 earlier
-                  Today
-  Fix login  result                          10:33
-  ┌ Moved the TUI keys to the shell keymap ┐
-  Transport  handoff                         10:50
-  ┌ Form for review: pick the reconnect backoff ┐
-  ACP Adapter  stopped                       11:05
-  ┌ Stopped after mapping the ACP calls ┐
-  Fix login  question                        11:23
-  ┌ Keep the TUI's --json flag for scripts? ┐
-  ✓ seen by manager
-  ───────────── not taken in ─────────────
-  Transport  result                          11:32
-  ┏ The relay builds and its self-test passes ┓
-```
-
-- Sizes: 12px is `--wg-text-12`, 11px `--wg-text-11`, 10.5px `calc(var(--wg-text-11) * 21 / 22)` and 10px `calc(var(--wg-text-11) - 1px)`.
-- Summary: `<n> not taken in`, `n` the items the manager has not taken in, in `var(--wg-accent)`; none at 0. It shows on the folded head too.
-- Body: a column, gap 8px (`--wg-space-2`), padding `8px 0 2px 4px`, font size 12px, every message on the left.
-- Earlier link (`Show <n> earlier`, only while more are held): 11px, `var(--wg-fg-link)`, centred.
-- Day line (`Today`, `Yesterday`, else `Dec 1`, above the first message of each day): 10.5px, `var(--wg-fg-tertiary)`, centred.
-- Head line: 11px, a row, gap 6px. The sender semibold in `var(--wg-fg-secondary)`, a click opening its worker when it is one; the kind 10px in `var(--wg-fg-tertiary)`, `question` and `blocker` in `var(--wg-status-warning)`; the time `HH:MM` 10.5px in `var(--wg-fg-tertiary)`, tabular figures, pushed to the end.
-- Bubble: 12px, line height 1.4 (`--wg-leading-ui`), padding `5px 8px`, radius `var(--wg-radius-md)`, background `var(--wg-card-background)`, border `1px solid var(--wg-card-border)`, text `var(--wg-fg-secondary)`, max width 88%. Left out when the summary is empty.
-- Not taken in: the bubble's text in `var(--wg-fg)` and its border in `var(--wg-accent)`.
-- `not taken in` divider (above the oldest shown message not taken in): 10.5px words in `var(--wg-accent)` between two 1px `var(--wg-accent)` rules.
-- `✓ seen by manager` (under the newest shown message taken in, when it is above the divider or there is none): 10.5px, `var(--wg-fg-tertiary)`.
+The mailbox's Messages section replaced the Worker chat section, for every session and both directions. Its mock and look values are the mailbox's: `docs/features/mailbox/messages-section-mock.html`; what it shows is in `docs/features/mailbox/design.md` § What the user sees. On a manager session it sits in the hub beside Initiatives, and the Initiatives rules above stay this file's.

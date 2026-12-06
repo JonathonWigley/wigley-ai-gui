@@ -408,9 +408,9 @@ each event is delivered (§ Delivery there).
   Messages, never delivered to the agent. That wait ends in a turn of the worker's own, whose end is heard, so a
   manager is not woken to hear a worker wait (R26.3: 89 of 113 stop reports in one manager said the worker waited on
   its own work). `worker-ended` and `worker-stalled` are always `interrupt`.
-- **A resting manager hears no stop**: no stop event goes while the manager's process is not running, and the worker
-  keeps its own `Turn finished` mark. A worker's own `result`, `question`, `blocker` or other `interrupt` message
-  starts a resting manager (`docs/features/mailbox/design.md` § The recipient's state).
+- **A resting manager hears a stop too**: managers checks no process. An event that needs the manager is an
+  `interrupt`, so the mailbox starts a resting manager with it as its next prompt; one that needs nothing is only
+  recorded (`docs/features/mailbox/design.md` § The recipient's state).
 - **The stall timer**: the first held end of a wait arms a timer of the `managers.stallMinutes` setting (30 by
   default; 0 arms none), and later held ends keep it, so a worker whose turns keep ending held — a long-lived
   background task such as a dev server — is still heard within that time of the wait's start. At its time a worker in
