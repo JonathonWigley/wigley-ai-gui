@@ -123,6 +123,7 @@ function startOnHarness(
   const activities = new Map<string, RowActivity | null>();
   const parts = new Map<string, SessionPart>();
   const sideParts = new Map<string, ChatSidePart>();
+  const messageTools = new Set<string>();
   const opened: ListPickerRequest<unknown>[] = [];
   const invoked: unknown[][] = [];
   const fake = { focus: null as string | null, profile: 'p' as string | null };
@@ -177,6 +178,14 @@ function startOnHarness(
               return consumer.track({ dispose() {} });
             },
             showHubForNow: () => consumer.track({ dispose() {} }),
+            addMessageTool(toolName: string) {
+              messageTools.add(toolName);
+              return consumer.track({
+                dispose() {
+                  messageTools.delete(toolName);
+                },
+              });
+            },
             setHeaderTag(
               sessionId: string,
               sourceId: string,
@@ -210,6 +219,7 @@ function startOnHarness(
     activitySlot,
     sections,
     sideParts,
+    messageTools,
     initiatives,
     tags,
     tagOrders,
@@ -333,6 +343,19 @@ describe('managersPagePart', () => {
       before: { answers: ANSWERS_TAG, atManager: AT_MANAGER_ACTIVITY },
       after: { answers: null, atManager: null },
       counts: noCounts,
+    });
+  });
+
+  // Breaks if a manager's tell_user call stops drawing as its message in chat, or the registration outlives the page.
+  it('messageTool_RegistersTellUserAndLeavesOnStop', async () => {
+    const test = startOnHarness();
+    const started = [...test.messageTools];
+
+    await test.harness.stop();
+
+    expect({ started, stopped: [...test.messageTools] }).toEqual({
+      started: ['mcp__plugin_auri_auri__tell_user'],
+      stopped: [],
     });
   });
 
