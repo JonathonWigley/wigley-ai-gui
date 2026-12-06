@@ -276,7 +276,7 @@ export function kindInWords(kind: string): string {
 // A mini-list item's mark: the cursor's `●` whatever its decision, then the
 // decision's mark, then a failure's `!`, else undecided's `○`.
 export function markOf(
-  queue: FactoryCandidate['queue'],
+  candidate: FactoryCandidate,
   decision: FactoryDecision | null,
   hasFailure: boolean,
   isCursor: boolean,
@@ -290,7 +290,7 @@ export function markOf(
     case 'reject':
       return { mark: '✕', markTone: 'error' };
     case 'keep':
-      return queue === 'notice'
+      return candidate.queue === 'notice'
         ? { mark: '✓', markTone: 'tertiary' }
         : { mark: '↻', markTone: 'secondary' };
     case 'revert':
@@ -503,8 +503,15 @@ const STEP_DOTS: Record<
 > = { pending: 'running', done: 'success', failed: 'error' };
 
 // An apply step's decision as the sheet's tag reads it.
-function stepDecisionText(decision: FactoryDecision): string {
+function stepDecisionText(
+  decision: FactoryDecision,
+  candidate: FactoryCandidate | undefined,
+): string {
   switch (decision) {
+    case 'keep':
+      return candidate !== undefined && memoryReviewOf(candidate) !== null
+        ? 'later'
+        : decision;
     case 'rule_keep':
       return 'keep rule';
     case 'rule_discard':
@@ -519,11 +526,8 @@ function stepDecisionText(decision: FactoryDecision): string {
 // The running or done sheet: one row per step, named by its finding.
 export function applySheetOf(data: FactoryState): ApplySheetInput {
   const { apply } = data;
-  const titles = new Map(
-    reportFindings(data).map((finding) => [
-      finding.key,
-      finding.candidate.title,
-    ]),
+  const findings = new Map(
+    reportFindings(data).map((finding) => [finding.key, finding.candidate]),
   );
   const total = apply.steps.length;
   const done = apply.steps.filter((step) => step.result === 'done').length;
@@ -536,10 +540,11 @@ export function applySheetOf(data: FactoryState): ApplySheetInput {
     hasSession: apply.sessionRow !== null,
     steps: apply.steps.map((step) => {
       const factory = step.key.slice(0, step.key.indexOf('/'));
-      const title = titles.get(step.key) ?? step.key.slice(factory.length + 1);
+      const candidate = findings.get(step.key);
+      const title = candidate?.title ?? step.key.slice(factory.length + 1);
       return {
         name: `${factory} · ${title}`,
-        decision: stepDecisionText(step.decision),
+        decision: stepDecisionText(step.decision, candidate),
         dot: STEP_DOTS[step.result],
         detail: step.detail,
         isFailed: step.result === 'failed',

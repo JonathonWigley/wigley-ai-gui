@@ -216,6 +216,23 @@ describe('readReport', () => {
     ...REPORT,
     factories: [{ ...REPORT.factories[0], candidates: [CANDIDATE] }],
   };
+  const withMemoryReview = {
+    ...REPORT,
+    factories: [
+      {
+        ...REPORT.factories[0],
+        candidates: [
+          {
+            ...CANDIDATE,
+            memory_review: memoryReview({
+              replacement: 'New words.',
+              sources: 'managers/D9',
+            }),
+          },
+        ],
+      },
+    ],
+  };
   const withTrack = {
     ...REPORT,
     factories: [{ ...REPORT.factories[0], name: 'hill', kind: 'track' }],
@@ -237,6 +254,14 @@ describe('readReport', () => {
       expected: {
         ok: true,
         report: withCandidate as unknown as FactoryReport,
+      },
+    },
+    {
+      case: 'a candidate with a memory_review holding replacement and sources',
+      stdout: printed(withMemoryReview),
+      expected: {
+        ok: true,
+        report: withMemoryReview as unknown as FactoryReport,
       },
     },
     {
@@ -374,7 +399,14 @@ describe('readReport', () => {
       ),
     })),
     ...[
-      { case: 'a field that is no string', review: { ...memoryReview(), rule: 4 } },
+      {
+        case: 'a field that is no string',
+        review: { ...memoryReview(), rule: 4 },
+      },
+      {
+        case: 'a replacement that is no string',
+        review: { ...memoryReview(), replacement: 4 },
+      },
       {
         case: 'no evidence',
         review: { ...memoryReview(), evidence: undefined },

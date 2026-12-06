@@ -711,7 +711,7 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
     proposal carries a `memory_review` and draws the MemoryReviewCard primitive (Primitives, above) in place of the
     FindingCard, under the kind line alone: no finding title, the card draws its own `Memory Review: <name>` heading; its decision area holds `Keep`, `Discard`, `Replace` (only with
     proposed wording) and `Later`, with `a`, `x`, `r` and `w` hints, and its mini-list marks are `✓` kept in
-    `status-success`, `✕` discarded in `status-error` and `✎` replaced in `status-success`.
+    `status-success`, `✕` discarded in `status-error` and `✎` replaced in `status-success` and `↻` later in `fg-secondary`.
   - **Summary:** the walk header with `<n> of <n> decided`, one line counting each decision (a Memory Review's `Later`
     counted as `later`, apart from `kept watching`), and a `secondary`
     `Next task ›` Button with its Enter hint.

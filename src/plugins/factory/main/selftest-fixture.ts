@@ -7,32 +7,7 @@ import {
   type FactoryState,
   type FactoryTaskRow,
 } from '../contract';
-
-// A findings card with only `headline` set: untested, nothing in its sources.
-export function untestedCard(headline: string): FactoryCard {
-  return {
-    headline,
-    changes: { today: [], after: [] },
-    why: { problem: headline, seen: '' },
-    performance: {
-      kind: 'untested',
-      stale: false,
-      line: 'untested',
-      would_show: null,
-    },
-    confidence: null,
-    risk: null,
-    sources: {
-      decision: null,
-      edits: [],
-      draft_text: null,
-      occurrences: [],
-      not_checked: [],
-      disprove: null,
-      counts: [],
-    },
-  };
-}
+import { untestedCard } from '../sample-card';
 
 // The sample week's Monday, 30 November 2026, at `hour`:`minute` local time,
 // as ISO: each time shows as written in any time zone.

@@ -15,6 +15,7 @@ import type {
 } from '../layouts/layout';
 import {
   applyLabel,
+  applySheetOf,
   attentionItems,
   bottomBarOf,
   cardOf,
@@ -347,6 +348,16 @@ describe('markOf', () => {
       tone: 'tertiary',
     },
     {
+      case: 'keep on a memory review (Later)',
+      queue: 'card',
+      review: true,
+      decision: 'keep',
+      failed: false,
+      cursor: false,
+      mark: '↻',
+      tone: 'secondary',
+    },
+    {
       case: 'revert',
       queue: 'notice',
       decision: 'revert',
@@ -400,8 +411,11 @@ describe('markOf', () => {
       mark: '○',
       tone: 'tertiary',
     },
-  ] as const)('$case', ({ queue, decision, failed, cursor, mark, tone }) => {
-    expect(markOf(queue, decision, failed, cursor)).toEqual({
+  ] as const)('$case', (row) => {
+    const { queue, decision, failed, cursor, mark, tone } = row;
+    const review = 'review' in row ? memoryReview() : null;
+    const subject = candidate('m', { queue, memory_review: review });
+    expect(markOf(subject, decision, failed, cursor)).toEqual({
       mark,
       markTone: tone,
     });
@@ -454,6 +468,41 @@ describe('summaryLine', () => {
     expect(summaryLine('Decisions review', findings, data)).toBe(
       'Decisions review: 1 approved, 1 rejected, 1 rule kept, 1 discarded, 1 replaced, 1 later, 1 kept watching',
     );
+  });
+});
+
+describe('applySheetOf', () => {
+  it('tags a Memory Review keep as later and a findings keep as keep', () => {
+    const data = factoryState({
+      report: {
+        schema: 'factory.report/2',
+        generated: '',
+        week_start: '2026-11-30',
+        watch: [],
+        blockers: [],
+        factories: [
+          factory(
+            [],
+            [
+              candidate('r', { memory_review: memoryReview() }),
+              candidate('f'),
+            ],
+          ),
+        ],
+      },
+      apply: {
+        phase: 'running',
+        sessionRow: null,
+        steps: [
+          { key: 'retro/r', decision: 'keep', result: 'done', detail: null },
+          { key: 'retro/f', decision: 'keep', result: 'done', detail: null },
+        ],
+      },
+    });
+    expect(applySheetOf(data).steps.map((step) => step.decision)).toEqual([
+      'later',
+      'keep',
+    ]);
   });
 });
 

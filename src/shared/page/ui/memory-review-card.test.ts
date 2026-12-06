@@ -154,9 +154,12 @@ describe('memoryReviewCard', () => {
         ),
       ).toEqual(leads.map((lead) => `${lead}:`));
       // Block content stays inside its bullet.
-      expect(html.indexOf('Second paragraph.')).toBeLessThan(
-        html.indexOf('</ul>'),
-      );
+      if (evidence[0].text.includes('Second paragraph.')) {
+        expect(html).toContain('Second paragraph.');
+        expect(html.indexOf('Second paragraph.')).toBeLessThan(
+          html.indexOf('</ul>'),
+        );
+      }
     },
   );
 

@@ -1,7 +1,7 @@
 import type { FactoryMemoryReview } from './contract';
 
 // Shipped with the self-test fixture, which builds its sample cards from it.
-export { untestedCard } from './main/selftest-fixture';
+export { untestedCard } from './sample-card';
 
 // A Memory Review with one evidence item, no proposed wording and no sources.
 export function memoryReview(

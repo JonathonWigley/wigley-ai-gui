@@ -552,7 +552,7 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
             title: finding.candidate.title,
             kind: kindInWords(finding.candidate.kind),
             isCursor,
-            ...markOf(finding.candidate.queue, decision, hasFailure, isCursor),
+            ...markOf(finding.candidate, decision, hasFailure, isCursor),
           },
           kitFor('walk', rollback),
         ),
