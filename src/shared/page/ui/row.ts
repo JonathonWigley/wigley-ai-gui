@@ -44,18 +44,42 @@ export function row(options: RowOptions): HTMLElement {
 // Makes `root` clickable the way a row with `onClick` is: `ui-row--action`,
 // a mousedown that takes no focus, and a click that runs `onClick` unless the
 // root is `is-disabled`. A press on a root that is draggable at the time keeps
-// its default and so may take focus: Chromium starts no HTML5 drag from a
-// mousedown whose default was prevented.
+// its default, since Chromium starts no HTML5 drag from a mousedown whose
+// default was prevented; that default moves focus to the root's nearest
+// focusable ancestor, so the click or the drag's end gives focus back to the
+// element that held it, unless something else took focus meanwhile.
 export function rowAction(root: HTMLElement, onClick: () => void): void {
   root.classList.add('ui-row--action');
+  // The element focused as a press on the draggable root began, undefined
+  // while no such press waits on its click or drag end.
+  let focusBeforePress: HTMLElement | null | undefined = undefined;
+  const giveFocusBack = () => {
+    const before = focusBeforePress;
+    focusBeforePress = undefined;
+    if (before === undefined || before === null || !before.isConnected) {
+      return;
+    }
+    const active = document.activeElement;
+    if (active === before) {
+      return;
+    }
+    // Focus the press put on an element over the root, or dropped.
+    if (active === null || active.contains(root)) {
+      before.focus({ preventScroll: true });
+    }
+  };
   root.addEventListener('mousedown', (event) => {
     if (!root.draggable) {
       event.preventDefault();
+      return;
     }
+    focusBeforePress = document.activeElement as HTMLElement | null;
   });
   root.addEventListener('click', () => {
     if (!root.classList.contains('is-disabled')) {
       onClick();
     }
+    giveFocusBack();
   });
+  root.addEventListener('dragend', giveFocusBack);
 }

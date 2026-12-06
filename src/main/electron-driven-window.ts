@@ -26,6 +26,8 @@ export function electronDrivenWindow(window: BrowserWindow): DrivenWindow {
     hasPainted = false;
     navigations += 1;
     pendingRuns.rejectAll();
+    // A drag the old page held went with it.
+    heldDragData = null;
   });
   webContents.on('render-process-gone', () => pendingRuns.rejectAll());
   // DevTools detaches the debugger when it opens, so each call attaches it

@@ -1,14 +1,38 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { asHtml, FakeElement, installFakeDom } from '../test-dom';
+import {
+  asHtml,
+  FakeElement,
+  type FocusFakeDocument,
+  FocusFakeElement,
+  installFocusFakeDom,
+} from '../test-dom';
 import { rowAction } from './row';
 
+let doc: FocusFakeDocument;
+
 beforeEach(() => {
-  installFakeDom(vi.stubGlobal);
+  doc = installFocusFakeDom(vi.stubGlobal);
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
+
+// A focused text box beside a list box holding a draggable row, as the side
+// bar's rows box holds a manager card while a chat composer has focus.
+function draggableRowBesideFocusedBox(onClick: () => void = () => undefined) {
+  const page = new FocusFakeElement('div');
+  page.isPageRoot = true;
+  const box = new FocusFakeElement('textarea');
+  const list = new FocusFakeElement('div');
+  const root = new FocusFakeElement('div');
+  page.append(box, list);
+  list.append(root);
+  rowAction(asHtml(root), onClick);
+  asHtml(root).draggable = true;
+  box.focus();
+  return { box, list, root };
+}
 
 describe('rowAction', () => {
   // Chromium starts no HTML5 drag from a press whose default was prevented,
@@ -28,4 +52,30 @@ describe('rowAction', () => {
       expect(press.defaultPrevented).toBe(prevented);
     },
   );
+
+  // The press's default focuses the list box over the row; a click on a
+  // manager card left the composer's focus there, with no list holding keys.
+  it.each(['click', 'dragend'])(
+    'rowAction_%sAfterAPressMovedFocusOverADraggableRow_GivesFocusBack',
+    (end) => {
+      const { box, list, root } = draggableRowBesideFocusedBox();
+
+      root.fire('mousedown');
+      list.focus();
+      root.fire(end);
+
+      expect(doc.activeElement).toBe(box);
+    },
+  );
+
+  it('rowAction_ClickOnADraggableRowFocusesElsewhere_KeepsThatFocus', () => {
+    const pane = new FocusFakeElement('div');
+    const { list, root } = draggableRowBesideFocusedBox(() => pane.focus());
+
+    root.fire('mousedown');
+    list.focus();
+    root.fire('click');
+
+    expect(doc.activeElement).toBe(pane);
+  });
 });
