@@ -1,6 +1,6 @@
 # 06 — Retro check M54
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · follows `check_wake_replies` (M3) in the same file; the rule is pinned
 Wave: 1 · Depends on: none in this plan (external: `messaging-rebuild` task 14 on `ai` `main`, plan.md Preconditions — when its grep prints nothing, make skips this task, leaves its box open and runs the rest)
@@ -35,3 +35,5 @@ Done when: from `wigley-ai-marketplace`, `(cd plugins/wigley/scripts/retro && py
 Commit:    one commit for the group
 
 ## Proof
+
+Commit ai dfec42d80 · proof: diff read: check_unannounced_results and M54 in replies.py, CHECKS appended, docstrings, manifests bumped; py_compile passed · concerns: branch already held messaging-rebuild's unpushed 3.22.0, bumped to 3.23.0; lands after messaging-rebuild

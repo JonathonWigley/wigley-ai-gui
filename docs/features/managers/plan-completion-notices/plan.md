@@ -147,7 +147,7 @@ Critical path: 01 → 03 → 04 → 07
 - [x] [Chat message-tool seam](01-chat-message-tools.md)
 - [x] [The tell_user tool](02-tell-user-tool.md)
 - [x] [Completion-check Stop hook script](05-completion-hook-script.md)
-- [ ] [Retro check M54](06-retro-check.md)
+- [x] [Retro check M54](06-retro-check.md)
 
 ### Wave 2
 - [x] [Completion-check handler](03-completion-check-handler.md) — after 02 (start.ts), 01 (chat/contract.ts)
@@ -170,6 +170,7 @@ Review base: 5569b22b9
 - 03 · deep · a37ea7a8f · diff read: COMPLETION_CHECK_HOOK, createCompletionCheck with the four pinned deps, isMailOnlyTurn on ChatMainExports; wave typecheck and lint passed · concerns: managers start.test.ts changed outside Files (fakes needed addHookHandler); 'ask_round' literal where AGENTS.md prefers turnRoleOf (forms constant not importable from managers); rejected messagesOf logs nothing (deps carry no log); assumes the Stop hook is answered before chat's turnFinished clears the turn — unproved until the live session; AGENTS.md chat main exports list lacks isMailOnlyTurn (task 07)
 - 04 · standard · 8f4461de8 · diff read: managers page registers addMessageTool(mcp__plugin_auri_auri__tell_user), fake harness FAKE_TELL_TEXT turn; wave typecheck and lint passed · concerns: fake harness comment above FAKE_TELL_TEXT says it tells the manager (handed to 07); tell entry summary 'Done' assumes toolSummary's first-string fallback; drawn message proved only by 08
 - 07 · standard · 26a6bf6d3 · diff read: each written-ahead doc checked against 01-05's code; lint passed; readme-coverage runs at the test gate · concerns: M54 checked against plan.md only (06 not landed)
+- 06 · standard · ai dfec42d80 · diff read: check_unannounced_results and M54 in replies.py, CHECKS appended, docstrings, manifests bumped; py_compile passed · concerns: branch already held messaging-rebuild's unpushed 3.22.0, bumped to 3.23.0; lands after messaging-rebuild
 ### Contract changes
 ### Rulings
 - Preflight: rebased completion-notices onto messaging-rebuild 8af20d12c (task 10 and mailbox.send present); Stop hook contract re-read and confirmed as planned; task 06 waits (rebuild task 14 not yet on ai main) — plan Preconditions — 06 lands later or the user decides · main agent
@@ -182,5 +183,6 @@ Review base: 5569b22b9
 - 04: emitToolTurn generalised from Bash-only to any tool · group 04
 - 07: managers design gains a D59 bullet (the written-ahead commit cited D59 inline only) · group 07
 - 06: rebuild task 14 is committed on ai branch messaging-rebuild (4bce25ce3), not ai main; task 06 builds on that branch's local tip in worktree ~/Documents/.worktrees/ai-completion-notices (branch completion-notices-m54) and lands after messaging-rebuild lands (AGENTS.md § Git: unpushed peer work is a base). The app branch already builds on messaging-rebuild, so both pushes wait on the rebuild's land.
+- 06: miss detail names the turn's first result or worker-stopped mail · group 06
 ### Review rounds
 ### Test gate
