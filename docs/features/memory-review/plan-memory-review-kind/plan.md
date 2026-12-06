@@ -281,5 +281,6 @@ Review base: d7ab3bce2
 - 07: sign-off attempt 2 sent back (choice label broke mid-word in the live-size card); fixed in forms.css 576f48bf7 (label keeps 8em per line, Recommended tag wraps below right-aligned); attempt 3 sent as round 1796582557-1b6ccb9b
 - 07: attempt 3 sent back (Recommended tag had dropped below the label; reference keeps it on the first line); fixed 70452d2e7 (label shrinks only to its longest word, no row wrap); attempt 4 sent as round 1796582708-2409c206
 - 07: attempt 4 answered untouched with the user's note that captures were too narrow (window was 1146x665 pt, half the live size); recaptured at 2292x1329 pt in real 2x (drive window 4584x2658, zoom 2), whole card plus whole window; attempt 5 sent as round 1796582977-301e7c34
+- 07: attempt 5 answered untouched (user: no full window, no narrow bars; render fresh or crop from a 16:9 window). Reference re-drawn by the trial layout memory-review-factory with the same D13/D14 content in drive run mr-ref; full width showed two real gaps (If discarded beside Record; markdown evidence list), fixed 3a2a19d59; attempt 6 sent as round 1796583450-d887b7bc with card crops only
 ### Review rounds
 ### Test gate
