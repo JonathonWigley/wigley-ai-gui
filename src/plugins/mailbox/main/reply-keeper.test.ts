@@ -6,37 +6,39 @@ import { createReplyKeeper, type FinishedTurn } from './reply-keeper';
 const ROW = 'row-mgr';
 const OTHER = 'row-other';
 
-// Mail the row took in at turns 3 and 4, oldest first, then a message the
-// other row took in at turn 4 and the row at turn 2.
-const MAIL: readonly RowMail[] = [
-  { id: 1, turns: { [ROW]: 3 } },
-  { id: 2, turns: { [ROW]: 4 } },
-  { id: 3, turns: { [ROW]: 4 } },
-  { id: 4, turns: { [ROW]: 2, [OTHER]: 4 } },
-].map(({ id, turns }) => ({
-  message: mailMessage({ id, to: Object.keys(turns) }),
-  receipts: Object.entries(turns).map(([rowId, turn]) =>
-    receipt({ messageId: id, rowId, state: 'delivered', turn }),
-  ),
-}));
+// The row's mail, oldest first: three it took in, and one whose `delivered`
+// receipt is not written yet.
+const MAIL: readonly RowMail[] = [1, 2, 3, 4].map((id) => {
+  const isDelivered = id !== 4;
+  return {
+    message: mailMessage({ id, to: [ROW] }),
+    receipts: [
+      receipt({
+        messageId: id,
+        rowId: ROW,
+        state: isDelivered ? 'delivered' : 'queued',
+        turn: isDelivered ? 4 : null,
+      }),
+    ],
+  };
+});
 
-// Turn 4 ending idle, mail alone having started it, with a reply, unless
-// `fields` says otherwise.
+// A turn ending idle that mail alone started, took in messages 2 and 3 and
+// wrote a reply, unless `fields` says otherwise.
 function finished(fields: Partial<FinishedTurn>): FinishedTurn {
   return {
     how: 'idle',
-    turn: 4,
     mailOnly: true,
     mailTurnReply: 'Merged it.',
+    mailIds: [2, 3],
     ...fields,
   };
 }
 
 describe('createReplyKeeper', () => {
-  // Breaks if the reply goes to the oldest message of the turn or to one
-  // another row took in at that turn, or is kept for a turn mail alone did
-  // not start, a rested turn, a turn with no reply, or a turn that took in no
-  // message.
+  // Breaks if the reply goes to the oldest message the turn took in, waits on
+  // the message's `delivered` receipt, or is kept for a turn mail alone did not
+  // start, a rested turn, a turn with no reply, or mail not in the row's view.
   it.each<{
     case: string;
     turn: FinishedTurn;
@@ -48,6 +50,11 @@ describe('createReplyKeeper', () => {
       replies: { '3': 'Merged it.' },
     },
     {
+      case: 'a turn that ended before its receipt was written',
+      turn: finished({ mailIds: [4] }),
+      replies: { '4': 'Merged it.' },
+    },
+    {
       case: 'a turn mail alone did not start',
       turn: finished({ mailOnly: false }),
       replies: {},
@@ -55,8 +62,8 @@ describe('createReplyKeeper', () => {
     { case: 'a rested turn', turn: finished({ how: 'rested' }), replies: {} },
     { case: 'no reply', turn: finished({ mailTurnReply: null }), replies: {} },
     {
-      case: 'no message taken in at that turn',
-      turn: finished({ turn: 9 }),
+      case: "mail not in the row's view",
+      turn: finished({ mailIds: [9] }),
       replies: {},
     },
   ])('turnFinished ($case)', ({ turn, replies }) => {

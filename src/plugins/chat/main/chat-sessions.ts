@@ -40,7 +40,12 @@ import { isSameJson } from '../../../shared/json';
 import { createListeners } from '../../../shared/listeners';
 import { MAIL_END_LINE, readEnvelopes } from '../../../shared/mail-envelope';
 import { refusalOf } from '../image-rules';
-import { mailTurnReply, readMail, tookInMailOnly } from '../mail-turns';
+import {
+  mailTakenIn,
+  mailTurnReply,
+  readMail,
+  tookInMailOnly,
+} from '../mail-turns';
 import { isWorkRunning } from '../session-work';
 import {
   type AgentSession,
@@ -1616,13 +1621,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // entries since the row's last turn end, which this end then becomes.
   function readTurnEnd(
     session: HeldSession,
-  ): Pick<ChatMainEvents['turnFinished'], 'mailOnly' | 'mailTurnReply'> {
+  ): Pick<
+    ChatMainEvents['turnFinished'],
+    'mailOnly' | 'mailTurnReply' | 'mailIds'
+  > {
     const entries = session.slots.entries();
     const since = session.lastFinishedEntryId;
     session.lastFinishedEntryId = entries.at(-1)?.id ?? null;
     return {
       mailOnly: tookInMailOnly(entries, since),
       mailTurnReply: mailTurnReply(entries, since),
+      mailIds: mailTakenIn(entries, since),
     };
   }
 

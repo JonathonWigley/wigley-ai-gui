@@ -640,7 +640,9 @@ interview on 2026-10-23; this file is the record of both.
   harness turn since the row's last turn end that took in a message is one mail alone started, and one is, read
   from the entries after the last entry at that end (only the last harness turn before the first end), and
   `mailTurnReply`: the main agent's last text, trimmed, in those of them mail alone started, or null, so a
-  stretch that mixed in another message still hands on the reply its hidden turns held.
+  stretch that mixed in another message still hands on the reply its hidden turns held, and `mailIds`: the ids
+  in the envelopes of every message those turns took in, in the order taken in, so a listener knows the mail a
+  turn took in without waiting on the mailbox's receipts.
 - **Turn finished**: when the window is not focused or the session is not on screen, the row is marked, with no
   system notification. A row launched `unattended` is not marked: nobody waits on it, and neither is a turn that
   mail alone started on a chat-only row, since its chat drew nothing of it.

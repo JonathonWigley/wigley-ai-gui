@@ -112,35 +112,19 @@ function startMailbox(options: {
 const MANAGER = 'row-mgr';
 const OTHER = 'row-other';
 
-// Mail the manager took in at turns 3 and 4, oldest first, then a message to
-// both rows that the other took in at turn 4 and the manager at turn 2.
-async function storeTakenInByTurn(): Promise<MailStore> {
+// Mail to the manager, oldest first, with no receipt written yet.
+async function storeOfManagerMail(): Promise<MailStore> {
   const store = createMemoryMailStore();
-  const takenIn: {
-    id: number;
-    to: string[];
-    turns: Record<string, number>;
-  }[] = [
-    { id: 1, to: [MANAGER], turns: { [MANAGER]: 3 } },
-    { id: 2, to: [MANAGER], turns: { [MANAGER]: 4 } },
-    { id: 3, to: [MANAGER], turns: { [MANAGER]: 4 } },
-    { id: 4, to: [MANAGER, OTHER], turns: { [MANAGER]: 2, [OTHER]: 4 } },
-  ];
-  for (const { id, to, turns } of takenIn) {
+  for (const id of [1, 2, 3]) {
     await store.appendMessage(
-      mailMessage({ id, to, toTitles: to.map(() => 'Row') }),
+      mailMessage({ id, to: [MANAGER], toTitles: ['Manager'] }),
     );
-    for (const [rowId, turn] of Object.entries(turns)) {
-      await store.appendReceipt(
-        receipt({ messageId: id, rowId, state: 'delivered', turn }),
-      );
-    }
   }
   return store;
 }
 
-// The manager's turn 4 ending idle, mail alone having started it, with a
-// reply, unless `fields` says otherwise.
+// The manager's turn 4 ending idle, mail alone having started it, taking in
+// messages 2 and 3, with a reply, unless `fields` says otherwise.
 function turnFinished(
   fields: Partial<ChatMainEvents['turnFinished']>,
 ): ChatMainEvents['turnFinished'] {
@@ -151,6 +135,7 @@ function turnFinished(
     stopped: false,
     mailOnly: true,
     mailTurnReply: 'Merged it.',
+    mailIds: [2, 3],
     ...fields,
   };
 }
@@ -195,7 +180,7 @@ describe('mailboxMainPart', () => {
 
   it("shows a mail-only turn's reply in the row's view", async () => {
     const { harness, repliesOf } = startMailbox({
-      store: await storeTakenInByTurn(),
+      store: await storeOfManagerMail(),
       rowIds: [MANAGER, OTHER],
     });
     await settle();
@@ -211,7 +196,7 @@ describe('mailboxMainPart', () => {
 
   it("reply keeper drops a row's replies at its end", async () => {
     const { harness, managersState, repliesOf } = startMailbox({
-      store: await storeTakenInByTurn(),
+      store: await storeOfManagerMail(),
       rowIds: [MANAGER, OTHER],
     });
     await settle();

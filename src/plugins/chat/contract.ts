@@ -754,7 +754,9 @@ export type HistoryLoad =
 // (`mail-turns.ts`): no message of the user's or another sender's text.
 // `mailTurnReply` is the main agent's last text in those of the turns that
 // mail alone started, trimmed, or null: what a chat-only row drew nothing of,
-// though the turns since that end mixed in another message.
+// though the turns since that end mixed in another message. `mailIds` are the
+// ids of the mail in every message those turns took in, in the order taken
+// in, read from the envelopes as `mailTakenInLate`'s are.
 // `agentEvent`'s `turnStarted` and `turnEnded` report the harness stream
 // instead, replays included. A listener reading `chatSessionSlot` finds the new
 // `activity` and a current `activeTime`. `turnFinished`'s `stopped` is true
@@ -818,6 +820,7 @@ export interface ChatMainEvents extends EventShape {
     stopped: boolean;
     mailOnly: boolean;
     mailTurnReply: string | null;
+    mailIds: readonly number[];
   };
 }
 

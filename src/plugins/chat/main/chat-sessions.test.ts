@@ -2691,8 +2691,19 @@ describe('createChatSessions', () => {
     time: '14:02',
     forwarding: false,
   })}\ndone`;
+  const NOTE = `${envelopeLine({
+    id: 8,
+    kind: 'note',
+    copy: false,
+    app: false,
+    from: 'Worker',
+    to: [],
+    time: '14:03',
+    forwarding: false,
+  })}\nmerged`;
 
-  // Breaks if a turn mail alone started is not reported as such, or still marks a chat-only row.
+  // Breaks if a turn mail alone started is not reported as such, its mail ids
+  // are dropped or cut to one, or it still marks a chat-only row.
   it.each([
     {
       given: 'a mail turn on a chat-only row',
@@ -2700,6 +2711,7 @@ describe('createChatSessions', () => {
       chatOnly: true,
       mailOnly: true,
       reply: 'noted' as string | null,
+      ids: [7],
       marked: [] as string[],
     },
     {
@@ -2708,6 +2720,16 @@ describe('createChatSessions', () => {
       chatOnly: false,
       mailOnly: true,
       reply: 'noted',
+      ids: [7],
+      marked: [ROW_ID],
+    },
+    {
+      given: 'two messages in one mail turn',
+      text: `${WORKER_STOPPED}\n\n${NOTE}`,
+      chatOnly: false,
+      mailOnly: true,
+      reply: 'noted',
+      ids: [7, 8],
       marked: [ROW_ID],
     },
     {
@@ -2716,6 +2738,7 @@ describe('createChatSessions', () => {
       chatOnly: true,
       mailOnly: false,
       reply: null,
+      ids: [7],
       marked: [ROW_ID],
     },
     {
@@ -2724,11 +2747,12 @@ describe('createChatSessions', () => {
       chatOnly: true,
       mailOnly: false,
       reply: null,
+      ids: [],
       marked: [ROW_ID],
     },
   ])(
     'turnFinished_MailTurn_ReportsItAndMarksByTheRow ($given)',
-    async ({ text, chatOnly, mailOnly, reply, marked }) => {
+    async ({ text, chatOnly, mailOnly, reply, ids, marked }) => {
       const test = await started();
       test.chat.addChatOnly(() => chatOnly);
       test.setFocused(false);
@@ -2742,9 +2766,10 @@ describe('createChatSessions', () => {
         ends: emittedOf(test, 'turnFinished').map((event) => [
           event.mailOnly,
           event.mailTurnReply,
+          event.mailIds,
         ]),
         marked: test.marked,
-      }).toEqual({ ends: [[mailOnly, reply]], marked });
+      }).toEqual({ ends: [[mailOnly, reply, ids]], marked });
     },
   );
 
@@ -11721,6 +11746,7 @@ describe('createChatSessions message and turn events', () => {
       stopped,
       mailOnly: false,
       mailTurnReply: null,
+      mailIds: [],
     },
     activity: 'idle',
     activeTime,
@@ -11932,6 +11958,7 @@ describe('createChatSessions message and turn events', () => {
         stopped: false,
         mailOnly: false,
         mailTurnReply: null,
+        mailIds: [],
       },
     ]);
   });

@@ -1,5 +1,6 @@
-// Which turns mail alone started: chat's main part tells `turnFinished`
-// listeners, and its page leaves those turns out on a chat-only row.
+// Which turns mail alone started and what mail they took in: chat's main part
+// tells `turnFinished` listeners, and its page leaves those turns out on a
+// chat-only row.
 
 import { type ChatEntry, MAIN_AGENT_ID } from '../../contracts/agent';
 import { type EnvelopeHeader, readEnvelopes } from '../../shared/mail-envelope';
@@ -109,6 +110,21 @@ export function tookInMailOnly(
   return (
     turnsWithMessages.length > 0 && turnsWithMessages.every(isMailOnlyTurn)
   );
+}
+
+// The ids of the mail in the messages the turns since `sinceId` (`turnsSince`)
+// took in, in the order taken in.
+export function mailTakenIn(
+  entries: readonly ChatEntry[],
+  sinceId: string | null,
+): readonly number[] {
+  return turnsSince(entries, sinceId)
+    .flat()
+    .flatMap((entry) =>
+      entry.kind === 'user'
+        ? readMail(entry.text).mail.map(({ header }) => header.id)
+        : [],
+    );
 }
 
 // The main agent's last text, trimmed, in the turns since `sinceId`

@@ -105,7 +105,7 @@ function drawOpened(bubble, item, kit) {
     return;
   }
   const body = kit.el(bubble, 'div', 'mailbox-messages-body');
-  if (hasText) {
+  if (hasText && item.body !== null) {
     kit.markdown(body, item.body, 'mailbox-messages-markdown');
   }
   if (item.tags.length > 0) {

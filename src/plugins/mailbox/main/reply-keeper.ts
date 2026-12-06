@@ -3,14 +3,14 @@ import type { RowMail } from '../contract';
 // The parts of chat's `turnFinished` the keeper reads.
 export interface FinishedTurn {
   how: 'idle' | 'rested';
-  turn: number;
   mailOnly: boolean;
   mailTurnReply: string | null;
+  mailIds: readonly number[];
 }
 
 export interface ReplyKeeper {
   // Keeps the reply of a turn mail alone started that ended idle, on the newest
-  // message of `mail()` the row took in at that turn; true when it kept one.
+  // message of `mail()` among the mail the turn took in; true when it kept one.
   turnFinished(
     rowId: string,
     turn: FinishedTurn,
@@ -21,21 +21,12 @@ export interface ReplyKeeper {
   forget(rowId: string): void;
 }
 
-// The id of the newest message of `mail` that row `rowId` took in at `turn`,
-// null for none.
-function messageTakenInAt(
+// The id of the newest message of `mail` whose id is in `ids`, null for none.
+function newestOf(
   mail: readonly RowMail[],
-  rowId: string,
-  turn: number,
+  ids: readonly number[],
 ): number | null {
-  const taken = mail.findLast(({ receipts }) =>
-    receipts.some(
-      (receipt) =>
-        receipt.rowId === rowId &&
-        receipt.state === 'delivered' &&
-        receipt.turn === turn,
-    ),
-  );
+  const taken = mail.findLast(({ message }) => ids.includes(message.id));
   return taken?.message.id ?? null;
 }
 
@@ -43,13 +34,13 @@ function messageTakenInAt(
 export function createReplyKeeper(): ReplyKeeper {
   const replies = new Map<string, Readonly<Record<string, string>>>();
   return {
-    turnFinished(rowId, { how, turn, mailOnly, mailTurnReply }, mail) {
+    turnFinished(rowId, { how, mailOnly, mailTurnReply, mailIds }, mail) {
       const isMailTurnEndedIdle = how === 'idle' && mailOnly;
       const reply = isMailTurnEndedIdle ? mailTurnReply : null;
       if (reply === null) {
         return false;
       }
-      const id = messageTakenInAt(mail(), rowId, turn);
+      const id = newestOf(mail(), mailIds);
       if (id === null) {
         return false;
       }
