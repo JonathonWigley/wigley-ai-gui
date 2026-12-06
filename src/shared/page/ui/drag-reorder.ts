@@ -119,22 +119,27 @@ function drawLine(mark: DropMark): HTMLElement | null {
   }
   const zone = mark.zone.getBoundingClientRect();
   const head = mark.item.element.getBoundingClientRect();
+  // Screen pixels per zone pixel, so a zoomed page sets its insets in the
+  // zone's own pixels.
+  const scale =
+    mark.zone.offsetWidth > 0 ? zone.width / mark.zone.offsetWidth : 1;
+  const inset = (screenPixels: number) => `${screenPixels / scale}px`;
   const line = document.createElement('div');
   line.className = LINE_CLASS;
   const isAfter = mark.state === 'is-drop-after';
   line.classList.toggle('is-after', isAfter);
   const startInset = head.left - zone.left;
   const endInset = zone.left + zone.width - (head.left + head.width);
-  line.style.setProperty('--ui-drag-reorder-line-start', `${startInset}px`);
-  line.style.setProperty('--ui-drag-reorder-line-end', `${endInset}px`);
+  line.style.setProperty('--ui-drag-reorder-line-start', inset(startInset));
+  line.style.setProperty('--ui-drag-reorder-line-end', inset(endInset));
   if (isAfter) {
     const tail = tailOf(mark.item).getBoundingClientRect();
     const bottomInset = zone.top + zone.height - (tail.top + tail.height);
-    line.style.setProperty('--ui-drag-reorder-line-bottom', `${bottomInset}px`);
+    line.style.setProperty('--ui-drag-reorder-line-bottom', inset(bottomInset));
   } else {
     line.style.setProperty(
       '--ui-drag-reorder-line-top',
-      `${head.top - zone.top}px`,
+      inset(head.top - zone.top),
     );
   }
   mark.zone.append(line);
