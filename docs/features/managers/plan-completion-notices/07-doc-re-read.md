@@ -1,6 +1,6 @@
 # 07 — Doc re-read
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · doc-only
 Wave: 4 · Depends on: 01 (reads its code), 02 (reads its code), 03 (reads its code), 04 (reads its code), 05 (reads its code)
@@ -25,3 +25,5 @@ Done when: every named doc agrees with the code; `npm test -- scripts/readme-cov
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 26a6bf6d3 · proof: diff read: each written-ahead doc checked against 01-05's code; lint passed; readme-coverage runs at the test gate · concerns: M54 checked against plan.md only (06 not landed)
