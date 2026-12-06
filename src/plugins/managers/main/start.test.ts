@@ -162,6 +162,8 @@ const PINNED_WORKER_PATH = '/app/agent-plugin/rules/worker-of-manager.md';
 const PINNED_MANAGER = '# Manager rules\n\nPass each held form.';
 const PINNED_WORKER =
   '# Working for a manager\n\nNever close your own session.';
+// The research store's ledger under the harness's home.
+const RESEARCH_LEDGER_PATH = '/home/wigley-agents/research/research.jsonl';
 // What the start hands out for the manager rules: the file's text and the folder it was read from.
 const folderLine = '\n\nFiles these rules name are in /app/agent-plugin/rules.';
 const PINNED_MANAGER_READ = `${PINNED_MANAGER}${folderLine}`;
@@ -255,6 +257,8 @@ interface PartOptions {
   roles?: Record<string, string>;
   // Writes the app's two pinned rules files, each with a newline after its text, then restarts so the start reads them.
   pinnedRules?: boolean;
+  // Writes the research store's ledger, then restarts so the start watches it.
+  researchStore?: boolean;
   // Chat's `defaultRole`; `worker` when not given.
   defaultRole?: string;
   // The fake chat's `setRole` tells no role listener, as a delivery that has not come yet.
@@ -527,7 +531,14 @@ async function startPart(options: PartOptions = {}) {
     await harness.files.write(PINNED_MANAGER_PATH, `${PINNED_MANAGER}\n`);
     await harness.files.write(PINNED_WORKER_PATH, `${PINNED_WORKER}\n`);
   }
-  if (options.file !== undefined || options.pinnedRules === true) {
+  if (options.researchStore === true) {
+    await harness.files.write(RESEARCH_LEDGER_PATH, '');
+  }
+  if (
+    options.file !== undefined ||
+    options.pinnedRules === true ||
+    options.researchStore === true
+  ) {
     if (options.file !== undefined) {
       await harness.files.write(MANAGERS_PATH, options.file);
     }
@@ -2620,17 +2631,49 @@ describe('managersMainPart', () => {
     );
   });
 
-  // Breaks if a worker's start misses the research index of its manager's domain, the wiring reads it from another
-  // program or domain, or a start does not read it again for the next start when no ledger changed.
+  // Breaks if a worker's start misses the research index of its manager's domain, or the wiring reads it from another
+  // program or domain.
   it('rowInstructions_WorkerNote_CarriesTheResearchIndex', async () => {
     const reportLines =
       'R12 2026-12-04 Instruction scopes and workstreams\nR11 2026-12-02 Pool clone leases\nR10 2026-11-30 Look critic';
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager', w: 'worker' },
+      file: JSON.stringify(LINKED_WITH_RULES),
+      pinnedRules: true,
+    });
+    await flush();
+    const { processes } = part.harness;
+    processes.scriptProgram('research', { command: 'research', args: [] });
+    processes.script('research', ['cards', '--domain', 'harness'], {
+      code: 0,
+      stdout: `${reportLines}\n`,
+      stderr: '',
+      timedOut: false,
+    });
+    await scriptLedger(part, 'harness', 'Docs', []);
+    await flush();
+
+    expect(part.rowNote({ rowId: 'w', startedBy: null })).toBe(
+      workerNote(
+        { title: 'Docs', rowId: 'm', rules: RULES },
+        PINNED_WORKER,
+        `Research index (harness)\n${reportLines}`,
+      ),
+    );
+  });
+
+  // Breaks if a report filed in the research store waits for an intake ledger change or a worker start before the
+  // research index is read again.
+  it('researchWatch_FiledReport_ReachesTheNextWorkerNote', async () => {
+    const reportLines = 'R12 2026-12-04 Instruction scopes and workstreams';
     const newReportLine = 'R13 2026-12-05 Form filter settle';
     const part = await startPart({
       rows: ROWS,
       roles: { m: 'manager', w: 'worker' },
       file: JSON.stringify(LINKED_WITH_RULES),
       pinnedRules: true,
+      researchStore: true,
     });
     await flush();
     const { processes } = part.harness;
@@ -2646,21 +2689,20 @@ describe('managersMainPart', () => {
     await scriptLedger(part, 'harness', 'Docs', []);
     await flush();
 
-    const firstStart = part.rowNote({ rowId: 'w', startedBy: null });
     scriptCards(`${newReportLine}\n${reportLines}`);
+    await part.harness.files.append(
+      RESEARCH_LEDGER_PATH,
+      '{"event":"file","id":"R13"}\n',
+    );
     await flush();
-    const nextStart = part.rowNote({ rowId: 'w', startedBy: null });
 
-    const noteWith = (index: string) =>
+    expect(part.rowNote({ rowId: 'w', startedBy: null })).toBe(
       workerNote(
         { title: 'Docs', rowId: 'm', rules: RULES },
         PINNED_WORKER,
-        `Research index (harness)\n${index}`,
-      );
-    expect({ firstStart, nextStart }).toEqual({
-      firstStart: noteWith(reportLines),
-      nextStart: noteWith(`${newReportLine}\n${reportLines}`),
-    });
+        `Research index (harness)\n${newReportLine}\n${reportLines}`,
+      ),
+    );
   });
 
   // Breaks if a manager renamed to its domain's title waits for a file change before its standing instructions are

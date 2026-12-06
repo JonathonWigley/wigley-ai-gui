@@ -89,6 +89,7 @@ import {
 import { createMoveOnTool, MOVE_ON, MOVE_ON_TOOLS } from './move-on-tool';
 import { withNotice, withReply, withTakenIn } from './notifications';
 import { RESEARCH_INDEX } from './research-index';
+import { createResearchLedgerWatch, researchStoreRoot } from './research-watch';
 import { createReviewReminder } from './review-reminder';
 import { createRoleNotes, isRoleNotice } from './role-notes';
 import { createRulesTool, RULES_TOOLS, SET_WORKER_RULES } from './rules-tool';
@@ -327,13 +328,13 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     // Read from the published state: a demo worker shows the note in a demo, and the note grants nothing. A row that
     // starts with the manager role is never a worker, so a manager's launch of one carries no note. The note carries
-    // the research index as last read, and each start reads it again for the next.
+    // the research index as last read.
     const rowInstructions = chat.addRowInstructions(({ rowId, startedBy }) => {
       const managerId = managerAtStart(published, rowId, startedBy);
       if (managerId === null || isManagerRole(rowId)) {
         return null;
       }
-      const note = workerNote(
+      return workerNote(
         {
           title: titleOf(managerId),
           rowId: managerId,
@@ -342,8 +343,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         pinned.workerOfManager,
         researchIndexOf(managerId),
       );
-      researchIndex.refresh(realManagerDomains());
-      return note;
     });
 
     // A manager row carries the app's manager rules at each process start, after its role's own rules, then its
@@ -520,6 +519,18 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         standing.refresh(realManagerDomains());
         researchIndex.refresh(realManagerDomains());
       },
+    });
+    // A report filed in the research store reads every domain's research index again.
+    const researchWatch = createResearchLedgerWatch({
+      files: services.files,
+      timers: services.timers,
+      log,
+      root: researchStoreRoot(
+        services.agentEnvironment,
+        services.homeDir,
+        services.paths,
+      ),
+      changed: () => researchIndex.refresh(realManagerDomains()),
     });
     // A renamed manager may have a domain now: it is read without waiting for a file change.
     rows.on(() => {
@@ -1250,6 +1261,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         }
         driveActions?.dispose();
         initiativesWatch.dispose();
+        researchWatch.dispose();
         standing.dispose();
         researchIndex.dispose();
         controlsHeard.dispose();

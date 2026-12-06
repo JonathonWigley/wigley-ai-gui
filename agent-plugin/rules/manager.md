@@ -683,7 +683,9 @@ Pass relevant research to each worker, so its questions settle before they reach
 filling its context:
 
 - The app pins the domain's research index, one line per report, in each worker's note at every process start, under
-  `Research index (<domain>)`. The brief does not repeat it.
+  `Research index (<domain>)`. The app reads it again when a report is filed in the research store, when the
+  initiatives change and when a manager is tagged or renamed, so a worker started right after a report is filed sees
+  it. The brief does not repeat it.
 - Each worker's own brief names the specific findings you judged relevant to its ask, by cite line.
 - Whenever a question research may answer comes up in a worker's run, post it the findings that bear on it.
 
