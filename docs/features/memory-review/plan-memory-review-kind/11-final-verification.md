@@ -1,6 +1,6 @@
 # 11 — Final verification
 
-Status: not started
+Status: done
 Type: Task
 Wave: 5 · Depends on: every other task
 Plan: [plan.md](plan.md)
@@ -33,3 +33,5 @@ Risk tier: a new item kind on the shared forms path and a new Factory decision p
 Dropped: field validation cases pinned by task 02's parse tests; card block order pinned by task 01's tests.
 
 ## Proof
+
+Commit a954c860e · proof: drive run mr-final at 59bf3dd2d: 1 round trip (rail F1 M1 M2 1, key 3 inert without replacement, result records/verdicts/choice_text; look-checks hook allow and deny; long word wraps) PASS; 2 bad recommend and record refused naming the field PASS; 3 live via relay as boss: answer_round refused up front, settle refused, pass_round recommend change shown, Next line drops answer_round PASS; 4 Factory demo: general card, D13 no Replace, D14 Replace, confirm Discard and Later groups, apply done 2 of 2 tagged discard rule / later PASS; 5 form cards match sign-off renders, Factory card matches in block order and accents PASS · concerns: Factory card shows a meta line where the reference had a kind chip, and the record chip and Possibly stale share a row at live width; apply log line for Later says keep

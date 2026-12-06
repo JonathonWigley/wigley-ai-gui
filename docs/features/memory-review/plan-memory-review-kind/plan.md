@@ -256,7 +256,7 @@ Critical path: 01 → 05 → 07 → 08 → 10
 ### Wave 5
 - [x] [Remove the trial layouts](09-remove-trial-layouts.md) — after 05, 07
 - [x] [Docs and doc re-read](10-docs.md) — after every code task
-- [ ] [Final verification](11-final-verification.md)
+- [x] [Final verification](11-final-verification.md)
 
 ## Run log
 
@@ -273,6 +273,7 @@ Review base: d7ab3bce2
 - 09 · standard · 4ec4f6df1 · forms layouts folder holds only layout.d.ts; five folders copied to look-target/trial-layouts (diff -r identical); greps empty; pickLayout skips a missing name (pick.ts:17-26) · concerns: none
 - 08 · hard · ec6aae17d · diff read: FactoryMemoryReview, memory_review?, FactoryDecision rule_*, CardInput union, DecisionInput.memoryReview present; factory markdown dep renders block markdown (base-kit.ts:241-243, 313-314); typecheck clean; tests wait for the gate · concerns: selftest-fixture.ts (shipped) imports untestedCard from factory-card.test-support.ts; design.md:219 walk keys lack r (task 10); fixture week note now 'Three runs started late'
 - 10 · standard · 43160d5ea · diff read in both repos (app 43160d5ea, ai 71589ad20); done-when grep empty; tool-definitions no longer says 'mix of the three' · concerns: ai README now documents memory_review.rule as str|null while FactoryMemoryReview.rule is string (review); DESIGN.md says the Memory Review card draws 'under the same title and kind line' though layout.js draws no h2 for it
+- 11 · hard · a954c860e · drive run mr-final at 59bf3dd2d: 1 round trip (rail F1 M1 M2 1, key 3 inert without replacement, result records/verdicts/choice_text; look-checks hook allow and deny; long word wraps) PASS; 2 bad recommend and record refused naming the field PASS; 3 live via relay as boss: answer_round refused up front, settle refused, pass_round recommend change shown, Next line drops answer_round PASS; 4 Factory demo: general card, D13 no Replace, D14 Replace, confirm Discard and Later groups, apply done 2 of 2 tagged discard rule / later PASS; 5 form cards match sign-off renders, Factory card matches in block order and accents PASS · concerns: Factory card shows a meta line where the reference had a kind chip, and the record chip and Possibly stale share a row at live width; apply log line for Later says keep
 ### Contract changes
 ### Rulings
 - Two repos, two review bases: app d7ab3bce2, ai repo d8ee3a83d (worktree branch memory-review-kind in each) — the plan spans both repos — a single base would miss the ai range · main agent
