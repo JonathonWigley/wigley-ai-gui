@@ -610,10 +610,10 @@ export interface ChatChannel extends ChannelShape {
     // compacts it under `Restart: loading current rules`, so it loads the
     // current rules; `chat.session` keeps `running` true, no `processEnded`
     // fires for the swap, and the entries, queue and row flags stay. While a
-    // turn, a compaction, an attach, a resting start, background work or a
-    // waiting permission card keeps the row busy it waits, with a notice;
-    // queued messages still go while only background work or a card is the
-    // cause. A rest drops a waiting restart with a notice, a clear or a close
+    // turn, a compaction, an attach, a resting start, a written message not
+    // yet taken in, background work or a waiting permission card keeps the
+    // row busy it waits, with a notice; queued messages still go while any
+    // background work or card is a cause. A rest drops a waiting restart with a notice, a clear or a close
     // without one. Resolves once the restarted process has started and its
     // compaction has begun, or once a pending restart is recorded. Rejects
     // when the start throws (the row rests, `sessionRested` carries the

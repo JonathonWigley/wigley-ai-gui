@@ -615,13 +615,15 @@ interview on 2026-10-23; this file is the record of both.
   - **When**: typed while the row is busy, it waits, and runs at the row's next idle point at which nothing keeps
     the row busy, before any queued message. Busy is a turn or a compaction running or asked for, an attach or a
     resting start running, a written message the process has not taken in yet, background work (subagents, tasks)
-    running, or a permission card waiting, since the swap would kill that work or strand the card. While a turn, a
-    compaction, an attach, a resting start or an unsent write is the cause, the notice is `Restart waits for the turn
-    to end` and no queued message goes ahead of the restart. While only background work or a card is the cause, the
-    notice is `Restart waits for background work and permission cards to finish`, and queued messages go at idle as
-    usual. A card answered or a resting start settling runs the waiting restart when the process is idle, as an
-    idle point does. Background work ending does not: Claude runs a turn of its own on a task's notification or a
-    subagent's hand-back, and the idle after that turn runs the restart. A second
+    running, or a permission card waiting, since the swap would kill that work or strand the card. While any
+    background work or a card is a cause, with a turn or without, the notice is `Restart waits for background work
+    and permission cards to finish`, and queued messages go at idle as usual. While only a turn, a compaction, an
+    attach, a resting start or an unsent write is the cause, the notice is `Restart waits for the turn to end` and no
+    queued message goes ahead of the restart. A card answered or a resting start settling runs the waiting restart
+    when the process is idle, as an idle point does. Background work ending does not: a restart waiting on it runs
+    at the next harness idle after the work ends. Claude usually runs a turn of its own on a task's notification or
+    a subagent's hand-back; when none follows (tasks stopped by an interrupt at idle, for example), the restart waits
+    for the end of the user's next turn, so a message sent meanwhile runs under the old rules first. A second
     `/restart` while one waits or runs adds nothing, and logs it. The turn that ends still raises its usual
     turn-finished signals. A waiting restart is dropped when the row rests, clears, closes or detaches; a rest, a
     failed attach or the harness leaving adds
@@ -647,7 +649,7 @@ interview on 2026-10-23; this file is the record of both.
     idle swap leaves listeners nothing open.
   - **Writes and refusals**: a restart blocks writes only while its new process starts, from its start until its
     compaction begins: a send then queues and nothing writes, and `clear` and `compact` are refused. A restart
-    waiting blocks neither, though no queued message goes ahead of it at an idle point unless only background work
+    waiting blocks neither, though no queued message goes ahead of it at an idle point unless background work
     or a card keeps it waiting.
   - **Failure**: a start that throws leaves the row resting with the error notice `Restart failed: <reason>`, sends
     `sessionRested` with the reason, and, for a row that was running, fires `processEnded` as a `crash` carrying

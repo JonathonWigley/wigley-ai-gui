@@ -7009,8 +7009,8 @@ describe('createChatSessions restart', () => {
     },
   );
 
-  // Breaks if a restart waiting only on background work or a permission card
-  // holds the queue, shows the turn's notice, runs into the work, runs at a
+  // Breaks if a restart waiting on background work or a permission card, with
+  // a turn or without, holds the queue, shows the turn's notice, runs into the work, runs at a
   // background end ahead of the turn Claude runs on it, or never runs.
   it.each<{
     given: string;
@@ -7023,6 +7023,15 @@ describe('createChatSessions restart', () => {
       given: 'background work running',
       arrange: async (test) => {
         test.process.events.agentEvent(backgroundEvent(1000, 1));
+        return () => test.process.events.agentEvent(backgroundEvent(1000, 0));
+      },
+      runsAtRelease: false,
+    },
+    {
+      given: 'background work running during a turn',
+      arrange: async (test) => {
+        test.process.events.agentEvent(backgroundEvent(1000, 1));
+        test.activity('working');
         return () => test.process.events.agentEvent(backgroundEvent(1000, 0));
       },
       runsAtRelease: false,

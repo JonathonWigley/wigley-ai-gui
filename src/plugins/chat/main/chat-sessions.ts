@@ -498,11 +498,11 @@ export interface ChatSessions {
   // start or a written message not yet taken in keeps the row busy, the
   // restart waits with the info notice `Restart waits for the turn to end`
   // and runs at the row's next idle, ahead of any queued message, after the
-  // turn's own `turnFinished`. While only background work (subagents, tasks)
-  // or a waiting permission card keeps it busy, it waits with the info notice
-  // `Restart waits for background work and permission cards to finish`,
-  // queued messages go at idle as usual, and it runs at the first idle the
-  // row is busy with none of these; a restart already waiting or running makes a
+  // turn's own `turnFinished`. While any background work (subagents, tasks)
+  // or a waiting permission card keeps it busy, with a turn or without, it
+  // waits with the info notice `Restart waits for background work and
+  // permission cards to finish`, queued messages go at idle as usual, and it
+  // runs at the first idle the row is busy with none of these; a restart already waiting or running makes a
   // second one log and add nothing. From its start until its compaction
   // begins, a send queues and nothing writes. The compaction's `done` end
   // adds the info notice `Session restarted: current rules loaded`; any other
@@ -1628,7 +1628,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // A turn or a compaction runs or is asked for, an attach or a resting start
   // runs, or a message written is not taken in yet; a restart waiting on it
-  // holds the queue.
+  // alone holds the queue.
   function isTurnBusyForRestart(session: HeldSession): boolean {
     const isCompacting =
       session.slots.info().compaction !== null ||
@@ -1646,8 +1646,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Background work (subagents, tasks) runs or a permission card waits, which
-  // a restart's swap would kill or strand; a restart waiting only on it lets
-  // queued messages go.
+  // a restart's swap would kill or strand; a restart waiting on it, with a
+  // turn or without, lets queued messages go.
   function hasWorkOutsideTurn(session: HeldSession): boolean {
     return session.backgroundIds.size > 0 || session.pending.size > 0;
   }
@@ -6153,9 +6153,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   function waitToRestart(session: HeldSession, run: RestartRun) {
     run.stage = 'pending';
-    const waitsText = isTurnBusyForRestart(session)
-      ? RESTART_WAITS_TEXT
-      : RESTART_WAITS_FOR_WORK_TEXT;
+    // Work outside the turn outlasts the turn, so its notice wins.
+    const waitsText = hasWorkOutsideTurn(session)
+      ? RESTART_WAITS_FOR_WORK_TEXT
+      : RESTART_WAITS_TEXT;
     addNotice(session, waitsText, 'info');
     log(`restart of session ${session.sessionId} waits for the row to idle`);
     run.callSettled.resolve();
@@ -6163,17 +6164,18 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // Runs the row's waiting restart unless the row is busy; true while it
   // holds the queue, so no queued message goes ahead of it: it runs now, or
-  // the turn keeps it waiting.
+  // the turn alone keeps it waiting. Background work or a waiting card lets
+  // the queue go, as at a live idle.
   function runPendingRestart(session: HeldSession): boolean {
     const run = session.restart;
     if (run?.stage !== 'pending') {
       return false;
     }
-    if (isTurnBusyForRestart(session)) {
-      return true;
-    }
     if (hasWorkOutsideTurn(session)) {
       return false;
+    }
+    if (isTurnBusyForRestart(session)) {
+      return true;
     }
     runRestart(session, run).catch((error: unknown) =>
       log(
@@ -6185,9 +6187,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // A permission card answered or a resting start settling brings no idle of
   // its own: a restart they kept waiting runs now when the row's process is
-  // idle. Background work ending does not: Claude runs a turn of its own on
-  // a task's notification or a subagent's hand-back, and the idle after it
-  // runs the restart.
+  // idle. Background work ending does not: Claude usually runs a turn of its
+  // own on a task's notification or a subagent's hand-back, and the idle after
+  // it runs the restart; when none follows, the next turn's idle runs it.
   function runPendingRestartAtIdle(session: HeldSession) {
     const isIdle =
       session.process !== null &&
