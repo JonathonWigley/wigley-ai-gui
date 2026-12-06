@@ -347,6 +347,23 @@
   border-color: var(--wg-accent-tint-strong);
 }
 
+/* While a drag runs, the row under the pointer keeps its look at rest, so only
+   the drop line marks where the drag lands. */
+.ui-drag-reorder-zone:has(.is-dragging)
+  .ui-row.session-row:not(
+    .is-disabled,
+    .is-selected,
+    .session-row--slim
+  ):hover {
+  border-color: var(--wg-card-border);
+  background: var(--wg-card-background);
+}
+
+.ui-drag-reorder-zone:has(.is-dragging)
+  .ui-row.session-row.session-row--slim:not(.is-disabled, .is-selected):hover {
+  background: transparent;
+}
+
 .session-row > .ui-row-label {
   font-weight: var(--wg-weight-medium);
 }
