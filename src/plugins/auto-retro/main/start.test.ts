@@ -1514,7 +1514,7 @@ describe('autoRetroMainPart', () => {
     const part = startPart({
       strategies: [REQUESTING],
       managers: {
-        managers: { m: { answersForms: false, workerRules: '' } },
+        managers: { m: { answersForms: false } },
         workers: { 'row-hw': 'm' },
         ended: {},
       },
@@ -1781,7 +1781,7 @@ describe('autoRetroMainPart', () => {
 
   const unlinkWorker = (part: ReturnType<typeof startPart>) =>
     part.managers.set({
-      managers: { m: { answersForms: false, workerRules: '' } },
+      managers: { m: { answersForms: false } },
       workers: {},
       ended: {},
     });

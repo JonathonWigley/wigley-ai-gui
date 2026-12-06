@@ -136,14 +136,14 @@ export function reconciled(
   return roleApplied(state, rowId, role, managerRole);
 }
 
-// The row tagged as a manager with its switch off and no worker rules, detached from its own manager first.
+// The row tagged as a manager with its switch off, detached from its own manager first.
 function tagged(state: ManagersState, rowId: string): ManagersOutcome {
   const detached = unlinked(state, rowId);
   return changed({
     ...detached,
     managers: {
       ...detached.managers,
-      [rowId]: { answersForms: false, workerRules: '' },
+      [rowId]: { answersForms: false },
     },
   });
 }
@@ -186,28 +186,6 @@ export function toggleAnswers(
   });
 }
 
-// Sets the rules the manager's workers carry at each process start; `''` clears them.
-export function setWorkerRules(
-  state: ManagersState,
-  managerId: string,
-  rules: string,
-): ManagersOutcome {
-  if (!isManager(state, managerId)) {
-    return refused('not-a-manager');
-  }
-  const manager = state.managers[managerId];
-  if (manager.workerRules === rules) {
-    return SAME;
-  }
-  return changed({
-    ...state,
-    managers: {
-      ...state.managers,
-      [managerId]: { ...manager, workerRules: rules },
-    },
-  });
-}
-
 // Why a takeover of an ended manager leaves the former worker be, null when it re-links it; `isOpen` says whether
 // the row is still open.
 export function formerWorkerSkip(
@@ -224,7 +202,7 @@ export function formerWorkerSkip(
   return isWorker(state, rowId) ? 'linked' : null;
 }
 
-// The manager `managerId` takes `fromId`'s answers switch and worker rules in place of its own, and its workers.
+// The manager `managerId` takes `fromId`'s answers switch in place of its own, and its workers.
 // From a manager, every worker moves, and `fromId` stays a manager with no worker, so its close ends it releasing
 // none. From an ended manager, each former worker `formerWorkerSkip` passes is linked, and the ended entry goes.
 export function tookOver(
@@ -255,20 +233,15 @@ function tookOverManager(
   const from = state.managers[fromId];
   const own = state.managers[managerId];
   const hasWorkersToMove = workerCount(state, fromId) > 0;
-  const hasSameSwitchAndRules =
-    own.answersForms === from.answersForms &&
-    own.workerRules === from.workerRules;
-  if (!hasWorkersToMove && hasSameSwitchAndRules) {
+  const hasSameSwitch = own.answersForms === from.answersForms;
+  if (!hasWorkersToMove && hasSameSwitch) {
     return SAME;
   }
   return changed({
     ...state,
     managers: {
       ...state.managers,
-      [managerId]: {
-        answersForms: from.answersForms,
-        workerRules: from.workerRules,
-      },
+      [managerId]: { answersForms: from.answersForms },
     },
     workers: Object.fromEntries(
       Object.entries(state.workers).map(([workerId, linkedTo]) => [
@@ -293,10 +266,7 @@ function tookOverEnded(
     ...state,
     managers: {
       ...state.managers,
-      [managerId]: {
-        answersForms: ended.answersForms,
-        workerRules: ended.workerRules,
-      },
+      [managerId]: { answersForms: ended.answersForms },
     },
     workers: {
       ...state.workers,

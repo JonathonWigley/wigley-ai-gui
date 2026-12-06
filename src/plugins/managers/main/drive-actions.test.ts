@@ -11,10 +11,6 @@ import { createSeedStore, type SeedStore } from './seed-store';
 
 const ROOT = '/home/dev/managers-seed';
 
-// The one manager `setRules` knows, with its worker count.
-const MANAGER_ROW = 'row-1';
-const MANAGER_WORKERS = 2;
-
 // Managers' drive actions over deps that record each call in order. A launch hands out `row-1`, `row-2`, …, with
 // host id `host-row-<n>`; a connect hands out `app-<host id>`, whose host id is the info's; `hostSessionIdOf` rejects
 // for `failsHostIdOf`. `seeds` is a memory store of its own unless one is passed, which a second call over the same
@@ -62,10 +58,6 @@ function driveOver(
         throw new Error(`row ${rowId} has no host session id`);
       }
       return hostIds.get(rowId) ?? '';
-    },
-    setRules: async (managerId, rules) => {
-      calls.push(['setRules', managerId, rules]);
-      return managerId === MANAGER_ROW ? MANAGER_WORKERS : null;
     },
     tagManager: async (rowId) => {
       calls.push(['tagManager', rowId]);
@@ -237,47 +229,5 @@ describe('managers drive actions', () => {
       ['end', 'app-managers-seed-connected-1'],
       ['end', 'app-managers-seed-connected-2'],
     ]);
-  });
-
-  // Breaks if a drive run cannot change a manager's rules.
-  it('setRules_CallsTheRulesPath', async () => {
-    const { drive, calls } = driveOver();
-
-    const result = await drive.run('setRules', {
-      manager: MANAGER_ROW,
-      text: 'Post to Docs first.',
-    });
-
-    expect({ result, calls }).toEqual({
-      result: { workers: MANAGER_WORKERS },
-      calls: [['setRules', MANAGER_ROW, 'Post to Docs first.']],
-    });
-  });
-
-  // Breaks if a bad arg reaches the rules path or a non-manager row is told it worked.
-  it.each([
-    {
-      given: 'a manager not a string',
-      args: { manager: 4, text: 'x' },
-      error: 'manager must be a string',
-      calls: [],
-    },
-    {
-      given: 'a text not a string',
-      args: { manager: MANAGER_ROW, text: null },
-      error: 'text must be a string',
-      calls: [],
-    },
-    {
-      given: 'a row that is no manager',
-      args: { manager: 'row-9', text: 'x' },
-      error: 'row row-9 is not a manager',
-      calls: [['setRules', 'row-9', 'x']],
-    },
-  ])('setRules_BadArgsOrNoManager_Rejects: $given', async (row) => {
-    const { drive, calls } = driveOver();
-
-    await expect(drive.run('setRules', row.args)).rejects.toThrow(row.error);
-    expect(calls).toEqual(row.calls);
   });
 });

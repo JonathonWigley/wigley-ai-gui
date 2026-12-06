@@ -589,7 +589,7 @@ const ROOTS: InitiativesSnapshot = {
 function managersOf(...rowIds: string[]): ManagersState {
   return {
     managers: Object.fromEntries(
-      rowIds.map((rowId) => [rowId, { answersForms: false, workerRules: '' }]),
+      rowIds.map((rowId) => [rowId, { answersForms: false }]),
     ),
     workers: {},
     ended: {},

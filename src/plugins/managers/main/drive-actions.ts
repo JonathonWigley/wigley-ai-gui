@@ -2,11 +2,7 @@ import type { Disposable } from '../../../contracts/disposable';
 import type { Files } from '../../../contracts/files';
 import type { Paths } from '../../../contracts/paths';
 import type { DriveHost } from '../../../contracts/plugin';
-import {
-  argsObject,
-  optionalNumber,
-  requiredString,
-} from '../../../shared/drive-args';
+import { argsObject, optionalNumber } from '../../../shared/drive-args';
 import type { JsonObject } from '../../../shared/json';
 import {
   type ConnectedSession,
@@ -15,7 +11,7 @@ import {
 } from '../../sessions/contract';
 import type { SeedStore } from './seed-store';
 
-// `setRules`, `tagManager` and `attach` are the paths `set_worker_rules` and the page's calls run.
+// `tagManager` and `attach` are the paths the page's calls run.
 export interface ManagersDriveDeps {
   homeDir: string;
   paths: Paths;
@@ -25,7 +21,6 @@ export interface ManagersDriveDeps {
   connect(info: SessionInfo): ConnectedSession;
   activate(rowId: string): void;
   hostSessionIdOf(rowId: string): Promise<string>;
-  setRules(managerId: string, rules: string): Promise<number | null>;
   tagManager(rowId: string): Promise<void>;
   attach(rowId: string, managerId: string): Promise<void>;
   seeds: SeedStore;
@@ -53,9 +48,6 @@ const MAX_WORKERS = 8;
 
 const SEED_DESCRIPTION =
   "Seeds a manager and its workers: closes what an earlier managers.seed made, launches a manager chat session on profile work titled managers seed boss and tags it as Space b m does, launches owned workers (default 1) titled managers seed worker <n> and connects connected ones (default 0) as a relay would, named managers-seed-connected-<n> and each given its row, attaches each worker as Space b a does, then selects the manager. Returns { manager: { rowId, hostSessionId }, workers: [{ kind, rowId, hostSessionId }] }, owned workers first. A held round is composed after it: forms.openRound with an owned worker's hostSessionId as its sessionId, and chat.holdCompactions.";
-
-const SET_RULES_DESCRIPTION =
-  "Sets a manager's worker rules as the set_worker_rules tool does. Args: manager is the manager's row id (managers.seed returns it), text the rules; an empty text clears them. Returns { workers } with the manager's worker count.";
 
 // What the last seed made, each recorded as it was made. The folders are also saved in `seeds`, so a seed after an
 // app restart closes them; the connected sessions end with the app process.
@@ -86,7 +78,7 @@ function numbered(count: number): number[] {
   return Array.from({ length: count }, (_, index) => index + 1);
 }
 
-// `managers.seed` and `managers.setRules`; the returned `Disposable` ends the connected sessions the last seed holds.
+// `managers.seed`; the returned `Disposable` ends the connected sessions the last seed holds.
 export function addDriveActions(
   drive: DriveHost,
   deps: ManagersDriveDeps,
@@ -198,21 +190,6 @@ export function addDriveActions(
       const owned = workerCountArg(args, 'owned', 1);
       const connected = workerCountArg(args, 'connected', 0);
       return seed(owned, connected);
-    },
-  });
-
-  drive.add('setRules', {
-    description: SET_RULES_DESCRIPTION,
-    args: '{ manager: string, text: string }',
-    async run(rawArgs) {
-      const args = argsObject(rawArgs);
-      const manager = requiredString(args, 'manager');
-      const text = requiredString(args, 'text');
-      const workers = await deps.setRules(manager, text);
-      if (workers === null) {
-        throw new Error(`row ${manager} is not a manager`);
-      }
-      return { workers };
     },
   });
 

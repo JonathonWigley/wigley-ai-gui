@@ -11,9 +11,9 @@ export const MANAGERS_FILE = 'managers.json';
 
 export interface ManagersStore {
   // The saved state; the empty state when the file is missing. Rejects, naming the file, when it holds anything but a
-  // managers state. Drops, without error, each link to a row that is no manager and each link of a manager row. A
-  // manager saved before worker rules reads `''`; a file saved before ended managers reads none; a key the state does
-  // not hold, such as an earlier run's `notifications`, is ignored.
+  // managers state. Drops, without error, each link to a row that is no manager and each link of a manager row. A file
+  // saved before ended managers reads none; a key the state does not hold, such as an earlier run's `notifications` or
+  // the retired `workerRules` of a manager or an ended manager, whatever its type, is ignored.
   load(): Promise<ManagersState>;
   // Writes `state` whole, after every earlier write has settled.
   save(state: ManagersState): Promise<void>;
@@ -21,26 +21,15 @@ export interface ManagersStore {
   settled(): Promise<void>;
 }
 
-// A manager as saved: a file written before worker rules has none.
-interface SavedManager {
-  answersForms: boolean;
-  workerRules?: string;
-}
-
 // The file as saved: a file written before ended managers has none.
 interface SavedState {
-  managers: Record<string, SavedManager>;
+  managers: Record<string, { answersForms: boolean }>;
   workers: Record<string, string>;
   ended?: Record<string, EndedManager>;
 }
 
 function isManagerEntry(value: unknown): boolean {
-  if (!isJsonObject(value)) {
-    return false;
-  }
-  const hasRulesOrNone =
-    value.workerRules === undefined || typeof value.workerRules === 'string';
-  return typeof value.answersForms === 'boolean' && hasRulesOrNone;
+  return isJsonObject(value) && typeof value.answersForms === 'boolean';
 }
 
 function isEndedEntry(value: unknown): boolean {
@@ -57,7 +46,6 @@ function isEndedEntry(value: unknown): boolean {
     isTextOrNull(value.hostSessionId) &&
     isTextOrNull(value.profile) &&
     typeof value.answersForms === 'boolean' &&
-    typeof value.workerRules === 'string' &&
     hasWorkers &&
     typeof value.endedAt === 'string' &&
     !Number.isNaN(Date.parse(value.endedAt))
@@ -80,16 +68,27 @@ function isSavedState(value: unknown): value is SavedState {
   return hasManagers && hasWorkers && hasEndedOrNone;
 }
 
-// The saved state with only `answersForms` and `workerRules` on each manager, `''` for rules it lacks, only links
-// from a non-manager row to a manager, and the ended managers as saved.
+// The ended manager's fields alone, any other key it was saved with dropped.
+function endedFields(saved: EndedManager): EndedManager {
+  const { title, hostSessionId, profile, answersForms, workers, endedAt } =
+    saved;
+  return { title, hostSessionId, profile, answersForms, workers, endedAt };
+}
+
+// The saved state with only `answersForms` on each manager, only links from a non-manager row to a manager, and the
+// ended managers as saved, with only their own fields.
 function withValidLinks(saved: SavedState): ManagersState {
   const managers = Object.fromEntries(
-    Object.entries(saved.managers).map(
-      ([managerId, { answersForms, workerRules = '' }]) => [
-        managerId,
-        { answersForms, workerRules },
-      ],
-    ),
+    Object.entries(saved.managers).map(([managerId, { answersForms }]) => [
+      managerId,
+      { answersForms },
+    ]),
+  );
+  const ended = Object.fromEntries(
+    Object.entries(saved.ended ?? {}).map(([rowId, entry]) => [
+      rowId,
+      endedFields(entry),
+    ]),
   );
   const workers = Object.fromEntries(
     Object.entries(saved.workers).filter(
@@ -98,7 +97,7 @@ function withValidLinks(saved: SavedState): ManagersState {
         !Object.hasOwn(managers, workerId),
     ),
   );
-  return { managers, workers, ended: saved.ended ?? {} };
+  return { managers, workers, ended };
 }
 
 function parseFile(text: string): ManagersState {

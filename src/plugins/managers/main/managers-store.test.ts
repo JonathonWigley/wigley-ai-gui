@@ -10,8 +10,8 @@ import { createManagersStore, MANAGERS_FILE } from './managers-store';
 
 const STATE: ManagersState = {
   managers: {
-    m: { answersForms: true, workerRules: 'Post to Docs first.' },
-    n: { answersForms: false, workerRules: '' },
+    m: { answersForms: true },
+    n: { answersForms: false },
   },
   workers: { w: 'm' },
   ended: {},
@@ -22,9 +22,17 @@ const ENDED: EndedManager = {
   hostSessionId: null,
   profile: 'work',
   answersForms: true,
-  workerRules: 'R',
   workers: ['w', 'gone'],
   endedAt: '2026-12-01T09:00:00.000Z',
+};
+
+// The state as saved while managers held worker rules.
+const SAVED_WITH_RULES = {
+  managers: {
+    m: { answersForms: true, workerRules: 'Post to Docs first.' },
+    n: { answersForms: false, workerRules: '' },
+  },
+  workers: { w: 'm' },
 };
 
 const UNREADABLE = `${MANAGERS_FILE} is not a managers state`;
@@ -37,6 +45,8 @@ function setUp() {
 }
 
 describe('createManagersStore', () => {
+  // Breaks if an old file fails to load, which costs the user's managers, or a retired field survives the load and so
+  // the next save.
   it.each<{ given: string; text: string | null; expected: ManagersState }>([
     {
       given: 'a missing file',
@@ -49,13 +59,34 @@ describe('createManagersStore', () => {
       expected: STATE,
     },
     {
-      given: 'a manager saved before worker rules',
-      text: '{"managers":{"m":{"answersForms":true}},"workers":{"w":"m"}}',
+      given: 'a manager saved with worker rules drops them',
+      text: JSON.stringify(SAVED_WITH_RULES),
+      expected: STATE,
+    },
+    {
+      given: 'an ended manager saved with worker rules drops them',
+      text: JSON.stringify({
+        ...STATE,
+        ended: { old: { ...ENDED, workerRules: 'R' } },
+      }),
+      expected: { ...STATE, ended: { old: ENDED } },
+    },
+    {
+      given: 'a manager saved with worker rules that are no string',
+      text: '{"managers":{"m":{"answersForms":false,"workerRules":1}},"workers":{}}',
       expected: {
-        managers: { m: { answersForms: true, workerRules: '' } },
-        workers: { w: 'm' },
+        managers: { m: { answersForms: false } },
+        workers: {},
         ended: {},
       },
+    },
+    {
+      given: 'an ended manager saved with worker rules that are no string',
+      text: JSON.stringify({
+        ...STATE,
+        ended: { old: { ...ENDED, workerRules: 1 } },
+      }),
+      expected: { ...STATE, ended: { old: ENDED } },
     },
     {
       given: 'a file saved before ended managers',
@@ -103,10 +134,6 @@ describe('createManagersStore', () => {
     {
       given: 'a manager with no answers switch',
       text: '{"managers":{"m":{}},"workers":{}}',
-    },
-    {
-      given: 'worker rules that are no string',
-      text: '{"managers":{"m":{"answersForms":false,"workerRules":1}},"workers":{}}',
     },
     {
       given: 'a link that is no string',

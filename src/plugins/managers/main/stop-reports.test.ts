@@ -293,8 +293,8 @@ function reportsFixture(
   const reports = createStopReports({
     state: () => ({
       managers: {
-        'row-m': { answersForms: false, workerRules: '' },
-        'row-n': { answersForms: false, workerRules: '' },
+        'row-m': { answersForms: false },
+        'row-n': { answersForms: false },
       },
       workers: { 'row-w': fake.managerId },
       ended: {},

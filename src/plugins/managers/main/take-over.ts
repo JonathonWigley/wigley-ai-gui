@@ -54,10 +54,10 @@ function workersText(workerIds: readonly string[]): string {
 }
 
 // The caller manager takes over `from` in one step on the change queue. From an open manager: it takes `from`'s
-// workers, answers switch and worker rules and publishes them, so held forms route to it before `from` closes; closes
+// workers and answers switch and publishes them, so held forms route to it before `from` closes; closes
 // `from` as the user's close, which then releases no worker and records no ended manager; takes `from`'s title, or
 // `title`; and only then tells each moved worker, so the note names the final title. From an ended manager: it links
-// each former worker `formerWorkerSkip` passes, takes the ended switch and rules and drops the ended entry, closes
+// each former worker `formerWorkerSkip` passes, takes the ended switch and drops the ended entry, closes
 // nothing, takes the ended title, or `title`, then tells each linked worker. Each refusal, a title that normalizes to
 // empty included, changes nothing. A failed close or title still tells the workers, whose links already moved, and
 // rejects; nothing is rolled back but the taken-over mark, which a failed close clears. It logs its reply line, since a
@@ -148,7 +148,7 @@ export function createTakeOver(
     }
     retitle(callerId, title, tellWorkers);
     log(
-      `Took over from "${fromTitle}" (row ${fromId}): moved ${workersText(movedIds)}, copied worker rules and the answers switch, closed row ${fromId}, this row is now "${deps.titleOf(callerId)}".`,
+      `Took over from "${fromTitle}" (row ${fromId}): moved ${workersText(movedIds)}, copied the answers switch, closed row ${fromId}, this row is now "${deps.titleOf(callerId)}".`,
     );
   };
 
@@ -191,7 +191,7 @@ export function createTakeOver(
     const skippedText =
       skipped.length === 0 ? '' : `, skipped ${skipped.join(', ')}`;
     log(
-      `Took over from ended "${ended.title}" (row ${fromId}): re-linked ${workersText(relinked)}${skippedText}, copied worker rules and the answers switch, this row is now "${deps.titleOf(callerId)}".`,
+      `Took over from ended "${ended.title}" (row ${fromId}): re-linked ${workersText(relinked)}${skippedText}, copied the answers switch, this row is now "${deps.titleOf(callerId)}".`,
     );
   };
 

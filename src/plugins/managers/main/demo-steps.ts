@@ -38,8 +38,8 @@ export function registerDemoSteps(
       }
       deps.setDemoState({
         managers: {
-          [boss]: { answersForms: false, workerRules: '' },
-          [audit]: { answersForms: true, workerRules: '' },
+          [boss]: { answersForms: false },
+          [audit]: { answersForms: true },
         },
         workers: Object.fromEntries([
           ...bossWorkers.map((workerId) => [workerId, boss]),

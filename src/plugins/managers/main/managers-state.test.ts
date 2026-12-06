@@ -12,7 +12,6 @@ import {
   type ManagerEnding,
   publishedState,
   rowClosed,
-  setWorkerRules,
   reconciled,
   roleApplied,
   toggleAnswers,
@@ -23,22 +22,11 @@ import {
 // Manager `m` (switch off) with workers `w1` and `w2`, manager `n` (switch on) with no workers, and `p` a plain row.
 const STATE: ManagersState = {
   managers: {
-    m: { answersForms: false, workerRules: '' },
-    n: { answersForms: true, workerRules: '' },
+    m: { answersForms: false },
+    n: { answersForms: true },
   },
   workers: { w1: 'm', w2: 'm' },
   ended: {},
-};
-
-const RULES = 'Post to Docs first.';
-
-// `STATE` with rules `m` set for its workers.
-const WITH_RULES: ManagersState = {
-  ...STATE,
-  managers: {
-    ...STATE.managers,
-    m: { answersForms: false, workerRules: RULES },
-  },
 };
 
 const ENDED_AT = '2026-11-20T10:00:00.000Z';
@@ -50,11 +38,10 @@ const ENDING: ManagerEnding = {
   endedAt: ENDED_AT,
 };
 
-// An ended manager with switch on and rules `R`, whose former workers are `w1` to `w4`.
+// An ended manager with switch on, whose former workers are `w1` to `w4`.
 const ENDED: EndedManager = {
   ...ENDING,
   answersForms: true,
-  workerRules: 'R',
   workers: ['w1', 'w2', 'w3', 'w4'],
 };
 
@@ -74,7 +61,7 @@ describe('managers state', () => {
           ...STATE,
           managers: {
             ...STATE.managers,
-            p: { answersForms: false, workerRules: '' },
+            p: { answersForms: false },
           },
         },
         released: null,
@@ -89,7 +76,7 @@ describe('managers state', () => {
         state: {
           managers: {
             ...STATE.managers,
-            w1: { answersForms: false, workerRules: '' },
+            w1: { answersForms: false },
           },
           workers: { w2: 'm' },
           ended: {},
@@ -105,7 +92,7 @@ describe('managers state', () => {
         kind: 'changed',
         state: {
           ...STATE,
-          managers: { m: { answersForms: false, workerRules: '' } },
+          managers: { m: { answersForms: false } },
         },
         released: { managerId: 'n', workers: 0 },
       },
@@ -117,7 +104,7 @@ describe('managers state', () => {
       expected: {
         kind: 'changed',
         state: {
-          managers: { n: { answersForms: true, workerRules: '' } },
+          managers: { n: { answersForms: true } },
           workers: {},
           ended: {},
         },
@@ -279,7 +266,7 @@ describe('managers state', () => {
   );
 
   // Breaks if a manager's close records no ended entry, records one when `ending` is null, records a worker it did
-  // not hold or the switch and rules of another manager, or keeps its links.
+  // not hold or the switch of another manager, or keeps its links.
   it.each<{
     given: string;
     state: ManagersState;
@@ -289,19 +276,18 @@ describe('managers state', () => {
   }>([
     {
       given: 'a manager with an ending records it and releases its workers',
-      state: WITH_RULES,
+      state: STATE,
       rowId: 'm',
       ending: ENDING,
       expected: {
         kind: 'changed',
         state: {
-          managers: { n: { answersForms: true, workerRules: '' } },
+          managers: { n: { answersForms: true } },
           workers: {},
           ended: {
             m: {
               ...ENDING,
               answersForms: false,
-              workerRules: RULES,
               workers: ['w1', 'w2'],
             },
           },
@@ -312,7 +298,7 @@ describe('managers state', () => {
     {
       given: 'a manager with no ending records nothing',
       state: {
-        managers: { m: { answersForms: false, workerRules: '' } },
+        managers: { m: { answersForms: false } },
         workers: { w1: 'm' },
         ended: {},
       },
@@ -353,7 +339,7 @@ describe('managers state', () => {
     {
       given: 'a gone manager takes its live worker link with it',
       state: {
-        managers: { m: { answersForms: false, workerRules: '' } },
+        managers: { m: { answersForms: false } },
         workers: { w1: 'm' },
         ended: {},
       },
@@ -403,8 +389,8 @@ describe('managers state', () => {
         state: {
           ...STATE,
           managers: {
-            m: { answersForms: true, workerRules: '' },
-            n: { answersForms: true, workerRules: '' },
+            m: { answersForms: true },
+            n: { answersForms: true },
           },
         },
         released: null,
@@ -418,8 +404,8 @@ describe('managers state', () => {
         state: {
           ...STATE,
           managers: {
-            m: { answersForms: false, workerRules: '' },
-            n: { answersForms: false, workerRules: '' },
+            m: { answersForms: false },
+            n: { answersForms: false },
           },
         },
         released: null,
@@ -434,53 +420,7 @@ describe('managers state', () => {
     expect(toggleAnswers(STATE, rowId)).toEqual(expected);
   });
 
-  // Breaks if the flip drops the manager's worker rules.
-  it('toggleAnswers_KeepsTheRules', () => {
-    const outcome = toggleAnswers(WITH_RULES, 'm');
-
-    expect(outcome.kind === 'changed' && outcome.state.managers.m).toEqual({
-      answersForms: true,
-      workerRules: RULES,
-    });
-  });
-
-  it.each([
-    {
-      given: 'a manager sets its rules',
-      state: STATE,
-      managerId: 'm',
-      rules: RULES,
-      expected: { kind: 'changed', state: WITH_RULES, released: null },
-    },
-    {
-      given: 'a manager clears its rules',
-      state: WITH_RULES,
-      managerId: 'm',
-      rules: '',
-      expected: { kind: 'changed', state: STATE, released: null },
-    },
-    {
-      given: 'the same rules again',
-      state: WITH_RULES,
-      managerId: 'm',
-      rules: RULES,
-      expected: { kind: 'same' },
-    },
-    {
-      given: 'a worker is refused',
-      state: STATE,
-      managerId: 'w1',
-      rules: RULES,
-      expected: { kind: 'refused', refusal: 'not-a-manager' },
-    },
-  ])(
-    'setWorkerRules_SetsClearsOrRefuses: $given',
-    ({ state, managerId, rules, expected }) => {
-      expect(setWorkerRules(state, managerId, rules)).toEqual(expected);
-    },
-  );
-
-  // Breaks if a link of another manager moves, a link of `from` stays, the caller keeps its own switch or rules, `from`
+  // Breaks if a link of another manager moves, a link of `from` stays, the caller keeps its own switch, `from`
   // loses its entry before its close, an ended `from` re-links a closed row, a manager or a linked row, keeps its
   // entry, or a refusal is checked in the wrong place.
   it.each<{
@@ -495,9 +435,9 @@ describe('managers state', () => {
       given: 'moves and copies',
       state: {
         managers: {
-          m1: { answersForms: true, workerRules: 'R' },
-          m2: { answersForms: false, workerRules: '' },
-          m3: { answersForms: false, workerRules: '' },
+          m1: { answersForms: true },
+          m2: { answersForms: false },
+          m3: { answersForms: false },
         },
         workers: { w1: 'm1', w2: 'm1', w3: 'm2', w4: 'm3' },
         ended: {},
@@ -508,9 +448,9 @@ describe('managers state', () => {
         kind: 'changed',
         state: {
           managers: {
-            m1: { answersForms: true, workerRules: 'R' },
-            m2: { answersForms: true, workerRules: 'R' },
-            m3: { answersForms: false, workerRules: '' },
+            m1: { answersForms: true },
+            m2: { answersForms: true },
+            m3: { answersForms: false },
           },
           workers: { w1: 'm2', w2: 'm2', w3: 'm2', w4: 'm3' },
           ended: {},
@@ -522,8 +462,8 @@ describe('managers state', () => {
       given: 'no workers',
       state: {
         managers: {
-          m1: { answersForms: false, workerRules: 'R' },
-          m2: { answersForms: false, workerRules: '' },
+          m1: { answersForms: true },
+          m2: { answersForms: false },
         },
         workers: {},
         ended: {},
@@ -534,8 +474,8 @@ describe('managers state', () => {
         kind: 'changed',
         state: {
           managers: {
-            m1: { answersForms: false, workerRules: 'R' },
-            m2: { answersForms: false, workerRules: 'R' },
+            m1: { answersForms: true },
+            m2: { answersForms: true },
           },
           workers: {},
           ended: {},
@@ -547,8 +487,8 @@ describe('managers state', () => {
       given: 'nothing to change',
       state: {
         managers: {
-          m1: { answersForms: false, workerRules: '' },
-          m2: { answersForms: false, workerRules: '' },
+          m1: { answersForms: false },
+          m2: { answersForms: false },
         },
         workers: {},
         ended: {},
@@ -561,9 +501,9 @@ describe('managers state', () => {
       given: 'an ended from re-links its open, free former workers',
       state: {
         managers: {
-          m2: { answersForms: false, workerRules: '' },
-          w3: { answersForms: false, workerRules: '' },
-          m3: { answersForms: false, workerRules: '' },
+          m2: { answersForms: false },
+          w3: { answersForms: false },
+          m3: { answersForms: false },
         },
         workers: { w4: 'm3', w5: 'm2' },
         ended: { e: ENDED, other: { ...ENDED, workers: [] } },
@@ -575,9 +515,9 @@ describe('managers state', () => {
         kind: 'changed',
         state: {
           managers: {
-            m2: { answersForms: true, workerRules: 'R' },
-            w3: { answersForms: false, workerRules: '' },
-            m3: { answersForms: false, workerRules: '' },
+            m2: { answersForms: true },
+            w3: { answersForms: false },
+            m3: { answersForms: false },
           },
           workers: { w1: 'm2', w4: 'm3', w5: 'm2' },
           ended: { other: { ...ENDED, workers: [] } },
@@ -586,7 +526,7 @@ describe('managers state', () => {
       },
     },
     {
-      given: 'an ended from with no open former worker still takes the rules',
+      given: 'an ended from with no open former worker still takes the switch',
       state: { ...STATE, ended: { e: ENDED } },
       managerId: 'n',
       fromId: 'e',
@@ -597,7 +537,7 @@ describe('managers state', () => {
           ...STATE,
           managers: {
             ...STATE.managers,
-            n: { answersForms: true, workerRules: 'R' },
+            n: { answersForms: true },
           },
         },
         released: null,
@@ -632,7 +572,7 @@ describe('managers state', () => {
       expected: { kind: 'refused', refusal: 'not-a-manager' },
     },
   ])(
-    'tookOver_MovesLinksAndCopiesTheRules: $given',
+    'tookOver_MovesLinksAndCopiesTheSwitch: $given',
     ({ state, managerId, fromId, isOpen, expected }) => {
       expect(
         tookOver(state, managerId, fromId, isOpen ?? everyRowOpen),
@@ -643,8 +583,8 @@ describe('managers state', () => {
   it('publishedState_DemoReplacesReal', () => {
     const demo: ManagersState = {
       managers: {
-        n: { answersForms: false, workerRules: '' },
-        d: { answersForms: true, workerRules: '' },
+        n: { answersForms: false },
+        d: { answersForms: true },
       },
       workers: { w1: 'd', dw: 'd' },
       ended: {},
@@ -669,7 +609,6 @@ describe('managers state', () => {
     attach(withEnded, 'p', 'm');
     attach(withEnded, 'w1', null);
     toggleAnswers(withEnded, 'm');
-    setWorkerRules(withEnded, 'm', RULES);
     tookOver(withEnded, 'n', 'm', everyRowOpen);
     tookOver(withEnded, 'n', 'e', everyRowOpen);
     launched(withEnded, 'new', 'm');

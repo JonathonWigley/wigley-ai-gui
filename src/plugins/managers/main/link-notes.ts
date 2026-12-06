@@ -6,12 +6,17 @@ import { releaseLine, workerNote } from './worker-note';
 
 export interface LinkNotesDeps {
   mailbox: Pick<MailboxMainExports, 'send'>;
+  // The real state, whose links `checkRules` reads.
+  state(): ManagersState;
   // Whether the row's process runs: false for a resting worker.
   processRuns(rowId: string): boolean;
   // The row's title, asked before the change commits, so a manager that ends keeps its name.
   title(rowId: string): string;
   // The app's pinned worker rules as last read, null when unread; the note carries them.
   pinnedRules(): string | null;
+  // The manager's worker rules as composed now, and whether every node they are read from has been read; the note
+  // carries the text.
+  rulesOf(managerId: string): { text: string; settled: boolean };
   // The research index block of the manager's domain as last read, null for none; the note carries it.
   researchIndex(managerId: string): string | null;
   log: PluginLog;
@@ -31,104 +36,112 @@ interface LinkNote {
   managerTitle: string;
 }
 
+// What a worker knows of its link (`told` null for no link): `known`, from the newest note the mailbox took, else from
+// before its first note or its process start, and `pending`, each note sent and not yet taken or refused, by send order.
+interface WorkerRecord {
+  known: { seq: number; told: Told | null };
+  pending: Map<number, Told | null>;
+}
+
 function managerOf(state: ManagersState, rowId: string): string | null {
   return Object.hasOwn(state.workers, rowId) ? state.workers[rowId] : null;
 }
 
+// The record's newest note still pending or taken.
+function newestTold(record: WorkerRecord): Told | null {
+  let newest = record.known;
+  for (const [seq, told] of record.pending) {
+    if (seq > newest.seq) {
+      newest = { seq, told };
+    }
+  }
+  return newest.told;
+}
+
 // Tells each worker whose process runs of a change to its link once, as a `link-changed` event through the mailbox,
 // which leads the worker's next turn and never wakes it: the new manager's note on a new link or a move, the old
-// manager's release line on a dropped link, and the note again when its manager's rules changed. Each note is worked
-// out from what the worker was last told, its newest note the mailbox has not refused, else its link in the state
-// before the change, so a link that goes back to what the worker was last told sends nothing. A note the mailbox
-// refuses or a send that fails is not what the worker was told: the note before it is, and the next change, to any
-// row, sends the worker what it is still owed. A resting worker is sent nothing, and what it was told is forgotten,
-// since its next process start carries its current note in its row instructions; a note still owed at that start the
-// mailbox drops. The row `quietRowId` hears nothing of the change: a launch's row, whose start carried the note, or a
-// closed row. `forget` drops what a row was told: a closed row, or one whose process ended and whose next process
-// start carries the note.
+// manager's release line on a dropped link, and the note again when its manager's composed rules changed and every node
+// they come from has been read. Each note is worked out from what the worker was last told, its newest note the mailbox
+// has not refused, else what its process start carried (`pinned`), else its link in the state before the change, so a
+// link that goes back to what the worker was last told sends nothing. A note the mailbox refuses or a send that fails
+// is not what the worker was told: the note before it is, and the next change, to any row, sends the worker what it is
+// still owed. A resting worker is sent nothing, and what it was told is forgotten, since its next process start
+// carries its current note in its row instructions; a note still owed at that start the mailbox drops. The row
+// `quietRowId` hears nothing of the change: a launch's row, whose start carried the note, or a closed row. `checkRules`
+// sends the note to each running worker whose recorded rules differ from its manager's settled rules now, leaving
+// link moves to `changed`. `forget` drops what a row was told: a closed row, or one whose process ended and whose next
+// process start carries the note.
 export function createLinkNotes(deps: LinkNotesDeps): {
   changed(
     before: ManagersState,
     after: ManagersState,
     quietRowId: string | null,
   ): void;
+  pinned(workerId: string, managerId: string, rules: string): void;
+  checkRules(): void;
   forget(rowId: string): void;
 } {
   const { log } = deps;
-  // Row id → what the worker knows of its link (`told` null for no link): `known`, from the newest note the mailbox
-  // took, else from before its first note, and `pending`, each note sent and not yet taken or refused, by send order.
-  // A forget or a rest drops the record, so a send settling later leaves the next record alone.
-  const records = new Map<
-    string,
-    {
-      known: { seq: number; told: Told | null };
-      pending: Map<number, Told | null>;
-    }
-  >();
+  // Row id → what the worker knows of its link. A forget or a rest drops the record, so a send settling later leaves
+  // the next record alone.
+  const records = new Map<string, WorkerRecord>();
   let nextSeq = 1;
 
-  // What `state` links the worker to, as it would be told; null for no link.
-  const toldOf = (state: ManagersState, workerId: string): Told | null => {
+  // What `state` links the worker to, as it would be told, with whether its rules are settled; null for no link.
+  const toldOf = (
+    state: ManagersState,
+    workerId: string,
+  ): { told: Told; settled: boolean } | null => {
     const managerId = managerOf(state, workerId);
     if (managerId === null) {
       return null;
     }
+    const rules = deps.rulesOf(managerId);
     return {
-      managerId,
-      title: deps.title(managerId),
-      rules: state.managers[managerId].workerRules,
+      told: { managerId, title: deps.title(managerId), rules: rules.text },
+      settled: rules.settled,
     };
   };
 
-  // The note a worker told `told` is owed under `state`, or null for none.
+  // The note a worker last told `prior` is owed for `now`, or null for none. A rules change alone is owed only once
+  // the rules are settled, so a note never goes out with a node's rules missing.
   const noteOf = (
-    told: Told | null,
-    state: ManagersState,
-    workerId: string,
+    prior: Told | null,
+    now: { told: Told; settled: boolean } | null,
   ): LinkNote | null => {
-    const managerId = managerOf(state, workerId);
-    if (managerId === null) {
-      return told === null
+    if (now === null) {
+      return prior === null
         ? null
         : {
-            text: releaseLine(told.title),
+            text: releaseLine(prior.title),
             managerRowId: null,
-            managerTitle: told.title,
+            managerTitle: prior.title,
           };
     }
-    const { workerRules } = state.managers[managerId];
+    const { told } = now;
+    const isSameManager = prior !== null && prior.managerId === told.managerId;
     const isToldAlready =
-      told !== null &&
-      told.managerId === managerId &&
-      told.rules === workerRules;
+      isSameManager && (prior.rules === told.rules || !now.settled);
     if (isToldAlready) {
       return null;
     }
-    const managerTitle = deps.title(managerId);
     return {
       text: workerNote(
-        { title: managerTitle, rowId: managerId, rules: workerRules },
+        { title: told.title, rowId: told.managerId, rules: told.rules },
         deps.pinnedRules(),
-        deps.researchIndex(managerId),
+        deps.researchIndex(told.managerId),
       ),
-      managerRowId: managerId,
-      managerTitle,
+      managerRowId: told.managerId,
+      managerTitle: told.title,
     };
   };
 
   // What the worker was last told: its newest note still pending or taken, else what `before` linked it to.
   const lastTold = (before: ManagersState, workerId: string): Told | null => {
     const record = records.get(workerId);
-    if (record === undefined) {
-      return toldOf(before, workerId);
-    }
-    let newest = record.known;
-    for (const [seq, told] of record.pending) {
-      if (seq > newest.seq) {
-        newest = { seq, told };
-      }
-    }
-    return newest.told;
+    return record === undefined
+      ? (toldOf(before, workerId)?.told ?? null)
+      : newestTold(record);
   };
 
   // Sends `note` telling `told` to a worker last told `prior`. A taken note becomes what the worker knows unless a
@@ -177,6 +190,19 @@ export function createLinkNotes(deps: LinkNotesDeps): {
     );
   };
 
+  // Sends the worker last told `prior` the note `state` owes it, when one is owed.
+  const sendOwed = (
+    workerId: string,
+    prior: Told | null,
+    state: ManagersState,
+  ): void => {
+    const now = toldOf(state, workerId);
+    const note = noteOf(prior, now);
+    if (note !== null) {
+      send(workerId, note, now?.told ?? null, prior);
+    }
+  };
+
   return {
     changed(before, after, quietRowId) {
       const workerIds = new Set([
@@ -193,10 +219,33 @@ export function createLinkNotes(deps: LinkNotesDeps): {
           records.delete(workerId);
           continue;
         }
-        const prior = lastTold(before, workerId);
-        const note = noteOf(prior, after, workerId);
-        if (note !== null) {
-          send(workerId, note, toldOf(after, workerId), prior);
+        sendOwed(workerId, lastTold(before, workerId), after);
+      }
+    },
+    pinned(workerId, managerId, rules) {
+      records.set(workerId, {
+        known: {
+          seq: 0,
+          told: { managerId, title: deps.title(managerId), rules },
+        },
+        pending: new Map(),
+      });
+    },
+    checkRules() {
+      const state = deps.state();
+      for (const workerId of Object.keys(state.workers)) {
+        if (!deps.processRuns(workerId)) {
+          records.delete(workerId);
+          continue;
+        }
+        const record = records.get(workerId);
+        if (record === undefined) {
+          continue;
+        }
+        const prior = newestTold(record);
+        const isLinkMove = prior?.managerId !== state.workers[workerId];
+        if (!isLinkMove) {
+          sendOwed(workerId, prior, state);
         }
       }
     },

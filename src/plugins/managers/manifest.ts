@@ -9,10 +9,11 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // return at once without waiting for the user, forwards into a manager's own worker, as the user's own message, an
 // approval the user gave that manager in its form or typed in its chat, when the source holds it, reminds a manager
 // once, through the mailbox, of each worker form held for its review that a finished turn of it took in and left
-// unreviewed, gives each worker a note naming its manager, with the rules the manager set with its `set_worker_rules`
-// tool, at each of the worker's process starts, and tells a worker whose process runs once when its link or its
-// manager's rules change, as a link event through the mailbox that leads its next turn and never wakes it; a resting
-// worker is told nothing, since its next start carries it. A row is a manager exactly while its chat role is the
+// unreviewed, gives each worker a note naming its manager, with the worker rules of each node on its manager's domains'
+// chains, root first (`decision worker-rules <node> --show`, read only, rerun at each change the ledgers' watch hears),
+// at each of the worker's process starts, and tells a worker whose process runs once when its link or its manager's
+// worker rules change, a node's first read included, as a link event through the mailbox that leads its next turn and
+// never wakes it; a resting worker is told nothing, since its next start carries it. A row is a manager exactly while its chat role is the
 // `role` setting: the tag command sets that role, or chat's default role on a manager, and each role change, a
 // launch's start, the restore and a change of the setting bring the record in line, a manager saved with no role
 // taking the setting's. A connected session has no chat role, so it is never a manager: the tag command refuses it,
@@ -30,18 +31,17 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // changed block, a node's first read included, as a `standing-changed` event through the mailbox that leads its next
 // turn, puts each manager row on workflow's Manager flow, its stage Waiting on you while
 // the row's top activity in `sessions.activity` is Needs you, else Reviewing while it holds a worker's form, else
-// Managing, with its initiatives that need the user counted, and offers a drive run the `managers.seed` and
-// `managers.setRules` fixtures. Its page part draws the Managers section at the top of the side bar, each manager drawn
+// Managing, with its initiatives that need the user counted, and offers a drive run the `managers.seed` fixture. Its page part draws the Managers section at the top of the side bar, each manager drawn
 // as a brief card of one row (its title with Headless, its profile, Error and Needs you as row tags, Needs you also
 // while `mailbox.views` shows it held; folded, its workers as small cards) and each worker nested under its manager
 // with its slim line (its running time or idle, context, model and effort), sets `Answers forms` on a manager's hub
 // header, draws a tagged manager session's hub section Initiatives (the initiatives that need the user, grouped by what
 // they wait on, with the workers that have them, and its Parked fold), and runs the commands. It names `sessions` for
-// the rows, their section, tags, close, end, close guards, projects, the presenter route, the `set_worker_rules` tool,
+// the rows, their section, tags, close, end, close guards, projects, the presenter route, the `move_on` tool,
 // the seed's connected sessions and the title a takeover sets (`setTitle`), and `chat` for the launch, close, clear and
 // turn-end events, a row's running process, its own running subagents and tasks and its process end in `chat.session`,
 // the end of chat's restore, a worker's replies, a manager's controls and their pick, the row instructions that carry a
-// worker's note and a manager's rules and standing instructions, the agent that called `set_worker_rules`, the
+// worker's note and a manager's rules and standing instructions, the agent that called `move_on`, the
 // chat-only manager rows, a row's role, its change and its rules, and the messages the user typed in a manager's chat
 // (`userTyped`), the send of a forwarded approval (`sendIntoTurn`, else `send`), the close of the manager a takeover
 // ends (`close`), and the profile a hand-off launches its successor on and a manager's close records (`launch`,
@@ -57,11 +57,11 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // manager's review, `mailbox` for a manager's stop hold (`mailbox.views`) and `usage` for a worker's context
 // and spend, which a missing `usage` leaves out. The main commands `forwardFormApproval` and `forwardChatApproval` act
 // on their `arg.worker`, run from the session of that worker's manager. A manager's close, unless a takeover closes it,
-// records it in `managers.state` and `managers.json` as ended: its title, host session, profile, answers switch, worker
-// rules and workers, kept 30 days. The main command `takeOver`, run from a manager's session (the successor's, through
+// records it in `managers.state` and `managers.json` as ended: its title, host session, profile, answers switch and
+// workers, kept 30 days. The main command `takeOver`, run from a manager's session (the successor's, through
 // `run_command`), takes over `arg.from`: from a manager it moves every worker to the caller with the answers switch and
-// worker rules and closes `arg.from` as the user's close; from an ended manager it re-links each former worker still
-// open, linked to no manager and no manager itself, copies the switch and rules, and drops the ended record. Either way
+// closes `arg.from` as the user's close; from an ended manager it re-links each former worker still
+// open, linked to no manager and no manager itself, copies the switch, and drops the ended record. Either way
 // it then sets the caller's title to `arg.title`, `''` keeping `arg.from`'s, as `attach`'s `''` stands in for a
 // left-out argument. Each page command but `toggleHubFold` acts on its run's target, else its caller's session, else
 // the row in focus; `toggleHubFold` acts on its run's target, else the focused pane's session, and flips that manager

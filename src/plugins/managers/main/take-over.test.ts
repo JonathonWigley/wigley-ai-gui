@@ -6,11 +6,11 @@ import {
   type TakeOverDeps,
 } from './take-over';
 
-// Manager `m1` (switch on, rules `R`) with worker `w1`; the caller, manager `m2`, with worker `w3`.
+// Manager `m1` (switch on) with worker `w1`; the caller, manager `m2`, with worker `w3`.
 const STATE: ManagersState = {
   managers: {
-    m1: { answersForms: true, workerRules: 'R' },
-    m2: { answersForms: false, workerRules: '' },
+    m1: { answersForms: true },
+    m2: { answersForms: false },
   },
   workers: { w1: 'm1', w3: 'm2' },
   ended: {},
@@ -19,29 +19,29 @@ const STATE: ManagersState = {
 // `STATE` once `m2` took over `m1`.
 const MOVED: ManagersState = {
   managers: {
-    m1: { answersForms: true, workerRules: 'R' },
-    m2: { answersForms: true, workerRules: 'R' },
+    m1: { answersForms: true },
+    m2: { answersForms: true },
   },
   workers: { w1: 'm2', w3: 'm2' },
   ended: {},
 };
 
-// Two managers with no worker and the same switch and rules.
+// Two managers with no worker and the same switch.
 const NOTHING_TO_MOVE: ManagersState = {
   managers: {
-    m1: { answersForms: false, workerRules: '' },
-    m2: { answersForms: false, workerRules: '' },
+    m1: { answersForms: false },
+    m2: { answersForms: false },
   },
   workers: {},
   ended: {},
 };
 
-// The caller `m2` with worker `w3`, manager `w4`, and the ended manager `e` (switch on, rules `R`) whose former
-// workers are `w1` (open and free), `w4`, `w3` and `gone` (closed).
+// The caller `m2` with worker `w3`, manager `w4`, and the ended manager `e` (switch on) whose former workers are `w1`
+// (open and free), `w4`, `w3` and `gone` (closed).
 const WITH_ENDED: ManagersState = {
   managers: {
-    m2: { answersForms: false, workerRules: '' },
-    w4: { answersForms: false, workerRules: '' },
+    m2: { answersForms: false },
+    w4: { answersForms: false },
   },
   workers: { w3: 'm2' },
   ended: {
@@ -50,7 +50,6 @@ const WITH_ENDED: ManagersState = {
       hostSessionId: 'host-e',
       profile: 'work',
       answersForms: true,
-      workerRules: 'R',
       workers: ['w1', 'w4', 'w3', 'gone'],
       endedAt: '2026-12-01T09:00:00.000Z',
     },
@@ -60,8 +59,8 @@ const WITH_ENDED: ManagersState = {
 // `WITH_ENDED` once `m2` took over `e`.
 const ENDED_TAKEN: ManagersState = {
   managers: {
-    m2: { answersForms: true, workerRules: 'R' },
-    w4: { answersForms: false, workerRules: '' },
+    m2: { answersForms: true },
+    w4: { answersForms: false },
   },
   workers: { w3: 'm2', w1: 'm2' },
   ended: {},
@@ -82,7 +81,7 @@ const RUN = {
 
 // The reply line of `m2` taking over `m1`, as `moved` and `title` say.
 function replyLine(moved: string, title: string): string {
-  return `Took over from "Work Harness" (row m1): moved ${moved}, copied worker rules and the answers switch, closed row m1, this row is now "${title}".`;
+  return `Took over from "Work Harness" (row m1): moved ${moved}, copied the answers switch, closed row m1, this row is now "${title}".`;
 }
 
 // Fakes for every dep, each recording its call in `calls` in call order: `d1` is a demo row; `gone` is the one row
@@ -323,7 +322,7 @@ describe('takeOver', () => {
         ['notes', WITH_ENDED, ENDED_TAKEN, null],
       ],
       reply:
-        'Took over from ended "Old Harness" (row e): re-linked 1 worker (w1), skipped w4 (a manager), w3 (linked to "New manager"), gone (closed), copied worker rules and the answers switch, this row is now "Old Harness".',
+        'Took over from ended "Old Harness" (row e): re-linked 1 worker (w1), skipped w4 (a manager), w3 (linked to "New manager"), gone (closed), copied the answers switch, this row is now "Old Harness".',
     });
   });
 });

@@ -6,6 +6,10 @@ const PINNED = '# Working for a manager\n\nNever close your own session.';
 const INDEX =
   'Research index (harness)\nR12 2026-12-04 Instruction scopes and workstreams\nR11 2026-12-02 Pool clone leases';
 
+// The worker rules of two nodes, composed root first as the app pins them.
+const RULES =
+  'Rules from managers:\nRun the tests first.\nPost each result.\n\nRules from tiki-smash:\nUse the 2292x1329 window.';
+
 // The note's own short form of the pinned rules, which stands in for them when they were not read.
 const FALLBACK = [
   '- Your forms go to "Docs" first. It may answer them, settle single items from research as Decided notices and pass the rest to the user, or send a form back to you with send_back_round: your ask_round then returns outcome "rework" with a note naming what to research, settle or re-ask, or, for a look sign-off, a checklist and the reference paths. Put research { findings, searches, forked } on every question but a look sign-off and a question with an approves choice. A look sign-off carries look: { sign_off: <choice number> } and its reference beside each render.',
@@ -15,9 +19,9 @@ const FALLBACK = [
 ].join('\n');
 
 describe('workerNote', () => {
-  // Breaks if the pinned rules, the research index or the manager's rules block are lost, swap places, lose or gain a
-  // blank line between them, or show when there are none, or the note's short form of the pinned rules goes with them
-  // or is missing without them.
+  // Breaks if the pinned rules, the research index or the worker rules are lost, swap places, lose or gain a blank line
+  // between them, gain a heading of the note's own, or show when there are none, or the note's short form of the pinned
+  // rules goes with them or is missing without them.
   it.each<{
     given: string;
     pinned: string | null;
@@ -40,18 +44,18 @@ describe('workerNote', () => {
       tail: `\n\n${PINNED}`,
     },
     {
-      given: 'no pinned rules and rules of two lines',
+      given: 'no pinned rules and the rules of two nodes',
       pinned: null,
       index: null,
-      rules: 'Run the tests first.\nPost each result.',
-      tail: `\n${FALLBACK}\nRules from "Docs":\nRun the tests first.\nPost each result.`,
+      rules: RULES,
+      tail: `\n${FALLBACK}\n\n${RULES}`,
     },
     {
       given: 'pinned rules, then the rules',
       pinned: PINNED,
       index: null,
-      rules: 'Run the tests first.',
-      tail: `\n\n${PINNED}\nRules from "Docs":\nRun the tests first.`,
+      rules: RULES,
+      tail: `\n\n${PINNED}\n\n${RULES}`,
     },
     {
       given: 'pinned rules, then the research index',
@@ -64,15 +68,15 @@ describe('workerNote', () => {
       given: 'pinned rules, the research index, then the rules',
       pinned: PINNED,
       index: INDEX,
-      rules: 'Run the tests first.',
-      tail: `\n\n${PINNED}\n\n${INDEX}\nRules from "Docs":\nRun the tests first.`,
+      rules: RULES,
+      tail: `\n\n${PINNED}\n\n${INDEX}\n\n${RULES}`,
     },
     {
       given: 'no pinned rules, the research index, then the rules',
       pinned: null,
       index: INDEX,
-      rules: 'Run the tests first.',
-      tail: `\n${FALLBACK}\n\n${INDEX}\nRules from "Docs":\nRun the tests first.`,
+      rules: RULES,
+      tail: `\n${FALLBACK}\n\n${INDEX}\n\n${RULES}`,
     },
   ])(
     'workerNote_PinnedRulesThenRulesBlock: $given',

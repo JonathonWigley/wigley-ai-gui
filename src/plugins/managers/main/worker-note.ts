@@ -1,7 +1,7 @@
 // The note a worker carries at each process start, naming its manager by title and row id, then the app's pinned
 // worker rules (`agent-plugin/rules/worker-of-manager.md`), when they were read, else the note's own short form of
-// them, then the research index of the manager's domain, when it has one, then the rules the manager set with
-// `set_worker_rules`, when it set any.
+// them, then the research index of the manager's domains, when they have one, then `manager.rules`, the worker rules
+// of the nodes on the manager's chains, when any holds rules.
 export function workerNote(
   manager: { title: string; rowId: string; rules: string },
   pinnedRules: string | null,
@@ -17,7 +17,7 @@ export function workerNote(
   ];
   const pinnedLines = pinnedRules === null ? fallbackLines : ['', pinnedRules];
   const indexLines = researchIndex === null ? [] : ['', researchIndex];
-  const ruleLines = rules === '' ? [] : [`Rules from "${title}":`, rules];
+  const ruleLines = rules === '' ? [] : ['', rules];
   return [headLine, ...pinnedLines, ...indexLines, ...ruleLines].join('\n');
 }
 

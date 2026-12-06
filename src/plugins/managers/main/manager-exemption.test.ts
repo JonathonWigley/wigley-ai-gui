@@ -5,7 +5,7 @@ import { managerExemption } from './manager-exemption';
 
 // Manager `row-m` with worker `row-w`; `row-x` is a session of neither.
 const STATE: ManagersState = {
-  managers: { 'row-m': { answersForms: false, workerRules: '' } },
+  managers: { 'row-m': { answersForms: false } },
   workers: { 'row-w': 'row-m' },
   ended: {},
 };

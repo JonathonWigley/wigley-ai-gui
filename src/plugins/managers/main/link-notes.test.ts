@@ -11,13 +11,11 @@ const TITLES: Record<string, string> = {
   v: 'Write tests',
 };
 
-const RULES = 'Post to Docs first.';
-
-// Managers `m` and `n` with no rules, `w` and `v` linked to `m`.
+// Managers `m` and `n`, `w` and `v` linked to `m`.
 const LINKED: ManagersState = {
   managers: {
-    m: { answersForms: false, workerRules: '' },
-    n: { answersForms: true, workerRules: '' },
+    m: { answersForms: false },
+    n: { answersForms: true },
   },
   workers: { w: 'm', v: 'm' },
   ended: {},
@@ -29,10 +27,10 @@ const ATTACHED: ManagersState = { ...UNLINKED, workers: { w: 'm' } };
 
 const MOVED: ManagersState = { ...UNLINKED, workers: { w: 'n' } };
 
-// A change no worker's link or rules hear of: `n` stops answering forms.
+// A change no worker's link hears of: `n` stops answering forms.
 const N_ANSWERS_OFF = {
   ...LINKED.managers,
-  n: { answersForms: false, workerRules: '' },
+  n: { answersForms: false },
 };
 
 const ATTACHED_N_ANSWERS: ManagersState = {
@@ -45,36 +43,26 @@ const UNLINKED_N_ANSWERS: ManagersState = {
   managers: N_ANSWERS_OFF,
 };
 
-const WITH_RULES: ManagersState = {
-  ...LINKED,
-  managers: {
-    ...LINKED.managers,
-    m: { answersForms: false, workerRules: RULES },
-  },
-};
-
 const PINNED = 'Never close your own session.';
 
 const INDEX =
   'Research index (docs)\nR12 2026-12-04 Instruction scopes and workstreams\nR11 2026-12-02 Pool clone leases';
 
-const DOCS_NOTE = workerNote(
-  { title: 'Docs', rowId: 'm', rules: '' },
-  PINNED,
-  null,
-);
+const RULES = 'Rules from managers:\nPost to Docs first.';
+const NEW_RULES = 'Rules from managers:\nPost to Docs first.\nRun the tests.';
 
-const NEW_WORK_NOTE = workerNote(
-  { title: 'New work', rowId: 'n', rules: '' },
-  PINNED,
-  null,
-);
+// The note of manager `managerId` carrying `rules`.
+function noteWith(managerId: string, rules: string): string {
+  return workerNote(
+    { title: TITLES[managerId], rowId: managerId, rules },
+    PINNED,
+    null,
+  );
+}
 
-const RULES_NOTE = workerNote(
-  { title: 'Docs', rowId: 'm', rules: RULES },
-  PINNED,
-  null,
-);
+const DOCS_NOTE = noteWith('m', '');
+
+const NEW_WORK_NOTE = noteWith('n', '');
 
 // A note, as [its recipients, its text, the manager the event names, that manager's title].
 type Note = [string, string, string | null, string];
@@ -87,6 +75,10 @@ const W_NEW_WORK: Note = ['w', NEW_WORK_NOTE, 'n', 'New work'];
 
 const W_RELEASED: Note = ['w', releaseLine('Docs'), null, 'Docs'];
 
+const W_NEW_RULES: Note = ['w', noteWith('m', NEW_RULES), 'm', 'Docs'];
+
+type Rules = { text: string; settled: boolean };
+
 // One change from the state the last step left: `quiet` names its `quietRowId`, `resting` the rows whose process does
 // not run during it, and `forget` a row forgotten before it.
 interface Change {
@@ -98,12 +90,15 @@ interface Change {
   unsettled?: boolean;
 }
 
-// Link notes over a fake mailbox that records each `link-changed` send, and refuses each when `refuses` is set. No
-// manager has a research index unless `researchIndex` gives one.
+// Link notes over a fake mailbox that records each `link-changed` send, and refuses each when `refuses` is set. Every
+// manager's rules are `''` and settled unless `rules` gives others; no manager has a research index unless
+// `researchIndex` gives one; the real state is `state`, `ATTACHED` unless given.
 function linkNotesOver(options: {
   resting: () => readonly string[];
   refuses?: boolean;
   researchIndex?: (managerId: string) => string | null;
+  rules?: () => Readonly<Record<string, Rules>>;
+  state?: () => ManagersState;
 }) {
   const sent: Note[] = [];
   const lines: string[] = [];
@@ -124,15 +119,20 @@ function linkNotesOver(options: {
           : { ok: true, id: sent.length, receipts: Promise.resolve([]) };
       },
     },
+    state: options.state ?? (() => ATTACHED),
     processRuns: (rowId) => !options.resting().includes(rowId),
     title: (rowId) => TITLES[rowId],
     pinnedRules: () => PINNED,
+    rulesOf: (managerId) =>
+      options.rules?.()[managerId] ?? { text: '', settled: true },
     researchIndex: options.researchIndex ?? (() => null),
     log: (line) => {
       lines.push(line);
     },
   });
-  return { notes, sent, lines };
+  const notSent = () =>
+    lines.filter((line) => line.startsWith('link note not sent'));
+  return { notes, sent, notSent };
 }
 
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -168,35 +168,6 @@ describe('createLinkNotes', () => {
       from: LINKED,
       changes: [{ to: { ...LINKED, workers: { w: 'n', v: 'm' } } }],
       sent: [W_NEW_WORK],
-    },
-    {
-      given: "a manager's rules changed",
-      from: LINKED,
-      changes: [{ to: WITH_RULES }],
-      sent: [
-        ['w', RULES_NOTE, 'm', 'Docs'],
-        ['v', RULES_NOTE, 'm', 'Docs'],
-      ],
-    },
-    {
-      given: "a manager's rules changed, then its answers switch flipped",
-      from: LINKED,
-      changes: [
-        { to: WITH_RULES },
-        {
-          to: {
-            ...WITH_RULES,
-            managers: {
-              ...WITH_RULES.managers,
-              m: { answersForms: true, workerRules: RULES },
-            },
-          },
-        },
-      ],
-      sent: [
-        ['w', RULES_NOTE, 'm', 'Docs'],
-        ['v', RULES_NOTE, 'm', 'Docs'],
-      ],
     },
     {
       given: 'a worker attached, then moved, then detached',
@@ -320,7 +291,7 @@ describe('createLinkNotes', () => {
     },
   ])('changed_TellsEachWorkerOnce: $given', async (row) => {
     let resting: readonly string[] = [];
-    const { notes, sent, lines } = linkNotesOver({
+    const { notes, sent, notSent } = linkNotesOver({
       resting: () => resting,
       refuses: row.refuses,
     });
@@ -339,10 +310,10 @@ describe('createLinkNotes', () => {
     }
     await settle();
 
-    expect({
-      sent,
-      notSent: lines.filter((line) => line.startsWith('link note not sent')),
-    }).toEqual({ sent: row.sent, notSent: row.notSent ?? [] });
+    expect({ sent, notSent: notSent() }).toEqual({
+      sent: row.sent,
+      notSent: row.notSent ?? [],
+    });
   });
 
   // Breaks if a new link's note drops the research index of its manager's domain, or carries another manager's.
@@ -363,5 +334,169 @@ describe('createLinkNotes', () => {
         'Docs',
       ],
     ]);
+  });
+
+  // Breaks if a link to a new manager carries the old manager's rules, none, or rules read from anywhere but `rulesOf`.
+  it('changed_LinkMove_UsesTheComposedRules', async () => {
+    const { notes, sent } = linkNotesOver({
+      resting: () => [],
+      rules: () => ({
+        m: { text: RULES, settled: true },
+        n: { text: NEW_RULES, settled: true },
+      }),
+    });
+    notes.pinned('w', 'm', RULES);
+
+    notes.changed(ATTACHED, MOVED, null);
+    await settle();
+
+    expect(sent).toEqual([['w', noteWith('n', NEW_RULES), 'n', 'New work']]);
+  });
+
+  // Breaks if a change to another row sends a worker a note whose rules miss a node not read yet.
+  it('changed_UnsettledRules_SendNothing', async () => {
+    const { notes, sent } = linkNotesOver({
+      resting: () => [],
+      rules: () => ({ m: { text: '', settled: false } }),
+    });
+    notes.pinned('w', 'm', RULES);
+
+    notes.changed(ATTACHED, ATTACHED_N_ANSWERS, null);
+    await settle();
+
+    expect(sent).toEqual([]);
+  });
+
+  // Breaks if a rules change is missed, sent with rules missing, sent to a resting worker or one never recorded, or
+  // sent for a link move that `changed` owns.
+  it.each<{
+    given: string;
+    // The rules `w`'s process start carried, from manager `pinnedTo`; null for no `pinned` call.
+    pinned: string | null;
+    pinnedTo?: string;
+    rules: Readonly<Record<string, Rules>>;
+    state?: ManagersState;
+    // `w` rests during the first check and runs during a second.
+    restsThenRuns?: boolean;
+    sent: Note[];
+  }>([
+    {
+      given: 'the rules changed while the process runs',
+      pinned: RULES,
+      rules: { m: { text: NEW_RULES, settled: true } },
+      sent: [W_NEW_RULES],
+    },
+    {
+      given: 'the same rules',
+      pinned: RULES,
+      rules: { m: { text: RULES, settled: true } },
+      sent: [],
+    },
+    {
+      given: 'no rules read at the start, then the first read',
+      pinned: '',
+      rules: { m: { text: NEW_RULES, settled: true } },
+      sent: [W_NEW_RULES],
+    },
+    {
+      given: 'no pinned call for the worker',
+      pinned: null,
+      rules: { m: { text: NEW_RULES, settled: true } },
+      sent: [],
+    },
+    {
+      given: 'a process not running, its record dropped',
+      pinned: RULES,
+      rules: { m: { text: NEW_RULES, settled: true } },
+      restsThenRuns: true,
+      sent: [],
+    },
+    {
+      given: 'a node not read yet',
+      pinned: RULES,
+      rules: { m: { text: NEW_RULES, settled: false } },
+      sent: [],
+    },
+    {
+      given: 'an empty chain',
+      pinned: RULES,
+      rules: { m: { text: '', settled: false } },
+      sent: [],
+    },
+    {
+      given: 'the record names another manager',
+      pinned: RULES,
+      pinnedTo: 'n',
+      rules: { m: { text: NEW_RULES, settled: true } },
+      sent: [],
+    },
+    {
+      given: "another manager's rules changed",
+      pinned: RULES,
+      rules: {
+        m: { text: RULES, settled: true },
+        n: { text: NEW_RULES, settled: true },
+      },
+      state: { ...UNLINKED, workers: { w: 'm', v: 'n' } },
+      sent: [],
+    },
+  ])('checkRules_SendsWhenTheToldRulesDiffer: $given', async (row) => {
+    let resting: readonly string[] = row.restsThenRuns === true ? ['w'] : [];
+    const { notes, sent } = linkNotesOver({
+      resting: () => resting,
+      rules: () => row.rules,
+      state: () => row.state ?? ATTACHED,
+    });
+    if (row.pinned !== null) {
+      notes.pinned('w', row.pinnedTo ?? 'm', row.pinned);
+    }
+
+    notes.checkRules();
+    if (row.restsThenRuns === true) {
+      resting = [];
+      notes.checkRules();
+    }
+    await settle();
+
+    expect(sent).toEqual(row.sent);
+  });
+
+  // Breaks if rules sent once are sent again at the next check.
+  it('checkRules_SecondCheck_SendsNothingMore', async () => {
+    const { notes, sent } = linkNotesOver({
+      resting: () => [],
+      rules: () => ({ m: { text: NEW_RULES, settled: true } }),
+    });
+    notes.pinned('w', 'm', RULES);
+
+    notes.checkRules();
+    await settle();
+    notes.checkRules();
+    await settle();
+
+    expect(sent).toEqual([W_NEW_RULES]);
+  });
+
+  // Breaks if a refused rules note counts as told, so the worker never gets its rules, or is not logged.
+  it('checkRules_Refused_LogsAndSendsAgainAtTheNextCheck', async () => {
+    const { notes, sent, notSent } = linkNotesOver({
+      resting: () => [],
+      refuses: true,
+      rules: () => ({ m: { text: NEW_RULES, settled: true } }),
+    });
+    notes.pinned('w', 'm', RULES);
+
+    notes.checkRules();
+    await settle();
+    notes.checkRules();
+    await settle();
+
+    expect({ sent, notSent: notSent() }).toEqual({
+      sent: [W_NEW_RULES, W_NEW_RULES],
+      notSent: [
+        'link note not sent to Fix login: no row w',
+        'link note not sent to Fix login: no row w',
+      ],
+    });
   });
 });

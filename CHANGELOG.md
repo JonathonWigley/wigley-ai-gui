@@ -13,6 +13,11 @@ changes for the user.
 ### Changed
 
 - A manager session may own several domains: its Initiatives show every domain's items, root first, and its pin holds one Standing instructions block per domain on its chain, the root first.
+- A manager's worker rules come from each domain's `worker-rules.md` on the manager's chain, root first, each under `Rules from <domain>:`, and reach running workers as a `link-changed` event when a file changes.
+
+### Removed
+
+- The `set_worker_rules` tool and the `managers.setRules` drive action; worker rules saved in `managers.json` are dropped.
 
 ## 1.55.0 — 2026-12-06
 

@@ -11,8 +11,8 @@ import {
 // Manager `m` with worker `w`, manager `m2` with worker `w2`.
 const STATE: ManagersState = {
   managers: {
-    m: { answersForms: false, workerRules: '' },
-    m2: { answersForms: false, workerRules: '' },
+    m: { answersForms: false },
+    m2: { answersForms: false },
   },
   workers: { w: 'm', w2: 'm2' },
   ended: {},

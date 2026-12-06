@@ -76,10 +76,8 @@ import {
   reconciled,
   roleApplied,
   rowClosed,
-  setWorkerRules,
   toggleAnswers,
   withoutStaleEnded,
-  workerCount,
 } from './managers-state';
 import { createManagersStore } from './managers-store';
 import { createMoveOnTool, MOVE_ON, MOVE_ON_TOOLS } from './move-on-tool';
@@ -87,7 +85,6 @@ import { RESEARCH_INDEX } from './research-index';
 import { createResearchLedgerWatch } from './research-watch';
 import { createReviewReminder } from './review-reminder';
 import { createRoleNotes } from './role-notes';
-import { createRulesTool, RULES_TOOLS, SET_WORKER_RULES } from './rules-tool';
 import { createSeedStore } from './seed-store';
 import { managersSelfTestScript } from './selftest-script';
 import {
@@ -98,6 +95,7 @@ import { createStandingNotes } from './standing-notes';
 import { createStopReports } from './stop-reports';
 import { createTakeOver } from './take-over';
 import { workerNote } from './worker-note';
+import { WORKER_RULES } from './worker-rules';
 
 type ManagersApi = MainApi<
   typeof managersManifest,
@@ -301,6 +299,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // Each node's standing instructions as last read: `standing` for a node a manager owns, `passedDown` for an
     // ancestor of a manager's domain that it does not own. A change reaches each running manager through
     // `standingNotes`. Each owned domain's research index as last read, which nothing pushes to a running session.
+    // Each node's worker rules as last read, owned or not, whose change reaches each running worker through
+    // `linkNotes`.
     const standing = createDomainBlocks({
       processes: services.processes,
       log,
@@ -318,17 +318,50 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
       source: RESEARCH_INDEX,
     });
+    const workerRulesBlocks = createDomainBlocks({
+      processes: services.processes,
+      log,
+      source: WORKER_RULES,
+      changed: () => linkNotes.checkRules(),
+    });
     let initiatives: InitiativesSnapshot = { ledgers: [], parents: {} };
 
     // The blocks a node's standing instructions are read through.
     const blocksOf = (node: RowNode): DomainBlocks =>
       node.owned ? standing : passedDown;
 
-    // A manager row's domains in the published state, root first; `[]` for a manager with no domain, or a row the
-    // published state does not hold yet.
+    // A manager row's domains in `state`, root first; `[]` for a manager with no domain, or a row `state` does not
+    // hold.
+    const domainsOf = (
+      state: ManagersState,
+      rowId: string,
+    ): readonly string[] =>
+      ledgerByRow(initiatives, state, [...rows.all().values()])[rowId] ?? [];
+
     const publishedDomainsOf = (rowId: string): readonly string[] =>
-      ledgerByRow(initiatives, published, [...rows.all().values()])[rowId] ??
-      [];
+      domainsOf(published, rowId);
+
+    // The manager's worker rules in `state`: the block of each node on its domains' chains, owned or not, root first,
+    // joined with a blank line, `''` when none holds rules; `settled` once the manager has a node and every one of them
+    // has been read.
+    const composedRulesOf = (
+      state: ManagersState,
+      managerId: string,
+    ): { text: string; settled: boolean } => {
+      const nodes = nodesOfDomains(
+        initiatives.parents,
+        domainsOf(state, managerId),
+      );
+      const texts = nodes
+        .map(({ node }) => workerRulesBlocks.textOf(node))
+        .filter((text) => text !== null);
+      return {
+        text: texts.join('\n\n'),
+        settled:
+          nodes.length > 0 &&
+          nodes.every(({ node }) => workerRulesBlocks.isRead(node)),
+      };
+    };
 
     // The research index blocks of the manager's published domains as last read, root first; null when none holds one.
     const researchIndexOf = (managerId: string): string | null => {
@@ -340,17 +373,22 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     // Read from the published state: a demo worker shows the note in a demo, and the note grants nothing. A row that
     // starts with the manager role is never a worker, so a manager's launch of one carries no note. The note carries
-    // the research index as last read.
+    // the research index and the worker rules as last read, and `linkNotes` records the rules a real manager's worker
+    // was given.
     const rowInstructions = chat.addRowInstructions(({ rowId, startedBy }) => {
       const managerId = managerAtStart(published, rowId, startedBy);
       if (managerId === null || isManagerRole(rowId)) {
         return null;
       }
+      const rules = composedRulesOf(published, managerId).text;
+      if (isRealManager(managerId)) {
+        linkNotes.pinned(rowId, managerId, rules);
+      }
       return workerNote(
         {
           title: titleOf(managerId),
           rowId: managerId,
-          rules: published.managers[managerId].workerRules,
+          rules,
         },
         pinned.workerOfManager,
         researchIndexOf(managerId),
@@ -386,7 +424,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     // A real manager row's domains, root first; `[]` for one with no domain.
     const realDomainsOf = (rowId: string): readonly string[] =>
-      ledgerByRow(initiatives, real, [...rows.all().values()])[rowId] ?? [];
+      domainsOf(real, rowId);
 
     const standingNotes = createStandingNotes({
       mailbox,
@@ -402,9 +440,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     const linkNotes = createLinkNotes({
       mailbox,
+      state: () => real,
       processRuns,
       title: titleOf,
       pinnedRules: () => pinned.workerOfManager,
+      rulesOf: (managerId) => composedRulesOf(real, managerId),
       researchIndex: researchIndexOf,
       log,
     });
@@ -539,12 +579,19 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       return { owned: [...owned], passedDown: [...passed] };
     };
 
+    // Every node on a real manager's chains, owned or not, each once.
+    const allNodesOf = (nodes: {
+      owned: readonly string[];
+      passedDown: readonly string[];
+    }): string[] => [...new Set([...nodes.owned, ...nodes.passedDown])];
+
     // Reads each real manager's nodes whose blocks have not been read.
     const ensureManagerNodes = (): void => {
       const nodes = realManagerNodes();
       standing.ensure(nodes.owned);
       passedDown.ensure(nodes.passedDown);
       researchIndex.ensure(nodes.owned);
+      workerRulesBlocks.ensure(allNodesOf(nodes));
     };
 
     const initiativesWatch = createInitiativesWatch({
@@ -557,12 +604,15 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         initiatives = snapshot;
         publishInitiatives();
         setBases();
-        // Any change under a domain folder, its `decisions.jsonl` included, reads every node's again.
+        // Any change under a domain folder, its `decisions.jsonl` and `worker-rules.md` included, reads every node's
+        // again; a manager's chain may change with no block changing, so its workers' rules are checked here too.
         const nodes = realManagerNodes();
         standing.refresh(nodes.owned);
         passedDown.refresh(nodes.passedDown);
         researchIndex.refresh(nodes.owned);
+        workerRulesBlocks.refresh(allNodesOf(nodes));
         standingNotes.check();
+        linkNotes.checkRules();
       },
     });
     // A report filed in the research store reads every domain's research index again.
@@ -615,7 +665,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     };
 
     // Commits a changed outcome and writes its lines; tells every reader of a manager that ended, by the title its
-    // row had before the change, and each worker whose link or manager's rules changed, but the row `quietRowId`: a
+    // row had before the change, and each worker whose link changed, but the row `quietRowId`: a
     // launch's row, whose start carried its note, or a closed row.
     const applied = (
       outcome: ChangedOutcome,
@@ -842,36 +892,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           return [`answers forms ${isOn ? 'on' : 'off'}: ${titleOf(rowId)}`];
         },
       ),
-    );
-
-    // Sets a manager's worker rules on the chain; resolves to its worker count once they are set, or null when the
-    // row is no manager by then.
-    const rulesSet = async (
-      managerId: string,
-      rules: string,
-    ): Promise<number | null> => {
-      let workers: number | null = null;
-      await queued(() => {
-        const outcome = setWorkerRules(real, managerId, rules);
-        if (outcome.kind === 'refused') {
-          return;
-        }
-        if (outcome.kind === 'changed') {
-          const verb = rules === '' ? 'cleared' : 'set';
-          applied(outcome, [`worker rules ${verb}: ${titleOf(managerId)}`]);
-        }
-        workers = workerCount(real, managerId);
-      });
-      return workers;
-    };
-
-    sessions.contributeTools(
-      RULES_TOOLS,
-      createRulesTool({
-        isManager: isRealManager,
-        setRules: rulesSet,
-      }),
-      { mainAgentOnly: true, turnRoles: { [SET_WORKER_RULES]: 'reports' } },
     );
 
     // Ends the hold a user's stop put on a real manager in the mailbox, resolving with how many messages wait to be
@@ -1188,7 +1208,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         connect: (info) => sessions.connect(info),
         activate: (rowId) => sessions.activate(rowId),
         hostSessionIdOf,
-        setRules: rulesSet,
         tagManager: pageToggleManager,
         attach: pageAttach,
         seeds,
@@ -1220,6 +1239,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         standing.dispose();
         passedDown.dispose();
         researchIndex.dispose();
+        workerRulesBlocks.dispose();
         controlsHeard.dispose();
         processesHeard.dispose();
         rowInstructions.dispose();
