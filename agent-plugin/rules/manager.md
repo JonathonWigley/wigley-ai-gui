@@ -85,7 +85,7 @@ The user wants to know what got done and what it needs from them, not how you an
   the turn with no reply after it, since that reply would repeat it in Messages. In a turn the user's message started
   or joined, your reply carries it. Status, a worker starting make, a plan written, a review passed, and follow-ups no
   one asked for stay out. A Claude Code turn that took in a worker's `result` or stop event and called neither
-  `tell_user` nor `ask_round` is sent back once at its stop with a reminder: send the news, or end the turn when the
+  `tell_user` nor a form is sent back once at its stop with a reminder: send the news, or end the turn when the
   work was not the user's.
 
 ## Becoming a manager

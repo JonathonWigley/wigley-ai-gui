@@ -800,7 +800,7 @@ its rows through its own restart or reload, its stop `keep`ing each one for the 
 (`OwnedSession.keep`), so the places of the session's tabs survive it, and across a relaunch, re-attaching each one whose process the session host still runs, and after a process
 exits, resting until the next message, and ends one only when the user closes it (`docs/features/agent-chat/design.md` § Saved sessions). A relay
 hello carrying a `hook` field is one request, routed to the handler a plugin registers with `sessions.addHookHandler`
-and answered with one line, opening no session (the board's edit and commit hooks `board.pre` and `board.post`, the workflow plugin's checklist gate). A plugin's close
+and answered with one line, opening no session (the board's edit and commit hooks `board.pre` and `board.post`, the workflow plugin's checklist gate, managers' completion check `managers.completionCheck`). A plugin's close
 guard (`addCloseGuard`) refuses a close while the plugin still has something open there (forms: an open round; primer:
 an open primer; audio-picker: an open picker), since main, not the page, decides. The user's close key ends the hold
 first: a tab or popup that `closesAtOnce` has the guard's `cancelHold` cancel the round, then the close goes through
@@ -1270,7 +1270,7 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   `addCloseGuard`), so a rule over calls is one registration. A contribution marks its tools main-agent-only with
   `{ mainAgentOnly: true }` (the workflow tools, `set_session_title`, the four scheduling tools, forms' review tools
   `pass_round`, `send_back_round`, `answer_round`, `release_round` and `return_round`, and managers'
-  `set_worker_rules`); chat's guard,
+  `set_worker_rules`, `tell_user` and `move_on`); chat's guard,
   which it registers through `addToolCallGuard`, answers a subagent's call of such a tool with a success that changes
   nothing. `contributeTools` returns a `Disposable`, and a contribution or its disposal reaches every live
   session: sessions starts or ends the contribution's tool session there and sends MCP

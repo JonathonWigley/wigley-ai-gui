@@ -995,6 +995,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       isMailOnlyTurn: (sessionId) => chat.isMailOnlyTurn(sessionId),
       messagesOf: (rowId, until) => mailbox.messagesOf(rowId, until),
       now: () => services.clock.now(),
+      roleOf: (appTool) => sessions.turnRoleOf(appTool),
+      log,
     });
     sessions.addHookHandler(COMPLETION_CHECK_HOOK, completionCheck.handler);
     api.events.on('chat.mailTakenIn', ({ sessionId, ids }) => {
@@ -1005,7 +1007,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         completionCheck.note(sessionId, { type: 'agentEvent', event });
       }
     });
+    // Claude Code runs a Stop hook before the turn's result line, so the completion check answers before this event,
+    // and a block continues the same turn.
     api.events.on('chat.turnFinished', (event) => {
+      completionCheck.note(event.sessionId, { type: 'turnFinished' });
       // The user stopped a real manager: the mailbox holds its mail, the reminder below included, until it moves on.
       if (event.stopped && isRealManager(event.sessionId)) {
         mailbox.hold(event.sessionId);
@@ -1014,7 +1019,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       reports.finished(event);
       reminder.finished(event);
       managerControls.finished(event);
-      completionCheck.note(event.sessionId, { type: 'turnFinished' });
     });
     const forgetTurns = ({ sessionId }: { sessionId: string }): void => {
       reports.forget(sessionId);

@@ -136,23 +136,39 @@ type BaseCall = [string, FlowBase | null];
 // The id of the one `result` message the fake mailbox's `messagesOf` lists for every row.
 const RESULT_MAIL_ID = 9;
 
-// A `chat.agentEvent` of manager `m`'s main agent starting `tell_user`.
-function tellUserEvent(replayed: boolean) {
-  return {
+// The `chat.agentEvent`s of manager `m`'s main agent starting `tell_user` and finishing it ok.
+function tellUserEvents(replayed: boolean): [string, unknown][] {
+  const agentEvent = (event: unknown) => ({
     sessionId: 'm',
     profileDir: null,
     hostSessionId: 'host-m',
-    event: {
-      type: 'toolStarted',
-      at: 1,
-      agentId: MAIN_AGENT_ID,
-      toolUseId: 't1',
-      tool: 'mcp__plugin_auri_auri__tell_user',
-      summary: '',
-      appTool: 'tell_user',
-    },
+    event,
     replayed,
-  };
+  });
+  return [
+    [
+      'chat.agentEvent',
+      agentEvent({
+        type: 'toolStarted',
+        at: 1,
+        agentId: MAIN_AGENT_ID,
+        toolUseId: 't1',
+        tool: 'mcp__plugin_auri_auri__tell_user',
+        summary: '',
+        appTool: 'tell_user',
+      }),
+    ],
+    [
+      'chat.agentEvent',
+      agentEvent({
+        type: 'toolFinished',
+        at: 2,
+        agentId: MAIN_AGENT_ID,
+        toolUseId: 't1',
+        ok: true,
+      }),
+    ],
+  ];
 }
 
 // A fake mailbox call: a `send` as [to, kind, body], a `hold` or a `release` as its row id.
@@ -2747,12 +2763,12 @@ describe('managersMainPart', () => {
     { given: 'a result taken in', after: [], remind: true },
     {
       given: 'a live tell_user call',
-      after: [['chat.agentEvent', tellUserEvent(false)]],
+      after: tellUserEvents(false),
       remind: false,
     },
     {
       given: 'a replayed tell_user call',
-      after: [['chat.agentEvent', tellUserEvent(true)]],
+      after: tellUserEvents(true),
       remind: true,
     },
     {

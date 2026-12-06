@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type AgentEvent, MAIN_AGENT_ID } from '../../../contracts/agent';
 import type { MailKind, MailMessage, RowMail } from '../../mailbox/contract';
-import type { SessionInfo } from '../../sessions/contract';
+import type { SessionInfo, TurnRole } from '../../sessions/contract';
 import {
   type CompletionCheckEvent,
   createCompletionCheck,
@@ -10,6 +10,12 @@ import {
 const SESSION_ID = 'row-m';
 const NOW = 9000;
 const FORGET = 'forget';
+
+// The turn roles other plugins' app tools declared, as the sessions plugin answers them.
+const ROLES: Readonly<Record<string, TurnRole>> = {
+  ask_round: 'waitsOnUser',
+  move_on: 'reports',
+};
 
 const REMINDER =
   "This turn took in a worker's result or stop and told the user nothing. If it finished work the user asked for, or " +
@@ -24,11 +30,15 @@ function takenIn(...ids: number[]): CompletionCheckEvent {
   return { type: 'mailTakenIn', ids };
 }
 
-function toolStarted(
+// An app tool call of `agentId` that started and finished, ok or not.
+function toolCall(
   appTool: string,
-  agentId: string = MAIN_AGENT_ID,
-): CompletionCheckEvent {
-  const event: AgentEvent = {
+  {
+    agentId = MAIN_AGENT_ID,
+    ok = true,
+  }: { agentId?: string; ok?: boolean } = {},
+): CompletionCheckEvent[] {
+  const started: AgentEvent = {
     type: 'toolStarted',
     at: 1,
     agentId,
@@ -37,14 +47,25 @@ function toolStarted(
     summary: '',
     appTool,
   };
-  return { type: 'agentEvent', event };
+  const finished: AgentEvent = {
+    type: 'toolFinished',
+    at: 2,
+    agentId,
+    toolUseId: 't1',
+    ok,
+  };
+  return [
+    { type: 'agentEvent', event: started },
+    { type: 'agentEvent', event: finished },
+  ];
 }
 
 const TURN_FINISHED: CompletionCheckEvent = { type: 'turnFinished' };
 
 describe('createCompletionCheck', () => {
   // Breaks if a reminder skips its manager, mail-only, untold or completion-kind test, matches mail by kind alone,
-  // counts a subagent's call, keeps a turn past its end or a forget, or reminds when the mailbox read fails.
+  // counts a subagent's call, a failed call or another app tool, misses a tool that waits on the user, keeps a turn
+  // past its end or a forget, or reminds or logs nothing when the mailbox read fails.
   it.each<{
     given: string;
     steps: (CompletionCheckEvent | typeof FORGET)[];
@@ -53,6 +74,7 @@ describe('createCompletionCheck', () => {
     mail?: readonly RowMail[] | 'rejects';
     mode?: string;
     remind: boolean;
+    logs?: string[];
   }>([
     {
       given: "a manager's mail-only turn that took in a result",
@@ -60,18 +82,28 @@ describe('createCompletionCheck', () => {
       remind: true,
     },
     {
-      given: 'the same turn after a tell_user started',
-      steps: [takenIn(7), toolStarted('tell_user')],
+      given: 'the same turn after a tell_user finished ok',
+      steps: [takenIn(7), ...toolCall('tell_user')],
       remind: false,
     },
     {
-      given: 'the same turn after an ask_round started',
-      steps: [takenIn(7), toolStarted('ask_round')],
+      given: 'the same turn after a tell_user finished not ok',
+      steps: [takenIn(7), ...toolCall('tell_user', { ok: false })],
+      remind: true,
+    },
+    {
+      given: 'the same turn after a tool that waits on the user finished ok',
+      steps: [takenIn(7), ...toolCall('ask_round')],
       remind: false,
     },
     {
-      given: "the same turn after a subagent's tell_user started",
-      steps: [takenIn(7), toolStarted('tell_user', 'sub-1')],
+      given: 'the same turn after another app tool finished ok',
+      steps: [takenIn(7), ...toolCall('move_on')],
+      remind: true,
+    },
+    {
+      given: "the same turn after a subagent's tell_user finished ok",
+      steps: [takenIn(7), ...toolCall('tell_user', { agentId: 'sub-1' })],
       remind: true,
     },
     {
@@ -114,6 +146,9 @@ describe('createCompletionCheck', () => {
       steps: [takenIn(7)],
       mail: 'rejects',
       remind: false,
+      logs: [
+        `completion check: mail of ${SESSION_ID} not read: mailbox stopped`,
+      ],
     },
     {
       given: 'ids that match no message or only a worker-ended one',
@@ -134,6 +169,7 @@ describe('createCompletionCheck', () => {
     },
   ])('$given → remind $remind', async (row) => {
     const mail = row.mail ?? [rowMail(7, 'result')];
+    const logs: string[] = [];
     const check = createCompletionCheck({
       isManager: () => row.isManager ?? true,
       isMailOnlyTurn: () => row.mailOnly ?? true,
@@ -146,6 +182,8 @@ describe('createCompletionCheck', () => {
         );
       },
       now: () => NOW,
+      roleOf: (appTool) => ROLES[appTool] ?? 'work',
+      log: (line) => logs.push(line),
     });
     for (const step of row.steps) {
       if (step === FORGET) {
@@ -163,5 +201,6 @@ describe('createCompletionCheck', () => {
     expect(reply).toEqual(
       row.remind ? { remind: true, text: REMINDER } : { remind: false },
     );
+    expect(logs).toEqual(row.logs ?? []);
   });
 });
