@@ -130,6 +130,7 @@ function oneAnswer(entry: Partial<AnswerEntry>, note = ''): FormBody {
     answers: [answer(entry)],
     finding_answers: [],
     notice_comments: [],
+    memory_review_answers: [],
   };
 }
 

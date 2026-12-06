@@ -30,7 +30,7 @@ export function reviewReminderText(forms: readonly DueForm[]): string {
         `"${form.heading}" from ${form.workerTitle} (round_id ${form.roundId})`,
     )
     .join('; ');
-  return `Worker forms wait for your review: ${list}. Review each with pass_round, send_back_round or answer_round (before the user) or release_round or return_round (after the user); a form holding a look sign-off takes pass_round or send_back_round with the look critic's verdict, never answer_round. This reminder comes once per form.`;
+  return `Worker forms wait for your review: ${list}. Review each with pass_round, send_back_round or answer_round (before the user) or release_round or return_round (after the user); a form holding a look sign-off takes pass_round or send_back_round with the look critic's verdict and a form holding a memory review takes pass_round, never answer_round. This reminder comes once per form.`;
 }
 
 // The rounds `held` holds for `managerId` that a turn up to `lastTurn` took in and `reminded` does not hold for it, by

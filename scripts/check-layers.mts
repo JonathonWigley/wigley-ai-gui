@@ -433,17 +433,6 @@ const CORE_LAYERS: Record<string, LayerRule> = {
   'src/shared/paths': { layers: ['src/contracts'], packages: [] },
   'src/shared/followups': { layers: ['src/shared'], packages: [] },
   'src/shared/intake': { layers: ['src/shared'], packages: [] },
-  // Renders the card's evidence through the real markdown-it adapter.
-  'src/shared/page/ui/memory-review-card.test.ts': {
-    layers: [
-      'src/contracts',
-      'src/shared',
-      'src/shared/page',
-      'src/shared/page/ui',
-      'src/renderer/markdown-it',
-    ],
-    packages: [],
-  },
   // Reads the agent-plugin manifests from disk to check them against its constants.
   'src/shared/agent-plugin.test.ts': {
     layers: ['src/contracts', 'src/shared', 'src/shared/paths'],
@@ -507,6 +496,17 @@ const CORE_LAYERS: Record<string, LayerRule> = {
   'src/shared/page/ui': {
     layers: ['src/contracts', 'src/shared', 'src/shared/page'],
     packages: ['@vscode/codicons'],
+  },
+  // Renders the card's evidence through the real markdown-it adapter.
+  'src/shared/page/ui/memory-review-card.test.ts': {
+    layers: [
+      'src/contracts',
+      'src/shared',
+      'src/shared/page',
+      'src/shared/page/ui',
+      'src/renderer/markdown-it',
+    ],
+    packages: [],
   },
   'src/declarations.d.ts': { layers: ['src/contracts'], packages: [] },
   'src/preload': {

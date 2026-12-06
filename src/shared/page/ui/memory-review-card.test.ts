@@ -34,6 +34,11 @@ function appendFake(
   return asHtml(node);
 }
 
+// The renderer marks each block with `data-md-lines`; the assertions read the bare tags.
+function withoutLineMarks(html: string): string {
+  return html.replace(/ data-md-lines="[^"]*"/g, '');
+}
+
 function cardInput(
   overrides: Partial<MemoryReviewCardInput> = {},
 ): MemoryReviewCardInput {
@@ -128,10 +133,11 @@ describe('memoryReviewCard', () => {
         { lead: 'Seen', text: 'Next item.' },
       ],
       leads: ['Built', 'Seen'],
+      insideList: 'Second paragraph.',
     },
   ])(
     'memoryReviewCard_Evidence_DrawsOneListItemPerItemOpeningOnItsBoldLead: $case',
-    ({ evidence, leads }) => {
+    ({ evidence, leads, insideList }) => {
       const markdown = createMarkdownItRenderer(
         { highlight: () => Promise.resolve(null) },
         () => null,
@@ -140,7 +146,12 @@ describe('memoryReviewCard', () => {
         memoryReviewCard(cardInput({ evidence }), {
           inlineMarkdown: deps.inlineMarkdown,
           markdown: (parent, text) =>
-            appendFake(parent, 'div', 'fake-md', markdown.block(text)),
+            appendFake(
+              parent,
+              'div',
+              'fake-md',
+              withoutLineMarks(markdown.block(text)),
+            ),
         }),
       );
 
@@ -149,16 +160,14 @@ describe('memoryReviewCard', () => {
       expect(html.match(/<li>/g)).toHaveLength(evidence.length);
       expect(html.match(/<ul>/g)).toHaveLength(1);
       expect(
-        [...html.matchAll(/<li>(?:<p>)?<strong>([^<]*)<\/strong>/g)].map(
+        [...html.matchAll(/<li>\s*(?:<p>)?<strong>([^<]*)<\/strong>/g)].map(
           (match) => match[1],
         ),
       ).toEqual(leads.map((lead) => `${lead}:`));
-      // Block content stays inside its bullet.
-      if (evidence[0].text.includes('Second paragraph.')) {
-        expect(html).toContain('Second paragraph.');
-        expect(html.indexOf('Second paragraph.')).toBeLessThan(
-          html.indexOf('</ul>'),
-        );
+      if (insideList !== undefined) {
+        // Block content stays inside its bullet.
+        expect(html).toContain(insideList);
+        expect(html.indexOf(insideList)).toBeLessThan(html.indexOf('</ul>'));
       }
     },
   );
