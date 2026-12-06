@@ -96,6 +96,15 @@ class MainTests(unittest.TestCase):
                 self.assertEqual(self.run_main(hook_input, env), (0, ""))
         self.assertTrue(app.received.empty())
 
+    # Breaks if an app that takes the call and never answers holds the call past the deadline or changes it.
+    def test_silent_app_passes_the_call(self):
+        channel = str(self.dir / "silent.sock")
+        app = FakeHookApp(channel, "silent", None)
+        self.addCleanup(app.stop)
+        endpoint = {"protocol": 1, "channel": channel, "launch": {"command": ["npm", "start"], "cwd": "/app"}}
+        (self.dir / "endpoint.json").write_text(json.dumps(endpoint), encoding="utf-8")
+        self.assertEqual(self.run_main(AGENT_INPUT, self.env), (0, ""))
+
     def test_main_exits_zero(self):
         rows = [("stdin not JSON", "not json"), ("stdin not an object", "[]")]
         for name, stdin_text in rows:

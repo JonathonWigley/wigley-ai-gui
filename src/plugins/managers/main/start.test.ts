@@ -3975,18 +3975,46 @@ describe('managersMainPart', () => {
     expect(reply.remind).toBe(row.remind);
   });
 
-  // Breaks if a real manager's foreground Agent call is not moved to the background, or a worker's or an unlinked
-  // session's is.
-  it.each<{ given: string; sessionId: string; background: boolean }>([
-    { given: 'a real manager', sessionId: 'm', background: true },
-    { given: 'its worker', sessionId: 'w', background: false },
-    { given: 'an unlinked session', sessionId: 'n', background: false },
+  // Breaks if a real manager's foreground Agent call is not moved to the background, or a worker's, a demo manager's,
+  // an unlinked session's or another request's is.
+  it.each<{
+    given: string;
+    sessionId: string;
+    mode: string;
+    background: boolean;
+  }>([
+    {
+      given: 'a real manager',
+      sessionId: 'm',
+      mode: 'agent',
+      background: true,
+    },
+    { given: 'its worker', sessionId: 'w', mode: 'agent', background: false },
+    {
+      given: 'a demo manager',
+      sessionId: 'd1',
+      mode: 'agent',
+      background: false,
+    },
+    {
+      given: 'an unlinked session',
+      sessionId: 'n',
+      mode: 'agent',
+      background: false,
+    },
+    {
+      given: 'another request',
+      sessionId: 'm',
+      mode: 'stop',
+      background: false,
+    },
   ])('agentGuard_MovesOnlyManagers: $given', async (row) => {
     const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
-    await settleRuns();
+    await flush();
+    await part.enterDemo();
 
     const reply = await part.askHook(AGENT_GUARD_HOOK, row.sessionId, {
-      mode: 'agent',
+      mode: row.mode,
     });
 
     expect(reply.background).toBe(row.background);
