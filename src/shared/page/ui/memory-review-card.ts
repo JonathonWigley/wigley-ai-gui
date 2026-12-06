@@ -4,8 +4,9 @@ import '../markdown.css';
 import { appended, element } from '../dom';
 import { tag } from './tag';
 
-// One recorded rule up for review. `summary` and each evidence `text` are
-// inline markdown, the other text fields block markdown; `replacement` null
+// One recorded rule up for review. `summary` is inline markdown, each
+// evidence `text` a list item's inline markdown, the other text fields block
+// markdown; `replacement` null
 // draws no Proposed wording block, `sources` null no Sources.
 export interface MemoryReviewCardInput {
   name: string;
@@ -33,8 +34,8 @@ type BlockClass =
   | 'ui-finding-card-block--confidence';
 
 // `article.ui-memory-review-card`: the title, summary and intro, then The
-// rule, Why it looks stale, If discarded, Proposed wording when given, the
-// Record, and the Sources folded shut. It draws no choices.
+// rule, Why it looks stale, Proposed wording when given, a row of If
+// discarded beside the Record, and the Sources folded shut. It draws no choices.
 export function memoryReviewCard(
   input: MemoryReviewCardInput,
   deps: MemoryReviewCardDeps,
@@ -61,13 +62,6 @@ export function memoryReviewCard(
     deps,
   );
   evidenceBlock(root, input.evidence, deps);
-  markdownBlock(
-    root,
-    'ui-finding-card-block--risk',
-    'If discarded',
-    input.ifDiscarded,
-    deps,
-  );
   if (input.replacement !== null) {
     markdownBlock(
       root,
@@ -77,7 +71,15 @@ export function memoryReviewCard(
       deps,
     );
   }
-  recordBlock(root, input.record);
+  const pair = appended(root, element('div', 'ui-finding-card-pair'));
+  markdownBlock(
+    pair,
+    'ui-finding-card-block--risk',
+    'If discarded',
+    input.ifDiscarded,
+    deps,
+  );
+  recordBlock(pair, input.record);
   if (input.sources !== null) {
     sourcesDetails(root, input.sources, deps);
   }
@@ -119,21 +121,8 @@ function evidenceBlock(
     'ui-finding-card-block--why',
     'Why it looks stale',
   );
-  const list = appended(
-    section,
-    element('ul', 'ui-memory-review-card-evidence'),
-  );
-  for (const item of evidence) {
-    const row = appended(
-      list,
-      element('li', 'ui-memory-review-card-evidence-row'),
-    );
-    row.append(
-      element('strong', 'ui-memory-review-card-lead', `${item.lead}:`),
-      ' ',
-    );
-    deps.inlineMarkdown(row, item.text);
-  }
+  const items = evidence.map((item) => `- **${item.lead}:** ${item.text}`);
+  deps.markdown(section, items.join('\n')).classList.add('md');
 }
 
 function recordBlock(root: HTMLElement, record: string): void {

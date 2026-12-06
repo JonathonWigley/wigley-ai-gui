@@ -78,16 +78,20 @@ describe('memoryReviewCard', () => {
       'fake-md md ui-memory-review-card-intro',
       'ui-finding-card-block ui-finding-card-block--changes',
       'ui-finding-card-block ui-finding-card-block--why',
-      'ui-finding-card-block ui-finding-card-block--risk',
       'ui-finding-card-block ui-memory-review-card-block--replacement',
-      'ui-finding-card-block ui-finding-card-block--confidence',
+      'ui-finding-card-pair',
       'ui-finding-card-sources',
+    ]);
+    const pair = findAll(root, 'ui-finding-card-pair')[0];
+    expect(pair.children.map((child) => child.className)).toEqual([
+      'ui-finding-card-block ui-finding-card-block--risk',
+      'ui-finding-card-block ui-finding-card-block--confidence',
     ]);
     expect(texts(findAll(root, 'ui-finding-card-head'))).toEqual([
       'The rule',
       'Why it looks stale',
-      'If discarded',
       'Proposed wording',
+      'If discarded',
       'Record',
     ]);
     expect(root.children[0].tagName).toBe('H2');
@@ -114,19 +118,11 @@ describe('memoryReviewCard', () => {
     ({ evidence }) => {
       const root = drawn(cardInput({ evidence }));
 
-      const [list] = findAll(root, 'ui-memory-review-card-evidence');
-      expect(list.tagName).toBe('UL');
-      const rows = list.children;
-      expect(rows.map((row) => row.className)).toEqual(
-        evidence.map(() => 'ui-memory-review-card-evidence-row'),
-      );
-      expect(
-        rows.map((row) => {
-          const [lead, text] = row.children;
-          return [lead.tagName, lead.textContent, text.textContent];
-        }),
-      ).toEqual(
-        evidence.map((item) => ['STRONG', `${item.lead}:`, item.text]),
+      const [why] = findAll(root, 'ui-finding-card-block--why');
+      const list = why.children[1];
+      expect(list.className).toBe('fake-md md');
+      expect(list.textContent).toBe(
+        evidence.map((item) => `- **${item.lead}:** ${item.text}`).join('\n'),
       );
     },
   );
@@ -135,15 +131,14 @@ describe('memoryReviewCard', () => {
     {
       replacement: null,
       blockTexts: [],
-      children: 8,
+      children: 7,
       beforeRecord: 'ui-finding-card-block ui-finding-card-block--risk',
     },
     {
       replacement: 'Ask before a push.',
       blockTexts: ['Proposed wordingAsk before a push.'],
-      children: 9,
-      beforeRecord:
-        'ui-finding-card-block ui-memory-review-card-block--replacement',
+      children: 8,
+      beforeRecord: 'ui-finding-card-block ui-finding-card-block--risk',
     },
   ])(
     'memoryReviewCard_Replacement_DrawsTheBlockOnlyWhenGiven: $replacement',
