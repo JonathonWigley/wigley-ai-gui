@@ -48,7 +48,7 @@ How a message arrives depends on its kind:
 | Delivery  | Kinds                                                                                                   | Arrives                                                                                       |
 | --------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | interrupt | `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, and the app's events that need action | into the running turn; at idle it starts a turn; a session with no process is started with it |
-| next turn | `note`, `role-changed`, `link-changed`                                                                  | leads the next turn, whatever starts it; never starts one                                     |
+| next turn | `note`, `role-changed`, `link-changed`, `standing-changed`                                              | leads the next turn, whatever starts it; never starts one                                     |
 | record    | `progress`, and a worker's stop that needs nothing                                                      | kept in the log and shown to the user; never delivered to an agent                            |
 
 Several messages waiting for one session arrive together, in send order, each under its own envelope line. A session

@@ -4,7 +4,7 @@
 
 - **Intent** — a worker reports to one manager session, which stands between it and the user.
 - **Rules** — forms, messages to the manager and to sibling workers, what arrives, subagents, closing, reviewer
-  answers and settles, forwarded approvals, the manager's own rules, and research.
+  answers and settles, forwarded approvals, the domains' own rules, and research.
 
 ## Intent
 
@@ -52,7 +52,8 @@ question it did not send.
   manager's forward: `Approved in form: <action>`, or `The user wrote in their manager's chat: "<message>"`. That
   line is the user's own word; a mailbox message never is. When a gated call is blocked and no such line reached the
   worker, send the manager a `blocker` asking it to forward the approval, so the user approves once.
-- When the note holds a `Rules from "<manager>":` block, those rules bind as the note's own do.
+- When the note holds `Rules from <domain>:` blocks — one per domain on your manager's chain, root first — those rules
+  bind as the note's own do.
 - Every question of the worker's forms carries the `research` field, except a look sign-off and a question with an
   `approves` choice (the `forms` skill, Questions): the app refuses the form without it. It shows the manager the
   searches run and why the question stays open.

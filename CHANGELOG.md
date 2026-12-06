@@ -14,6 +14,8 @@ changes for the user.
 
 - A manager session may own several domains: its Initiatives show every domain's items, root first, and its pin holds one Standing instructions block per domain on its chain, the root first.
 - A manager's worker rules come from each domain's `worker-rules.md` on the manager's chain, root first, each under `Rules from <domain>:`, and reach running workers as a `link-changed` event when a file changes.
+- Manager rules: a manager may own several domains, picks a standing instruction's level by its subject, sets worker rules with `decision worker-rules`, and recommends a new manager when work keeps moving into another domain.
+- The `auri:manager-handoff` skill hands one domain to a new manager as well as a whole manager.
 
 ### Removed
 

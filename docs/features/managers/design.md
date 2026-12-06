@@ -21,10 +21,10 @@
 - **The manager's chat** — only the user and the manager in its chat; its workers' traffic in Messages.
 - **Clear and make with no Allow** — the one workflow action a manager runs on its worker without asking.
 - **Closing a worker** — the close a manager runs on its idle worker without asking.
-- **Worker rules and messages** — the worker note and its research index, `set_worker_rules` and messages along a
-  reporting line.
-- **Handoff** — replacing or resetting a manager: the ended record, `managers.takeOver` and the
-  pinned standing instructions.
+- **Worker rules and messages** — the worker note, its research index and the rules each domain's file holds, and
+  messages along a reporting line.
+- **Handoff** — replacing or resetting a manager, or moving one of its domains: the ended record, `managers.takeOver`,
+  the one-domain route and the pinned standing instructions.
 - **Commands and keys** — the row actions and how an agent reaches them.
 - **The board** — the worker's manager on its board row.
 - **Decisions** — choices a future change would otherwise reopen.
@@ -155,9 +155,11 @@ you**.
   `ledgers` again, and a watch error or missed events read everything again. The tool works out each item's state;
   the app never reads the ledger's event lines, never writes it, and keeps no copy.
 - **Which manager**: a ledger belongs to the manager row whose session title equals its `manager_session`; when two
-  manager rows share the title, the first in row order takes it. `managers.initiatives` holds each such row's
-  initiatives in the ledger's order; a row that is no manager gets none, and a ledger no manager row takes shows
-  nowhere.
+  manager rows share the title, the first in row order takes it. A row may own several ledgers, one per domain it
+  owns (`ledgerByRow` maps it to each one's name, root first, the root of a domain's chain before the domain). The
+  watch reads each domain's parent from its `domain.json` and relists on a change to one.
+  `managers.initiatives` holds each such row's initiatives concatenated, root first and in each ledger's order; a row
+  that is no manager gets none, and a ledger no manager row takes shows nowhere.
 - **Failures show nothing and log**: an unknown `version` shows nothing for that ledger and logs once; exit code 2
   from `show` shows nothing for that ledger; no `intake` program, or a `ledgers` run that fails, shows nothing and is
   tried again once a minute.
@@ -318,7 +320,7 @@ row shows it. The demo step's managers are not chat-only.
   - **A form send-back** (no fail verdict): an item needs research nobody did, so the form goes back with a required
     note naming what to research, settle or re-ask. The rework carries the note and each item's note, and the worker
     researches, settles and asks again. A form gets at most two per worker row and form heading, counted from `~/.agents/wigley-forms/form-send-backs.jsonl`; past them the
-    manager passes it. The manager does not research on its own model (D43; R26.1): the worker does.
+    manager passes it. The manager does not research on its own model: the worker does.
 - **The user's answers are held at the manager**: when the user submits a form that shows in the manager's popup
   and the manager's process runs, the answers do not reach the worker's call yet. The manager gets an `after-user`
   message with the user's picks, the form note and one `Settled` line per item the manager settled, with the user's comment on its notice. It calls `release_round` (round id) to send them on unchanged,
@@ -488,8 +490,10 @@ goes through. The close is the user's own close: it ends the link and queues the
   start (chat's row instructions), so it holds through `/clear` and compaction. When the file was read, the note
   holds only the naming line before it; when it was not, the note carries its own short form of those rules instead.
   Main reads the file at start and again at each tag; an unreadable file is logged and leaves the rules out. The
-  manager's own rules follow it, set with the `set_worker_rules` tool (the manager's main agent only, 6000 characters at most; an empty string clears them). The rules are kept with the manager in
-  `managers.json`.
+  worker rules of every node on the manager's domains' chains follow it, root first, each headed `Rules from <node>:`.
+  A node's rules are the text of its `worker-rules.md`, set with `decision worker-rules <node> --set <file>` and read
+  with `--show` (`worker-rules.ts`, the third adapter of the domain block source). The app keeps no copy: the rules
+  live in the domain's folder, so a successor and every manager of a domain read the same file.
 - **The research index**: a worker whose manager has a domain also carries, in its note, `Research index (<domain>)`
   and the output of `research cards --domain <domain>`: one line per research report, newest first, so the worker
   searches what is on file before a question goes out (D58). Past a cap of 16,000 characters the block keeps the
@@ -501,14 +505,17 @@ goes through. The close is the user's own close: it ends the link and queues the
   root as `research root` prints it, watched read only: with no `research` program, a failed `research root` or no
   store folder there is no watch, and main looks for the root and the folder again each minute. The manager's brief adds the specific findings it judged relevant
   (`agent-plugin/rules/manager.md` § The worker brief).
-- **A domain block source**: the research index and the manager's pinned standing instructions (Handoff) are two
-  adapters over one seam. Each names its program and args, its run name, the exit that means an unknown domain, how
-  its block is built from the output and the line logged when the block changes. `start.ts` decides where each block
-  is pinned: the standing instructions after the manager rules at a manager-role row's process start, the research
-  index in a worker's note at each worker process start and in the `link-changed` event a running worker gets. The seam runs the program per domain, one run at a time, and keeps the last good
+- **A domain block source**: the research index, the worker rules and the manager's pinned standing instructions
+  (Handoff) are adapters over one seam. Each names its program and args, its run name, the exit that means an unknown
+  domain, how its block is built from the output and the line logged when the block changes. The standing
+  instructions have two adapters, one for a node the manager owns (`--own`) and one for an ancestor (`--own
+  --passed-down`). `start.ts` decides where each block is pinned: the standing instructions after the manager rules
+  at a manager-role row's process start, the research index and the worker rules in a worker's note at each worker
+  process start and in the `link-changed` event a running worker gets. The seam runs the program per domain, one run at a time, and keeps the last good
   read, so the row-instructions reader stays synchronous.
-- **A change reaches a worker once**: a new link or a changed rule sends the worker a `link-changed` event from
-  `app:managers` through the mailbox, carrying the note; a dropped link sends one carrying the release line. The kind
+- **A change reaches a worker once**: a new link, or a changed `worker-rules.md` on its manager's chains once every
+  node has been read, sends the worker a `link-changed` event from `app:managers` through the mailbox, carrying the
+  whole note again; a dropped link sends one carrying the release line. The kind
   is `next-turn`: it leads the worker's next turn, whatever starts it, so its first reply already runs under the new
   rules, and it never starts a turn, since a new turn would end in a stop event that wakes the manager. A turn Claude
   starts on its own takes the event too. The worker that a launch just linked gets nothing extra, since its start
@@ -529,11 +536,12 @@ A manager is replaced when its profile cannot run, and reset when it needs a fre
 and pinned rules. Both are one handoff: a new manager session (the successor) takes the old one's domain, workers
 and app state, and the old row closes. A reset is a handoff to the same profile. The memory a successor needs lives
 in stores the manager writes as it goes (standing instructions as `process` decisions, duties and relays as intake
-items, each worker's resume note on its intake item, the worker brief in the domain's folder), and the `handoff`
-tool gathers them with the old manager's user messages and open forms. The agent's steps are the
+items, each worker's resume note on its intake item, the worker brief in the `managers` domain's folder, worker rules
+in each domain's folder), and the `handoff` tool gathers them with the old manager's user messages and open forms,
+one set of sections per domain the manager owns. The agent's steps are the
 `auri:manager-handoff` skill.
 
-The user starts a handoff in plain words, with no key or button, by one of two routes:
+The user starts a handoff in plain words, with no key or button, by one of three routes:
 
 - **To the old manager** ("handoff your work to a new manager that you start"): the manager rules lead it to the
   skill's § Handing over, which flushes its stores and starts the successor with `start_session` (role `manager`,
@@ -547,18 +555,25 @@ The user starts a handoff in plain words, with no key or button, by one of two r
   successor does. The brief reads only stores and transcripts, and `managers.takeOver` closes an open old row from
   the app or takes a closed one from its ended record, so this route works when the old manager cannot run. The
   skill finds a closed old row by its ended record's `title`.
+- **To the old manager, for one domain** ("move the `<domain>` domain to a new manager"): a manager may own several
+  domains, and one of them can pass to a manager of its own, as a recommendation the manager makes when work keeps
+  moving into that domain (the manager rules, Intake) or on the user's ask. The old manager flushes that domain's
+  stores and starts a successor with `Take over the domain "<domain>" as manager from "<title>" (row <rowId>, session
+  <hostSessionId>, profile <profile>). Run the auri:manager-handoff skill, § Handing over one domain.` The successor
+  runs the takeover steps for that domain alone, rebinds the domain to its own title and links only that domain's
+  workers with `managers.attach`. It never runs `managers.takeOver`, which moves every worker and closes the old row,
+  so the old manager keeps its row, its other domains and their workers.
 
 The app does three things:
 
 - **The ended record**: when a manager row closes, `managers.state` keeps it under `ended`, keyed by the row id, as
-  `{ title, hostSessionId, profile, answersForms, workerRules, workers, endedAt }` (`workers` the row ids it held
-  at the close), for 30 days. A close by `managers.takeOver` records none, since its workers and rules have already
-  moved. With no record (an older close, or another machine) the skill falls back to the old manager's transcript
+  `{ title, hostSessionId, profile, answersForms, workers, endedAt }` (`workers` the row ids it held
+  at the close), for 30 days. A close by `managers.takeOver` records none, since its workers have already moved. With no record (an older close, or another machine) the skill falls back to the old manager's transcript
   and the user's answers.
 
 - **`managers.takeOver`** (main, arg `{ from, title }`): run through `run_command` by a manager's agent, naming another
   manager row as `from`. In one step on the change queue it moves every worker link of `from` to the caller and copies
-  `from`'s `answersForms` and `workerRules` onto the caller, publishing the moved links so the presenter route sends
+  `from`'s `answersForms` onto the caller, publishing the moved links so the presenter route sends
   held forms to the caller; then closes `from` as the user's close (chat's `close` with reason `user`, so its retro
   queues); then sets the caller's user title to `title`, or to `from`'s title when `title` is empty; and only then tells
   each moved worker of its new link, so the note names the final title. The order is the point: the links leave `from`
@@ -570,21 +585,29 @@ The app does three things:
   rebound first (`decision rebind`). The title is normalized (whitespace collapsed and trimmed) as sessions' `setTitle`
   stores it, with no length limit, and an empty one is refused. With `from` an `ended` key instead, there is nothing to
   close: it links to the caller each former worker that is still open, not a manager and linked to no manager, copies
-  the record's `answersForms` and `workerRules`, sets the caller's title to `title`, else the record's `title`, and
+  the record's `answersForms`, sets the caller's title to `title`, else the record's `title`, and
   drops the `ended` entry; the successor handles the skipped ones itself. Every refusal comes before any change and
   rejects with `managers.takeOver: <reason>`, so the `ended` entry stays; a close or title that fails after the links
   moved still tells the workers and rejects, rolling nothing back but the takeover mark, which a failed close clears, so
   a later close of `from` records it. A command returns no result, so `run_command` replies `Ran managers.takeOver.` and
   main logs the outcome line: the workers moved or re-linked, each skipped former worker with its reason (closed, a
   manager, linked to another manager), and the final title.
-- **The pinned standing instructions** (one adapter of the domain block source, Worker rules and manager posts): a
-  manager row whose title matches a domain ledger (the Initiatives rule) carries, after the manager rules, `Standing instructions (<domain>)` and the output of `decision show <domain>
-  --kind process --brief` verbatim; nothing when the row has no domain or the domain no `process` record. Main reads
-  it with the `decision` tool on PATH, again at each change the initiatives watch hears in a domain folder, and keeps
-  the last good read, so the row-instructions reader stays synchronous. A resumed conversation keeps the system
-  prompt of its first start until compaction, and a successor's first start carries its first-message title, not the
-  domain's, so a successor reads the standing instructions from the `handoff` brief first and gets the pinned block
-  from its next fresh start or compaction.
+- **The pinned standing instructions** (the standing-instruction adapters of the domain block source, Worker rules and
+  manager posts): a manager row whose title matches domain ledgers (the Initiatives rule) carries, after the manager
+  rules, one `Standing instructions (<node>)` block for each node on the chains of its domains, root first, each node
+  once. A node the row owns is read with `decision show <node> --own --kind process --brief`, so the block holds the
+  node's own records; an ancestor is read with `--own --passed-down`, so it holds only what the ancestor passes down.
+  A `process` record passes down by default, and `--no-inherit` keeps it to its node. Main reads them with the
+  `decision` tool on PATH, again at each change the initiatives watch hears in a domain folder, and keeps the last good
+  read, so the row-instructions reader stays synchronous; a node with no `process` record has no block.
+- **The standing note** (`standing-notes.ts`): the app records what each manager row's pin held for each node. When a
+  node's block changes, a first read included, it sends a running manager one `standing-changed` event through the
+  mailbox, `Standing instructions changed (<node>):` with the new block, or that none are left. The kind is
+  `next-turn`: it leads the manager's next turn and never starts one. A resting manager is sent nothing, since its next
+  process start pins the current blocks, and the mailbox drops the event when a new process starts. A resumed
+  conversation keeps the system prompt of its first start until compaction, and a successor's first start carries its
+  first-message title, not the domain's, so a successor reads the standing instructions from the `handoff` brief first
+  and gets the pinned block from its next fresh start or compaction.
 
 Every worker of the old manager is handed off too, in progress or not. The successor captures each one with
 `handoff worker --from <host session id> [--tree <path>]...` (its original brief, messages and form answers, open
@@ -616,7 +639,7 @@ session):
 - `managers.forwardFormApproval` and `managers.forwardChatApproval` — no key, main process, run by a manager's agent:
   forward an approval to one of its workers (Forwarding an approval).
 - `managers.takeOver` — no key, main process, run by the successor's agent: take over another manager's workers,
-  rules, switch and title, closing its row, or restoring them from a closed manager's ended record (Handoff).
+  switch and title, closing its row, or restoring them from a closed manager's ended record (Handoff).
 
 `managers.toggleHubFold` (a fold's click) takes no key and acts on its run's target, else the focused pane's session
 (The manager's side pane).
@@ -641,7 +664,9 @@ rows are its workers (`docs/features/board/design.md` § The board).
   envelope as an agent's message, which never approves a gate and which the worker's classifier rightly ignores, and
   letting a manager write a `byUser` line itself would let any agent fake an approval.
 - **The user's answers stop at the manager**: a manager that reviews a form also reviews the answers before they
-  reach the worker, but cannot change them; it releases them or returns the form to the user with a callout per item.
+  reach the worker, but cannot change them; it releases them or returns the form to the user with a callout per item,
+  and the returned form shows only the items the manager questions, each with its callout (D64). The answered items
+  are held back and go to the worker with the rest once the returned ones are answered.
 - **A failed look goes back before the user sees it**: a render that misses its reference costs the user a round, so
   the manager's critic judges it first and `send_back_round` returns it to the worker, unseen, at most twice. The
   guard on `pass_round` checks a recorded verdict, not that the manager read each image, since the critic is the
@@ -669,6 +694,11 @@ rows are its workers (`docs/features/board/design.md` § The board).
   worker's `progress` is only recorded and its `note` waits for the manager's next turn; an `interrupt` kind, such as
   a `question`, `blocker`, `handoff` or `result`, reaches it at once and starts it while it rests, since a resting
   manager gets no stop event.
+- **Worker rules live in the domain folder, not the app store** (instruction-scopes plan): a manager's rules for its
+  workers are the `worker-rules.md` of each domain on its chains, kept by `decision worker-rules`, so they follow the
+  domain through `decision rebind` to a successor or a new manager, a domain's rules are read by every manager of it,
+  and the manager's rules tool and the `managers.json` field are gone. The level follows the subject: rules for every
+  manager's workers at `managers`, a domain's own at that domain.
 - **Every app message goes through the mailbox, the user's word does not**: stop events, role and link notes,
   hand-offs and the reminder share one log and one delivery (D55); approval forwards, the form-submit wake and the
   answer copy carry the user's word, so they stay on chat's user path.

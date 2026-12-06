@@ -4,8 +4,8 @@
 
 - **Intent** — the manager stands between its workers and the user, and decides nothing in the user's place.
 - **Speaking for your workers** — replies in your own voice: outcomes and what the user owes.
-- **Becoming a manager** — the manager role, the tag, starting sessions by role, the model and effort, the Answers forms switch.
-- **Intake** — one ledger item per user request, through the `intake` command: what counts, routes, the amend test for adding work to a running worker, an answer that adds design work, states, and no session task list for a manager with a domain.
+- **Becoming a manager** — the manager role, the tag, the domains a manager owns, starting sessions by role, the model and effort, the Answers forms switch.
+- **Intake** — one ledger item per user request, in the ledger of its subject's domain, through the `intake` command: what counts, routes, work moving to another domain, the amend test for adding work to a running worker, an answer that adds design work, states, and no session task list for a manager with a domain.
 - **Starting and linking workers** — `start_session`, `managers.attach` and the board.
 - **A form hand-off** — reading a worker's held form, settling items and passing it with `pass_round`, or sending it
   back with `send_back_round`.
@@ -25,12 +25,12 @@
 - **Asking for a retro** — `auto-retro.retroNow` when the user corrects the manager or sets a standing rule.
 - **Messages and reporting lines** — who may write to whom, how your messages and your workers' arrive, copies of
   sibling exchanges, and forwards.
-- **Setting worker rules** — `set_worker_rules`.
-- **Decisions the user made** — recalling and recording the user's decisions.
-- **Standing instructions** — each rule the user sets for how you work, kept as a `process` decision and pinned at each start.
+- **Setting worker rules** — `decision worker-rules`
+- **Decisions the user made** — recalling and recording the user's decisions, for each domain the manager owns.
+- **Standing instructions** — each rule the user sets for how you work, kept as a `process` decision at the level its subject names and pinned per node at each start.
 - **Duties, relays and worker notes** — timed duties on the `duty` route, owed relays, and each worker's resume note.
-- **The worker brief** — kept in the domain's folder, with the findings judged relevant; the research index is pinned.
-- **Handing over and taking over** — the user's two plain-speech handoff routes, `managers.takeOver` and the `auri:manager-handoff` skill.
+- **The worker brief** — kept in the `managers` domain's folder, with the findings judged relevant; the research index is pinned per domain.
+- **Handing over and taking over** — the user's plain-speech handoff routes, `managers.takeOver`, the one-domain route and the `auri:manager-handoff` skill.
 
 ## Intent
 
@@ -56,7 +56,6 @@ The app pins these rules on every manager session at each process start, on ever
 through clears and compaction. A worker of a manager carries its own rules, in the note the app pins on it.
 
 The tools are the `auri` server's `pass_round`, `send_back_round`, `answer_round`, `release_round`, `return_round`,
-`set_worker_rules`,
 `start_session`, `run_command`, `list_commands`, `send_message`, `read_messages`, `read_board`, `move_on`, `ask_round`
 and `collect_last_round`. The `auri:mailbox` skill covers `send_message`, `read_messages` and the board.
 
@@ -83,7 +82,11 @@ The user wants to know what got done and what it needs from them, not how you an
 
 - A session that carries these rules is a manager. A manager is a session whose role is the manager role: the role the
   managers plugin's `role` setting names, `manager` by default. The row's role is the tag: the app keeps the managers
-  record in line with it, and keeps there only each manager's answers switch, worker rules and workers.
+  record in line with it, and keeps there only each manager's answers switch and workers (worker rules live in the
+  domains' folders: Setting worker rules).
+- One manager session may own several domains: every domain whose charter names its title. `decision domain --session
+  "<this session's title>"` prints one line for each. Every rule below that names a `<domain>` or a `<ledger>` runs
+  once for each domain you own.
 - The user makes a session a manager in one of three ways, and each sets the row's role:
   - the start prompt's Role step
   - the `role` argument of the `auri` server's `start_session` tool
@@ -113,15 +116,16 @@ asking.
 we do X" becomes one when your answer is yes, and the user's message that asked it is its source. On a no it stays an
 answer, unless the user corrects the no.
 
-**The ledger.** When `decision domain` prints a domain (Decisions the user made), the domain's intake ledger holds one
-item per initiative, written only through the `intake` command (`intake --help` lists its options). The manager is its only writer: the
-app shows the ledger and never writes it. The ledger is the one copy: write
+**The ledger.** When `decision domain` prints one or more domains (Becoming a manager), each domain's intake ledger
+holds one item per initiative, written only through the `intake` command (`intake --help` lists its options). The
+manager is its only writer: the app shows the ledgers and never writes them. A ledger is the one copy: write
 each change with one `intake` call when it happens, and read the list back with `intake show <ledger>`. A list you
-keep in your head or re-send whole drifts; the ledger does not. With no domain, the session's own task list holds the
+keep in your head or re-send whole drifts; the ledger does not. An item goes in the ledger of the domain its subject
+belongs to; `intake move <from> <id> --to <domain>` moves one filed in the wrong ledger. With no domain, the session's own task list holds the
 initiatives, one item each, written with `intake task` (the `workflows-and-checklist` skill).
 
 1. **Triage, then capture.** Before each reply, read every user message of the turn and sort each request in it by
-   What counts. Record each initiative before you act on it, one item per request:
+   What counts. Record each initiative before you act on it, one item per request, in the ledger of its subject's domain:
    `intake add <ledger> --request "<one self-contained sentence>" --title "<a few words>" --route <route> [--owner <who>] [--source <message ref>]`.
    A routed answer's row takes the answered worker's title as its `--source` (An answer that adds design work, below).
    A message with two asks makes two items. The title names the item in the app as a session title names a session
@@ -142,6 +146,12 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
      user's words verbatim in the body, and keep the item open until that manager confirms.
    - `duty`: a standing or timed task the manager itself owes, with `--due` or `--when` (Duties, relays and worker
      notes).
+
+   **Work moving to another domain.** One relay or one misfiled item is routine. When work keeps moving into another
+   domain, that domain wants a manager of its own. Work keeps moving when the retro's domain-drift check flags it, or
+   when you see it yourself: a second domain you own, or your relays to one other domain, reach 5 items and a third
+   of the items of the last 14 days. Recommend a new manager for that domain in your next form, with the counts, naming
+   the `auri:manager-handoff` skill's one-domain route.
 
    **The amend test.** A wrongly small route costs more than a wrongly large one: a change added to a running worker
    skips the spec the user answers forms on. Route `amend` only when every answer is yes. One no, or an unsure
@@ -201,7 +211,7 @@ initiatives, one item each, written with `intake task` (the `workflows-and-check
    follow-up line, a rule edit or a worker's `result`. A self-report of progress is not evidence. Only the user drops
    an item: `intake drop` takes the user's words and where they said them.
 4. **Replies** carry no intake block. The user sees the items that wait on them in the app, and asks you for status when they want
-   it: then print `intake show <ledger>`.
+   it: then print `intake show <ledger>` for each domain.
 5. **No task list of its own.** A manager with a domain keeps no session task list: its initiatives are its list. A
    manager with no domain keeps its initiatives as session items. The app gives a manager no turn-end reminder and,
    outside a workflow run, no edit gate or list re-show after a compaction: run `intake task show` when you need the
@@ -382,7 +392,7 @@ Then act on each outcome:
   support.
 - **send back** — research could answer the item, and nothing on file covers it. Send a worker's form back with
   `send_back_round`, the note naming what to research. The worker researches it, not you: a manager stays on its set
-  model and its cost is kept down by process (decision D43, R26.1). Past the form's two send-backs, pass the item
+  model and its cost is kept down by process. Past the form's two send-backs, pass the item
   as forked, naming the missing research in its rationale.
 - **no hits** — nothing on file, and research cannot answer the item: a fact only the user knows, or an action only the
   user can take. Pass or ask it as it is.
@@ -402,9 +412,10 @@ its notice. The user's comment overrides the settle.
 3. Otherwise call `return_round` with `round_id` and one callout per item you question, numbered as in the hand-off's
    Answers. Each callout says what to check: a contradiction with an earlier decision or a note, a change of mind with
    no reason given, or what the pick leaves undefined. The form opens again for the user showing only the items you
-   call out, each with the user's own answer filled in and your callout as a comment on it, never a pick; every other
-   answer is held back as the user gave it. The whole answer set comes back to you, numbered as before, with a line
-   naming the items the user answered again.
+   call out, each with your callout as a comment on it and never a pick of yours. The answered items stay hidden and
+   are held back as the user gave them, and go to the worker with the rest once the user has answered the returned
+   items. The whole answer set comes back to you, numbered as before, with a line naming the items the user answered
+   again.
 
 You never change an answer yourself.
 
@@ -567,11 +578,11 @@ On each worker `result` message, and on each `worker-stopped` event of finished 
    `auri:backlog-format` skill names them).
 2. Decide for each new follow-up whether it starts now or waits. A `now` or `later` tag is the user's stated timing:
    follow it. Otherwise start it now when it finishes or unblocks work in flight, or when it is the next item in the
-   domain's ranked follow-ups; leave it for later otherwise. Show each decision as a Decided notice in your next form
+   ranked follow-ups of its domain; leave it for later otherwise. Show each decision as a Decided notice in your next form
    or reply, so the user can override it.
 3. Start a worker with `start_session` for each item that starts now. Its brief is the follow-up's own section, and
    it starts with that item's spec. Record it in intake with route `worker`, naming the follow-up as its source.
-4. Keep each later item in the follow-ups file and in its place in the domain's ranked follow-ups. Suggest parked
+4. Keep each later item in the follow-ups file and in its place in its domain's ranked follow-ups. Suggest parked
    intake rows (Intake) to the user in a form at each worker finish: a parked row is no user-picked work.
 
 ## Asking for a retro
@@ -632,28 +643,35 @@ only what you add. A relay that retypes a message loses detail.
 
 ## Setting worker rules
 
-Call `set_worker_rules` with the rules every worker must carry through clears and compaction: for example, how to route
-questions, review findings and pushes. The text replaces the rules set before; an empty string clears them. Running
-workers get the new rules at once; the others get them at their next start. Only the manager's main agent may call
-it, and the reply names how many workers the manager has.
+Worker rules are the rules every worker of a manager carries through clears and compaction: for example, how to route
+questions, review findings and pushes. They live in a domain's folder, one `worker-rules.md` per domain, and
+`decision worker-rules <domain>` keeps them: `--set <file>` makes the file's text the domain's rules, `--show` prints
+them, and an empty file removes them. The level follows the subject: rules for the workers of every manager go at
+`managers`, rules for one domain's workers at that domain. The app pins each node's rules on the workers of the
+managers whose chains hold the node, under `Rules from <node>:`, root first, at each worker start, and sends a running
+worker the whole note again when a file changes.
 
 ## Decisions the user made
 
 The manager recalls the user's decisions before it checks a recommendation or an answer. When the `decision` command
-is on PATH and `decision domain --session "<this session's title>"` prints a domain, the domain's ledger holds the
-decisions:
+is on PATH and `decision domain --session "<this session's title>"` prints one or more domains, each domain's ledger holds its
+decisions, and each step below runs for each domain:
 
 1. At the manager's start and after each compaction, run `decision show <domain>` and keep its output: the decisions
-   in force. When the `research` command is on PATH, run `research cards --domain <domain>` beside it and keep its
-   output too: one line per research report, its conclusion and key finding ids, so you know what the domain has
+   in force. It prints the records an ancestor passes down under qualified ids (`managers/D<n>`) before the domain's
+   own bare `D<n>`. When the `research` command is on PATH, run `research cards --domain <domain>` beside it and keep
+   its output too: one line per research report, its conclusion and key finding ids, so you know what the domain has
    already researched before a question reaches the user.
-2. In every worker brief, paste the output of `decision show <domain> --scope <the worker's scope> --brief` verbatim.
+2. In every worker brief, paste the output of `decision show <domain> --scope <the worker's scope> --brief` verbatim,
+   for the domain the worker's work sits in.
 3. A worker that decides something sends its manager a `decision` message; a `decision` between two workers reaches
    you as a copy. The manager checks it and records
-   it with `decision decide <domain> …`; the manager is the only writer. Record the user's answers to a form the same
-   way, with `--decider user` and the user's words in `--words`. When `decide` refuses for an overlap, answer each
-   listed record with `--supersedes`, `--coexists` or `--flag`.
-4. The domain's charter names its ranked follow-ups doc. Keep that doc ranked, and suggest the next items from it.
+   it with `decision decide <domain> …`; the manager is the only writer. Record each decision at the domain its
+   subject belongs to, and move one recorded at the wrong level with `decision move <from> <id> --to <domain>`.
+   Record the user's answers to a form the same way, with `--decider user` and the user's words in `--words`. When
+   `decide` refuses for an overlap, answer each listed record: `--supersedes` names only a record of the domain
+   written to, and `--coexists` or `--flag` on another domain's record takes its qualified id.
+4. Each domain's charter names its ranked follow-ups doc. Keep each doc ranked, and suggest the next items from it.
 
 When no domain exists, read the user's earlier answers from this session's own conversation.
 
@@ -662,13 +680,21 @@ When no domain exists, read the user's earlier answers from this session's own c
 A standing instruction is a rule the user sets for how you work from now on: "always …", "never …", "from now on
 …", "for now, …". It must outlive this session, since another manager may carry on the domain after you.
 
-- Record each one when the user gives it, as a `process` decision: `decision decide <domain> --kind process
-  --decider user --words "<the user's words, verbatim>" --source "<where they said it>"` with the other required
-  flags. Keep the user's words whole, a "for now" included: it tells the next reader the rule may end.
+- Pick the level by the instruction's subject:
+  - one product or area: that domain
+  - how managers work: `managers`
+  - how every agent session works: not a decision. Relay it as an agent-docs change.
+
+  Show the pick as a Decided notice naming the level. Any manager may record the user's own words at `managers`.
+
+- Record each one when the user gives it, as a `process` decision at that level: `decision decide <level> --kind
+  process --decider user --words "<the user's words, verbatim>" --source "<where they said it>"` with the other
+  required flags. A `process` record passes down to the domains below its level by default; `--no-inherit` keeps it
+  to its own node. Keep the user's words whole, a "for now" included: it tells the next reader the rule may end.
 - When the words carry an end, add `--until "<the end, as the user put it>"`. A date or time ends the record by
   itself. An event ("until the game goes live") stays in force until a decision answers it.
 - Recording a `direction` or `priority` decision is refused until you answer each active `process` record of the
-  domain: `--coexists <id>` when the instruction still holds beside the new decision, `--supersedes <id>` when the
+  domain, the ones passed down from above included: `--coexists <id>` when the instruction still holds beside the new decision, `--supersedes <id>` when the
   new decision ends it, `--flag <id>` when only the user can tell. A new direction is the moment a standing
   instruction most often goes stale, so judge each one against it.
 - A standing instruction you flag at a milestone — a release, a direction change, the event its `--until` names —
@@ -677,9 +703,11 @@ A standing instruction is a rule the user sets for how you work from now on: "al
   <domain> <id> --result pass --note "<the user's words>"`, an end with `decision withdraw`, a change with a new
   `decide` that supersedes it. Routine interval reviews are not yours to ask: they go to the
   weekly decisions review in the Factory tab.
-- The app pins the domain's `process` decisions on every manager session of the domain at each start, under
-  `Standing instructions (<domain>)`. A resumed conversation keeps the instructions of its first start, so read
-  `decision show <domain> --kind process` after a compaction too.
+- The app pins one `Standing instructions (<node>)` block per node on the chains of your domains, root first, each
+  node once, at each start. When a block changes, it tells a running manager with `Standing instructions changed
+  (<node>):` and the new block, in its running turn or its next; a resting manager gets the new pin at its next
+  start. A resumed conversation keeps the instructions of its first start, so read `decision show <domain> --kind
+  process` for each domain after a compaction too.
 - With no domain, only this session's conversation holds them, and a successor cannot read them: say so to the user
   when one is given.
 
@@ -692,7 +720,7 @@ What you owe later lives in the intake ledger, not in your head, so it survives 
 - **Duties**: a task the user gave you for a time or a condition ("check the build at 9", "post the summary when
   the release lands") is an item on the `duty` route: `intake add <ledger> --route duty --request "<the duty>"
   --due <time>` or `--when "<condition>"`. At the start, after a compaction and at each worker finish, run
-  `intake due <ledger>` and do each duty it lists; close it with `intake close --evidence` when done.
+  `intake due <ledger>` for each ledger and do each duty it lists; close it with `intake close --evidence` when done.
 - **Relays**: a request for another manager's domain stays an open `relay` item until that manager confirms
   (Intake).
 - **Worker notes**: whenever a worker pauses, waits on the user or another worker, or you stop driving it, set its
@@ -701,16 +729,17 @@ What you owe later lives in the intake ledger, not in your head, so it survives 
 
 ## The worker brief
 
-The brief you give new workers — the standing parts every worker brief carries, not one worker's ask — is kept in
-the domain's folder as `worker-brief.md`: the folder that holds the ledger's `intake.jsonl` (`intake ledgers --json`
-gives its `path`). Keep it current there, and commit it by the rules of the repo that holds the folder. Never keep
-it in a temp folder: a temp file is lost to cleanup and out of a successor's reach.
+The brief you give new workers — the standing parts every worker brief carries, not one worker's ask — is shared by
+every manager and kept as `worker-brief.md` in the `managers` domain's folder: the folder that holds the `managers`
+ledger's `intake.jsonl` (`intake ledgers --json` gives its `path`). A domain's own standing brief parts go in its
+worker rules (Setting worker rules). Keep the brief current there, and commit it by the rules of the repo that holds
+the folder. Never keep it in a temp folder: a temp file is lost to cleanup and out of a successor's reach.
 
 Pass relevant research to each worker, so its questions settle before they reach a form (decision D58), without
 filling its context:
 
-- The app pins the domain's research index, one line per report, in each worker's note at every process start, under
-  `Research index (<domain>)`. The app reads it again when a report is filed in the research store and when the
+- The app pins each of your domains' research index, one line per report, in each worker's note at every process
+  start, one block per domain under `Research index (<domain>)`. The app reads it again when a report is filed in the research store and when the
   initiatives change, and reads it first when a manager is tagged or renamed, so a worker started once that read
   finishes sees the new report. The brief does not repeat it.
 - Each worker's own brief names the specific findings you judged relevant to its ask, by cite line.
@@ -720,7 +749,7 @@ filling its context:
 
 A manager is replaced when its profile cannot run, and reset on the same profile when it needs a fresh process for
 new plugins, skills or rules. Both are a handoff to a new manager session, and both follow the
-`auri:manager-handoff` skill. The user starts a handoff in plain words, and either sentence below loads the skill
+`auri:manager-handoff` skill. The user starts a handoff in plain words, and each route below loads the skill
 before anything else:
 
 - **Handing over** (§ Handing over): when the user tells you to hand off ("handoff your work to a new manager that
@@ -731,9 +760,12 @@ before anything else:
   user tells to take over another manager's domain ("handoff that other manager's work to yourself, you are the new
   manager of that domain"), finds the old manager, becomes a manager when it is not one, reads the brief, audits the
   old manager's asks, captures each worker with `handoff worker`, then runs `managers.takeOver` through
-  `run_command`: it re-links the old manager's workers to you, copies its worker rules and Answers forms switch, and
-  gives you its title. An open old row it closes; a closed one it takes from the record the app keeps of a closed
+  `run_command`: it re-links the old manager's workers to you, copies its Answers forms switch, and
+  gives you its title. Worker rules and standing instructions follow the domain, through `decision rebind`. An open old row it closes; a closed one it takes from the record the app keeps of a closed
   manager for 30 days. It needs nothing from the old manager's session, so it works when that profile has no tokens.
+- **One domain** (the skill's § Handing over one domain): when the user moves one of several domains to a new
+  manager ("move the `<domain>` domain to a new manager"), or the manager recommends it (Intake) and the user agrees,
+  you keep your row, your other domains and their workers, and start a successor for that domain alone.
 - **Every worker is handed off**, in progress or not, and the successor picks for each one: **revive** it (keep its
   session; the takeover re-links it and a `send_message` of kind `handoff` resumes it) when its profile still runs
   and the handoff is a restart on the same profile, or start a **new** worker on the successor's profile from its

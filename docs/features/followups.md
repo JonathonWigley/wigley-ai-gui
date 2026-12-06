@@ -562,7 +562,7 @@ User-facing features, those other work builds on first.
   (`agent-plugin/rules/manager.md` § Moving a worker from plan to make). Hold the worker at plan-ready for the manager's
   review, as a form is held, so the review is a state the app tracks (R33 G9, app half). Source: research R33, D49.
 - **Reference images in the brief and beside the render** — *needs a feature plan*: a brief for work with a look names
-  its reference in prose today. `start_session` and `set_worker_rules` take reference image paths, so the reference
+  its reference in prose today. `start_session` takes reference image paths, so the reference
   travels with the worker as data, and the forms popup draws a look item's reference beside its render (R33 V4, app
   half). Source: research R33, D49.
 - **A worker's stop as a decision gate** — *needs a feature plan*: the checklist Stop hook blocks a worker's stop until
