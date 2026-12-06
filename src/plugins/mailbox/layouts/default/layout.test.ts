@@ -9,6 +9,7 @@ class FakeElement {
   children: FakeElement[] = [];
   // What a click on it runs, from the kit's `toggle`, `showAll` or `openRow`.
   click = '';
+  title = '';
 
   constructor(readonly part: string) {}
 }
@@ -45,15 +46,16 @@ const fakeKit = {
 } as unknown as MessagesKit;
 
 // Every element under `root`, depth first, as `<class> <part>`, then its
-// click, indented two spaces per level below `root`'s children.
+// title and click, indented two spaces per level below `root`'s children.
 function treeLines(root: FakeElement): string[] {
   const lines: string[] = [];
   const pending = root.children.map((node) => ({ node, depth: 0 })).reverse();
   while (pending.length > 0) {
     const { node, depth } = pending.pop()!;
     const line = `${'  '.repeat(depth)}${node.className} ${node.part}`;
+    const title = node.title === '' ? '' : ` [${node.title}]`;
     const click = node.click === '' ? '' : ` (${node.click})`;
-    lines.push(`${line.trimEnd()}${click}`);
+    lines.push(`${line.trimEnd()}${title}${click}`);
     pending.push(
       ...node.children
         .map((child) => ({ node: child, depth: depth + 1 }))
@@ -102,8 +104,10 @@ function input(
 
 describe('default mailbox layout', () => {
   // Breaks if the earlier link draws at 0 or loses its click, a day line repeats within a day, the divider lands beside
-  // the wrong message, an own send loses its side, a warning kind loses its class, a dim or new message loses its mark,
-  // a gone sender gets a click, a bubble loses its toggle, an open bubble loses its body or tags, or the reply drops.
+  // the wrong message, an own send loses its side, the kind leaves the sender's run, a warning kind loses its class, a
+  // dim or new message loses its mark, a gone sender gets a click, a bubble loses its toggle, an open bubble loses its
+  // body, its tags or a tag's full-text title, an open bubble with nothing under its subject draws an empty body, or the
+  // reply drops.
   it.each<{ case: string; input: MessagesInput; expected: string[] }>([
     {
       case: 'earlier link, day lines, divider and sides',
@@ -126,16 +130,18 @@ describe('default mailbox layout', () => {
         'mailbox-messages-day div:Yesterday',
         'mailbox-messages-message div:',
         '  mailbox-messages-head div:',
-        '    mailbox-messages-from is-link span:Ann (open row-ann)',
-        '    mailbox-messages-kind span:note',
+        '    mailbox-messages-who span:',
+        '      mailbox-messages-from is-link span:Ann (open row-ann)',
+        '      mailbox-messages-kind span:note',
         '    mailbox-messages-time span:09:05',
         '  mailbox-messages-bubble div: (toggle 1)',
         '    mailbox-messages-subject div:subject 1',
         'mailbox-messages-day div:Today',
         'mailbox-messages-message is-own div:',
         '  mailbox-messages-head div:',
-        '    mailbox-messages-from span:Me',
-        '    mailbox-messages-kind is-warn span:question',
+        '    mailbox-messages-who span:',
+        '      mailbox-messages-from span:Me',
+        '      mailbox-messages-kind is-warn span:question',
         '    mailbox-messages-time span:09:05',
         '  mailbox-messages-bubble div: (toggle 2)',
         '    mailbox-messages-subject div:subject 2',
@@ -143,8 +149,9 @@ describe('default mailbox layout', () => {
         '   span:not taken in',
         'mailbox-messages-message is-new div:',
         '  mailbox-messages-head div:',
-        '    mailbox-messages-from is-link span:Ann (open row-ann)',
-        '    mailbox-messages-kind is-warn span:blocker',
+        '    mailbox-messages-who span:',
+        '      mailbox-messages-from is-link span:Ann (open row-ann)',
+        '      mailbox-messages-kind is-warn span:blocker',
         '    mailbox-messages-time span:09:05',
         '  mailbox-messages-bubble div: (toggle 3)',
         '    mailbox-messages-subject div:subject 3',
@@ -168,19 +175,35 @@ describe('default mailbox layout', () => {
         'mailbox-messages-day div:Today',
         'mailbox-messages-message is-dim div:',
         '  mailbox-messages-head div:',
-        '    mailbox-messages-from span:app:managers',
-        '    mailbox-messages-kind span:worker-stopped',
+        '    mailbox-messages-who span:',
+        '      mailbox-messages-from span:app:managers',
+        '      mailbox-messages-kind span:worker-stopped',
         '    mailbox-messages-time span:09:05',
         '  mailbox-messages-bubble div: (toggle 1)',
         '    mailbox-messages-subject div:subject 1',
         '    mailbox-messages-body div:',
         '      mailbox-messages-markdown markdown:Forms Task stopped.',
         '      mailbox-messages-tags div:',
-        '         tag:neutral:file src/a.ts',
-        '         tag:neutral:re #4',
+        '         tag:neutral:file src/a.ts [file src/a.ts]',
+        '         tag:neutral:re #4 [re #4]',
         '  mailbox-messages-reply div:',
         '    mailbox-messages-reply-label span:Me',
         '    mailbox-messages-reply-text span:Moves to review next.',
+      ],
+    },
+    {
+      case: 'opened, nothing under its subject',
+      input: input([item(1, { open: true, body: '' })]),
+      expected: [
+        'mailbox-messages-day div:Today',
+        'mailbox-messages-message div:',
+        '  mailbox-messages-head div:',
+        '    mailbox-messages-who span:',
+        '      mailbox-messages-from is-link span:Ann (open row-ann)',
+        '      mailbox-messages-kind span:note',
+        '    mailbox-messages-time span:09:05',
+        '  mailbox-messages-bubble div: (toggle 1)',
+        '    mailbox-messages-subject div:subject 1',
       ],
     },
   ])('messages_DrawsEachMessageAndMarker ($case)', ({ input, expected }) => {

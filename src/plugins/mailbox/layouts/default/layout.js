@@ -6,7 +6,8 @@
 // divider above the oldest not taken in; each message a head of sender, kind
 // and time over a bubble of its subject, the session's own sends on the right,
 // every other message on the left. An opened bubble adds the body and its
-// tags; a reply goes set in under its message.
+// tags, each tag titled with its full text; a reply goes set in under its
+// message.
 
 /** @type {import('../layout').CompleteLayout} */
 const layout = {
@@ -61,8 +62,9 @@ function messageClass(item) {
 function drawMessage(parent, item, kit) {
   const message = kit.el(parent, 'div', messageClass(item));
   const head = kit.el(message, 'div', 'mailbox-messages-head');
+  const who = kit.el(head, 'span', 'mailbox-messages-who');
   const from = kit.el(
-    head,
+    who,
     'span',
     item.fromRowId === null
       ? 'mailbox-messages-from'
@@ -73,7 +75,7 @@ function drawMessage(parent, item, kit) {
     kit.openRow(from, item.fromRowId);
   }
   kit.el(
-    head,
+    who,
     'span',
     item.warn ? 'mailbox-messages-kind is-warn' : 'mailbox-messages-kind',
     item.kind,
@@ -98,14 +100,18 @@ function drawMessage(parent, item, kit) {
  * @param {import('../layout').MessagesKit} kit
  */
 function drawOpened(bubble, item, kit) {
+  const hasText = item.body !== null && item.body !== '';
+  if (!hasText && item.tags.length === 0) {
+    return;
+  }
   const body = kit.el(bubble, 'div', 'mailbox-messages-body');
-  if (item.body !== null && item.body !== '') {
+  if (hasText) {
     kit.markdown(body, item.body, 'mailbox-messages-markdown');
   }
   if (item.tags.length > 0) {
     const tags = kit.el(body, 'div', 'mailbox-messages-tags');
     for (const tag of item.tags) {
-      kit.tag(tags, tag, 'neutral');
+      kit.tag(tags, tag, 'neutral').title = tag;
     }
   }
 }

@@ -57,7 +57,7 @@
   align-items: flex-end;
 }
 
-/* A message's head: the sender, its kind, and the time at its end; reversed for the session's own sends. */
+/* A message's head: the sender and its kind as one run, and the time at its end; reversed for the session's own sends. */
 [data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-head {
   display: flex;
   align-self: stretch;
@@ -72,18 +72,28 @@
   flex-direction: row-reverse;
 }
 
-[data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-from {
+/* The names and the kind flow as one run that wraps between words, the kind right after the last name; only the
+   time stays apart. */
+[data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-who {
+  flex: 1 1 0;
   min-width: 0;
-  font-weight: var(--wg-weight-semibold);
-  color: var(--wg-fg-secondary);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
-/* The kind and the time never shrink or break inside a word; the names wrap instead. */
+/* An own send's run sits at the right, its kind before its name. */
 [data-layout-owner='mailbox'][data-layout='default']
-  :is(.mailbox-messages-kind, .mailbox-messages-time) {
-  flex: none;
-  white-space: nowrap;
+  .mailbox-messages-message.is-own
+  .mailbox-messages-who {
+  display: flex;
+  flex-direction: row-reverse;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--wg-space-1_5);
+}
+
+[data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-from {
+  font-weight: var(--wg-weight-semibold);
+  color: var(--wg-fg-secondary);
 }
 
 [data-layout-owner='mailbox'][data-layout='default']
@@ -91,9 +101,19 @@
   cursor: pointer;
 }
 
+/* The kind wraps whole, never inside a word. */
 [data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-kind {
+  display: inline-block;
+  margin-left: var(--wg-space-1_5);
   font-size: calc(var(--wg-text-11) - 1px);
   color: var(--wg-fg-tertiary);
+  white-space: nowrap;
+}
+
+[data-layout-owner='mailbox'][data-layout='default']
+  .mailbox-messages-message.is-own
+  .mailbox-messages-kind {
+  margin-left: 0;
 }
 
 [data-layout-owner='mailbox'][data-layout='default']
@@ -102,6 +122,7 @@
 }
 
 [data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-time {
+  flex: none;
   margin-left: auto;
   font-size: calc(var(--wg-text-11) * 21 / 22);
   color: var(--wg-fg-tertiary);
@@ -154,11 +175,9 @@
   color: var(--wg-fg-tertiary);
 }
 
-/* An opened bubble: its body under a rule, then its tags. */
+/* An opened bubble: its body under the subject with a paragraph's gap, then its tags. */
 [data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-body {
   margin-top: var(--wg-space-1_5);
-  padding-top: var(--wg-space-1_5);
-  border-top: 1px solid var(--wg-card-border);
 }
 
 /* Paragraphs keep a gap between them, as the mock's body does; single line breaks add none. */
@@ -168,12 +187,16 @@
   margin: 0 0 var(--wg-space-1);
 }
 
+/* Each tag a pill on the row, wrapping whole; one wider than the row ends in an ellipsis. */
 [data-layout-owner='mailbox'][data-layout='default']
   .mailbox-messages-tags
   > * {
+  box-sizing: border-box;
   max-width: 100%;
-  overflow-wrap: anywhere;
-  white-space: normal;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 [data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-tags {

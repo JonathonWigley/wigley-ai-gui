@@ -383,6 +383,38 @@ describe('messagesModel', () => {
     ]);
   });
 
+  // Breaks if an open bubble draws its subject twice, drops a body line that is not the subject, or keeps the blank
+  // lines between the subject and the rest.
+  it.each<{ case: string; subject: string; body: string; shown: string }>([
+    {
+      case: 'the first line is the subject',
+      subject: 'Is it final?',
+      body: 'Is it final?\n\nOr does it come again?',
+      shown: 'Or does it come again?',
+    },
+    {
+      case: 'the subject alone',
+      subject: 'Merged it.',
+      body: '  Merged it.  ',
+      shown: '',
+    },
+    {
+      case: 'a subject cut short of its line',
+      subject: 'A long',
+      body: 'A long line\nmore',
+      shown: 'A long line\nmore',
+    },
+  ])(
+    'messagesModel_OpenBodyUnderItsSubject ($case)',
+    ({ subject, body, shown }) => {
+      const model = modelOf([entry(message({ id: 1, subject, body }))], {
+        expanded: 1,
+      });
+
+      expect(model.items[0].body).toBe(shown);
+    },
+  );
+
   // Breaks if a closed message carries its body or tags, the open one loses them, a ref or link drops from its tags,
   // or a reply lands on the wrong message.
   it('messagesModel_OpenItemAndReply', () => {

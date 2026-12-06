@@ -17,7 +17,8 @@ import type { BaseKit } from '../../../shared/page/layout-host/kit';
 // send time, an app's `app:<plugin>`), or `<sender> → <recipients>` for a copy of an exchange between others and for an
 // exchange the session only watches as their manager; `fromRowId` the sender's row while the side bar holds it, else
 // null. `warn` marks an unanswered `question` or `blocker`; `dim` an app event or a `progress` message; `notTakenIn` a
-// message sent or copied to the session that its agent has not taken in. `body` (the whole text, markdown) and `tags`
+// message sent or copied to the session that its agent has not taken in. `body` (markdown: the text under the subject,
+// the first line left out when it is the subject, which the bubble already shows) and `tags`
 // (each ref as `<type> <value>`, then `re #<id>` and `fwd #<id>`) are set only while `open`, null and empty otherwise.
 // `reply` is the session's reply in a turn mail alone started that took this message in, null for none; `replyBy` the
 // session's title.

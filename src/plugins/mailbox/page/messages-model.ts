@@ -70,6 +70,21 @@ function isNotTakenIn(entry: RowMail, rowId: string): boolean {
   );
 }
 
+// The body under its subject: the body after its first line when that line is
+// the subject, so an opened bubble draws the subject once; else the whole body.
+function bodyUnderSubject(message: MailMessage): string {
+  const lines = message.body.split(/\r?\n/);
+  const isText = (line: string) => line.trim() !== '';
+  const first = lines.findIndex(isText);
+  const isSubjectLine = first !== -1 && lines[first].trim() === message.subject;
+  if (!isSubjectLine) {
+    return message.body;
+  }
+  const rest = lines.slice(first + 1);
+  const next = rest.findIndex(isText);
+  return next === -1 ? '' : rest.slice(next).join('\n');
+}
+
 function tagsOf(message: MailMessage): string[] {
   const tags = message.refs.map(({ type, value }) => `${type} ${value}`);
   if (message.replyTo !== null) {
@@ -109,7 +124,7 @@ function itemOf(
     notTakenIn: isNotTakenIn(entry, input.rowId),
     subject: message.subject,
     open: isOpen,
-    body: isOpen ? message.body : null,
+    body: isOpen ? bodyUnderSubject(message) : null,
     tags: isOpen ? tagsOf(message) : [],
     reply: Object.hasOwn(input.view.replies, String(message.id))
       ? input.view.replies[String(message.id)]
