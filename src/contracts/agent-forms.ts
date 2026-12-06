@@ -67,7 +67,8 @@ export interface PresentedAgentForm<Form, Body> {
 }
 
 // Where an owner's form shows: in `presentIn`'s popup under `label`, or, with
-// `hold`, nowhere yet, held for `presentIn` to review.
+// `hold`, nowhere yet, held for `presentIn` to review; a form whose saved
+// review passed it already shows, as on a reopen after an app restart.
 export interface AgentFormRoute {
   presentIn: string;
   label: string;

@@ -326,7 +326,8 @@ verdict, and the send-back counts against the form's own two.
 
 `answer_round` answers a whole form in place of the user: every question and finding, or none. It is a narrow power,
 because each answer is a decision the user did not see. It refuses a call that leaves any item open, since an answer
-filled in the user's form is always the user's own.
+filled in the user's form is always the user's own. The app's repeat question is the user's alone: leave it out of
+`answers`, where an entry for it is refused; it stays unanswered.
 
 Answer a form only when every item in it qualifies:
 

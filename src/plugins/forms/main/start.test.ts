@@ -2369,9 +2369,31 @@ describe('presenter route', () => {
   });
 
   // Breaks if answer_round refuses a question it may answer, ignores an
-  // approving choice, finishes a round with items left, or shows the user a
-  // round with the reviewer's picks filled in.
-  it.each([
+  // approving choice, finishes a round with items left, counts the app's
+  // repeat question among them, or shows the user a round with the
+  // reviewer's picks filled in.
+  it.each<{
+    case: string;
+    args: object;
+    repeatDrawn?: boolean;
+    answers?: object[];
+    expected: (roundId: string) => ToolResult;
+    finishes: boolean;
+  }>([
+    {
+      case: 'every sent item answered beside a repeat question',
+      args: TWO_QUESTIONS_ARGS,
+      repeatDrawn: true,
+      answers: [
+        { kind: 'question', index: 1, entry: { choice: 2 } },
+        { kind: 'question', index: 2, entry: { choice: 1 } },
+      ],
+      expected: (roundId: string) =>
+        textResult(
+          `Round ${roundId} is answered: "row-w title"'s call returns your answers, marked answered_by: reviewer.`,
+        ),
+      finishes: true,
+    },
     {
       case: 'a question whose choice approves an action',
       args: APPROVES_ARGS,
@@ -2399,33 +2421,64 @@ describe('presenter route', () => {
         ),
       finishes: false,
     },
-  ])('answerRound_ $case', async ({ args, expected, finishes }) => {
-    const routed = startRouted();
-    const asked = callAskRound(routed.worker, args);
-    await flush();
-    const roundId = heldRoundId(routed);
+  ])(
+    'answerRound_ $case',
+    async ({ args, repeatDrawn, answers, expected, finishes }) => {
+      const routed = startRouted(
+        repeatDrawn === true ? { settings: REPEAT_SETTINGS } : {},
+      );
+      if (repeatDrawn === true) {
+        await seedRepeatSource(routed);
+      }
+      const asked = callAskRound(routed.worker, args);
+      await flush();
+      const roundId = heldRoundId(routed);
 
-    const result = await callTool(routed.presenter, 'answer_round', {
-      round_id: roundId,
-      answers: [{ kind: 'question', index: 1, entry: { choice: 2 } }],
-    });
-    await flush();
-
-    expect(result).toEqual(expected(roundId));
-    expect(asked.settled()).toBe(finishes);
-    if (finishes) {
-      expect(payloadOf(await asked.result)).toMatchObject({
-        outcome: 'submitted',
-        answered_by: 'reviewer',
+      const result = await callTool(routed.presenter, 'answer_round', {
+        round_id: roundId,
+        answers: answers ?? [
+          { kind: 'question', index: 1, entry: { choice: 2 } },
+        ],
       });
-    }
-    expect(shownRounds(routed.harness.sent)).toEqual([]);
-    await routed.harness.stop();
-  });
+      await flush();
 
-  // Breaks if a refused answer still finishes or shows the round, or a
-  // refusal loses its item prefix.
-  it.each([
+      expect(result).toEqual(expected(roundId));
+      expect(asked.settled()).toBe(finishes);
+      if (finishes) {
+        expect(payloadOf(await asked.result)).toMatchObject({
+          outcome: 'submitted',
+          answered_by: 'reviewer',
+        });
+      }
+      expect(shownRounds(routed.harness.sent)).toEqual([]);
+      await routed.harness.stop();
+    },
+  );
+
+  // Breaks if a refused answer still finishes or shows the round, a
+  // refusal loses its item prefix, or the reviewer answers the app's repeat
+  // question in the user's place.
+  it.each<{
+    case: string;
+    args: object;
+    repeatDrawn?: boolean;
+    call: (roundId: string) => object;
+    text: string;
+  }>([
+    {
+      case: 'an answer to the repeat question',
+      args: TWO_QUESTIONS_ARGS,
+      repeatDrawn: true,
+      call: (roundId: string) => ({
+        round_id: roundId,
+        answers: [
+          { kind: 'question', index: 1, entry: { choice: 2 } },
+          { kind: 'question', index: 2, entry: { choice: 1 } },
+          { kind: 'question', index: 3, entry: { choice: 1 } },
+        ],
+      }),
+      text: "Question 3: is the app's repeat question, which only the user answers. Leave it out of answers: it stays unanswered.",
+    },
     {
       case: 'an untouched entry',
       args: FIRST_ROUND_ARGS,
@@ -2486,24 +2539,32 @@ describe('presenter route', () => {
       call: (roundId: string) => ({ round_id: roundId, answers: [] }),
       text: 'The round has nothing to answer: pass it with pass_round.',
     },
-  ])('answerRound_Refuses: $case', async ({ args, call, text }) => {
-    const routed = startRouted();
-    const asked = callAskRound(routed.worker, args);
-    await flush();
+  ])(
+    'answerRound_Refuses: $case',
+    async ({ args, repeatDrawn, call, text }) => {
+      const routed = startRouted(
+        repeatDrawn === true ? { settings: REPEAT_SETTINGS } : {},
+      );
+      if (repeatDrawn === true) {
+        await seedRepeatSource(routed);
+      }
+      const asked = callAskRound(routed.worker, args);
+      await flush();
 
-    const result = await callTool(
-      routed.presenter,
-      'answer_round',
-      call(heldRoundId(routed)),
-    );
-    await flush();
+      const result = await callTool(
+        routed.presenter,
+        'answer_round',
+        call(heldRoundId(routed)),
+      );
+      await flush();
 
-    expect(result.isError).toBe(true);
-    expect(result.content[0]?.text).toContain(text);
-    expect(asked.settled()).toBe(false);
-    expect(shownIn(routed)).toEqual([]);
-    await routed.harness.stop();
-  });
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain(text);
+      expect(asked.settled()).toBe(false);
+      expect(shownIn(routed)).toEqual([]);
+      await routed.harness.stop();
+    },
+  );
 
   // Breaks if the refusal's count of items left leaves out a kind, or a
   // refused partial answer still shows the round or saves the review.

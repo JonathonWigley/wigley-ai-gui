@@ -183,8 +183,9 @@ describe('handOffText', () => {
   // the wrong role or order, an empty block still writes its heading, a look
   // takes another look's count or a missing count is not 0, an untitled item
   // writes a title, a look round keeps the answer_round Next line, a question
-  // with no research writes a research line, or empty findings or searches
-  // write nothing in place of `none`.
+  // with no research writes a research line, empty findings or searches
+  // write nothing in place of `none`, or a line break in research text
+  // splits its line.
   it.each<{
     case: string;
     round: () => Round;
@@ -350,6 +351,30 @@ describe('handOffText', () => {
         'Research:',
         '- question 1 "Name": findings none · searches "name rule"; "file names" · forked: no rule fits',
         '- question 2 "Cache key": findings R30.4, D52 · searches none · forked: both hold',
+        NEXT_LINE,
+      ],
+    },
+    {
+      case: 'research text with line breaks',
+      round: () =>
+        roundOf({
+          questions: [
+            question({
+              research: {
+                findings: ['R30.4\nD52'],
+                searches: ['name\r\n  rule'],
+                forked: 'no rule\nfits',
+              },
+            }),
+          ],
+        }),
+      hookLines: [],
+      lines: [
+        HAND_OFF_FIRST_LINE,
+        'Items:',
+        questionLine(1, 'Name'),
+        'Research:',
+        '- question 1 "Name": findings R30.4 D52 · searches "name rule" · forked: no rule fits',
         NEXT_LINE,
       ],
     },
@@ -632,7 +657,8 @@ describe('answersHandOffText', () => {
   // misplaced, an empty note still writes its line, a long hand-off still
   // writes its answers and note or loses its hook lines, the Settled block
   // takes the shown round's numbers, drops a title or source, writes a blank
-  // comment, takes another notice's comment, or leaves the pointer form.
+  // comment, takes another notice's comment, splits its line at a line break
+  // in a comment, or leaves the pointer form.
   it.each<{
     case: string;
     round: () => Round;
@@ -712,6 +738,27 @@ describe('answersHandOffText', () => {
         '- question 2 "Cache key" → 1 (source: R30.4); the user commented: use B instead',
         '- finding 1 "Stale cache" → 2 (source: D52)',
         'H',
+        ANSWERS_NEXT,
+      ],
+    },
+    {
+      case: 'a settled item whose comment has line breaks',
+      round: () => ({
+        ...roundOf({ questions: [question()], notices: SETTLE_NOTICES }),
+        settled: settledOf(sentRound()),
+      }),
+      body: {
+        ...body([answer({ choice: 2 })]),
+        notice_comments: [{ index: 1, comment: 'use B\n  instead\r\nnow' }],
+      },
+      hookLines: [],
+      lines: [
+        ANSWERS_HEAD,
+        'Answers:',
+        '- question 1 → 2',
+        SETTLED_HEAD,
+        '- question 2 "Cache key" → 1 (source: R30.4); the user commented: use B instead now',
+        '- finding 1 "Stale cache" → 2 (source: D52)',
         ANSWERS_NEXT,
       ],
     },

@@ -741,7 +741,7 @@ const REWORK_NEXT =
 const SETTLED_NEXT =
   'Each answer marked settled_by "reviewer" is your reviewer\'s settle, its ' +
   'source in notes: for the rest of this session, settle that kind of ' +
-  'question yourself the same way and send it as a Decided notice. An ' +
+  'item yourself the same way and send it as a Decided notice. An ' +
   "override on it is the user's comment, which overrides the settle.";
 
 const SETTLED_ANSWER = {

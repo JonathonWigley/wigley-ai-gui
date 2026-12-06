@@ -922,6 +922,19 @@ export function approvesAnyChoice(
 // A ReviewedItem that settles its item.
 type SettleItem = ReviewedItem & { settle: AgentFormSettle };
 
+// Whether item `index` (1-based) of `kind` is the app's repeat question.
+export function isRepeatQuestion(
+  round: Round,
+  kind: MainItemKind,
+  index: number,
+): boolean {
+  return (
+    kind.spec.id === BUILT_IN_KIND_SPECS.question.id &&
+    round.repeat !== undefined &&
+    index === round.repeat.index + 1
+  );
+}
+
 // The entry the settle of `named` answers its item with, as the item's kind
 // reads it, the cite in `notes`. Throws a RoundError at the item for a settle
 // the item refuses: on a kind the user does not answer, beside a changed
@@ -950,11 +963,7 @@ function settleEntryOf(
     );
   }
   const isQuestion = kind.spec.id === BUILT_IN_KIND_SPECS.question.id;
-  const isRepeatQuestion =
-    isQuestion &&
-    round.repeat !== undefined &&
-    index === round.repeat.index + 1;
-  if (isRepeatQuestion) {
+  if (isRepeatQuestion(round, kind, index)) {
     throw refusal("is the app's repeat question, which only the user answers.");
   }
   if (lookOf(kind, item) !== null) {
@@ -1024,8 +1033,8 @@ export function itemTitleOf(
 // round's own notices, in `items` order, `settled` listing them, and the
 // repeat question and the probes placed on the shown questions, a probe on a
 // settled question dropped. `round` itself when no entry has a `settle`.
-// Throws a RoundError for an entry `itemsNamed` refuses or a settle its item
-// refuses (settleEntryOf).
+// Throws a RoundError for a `round` settled already, an entry `itemsNamed`
+// refuses or a settle its item refuses (settleEntryOf).
 export function settledRound(
   kinds: readonly MainItemKind[],
   round: Round,
@@ -1036,6 +1045,14 @@ export function settledRound(
   );
   if (settles.length === 0) {
     return round;
+  }
+  if (round.settled !== undefined) {
+    throw new RoundError({
+      path: { at: 'call' },
+      problem:
+        'The round is settled already: its settles apply once, to the ' +
+        'round as sent.',
+    });
   }
   const ownNotices = round.items[BUILT_IN_KIND_SPECS.notice.id] ?? [];
   const notices: Notice[] = [];

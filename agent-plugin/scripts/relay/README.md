@@ -256,9 +256,10 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
 
 - **`answer_round`** — takes `round_id`, `answers` (per item `kind`, `index` and `entry`,
   the answer's `choice`, `action`, `not_applicable` and `notes`; any other field, such as
-  `dont_ask`, is dropped). It answers every question and finding or none: it fails
-  for an item with a choice that approves an action and for a call that leaves any item
-  unanswered, naming `pass_round` with the reviewer's picks as recommendations instead,
+  `dont_ask`, is dropped). It answers every question and finding or none, but for the app's repeat
+  question, which it neither needs nor takes an answer for: that stays unanswered, as on a form the user never saw.
+  It fails for an answer to the repeat question, for an item with a choice that approves an action and for a call
+  that leaves any item unanswered, naming `pass_round` with the reviewer's picks as recommendations instead,
   since a filled answer in the user's form is only ever the user's own. It also fails for
   any form holding a look item, naming `pass_round`, since only the user signs off a look. On success the
   asking call returns the answers at once with `answered_by: "reviewer"`, and the user
@@ -576,6 +577,7 @@ only when the form holds no questions.
   no form of its own connection reopens the session's newest form when an earlier
   connection left it open and no live session holds it, pre-filled from its file, and
   waits on it as on the open form: the relay's re-sent call after an app quit ends up here.
+  A form a reviewing session had already passed reopens shown to the user, with its settles, never held again.
   An open form that no longer parses gets the error result below, naming it left open.
 - **A finished, unreturned form the app can no longer parse** — its `args` fail the app's
   current parser (saved in an older shape): the form is not returned and not marked

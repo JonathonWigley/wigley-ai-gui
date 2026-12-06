@@ -40,6 +40,7 @@ import {
 } from './kinds/question/question-look';
 import { MAX_SEND_BACKS } from './look-verdicts';
 import {
+  oneLine,
   ROUND_ANSWER_TOOL,
   ROUND_PASS_TOOL,
   ROUND_RELEASE_TOOL,
@@ -119,7 +120,8 @@ function imageLinesOf(
   );
 }
 
-// One `Research:` line per question that carries research, in question order.
+// One `Research:` line per question that carries research, in question order,
+// each finding and search on one line.
 function researchLinesOf(
   kinds: readonly MainItemKind[],
   round: Round,
@@ -134,14 +136,16 @@ function researchLinesOf(
       return [];
     }
     const findings =
-      research.findings.length === 0 ? 'none' : research.findings.join(', ');
+      research.findings.length === 0
+        ? 'none'
+        : research.findings.map(oneLine).join(', ');
     const searches =
       research.searches.length === 0
         ? 'none'
-        : research.searches.map((search) => `"${search}"`).join('; ');
+        : research.searches.map((search) => `"${oneLine(search)}"`).join('; ');
     return [
       `- ${kind.noun} ${i + 1} "${title}": findings ${findings} · ` +
-        `searches ${searches} · forked: ${research.forked}`,
+        `searches ${searches} · forked: ${oneLine(research.forked)}`,
     ];
   });
 }
@@ -324,7 +328,8 @@ export function answerCopyText(
 
 // One `Settled:` line per item the reviewer settled, in sent order: the
 // item's number and title in the round the owner sent, its pick, its source,
-// and the user's comment on its notice in `body` when it is not blank.
+// and the user's comment on its notice in `body` when it is not blank, the
+// source and comment on one line.
 function settledLinesOf(
   kinds: readonly MainItemKind[],
   settled: readonly SettledItem[],
@@ -345,10 +350,10 @@ function settledLinesOf(
       body.notice_comments.find((entry) => entry.index === settle.notice)
         ?.comment ?? '';
     const commented =
-      comment.trim() === '' ? '' : `; the user commented: ${comment}`;
+      comment.trim() === '' ? '' : `; the user commented: ${oneLine(comment)}`;
     return (
       `- ${kind.noun} ${settle.index} "${title}" ` +
-      `→ ${pick} (source: ${cite})${commented}`
+      `→ ${pick} (source: ${oneLine(cite)})${commented}`
     );
   });
 }

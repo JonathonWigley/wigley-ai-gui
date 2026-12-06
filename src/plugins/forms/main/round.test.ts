@@ -12,6 +12,7 @@ import {
   type Question,
   type Round,
   RoundError,
+  type RoundErrorPath,
 } from '../contract';
 import { findingOrigins } from '../finding-origins';
 import {
@@ -2920,14 +2921,25 @@ describe('settledRound', () => {
   }
 
   // Breaks if any one refusal is dropped, so a settle the user alone may
-  // answer, or one that answers nothing, reaches the shown form.
+  // answer, one that answers nothing, or a second settling of a shown round
+  // reaches the shown form. A row with no `path` is refused at its item.
   it.each<{
     case: string;
     round?: () => Round;
     item: ReviewedItem;
-    kind: string;
+    kind?: string;
+    path?: RoundErrorPath;
     problem: string;
   }>([
+    {
+      case: 'a round settled already',
+      round: () => settledRound(BUILT_IN_KINDS, heldRound(), [SETTLE_B]),
+      item: { kind: 'question', index: 1, settle: { choice: 1, cite: 'R1' } },
+      path: { at: 'call' },
+      problem:
+        'The round is settled already: its settles apply once, to the ' +
+        'round as sent.',
+    },
     {
       case: 'a notice',
       item: { kind: 'notice', index: 1, settle: { choice: 1, cite: 'R1' } },
@@ -3007,7 +3019,7 @@ describe('settledRound', () => {
       kind: 'finding',
       problem: 'has a settle that answers nothing: pick a choice the item has.',
     },
-  ])('settledRound_Refuses: $case', ({ round, item, kind, problem }) => {
+  ])('settledRound_Refuses: $case', ({ round, item, kind, path, problem }) => {
     const held = (round ?? heldRound)();
 
     let refusal: unknown = null;
@@ -3019,7 +3031,7 @@ describe('settledRound', () => {
 
     expect(refusal).toBeInstanceOf(RoundError);
     expect(refusal).toMatchObject({
-      path: { at: 'item', kind, number: item.index },
+      path: path ?? { at: 'item', kind, number: item.index },
       problem,
     });
   });

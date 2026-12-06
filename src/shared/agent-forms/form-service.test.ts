@@ -17,6 +17,7 @@ import type {
 } from '../../contracts/agent-forms';
 import type { Timers } from '../../contracts/ambient';
 import type { PluginLog } from '../../contracts/log';
+import { isJsonObject } from '../json';
 import { createMemoryFiles, type MemoryFiles } from '../memory-files';
 import { posixPaths } from '../paths/posix-paths';
 import {
@@ -2847,6 +2848,45 @@ describe('routing', () => {
         return { ...form, heading: `${form.heading} (${count} settled)` };
       },
     };
+    // TEST_FORM_TYPE whose `picks` hold one answer per item: `settledForm`
+    // drops each settled item and lists its 0-based index in `marks`, the
+    // shown picks skip the settled items, and the saved picks hold null in
+    // their place.
+    const settledIndexesOf = (form: TestForm): number[] =>
+      Array.isArray(form.marks) ? (form.marks as number[]) : [];
+    const INDEX_HOOKS_TYPE: AgentFormType<TestForm, TestBody, TestPayload> = {
+      ...TEST_FORM_TYPE,
+      settledForm: (form, items) => {
+        const settled = items
+          .filter((item) => item.settle !== undefined)
+          .map((item) => item.index - 1);
+        return {
+          ...form,
+          items: form.items.filter((_, i) => !settled.includes(i)),
+          marks: settled,
+        };
+      },
+      shownBody: (form, saved) => {
+        const settled = settledIndexesOf(form);
+        const picks =
+          isJsonObject(saved) && Array.isArray(saved.picks) ? saved.picks : [];
+        return {
+          note: TEST_FORM_TYPE.readBody(form, saved).note,
+          picks: picks.filter((_, i) => !settled.includes(i)),
+        };
+      },
+      savedBody: (form, shown) => {
+        const settled = settledIndexesOf(form);
+        const rest = [...(shown.picks ?? [])];
+        const sentCount = form.items.length + settled.length;
+        return {
+          ...shown,
+          picks: Array.from({ length: sentCount }, (_, i) =>
+            settled.includes(i) ? null : (rest.shift() ?? null),
+          ),
+        };
+      },
+    };
     const SETTLE_REVIEW: AgentFormReview = {
       reviewedBy: 'host-m',
       items: [
@@ -2932,10 +2972,11 @@ describe('routing', () => {
     it.each([
       { case: 'nothing saved earlier', saved: null, draft: null },
       {
-        // Read once from the file, then again for the reviewer's copy.
+        // Read from the file, saved back as the held form showed it, then
+        // read for the reviewer's copy.
         case: 'a draft saved earlier',
         saved: HALF_BODY,
-        draft: body('half done @shown @shown'),
+        draft: body('half done @shown @sent @shown'),
       },
     ])(
       'present reads the opened draft through shownBody: $case',
@@ -3015,6 +3056,45 @@ describe('routing', () => {
           formId: record.id,
           form: { heading: 'Naming decisions (1 settled)' },
           draft: body('half done @shown'),
+        });
+      },
+    );
+
+    // Breaks if a form a review passed is held again when it reopens, or its
+    // saved draft is read for the settled form more than once, moving the
+    // user's pick off its item.
+    it.each([
+      { case: 'the next collect', byId: false },
+      { case: 'a collect by id', byId: true },
+    ])(
+      'a file left open that a review passed reopens shown, its draft on its items: $case',
+      async ({ byId }) => {
+        const args = { heading: 'Three', items: ['Q1', 'Q2', 'Q3'] };
+        const record = saveEarlier(args, 'open', {
+          note: 'half done',
+          picks: [null, null, 'c'],
+        });
+        store.reviewed(record, {
+          reviewedBy: 'host-m',
+          items: [
+            { kind: 'question', index: 2, settle: { choice: 1, cite: 'R1' } },
+          ],
+          answers: null,
+          note: null,
+        });
+        const { session, held } = startRouted(HELD_ROUTE, {
+          type: INDEX_HOOKS_TYPE,
+        });
+
+        void session.collect(true, byId ? record.id : null, live());
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(held).toEqual([]);
+        expect(presenter.latest()).toMatchObject({
+          formId: record.id,
+          sessionId: 'app-m',
+          form: { items: ['Q1', 'Q3'] },
+          draft: { note: 'half done', picks: [null, 'c'] },
         });
       },
     );

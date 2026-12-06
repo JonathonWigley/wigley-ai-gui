@@ -1302,7 +1302,8 @@ function holdFor<Form, Body, Payload>(
 }
 
 // Adds the form of `record` to the session's open forms with `draft`, then
-// holds it when its route holds, or else shows it where its route says.
+// holds it when its route holds and no saved review passed it already, or
+// else shows it where its route says.
 function openForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   form: Form,
@@ -1326,7 +1327,9 @@ function openForm<Form, Body, Payload>(
   session.shownIds.add(record.id);
   session.openForms.set(record.id, open);
   const route = routeOf(session, form);
-  if (route !== null && route.hold) {
+  // Only a pass leaves a review on a form still open.
+  const isPassedEarlier = record.review !== null;
+  if (route !== null && route.hold && !isPassedEarlier) {
     holdFor(session, open, route.presentIn);
   } else {
     showIn(session, open, placeOf(session, form, route), draft);
@@ -1435,7 +1438,7 @@ function newestOfEachFingerprint(
 }
 
 // The session's saved forms an earlier connection left with no answer, open
-// again oldest first with their saved answers, shown or held as each route
+// again oldest first with their saved answers, shown or held as openForm
 // says: what an app quit leaves for the collect the relay sends again. Of two
 // files with one fingerprint only the newer reopens, and only a file no live
 // session holds and whose fingerprint no open form has. Throws when a file no
@@ -2270,16 +2273,19 @@ function returnSubmit<Form, Body, Payload>(
 // under a holding route; the saved record keeps the owner's args and
 // fingerprint, so the owner's re-send still re-attaches. It writes no file:
 // the service's `present` saved any review just before. It shows the draft
-// the form opened with, read for the reviewer's copy, never one of the
-// reviewer's; a form that opened with no draft shows with none.
+// the form opened with, saved as the held form showed it and read for the
+// reviewer's copy, never one of the reviewer's; a form that opened with no
+// draft shows with none.
 function presentHeld<Form, Body, Payload>(
   held: OwnedOpenForm<Form, Body, Payload>,
   form: Form,
 ): void {
   const { session, open } = held;
   const shownDraft = open.openedDraft;
+  const savedDraft =
+    shownDraft === null ? {} : bodyToSave(session.type, open.form, shownDraft);
   open.form = form;
-  open.latestBody = savedBodyRead(session.type, form, shownDraft ?? {});
+  open.latestBody = savedBodyRead(session.type, form, savedDraft);
   showIn(
     session,
     open,

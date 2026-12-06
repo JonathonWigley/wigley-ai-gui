@@ -50,7 +50,7 @@ question it did not send.
 - Every question of the worker's forms carries the `research` field, except a look sign-off and a question with an
   `approves` choice (the `forms` skill, Questions): the app refuses the form without it. It shows the manager the
   searches run and why the question stays open.
-- A manager's settle teaches the worker: for the rest of the session, settle that kind of question without asking,
+- A manager's settle teaches the worker: for the rest of the session, settle that kind of item without asking,
   as after a Don't-ask press.
 - When the note holds a `Research index (<domain>)` block, it lists the domain's research reports, one line each.
   Search the reports it names before a question goes out, and read the findings the manager's brief or posts name:

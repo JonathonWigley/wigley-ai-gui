@@ -70,7 +70,7 @@ const NEXT_ON_MIXED_REWORK =
 const SETTLED_NEXT =
   'Each answer marked settled_by "reviewer" is your reviewer\'s settle, its ' +
   'source in notes: for the rest of this session, settle that kind of ' +
-  'question yourself the same way and send it as a Decided notice. An ' +
+  'item yourself the same way and send it as a Decided notice. An ' +
   "override on it is the user's comment, which overrides the settle.";
 
 // The noun the count names when no answerable kind has items.
@@ -111,6 +111,11 @@ export function roundErrorText(
 
 export function countOf(n: number, noun: string): string {
   return `${n} ${noun}${n !== 1 ? 's' : ''}`;
+}
+
+// `text` with each line break and the spaces around it folded to one space.
+export function oneLine(text: string): string {
+  return text.replace(/\s*[\r\n]\s*/g, ' ');
 }
 
 // The kind's results' statuses; a kind with no `status` takes no answer.

@@ -17,6 +17,8 @@ changes for the user.
 ### Changed
 
 - A manager's review hand-off names the per-item settle in pass_round and sending a form back for research with send_back_round.
+- A form a reviewing manager passed, left open over an app restart, reopens straight to the user instead of waiting for review again.
+- `answer_round` leaves the app's repeat question to the user: it no longer needs an answer for it and refuses one.
 
 ## 1.50.0 — 2026-12-05
 

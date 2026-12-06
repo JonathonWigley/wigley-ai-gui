@@ -174,11 +174,13 @@ const PASS_ROUND_DESCRIPTION =
 
 const ANSWER_ROUND_DESCRIPTION =
   'Answer a form held for your review yourself, in place of the user. In ' +
-  'answers, send one entry for every question and finding: kind and index ' +
-  '(1-based within that kind) name the item, and entry is its answer as the ' +
-  "form's saved body holds it — a question {choice, notes?}, a finding " +
-  '{choice, action, notes?} with choice 0 for an action picked alone, or ' +
-  "{not_applicable: true}. The asking agent's call returns your answers at " +
+  "answers, send one entry for every question and finding but the app's " +
+  'repeat question, which only the user answers and which stays ' +
+  'unanswered: kind and index (1-based within that kind) name the item, ' +
+  "and entry is its answer as the form's saved body holds it — a question " +
+  '{choice, notes?}, a finding {choice, action, notes?} with choice 0 for ' +
+  "an action picked alone, or {not_applicable: true}. The asking agent's " +
+  'call returns your answers at ' +
   'once, marked answered_by: reviewer, and the user sees no form. A call ' +
   'that leaves any item unanswered is refused, and so is a form with an ' +
   "item whose choice approves an action, which is the user's alone: never " +

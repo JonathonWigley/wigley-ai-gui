@@ -48,6 +48,7 @@ import {
 } from './look-verdicts';
 import {
   countOf,
+  oneLine,
   ROUND_ANSWER_TOOL,
   ROUND_PASS_TOOL,
   ROUND_RELEASE_TOOL,
@@ -59,6 +60,7 @@ import { ownerTitle } from './review';
 import {
   approvesAnyChoice,
   bodyEntries,
+  isRepeatQuestion,
   type ItemRef,
   itemsNamed,
   itemsOf,
@@ -473,8 +475,8 @@ function roundRefusal(
 }
 
 // The answers' entries under each kind's body key, refusing with a RoundError
-// an answer to a kind that takes none, to an item with a choice that
-// approves an action, or that answers nothing.
+// an answer to a kind that takes none, to the app's repeat question, to an
+// item with a choice that approves an action, or that answers nothing.
 function answerEntries(
   kinds: readonly MainItemKind[],
   round: Round,
@@ -494,6 +496,13 @@ function answerEntries(
     };
     if (!kind.spec.answerable) {
       throw new RoundError({ path: at, problem: 'takes no answer.' });
+    }
+    if (isRepeatQuestion(round, kind, entry.index)) {
+      throw new RoundError({
+        path: at,
+        problem: "is the app's repeat question, which only the user answers.",
+        detail: 'Leave it out of answers: it stays unanswered.',
+      });
     }
     if (approvesAnyChoice(kind, item, entry.index)) {
       throw new RoundError({
@@ -675,7 +684,7 @@ function judgedLooks(
 // The line the shown rationale gains for the entry; a fail passes only once
 // its send-backs are spent.
 function verdictLine(entry: LookEntry): string {
-  const regions = regionsText(entry.regions).replace(/\s*\n\s*/g, ' ');
+  const regions = oneLine(regionsText(entry.regions));
   if (entry.verdict === 'pass') {
     return `**Look critic:** pass — ${regions}`;
   }
@@ -1160,7 +1169,7 @@ export function createReviewTools(deps: {
           `${ROUND_SEND_BACK_TOOL} with its verdict in looks.`,
       );
     }
-    const answerable = answerableCount(kinds, round);
+    const answerable = sentAnswerableCount(kinds, round);
     if (answerable === 0) {
       return errorResult(
         `The round has nothing to answer: pass it with ${ROUND_PASS_TOOL}.`,

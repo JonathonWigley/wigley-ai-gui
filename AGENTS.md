@@ -165,7 +165,7 @@ src/shared/      implementation both processes use (CommandRegistry, the plugin 
                  `submitMessageSent`), the detach at an app quit (forms' and primer's `quit` stop: no waiting call is
                  answered and no form closes, so the relay holds each call and sends it to the next app run,
                  where a re-sent collect reopens the session's newest form an earlier connection left open and no
-                 live session holds),
+                 live session holds, shown rather than held again once a review passed it),
                  the saved-form folder and memory stores,
                  the routing seam (`AgentFormRouting`: a form's owning session, `ownerSessionId` and `ownerLabel`,
                  split from its presenting session, the popup's `sessionId`; a route shows the form in another
@@ -465,7 +465,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  send-back is counted through `form-send-backs.ts`, the one writer of
                  `~/.agents/wigley-forms/form-send-backs.jsonl`) and `answer_round`
                  (answers every item or none, in the user's place, refusing a partial answer, an item with an `approves`
-                 choice and any round with a look item, so no reviewer's pick fills the user's form; its answers saved
+                 choice, an answer to the app's repeat question (left unanswered) and any round with a look item, so no reviewer's pick fills the user's form; its answers saved
                  `answered_by: reviewer`); the
                  user's submit of a reviewed round is held for the presenting session too (held answers, with the
                  `after-user` hook lines), which sends it on unchanged with `release_round` or reopens the round with

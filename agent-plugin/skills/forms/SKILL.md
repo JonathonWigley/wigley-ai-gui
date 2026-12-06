@@ -255,7 +255,7 @@ Notices ride in a form already being sent. With no form to send, they go in the 
 - `notes` is the user's own free text. An `untouched` answer with notes is an answer, not a blank. An item left blank
   throughout is re-asked in a follow-up form.
 - `dont_ask: true` means the user says the agent should have settled that kind of item alone. The choice still
-  counts. Settle that kind of question without asking for the rest of the session.
+  counts. Settle that kind of item without asking for the rest of the session.
 - A correction in a note applies to the work already done as well as the work ahead.
 - Never answer a form's items with one default for the whole set.
 - An answer carrying `settled_by: "reviewer"` is a manager's settle, not the user's pick: the manager took the item

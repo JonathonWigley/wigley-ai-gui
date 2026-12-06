@@ -260,7 +260,7 @@ row shows it. The demo step's managers are not chat-only.
   running, or that has no chat profile, gets the form shown at once, with no message. A route change (a link ending, the manager's process
   ending) shows each held form where the new route says.
 - **Held until reviewed**: a held round stays held until the manager calls `pass_round`, `send_back_round` or
-  `answer_round` for it,
+  `answer_round` for it; a passed round left open over an app restart reopens shown to the user, not held again,
   and held answers until it calls `release_round` or `return_round`, or until the manager's process stops. A turn
   end releases nothing, so a manager that sends its own form and ends its turn loses no hand-off. When the process
   stops, a held round shows to the user in the manager's popup at once, as when the manager is not running, and held
@@ -330,7 +330,7 @@ row shows it. The demo step's managers are not chat-only.
 - **The answers switch** (`Answers forms`, per manager): one line in the `before-user` hand-off says whether the
   manager may also answer items from its own judgement. It covers only those: a settle that rests on a source by the
   settle test, in `pass_round` or in a full `answer_round`, goes ahead with the switch off. `answer_round` answers every question and
-  finding or none (decision D52: a manager never fills an answer in a form that reaches the user, so a filled answer
+  finding or none, the app's repeat question aside: it refuses an answer to that one, which stays unanswered (decision D52: a manager never fills an answer in a form that reaches the user, so a filled answer
   is always the user's own): it refuses a call that leaves an item open, and a round with a choice that `approves`
   an action, so an approval is always the user's own. To leave items to the user, the manager passes the round with
   its picks as changed recommendations, which draw as the Recommended badge, never as a selection. A full answer
