@@ -76,9 +76,14 @@
   min-width: 0;
   font-weight: var(--wg-weight-semibold);
   color: var(--wg-fg-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* The kind and the time never shrink or break inside a word; the names wrap instead. */
+[data-layout-owner='mailbox'][data-layout='default']
+  :is(.mailbox-messages-kind, .mailbox-messages-time) {
+  flex: none;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 [data-layout-owner='mailbox'][data-layout='default']
@@ -154,6 +159,21 @@
   margin-top: var(--wg-space-1_5);
   padding-top: var(--wg-space-1_5);
   border-top: 1px solid var(--wg-card-border);
+}
+
+/* Paragraphs keep a gap between them, as the mock's body does; single line breaks add none. */
+[data-layout-owner='mailbox'][data-layout='default']
+  .mailbox-messages-markdown
+  p {
+  margin: 0 0 var(--wg-space-1);
+}
+
+[data-layout-owner='mailbox'][data-layout='default']
+  .mailbox-messages-tags
+  > * {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 [data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-tags {
