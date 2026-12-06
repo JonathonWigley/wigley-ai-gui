@@ -524,6 +524,13 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   (`tell_user`, a form, a primer or an audio picker: a tool its contribution marks `reachesUser`, read through
   `sessions.reachesUser`) that finished ok, the hook blocks the stop once with a reminder; a stop already continued by a hook
   passes. The retro's manager check M55 reports the misses that got through.
+- **The agent guard**: a PreToolUse hook on `Agent` (`agent-plugin/scripts/agent-guard/hook.py`, Claude Code only)
+  asks the `managers` handler `managers.agentGuard` before a main agent's Agent call that would run in the foreground.
+  For a real manager the handler answers `background: true`, and the hook rewrites the call to
+  `run_in_background: true`, so no subagent holds the manager's turn (managers/D33). A worker, a demo manager and an
+  unlinked session run the call as asked, and a call passes unchanged when the app does not answer. The hook sets no
+  permission decision, so auto mode refuses the moved call once and the manager re-sends it with the quoted input,
+  which then runs in the background: the user chose to keep auto mode's review of the launch over saving that retry.
 - **Chat knows no manager**: chat draws the envelope and hides by the chat-only reader; the mailbox keeps the log and
   the receipts; managers sends events and keeps no copy of any message.
 

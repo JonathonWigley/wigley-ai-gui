@@ -15,6 +15,12 @@ changes for the user.
 
 - A drag to reorder draws its drop line as its own element, so it no longer fights a row's status edge or nested rule.
 
+## 1.62.0 — 2026-12-06
+
+### Added
+
+- A manager's Agent call that would run in the foreground runs in the background instead, so a subagent never holds the manager's turn and you can reach it while the subagent works (the `agent-guard` PreToolUse hook).
+
 ## 1.61.0 — 2026-12-06
 
 ### Added

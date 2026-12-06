@@ -493,10 +493,6 @@ User-facing features, those other work builds on first.
   the stage says Managing, and needs-you navigation and counts that read `sessions.activity` miss it. Decide whether a
   hold and a waiting ask raise the stage too (`src/plugins/managers/main/`, `page/card-line.ts`).
 
-- **A manager control panel** — *needs a feature plan*: the manager side pane shows Initiatives and the mailbox's
-  Messages section, its workers' traffic included (`docs/features/mailbox/design.md` § What the user sees). What
-  remains: steering the workers from that one place (their state, forms waiting, rules), and showing the manager's own
-  chat when a manager is selected (the user: "+ the chat when we select a manager").
 - **An existing manager takes over one domain from another open manager** — *needs a feature plan*: today a domain
   an open manager holds moves only when that manager starts the hand-over (`auri:manager-handoff` § Handing over one
   domain), which starts a new manager session. A domain pending manager, or any running manager, has no route to take

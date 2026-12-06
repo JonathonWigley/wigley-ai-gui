@@ -50,6 +50,7 @@ import {
 } from '../contract';
 import layoutTypes from '../layouts/layout.d.ts?raw';
 import { managersManifest } from '../manifest';
+import { AGENT_GUARD_HOOK, createAgentGuard } from './agent-guard';
 import {
   COMPLETION_CHECK_HOOK,
   createCompletionCheck,
@@ -1204,6 +1205,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
     });
     sessions.addHookHandler(COMPLETION_CHECK_HOOK, completionCheck.handler);
+    sessions.addHookHandler(AGENT_GUARD_HOOK, createAgentGuard(isRealManager));
     api.events.on('chat.turnStarted', ({ sessionId, turn }) => {
       completionCheck.note(sessionId, { type: 'turnStarted', turn });
     });
