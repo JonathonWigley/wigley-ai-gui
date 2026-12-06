@@ -178,13 +178,12 @@ Every manager owns at least one domain: a session with no domain is not really a
 whose title no domain charter names is **domain pending**, whichever route made it a manager (the start prompt's Role
 step, `start_session`'s `role`, `managers.toggleManager`) and whether it was tagged before the rule or after.
 
-- **Which rows**: `domain-status.ts` (`nextDomainStatus`) steps over each real manager row's domains (`ledgerByRow`,
-  `[]` for a row no charter names) and how far the initiatives watch read the ledgers (`ledgersRead`). A finished read
-  marks a row pending. A read in flight keeps the rows already pending that are still unbound and clears a row the
-  snapshot finds bound. A failed or absent `intake`, or one whose version the app does not know, marks none: the gate
-  is off where the domain tools are missing and never flips on a transient failure. A failed list after a good one
-  clears the pending rows too, while `managers.domains` and each manager's blocks and notes keep the last good list
-  (Reading). A row is bound as soon as `intake ledgers` lists a ledger that names its title, so pending clears seconds
+- **Which rows**: `domain-status.ts` (`nextDomainStatus`) steps over each real manager row's domains in the last good
+  `intake ledgers` list (`ledgerByRow`, `[]` for a row no charter names), as everything else that reads domains does
+  (Reading). Binding reads the list alone, never a ledger's `show`. Before the first good list no row is pending, so
+  the gate is off where the domain tools are missing. A failed list after a good one keeps the status as the last good
+  list left it: the pending rows, who was told and the gate all stay, so a transient failure never flips it. A row is
+  bound as soon as `intake ledgers` lists a ledger that names its title, so pending clears seconds
   after a `decision create` or `decision rebind`; renaming a manager whose charters name its old title makes it
   pending.
 - **What the app publishes**: the keyed slot `managers.domains` (each manager's ledger names) and the slot
@@ -200,9 +199,12 @@ step, `start_session`'s `role`, `managers.toggleManager`) and whether it was tag
   `attachRefusal(title)`, which the page toasts. `LAUNCH_REFUSAL` tells the manager to set up its domain and, when it
   was just bound, to wait until `managers.domainPending` no longer lists its row; `attachRefusal` says only that the
   manager takes workers once its domain is set up and the app has read it.
-- **What the manager does**: asks the user in a form to pick an existing domain or name a new one, then binds it with
-  `decision rebind` or `decision create`. A domain another open manager holds moves only through the
-  `auri:manager-handoff` take-over. A session taking over from another manager rebinds in the skill's own steps, ahead
+- **What the manager does**: asks the user in a form to pick an existing domain no open manager holds or name a new
+  one, then binds it with `decision rebind` or `decision create`. A domain another open manager holds is not offered:
+  it moves only when that manager hands it to a new manager (`auri:manager-handoff` § Handing over one domain). A
+  domain whose manager ended and owned only it is taken with `managers.takeOver` from the ended record, the pending
+  session's own title passed, before the rebind, so the former workers come along; for any other ended manager the
+  user picks which still-open former workers to attach once the row is no longer pending. A session taking over from another manager rebinds in the skill's own steps, ahead
   of starting workers.
 - **Not saved**: the told set is per app run, so a pending manager is told again after an app restart.
 

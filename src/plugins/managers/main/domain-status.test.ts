@@ -8,17 +8,16 @@ import {
   NO_DOMAIN_STATUS,
   nextDomainStatus,
 } from './domain-status';
-import type { LedgersReadState } from './initiatives-watch';
 
-// One step: how far the ledgers were read, and each manager row's domains.
-type Step = [LedgersReadState, Record<string, readonly string[]>];
+// One step: whether a good list has gone through, and each manager row's domains in the last good list.
+type Step = [boolean, Record<string, readonly string[]>];
 
 // Runs `steps` from `NO_DOMAIN_STATUS`, each from the status the one before left; the last step's result.
 function runSteps(steps: readonly Step[]): DomainStatusStep {
   let status: DomainStatus = NO_DOMAIN_STATUS;
   let last: DomainStatusStep | null = null;
-  for (const [ledgersRead, domainsByRow] of steps) {
-    last = nextDomainStatus(status, domainsByRow, ledgersRead);
+  for (const [isListed, domainsByRow] of steps) {
+    last = nextDomainStatus(status, domainsByRow, isListed);
     status = last.status;
   }
   if (last === null) {
@@ -28,8 +27,8 @@ function runSteps(steps: readonly Step[]): DomainStatusStep {
 }
 
 describe('nextDomainStatus', () => {
-  // Breaks if a failed read marks a row pending, a read in flight flips the pending state, a spell is told twice, or a
-  // new spell is told nothing.
+  // Breaks if a row is pending before the first good list, a spell is told twice or a new spell told nothing, a
+  // binding's end is missed or logged twice, or a row that stops being a manager is never told again.
   it.each<{
     case: string;
     steps: Step[];
@@ -38,83 +37,56 @@ describe('nextDomainStatus', () => {
     ended: string[];
   }>([
     {
-      case: 'a read finds an unbound manager',
-      steps: [['read', { m: [] }]],
-      pending: ['m'],
-      tell: ['m'],
-      ended: [],
-    },
-    {
-      case: 'a read finds a bound manager',
-      steps: [['read', { m: ['docs'] }]],
+      case: 'before the first good list',
+      steps: [[false, { m: [] }]],
       pending: [],
       tell: [],
       ended: [],
     },
     {
-      case: 'a second read of the same spell',
+      case: 'a good list finds unbound managers, in key order',
+      steps: [[true, { a: [], b: ['x'], c: [] }]],
+      pending: ['a', 'c'],
+      tell: ['a', 'c'],
+      ended: [],
+    },
+    {
+      case: 'the same spell stepped again, as a failed list after a good one does',
       steps: [
-        ['read', { m: [] }],
-        ['read', { m: [] }],
+        [true, { m: [] }],
+        [true, { m: [] }],
       ],
       pending: ['m'],
       tell: [],
       ended: [],
     },
     {
-      case: 'a pending row while a read settles',
+      case: 'a pending row bound',
       steps: [
-        ['read', { m: [] }],
-        ['settling', { m: [] }],
-      ],
-      pending: ['m'],
-      tell: [],
-      ended: [],
-    },
-    {
-      case: 'a pending row bound while a read settles',
-      steps: [
-        ['read', { m: [] }],
-        ['settling', { m: ['docs'] }],
+        [true, { m: [] }],
+        [true, { m: ['docs'] }],
       ],
       pending: [],
       tell: [],
       ended: ['m'],
     },
     {
-      case: 'settling first',
-      steps: [['settling', { m: [] }]],
-      pending: [],
-      tell: [],
-      ended: [],
-    },
-    {
-      case: 'a read fails, then returns with the row still unbound',
+      case: 'a bound row stepped again',
       steps: [
-        ['read', { m: [] }],
-        ['unread', { m: [] }],
-        ['read', { m: [] }],
-      ],
-      pending: ['m'],
-      tell: [],
-      ended: [],
-    },
-    {
-      case: 'a pending row bound by a read',
-      steps: [
-        ['read', { m: [] }],
-        ['read', { m: ['docs'] }],
+        [true, { m: [] }],
+        [true, { m: ['docs'] }],
+        [true, { m: ['docs'] }],
       ],
       pending: [],
       tell: [],
-      ended: ['m'],
+      ended: [],
     },
     {
       case: 'a pending row bound, then unbound again',
       steps: [
-        ['read', { m: [] }],
-        ['read', { m: ['docs'] }],
-        ['read', { m: [] }],
+        [true, { m: [] }],
+        [true, { m: ['docs'] }],
+        [true, { m: [] }],
       ],
       pending: ['m'],
       tell: ['m'],
@@ -123,26 +95,12 @@ describe('nextDomainStatus', () => {
     {
       case: 'a pending row untagged, then tagged again',
       steps: [
-        ['read', { m: [] }],
-        ['unread', {}],
-        ['read', { m: [] }],
+        [true, { m: [] }],
+        [true, {}],
+        [true, { m: [] }],
       ],
       pending: ['m'],
       tell: ['m'],
-      ended: [],
-    },
-    {
-      case: 'several managers, in key order',
-      steps: [['read', { a: [], b: ['x'], c: [] }]],
-      pending: ['a', 'c'],
-      tell: ['a', 'c'],
-      ended: [],
-    },
-    {
-      case: 'unread first',
-      steps: [['unread', { m: [] }]],
-      pending: [],
-      tell: [],
       ended: [],
     },
   ])('nextDomainStatus_PendingAndWhoIsTold ($case)', (test) => {

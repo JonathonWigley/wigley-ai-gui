@@ -347,7 +347,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       parents: {},
       managerSessions: {},
       listed: false,
-      ledgersRead: 'unread',
     };
     // The last good list's snapshot, which domains and nodes read from, so a failed list never says they are gone.
     let listedInitiatives = initiatives;
@@ -575,18 +574,17 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const domainPendingSlot = api.state.publish(managersDomainPendingSlot);
     domainPendingSlot.set([]);
 
-    // Steps the real managers' domain status (`nextDomainStatus`) over the ledgers as last read: sends each manager
-    // whose pending spell starts the domain note, whether its process runs or rests, logs each whose spell ended, and
-    // publishes the pending rows, the demo's in their place while it runs. It reads the latest snapshot, a failed list's
-    // included, so a failed list (`unread`) marks no row pending, as `nextDomainStatus` says.
+    // Steps the real managers' domain status (`nextDomainStatus`) over the last good list: sends each manager whose
+    // pending spell starts the domain note, whether its process runs or rests, logs each whose spell ended, and
+    // publishes the pending rows, the demo's in their place while it runs.
     const followDomainStatus = (): void => {
       if (isStopped) {
         return;
       }
       const step = nextDomainStatus(
         domainStatus,
-        ledgerByRow(initiatives, real, [...rows.all().values()]),
-        initiatives.ledgersRead,
+        ledgerByRow(listedInitiatives, real, [...rows.all().values()]),
+        listedInitiatives.listed,
       );
       domainStatus = step.status;
       for (const rowId of step.tell) {
@@ -704,25 +702,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       timers: services.timers,
       log,
       changed: (snapshot) => {
-        // A move of `ledgersRead` alone changes no node or ledger, so only the domain status follows it.
-        const isReadOnlyMove =
-          listedInitiatives.listed &&
-          snapshot.ledgersRead !== initiatives.ledgersRead &&
-          JSON.stringify({ ...snapshot, ledgersRead: null }) ===
-            JSON.stringify({ ...initiatives, ledgersRead: null });
         initiatives = snapshot;
-        if (isReadOnlyMove) {
-          // Only a good list's ledgers settle, so the move is of a listed snapshot.
-          listedInitiatives = snapshot;
-          followDomainStatus();
-          return;
-        }
         publishInitiatives();
         setBases();
-        // A failed list leaves every manager's domains, blocks and notes as the last good list left them; only the
-        // domain status follows it.
+        // A failed list leaves every manager's domains, blocks, notes and domain status as the last good list left them.
         if (!snapshot.listed) {
-          followDomainStatus();
           return;
         }
         listedInitiatives = snapshot;

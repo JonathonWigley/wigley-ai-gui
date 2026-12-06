@@ -116,9 +116,9 @@ export const managersDomainsSlot: KeyedSlotKey<
   kind: 'keyed',
 };
 
-// The domain pending manager rows: each tagged manager whose title no domain charter names, once the `intake` reads
-// settled; `[]` before the ledgers' first full read and while `intake` is missing or unreadable; a read in flight keeps
-// the rows already pending. The demo step's pending rows stand in for them while it runs. Set only when it changed.
+// The domain pending manager rows: each tagged manager whose title no domain charter in the last good `intake ledgers`
+// list names; `[]` before the first good list, so while `intake` is missing from the start; a failed list keeps the last
+// good list's rows. The demo step's pending rows stand in for them while it runs. Set only when it changed.
 export const managersDomainPendingSlot: SlotKey<
   readonly string[],
   'main',

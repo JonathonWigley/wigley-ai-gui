@@ -497,6 +497,18 @@ User-facing features, those other work builds on first.
   Messages section, its workers' traffic included (`docs/features/mailbox/design.md` § What the user sees). What
   remains: steering the workers from that one place (their state, forms waiting, rules), and showing the manager's own
   chat when a manager is selected (the user: "+ the chat when we select a manager").
+- **An existing manager takes over one domain from another open manager** — *needs a feature plan*: today a domain
+  an open manager holds moves only when that manager starts the hand-over (`auri:manager-handoff` § Handing over one
+  domain), which starts a new manager session. A domain pending manager, or any running manager, has no route to take
+  one domain, and its workers, from another open manager itself, so the manager rules' § Setting up a domain
+  (`agent-plugin/rules/manager.md`) leaves a domain in use out of the choices. Add a route the receiving manager can
+  run: the domain's rebind, its workers' links and its open forms moved from the holder. Source: the
+  manager-domain-mandate review.
+- **Two open managers sharing one title split its domains** — *needs a feature plan*: a domain charter names its
+  manager by session title, and `ledgerByRow` (`src/plugins/managers/main/initiatives-watch.ts`) gives a title's
+  domains to the first manager row in row order that has it, so a second open manager with the same title stays domain
+  pending, is sent the domain pending note saying no charter names its title (untrue), and has its workers refused.
+  Bind managers by row id rather than title. Source: the manager-domain-mandate review.
 - **Chat holds a scrolled-up position and shows a "new messages" bubble** — *needs a feature plan*: the transcript
   jumps to the bottom only while the user is already there. Scrolled up, the user's position holds through every
   new entry, streaming text and resize, and a "new messages" bubble floats at the bottom of the transcript, above

@@ -3581,8 +3581,9 @@ describe('managersMainPart', () => {
     });
   });
 
-  // Breaks if a failed read keeps a row pending, or a read that returns tells a row already told this spell again.
-  it('domainPending_ReadFailsThenReturns_NoSecondNote', async () => {
+  // Breaks if a failed list after a good one clears a pending row, or a list that returns tells a row already told this
+  // spell again.
+  it('domainPending_ListFailsThenReturns_StaysPendingWithNoSecondNote', async () => {
     const part = await startPart({
       rows: ROWS,
       roles: { m: 'manager' },
@@ -3601,16 +3602,56 @@ describe('managersMainPart', () => {
     });
     await part.harness.files.write('/domains/docs/domain.json', '{}\n');
     await settleRuns();
-    const whileUnread = pending.get();
+    const whileFailed = pending.get();
     await scriptLedger(part, 'docs', 'Other', []);
     await settleRuns();
 
     expect({
       first,
-      whileUnread,
+      whileFailed,
       after: pending.get(),
       notes: domainView(part).notes.length,
-    }).toEqual({ first: ['m'], whileUnread: [], after: ['m'], notes: 1 });
+    }).toEqual({ first: ['m'], whileFailed: ['m'], after: ['m'], notes: 1 });
+  });
+
+  // Breaks if the domain status waits on a ledger's `show`, so a first `show` that fails holds every manager out of
+  // pending.
+  it('domainPending_ShowFails_PendingFromTheList', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    const { processes } = part.harness;
+    processes.script(
+      'intake',
+      ['ledgers', '--json'],
+      exitedZero(
+        JSON.stringify({
+          version: 1,
+          ledgers: [
+            {
+              ledger: 'docs',
+              kind: 'domain',
+              manager_session: 'Other',
+              path: '/domains/docs/intake.jsonl',
+            },
+          ],
+        }),
+      ),
+    );
+    processes.script('intake', ['show', 'docs', '--json'], {
+      code: 1,
+      stdout: '',
+      stderr: 'ValueError: bad line\n',
+      timedOut: false,
+    });
+
+    part.harness.advance(60_000);
+    await settleRuns();
+
+    expect(domainView(part).pending).toEqual(['m']);
   });
 
   // Breaks if a failed list after a good one empties a bound manager's `managers.domains`, so its hub header loses its

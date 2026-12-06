@@ -137,19 +137,29 @@ domain charter that names this session's title, chosen by the user, with the app
    skill's `decision rebind`. Follow the skill, unless the skill sent you here because the old manager had no domain
    (`decision domain --session "<old title>"` prints nothing): then go on at step 2.
 2. **Look at the choices.** Run `decision domains`: each line holds a domain's name, its manager session title and its
-   parent. Recommend a domain from this session's own work: an existing one when its goal covers that work, else a new
-   one.
-3. **Ask the user in one form question.** Each existing domain is a choice, naming its manager when it has one, and
-   `a new domain` is the last. A new domain takes three more answers: its name (`[a-z0-9][a-z0-9-]*`), a one-line goal,
-   and its parent in the domain tree, recommending `managers`. Ask them in the same form as follow-up questions when
-   the pick is not known yet, or in a second form.
+   parent. A domain is **in use** when its manager is an Open row: `read_state` `managers.state` has an entry under
+   `managers` whose `sessions.rows` title is that manager title. Recommend a domain from this session's own work: an
+   existing one that is not in use when its goal covers that work, else a new one.
+3. **Ask the user in one form question.** Each existing domain that is not in use is a choice, and `a new domain` is the
+   last. Name each domain in use and its manager in the question's context, not as a choice: moving a domain another
+   open manager holds means that manager hands it to a new manager (the `auri:manager-handoff` skill's § Handing over
+   one domain, which the holding manager starts), so this session cannot bind it. A new domain takes three more
+   answers: its name (`[a-z0-9][a-z0-9-]*`), a one-line goal, and its parent in the domain tree, recommending
+   `managers`. Ask them in the same form as follow-up questions when the pick is not known yet, or in a second form.
 4. **Bind it.**
    - A new domain: `decision create <domain> --parent <node> --goal "<goal>" --manager "<this session's title>"`.
-   - An existing domain with no manager, or whose manager is no Open row (`read_state` `managers.state` has no entry
-     under `managers` whose `sessions.rows` title is that manager title): `decision rebind <domain> --manager "<this
-     session's title>"`.
-   - An existing domain that another Open manager row holds: the `auri:manager-handoff` skill's take-over of that one
-     domain, never a plain rebind.
+   - An existing domain whose manager ended: when `read_state` `managers.state` has an `ended` record whose `title` is
+     the domain's manager title, and that manager owned only this domain (`decision domain --session "<ended
+     title>"` prints only it), first run `run_command` with command `managers.takeOver` and `arg` `{ "from": "<the
+     record's key under ended>", "title": "<this session's current title>" }`, so the ended manager's former workers come along:
+     it links each one that is still open, not a manager and linked to no manager, copies the record's Answers forms
+     switch and drops the record. Pass your own title, never `""`, which would take the ended title. Then run
+     `decision rebind <domain> --manager "<this session's title>"`. Check `managers.state` for the workers now under
+     you, and name each skipped former worker that is still open in your first form after binding.
+   - Any other existing domain that is not in use: `decision rebind <domain> --manager "<this session's title>"`. When
+     an `ended` record holds its manager title, name that record's former workers that are still open in a form once
+     `managers.domainPending` no longer lists this row, so the user picks which to attach; attach each pick with
+     `run_command` command `managers.attach` (`session` the worker's row id, `arg` your row id).
 
    Then wait until `read_state` slot `managers.domainPending` no longer lists this row (`WIGLEY_SESSION_ROW`) before
    you start or attach a worker: the app reads the new charter seconds after the write. The hub header then shows
