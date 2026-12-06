@@ -8,7 +8,7 @@ changes for the user.
 
 ### Changed
 
-- A manager's worker reports a wait past one minute on a lock, clone or tree another session holds as a `blocker` naming the holder, and the manager reaches the holder's manager in the same turn to release it or coordinate.
+- A manager's worker reports a wait on a lock, clone or tree another session holds, past one minute or at once when a tool refuses on it, as a `blocker` naming the holder, and the manager forwards it in the same turn to the holder's manager, or to the holder when it has none, to release it or coordinate.
 
 ## 1.66.0 — 2026-12-06
 

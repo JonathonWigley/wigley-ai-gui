@@ -621,15 +621,16 @@ A worker that waits on something another session holds — a lock, a pool clone,
 `blocker` naming the resource and its holder (managers/D36). A worker left waiting there sits paused while the holder
 may have long gone idle, so act on it in the same turn:
 
-1. Find the holder on `read_board`: its row, its `manager`, and what it is doing now.
-2. Write to the holder's manager with `send_message`, or to the holder itself when it has none: name the resource and
-   the worker waiting on it, and ask for a release or a way to share it (an order, a hand-off, a time).
+1. Find the holder on `read_board`: its row, its `manager`, and what it is doing now. When the blocker names no
+   holder, look for the session whose claims, touches or folder match the resource; when the board shows none, ask
+   the user in your own form.
+2. Forward the worker's blocker (`forwardOf`) to the holder's manager, or to the holder itself when it has none, and
+   ask in your body for a release or a way to share it (an order, a hand-off, a time).
 3. Tell your worker what you did and what to do meanwhile, with a `handoff` or `decision`: other work, a wait for the
    release, or a way around the resource.
 
 When the holder is one of your own workers, settle the two between them yourself. When what the worker waits on is a
-peer worker's unlanded branch, managers/D27 applies: tell the worker to go on on top of that branch and rebase at the
-end.
+peer worker's unlanded branch, managers/D27 is the rule instead.
 
 ## When the user stops you
 
@@ -734,7 +735,7 @@ caller. Retrying meets the same cause.
 
 `send_message` refuses a message outside the sender's reporting lines, and the refusal names whom to write to:
 
-- a manager writes to its workers and to other managers
+- a manager writes to its workers, to other managers, and to sessions no manager holds
 - a worker writes to its manager and to the other workers of the same manager
 - a subagent writes only to the session that started it
 - no session writes to the user: you reach the user through your replies and your forms
