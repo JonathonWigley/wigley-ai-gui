@@ -181,5 +181,6 @@ Review base: 5569b22b9
 - 04: fake harness spells the tool name with a 'tell_user' literal (src/shared may not import plugins) · group 04
 - 04: emitToolTurn generalised from Bash-only to any tool · group 04
 - 07: managers design gains a D59 bullet (the written-ahead commit cited D59 inline only) · group 07
+- 06: rebuild task 14 is committed on ai branch messaging-rebuild (4bce25ce3), not ai main; task 06 builds on that branch's local tip in worktree ~/Documents/.worktrees/ai-completion-notices (branch completion-notices-m54) and lands after messaging-rebuild lands (AGENTS.md § Git: unpushed peer work is a base). The app branch already builds on messaging-rebuild, so both pushes wait on the rebuild's land.
 ### Review rounds
 ### Test gate

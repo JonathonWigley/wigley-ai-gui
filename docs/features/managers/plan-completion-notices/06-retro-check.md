@@ -1,6 +1,6 @@
 # 06 — Retro check M54
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · follows `check_wake_replies` (M3) in the same file; the rule is pinned
 Wave: 1 · Depends on: none in this plan (external: `messaging-rebuild` task 14 on `ai` `main`, plan.md Preconditions — when its grep prints nothing, make skips this task, leaves its box open and runs the rest)
