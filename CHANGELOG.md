@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.64.0 — 2026-12-06
+
 ### Added
 
 - An agent can rename its own session when the user asks, even over a title the user set: the `sessions.setTitle` command, run through `run_command`, writes the title the rename box writes, with no box to type in. `set_session_title`'s reply over a user title now says so.
