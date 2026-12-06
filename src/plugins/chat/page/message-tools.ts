@@ -1,4 +1,4 @@
-import type { ChatEntry } from '../../../contracts/agent';
+import { type ChatEntry, MAIN_AGENT_ID } from '../../../contracts/agent';
 import type { Disposable } from '../../../contracts/disposable';
 import { createListeners } from '../../../shared/listeners';
 
@@ -45,4 +45,27 @@ export function createMessageTools(): MessageTools {
       entry.kind === 'tool' && registrations.has(entry.name),
     onChanged: (listener) => changed.add(listener),
   };
+}
+
+// The text of a message tool entry: the main agent's call of a tool
+// `isMessageTool` names, whose call did not fail and whose `input.text` is a
+// non-blank string, that text trimmed; null for every other entry. Chat draws
+// such a call as a message, never as a step.
+export function messageToolText(
+  entry: ChatEntry,
+  isMessageTool: (entry: ChatEntry) => boolean,
+): string | null {
+  if (entry.kind !== 'tool' || entry.agentId !== MAIN_AGENT_ID) {
+    return null;
+  }
+  const hasFailed = entry.result?.isError === true;
+  if (hasFailed || !isMessageTool(entry)) {
+    return null;
+  }
+  const { input } = entry;
+  const text =
+    typeof input === 'object' && input !== null && 'text' in input
+      ? input.text
+      : null;
+  return typeof text === 'string' && text.trim() !== '' ? text.trim() : null;
 }

@@ -273,7 +273,8 @@ export type ChatTabScope = 'chat' | 'hub';
 // sessions held a saved place for the session when chat's page part started:
 // a tab added for such a session leaves its selection to sessions.
 // `messageTools` names the tools whose calls every tab's entries draw as the
-// agent's messages, and a change to it rebuilds every tab's entries.
+// agent's messages and their activity docks leave out of their steps, and a
+// change to it rebuilds every tab's entries and dock.
 export interface ChatViewDeps extends SurfaceKitDeps {
   channel: PageChannel<ChatChannel>;
   slots: ChatSlotReaders;
@@ -480,6 +481,7 @@ export function mountChatView(deps: ChatViewDeps): ChatTabs {
     deps.messageTools.onChanged(() => {
       for (const tab of tabs.values()) {
         tab.entries.messageToolsChanged();
+        drawTurn(tab);
       }
     }),
     deps.composerParts.onChanged(drawEveryComposer),
@@ -1334,6 +1336,7 @@ function createTab(
       log: deps.log,
       clock: deps.clock,
       timers: deps.timers,
+      isMessageTool: (entry) => deps.messageTools.isMessageTool(entry),
     },
     {
       sessionId,

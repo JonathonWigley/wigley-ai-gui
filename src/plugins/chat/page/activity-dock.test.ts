@@ -7,8 +7,10 @@ import { createActivityDock } from './activity-dock';
 
 const NOW = 5000;
 
-// A dock over fake timers and a clock whose `time` the test sets, and every
-// input it sent.
+const MESSAGE_TOOL = 'tell_user';
+
+// A dock over fake timers and a clock whose `time` the test sets, with
+// `MESSAGE_TOOL` its one message tool, and every input it sent.
 function setUpDock() {
   const sent: (WorkingInput | null)[] = [];
   const { timers, armed, fireAll } = fakeTimers();
@@ -16,6 +18,8 @@ function setUpDock() {
   const dock = createActivityDock({
     clock,
     timers,
+    isMessageTool: (entry) =>
+      entry.kind === 'tool' && entry.name === MESSAGE_TOOL,
     changed: (input) => sent.push(input),
   });
   return { dock, sent, armed, fireAll, clock };
@@ -123,6 +127,14 @@ const late = tool('t3', 1000, { running: true });
 const lateDone = tool('t3', 1000);
 const agentCall = tool('agent', 110);
 const subagentTool = tool('s', 120, { running: true, agentId: 'agent-1' });
+const tellUser = (id: string, isError: boolean): ChatEntry => ({
+  ...tool(id, 115),
+  name: MESSAGE_TOOL,
+  input: { text: 'Done' },
+  result: { text: isError ? 'not a manager' : 'sent', isError },
+});
+const told = tellUser('m', false);
+const tellFailed = tellUser('m', true);
 
 describe('activity dock', () => {
   it.each<{ case: string; calls: SetCall[]; sent: (WorkingInput | null)[] }>([
@@ -232,6 +244,21 @@ describe('activity dock', () => {
       case: "an answered Agent call and its subagent's running tool",
       calls: [[[u, agentCall, subagentTool], true, null]],
       sent: [live('thinking', [agentCall], 100)],
+    },
+    {
+      case: 'live with a message tool call, left out of the steps',
+      calls: [[[u, running, told], true, null]],
+      sent: [live('working', [running], 100)],
+    },
+    {
+      case: 'done with a message tool call, left out of the steps',
+      calls: [[[u, finished, told, r900], false, null]],
+      sent: [done([finished], 100, 900, 0.25)],
+    },
+    {
+      case: 'done with a failed message tool call, kept as a step',
+      calls: [[[u, finished, tellFailed, r900], false, null]],
+      sent: [done([finished, tellFailed], 100, 900, 0.25)],
     },
     {
       case: 'compacting while idle after a done turn',

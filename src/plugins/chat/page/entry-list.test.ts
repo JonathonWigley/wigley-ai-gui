@@ -470,6 +470,16 @@ const tellUser = (
 ): ChatEntry => ({ ...tool(id), name: 'tell_user', input, ...fields });
 const isTellUser = (entry: ChatEntry) =>
   entry.kind === 'tool' && entry.name === 'tell_user';
+// How `list` draws entry `id`: as a message, a step, or not at all.
+const drawnAs = (list: EntryList, id: string): 'message' | 'step' | 'none' => {
+  const slot = drawnSlots(list.element).find(
+    (each) => each.dataset.chatEntry === id,
+  );
+  if (slot === undefined) {
+    return 'none';
+  }
+  return slot.querySelector('.chat-assistant') === null ? 'step' : 'message';
+};
 const result = (id: string): ChatEntry => ({
   kind: 'result',
   id,
@@ -3961,28 +3971,56 @@ describe('mail', () => {
     put(userText('u1', 'go'));
     put(tellUser('t1', { text: 'Done' }));
     put(result('r1'));
-    const drawnAs = () => {
-      const slot = drawnSlots(list.element).find(
-        (each) => each.dataset.chatEntry === 't1',
-      );
-      if (slot === undefined) {
-        return 'none';
-      }
-      return slot.querySelector('.chat-assistant') === null
-        ? 'step'
-        : 'message';
-    };
-    const drawn = [drawnAs()];
+    const drawn = [drawnAs(list, 't1')];
 
     messageTools.add('tell_user');
     list.messageToolsChanged();
-    drawn.push(drawnAs());
+    drawn.push(drawnAs(list, 't1'));
     messageTools.delete('tell_user');
     list.messageToolsChanged();
-    drawn.push(drawnAs());
+    drawn.push(drawnAs(list, 't1'));
 
     expect(drawn).toEqual(['step', 'message', 'step']);
   });
+
+  // Breaks if a put that fails a message tool call leaves it drawn as a message, or its mail-woken turn shown.
+  it.each([
+    {
+      given: 'full row',
+      chatOnly: false,
+      opener: userText('u1', 'go'),
+      expected: ['message', 'step'],
+    },
+    {
+      given: 'chat-only row, a worker-woken turn',
+      chatOnly: true,
+      opener: mailEntry('u1', 'tests pass'),
+      expected: ['message', 'none'],
+    },
+  ])(
+    'messageTools_PutFailsTheCall_TurnsItBack ($given)',
+    ({ chatOnly, opener, expected }) => {
+      const { list, put, messageTools } = setUpList(activityShown());
+      messageTools.add('tell_user');
+      list.setChatOnly(chatOnly);
+      put(userText('u0', 'hi'));
+      put(result('r0'));
+      put(opener);
+      put(tellUser('t1', { text: 'Done' }));
+      const drawn = [drawnAs(list, 't1')];
+
+      put(
+        tellUser(
+          't1',
+          { text: 'Done' },
+          { result: { text: 'not a manager', isError: true } },
+        ),
+      );
+      drawn.push(drawnAs(list, 't1'));
+
+      expect(drawn).toEqual(expected);
+    },
+  );
 
   it('mail_ReceivedOnLatestDrawn', () => {
     const { list, put } = setUpList(defaultShown());

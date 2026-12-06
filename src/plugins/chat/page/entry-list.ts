@@ -91,6 +91,7 @@ import {
   toggleAnchor,
 } from './entry-focus';
 import type { EntryRenderers } from './entry-renderers';
+import { messageToolText } from './message-tools';
 import { resultStepCount } from './working-turn';
 
 // `layouts` are the ones every session's entries, activity lines and pending
@@ -1293,28 +1294,6 @@ export function shownEntry(
   }
   const isLeftEmpty = rest === '' && entry.images.length === 0;
   return isLeftEmpty ? null : { ...entry, text: rest };
-}
-
-// The text of a message tool entry: the main agent's call of a tool
-// `isMessageTool` names, whose call did not fail and whose `input.text` is a
-// non-blank string, that text trimmed; null for every other entry.
-function messageToolText(
-  entry: ChatEntry,
-  isMessageTool: (entry: ChatEntry) => boolean,
-): string | null {
-  if (entry.kind !== 'tool' || entry.agentId !== MAIN_AGENT_ID) {
-    return null;
-  }
-  const hasFailed = entry.result?.isError === true;
-  if (hasFailed || !isMessageTool(entry)) {
-    return null;
-  }
-  const { input } = entry;
-  const text =
-    typeof input === 'object' && input !== null && 'text' in input
-      ? input.text
-      : null;
-  return typeof text === 'string' && text.trim() !== '' ? text.trim() : null;
 }
 
 // The ids of the entries a chat-only row leaves out with the turn

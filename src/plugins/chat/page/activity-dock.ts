@@ -12,6 +12,8 @@ import { doneInput, isTurnEmpty, workingInput } from './working-turn';
 export interface ActivityDockDeps {
   clock: Clock;
   timers: Timers;
+  // Names the tools whose calls the dock leaves out of its steps (`workingInput`).
+  isMessageTool(entry: ChatEntry): boolean;
   // Runs each time what the dock shows changes, and once a second with a new `now` while the dock is live; null
   // hides its session hub section, its composer line and its transcript line.
   changed(input: WorkingInput | null): void;
@@ -83,7 +85,12 @@ export function createActivityDock(deps: ActivityDockDeps): ActivityDock {
     if (isHeld) {
       return;
     }
-    const next = workingInput(entries, deps.clock.now(), compaction);
+    const next = workingInput(
+      entries,
+      deps.clock.now(),
+      compaction,
+      deps.isMessageTool,
+    );
     if (!isLive(shown) || isLiveChanged(shown, next)) {
       show(next);
     }
@@ -94,7 +101,7 @@ export function createActivityDock(deps: ActivityDockDeps): ActivityDock {
 
   const setIdle = (entries: readonly ChatEntry[]) => {
     clearTick();
-    const next = doneInput(entries);
+    const next = doneInput(entries, deps.isMessageTool);
     if (isShownChanged(shown, next)) {
       show(next);
     }

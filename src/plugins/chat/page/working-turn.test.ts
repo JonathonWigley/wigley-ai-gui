@@ -11,6 +11,8 @@ import {
 
 const SUBAGENT_ID = 'agent-1';
 
+const isNoMessageTool = () => false;
+
 function entry(kind: EntryKind, id: string, at: number): ChatEntry {
   switch (kind) {
     case 'user':
@@ -174,7 +176,9 @@ describe('workingInput', () => {
       expected: 'thinking',
     },
   ])('workingInput state with $given → $expected', ({ list, expected }) => {
-    expect(workingInput(list, 900, null).state).toBe(expected);
+    expect(workingInput(list, 900, null, isNoMessageTool).state).toBe(
+      expected,
+    );
   });
 
   it.each([
@@ -240,7 +244,7 @@ describe('workingInput', () => {
   ])(
     'workingInput bounds with $given → $expected',
     ({ list, now, expected }) => {
-      const input = workingInput(list, now, null);
+      const input = workingInput(list, now, null, isNoMessageTool);
       expect({
         startedAt: input.startedAt,
         steps: input.steps.map((step) => step.id),
@@ -302,6 +306,7 @@ describe('workingInput', () => {
         entries('user:u@100', 'tool!:t@110'),
         900,
         compaction,
+        isNoMessageTool,
       );
 
       expect({
@@ -514,7 +519,7 @@ describe('doneInput', () => {
       },
     },
   ])('doneInput ($given)', ({ list, expected }) => {
-    const input = doneInput(list);
+    const input = doneInput(list, isNoMessageTool);
     expect(
       input === null
         ? null

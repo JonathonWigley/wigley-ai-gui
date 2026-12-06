@@ -69,6 +69,7 @@ function surfaceDeps(user: ChatLayout | null) {
     log,
     clock: { now: () => 5000 },
     timers,
+    isMessageTool: () => false,
   };
   return { deps, anchors, ran, logs, armed, fireAll };
 }

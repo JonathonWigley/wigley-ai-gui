@@ -52,7 +52,8 @@ import { controlCommand } from './control-commands';
 // `run` runs a command, as the chips and Send do; `composerParts` holds the
 // parts other plugins added above every composer, `statusParts` those added
 // to every status line; `clock` and `timers` tick the activity dock's live
-// time.
+// time, and `isMessageTool` names the tools whose calls it leaves out of its
+// steps.
 export interface ComposerSurfaceDeps extends SurfaceKitDeps {
   layouts: ChatLayouts;
   run(command: CommandId): void;
@@ -61,6 +62,7 @@ export interface ComposerSurfaceDeps extends SurfaceKitDeps {
   log: PluginLog;
   clock: Clock;
   timers: Timers;
+  isMessageTool(entry: ChatEntry): boolean;
 }
 
 // One Chat tab's app-owned pieces: the session whose parts the composer
@@ -196,6 +198,7 @@ export function createComposerSurface(
   const dock = createActivityDock({
     clock: deps.clock,
     timers: deps.timers,
+    isMessageTool: deps.isMessageTool,
     changed: (input) =>
       callEach(
         [

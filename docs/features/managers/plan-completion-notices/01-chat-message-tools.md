@@ -31,8 +31,9 @@ Decisions:
   entry, so `isInTranscript` keeps it in the transcript whatever the layout does with steps. This holds on every row,
   chat-only or not, so a `tell_user` in a user-started turn draws once as a message, not as a step.
 - A registration or disposal rebuilds the open lists (the hidden set and shown entries change).
-- The activity dock (`chat/page/working-turn.ts` `isDockStep`) reads the unconverted entries and keeps counting the
-  call as a working step: it is work the turn did, and the dock is gone once the turn ends.
+- The activity dock (`chat/page/working-turn.ts` `dockSteps`) leaves a message tool entry out of its steps through
+  the same rule (`messageToolText`, in `chat/page/message-tools.ts`), so its steps match a result's step count: a
+  message-tool call is a message, not a step, everywhere.
 GIVEN a mail-only turn holding [user mail, assistant "x", tool tell_user {text:"Done"}, assistant "y"] WHEN `mailTurnEntryIds` runs with the message-tool predicate THEN every id but the tell_user entry's is hidden
 GIVEN the same entries with no predicate WHEN it runs THEN all four ids are hidden (today's behaviour)
 GIVEN a registered tell_user tool entry with text "Done" WHEN `shownEntry` runs THEN it returns an assistant entry with text "Done" and the tool entry's id
