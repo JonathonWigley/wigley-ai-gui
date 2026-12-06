@@ -7,7 +7,9 @@ import { createDemoStepRegistry } from '../../../shared/demo-step-registry';
 import { DEMO_FORM_WAIT_MS } from '../../../shared/page/demo-form-wait';
 import { createReducerStore } from '../../../shared/page/reducer-store';
 import { useBuiltInFindingOrigins } from '../finding-origins.test-support';
+import { MEMORY_REVIEW_KIND_SPEC } from '../memory-review';
 import { active } from './form-state.test-support';
+import { memoryReview } from './kinds/memory-review/memory-review.test-support';
 import { registerDemoSteps } from './demo-steps';
 import { railItems } from './round-model';
 import {
@@ -27,6 +29,8 @@ const ROUND_PARTS = {
   findings: [finding('F1'), finding('F2'), finding('F3')],
   questions: [question('Q1'), question('Q2')],
   notices: [notice('N1'), notice('N2'), notice('N3')],
+  items: { memory_review: [memoryReview('M1')] },
+  bodyKeys: { memory_review: MEMORY_REVIEW_KIND_SPEC.bodyKey },
 };
 
 let ran: unknown[][];
@@ -83,7 +87,7 @@ describe('forms page demo steps', () => {
     expect(ran).toEqual([
       ['forms.dismissConfirm'],
       ['forms.closeReview'],
-      ['forms.focusItem', 3],
+      ['forms.focusItem', 4],
     ]);
   });
 
@@ -120,13 +124,14 @@ describe('forms page demo steps', () => {
     },
   );
 
-  it('the rail puts the first question at 3', () => {
+  it('the rail puts the memory review at 3 and the first question at 4', () => {
     const round = active(
       initialState([presentedRound('r1', ROUND_PARTS)], DEMO_SESSION),
     );
 
     const rail = railItems(round);
 
-    expect(rail[3]).toEqual({ kind: 'question', index: 1 });
+    expect(rail[3]).toEqual({ kind: 'memory_review', index: 1 });
+    expect(rail[4]).toEqual({ kind: 'question', index: 1 });
   });
 });

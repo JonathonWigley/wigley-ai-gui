@@ -206,6 +206,13 @@ const PREVIEW_ROUND_STEPS: SelfTestStep[] = [
     keys: ['j'],
     expect: '[page] j ran forms.nextLine',
     checksFit: true,
+    screenshot: 'preview-memory-review',
+    why: 'The memory review card draws the recorded rule, its evidence, If discarded and the proposed wording, then Keep, Discard and Replace with the rationale under the recommended Replace.',
+  },
+  {
+    keys: ['j'],
+    expect: '[page] j ran forms.nextLine',
+    checksFit: true,
     screenshot: 'preview-question',
     why: 'The question card draws its summary as the headline, then the context, then the choices with the rationale under the recommended one, and no section label.',
   },

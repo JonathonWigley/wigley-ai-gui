@@ -4,6 +4,7 @@ import type {
   DialogFrameInput,
   DialogFramePart,
   KeyHintOptions,
+  MemoryReviewCardInput,
   TagTone,
 } from '../../../shared/page/layout-host/kit';
 
@@ -204,6 +205,20 @@ export interface OtherCard {
 // and Don't ask toggles always, and places the Notes and reason boxes when the kind has those fields.
 export interface KindKit extends Kit {
   answerControls?(parent: HTMLElement): HTMLElement;
+}
+
+// The input of `cards.kinds.memory_review`, forms' Memory Review kind. `card` is `kit.memoryReviewCard`'s input.
+// `choices` are the item's fixed choices in number order (Keep, Discard, and Replace only beside a proposed wording),
+// each with the line its row reads. A layout draws them itself: a click picks one with
+// `kit.command('forms.chooseAt', { item: kit.position, number })`, obtained while the card builds, and its key draws
+// with `kit.keyHint(parent, 'choose', { arg: number })`. `recommend` is the recommended choice's number.
+export interface MemoryReviewItemCard {
+  label: string;
+  card: MemoryReviewCardInput;
+  choices: { number: number; line: string }[];
+  recommend: number;
+  rationale: string;
+  round: RoundInfo;
 }
 
 // A plugin kind's card builder. `input` is the kind's own card input, whose shape its plugin documents.

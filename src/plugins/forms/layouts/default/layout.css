@@ -1,4 +1,4 @@
-/* The default Form layout: the rail's list, head and foot, the item pager, the round head, an item's status, the review, and the notices lines. */
+/* The default Form layout: the rail's list, head and foot, the item pager, the round head, an item's status, the review, the notices lines, and the Memory Review card's spacing. */
 
 /* Rail */
 :where(.form-tab) .rail-list {
@@ -163,4 +163,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--wg-space-0_5);
+}
+
+/* Memory Review */
+:where(.form-tab) .item.memory-review > .ui-memory-review-card {
+  margin-bottom: var(--wg-space-4);
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FormsCardPart } from '../../contract';
+import type { FormsCardPart, ItemAnswer } from '../../contract';
 import type { KindKit, Layout } from '../../layouts/layout';
 import {
   createFormsContributions,
@@ -8,6 +8,9 @@ import {
 import type { RoundState, TextTarget } from '../round-model';
 import type { CardDeps } from '../kinds/item-format';
 import { poll, pollPageKind } from '../kinds/plugin-page-kind.test-support';
+import { memoryReview } from '../kinds/memory-review/memory-review.test-support';
+import { UNTOUCHED_ANSWER } from '../kinds/item-answer';
+import { MEMORY_REVIEW_KIND_SPEC } from '../../memory-review';
 import { fakeKitCommandsOf } from '../../../../shared/page/layout-host/fake-kit-commands.test-support';
 import { formsManifest } from '../../manifest';
 import defaultLayout from '../../layouts/default/layout.js';
@@ -492,5 +495,130 @@ describe('a plugin kind card', () => {
     expect(card.dataset.layout).toBe('default');
     expect(card.classList.contains('other')).toBe(true);
     expect(findAll(card, 'item-head')[0].textContent).toBe('poll');
+  });
+});
+
+const KEEP_LINE = 'Keep the rule as recorded.';
+const DISCARD_LINE = 'Discard the rule.';
+const REPLACE_LINE = 'Replace it with the proposed wording.';
+
+// A round of one finding then one memory review, open and active.
+function memoryReviewRound(replacement: string | null): RoundState {
+  const presented = presentedRound('r1', {
+    questions: [],
+    findings: [finding('Delta')],
+    items: { memory_review: [memoryReview('Push', { replacement })] },
+    bodyKeys: { memory_review: MEMORY_REVIEW_KIND_SPEC.bodyKey },
+  });
+  return apply(initialState([], presented.sessionId), {
+    type: 'formShown',
+    form: presented,
+  }).forms[0];
+}
+
+// The memory review's card at rail position 1, drawn by the default layout,
+// its command runs recorded in `ran`.
+function buildMemoryReviewCard(replacement: string | null = null) {
+  const ran: unknown[][] = [];
+  const round = memoryReviewRound(replacement);
+  const deps: CardDeps = {
+    ...fakeCardDeps(createFormsContributions()),
+    commands: fakeKitCommandsOf(formsManifest, (id, arg) => {
+      ran.push([id, arg]);
+    }),
+  };
+  const built = buildLayoutCard(
+    { name: 'default', layout: defaultLayout },
+    asHtml(new FakeElement('div')),
+    round,
+    { kind: 'memory_review', index: 1 },
+    1,
+    deps,
+  ).built;
+  return { built, card: asFake(built.element), round, ran };
+}
+
+// `round` with the memory review's answer replaced by `answer`.
+function withMemoryReviewAnswer(
+  round: RoundState,
+  answer: Partial<ItemAnswer>,
+): RoundState {
+  return {
+    ...round,
+    itemAnswers: {
+      ...round.itemAnswers,
+      memory_review: [{ ...UNTOUCHED_ANSWER, ...answer }],
+    },
+  };
+}
+
+describe('the memory review card', () => {
+  beforeEach(() => installFakeDom((name, value) => vi.stubGlobal(name, value)));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // Catches: the shared card drawn after the choices, Replace drawn with no
+  // replacement, or the Recommended tag or rationale on the wrong choice.
+  it.each([
+    { replacement: null, lines: [KEEP_LINE, DISCARD_LINE] },
+    {
+      replacement: 'Ask before a push to `main`.',
+      lines: [KEEP_LINE, DISCARD_LINE, REPLACE_LINE],
+    },
+  ])(
+    'memoryReviewKind_DefaultLayout_DrawsTheCardThenItsChoices (replacement $replacement)',
+    ({ replacement, lines }) => {
+      const { card } = buildMemoryReviewCard(replacement);
+
+      const classes = card.children.map((child) => child.className);
+      const entries = findAll(card, 'choice');
+      const onlySecond = lines.map((_, i) => (i === 1 ? 1 : 0));
+      expect(card.classList.contains('item')).toBe(true);
+      expect(card.classList.contains('memory-review')).toBe(true);
+      expect(findAll(card, 'item-head')[0].textContent).toBe('Memory Review');
+      expect(findAll(card, 'ui-memory-review-card')).toHaveLength(1);
+      expect(
+        classes.findIndex((name) => name.includes('ui-memory-review-card')),
+      ).toBeLessThan(classes.indexOf('answer'));
+      expect(
+        entries.map((entry) => findAll(entry, 'choice-text')[0].textContent),
+      ).toEqual(lines);
+      expect(
+        entries.map((entry) =>
+          Number(entry.classList.contains('is-recommended')),
+        ),
+      ).toEqual(onlySecond);
+      expect(entries.map((entry) => findAll(entry, 'ui-tag').length)).toEqual(
+        onlySecond,
+      );
+      expect(
+        entries.map((entry) => findAll(entry, 'choice-reason').length),
+      ).toEqual(onlySecond);
+      expect(findAll(card, 'toggles')).toHaveLength(1);
+    },
+  );
+
+  it('memoryReviewKind_DefaultLayout_UpdateShowsThePick', () => {
+    const { built, card, round } = buildMemoryReviewCard();
+
+    built.update(withMemoryReviewAnswer(round, { choice: 2 }));
+    const selected = findAll(card, 'choice').map((entry) =>
+      entry.classList.contains('is-selected'),
+    );
+    built.update(withMemoryReviewAnswer(round, { notApplicable: true }));
+
+    expect(selected).toEqual([false, true]);
+    expect(findAll(card, 'choices')[0].classList.contains('is-locked')).toBe(
+      true,
+    );
+  });
+
+  it('memoryReviewKind_DefaultLayout_ClickRunsChooseAt', () => {
+    const { card, ran } = buildMemoryReviewCard();
+
+    findAll(card, 'choice-pick')[1].click();
+
+    expect(ran).toEqual([['forms.chooseAt', { item: 1, number: 2 }]]);
   });
 });

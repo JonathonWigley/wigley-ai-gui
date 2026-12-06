@@ -16,8 +16,8 @@ export interface FormsPageDemoDeps extends DemoFormWaitDeps {
 }
 
 // The rail position of the first question in DEMO_ROUND_ARGS, after its three
-// findings.
-const FIRST_QUESTION = 3;
+// findings and one memory review.
+const FIRST_QUESTION = 4;
 
 // The page half of `forms.round`: the demo session's sample round on its first
 // question, every card kind on its rail. Leaving dismisses a cancel prompt and

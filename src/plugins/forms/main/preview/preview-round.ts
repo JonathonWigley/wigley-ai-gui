@@ -4,7 +4,8 @@ import type { SavedProbe } from '../../contract';
 // three notices (one per badge), long and short titles, inline code and a
 // choice long enough to wrap. Its Defect groups a deferral choice under
 // Follow-up, and its Decision and Nit each carry the reason for the deferral
-// action they recommend. Its last four questions fit the probes
+// action they recommend. Its memory review offers Replace. Its last four
+// questions fit the probes
 // PREVIEW_ROUND_PROBES fixes on them.
 export const PREVIEW_ROUND_ARGS: Record<string, unknown> = {
   heading: 'Layout preview',
@@ -93,6 +94,36 @@ export const PREVIEW_ROUND_ARGS: Record<string, unknown> = {
       action_reasons: {
         leave_it: 'Comments are not shipped, so nobody reads the typo.',
       },
+    },
+  ],
+  memory_reviews: [
+    {
+      title: 'Ask before every push',
+      summary:
+        'Keep, discard or replace the recorded rule that every push waits on a question in chat.',
+      intro:
+        'The rule decides when an agent stops to ask before `git push`. The user meets it as a chat question before each push.',
+      rule: 'Ask the user before every push, whatever the branch.',
+      evidence: [
+        {
+          lead: 'Built',
+          text: 'The push guard now asks before a push to a protected branch.',
+        },
+        {
+          lead: 'Unused',
+          text: 'The last ten pushes to a feature branch were each approved at once.',
+        },
+      ],
+      if_discarded:
+        'Pushes to a feature branch go through without a question; the guard still asks before a protected branch.',
+      record: 'managers/D7',
+      replacement: 'Ask before a push to a protected branch only.',
+      sources:
+        '- the push guard: asks before `main` and every release branch\n' +
+        '- the answers log: ten approvals in a row on feature branches',
+      recommend: 3,
+      rationale:
+        'The guard already asks where a push can hurt, so the rule only needs to cover protected branches.',
     },
   ],
   questions: [

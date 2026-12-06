@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Finding, Notice, Question } from '../../contract';
+import type { MemoryReview } from '../../memory-review';
 import { BUILT_IN_KINDS } from '../kinds/formats';
 import { parseRound } from '../round';
 import { PREVIEW_ROUND_ARGS, PREVIEW_ROUND_PROBES } from './preview-round';
@@ -8,10 +9,11 @@ import { useBuiltInFindingOrigins } from '../../finding-origins.test-support';
 useBuiltInFindingOrigins();
 
 describe('PREVIEW_ROUND_ARGS', () => {
-  it('parses, and holds every card kind, every notice badge, grouped choices and action reasons', () => {
+  it('parses, and holds every card kind, every notice badge, grouped choices, action reasons and a memory review offering Replace', () => {
     const round = parseRound(BUILT_IN_KINDS, PREVIEW_ROUND_ARGS);
     const findings = round.items.finding as Finding[];
     const notices = round.items.notice as Notice[];
+    const memoryReviews = round.items.memory_review as MemoryReview[];
 
     const groupsAChoiceOutsideFixNow = findings.some((finding) =>
       finding.choices.some((choice) => choice.action !== 'fix_now'),
@@ -31,6 +33,8 @@ describe('PREVIEW_ROUND_ARGS', () => {
       expect.arrayContaining(['caused', 'design', 'nit']),
     );
     expect(round.items.question.length).toBeGreaterThan(0);
+    expect(memoryReviews).toHaveLength(1);
+    expect(memoryReviews[0].replacement).not.toBeNull();
     expect(groupsAChoiceOutsideFixNow).toBe(true);
     expect(showsAFollowUpReason).toBe(true);
     expect(recommendsABareLeaveIt).toBe(true);

@@ -2,6 +2,7 @@ import type { PageKind } from '../../contract';
 import { requireKind, type RoundItem } from '../round-model';
 import { labelFor } from './card-parts';
 import { findingPageKind } from './finding/finding-card';
+import { memoryReviewPageKind } from './memory-review/memory-review-card';
 import { noticePageKind } from './notice/notice-card';
 import type { PageKindTable } from './page-kinds';
 import { questionPageKind } from './question/question-card';
@@ -11,6 +12,7 @@ import { questionPageKind } from './question/question-card';
 export const BUILT_IN_PAGE_KINDS: readonly PageKind[] = [
   noticePageKind,
   findingPageKind,
+  memoryReviewPageKind,
   questionPageKind,
 ];
 
