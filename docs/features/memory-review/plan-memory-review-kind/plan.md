@@ -255,7 +255,7 @@ Critical path: 01 → 05 → 07 → 08 → 10
 
 ### Wave 5
 - [x] [Remove the trial layouts](09-remove-trial-layouts.md) — after 05, 07
-- [ ] [Docs and doc re-read](10-docs.md) — after every code task
+- [x] [Docs and doc re-read](10-docs.md) — after every code task
 - [ ] [Final verification](11-final-verification.md)
 
 ## Run log
@@ -272,6 +272,7 @@ Review base: d7ab3bce2
 - 07 · main agent (live look loop) · 3a2a19d59 · user signed off both cards (D13, D14) in round 1796583450-d887b7bc, attempt 6; fixes 576f48bf7, 70452d2e7, 3a2a19d59 · concerns: card markdown dep must render lists (check in 08); look rule 2292x1329 read as pixels at first, means points
 - 09 · standard · 4ec4f6df1 · forms layouts folder holds only layout.d.ts; five folders copied to look-target/trial-layouts (diff -r identical); greps empty; pickLayout skips a missing name (pick.ts:17-26) · concerns: none
 - 08 · hard · ec6aae17d · diff read: FactoryMemoryReview, memory_review?, FactoryDecision rule_*, CardInput union, DecisionInput.memoryReview present; factory markdown dep renders block markdown (base-kit.ts:241-243, 313-314); typecheck clean; tests wait for the gate · concerns: selftest-fixture.ts (shipped) imports untestedCard from factory-card.test-support.ts; design.md:219 walk keys lack r (task 10); fixture week note now 'Three runs started late'
+- 10 · standard · 43160d5ea · diff read in both repos (app 43160d5ea, ai 71589ad20); done-when grep empty; tool-definitions no longer says 'mix of the three' · concerns: ai README now documents memory_review.rule as str|null while FactoryMemoryReview.rule is string (review); DESIGN.md says the Memory Review card draws 'under the same title and kind line' though layout.js draws no h2 for it
 ### Contract changes
 ### Rulings
 - Two repos, two review bases: app d7ab3bce2, ai repo d8ee3a83d (worktree branch memory-review-kind in each) — the plan spans both repos — a single base would miss the ai range · main agent

@@ -1,6 +1,6 @@
 # 10 — Docs and doc re-read
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: standard · doc-only task written against committed code
 Wave: 5 · Depends on: 02 (docs describe its code), 03 (docs describe its code), 04 (docs describe its code), 05 (docs describe its code), 06 (docs describe its code), 08 (docs describe its code)
@@ -44,3 +44,5 @@ Done when: each item above is written; `grep -rn --exclude-dir=memory-review "th
 Commit:    one commit per repo: "Docs: Memory Review item kind and Factory card"
 
 ## Proof
+
+Commit 43160d5ea · proof: diff read in both repos (app 43160d5ea, ai 71589ad20); done-when grep empty; tool-definitions no longer says 'mix of the three' · concerns: ai README now documents memory_review.rule as str|null while FactoryMemoryReview.rule is string (review); DESIGN.md says the Memory Review card draws 'under the same title and kind line' though layout.js draws no h2 for it
