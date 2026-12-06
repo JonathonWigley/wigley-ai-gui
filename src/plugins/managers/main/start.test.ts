@@ -162,8 +162,9 @@ const PINNED_WORKER_PATH = '/app/agent-plugin/rules/worker-of-manager.md';
 const PINNED_MANAGER = '# Manager rules\n\nPass each held form.';
 const PINNED_WORKER =
   '# Working for a manager\n\nNever close your own session.';
-// The research store's ledger under the harness's home.
-const RESEARCH_LEDGER_PATH = '/home/wigley-agents/research/research.jsonl';
+// The research store's root, as the scripted `research root` prints it, and its ledger.
+const RESEARCH_ROOT_PATH = '/home/research-store';
+const RESEARCH_LEDGER_PATH = `${RESEARCH_ROOT_PATH}/research.jsonl`;
 // What the start hands out for the manager rules: the file's text and the folder it was read from.
 const folderLine = '\n\nFiles these rules name are in /app/agent-plugin/rules.';
 const PINNED_MANAGER_READ = `${PINNED_MANAGER}${folderLine}`;
@@ -257,7 +258,8 @@ interface PartOptions {
   roles?: Record<string, string>;
   // Writes the app's two pinned rules files, each with a newline after its text, then restarts so the start reads them.
   pinnedRules?: boolean;
-  // Writes the research store's ledger, then restarts so the start watches it.
+  // Writes the research store's ledger and scripts `research root` to print its folder, then restarts so the start
+  // watches it.
   researchStore?: boolean;
   // Chat's `defaultRole`; `worker` when not given.
   defaultRole?: string;
@@ -533,6 +535,16 @@ async function startPart(options: PartOptions = {}) {
   }
   if (options.researchStore === true) {
     await harness.files.write(RESEARCH_LEDGER_PATH, '');
+    harness.processes.scriptProgram('research', {
+      command: 'research',
+      args: [],
+    });
+    harness.processes.script('research', ['root'], {
+      code: 0,
+      stdout: `${RESEARCH_ROOT_PATH}\n`,
+      stderr: '',
+      timedOut: false,
+    });
   }
   if (
     options.file !== undefined ||

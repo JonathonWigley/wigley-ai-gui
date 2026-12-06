@@ -1,17 +1,40 @@
 import { describe, expect, it } from 'vitest';
 import type { Files, WatchOptions } from '../../../contracts/files';
+import type { ProcessResult } from '../../../contracts/processes';
+import { FakeProcesses } from '../../../shared/fake-processes';
 import { fakeTimers } from '../../../shared/fake-timers.test-support';
-import { posixPaths } from '../../../shared/paths/posix-paths';
-import { createResearchLedgerWatch, researchStoreRoot } from './research-watch';
+import { createResearchLedgerWatch } from './research-watch';
 
 const settled = () => new Promise((settle) => setImmediate(settle));
 
 const ROOT = '/r/research';
 
-// A watch over `ROOT` whose folder exists while `present`, recording each watch opened and each one closed.
-function startWatch(present: boolean) {
+const printed = (stdout: string): ProcessResult => ({
+  code: 0,
+  stdout,
+  stderr: '',
+  timedOut: false,
+});
+
+// What `research root` answers: a result, or null for no `research` program.
+type RootAnswer = ProcessResult | null;
+
+// A watch whose `research root` gives `root` (printing `ROOT` when not given) and whose `ROOT` folder exists while
+// `present`, recording each watch opened and each one closed.
+function startWatch(present: boolean, root: RootAnswer = printed(`${ROOT}\n`)) {
   const timers = fakeTimers();
   const state = { present };
+  const processes = new FakeProcesses();
+  const answer = (given: RootAnswer) => {
+    processes.scriptProgram(
+      'research',
+      given === null ? null : { command: 'research', args: [] },
+    );
+    if (given !== null) {
+      processes.script('research', ['root'], given);
+    }
+  };
+  answer(root);
   const watches: {
     folder: string;
     onChange: (path: string) => void;
@@ -29,16 +52,17 @@ function startWatch(present: boolean) {
   const logs: string[] = [];
   let changes = 0;
   const watch = createResearchLedgerWatch({
+    processes,
     files,
     timers: timers.timers,
     log: (line) => logs.push(line),
-    root: ROOT,
     changed: () => changes++,
   });
   return {
     watch,
     timers,
     state,
+    answer,
     last: () => watches.at(-1),
     observed: () => ({
       watched: watches.map(
@@ -52,25 +76,73 @@ function startWatch(present: boolean) {
   };
 }
 
-describe('researchStoreRoot', () => {
-  it.each<{ given: string; env: Record<string, string>; root: string }>([
-    { given: 'no RESEARCH_ROOT', env: {}, root: '/u/wigley-agents/research' },
-    {
-      given: 'an empty RESEARCH_ROOT',
-      env: { RESEARCH_ROOT: '' },
-      root: '/u/wigley-agents/research',
-    },
-    {
-      given: 'a RESEARCH_ROOT under ~',
-      env: { RESEARCH_ROOT: '~/clone/research' },
-      root: '/u/clone/research',
-    },
-  ])('researchStoreRoot: $given', ({ env, root }) => {
-    expect(researchStoreRoot(env, '/u', posixPaths)).toBe(root);
-  });
-});
-
 describe('createResearchLedgerWatch', () => {
+  // Breaks if the watch opens on anything but the root `research root` printed, or a failed lookup opens a watch,
+  // stays silent or never tries again.
+  it.each<{
+    given: string;
+    root: RootAnswer;
+    watched: string[];
+    logs: string[];
+  }>([
+    {
+      given: 'a printed root',
+      root: printed(`${ROOT}\n`),
+      watched: [`${ROOT} recursive=false`],
+      logs: [],
+    },
+    {
+      given: 'no research program',
+      root: null,
+      watched: [],
+      logs: [
+        'research was not found on PATH or in ~/.local/bin; trying again in a minute',
+      ],
+    },
+    {
+      given: 'a non-zero exit',
+      root: { code: 2, stdout: '', stderr: 'no store\n', timedOut: false },
+      watched: [],
+      logs: ['research root exited 2: no store; trying again in a minute'],
+    },
+    {
+      given: 'no output',
+      root: printed('\n'),
+      watched: [],
+      logs: ['research root printed no root; trying again in a minute'],
+    },
+  ])('rootLookup_OpensOnThePrintedRoot: $given', async (test) => {
+    const started = startWatch(true, test.root);
+    await settled();
+
+    const { watched, logs, retries } = started.observed();
+    expect({ watched, logs, retries }).toEqual({
+      watched: test.watched,
+      logs: test.logs,
+      retries: test.watched.length === 0 ? 1 : 0,
+    });
+  });
+
+  // Breaks if a failed root lookup is not tried again a minute later, or logs each minute.
+  it('rootLookupFailed_OpensAMinuteAfterItPrintsARoot', async () => {
+    const started = startWatch(true, null);
+    await settled();
+    started.timers.runAfter(60_000);
+    await settled();
+    started.answer(printed(`${ROOT}\n`));
+    started.timers.runAfter(60_000);
+    await settled();
+
+    const { watched, logs, retries } = started.observed();
+    expect({ watched, logs, retries }).toEqual({
+      watched: [`${ROOT} recursive=false`],
+      logs: [
+        'research was not found on PATH or in ~/.local/bin; trying again in a minute',
+      ],
+      retries: 0,
+    });
+  });
+
   // Breaks if a missing store folder is watched (which makes it), logs each minute, or never opens once it appears.
   it('missingFolder_OpensAMinuteAfterItAppears', async () => {
     const started = startWatch(false);

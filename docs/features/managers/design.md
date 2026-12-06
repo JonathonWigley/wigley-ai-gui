@@ -490,8 +490,8 @@ goes through. The close is the user's own close: it ends the link and queues the
   program there is no block, logged once. Main reads the index of every real manager's domain again at each change
   the initiatives watch hears, each time a report is filed in the research store, and at a tag or rename; a worker
   start pins the last good read. A filed report is heard through the store's ledger, `research.jsonl` at the store's
-  root (`RESEARCH_ROOT`, else `~/wigley-agents/research`), watched read only: with no store folder there is no watch,
-  and main looks for the folder again each minute. The manager's brief adds the specific findings it judged relevant
+  root as `research root` prints it, watched read only: with no `research` program, a failed `research root` or no
+  store folder there is no watch, and main looks for the root and the folder again each minute. The manager's brief adds the specific findings it judged relevant
   (`agent-plugin/rules/manager.md` § The worker brief).
 - **A domain block source**: the research index and the manager's pinned standing instructions (Handoff) are two
   adapters over one seam. Each names its program and args, its run name, the exit that means an unknown domain, how

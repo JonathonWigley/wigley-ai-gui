@@ -89,7 +89,7 @@ import {
 import { createMoveOnTool, MOVE_ON, MOVE_ON_TOOLS } from './move-on-tool';
 import { withNotice, withReply, withTakenIn } from './notifications';
 import { RESEARCH_INDEX } from './research-index';
-import { createResearchLedgerWatch, researchStoreRoot } from './research-watch';
+import { createResearchLedgerWatch } from './research-watch';
 import { createReviewReminder } from './review-reminder';
 import { createRoleNotes, isRoleNotice } from './role-notes';
 import { createRulesTool, RULES_TOOLS, SET_WORKER_RULES } from './rules-tool';
@@ -522,14 +522,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     });
     // A report filed in the research store reads every domain's research index again.
     const researchWatch = createResearchLedgerWatch({
+      processes: services.processes,
       files: services.files,
       timers: services.timers,
       log,
-      root: researchStoreRoot(
-        services.agentEnvironment,
-        services.homeDir,
-        services.paths,
-      ),
       changed: () => researchIndex.refresh(realManagerDomains()),
     });
     // A renamed manager may have a domain now: it is read without waiting for a file change.
