@@ -2435,7 +2435,7 @@ describe('presenter route', () => {
     } else {
       expect(result).toEqual(
         textResult(
-          `Round ${roundId} is back with the user in this session, showing only the 1 item you called out; the other 1 answer is held back as the user gave them. The whole answer set comes back to you for review.`,
+          `Round ${roundId} is back with the user in this session, showing only the 1 item you called out; the other 1 answer is held back as the user gave it. The whole answer set comes back to you for review.`,
         ),
       );
       expect(shownAgain).toEqual([
@@ -2454,6 +2454,24 @@ describe('presenter route', () => {
       );
       expect(routed.held.get(WORKER)).toBeUndefined();
     }
+    await routed.harness.stop();
+  });
+
+  // Breaks if return_round's held-back count leaves out the app's repeat
+  // question, which the user answered and the return holds back.
+  it('returnRound_RepeatDrawn_CountsTheRepeatAsHeldBack', async () => {
+    const routed = startRouted({ settings: REPEAT_SETTINGS });
+    await seedRepeatSource(routed);
+    const { roundId } = await submitHeldAnswers(routed, TWO_QUESTIONS_ARGS);
+
+    const result = await callTool(routed.presenter, 'return_round', {
+      round_id: roundId,
+      callouts: [{ kind: 'question', index: 2, text: 'Why skip it?' }],
+    });
+
+    expect(result.content[0]?.text).toContain(
+      'showing only the 1 item you called out; the other 2 answers are held back as the user gave them.',
+    );
     await routed.harness.stop();
   });
 

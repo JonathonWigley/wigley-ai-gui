@@ -1250,7 +1250,7 @@ export function createReviewTools(deps: {
       `Round ${roundId} is back with the user in this session, showing only ` +
         `the ${countOf(trimmed.length, 'item')} you called out; the other ` +
         `${countOf(kept, 'answer')} ${kept === 1 ? 'is' : 'are'} held back as the user gave ` +
-        'them. The whole answer set comes back to you for review.',
+        `${kept === 1 ? 'it' : 'them'}. The whole answer set comes back to you for review.`,
     );
   };
 

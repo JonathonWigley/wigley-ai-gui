@@ -1255,8 +1255,8 @@ export function itemTitleOf(
 // round's own notices, in `items` order, `settled` listing them, and the
 // repeat question and the probes placed on the shown questions, a probe on a
 // settled question dropped. `round` itself when no entry has a `settle`.
-// Throws a RoundError for a `round` settled already, an entry `itemsNamed`
-// refuses or a settle its item refuses (settleEntryOf).
+// Throws a RoundError for a `round` settled already or returned to the user,
+// an entry `itemsNamed` refuses or a settle its item refuses (settleEntryOf).
 export function settledRound(
   kinds: readonly MainItemKind[],
   round: Round,

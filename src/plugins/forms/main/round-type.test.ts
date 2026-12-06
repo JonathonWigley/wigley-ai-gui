@@ -37,6 +37,7 @@ import { type ProbeSettings, SETTLE_AUDIT_LINE } from './probes';
 import {
   fingerprint,
   parseRound,
+  returnedRound,
   type ReviewedItem,
   settledRound,
 } from './round';
@@ -1364,6 +1365,7 @@ describe('withProbes', () => {
     first: Partial<AnswerEntry>;
     random: number[];
     appSessionId?: string;
+    returned?: boolean;
     expected: string | null;
   }>([
     {
@@ -1405,6 +1407,14 @@ describe('withProbes', () => {
       expected: null,
     },
     {
+      case: 'the line alone on a returned round, drawn on its whole round',
+      notices: [DECIDED, DECIDED],
+      first: { choice: 2 },
+      random: [0.5, 0.01],
+      returned: true,
+      expected: SETTLE_AUDIT_LINE,
+    },
+    {
       case: 'the approval alone in a headless session',
       notices: [DECIDED, DECIDED],
       first: { choice: 1 },
@@ -1414,15 +1424,26 @@ describe('withProbes', () => {
     },
   ])(
     "submitMessage gives $case, read under the host's id",
-    ({ notices, settles, first, random, appSessionId, expected }) => {
-      const round = settledRound(
+    ({ notices, settles, first, random, appSessionId, returned, expected }) => {
+      const settled = settledRound(
         BUILT_IN_KINDS,
         approvalRoundWith(notices),
         settles ?? [],
       );
+      // A returned round shows only the Tag question, answered again.
+      const round =
+        returned === true
+          ? returnedRound(BUILT_IN_KINDS, settled, twoAnswers(first), [
+              { kind: 'question', index: 2, text: 'Why?' },
+            ])
+          : settled;
+      const body =
+        returned === true
+          ? { ...twoAnswers(first), answers: [answer({ choice: 1 })] }
+          : twoAnswers(first);
       const message = probeHooks(random).submitMessage(
         round,
-        twoAnswers(first),
+        body,
         { sessionId: appSessionId ?? 'app-1', owner: HOST, saved: [ENGAGING] },
       );
 
