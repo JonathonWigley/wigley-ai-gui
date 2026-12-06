@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { fakeDriveHost } from '../../../shared/fake-drive-host';
+import { createMemoryFiles } from '../../../shared/memory-files';
 import { posixPaths } from '../../../shared/paths/posix-paths';
 import {
   type ConnectedSession,
   DRIVE_SESSION_DEFAULTS,
 } from '../../sessions/contract';
 import { addDriveActions } from './drive-actions';
+import { createSeedStore, type SeedStore } from './seed-store';
 
 const ROOT = '/home/dev/managers-seed';
 
@@ -15,8 +17,11 @@ const MANAGER_WORKERS = 2;
 
 // Managers' drive actions over deps that record each call in order. A launch hands out `row-1`, `row-2`, …, with
 // host id `host-row-<n>`; a connect hands out `app-<host id>`, whose host id is the info's; `hostSessionIdOf` rejects
-// for `failsHostIdOf`.
-function driveOver(options: { failsHostIdOf?: string } = {}) {
+// for `failsHostIdOf`. `seeds` is a memory store of its own unless one is passed, which a second call over the same
+// store stands for the app after a restart.
+function driveOver(
+  options: { failsHostIdOf?: string; seeds?: SeedStore } = {},
+) {
   const drive = fakeDriveHost();
   const calls: unknown[][] = [];
   const hostIds = new Map<string, string>();
@@ -68,8 +73,13 @@ function driveOver(options: { failsHostIdOf?: string } = {}) {
     attach: async (rowId, managerId) => {
       calls.push(['attach', rowId, managerId]);
     },
+    seeds: options.seeds ?? memorySeeds(),
   });
   return { drive, calls, disposable };
+}
+
+function memorySeeds(): SeedStore {
+  return createSeedStore(createMemoryFiles(), () => {});
 }
 
 // The calls before the run's first folder is made: what it closed of the last seed.
@@ -161,6 +171,23 @@ describe('managers drive actions', () => {
     ]);
   });
 
+  // Breaks if the record stays in memory only, so a seed after an app restart leaves the earlier run's rows open.
+  it('seed_AfterRestart_ClosesTheEarlierRunsSeed', async () => {
+    const seeds = memorySeeds();
+    const first = driveOver({ seeds });
+    await first.drive.run('seed', { owned: 2 });
+    first.disposable.dispose();
+    const second = driveOver({ seeds });
+
+    await second.drive.run('seed', {});
+
+    expect(closesBeforeTheSeed(second.calls)).toEqual([
+      ['closeSessionsIn', `${ROOT}/boss`],
+      ['closeSessionsIn', `${ROOT}/worker-1`],
+      ['closeSessionsIn', `${ROOT}/worker-2`],
+    ]);
+  });
+
   // Breaks if a bad count reaches a launch.
   it.each([
     { args: { owned: -1 }, error: 'owned must be a whole number from 0 to 8' },
@@ -176,13 +203,18 @@ describe('managers drive actions', () => {
     expect(calls).toEqual([]);
   });
 
-  // Breaks if a handle is recorded only after the whole run, so a failed run leaks rows or a joined session.
-  it('seed_FailsMidway_NextRunClosesWhatWasMade', async () => {
-    const { drive, calls } = driveOver({ failsHostIdOf: 'row-3' });
-    await expect(drive.run('seed', { owned: 2, connected: 1 })).rejects.toThrow(
-      'row row-3 has no host session id',
-    );
-    calls.length = 0;
+  // Breaks if a handle is recorded or saved only after the whole run, so a failed run leaks rows or a joined session.
+  it.each([
+    { given: 'in the same app run', afterRestart: false },
+    { given: 'after an app restart', afterRestart: true },
+  ])('seed_FailsMidway_NextRunClosesWhatWasMade: $given', async (row) => {
+    const seeds = memorySeeds();
+    const failing = driveOver({ failsHostIdOf: 'row-3', seeds });
+    await expect(
+      failing.drive.run('seed', { owned: 2, connected: 1 }),
+    ).rejects.toThrow('row row-3 has no host session id');
+    failing.calls.length = 0;
+    const { drive, calls } = row.afterRestart ? driveOver({ seeds }) : failing;
 
     await drive.run('seed', {});
 

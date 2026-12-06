@@ -1,0 +1,326 @@
+# Mailbox
+
+**Contents**
+
+- **What it is** — one addressed send for every message an agent or the app sends a session.
+- **Why** — the research the design rests on, and the pains of what it replaces.
+- **The model** — senders, addresses, kinds, the envelope, ids, replies and retries.
+- **Reporting lines** — who may write to whom, and the manager's copies of its workers' exchanges.
+- **Delivery** — the policy per kind, each state a recipient can be in, the transport seam, batching, receipts and
+  restarts.
+- **App senders** — what managers, forms and builds send through the mailbox, and what stays on the user's path.
+- **The stop hold** — the user's stop of a manager, and `move_on`.
+- **The agent's tools** — `send_message` and `read_messages`.
+- **What the user sees** — the chat's sender tag and event rows, and the Messages section of each side pane.
+- **Store** — the message log, the receipt log, retention, and what is rebuilt at start.
+- **Exports** — what other plugins call.
+- **Guards** — caps against loops and noise.
+- **Seams for later** — what is named and left unbuilt.
+- **Rejected** — approaches the design turned down.
+
+## What it is
+
+The `mailbox` plugin carries every message an agent or the app sends to a session: a worker's question to its
+manager, a manager's answer, a peer's handoff, a worker's stop, a form hand-off, a build's result. Each message is
+addressed to one or more sessions, kept on disk, and always arrives: in the recipient's running turn, at its next
+idle point, or by starting its process with the message as its next prompt. Each delivered message carries an
+envelope line naming its id, kind, sender and time, so the agent knows who wrote it and that the user did not.
+
+It replaced three paths with three sets of rules: a plugin's room posts and wakes, chat's `chat.sendTo`, and chat's
+notices, all removed. The live state of sessions, claims and the edit warning are the `board` plugin's
+(`docs/features/board/design.md`). The rules for what an agent sends live in the `auri:mailbox` skill and the pinned
+manager and worker rules.
+
+## Why
+
+The design comes from the agent communication research (R15, `wigley-agents/research/reports/2026-12-02-agent-communication-patterns/report.md`)
+and the manager cost and checks studies (R26, R31):
+
+- The field converges on an addressed mailbox whose delivery wakes the recipient, with durable mail a stopped session
+  reads when it starts (R15.1, R15.2, R15.18). No surveyed harness has a message that reaches only a running agent
+  with no durable fallback.
+- Worker results and stops come back as labelled, typed events in the manager's context, not as chat (R15.4, R15.6,
+  R15 § Where the field is converging).
+- The chatroom had two send paths, `chatroom_post` and `chat.sendTo`, so a check on one path false-alarmed 23 of 24
+  times (R31.2), and free-text messages could not be joined to what they caused (R31.9).
+- Reports that needed nothing cost $0.05–0.15 each and added up: 89 of 113 stop reports in one manager said the
+  worker only waited on its own work (R26.3).
+- Owed text lived in memory and was lost on an app restart; a resting session that had not started could not be
+  woken; the sender was named in message text; posts were capped at 1,500 characters (app chatroom inventory).
+
+The chatroom was a first attempt, and nothing of it is carried over (D55). The parts the research keeps — reporting
+lines, kinds as typed envelopes, the rule that a message never approves a gate — are built here on the mailbox's own
+terms.
+
+## The model
+
+- **Session address.** A message is addressed to sessions by row id. An agent names a session by its title, as the
+  side bar shows it; the tool resolves the title to a row id across every project, refuses a title held by more than
+  one live session and lists the candidates with their projects, and accepts a row id in its place. A subagent is
+  never a recipient: a message reaches a session's main agent.
+- **Sender.** An agent (row id, the subagent's agent id when a subagent sends, and the session title at send time) or
+  the app (the sending plugin's id, such as `managers`, `forms` or `builds`). The sender is a field of the message,
+  never words in its body.
+- **Kinds.** An agent sends one of: `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `progress`,
+  `note`. The app sends typed events: `worker-stopped`, `worker-ended`, `worker-stalled`, `form-handoff`,
+  `review-reminder`, `role-changed`, `link-changed`, `build-finished`, `question-unanswered`, `claim-conflict`. Each event kind has a typed `data` record
+  (the worker's row and stage for a stop, the round id for a hand-off, the build and outcome for a build), so a check
+  joins events by field rather than by reading text.
+- **Message.** `{ id, at, from, to, kind, subject, body, refs, important, replyTo?, forwardOf?, answerBy?, onNoAnswer?, key?, data? }`.
+  `important` is the sender's mark that a message needs its recipient, or the manager a copy goes to, now.
+  `subject` is the body's first line, cut to 200 characters, and is what a list shows. `refs` name files, branches,
+  commits, plans and other messages. `body` holds up to the `mailbox.bodyCap` setting (32,000 characters by default).
+- **Ids.** One integer sequence for the whole app data folder, so an id names one message in every project and every
+  view. The envelope shows it as `#<id>`.
+- **Replies.** `replyTo` names the message answered, and an `answer` requires it. A reply chain is a conversation; it
+  has no topic name and is never resolved by hand. A `question` may carry `answerBy` (minutes) and `onNoAnswer` (what
+  the asker will do without an answer). When `answerBy` passes with no `answer` replying to it, the mailbox sends a
+  `question-unanswered` event, carrying the question's id and `onNoAnswer`, to the asker and, for a question between
+  two workers of one manager, to that manager (Copies to the manager, below).
+- **Forwards.** `forwardOf` names a message being passed on unchanged: the recipient gets the original envelope and
+  body in full, after the forwarder's own body, which holds only what the forwarder adds. A relay that retypes a
+  message loses detail; forwarding verbatim scored nearly 50% better (R25.15).
+- **Retries.** A send with a `key` the same sender used before stores once and returns the first message's id.
+
+## Reporting lines
+
+Who may write to whom follows the reporting lines the `managers` plugin publishes (`managers.state`), checked in one
+pure module:
+
+- A subagent writes only to the session that started it.
+- A worker writes to its manager and to the other workers of its manager. Each message between two workers of
+  one manager is copied to that manager (Copies to the manager, below).
+- A manager writes to its workers and to other managers.
+- A session with no manager writes to any session with no manager, in any project.
+- A message that crosses into another manager's workers goes to that manager.
+- A refusal names whom to write to instead.
+
+App senders are not checked: the app writes to whichever session its event concerns.
+
+### Copies to the manager
+
+Workers of one manager settle things between them directly, and their manager sees every exchange in time to step
+in. A message between two workers of one manager is also delivered to the manager as a copy: the same message, its
+envelope marked `copy`. A copy of a `question`, `blocker` or `decision`, or of any message the sender marks
+`important`, is delivered as `interrupt`, so it reaches a running, idle or resting manager at once. Every other copy
+is `next-turn`: it leads the manager's next turn, so a manager that wakes for anything sees the whole exchange then.
+A copy of a `progress` message stays `record`, so a manager reads its workers' progress with `read_messages`.
+
+Two things wake the manager with no message to copy, as `interrupt` events:
+
+- **`question-unanswered`** — a question between two of its workers passed its `answerBy` with no answer.
+- **`claim-conflict`** — the board found two of its workers overlapping: a claim over another worker's live claim, or
+  an edit or commit warned about another worker's claim or uncommitted files. The board sends the event itself
+  through `send`, from `app:board`, once per pair of workers and target until the claim or touch behind it ends,
+  since it knows those lifetimes (`docs/features/board/design.md` § The edit warning). The mailbox never reads the
+  board.
+
+The research names a missed conflict as what a manager in the middle catches (R26.7) and attention order puts a blocked
+worker first (R15.5); a file conflict and a stalled question are the two blocks no worker message reports by itself.
+A manager is never left to find, after the work is done, an exchange it would have stepped in on (the user's word in
+the interview; R26.7: a manager in a relay held back an item that conflicted with a decision).
+
+## Delivery
+
+### The policy
+
+A pure policy decides, per kind and recipient, how a message is delivered:
+
+| Delivery | Kinds | What happens |
+|---|---|---|
+| `interrupt` | `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `worker-stalled`, `worker-ended`, `worker-stopped` (when it needs the manager), `form-handoff`, `review-reminder`, `build-finished`, `question-unanswered`, `claim-conflict` | into the running turn; at idle, sent at once; on a resting row, its process is started with the message as the next prompt |
+| `next-turn` | `note`, `role-changed`, `link-changed` | leads the recipient's next turn, whatever starts it; never starts a turn |
+| `record` | `progress`, `worker-stopped` (when it needs nothing) | kept in the log and shown to the user; never delivered to the agent |
+
+A message its sender marks `important` is delivered as `interrupt` whatever its kind, to its recipient and to the
+manager a copy goes to; `progress` stays `record`.
+
+`role-changed` and `link-changed` are owed only to the process they were sent to. When a row's new process starts —
+a mailbox write starting a resting row, a clear's fresh process, a restart, the user's own send to a resting row — the
+mailbox drops the ones it still owes the row, each receipt `dropped` with reason `new-process`: the new process starts
+with the current role and link in its instructions. Chat's `processStarted` event tells the mailbox of a start no
+mailbox write made; a starting write's own lead is read with them already dropped. A batch out to the old process that
+comes back unread after the row started a new one drops its `role-changed` and `link-changed` the same way, whatever
+order the return and the start arrive in.
+
+A worker's stop needs its manager when the worker ended its turn idle with nothing of its own still running and no
+open form: it is done, or stuck. A stop while its own subagents or background tasks run, or while it owns an open form,
+needs nothing (R26.3, D44); the stall timer still turns a long wait into a `worker-stalled` event. A `result` from a
+worker also starts a resting manager.
+
+### The recipient's state
+
+- **In a turn**: an `interrupt` message goes into the running turn; one the turn cannot take now (a compaction runs)
+  queues in chat and starts the next turn. A `next-turn` message waits for the next turn, which it leads even when the
+  agent began that turn on its own.
+- **Idle**: an `interrupt` message is sent and starts a turn. A `next-turn` message waits.
+- **Resting** (no process): an `interrupt` message starts the process with the message as its next prompt. This holds
+  for a row restored at app start that has not started yet, and for one whose process ended on its own: the mailbox
+  tries every turn end, a resting one included, so `interrupt` mail a turn handed back as its process ended starts
+  the process again.
+- **Stopped by the user in this app run**: nothing starts its process; messages wait until the user starts it, then
+  lead its first turn.
+- **Held** (The stop hold): every message waits, in order.
+- **No transport** (a terminal or Codex row): messages wait; the agent reads them with `read_messages`.
+
+Several messages waiting for one recipient go together, in send order, each under its own envelope line, so a burst
+of worker stops reaches a manager as one turn.
+
+### The envelope
+
+Each delivered message is written as:
+
+```
+[#5772 question from "Messaging Rebuild" at 14:02]
+<body>
+```
+
+A manager's copy reads `[#5772 question copy from "Form Filter" to "Messaging Rebuild" at 14:02]`, naming the
+recipients' titles after `to`. A forward adds `[forwarding #5770 blocker from "Form Filter" at 13:40]` above the
+original body. An app event names
+its plugin as the sender (`from app:managers`). A quoted title escapes `"` and `\` with a backslash. When mail leads a
+message that is not mail (the user's typed words, an approval forward), the line `[end of messages]` ends the mail,
+so the text after it reads as its own. The envelope says who wrote the message; nothing in a mailbox message
+ever counts as the user's word, and a message never approves a gate (R15 § Recommendation, Keep: Authority).
+
+### The transport seam
+
+The mailbox owns when and to whom; a **transport** owns how text reaches a session's agent. One transport ships: chat
+sessions, through chat main's writes into a running turn, sends at idle, process starts and the lead-in text of a turn.
+Every write goes by chat's `sendForReview`, which writes into the running turn when one takes it in and otherwise
+sends it as a turn-starting message. Chat reports back on each write: the call resolves with the number of the turn
+that took it in, and a lead hears `delivered` with that number, or the message came back unread (an interrupt, a
+process end, a clear, a drop): the call resolves null, or the lead hears `returned`. The transport counts no turns of
+its own. A message that comes back goes to the front of the mailbox queue. When chat let go of a process it may
+re-attach, it hands back mail the process had not yet confirmed; if the re-attach's replay shows the process took it
+in after all, chat's `mailTakenInLate` names it with the turn, and the mailbox writes it `delivered` at that turn and
+sends it no more. A re-send already out by then that comes back is not queued again; one a turn takes in reaches the
+agent twice, its receipt naming the later turn. Chat draws the envelope and knows nothing
+else of mail.
+
+A row with no transport keeps its messages until `read_messages` takes them. An ACP transport, carrying a message as
+an ACP session message rather than a user prompt, is named for later (R15.21; R22.8: ACP v1 has no steering).
+
+### Receipts
+
+Every state change of a message for a recipient is a receipt: `queued`, `held`, `delivered` (with the turn number),
+`returned`, `read` (taken by `read_messages`), `recorded` or `dropped` (with the reason `closed`: the recipient's
+session was closed). Receipts are written to the receipt log and emitted as `mailbox.receipt` events, so the managers widget,
+forms and retro read one source. `delivered`, `read`, `recorded` and `dropped` are final; `returned` is not, since a
+returned message is owed again at the front of the queue.
+
+### Restarts
+
+The queue is rebuilt at app start from the message and receipt logs: anything not yet delivered, read or recorded is
+owed again. Nothing a session was owed is lost across a restart (R6.4: Hermes' queue survives a restart).
+
+## App senders
+
+Every message the app sends a session on its own behalf goes through the mailbox, so one log holds the whole exchange
+(R31.2, R31.9):
+
+- `managers`: `worker-stopped`, `worker-ended` and `worker-stalled` events (its stop and stall detection stays in
+  `managers`; only the send moves); `role-changed` and `link-changed` when a row is tagged or its link or worker rules
+  change mid-life; `review-reminder` at a manager's turn end with held worker forms.
+- `forms`: `form-handoff` to a manager reviewing a worker's form. The forms review hold reads the `delivered` receipt's
+  turn number, and keeps the hold on a `read` receipt too (a manager that took it with `read_messages`), taking the
+  manager's latest turn from chat's `turnStarted`.
+- `builds`: `build-finished` to the session that queued the build.
+- `board`: `claim-conflict` to the manager of two overlapping workers; the board sends it and folds repeats.
+- `mailbox` itself: `question-unanswered`.
+
+These stay on chat's own path, because they carry the user's word or the user's own ask:
+
+- approval forwards (`managers.forwardFormApproval`, `managers.forwardChatApproval`), written as the user's message
+- the form-submit wake and its `Approved in form:` lines
+- workflow declared actions and scoped-agent asks, which the user configured or typed
+
+The worker note pinned at each process start stays a row instruction, not a message.
+
+## The stop hold
+
+When the user stops a manager's turn, the mailbox holds every message to that manager (D51). The user's own messages
+and form answers still reach it, on chat's path. The manager's `move_on` tool, or the `managers.moveOn` command,
+releases the hold, and the waiting messages arrive oldest first from the end of the current turn. The hold survives
+an app quit and a process end, and ends when the manager is closed. The manager's card shows Needs you while
+`mailbox.views` reads the row `held`.
+
+## The agent's tools
+
+Both are on the `auri` MCP server. A subagent calls them as itself, through chat's tool caller.
+
+- **`send_message`** — `to` (titles or row ids), `kind`, `body`, and optional `important`, `refs`, `replyTo`,
+  `forwardOf`, `answerBy`, `onNoAnswer`, `key`. Returns the message id, or the refusal: a reporting line, an unknown or ambiguous
+  title, an empty or oversized body, an `answer` with no `replyTo`, a guard.
+- **`read_messages`** — with no argument, the messages waiting for this session that no transport delivered, which it
+  marks read; with `id`, one message whole; with `replyTo`, a conversation whole; with `from` (a title, row id or `subagent`), the latest messages that
+  sender sent this session, recorded ones included, newest first. A chat session rarely needs it: its messages push
+  themselves. `from` is how a starter reads its background worker's `progress`, which is recorded and never pushed
+  (R26.3), when the user asks how the work is going.
+
+## What the user sees
+
+- **In a chat**: a delivered message draws as one collapsed row with its sender tag, kind and subject, opened to the
+  body on click; an app event draws dim. On a manager's chat-only row nothing of it draws (D35, D50), except that a registered message tool's call (`addMessageTool`, such as a manager's `tell_user`) draws as an assistant message even in a turn mail alone started.
+- **Messages**, a section of every session's side pane, worker and manager alike, in the place of the removed Worker
+  chat section and keeping its look (the user's word in the interview: "similar to today"): a running conversation,
+  oldest at the top, each message a head line (sender, kind, time) over a bubble of its subject, received messages
+  on the left and the session's own sends on the right, a `not taken in` divider, day lines, the newest five with a
+  `Show <n> earlier` link, and a count of the messages the agent has not taken in. A click on a bubble opens its
+  body under the subject, without the first line when that line is the subject, and its refs as pills sharing a row where they fit, a path ref shortened from the middle so its file name stays whole, or closes it;
+  a click on a link in it, or one that ends a text selection, leaves it as it is. The session's reply in a turn that mail alone started (chat's `mailTurnReply`) goes as a line set in under the newest message that turn took in (chat's `mailIds`, known as the turn ends, which its `delivered` receipt may not yet be), since
+  that turn draws nothing in a chat-only row. A manager's section adds every message to or from its workers, the
+  copies included, so the manager's own sends show beside its workers'.
+- There is no mode or log view of its own: the old room mode is gone with nothing in its place (the user's word in
+  the interview). The log stays on disk for retro and audits (Store).
+
+## Store
+
+In the plugin's data folder:
+
+- `messages/YYYY-MM-DD.jsonl` — every message sent that day, one JSON object per line, appended at send.
+- `receipts/YYYY-MM-DD.jsonl` — every receipt written that day, appended.
+- `sequence.json` — the next id.
+- `holds.json` — the rows under a stop hold.
+
+**Retention.** At app start and once a day the mailbox deletes the day files older than the `mailbox.keepDays`
+setting (30 by default), except a day that still holds a message owed to a live session. Retro reads a closed or
+cleared session's range within a day of its end and the manager audits run daily, so 30 days keeps every reader's
+window with room to spare, while the store stays small: the removed room files were kept for good and grew large.
+A demo stage uses an in-memory store, so nothing of a demo reaches the files.
+
+## Exports
+
+- `send(message)` — for app senders. Returns the id and a promise that settles once every recipient has a final
+  receipt, with each recipient's first one; a `returned` message is still owed, so the sender waits on. A `key` the
+  same sender used before stores once.
+- `messagesOf(rowId, until)` — every message a row sent or was sent, up to a time, with its receipts: auto-retro's
+  feed.
+- `hold(rowId)`, `release(rowId)`.
+- Event `mailbox.receipt`; slot `mailbox.views` (what the Messages section draws).
+
+## Guards
+
+- A body identical to the sender's last to the same recipients within two minutes is dropped, with a refusal naming
+  the earlier id.
+- An agent sends at most `mailbox.sendsPerMinute` messages a minute (10 by default).
+- A body longer than `mailbox.bodyCap` is refused.
+- Settings: `mailbox.bodyCap`, `mailbox.sendsPerMinute`, `mailbox.keepDays`, and `mailbox.layout` (the layout the
+  Messages section draws in).
+
+## Seams for later
+
+- **ACP transport** (Delivery, The transport seam).
+- **Mirrors**: a cloud copy of the log for a phone; nothing ships, and no seam is built until one does.
+
+## Rejected
+
+- **A group chat or a room the user reads.** No coding harness keeps one for a manager with workers (R15 § Where the
+  field is converging); the user talks to the manager (D35).
+- **Agents negotiating among themselves.** Cognition calls it "mostly a distraction" (R15.22).
+- **Converting the chatroom in place.** A different architecture is built fresh and the old one deleted (D55).
+- **Claude Code's `SendMessage`.** Claude-only, and it does not reach a session with no running process (R15
+  § Recommendation, Peer sessions).
+- **The harness as the router.** Delivery works the same for Claude Code and Codex, so it is the app's
+  (`wigley-harness/docs/direction.md` dividing line, D5); the harness's router is its in-session judgement of a
+  message as steer, queue or new work.

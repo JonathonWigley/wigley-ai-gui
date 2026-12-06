@@ -513,7 +513,9 @@ function withoutRepeatAnswer(round: Round, saved: FormBody): FormBody {
 // The asking agent's own Decided notices, never a reviewer's settle notice;
 // a returned round's are its whole round's, which hold them.
 function decidedNoticeCount(round: Round): number {
-  const notices = ownNoticesOf(round.returned?.whole ?? round) as readonly Notice[];
+  const notices = ownNoticesOf(
+    round.returned?.whole ?? round,
+  ) as readonly Notice[];
   return notices.filter((notice) => notice.badge === 'Decided').length;
 }
 

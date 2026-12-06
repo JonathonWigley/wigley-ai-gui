@@ -8,14 +8,14 @@
 - **The run's sessions** — the target a run acts on, the caller that asked, and the commands that take a target.
 - **Errors** — what a reporting run rejects with, across the page hop, and what `Ran` means.
 - **Risky commands** — the rule, the set, the confirm, and the headless refusal.
-- **Sending to another session** — `chat.sendTo`, the frame line and the "from" tag.
+- **Sending to another session** — the mailbox's `send_message`, not a command.
 - **Reading any slot** — the main API member behind `read_state`.
 - **Decisions** — choices a future change would otherwise reopen.
 - **Out of scope**
 
-An agent connected to the app can do any action the user can do in the live app, such as sending a message into
-another session for the user, because every app action is a command. A good outcome: the user says "send 'run the
-tests' to gamma 2" and the agent finds the row, sends the text, and the target chat shows who sent it.
+An agent connected to the app can do any action the user can do in the live app, such as interrupting another
+session's turn for the user, because every app action is a command. A good outcome: the user says "stop gamma 2"
+and the agent finds the row and interrupts that session's turn, with nothing else on screen moving.
 
 ## Status
 
@@ -46,16 +46,17 @@ or one that names no row in `sessions.rows`, is an error result, and nothing run
 `Ran` never proves the effect: a command that finds nothing to act on logs and does nothing, and a command returns no
 result. The agent reads the effect with `read_state`. The tool's description says so.
 
-The worked case: the user says "send 'run the tests' to gamma 2". The agent calls `read_state { slot:
-"sessions.rows" }`, finds the row whose label or title is `gamma 2`, then calls `run_command { command:
-"chat.sendTo", arg: { sessionId, text: "run the tests" } }`.
+The worked case: the user says "stop gamma 2". The agent calls `read_state { slot: "sessions.rows" }`, finds the
+row whose label or title is `gamma 2`, then calls `run_command { command: "chat.interrupt", session: <its
+sessionId> }`.
 
 ## The run's sessions
 
 Each run carries two optional session ids, beside its argument (`CommandSessions` in `src/contracts/commands.ts`):
 
 - **`targetSessionId`** — the session the command acts on.
-- **`callerSessionId`** — the session whose agent asked for the run. `chat.sendTo` names the sender from it.
+- **`callerSessionId`** — the session whose agent asked for the run. The risky-command exemptions read it
+  (§ Risky commands).
 
 Both reach the handler on `PageCommandContext` and `MainCommandContext`, and cross the page hop both ways. A key or
 a click carries neither.
@@ -112,7 +113,7 @@ The set:
 - `unity-pool.open`, `live-view.openScreenSettings`, `core.openLink`
 - `core.reloadPlugin`
 
-`chat.send`, `chat.sendTo` and `chat.interrupt` are not risky. Neither are `chat.denyPermission`, `chat.denyEntry`
+`chat.send` and `chat.interrupt` are not risky. Neither are `chat.denyPermission`, `chat.denyEntry`
 and `chat.submitReason`, since a deny is the safe direction, nor any cancel of an agent form (`forms.confirmCancel`,
 `forms.cancelForm` and the primer's and audio picker's): a form is the agent's own tool, so any agent may end one.
 `<type>.cancelForm` (`arg` the form's round id) cancels that open form wherever it shows or is held, with no popup
@@ -168,27 +169,11 @@ The managers plugin adds one exemption today: a real manager's main agent runs e
 
 ## Sending to another session
 
-`chat.sendTo { sessionId: 'string', text: 'string' }` runs in main and sends `text` to the session through chat's
-`send`, queued while that session's turn runs, as any send is. It refuses, in this order, an empty text, the caller's
-own session, and a session chat does not hold. It never runs an app slash command: `/clear` and `/login` live in the
-page, and `sendTo` goes through main's `send`.
-
-A run with a caller — an agent's — opens the text with one frame line, so the target agent knows the user did not
-type it:
-
-```
-[Message from the agent in session "<name>" — not typed by the user]
-<text>
-```
-
-`<name>` is the caller's title as the rename dialog fills it (`editableTitle`), else its side-bar label, else its id:
-each whitespace run collapsed to one space, trimmed, capped at 80 characters with a trailing `…`, and `\` and `"`
-escaped. A run with no caller (a user's key or click) sends the text as typed.
-
-The chat page draws a neutral Tag `from <name>` over the rest of the text on the entry and on a pending row. A copy, a
-range and the box take the message body without its frame line, and no Tag. The Tag comes from the message text
-itself, so it survives a transcript rebuild on resume. A first message sent this way,
-or resumed, titles the row from the text after the frame line.
+No command sends text to another session. An agent writes to another session with the `auri` server's
+`send_message` tool, owned by the mailbox (`docs/features/mailbox/design.md` § The agent's tools): the mailbox
+checks the reporting lines, labels the sender in the message's envelope so the target agent knows the user did not
+type it, and delivers it whether the target's turn runs, it idles or it rests. The target's chat draws the message
+with its sender tag (`docs/features/agent-chat/design.md` § Mail).
 
 ## Reading any slot
 
@@ -208,8 +193,8 @@ slots too. `agent-commands` is the one built-in that declares it.
 - **Confirm the risky few.** Every other command runs at once; a flag on the declaration keeps the set beside the
   command it marks.
 - **Exemptions are a seam, not a list.** agent-commands names no plugin; the plugin that owns the rule answers it.
-- **Framed text, not a side field.** The tag is drawn from the message's first line, so it outlives the live entry;
-  a side map keyed by entry id breaks when a resume rebuilds the ids.
+- **Messages are not commands.** A command acts as the user would; a message from one agent to another session is
+  the agent's own word, so it goes through the mailbox, which labels its sender and never counts as the user's.
 - **Reporting is opt-in.** Keys and clicks keep log-and-resolve, so no key path learns a new failure.
 - **A manifest flag for reading every slot.** A built-in has no more reach than a user plugin would, so the reach is
   a declaration any plugin can make, never a list of plugin ids in the core.

@@ -14,11 +14,7 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import { hookLines } from '../../../shared/presenter-hooks';
 import { createSlotStore } from '../../../shared/state/slot-store';
-import {
-  MAIN_AGENT_ID,
-  type MessageNotice,
-  type SessionControl,
-} from '../../../contracts/agent';
+import { MAIN_AGENT_ID, type SessionControl } from '../../../contracts/agent';
 import {
   agentCommandsMainKey,
   type AgentCommandsMainExports,
@@ -39,8 +35,18 @@ import {
   formsMainKey,
 } from '../../forms/contract';
 import {
+  type MailboxMainExports,
+  type MailKind,
+  type MailMessage,
+  mailboxMainKey,
+  type RowMail,
+  type SendRequest,
+} from '../../mailbox/contract';
+import {
   type AgentSession,
   type ContributeToolsOptions,
+  type HookHandler,
+  type MarkOptions,
   NEEDS_YOU_ACTIVITY,
   type PresenterRoute,
   type RowActivitySource,
@@ -62,17 +68,16 @@ import {
 import {
   EMPTY_MANAGERS_STATE,
   type Initiative,
-  type ManagerNotification,
   type ManagersState,
   managersInitiativesSlot,
-  managersNotificationsSlot,
   managersStateSlot,
 } from '../contract';
 import { intakeOpen } from '../contract.test-support';
+import { COMPLETION_CHECK_HOOK } from './completion-check';
 import { MANAGERS_FILE } from './managers-store';
 import { taggedNote, UNTAGGED_NOTE } from './role-notes';
 import { managersMainPart } from './start';
-import { workerNote } from './worker-note';
+import { releaseLine, workerNote } from './worker-note';
 
 const MANAGERS_PATH = `/data/managers/${MANAGERS_FILE}`;
 
@@ -108,23 +113,6 @@ const LINKED_WITH_RULES: ManagersState = {
   managers: { m: { answersForms: false, workerRules: RULES } },
 };
 
-// A worker's question to manager `m`, and the item it records.
-const NOTICE: MessageNotice = {
-  id: 'chatroom:app#1',
-  from: 'Fix login',
-  kind: 'question',
-  summary: 'Which branch?',
-};
-const NOTICE_TO_M = { sessionId: 'm', notice: NOTICE };
-// A role note's notice, which belongs to the row's own chat alone.
-const ROLE_NOTICE: MessageNotice = {
-  id: 'role:m:0:0',
-  from: 'Managers',
-  kind: 'note',
-  summary: 'now a manager',
-};
-const SENT_ITEM: ManagerNotification = { ...NOTICE, at: 0, takenIn: false };
-
 const MANAGING: FlowBase = {
   workflow: MANAGER_WORKFLOW_ID,
   stage: 'managing',
@@ -145,9 +133,57 @@ const AT_MANAGER_SOURCE: RowActivitySource = {
 // A `setBase` call, as [session id, base].
 type BaseCall = [string, FlowBase | null];
 
-type RowReader = Parameters<ChatMainExports['addRowInstructions']>[0];
+// The id of the one `result` message the fake mailbox's `messagesOf` lists for every row.
+const RESULT_MAIL_ID = 9;
 
-type PrefixReader = Parameters<ChatMainExports['addSendPrefix']>[0];
+// The app tools another plugin marks as reaching the user, as the fake sessions answers them beside managers' own marks.
+const OTHER_TOOLS_REACHING_USER: ReadonlySet<string> = new Set(['ask_round']);
+
+// The `chat.agentEvent`s of manager `m`'s main agent starting `appTool` and finishing it ok.
+function mainCallEvents(
+  appTool: string,
+  replayed: boolean,
+): [string, unknown][] {
+  const agentEvent = (event: unknown) => ({
+    sessionId: 'm',
+    profileDir: null,
+    hostSessionId: 'host-m',
+    event,
+    replayed,
+  });
+  return [
+    [
+      'chat.agentEvent',
+      agentEvent({
+        type: 'toolStarted',
+        at: 1,
+        agentId: MAIN_AGENT_ID,
+        toolUseId: 't1',
+        tool: `mcp__plugin_auri_auri__${appTool}`,
+        summary: '',
+        appTool,
+      }),
+    ],
+    [
+      'chat.agentEvent',
+      agentEvent({
+        type: 'toolFinished',
+        at: 2,
+        agentId: MAIN_AGENT_ID,
+        toolUseId: 't1',
+        ok: true,
+      }),
+    ],
+  ];
+}
+
+// A fake mailbox call: a `send` as [to, kind, body], a `hold` or a `release` as its row id.
+type MailboxCall =
+  | ['send', string, MailKind, string]
+  | ['hold', string]
+  | ['release', string];
+
+type RowReader = Parameters<ChatMainExports['addRowInstructions']>[0];
 
 type ChatOnlyReader = Parameters<ChatMainExports['addChatOnly']>[0];
 
@@ -270,6 +306,8 @@ interface PartOptions {
   connected?: readonly string[];
   // The rows of `rows` whose process is already running, idle, when the part starts.
   running?: readonly string[];
+  // Each row's side-bar label, as `sessions.label` gives it; a row named nowhere here has none.
+  labels?: Record<string, string>;
 }
 
 const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
@@ -278,8 +316,9 @@ const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
 // `presenterOf` from the last route and records each tool contribution for `callTool`, and a fake chat whose
 // `restored()` settles at `restored.resolve()`, whose `sendIntoTurn` records each message and joins the turn, whose
 // `userTyped` gives `m` the one message `yes, push it to origin`, whose `pickControl` records each call in `picks`,
-// whose row readers `rowNote` asks, whose send prefix readers `sendPrefix` asks, whose chat-only readers `isChatOnly`
-// asks, counting each `changed()` in `chatOnlyChanges`, and a fake agent-commands that holds each exemption added until
+// whose row readers `rowNote` asks, whose chat-only readers `isChatOnly` asks, counting each `changed()` in
+// `chatOnlyChanges`, and a fake mailbox that records each `send`, `hold` and `release` in `mailbox`, in call order,
+// each send taken and each release resolving 2, and a fake agent-commands that holds each exemption added until
 // its registration's dispose, and a fake workflow that records each `setBase` call in `baseCalls`, and a fake forms
 // that records each `sendsAtOnce` rule in `atOnceRules`, with whether its registration was disposed, and whose
 // `approvedActions` gives `push main` for form `r` of `host-m`. `riskyReason` asks them in the order added, the first
@@ -288,6 +327,8 @@ const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
 // makes, unless `rolesUnheard`, defaults to `defaultRole`, and gives `MANAGER_RULES` as the `manager` role's rules. The
 // fake chat's `launch` resolves `launched`, its `close` records each call in `closes`, and its `profileOf` reads the
 // row's `chat.session`; the fake sessions' `setTitle` records each call in `titlesSet` and sets the row's user title.
+// The fake sessions keeps each hook handler for `askHook`, the fake chat's `isMailOnlyTurn` is true for every row, and
+// the fake mailbox's `messagesOf` lists one `result` message, `RESULT_MAIL_ID`, for every row.
 // `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, …. `lines` leaves out the
 // initiatives watch's `intake` lines, which a start with no `intake` run scripted logs, the standing instructions'
 // `decision` lines, which a manager whose ledger is scripted with no `decision` run logs, the research index's
@@ -309,17 +350,12 @@ async function startPart(options: PartOptions = {}) {
     }
   }
   const routes: ((ownerSessionId: string) => PresenterRoute | null)[] = [];
-  // Each `sendIntoTurn` call that joined, as [session id, text].
+  // Each `sendIntoTurn` call, as [session id, text].
   const intoTurn: [string, string][] = [];
-  // Whether `sendIntoTurn` joins the turn; false, it takes nothing and resolves false.
-  let joinsTurns = true;
-  // Each row chat's `hold` and `release` were called for, in call order.
-  const holds: string[] = [];
-  const releases: string[] = [];
+  const mailbox: MailboxCall[] = [];
   const picks: PickCall[] = [];
   const exemptions: RiskyExemption[] = [];
   const readers: RowReader[] = [];
-  const prefixReaders: PrefixReader[] = [];
   const chatOnlyReaders: ChatOnlyReader[] = [];
   let chatOnlyChanges = 0;
   const roles = new Map<string, string | null>(
@@ -330,6 +366,8 @@ async function startPart(options: PartOptions = {}) {
   // Each chat `close` call, and each sessions `setTitle` call, in call order.
   const closes: [string, string][] = [];
   const titlesSet: [string, string, string | null][] = [];
+  // Each sessions `mark` call, as [session id, options].
+  const marks: [string, MarkOptions][] = [];
   const setRole = (rowId: string, role: string | null): void => {
     if ((roles.get(rowId) ?? null) === role) {
       return;
@@ -344,6 +382,7 @@ async function startPart(options: PartOptions = {}) {
     start: (session: AgentSession) => ToolSession;
     options: ContributeToolsOptions | undefined;
   }[] = [];
+  const hookHandlers = new Map<string, HookHandler>();
   let changes = 0;
   const baseCalls: BaseCall[] = [];
   const foldHolds: Promise<unknown>[] = [];
@@ -382,7 +421,25 @@ async function startPart(options: PartOptions = {}) {
               contributed.push({ tools, start, options });
               return consumer.track({ dispose: () => undefined });
             },
+            reachesUser: (appTool: string) =>
+              OTHER_TOOLS_REACHING_USER.has(appTool) ||
+              contributed.some(
+                (contribution) =>
+                  contribution.options?.reachesUser?.includes(appTool) === true,
+              ),
+            addHookHandler(name: string, handler: HookHandler) {
+              hookHandlers.set(name, handler);
+              return consumer.track({
+                dispose: () => {
+                  hookHandlers.delete(name);
+                },
+              });
+            },
             closeRefusal: () => null,
+            mark(sessionId: string, markOptions: MarkOptions) {
+              marks.push([sessionId, markOptions]);
+            },
+            label: (sessionId: string) => options.labels?.[sessionId] ?? null,
             project: () => 'app',
             presenterOf: (ownerSessionId: string) =>
               routes.at(-1)?.(ownerSessionId) ?? null,
@@ -422,30 +479,12 @@ async function startPart(options: PartOptions = {}) {
               sessionId: string,
               message: { text: string },
             ) => {
-              // A held row refuses it, as chat's hold does.
-              if (!joinsTurns || holds.includes(sessionId)) {
-                return false;
-              }
               intoTurn.push([sessionId, message.text]);
               return true;
             },
             userTyped: (sessionId: string) =>
               sessionId === 'm' ? ['yes, push it to origin'] : [],
-            hold: (sessionId: string) => {
-              holds.push(sessionId);
-            },
-            release: async (sessionId: string) => {
-              releases.push(sessionId);
-              return 2;
-            },
-            addSendPrefix(read: PrefixReader) {
-              prefixReaders.push(read);
-              return consumer.track({
-                dispose: () => {
-                  prefixReaders.splice(prefixReaders.indexOf(read), 1);
-                },
-              });
-            },
+            isMailOnlyTurn: () => true,
             addChatOnly(read: ChatOnlyReader) {
               chatOnlyReaders.push(read);
               return consumer.track({
@@ -530,6 +569,43 @@ async function startPart(options: PartOptions = {}) {
             },
           }) as unknown as FormsMainExports,
       ),
+      fakeDependency(
+        mailboxMainKey,
+        () =>
+          ({
+            send: async (request: SendRequest) => {
+              mailbox.push(['send', request.to[0], request.kind, request.body]);
+              return {
+                ok: true,
+                id: mailbox.length,
+                receipts: Promise.resolve([]),
+              };
+            },
+            hold: (rowId: string) => {
+              mailbox.push(['hold', rowId]);
+            },
+            release: async (rowId: string) => {
+              mailbox.push(['release', rowId]);
+              return 2;
+            },
+            messagesOf: async (): Promise<readonly RowMail[]> => [
+              {
+                message: { id: RESULT_MAIL_ID, kind: 'result' } as MailMessage,
+                receipts: [
+                  {
+                    messageId: RESULT_MAIL_ID,
+                    rowId: 'm',
+                    state: 'delivered',
+                    at: 1,
+                    turn: 1,
+                    copy: false,
+                    reason: null,
+                  },
+                ],
+              },
+            ],
+          }) as unknown as MailboxMainExports,
+      ),
     ],
   });
   await flush();
@@ -572,10 +648,6 @@ async function startPart(options: PartOptions = {}) {
     chatOnlyChanges = 0;
   }
   const slot = harness.state.read(managersStateSlot, 'test');
-  const notificationsSlot = harness.state.read(
-    managersNotificationsSlot,
-    'test',
-  );
   return {
     harness,
     state,
@@ -583,15 +655,21 @@ async function startPart(options: PartOptions = {}) {
     chatSessions,
     restored,
     intoTurn,
-    setJoinsTurns: (joins: boolean) => {
-      joinsTurns = joins;
-    },
-    holds,
-    releases,
+    mailbox,
+    // Each mailbox send, as [to, kind, body].
+    mailed: () =>
+      mailbox.flatMap((call) =>
+        call[0] === 'send' ? [[call[1], call[2], call[3]]] : [],
+      ),
+    holds: () =>
+      mailbox.flatMap((call) => (call[0] === 'hold' ? [call[1]] : [])),
+    releases: () =>
+      mailbox.flatMap((call) => (call[0] === 'release' ? [call[1]] : [])),
     picks,
     setRoles,
     closes,
     titlesSet,
+    marks,
     // A role change another path makes, the start prompt's or `start_session`'s.
     changeRole: async (rowId: string, role: string | null) => {
       setRole(rowId, role);
@@ -624,7 +702,6 @@ async function startPart(options: PartOptions = {}) {
         ?.options,
     atOnceRules,
     slot: () => slot.get(),
-    notifications: () => Object.fromEntries(notificationsSlot.all()),
     // Whether some live chat-only reader marks the row.
     isChatOnly: (rowId: string) =>
       chatOnlyReaders.some((read) => read({ rowId })),
@@ -639,16 +716,6 @@ async function startPart(options: PartOptions = {}) {
         .filter((text) => text !== null);
       return texts.length === 0 ? null : texts.join('\n\n');
     },
-    // The send prefix text the latest reader owes the row's next turn-starting write, delivered once read.
-    sendPrefix: (rowId: string): string | null => {
-      const read = prefixReaders.at(-1);
-      if (read === undefined) {
-        throw new Error('managers added no send prefix reader');
-      }
-      const prefix = read({ rowId });
-      prefix?.delivered();
-      return prefix?.text ?? null;
-    },
     callTool: (rowId: string, name: string, args: unknown) => {
       const contribution = contributed.findLast(({ tools }) =>
         tools.some((tool) => tool.name === name),
@@ -662,6 +729,14 @@ async function startPart(options: PartOptions = {}) {
           toolUseId: 'tool-use-1',
           signal: new AbortController().signal,
         });
+    },
+    // Asks the hook handler `name` as the relay does for the row's session.
+    askHook: (name: string, rowId: string, request: unknown) => {
+      const handler = hookHandlers.get(name);
+      if (handler === undefined) {
+        throw new Error(`managers added no hook handler ${name}`);
+      }
+      return handler({ id: rowId, info: {} as SessionInfo }, request);
     },
     enterDemo: () => {
       const step = demoSteps.list().find(({ id }) => id === 'managers.section');
@@ -801,22 +876,8 @@ function ledgerItem(
   };
 }
 
-// The managers and links a saved `managers.json` holds, its notifications left out.
 function savedState(text: string | null): unknown {
-  if (text === null) {
-    return null;
-  }
-  const saved = JSON.parse(text) as Record<string, unknown>;
-  return Object.fromEntries(
-    Object.entries(saved).filter(([key]) => key !== 'notifications'),
-  );
-}
-
-// The notifications a saved `managers.json` holds; undefined for a file written before notifications.
-function savedNotifications(text: string | null): unknown {
-  return text === null
-    ? null
-    : (JSON.parse(text) as { notifications?: unknown }).notifications;
+  return text === null ? null : (JSON.parse(text) as unknown);
 }
 
 describe('managersMainPart', () => {
@@ -1369,14 +1430,13 @@ describe('managersMainPart', () => {
     expect(savedState(await part.fileAfterStop())).toEqual(LINKED);
   });
 
-  // Breaks if `chat.turnFinished` is not wired to the stop report.
+  // Breaks if `chat.turnFinished` is not wired to the stop report, or the report does not reach the mailbox.
   it('stopReport_TurnFinishedOfAWorker_SendsItsManager', async () => {
     const part = await startPart({
       rows: ['m', 'w'],
       file: JSON.stringify(LINKED),
     });
     await flush();
-    part.chatSessions.set('m', { running: true } as ChatSessionInfo);
     part.state.publish(chatEntriesSlot).put('w', {
       kind: 'assistant',
       id: 'reply-1',
@@ -1389,16 +1449,20 @@ describe('managersMainPart', () => {
 
     await part.emit('chat.turnFinished', { sessionId: 'w', how: 'idle' });
 
-    expect(part.intoTurn).toEqual([
-      ['m', expect.stringMatching(/^Worker "[\s\S]*\n> Done\.\n/)],
+    expect(part.mailed()).toEqual([
+      [
+        'm',
+        'worker-stopped',
+        expect.stringMatching(/^Worker "[\s\S]*\n> Done\.\n/),
+      ],
     ]);
   });
 
   // Breaks if `chat.turnFinished` is not wired to the review reminder, or a user's stop does not hold the manager
   // before the reminder is sent, so the reminder undoes the stop.
-  it.each<{ given: string; stopped: boolean; reminded: number }>([
-    { given: 'a finished turn', stopped: false, reminded: 1 },
-    { given: 'a stopped turn', stopped: true, reminded: 0 },
+  it.each<{ given: string; stopped: boolean; held: MailboxCall[] }>([
+    { given: 'a finished turn', stopped: false, held: [] },
+    { given: 'a stopped turn', stopped: true, held: [['hold', 'm']] },
   ])('reviewReminder_TurnFinishedOfAManager: $given', async (row) => {
     const part = await startPart({
       rows: ['m', 'w'],
@@ -1422,14 +1486,17 @@ describe('managersMainPart', () => {
       stopped: row.stopped,
     });
 
-    expect(part.intoTurn).toEqual(
-      Array.from({ length: row.reminded }, () => [
+    expect(part.mailbox).toEqual([
+      ...row.held,
+      [
+        'send',
         'm',
+        'review-reminder',
         expect.stringMatching(
           /^Worker forms wait for your review: "Pick a name" from [^(]+\(round_id r1\)\./,
         ),
-      ]),
-    );
+      ],
+    ]);
   });
 
   // Breaks if the start stops holding workflow's folds until managers.json's load and chat's restore both settle.
@@ -1488,16 +1555,17 @@ describe('managersMainPart', () => {
         handedOffTurn: 4,
       },
     ]);
-    const beforeRestore = part.intoTurn.length;
+    const beforeRestore = part.mailed().length;
 
     part.restored.resolve();
     await flush();
 
-    expect({ beforeRestore, intoTurn: part.intoTurn }).toEqual({
+    expect({ beforeRestore, mailed: part.mailed() }).toEqual({
       beforeRestore: 0,
-      intoTurn: [
+      mailed: [
         [
           'm',
+          'review-reminder',
           expect.stringMatching(
             /^Worker forms wait for your review: "Pick a name" from [^(]+\(round_id r1\)\./,
           ),
@@ -1618,13 +1686,12 @@ describe('managersMainPart', () => {
       file: JSON.stringify(LINKED),
     });
     await flush();
-    part.chatSessions.set('m', { running: true } as ChatSessionInfo);
 
     await part.emit('chat.turnFinished', { sessionId: 'w', how: 'idle' });
     await part.emit('chat.sessionCleared', { sessionId: 'w' });
     await part.emit('chat.turnFinished', { sessionId: 'w', how: 'idle' });
 
-    expect(part.intoTurn.length).toBe(2);
+    expect(part.mailed().length).toBe(2);
   });
 
   // Breaks if a held worker's stall timer is not wired to the plugin's timers or the `stallMinutes` setting.
@@ -1634,9 +1701,7 @@ describe('managersMainPart', () => {
       file: JSON.stringify(LINKED),
     });
     await flush();
-    const sessions = part.chatSessions;
-    sessions.set('m', { running: true } as ChatSessionInfo);
-    sessions.set('w', {
+    part.chatSessions.set('w', {
       running: true,
       activity: 'idle',
       background: 1,
@@ -1645,148 +1710,21 @@ describe('managersMainPart', () => {
     await part.emit('chat.turnFinished', { sessionId: 'w', how: 'idle' });
     part.harness.advance(30 * 60_000 - 1);
     await flush();
-    const sentBeforeTheStallTime = part.intoTurn.length;
+    const beforeTheStallTime = part.mailed().map(([, kind]) => kind);
     part.harness.advance(1);
     await flush();
 
-    expect({ sentBeforeTheStallTime, intoTurn: part.intoTurn }).toEqual({
-      sentBeforeTheStallTime: 0,
-      intoTurn: [['m', expect.stringContaining('waits past the stall time')]],
+    expect({ beforeTheStallTime, mailed: part.mailed() }).toEqual({
+      beforeTheStallTime: ['worker-stopped'],
+      mailed: [
+        ['m', 'worker-stopped', expect.stringContaining('It still waits on')],
+        [
+          'm',
+          'worker-stalled',
+          expect.stringContaining('waits past the stall time'),
+        ],
+      ],
     });
-  });
-
-  // Manager `m` with worker `w`, as `LINKED` saved with `savedList` as m's list; `saved` is the notifications the file
-  // holds after the stop, `unwritten` when nothing rewrote the file. The harness clock reads 0.
-  it.each<{
-    given: string;
-    savedList?: ManagerNotification[];
-    run: (part: Part) => Promise<unknown>;
-    slot: Record<string, ManagerNotification[]>;
-    saved: Record<string, ManagerNotification[]> | 'unwritten';
-  }>([
-    {
-      given: 'a notice to a manager',
-      run: (part) => part.emit('chat.noticeSent', NOTICE_TO_M),
-      slot: { m: [SENT_ITEM] },
-      saved: { m: [SENT_ITEM] },
-    },
-    {
-      given: 'a notice to a worker',
-      run: (part) =>
-        part.emit('chat.noticeSent', { ...NOTICE_TO_M, sessionId: 'w' }),
-      slot: {},
-      saved: 'unwritten',
-    },
-    {
-      given: "a role note's notice to a manager",
-      run: (part) =>
-        part.emit('chat.noticeSent', { sessionId: 'm', notice: ROLE_NOTICE }),
-      slot: {},
-      saved: 'unwritten',
-    },
-    {
-      given: 'a notice taken in',
-      run: async (part) => {
-        await part.emit('chat.noticeSent', NOTICE_TO_M);
-        await part.emit('chat.noticeTakenIn', {
-          sessionId: 'm',
-          noticeId: NOTICE.id,
-        });
-      },
-      slot: { m: [{ ...SENT_ITEM, takenIn: true }] },
-      saved: { m: [{ ...SENT_ITEM, takenIn: true }] },
-    },
-    {
-      given: 'a turn notices alone started, ended with a reply',
-      run: async (part) => {
-        await part.emit('chat.noticeSent', NOTICE_TO_M);
-        await part.emit('chat.noticeTakenIn', {
-          sessionId: 'm',
-          noticeId: NOTICE.id,
-        });
-        await part.emit('chat.turnFinished', {
-          sessionId: 'm',
-          how: 'idle',
-          turn: 1,
-          noticesOnly: true,
-          noticeTurnReply: 'Merged it.',
-        });
-      },
-      slot: { m: [{ ...SENT_ITEM, takenIn: true, reply: 'Merged it.' }] },
-      saved: { m: [{ ...SENT_ITEM, takenIn: true, reply: 'Merged it.' }] },
-    },
-    {
-      given: "a turn the user's message joined, ended with a reply",
-      run: async (part) => {
-        await part.emit('chat.noticeSent', NOTICE_TO_M);
-        await part.emit('chat.noticeTakenIn', {
-          sessionId: 'm',
-          noticeId: NOTICE.id,
-        });
-        await part.emit('chat.turnFinished', {
-          sessionId: 'm',
-          how: 'idle',
-          turn: 1,
-          noticesOnly: false,
-          noticeTurnReply: null,
-        });
-      },
-      slot: { m: [{ ...SENT_ITEM, takenIn: true }] },
-      saved: { m: [{ ...SENT_ITEM, takenIn: true }] },
-    },
-    {
-      given: 'a take-in of a notice the list lacks',
-      savedList: [SENT_ITEM],
-      run: (part) =>
-        part.emit('chat.noticeTakenIn', { sessionId: 'm', noticeId: 'other' }),
-      slot: { m: [SENT_ITEM] },
-      saved: 'unwritten',
-    },
-    {
-      given: 'a notice to a demo manager',
-      run: async (part) => {
-        await part.enterDemo();
-        await part.emit('chat.noticeSent', { ...NOTICE_TO_M, sessionId: 'd1' });
-      },
-      slot: {},
-      saved: 'unwritten',
-    },
-    {
-      given: 'the manager untagged',
-      run: async (part) => {
-        await part.emit('chat.noticeSent', NOTICE_TO_M);
-        await part.call('toggleManager', 'm');
-      },
-      slot: {},
-      saved: {},
-    },
-    {
-      given: 'a load with a saved list',
-      savedList: [SENT_ITEM],
-      run: async () => undefined,
-      slot: { m: [SENT_ITEM] },
-      saved: 'unwritten',
-    },
-  ])('notifications_RecordedForManagerRows: $given', async (row) => {
-    const fileText = JSON.stringify(
-      row.savedList === undefined
-        ? LINKED
-        : { ...LINKED, notifications: { m: row.savedList } },
-    );
-    const part = await startPart({
-      rows: [...ROWS, ...DEMO_ROWS],
-      file: fileText,
-    });
-    await flush();
-
-    await row.run(part);
-
-    const slot = part.notifications();
-    const text = await part.fileAfterStop();
-    expect({
-      slot,
-      saved: text === fileText ? 'unwritten' : savedNotifications(text),
-    }).toEqual({ slot: row.slot, saved: row.saved });
   });
 
   // Breaks if a manager's row is not chat-only, a worker's or a demo manager's is, an untag keeps it chat-only, or a
@@ -2233,24 +2171,28 @@ describe('managersMainPart', () => {
   });
 
   // Breaks if the restore keeps the entry of a row holding another role, drops a manager saved before roles or its
-  // workers, misses a row whose role is the setting's, or owes a reconciled row a role note.
+  // workers, misses a row whose role is the setting's, owes a reconciled row a role note, or leaves a running worker
+  // whose manager lost its entry untold of the release.
   it.each<{
     given: string;
     roles: Record<string, string>;
     state: ManagersState;
     roleOfM: string;
+    mailed: [string, MailKind, string][];
   }>([
     {
       given: 'a manager saved with role worker loses its entry',
       roles: { m: 'worker' },
       state: EMPTY_MANAGERS_STATE,
       roleOfM: 'worker',
+      mailed: [['w', 'link-changed', releaseLine('Docs')]],
     },
     {
       given: 'a manager saved with no role takes the role and keeps its worker',
       roles: {},
       state: LINKED,
       roleOfM: 'manager',
+      mailed: [],
     },
     {
       given: 'a row whose role is manager and has no entry gets one',
@@ -2264,6 +2206,7 @@ describe('managersMainPart', () => {
         ended: {},
       },
       roleOfM: 'manager',
+      mailed: [],
     },
   ])('restore_ReconcilesEachRowWithItsRole: $given', async (test) => {
     const part = await startPart({
@@ -2272,18 +2215,24 @@ describe('managersMainPart', () => {
       roles: test.roles,
     });
     await flush();
-    publishChat(part, { m: [], w: [], p: [] });
+    publishChat(
+      part,
+      { m: [], w: [], p: [] },
+      { running: true, activity: 'idle' },
+    );
 
     part.restored.resolve();
     await flush();
-    await part.emit('chat.turnStarted', { sessionId: 'm', turn: 1 });
-    await part.emit('chat.turnStarted', { sessionId: 'p', turn: 1 });
 
     expect({
       slot: part.slot(),
       roleOfM: part.roleOf('m'),
-      intoTurn: part.intoTurn,
-    }).toEqual({ slot: test.state, roleOfM: test.roleOfM, intoTurn: [] });
+      mailed: part.mailed(),
+    }).toEqual({
+      slot: test.state,
+      roleOfM: test.roleOfM,
+      mailed: test.mailed,
+    });
   });
 
   // Breaks if a toggle heard before chat's restore settles refuses a row chat has not written yet as connected.
@@ -2311,15 +2260,15 @@ describe('managersMainPart', () => {
   it.each<{
     given: string;
     running: boolean;
-    intoTurn: [string, string][];
+    mailed: [string, MailKind, string][];
   }>([
-    { given: 'resting rows', running: false, intoTurn: [] },
+    { given: 'resting rows', running: false, mailed: [] },
     {
       given: 'rows whose turn runs',
       running: true,
-      intoTurn: [
-        ['m', UNTAGGED_NOTE],
-        ['p', taggedNote(null, PINNED_MANAGER_READ)],
+      mailed: [
+        ['m', 'role-changed', UNTAGGED_NOTE],
+        ['p', 'role-changed', taggedNote(null, PINNED_MANAGER_READ)],
       ],
     },
   ])('roleSetting_ChangeReconcilesEveryRow: $given', async (test) => {
@@ -2345,27 +2294,30 @@ describe('managersMainPart', () => {
     });
     await flush();
 
-    expect({ slot: part.slot(), intoTurn: part.intoTurn }).toEqual({
+    expect({ slot: part.slot(), mailed: part.mailed() }).toEqual({
       slot: {
         managers: { p: { answersForms: false, workerRules: '' } },
         workers: {},
         ended: {},
       },
-      intoTurn: test.intoTurn,
+      mailed: test.mailed,
     });
   });
 
-  // Breaks if a row started as a manager is not one at its open, or is owed the role note its start carried.
+  // Breaks if a row started as a manager is not one at its open, or is sent the role note its start carried.
   it('sessionOpened_ManagerRole_TagsWithNoNote', async () => {
-    const part = await startPart({ rows: ROWS, roles: { n: 'manager' } });
+    const part = await startPart({
+      rows: ROWS,
+      roles: { n: 'manager' },
+      running: ['n'],
+    });
 
     await part.emit('chat.sessionOpened', openedEvent('n', {}));
-    await part.emit('chat.turnStarted', { sessionId: 'n', turn: 1 });
 
     expect({
       slot: part.slot(),
       setRoles: part.setRoles,
-      intoTurn: part.intoTurn,
+      mailed: part.mailed(),
     }).toEqual({
       slot: {
         managers: { n: { answersForms: false, workerRules: '' } },
@@ -2373,108 +2325,74 @@ describe('managersMainPart', () => {
         ended: {},
       },
       setRoles: [],
-      intoTurn: [],
+      mailed: [],
     });
   });
 
-  // Breaks if the role notes miss chat's turn start, an idle row's note goes before its turn starts or twice, or a
-  // resting row, whose next process start carries the manager rules, is sent them again.
+  // Breaks if a tag's note does not reach the mailbox with the role's rules and the pinned manager rules, or a resting
+  // row, whose next process start carries the manager rules, is sent them.
   it.each<{
     given: string;
     running: boolean;
-    atTurn: [string, string][];
+    mailed: [string, MailKind, string][];
   }>([
     {
-      given: 'an idle row with its process up hears at its next turn start',
+      given: 'an idle row with its process up',
       running: true,
-      atTurn: [['p', taggedNote(MANAGER_RULES, PINNED_MANAGER_READ)]],
+      mailed: [
+        ['p', 'role-changed', taggedNote(MANAGER_RULES, PINNED_MANAGER_READ)],
+      ],
     },
-    { given: 'a resting row hears nothing', running: false, atTurn: [] },
-  ])('roleNote_TaggedRowWithNoTurn: $given', async (test) => {
+    { given: 'a resting row', running: false, mailed: [] },
+  ])('roleNote_TaggedRow: $given', async (test) => {
     const part = await startPart({ rows: ROWS, pinnedRules: true });
     publishChat(part, { p: [] }, { running: test.running, activity: 'idle' });
 
     await part.call('toggleManager', 'p');
     await flush();
-    const beforeTurn = [...part.intoTurn];
-    await part.emit('chat.turnStarted', { sessionId: 'p', turn: 1 });
-    await part.emit('chat.turnStarted', { sessionId: 'p', turn: 2 });
 
-    expect({ beforeTurn, atTurn: part.intoTurn }).toEqual({
-      beforeTurn: [],
-      atTurn: test.atTurn,
-    });
+    expect(part.mailed()).toEqual(test.mailed);
   });
 
-  // Breaks if a role or link note owed to a row, idle or bounced from its running turn, outlives the row's process
-  // end, whose next process start carries the role and the note, or if the start misses a process that was already
-  // running before it.
+  // Breaks if a process end heard on `chat.session` does not reach the role and link notes' forget, so a tag's note
+  // still reading its rules goes to a row whose next process start carries its role.
   it.each<{
     given: string;
-    activity: 'idle' | 'working';
-    tag: (part: Part) => Promise<unknown>;
-    runningAtStart?: true;
+    processEnds: boolean;
+    mailed: [string, MailKind, string][];
   }>([
     {
-      given: 'a role note owed to a row whose process ran before the start',
-      activity: 'idle',
-      tag: (part) => part.call('toggleManager', 'p'),
-      runningAtStart: true,
+      given: 'the process runs on',
+      processEnds: false,
+      mailed: [
+        ['p', 'role-changed', taggedNote(MANAGER_RULES, PINNED_MANAGER_READ)],
+      ],
     },
-    {
-      given: 'a role note owed to an idle row',
-      activity: 'idle',
-      tag: (part) => part.call('toggleManager', 'p'),
-    },
-    {
-      given: 'a role note its running turn did not take',
-      activity: 'working',
-      tag: (part) => part.call('toggleManager', 'p'),
-    },
-    {
-      given: 'a link note owed to an idle worker',
-      activity: 'idle',
-      tag: async (part) => {
-        await part.call('toggleManager', 'm');
-        await part.call('attach', 'p', 'm');
-      },
-    },
-    {
-      given: 'a link note its running turn did not take',
-      activity: 'working',
-      tag: async (part) => {
-        await part.call('toggleManager', 'm');
-        await part.call('attach', 'p', 'm');
-      },
-    },
-  ])('processEnd_DropsWhatIsOwed: $given', async (test) => {
+    { given: 'the process ends', processEnds: true, mailed: [] },
+  ])('processEnd_ForgetsANoteStillReadingRules: $given', async (test) => {
     const part = await startPart({
       rows: ROWS,
       pinnedRules: true,
-      running: test.runningAtStart === true ? ['p'] : [],
+      running: ['p'],
     });
-    if (test.runningAtStart !== true) {
-      part.chatSessions.set('p', {
-        running: true,
-        activity: test.activity,
-      } as ChatSessionInfo);
-    }
-    part.setJoinsTurns(false);
+    const pinnedHeld = deferred<void>();
+    const realRead = part.harness.files.read.bind(part.harness.files);
+    vi.spyOn(part.harness.files, 'read').mockImplementation(async (path) => {
+      if (path === PINNED_MANAGER_PATH) {
+        await pinnedHeld.promise;
+      }
+      return realRead(path);
+    });
 
-    await test.tag(part);
+    await part.call('toggleManager', 'p');
     await flush();
-    part.setJoinsTurns(true);
-    // As chat ends a process: its slot turns from running.
-    part.chatSessions.set('p', {
-      running: false,
-      activity: 'idle',
-    } as ChatSessionInfo);
-    await part.emit('chat.turnStarted', { sessionId: 'p', turn: 1 });
+    if (test.processEnds) {
+      part.chatSessions.set('p', RESTING);
+    }
+    pinnedHeld.resolve();
+    await flush();
 
-    expect({ intoTurn: part.intoTurn, owed: part.sendPrefix('p') }).toEqual({
-      intoTurn: [],
-      owed: null,
-    });
+    expect(part.mailed()).toEqual(test.mailed);
   });
 
   // Breaks if the reader misses a linked worker, its manager's rules or the app's pinned worker rules, misses a launch
@@ -2793,8 +2711,8 @@ describe('managersMainPart', () => {
     ).toEqual([STANDING_ARGS]);
   });
 
-  // Breaks if a row tagged as the manager of a known domain waits for a file change before its standing instructions are
-  // read.
+  // Breaks if a row tagged as the manager of a known domain waits for a file change before its standing instructions
+  // are read.
   it('ensure_RunsAtATag', async () => {
     const part = await startPart({ rows: ROWS });
     await flush();
@@ -2817,21 +2735,101 @@ describe('managersMainPart', () => {
     ).toEqual([STANDING_ARGS]);
   });
 
-  // Breaks if a tool loses its reporting mark, so a call counts as the turn's own work, or its main-agent-only mark.
-  it.each(['set_worker_rules', 'move_on'])(
-    'start_MarksTheToolAsReporting: %s',
-    async (name) => {
-      const part = await startPart({
-        rows: ROWS,
-        file: JSON.stringify(LINKED),
-      });
+  // Breaks if a tool loses its reporting mark, so a call counts as the turn's own work, its main-agent-only mark, or
+  // tell_user its mark as reaching the user.
+  it.each<{ name: string; reachesUser?: string[] }>([
+    { name: 'set_worker_rules' },
+    { name: 'move_on' },
+    { name: 'tell_user', reachesUser: ['tell_user'] },
+  ])('start_MarksTheToolAsReporting: $name', async ({ name, reachesUser }) => {
+    const part = await startPart({
+      rows: ROWS,
+      file: JSON.stringify(LINKED),
+    });
 
-      expect(part.toolOptions(name)).toEqual({
-        mainAgentOnly: true,
-        turnRoles: { [name]: 'reports' },
-      });
+    expect(part.toolOptions(name)).toEqual({
+      mainAgentOnly: true,
+      turnRoles: { [name]: 'reports' },
+      ...(reachesUser === undefined ? {} : { reachesUser }),
+    });
+  });
+
+  // Breaks if tell_user marks the row with the wrong text, or loses the fallback for a row with no label.
+  it.each<{
+    given: string;
+    labels: Record<string, string>;
+    text: string;
+  }>([
+    {
+      given: 'a labelled manager row',
+      labels: { m: 'Work Harness' },
+      text: 'Message from Work Harness',
     },
-  );
+    {
+      given: 'a manager row with no label',
+      labels: {},
+      text: 'Message from a manager',
+    },
+  ])('tellUser_MarksTheManagersRow: $given', async (row) => {
+    const part = await startPart({
+      rows: ROWS,
+      file: JSON.stringify(LINKED),
+      labels: row.labels,
+    });
+    await flush();
+
+    await part.callTool('m', 'tell_user', { text: 'Done' });
+
+    expect(part.marks).toEqual([['m', { text: row.text, action: 'read it' }]]);
+  });
+
+  // Breaks if the completion check is not registered, or chat's taken-in mail, live tool calls, turn ends or clears do
+  // not reach its tracker, the tracker does not read the sessions' reaching-user marks, or a replayed call counts.
+  it.each<{ given: string; after: [string, unknown][]; remind: boolean }>([
+    { given: 'a result taken in', after: [], remind: true },
+    {
+      given: 'a live tell_user call',
+      after: mainCallEvents('tell_user', false),
+      remind: false,
+    },
+    {
+      given: "a live call of another plugin's tool reaching the user",
+      after: mainCallEvents('ask_round', false),
+      remind: false,
+    },
+    {
+      given: 'a replayed tell_user call',
+      after: mainCallEvents('tell_user', true),
+      remind: true,
+    },
+    {
+      given: 'the turn end',
+      after: [
+        [
+          'chat.turnFinished',
+          { sessionId: 'm', how: 'idle', turn: 1, stopped: false },
+        ],
+      ],
+      remind: false,
+    },
+    {
+      given: 'a clear',
+      after: [['chat.sessionCleared', { sessionId: 'm' }]],
+      remind: false,
+    },
+  ])('completionCheck_HearsChatsTurn: $given', async (row) => {
+    const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
+    await part.emit('chat.turnStarted', { sessionId: 'm', turn: 1 });
+    for (const [event, data] of row.after) {
+      await part.emit(event, data);
+    }
+
+    const reply = await part.askHook(COMPLETION_CHECK_HOOK, 'm', {
+      mode: 'stop',
+    });
+
+    expect(reply.remind).toBe(row.remind);
+  });
 
   // Breaks if a user's stop of a real manager does not hold it, or a stop of a worker or a demo manager, or a turn
   // that was not stopped, does.
@@ -2872,7 +2870,7 @@ describe('managersMainPart', () => {
       stopped: row.stopped,
     });
 
-    expect(part.holds).toEqual(row.holds);
+    expect(part.holds()).toEqual(row.holds);
   });
 
   // Breaks if the page's Move on, the move_on tool or untagging the manager does not release the manager's hold, or the
@@ -2921,7 +2919,7 @@ describe('managersMainPart', () => {
 
     const result = await row.moveOn(part);
 
-    expect({ result, releases: part.releases }).toEqual({
+    expect({ result, releases: part.releases() }).toEqual({
       result: row.resolves,
       releases: row.releases,
     });
@@ -2951,9 +2949,8 @@ describe('managersMainPart', () => {
   });
 
   // Breaks if a change does not reach the link notes, the launch link sends the note its start already carried, an
-  // idle worker's note is not owed to its next turn-starting write, or a closed worker, running or idle, is sent or
-  // kept a release line.
-  it('linkNotes_WorkersHearAttachAndRulesNotTheLaunchLinkOrTheirClose', async () => {
+  // idle worker is not sent its note, or a closed worker, running or idle, is sent a release line.
+  it('linkNotes_WorkersHearAttachRulesAndDetachNotTheLaunchLinkOrTheirClose', async () => {
     const part = await startPart({ rows: ROWS });
     part.harness.pushSettings({
       layout: 'default',
@@ -2974,33 +2971,21 @@ describe('managersMainPart', () => {
     await part.call('attach', 'w', 'm');
     await part.callTool('m', 'set_worker_rules', { rules: RULES });
     await part.call('attach', 'p', 'm');
-    await flush();
-    const owedAtAttach = part.sendPrefix('p');
-    // `p` is idle, owed a release line, then closes; `n` runs and closes.
+    // `p` is idle, sent a release line, then closes; `n` runs and closes.
     await part.call('attach', 'p', null);
     await part.emit('sessions.closed', { sessionId: 'p' });
     await part.emit('sessions.closed', { sessionId: 'n' });
+    await flush();
 
-    expect({
-      sent: part.intoTurn,
-      owed: [owedAtAttach, part.sendPrefix('p')],
-    }).toEqual({
-      sent: [
-        ['w', workerNote({ title: 'Docs', rowId: 'm', rules: '' }, null, null)],
-        [
-          'n',
-          workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, null, null),
-        ],
-        [
-          'w',
-          workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, null, null),
-        ],
-      ],
-      owed: [
-        workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, null, null),
-        null,
-      ],
-    });
+    const noteOfDocs = (rules: string) =>
+      workerNote({ title: 'Docs', rowId: 'm', rules }, null, null);
+    expect(part.mailed()).toEqual([
+      ['w', 'link-changed', noteOfDocs('')],
+      ['n', 'link-changed', noteOfDocs(RULES)],
+      ['w', 'link-changed', noteOfDocs(RULES)],
+      ['p', 'link-changed', noteOfDocs(RULES)],
+      ['p', 'link-changed', releaseLine('Docs')],
+    ]);
   });
 
   // Breaks if the link notes' wiring drops the research index of the manager's domain from the note.
@@ -3027,81 +3012,15 @@ describe('managersMainPart', () => {
     await part.callTool('m', 'set_worker_rules', { rules: RULES });
     await flush();
 
-    expect(part.sendPrefix('w')).toBe(
+    expect(part.mailed().at(-1)).toEqual([
+      'w',
+      'link-changed',
       workerNote(
         { title: 'Docs', rowId: 'm', rules: RULES },
         null,
         `Research index (harness)\n${reportLines}`,
       ),
-    );
-  });
-
-  // Breaks if an idle worker whose process runs is sent the note as a message that wakes it, instead of owed it for
-  // its next turn-starting write.
-  it('linkNotes_IdleWorkerWithProcessUpHearsAtItsNextTurn', async () => {
-    const part = await startPart({ rows: ROWS });
-    part.harness.pushSettings({
-      layout: 'default',
-      model: '',
-      effort: '',
-      stallMinutes: 30,
-      role: 'manager',
-    });
-    part.chatSessions.set('p', {
-      running: true,
-      activity: 'idle',
-    } as ChatSessionInfo);
-
-    await part.call('toggleManager', 'm');
-    await part.call('attach', 'p', 'm');
-    await flush();
-
-    expect({ atOnce: part.intoTurn, owed: part.sendPrefix('p') }).toEqual({
-      atOnce: [],
-      owed: workerNote({ title: 'Docs', rowId: 'm', rules: '' }, null, null),
-    });
-  });
-
-  // Breaks if the wiring drops the send prefix reader, or a `/clear`'s `chat.sessionCleared`, heard when the fresh
-  // process reports its host id, forgets a note changed since that process started, which only it is owed.
-  it('linkNotes_ChangeAfterAClearsFreshProcess_StaysOwed', async () => {
-    const part = await startPart({ rows: ROWS });
-    part.harness.pushSettings({
-      layout: 'default',
-      model: '',
-      effort: '',
-      stallMinutes: 30,
-      role: 'manager',
-    });
-    part.chatSessions.set('p', {
-      running: true,
-      activity: 'idle',
-    } as ChatSessionInfo);
-
-    // As chat clears a row: the old process ends, the fresh one starts, then the host id arrives.
-    part.chatSessions.set('p', {
-      running: false,
-      activity: 'idle',
-    } as ChatSessionInfo);
-    part.chatSessions.set('p', {
-      running: true,
-      activity: 'idle',
-    } as ChatSessionInfo);
-    await part.call('toggleManager', 'm');
-    await part.call('attach', 'p', 'm');
-    await part.emit('chat.sessionCleared', {
-      sessionId: 'p',
-      oldHostSessionId: 'host-p',
-      newHostSessionId: 'host-p-2',
-      projectDir: '/projects/p',
-      profile: 'work',
-      titles: { user: TITLES.p ?? null, agent: null, firstMessage: null },
-      sent: true,
-    });
-
-    expect(part.sendPrefix('p')).toBe(
-      workerNote({ title: 'Docs', rowId: 'm', rules: '' }, null, null),
-    );
+    ]);
   });
 
   // Breaks if the slot misses a tagged manager's ledger, or keeps its key after the untag.

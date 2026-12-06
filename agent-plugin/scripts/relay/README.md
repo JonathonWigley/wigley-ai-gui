@@ -772,8 +772,8 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
   `session_hello` builds the hello with the hook's name, and `ask_app_reply` sends the hello and one request and
   returns the reply object, or None when the app refuses, the channel fails, or the line is not complete within
   `HOOK_DEADLINE_SECONDS` (3 s); the hook then prints nothing. The clients:
-  - the chatroom hook (`scripts/chatroom/hook.py`, `chatroom.pre` and `chatroom.post`), which prints the reply's
-    `text`. It reads the endpoint file before any git call, so an absent app costs it no git reads, and its 3 s cover
+  - the board hook (`scripts/board/hook.py`, `board.pre` and `board.post`), which prints the reply's `text`, the
+    edit warning. It reads the endpoint file before any git call, so an absent app costs it no git reads, and its 3 s cover
     its git reads too.
   - the checklist hook (`scripts/checklist/hook.py edit|stop|compact`, hook `workflow.checklist` for all three, request
     `{"mode": "<mode>"}`), which reads the reply `{ "reported": bool, "tracked": bool, "remind": bool, "plan": bool,
@@ -782,6 +782,11 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
     `docs/features/feature-contributions/design.md` § The Checklist flow gives the fields' meaning. Its `bash` mode
     asks no app: it denies a subagent's (`agent_id` set) Bash call that writes with `intake task`, since the
     subagent's shell inherits the main agent's `WIGLEY_SESSION_ROW`.
+  - the completion-check hook (`scripts/completion-check/hook.py stop`, hook `managers.completionCheck`, request
+    `{ "mode": "stop" }`), which reads the reply `{ "remind": bool, "text"?: str }` and, for `remind: true` with a
+    non-blank `text`, prints `{"decision": "block", "reason": <text>}` so the manager's turn continues once. It asks
+    only for an app session's main agent (`WIGLEY_SESSION_ROW` set, no `agent_id`) on a stop that is not already the
+    continuation of a block (`stop_hook_active` not true).
   - any later hook, through the same three calls.
 - **Starting the app.** On a tool call with no app reachable and no channel dropped in the
   last 30 s (a call inside those 30 s waits, under App gone mid-call), the relay runs

@@ -71,15 +71,8 @@ Defects seen in a drive run, a transcript or the user's own use.
   a drive run (seen on `roles-e2e`, `roles-look`, `roles-look2`) kept running, and `quit` then refuses to delete the
   run because its host still runs. It took a SIGTERM.
 
-- **The fake harness reports a delivered message as not delivered** — *agent-ready*: `takeIn` in
-  `src/plugins/chat/main/chat-sessions.ts` treats `delivery: null` as not delivered, so under the fake harness
-  `sendIntoTurn` returns false for a message the turn took, and `src/plugins/forms/main/review.ts` sends the hand-off a
-  second time (task 12 live check, step 8).
 - **Self-test steps wait forever on a frozen page** — *agent-ready*: `markLog` (`page-driver.ts`) has no timeout, so
   a page that stops painting (a sleeping machine) hangs a self-test step with no failure.
-- **The fake harness reuses session ids after a restart** — *agent-ready*: the fake numbers its sessions from 1 on
-  each app run (`src/shared/fake-agent-harness.ts`), so after a drive `restart` a new `chat.start` collides with a
-  kept session and hangs.
 - **`forms.openRound` returns an earlier round's answers for the same questions** — *needs a look call*: a round
   opened with the same questions as an earlier submitted one returns the old answers at once
   (`src/shared/agent-forms/form-service.ts`), which blocks repeating a drive check. Decide whether a fresh `round`
@@ -198,11 +191,6 @@ Defects seen in a drive run, a transcript or the user's own use.
   ⌘↩ (send now), key presses did nothing until `<A-h>`/`<A-l>` moved focus to another pane and back. Not yet known
   whether Lane H caused it or whether it reproduces on a fake run. A first step is a fake drive run of resume, then
   ⌘↩, then a key that logs, reading `app.log` for the key.
-- **Chatroom: an ended session's thread shows its raw `session:<row id>` label** — *agent-ready*: the side bar names a
-  `session:<row id>` thread after its row (`src/plugins/chatroom/page/chatroom-state.ts:86`), and once the row is gone
-  from the sessions list the thread falls back to the raw id. Fix: keep the last title seen for a row id (in the
-  thread's record or the page's state) and show it, marked ended. Source session: Claude Code
-  ae5bbb7a-62aa-4437-8d30-93cd8c0132e0 in ai.
 - **A session host killed while the app runs is not replaced until the next request** — *needs a feature plan*: in
   the scheduled-tasks live check, after the drive run's host was killed with the app open, no new host started and no
   `[scheduling] queued` line came within 65 s; one started only when a chat request needed it. Until then the queued
@@ -368,7 +356,7 @@ plugin features need.
   relay that predates the `harness` field therefore bypasses the `mainAgentOnly` guard. Decide whether a null harness
   falls back to the app's default harness, or the guard refuses the call.
 - **Agent tools through an `auri` CLI as well as MCP** — *needs a feature plan*: the agent reaches every app tool
-  (forms, workflow, chatroom, `run_command`, `read_state`, scheduling) through the `auri` MCP server, relayed to the
+  (forms, workflow, mailbox, board, `run_command`, `read_state`, scheduling) through the `auri` MCP server, relayed to the
   session host. Move that surface to a command-line tool the agent runs through its shell, as Orca's agents use the
   `orca` CLI (https://orca.dev/docs/cli/overview). The gains to weigh: no tool schemas held in every session's
   context; any harness with a shell reaches the tools with no MCP client, which helps an agent driven through
@@ -505,11 +493,10 @@ User-facing features, those other work builds on first.
   the stage says Managing, and needs-you navigation and counts that read `sessions.activity` miss it. Decide whether a
   hold and a waiting ask raise the stage too (`src/plugins/managers/main/`, `page/card-line.ts`).
 
-- **A manager control panel** — *needs a feature plan*: the manager side pane already shows Initiatives and a Worker
-  chat (plan-managers-gaps). What remains: steering the workers from that one place (their state, forms waiting,
-  rules), and showing the manager's own chat when a manager is selected (the user: "+ the chat when we select a
-  manager"). Plan it once the side pane is live and the mailbox plan (decision D36,
-  `harness.agents.communication`) has landed.
+- **A manager control panel** — *needs a feature plan*: the manager side pane shows Initiatives and the mailbox's
+  Messages section, its workers' traffic included (`docs/features/mailbox/design.md` § What the user sees). What
+  remains: steering the workers from that one place (their state, forms waiting, rules), and showing the manager's own
+  chat when a manager is selected (the user: "+ the chat when we select a manager").
 - **Chat holds a scrolled-up position and shows a "new messages" bubble** — *needs a feature plan*: the transcript
   jumps to the bottom only while the user is already there. Scrolled up, the user's position holds through every
   new entry, streaming text and resize, and a "new messages" bubble floats at the bottom of the transcript, above
@@ -551,18 +538,6 @@ User-facing features, those other work builds on first.
 - **See which skills a session has loaded** — *needs a feature plan*: at any moment the user sees, at a glance, which
   skills a session has loaded. The docs browser's per-session load states hold the data
   (`docs/features/docs-browser/`).
-- **See agents messaging each other** — *needs a feature plan*: when an agent sends a message to another agent, the
-  user sees it. Design it with the chat bar's agent strip (`docs/features/chat-bar/plan-strip-and-status-line/`),
-  which draws a session's subagents. Source session: Claude Code b3e1a3e8-589a-4bbd-adba-abc78ad2405f in
-  ~/Documents/ai-dev.
-- **Sender marked on chat lines, not said in their text** — *needs a feature plan*: a line one session sends another
-  names its sender in the text today. A chatroom delivery opens `Chatroom: <sender> sent you a <kind>`
-  (`src/plugins/chatroom/main/delivery.ts`), and `chat.sendTo` adds a frame line, so a manager's message to a worker
-  also says who sent it ("from the manager, not the user"). Carry the sender as a marked field on the chat line
-  instead, for both `chat.sendTo` and a chatroom delivery, and have the chat view show it (a manager, a worker, a
-  peer session or the user), so the text need not say it. Settled by the user on 2026-12-01: the mark replaces the
-  sender wording. Open: how the mark reaches the agent (the harness gets text only, so the agent may still need a
-  short prefix the chat view hides), and how the chat layout draws it.
 - **Capture each user message to a manager into its intake ledger** — *needs a feature plan*: the manager writes
   its `intake.jsonl` ledger through the `intake` command (the pinned manager rules § Intake, `agent-plugin/rules/manager.md`), and a busy manager can
   still skip the write. A hook that captures each user message to a manager, or reminds the manager when a turn added
@@ -572,10 +547,6 @@ User-facing features, those other work builds on first.
   (`src/plugins/managers/page/initiatives-model.ts`) draws worker rows only for the manager's own workers whose title
   equals the item's owner; an item owned by another manager's worker shows no line. A dim owner line would say who has
   it. Raised in the initiatives-needs-you review; Work Harness #5545 sent it to follow-ups.
-- **The manager's own messages in its Worker chat** — *needs a feature plan*: the Worker chat section of a manager's
-  hub (`src/plugins/managers/page/hub-sections.ts`, `managers.workerChat`) shows only what reached the manager. The
-  manager's messages to its workers belong in it too, as right-hand bubbles, once the mailbox plan (decision D36)
-  records them; the user signed off the look with them (Harness #400, 2026-12-02).
 - **Research hits in a worker's form hand-off** — *needs a feature plan*, after the ai repo's **research: recall
   retrieval** follow-up: when the app holds a worker's form for its manager, put the cite lines of the current
   findings that answer each item into the hand-off message, so the manager reads them before it passes, answers or
@@ -587,7 +558,7 @@ User-facing features, those other work builds on first.
   decisions it touched), and push a short recent-topics list into a manager at start and after compaction, beside
   `decision show` and `research cards`. Research R30 gap G11.
 - **A plan-ready hold for the manager's review** — *needs a feature plan*: a worker at its Large workflow's
-  plan-ready stage reaches its manager only as a stop report, and the manager runs clear-and-make by hand
+  plan-ready stage reaches its manager only as a `worker-stopped` event, and the manager runs clear-and-make by hand
   (`agent-plugin/rules/manager.md` § Moving a worker from plan to make). Hold the worker at plan-ready for the manager's
   review, as a form is held, so the review is a state the app tracks (R33 G9, app half). Source: research R33, D49.
 - **Reference images in the brief and beside the render** — *needs a feature plan*: a brief for work with a look names
@@ -595,17 +566,19 @@ User-facing features, those other work builds on first.
   travels with the worker as data, and the forms popup draws a look item's reference beside its render (R33 V4, app
   half). Source: research R33, D49.
 - **A worker's stop as a decision gate** — *needs a feature plan*: the checklist Stop hook blocks a worker's stop until
-  it posted a `result` or ticked its plan box (R33 G1), with Claude Code's Stop `decision: block`. Source: research R33.
-- **Result checks on a worker's stop** — *needs a feature plan*: the stop report carries the test gate's result, the
-  diff stat, deleted tests and the commits since the last report, read from git (R33 G2). Source: research R33.
+  it sent a `result` message or ticked its plan box (R33 G1), with Claude Code's Stop `decision: block`. Source: research R33.
+- **Result checks on a worker's stop** — *needs a feature plan*: the `worker-stopped` event's `data` carries the test
+  gate's result, the diff stat, deleted tests and the commits since the last event, read from git (R33 G2). Source:
+  research R33.
 - **A look sign-off gate in make** — *needs a feature plan*: a plan's first-render sign-off becomes a state the make
   gate checks, so no build goes on in a look the user rejected (R33 V6). Source: research R33.
 - **Subagent finish seam** — *needs a feature plan*: an auri SubagentStop hook tells the app when a worker's subagent
   ends, so the app sees a worker that waits only on its own subagent (R33 G5). Source: research R33.
-- **Commit and push events to the manager** — *needs a feature plan*: the chatroom pre hook, which already sees
-  `git commit`, tells a worker's manager of each commit and push without a poll (R33 G3). Source: research R33.
+- **Commit and push events to the manager** — *needs a feature plan*: the board's `board.pre` hook, which already sees
+  `git commit`, has the app send a worker's manager a mailbox event for each commit and push, without a poll (R33 G3).
+  Source: research R33.
 - **A close-time check on a worker** — *needs a feature plan*: `sessions.closeSession` on a worker waits until it
-  posted its `result` and its retro is queued (R33 G10). Source: research R33.
+  sent its `result` message and its retro is queued (R33 G10). Source: research R33.
 - **Prompt and agent hooks for review** — *needs a feature plan*: a `prompt` or `agent` hook in the plugin judges a
   pass or a stop by model (R33 G12). Source: research R33.
 - **Render diff before the hand-off** — *needs a feature plan*: a local script compares a new render with its
@@ -618,10 +591,9 @@ User-facing features, those other work builds on first.
   cost or token count (R33 G8). Source: research R33.
 - **A runaway-output guard** — *needs a feature plan*: the app stops a worker that loops on the same output (R33 G11).
   Source: research R33.
-- **Stall watchdog and a queue for a resting manager** — *needs a feature plan*: a worker that sits working with no
-  tool call or idles on a question (R33 G4), and answers and reports that queue for a resting manager's next wake
-  (R33 G13), are built in the mailbox plan (intake I31, with the stop-report stall timer of I43, decision D36).
-  Source: research R33.
+- **Stall watchdog for a working worker** — *needs a feature plan*: the manager hears of a worker that sits in a turn
+  with no tool call, or idles on a question nobody answered (R33 G4). The `worker-stalled` event covers only a wait on
+  the worker's own subagents or background tasks (`managers.stallMinutes`). Source: research R33.
 - **Read-only Chat tab for terminal sessions** — *needs a feature plan*: a Chat tab for sessions started in a
   terminal, following the session's transcript file.
 - **"Always allow" on a chat permission card** — *needs a feature plan*: writes the rule to the project's local Claude
@@ -662,16 +634,6 @@ User-facing features, those other work builds on first.
   (https://orca.dev/docs/editing/viewers) cover sandboxed HTML, Mermaid with pan and zoom, PDF, images with a
   side-by-side diff of two versions, audio and video. The side-by-side image diff fits comparing a render against an
   earlier commit's.
-- **Chatroom: resolve a thread from the viewer** — *needs a feature plan*: the room service has `resolveThread`
-  (`src/plugins/chatroom/main/room-service.ts:1147`) but nothing calls it, so a thread stays open for good. Plan the
-  viewer action (key, confirm, how a resolved thread lists and whether a new post reopens it) and an agent tool if
-  agents should resolve their own. Source session: Claude Code ae5bbb7a-62aa-4437-8d30-93cd8c0132e0 in ai.
-- **Chatroom: wake a restored session that has not started** — *needs a feature plan*: delivery starts a resting row
-  only for a worker's question, blocker, handoff or result to its manager (`src/plugins/chatroom/main/delivery.ts`).
-  A restored row that is not a manager (a worker or a plain session), and a restored manager owed the user's word or
-  a heads-up, still rests, and its message is owed to its next message. Waking it means starting its process, which
-  needs chat to expose "never started since the app opened" apart from "stopped by the user" (a stopped row must stay
-  resting). Source session: Claude Code ae5bbb7a-62aa-4437-8d30-93cd8c0132e0 in ai.
 - **Wrap-up action chips act on click** — *needs a feature plan*: the wrap-up card (`wigley:wrap-up` § Your move)
   draws standard actions — `push`, `install`, `/clear`, `restart`, `make`, `device build` — as chips, but a visual's
   frame is sandboxed, so a chip only shows the word the user then types. A click could send that word to the
@@ -696,7 +658,7 @@ User-facing features, those other work builds on first.
   (https://github.com/nimbalyst/nimbalyst/releases/tag/v0.84.3). Accepted in harness watch 2026-11-23
   (`~/wigley-agents/factories/harness-watch/ledger/INDEX.md`).
 - **Scheduled tasks start on events** — *needs a feature plan*: scheduled tasks start only by clock or cron. Add
-  event triggers — a chatroom post, a land on `main`, a CI result, an MCP server event — and settle which events the
+  event triggers — a mailbox message, a land on `main`, a CI result, an MCP server event — and settle which events the
   app can observe and how a run receives the event's details. Reference: OpenCode 2.4.0 Automations
   (https://github.com/anomalyco/opencode/pull/65296), OpenHands 1.43.0. Accepted in harness watch 2026-11-23
   (`~/wigley-agents/factories/harness-watch/ledger/INDEX.md`).
@@ -834,19 +796,14 @@ Duplication and drift with no user-visible defect.
   go.
 - **A managers state module out of the managers main part** — *agent-ready*: `start()` in
   `src/plugins/managers/main/start.ts` is one long closure over the real, demo and published states, the change chain,
-  the route, link notes, the rules tool, the exemptions, controls, stop reports and the demo. Eight tasks edited it, and
+  the route, link notes, the rules tool, the exemptions, controls, stop events and the demo. Eight tasks edited it, and
   its chain is testable only through the whole-part harness. Extract the state (`load`, `queued`, `commit`, `applied`,
   `publish`, prune, `titleOf`) into `main/managers-model.ts`, and let `start.ts` compose collaborators over it. It grew
   about 330 lines in the managers-gaps plan, so also lift the bases (`wantedBases`, `setBases` and the `sessions.activity`
-  read behind the Waiting on you stage) into `main/manager-bases.ts` and the notification recording (`noticeSent` and
-  `noticeTakenIn` into `managers.notifications`) into a notifications recorder.
-- **Chat write-shaping as a pure module** — *agent-ready*: `withSendPrefix`, `writtenMessageOf`, `sendPrefixTextOf`
+  read behind the Waiting on you stage) into `main/manager-bases.ts`.
+- **Chat write-shaping as a pure module** — *agent-ready*: `writtenMessageOf`, `prefixMailIdsOf`
   and `tellPrefixes` in `src/plugins/chat/main/chat-sessions.ts` shape what a write carries and read no session state.
-  A pure module beside `notice-frame.ts` with a table test would hold them, and shrink the 5,800-line file.
-- **A restored noticed row never fires its notice events** — *needs a feature plan*: a row with a notice restored from
-  the saved queue after a relaunch writes later, but chat's once-per-row-and-id bookkeeping starts empty and the row's
-  `noticeSent` and `noticeTakenIn` do not fire for it, so a manager's notification for it stays not taken in. Decide
-  whether the restore reports the notice sent, or the write does.
+  A pure module with a table test would hold them, and shrink the 6,200-line file.
 - **Windows candidates for the `intake` program** — *agent-ready*: `INTAKE_CANDIDATES` in `src/shared/platform.ts`
   lists the same two names on every OS and no `.exe` or `.cmd` candidate. Check that Windows finds an installed
   `intake` through the PATH × PATHEXT lookup (unchecked), else a manager's Initiatives show none there; add candidates
@@ -857,18 +814,17 @@ Duplication and drift with no user-visible defect.
   (`docs/features/agent-chat/claude-stream.md` § Idle compaction) before changing it.
 - **Work-inbox and factory on the shared clock text** — *agent-ready*: `MONTHS` and the clock helpers in
   `src/plugins/work-inbox/page/inbox-state.ts` and `src/plugins/factory/page/factory-model.ts` copy
-  `src/shared/clock-text.ts` (`clockTime`, `monthDayText`), which managers and the chatroom now use.
+  `src/shared/clock-text.ts` (`clockTime`, `monthDayText`), which managers now uses.
 - **Export the initiatives watch's run helper** — *agent-ready*: task 12 of the managers-gaps plan says the parse and
   run helpers of `src/plugins/managers/main/initiatives-watch.ts` stay exported for the Checklist Fix plan's `session`
   ledgers, but the `run` over `intake` is a closure inside `createInitiativesWatch`. The Checklist Fix plan exports it
   when it needs it.
 - **Page pull-back routes match main's refusals** — *agent-ready*: a sent row still pulls back by click and Enter on
   the page though main refuses it with a log (`already sent`). Every route already goes through `pullBackQueued`, whose
-  gate `canPullBack` (`chat-state.ts`) tests only a row with a notice. `<Leader>cp` already skips sent rows. Refusing
+  gate `canPullBack` (`chat-state.ts`) tests only a row carrying mail (`message.mail`). `<Leader>cp` already skips sent rows. Refusing
   sent rows takes `canPullBack` also testing `sentEntryId`, which also moves `pullsBack` and `is-kept` for sent rows.
-- **Managers layout font nudges** — *agent-ready*: besides the worker chat's signed-off sizes, `layout.css` in
-  `src/plugins/managers/layouts/default/` keeps other `± 1px` size and spacing nudges (about lines 12, 21,
-  43-44, 173). Check each against the signed-off look in `docs/features/managers/mock.md`.
+- **Managers layout font nudges** — *agent-ready*: `layout.css` in `src/plugins/managers/layouts/default/` keeps
+  `± 1px` size and spacing nudges; re-find their lines. Check each against the signed-off look in `docs/features/managers/mock.md`.
 - **One token-count formatter for layouts** — *agent-ready*: `tokenCount` in
   `src/plugins/managers/page/worker-line.ts` copies the agent box layout's formatter
   (`src/plugins/agent-strip/layouts/default/layout.js`). A `kit.tokenCount(tokens)` beside `BaseKit.duration` in
@@ -912,8 +868,8 @@ Duplication and drift with no user-visible defect.
   control its own harness lacks (chat's `prepareLaunch`). A second harness needs the editor and tools to read the
   controls of the profile's harness (chat's `harnessOfProfile` in `src/plugins/chat/main/lookups.ts`). Source: the
   merge of main into `scheduled-tasks-plan`.
-- **One `isStringOrNull` in `src/shared/json.ts`** — *agent-ready*: four copies exist —
-  `src/plugins/chatroom/contract.ts:56` (exported type guard), `src/plugins/notes/draft.ts:33` (type guard),
+- **One `isStringOrNull` in `src/shared/json.ts`** — *agent-ready*: three copies exist —
+  `src/plugins/notes/draft.ts:33` (type guard),
   `src/plugins/workflow/plan/` (the former `workflow-large/contract.ts:197`; re-check the line) and `src/plugins/workflow/main/flow-store.ts:278` (both `boolean`).
   Move the type guard into `src/shared/json.ts` beside `isJsonObject` and point every copy at it. Source session:
   Claude Code ae5bbb7a-62aa-4437-8d30-93cd8c0132e0 in ai.
@@ -928,6 +884,17 @@ Duplication and drift with no user-visible defect.
   Move them into one shared helper both hooks import. With the move, key look-checks' once-per-heading state on the
   heading plus the failing image paths, so that a new failing render under the same heading is checked again. Source: the
   visual-validation step 1 review, Q6.
+- **Retro drops its read of the chatroom-era frame and wake** — *agent-ready*: the messaging rebuild (plan task 14)
+  kept `LEGACY_FRAME` and `LEGACY_WAKE` in the `ai` repo's `wigley-ai-marketplace/plugins/wigley/scripts/retro/transcript.py`,
+  so a transcript written before the mailbox's install reads its peer and chatroom words as `legacy` mail, never as the
+  user's. Once no transcript older than that install is digested (`ledger.STALE_DAYS` after the install), remove both
+  patterns, their `legacy` branch in `mail_prompt` and their rows in `tests/test_transcript.py` and `test_digest.py`.
+  Source: the messaging-rebuild plan's seam check.
+- **Chat's mail waiters get a module of their own** — *needs a feature plan*: the calls waiting to hear whether a
+  process took a message in (`sendForReview`, `sendIntoTurn`, send prefixes) settle by rules spread over
+  `forgetWritten`, `letGoOfProcess`, `takeIn` and the replay path in `src/plugins/chat/main/chat-sessions.ts`, each
+  carrying a long comment to explain them. Move waiter settling into one module with its own table tests, so one place
+  owns when each waiter settles. Source: the messaging rebuild re-review (manager's pick: follow-up).
 
 ## Latent defects and tests
 
@@ -973,9 +940,9 @@ because the earlier items rewrite many of these tests anyway.
 - **Auto-retro's queue emptied on a drive restart with kept sessions** — *agent-ready*: in a drive run under the fake
   harness, a `restart` that kept sessions emptied `plugin-data/auto-retro/queue.json` about 3 s into the start, with no
   log line and no launched row, for items in both the old and the new shape; `core.restartPlugin` on the same file
-  loaded and launched them. Unproven theory: the fake harness numbers host ids from `fake-session-1` again on each
-  start, so they collide with the kept sessions' ids. Reproduce, and either prove the collision (fake-only) or find the
-  path that drops queued items. Main-process log lines from before the page connects are lost too, which hid it.
+  loaded and launched them. The suspected cause, the fake harness numbering host ids from `fake-session-1` again on each
+  start, is gone: the composition root gives the fake a run tag (`fake-session-<tag>-<n>`). Reproduce the restart: if
+  the queue still empties, find the path that drops queued items; if not, remove this item. Main-process log lines from before the page connects are lost too, which hid it.
 - **A retro row closed by hand during its settle wait logs "closed before done"** — *agent-ready*: closing a retro row
   that already read done, while `auto-retro.settleSeconds` held it, logs `retro <id> closed before done; … not
   analyzed` every time (`isSettling` in `src/plugins/auto-retro/main/start.ts`); the request file is still removed.
@@ -998,11 +965,6 @@ because the earlier items rewrite many of these tests anyway.
   cancelled-preview step assumes main's forms state is fresh on each page load, so it fails only when an earlier step
   reloaded the page (seen in the managers-gaps final verification). Have the step set up its own state, or reset it.
   Code: `src/plugins/forms/main/selftest-script.ts`.
-- **`managers.seed` after an app restart collides on fake host ids** — *agent-ready*: the fake harness numbers host
-  ids from `fake-session-1` in each app run, so the first seed after a restart fails `row <id> has no host session id`
-  (`Host session fake-session-1 is already open`) and a second seed works. The seed also remembers its earlier rows in
-  memory only, so after a restart it leaves the previous run's seed rows open. Number fake host ids past the restored
-  ones and keep the seed's rows across a restart. Code: `src/shared/fake-agent-harness.ts`, managers `drive-actions.ts`.
 - **No drive route stops one session's process** — *agent-ready*: the drive can stop every process (`Space b X`) or
   have the fake end its own (`fake: end`), but not stop one session as the user would, so a check like "a stopped
   manager holds no form" needs the stop-all. Add a drive action for one session's stop.
@@ -1046,24 +1008,10 @@ because the earlier items rewrite many of these tests anyway.
   the file alone. Seen in the shareable-app plan's final verification. Find which watch event the window misses before
   widening any timeout.
 
-- **A second `chat.start` hangs the drive run** — *agent-ready*: in a drive run (fake harness), after the first
-  session ran `fake: agents`, a second `npm run drive -- do chat.start` never returned and every later drive command,
-  `eval 1+1` included, hung until `restart`; a retry after the restart hung the same way. Seen in the builds plan's
-  task 10 drive (check 11's hidden-hub case). The terminal plan's live session hit it on `main` too, after a drive
-  `restart` with a restored session, and found a cause: the fake harness mints `fake-session-${++mintedSessionIds}`
-  (`src/shared/fake-agent-harness.ts:2231`), a counter that restarts at 1 in each app process, so the new session
-  gets the restored row's id; `setHostSessionId` throws on the duplicate and `adoptHostId`'s catch
-  (`src/plugins/chat/main/chat-sessions.ts:2182`) logs `not moved to host` without settling or rejecting the row's
-  `hostIdWaiters`, so the drive `chat.start` action's `hostSessionIdSettled` wait (`src/plugins/chat/main/start.ts`
-  ~195) never ends and the drive queue holds every later command. Fix: mint fake ids unique across restarts, and make
-  the catch reject the waiters as `rejectHostIdWaiters` does. Unchecked: whether the builds-plan case (no restart)
-  has the same cause.
-- **`npm run selftest` fails 11 steps on `main`** — *agent-ready*: 7 chatroom steps, from `j ×4 -> [chatroom] list
-  cursor on chatroom-selftest/plan-demo not reached in 4 presses` on (the side bar now lists `chatroom lead (session)`
-  above `plan-demo`, so the presses stop on the session thread), and 4 `[keys] unplaced` scheduling binds (`a`
-  `scheduling.newTask` in `scheduling.list`; `i`, `<Tab>`, `<S-Tab>` in `scheduling.editor`, `src/plugins/keymap.ts`
-  ~1205–1250), which the scheduling layout gives no anchor. Fix: make the chatroom step follow the list's order, and
-  anchor or re-scope the scheduling binds. Found by the terminal plan's live session, run on `main` to compare.
+- **`npm run selftest` fails 4 scheduling key steps on `main`** — *agent-ready*: 4 `[keys] unplaced` scheduling binds
+  (`a` `scheduling.newTask` in `scheduling.list`; `i`, `<Tab>`, `<S-Tab>` in `scheduling.editor`,
+  `src/plugins/keymap.ts` ~1205–1250), which the scheduling layout gives no anchor. Fix: anchor or re-scope the
+  scheduling binds. Found by the terminal plan's live session, run on `main` to compare.
 
 - **The hosted busy rule lacks the adapter's interrupt rescues** — *needs a feature plan*: the host's busy reading
   (`src/session-host/process-table.ts`, `CLAUDE_IDLE_RULE` in `src/plugins/claude-code/main/claude-launch.ts`) now has
@@ -1310,20 +1258,6 @@ because the earlier items rewrite many of these tests anyway.
   `src/renderer/markdown-it/markdown-it-renderer.ts` (`pushBlockAsText`, `:565-579`, called at `:347-349`) draws one
   paragraph per source line with no `data-md-lines`, while a block that renders carries its `map` marks. Text from a
   broken block cannot be marked or picked by line. Give each fallback paragraph its source line range.
-- **Chatroom: room names past the file-name limit** — *agent-ready*: a room's file name is its name with each unsafe
-  character written as `%XX` per UTF-8 byte (`src/plugins/chatroom/main/room-store.ts:15`), so a long or non-ASCII
-  name passes 255 bytes and the write fails with `ENAMETOOLONG`. Cap the encoded length where a name is accepted (a
-  refusal the tool reports) or hash the tail of a long name; add a table row for a 300-byte name. Source session:
-  Claude Code ae5bbb7a-62aa-4437-8d30-93cd8c0132e0 in ai.
-- **Chatroom: the board keeps an expired claim until something else refreshes it** — *agent-ready*: the board drops a
-  claim past `expiresAt` only when it is next built (`src/plugins/chatroom/main/board.ts:120`), so an open viewer
-  shows an expired claim until a post or session event. Arm one timer per room at the earliest live `expiresAt` and
-  refresh the room's board when it fires; test it with the harness's fake clock. Source session: Claude Code
-  ae5bbb7a-62aa-4437-8d30-93cd8c0132e0 in ai.
-- **Chatroom self-test fixture: a re-seed after a failed seed duplicates its sessions** — *agent-ready*:
-  `seedChatroomFixture` (`src/plugins/chatroom/main/selftest-fixture.ts:46`) creates its two rows without looking for
-  rows a failed earlier seed left, so a retry adds a second pair. Reuse the rows by title, or remove them before
-  seeding. Source session: Claude Code ae5bbb7a-62aa-4437-8d30-93cd8c0132e0 in ai.
 - **Demo: the real-session step's row lands in recency and saved panes** — *needs a feature plan*: page readers spot
   a demo row by its harness, but the real-session step runs on the claude harness as an ephemeral session, so
   `sessions/page/session-recency.ts` stamps it and `pane-sessions.ts` saves its `hostSessionId` to uiState. Carry
@@ -1338,8 +1272,7 @@ because the earlier items rewrite many of these tests anyway.
   to the real draft (`notes/page/popup.ts` ~970); the Docs sample split uses the real uiState key, so a drag writes
   the user's tree width (`docs/page/start.ts` `createAddedView`); `live-view/window-pick.ts` `UNITY_EDITOR_TITLE` is
   loose; `next`/`previous`/`reset` with no held step enter the first step (`run-driver.ts`), with no test row;
-  `goToCursor` (`demo/page/start.ts`) runs outside the page queue; chatroom `addSessionEntry` writes the real room's
-  agent entries for demo sessions. Source: demo-mode review lanes C, D and 2.
+  `goToCursor` (`demo/page/start.ts`) runs outside the page queue. Source: demo-mode review lanes C, D and 2.
 - **Demo self-test: the walk's end depends on the last beat** — *agent-ready*: the walk's `until` waits on the last
   beat succeeding, and the report is taken before the final leave (`demo/main/selftest-script.ts`). Wait on the
   driver's step state instead, and report after the leave. Source: demo-mode review, lane 08 M2/M3.
@@ -1371,7 +1304,7 @@ because the earlier items rewrite many of these tests anyway.
   self-test, where `fixtureWritten` is a real write. Check `isDisposed` before logging, with a table row in the
   `registerLayoutsAfter` test. The rest of that file holds no continuation that logs or toasts after stop.
 - **Teardowns and guards still without a test row** — task 24 Rule 1 and Rule 3 coverage left over: no throwing-dispose
-  row for chatroom-view, settings-view (`disposeEntries`), the Settings page start, problem-workspace, forms-view and
+  row for settings-view (`disposeEntries`), the Settings page start, problem-workspace, forms-view and
   round-view (reached only through the forms start row); no `disposeDraws`-throws row for schedules-view,
   task-editor and backlog-view, whose harnesses lack a throwing drawn-part fake; no guard row for problem-workspace's
   `writeQuit` (`src/plugins/practice/page/problem-workspace.ts:1066`); the audio-picker and primer main teardowns
@@ -1435,3 +1368,18 @@ because the earlier items rewrite many of these tests anyway.
   background work ends during a user turn, the turn's idle runs a waiting `/restart` at once; if Claude had a
   task-notification turn queued behind that idle, the swap ends the process first. Whether a resumed conversation
   keeps an undelivered task notification is unchecked.
+- **The board hook misses a commit behind `cd`, `--no-pager`, `-P` or `--git-dir`** — *agent-ready*: `_git_commands` in
+  `agent-plugin/scripts/board/hook.py` steps over only the `-C` and `-c` pairs (`GIT_PAIR_OPTIONS`) between `git` and
+  its subcommand, so `git --no-pager commit`, `git -P commit` and `git --git-dir=<dir> commit` are not seen as commits,
+  and a `cd <dir> && git commit` is checked against the hook input's folder, not the one `cd` moved to. The commit
+  check then names no path. Skip the no-value global options, read `--git-dir` and `--work-tree` as folders, and track
+  a leading `cd`, with a row in `tests/` for each. Source: the messaging rebuild review.
+- **Delete the one-release chatroom hook stub** — *agent-ready*: `agent-plugin/scripts/chatroom/hook.py` exits 0 and
+  prints nothing, kept so a live session whose `hooks.json` named it before the messaging rebuild keeps working from the
+  new plugin root; `scripts/board/hook.py` replaced it. A release after the rebuild ships, delete the file and its
+  folder; no `hooks.json` row or test names it. Source: the messaging rebuild review.
+- **The board matches a commit's glob pathspec by claim rules, not git's** — *agent-ready*: a commit given a quoted
+  glob such as `src/*.md` stages `src/sub/x.md` too (git's pathspec `*` crosses `/`), but the board's commit check
+  matches the glob with the claim rule (`claimCoversPath`, where `*` stops at `/`), so a claim on `src/sub/x.md` is
+  not warned of. Match commit pathspecs with git's own glob rules (or ask git: `git ls-files -- <pathspec>`), with a
+  row in `src/plugins/board/main/hook-handlers.test.ts`. Source: the messaging rebuild re-review 2 (user: follow-up).

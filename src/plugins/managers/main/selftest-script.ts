@@ -36,7 +36,9 @@ const GROUPS: SelfTestGroup[] = [
         alsoExpect: [
           /^\[managers\] section: managers 1, workers 0$/,
           new RegExp(`^\\[managers\\] card ${BOSS_TITLE}: open$`),
-          new RegExp(`^\\[managers\\] card tags ${BOSS_TITLE}: ${BOSS_PROFILE}$`),
+          new RegExp(
+            `^\\[managers\\] card tags ${BOSS_TITLE}: ${BOSS_PROFILE}$`,
+          ),
         ],
         why: 'The manager draws as a brief card of one row: its title and its profile tag. It has no ledger, no hold and no workers, so no Needs you and no folded workers.',
       },

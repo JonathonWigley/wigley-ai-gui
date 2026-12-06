@@ -7,7 +7,10 @@ import {
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
 import { createRegistrations } from '../../../shared/registrations';
-import { previewSessions } from '../../agent-form-fakes.test-support';
+import {
+  fakeMailbox,
+  previewSessions,
+} from '../../agent-form-fakes.test-support';
 import { type ChatMainExports, chatMainKey } from '../../chat/contract';
 import {
   type FormBody,
@@ -54,8 +57,7 @@ function flush(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-// Forms started with a demo-step registry the test reads, chat's wake and
-// close recorded.
+// Forms started with a demo-step registry the test reads, chat's wake and close recorded, over a fake mailbox.
 function startForms() {
   const demoSteps = createDemoStepRegistry<DemoMainStep>();
   const sessions = previewSessions();
@@ -72,6 +74,7 @@ function startForms() {
             close: chat.close,
           }) as unknown as ChatMainExports,
       ),
+      fakeMailbox(),
       sessions.dependency,
     ],
     services: {

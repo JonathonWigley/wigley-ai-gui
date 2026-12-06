@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coreScopeSlot } from '../../../contracts/core-state';
-import type { ChatEntry, ChatImage } from '../../../contracts/agent';
+import {
+  type ChatEntry,
+  type ChatImage,
+  MAIN_AGENT_ID,
+} from '../../../contracts/agent';
 import type { EditorEvents, EditorHost } from '../../../contracts/editor';
 import type { KeyedSlotWriter } from '../../../contracts/state';
 import { NO_FENCES } from '../../../shared/page/markdown-mount.test-support';
@@ -62,7 +66,6 @@ const SESSION: ChatSessionState = {
   headless: false,
   userStopped: false,
   chatOnly: false,
-  held: null,
 };
 
 const notice = (id: string): ChatEntry => ({
@@ -73,6 +76,19 @@ const notice = (id: string): ChatEntry => ({
   tone: 'info',
   raw: [],
 });
+
+const TELL_USER: ChatEntry = {
+  kind: 'tool',
+  id: 't1',
+  at: 1000,
+  agentId: MAIN_AGENT_ID,
+  toolUseId: 'use-t1',
+  name: 'tell_user',
+  input: { text: 'Done' },
+  summary: 'Done',
+  result: null,
+  raw: [],
+};
 
 const PNG: ChatImage = { mediaType: 'image/png', data: 'cG5n' };
 
@@ -663,5 +679,36 @@ describe('chat page part', () => {
     first.dispose();
 
     expect(() => add(viewOf(createRegistrations()))).not.toThrow();
+  });
+
+  // Breaks if one consumer's dispose drops a message tool another still holds,
+  // or the last dispose leaves its calls drawn as messages.
+  it('exports_MessageToolAddedTwice_DrawsUntilTheLastDispose', async () => {
+    // A drawn assistant message reads the list's scroll padding.
+    vi.stubGlobal('getComputedStyle', () => ({ scrollPaddingBottom: '0px' }));
+    const tabs: HTMLElement[] = [];
+    const harness = startChatPage(
+      () => undefined,
+      () => false,
+      () => undefined,
+      (element) => tabs.push(element),
+    );
+    const viewOf = (consumer: ReturnType<typeof createRegistrations>) =>
+      harness.started().exports?.(consumer) as ChatPageExports;
+    const first = createRegistrations();
+    const second = createRegistrations();
+    viewOf(first).addMessageTool('tell_user');
+    viewOf(second).addMessageTool('tell_user');
+    loadSessions(harness, [{ ...SESSION, entries: [TELL_USER] }]);
+    const messages = () => findAll(asFake(tabs[0]), 'chat-assistant').length;
+    const counts = [messages()];
+
+    first.dispose();
+    counts.push(messages());
+    second.dispose();
+    counts.push(messages());
+
+    expect(counts).toEqual([1, 1, 0]);
+    await harness.stop();
   });
 });

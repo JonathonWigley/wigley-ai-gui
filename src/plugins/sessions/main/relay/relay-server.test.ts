@@ -32,7 +32,7 @@ const HELLO: RelayHello = {
 const HOOK_HELLO: RelayHello = {
   ...HELLO,
   protocol: HOOK_PROTOCOL,
-  hook: 'chatroom.pre',
+  hook: 'board.pre',
 };
 
 // The session info every hook test's hello carries.
@@ -558,7 +558,7 @@ describe('startRelayServer', () => {
 
     expect(written).toBe('{"ok":true,"reply":{"verdict":"allow"}}\n');
     expect(recorded.calls).toEqual([
-      ['chatroom.pre', HOOK_INFO, { tool: 'edit' }],
+      ['board.pre', HOOK_INFO, { tool: 'edit' }],
     ]);
     expect(fake.started).toEqual([]);
   });

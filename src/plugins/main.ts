@@ -11,11 +11,11 @@ import { agentsMainPart } from './agents/main/start';
 import { autoCompactMainPart } from './auto-compact/main/start';
 import { autoRetroMainPart } from './auto-retro/main/start';
 import { backlogMainPart } from './backlog/main/start';
+import { boardMainPart } from './board/main/start';
 import { buildsMainPart } from './builds/main/start';
 import { buildsLocalMainPart } from './builds-local/main/start';
 import { buildsTeamcityMainPart } from './builds-teamcity/main/start';
 import { chatMainPart } from './chat/main/start';
-import { chatroomMainPart } from './chatroom/main/start';
 import { claudeCodeMainPart } from './claude-code/main/start';
 import { demoMainPart } from './demo/main/start';
 import { docsMainPart } from './docs/main/start';
@@ -26,6 +26,7 @@ import { galleryMainPart } from './gallery/main/start';
 import { keysMainPart } from './keys/main/start';
 import { labelsMainPart } from './labels/main/start';
 import { liveViewMainPart } from './live-view/main/start';
+import { mailboxMainPart } from './mailbox/main/start';
 import { managersMainPart } from './managers/main/start';
 import { notesMainPart } from './notes/main/start';
 import { permissionReviewMainPart } from './permission-review/main/start';
@@ -74,7 +75,8 @@ export const mainParts: readonly MainPart[] = [
   contextSourcesMainPart,
   permissionReviewMainPart,
   liveViewMainPart,
-  chatroomMainPart,
+  mailboxMainPart,
+  boardMainPart,
   docsMainPart,
   settingsMainPart,
   scopedAgentsMainPart,

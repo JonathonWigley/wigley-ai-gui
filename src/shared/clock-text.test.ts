@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clockTime, monthDayText } from './clock-text';
+import { clockTime, dayText, monthDayText } from './clock-text';
 
 // Local times, so the text reads the same in any time zone.
 function localAt(month: number, day: number, hour: number, minute = 0) {
@@ -44,5 +44,16 @@ describe('clock text', () => {
       clock,
       monthDay,
     });
+  });
+
+  // Breaks if yesterday reads as a date, a time just past midnight reads by the 24 hours before now rather than the
+  // calendar day, or a clock running ahead of `now` drops the day line to a date.
+  it.each<{ case: string; at: number; day: string }>([
+    { case: 'two days ago', at: localAt(11, 30, 23, 59), day: 'Nov 30' },
+    { case: 'yesterday', at: localAt(12, 1, 0, 5), day: 'Yesterday' },
+    { case: 'earlier today', at: localAt(12, 2, 0, 7), day: 'Today' },
+    { case: 'later than now', at: localAt(12, 3, 1, 0), day: 'Today' },
+  ])('dayText ($case)', ({ at, day }) => {
+    expect(dayText(at, localAt(12, 2, 9, 30))).toBe(day);
   });
 });

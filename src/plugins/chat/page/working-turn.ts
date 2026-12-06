@@ -7,13 +7,15 @@ import type {
   WorkingState,
 } from '../layouts/layout';
 import { isStep, type StepEntry } from './activity-runs';
+import { messageToolText } from './message-tools';
 
 type ResultEntry = Extract<ChatEntry, { kind: 'result' }>;
 
 // The activity dock's input while the session works. The turn starts at the
 // later of the last `user` entry and the first entry after the last `result`
 // entry; with neither, it is every entry. A turn with no entries starts at
-// `now`. Steps leave out subagents' steps, and the state reads the main
+// `now`. Steps leave out subagents' steps and the message tool entries
+// `isMessageTool` makes (`messageToolText`), and the state reads the main
 // agent's entries only. While `compaction` is not null
 // the state is `compacting` and the time counts from the compaction's start,
 // whatever the turn does.
@@ -21,9 +23,10 @@ export function workingInput(
   entries: readonly ChatEntry[],
   now: number,
   compaction: SessionCompaction | null,
+  isMessageTool: (entry: ChatEntry) => boolean,
 ): LiveWorkingInput {
   const turn = entries.slice(turnStart(entries));
-  const steps = turn.filter(isDockStep);
+  const steps = dockSteps(turn, isMessageTool);
   if (compaction !== null) {
     return {
       state: 'compacting',
@@ -62,9 +65,11 @@ export function isTurnEmpty(entries: readonly ChatEntry[]): boolean {
 
 // The activity dock's finished line once the session is idle: the turn is
 // every entry from the last `user` entry on (every entry with none), results
-// before the last one included. Null when the turn holds no `result`.
+// before the last one included, its steps as `workingInput` reads them. Null
+// when the turn holds no `result`.
 export function doneInput(
   entries: readonly ChatEntry[],
+  isMessageTool: (entry: ChatEntry) => boolean,
 ): DoneWorkingInput | null {
   const lastUser = entries.findLastIndex((entry) => entry.kind === 'user');
   const turn = entries.slice(Math.max(lastUser, 0));
@@ -77,7 +82,7 @@ export function doneInput(
   }
   return {
     state: 'done',
-    steps: turn.filter(isDockStep),
+    steps: dockSteps(turn, isMessageTool),
     startedAt: turn[0].at,
     endedAt: lastResult.at,
     stopReason: lastResult.stopReason,
@@ -85,8 +90,10 @@ export function doneInput(
   };
 }
 
-// How many steps the turn ending at result `resultId` took: the dock's steps from
-// that turn's start, the later of the last `user` entry and the previous result.
+// How many steps the turn ending at result `resultId` took: the main agent's
+// steps from that turn's start, the later of the last `user` entry and the
+// previous result. `entries` are as the list shows them, so a message tool
+// entry is already a message and the count matches the dock's steps.
 export function resultStepCount(
   entries: readonly ChatEntry[],
   resultId: string,
@@ -95,7 +102,7 @@ export function resultStepCount(
     0,
     entries.findIndex((entry) => entry.id === resultId),
   );
-  return before.slice(turnStart(before)).filter(isDockStep).length;
+  return before.slice(turnStart(before)).filter(isMainStep).length;
 }
 
 // The Main agent section's summary: a live dock's time as `m:ss`, `h:mm:ss` from
@@ -145,10 +152,22 @@ function turnState(turn: readonly ChatEntry[]): WorkingState {
   return 'thinking';
 }
 
-// A step the dock shows: every step but a subagent's.
-function isDockStep(entry: ChatEntry): entry is StepEntry {
+// Every step but a subagent's.
+function isMainStep(entry: ChatEntry): entry is StepEntry {
   return (
     isStep(entry) && (entry.kind === 'raw' || entry.agentId === MAIN_AGENT_ID)
+  );
+}
+
+// The steps the dock shows of `turn`: its main steps but the message tool
+// entries (`messageToolText`), which chat draws as messages.
+function dockSteps(
+  turn: readonly ChatEntry[],
+  isMessageTool: (entry: ChatEntry) => boolean,
+): StepEntry[] {
+  return turn.filter(
+    (entry): entry is StepEntry =>
+      isMainStep(entry) && messageToolText(entry, isMessageTool) === null,
   );
 }
 

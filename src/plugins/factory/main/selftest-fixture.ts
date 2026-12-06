@@ -17,7 +17,7 @@ function mondayAt(hour: number, minute: number): string {
 const RAN_AT = mondayAt(11, 17);
 
 const PLAN_READER_TARGET = '~/fixture/skills/feature/plan-reader.md';
-const CHATROOM_TARGET = '~/fixture/agent-plugin/skills/chatroom/SKILL.md';
+const NOTES_TARGET = '~/fixture/agent-plugin/skills/notes/SKILL.md';
 const RETRO_SKILL_TARGET = '~/fixture/skills/retro/SKILL.md';
 
 // The report's changes for a card with no authored `## Card`: each edited
@@ -44,12 +44,12 @@ function retroCandidates(): FactoryCandidate[] {
       note: 'The reader passed a plan missing three doc references.',
     },
   ];
-  const chatroomFinding =
-    'The chatroom skill says you read the whole room and tells agents to post blockers naming you. You said you never read the chatroom.';
-  const chatroomSession = {
+  const notesFinding =
+    'The notes skill says you read the whole log and tells agents to write blockers naming you. You said you never read the notes log.';
+  const notesSession = {
     id: '9797b59a',
     date: '2026-11-25',
-    note: 'An agent proposed sending the weekly review through the chatroom.',
+    note: 'An agent proposed sending the weekly review through the notes log.',
   };
   const pointerFinding =
     'Two skills named a script path that moved. Fixed without review, since it corrects a fact.';
@@ -105,28 +105,28 @@ function retroCandidates(): FactoryCandidate[] {
       },
     },
     {
-      slug: 'chatroom-agent-only',
-      title: 'The chatroom carries agent traffic only',
+      slug: 'notes-agent-only',
+      title: 'The notes log carries agent traffic only',
       kind: 'Skill fix',
       severity: null,
       status: 'carded',
       queue: 'card',
-      sessions: [chatroomSession],
+      sessions: [notesSession],
       draft: 'fresh',
       commit: null,
       notice_reason: null,
       card: {
-        headline: chatroomFinding,
+        headline: notesFinding,
         changes: {
-          today: ['chatroom/SKILL.md: posts go to every session'],
+          today: ['notes/SKILL.md: entries go to every session'],
           after: [
             {
-              text: 'chatroom/SKILL.md: a question for the user goes to the user only',
+              text: 'notes/SKILL.md: a question for the user goes to the user only',
               new: false,
             },
           ],
         },
-        why: { problem: chatroomFinding, seen: '1 session' },
+        why: { problem: notesFinding, seen: '1 session' },
         performance: {
           kind: 'trial',
           stale: false,
@@ -165,7 +165,7 @@ function retroCandidates(): FactoryCandidate[] {
             'Met: asking the user rose from 1 of 8 to 8 of 8 on sonnet, and handing work to a peer held at 8 of 8.',
           edits: [
             {
-              path: CHATROOM_TARGET,
+              path: NOTES_TARGET,
               old: 'shared by its agent sessions, their subagents and the user, who reads all of it.',
               new: "shared by its agent sessions and their subagents. The user does not read it,\nso anything the user must answer goes in the session's reply or a form.",
             },
@@ -173,8 +173,8 @@ function retroCandidates(): FactoryCandidate[] {
           draft_text: null,
           occurrences: [
             {
-              date: chatroomSession.date,
-              note: chatroomSession.note,
+              date: notesSession.date,
+              note: notesSession.note,
               new: true,
             },
           ],
@@ -415,7 +415,7 @@ export function factoryFixtureState(): FactoryState {
     tasks: fixtureTasks(),
     report: fixtureReport(),
     decisions: {},
-    failures: { 'retro/chatroom-agent-only': 'git push was refused' },
+    failures: { 'retro/notes-agent-only': 'git push was refused' },
     apply: { phase: 'idle', sessionRow: null, steps: [] },
   };
 }

@@ -40,7 +40,7 @@ describe('createHookRoutes', () => {
   }>([
     {
       case: 'handler found and resolves',
-      name: 'chatroom.pre',
+      name: 'board.pre',
       info: hookInfo('host-1', null),
       fails: false,
       expected: { ok: true, reply: { verdict: 'allow' } },
@@ -49,7 +49,7 @@ describe('createHookRoutes', () => {
     },
     {
       case: 'found by row id with a null host id',
-      name: 'chatroom.pre',
+      name: 'board.pre',
       info: hookInfo(null, 'row-1'),
       fails: false,
       expected: { ok: true, reply: { verdict: 'allow' } },
@@ -58,16 +58,16 @@ describe('createHookRoutes', () => {
     },
     {
       case: 'unknown name',
-      name: 'chatroom.post',
+      name: 'board.post',
       info: hookInfo('host-1', null),
       fails: false,
-      expected: { ok: false, error: 'no hook handler named chatroom.post' },
+      expected: { ok: false, error: 'no hook handler named board.post' },
       received: [],
       logged: [],
     },
     {
       case: 'null host id and no row id',
-      name: 'chatroom.pre',
+      name: 'board.pre',
       info: hookInfo(null, null),
       fails: false,
       expected: { ok: false, error: 'no live session holds host id none' },
@@ -76,7 +76,7 @@ describe('createHookRoutes', () => {
     },
     {
       case: 'unknown host id',
-      name: 'chatroom.pre',
+      name: 'board.pre',
       info: hookInfo('host-9', null),
       fails: false,
       expected: { ok: false, error: 'no live session holds host id host-9' },
@@ -85,12 +85,12 @@ describe('createHookRoutes', () => {
     },
     {
       case: 'handler rejects',
-      name: 'chatroom.pre',
+      name: 'board.pre',
       info: hookInfo('host-1', null),
       fails: true,
-      expected: { ok: false, error: 'room store unavailable' },
+      expected: { ok: false, error: 'board feed unavailable' },
       received: [[SESSION, { tool: 'edit' }]],
-      logged: ['hook chatroom.pre failed: room store unavailable'],
+      logged: ['hook board.pre failed: board feed unavailable'],
     },
   ])('answer_Outcomes: $case', async ({ name, info, fails, ...outcome }) => {
     const received: [AgentSession, unknown][] = [];
@@ -98,14 +98,14 @@ describe('createHookRoutes', () => {
     const handler: HookHandler = async (session, request) => {
       received.push([session, request]);
       if (fails) {
-        throw new Error('room store unavailable');
+        throw new Error('board feed unavailable');
       }
       return { verdict: 'allow' };
     };
     const routes = createHookRoutes(sessionOf, (message) =>
       logged.push(message),
     );
-    routes.add('chatroom.pre', handler);
+    routes.add('board.pre', handler);
 
     const reply = await routes.answer(name, info, { tool: 'edit' });
 
@@ -116,17 +116,17 @@ describe('createHookRoutes', () => {
 
   it('add_NameHeld_Throws', async () => {
     const routes = createHookRoutes(sessionOf, () => {});
-    const first = routes.add('chatroom.pre', async () => ({ from: 'first' }));
+    const first = routes.add('board.pre', async () => ({ from: 'first' }));
 
     expect(() =>
-      routes.add('chatroom.pre', async () => ({ from: 'second' })),
-    ).toThrow('hook handler chatroom.pre is already registered');
+      routes.add('board.pre', async () => ({ from: 'second' })),
+    ).toThrow('hook handler board.pre is already registered');
     first.dispose();
-    routes.add('chatroom.pre', async () => ({ from: 'second' }));
+    routes.add('board.pre', async () => ({ from: 'second' }));
     first.dispose();
 
     expect(
-      await routes.answer('chatroom.pre', hookInfo('host-1', null), {}),
+      await routes.answer('board.pre', hookInfo('host-1', null), {}),
     ).toEqual({ ok: true, reply: { from: 'second' } });
   });
 });

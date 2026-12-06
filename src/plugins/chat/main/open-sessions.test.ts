@@ -43,7 +43,6 @@ const TWO_SESSIONS: SavedSessions = {
       instructions: ['own note'],
       typed: ['yes'],
       owner: 'practice',
-      deliveryHeld: true,
     },
     {
       hostSessionId: 's-beta',
@@ -74,7 +73,6 @@ const TWO_SESSIONS: SavedSessions = {
       instructions: [],
       typed: [],
       owner: null,
-      deliveryHeld: false,
     },
   ],
   selectedHostSessionId: 's-beta',
@@ -108,7 +106,6 @@ const ONE_SESSION: SavedSessions = {
       instructions: [],
       typed: [],
       owner: null,
-      deliveryHeld: false,
     },
   ],
   selectedHostSessionId: null,
@@ -116,9 +113,11 @@ const ONE_SESSION: SavedSessions = {
 
 function setUp() {
   const data = createMemoryFiles();
+  const logged: string[] = [];
   return {
     data,
-    open: createOpenSessions(data),
+    logged,
+    open: createOpenSessions(data, (line) => logged.push(line)),
     saved: async (): Promise<unknown> =>
       JSON.parse(await data.read(OPEN_SESSIONS_FILE)),
   };
@@ -179,7 +178,6 @@ describe('createOpenSessions', () => {
             instructions: [],
             typed: [],
             owner: null,
-            deliveryHeld: false,
           },
         ],
         selectedHostSessionId: null,
@@ -268,16 +266,6 @@ describe('createOpenSessions', () => {
       },
     },
     {
-      file: 'a session without deliveryHeld',
-      text: withSessions([
-        { ...TWO_SESSIONS.sessions[0], deliveryHeld: undefined },
-      ]),
-      expected: {
-        sessions: [{ ...TWO_SESSIONS.sessions[0], deliveryHeld: false }],
-        selectedHostSessionId: null,
-      },
-    },
-    {
       file: 'a session without permissions',
       text: withSessions([
         { ...TWO_SESSIONS.sessions[0], permissions: undefined },
@@ -324,66 +312,37 @@ describe('createOpenSessions', () => {
       },
     },
     {
-      file: 'a queued message with a notice',
+      file: 'a record queuing mail and an old notice message',
       text: withSessions([
         {
-          ...TWO_SESSIONS.sessions[0],
+          ...TWO_SESSIONS.sessions[1],
           queued: [
+            { text: 'next', images: [] },
             {
-              text: 'worker done',
+              text: '[#7 question from "Worker b" at 14:02]\nwhich port?',
               images: [],
-              notice: {
-                id: 'n-4',
-                from: 'Worker "b"',
-                kind: 'result',
-                summary: 'tests pass',
-              },
-            },
-          ],
-        },
-      ]),
-      expected: {
-        sessions: [
-          {
-            ...TWO_SESSIONS.sessions[0],
-            queued: [
-              {
-                text: 'worker done',
-                images: [],
-                notice: {
-                  id: 'n-4',
-                  from: 'Worker "b"',
-                  kind: 'result',
-                  summary: 'tests pass',
+              mail: [
+                {
+                  id: 7,
+                  from: 'Worker b',
+                  kind: 'question',
+                  subject: 'which port?',
+                  copy: false,
+                  event: false,
                 },
-              },
-            ],
-          },
-        ],
-        selectedHostSessionId: null,
-      },
-    },
-    {
-      file: 'a queued message with a malformed notice',
-      text: withSessions([
-        {
-          ...TWO_SESSIONS.sessions[0],
-          queued: [
+              ],
+            },
             {
               text: 'worker done',
               images: [],
-              notice: { id: 'n-4', from: 'Worker', kind: 'shout', summary: 1 },
+              notice: { id: 'n-4', from: 'b', kind: 'result', summary: 'ok' },
             },
+            { text: 'mine', images: [], byUser: true },
           ],
         },
       ]),
       expected: {
-        sessions: [
-          {
-            ...TWO_SESSIONS.sessions[0],
-            queued: [{ text: 'worker done', images: [] }],
-          },
-        ],
+        sessions: [TWO_SESSIONS.sessions[1]],
         selectedHostSessionId: null,
       },
     },
@@ -394,6 +353,48 @@ describe('createOpenSessions', () => {
     }
 
     expect(await test.open.load()).toEqual(row.expected);
+  });
+
+  // Breaks if a saved mail message is delivered again by chat beside the
+  // mailbox's own redelivery, or a dropped mail or old notice goes unlogged.
+  it('logs how many saved mail and notice messages it dropped', async () => {
+    const test = setUp();
+    const mail = {
+      text: 'm',
+      images: [],
+      mail: [
+        {
+          id: 7,
+          from: 'Worker b',
+          kind: 'note',
+          subject: 'm',
+          copy: false,
+          event: false,
+        },
+      ],
+    };
+    const notice = {
+      text: 'worker done',
+      images: [],
+      notice: { id: 'n-4', from: 'b', kind: 'result', summary: 'ok' },
+    };
+    await test.data.write(
+      OPEN_SESSIONS_FILE,
+      withSessions([
+        {
+          ...TWO_SESSIONS.sessions[1],
+          queued: [mail, notice],
+          returned: [mail],
+        },
+      ]),
+    );
+
+    await test.open.load();
+
+    expect(test.logged).toEqual([
+      '2 saved mail message(s) dropped: the mailbox owes them',
+      '1 saved notice message(s) of an older build dropped: nothing delivers them again',
+    ]);
   });
 
   it.each([
@@ -509,12 +510,6 @@ describe('createOpenSessions', () => {
     {
       file: 'typed holding a number',
       text: withSessions([{ ...TWO_SESSIONS.sessions[0], typed: [1] }]),
-    },
-    {
-      file: 'deliveryHeld a string',
-      text: withSessions([
-        { ...TWO_SESSIONS.sessions[0], deliveryHeld: 'yes' },
-      ]),
     },
     {
       file: 'instructions a string',

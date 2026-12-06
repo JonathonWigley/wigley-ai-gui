@@ -4,15 +4,9 @@ import { deferred } from '../../../shared/plugin-part-harness.test-support';
 import {
   EMPTY_MANAGERS_STATE,
   type EndedManager,
-  type ManagerNotification,
   type ManagersState,
 } from '../contract';
-import {
-  createManagersStore,
-  MANAGERS_FILE,
-  type ManagersFile,
-} from './managers-store';
-import { MANAGER_NOTIFICATIONS_KEPT } from './notifications';
+import { createManagersStore, MANAGERS_FILE } from './managers-store';
 
 const STATE: ManagersState = {
   managers: {
@@ -35,24 +29,6 @@ const ENDED: EndedManager = {
 
 const UNREADABLE = `${MANAGERS_FILE} is not a managers state`;
 
-function notification(id: string, at = 1): ManagerNotification {
-  return {
-    id,
-    at,
-    from: 'Fix login',
-    kind: 'stopped',
-    summary: 'finished its turn',
-    takenIn: false,
-  };
-}
-
-// `count` notifications, newest first.
-function notifications(count: number): ManagerNotification[] {
-  return Array.from({ length: count }, (_, i) =>
-    notification(`n-${count - i}`, count - i),
-  );
-}
-
 const flush = () => new Promise((settle) => setImmediate(settle));
 
 function setUp() {
@@ -61,27 +37,24 @@ function setUp() {
 }
 
 describe('createManagersStore', () => {
-  it.each<{ given: string; text: string | null; expected: ManagersFile }>([
+  it.each<{ given: string; text: string | null; expected: ManagersState }>([
     {
       given: 'a missing file',
       text: null,
-      expected: { state: EMPTY_MANAGERS_STATE, notifications: {} },
+      expected: EMPTY_MANAGERS_STATE,
     },
     {
-      given: 'a valid state with no notifications',
+      given: 'a valid state',
       text: JSON.stringify(STATE),
-      expected: { state: STATE, notifications: {} },
+      expected: STATE,
     },
     {
       given: 'a manager saved before worker rules',
       text: '{"managers":{"m":{"answersForms":true}},"workers":{"w":"m"}}',
       expected: {
-        state: {
-          managers: { m: { answersForms: true, workerRules: '' } },
-          workers: { w: 'm' },
-          ended: {},
-        },
-        notifications: {},
+        managers: { m: { answersForms: true, workerRules: '' } },
+        workers: { w: 'm' },
+        ended: {},
       },
     },
     {
@@ -90,15 +63,12 @@ describe('createManagersStore', () => {
         managers: STATE.managers,
         workers: STATE.workers,
       }),
-      expected: { state: STATE, notifications: {} },
+      expected: STATE,
     },
     {
       given: 'an ended manager',
       text: JSON.stringify({ ...STATE, ended: { old: ENDED } }),
-      expected: {
-        state: { ...STATE, ended: { old: ENDED } },
-        notifications: {},
-      },
+      expected: { ...STATE, ended: { old: ENDED } },
     },
     {
       given: 'a worker naming no manager and a worker that is a manager',
@@ -106,42 +76,16 @@ describe('createManagersStore', () => {
         managers: STATE.managers,
         workers: { w: 'm', lost: 'gone', n: 'm' },
       }),
-      expected: { state: STATE, notifications: {} },
+      expected: STATE,
     },
     {
-      given: 'a valid list',
+      given: "an earlier run's notifications",
       text: JSON.stringify({
         ...STATE,
-        notifications: { m: [notification('b', 2), notification('a', 1)] },
+        ended: { old: ENDED },
+        notifications: { m: [{ id: 'a', kind: 'gossip' }] },
       }),
-      expected: {
-        state: STATE,
-        notifications: { m: [notification('b', 2), notification('a', 1)] },
-      },
-    },
-    {
-      given: 'a list for a row that is no manager',
-      text: JSON.stringify({
-        ...STATE,
-        notifications: { w: [notification('a')], n: [notification('b')] },
-      }),
-      expected: { state: STATE, notifications: { n: [notification('b')] } },
-    },
-    {
-      given: 'a list past the kept count',
-      text: JSON.stringify({
-        ...STATE,
-        notifications: { m: notifications(MANAGER_NOTIFICATIONS_KEPT + 10) },
-      }),
-      expected: {
-        state: STATE,
-        notifications: {
-          m: notifications(MANAGER_NOTIFICATIONS_KEPT + 10).slice(
-            0,
-            MANAGER_NOTIFICATIONS_KEPT,
-          ),
-        },
-      },
+      expected: { ...STATE, ended: { old: ENDED } },
     },
   ])('load_FileStates: $given loads', async ({ text, expected }) => {
     const { data, store } = setUp();
@@ -192,18 +136,6 @@ describe('createManagersStore', () => {
         ended: { old: { ...ENDED, endedAt: 'yesterday' } },
       }),
     },
-    {
-      given: 'notifications that is no object',
-      text: '{"managers":{},"workers":{},"notifications":[]}',
-    },
-    {
-      given: 'a notification with an unknown kind',
-      text: JSON.stringify({
-        managers: { m: { answersForms: false } },
-        workers: {},
-        notifications: { m: [{ ...notification('a'), kind: 'gossip' }] },
-      }),
-    },
   ])('load_FileStates: $given rejects', async ({ text }) => {
     const { data, store } = setUp();
     await data.write(MANAGERS_FILE, text);
@@ -211,17 +143,24 @@ describe('createManagersStore', () => {
     await expect(store.load()).rejects.toThrow(UNREADABLE);
   });
 
+  // Breaks if a save writes a key the state does not hold, such as a dropped `notifications`, or drops the ended
+  // managers.
+  it('save_WritesTheStateAlone', async () => {
+    const { data, store } = setUp();
+    const state: ManagersState = { ...STATE, ended: { old: ENDED } };
+
+    await store.save(state);
+
+    expect(JSON.parse(await data.read(MANAGERS_FILE)) as unknown).toEqual({
+      managers: STATE.managers,
+      workers: STATE.workers,
+      ended: { old: ENDED },
+    });
+  });
+
   // Breaks if a save writes before the earlier one settled, so a slow first write lands last.
   it('save_QueuesWrites', async () => {
     const { data, store } = setUp();
-    const first: ManagersFile = {
-      state: STATE,
-      notifications: { m: [notification('a')] },
-    };
-    const second: ManagersFile = {
-      state: EMPTY_MANAGERS_STATE,
-      notifications: {},
-    };
     const realWrite = data.write.bind(data);
     const firstWrite = deferred<void>();
     const write = vi
@@ -231,8 +170,8 @@ describe('createManagersStore', () => {
         await realWrite(path, text);
       });
 
-    void store.save(first);
-    void store.save(second);
+    void store.save(STATE);
+    void store.save(EMPTY_MANAGERS_STATE);
     await flush();
     const writesWhileFirstHeld = write.mock.calls.length;
     firstWrite.resolve();
@@ -243,7 +182,7 @@ describe('createManagersStore', () => {
       file: JSON.parse(await data.read(MANAGERS_FILE)) as unknown,
     }).toEqual({
       writesWhileFirstHeld: 1,
-      file: { managers: {}, workers: {}, ended: {}, notifications: {} },
+      file: { managers: {}, workers: {}, ended: {} },
     });
   });
 });

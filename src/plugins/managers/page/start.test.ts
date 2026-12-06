@@ -24,6 +24,7 @@ import {
   chatSessionSlot,
 } from '../../chat/contract';
 import { formsHeldSlot } from '../../forms/contract';
+import { type MailView, mailboxViewsSlot } from '../../mailbox/contract';
 import {
   NEEDS_YOU_ACTIVITY,
   type RowActivity,
@@ -122,6 +123,7 @@ function startOnHarness(
   const activities = new Map<string, RowActivity | null>();
   const parts = new Map<string, SessionPart>();
   const sideParts = new Map<string, ChatSidePart>();
+  const messageTools = new Set<string>();
   const opened: ListPickerRequest<unknown>[] = [];
   const invoked: unknown[][] = [];
   const fake = { focus: null as string | null, profile: 'p' as string | null };
@@ -176,6 +178,14 @@ function startOnHarness(
               return consumer.track({ dispose() {} });
             },
             showHubForNow: () => consumer.track({ dispose() {} }),
+            addMessageTool(toolName: string) {
+              messageTools.add(toolName);
+              return consumer.track({
+                dispose() {
+                  messageTools.delete(toolName);
+                },
+              });
+            },
             setHeaderTag(
               sessionId: string,
               sourceId: string,
@@ -199,6 +209,7 @@ function startOnHarness(
   const state = harness.state.publish(managersStateSlot);
   const held = harness.state.publish(formsHeldSlot);
   const chatSessions = harness.state.publish(chatSessionSlot);
+  const mailViews = harness.state.publish(mailboxViewsSlot);
   const controls = harness.state.publish(chatControlsSlot);
   const usage = harness.state.publish(usageSnapshotSlot);
   const initiatives = harness.state.publish(managersInitiativesSlot);
@@ -208,6 +219,7 @@ function startOnHarness(
     activitySlot,
     sections,
     sideParts,
+    messageTools,
     initiatives,
     tags,
     tagOrders,
@@ -220,6 +232,7 @@ function startOnHarness(
     rows,
     held,
     chatSessions,
+    mailViews,
     controls,
     usage,
     setRows: (rowIds: readonly string[]) => {
@@ -243,6 +256,11 @@ function startOnHarness(
 }
 
 type Test = ReturnType<typeof startOnHarness>;
+
+// A row's Messages view with `held` messages waiting on its stop hold, null for no hold.
+function mailView(held: number | null): MailView {
+  return { mail: [], held, replies: {} };
+}
 
 // `w1`'s chat session with its clock at `activeTime`.
 function publishClock(
@@ -328,6 +346,19 @@ describe('managersPagePart', () => {
     });
   });
 
+  // Breaks if a manager's tell_user call stops drawing as its message in chat, or the registration outlives the page.
+  it('messageTool_RegistersTellUserAndLeavesOnStop', async () => {
+    const test = startOnHarness();
+    const started = [...test.messageTools];
+
+    await test.harness.stop();
+
+    expect({ started, stopped: [...test.messageTools] }).toEqual({
+      started: ['mcp__plugin_auri_auri__tell_user'],
+      stopped: [],
+    });
+  });
+
   // Breaks if the page adds a part that draws on a plain row or a slim worker row, or a second part onto the card.
   it('rowParts_OnlyTheCardLine_BriefOnly', () => {
     const test = startOnHarness();
@@ -359,9 +390,10 @@ describe('managersPagePart', () => {
 
     test.chatSessions.set('m1', { ...chatRow('m1', false), headless: true });
     seen.session = tagsOf('m1');
-    test.chatSessions.set('m1', { ...chatRow('m1', false), held: [] });
-    seen.held = tagsOf('m1');
     test.chatSessions.set('m1', chatRow('m1', false));
+    test.mailViews.set('m1', mailView(0));
+    seen.held = tagsOf('m1');
+    test.mailViews.set('m1', mailView(null));
     test.initiatives.set('m1', [initiative('1', 'new', null, REVIEW)]);
     seen.asks = tagsOf('m1');
     test.activitySlot.set('m1', [
@@ -369,7 +401,10 @@ describe('managersPagePart', () => {
     ]);
     seen.ownLabel = tagsOf('m1');
     test.activitySlot.set('m1', [
-      { sourceId: 'chat', activity: { word: 'error', tone: 'error', rank: 30 } },
+      {
+        sourceId: 'chat',
+        activity: { word: 'error', tone: 'error', rank: 30 },
+      },
     ]);
     seen.error = tagsOf('m1');
     seen.worker = tagsOf('w1');
@@ -403,6 +438,7 @@ describe('managersPagePart', () => {
       logged: [
         'card tags Docs: p',
         'card tags Docs: Headless, p',
+        'card tags Docs: p',
         'card tags Docs: p, Needs you',
         'card tags Docs: p',
         'card tags Docs: p, Needs you',

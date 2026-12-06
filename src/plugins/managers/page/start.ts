@@ -2,6 +2,7 @@ import type { CommandSessions } from '../../../contracts/commands';
 import { coreAgentHarnessesSlot } from '../../../contracts/core-state';
 import type { Disposable } from '../../../contracts/disposable';
 import type { PageApi, PagePart } from '../../../contracts/plugin';
+import { claudePluginToolName } from '../../../shared/agent-plugin';
 import { callEach } from '../../../shared/call-each';
 import { errorText } from '../../../shared/error-text';
 import { isSameJson } from '../../../shared/json';
@@ -25,6 +26,7 @@ import {
   chatSessionSlot,
 } from '../../chat/contract';
 import { formsHeldSlot, type HeldRound } from '../../forms/contract';
+import { mailboxViewsSlot } from '../../mailbox/contract';
 import {
   type BriefRow,
   editableTitle,
@@ -44,14 +46,13 @@ import { workflowPageKey } from '../../workflow/contract';
 import {
   EMPTY_MANAGERS_STATE,
   type Initiative,
-  type ManagerNotification,
   type ManagersChannel,
   type ManagersReleased,
   type ManagersState,
   managersInitiativesSlot,
-  managersNotificationsSlot,
   managersStateSlot,
   needYouCount,
+  TELL_USER,
 } from '../contract';
 import defaultLayout from '../layouts/default/layout.js';
 import defaultStylesheet from '../layouts/default/layout.css?url';
@@ -177,23 +178,23 @@ function workersText(count: number): string {
 // `managers.state` main slot and `sessions.rows`, adding the section again whenever the managers, the links or which of
 // their rows exist change; the section draws each manager's row brief (`briefTopRows`), so sessions keeps its card high
 // level. Tags each manager card's title line through sessions' row tags (`managerCardTags`: Headless, its profile,
-// Error, and Needs you while it is held or an initiative needs the user), on each change of the managers, the rows,
-// their activities, chat's sessions and `managers.initiatives`; and while a card is folded, draws the workers its fold
-// hides under its title as the brief build of the row part `managers.cardLine`, each a small card of its title and
-// chip, redrawn on each change of the managers, the rows and the layouts. Nothing on the card is clickable. Tags a
-// manager session's hub header `Answers forms` while its switch is on (chat's `setHeaderTag`); marks a worker whose round
-// `forms.held` holds for review `at manager`; and draws a worker's line under its slim row as the section's nested line
-// (its model and effort from `chat.controls`, context and spend from `usage.snapshot`, and running time from
-// `chat.session`, ticking each second while it runs), through the `managers.layout` layout. The commands act on the
-// run's target, else its caller's session, else the row in focus, through main, toasting a refusal and rejecting with
-// it; `attach` with `''` opens the manager picker first. Toasts a manager's end when it released any worker. Adds the
-// manager hub's Initiatives and Worker chat sections through chat's `addSidePart` (`hub-sections.ts`), redrawn on each
-// change of the managers, `managers.initiatives`, `managers.notifications`, the rows, their activities and the layouts;
-// `toggleHubFold` and `showAllWorkerChat` act on their run's target, else the focused pane's session
-// (`sessions.active`). Logs the section's counts, each manager's tags, each `at manager` mark and each worker line when
-// they change, the tick's draws aside, and each card's tags and folded workers when they change. Registers the demo step, whose
-// managers main shows, whose workers show workflow's sample flows, and whose first manager's hub shows sample
-// initiatives and notifications. Stop clears every tag and activity it set.
+// Error, and Needs you while it is held, its stop hold read from `mailbox.views`, or an initiative needs the user), on
+// each change of the managers, the rows, their activities, chat's sessions, `mailbox.views` and `managers.initiatives`;
+// and while a card is folded, draws the workers its fold hides under its title as the brief build of the row part
+// `managers.cardLine`, each a small card of its title and chip, redrawn on each change of the managers, the rows and
+// the layouts. Nothing on the card is clickable. Tags a manager session's hub header `Answers forms` while its switch
+// is on (chat's `setHeaderTag`); marks a worker whose round `forms.held` holds for review `at manager`; and draws a
+// worker's line under its slim row as the section's nested line (its model and effort from `chat.controls`, context and
+// spend from `usage.snapshot`, and running time from `chat.session`, ticking each second while it runs), through the
+// `managers.layout` layout. The commands act on the run's target, else its caller's session, else the row in focus,
+// through main, toasting a refusal and rejecting with it; `attach` with `''` opens the manager picker first. Toasts a
+// manager's end when it released any worker. Adds the manager hub's Initiatives section through chat's `addSidePart`
+// (`hub-sections.ts`), redrawn on each change of the managers, `managers.initiatives`, the rows, their activities and
+// the layouts; `toggleHubFold` acts on its run's target, else the focused pane's session (`sessions.active`). Logs the
+// section's counts, each manager's tags, each `at manager` mark and each worker line when they change, the tick's draws
+// aside, and each card's tags and folded workers when they change. Registers the demo step, whose managers main shows,
+// whose workers show workflow's sample flows, and whose first manager's hub shows sample initiatives. Stop clears every
+// tag and activity it set.
 export const managersPagePart: PagePart<typeof managersManifest> = {
   manifest: managersManifest,
   start(api: ManagersApi) {
@@ -228,20 +229,16 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     const activities = api.state.read(sessionsActivitySlot);
     const heldRounds = api.state.read(formsHeldSlot);
     const chatSessions = api.state.read(chatSessionSlot);
+    const mailViews = api.state.read(mailboxViewsSlot);
     const controls = api.state.read(chatControlsSlot);
     const usage = api.state.read(usageSnapshotSlot);
     const initiatives = api.state.read(managersInitiativesSlot);
-    const notifications = api.state.read(managersNotificationsSlot);
     const activeSession = api.state.read(sessionsActiveSlot);
     // The harnesses' profiles, which name a row's profile by its config folder (`rowProfileName`).
     const harnesses = api.state.read(coreAgentHarnessesSlot);
     sessions.orderRowTags(Object.values(CARD_TAG_SOURCES));
-    // The demo step's sample initiatives and notifications, by its manager's row, shown in place of the slots'.
+    // The demo step's sample initiatives, by its manager's row, shown in place of the slot's.
     const sampleInitiatives = new Map<string, readonly Initiative[]>();
-    const sampleNotifications = new Map<
-      string,
-      readonly ManagerNotification[]
-    >();
 
     // Each manager row the part keeps header tags for, by the tags text last logged for it.
     const tagged = new Map<string, string>();
@@ -476,6 +473,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
           marked: row.marked,
           selected: activeSession.get() === rowId,
           session: chatSessions.get(rowId) ?? null,
+          held: mailViews.get(rowId)?.held ?? null,
           profile: chat.rowProfileName(rowId),
           needYou: needYouCount(initiativesOf(rowId)),
         });
@@ -611,21 +609,16 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       log,
       isManager: (sessionId) => Object.hasOwn(state().managers, sessionId),
       initiativesOf,
-      notificationsOf: (managerId) =>
-        sampleNotifications.get(managerId) ??
-        notifications.get(managerId) ??
-        [],
       workersOf: workerRowsOf,
       toneOf: (rowId) =>
         topActivity(activities.get(rowId) ?? [])?.tone ?? 'idle',
       titleOf,
-      now: () => services.clock.now(),
       drawSlimParts: (parent, rowId) => sessions.drawSlimParts(parent, rowId),
       runFor: (id, arg, runSessions) =>
         api.commands.runFor(id, arg, runSessions),
     });
     chat.addSidePart(hub.initiatives);
-    chat.addSidePart(hub.workerChat);
+    chat.addMessageTool(claudePluginToolName('auri', 'auri', TELL_USER));
 
     // Shows `samples` in the manager's hub from `byManager` in place of the slot's until the dispose.
     const showSamples = <T>(
@@ -676,13 +669,13 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       followCardTags();
       hub.changed();
     });
-    notifications.on(() => hub.changed());
     activeSession.on(() => followCardTags());
     harnesses.on(() => followCardTags());
     chatSessions.on((sessionId) => {
       redrawLines([sessionId]);
       followCardTags();
     });
+    mailViews.on(() => followCardTags());
     controls.on((sessionId) => redrawLines([sessionId]));
     usage.on(redrawAllLines);
     heldRounds.on((ownerId, rounds) => followHeld(ownerId, rounds));
@@ -776,8 +769,6 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       showSample: (flow) => workflow.showSample(flow),
       showInitiatives: (managerId, samples) =>
         showSamples(sampleInitiatives, managerId, samples),
-      showNotifications: (managerId, samples) =>
-        showSamples(sampleNotifications, managerId, samples),
       showHubForNow: (sectionId) => chat.showHubForNow(sectionId),
       toggleFold: (rowId) => {
         api.commands
@@ -840,19 +831,12 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
           }
           hub.toggleFold(sessionId, run.arg);
         },
-        showAllWorkerChat: (run) => {
-          const sessionId = hubSessionOf(run);
-          if (sessionId !== null) {
-            hub.showAllWorkerChat(sessionId);
-          }
-        },
         ...listPickerCommands(picker),
       },
       dispose() {
         isDisposed = true;
         lineTick.setNeeded(false);
         sampleInitiatives.clear();
-        sampleNotifications.clear();
         const taggedRows = [...tagged.keys()];
         const cardRows = [...cardTagged.keys()];
         const markedRows = [...atManager];

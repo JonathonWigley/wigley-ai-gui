@@ -26,7 +26,6 @@ import {
   createFakeAgentHarness,
   isFakeAgentHarness,
 } from '../../../shared/fake-agent-harness';
-import { firstLine } from '../../../shared/first-line';
 import {
   listedHarnesses,
   registeredProfiles,
@@ -39,11 +38,6 @@ import {
   sessionsMainKey,
   sessionsSelectionSlot,
 } from '../../sessions/contract';
-import {
-  escapedSenderName,
-  frameAgentMessage,
-  senderDisplayName,
-} from '../agent-frame';
 import {
   type ChatChannel,
   chatCommandsSlot,
@@ -75,6 +69,7 @@ import { createPoolProviders, projectOf, readProjects } from './projects';
 import { createRecentFolders } from './recent-folders';
 import { createRoleCatalog } from './roles';
 import { chatSelfTestScript, RETURN_FIXTURE_IDENTITY } from './selftest-script';
+import { escapedSenderName, senderDisplayName } from './sender-name';
 import {
   SET_HEADLESS_OFFLINE,
   SET_HEADLESS_TOOL,
@@ -104,10 +99,6 @@ const SESSION_TITLE_INSTRUCTION =
 // Under the relay's hold on connects, so a relay hello never opens an unowned
 // row while chat waits on the host.
 const SESSION_HOST_LIST_WAIT_MS = 3_000;
-
-// The most code points of an agent's `chat.sendTo` text its notice's summary
-// quotes.
-const SEND_TO_SUMMARY_MAX = 200;
 
 // The host's processes, or null after logging when the list rejects or outlasts
 // its wait.
@@ -187,7 +178,7 @@ export function addDriveActions(drive: DriveHost, deps: ChatDriveDeps): void {
   };
   drive.add('start', {
     description:
-      'Starts a chat session in projectDir (default <home>/dev/drive-project, made if missing) under profile (default the first profile of chat\'s defaultHarness), on the harness that declares that profile, and selects its row. Under the fake harness a message of "fake: tool" runs a tool turn, "fake: hold" a turn that waits for an interrupt, "fake: steps" six tools and a thought in a turn that waits for an interrupt, "fake: agents" two subagents that run until an interrupt, the next message or the session\'s end, "fake: end" one that ends the session, "fake: workflow feature" a turn that starts the sample Large workflow\'s feature skill and writes a three-task plan, "fake: workflow step" the next make step of that plan, after the sample\'s make command on its folder, "fake: visual" a reply holding a UI mockup and a flowchart whose second html block stays open for 1.5 s, "fake: blocks" a reply of three paragraphs, a two-item list and a ts code block, "fake: cold" an echo whose usage reads 200k of context with the cache already cold, so with auto-compact on the next message is held for a compaction, "fake: compact" a turn that runs an autocompact, and anything else an echo. Returns { sessionId, hostSessionId }: hostSessionId is the id forms.openRound and primer.openPrimer take to open a form in this session.',
+      'Starts a chat session in projectDir (default <home>/dev/drive-project, made if missing) under profile (default the first profile of chat\'s defaultHarness), on the harness that declares that profile, and selects its row. Under the fake harness a message of "fake: tool" runs a tool turn, "fake: tell" (anywhere in the message) a turn that calls the auri tell_user tool with "Done", "fake: hold" a turn that waits for an interrupt, "fake: steps" six tools and a thought in a turn that waits for an interrupt, "fake: agents" two subagents that run until an interrupt, the next message or the session\'s end, "fake: end" one that ends the session, "fake: workflow feature" a turn that starts the sample Large workflow\'s feature skill and writes a three-task plan, "fake: workflow step" the next make step of that plan, after the sample\'s make command on its folder, "fake: visual" a reply holding a UI mockup and a flowchart whose second html block stays open for 1.5 s, "fake: blocks" a reply of three paragraphs, a two-item list and a ts code block, "fake: cold" an echo whose usage reads 200k of context with the cache already cold, so with auto-compact on the next message is held for a compaction, "fake: compact" a turn that runs an autocompact, and anything else an echo. Returns { sessionId, hostSessionId }: hostSessionId is the id forms.openRound and primer.openPrimer take to open a form in this session.',
     args: '{ projectDir?: string; profile?: string }',
     async run(rawArgs) {
       const args = argsObject(rawArgs);
@@ -359,9 +350,7 @@ export function createHarnessFollower(
 // merged with the harness's, signs profiles in and out (cancelling a running
 // sign-in when the page loads again or the part is disposed), registers its
 // chat layouts, opens the layout preview's sample session (held apart from
-// chat's sessions, with no process), offers a drive run its fixtures, runs
-// `chat.sendTo`, which sends to a session it holds, framed and with a notice
-// when an agent asks,
+// chat's sessions, with no process), offers a drive run its fixtures,
 // and exports to other plugins a background launch, a send, clear, active time,
 // headless, unattended and sender-name reads on the sessions it holds, the agent
 // that made a tool call in one of them, a close of every session in a folder or
@@ -427,7 +416,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       send: (message, data) => api.channel.send(message, data),
       log: services.log,
     });
-    const saved = createOpenSessions(api.data);
+    const saved = createOpenSessions(api.data, services.log);
     const slots = createChatSlots({
       session: api.state.publish(chatSessionSlot),
       entries: api.state.publish(chatEntriesSlot),
@@ -519,8 +508,8 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       chat.setArchived(hostSessionId, archived),
     );
     api.channel.handle('resume', (request) => chat.resume(request));
-    // The page sends the row's box, which a delivery hold lets pass; once chat
-    // takes a send the user's own key or click started, `userTyped` keeps it.
+    // The page sends the row's box as the user's own words; once chat takes a
+    // send the user's own key or click started, `userTyped` keeps it.
     api.channel.handle('send', async (sessionId, message, startedByUser) => {
       if (!ignoredInPreview('send', sessionId)) {
         await chat.send(sessionId, { ...message, byUser: true });
@@ -742,19 +731,16 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         throw new Error(`chat is stopped; ${call} refused`);
       }
     };
-    const senderDisplayNameOf = (sessionId: string) => {
+    const senderName = (sessionId: string) => {
       const titles = sessions.titles(sessionId);
-      return senderDisplayName(
-        titles === null ? null : editableTitle(titles),
-        sessions.label(sessionId),
-        sessionId,
+      return escapedSenderName(
+        senderDisplayName(
+          titles === null ? null : editableTitle(titles),
+          sessions.label(sessionId),
+          sessionId,
+        ),
       );
     };
-    const senderName = (sessionId: string) =>
-      escapedSenderName(senderDisplayNameOf(sessionId));
-    // An agent's `chat.sendTo` runs so far, so two in one millisecond keep two
-    // notice ids.
-    let callerSendCount = 0;
     const exports = (consumer: Registrations): ChatMainExports => ({
       launch: (request) => chat.launch(request),
       prepareLaunch: (request, env) => chat.prepareLaunch(request, env),
@@ -776,6 +762,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
           : Promise.resolve(null),
       isHeadless: (sessionId) => chat.isHeadless(sessionId),
       isUnattended: (sessionId) => chat.isUnattended(sessionId),
+      isMailOnlyTurn: (sessionId) => chat.isMailOnlyTurn(sessionId),
       senderName,
       launchedHeadless: (sessionId) => chat.launchedHeadless(sessionId),
       defaultProfile,
@@ -794,11 +781,6 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         requireHeld(sessionId);
         return chat.sendForReview(sessionId, message);
       },
-      hold: (sessionId) => {
-        requireHeld(sessionId);
-        chat.hold(sessionId);
-      },
-      release: (sessionId) => chat.release(sessionId),
       userTyped: (sessionId) => chat.userTyped(sessionId),
       pickControl: (sessionId, controlId, value) =>
         chat.pickControl(sessionId, controlId, value),
@@ -846,9 +828,6 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       addSendGate: (gate) => consumer.track(chat.addSendGate(gate)),
       addSendPrefix: (read) => consumer.track(chat.addSendPrefix(read)),
       addChatOnly: (read) => consumer.track(chat.addChatOnly(read)),
-      oweNotice: (sessionId, notice) => chat.oweNotice(sessionId, notice),
-      takeInNotice: (sessionId, noticeId) =>
-        chat.takeInNotice(sessionId, noticeId),
       addIdleCompactThreshold: (read) =>
         consumer.track(chat.addIdleCompactThreshold(read)),
       compact: (sessionId, reason) => chat.compact(sessionId, reason),
@@ -877,40 +856,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       },
     });
     return {
-      commands: {
-        // Sends as chat's own send does, so it queues behind a running turn;
-        // an agent's run opens the text with the frame line naming its
-        // session and carries a `note` notice from it, and waits on a held
-        // row as the `send` export's message does. It never runs an app
-        // slash command.
-        sendTo: async ({ arg, callerSessionId }) => {
-          const { sessionId, text } = arg;
-          if (text.trim() === '') {
-            throw new Error('chat.sendTo: no text');
-          }
-          if (sessionId === callerSessionId) {
-            throw new Error('chat.sendTo: a session cannot send to itself');
-          }
-          if (!holds(sessionId)) {
-            throw new Error(`chat.sendTo: no chat session ${sessionId}`);
-          }
-          if (callerSessionId === undefined) {
-            await chat.send(sessionId, { text, images: [], byUser: true });
-            return;
-          }
-          const from = senderDisplayNameOf(callerSessionId);
-          await chat.send(sessionId, {
-            text: frameAgentMessage(escapedSenderName(from), text),
-            images: [],
-            notice: {
-              id: `sendTo:${callerSessionId}:${services.clock.now()}:${callerSendCount++}`,
-              from,
-              kind: 'note',
-              summary: firstLine(text, SEND_TO_SUMMARY_MAX),
-            },
-          });
-        },
-      },
+      commands: {},
       exports,
       // A step that throws skips none of the rest; the end waits resolve
       // whatever throws, and the quit awaits the final save before a step's

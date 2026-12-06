@@ -296,8 +296,6 @@ export const defaultKeymap = {
         'scheduling.detail',
         'scheduling.editor',
         'scoped-agents.ask',
-        'chatroom.threads',
-        'chatroom.log',
         'builds.games',
         'builds.list',
         'builds.graph',
@@ -326,7 +324,6 @@ export const defaultKeymap = {
     { keys: '<Leader>kj', scope: 'any', command: 'work-board.showMode' },
     { keys: '<Leader>kp', scope: 'any', command: 'practice.showMode' },
     { keys: '<Leader>kt', scope: 'any', command: 'scheduling.showMode' },
-    { keys: '<Leader>kc', scope: 'any', command: 'chatroom.showMode' },
     { keys: '<Leader>km', scope: 'any', command: 'builds.showMode' },
     { keys: '<Leader>kf', scope: 'any', command: 'factory.open' },
     { keys: '<Leader>kl', scope: 'any', command: 'labels.showMode' },
@@ -1511,26 +1508,6 @@ export const defaultKeymap = {
       command: 'unity-pool.showHolder',
     },
 
-    // ── Chatroom ───────────────────────────────────────────────────────────
-    { keys: 'j', scope: 'chatroom.threads', command: 'chatroom.listDown' },
-    { keys: 'k', scope: 'chatroom.threads', command: 'chatroom.listUp' },
-    { keys: 'gg', scope: 'chatroom.threads', command: 'chatroom.listTop' },
-    { keys: 'G', scope: 'chatroom.threads', command: 'chatroom.listBottom' },
-    { keys: '<CR>', scope: 'chatroom.threads', command: 'chatroom.openThread' },
-    { keys: 'j', scope: 'chatroom.log', command: 'chatroom.logDown' },
-    { keys: 'k', scope: 'chatroom.log', command: 'chatroom.logUp' },
-    { keys: 'gg', scope: 'chatroom.log', command: 'chatroom.logTop' },
-    { keys: 'G', scope: 'chatroom.log', command: 'chatroom.logBottom' },
-    { keys: 'i', scope: 'chatroom.log', command: 'chatroom.compose' },
-    { keys: 'r', scope: 'chatroom.log', command: 'chatroom.reply' },
-    // The composer is a one-line box: Enter sends and Esc leaves it.
-    { keys: '<CR>', scope: 'chatroom.composer', command: 'chatroom.send' },
-    {
-      keys: '<Esc>',
-      scope: 'chatroom.composer',
-      command: 'chatroom.leaveComposer',
-    },
-
     // ── Builds ─────────────────────────────────────────────────────────────
     { keys: 'j', scope: 'builds.games', command: 'builds.gameDown' },
     { keys: 'k', scope: 'builds.games', command: 'builds.gameUp' },
@@ -1703,12 +1680,6 @@ export const defaultKeymap = {
       keys: '<Leader>zlw',
       scope: 'any',
       command: 'workflow.openPreview',
-      where: 'page',
-    },
-    {
-      keys: '<Leader>zlr',
-      scope: 'any',
-      command: 'chatroom.preview',
       where: 'page',
     },
     {

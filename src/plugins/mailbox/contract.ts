@@ -1,0 +1,278 @@
+import type { Disposable } from '../../contracts/disposable';
+import type { DependencyKey, EventShape } from '../../contracts/plugin';
+import type { KeyedSlotKey } from '../../contracts/state';
+
+// What an agent sends, in the order the `send_message` tool lists them.
+export const AGENT_KINDS = [
+  'question',
+  'answer',
+  'blocker',
+  'handoff',
+  'result',
+  'decision',
+  'progress',
+  'note',
+] as const;
+export type AgentKind = (typeof AGENT_KINDS)[number];
+
+// What the app sends for itself, each with its own `EventData` record.
+export const EVENT_KINDS = [
+  'worker-stopped',
+  'worker-ended',
+  'worker-stalled',
+  'form-handoff',
+  'review-reminder',
+  'role-changed',
+  'link-changed',
+  'build-finished',
+  'question-unanswered',
+  'claim-conflict',
+] as const;
+export type EventKind = (typeof EVENT_KINDS)[number];
+
+export type MailKind = AgentKind | EventKind;
+
+// The part of `managers.state` the mailbox reads: `managers` keyed by manager
+// row, `workers` each worker row's manager row.
+export interface LinesState {
+  managers: Readonly<Record<string, unknown>>;
+  workers: Readonly<Record<string, string>>;
+}
+
+// `agentId` is the subagent's id, null for the session's main agent; `title`
+// is the session's title at send time.
+export interface AgentSender {
+  rowId: string;
+  agentId: string | null;
+  title: string;
+}
+
+// An agent, or the app under the sending plugin's id.
+export type Sender = { agent: AgentSender } | { app: string };
+
+// The row whose agent sent `message`, null for the app.
+export function senderRowOf(message: { from: Sender }): string | null {
+  return 'agent' in message.from ? message.from.agent.rowId : null;
+}
+
+export interface MailRef {
+  type: 'file' | 'branch' | 'commit' | 'plan' | 'message';
+  value: string;
+}
+
+// The worker a `worker-stopped`, `worker-ended` or `worker-stalled` event is
+// about.
+export interface StoppedWorker {
+  rowId: string;
+  title: string;
+  project: string;
+  workflow: string | null;
+  stage: string | null;
+  replyLines: readonly string[];
+  hookLines: readonly string[];
+}
+
+// Each event kind's typed record. `waitingOn` is null exactly when
+// `needsManager`.
+export type EventData =
+  | {
+      kind: 'worker-stopped';
+      worker: StoppedWorker;
+      needsManager: boolean;
+      waitingOn: 'open-form' | 'own-work' | null;
+    }
+  | { kind: 'worker-ended'; worker: StoppedWorker }
+  | {
+      kind: 'worker-stalled';
+      worker: StoppedWorker;
+      minutes: number;
+      running: number;
+    }
+  | {
+      kind: 'form-handoff';
+      roundId: string;
+      ownerRowId: string;
+      stop: 'before-user' | 'after-user';
+    }
+  | {
+      kind: 'review-reminder';
+      rounds: readonly {
+        roundId: string;
+        workerRowId: string;
+        heading: string;
+      }[];
+    }
+  | { kind: 'role-changed'; role: string | null; isManager: boolean }
+  | { kind: 'link-changed'; managerRowId: string | null; managerTitle: string }
+  | {
+      kind: 'build-finished';
+      stage: 'failing' | 'ended' | 'set-ended';
+      backendId: string;
+      gameId: string;
+      setRunId: string | null;
+      builds: readonly {
+        buildId: string;
+        result: 'success' | 'failure' | 'cancelled' | null;
+      }[];
+    }
+  | {
+      kind: 'question-unanswered';
+      questionId: number;
+      onNoAnswer: string | null;
+    }
+  | {
+      kind: 'claim-conflict';
+      rowIds: readonly [string, string];
+      target: string;
+    };
+
+// One message as stored. `to` holds row ids and `toTitles` their titles at send
+// time, parallel to it; `copies` the manager rows a copy went to. `subject` is
+// the body's first line, cut. `answerBy` is whole minutes after `at`. `data` is
+// set exactly for an event kind, with `data.kind === kind`.
+export interface MailMessage {
+  id: number;
+  at: number;
+  from: Sender;
+  to: readonly string[];
+  toTitles: readonly string[];
+  copies: readonly string[];
+  kind: MailKind;
+  subject: string;
+  body: string;
+  refs: readonly MailRef[];
+  important: boolean;
+  replyTo: number | null;
+  forwardOf: number | null;
+  answerBy: number | null;
+  onNoAnswer: string | null;
+  key: string | null;
+  data: EventData | null;
+}
+
+// What a sender hands `send`; the mailbox fills in the rest.
+export interface SendRequest extends Omit<
+  MailMessage,
+  'id' | 'at' | 'subject' | 'toTitles' | 'copies'
+> {}
+
+// `receipts` resolves, and never rejects, once every recipient, copies
+// included, has a receipt in `FINAL_RECEIPT_STATES`: each recipient's first
+// such receipt, in `to` then `copies` order.
+export type SendResult =
+  | { ok: true; id: number; receipts: Promise<readonly Receipt[]> }
+  | { ok: false; refusal: string };
+
+export type Delivery = 'interrupt' | 'next-turn' | 'record';
+
+export const RECEIPT_STATES = [
+  'queued',
+  'held',
+  'delivered',
+  'returned',
+  'read',
+  'recorded',
+  'dropped',
+] as const;
+export type ReceiptState = (typeof RECEIPT_STATES)[number];
+
+// `returned` is not final: returned mail is owed again at the front of the
+// row's queue.
+export const FINAL_RECEIPT_STATES: readonly ReceiptState[] = [
+  'delivered',
+  'read',
+  'recorded',
+  'dropped',
+];
+
+// `turn` is set on `delivered`; `reason` on `dropped`.
+export interface Receipt {
+  messageId: number;
+  rowId: string;
+  state: ReceiptState;
+  at: number;
+  turn: number | null;
+  copy: boolean;
+  reason: string | null;
+}
+
+export interface RowMail {
+  message: MailMessage;
+  receipts: readonly Receipt[];
+}
+
+// A message a row is owed; `forwarded` is the `forwardOf` message, null when
+// it names none or it is not loaded.
+export interface OwedMail {
+  message: MailMessage;
+  copy: boolean;
+  forwarded: MailMessage | null;
+}
+
+export type RecipientState = 'in-turn' | 'idle' | 'resting' | 'user-stopped';
+
+export type TransportOutcome = { taken: true; turn: number } | { taken: false };
+
+// The mail that leads a row's next turn: `taken` once a turn took it in,
+// `returned` when it came back unread.
+export interface LeadBatch {
+  mail: readonly OwedMail[];
+  taken(turn: number): void;
+  returned(): void;
+}
+
+// How text reaches a session's agent. `stateOf` is null for a row the
+// transport does not carry. `deliver` writes into the running turn when one
+// takes the batch in, else sends it to start a turn, starting a resting row's
+// process, and resolves with the turn that took it in. `onTurnEnd` hears a
+// row's turn end, idle or resting; `onProcessStart` its new process start,
+// whatever started it; `onTakenLate` mail a write handed back unread that the
+// row's process took in after all, at `turn`.
+export interface Transport {
+  stateOf(rowId: string): RecipientState | null;
+  deliver(rowId: string, batch: readonly OwedMail[]): Promise<TransportOutcome>;
+  addLead(read: (rowId: string) => LeadBatch | null): Disposable;
+  onTurnEnd(listener: (rowId: string) => void): Disposable;
+  onProcessStart(listener: (rowId: string) => void): Disposable;
+  onTakenLate(
+    listener: (rowId: string, ids: readonly number[], turn: number) => void,
+  ): Disposable;
+}
+
+// A row's Messages section. `mail` holds the row's newest `VIEW_MAIL_MAX`
+// messages, oldest first, each with all its receipts; `held` is the stop
+// hold's waiting count, null while no hold is up; `replies` maps a message id
+// to the session's reply in a turn that mail alone started.
+export interface MailView {
+  mail: readonly RowMail[];
+  held: number | null;
+  replies: Readonly<Record<string, string>>;
+}
+
+// `messagesOf` lists every message the row sent, was sent or was copied at or
+// before `until`, oldest first, with all its receipts. `release` resolves with
+// the count that was waiting, null when the row was not held.
+export interface MailboxMainExports {
+  send(request: SendRequest): Promise<SendResult>;
+  messagesOf(rowId: string, until: number): Promise<readonly RowMail[]>;
+  hold(rowId: string): void;
+  release(rowId: string): Promise<number | null>;
+}
+
+// Heard as `mailbox.receipt`: every receipt as it is written.
+export interface MailboxMainEvents extends EventShape {
+  receipt: Receipt;
+}
+
+export const mailboxMainKey: DependencyKey<
+  MailboxMainExports,
+  'main',
+  'mailbox'
+> = { id: 'mailbox', process: 'main' };
+
+// Each row's Messages section, keyed by row id.
+export const mailboxViewsSlot: KeyedSlotKey<MailView, 'main', 'mailbox'> = {
+  id: 'mailbox.views',
+  process: 'main',
+  kind: 'keyed',
+};

@@ -13,7 +13,7 @@ export const formsManifest = definePlugin({
   label: 'Forms',
   description: 'Shows each form an agent asks in a Form tab, to answer it.',
   dependsOn: {
-    main: ['sessions', 'chat'],
+    main: ['sessions', 'chat', 'mailbox'],
     page: ['sessions', 'markdown-blocks'],
   },
   reads: { main: [], page: [] },

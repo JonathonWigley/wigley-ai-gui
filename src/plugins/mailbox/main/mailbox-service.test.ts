@@ -1,0 +1,446 @@
+import { describe, expect, it } from 'vitest';
+import type {
+  LinesState,
+  MailMessage,
+  Receipt,
+  SendRequest,
+  SendResult,
+  Sender,
+  Transport,
+  TransportOutcome,
+} from '../contract';
+import { createDeliveryQueue } from './delivery';
+import { createMailboxService } from './mailbox-service';
+import type { MailStore } from './mail-store';
+import { localAt, mailMessage, receipt } from './mail-store.test-support';
+import { createMemoryMailStore } from './memory-mail-store';
+
+const NOW = localAt(5, 9, 0);
+const TURN = 5;
+
+// Manager `row-m` with workers `row-w1` and `row-w2`; `row-x` reports to
+// `row-n`; `row-a` and `row-b` report to no one.
+const LINES: LinesState = {
+  managers: { 'row-m': {}, 'row-n': {} },
+  workers: { 'row-w1': 'row-m', 'row-w2': 'row-m', 'row-x': 'row-n' },
+};
+const LIVE = ['row-m', 'row-n', 'row-w1', 'row-w2', 'row-x', 'row-a', 'row-b'];
+
+// A macrotask, so every pending promise chain settles first.
+const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+function agent(rowId: string, agentId: string | null = null): Sender {
+  return { agent: { rowId, agentId, title: rowId } };
+}
+
+function request(fields: Partial<SendRequest> = {}): SendRequest {
+  return {
+    from: agent('row-a'),
+    to: ['row-b'],
+    kind: 'note',
+    body: 'The hub is free.',
+    refs: [],
+    important: false,
+    replyTo: null,
+    forwardOf: null,
+    answerBy: null,
+    onNoAnswer: null,
+    key: null,
+    data: null,
+    ...fields,
+  };
+}
+
+// A service over the memory store and a real delivery queue whose transport
+// finds every row `idle` and answers each deliver with `outcome`, taken with
+// `TURN` by default.
+function startService(
+  options: {
+    loaded?: readonly MailMessage[];
+    loadedReceipts?: readonly Receipt[];
+    holds?: readonly string[];
+    store?: MailStore;
+  } = {},
+) {
+  const store = options.store ?? createMemoryMailStore();
+  const fake = {
+    outcome: async (): Promise<TransportOutcome> => ({
+      taken: true,
+      turn: TURN,
+    }),
+  };
+  const transport: Transport = {
+    stateOf: () => 'idle',
+    deliver: () => fake.outcome(),
+    addLead: () => ({ dispose() {} }),
+    onTurnEnd: () => ({ dispose() {} }),
+    onProcessStart: () => ({ dispose() {} }),
+    onTakenLate: () => ({ dispose() {} }),
+  };
+  const emitted: Receipt[] = [];
+  const delivery = createDeliveryQueue({
+    transport,
+    store,
+    holds: options.holds ?? [],
+    clock: { now: () => NOW },
+    writeReceipt: (receipt) => service.writeReceipt(receipt),
+    log: () => undefined,
+  });
+  const service = createMailboxService({
+    store,
+    loaded: {
+      messages: options.loaded ?? [],
+      receipts: options.loadedReceipts ?? [],
+    },
+    delivery,
+    clock: { now: () => NOW },
+    limits: () => ({ bodyCap: 1000, sendsPerMinute: 10 }),
+    lines: () => LINES,
+    titleOf: (rowId) => rowId,
+    liveRows: () => LIVE,
+    emitReceipt: (receipt) => emitted.push(receipt),
+    viewsChanged: () => undefined,
+    sent: () => undefined,
+    log: () => undefined,
+  });
+  return { service, store, delivery, fake, emitted };
+}
+
+// `promise`'s value once everything pending settled, else `pending`.
+async function valueOrPending<T>(promise: Promise<T>): Promise<T | 'pending'> {
+  return Promise.race([promise, settle().then(() => 'pending' as const)]);
+}
+
+function receiptsOf(result: SendResult): Promise<readonly Receipt[]> {
+  if (!result.ok) {
+    throw new Error(`refused: ${result.refusal}`);
+  }
+  return result.receipts;
+}
+
+describe('createMailboxService', () => {
+  it.each<{
+    name: string;
+    loaded?: MailMessage[];
+    prior?: SendRequest;
+    failsAppend?: boolean;
+    request: SendRequest;
+    expected: Record<string, unknown>;
+    stored: number;
+  }>([
+    {
+      name: 'an agent writing across a reporting line',
+      request: request({ from: agent('row-w1'), to: ['row-x'] }),
+      expected: { ok: false, refusal: expect.stringContaining('reports to') },
+      stored: 0,
+    },
+    {
+      name: 'an agent failing a guard',
+      request: request({ body: '  ' }),
+      expected: { ok: false, refusal: 'body is empty' },
+      stored: 0,
+    },
+    {
+      name: 'a replyTo naming no loaded message',
+      request: request({ kind: 'answer', replyTo: 99 }),
+      expected: { ok: false, refusal: 'no message #99' },
+      stored: 0,
+    },
+    {
+      name: 'a store that rejects the message',
+      failsAppend: true,
+      request: request(),
+      expected: { ok: false, refusal: 'not stored: disk full' },
+      stored: 0,
+    },
+    {
+      name: "an agent's key sent again",
+      prior: request({ key: 'k1', body: 'first' }),
+      request: request({ key: 'k1', body: 'second' }),
+      expected: { ok: true, id: 1 },
+      stored: 1,
+    },
+    {
+      name: "an app's key sent again",
+      prior: request({ from: { app: 'builds' }, key: 'build:1' }),
+      request: request({
+        from: { app: 'builds' },
+        key: 'build:1',
+        body: 'again',
+      }),
+      expected: { ok: true, id: 1 },
+      stored: 1,
+    },
+    {
+      name: "an app's key stored before the restart",
+      loaded: [
+        mailMessage({ id: 40, from: { app: 'builds' }, key: 'build:1' }),
+      ],
+      request: request({ from: { app: 'builds' }, key: 'build:1' }),
+      expected: { ok: true, id: 40 },
+      stored: 0,
+    },
+    {
+      name: 'an app writing to a worker of another manager',
+      request: request({ from: { app: 'builds' }, to: ['row-x'] }),
+      expected: { ok: true, id: 1 },
+      stored: 1,
+    },
+  ])(
+    'sends $name',
+    async ({ loaded, prior, failsAppend, request: sent, expected, stored }) => {
+      const memory = createMemoryMailStore();
+      const store: MailStore = failsAppend
+        ? {
+            ...memory,
+            appendMessage: async () => {
+              throw new Error('disk full');
+            },
+          }
+        : memory;
+      const { service } = startService({ loaded, store });
+      if (prior !== undefined) {
+        await service.send(prior);
+      }
+
+      const result = await service.send(sent);
+      await settle();
+
+      expect(result).toMatchObject(expected);
+      expect((await memory.load()).messages).toHaveLength(stored);
+    },
+  );
+
+  it.each<{
+    name: string;
+    request: SendRequest;
+    holds?: string[];
+    expected: string[];
+  }>([
+    {
+      name: 'a send to a held row is held',
+      request: request({ kind: 'question' }),
+      holds: ['row-b'],
+      expected: ['row-b held false'],
+    },
+    {
+      name: 'a note between workers copies their manager',
+      request: request({ from: agent('row-w1'), to: ['row-w2'] }),
+      expected: ['row-w2 queued false', 'row-m queued true'],
+    },
+    {
+      name: 'a progress note is recorded',
+      request: request({
+        from: agent('row-w1'),
+        to: ['row-m'],
+        kind: 'progress',
+      }),
+      expected: ['row-m recorded false'],
+    },
+    {
+      name: 'a send to a closed row is dropped',
+      request: request({ to: ['row-gone'] }),
+      expected: ['row-gone dropped false closed'],
+    },
+  ])(
+    'writes the first receipts when $name',
+    async ({ request: sent, holds, expected }) => {
+      const { service, store } = startService({ holds });
+
+      const result = await service.send(sent);
+      const { messages, receipts } = await store.load();
+
+      expect(result.ok).toBe(true);
+      expect(messages[0].copies).toEqual(
+        expected
+          .filter((line) => line.includes(' true'))
+          .map((line) => line.split(' ')[0]),
+      );
+      expect(
+        receipts.map(
+          ({ rowId, state, copy, reason }) =>
+            `${rowId} ${state} ${copy}${reason === null ? '' : ` ${reason}`}`,
+        ),
+      ).toEqual(expected);
+    },
+  );
+
+  it('settles receipts with the delivered receipt', async () => {
+    const { service } = startService();
+
+    const result = await service.send(request({ kind: 'question' }));
+
+    expect(await valueOrPending(receiptsOf(result))).toEqual([
+      expect.objectContaining({
+        rowId: 'row-b',
+        state: 'delivered',
+        turn: TURN,
+      }),
+    ]);
+  });
+
+  it('settles receipts once, with the delivered receipt, after a return', async () => {
+    const { service, delivery, fake, emitted } = startService();
+    fake.outcome = async () => ({ taken: false });
+
+    const result = await service.send(request({ kind: 'question' }));
+    const receipts = receiptsOf(result);
+    const afterReturn = await valueOrPending(receipts);
+    fake.outcome = async () => ({ taken: true, turn: TURN });
+    delivery.kick();
+
+    expect(afterReturn).toBe('pending');
+    expect(await valueOrPending(receipts)).toEqual([
+      expect.objectContaining({ state: 'delivered', turn: TURN }),
+    ]);
+    expect(emitted.map(({ state }) => state)).toEqual([
+      'queued',
+      'returned',
+      'delivered',
+    ]);
+  });
+
+  it('keeps receipts pending while a copy is still queued', async () => {
+    const { service } = startService();
+
+    const result = await service.send(
+      request({ from: agent('row-w1'), to: ['row-w2'], kind: 'handoff' }),
+    );
+
+    expect(await valueOrPending(receiptsOf(result))).toBe('pending');
+  });
+
+  it.each<{
+    name: string;
+    from: { rowId: string; subagents: boolean };
+    max: number;
+    expected: number[];
+  }>([
+    {
+      name: "a row's main agent",
+      from: { rowId: 'row-b', subagents: false },
+      max: 10,
+      expected: [6, 3, 1],
+    },
+    {
+      name: 'at most max',
+      from: { rowId: 'row-b', subagents: false },
+      max: 2,
+      expected: [6, 3],
+    },
+    {
+      name: 'its own subagents',
+      from: { rowId: 'row-a', subagents: true },
+      max: 10,
+      expected: [2],
+    },
+  ])('reads the latest from $name', ({ from, max, expected }) => {
+    const { service, emitted } = startService({
+      loaded: [
+        mailMessage({ id: 1, from: agent('row-b'), to: ['row-a'] }),
+        mailMessage({ id: 2, from: agent('row-a', 'sub-1'), to: ['row-a'] }),
+        mailMessage({
+          id: 3,
+          from: agent('row-b'),
+          to: ['row-a'],
+          kind: 'question',
+        }),
+        mailMessage({ id: 4, from: agent('row-b'), to: ['row-c'] }),
+        mailMessage({ id: 5, from: agent('row-b', 'sub-2'), to: ['row-a'] }),
+        mailMessage({
+          id: 6,
+          from: agent('row-b'),
+          to: ['row-a'],
+          kind: 'progress',
+        }),
+      ],
+    });
+
+    const latest = service.latestFrom('row-a', from, max);
+
+    expect(latest.map(({ id }) => id)).toEqual(expected);
+    expect(emitted).toEqual([]);
+  });
+
+  it('lists the messages a row sent, was sent or was copied, up to a time', () => {
+    const { service } = startService({
+      loaded: [
+        mailMessage({
+          id: 1,
+          at: NOW - 3000,
+          from: agent('row-a'),
+          to: ['row-b'],
+        }),
+        mailMessage({
+          id: 2,
+          at: NOW - 2000,
+          from: agent('row-b'),
+          to: ['row-a'],
+        }),
+        mailMessage({
+          id: 3,
+          at: NOW - 1500,
+          from: agent('row-c'),
+          to: ['row-d'],
+        }),
+        mailMessage({
+          id: 4,
+          at: NOW - 1000,
+          from: agent('row-w1'),
+          to: ['row-w2'],
+          copies: ['row-a'],
+        }),
+        mailMessage({
+          id: 5,
+          at: NOW - 500,
+          from: agent('row-b'),
+          to: ['row-a'],
+        }),
+      ],
+    });
+
+    const mail = service.messagesOf('row-a', NOW - 1000);
+
+    expect(mail.map(({ message }) => message.id)).toEqual([1, 2, 4]);
+  });
+
+  it("restore owes live mail again, drops a gone row's and records a record kind", async () => {
+    const { service, emitted } = startService({
+      loaded: [
+        mailMessage({ id: 1, kind: 'question', to: ['row-b'] }),
+        mailMessage({ id: 2, kind: 'question', to: ['row-gone'] }),
+        mailMessage({ id: 3, kind: 'progress', to: ['row-b'] }),
+        mailMessage({ id: 4, kind: 'question', to: ['row-a'] }),
+      ],
+      loadedReceipts: [
+        receipt({ messageId: 1, rowId: 'row-b', state: 'returned' }),
+        receipt({ messageId: 4, rowId: 'row-a', state: 'delivered', turn: 2 }),
+      ],
+    });
+
+    service.restore();
+    await settle();
+
+    expect(
+      emitted
+        .map(({ messageId, rowId, state }) => `${messageId} ${rowId} ${state}`)
+        .sort(),
+    ).toEqual(['1 row-b delivered', '2 row-gone dropped', '3 row-b recorded']);
+  });
+
+  it('owedDays lists the days of mail owed to a live row', () => {
+    const { service } = startService({
+      loaded: [
+        mailMessage({ id: 1, at: localAt(2, 9, 0), to: ['row-b'] }),
+        mailMessage({ id: 2, at: localAt(3, 9, 0), to: ['row-b'] }),
+        mailMessage({ id: 3, at: localAt(4, 9, 0), to: ['row-gone'] }),
+      ],
+      loadedReceipts: [
+        receipt({ messageId: 1, rowId: 'row-b', state: 'delivered', turn: 1 }),
+        receipt({ messageId: 2, rowId: 'row-b', state: 'held' }),
+      ],
+    });
+
+    expect([...service.owedDays()]).toEqual(['2026-12-03']);
+  });
+});

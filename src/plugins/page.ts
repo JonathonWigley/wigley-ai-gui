@@ -15,7 +15,6 @@ import { autoRetroPagePart } from './auto-retro/page/start';
 import { backlogPagePart } from './backlog/page/start';
 import { buildsPagePart } from './builds/page/start';
 import { chatPagePart } from './chat/page/start';
-import { chatroomPagePart } from './chatroom/page/start';
 import { demoPagePart } from './demo/page/start';
 import { docsPagePart } from './docs/page/start';
 import { docsSessionTabPagePart } from './docs-session-tab/page/start';
@@ -38,6 +37,7 @@ import { settingsPagePart } from './settings/page/start';
 import { systemStatsPagePart } from './system-stats/page/start';
 import { unityPoolPagePart } from './unity-pool/page/start';
 import { managersPagePart } from './managers/page/start';
+import { mailboxPagePart } from './mailbox/page/start';
 import { usagePagePart } from './usage/page/start';
 import { usageTabLinePagePart } from './usage-tab-line/page/start';
 import { terminalPagePart } from './terminal/page/start';
@@ -69,6 +69,7 @@ export const pageParts: readonly PagePart[] = [
   workflowPagePart,
   unityPoolPagePart,
   managersPagePart,
+  mailboxPagePart,
   buildsPagePart,
   systemStatsPagePart,
   autoRetroPagePart,
@@ -90,7 +91,6 @@ export const pageParts: readonly PagePart[] = [
   workBoardPagePart,
   practicePagePart,
   schedulingPagePart,
-  chatroomPagePart,
   notesPagePart,
   usagePagePart,
   usageTabLinePagePart,

@@ -133,7 +133,6 @@ function stateOf(
     headless: false,
     userStopped: false,
     chatOnly: false,
-    held: null,
     compaction: null,
     ...overrides,
   };
@@ -409,6 +408,10 @@ function mounted(
       ...entryParts,
       onChanged: (listener: () => void) =>
         counted('entryParts', entryParts.onChanged(listener)),
+    },
+    messageTools: {
+      isMessageTool: () => false,
+      onChanged: () => counted('messageTools', { dispose: noEvent }),
     },
     composerParts: {
       ...composerParts,
@@ -2560,6 +2563,7 @@ describe('mountChatView dispose', () => {
     'layouts',
     'renderers',
     'entryParts',
+    'messageTools',
     'composerParts',
     'statusParts',
     'sideParts',

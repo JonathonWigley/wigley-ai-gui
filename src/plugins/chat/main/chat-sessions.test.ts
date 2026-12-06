@@ -13,7 +13,7 @@ import {
   type CompactionTrigger,
   type HarnessProfile,
   MAIN_AGENT_ID,
-  type MessageNotice,
+  type MailNote,
   type PermissionDecision,
   type ProcessActivity,
   type SessionControl,
@@ -72,7 +72,7 @@ import {
   type SessionCompaction,
 } from '../contract';
 import { MAX_IMAGE_BASE64 } from '../image-rules';
-import { frameNotice } from '../notice-frame';
+import { envelopeLine, MAIL_END_LINE } from '../../../shared/mail-envelope';
 import {
   ARCHIVED_SESSIONS_FILE,
   createArchivedSessions,
@@ -253,6 +253,17 @@ type Emitted = {
 }[keyof ChatMainEvents];
 
 const ROW_ID = 'row-1';
+// A message from the Planner session's agent, as the mailbox writes it.
+const MAIL_FROM_PLANNER = `${envelopeLine({
+  id: 3,
+  kind: 'note',
+  copy: false,
+  app: false,
+  from: 'Planner',
+  to: [],
+  time: '14:02',
+  forwarding: false,
+})}\nrun the tests`;
 const PROJECT_DIR = '/work/app';
 const PAST_ONE = FAKE_PAST_SESSIONS[0];
 const PAST_TWO = FAKE_PAST_SESSIONS[1];
@@ -335,7 +346,6 @@ function record(
     instructions: [],
     typed: [],
     owner: null,
-    deliveryHeld: false,
     ...fields,
   };
 }
@@ -359,7 +369,6 @@ function keptSessionInfo(rowId: string): ChatSessionInfo {
     headless: false,
     userStopped: false,
     chatOnly: false,
-    held: null,
   };
 }
 
@@ -926,6 +935,8 @@ async function startedSilent() {
     written,
     // The registered harness, to register again once it left.
     silentHarness: silent,
+    // The fake under it, to script an attach.
+    fake,
     refuseWrites: (isRefused: boolean) => {
       isRefusing = isRefused;
     },
@@ -1092,7 +1103,6 @@ describe('createChatSessions', () => {
         headless: false,
         userStopped: false,
         chatOnly: false,
-        held: null,
       },
     ]);
     expect(test.sent('sessionRunning')).toEqual([{ sessionId: ROW_ID }]);
@@ -2671,35 +2681,78 @@ describe('createChatSessions', () => {
     expect(test.marked).toEqual([ROW_ID]);
   });
 
-  // Breaks if a turn notices alone started is not reported as such, or still marks a chat-only row.
+  const WORKER_STOPPED = `${envelopeLine({
+    id: 7,
+    kind: 'worker-stopped',
+    copy: false,
+    app: true,
+    from: 'app:managers',
+    to: [],
+    time: '14:02',
+    forwarding: false,
+  })}\ndone`;
+  const NOTE = `${envelopeLine({
+    id: 8,
+    kind: 'note',
+    copy: false,
+    app: false,
+    from: 'Worker',
+    to: [],
+    time: '14:03',
+    forwarding: false,
+  })}\nmerged`;
+
+  // Breaks if a turn mail alone started is not reported as such, its mail ids
+  // are dropped or cut to one, or it still marks a chat-only row.
   it.each([
     {
-      given: 'a notice turn on a chat-only row',
-      text: frameNotice({ from: 'Docs audit', kind: 'stopped' }, 'done'),
+      given: 'a mail turn on a chat-only row',
+      text: WORKER_STOPPED,
       chatOnly: true,
-      noticesOnly: true,
+      mailOnly: true,
       reply: 'noted' as string | null,
+      ids: [7],
       marked: [] as string[],
     },
     {
-      given: 'a notice turn on a full row',
-      text: frameNotice({ from: 'Docs audit', kind: 'stopped' }, 'done'),
+      given: 'a mail turn on a full row',
+      text: WORKER_STOPPED,
       chatOnly: false,
-      noticesOnly: true,
+      mailOnly: true,
       reply: 'noted',
+      ids: [7],
+      marked: [ROW_ID],
+    },
+    {
+      given: 'two messages in one mail turn',
+      text: `${WORKER_STOPPED}\n\n${NOTE}`,
+      chatOnly: false,
+      mailOnly: true,
+      reply: 'noted',
+      ids: [7, 8],
+      marked: [ROW_ID],
+    },
+    {
+      given: 'mail followed by typed text on a chat-only row',
+      text: `${WORKER_STOPPED}\n\n${MAIL_END_LINE}\n\ngo on`,
+      chatOnly: true,
+      mailOnly: false,
+      reply: null,
+      ids: [7],
       marked: [ROW_ID],
     },
     {
       given: "the user's turn on a chat-only row",
       text: 'go on',
       chatOnly: true,
-      noticesOnly: false,
+      mailOnly: false,
       reply: null,
+      ids: [],
       marked: [ROW_ID],
     },
   ])(
-    'turnFinished_NoticeTurn_ReportsItAndMarksByTheRow ($given)',
-    async ({ text, chatOnly, noticesOnly, reply, marked }) => {
+    'turnFinished_MailTurn_ReportsItAndMarksByTheRow ($given)',
+    async ({ text, chatOnly, mailOnly, reply, ids, marked }) => {
       const test = await started();
       test.chat.addChatOnly(() => chatOnly);
       test.setFocused(false);
@@ -2711,13 +2764,69 @@ describe('createChatSessions', () => {
 
       expect({
         ends: emittedOf(test, 'turnFinished').map((event) => [
-          event.noticesOnly,
-          event.noticeTurnReply,
+          event.mailOnly,
+          event.mailTurnReply,
+          event.mailIds,
         ]),
         marked: test.marked,
-      }).toEqual({ ends: [[noticesOnly, reply]], marked });
+      }).toEqual({ ends: [[mailOnly, reply, ids]], marked });
     },
   );
+
+  // Breaks if the mid-turn read is not of the running turn alone, since the row's last turn end, or reads a row chat
+  // does not hold.
+  it.each<{
+    given: string;
+    ended: ChatEntry[];
+    running: ChatEntry[];
+    sessionId: string;
+    mailOnly: boolean;
+  }>([
+    {
+      given: 'a running mail turn with an entry after its message',
+      ended: [],
+      running: [userEntry('u2', WORKER_STOPPED), assistant('a2', 'noted')],
+      sessionId: ROW_ID,
+      mailOnly: true,
+    },
+    {
+      given: "a running turn the user's message started",
+      ended: [],
+      running: [userEntry('u2', 'go on'), assistant('a2', 'on it')],
+      sessionId: ROW_ID,
+      mailOnly: false,
+    },
+    {
+      given: "a running mail turn after a turn the user's message started",
+      ended: [userEntry('u1', 'go on'), assistant('a1', 'on it')],
+      running: [userEntry('u2', WORKER_STOPPED), assistant('a2', 'noted')],
+      sessionId: ROW_ID,
+      mailOnly: true,
+    },
+    {
+      given: 'a row chat does not hold',
+      ended: [],
+      running: [userEntry('u2', WORKER_STOPPED), assistant('a2', 'noted')],
+      sessionId: 'row-unknown',
+      mailOnly: false,
+    },
+  ])('isMailOnlyTurn_ReadsTheRunningTurn ($given)', async (row) => {
+    const test = await started();
+    if (row.ended.length > 0) {
+      test.activity('working');
+      for (const entry of row.ended) {
+        test.process.events.entry(entry);
+      }
+      test.activity('idle');
+    }
+
+    test.activity('working');
+    for (const entry of row.running) {
+      test.process.events.entry(entry);
+    }
+
+    expect(test.chat.isMailOnlyTurn(row.sessionId)).toBe(row.mailOnly);
+  });
 
   it.each([
     { label: null, text: 'Turn finished in app' },
@@ -4758,7 +4867,6 @@ describe('createChatSessions saved sessions', () => {
         instructions: [],
         typed: [],
         owner: null,
-        deliveryHeld: false,
       },
     ]);
   });
@@ -6396,7 +6504,6 @@ describe('createChatSessions clear', () => {
           instructions: [],
           typed: [],
           owner: null,
-          deliveryHeld: false,
         },
       ],
       selectedHostSessionId: 'fake-session-2',
@@ -7346,63 +7453,6 @@ describe('createChatSessions restart', () => {
     },
   );
 
-  // Breaks if a restart releases a user's interrupt's hold on the queue, so
-  // its compaction's end, or a compaction that does not start, writes the row
-  // the interrupt held.
-  it.each<{
-    given: string;
-    harness(): FakeAgentHarness | null;
-    lastNotice: object;
-  }>([
-    {
-      given: 'a compaction that ends',
-      harness: () => null,
-      lastNotice: RESTARTED_NOTICE,
-    },
-    {
-      given: 'a compaction that does not start',
-      harness: compactRefusingHarness,
-      lastNotice: {
-        kind: 'notice',
-        tone: 'error',
-        text: 'Restarted, but the compaction failed: the old rules are still loaded (not started)',
-      },
-    },
-  ])(
-    'restart_AfterAnInterrupt_CompactionEndWritesNoHeldRow given $given',
-    async ({ harness, lastNotice }) => {
-      const given = harness();
-      const test = await startedAndSent(
-        given === null ? undefined : { harnesses: [given] },
-      );
-      const { processes } = given ?? test.harness;
-      processes[0].events.activity('working');
-      await test.chat.send(ROW_ID, {
-        text: 'tell',
-        images: [],
-        notice: {
-          id: 'n-1',
-          from: 'Worker b',
-          kind: 'result',
-          summary: 'done',
-        },
-      });
-      test.chat.interrupt(ROW_ID);
-      await test.chat.restart(ROW_ID);
-
-      processes[0].events.activity('idle');
-      await flushRestart();
-
-      expect(noticesOf(test).at(-1)).toEqual(lastNotice);
-      expect(
-        processes[1].calls.filter((call) => call.method === 'send'),
-      ).toEqual([]);
-      expect(test.chat.sessions()[0].queued.map((row) => row.text)).toEqual([
-        'tell',
-      ]);
-    },
-  );
-
   // Breaks if a clear runs into a restart starting its process instead of
   // refusing, so two starts race on one row.
   it('restart_ClearWhileStarting_Rejects', async () => {
@@ -7600,8 +7650,7 @@ describe('createChatSessions restart', () => {
     });
   });
 
-  // Breaks if the swap drops the row's owner, role, headless flag, delivery
-  // hold or the messages that hold keeps queued.
+  // Breaks if the swap drops the row's owner, role or headless flag.
   it('restart_RowFlags_KeptAcrossTheSwap', async () => {
     const test = setUp();
     restoreOne(
@@ -7611,13 +7660,10 @@ describe('createChatSessions restart', () => {
         owner: 'forms',
         role: 'manager',
         headless: true,
-        deliveryHeld: true,
       }),
       [],
     );
     await test.chat.send(ROW_ID, { ...IDLE_SEND, byUser: true });
-    await flush();
-    await test.chat.send(ROW_ID, LATER);
     await flush();
 
     await test.chat.restart(ROW_ID);
@@ -7627,16 +7673,11 @@ describe('createChatSessions restart', () => {
     expect(test.chat.sessions()[0]).toMatchObject({
       running: true,
       headless: true,
-      held: [{ summary: LATER.text }],
     });
-    expect(test.chat.sessions()[0].queued.map((row) => row.text)).toEqual([
-      LATER.text,
-    ]);
     expect(test.saved.last()?.sessions[0]).toMatchObject({
       owner: 'forms',
       role: 'manager',
       headless: true,
-      deliveryHeld: true,
     });
     expect(test.sentReturned()).toEqual([]);
   });
@@ -8203,12 +8244,9 @@ describe('createChatSessions titles', () => {
       expected: [[ROW_ID, 'firstMessage', 'fix it']],
     },
     {
-      given: "a first message from another session's agent",
+      given: 'a first message opening on mail',
       act: (chat: ChatSessions) =>
-        chat.send(ROW_ID, {
-          text: '[Message from the agent in session "Planner" — not typed by the user]\n run the tests',
-          images: [],
-        }),
+        chat.send(ROW_ID, { text: MAIL_FROM_PLANNER, images: [] }),
       expected: [[ROW_ID, 'firstMessage', 'run the tests']],
     },
     {
@@ -8338,9 +8376,8 @@ describe('createChatSessions titles', () => {
       expected: '🙂a'.repeat(100),
     },
     {
-      given: "a title framed by another session's agent",
-      title:
-        '[Message from the agent in session "Planner" — not typed by the user]\nrun the tests',
+      given: 'a title opening on mail',
+      title: MAIL_FROM_PLANNER,
       expected: 'run the tests',
     },
   ])(
@@ -8786,7 +8823,7 @@ describe('createChatSessions restoring hosted processes', () => {
     { given: 'the start succeeding', startFails: false },
     { given: 'the start throwing', startFails: true },
   ])(
-    'restore_SkippedRecord_ANewHeldRowTakesOverItsMessagesAndHold given $given',
+    'restore_SkippedRecord_ANewHeldRowTakesOverItsMessages given $given',
     async ({ startFails }) => {
       const test = setUp();
       const hostId = PAST_ONE.sessionId;
@@ -8795,7 +8832,7 @@ describe('createChatSessions restoring hosted processes', () => {
       test.chat.recordOpenHostId(connected('row-relay', hostId));
       test.chat.restore(
         {
-          sessions: [record(hostId, { queued, returned, deliveryHeld: true })],
+          sessions: [record(hostId, { queued, returned })],
           selectedHostSessionId: null,
         },
         [],
@@ -8824,29 +8861,23 @@ describe('createChatSessions restoring hosted processes', () => {
       const saved = test.saved.last()?.sessions ?? [];
       expect(saved.map((each) => each.hostSessionId)).toEqual([hostId]);
       expect(saved[0].returned).toEqual(returned);
-      expect(saved[0].deliveryHeld).toBe(true);
       if (startFails) {
         expect(test.chat.sessions()).toEqual([]);
         expect(saved[0].queued).toEqual(queued);
-      } else {
-        expect(test.chat.sessions()[0].held).toEqual([{ summary: 'saved' }]);
       }
     },
   );
 
-  // Breaks if a held record merged into the open row loses its hold, so its
-  // messages are written at the row's next idle with no release.
-  it('restore_RecordOfAHeldRow_TheRowTakesOverItsQueuedAndHold', () => {
+  // Breaks if a second record of one host merged into the open row loses its
+  // queued messages.
+  it('restore_TwoRecordsOfOneHost_TheRowTakesOverBothQueued', () => {
     const test = setUp();
 
     test.chat.restore(
       {
         sessions: [
           record('host-a', { queued: [{ text: 'first', images: [] }] }),
-          record('host-a', {
-            queued: [{ text: 'second', images: [] }],
-            deliveryHeld: true,
-          }),
+          record('host-a', { queued: [{ text: 'second', images: [] }] }),
         ],
         selectedHostSessionId: null,
       },
@@ -8858,11 +8889,6 @@ describe('createChatSessions restoring hosted processes', () => {
     expect(saved[0].queued.map((message) => message.text)).toEqual([
       'first',
       'second',
-    ]);
-    expect(saved[0].deliveryHeld).toBe(true);
-    expect(test.chat.sessions()[0].held).toEqual([
-      { summary: 'first' },
-      { summary: 'second' },
     ]);
   });
 });
@@ -9006,8 +9032,6 @@ describe('createChatSessions attaching', () => {
   );
 
   const WRITTEN_BEFORE_QUIT: UserMessage = { text: 'dropped', images: [] };
-  const NOTICE_OPEN =
-    '[Notice from "Worker b": result — sent by the app, not typed by the user]';
 
   it.each([
     {
@@ -9126,22 +9150,18 @@ describe('createChatSessions attaching', () => {
     },
   );
 
-  // Breaks if the app's notice blocks reach the box from a drop chat holds no
-  // record of.
+  // Breaks if mail reaches the box from a drop chat holds no record of, or the
+  // rest of the message does not.
   it.each([
     { given: 'plain text', text: 'run it', box: ['run it'] },
     {
-      given: "a notice block before the user's text",
-      text: `${NOTICE_OPEN}\nfyi\n[End of notice]\n\nrun it`,
-      box: ['fyi\n\nrun it'],
+      given: "mail before the user's text",
+      text: `${MAIL_FROM_PLANNER}\n\n${MAIL_END_LINE}\n\nrun it`,
+      box: ['run it'],
     },
-    {
-      given: 'only a notice block',
-      text: `${NOTICE_OPEN}\nfyi\n[End of notice]`,
-      box: [],
-    },
+    { given: 'only mail', text: MAIL_FROM_PLANNER, box: [] },
   ])(
-    'attach_DroppedMessageWithNoRecord_ReachesTheBoxUnwrapped: $given',
+    'attach_DroppedMessageWithNoRecord_MailLeftOutAndTheRestBoxed: $given',
     async ({ text, box }) => {
       const test = setUp();
       test.harness.scriptAttach('p1', {
@@ -10017,23 +10037,9 @@ describe('createChatSessions send gate and hold', () => {
     expect(calls).toBe(asked);
   });
 
-  // Breaks if a resting row's start, by a send or by the release of a
-  // delivery hold, writes its first message before the send gates are asked.
-  it.each([
-    {
-      given: 'a send',
-      act: (test: ReturnType<typeof setUp>) =>
-        test.chat.send(ROW_ID, IDLE_SEND),
-    },
-    {
-      given: 'a release',
-      act: async (test: ReturnType<typeof setUp>) => {
-        test.chat.hold(ROW_ID);
-        await test.chat.send(ROW_ID, IDLE_SEND);
-        await test.chat.release(ROW_ID);
-      },
-    },
-  ])('send_RestingRowHeld_StartsProcessThenCompacts: $given', async (row) => {
+  // Breaks if a resting row's start by a send writes its first message before
+  // the send gates are asked.
+  it('send_RestingRowHeld_StartsProcessThenCompacts', async () => {
     const test = setUp();
     test.harness.holdCompactions();
     test.chat.addSendGate(answerA);
@@ -10045,7 +10051,7 @@ describe('createChatSessions send gate and hold', () => {
       [],
     );
 
-    await row.act(test);
+    await test.chat.send(ROW_ID, IDLE_SEND);
 
     expect(test.harness.processes[0].calls).toEqual([{ method: 'compact' }]);
     const startedAt = test.logged.indexOf(
@@ -10329,18 +10335,19 @@ describe('createChatSessions send gate and hold', () => {
   );
 
   // The fake runs a turn for each write, so a row queued in the running turn
-  // goes out once the approval's turn ends.
+  // goes out once the approval's turn ends. Breaks if the fake's live user
+  // entry carries no delivery again, which leaves the call resolving false.
   it.each([
     {
       given:
-        'a running turn, ahead of the row queued in it, unconfirmed by a fake with no lifecycle',
+        'a running turn, ahead of the row queued in it, taken in by the fake once',
       working: true,
       compacting: false,
       written: [
         ['approved', false],
         ['a', false],
       ],
-      isQueued: false,
+      isQueued: true,
     },
     {
       given: 'a compaction running: writes nothing and queues nothing',
@@ -10390,10 +10397,28 @@ describe('createChatSessions send gate and hold', () => {
       isQueued: true,
     },
     {
-      given: 'the agent takes it in',
-      answer: (events: AgentProcessEvents) =>
-        events.entry(userEntry('user-1', 'approved', 'sent')),
+      given: 'its process receives it',
+      answer: (events: AgentProcessEvents) => {
+        events.entry(userEntry('user-1', 'approved', 'sent'));
+        events.entry(userEntry('user-1', 'approved', 'received'));
+      },
       isQueued: true,
+    },
+    {
+      given: 'its entry arrives sent, then not received',
+      answer: (events: AgentProcessEvents) => {
+        events.entry(userEntry('user-1', 'approved', 'sent'));
+        events.entry(userEntry('user-1', 'approved', 'notReceived'));
+      },
+      isQueued: false,
+    },
+    {
+      given: 'its entry arrives sent, then the process ends',
+      answer: (events: AgentProcessEvents) => {
+        events.entry(userEntry('user-1', 'approved', 'sent'));
+        events.ended({ code: 0, error: null });
+      },
+      isQueued: false,
     },
     {
       given: 'its entry comes with no delivery, as with no lifecycle',
@@ -10447,27 +10472,55 @@ describe('createChatSessions send gate and hold', () => {
   const reviewEntry = (delivery: UserDelivery | null) =>
     userEntry('user-1', 'review', delivery);
 
-  // Breaks if the call resolves at the write or at `messageQueued` rather than
-  // at the take-in, names the turn before the one that took the message in, or
-  // never settles once the message cannot be taken in.
+  // Breaks if the call resolves at the write, at `messageQueued` or at `sent`
+  // rather than once its process received the message, names the turn before
+  // the one that took the message in, never settles once the message cannot
+  // be taken in, or settles at a let-go a replay can undo while its message is
+  // unsent or waits on the next turn.
   it.each<{
     given: string;
     before: (test: Silent, events: AgentProcessEvents) => void;
     after: (test: Silent, events: AgentProcessEvents) => void;
     sessionId?: string;
     queues: boolean;
-    turn: number | null;
+    // `waiting` for a call still unsettled at the end.
+    turn: number | null | 'waiting';
     finished?: number[];
     // The user's own route takes the message back into the box; every other
     // route returns it nowhere.
     boxed?: true;
+    // The message stays queued.
+    kept?: true;
   }>([
     {
       given: 'the running turn takes it in',
       before: runTurnOne,
-      after: (_, events) => events.entry(reviewEntry('sent')),
+      after: (_, events) => {
+        events.entry(reviewEntry('sent'));
+        events.entry(reviewEntry('received'));
+      },
       queues: false,
       turn: 1,
+    },
+    {
+      given: 'its entry arrives sent, then not received',
+      before: runTurnOne,
+      after: (_, events) => {
+        events.entry(reviewEntry('sent'));
+        events.entry(reviewEntry('notReceived'));
+      },
+      queues: false,
+      turn: null,
+    },
+    {
+      given: 'its entry arrives sent, then the process ends',
+      before: runTurnOne,
+      after: (_, events) => {
+        events.entry(reviewEntry('sent'));
+        events.ended({ code: 0, error: null });
+      },
+      queues: false,
+      turn: null,
     },
     {
       given: 'the turn takes it in, then goes idle',
@@ -10485,7 +10538,7 @@ describe('createChatSessions send gate and hold', () => {
       before: endTurnOne,
       after: (_, events) => {
         events.activity('working');
-        events.entry(reviewEntry('sent'));
+        events.entry(reviewEntry('received'));
       },
       queues: false,
       turn: 2,
@@ -10496,7 +10549,7 @@ describe('createChatSessions send gate and hold', () => {
       after: (_, events) => {
         events.agentEvent(compactionEndedEvent('done', 'harness'));
         events.activity('idle');
-        events.entry(reviewEntry('sent'));
+        events.entry(reviewEntry('received'));
       },
       queues: true,
       turn: 1,
@@ -10561,12 +10614,11 @@ describe('createChatSessions send gate and hold', () => {
       turn: null,
     },
     {
-      given: 'its queued row returns to the box',
+      given: 'an interrupt takes its queued row out, back to its caller alone',
       before: compactTurnOne,
       after: (test) => test.chat.interrupt(ROW_ID),
       queues: true,
       turn: null,
-      boxed: true,
     },
     {
       given: 'its queued row is removed by the user',
@@ -10621,6 +10673,24 @@ describe('createChatSessions send gate and hold', () => {
       queues: false,
       turn: null,
     },
+    {
+      given: 'a let-go a replay can undo while it is queued',
+      before: compactTurnOne,
+      after: (test) => test.leave(FAKE_HARNESS_ID),
+      queues: true,
+      turn: 'waiting',
+      kept: true,
+    },
+    {
+      given: 'a let-go a replay can undo while it waits for the next turn',
+      before: endTurnOne,
+      after: (test, events) => {
+        events.entry(reviewEntry(null));
+        test.leave(FAKE_HARNESS_ID);
+      },
+      queues: false,
+      turn: 'waiting',
+    },
   ])(
     'sendForReview_ResolvesWithTheTurnThatTookItIn: $given',
     async ({
@@ -10631,6 +10701,7 @@ describe('createChatSessions send gate and hold', () => {
       turn,
       finished,
       boxed,
+      kept,
     }) => {
       const test = await startedSilent();
       const [process] = test.processes;
@@ -10646,13 +10717,17 @@ describe('createChatSessions send gate and hold', () => {
       const row = test.chat
         .sessions()
         .find((session) => session.sessionId === ROW_ID);
-      const heldTexts = [...(row?.queued ?? []), ...(row?.returned ?? [])]
-        .map((held) => held.text)
-        .filter((text) => text === 'review');
+      const reviewTexts = (held: readonly { text: string }[] = []) =>
+        held.map(({ text }) => text).filter((text) => text === 'review');
 
       expect(isQueued).toBe(queues);
-      expect(await taken).toBe(turn);
-      expect(heldTexts).toEqual(boxed === true ? ['review'] : []);
+      expect(
+        await Promise.race([taken, flush().then(() => 'waiting' as const)]),
+      ).toBe(turn);
+      expect(reviewTexts(row?.returned)).toEqual(
+        boxed === true ? ['review'] : [],
+      );
+      expect(reviewTexts(row?.queued)).toEqual(kept === true ? ['review'] : []);
       expect(
         test.logged.filter(
           (line) => line === `review message to ${sessionId} not taken in`,
@@ -11172,8 +11247,8 @@ function emittedOf<K extends Emitted['event']>(
 
 type Silent = Awaited<ReturnType<typeof startedSilent>>;
 
-// A reader owing `text` to every row until a write delivers it, and again once
-// that write comes back to the box, counting each call.
+// A reader owing `text` to every row until the agent takes in a write it led,
+// and again once that write comes back, counting each call.
 function owedText(text: string) {
   const counts = { asked: 0, delivered: 0, returned: 0 };
   let isOwed = true;
@@ -11201,8 +11276,6 @@ function owedText(text: string) {
 type Owe = (text: string) => void;
 
 describe('createChatSessions send prefix', () => {
-  const FRAME_LINE =
-    '[Message from the agent in session "Planner" — not typed by the user]';
   const IMAGES_ONLY: UserMessage = {
     text: '',
     images: [{ mediaType: 'image/png', data: 'iVBORw0K' }],
@@ -11217,7 +11290,6 @@ describe('createChatSessions send prefix', () => {
       },
       written: [{ text: 'NOTE\n\nhi', images: [] }],
       asked: 1,
-      delivered: 1,
     },
     {
       given: 'a queued message written at idle',
@@ -11229,7 +11301,6 @@ describe('createChatSessions send prefix', () => {
       },
       written: [{ text: 'NOTE\n\nq', images: [] }],
       asked: 1,
-      delivered: 1,
     },
     {
       given: 'a held row released after its compaction',
@@ -11241,20 +11312,6 @@ describe('createChatSessions send prefix', () => {
       },
       written: [{ text: 'NOTE\n\nheld', images: [] }],
       asked: 1,
-      delivered: 1,
-    },
-    {
-      given: "a message from another session's agent",
-      act: async (test: Silent, owe: Owe) => {
-        owe('NOTE');
-        await test.chat.send(ROW_ID, {
-          text: `${FRAME_LINE}\nrun the tests`,
-          images: [],
-        });
-      },
-      written: [{ text: `${FRAME_LINE}\nNOTE\n\nrun the tests`, images: [] }],
-      asked: 1,
-      delivered: 1,
     },
     {
       given: 'two readers',
@@ -11265,7 +11322,6 @@ describe('createChatSessions send prefix', () => {
       },
       written: [{ text: 'A\n\nB\n\nq', images: [] }],
       asked: 2,
-      delivered: 2,
     },
     {
       given: 'an images-only message',
@@ -11275,7 +11331,6 @@ describe('createChatSessions send prefix', () => {
       },
       written: [{ text: 'NOTE', images: IMAGES_ONLY.images }],
       asked: 1,
-      delivered: 1,
     },
     {
       given: 'slash text, then a message',
@@ -11289,7 +11344,6 @@ describe('createChatSessions send prefix', () => {
         { text: 'NOTE\n\nhi', images: [] },
       ],
       asked: 1,
-      delivered: 1,
     },
     {
       given: 'send now',
@@ -11301,7 +11355,6 @@ describe('createChatSessions send prefix', () => {
       },
       written: [{ text: 'q', images: [] }],
       asked: 0,
-      delivered: 0,
     },
     {
       given: 'sendIntoTurn',
@@ -11313,7 +11366,6 @@ describe('createChatSessions send prefix', () => {
       },
       written: [{ text: 'approved', images: [] }],
       asked: 0,
-      delivered: 0,
     },
     {
       given: "a launch's first message",
@@ -11328,7 +11380,6 @@ describe('createChatSessions send prefix', () => {
       },
       written: [{ text: 'go', images: [] }],
       asked: 0,
-      delivered: 0,
     },
   ])('sendPrefix_TurnStartingWrites_LeadTheMessage: $given', async (row) => {
     const test = await startedSilent();
@@ -11344,15 +11395,15 @@ describe('createChatSessions send prefix', () => {
     expect({
       written: test.written,
       asked: counts.reduce((sum, each) => sum + each.asked, 0),
-      delivered: counts.reduce((sum, each) => sum + each.delivered, 0),
     }).toEqual({
       written: row.written,
       asked: row.asked,
-      delivered: row.delivered,
     });
   });
 
-  it('sendPrefix_WriteThrows_NothingDelivered', async () => {
+  // Breaks if a write that throws keeps its prefix, so the text is lost, or
+  // tells it `delivered`.
+  it('sendPrefix_WriteThrows_ReturnedThenLeadsTheNextWrite', async () => {
     const test = await startedSilent();
     const note = owedText('NOTE');
     test.chat.addSendPrefix(note.read);
@@ -11361,18 +11412,22 @@ describe('createChatSessions send prefix', () => {
     await expect(
       test.chat.send(ROW_ID, { text: 'hi', images: [] }),
     ).rejects.toThrow('write refused');
-    const deliveredAtTheThrow = note.counts.delivered;
+    const atTheThrow = { ...note.counts };
     test.refuseWrites(false);
     await test.chat.send(ROW_ID, { text: 'again', images: [] });
+    test.processes[0].events.activity('working');
+    test.processes[0].events.entry(
+      userEntry('user-1', 'NOTE\n\nagain', 'received'),
+    );
 
     expect({
-      deliveredAtTheThrow,
+      atTheThrow,
       written: test.written,
       counts: note.counts,
     }).toEqual({
-      deliveredAtTheThrow: 0,
+      atTheThrow: { asked: 1, delivered: 0, returned: 1 },
       written: [{ text: 'NOTE\n\nagain', images: [] }],
-      counts: { asked: 2, delivered: 1, returned: 0 },
+      counts: { asked: 2, delivered: 1, returned: 1 },
     });
   });
 
@@ -11407,8 +11462,9 @@ describe('createChatSessions send prefix', () => {
 
       expect({
         box: test.chat.sessions()[0].returned.map(({ text }) => text),
+        delivered: note.counts.delivered,
         returned: note.counts.returned,
-      }).toEqual({ box: ['hi'], returned: 1 });
+      }).toEqual({ box: ['hi'], delivered: 0, returned: 1 });
     },
   );
 
@@ -11474,6 +11530,9 @@ describe('createChatSessions send prefix', () => {
       act: async (test: Silent) => {
         await test.chat.send(ROW_ID, { text: 'hi', images: [] });
         test.processes[0].events.activity('working');
+        test.processes[0].events.entry(
+          userEntry('user-1', 'NOTE\n\nhi', 'received'),
+        );
       },
       written: ['NOTE\n\nhi'],
       asked: 1,
@@ -11498,46 +11557,6 @@ describe('createChatSessions send prefix', () => {
     });
   });
 
-  // Breaks if the user's message to a held row or the agent's own turn takes
-  // the owed texts, or the texts stay held once the hold ends.
-  it.each([
-    {
-      given: "the user's send",
-      act: (test: Silent) =>
-        test.chat.send(ROW_ID, { text: 'hi', images: [], byUser: true }),
-      writtenWhileHeld: ['hi'],
-    },
-    {
-      given: "the agent's own turn",
-      act: async (test: Silent) => {
-        test.processes[0].events.activity('working');
-        test.processes[0].events.activity('idle');
-      },
-      writtenWhileHeld: [],
-    },
-  ])('sendPrefix_HeldRow_OwedUntilTheHoldEnds: $given', async (row) => {
-    const test = await startedSilent();
-    const note = owedText('NOTE');
-    test.chat.addSendPrefix(note.read);
-    test.chat.hold(ROW_ID);
-
-    await row.act(test);
-    await flush();
-    const writtenWhileHeld = test.written.map(({ text }) => text);
-    await test.chat.release(ROW_ID);
-    await test.chat.send(ROW_ID, { text: 'again', images: [] });
-
-    expect({
-      writtenWhileHeld,
-      last: test.written.at(-1)?.text,
-      delivered: note.counts.delivered,
-    }).toEqual({
-      writtenWhileHeld: row.writtenWhileHeld,
-      last: 'NOTE\n\nagain',
-      delivered: 1,
-    });
-  });
-
   it('sendPrefix_ReaderThrows_LoggedAndOthersStillWrite', async () => {
     const test = await startedSilent();
     test.chat.addSendPrefix(() => {
@@ -11557,161 +11576,109 @@ describe('createChatSessions send prefix', () => {
   });
 });
 
-describe('createChatSessions notices', () => {
-  const NOTICE: MessageNotice = {
-    id: 'n-1',
+describe('createChatSessions mail', () => {
+  // The text the mailbox writes for message `id`: its envelope line and body.
+  const mailText = (id: number) =>
+    `${envelopeLine({
+      id,
+      kind: 'note',
+      copy: false,
+      app: false,
+      from: 'Worker b',
+      to: [],
+      time: '14:02',
+      forwarding: false,
+    })}\ntests pass ${id}`;
+  const mailNote = (id: number): MailNote => ({
+    id,
     from: 'Worker b',
-    kind: 'result',
-    summary: 'tests pass',
-  };
-  const BLOCKER: MessageNotice = {
-    id: 'n-2',
-    from: 'Worker b',
-    kind: 'blocker',
-    summary: 'no clone',
-  };
-  const OPEN =
-    '[Notice from "Worker b": result — sent by the app, not typed by the user]';
-  const OPEN_BLOCKER =
-    '[Notice from "Worker b": blocker — sent by the app, not typed by the user]';
-  const CLOSE = '[End of notice]';
-  const FRAME_LINE =
-    '[Message from the agent in session "Planner" — not typed by the user]';
-
-  const noticed = (text: string): UserMessage => ({
-    text,
-    images: [],
-    notice: NOTICE,
+    kind: 'note',
+    subject: `tests pass ${id}`,
+    copy: false,
+    event: false,
   });
-  const framed = (text: string) => `${OPEN}\n${text}\n${CLOSE}`;
-  const FYI: Pick<SendPrefix, 'text' | 'noticed'> = {
-    text: '',
-    noticed: [{ notice: NOTICE, text: 'fyi' }],
-  };
+  const mailMessage = (id: number): UserMessage => ({
+    text: mailText(id),
+    images: [],
+    mail: [mailNote(id)],
+  });
 
-  // Each notice event as `sent <id> w<n>` or `takenIn <id> w<n>`, `n` being
-  // how many messages the processes were written when it fired.
-  const logNoticeEvents = (test: Silent, steps: string[]) => {
-    test.setOnEmit((emitted) => {
-      if (emitted.event === 'noticeSent') {
-        steps.push(`sent ${emitted.data.notice.id} w${test.written.length}`);
-      }
-      if (emitted.event === 'noticeTakenIn') {
-        steps.push(`takenIn ${emitted.data.noticeId} w${test.written.length}`);
-      }
-    });
-  };
-
-  // A reader owing `prefix` to every row until a write delivers it, pushing
-  // `delivered` to `steps` then.
-  const owedPrefix = (
-    prefix: Pick<SendPrefix, 'text' | 'noticed'>,
-    steps: string[] = [],
-  ) => {
+  // A reader owing a mail prefix of message `id` to every row until it hears
+  // `delivered`, pushing `prefix delivered <id> t<turn>` or
+  // `prefix returned <id>`.
+  const mailPrefix = (id: number, steps: string[] = []) => {
     let isOwed = true;
     return (): SendPrefix | null =>
       isOwed
         ? {
-            ...prefix,
-            delivered: () => {
-              steps.push('delivered');
+            text: mailText(id),
+            mail: [mailNote(id)],
+            delivered: (turn) => {
+              steps.push(`prefix delivered ${id} t${turn}`);
               isOwed = false;
+            },
+            returned: () => {
+              steps.push(`prefix returned ${id}`);
             },
           }
         : null;
   };
 
-  // Breaks if an event fires twice for one id, before the write, or on a
-  // false resolve.
+  // Sends mail message `id` by `sendForReview`, pushing `review t<turn>` or
+  // `review null` when it settles.
+  const reviewMail = (test: Silent, steps: string[], id: number) => {
+    void test.chat.sendForReview(ROW_ID, mailMessage(id)).then((turn) => {
+      steps.push(`review ${turn === null ? 'null' : `t${turn}`}`);
+    });
+  };
+
+  // Takes in the process's write `user-<n>` in a running turn.
+  const takeInWrite = (test: Silent, index: number) => {
+    test.processes[0].events.activity('working');
+    test.processes[0].events.entry(
+      userEntry(`user-${index + 1}`, test.written[index].text, 'received'),
+    );
+  };
+
+  // Breaks if mail taken in reports no turn, reports it twice, names the wrong
+  // turn, or a prefix hears `delivered` before its write is taken in.
   it.each<{
     route: string;
-    act(test: Silent, steps: string[]): Promise<void> | void;
+    act(test: Silent, steps: string[]): Promise<void>;
     expected: string[];
   }>([
     {
-      route: 'an idle send',
-      act: async (test) => {
-        await test.chat.send(ROW_ID, noticed('tell'));
+      route: 'a sendForReview call',
+      act: async (test, steps) => {
+        reviewMail(test, steps, 7);
+        await flush();
+        takeInWrite(test, 0);
       },
-      expected: ['sent n-1 w0', 'takenIn n-1 w1'],
+      expected: ['review t1'],
     },
     {
-      route: 'a send queued, then written at idle',
-      act: async (test) => {
-        test.processes[0].events.activity('working');
-        await test.chat.send(ROW_ID, noticed('tell'));
-        test.processes[0].events.activity('idle');
+      route: 'a send prefix',
+      act: async (test, steps) => {
+        test.chat.addSendPrefix(mailPrefix(7, steps));
+        await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+        steps.push('written');
+        takeInWrite(test, 0);
       },
-      expected: ['sent n-1 w0', 'takenIn n-1 w1'],
+      expected: ['written', 'prefix delivered 7 t1'],
     },
     {
-      route: 'sendIntoTurn queued',
-      act: async (test) => {
+      route: 'a send prefix into a turn the agent began',
+      act: async (test, steps) => {
+        test.chat.addSendPrefix(mailPrefix(7, steps));
         test.processes[0].events.activity('working');
-        void test.chat.sendIntoTurn(ROW_ID, noticed('tell'));
         await flush();
         test.processes[0].events.messageQueued('user-1');
       },
-      expected: ['sent n-1 w0', 'takenIn n-1 w1'],
+      expected: ['prefix delivered 7 t1'],
     },
-    {
-      route: 'sendIntoTurn resolving false, then send',
-      act: async (test) => {
-        await test.chat.sendIntoTurn(ROW_ID, noticed('tell'));
-        await test.chat.send(ROW_ID, noticed('tell'));
-      },
-      expected: ['sent n-1 w0', 'takenIn n-1 w1'],
-    },
-    {
-      route: 'sendForReview into the turn',
-      act: async (test) => {
-        test.processes[0].events.activity('working');
-        void test.chat.sendForReview(ROW_ID, noticed('tell'));
-        await flush();
-        test.processes[0].events.entry(
-          userEntry('user-1', framed('tell'), 'sent'),
-        );
-      },
-      expected: ['sent n-1 w0', 'takenIn n-1 w1'],
-    },
-    {
-      route: 'oweNotice, then the prefix delivered',
-      act: async (test, steps) => {
-        test.chat.oweNotice(ROW_ID, NOTICE);
-        test.chat.addSendPrefix(owedPrefix(FYI, steps));
-        await test.chat.send(ROW_ID, { text: 'hi', images: [] });
-      },
-      expected: ['sent n-1 w0', 'delivered', 'takenIn n-1 w1'],
-    },
-    {
-      route: 'oweNotice, then takeInNotice twice',
-      act: (test) => {
-        test.chat.oweNotice(ROW_ID, NOTICE);
-        test.chat.takeInNotice(ROW_ID, NOTICE.id);
-        test.chat.takeInNotice(ROW_ID, NOTICE.id);
-      },
-      expected: ['sent n-1 w0', 'takenIn n-1 w0'],
-    },
-    {
-      route: 'a write that throws',
-      act: async (test) => {
-        test.refuseWrites(true);
-        await test.chat.send(ROW_ID, noticed('tell')).catch(() => undefined);
-      },
-      expected: ['sent n-1 w0'],
-    },
-    {
-      route: 'a prefix delivered with a notice never owed',
-      act: async (test, steps) => {
-        test.chat.addSendPrefix(owedPrefix(FYI, steps));
-        await test.chat.send(ROW_ID, { text: 'hi', images: [] });
-      },
-      expected: ['delivered', 'sent n-1 w1', 'takenIn n-1 w1'],
-    },
-  ])('notices_SentAndTakenIn: $route', async (row) => {
+  ])('mail_TakenIn: $route', async (row) => {
     const test = await startedSilent();
     const steps: string[] = [];
-    logNoticeEvents(test, steps);
 
     await row.act(test, steps);
     await flush();
@@ -11719,8 +11686,189 @@ describe('createChatSessions notices', () => {
     expect(steps).toEqual(row.expected);
   });
 
-  // Breaks if the frame or its order moves, the `notice` field reaches the
-  // harness, or the title takes the frame.
+  // Breaks if mail that leaves chat untaken settles no review null, its prefix
+  // hears nothing (the mailbox's lead batch hangs), or the mail lands in the
+  // box or the queue.
+  it.each<{
+    route: string;
+    act(test: Silent, steps: string[]): Promise<void>;
+    expected: string[];
+    box?: string[];
+  }>([
+    {
+      route: 'an interrupt',
+      act: async (test) => {
+        test.processes[0].events.activity('working');
+        await test.chat.send(ROW_ID, mailMessage(7));
+        test.chat.interrupt(ROW_ID);
+      },
+      expected: [],
+    },
+    {
+      route: 'the process ending',
+      act: async (test, steps) => {
+        reviewMail(test, steps, 7);
+        await flush();
+        test.processes[0].events.ended({ code: 0, error: null });
+      },
+      expected: ['review null'],
+    },
+    {
+      route: 'a clear',
+      act: async (test, steps) => {
+        reviewMail(test, steps, 7);
+        await flush();
+        await test.chat.clear(ROW_ID);
+      },
+      expected: ['review null'],
+    },
+    {
+      route: 'a drop',
+      act: async (test) => {
+        await test.chat.send(ROW_ID, mailMessage(7));
+        test.processes[0].events.messageDropped('user-1', test.written[0]);
+      },
+      expected: [],
+    },
+    {
+      route: 'a sendForReview call dropped',
+      act: async (test, steps) => {
+        reviewMail(test, steps, 7);
+        await flush();
+        test.processes[0].events.messageDropped('user-1', test.written[0]);
+      },
+      expected: ['review null'],
+    },
+    {
+      route: 'a prefix whose message is dropped',
+      act: async (test, steps) => {
+        test.chat.addSendPrefix(mailPrefix(7, steps));
+        await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+        test.processes[0].events.messageDropped('user-1', test.written[0]);
+      },
+      expected: ['prefix returned 7'],
+      box: ['hi'],
+    },
+    {
+      route: 'a prefix whose write throws',
+      act: async (test, steps) => {
+        test.chat.addSendPrefix(mailPrefix(7, steps));
+        test.refuseWrites(true);
+        await test.chat
+          .send(ROW_ID, { text: 'hi', images: [] })
+          .catch(() => undefined);
+      },
+      expected: ['prefix returned 7'],
+    },
+    {
+      route: 'a dropped message chat holds no record of',
+      act: async (test) => {
+        test.processes[0].events.messageDropped('user-9', {
+          text: `${mailText(9)}\n\n${MAIL_END_LINE}\n\nrun it`,
+          images: [],
+        });
+      },
+      expected: [],
+      box: ['run it'],
+    },
+    {
+      route: 'its entry arriving sent, then not received',
+      act: async (test, steps) => {
+        reviewMail(test, steps, 7);
+        await flush();
+        test.processes[0].events.activity('working');
+        test.processes[0].events.entry(
+          userEntry('user-1', test.written[0].text, 'sent'),
+        );
+        test.processes[0].events.entry(
+          userEntry('user-1', test.written[0].text, 'notReceived'),
+        );
+      },
+      expected: ['review null'],
+    },
+    {
+      route: 'a let-go a replay can undo, with mail written and queued',
+      act: async (test, steps) => {
+        reviewMail(test, steps, 8);
+        await flush();
+        test.processes[0].events.activity('working');
+        await test.chat.send(ROW_ID, mailMessage(7));
+        test.leave(FAKE_HARNESS_ID);
+      },
+      expected: ['review null'],
+    },
+    {
+      route: 'the replay of that let-go dropping the written mail',
+      act: async (test, steps) => {
+        reviewMail(test, steps, 8);
+        await flush();
+        const { processId } = test.processes[0].request;
+        test.leave(FAKE_HARNESS_ID);
+        test.sessionHost.setList([
+          { id: processId, startedAt: 5000, running: true, current: true },
+        ]);
+        test.fake.scriptAttach(processId, {
+          outcome: 'process',
+          replay: (events) => events.messageDropped('user-1', test.written[0]),
+        });
+        test.register(test.silentHarness);
+        await test.chat.harnessReturned(FAKE_HARNESS_ID);
+      },
+      expected: ['review null'],
+    },
+  ])('mail_Returned: $route', async (row) => {
+    const test = await startedSilent();
+    const steps: string[] = [];
+
+    await row.act(test, steps);
+    await flush();
+
+    const [session] = test.chat.sessions();
+    expect({
+      steps,
+      box: session.returned.map(({ text }) => text),
+      queued: session.queued.map(({ text }) => text),
+    }).toEqual({ steps: row.expected, box: row.box ?? [], queued: [] });
+  });
+
+  // Breaks if mail a let-go handed back that the replay shows received is not
+  // reported taken in, or one the replay shows not received is.
+  it.each<{ delivery: 'received' | 'notReceived'; late: unknown[] }>([
+    {
+      delivery: 'received',
+      late: [{ sessionId: ROW_ID, ids: [8], turn: 1 }],
+    },
+    { delivery: 'notReceived', late: [] },
+  ])(
+    'mail_ReplayAfterALetGo_$delivery_ReportsLateTakeIn',
+    async ({ delivery, late }) => {
+      const test = await startedSilent();
+      const steps: string[] = [];
+      reviewMail(test, steps, 8);
+      await flush();
+      const { processId } = test.processes[0].request;
+      test.leave(FAKE_HARNESS_ID);
+      test.sessionHost.setList([
+        { id: processId, startedAt: 5000, running: true, current: true },
+      ]);
+      test.fake.scriptAttach(processId, {
+        outcome: 'process',
+        replay: (events) => {
+          events.activity('working');
+          events.entry(userEntry('user-1', test.written[0].text, delivery));
+        },
+      });
+      test.register(test.silentHarness);
+      await test.chat.harnessReturned(FAKE_HARNESS_ID);
+      await flush();
+
+      expect(steps).toEqual(['review null']);
+      expect(emittedOf(test, 'mailTakenInLate')).toEqual(late);
+    },
+  );
+
+  // Breaks if the parts of a write move, the end line is missing or misplaced,
+  // the `mail` field reaches the harness, or the title takes the envelope.
   it.each<{
     given: string;
     act(test: Silent): Promise<void> | void;
@@ -11730,85 +11878,63 @@ describe('createChatSessions notices', () => {
     title?: string | null;
   }>([
     {
-      given: 'a message with a notice',
+      given: 'a mail message',
       act: async (test) => {
-        await test.chat.send(ROW_ID, noticed('tell'));
+        await test.chat.send(ROW_ID, mailMessage(7));
       },
-      written: [{ text: framed('tell'), images: [] }],
-      title: 'tell',
+      written: [{ text: mailText(7), images: [] }],
+      title: 'tests pass 7',
     },
     {
-      given: "a message from another session's agent with a notice",
+      given:
+        'typed text under a mail prefix and a plain one registered after it',
       act: async (test) => {
-        await test.chat.send(ROW_ID, noticed(`${FRAME_LINE}\nrun the tests`));
-      },
-      written: [{ text: framed(`${FRAME_LINE}\nrun the tests`), images: [] }],
-      title: 'run the tests',
-    },
-    {
-      given: 'a user message under a prefix with two noticed items',
-      act: async (test) => {
-        test.chat.addSendPrefix(
-          owedPrefix({
-            text: '',
-            noticed: [
-              { notice: NOTICE, text: 'one' },
-              { notice: BLOCKER, text: 'two' },
-            ],
-          }),
-        );
+        test.chat.addSendPrefix(mailPrefix(7));
+        test.chat.addSendPrefix(owedText('NOTE').read);
         await test.chat.send(ROW_ID, { text: 'hi', images: [] });
       },
       written: [
         {
-          text: `${framed('one')}\n\n${OPEN_BLOCKER}\ntwo\n${CLOSE}\n\nhi`,
+          text: `NOTE\n\n${mailText(7)}\n\n${MAIL_END_LINE}\n\nhi`,
           images: [],
         },
       ],
       title: 'hi',
     },
     {
-      given: 'a prefix with text and a noticed item',
+      given: 'a mail message under a mail prefix',
       act: async (test) => {
-        test.chat.addSendPrefix(
-          owedPrefix({
-            text: 'NOTE',
-            noticed: [{ notice: NOTICE, text: 'one' }],
-          }),
-        );
-        await test.chat.send(ROW_ID, { text: 'hi', images: [] });
+        test.chat.addSendPrefix(mailPrefix(7));
+        await test.chat.send(ROW_ID, mailMessage(8));
       },
-      written: [{ text: `NOTE\n\n${framed('one')}\n\nhi`, images: [] }],
-      title: 'hi',
+      written: [{ text: `${mailText(7)}\n\n${mailText(8)}`, images: [] }],
+    },
+    {
+      given: 'an images-only message under a mail prefix',
+      act: async (test) => {
+        test.chat.addSendPrefix(mailPrefix(7));
+        await test.chat.send(ROW_ID, {
+          text: '',
+          images: [{ mediaType: 'image/png', data: 'iVBORw0K' }],
+        });
+      },
+      written: [
+        {
+          text: mailText(7),
+          images: [{ mediaType: 'image/png', data: 'iVBORw0K' }],
+        },
+      ],
     },
     {
       given: 'the write into a turn the agent began on its own',
       act: (test) => {
-        test.chat.addSendPrefix(owedPrefix(FYI));
+        test.chat.addSendPrefix(mailPrefix(7));
         test.processes[0].events.activity('working');
       },
-      written: [{ text: framed('fyi'), images: [] }],
+      written: [{ text: mailText(7), images: [] }],
       title: null,
     },
-    {
-      given: 'a queued message with a notice written at idle',
-      act: async (test) => {
-        test.processes[0].events.activity('working');
-        await test.chat.send(ROW_ID, noticed('q'));
-        test.processes[0].events.activity('idle');
-      },
-      written: [{ text: framed('q'), images: [] }],
-      title: 'q',
-    },
-    {
-      given: 'slash text',
-      act: async (test) => {
-        test.chat.addSendPrefix(owedPrefix(FYI));
-        await test.chat.send(ROW_ID, { text: ' /compact', images: [] });
-      },
-      written: [{ text: ' /compact', images: [] }],
-    },
-  ])('notices_WrittenText: $given', async (row) => {
+  ])('mail_WrittenText: $given', async (row) => {
     const test = await startedSilent();
 
     await row.act(test);
@@ -11823,6 +11949,27 @@ describe('createChatSessions notices', () => {
         row.title === null ? [] : [[ROW_ID, 'firstMessage', row.title]],
       );
     }
+  });
+
+  // Breaks if a queued mail message is saved, so a restart delivers it beside
+  // the mailbox's own redelivery, or a pull-back puts it in the box.
+  it('mail_Queued_LeftOutOfTheSaveAndNotPulledBack', async () => {
+    const test = await startedSilent();
+    test.chat.restore(NOTHING_SAVED, []);
+    test.processes[0].events.activity('working');
+    await test.chat.send(ROW_ID, mailMessage(7));
+    await test.chat.send(ROW_ID, { text: 'q', images: [] });
+
+    test.chat.pullBack(ROW_ID, 'queued-1');
+
+    expect({
+      saved: test.saved.last()?.sessions[0].queued.map(({ text }) => text),
+      queued: test.chat.sessions()[0].queued.map(({ text }) => text),
+      box: test.chat.sessions()[0].returned,
+    }).toEqual({ saved: ['q'], queued: [mailText(7), 'q'], box: [] });
+    expect(test.logged).toContain(
+      'queued message queued-1 carries mail; not pulled back',
+    );
   });
 
   const startRow = (test: ReturnType<typeof setUp>) =>
@@ -11925,184 +12072,6 @@ describe('createChatSessions notices', () => {
       expect(test.logged).toContain(row.logged);
     }
   });
-
-  // Breaks if the app's text lands in the user's box, or a notice taken in
-  // reports so again when written again. The queue is read at the return: a
-  // clear's new process writes it once started.
-  it.each<{
-    route: string;
-    // Sends the two messages; left out, both are written at idle.
-    send?(test: Silent): Promise<void>;
-    act(test: Silent): void;
-    // Runs once the queue and the box are read.
-    settle?(test: Silent): void;
-    steps?: string[];
-  }>([
-    {
-      route: 'the harness drops both, sent now',
-      send: async (test) => {
-        test.processes[0].events.activity('working');
-        await test.chat.send(ROW_ID, noticed('tell'));
-        await test.chat.send(ROW_ID, { text: 'plain', images: [] });
-        await test.chat.sendAllNow(ROW_ID, null);
-      },
-      act: (test) => {
-        test.processes[0].events.messageDropped('user-1', {
-          text: framed('tell'),
-          images: [],
-        });
-        test.processes[0].events.messageDropped('user-2', {
-          text: 'plain',
-          images: [],
-        });
-      },
-      settle: (test) => test.processes[0].events.activity('idle'),
-      steps: ['sent n-1 w0', 'takenIn n-1 w3'],
-    },
-    {
-      route: 'the harness drops both',
-      act: (test) => {
-        test.processes[0].events.messageDropped('user-1', {
-          text: framed('tell'),
-          images: [],
-        });
-        test.processes[0].events.messageDropped('user-2', {
-          text: 'plain',
-          images: [],
-        });
-      },
-    },
-    {
-      route: 'the process exits before their entries arrive',
-      act: (test) => test.processes[0].events.ended({ code: 0, error: null }),
-    },
-    {
-      route: 'a clear before their entries arrive',
-      act: (test) => test.chat.clear(ROW_ID),
-    },
-  ])('notices_ReturnedToQueue: $route', async (row) => {
-    const test = await startedSilent();
-    const steps: string[] = [];
-    logNoticeEvents(test, steps);
-    if (row.send === undefined) {
-      await test.chat.send(ROW_ID, noticed('tell'));
-      await test.chat.send(ROW_ID, { text: 'plain', images: [] });
-    } else {
-      await row.send(test);
-    }
-
-    row.act(test);
-    const [returned] = test.chat.sessions();
-    const queue = returned.queued.map(({ text, notice }) => ({ text, notice }));
-    const box = returned.returned.map(({ text }) => text);
-    row.settle?.(test);
-    await flush();
-    await test.chat.send(ROW_ID, { text: 'next', images: [] });
-    await flush();
-
-    expect({
-      queue,
-      box,
-      rewritten: test.written[2],
-      steps,
-    }).toStrictEqual({
-      queue: [{ text: 'tell', notice: NOTICE }],
-      box: ['plain'],
-      rewritten: { text: framed('tell'), images: [] },
-      steps: row.steps ?? ['sent n-1 w0', 'takenIn n-1 w1'],
-    });
-  });
-
-  // Breaks if a clear's fresh process asks the send gates under the old
-  // conversation's host id, which can compact the new conversation.
-  it('clear_NoticeRowKept_WrittenWithNoGateAsked', async () => {
-    const test = await startedSilent();
-    let asked = 0;
-    test.chat.addSendGate(() => {
-      asked += 1;
-      return { action: 'compact', reason: 'a' };
-    });
-    test.processes[0].events.activity('working');
-    await test.chat.send(ROW_ID, noticed('tell'));
-
-    await test.chat.clear(ROW_ID);
-    await flush();
-
-    expect(asked).toBe(0);
-    expect(test.written.at(-1)).toEqual({ text: framed('tell'), images: [] });
-  });
-
-  // Breaks if the idle a user's interrupt causes, or a compaction after it,
-  // writes the app's queued text, or the text never goes out after a send or
-  // a turn the agent ran.
-  it.each<{
-    route: string;
-    next(test: Silent): Promise<void> | void;
-    writes: boolean;
-  }>([
-    {
-      route: "the user's next send",
-      next: async (test) => {
-        await test.chat.send(ROW_ID, { text: 'next', images: [] });
-      },
-      writes: true,
-    },
-    {
-      route: 'the idle ending a turn the agent began',
-      next: (test) => {
-        test.processes[0].events.activity('working');
-        test.processes[0].events.activity('idle');
-      },
-      writes: true,
-    },
-    {
-      route: "a harness's auto compaction at the idle, then its end",
-      next: (test) => {
-        const { events } = test.processes[0];
-        events.agentEvent(compactionStartedEvent('harness'));
-        events.agentEvent(compactionEndedEvent('done', 'harness'));
-      },
-      writes: false,
-    },
-    {
-      route: "an app compaction's stretch",
-      next: async (test) => {
-        expect(test.chat.compact(ROW_ID, 'r')).toBe(true);
-        await flush();
-        expect(test.chat.sessions()[0].compaction).toBeNull();
-      },
-      writes: false,
-    },
-  ])(
-    'notices_QueuedThroughAnInterrupt_WaitForTheNextSendOrIdle: $route',
-    async (row) => {
-      const test = await startedSilent();
-      const [process] = test.processes;
-      process.events.activity('working');
-      await test.chat.send(ROW_ID, noticed('tell'));
-      test.chat.interrupt(ROW_ID);
-      process.events.activity('idle');
-      const [{ queued }] = test.chat.sessions();
-      test.chat.pullBack(ROW_ID, queued[0].id);
-      const writtenAtTheIdle = test.written.length;
-
-      await row.next(test);
-      await flush();
-
-      expect({
-        writtenAtTheIdle,
-        queued: queued.map(({ text }) => text),
-        first: test.written[0],
-      }).toStrictEqual({
-        writtenAtTheIdle: 0,
-        queued: ['tell'],
-        first: row.writes ? { text: framed('tell'), images: [] } : undefined,
-      });
-      expect(test.logged).toContain(
-        `queued message ${queued[0].id} carries a notice; not pulled back`,
-      );
-    },
-  );
 });
 
 describe('createChatSessions compact', () => {
@@ -12610,6 +12579,36 @@ describe('createChatSessions lifecycle events', () => {
     expect(emittedOf(test, 'processEnded')).toEqual([]);
   });
 
+  // Breaks if the mailbox misses a new process's start, a clear's included,
+  // and keeps owing it role and link notes its instructions already carry.
+  it('processStarted_StartAndClear_FiresOncePerProcess', async () => {
+    const test = await started();
+
+    await test.chat.clear(ROW_ID);
+    await flush();
+
+    expect(emittedOf(test, 'processStarted')).toEqual([
+      { sessionId: ROW_ID },
+      { sessionId: ROW_ID },
+    ]);
+  });
+
+  // Breaks if an attach to a running process reads as a new one, and the
+  // mailbox drops notes that process was never given.
+  it('processStarted_Attach_FiresNothing', async () => {
+    const test = setUp();
+    test.harness.scriptAttach('p1', {
+      outcome: 'process',
+      turns: 1,
+      replay() {},
+    });
+
+    restoreOne(test, hostedRecord(), [hostedP1()]);
+    await flush();
+
+    expect(emittedOf(test, 'processStarted')).toEqual([]);
+  });
+
   // Breaks if a new row whose start throws fires lifecycle events or saves a
   // record under a host id no harness reported.
   it('openAndStart_StartThrows_NoOpenedNoClosedNoRecord', async () => {
@@ -12762,8 +12761,9 @@ describe('createChatSessions message and turn events', () => {
       how,
       turn,
       stopped,
-      noticesOnly: false,
-      noticeTurnReply: null,
+      mailOnly: false,
+      mailTurnReply: null,
+      mailIds: [],
     },
     activity: 'idle',
     activeTime,
@@ -12973,8 +12973,9 @@ describe('createChatSessions message and turn events', () => {
         how: 'idle',
         turn: 1,
         stopped: false,
-        noticesOnly: false,
-        noticeTurnReply: null,
+        mailOnly: false,
+        mailTurnReply: null,
+        mailIds: [],
       },
     ]);
   });
@@ -13717,39 +13718,64 @@ describe('createChatSessions host session ids', () => {
   it.each([
     {
       given: 'a row with a known host id',
-      arrange: async (test: ReturnType<typeof setUp>) => {
+      settle: (test: ReturnType<typeof setUp>) => {
         test.chat.restore(
           { sessions: [record('host-a')], selectedHostSessionId: null },
           [],
         );
+        return test.chat.hostSessionIdSettled(ROW_ID);
       },
       settles: 'host-a',
     },
     {
       given: 'a new row once its harness reports',
-      arrange: async (test: ReturnType<typeof setUp>) => {
+      settle: async (test: ReturnType<typeof setUp>) => {
         await test.chat.start(START);
+        return test.chat.hostSessionIdSettled(ROW_ID);
       },
       settles: 'fake-session-1',
     },
     {
       given: 'a cleared row once its fresh process reports',
-      arrange: async (test: ReturnType<typeof setUp>) => {
+      settle: async (test: ReturnType<typeof setUp>) => {
         await test.chat.start(START);
         await flush();
         await test.chat.clear(ROW_ID);
+        return test.chat.hostSessionIdSettled(ROW_ID);
+      },
+      settles: 'fake-session-2',
+    },
+    {
+      given: 'a row its process moves after an id another session holds',
+      settle: async (test: ReturnType<typeof setUp>) => {
+        test.refuseHostId('fake-session-1');
+        await test.chat.start(START);
+        await flush();
+        test.harness.processes[0].events.sessionId('fake-session-9');
+        return test.chat.hostSessionIdSettled(ROW_ID);
+      },
+      settles: 'fake-session-9',
+    },
+    {
+      given: 'a call before a new process reports, after a refused id',
+      settle: async (test: ReturnType<typeof setUp>) => {
+        test.refuseHostId('fake-session-1');
+        await test.chat.start(START);
+        await flush();
+        void test.chat.clear(ROW_ID);
+        for (const turn of turnsUntilProcesses(test.harness.processes, 2)) {
+          await turn;
+        }
+        return test.chat.hostSessionIdSettled(ROW_ID);
       },
       settles: 'fake-session-2',
     },
   ])(
     'hostSessionIdSettled_Cases resolve given $given',
-    async ({ arrange, settles }) => {
+    async ({ settle, settles }) => {
       const test = setUp();
-      await arrange(test);
 
-      await expect(test.chat.hostSessionIdSettled(ROW_ID)).resolves.toBe(
-        settles,
-      );
+      await expect(settle(test)).resolves.toBe(settles);
     },
   );
 
@@ -13787,6 +13813,18 @@ describe('createChatSessions host session ids', () => {
       rejects: `session ${ROW_ID} ended before its harness reported a session id`,
     },
     {
+      given: 'a new row whose harness reports an id another session holds',
+      settle: async (test: ReturnType<typeof setUp>) => {
+        test.refuseHostId('fake-session-1');
+        void test.chat.start(START);
+        for (const turn of turnsUntilProcesses(test.harness.processes, 1)) {
+          await turn;
+        }
+        return test.chat.hostSessionIdSettled(ROW_ID);
+      },
+      rejects: `session ${ROW_ID} not moved to host fake-session-1: host fake-session-1 is held by another row`,
+    },
+    {
       given: 'a cleared row whose fresh process ends before it reports',
       settle: async (test: ReturnType<typeof setUp>) => {
         await test.chat.start(START);
@@ -13813,6 +13851,16 @@ describe('createChatSessions host session ids', () => {
         return settling;
       },
       rejects: `session ${ROW_ID} not settled: chat is stopping`,
+    },
+    {
+      given: 'a call after its harness reported an id another session holds',
+      settle: async (test: ReturnType<typeof setUp>) => {
+        test.refuseHostId('fake-session-1');
+        await test.chat.start(START);
+        await flush();
+        return test.chat.hostSessionIdSettled(ROW_ID);
+      },
+      rejects: `session ${ROW_ID} not moved to host fake-session-1: host fake-session-1 is held by another row`,
     },
     {
       given: 'a call after detachAll that would wait',
@@ -14143,6 +14191,7 @@ describe('createChatSessions harness leave and return', () => {
     await flush();
     await test.chat.send(ROW_ID, { text: 'next', images: [] });
     await flush();
+    test.processes.at(-1)?.events.activity('working');
     test.processes
       .at(-1)
       ?.events.entry(userEntry('user-1', 'NOTE\n\nnext', 'received'));
@@ -15050,44 +15099,6 @@ describe('createChatSessions prepare and adopt', () => {
     expect(test.chat.sessions().map((session) => session.sessionId)).toEqual([
       'row-1',
     ]);
-  });
-});
-
-describe('createChatSessions delivery hold', () => {
-  // Breaks if a message the harness drops after the hold went up is written
-  // again at the next idle instead of waiting with the hold.
-  it('hold_DroppedAfterTheHold_WaitsAgain', async () => {
-    const test = await startedSilent();
-    const message: UserMessage = {
-      text: 'from the planner',
-      images: [],
-      notice: { id: 'n-1', from: 'Planner', kind: 'note', summary: 'go' },
-    };
-    await test.chat.send(ROW_ID, message);
-    test.chat.hold(ROW_ID);
-
-    test.processes[0].events.messageDropped('user-1', message);
-    test.processes[0].events.activity('working');
-    test.processes[0].events.activity('idle');
-    await flush();
-    const writtenWhileHeld = test.written.length;
-    const heldWhileHeld = test.chat.sessions()[0].held;
-    const released = await test.chat.release(ROW_ID);
-    await flush();
-
-    expect({
-      writtenWhileHeld,
-      heldWhileHeld,
-      released,
-      written: test.written.map(({ text }) =>
-        text.includes('from the planner'),
-      ),
-    }).toEqual({
-      writtenWhileHeld: 1,
-      heldWhileHeld: [{ summary: 'go' }],
-      released: 1,
-      written: [true, true],
-    });
   });
 });
 

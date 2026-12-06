@@ -11,11 +11,11 @@ import { agentsManifest } from './agents/manifest';
 import { autoCompactManifest } from './auto-compact/manifest';
 import { autoRetroManifest } from './auto-retro/manifest';
 import { backlogManifest } from './backlog/manifest';
+import { boardManifest } from './board/manifest';
 import { buildsManifest } from './builds/manifest';
 import { buildsLocalManifest } from './builds-local/manifest';
 import { buildsTeamcityManifest } from './builds-teamcity/manifest';
 import { chatManifest } from './chat/manifest';
-import { chatroomManifest } from './chatroom/manifest';
 import { claudeCodeManifest } from './claude-code/manifest';
 import { demoManifest } from './demo/manifest';
 import { docsManifest } from './docs/manifest';
@@ -27,6 +27,7 @@ import { galleryManifest } from './gallery/manifest';
 import { keysManifest } from './keys/manifest';
 import { labelsManifest } from './labels/manifest';
 import { liveViewManifest } from './live-view/manifest';
+import { mailboxManifest } from './mailbox/manifest';
 import { managersManifest } from './managers/manifest';
 import { markdownBlocksManifest } from './markdown-blocks/manifest';
 import { notesManifest } from './notes/manifest';
@@ -79,7 +80,8 @@ export const builtInManifests = [
   contextSourcesManifest,
   permissionReviewManifest,
   liveViewManifest,
-  chatroomManifest,
+  mailboxManifest,
+  boardManifest,
   keysManifest,
   docsManifest,
   docsSessionTabManifest,

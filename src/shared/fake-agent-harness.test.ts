@@ -10,6 +10,7 @@ import {
   type ChatEntry,
   type LogInEvents,
   type PermissionDecision,
+  type UserDelivery,
 } from '../contracts/agent';
 import type { Timers } from '../contracts/ambient';
 import type { Files } from '../contracts/files';
@@ -38,6 +39,7 @@ import {
   FAKE_SIGN_IN_CODE,
   FAKE_SIGN_IN_URL,
   FAKE_STEPS_TEXT,
+  FAKE_TELL_TEXT,
   FAKE_TOOL_TEXT,
   FAKE_VISUAL_HOLD_MS,
   FAKE_VISUAL_TEXT,
@@ -144,6 +146,23 @@ const flush = async () => {
   await Promise.resolve();
 };
 
+// The `heard` lines a send of `text` that starts turn 1 opens with.
+function takenInLines(text: string): [string, unknown][] {
+  const userEntry = (delivery: UserDelivery): [string, unknown] => [
+    'entry',
+    {
+      kind: 'user',
+      id: 'user-1',
+      at: 1000,
+      text,
+      images: [],
+      delivery,
+      raw: [{ fake: 'user', text }],
+    },
+  ];
+  return [userEntry('sent'), ['activity', 'working'], userEntry('received')];
+}
+
 // Timers that run nothing themselves: each `set` is recorded with a fresh
 // handle for the test to run, and each `clear` records its handle.
 function heldTimers() {
@@ -233,36 +252,43 @@ describe('createFakeAgentHarness', () => {
     expect(heard[3]).toEqual(['activity', 'idle']);
   });
 
-  it('start_NoSessionId_MintsCountingIds', async () => {
-    const harness = createFakeAgentHarness(
-      clock,
-      createMemoryFiles(),
-      FAKE_MICROTASK_TIMERS,
-    );
-    const runs = [null, null, 's-9'].map((sessionId) => {
-      const recording = recordingEvents();
-      harness.start({ ...request, sessionId }, recording.events);
-      return recording;
-    });
-    await flush();
+  it.each([
+    { runTag: null, minted: ['fake-session-1', 'fake-session-2', 's-9'] },
+    {
+      runTag: 'a1b2',
+      minted: ['fake-session-a1b2-1', 'fake-session-a1b2-2', 's-9'],
+    },
+  ])(
+    'start_NoSessionId_MintsCountingIds given run tag $runTag',
+    async ({ runTag, minted }) => {
+      const harness = createFakeAgentHarness(
+        clock,
+        createMemoryFiles(),
+        FAKE_MICROTASK_TIMERS,
+        undefined,
+        runTag,
+      );
+      const runs = [null, null, 's-9'].map((sessionId) => {
+        const recording = recordingEvents();
+        harness.start({ ...request, sessionId }, recording.events);
+        return recording;
+      });
+      await flush();
 
-    expect(runs.map((run) => run.sessionIds)).toEqual([
-      ['fake-session-1'],
-      ['fake-session-2'],
-      ['s-9'],
-    ]);
-    expect(runs.map((run) => run.firstEvents[0])).toEqual([
-      'sessionId',
-      'sessionId',
-      'sessionId',
-    ]);
-    expect(harness.processes.map((record) => record.sessionId)).toEqual([
-      'fake-session-1',
-      'fake-session-2',
-      's-9',
-    ]);
-    expect(harness.processes[0].request.sessionId).toBeNull();
-  });
+      expect(runs.map((run) => run.sessionIds)).toEqual(
+        minted.map((id) => [id]),
+      );
+      expect(runs.map((run) => run.firstEvents[0])).toEqual([
+        'sessionId',
+        'sessionId',
+        'sessionId',
+      ]);
+      expect(harness.processes.map((record) => record.sessionId)).toEqual(
+        minted,
+      );
+      expect(harness.processes[0].request.sessionId).toBeNull();
+    },
+  );
 
   it('start_RequestControls_ReplaceStartingValues', async () => {
     const harness = createFakeAgentHarness(
@@ -366,19 +392,7 @@ describe('createFakeAgentHarness', () => {
 
     expect(entryId).toBe('user-1');
     expect(heard).toEqual([
-      [
-        'entry',
-        {
-          kind: 'user',
-          id: 'user-1',
-          at: 1000,
-          text: 'hi',
-          images: [],
-          delivery: null,
-          raw: [{ fake: 'user', text: 'hi' }],
-        },
-      ],
-      ['activity', 'working'],
+      ...takenInLines('hi'),
       [
         'entry',
         {
@@ -431,20 +445,35 @@ describe('createFakeAgentHarness', () => {
     {
       given: 'a tool text',
       text: FAKE_TOOL_TEXT,
-      command: 'echo fake',
+      name: 'Bash',
+      input: { command: 'echo fake' },
+      summary: 'echo fake',
       result: 'fake',
       reply: 'fake agent ran a tool',
     },
     {
       given: 'a playtest text',
       text: FAKE_PLAYTEST_TEXT,
-      command: `unity command editor_play --result-only --project-path '${request.projectDir}'`,
+      name: 'Bash',
+      input: {
+        command: `unity command editor_play --result-only --project-path '${request.projectDir}'`,
+      },
+      summary: `unity command editor_play --result-only --project-path '${request.projectDir}'`,
       result: 'Entered Play Mode.',
       reply: 'fake agent entered Play Mode',
     },
+    {
+      given: 'a tell text after a mail envelope line',
+      text: `[#1 note from "Worker" at 10:00]\n${FAKE_TELL_TEXT}`,
+      name: 'mcp__plugin_auri_auri__tell_user',
+      input: { text: 'Done' },
+      summary: 'Done',
+      result: 'Sent',
+      reply: 'fake agent told the user',
+    },
   ])(
     'send_ToolText_EmitsToolWithResult given $given',
-    async ({ text, command, result, reply }) => {
+    async ({ text, name, input, summary, result, reply }) => {
       const { agent, heard, agentEvents } = await startedProcess();
 
       agent.send({ text, images: [] });
@@ -456,19 +485,19 @@ describe('createFakeAgentHarness', () => {
         at: 1000,
         agentId: MAIN_AGENT_ID,
         toolUseId: 'fake-tool-1',
-        name: 'Bash',
-        input: { command },
-        summary: command,
+        name,
+        input,
+        summary,
       };
       expect(agentEvents).toContainEqual({
         type: 'toolStarted',
         at: 1000,
         agentId: MAIN_AGENT_ID,
         toolUseId: 'fake-tool-1',
-        tool: 'Bash',
-        summary: command,
+        tool: name,
+        summary,
       });
-      expect(heard.slice(2)).toEqual([
+      expect(heard.slice(3)).toEqual([
         ['entry', { ...tool, result: null, raw: [{ fake: 'tool' }] }],
         [
           'entry',
@@ -506,21 +535,7 @@ describe('createFakeAgentHarness', () => {
         ['planUsage', fakePlanRowUpdate(1, 1000)],
         ['activity', 'idle'],
       ]);
-      expect(heard.slice(0, 2)).toEqual([
-        [
-          'entry',
-          {
-            kind: 'user',
-            id: 'user-1',
-            at: 1000,
-            text,
-            images: [],
-            delivery: null,
-            raw: [{ fake: 'user', text }],
-          },
-        ],
-        ['activity', 'working'],
-      ]);
+      expect(heard.slice(0, 3)).toEqual(takenInLines(text));
     },
   );
 
@@ -573,10 +588,11 @@ describe('createFakeAgentHarness', () => {
       expect(whileAsking).toEqual([
         'user user-1',
         'activity working',
+        'user user-1',
         'tool tool-1',
         'permission',
       ]);
-      expect(heard.slice(2, 7)).toEqual([
+      expect(heard.slice(3, 8)).toEqual([
         ['entry', { ...tool, result: null, raw: [{ fake: 'tool' }] }],
         ['permission', { entry: permission }],
         ['entry', { ...permission, answer: decision }],
@@ -727,7 +743,7 @@ describe('createFakeAgentHarness', () => {
 
     const first = { fake: 'assistant', text: SAMPLE_VISUALS_OPEN_TEXT };
     expect(timers.set.map(({ ms }) => ms)).toEqual([FAKE_VISUAL_HOLD_MS]);
-    expect(heard.slice(2)).toEqual([
+    expect(heard.slice(3)).toEqual([
       [
         'entry',
         {
@@ -745,7 +761,7 @@ describe('createFakeAgentHarness', () => {
     timers.set[0].run();
     await flush();
 
-    expect(heard.slice(3)).toEqual([
+    expect(heard.slice(4)).toEqual([
       [
         'entry',
         {
@@ -851,7 +867,7 @@ describe('createFakeAgentHarness', () => {
     agent.send({ text: FAKE_BLOCKS_TEXT, images: [] });
     await flush();
 
-    expect(heard.slice(2)).toEqual([
+    expect(heard.slice(3)).toEqual([
       [
         'entry',
         {
@@ -888,21 +904,7 @@ describe('createFakeAgentHarness', () => {
     agent.send({ text: FAKE_HOLD_TEXT, images: [] });
     await flush();
 
-    expect(heard).toEqual([
-      [
-        'entry',
-        {
-          kind: 'user',
-          id: 'user-1',
-          at: 1000,
-          text: FAKE_HOLD_TEXT,
-          images: [],
-          delivery: null,
-          raw: [{ fake: 'user', text: FAKE_HOLD_TEXT }],
-        },
-      ],
-      ['activity', 'working'],
-    ]);
+    expect(heard).toEqual(takenInLines(FAKE_HOLD_TEXT));
   });
 
   it('interrupt_HeldTurn_EndsWithNotice', async () => {
@@ -947,6 +949,7 @@ describe('createFakeAgentHarness', () => {
     ).toEqual([
       ['user', 'user-1'],
       ['activity', 'working'],
+      ['user', 'user-1'],
       ['tool', 'step-1-1'],
       ['tool', 'step-1-2'],
       ['tool', 'step-1-3'],
@@ -955,7 +958,7 @@ describe('createFakeAgentHarness', () => {
       ['tool', 'step-1-6'],
       ['thinking', 'step-1-7'],
     ]);
-    const steps = heard.slice(2).map(([, payload]) => payload as ChatEntry);
+    const steps = heard.slice(3).map(([, payload]) => payload as ChatEntry);
     expect(steps.every((step) => step.at === 1000)).toBe(true);
     expect(
       steps.map((step) =>
@@ -1181,6 +1184,7 @@ describe('createFakeAgentHarness', () => {
     ).toEqual([
       ['user', 'user-1', false],
       ['activity', 'working'],
+      ['user', 'user-1', false],
       ['tool', 'agent-1-1', undefined],
       ['tool', 'agent-1-2', undefined],
       ['tool', 'agent-1-1-tool', undefined],
@@ -1202,7 +1206,7 @@ describe('createFakeAgentHarness', () => {
       ['agent-1-2-tool', 'fake-agent-1-2'],
       ['agent-1-2-tool', 'fake-agent-1-2'],
     ]);
-    expect(heard[2][1]).toMatchObject({
+    expect(heard[3][1]).toMatchObject({
       toolUseId: 'fake-agent-1-1',
       name: 'Agent',
       input: {
@@ -1243,6 +1247,7 @@ describe('createFakeAgentHarness', () => {
         'userMessage',
         'turnStarted',
         'activity working',
+        'user user-2',
         'assistant assistant-2',
         'assistant assistant-2',
         'result result-2',
@@ -1267,6 +1272,7 @@ describe('createFakeAgentHarness', () => {
         'userMessage',
         'turnStarted',
         'activity working',
+        'user user-2',
         'tool agent-2-1',
         'agentSpawned fake-agent-2-1',
         'tool agent-2-2',
@@ -1540,7 +1546,7 @@ describe('createFakeAgentHarness', () => {
           at: 1000,
           text: FAKE_END_TEXT,
           images: [],
-          delivery: null,
+          delivery: 'notReceived',
           raw: [{ fake: 'user', text: FAKE_END_TEXT }],
         },
       ],
@@ -1993,6 +1999,7 @@ describe('createFakeAgentHarness compaction', () => {
         'skillStarted main',
         'turnStarted',
         'activity working',
+        'user user-2',
         'compactionStarted manual',
         'compaction compaction-1',
         'compactionEnded manual done',
@@ -2010,6 +2017,7 @@ describe('createFakeAgentHarness compaction', () => {
         'skillStarted main',
         'turnStarted',
         'activity working',
+        'user user-2',
         'compactionStarted manual',
         'compaction compaction-1',
         'compactionEnded manual done',
@@ -2026,6 +2034,7 @@ describe('createFakeAgentHarness compaction', () => {
         'userMessage',
         'turnStarted',
         'activity working',
+        'user user-2',
         'compactionStarted harness',
         'compaction compaction-1',
         'compactionEnded harness done',
@@ -2290,6 +2299,7 @@ describe('createFakeAgentHarness compaction', () => {
         'userMessage',
         'turnStarted',
         'activity working',
+        'user user-2',
         'assistant assistant-2',
         'assistant assistant-2',
         'result result-2',
@@ -2316,6 +2326,7 @@ describe('createFakeAgentHarness compaction', () => {
         'userMessage',
         'turnStarted',
         'activity working',
+        'user user-2',
         'notice notice-2',
         'turnEnded',
         'activity idle',

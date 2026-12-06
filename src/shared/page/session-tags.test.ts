@@ -93,7 +93,7 @@ describe('session tags', () => {
       expected: ['Draft', 'Review', 'Lead'],
     },
     {
-      case: 'order moves sources already placed to the first one\'s place',
+      case: "order moves sources already placed to the first one's place",
       steps: [
         { set: ['s2', 'b', REVIEW] },
         { set: ['s2', 'a', LEAD] },
@@ -143,7 +143,9 @@ describe('session tags', () => {
         texts: tags
           .tagsOf('s2')
           .map((tag) =>
-            tag.emphasis === undefined ? tag.text : `${tag.text} ${tag.emphasis}`,
+            tag.emphasis === undefined
+              ? tag.text
+              : `${tag.text} ${tag.emphasis}`,
           ),
       }).toEqual({ changed: lastChanged, texts: expected });
     },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SendPrefix } from '../../chat/contract';
+import type { SendResult } from '../../mailbox/contract';
 import type { ManagersState } from '../contract';
 import { createLinkNotes } from './link-notes';
 import { releaseLine, workerNote } from './worker-note';
@@ -27,6 +27,32 @@ const UNLINKED: ManagersState = { ...LINKED, workers: {} };
 
 const ATTACHED: ManagersState = { ...UNLINKED, workers: { w: 'm' } };
 
+const MOVED: ManagersState = { ...UNLINKED, workers: { w: 'n' } };
+
+// A change no worker's link or rules hear of: `n` stops answering forms.
+const N_ANSWERS_OFF = {
+  ...LINKED.managers,
+  n: { answersForms: false, workerRules: '' },
+};
+
+const ATTACHED_N_ANSWERS: ManagersState = {
+  ...ATTACHED,
+  managers: N_ANSWERS_OFF,
+};
+
+const UNLINKED_N_ANSWERS: ManagersState = {
+  ...UNLINKED,
+  managers: N_ANSWERS_OFF,
+};
+
+const WITH_RULES: ManagersState = {
+  ...LINKED,
+  managers: {
+    ...LINKED.managers,
+    m: { answersForms: false, workerRules: RULES },
+  },
+};
+
 const PINNED = 'Never close your own session.';
 
 const INDEX =
@@ -44,57 +70,61 @@ const NEW_WORK_NOTE = workerNote(
   null,
 );
 
-// A note, as [row id, text].
-type Note = [string, string];
+const RULES_NOTE = workerNote(
+  { title: 'Docs', rowId: 'm', rules: RULES },
+  PINNED,
+  null,
+);
 
-// How the fake chat's `sendIntoTurn` settles one call: `refusesLate` resolves false a tick after the others settle.
-type IntoTurn = 'joins' | 'refuses' | 'refusesLate' | 'rejects';
+// A note, as [its recipients, its text, the manager the event names, that manager's title].
+type Note = [string, string, string | null, string];
 
-const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+function docs(workerId: string): Note {
+  return [workerId, DOCS_NOTE, 'm', 'Docs'];
+}
 
-// Link notes over a fake chat: `sendIntoTurn` settles each call as the next of `intoTurn` says (joins once they run
-// out) and records the notes it took in `taken`; `addSendPrefix` keeps the reader until its registration's dispose.
-// Every row's process runs but the `resting` rows'. No manager has a research index unless `researchIndex` gives one.
+const W_NEW_WORK: Note = ['w', NEW_WORK_NOTE, 'n', 'New work'];
+
+const W_RELEASED: Note = ['w', releaseLine('Docs'), null, 'Docs'];
+
+// One change from the state the last step left: `quiet` names its `quietRowId`, `resting` the rows whose process does
+// not run during it, and `forget` a row forgotten before it.
+interface Change {
+  to: ManagersState;
+  quiet?: string;
+  resting?: readonly string[];
+  forget?: string;
+  // The next change comes before this one's send settles.
+  unsettled?: boolean;
+}
+
+// Link notes over a fake mailbox that records each `link-changed` send, and refuses each when `refuses` is set. No
+// manager has a research index unless `researchIndex` gives one.
 function linkNotesOver(options: {
-  state: () => ManagersState;
-  running: () => readonly string[];
-  resting?: () => readonly string[];
-  intoTurn?: readonly IntoTurn[];
+  resting: () => readonly string[];
+  refuses?: boolean;
   researchIndex?: (managerId: string) => string | null;
 }) {
-  const taken: Note[] = [];
+  const sent: Note[] = [];
   const lines: string[] = [];
-  const intoTurn = [...(options.intoTurn ?? [])];
-  let reader: ((row: { rowId: string }) => SendPrefix | null) | null = null;
-  let disposed = false;
   const notes = createLinkNotes({
-    chat: {
-      sendIntoTurn: async (sessionId, message) => {
-        const settles = intoTurn.shift() ?? 'joins';
-        if (settles === 'rejects') {
-          throw new Error(`no session ${sessionId}`);
+    mailbox: {
+      send: async (request): Promise<SendResult> => {
+        const { data } = request;
+        if (data?.kind === 'link-changed') {
+          sent.push([
+            request.to.join(','),
+            request.body,
+            data.managerRowId,
+            data.managerTitle,
+          ]);
         }
-        if (settles === 'refusesLate') {
-          await settle();
-        }
-        if (settles === 'joins') {
-          taken.push([sessionId, message.text]);
-        }
-        return settles === 'joins';
-      },
-      addSendPrefix: (read) => {
-        reader = read;
-        return {
-          dispose: () => {
-            reader = null;
-            disposed = true;
-          },
-        };
+        return options.refuses === true
+          ? { ok: false, refusal: 'no row w' }
+          : { ok: true, id: sent.length, receipts: Promise.resolve([]) };
       },
     },
-    state: options.state,
-    processRuns: (rowId) => !(options.resting?.() ?? []).includes(rowId),
-    turnRuns: (rowId) => options.running().includes(rowId),
+    processRuns: (rowId) => !options.resting().includes(rowId),
     title: (rowId) => TITLES[rowId],
     pinnedRules: () => PINNED,
     researchIndex: options.researchIndex ?? (() => null),
@@ -102,390 +132,236 @@ function linkNotesOver(options: {
       lines.push(line);
     },
   });
-  return {
-    notes,
-    taken,
-    lines,
-    // What the registered reader returns for the row; null once it is disposed.
-    prefix: (rowId: string): SendPrefix | null => reader?.({ rowId }) ?? null,
-    disposed: () => disposed,
-  };
+  return { notes, sent, lines };
 }
 
+const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+
 describe('createLinkNotes', () => {
-  // Breaks if a worker with a turn running hears a change late or not at all, an idle worker with its process up
-  // hears it before its next turn-starting message, more than once, or by a message that wakes it, a resting worker,
-  // whose next process start carries the note, is owed one, a note a running turn refused is lost, a late refusal
-  // overwrites what a newer change owes, a message is worked out from other than what the worker was last told, or
-  // the launch link sends the note its start carried.
+  // Breaks if a worker whose process runs hears a change late, twice or not at all, a resting worker, whose next
+  // process start carries the note, is sent one or keeps what it was told, a note is worked out from other than what
+  // the worker was last told, a release names no old manager, the launch link sends the note its start carried, or a
+  // refused note counts as told.
   it.each<{
     given: string;
-    before: ManagersState;
-    after: ManagersState;
-    // A second change, from `after`.
-    then?: ManagersState;
-    // The rows with a turn running.
-    running?: readonly string[];
-    // The rows with a turn running for the second change, when they differ.
-    runningThen?: readonly string[];
-    // The rows with no process running.
-    resting?: readonly string[];
-    // The rows with no process running for the second change, when they differ.
-    restingThen?: readonly string[];
-    quietRowId?: string;
-    // How each `sendIntoTurn` call settles, in call order; joins once they run out.
-    intoTurn?: readonly IntoTurn[];
-    atOnce: Note[];
-    // The send prefix reader's text for `w`, then `v`, each delivered once read.
-    owed?: Note[];
+    from: ManagersState;
+    changes: readonly Change[];
+    refuses?: boolean;
+    sent: Note[];
     // The lines logged for a note not sent.
     notSent?: string[];
   }>([
     {
-      given: 'a running worker attached',
-      before: UNLINKED,
-      after: ATTACHED,
-      atOnce: [['w', DOCS_NOTE]],
+      given: 'a worker attached',
+      from: UNLINKED,
+      changes: [{ to: ATTACHED }],
+      sent: [docs('w')],
     },
     {
-      given: 'a running worker whose turn does not take the note',
-      before: UNLINKED,
-      after: ATTACHED,
-      intoTurn: ['refuses'],
-      atOnce: [],
-      owed: [['w', DOCS_NOTE]],
+      given: 'a worker detached',
+      from: LINKED,
+      changes: [{ to: { ...LINKED, workers: { v: 'm' } } }],
+      sent: [W_RELEASED],
     },
     {
-      given: 'a running worker whose sendIntoTurn rejects',
-      before: UNLINKED,
-      after: ATTACHED,
-      intoTurn: ['rejects'],
-      atOnce: [],
-      owed: [['w', DOCS_NOTE]],
-      notSent: ['link note not sent to Fix login: no session w'],
-    },
-    {
-      given:
-        'a second change while the first sendIntoTurn is unsettled, then the first resolves false',
-      before: UNLINKED,
-      after: ATTACHED,
-      then: { ...UNLINKED, workers: { w: 'n' } },
-      intoTurn: ['refusesLate', 'joins'],
-      atOnce: [['w', NEW_WORK_NOTE]],
-    },
-    {
-      given:
-        'a second change refused while the first sendIntoTurn is unsettled, then the first resolves false',
-      before: UNLINKED,
-      after: ATTACHED,
-      then: UNLINKED,
-      intoTurn: ['refusesLate', 'refuses'],
-      atOnce: [],
-      owed: [['w', releaseLine('Docs')]],
-    },
-    {
-      given: 'a running worker detached',
-      before: LINKED,
-      after: { ...LINKED, workers: { v: 'm' } },
-      atOnce: [['w', releaseLine('Docs')]],
-    },
-    {
-      given: 'a running worker moved to another manager',
-      before: LINKED,
-      after: { ...LINKED, workers: { w: 'n', v: 'm' } },
-      atOnce: [['w', NEW_WORK_NOTE]],
+      given: 'a worker moved to another manager',
+      from: LINKED,
+      changes: [{ to: { ...LINKED, workers: { w: 'n', v: 'm' } } }],
+      sent: [W_NEW_WORK],
     },
     {
       given: "a manager's rules changed",
-      before: LINKED,
-      after: {
-        ...LINKED,
-        managers: {
-          ...LINKED.managers,
-          m: { answersForms: false, workerRules: RULES },
-        },
-      },
-      running: ['w', 'v'],
-      atOnce: [
-        [
-          'w',
-          workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, PINNED, null),
-        ],
-        [
-          'v',
-          workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, PINNED, null),
-        ],
+      from: LINKED,
+      changes: [{ to: WITH_RULES }],
+      sent: [
+        ['w', RULES_NOTE, 'm', 'Docs'],
+        ['v', RULES_NOTE, 'm', 'Docs'],
       ],
     },
     {
-      given:
-        "a manager's rules changed, then its answers switch flipped while the note is unsettled and refused",
-      before: LINKED,
-      after: {
-        ...LINKED,
-        managers: {
-          ...LINKED.managers,
-          m: { answersForms: false, workerRules: RULES },
+      given: "a manager's rules changed, then its answers switch flipped",
+      from: LINKED,
+      changes: [
+        { to: WITH_RULES },
+        {
+          to: {
+            ...WITH_RULES,
+            managers: {
+              ...WITH_RULES.managers,
+              m: { answersForms: true, workerRules: RULES },
+            },
+          },
         },
-      },
-      then: {
-        ...LINKED,
-        managers: {
-          ...LINKED.managers,
-          m: { answersForms: true, workerRules: RULES },
-        },
-      },
-      running: ['w', 'v'],
-      intoTurn: ['refusesLate'],
-      atOnce: [
-        [
-          'v',
-          workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, PINNED, null),
-        ],
       ],
-      owed: [
-        [
-          'w',
-          workerNote({ title: 'Docs', rowId: 'm', rules: RULES }, PINNED, null),
-        ],
+      sent: [
+        ['w', RULES_NOTE, 'm', 'Docs'],
+        ['v', RULES_NOTE, 'm', 'Docs'],
       ],
     },
     {
-      given: "a manager's answers switch flipped",
-      before: LINKED,
-      after: {
-        ...LINKED,
-        managers: {
-          ...LINKED.managers,
-          m: { answersForms: true, workerRules: '' },
-        },
-      },
-      running: ['w', 'v'],
-      atOnce: [],
+      given: 'a worker attached, then moved, then detached',
+      from: UNLINKED,
+      changes: [{ to: ATTACHED }, { to: MOVED }, { to: UNLINKED }],
+      sent: [
+        docs('w'),
+        W_NEW_WORK,
+        ['w', releaseLine('New work'), null, 'New work'],
+      ],
     },
     {
-      given: 'a resting worker attached',
-      before: UNLINKED,
-      after: ATTACHED,
-      running: [],
-      resting: ['w'],
-      atOnce: [],
+      given: 'a link back to what the worker was last told',
+      from: UNLINKED,
+      changes: [{ to: ATTACHED }, { to: MOVED, quiet: 'w' }, { to: ATTACHED }],
+      sent: [docs('w')],
     },
     {
-      given: 'a resting worker detached',
-      before: LINKED,
-      after: { ...LINKED, workers: { v: 'm' } },
-      running: [],
-      resting: ['w'],
-      atOnce: [],
-    },
-    {
-      given: 'an idle worker attached, then resting when moved',
-      before: UNLINKED,
-      after: ATTACHED,
-      then: { ...UNLINKED, workers: { w: 'n' } },
-      running: [],
-      restingThen: ['w'],
-      atOnce: [],
-    },
-    {
-      given: 'an idle worker with its process up attached',
-      before: UNLINKED,
-      after: ATTACHED,
-      running: [],
-      atOnce: [],
-      owed: [['w', DOCS_NOTE]],
-    },
-    {
-      given: 'an idle worker attached, then moved',
-      before: UNLINKED,
-      after: ATTACHED,
-      then: { ...UNLINKED, workers: { w: 'n' } },
-      running: [],
-      atOnce: [],
-      owed: [['w', NEW_WORK_NOTE]],
-    },
-    {
-      given: 'an idle worker moved, then detached',
-      before: LINKED,
-      after: { ...LINKED, workers: { w: 'n', v: 'm' } },
-      then: { ...LINKED, workers: { v: 'm' } },
-      running: [],
-      atOnce: [],
-      owed: [['w', releaseLine('Docs')]],
-    },
-    {
-      given: 'an idle worker attached, then detached',
-      before: UNLINKED,
-      after: ATTACHED,
-      then: UNLINKED,
-      running: [],
-      atOnce: [],
-    },
-    {
-      given:
-        'a worker attached while idle, then running for a change of another',
-      before: UNLINKED,
-      after: ATTACHED,
-      then: { ...ATTACHED, workers: { w: 'm', v: 'm' } },
-      running: [],
-      runningThen: ['w'],
-      atOnce: [['w', DOCS_NOTE]],
-      owed: [['v', DOCS_NOTE]],
+      given: 'a forget, then a link back to what the worker was last told',
+      from: UNLINKED,
+      changes: [
+        { to: ATTACHED },
+        { to: MOVED, quiet: 'w' },
+        { to: ATTACHED, forget: 'w' },
+      ],
+      sent: [docs('w'), docs('w')],
     },
     {
       given: 'the launch link',
-      before: UNLINKED,
-      after: ATTACHED,
-      quietRowId: 'w',
-      atOnce: [],
+      from: UNLINKED,
+      changes: [{ to: ATTACHED, quiet: 'w' }],
+      sent: [],
+    },
+    {
+      given: 'a resting worker attached',
+      from: UNLINKED,
+      changes: [{ to: ATTACHED, resting: ['w'] }],
+      sent: [],
+    },
+    {
+      given: 'a resting worker detached',
+      from: LINKED,
+      changes: [{ to: { ...LINKED, workers: { v: 'm' } }, resting: ['w'] }],
+      sent: [],
+    },
+    {
+      given: 'a worker told, detached while resting, then attached again',
+      from: UNLINKED,
+      changes: [
+        { to: ATTACHED },
+        { to: UNLINKED, resting: ['w'] },
+        { to: ATTACHED },
+      ],
+      sent: [docs('w'), docs('w')],
+    },
+    {
+      given: 'a send the mailbox refuses',
+      from: UNLINKED,
+      changes: [{ to: ATTACHED }],
+      refuses: true,
+      sent: [docs('w')],
+      notSent: ['link note not sent to Fix login: no row w'],
+    },
+    {
+      given: 'a refused link, then an unrelated change',
+      from: UNLINKED,
+      changes: [{ to: ATTACHED }, { to: ATTACHED_N_ANSWERS }],
+      refuses: true,
+      sent: [docs('w'), docs('w')],
+      notSent: [
+        'link note not sent to Fix login: no row w',
+        'link note not sent to Fix login: no row w',
+      ],
+    },
+    {
+      given: 'a refused link, then a detach',
+      from: UNLINKED,
+      changes: [{ to: ATTACHED }, { to: UNLINKED }],
+      refuses: true,
+      sent: [docs('w')],
+      notSent: ['link note not sent to Fix login: no row w'],
+    },
+    {
+      given: 'a refused unlink, then an unrelated change',
+      from: ATTACHED,
+      changes: [{ to: UNLINKED }, { to: UNLINKED_N_ANSWERS }],
+      refuses: true,
+      sent: [W_RELEASED, W_RELEASED],
+      notSent: [
+        'link note not sent to Fix login: no row w',
+        'link note not sent to Fix login: no row w',
+      ],
+    },
+    {
+      given:
+        'a link and a move both refused, the link settling after the move was sent, then a link back',
+      from: UNLINKED,
+      changes: [
+        { to: ATTACHED, unsettled: true },
+        { to: MOVED },
+        { to: ATTACHED },
+      ],
+      refuses: true,
+      sent: [docs('w'), W_NEW_WORK, docs('w')],
+      notSent: [
+        'link note not sent to Fix login: no row w',
+        'link note not sent to Fix login: no row w',
+        'link note not sent to Fix login: no row w',
+      ],
+    },
+    {
+      given: 'a refused note, then a link back to what it told',
+      from: UNLINKED,
+      changes: [{ to: ATTACHED }, { to: MOVED, quiet: 'w' }, { to: ATTACHED }],
+      refuses: true,
+      sent: [docs('w'), docs('w')],
+      notSent: [
+        'link note not sent to Fix login: no row w',
+        'link note not sent to Fix login: no row w',
+      ],
     },
   ])('changed_TellsEachWorkerOnce: $given', async (row) => {
-    let running = row.running ?? ['w'];
-    let resting = row.resting ?? [];
-    let state = row.before;
-    const { notes, taken, lines, prefix } = linkNotesOver({
-      state: () => state,
-      running: () => running,
+    let resting: readonly string[] = [];
+    const { notes, sent, lines } = linkNotesOver({
       resting: () => resting,
-      intoTurn: row.intoTurn,
+      refuses: row.refuses,
     });
 
-    notes.changed(row.before, row.after, row.quietRowId ?? null);
-    state = row.after;
-    if (row.then !== undefined) {
-      running = row.runningThen ?? running;
-      resting = row.restingThen ?? resting;
-      notes.changed(row.after, row.then, null);
-      state = row.then;
-    }
-    await settle();
-    await settle();
-    const owed: Note[] = [];
-    for (const rowId of ['w', 'v']) {
-      const read = prefix(rowId);
-      if (read !== null) {
-        owed.push([rowId, read.text]);
-        read.delivered();
+    let state = row.from;
+    for (const change of row.changes) {
+      if (change.forget !== undefined) {
+        notes.forget(change.forget);
+      }
+      resting = change.resting ?? [];
+      notes.changed(state, change.to, change.quiet ?? null);
+      state = change.to;
+      if (change.unsettled !== true) {
+        await settle();
       }
     }
+    await settle();
 
     expect({
-      atOnce: taken,
-      owed,
+      sent,
       notSent: lines.filter((line) => line.startsWith('link note not sent')),
-    }).toEqual({
-      atOnce: row.atOnce,
-      owed: row.owed ?? [],
-      notSent: row.notSent ?? [],
-    });
+    }).toEqual({ sent: row.sent, notSent: row.notSent ?? [] });
   });
 
   // Breaks if a new link's note drops the research index of its manager's domain, or carries another manager's.
   it('changed_NewLinkNoteCarriesTheResearchIndex', async () => {
-    const { notes, taken } = linkNotesOver({
-      state: () => ATTACHED,
-      running: () => ['w'],
+    const { notes, sent } = linkNotesOver({
+      resting: () => [],
       researchIndex: (managerId) => (managerId === 'm' ? INDEX : null),
     });
 
     notes.changed(UNLINKED, ATTACHED, null);
     await settle();
 
-    expect(taken).toEqual([
+    expect(sent).toEqual([
       [
         'w',
         workerNote({ title: 'Docs', rowId: 'm', rules: '' }, PINNED, INDEX),
+        'm',
+        'Docs',
       ],
     ]);
-  });
-
-  // A step on an idle worker `w` owed the Docs note: `ask` reads its prefix, `delivered` and `returned` call the
-  // last read's, `unlinked` and `linked` set the state the reader reads without a change.
-  type Step =
-    | 'ask'
-    | 'delivered'
-    | 'returned'
-    | 'forget'
-    | 'unlinked'
-    | 'linked'
-    | 'dispose';
-
-  // Breaks if a delivered note repeats, a returned note is lost, a note returned after a forget comes back, an entry
-  // whose link went back to what it was told lingers, or the reader outlives `dispose`.
-  it.each<{
-    given: string;
-    steps: readonly Step[];
-    // The reader's text for `w` after the steps.
-    asked: string | null;
-    disposed?: boolean;
-  }>([
-    {
-      given: 'delivered, then asked again',
-      steps: ['ask', 'delivered'],
-      asked: null,
-    },
-    {
-      given: 'returned, then asked again',
-      steps: ['ask', 'delivered', 'returned'],
-      asked: DOCS_NOTE,
-    },
-    {
-      given: 'delivered, forget, returned, asked',
-      steps: ['ask', 'delivered', 'forget', 'returned'],
-      asked: null,
-    },
-    {
-      given: 'the link went back to what it was told',
-      steps: ['unlinked', 'ask', 'linked'],
-      asked: null,
-    },
-    { given: 'forget, then asked', steps: ['forget'], asked: null },
-    {
-      given: 'disposed',
-      steps: ['dispose'],
-      asked: null,
-      disposed: true,
-    },
-  ])('prefix_OwedNoteLifecycle: $given', (row) => {
-    let state = UNLINKED;
-    const { notes, prefix, disposed } = linkNotesOver({
-      state: () => state,
-      running: () => [],
-    });
-    notes.changed(UNLINKED, ATTACHED, null);
-    state = ATTACHED;
-
-    let read: SendPrefix | null = null;
-    for (const step of row.steps) {
-      switch (step) {
-        case 'ask':
-          read = prefix('w');
-          break;
-        case 'delivered':
-          read?.delivered();
-          break;
-        case 'returned':
-          read?.returned?.();
-          break;
-        case 'forget':
-          notes.forget('w');
-          break;
-        case 'unlinked':
-          state = UNLINKED;
-          break;
-        case 'linked':
-          state = ATTACHED;
-          break;
-        case 'dispose':
-          notes.dispose();
-          break;
-      }
-    }
-
-    expect({
-      asked: prefix('w')?.text ?? null,
-      disposed: disposed(),
-    }).toEqual({ asked: row.asked, disposed: row.disposed ?? false });
   });
 });

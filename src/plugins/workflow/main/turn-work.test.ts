@@ -9,8 +9,8 @@ const COMPACTION_ENDED = { type: 'compactionEnded', at: 1 } as AgentEvent;
 const TOUCH_LIST = 'touchList';
 
 const ROLES: Readonly<Record<string, TurnRole>> = {
-  chatroom_read: 'reports',
-  chatroom_post: 'reports',
+  read_messages: 'reports',
+  send_message: 'reports',
   set_workflow_step: 'reports',
   ask_round: 'waitsOnUser',
 };
@@ -67,7 +67,7 @@ describe('createTurnWork', () => {
     },
     {
       name: "the main agent's reports tool",
-      events: [TURN_STARTED, appToolStarted('chatroom_read')],
+      events: [TURN_STARTED, appToolStarted('read_messages')],
       worked: true,
     },
     {
@@ -125,7 +125,7 @@ describe('createTurnWork', () => {
       name: 'reports calls only',
       steps: [
         TURN_STARTED,
-        appToolStarted('chatroom_read'),
+        appToolStarted('read_messages'),
         appToolStarted('set_workflow_step'),
       ],
       reminderDue: false,
@@ -197,12 +197,12 @@ describe('createTurnWork', () => {
       reminderDue: false,
     },
     {
-      name: 'an Edit, then ask_round, then chatroom_post',
+      name: 'an Edit, then ask_round, then send_message',
       steps: [
         TURN_STARTED,
         toolStarted(MAIN_AGENT_ID, 'Edit'),
         appToolStarted('ask_round'),
-        appToolStarted('chatroom_post'),
+        appToolStarted('send_message'),
       ],
       reminderDue: true,
     },

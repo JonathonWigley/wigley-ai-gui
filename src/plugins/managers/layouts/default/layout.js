@@ -3,7 +3,7 @@
 // The built-in managers look: a worker's slim line with its running time,
 // context, model and effort, a folded manager card's workers as small dark
 // cards of their title and compact chip, and a manager hub's initiatives that need the user, as
-// cards under group heads, and worker chat.
+// cards under group heads.
 
 /** @type {import('../layout').CompleteLayout} */
 const layout = {
@@ -64,80 +64,6 @@ const layout = {
         for (const item of fold.items) {
           kit.el(element, 'div', 'managers-initiative-folded', item);
         }
-      }
-    }
-    return { element };
-  },
-  // A `Show <n> earlier` link while older messages are held back, then each
-  // message on the left, oldest first: a day line above the first of each
-  // day, the `not taken in` divider above the oldest not taken in, a head of
-  // sender, kind and time over its bubble, and `✓ seen by manager` under the
-  // newest taken in above that divider.
-  workerChat(parent, input, kit) {
-    const element = kit.el(parent, 'div', 'managers-worker-chat');
-    if (input.earlier > 0) {
-      const earlier = kit.el(
-        element,
-        'div',
-        'managers-worker-chat-earlier',
-        `Show ${input.earlier} earlier`,
-      );
-      kit.showAll(earlier);
-    }
-    /** @type {string | null} */
-    let day = null;
-    for (const message of input.messages) {
-      if (message.day !== day) {
-        day = message.day;
-        kit.el(element, 'div', 'managers-worker-chat-day', day);
-      }
-      if (message.id === input.firstNotTakenIn) {
-        const divider = kit.el(element, 'div', 'managers-worker-chat-divider');
-        kit.el(divider, 'span', '', 'not taken in');
-      }
-      const item = kit.el(
-        element,
-        'div',
-        message.takenIn
-          ? 'managers-worker-chat-message'
-          : 'managers-worker-chat-message is-new',
-      );
-      const head = kit.el(item, 'div', 'managers-worker-chat-head');
-      const from = kit.el(
-        head,
-        'span',
-        message.workerRowId === null
-          ? 'managers-worker-chat-from'
-          : 'managers-worker-chat-from is-link',
-        message.from,
-      );
-      if (message.workerRowId !== null) {
-        kit.openWorker(from, message.workerRowId);
-      }
-      kit.el(
-        head,
-        'span',
-        message.warn
-          ? 'managers-worker-chat-kind is-warn'
-          : 'managers-worker-chat-kind',
-        message.kind,
-      );
-      kit.el(head, 'span', 'managers-worker-chat-time', message.time);
-      if (message.text !== '') {
-        kit.el(item, 'div', 'managers-worker-chat-bubble', message.text);
-      }
-      if (message.reply !== null) {
-        const reply = kit.el(item, 'div', 'managers-worker-chat-reply');
-        kit.el(reply, 'span', 'managers-worker-chat-reply-label', 'manager');
-        kit.el(reply, 'span', 'managers-worker-chat-reply-text', message.reply);
-      }
-      if (message.id === input.lastTakenIn) {
-        kit.el(
-          element,
-          'div',
-          'managers-worker-chat-seen',
-          '✓ seen by manager',
-        );
       }
     }
     return { element };

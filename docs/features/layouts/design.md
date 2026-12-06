@@ -149,8 +149,8 @@ does.
 | `session-stash` | `session-stash.layout` | the stash dialog's frame (`dialogFrame`) and body (`noteDialog`): the session's name, the note box and the hint |
 | `auto-retro` | `auto-retro.layout` | the Retro section's header part: the count of closes still queued |
 | `unity-pool` | `unity-pool.layout` | the clone badge under each session row that holds a clone or waits for one; the right-bar pool panel |
-| `managers` | `managers.layout` | the worker's slim line under its row (`workerLine`: running time or `idle`, context, model, effort; spend is a fact for a custom layout), and in a manager session's hub the bodies of its Initiatives (`initiatives`) and Worker chat (`workerChat`) sections |
-| `chatroom` | `chatroom.layout` | Chatroom mode's side bar (`sideBar`: the rooms and their threads), the room's board with the shown thread's heading (`board`), each message of the log (`message`) and the composer (`composer`) |
+| `managers` | `managers.layout` | the worker's slim line under its row (`workerLine`: running time or `idle`, context, model, effort; spend is a fact for a custom layout), and in a manager session's hub the body of its Initiatives section (`initiatives`) |
+| `mailbox` | `mailbox.layout` | the session hub's Messages section (`messages`): a line per message with its time, kind, sender or recipient and subject, its open body, and the unanswered marks |
 | `builds` | `builds.layout` | Builds mode: the side bar (All, each backend's heading and games), the game header with its queue buttons, the All feed's filter chips, the build rows and set groups, the detail pane's build head, job graph and job panel, the empty states, and the queue and file pickers' rows; the line under each session row with a build; the session hub's Builds section with each build's Open in Builds button; the build offer card above the Chat composer |
 | `system-stats` | `system-stats.layout` | the right-bar system stats panel: its section header, the five meter rows with their sparklines, and the process list's group and process rows |
 | `agent-strip` | `agent-strip.layout` | the agent strip above the Chat composer's box: subagent cards and task rows, a box opened in place |
@@ -182,7 +182,6 @@ can be iterated in place. The sample sends nothing and raises no notification or
 | `Space z l a` | agents: a sample session with two running subagents and two tasks; with the default `plugins.disabled` the row opens with no working line, and `agent-lines` on draws it |
 | `Space z l w` | workflow: Large's sample session in every stage, the plan-ready countdown included |
 | `Space z l m` | audio picker: a sample picker of three moments, every play format, and a file that will not decode |
-| `Space z l r` | chatroom: a sample room in Chatroom mode, its board of two sessions and a claim, and a thread holding a message of every post and entry kind, one question to the user still open; the composer posts nothing |
 | `Space z l e` | explain: one sample of each format — a lens with every option kind, a compare, a two-scenario walkthrough and a change tour of the app's own clone (unreachable when the app has no clone) — over the window; Esc closes it |
 
 ## The primer's columns

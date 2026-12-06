@@ -14,6 +14,19 @@ changes for the user.
 
 - A manager asked in plain words to restart or reload points the user to `/restart` first, and hands off to a new session only when the user still wants one.
 
+## 1.56.0 — 2026-12-06
+
+### Added
+
+- A manager tells you in its own chat when work you asked for is finished or takes a major turn, even when only a worker woke it, through the new `tell_user` tool; its row gets the dot and toast.
+- A manager's turn that took in a worker's result or stop and told you nothing is sent back once at its stop with a reminder (the `completion-check` Stop hook).
+
+## 1.55.0 — 2026-12-06
+
+### Changed
+
+- The chatroom is replaced by the mailbox and the board: every session's hub has a Messages section with what its agent sent and received (a manager's adds its workers' messages both ways), and the Chatroom mode and `<Leader>kc` are gone. An agent's message to another session always arrives, even when that session rests or the app restarted, under a line naming its sender; a manager gets typed events when a worker stops, ends or stalls, and a copy of what its workers send each other. Agents send with `send_message` and read the board and claims with `read_board`, `claim` and `release_claim`.
+
 ## 1.54.0 — 2026-12-05
 
 ### Changed

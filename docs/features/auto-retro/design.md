@@ -7,7 +7,7 @@
 - **The queue** — which closes, clears, compactions and asks queue a retro, one run at a time, and what survives a
   restart.
 - **The request file** — the JSON each launch hands the strategy's command: each session's range, trigger, note and
-  chatroom messages.
+  mailbox messages.
 - **The Retro section** — where a retro row shows and how it looks.
 - **Unattended sessions** — how a launched row runs with nobody to answer it.
 - **Done** — when a retro row counts as finished.
@@ -38,7 +38,7 @@ manager asks      ──► run_command auto-retro.retroNow { note }
               auto-retro queue (plugin data) ──► one run at a time
                           │
                           ▼
-   request file <plugin data>/requests/<id>.json ◄── chatroom messagesOf
+   request file <plugin data>/requests/<id>.json ◄── mailbox messagesOf
                           │
                           ▼
    chat.launch({ projectDir: <strategy folder>, profile, unattended: true,
@@ -71,8 +71,7 @@ manager asks      ──► run_command auto-retro.retroNow { note }
   A worker's close joins its manager. The managers plugin fires
   `managers.workerClosed { workerRowId, managerRowId, managerTitle }` before it unlinks a closing worker, whether the
   user closed it or its manager did through `sessions.closeSession`. The worker's queue item then carries its
-  manager, its request entry holds the chatroom messages the worker sent, that name it in `to`, or that a
-  non-system participant posted to no one in its session thread, and the digest shows its forms as the manager
+  manager, its request entry holds the mailbox messages the worker sent or was sent, and the digest shows its forms as the manager
   passed them on. The manager's own transcript is left to its stretch retros.
 
   The first-message check covers a retro row the queue lost — `queue.json` unread at start, or a row dropped by the
@@ -112,8 +111,13 @@ the sweep at start of every file no queued or running item keeps. The shape is t
       "note": "<one line> | null",
       "manager": { "hostId": "<manager host id>", "title": "<row title>" },
       "messages": [
-        { "at": "<ISO 8601 UTC>", "from": "<name>", "fromUser": false, "to": ["<name>"], "kind": "<kind>",
-          "body": "<markdown>" }
+        { "id": 5772, "at": "<ISO 8601 UTC>", "from": "<title> | app:<plugin>", "fromRow": "<row id> | null",
+          "fromAgent": "<subagent id> | null", "to": ["<title>"], "toRows": ["<row id>"], "copy": false,
+          "kind": "<kind>", "subject": "<first line>", "body": "<markdown>", "important": false,
+          "replyTo": "<id> | null", "forwardOf": "<id> | null", "refs": [{ "type": "file", "value": "<path>" }],
+          "data": "<event record> | null",
+          "receipts": [{ "row": "<row id>", "state": "delivered", "at": "<ISO 8601 UTC>", "turn": 3,
+                        "copy": false, "reason": null }] }
       ]
     }
   ]
@@ -124,14 +128,21 @@ the sweep at start of every file no queued or running item keeps. The shape is t
   where its last retro of the session stopped.
 - `note` is the `asked` command's note, null otherwise.
 - `manager` is null unless the session was a worker when it closed.
-- `messages` holds every chatroom message at or before `until` (the close time for a close or clear) that the
-  session's row sent, that names it in `to`, or that a non-system participant posted to no one in its session
-  thread, oldest first, from the chatroom's main export `messagesOf(rowId, untilMs)`.
+- `messages` holds every mailbox message at or before `until` (the close time for a close or clear) that the
+  session's row sent or was sent, a manager's copies of its workers' exchanges included (`copy` true), oldest first,
+  from the mailbox's main export `messagesOf(rowId, until)` (`docs/features/mailbox/design.md` § Exports). `from` is
+  the sender's session title at send time, or `app:<plugin>` for an app event; `fromRow` is an agent sender's row id (null
+  for an app event), and `fromAgent` its subagent id (null for a main agent's send and an app event). `to` holds the recipients'
+  titles at send time (the message's `toTitles`), and `toRows` their row ids. `data` is an app
+  event's typed record. `receipts` are every state change of the message for each recipient, in log order. No message
+  carries the user's word, so the file has no `fromUser` field.
+- The version stays 1: the message fields only grew, and `fromUser`, the one field dropped, reads as false when
+  absent, so a digest of either side of the change reads the file.
 
-## Dependency on chatroom
+## Dependency on mailbox
 
-The request file reads the chatroom, so `auto-retro` depends on `chatroom` (manifest `dependsOn.main`): while
-`auto-retro` is on, the chatroom's switch is locked on, and a chatroom reload restarts `auto-retro`.
+The request file reads the mailbox, so `auto-retro` depends on `mailbox` (manifest `dependsOn.main`): while
+`auto-retro` is on, the mailbox's switch is locked on, and a mailbox reload restarts `auto-retro`.
 
 ## The Retro section
 

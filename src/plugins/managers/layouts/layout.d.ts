@@ -3,27 +3,23 @@
 // `managers.workerLine`), the app draws one `workerLine`: its running time or `idle`, context tokens, model and effort.
 // A manager's row is a brief card sessions draws, its title line holding the app's tags (Headless, the profile, Error,
 // Needs you); under its title while it is folded, as the brief build of the row part `managers.cardLine`, the app draws
-// one `cardLine`: the workers the fold hides. In a tagged manager session's hub, as the body of its Initiatives section (chat's side part
-// `managers.initiatives`), the app draws one `initiatives`: the initiatives that need the user, grouped by what they
-// wait on, then the Parked fold; as the body of its Worker chat section (`managers.workerChat`, folded until the user
-// opens it), one `workerChat`: what reached the manager, oldest at the top and newest at the bottom. The app sets
-// `data-layout-owner="managers"` and `data-layout="<name>"` on the element each part returns, `<name>` being the layout
-// that drew it, so `[data-layout-owner="managers"][data-layout="<name>"] …` in a layout's CSS selects only its own
-// parts.
+// one `cardLine`: the workers the fold hides. In a tagged manager session's hub, as the body of its Initiatives section
+// (chat's side part `managers.initiatives`), the app draws one `initiatives`: the initiatives that need the user,
+// grouped by what they wait on, then the Parked fold. The app sets `data-layout-owner="managers"` and
+// `data-layout="<name>"` on the element each part returns, `<name>` being the layout that drew it, so
+// `[data-layout-owner="managers"][data-layout="<name>"] …` in a layout's CSS selects only its own parts.
 //
 // The app keeps:
 // - the worker line's wrapper, on the slim worker row's second line, and the card line's, in the brief card's foot;
 // - which rows get a part: a worker's row the line, a manager's card the card line, drawn only while its fold hides a
-//   worker; which sessions get the initiatives and the worker chat: a tagged
-//   manager's, every other session's section drawing nothing and so hidden, and the worker chat drawing nothing too
-//   for a manager no notice reached;
-// - each section's frame, title and summary (`<n> need you`, `<n> not taken in`), and each worker chip's content, which
-//   is the row parts' `slimBuild`s;
-// - every redraw: on each change of the managers and their links, of the session rows, of the layouts, and of the
-//   rows' activities (the initiatives); of a fold's toggle in the side bar (the card line); of a worker's chat session and controls, and of the usage
-//   snapshot (the line); of the manager's initiatives and of a fold's toggle (the initiatives); of the manager's
-//   notifications and of `managers.showAllWorkerChat` (the worker chat); and a one-second tick while a worker's clock
-//   runs (the line). The worker chat has no timer: its times and day lines change only at a redraw.
+//   worker; which sessions get the initiatives: a tagged manager's, every other session's section drawing nothing and
+//   so hidden;
+// - each section's frame, title and summary (`<n> need you`), and each worker chip's content, which is the row parts'
+//   `slimBuild`s;
+// - every redraw: on each change of the managers and their links, of the session rows, of the layouts, and of the rows'
+//   activities (the initiatives); of a fold's toggle in the side bar (the card line); of a worker's chat session and
+//   controls, and of the usage snapshot (the line); of the manager's initiatives and of a fold's toggle (the
+//   initiatives); and a one-second tick while a worker's clock runs (the line).
 import type { BaseKit, DotStatus } from '../../../shared/page/layout-host/kit';
 
 // A worker's line, each field null while unknown: `model` and `effort` the shown choices of its controls;
@@ -96,36 +92,6 @@ export interface InitiativesInput {
   folds: readonly InitiativeFoldInput[];
 }
 
-// One message of the worker chat, from a notification: its `from`, `kind` (`question`, `blocker`, `handoff`,
-// `result`, `stopped` or `note`), whether that kind warns (`question` and `blocker`), its summary as `text` (`''` for
-// none), `time` the local `HH:MM` and `day` the day line it falls under (`Today`, `Yesterday`, else `Dec 1`).
-// `workerRowId` is the row of the manager's first worker, in the side bar's order, whose title is `from`, null when
-// none is. `reply` is the manager's reply in turns notices alone started, on the newest notice taken in by that turn end, which its
-// chat draws nothing of; null for none.
-export interface WorkerChatMessage {
-  id: string;
-  takenIn: boolean;
-  kind: string;
-  warn: boolean;
-  from: string;
-  text: string;
-  time: string;
-  day: string;
-  workerRowId: string | null;
-  reply: string | null;
-}
-
-// The worker chat: the messages shown, oldest first, and `earlier` how many older ones are held back. `firstNotTakenIn`
-// is the id of the oldest shown message not taken in, which the `not taken in` divider goes above; `lastTakenIn` the
-// id of the newest shown message taken in when it is older than that one or none is, which the `seen by manager`
-// mark goes under; each null for none.
-export interface WorkerChatInput {
-  messages: readonly WorkerChatMessage[];
-  earlier: number;
-  firstNotTakenIn: string | null;
-  lastTakenIn: string | null;
-}
-
 // The kit every managers part gets.
 export interface ManagersKit extends BaseKit {}
 
@@ -147,12 +113,6 @@ export interface HubKit extends ManagersKit {
 export interface InitiativesKit extends HubKit {
   workerChip(parent: HTMLElement, rowId: string): HTMLElement;
   toggleFold(element: HTMLElement, id: 'parked'): void;
-}
-
-// `showAll` makes a click on `element` show every held message of this manager's worker chat for the app run
-// (`managers.showAllWorkerChat`).
-export interface WorkerChatKit extends HubKit {
-  showAll(element: HTMLElement): void;
 }
 
 // What a part returns: its root, appended to `parent`.
@@ -178,11 +138,6 @@ export interface Layout {
     parent: HTMLElement,
     input: InitiativesInput,
     kit: InitiativesKit,
-  ): ManagersPart;
-  workerChat?(
-    parent: HTMLElement,
-    input: WorkerChatInput,
-    kit: WorkerChatKit,
   ): ManagersPart;
 }
 // Every member of Layout, required: the built-in `default` defines them all.

@@ -9,6 +9,7 @@ import type { ContentScroll, ScrollStep } from '../../../contracts/editor';
 import type { ToastTone } from '../../../contracts/plugin';
 import { callEach } from '../../../shared/call-each';
 import { errorText } from '../../../shared/error-text';
+import { mailSubject } from '../../../shared/mail-envelope';
 import { isSameJson } from '../../../shared/json';
 import { element } from '../../../shared/page/dom';
 import {
@@ -17,12 +18,15 @@ import {
 } from '../../../shared/page/layout-host/draw-part';
 import { textLineHeightPx } from '../../../shared/page/text-line';
 import { isScrolledToEnd, scrollContent } from '../../../shared/content-scroll';
-import type { ChatPlace, EntryFocus, QueuedMessage } from '../contract';
-import { readAgentFrame } from '../agent-frame';
+import {
+  carriesMail,
+  type ChatPlace,
+  type EntryFocus,
+  type QueuedMessage,
+} from '../contract';
 import { chatCommand, chatScope } from '../ids';
 import { canPullBack } from './chat-state';
-import { readNotices, unwrapNotices } from '../notice-frame';
-import { noticeTurnEntryIds } from '../notice-turns';
+import { mailTurnEntryIds, readMail } from '../mail-turns';
 import defaultLayout from '../layouts/default/layout.js';
 import type {
   ActivityInput,
@@ -31,6 +35,7 @@ import type {
   EntryBuilder,
   EntryInput,
   EntryView,
+  MailRowInput,
   PartView,
   QueuedMessageInput,
 } from '../layouts/layout';
@@ -86,6 +91,7 @@ import {
   toggleAnchor,
 } from './entry-focus';
 import type { EntryRenderers } from './entry-renderers';
+import { messageToolText } from './message-tools';
 import { resultStepCount } from './working-turn';
 
 // `layouts` are the ones every session's entries, activity lines and pending
@@ -101,7 +107,8 @@ import { resultStepCount } from './working-turn';
 // draws and hides it. `placeChanged` hears each change of `place()` once: the
 // cursor, a run, or an expander as the list reads it at its entry's draw or
 // toggle. `focusChanged` hears each change of the focused
-// stop at once, inside the call that moved it.
+// stop at once, inside the call that moved it. `isMessageTool` is whether a
+// tool entry calls a tool whose calls draw as messages (`shownEntry`).
 export interface EntryListDeps {
   layouts: ChatLayouts;
   renderers: Pick<EntryRenderers, 'pick'>;
@@ -117,6 +124,7 @@ export interface EntryListDeps {
   turnLine: HTMLElement;
   placeChanged(): void;
   focusChanged(): void;
+  isMessageTool(entry: ChatEntry): boolean;
 }
 
 // The part of a Chat tab's place the list holds.
@@ -188,9 +196,12 @@ export interface EntryList {
   // Whether the session works on its turn: only then is a last run live.
   setWorking(working: boolean): void;
   // Whether the row is chat-only: `shownEntries` draws the entries, and a
-  // pending row whose message has a notice draws only while false. A change
+  // pending row whose message carries mail draws only while false. A change
   // rebuilds the list from the entries last given; before any, it is only kept.
   setChatOnly(chatOnly: boolean): void;
+  // Rebuilds the list from the entries last given, after `isMessageTool`'s
+  // answers changed; before any entries, does nothing.
+  messageToolsChanged(): void;
   // Moves one stop, a block being a stop of its own; the focused stop after the
   // move, null with no stops. A move onto the last stop scrolls to the bottom and
   // follows, unless the stop is too tall for the visible band: then it scrolls
@@ -405,7 +416,7 @@ export function createEntryList(deps: EntryListDeps): EntryList {
   let activityInTranscript = isActivityInTranscript(deps.layouts.shown());
   // The session's entries that get a slot, as `shownEntries` draws them.
   let entries: readonly ChatEntry[] = [];
-  // The ids of the entries of the turns notices alone started that the last
+  // The ids of the entries of the turns mail alone started that the last
   // `put` or `rebuild` left out.
   let leftOutTurnIds: ReadonlySet<string> = new Set();
   // The session's whole list as the last `put` or `rebuild` gave it; null
@@ -699,14 +710,14 @@ export function createEntryList(deps: EntryListDeps): EntryList {
   };
 
   // Draws `messages` as the pending rows, in order, after the entries, but for
-  // a message with a notice on a chat-only row.
+  // a message carrying mail on a chat-only row.
   const putQueued = (messages: readonly QueuedMessage[]) => {
     queuedMessages = messages;
     const next = new Map<string, QueuedSlot>();
     const skipKey =
       deps.kit.keys.keysFor(chatCommand('interrupt'), chatScope('chat')) ?? '';
     const drawn = chatOnly
-      ? messages.filter((message) => message.notice === undefined)
+      ? messages.filter((message) => !carriesMail(message))
       : messages;
     for (const message of drawn) {
       const id = queuedStopId(message.id);
@@ -904,8 +915,13 @@ export function createEntryList(deps: EntryListDeps): EntryList {
   const rebuild = (next: readonly ChatEntry[]) => {
     lastEntries = next;
     activityInTranscript = isActivityInTranscript(deps.layouts.shown());
-    leftOutTurnIds = leftOutTurnIdsOf(next, chatOnly);
-    const shown = shownEntries(next, chatOnly, leftOutTurnIds);
+    leftOutTurnIds = leftOutTurnIdsOf(next, chatOnly, deps.isMessageTool);
+    const shown = shownEntries(
+      next,
+      chatOnly,
+      leftOutTurnIds,
+      deps.isMessageTool,
+    );
     entries = transcriptEntries(shown, activityInTranscript);
     const openStates = new Map(
       [...slots].map(([id, slot]) => [id, slot.kit.expanders.openStates()]),
@@ -948,19 +964,31 @@ export function createEntryList(deps: EntryListDeps): EntryList {
     put(entry, next) {
       const leftOutBefore = leftOutTurnIds;
       const heldBefore = lastEntries ?? [];
-      const leftOutNow = leftOutTurnIdsOf(next, chatOnly);
-      // A message of the user's joining a turn notices started shows the
+      const leftOutNow = leftOutTurnIdsOf(next, chatOnly, deps.isMessageTool);
+      // A message of the user's joining a turn mail started shows the
       // whole turn, and a turn can come to be left out: either redraws.
       const isATurnShownOrHidden = heldBefore.some(
         (held) => leftOutBefore.has(held.id) !== leftOutNow.has(held.id),
       );
-      if (isATurnShownOrHidden) {
+      // A call turning into a message, or back into a step, moves between
+      // the runs and the messages: it redraws too.
+      const isMessage = (held: ChatEntry) =>
+        messageToolText(held, deps.isMessageTool) !== null;
+      const before = heldBefore.find((held) => held.id === entry.id);
+      const isMessageTurned =
+        before !== undefined && isMessage(before) !== isMessage(entry);
+      if (isATurnShownOrHidden || isMessageTurned) {
         rebuild(next);
         return;
       }
       lastEntries = next;
       leftOutTurnIds = leftOutNow;
-      const shown = shownEntries(next, chatOnly, leftOutNow);
+      const shown = shownEntries(
+        next,
+        chatOnly,
+        leftOutNow,
+        deps.isMessageTool,
+      );
       entries = transcriptEntries(shown, activityInTranscript);
       const drawn = shown.find((held) => held.id === entry.id) ?? null;
       const slot = slots.get(entry.id);
@@ -996,6 +1024,11 @@ export function createEntryList(deps: EntryListDeps): EntryList {
         return;
       }
       chatOnly = next;
+      if (lastEntries !== null) {
+        rebuild(lastEntries);
+      }
+    },
+    messageToolsChanged() {
       if (lastEntries !== null) {
         rebuild(lastEntries);
       }
@@ -1056,7 +1089,10 @@ export function createEntryList(deps: EntryListDeps): EntryList {
         }
         if (block === undefined) {
           parts.push(text);
-        } else if (!isAnyBlockPastText(slots.get(entryId)!.blocks, text)) {
+        } else if (
+          !holdsMail(text) &&
+          !isAnyBlockPastText(slots.get(entryId)!.blocks, text)
+        ) {
           const [start, end] = linesOfBlock(block);
           parts.push(sourceOfLines(text, start, end));
         } else if (!wholeEntries.has(entryId)) {
@@ -1227,34 +1263,76 @@ function transcriptEntries(
   return entries.filter((entry) => isInTranscript(entry, activityInTranscript));
 }
 
-// `entry` as the list draws it. A user entry holding notice blocks loses them
-// on a chat-only row, and is null when no text or image is left; on
-// any other row each block's body takes its place. Every other entry is as is.
+// `entry` as the list draws it. A message tool entry (`messageToolText`) draws
+// on every row as the main agent's message holding its text, under its own id.
+// A user entry holding mail loses it on a chat-only row, and is null when no
+// text or image is left. Every other entry, and every entry on any other row,
+// is as is.
 export function shownEntry(
   entry: ChatEntry,
   chatOnly: boolean,
+  isMessageTool: (entry: ChatEntry) => boolean,
 ): ChatEntry | null {
-  if (entry.kind !== 'user') {
+  const messageText = messageToolText(entry, isMessageTool);
+  if (messageText !== null) {
+    return {
+      kind: 'assistant',
+      id: entry.id,
+      at: entry.at,
+      agentId: MAIN_AGENT_ID,
+      text: messageText,
+      streaming: false,
+      raw: entry.raw,
+    };
+  }
+  if (entry.kind !== 'user' || !chatOnly) {
     return entry;
   }
-  const { notices, rest } = readNotices(entry.text);
-  if (notices.length === 0) {
+  const { mail, rest } = readMail(entry.text);
+  if (mail.length === 0) {
     return entry;
   }
-  if (!chatOnly) {
-    return { ...entry, text: unwrapNotices(entry.text) };
-  }
-  const isLeftEmpty = rest.trim() === '' && entry.images.length === 0;
+  const isLeftEmpty = rest === '' && entry.images.length === 0;
   return isLeftEmpty ? null : { ...entry, text: rest };
 }
 
 // The ids of the entries a chat-only row leaves out with the turn
-// notices alone started them in; none on any other row.
+// mail alone started them in, a message tool entry kept; none on any other
+// row.
 function leftOutTurnIdsOf(
   entries: readonly ChatEntry[],
   chatOnly: boolean,
+  isMessageTool: (entry: ChatEntry) => boolean,
 ): ReadonlySet<string> {
-  return chatOnly ? noticeTurnEntryIds(entries) : new Set();
+  return chatOnly
+    ? mailTurnEntryIds(
+        entries,
+        (entry) => messageToolText(entry, isMessageTool) !== null,
+      )
+    : new Set();
+}
+
+// One row per message `text` holds, in order, and the text a layout draws
+// under them: `text` itself when it holds no mail.
+function mailRowsOf(text: string): {
+  mail: MailRowInput[];
+  text: string;
+} {
+  const { mail, rest } = readMail(text);
+  if (mail.length === 0) {
+    return { mail: [], text };
+  }
+  const rows = mail.map(({ header, body }) => ({
+    id: header.id,
+    from: header.from,
+    to: header.copy && header.to.length > 0 ? header.to.join(', ') : null,
+    kind: header.kind,
+    subject: mailSubject(body),
+    body,
+    copy: header.copy,
+    event: header.app,
+  }));
+  return { mail: rows, text: rest };
 }
 
 // `entries` as `shownEntry` draws them, those it draws as null and those of
@@ -1263,12 +1341,13 @@ function shownEntries(
   entries: readonly ChatEntry[],
   chatOnly: boolean,
   leftOutTurnIds: ReadonlySet<string>,
+  isMessageTool: (entry: ChatEntry) => boolean,
 ): ChatEntry[] {
   return entries.flatMap((entry) => {
     if (leftOutTurnIds.has(entry.id)) {
       return [];
     }
-    const shown = shownEntry(entry, chatOnly);
+    const shown = shownEntry(entry, chatOnly, isMessageTool);
     return shown === null ? [] : [shown];
   });
 }
@@ -1277,8 +1356,7 @@ function shownEntries(
 // result with its turn's step count from the session's `entries`, steps out of
 // the transcript included; a tool or thinking step with its duration, `index`
 // being its place in `entries`; a user entry with whether it is the latest
-// delivery entry, and with its sender and body when another session's agent
-// sent it.
+// delivery entry, and with the mail rows it holds (`mailRowsOf`).
 function entryInput(
   entry: ChatEntry,
   entries: readonly ChatEntry[],
@@ -1291,11 +1369,9 @@ function entryInput(
     return { ...entry, durationMs: stepDurationMs(entries, index) };
   }
   if (entry.kind === 'user') {
-    const frame = readAgentFrame(entry.text);
     return {
       ...entry,
-      from: frame?.from ?? null,
-      text: frame?.body ?? entry.text,
+      ...mailRowsOf(entry.text),
       isLatestDelivery: isLatestDeliveryEntry(entry, entries),
     };
   }
@@ -1436,33 +1512,32 @@ function isInsideBand(box: DOMRect, band: Band): boolean {
 }
 
 // The text a copy reads from a stop: a message's or notice's, or a pending row's
-// message, a framed message's body without its frame line; null on a stop that
-// gives nothing.
+// message, mail with its envelope lines; null on a stop that gives nothing.
 function stopText(stop: EntryListStop): string | null {
   if (stop.kind === 'queued') {
-    return messageBody(stop.message.text);
+    return stop.message.text;
   }
   if (stop.kind === 'activity') {
     return null;
   }
   const { entry } = stop;
   if (entry.kind === 'user') {
-    return messageBody(entry.text);
+    return entry.text;
   }
   return entry.kind === 'assistant' || entry.kind === 'notice'
     ? entry.text
     : null;
 }
 
-// `text` without the frame line another session's agent opened it with.
-function messageBody(text: string): string {
-  return readAgentFrame(text)?.body ?? text;
-}
-
 // A block's source lines from its mark: zero-based, `end` exclusive.
 function linesOfBlock(block: HTMLElement): [start: number, end: number] {
   const [start, end] = block.dataset.mdLines!.split(',').map(Number);
   return [start, end];
+}
+
+// Whether `text` holds mail, whose drawn blocks do not map onto its lines.
+function holdsMail(text: string): boolean {
+  return readMail(text).mail.length > 0;
 }
 
 // Whether a block's lines end past `text`, as when a layout drew a longer text.
@@ -1543,10 +1618,8 @@ function queuedInput(
   message: QueuedMessage,
   skipKey: string,
 ): QueuedMessageInput {
-  const frame = readAgentFrame(message.text);
   return {
-    from: frame?.from ?? null,
-    text: frame?.body ?? message.text,
+    ...mailRowsOf(message.text),
     imageCount: message.images.length,
     sent: message.sentEntryId !== null,
     holdReason: message.holdReason,
@@ -1560,7 +1633,7 @@ function isQueuedChanged(
   next: QueuedMessageInput,
 ): boolean {
   return (
-    last.from !== next.from ||
+    !isSameJson(last.mail, next.mail) ||
     last.text !== next.text ||
     last.imageCount !== next.imageCount ||
     last.sent !== next.sent ||

@@ -8,10 +8,8 @@ import { registerDemoSteps } from './demo-steps';
 // expands, in order, each dropped at its dispose; `workers` answers `workersOf`, and `titleOf` reads a row `w1` as
 // `Title w1`; `samples` lists each sample shown by its session, `<session>:stageless` for one with no checklist to
 // draw, dropped at its dispose; `initiatives` lists each manager's shown initiatives as
-// `<manager>: <state> <owner> <title> <waits kind>` lines, `-` for no owner or title and `none` for no waits, and `notifications` each manager's shown notifications in time order as
-// `<manager>: <kind> <from> <taken in|not taken in> <minutes ago>` lines, each dropped at its dispose; `toggled` lists
-// each row `toggleFold` folds or unfolds. The clock reads `NOW`.
-const NOW = Date.UTC(2026, 11, 2, 15, 0);
+// `<manager>: <state> <owner> <title> <waits kind>` lines, `-` for no owner or title and `none` for no waits, each
+// dropped at its dispose; `toggled` lists each row `toggleFold` folds or unfolds.
 
 function startManagersStep(workers: Readonly<Record<string, string[]>> = {}) {
   const registry = createDemoStepRegistry<DemoStep>();
@@ -20,9 +18,8 @@ function startManagersStep(workers: Readonly<Record<string, string[]>> = {}) {
   const activated: string[] = [];
   const samples: string[] = [];
   const initiatives: string[][] = [];
-  const notifications: string[][] = [];
   const toggled: string[] = [];
-  const services = { demoSteps: registry, clock: { now: () => NOW } };
+  const services = { demoSteps: registry };
   registerDemoSteps(services as unknown as PageServices, {
     showOnly(sectionId) {
       holds.push(sectionId);
@@ -47,20 +44,6 @@ function startManagersStep(workers: Readonly<Record<string, string[]>> = {}) {
         },
       };
     },
-    showNotifications(managerId, shown) {
-      const lines = [...shown]
-        .reverse()
-        .map(
-          ({ kind, from, takenIn, at }) =>
-            `${managerId}: ${kind} ${from} ${takenIn ? 'taken in' : 'not taken in'} ${(NOW - at) / 60_000}`,
-        );
-      notifications.push(lines);
-      return {
-        dispose: () => {
-          notifications.splice(notifications.indexOf(lines), 1);
-        },
-      };
-    },
     showHubForNow(sectionId) {
       hubHolds.push(sectionId);
       return {
@@ -82,36 +65,19 @@ function startManagersStep(workers: Readonly<Record<string, string[]>> = {}) {
     },
   });
   const [step] = registry.list();
-  return {
-    step,
-    holds,
-    hubHolds,
-    activated,
-    samples,
-    initiatives,
-    notifications,
-    toggled,
-  };
+  return { step, holds, hubHolds, activated, samples, initiatives, toggled };
 }
 
 describe('managers demo steps', () => {
   // Breaks on a step that shows every section, shows another session, keeps a hold or a sample past its end, leaves
   // a worker with no sample flow to draw its chip, leaves the hub's Initiatives without a review item with its
-  // worker's row, an answer item, an open item that waits on nothing or a parked one, or leaves the Worker chat folded, or without the seven samples (more than five,
-  // for its earlier link) of which only the newest is not taken in (its divider, with the seen mark above).
+  // worker's row, an answer item, an open item that waits on nothing or a parked one, or expands any other hub section.
   it('enter_HoldsTheSectionAndShowsEachWorkersSample', async () => {
-    const {
-      step,
-      holds,
-      hubHolds,
-      activated,
-      samples,
-      initiatives,
-      notifications,
-    } = startManagersStep({
-      b1: ['w1', 'w2'],
-      a1: ['w3'],
-    });
+    const { step, holds, hubHolds, activated, samples, initiatives } =
+      startManagersStep({
+        b1: ['w1', 'w2'],
+        a1: ['w3'],
+      });
 
     const stage = await step.enter({
       scratchDir: '/scratch',
@@ -123,7 +89,6 @@ describe('managers demo steps', () => {
     await stage.beats[0].show();
     const shown = [...samples];
     const shownInitiatives = [...initiatives];
-    const shownNotifications = [...notifications];
     stage.dispose();
 
     expect({
@@ -132,12 +97,11 @@ describe('managers demo steps', () => {
       activated,
       shown,
       shownInitiatives,
-      shownNotifications,
       holdsAfter: [...holds, ...hubHolds],
-      samplesAfter: [...samples, ...initiatives, ...notifications],
+      samplesAfter: [...samples, ...initiatives],
     }).toEqual({
       heldWhileEntered: ['managers'],
-      hubHeldWhileEntered: ['managers.initiatives', 'managers.workerChat'],
+      hubHeldWhileEntered: ['managers.initiatives'],
       activated: ['b1', 'b1'],
       shown: ['w1', 'w2', 'w3'],
       shownInitiatives: [
@@ -146,17 +110,6 @@ describe('managers demo steps', () => {
           'b1: routed Title w2 Transport to relay answer',
           'b1: new - - none',
           'b1: parked - Theme the settings page none',
-        ],
-      ],
-      shownNotifications: [
-        [
-          'b1: result Title w1 taken in 95',
-          'b1: result Title w2 taken in 80',
-          'b1: result Title w1 taken in 62',
-          'b1: handoff Title w2 taken in 45',
-          'b1: stopped Title w1 taken in 30',
-          'b1: question Title w1 taken in 12',
-          'b1: result Title w2 not taken in 3',
         ],
       ],
       holdsAfter: [],

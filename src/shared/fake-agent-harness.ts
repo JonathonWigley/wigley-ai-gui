@@ -23,11 +23,13 @@ import {
   type ProjectFolder,
   type SessionControl,
   type UsageAgentEvent,
+  type UserDelivery,
   type UserMessage,
 } from '../contracts/agent';
 import type { Clock, Timers } from '../contracts/ambient';
 import type { Files } from '../contracts/files';
 import type { HostedSpawn, IdleRule } from '../contracts/session-host';
+import { claudePluginToolName } from './agent-plugin';
 import { createEntryStamp, type EntryDraft } from './entry-stamp';
 import { errorText } from './error-text';
 import { capPermission } from './permission-cap';
@@ -44,34 +46,39 @@ import { typedSkill } from './typed-skill';
 // Every emission runs in a microtask the causing call queues, never inside the
 // call, so a caller's state is in place before its events arrive. Each emitted
 // entry carries the clock's time when its id first arrived; `history` entries
-// carry fixed times one second apart. Every turn that ends with a result reports
-// a `usage` agent event and a plan row update after that result, except that no
+// carry fixed times one second apart. A send that runs a turn emits its user
+// entry `sent`, then again `received` before any reply; `FAKE_END_TEXT`'s
+// comes once, `notReceived`. Every turn that ends with a result reports a
+// `usage` agent event and a plan row update after that result, except that no
 // `usage` goes out between a done compaction and the next main reply, and
 // `planUsage` answers every profile with `fakePlanUsage`. The process emits
 // the agent events Claude would for what it simulates, each at the clock's
-// time: `sessionStarted` first, `userMessage` after each user entry, then
-// `skillStarted` for a typed `/<skill>` message and `turnStarted` for every
-// send that runs a turn, tool and subagent events (`agentReplied` included)
-// beside their entries, `taskStarted` and `taskFinished` for background tasks,
-// `contextBreakdown` after `FAKE_CONTEXT_TEXT`'s turn's `usage`,
-// `compactionStarted` and one `compactionEnded` for each compaction
-// (`compact()`, `/compact`, `FAKE_COMPACT_TEXT`), `turnEnded` when a turn or a
-// compaction closes or is interrupted, and `sessionEnded` just before each
-// `ended`. A started process reports its session id
-// (`FakeAgentProcessRecord.sessionId`) before every other event, and
-// `FAKE_AGENT_PID` through `pid` right after `sessionStarted`. A process
-// `attach` resolves reports the request's session id, then the test's replay,
-// and opens with none of `start`'s emissions, its pid included: the replay
-// stands for them. An `attach` with a null session id rejects. Once a process
-// has detached, it emits nothing. The workflow sends
+// time: `sessionStarted` first, `userMessage` after each user entry's first
+// version, then `skillStarted` for a typed `/<skill>` message and
+// `turnStarted` for every send that runs a turn, tool and subagent events
+// (`agentReplied` included) beside their entries, `taskStarted` and
+// `taskFinished` for background tasks, `contextBreakdown` after
+// `FAKE_CONTEXT_TEXT`'s turn's `usage`, `compactionStarted` and one
+// `compactionEnded` for each compaction (`compact()`, `/compact`,
+// `FAKE_COMPACT_TEXT`), `turnEnded` when a turn or a compaction closes or is
+// interrupted, and `sessionEnded` just before each `ended`. A started process
+// reports its session id (`FakeAgentProcessRecord.sessionId`) before every
+// other event, and `FAKE_AGENT_PID` through `pid` right after
+// `sessionStarted`. A process `attach` resolves reports the request's session
+// id, then the test's replay, and opens with none of `start`'s emissions, its
+// pid included: the replay stands for them. An `attach` with a null session id
+// rejects. Once a process has detached, it emits nothing. The workflow sends
 // (`FAKE_WORKFLOW_FEATURE_TEXT`, the sample plugin's
-// `/<plugin>:make <plan folder>`, `FAKE_WORKFLOW_STEP_TEXT`) change a fake plan
-// through the injected `files`.
+// `/<plugin>:make <plan folder>`, `FAKE_WORKFLOW_STEP_TEXT`) change a fake
+// plan through the injected `files`.
 
 // A send of this text opens a turn that stays open until `interrupt` or `end`.
 export const FAKE_HOLD_TEXT = 'fake: hold';
 // A send of this text runs one tool before the reply.
 export const FAKE_TOOL_TEXT = 'fake: tool';
+// A send whose text contains this runs one `tell_user` tool call before the
+// reply, as a manager telling the user that work finished does.
+export const FAKE_TELL_TEXT = 'fake: tell';
 // A send of this text runs one Bash tool, `unity command editor_play` on the
 // process's own project folder, before the reply.
 export const FAKE_PLAYTEST_TEXT = 'fake: playtest';
@@ -181,8 +188,8 @@ export type FakeAgentCall =
 
 // `request` and `events` are the very objects `start` or `attach` received;
 // `sessionId` is the id the process reported: the request's, or the
-// `fake-session-<n>` a start with a null one minted, `n` counting from 1 per
-// fake harness;
+// `fake-session-<n>` (`fake-session-<run tag>-<n>` for a harness given a run
+// tag) a start with a null one minted, `n` counting from 1 per fake harness;
 // `calls` lists every call on the process in call order, refused ones included.
 // `attached` marks a process `attach` resolved; `detached` one `detach` was called
 // on.
@@ -679,9 +686,10 @@ type ToolCall = Omit<ToolEntryDraft, 'result' | 'raw'>;
 
 type ToolResult = { text: string; isError: boolean };
 
-// The Bash command a one-tool turn runs, its result, and the reply after it.
-interface FakeBashRun {
-  command: string;
+// The tool a one-tool turn runs with its input, its result, and the reply after it.
+interface FakeToolRun {
+  name: string;
+  input: Record<string, unknown>;
   result: ToolResult;
   reply: string;
 }
@@ -797,16 +805,16 @@ function emitToolTurn(
   emitTurnUsage: EmitTurnUsage,
   clock: Clock,
   turn: number,
-  run: FakeBashRun,
+  run: FakeToolRun,
 ) {
   const tool: ToolCall = {
     kind: 'tool',
     id: `tool-${turn}`,
     agentId: MAIN_AGENT_ID,
     toolUseId: `fake-tool-${turn}`,
-    name: 'Bash',
-    input: { command: run.command },
-    summary: toolSummary('Bash', { command: run.command }),
+    name: run.name,
+    input: run.input,
+    summary: toolSummary(run.name, run.input),
   };
   startFakeTool(events, emitEntry, clock, tool, 'tool', false);
   finishFakeTool(events, emitEntry, clock, tool, 'tool', run.result);
@@ -1286,12 +1294,14 @@ function fakeHistory(sessionId: string): ChatEntry[] {
 export const FAKE_DEFAULT_CONFIG_FOLDER = '~/.fake-agent';
 
 // `identity` sets the harness's id, label and profiles; with none it is the
-// fake: `FAKE_HARNESS_ID`, `Fake` and `FAKE_PROFILES`.
+// fake: `FAKE_HARNESS_ID`, `Fake` and `FAKE_PROFILES`. `runTag`, when set, goes
+// into every session id a start mints.
 export function createFakeAgentHarness(
   clock: Clock,
   files: Pick<Files, 'write' | 'trash'>,
   timers: Timers,
   identity: FakeHarnessIdentity = FAKE_IDENTITY,
+  runTag: string | null = null,
 ): FakeAgentHarness {
   const processes: FakeAgentProcessRecord[] = [];
   const preparedRuns: FakePreparedRun[] = [];
@@ -1301,6 +1311,8 @@ export function createFakeAgentHarness(
   let nextStartFailure: string | null = null;
   // The session ids starts with a null `sessionId` minted.
   let mintedSessionIds = 0;
+  const mintedIdPrefix =
+    runTag === null ? 'fake-session-' : `fake-session-${runTag}-`;
   let nextHistoryFailure: string | null = null;
   let nextPlanUsageFailure: string | null = null;
   let askReply = FAKE_ASK_REPLY;
@@ -1905,17 +1917,21 @@ export function createFakeAgentHarness(
         clearVisualHold();
         turn += 1;
         const sentTurn = turn;
-        // The user entry and its events; `startsTurn` is false for a send
-        // that ends the process instead of running a turn.
-        const emitUserEntry = (startsTurn: boolean) => {
+        const emitUserEntryAt = (delivery: UserDelivery) => {
           emitEntry({
             kind: 'user',
             id: `user-${sentTurn}`,
             text,
             images,
-            delivery: null,
+            delivery,
             raw: [{ fake: 'user', text }],
           });
+        };
+        // The user entry and its events; `startsTurn` is false for a send
+        // that ends the process instead of running a turn, which the process
+        // never receives.
+        const emitUserEntry = (startsTurn: boolean) => {
+          emitUserEntryAt(startsTurn ? 'sent' : 'notReceived');
           events.agentEvent({ type: 'userMessage', at: clock.now() });
           const typed = typedSkill(text);
           if (typed !== null) {
@@ -1931,6 +1947,9 @@ export function createFakeAgentHarness(
             events.agentEvent({ type: 'turnStarted', at: clock.now() });
           }
           events.activity('working');
+          if (startsTurn) {
+            emitUserEntryAt('received');
+          }
         };
         const cutShort = takeOpenCompaction();
         if (text === FAKE_END_TEXT) {
@@ -2010,13 +2029,24 @@ export function createFakeAgentHarness(
             emitStepsTurn(events, emitEntry, clock, sentTurn);
           } else if (text === FAKE_TOOL_TEXT) {
             emitToolTurn(events, emitEntry, emitTurnUsage, clock, sentTurn, {
-              command: 'echo fake',
+              name: 'Bash',
+              input: { command: 'echo fake' },
               result: { text: 'fake', isError: false },
               reply: 'fake agent ran a tool',
             });
+          } else if (text.includes(FAKE_TELL_TEXT)) {
+            emitToolTurn(events, emitEntry, emitTurnUsage, clock, sentTurn, {
+              name: claudePluginToolName('auri', 'auri', 'tell_user'),
+              input: { text: 'Done' },
+              result: { text: 'Sent', isError: false },
+              reply: 'fake agent told the user',
+            });
           } else if (text === FAKE_PLAYTEST_TEXT) {
             emitToolTurn(events, emitEntry, emitTurnUsage, clock, sentTurn, {
-              command: `unity command editor_play --result-only --project-path '${record.request.projectDir}'`,
+              name: 'Bash',
+              input: {
+                command: `unity command editor_play --result-only --project-path '${record.request.projectDir}'`,
+              },
               result: { text: 'Entered Play Mode.', isError: false },
               reply: 'fake agent entered Play Mode',
             });
@@ -2253,7 +2283,8 @@ export function createFakeAgentHarness(
       throwStartFailure();
       const record: FakeAgentProcessRecord = {
         request,
-        sessionId: request.sessionId ?? `fake-session-${++mintedSessionIds}`,
+        sessionId:
+          request.sessionId ?? `${mintedIdPrefix}${++mintedSessionIds}`,
         events,
         calls: [],
         ended: false,

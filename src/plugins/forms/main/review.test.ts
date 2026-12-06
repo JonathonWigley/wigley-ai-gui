@@ -7,6 +7,12 @@ import type {
 } from '../../../contracts/agent-forms';
 import type { PresenterRoute } from '../../../contracts/presenter-route';
 import type { ChatMainExports, ChatSessionInfo } from '../../chat/contract';
+import type {
+  Receipt,
+  ReceiptState,
+  SendRequest,
+  SendResult,
+} from '../../mailbox/contract';
 import type { SessionsMainExports } from '../../sessions/contract';
 import { isJsonObject } from '../../../shared/json';
 import type {
@@ -30,7 +36,6 @@ import {
   createReviewHold,
   handOffText,
   ownerTitle,
-  reviewNotice,
 } from './review';
 import { parseRound } from './round';
 
@@ -918,88 +923,66 @@ describe('answerCopyText', () => {
   });
 });
 
-describe('reviewNotice', () => {
-  // Breaks if a stop takes the other's summary or id, or a long heading is
-  // quoted whole.
-  it.each<{
-    given: string;
-    sent: 'before-user' | 'after-user' | 'copy';
-    heading: string;
-    id: string;
-    summary: string;
-  }>([
-    {
-      given: 'a held round',
-      sent: 'before-user',
-      heading: 'Pick',
-      id: 'form:round-1:before-user:run1-3',
-      summary: 'form "Pick" waits for review',
-    },
-    {
-      given: 'held answers',
-      sent: 'after-user',
-      heading: 'Pick',
-      id: 'form:round-1:after-user:run1-3',
-      summary: 'the user answered "Pick"',
-    },
-    {
-      given: 'the answer copy',
-      sent: 'copy',
-      heading: 'Pick',
-      id: 'form:round-1:copy:run1-3',
-      summary: 'the user answered "Pick"',
-    },
-    {
-      given: 'a heading of 250 code points',
-      sent: 'before-user',
-      heading: '😀'.repeat(250),
-      id: 'form:round-1:before-user:run1-3',
-      summary: `form "${'😀'.repeat(199)}…" waits for review`,
-    },
-  ])('reviewNotice_Fields: $given', ({ sent, heading, id, summary }) => {
-    expect(
-      reviewNotice('round-1', sent, 'run1-3', 'Worker title', heading),
-    ).toEqual({
-      id,
-      from: 'Worker title',
-      kind: 'handoff',
-      summary,
-    });
-  });
-});
-
 const OWNER = 'row-w';
 const PRESENT_IN = 'row-mgr';
 
-// A review hold over one route from OWNER to PRESENT_IN whose hand-offs each
-// resolve with `reviewTurn`'s turn, over `service`'s holds, reading send-backs
-// used through `sendBacksOf`, with `kinds` registered; `notices` records each
-// hand-off's notice id, `sent` each hand-off's session and text, `copies` each
-// answer copy's session and text, and `moveTo` moves the route. `presenter`
-// sets whether OWNER has the route, whether the route reviews, whether
-// PRESENT_IN's process runs and whether chat has a profile for it.
-function reviewHoldOf(
-  service: Partial<AgentFormHolds<Round, FormBody>>,
-  startHex = 'run1',
-  reviewTurn: () => Promise<number | null> = () => Promise.resolve(1),
-  sendBacksOf: (workerRow: string, look: string) => Promise<number> = () =>
-    Promise.resolve(0),
-  kinds: readonly MainItemKind[] = BUILT_IN_KINDS,
-  presenter: {
+// The receipt of message 1 for `rowId`.
+function receiptOf(
+  state: ReceiptState,
+  turn: number | null = null,
+  rowId: string = PRESENT_IN,
+): Receipt {
+  return { messageId: 1, rowId, state, at: 0, turn, copy: false, reason: null };
+}
+
+// How a review hold's hand-offs settle: the mailbox refuses each with
+// `refusal`, or takes it and settles its receipts with `handOffReceipt`'s,
+// null for none, by default `delivered` at turn 1 for each recipient.
+// `sendBacksOf` reads send-backs used, 0 by default; `kinds` are registered.
+// `presenter` sets whether OWNER has the route, whether the route reviews,
+// whether PRESENT_IN's process runs and whether chat has a profile for it: by
+// default routed, reviewing, not running, with a profile.
+interface ReviewHoldOptions {
+  handOffReceipt?: () => Promise<Receipt | null>;
+  refusal?: string;
+  sendBacksOf?: (workerRow: string, look: string) => Promise<number>;
+  kinds?: readonly MainItemKind[];
+  presenter?: {
     routed: boolean;
     running: boolean;
     reviews?: boolean;
     profiled?: boolean;
-  } = {
-    routed: true,
-    running: false,
-  },
+  };
+}
+
+// A review hold over one route from OWNER to PRESENT_IN, over `service`'s
+// holds, settling as `options` says; `requests` records each hand-off's mail,
+// `copies` each answer copy's session and text, `moveTo` moves the route, and
+// `startTurn` fires chat's `turnStarted` for a row.
+function reviewHoldOf(
+  service: Partial<AgentFormHolds<Round, FormBody>>,
+  options: ReviewHoldOptions = {},
 ) {
   const held = new Map<string, readonly HeldRound[]>();
-  const notices: string[] = [];
-  const sent: { sessionId: string; text: string }[] = [];
+  const requests: SendRequest[] = [];
+  const answerResult = (request: SendRequest): SendResult => {
+    if (options.refusal !== undefined) {
+      return { ok: false, refusal: options.refusal };
+    }
+    const receipts =
+      options.handOffReceipt === undefined
+        ? Promise.resolve(
+            request.to.map((rowId) => receiptOf('delivered', 1, rowId)),
+          )
+        : options
+            .handOffReceipt()
+            .then((receipt) => (receipt === null ? [] : [receipt]));
+    return { ok: true, id: requests.length, receipts };
+  };
+  const presenter = options.presenter ?? { routed: true, running: false };
   const copies: { sessionId: string; text: string }[] = [];
   const logs: string[] = [];
+  const turnListeners: ((sessionId: string, turn: number) => void)[] = [];
   let route: PresenterRoute = {
     presentIn: PRESENT_IN,
     reviews: presenter.reviews ?? true,
@@ -1028,15 +1011,13 @@ function reviewHoldOf(
         copies.push({ sessionId, text: message.text });
         return Promise.resolve();
       },
-      sendForReview: (sessionId: string, message: UserMessage) => {
-        notices.push(message.notice?.id ?? '');
-        sent.push({ sessionId, text: message.text });
-        return reviewTurn();
+    } as unknown as Pick<ChatMainExports, 'profileOf' | 'send'>,
+    mailbox: {
+      send: (request) => {
+        requests.push(request);
+        return Promise.resolve(answerResult(request));
       },
-    } as unknown as Pick<
-      ChatMainExports,
-      'profileOf' | 'send' | 'sendForReview'
-    >,
+    },
     chatSessions: {
       get: (key) =>
         key === PRESENT_IN && presenter.running
@@ -1057,11 +1038,14 @@ function reviewHoldOf(
       dispose() {},
     },
     holds: () => holds,
-    kinds: () => kinds,
-    randomHex: () => startHex,
+    kinds: () => options.kinds ?? BUILT_IN_KINDS,
     savedPath: (roundId) => `/saved/${roundId}.json`,
     homeDir: '/home/user',
-    sendBacksOf,
+    sendBacksOf: options.sendBacksOf ?? (() => Promise.resolve(0)),
+    onTurnStarted: (listener) => {
+      turnListeners.push(listener);
+      return { dispose() {} };
+    },
     log: (message) => logs.push(message),
   });
   const holdRound = (
@@ -1081,16 +1065,21 @@ function reviewHoldOf(
   const moveTo = (presentIn: string) => {
     route = { ...route, presentIn };
   };
+  const startTurn = (sessionId: string, turn: number) => {
+    for (const listener of turnListeners) {
+      listener(sessionId, turn);
+    }
+  };
   return {
     review,
     held,
-    notices,
-    sent,
+    requests,
     copies,
     logs,
     holdRound,
     holdAnswers,
     moveTo,
+    startTurn,
   };
 }
 
@@ -1169,30 +1158,173 @@ describe('createReviewHold', () => {
   ])(
     'reviewsFormsOf_ $case',
     ({ routed, routeReviews, running, profiled, reviews }) => {
-      const hold = reviewHoldOf({}, 'run1', undefined, undefined, undefined, {
-        routed,
-        running,
-        reviews: routeReviews,
-        profiled,
-      });
+      const hold = reviewHoldOf(
+        {},
+        { presenter: { routed, running, reviews: routeReviews, profiled } },
+      );
 
       expect(hold.review.reviewsFormsOf(OWNER)).toBe(reviews);
     },
   );
 
-  // Breaks if the send counter restarting with a forms start repeats a notice
-  // id chat already holds for the row's app run.
-  it('hold_AfterAFormsRestart_SendsANewNoticeId', async () => {
-    const first = reviewHoldOf({}, 'aaaa');
-    const second = reviewHoldOf({}, 'bbbb');
+  // Breaks if the mail names the wrong row, stop, sender, kind or saved round.
+  it.each([
+    {
+      case: 'a held round',
+      holdIt: (hold: ReturnType<typeof reviewHoldOf>) => hold.holdRound('f-1'),
+      stop: 'before-user' as const,
+      firstLine:
+        'A form from "Worker title" (row row-w) waits for your review: round f-1, "Pick".',
+    },
+    {
+      case: 'held answers',
+      holdIt: (hold: ReturnType<typeof reviewHoldOf>) =>
+        hold.holdAnswers('f-1'),
+      stop: 'after-user' as const,
+      firstLine:
+        'The user answered the form from "Worker title" (row row-w): round f-1, "Pick".',
+    },
+  ])(
+    'handOff_Request_IsAFormHandoffFromForms: $case',
+    async ({ holdIt, stop, firstLine }) => {
+      const hold = reviewHoldOf({});
 
-    first.holdRound('f-1');
-    second.holdRound('f-1');
-    await settle();
+      holdIt(hold);
+      await settle();
 
-    expect(first.notices).toEqual(['form:f-1:before-user:aaaa-1']);
-    expect(second.notices).toEqual(['form:f-1:before-user:bbbb-1']);
-  });
+      expect(
+        hold.requests.map((request) => ({
+          ...request,
+          body: request.body.split('\n')[0],
+        })),
+      ).toEqual([
+        {
+          from: { app: 'forms' },
+          to: [PRESENT_IN],
+          kind: 'form-handoff',
+          body: firstLine,
+          refs: [{ type: 'file', value: '/saved/f-1.json' }],
+          important: false,
+          replyTo: null,
+          forwardOf: null,
+          answerBy: null,
+          onNoAnswer: null,
+          key: null,
+          data: {
+            kind: 'form-handoff',
+            roundId: 'f-1',
+            ownerRowId: OWNER,
+            stop,
+          },
+        },
+      ]);
+    },
+  );
+
+  // Breaks if a final receipt other than `delivered` or `read` keeps the
+  // hold, a `read` one releases it or takes another row's turn, a delivered
+  // turn is not written, another row's receipt is taken for the presenter's,
+  // or a refusal is swallowed.
+  it.each<{
+    case: string;
+    receipt: Receipt | null;
+    refusal?: string;
+    turnsStarted?: [string, number][];
+    handedOffTurn: number | null;
+    presented: string[];
+    logs: string[];
+  }>([
+    {
+      case: 'delivered at turn 3',
+      receipt: receiptOf('delivered', 3),
+      handedOffTurn: 3,
+      presented: [],
+      logs: [],
+    },
+    {
+      case: 'dropped',
+      receipt: receiptOf('dropped'),
+      handedOffTurn: null,
+      presented: ['f-1'],
+      logs: ['review hand-off to row-mgr dropped: f-1 released'],
+    },
+    {
+      case: 'read in turn 4',
+      receipt: receiptOf('read'),
+      turnsStarted: [
+        [PRESENT_IN, 3],
+        [PRESENT_IN, 4],
+        ['row-other', 9],
+      ],
+      handedOffTurn: 4,
+      presented: [],
+      logs: [],
+    },
+    {
+      case: 'read with no turn heard',
+      receipt: receiptOf('read'),
+      handedOffTurn: null,
+      presented: [],
+      logs: [],
+    },
+    {
+      case: 'recorded',
+      receipt: receiptOf('recorded'),
+      handedOffTurn: null,
+      presented: ['f-1'],
+      logs: ['review hand-off to row-mgr recorded: f-1 released'],
+    },
+    {
+      case: 'no receipt for the presenter',
+      receipt: receiptOf('delivered', 3, 'row-other'),
+      handedOffTurn: null,
+      presented: ['f-1'],
+      logs: ['review hand-off to row-mgr missing: f-1 released'],
+    },
+    {
+      case: 'refused',
+      receipt: null,
+      refusal: 'body over 32000 characters',
+      handedOffTurn: null,
+      presented: ['f-1'],
+      logs: ['review hand-off not sent to row-mgr: body over 32000 characters'],
+    },
+  ])(
+    'handOff_Receipt_SetsTurnOrReleases: $case',
+    async ({
+      receipt,
+      refusal,
+      turnsStarted = [],
+      handedOffTurn,
+      presented,
+      logs,
+    }) => {
+      const shown: string[] = [];
+      const hold = reviewHoldOf(
+        {
+          present: (formId) => {
+            shown.push(formId);
+            return 'shown';
+          },
+        },
+        { handOffReceipt: () => Promise.resolve(receipt), refusal },
+      );
+      for (const [sessionId, turn] of turnsStarted) {
+        hold.startTurn(sessionId, turn);
+      }
+
+      hold.holdRound('f-1');
+      await settle();
+
+      expect(hold.held.get(OWNER)?.map((round) => round.handedOffTurn)).toEqual(
+        [handedOffTurn],
+      );
+      expect(shown).toEqual(presented);
+      expect(
+        hold.logs.filter((line) => line.startsWith('review hand-off')),
+      ).toEqual(logs);
+    },
+  );
 
   // Breaks if a release that throws escapes unlogged, keeps its `held` entry,
   // or stops the next hold's release.
@@ -1208,8 +1340,7 @@ describe('createReviewHold', () => {
           return 'shown';
         },
       },
-      'run1',
-      () => Promise.resolve(null),
+      { handOffReceipt: () => Promise.resolve(receiptOf('dropped')) },
     );
     hold.holdRound('f-1');
     hold.holdRound('f-2');
@@ -1243,14 +1374,12 @@ describe('createReviewHold', () => {
     },
   ])('release_NotHeld_LeavesTheHold: $case', async ({ stop, service }) => {
     let dropHandOff: () => void = () => undefined;
-    const hold = reviewHoldOf(
-      service,
-      'run1',
-      () =>
+    const hold = reviewHoldOf(service, {
+      handOffReceipt: () =>
         new Promise((resolve) => {
-          dropHandOff = () => resolve(null);
+          dropHandOff = () => resolve(receiptOf('dropped'));
         }),
-    );
+    });
     if (stop === 'before-user') {
       hold.holdRound('f-1');
     } else {
@@ -1266,36 +1395,6 @@ describe('createReviewHold', () => {
     expect(
       hold.logs.filter((line) => line.startsWith('review release')),
     ).toEqual([]);
-  });
-
-  // Breaks if a form held again after a return reuses its first hand-off's
-  // notice id, which chat takes for a notice it already drew.
-  it('holdAgain_AfterAReturn_TakesANewNoticeId', async () => {
-    const hold = reviewHoldOf({});
-    const inner = { show() {}, close() {} };
-    hold.holdAnswers('f-1');
-    await settle();
-
-    hold.review.presenter(inner).show(
-      {
-        formId: 'f-1',
-        sessionId: PRESENT_IN,
-        ownerSessionId: OWNER,
-        label: 'Form from Worker title',
-        ownerLabel: 'Pick',
-        form: roundOf({ questions: [question()] }),
-        draft: null,
-      },
-      {
-        draft: () => Promise.resolve(),
-        cancel() {},
-        finish() {},
-      },
-    );
-    hold.holdAnswers('f-1');
-
-    expect(hold.notices).toHaveLength(2);
-    expect(new Set(hold.notices).size).toBe(2);
   });
 
   // Breaks if a submit whose answers a kind throws on escapes the presenter's
@@ -1330,10 +1429,7 @@ describe('createReviewHold', () => {
             return 'released';
           },
         },
-        'run1',
-        undefined,
-        undefined,
-        throwingKinds(),
+        { kinds: throwingKinds() },
       );
       const shown: { listener?: AgentFormListener<FormBody> } = {};
       presenter = hold.review.presenter({
@@ -1377,7 +1473,7 @@ describe('createReviewHold', () => {
       );
       expect(released).toEqual(releases);
       expect(hold.held.has(OWNER)).toBe(false);
-      expect(hold.sent).toEqual([]);
+      expect(hold.requests).toEqual([]);
       expect(hold.copies).toEqual([]);
     },
   );
@@ -1387,45 +1483,54 @@ describe('createReviewHold', () => {
   it('hold_LookRound_WaitsForTheCountThenSends', async () => {
     const count = Promise.withResolvers<number>();
     const reads: [string, string][] = [];
-    const hold = reviewHoldOf({}, 'run1', undefined, (row, look) => {
-      reads.push([row, look]);
-      return count.promise;
-    });
+    const hold = reviewHoldOf(
+      {},
+      {
+        sendBacksOf: (row, look) => {
+          reads.push([row, look]);
+          return count.promise;
+        },
+      },
+    );
 
     hold.holdRound('f-1', lookRound());
     await settle();
 
     expect(hold.held.get(OWNER)).toHaveLength(1);
-    expect(hold.sent).toEqual([]);
+    expect(hold.requests).toEqual([]);
 
     count.resolve(1);
     await settle();
 
     expect(reads).toEqual([[OWNER, 'Shop popup']]);
-    expect(hold.sent.map(({ sessionId }) => sessionId)).toEqual([PRESENT_IN]);
-    expect(hold.sent[0]?.text).toContain(lookLine(1, 'Shop popup', 1));
+    expect(hold.requests.map(({ to }) => to)).toEqual([[PRESENT_IN]]);
+    expect(hold.requests[0]?.body).toContain(lookLine(1, 'Shop popup', 1));
   });
 
   // Breaks if a count that settles after its hold ended still sends.
   it('hold_LookRoundEndsBeforeTheCount_SendsNothing', async () => {
     const count = Promise.withResolvers<number>();
-    const hold = reviewHoldOf({}, 'run1', undefined, () => count.promise);
+    const hold = reviewHoldOf({}, { sendBacksOf: () => count.promise });
     hold.holdRound('f-1', lookRound());
 
     hold.review.presenter({ show() {}, close() {} }).close('f-1');
     count.resolve(1);
     await settle();
 
-    expect(hold.sent).toEqual([]);
+    expect(hold.requests).toEqual([]);
   });
 
   // Breaks if a failed read escapes unlogged, sends nothing, or zeroes the
   // other looks' counts.
   it('hold_CountReadFails_LogsAndCountsZero', async () => {
-    const hold = reviewHoldOf({}, 'run1', undefined, (_row, look) =>
-      look === 'Shop popup'
-        ? Promise.reject(new Error('disk gone'))
-        : Promise.resolve(1),
+    const hold = reviewHoldOf(
+      {},
+      {
+        sendBacksOf: (_row, look) =>
+          look === 'Shop popup'
+            ? Promise.reject(new Error('disk gone'))
+            : Promise.resolve(1),
+      },
     );
 
     hold.holdRound(
@@ -1439,8 +1544,8 @@ describe('createReviewHold', () => {
     expect(
       hold.logs.filter((line) => line.startsWith('look verdicts')),
     ).toEqual(['look verdicts not read for the hand-off of f-1: disk gone']);
-    expect(hold.sent).toHaveLength(1);
-    expect(hold.sent[0]?.text).toContain(
+    expect(hold.requests).toHaveLength(1);
+    expect(hold.requests[0]?.body).toContain(
       [lookLine(1, 'Shop popup', 0), lookLine(2, 'Shop banner', 1)].join('\n'),
     );
   });
@@ -1480,10 +1585,7 @@ describe('createReviewHold', () => {
             return 'released';
           },
         },
-        'run1',
-        undefined,
-        undefined,
-        throwingKinds(),
+        { kinds: throwingKinds() },
       );
 
       holdIt(hold);
@@ -1492,7 +1594,7 @@ describe('createReviewHold', () => {
       expect(
         hold.logs.filter((line) => line.startsWith('review hand-off')),
       ).toEqual(['review hand-off of f-1 not built: bad item']);
-      expect(hold.sent).toEqual([]);
+      expect(hold.requests).toEqual([]);
       expect(released).toEqual(releases);
     },
   );
@@ -1505,11 +1607,16 @@ describe('createReviewHold', () => {
       Promise.withResolvers<number>(),
     ];
     let reads = 0;
-    const hold = reviewHoldOf({}, 'run1', undefined, () => {
-      const count = counts[reads];
-      reads += 1;
-      return count === undefined ? Promise.resolve(0) : count.promise;
-    });
+    const hold = reviewHoldOf(
+      {},
+      {
+        sendBacksOf: () => {
+          const count = counts[reads];
+          reads += 1;
+          return count === undefined ? Promise.resolve(0) : count.promise;
+        },
+      },
+    );
     hold.holdRound('f-1', lookRound());
 
     hold.moveTo('row-mgr-2');
@@ -1517,25 +1624,30 @@ describe('createReviewHold', () => {
     counts[0]?.resolve(0);
     await settle();
 
-    expect(hold.sent).toEqual([]);
+    expect(hold.requests).toEqual([]);
 
     counts[1]?.resolve(1);
     await settle();
 
-    expect(hold.sent.map(({ sessionId }) => sessionId)).toEqual(['row-mgr-2']);
+    expect(hold.requests.map(({ to }) => to)).toEqual([['row-mgr-2']]);
   });
 
   // Breaks if the after-user stop reads counts or waits to send.
   it('hold_AfterUser_SendsAtOnce', () => {
     const reads: string[] = [];
-    const hold = reviewHoldOf({}, 'run1', undefined, (_row, look) => {
-      reads.push(look);
-      return Promise.resolve(0);
-    });
+    const hold = reviewHoldOf(
+      {},
+      {
+        sendBacksOf: (_row, look) => {
+          reads.push(look);
+          return Promise.resolve(0);
+        },
+      },
+    );
 
     hold.holdAnswers('f-1', lookRound());
 
     expect(reads).toEqual([]);
-    expect(hold.sent.map(({ sessionId }) => sessionId)).toEqual([PRESENT_IN]);
+    expect(hold.requests.map(({ to }) => to)).toEqual([[PRESENT_IN]]);
   });
 });

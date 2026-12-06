@@ -3,6 +3,7 @@ import { callEach } from '../../../shared/call-each';
 import { errorText } from '../../../shared/error-text';
 import { scopedFiles } from '../../../shared/scoped-files';
 import { chatMainKey } from '../../chat/contract';
+import { type EventData, mailboxMainKey } from '../../mailbox/contract';
 import { sessionsRowsSlot } from '../../sessions/contract';
 import {
   type BackendState,
@@ -78,12 +79,13 @@ interface GameList {
   failure: string | null;
 }
 
-// A session's message about one event: `line` leads its log line; `sessionId` is null for a set run no session
-// queued.
+// A session's message about one event: `line` leads its log line.
 interface EventMessage {
-  sessionId: string | null;
+  sessionId: string;
   line: string;
   text: string;
+  data: Extract<EventData, { kind: 'build-finished' }>;
+  key: string;
 }
 
 // By build id, the files on disk of `builds`, each a build of game `game` of backend `backendId`.
@@ -117,6 +119,7 @@ export function createBuildsMainPart(): MainPart<typeof buildsManifest> {
       const { services } = api;
       const { clock, log } = services;
       const chat = api.dependency(chatMainKey);
+      const mailbox = api.dependency(mailboxMainKey);
       const sessionRows = api.state.read(sessionsRowsSlot);
       const snapshot = api.state.publish(buildsSnapshotSlot);
       const sessions = api.state.publish(buildsSessionsSlot);
@@ -668,10 +671,11 @@ export function createBuildsMainPart(): MainPart<typeof buildsManifest> {
         if (isStopped) {
           return;
         }
-        const { sessionId, line, text } = messageOf(event, filesOf);
-        if (sessionId === null) {
+        const message = messageOf(event, filesOf);
+        if (message === null) {
           return;
         }
+        const { sessionId, line, text, data, key } = message;
         if (!isWritten) {
           log(`${line}: not written, not sent`);
           return;
@@ -681,8 +685,25 @@ export function createBuildsMainPart(): MainPart<typeof buildsManifest> {
           return;
         }
         try {
-          await chat.send(sessionId, { text, images: [] });
-          log(`${line}: sent`);
+          const sent = await mailbox.send({
+            from: { app: 'builds' },
+            to: [sessionId],
+            kind: 'build-finished',
+            body: text,
+            refs: [],
+            important: false,
+            replyTo: null,
+            forwardOf: null,
+            answerBy: null,
+            onNoAnswer: null,
+            key,
+            data,
+          });
+          log(
+            sent.ok
+              ? `${line}: sent #${sent.id}`
+              : `${line}: send refused: ${sent.refusal}`,
+          );
         } catch (error) {
           log(`${line}: send failed: ${errorText(error)}`);
         }
@@ -885,13 +906,27 @@ function isLinkOf(
     link.buildId === ref.buildId;
 }
 
-// The message an event tells, a build's end naming the files `filesOf` finds on disk now.
-function messageOf(event: BuildsEvent, filesOf: FilesLookup): EventMessage {
+// The message an event tells, a build's end naming the files `filesOf` finds on disk now. `data` and `key` are the
+// mail's record and retry key: ids and results, never the text, and the key names the linked session. Null for a set
+// run no session queued.
+function messageOf(
+  event: BuildsEvent,
+  filesOf: FilesLookup,
+): EventMessage | null {
   if (event.kind === 'failing') {
     return {
       sessionId: event.sessionId,
       line: `failing ${event.ref.backendId}/${event.ref.buildId} for ${event.sessionId}`,
       text: failingMessage(event.game, event.build, event.failedJobs),
+      data: {
+        kind: 'build-finished',
+        stage: 'failing',
+        backendId: event.ref.backendId,
+        gameId: event.game.id,
+        setRunId: null,
+        builds: [{ buildId: event.ref.buildId, result: null }],
+      },
+      key: `build:${event.ref.backendId}/${event.ref.buildId}:${event.sessionId}:failing`,
     };
   }
   if (event.kind === 'ended') {
@@ -905,17 +940,49 @@ function messageOf(event: BuildsEvent, filesOf: FilesLookup): EventMessage {
           event.build.id
         ] ?? [],
       ),
+      data: {
+        kind: 'build-finished',
+        stage: 'ended',
+        backendId: event.ref.backendId,
+        gameId: event.game.id,
+        setRunId: null,
+        builds: [
+          {
+            buildId: event.ref.buildId,
+            result: event.build.result ?? 'failure',
+          },
+        ],
+      },
+      key: `build:${event.ref.backendId}/${event.ref.buildId}:${event.sessionId}:ended`,
     };
   }
+  const { sessionId } = event.setRun;
+  if (sessionId === null) {
+    return null;
+  }
   return {
-    sessionId: event.setRun.sessionId,
-    line: `set ended ${event.setRun.id} for ${event.setRun.sessionId}`,
+    sessionId,
+    line: `set ended ${event.setRun.id} for ${sessionId}`,
     text: setEndedMessage(
       event.game,
       event.setRun,
       event.builds,
       filesOf(event.setRun.backendId, event.game, event.builds),
     ),
+    data: {
+      kind: 'build-finished',
+      stage: 'set-ended',
+      backendId: event.setRun.backendId,
+      gameId: event.game.id,
+      setRunId: event.setRun.id,
+      builds: event.setRun.builds.map((ref) => ({
+        buildId: ref.buildId,
+        result:
+          event.builds.find((build) => build.id === ref.buildId)?.result ??
+          null,
+      })),
+    },
+    key: `set:${event.setRun.id}:${sessionId}:ended`,
   };
 }
 

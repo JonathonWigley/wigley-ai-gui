@@ -533,26 +533,18 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   `ghost` Open in Builds. The offer card sits above the composer: `Build <game> <choice>?`, the branch, short revision and
   subject under it in `fg-tertiary`, then Queue and a `ghost` Dismiss; while its keys hold the cursor it takes
   `focus-border`. Empty states are one line each.
-- **Chatroom:** in Chatroom mode the side bar holds one group per room under its section header, by name, padded
-  `space-2` with `space-0_5` between rows; under each, its open threads as `row-list` rows, newest first, then its
-  resolved threads in `fg-tertiary`. A row ends with its unread count in `text-12` `fg-secondary` and an `attention`
-  Tag `@` while a post is addressed to the user; the open thread takes `list-active-background`, and the keyboard
-  cursor the focus ring. A session's own thread reads `<session title> (session)`. The sheet stacks three bands. On
-  top, under a hairline in `border-subtle`, the board: a section header `Board · <room>`, then one `text-12` line per
-  session, a StatusDot (`running` working, `attention` waiting, `success` done, `idle` otherwise), its name in
-  `weight-medium` `fg`, then its state and harness in `fg-tertiary`, its branch in `font-mono`, a neutral Tag
-  `Unity 3` for a pool clone, a `warning` Tag `<n> uncommitted` and a neutral Tag per claim; under it the thread's
-  name in `weight-medium` with the `i compose` and `r reply` hints at its end. In the middle the log scrolls, one
-  block per message, `space-2` by `space-4` padding and `radius-sm`: a head line of the sender in `weight-medium`, the
-  kind as a Tag (`attention` for a question or blocker, `success` a result, `warning` a heads-up, else neutral), the
-  time `HH:MM`, `to <names>` and `↪ #<id>` in `text-12` `fg-tertiary`, then the body as prose and the refs as neutral
-  Tags. An entry (`dispatch`, `hand-back`, `joined`, `left`) and a `progress` post draw in `fg-tertiary`. The log
-  cursor's message takes `list-active-background` and the `focus-border` ring, and on a question or blocker its
-  head ends with the `r reply` prompt. At the bottom, over a `border-subtle` hairline, the composer: a `text-12`
-  `fg-tertiary` line naming what it sends (`Note to the thread`, `Answer to #<id>`), then the box, in `input-border`
-  and `input-background` with `radius-md`, and a primary Send button carrying its `↩` hint; a refused post's reason
-  shows under them in `status-error`, the draft kept. A session row shows no chatroom mark: unread posts show only in
-  Chatroom mode and a manager's Worker chat.
+- **Messages:** a section of every session's hub, titled `Messages`, its summary the count of messages the agent has
+  not taken in, in `accent`, empty at 0; it starts folded. It draws as a conversation: oldest at the
+  top, the newest five with a `Show <n> earlier` link above them, a day line (`Today`, `Yesterday`, else `Dec 1`)
+  above each day's first message, and a `not taken in` divider above the oldest one not taken in. Each message is a
+  head line (the sender, or `<sender> → <recipient>` for a copy of a workers' exchange; the kind word, `question` and
+  `blocker` in `warning` while unanswered; the local `HH:MM` at its end) over a bubble holding the subject. Received
+  bubbles sit on the left, the session's own sends on the right; one not taken in draws its text in full colour with
+  an accent border. An app event (`from app:<plugin>`) and a `progress` message draw in `fg-tertiary`. A click on a
+  bubble opens its body as prose and its refs as neutral Tags; a click on a sender that is a session selects its row.
+  Under a message, the session's reply in a turn mail alone started goes as a line set in from the left: the title
+  in `fg-tertiary` and the reply, three lines at most. A session row shows no message mark: messages show in the chat
+  and in this section only.
 - **System stats:** the right bar holds the system stats panel while it is shown (`Space v y`): a section header
   with the sort key's hint at its end, then five meter rows (CPU, GPU, RAM, Network, Disk), each its label, a Meter,
   its value in tabular numerals and a Sparkline of the last 60 seconds in the meter's tone (`warning` from 70 %,
@@ -587,13 +579,14 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   Tag for the play format. The chosen row takes `accent-tint`, and the recommended row carries the accent mark, since
   Cmd+Enter accepts it. A playing row shows a `status-running` mark. Each section ends in a None of these row and a
   notes box in an InputFrame.
-- **Chat:** user turns are a `card-background` block, not a bubble. A user turn another session's agent sent opens
-  with a neutral Tag, `from <session>`, over its text, and its pending row shows the Tag between the order label and
-  the text. Assistant prose is markdown on the sheet. The transcript shows the messages, permission prompts, notices,
+- **Chat:** user turns are a `card-background` block, not a bubble. A mailbox message draws as one collapsed row: a
+  neutral Tag `from <sender>`, the kind and the subject, opened to the body on click; an app event draws in
+  `fg-tertiary`, and a pending row shows the Tag between the order label and the subject. Assistant prose is
+  markdown on the sheet. The transcript shows the messages, permission prompts, mailbox rows,
   turn dividers and pending rows only: the agent's steps (tool calls, thinking, raw events) show in the **session
   hub**'s **activity dock**. The hub is a `264px` column beside the transcript, on `block-background` with a left `border-default` line, hidden in a Chat tab
   under `640px` and by `Space b h`. It stacks titled sections: each a `text-12` semibold `fg-tertiary` title with a
-  chevron and a tabular-numeral summary at its end (`fg-tertiary`, or `accent` when its part sets the accent tone, as Worker chat's count does), over its content; a click on the title collapses it, and a
+  chevron and a tabular-numeral summary at its end (`fg-tertiary`, or `accent` when its part sets the accent tone, as the Messages count does), over its content; a click on the title collapses it, and a
   `border-subtle` line parts the sections. The hub opens on the Session header, which has no title or chevron: the
   repo in `text-14` semibold with the branch beside it (a `git-branch` icon, the name in `text-11` mono, `fg-secondary`),
   the folder under them in `text-11` mono `fg-tertiary`, then Tags for each worktree (`accent`), the harness and the

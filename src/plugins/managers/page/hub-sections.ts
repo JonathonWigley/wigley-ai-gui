@@ -17,11 +17,7 @@ import type { LayoutParts } from '../../../shared/page/layout-host/layout-parts'
 import { qualify } from '../../../shared/plugin-manifests';
 import type { ChatSidePart, ChatSideSection } from '../../chat/contract';
 import { sessionsSelectRowCommand } from '../../sessions/contract';
-import type {
-  Initiative,
-  InitiativeWaitsKind,
-  ManagerNotification,
-} from '../contract';
+import type { Initiative, InitiativeWaitsKind } from '../contract';
 import type {
   CompleteLayout,
   HubKit,
@@ -32,26 +28,22 @@ import type {
 } from '../layouts/layout';
 import { managersManifest } from '../manifest';
 import { initiativesModel } from './initiatives-model';
-import { workerChatModel } from './worker-chat-model';
 
 export type HubFoldId = InitiativeFoldInput['id'];
 
 // What the hub sections read. `isManager` answers whether a session is a tagged manager, the demo's included;
-// `initiativesOf` a manager's initiatives in ledger order; `notificationsOf` its notifications, newest first;
-// `workersOf` its workers whose rows the side bar holds, in row order, by their titles; `toneOf` the tone of the
-// activity a row shows, `idle` for none; `titleOf` a row's title for the log; `now` the time the worker chat's day
-// lines read against. `drawSlimParts` is sessions' export, and `runFor` runs a command for a click.
+// `initiativesOf` a manager's initiatives in ledger order; `workersOf` its workers whose rows the side bar holds,
+// in row order, by their titles; `toneOf` the tone of the activity a row shows, `idle` for none; `titleOf` a row's
+// title for the log. `drawSlimParts` is sessions' export, and `runFor` runs a command for a click.
 export interface HubSectionsDeps {
   kit: OwnerKitServices;
   layoutParts: Pick<LayoutParts<Layout, CompleteLayout>, 'draw' | 'pick'>;
   log: PluginLog;
   isManager(sessionId: string): boolean;
   initiativesOf(managerId: string): readonly Initiative[];
-  notificationsOf(managerId: string): readonly ManagerNotification[];
   workersOf(managerId: string): readonly { rowId: string; title: string }[];
   toneOf(rowId: string): ActivityTone;
   titleOf(rowId: string): string;
-  now(): number;
   drawSlimParts(parent: HTMLElement, rowId: string): Disposable;
   runFor(
     id: CommandId,
@@ -61,18 +53,14 @@ export interface HubSectionsDeps {
 }
 
 // The manager hub's sections, each drawn through the managers layout on a tagged manager's session and nothing on any
-// other session, so chat hides it there. `initiatives` draws the manager's initiatives (the `initiatives` part);
-// `workerChat` its notifications as a running conversation (the `workerChat` part), folded until the user opens it,
-// and nothing for a manager with none. `changed` redraws each built section whose input or layout changed since its
-// last draw; `toggleFold` opens or folds one manager session's Parked fold for the app run, and
-// `showAllWorkerChat` shows every held message of one manager session's worker chat for the app run, each doing
-// nothing on a session that is no manager; `dispose` disposes every draw.
+// other session, so chat hides it there. `initiatives` draws the manager's initiatives (the `initiatives` part).
+// `changed` redraws each built section whose input or layout changed since its last draw; `toggleFold` opens or folds
+// one manager session's Parked fold for the app run, doing nothing on a session that is no manager; `dispose`
+// disposes every draw.
 export interface HubSections {
   initiatives: ChatSidePart;
-  workerChat: ChatSidePart;
   changed(): void;
   toggleFold(sessionId: string, id: HubFoldId): void;
-  showAllWorkerChat(sessionId: string): void;
   dispose(): void;
 }
 
@@ -85,12 +73,11 @@ interface SectionDraw {
   draw(parent: HTMLElement): DrawnPart<ManagersPart>;
 }
 
-// One section: the layout part it draws with, the word its log lines start with, its summary's tone (left out, chat's
-// default), and what it draws on a manager session, null for nothing.
+// One section: the layout part it draws with, the word its log lines start with, and what it draws on a manager
+// session, null for nothing.
 interface SectionKind {
-  layoutKey: 'initiatives' | 'workerChat';
+  layoutKey: 'initiatives';
   logLabel: string;
-  summaryTone?: 'accent';
   drawOf(managerId: string): SectionDraw | null;
 }
 
@@ -113,7 +100,6 @@ const GROUP_TITLES: Record<InitiativeWaitsKind, string> = {
   input: 'Needs your input',
 };
 const TOGGLE_HUB_FOLD = qualify(managersManifest.id, 'toggleHubFold');
-const SHOW_ALL_WORKER_CHAT = qualify(managersManifest.id, 'showAllWorkerChat');
 
 function needYouOf(input: InitiativesInput): number {
   return input.groups.reduce((sum, { items }) => sum + items.length, 0);
@@ -138,13 +124,11 @@ function initiativeTitle(initiative: Initiative): string {
   return initiative.title ?? initiative.text;
 }
 
-// Draws the manager hub's sections, logging a manager's counts when they change, each fold toggle and each show-all.
+// Draws the manager hub's sections, logging a manager's counts when they change and each fold toggle.
 export function createHubSections(deps: HubSectionsDeps): HubSections {
   const held = new Set<HeldSection>();
   // Each manager session's open folds.
   const openFolds = new Map<string, Set<HubFoldId>>();
-  // Each manager session whose worker chat shows every held message.
-  const wholeChats = new Set<string>();
   // Each section's log text, as last logged, by `<log label>|<session>`.
   const loggedTexts = new Map<string, string>();
 
@@ -236,43 +220,6 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
     },
   };
 
-  const workerChatKind: SectionKind = {
-    layoutKey: 'workerChat',
-    logLabel: 'worker chat',
-    summaryTone: 'accent',
-    drawOf(managerId) {
-      const list = deps.notificationsOf(managerId);
-      if (list.length === 0) {
-        return null;
-      }
-      const input = workerChatModel(
-        list,
-        deps.workersOf(managerId),
-        wholeChats.has(managerId),
-        deps.now(),
-      );
-      const notTakenIn = list.filter(({ takenIn }) => !takenIn).length;
-      return {
-        inputText: JSON.stringify(input),
-        summary: notTakenIn === 0 ? null : `${notTakenIn} not taken in`,
-        logText: `${list.length} held, ${notTakenIn} not taken in`,
-        draw: (parent) =>
-          deps.layoutParts.draw('workerChat', parent, (part, slot, rollback) =>
-            part(slot, input, {
-              ...hubKitFor(rollback),
-              showAll(element) {
-                element.addEventListener('click', () =>
-                  run(SHOW_ALL_WORKER_CHAT, undefined, {
-                    targetSessionId: managerId,
-                  }),
-                );
-              },
-            }),
-          ),
-      };
-    },
-  };
-
   const clear = (holder: HeldSection) => {
     const drawn = holder.drawn;
     holder.drawn = null;
@@ -318,7 +265,7 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
       return;
     }
     holder.drawn = shown.draw(holder.parent);
-    holder.section.setSummary(shown.summary, holder.kind.summaryTone);
+    holder.section.setSummary(shown.summary);
     logCounts(holder, shown.logText);
   };
 
@@ -359,13 +306,6 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
       order: 21,
       build: buildOf(initiativesKind),
     },
-    workerChat: {
-      id: 'managers.workerChat',
-      title: 'Worker chat',
-      order: 22,
-      startsCollapsed: true,
-      build: buildOf(workerChatKind),
-    },
     changed: () => drawEach([...held]),
     toggleFold(sessionId, id) {
       if (!deps.isManager(sessionId)) {
@@ -382,14 +322,6 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
       deps.log(
         `fold ${id} ${isOpening ? 'open' : 'folded'} on ${deps.titleOf(sessionId)}`,
       );
-      redrawSession(sessionId);
-    },
-    showAllWorkerChat(sessionId) {
-      if (!deps.isManager(sessionId) || wholeChats.has(sessionId)) {
-        return;
-      }
-      wholeChats.add(sessionId);
-      deps.log(`worker chat shown whole on ${deps.titleOf(sessionId)}`);
       redrawSession(sessionId);
     },
     dispose() {

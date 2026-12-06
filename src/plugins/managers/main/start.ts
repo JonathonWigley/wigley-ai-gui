@@ -17,6 +17,7 @@ import {
   chatSessionSlot,
 } from '../../chat/contract';
 import { formsHeldSlot, formsMainKey } from '../../forms/contract';
+import { mailboxMainKey } from '../../mailbox/contract';
 import {
   editableTitle,
   NEEDS_YOU_ACTIVITY,
@@ -39,15 +40,18 @@ import {
   type ManagersMainEvents,
   type ManagersReleased,
   type ManagersState,
-  type ManagerNotification,
   type ManagersWorkerClosed,
   managersInitiativesSlot,
-  managersNotificationsSlot,
   managersStateSlot,
   reviewsHeldRound,
+  TELL_USER,
 } from '../contract';
 import layoutTypes from '../layouts/layout.d.ts?raw';
 import { managersManifest } from '../manifest';
+import {
+  COMPLETION_CHECK_HOOK,
+  createCompletionCheck,
+} from './completion-check';
 import { registerDemoSteps } from './demo-steps';
 import { createDomainBlocks } from './domain-blocks';
 import { addDriveActions } from './drive-actions';
@@ -81,22 +85,19 @@ import {
   withoutStaleEnded,
   workerCount,
 } from './managers-state';
-import {
-  createManagersStore,
-  type ManagerNotifications,
-  type ManagersFile,
-} from './managers-store';
+import { createManagersStore } from './managers-store';
 import { createMoveOnTool, MOVE_ON, MOVE_ON_TOOLS } from './move-on-tool';
-import { withNotice, withReply, withTakenIn } from './notifications';
 import { RESEARCH_INDEX } from './research-index';
 import { createResearchLedgerWatch } from './research-watch';
 import { createReviewReminder } from './review-reminder';
-import { createRoleNotes, isRoleNotice } from './role-notes';
+import { createRoleNotes } from './role-notes';
 import { createRulesTool, RULES_TOOLS, SET_WORKER_RULES } from './rules-tool';
+import { createSeedStore } from './seed-store';
 import { managersSelfTestScript } from './selftest-script';
 import { STANDING_INSTRUCTIONS } from './standing-instructions';
 import { createStopReports } from './stop-reports';
 import { createTakeOver } from './take-over';
+import { createTellUserTool, TELL_USER_TOOLS } from './tell-user-tool';
 import { workerNote } from './worker-note';
 
 type ManagersApi = MainApi<
@@ -129,17 +130,16 @@ function isHeld(state: ManagersState, rowId: string): boolean {
   );
 }
 
-// Keeps the managers, their workers' links and the ended managers, and each manager's notifications, in
-// `managers.json`, `managers.state` and `managers.notifications`; the manifest names what the part does. Its
-// invariants: every change, a notification's included, runs one at a time after the file's load, so none lands on the
-// empty state and is lost to the load, and a file it cannot read is never written in that run. The demo step's managers
-// and links replace the real ones in the slot and the presenter route until the step ends, never in the file: a close,
-// the prune, a stop report, a link note, the exemptions, the chat-only rows, notifications, the forms send rule, the
-// review reminder, an approval's forward, a hand-off and a takeover act on the real state only, and a page call naming
-// a demo row is refused. Each real manager and each demo manager is on the Manager flow base, a demo manager's with no
-// initiatives, its stage read from the row's top activity in `sessions.activity` among the rest, set only when it
-// changed and taken off when the row stops being a manager or the part stops. A worker's note at its process start
-// reads the published state, the launching manager's before the launch link lands.
+// Keeps the managers, their workers' links and the ended managers in `managers.json` and `managers.state`; the
+// manifest names what the part does. Its invariants: every change runs one at a time after the file's load, so none
+// lands on the empty state and is lost to the load, and a file it cannot read is never written in that run. The demo
+// step's managers and links replace the real ones in the slot and the presenter route until the step ends, never in
+// the file: a close, the prune, a stop event, a link note, the exemptions, the chat-only rows, the stop hold, the forms
+// send rule, the review reminder, an approval's forward, a hand-off and a takeover act on the real state only, and a
+// page call naming a demo row is refused. Each real manager and each demo manager is on the Manager flow base, a demo
+// manager's with no initiatives, its stage read from the row's top activity in `sessions.activity` among the rest, set
+// only when it changed and taken off when the row stops being a manager or the part stops. A worker's note at its
+// process start reads the published state, the launching manager's before the launch link lands.
 // A real row holds a manager entry exactly while its chat role is the `role` setting: every tag and untag runs through
 // `applyRole`, with the row's chat role as the step runs: from a role change, the page's toggle, a launch's start or
 // the reconcile.
@@ -151,6 +151,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const { log } = services;
     api.layouts.register({ layoutTypes });
     const chat = api.dependency(chatMainKey);
+    const mailbox = api.dependency(mailboxMainKey);
     const sessions = api.dependency(sessionsMainKey);
     const workflow = api.dependency(workflowMainKey);
     const rows = api.state.read(sessionsRowsSlot);
@@ -168,9 +169,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // saved.
     let demo: ManagersState | null = null;
     let published: ManagersState = EMPTY_MANAGERS_STATE;
-    // Each real manager's notifications, newest first; a row no longer a manager loses its list.
-    let notifications: ManagerNotifications = {};
-    const notificationsSlot = api.state.publish(managersNotificationsSlot);
     // Set by a load that failed: the file is the user's state, so this run writes none.
     let savesNothing = false;
     let isStopped = false;
@@ -365,14 +363,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const processRuns = (rowId: string): boolean =>
       chatSessions.get(rowId)?.running === true;
 
-    const turnRuns = (rowId: string): boolean =>
-      processRuns(rowId) && chatSessions.get(rowId)?.activity !== 'idle';
-
     const linkNotes = createLinkNotes({
-      chat,
-      state: () => real,
+      mailbox,
       processRuns,
-      turnRuns,
       title: titleOf,
       pinnedRules: () => pinned.workerOfManager,
       researchIndex: researchIndexOf,
@@ -380,17 +373,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     });
 
     const roleNotes = createRoleNotes({
+      mailbox,
       chat,
       managerRole: () => api.settings().role,
       managerRules: () => pinnedRead,
       processRuns,
-      turnRuns,
-      onTurnStarted: (listener) =>
-        api.events.on('chat.turnStarted', ({ sessionId }) =>
-          listener(sessionId),
-        ),
       title: titleOf,
-      now: () => services.clock.now(),
       log,
     });
 
@@ -551,34 +539,15 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       if (savesNothing) {
         return;
       }
-      store.save({ state: real, notifications }).catch((error: unknown) => {
+      store.save(real).catch((error: unknown) => {
         log(`managers.json not written: ${errorText(error)}`);
       });
-    };
-
-    // Drops the list of each row the real state no longer holds as a manager, with its slot key.
-    const dropFormerManagersNotifications = (): void => {
-      const isManager = (rowId: string): boolean =>
-        Object.hasOwn(real.managers, rowId);
-      const formerIds = Object.keys(notifications).filter(
-        (rowId) => !isManager(rowId),
-      );
-      if (formerIds.length === 0) {
-        return;
-      }
-      notifications = Object.fromEntries(
-        Object.entries(notifications).filter(([rowId]) => isManager(rowId)),
-      );
-      for (const rowId of formerIds) {
-        notificationsSlot.delete(rowId);
-      }
     };
 
     // Sets the real state, its stale ended managers pruned, and brings every reader in line; a row tagged a manager
     // mid-run, a takeover's successor included, has its domain read before its next start.
     const setReal = (state: ManagersState): void => {
       real = withoutStaleEnded(state, services.clock.now());
-      dropFormerManagersNotifications();
       publish();
       route.changed();
       standing.ensure(realManagerDomains());
@@ -587,27 +556,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     const commit = (state: ManagersState): void => {
       setReal(state);
-      saveFile();
-    };
-
-    // Sets a real manager's notifications to what `change` makes of them, then publishes and saves them; a row that is
-    // no real manager, or a list `change` returns unchanged, changes nothing.
-    const changeNotifications = (
-      rowId: string,
-      change: (
-        list: readonly ManagerNotification[],
-      ) => readonly ManagerNotification[],
-    ): void => {
-      if (!Object.hasOwn(real.managers, rowId)) {
-        return;
-      }
-      const list = notifications[rowId] ?? [];
-      const changed = change(list);
-      if (changed === list) {
-        return;
-      }
-      notifications = { ...notifications, [rowId]: changed };
-      notificationsSlot.set(rowId, changed);
       saveFile();
     };
 
@@ -706,8 +654,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       });
 
     // Brings the row's entry in line with its role: the tag or untag with its lines, a tagged row's model and effort, a
-    // fresh read of the pinned rules at a tag, an untagged manager's delivery hold released, and the role note, which
-    // `quiet` cancels: a launch's first start, whose start carried the role, and the restore's reconcile.
+    // fresh read of the pinned rules at a tag, an untagged manager's stop hold released in the mailbox, and the role
+    // note, which `quiet` leaves out: a launch's first start, which carried the role, and the restore's reconcile.
     const applyRole = (
       rowId: string,
       role: string | null,
@@ -724,7 +672,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           `manager untagged: ${title}, released ${outcome.released.workers}`,
         ]);
         // An untagged manager's hold has no Move on left: what waits is delivered.
-        void chat.release(rowId);
+        void mailbox.release(rowId);
       } else {
         const detachedLines = wasWorker ? [`worker detached: ${title}`] : [];
         applied(outcome, [...detachedLines, `manager tagged: ${title}`]);
@@ -765,7 +713,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       });
     });
 
-    // A change of the `role` setting reconciles every row against the new one, each changed row owed its role note.
+    // A change of the `role` setting reconciles every row against the new one, each changed row sent its role note.
     let managerRoleSetting = api.settings().role;
     api.onSettingsChanged((settings) => {
       if (settings.role === managerRoleSetting) {
@@ -871,10 +819,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       { mainAgentOnly: true, turnRoles: { [SET_WORKER_RULES]: 'reports' } },
     );
 
-    // Ends the hold a user's stop put on a real manager, resolving with how many messages wait to be written oldest
-    // first from its turn's end; null when no hold was up.
+    // Ends the hold a user's stop put on a real manager in the mailbox, resolving with how many messages wait to be
+    // delivered oldest first from its turn's end; null when no hold was up.
     const moveOn = async (managerId: string): Promise<number | null> => {
-      const waiting = await chat.release(managerId);
+      const waiting = await mailbox.release(managerId);
       log(
         waiting === null
           ? `move on: ${titleOf(managerId)} not held`
@@ -887,6 +835,23 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       MOVE_ON_TOOLS,
       createMoveOnTool({ isManager: isRealManager, release: moveOn }),
       { mainAgentOnly: true, turnRoles: { [MOVE_ON]: 'reports' } },
+    );
+
+    sessions.contributeTools(
+      TELL_USER_TOOLS,
+      createTellUserTool({
+        isManager: isRealManager,
+        mark: (rowId) =>
+          sessions.mark(rowId, {
+            text: `Message from ${sessions.label(rowId) ?? 'a manager'}`,
+            action: 'read it',
+          }),
+      }),
+      {
+        mainAgentOnly: true,
+        turnRoles: { [TELL_USER]: 'reports' },
+        reachesUser: [TELL_USER],
+      },
     );
 
     api.channel.handle('moveOn', async (rowId) => {
@@ -946,9 +911,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     // A user close, a connected row's included, chat's own closes and a session's end, which is how a connected
     // session's row goes; the second event of one close finds nothing.
-    // The closed row hears no link or role note and is owed none. A worker's close is told before its link is dropped,
-    // so a listener reading `managers.state` still finds the link. A manager's close records it as ended, unless a
-    // takeover is closing it.
+    // The closed row hears no link or role note, and what it was told is forgotten. A worker's close is told before its
+    // link is dropped, so a listener reading `managers.state` still finds the link. A manager's close records it as
+    // ended, unless a takeover is closing it.
     const closed = ({ sessionId }: { sessionId: string }): void => {
       void queued(() => {
         linkNotes.forget(sessionId);
@@ -984,10 +949,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     api.events.on('sessions.ended', closed);
     api.events.on('chat.sessionClosed', closed);
 
-    // A row whose process ended rests, and its next process start carries its current note and role, so it is owed
-    // neither. Heard as the row's `chat.session` turning from running, which chat writes at every process end, one
-    // with no host session id included and a clear's old process too. A clear's fresh process is owed what changes
-    // after it starts, so `chat.sessionCleared` forgets no note.
+    // A row whose process ended rests, and its next process start carries its current note and role: the mailbox drops
+    // the `link-changed` and `role-changed` mail it still owes the row at that start, and here what the row was told of
+    // its link is forgotten and a tag's note still reading its rules is dropped. Heard as the row's `chat.session`
+    // turning from running, which chat writes at every process end, one with no host session id included and a clear's
+    // old process too. A clear's fresh process hears what changes after it starts, so `chat.sessionCleared` forgets
+    // nothing.
     const runningRows = new Set<string>();
     for (const [rowId, session] of chatSessions.all()) {
       if (session.running) {
@@ -1005,57 +972,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }
     });
 
-    // Recorded on the chain, so a notice heard before the load lands on the loaded lists; a role note's notice belongs
-    // to the row's own chat and is never recorded.
-    api.events.on('chat.noticeSent', ({ sessionId, notice }) => {
-      if (isRoleNotice(notice)) {
-        return;
-      }
-      const at = services.clock.now();
-      void queued(() =>
-        changeNotifications(sessionId, (list) => withNotice(list, notice, at)),
-      );
-    });
-    // The notices each real manager took in since its last turn end, oldest first.
-    const takenInThisTurn = new Map<string, string[]>();
-    api.events.on('chat.noticeTakenIn', ({ sessionId, noticeId }) => {
-      if (isRealManager(sessionId)) {
-        takenInThisTurn.set(sessionId, [
-          ...(takenInThisTurn.get(sessionId) ?? []),
-          noticeId,
-        ]);
-      }
-      void queued(() =>
-        changeNotifications(sessionId, (list) => withTakenIn(list, noticeId)),
-      );
-    });
     const chatEntries = api.state.read(chatEntriesSlot);
-    // A manager turn that notices alone started draws nothing in its chat, so its reply joins the newest notice it
-    // took in, where the hub's Worker chat shows it.
-    const keepNoticeTurnReply = ({
-      sessionId,
-      how,
-      noticeTurnReply,
-    }: ChatMainEvents['turnFinished']): void => {
-      const noticeId = takenInThisTurn.get(sessionId)?.at(-1);
-      takenInThisTurn.delete(sessionId);
-      if (
-        how !== 'idle' ||
-        noticeTurnReply === null ||
-        noticeId === undefined
-      ) {
-        return;
-      }
-      void queued(() =>
-        changeNotifications(sessionId, (list) =>
-          withReply(list, noticeId, noticeTurnReply),
-        ),
-      );
-    };
-
     const reports = createStopReports({
       state: () => real,
-      chat,
+      mailbox,
       chatSessions,
       entries: chatEntries,
       held,
@@ -1070,30 +990,48 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const reminder = createReviewReminder({
       isManager: isRealManager,
       held,
-      chat,
+      mailbox,
       title: titleOf,
-      now: () => services.clock.now(),
       log,
     });
+    const completionCheck = createCompletionCheck({
+      isManager: isRealManager,
+      isMailOnlyTurn: (sessionId) => chat.isMailOnlyTurn(sessionId),
+      messagesOf: (rowId, until) => mailbox.messagesOf(rowId, until),
+      now: () => services.clock.now(),
+      reachesUser: (appTool) => sessions.reachesUser(appTool),
+      log,
+    });
+    sessions.addHookHandler(COMPLETION_CHECK_HOOK, completionCheck.handler);
+    api.events.on('chat.turnStarted', ({ sessionId, turn }) => {
+      completionCheck.note(sessionId, { type: 'turnStarted', turn });
+    });
+    api.events.on('chat.agentEvent', ({ sessionId, event, replayed }) => {
+      if (!replayed) {
+        completionCheck.note(sessionId, { type: 'agentEvent', event });
+      }
+    });
+    // Claude Code runs a Stop hook before the turn's result line, so the completion check answers before this event,
+    // and a block continues the same turn.
     api.events.on('chat.turnFinished', (event) => {
-      // The user stopped a real manager: its workers' deliveries, the reminder below included, wait until it moves on.
+      completionCheck.note(event.sessionId, { type: 'turnFinished' });
+      // The user stopped a real manager: the mailbox holds its mail, the reminder below included, until it moves on.
       if (event.stopped && isRealManager(event.sessionId)) {
-        chat.hold(event.sessionId);
+        mailbox.hold(event.sessionId);
         log(`held on stop: ${titleOf(event.sessionId)}`);
       }
       reports.finished(event);
       reminder.finished(event);
       managerControls.finished(event);
-      keepNoticeTurnReply(event);
     });
-    const reportsForget = ({ sessionId }: { sessionId: string }): void => {
+    const forgetTurns = ({ sessionId }: { sessionId: string }): void => {
       reports.forget(sessionId);
-      takenInThisTurn.delete(sessionId);
+      completionCheck.forget(sessionId);
     };
-    api.events.on('sessions.closed', reportsForget);
-    api.events.on('sessions.ended', reportsForget);
-    api.events.on('chat.sessionClosed', reportsForget);
-    api.events.on('chat.sessionCleared', reportsForget);
+    api.events.on('sessions.closed', forgetTurns);
+    api.events.on('sessions.ended', forgetTurns);
+    api.events.on('chat.sessionClosed', forgetTurns);
+    api.events.on('chat.sessionCleared', forgetTurns);
     const controlsHeard = chatControls.on((rowId) =>
       managerControls.controlsChanged(rowId),
     );
@@ -1111,9 +1049,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       if (isStopped) {
         return;
       }
-      let file: ManagersFile;
+      let state: ManagersState;
       try {
-        file = await store.load();
+        state = await store.load();
       } catch (error) {
         if (!isStopped) {
           savesNothing = true;
@@ -1126,11 +1064,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       if (isStopped) {
         return;
       }
-      notifications = file.notifications;
-      for (const [rowId, list] of Object.entries(notifications)) {
-        notificationsSlot.set(rowId, list);
-      }
-      setReal(file.state);
+      setReal(state);
     });
 
     // Once the load and chat's restore both settle, reminds each manager of the forms already held for it, drops what
@@ -1217,6 +1151,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         hostSessionIdWaits.add(fail);
       });
 
+    const seeds = createSeedStore(api.data, services.log);
     let driveActions: Disposable | null = null;
     if (api.drive !== null) {
       driveActions = addDriveActions(api.drive, {
@@ -1236,6 +1171,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         setRules: rulesSet,
         tagManager: pageToggleManager,
         attach: pageAttach,
+        seeds,
       });
     }
 
@@ -1258,6 +1194,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           fail(new Error('managers stopped'));
         }
         driveActions?.dispose();
+        await seeds.settled();
         initiativesWatch.dispose();
         researchWatch.dispose();
         standing.dispose();
@@ -1268,8 +1205,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         managerRulesInstructions.dispose();
         chatOnlyRows.dispose();
         roleChanges.dispose();
-        linkNotes.dispose();
-        roleNotes.dispose();
         reminder.dispose();
         await changes.settled();
         await store.settled();

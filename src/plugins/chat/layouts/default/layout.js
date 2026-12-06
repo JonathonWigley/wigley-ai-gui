@@ -119,9 +119,9 @@ function resultLine(input, kit) {
   return parts.join(' · ');
 }
 
-// The "from" Tag when another session's agent sent the message, then the text,
-// then the thumbnails of any images under it, in place of what `turn` held. The
-// user's own html block stays code.
+// A mail row for each message the user entry carries, then the text when there
+// is any or no mail, then the thumbnails of any images under it, in place of
+// what `turn` held. The user's own html block stays code.
 /**
  * @param {HTMLElement} turn
  * @param {import('../layout').UserInput} input
@@ -129,31 +129,85 @@ function resultLine(input, kit) {
  */
 function fillUserTurn(turn, input, kit) {
   turn.replaceChildren();
-  if (input.from !== null) {
-    drawFromTag(turn, input.from, kit);
+  for (const mail of input.mail) {
+    drawMailRow(turn, mail, kit);
   }
-  kit.markdown(turn, input.text, 'md', { liveFences: false });
+  if (input.text !== '' || input.mail.length === 0) {
+    kit.markdown(turn, input.text, 'md', { liveFences: false });
+  }
   if (input.images.length > 0) {
     kit.images(turn);
   }
 }
 
-// The neutral Tag naming the session whose agent sent the message, as the last
-// child of `parent`.
+// A collapsed row whose head is the sender Tag, the kind and the subject, and
+// which opens to the message's body.
 /**
  * @param {HTMLElement} parent
- * @param {string} from
- * @param {import('../layout').BaseKit} kit
+ * @param {import('../layout').MailRowInput} mail
+ * @param {import('../layout').ChatKit} kit
  * @returns {HTMLElement}
  */
-function drawFromTag(parent, from, kit) {
-  const tag = kit.tag(parent, 'from ' + from, 'neutral');
-  tag.classList.add('chat-user-from');
-  tag.title = `Sent by the agent in session "${from}", not typed by the user`;
-  return tag;
+function drawMailRow(parent, mail, kit) {
+  const leading = el('span', 'chat-mail-from');
+  kit.tag(leading, mailTagText(mail), 'neutral');
+  /** @type {HTMLElement | null} */
+  let body = null;
+  const row = kit.collapsibleRow(parent, {
+    summary: mailSummary(mail),
+    leading,
+    body: () => {
+      if (body === null) {
+        body = el('div', 'chat-mail-body');
+        kit.markdown(body, mail.body, 'md', { liveFences: false });
+      }
+      return body;
+    },
+  });
+  row.element.classList.add('chat-mail-row');
+  row.element.classList.toggle('chat-mail-row--event', mail.event);
+  row.element.title = mailTitle(mail);
+  return row.element;
 }
 
-// Whether `next` holds another sender, text or images than `last`, compared by
+// A pending message's head for `mail`: the sender Tag, the kind and the
+// subject on one line.
+/**
+ * @param {HTMLElement} parent
+ * @param {import('../layout').MailRowInput} mail
+ * @param {import('../layout').BaseKit} kit
+ */
+function drawMailHead(parent, mail, kit) {
+  const head = el('div', 'chat-mail-head');
+  head.classList.toggle('chat-mail-row--event', mail.event);
+  head.title = mailTitle(mail);
+  parent.append(head);
+  kit.tag(head, mailTagText(mail), 'neutral');
+  head.append(el('span', 'chat-mail-summary', mailSummary(mail)));
+}
+
+// `from <from>`, or `copy from <from> to <to>` on a manager's copy.
+/** @param {import('../layout').MailRowInput} mail */
+function mailTagText(mail) {
+  return mail.copy && mail.to !== null
+    ? `copy from ${mail.from} to ${mail.to}`
+    : `from ${mail.from}`;
+}
+
+/** @param {import('../layout').MailRowInput} mail */
+function mailSummary(mail) {
+  return `${mail.kind} · ${mail.subject}`;
+}
+
+// Who sent the message, under its id.
+/** @param {import('../layout').MailRowInput} mail */
+function mailTitle(mail) {
+  return mail.event
+    ? `#${mail.id} · sent by the app (${mail.from.replace(/^app:/u, '')})`
+    : `#${mail.id} · sent by the agent in session "${mail.from}", not typed by the user`;
+}
+
+// Whether `next` holds other mail, text or images than `last`, compared by
 // value since each input arrives over IPC.
 /**
  * @param {import('../layout').UserInput} last
@@ -161,7 +215,7 @@ function drawFromTag(parent, from, kit) {
  */
 function isUserTurnChanged(last, next) {
   return (
-    last.from !== next.from ||
+    JSON.stringify(last.mail) !== JSON.stringify(next.mail) ||
     last.text !== next.text ||
     last.images.length !== next.images.length ||
     next.images.some(
@@ -486,9 +540,9 @@ function queuedLabel(input) {
   return `${state} · ${input.imageCount} ${noun}`;
 }
 
-// The label and text, with the "from" Tag between them when another session's
-// agent sent the message, in place of `drawn`, the Tag drawn before; the Tag
-// now drawn, or null.
+// The label and text, with a head for each message the row carries between
+// them, in place of `drawn`, the heads drawn before; the heads now drawn, or
+// null.
 /**
  * @param {HTMLElement} row
  * @param {HTMLElement} label
@@ -502,12 +556,15 @@ function showQueued(row, label, text, drawn, input, kit) {
   label.textContent = queuedLabel(input);
   text.textContent = input.text;
   drawn?.remove();
-  if (input.from === null) {
+  if (input.mail.length === 0) {
     return null;
   }
-  const tag = drawFromTag(row, input.from, kit);
-  row.insertBefore(tag, text);
-  return tag;
+  const heads = el('div', 'chat-queued-mail');
+  for (const mail of input.mail) {
+    drawMailHead(heads, mail, kit);
+  }
+  row.insertBefore(heads, text);
+  return heads;
 }
 
 /**
@@ -847,11 +904,11 @@ const layout = {
     const label = el('div', 'chat-queued-label');
     const text = el('div', 'chat-queued-text');
     row.append(label, text);
-    let fromTag = showQueued(row, label, text, null, input, kit);
+    let mailHeads = showQueued(row, label, text, null, input, kit);
     return {
       element: row,
       update(next) {
-        fromTag = showQueued(row, label, text, fromTag, next, kit);
+        mailHeads = showQueued(row, label, text, mailHeads, next, kit);
       },
     };
   },

@@ -111,7 +111,7 @@ The Settings and keys steps show the user's own settings and keymap, read only:
   schedule store.
 - **Auto-retro**: ignores demo sessions (the `ephemeral` key on chat's events); it never queues a
   retro for one.
-- **Chatroom**: the demo room lives in memory.
+- **Mailbox**: a demo stage uses an in-memory store, so no demo message reaches the mailbox's files.
 - **Builds**: the sample snapshot and the demo session's builds and offer live in the page, and one running Sky Hop build
   carries a backend page and two links; queue, cancel, with agent, open, the links and the offer's queue and
   dismiss do nothing on them, and only the demo session's activity changes.

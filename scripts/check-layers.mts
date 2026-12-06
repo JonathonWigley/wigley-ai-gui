@@ -108,8 +108,6 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
       },
     },
   },
-  // Its contract's record guards read JSON through `src/shared/json`.
-  chatroom: { contract: { layers: ['src/shared'] } },
   // Its adapter's tests drive fake children over node:events, node:readline and node:stream.
   'claude-code': { main: NODE_ONLY },
   // Its plugin status hashes files with `node:crypto`.
@@ -161,6 +159,7 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
           'src/plugins/forms',
           'src/plugins/forms/contract.ts',
           'src/plugins/forms/main',
+          'src/plugins/mailbox/contract.ts',
           'src/plugins/sessions/contract.ts',
           'src/plugins/sessions/main',
         ],
@@ -234,6 +233,7 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
           'src/plugins/agent-form-fakes.test-support.ts',
           'src/plugins/chat/contract.ts',
           'src/plugins/forms/contract.ts',
+          'src/plugins/mailbox/contract.ts',
           'src/plugins/managers/contract.ts',
           'src/plugins/managers/page',
           'src/plugins/sessions/contract.ts',
@@ -751,13 +751,14 @@ const CORE_LAYERS: Record<string, LayerRule> = {
     ],
     packages: [],
   },
-  // The chat, sessions and forms fakes the agent form plugins' main tests share.
+  // The chat, mailbox, sessions and forms fakes the agent form plugins' main tests share.
   'src/plugins/agent-form-fakes.test-support.ts': {
     layers: [
       'src/contracts',
       'src/shared',
       'src/plugins/chat/contract.ts',
       'src/plugins/forms/contract.ts',
+      'src/plugins/mailbox/contract.ts',
       'src/plugins/sessions/contract.ts',
     ],
     packages: [],

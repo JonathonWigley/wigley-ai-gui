@@ -20,7 +20,7 @@ names each one on demand, and marks a mode that holds something for the user.
 
   ```
   top     1: Sessions, Inbox, Board, Builds
-          2: Docs, Backlog, Schedules, Chatroom
+          2: Docs, Backlog, Schedules
   bottom  3: Practice, Gallery, Settings
   ```
 

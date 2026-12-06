@@ -16,9 +16,9 @@ export const MOVE_ON_TOOLS: ToolDefinition[] = [
   {
     name: MOVE_ON,
     description:
-      "Releases the hold a user's stop put on this manager session: every worker delivery the app held since (stop " +
-      'reports, form hand-offs, chatroom posts, reminders) arrives oldest first once this turn ends. Call it only after the user ' +
-      "said yes to moving on, never on your own. Only a manager session's main agent may call it.",
+      "Releases the hold a user's stop put on this manager session: every message the app held for it since (worker stop " +
+      "events, form hand-offs, workers' messages, reminders) arrives oldest first once this turn ends. Call it only after " +
+      "the user said yes to moving on, never on your own. Only a manager session's main agent may call it.",
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -30,7 +30,8 @@ export const MOVE_ON_TOOLS: ToolDefinition[] = [
 export interface MoveOnToolDeps {
   // Whether the row is a manager in the real state.
   isManager(rowId: string): boolean;
-  // Chat's `release`: how many messages were waiting, written oldest first from the turn's end; null when no hold was up.
+  // The mailbox's `release`: how many messages were waiting, delivered oldest first from the turn's end; null when no
+  // hold was up.
   release(rowId: string): Promise<number | null>;
 }
 

@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { ChatEntry, SessionControl } from '../../../contracts/agent';
 import { posixPaths } from '../../../shared/paths/posix-paths';
 import { windowsPaths } from '../../../shared/paths/windows-paths';
+import type { QueuedMessage } from '../contract';
 import {
   applyEntry,
+  canPullBack,
   changedControls,
   controlText,
   folderName,
@@ -45,6 +47,38 @@ function control(id: string, value: string | null): SessionControl {
 }
 
 describe('chat state', () => {
+  // Breaks if mail can be pulled back into the box, or an empty `mail` list
+  // counts as mail.
+  it.each<{ given: string; mail?: QueuedMessage['mail']; expected: boolean }>([
+    { given: 'no mail', expected: true },
+    {
+      given: 'one mail note',
+      mail: [
+        {
+          id: 7,
+          from: 'Worker b',
+          kind: 'note',
+          subject: 'tests pass',
+          copy: false,
+          event: false,
+        },
+      ],
+      expected: false,
+    },
+    { given: 'an empty mail list', mail: [], expected: true },
+  ])('canPullBack: $given', ({ mail, expected }) => {
+    const message: QueuedMessage = {
+      id: 'queued-1',
+      text: 'next',
+      images: [],
+      sentEntryId: null,
+      holdReason: null,
+      ...(mail === undefined ? {} : { mail }),
+    };
+
+    expect(canPullBack(message)).toBe(expected);
+  });
+
   it('applyEntry_SameIdReplacesInPlace', () => {
     const a = user('a', 'first');
     const b = user('b', 'second');

@@ -1,38 +1,22 @@
-import { NOTICE_KINDS } from '../../../contracts/agent';
 import { type Files, readIfPresent } from '../../../contracts/files';
 import { isJsonObject } from '../../../shared/json';
 import { createSerialQueue } from '../../../shared/serial-queue';
 import {
   EMPTY_MANAGERS_STATE,
   type EndedManager,
-  type ManagerNotification,
   type ManagersState,
 } from '../contract';
-import { MANAGER_NOTIFICATIONS_KEPT } from './notifications';
 
 export const MANAGERS_FILE = 'managers.json';
 
-// Each manager row's notifications, newest first.
-export type ManagerNotifications = Record<
-  string,
-  readonly ManagerNotification[]
->;
-
-// What `managers.json` holds: the managers, links and ended managers, and each manager's notifications.
-export interface ManagersFile {
-  state: ManagersState;
-  notifications: ManagerNotifications;
-}
-
 export interface ManagersStore {
-  // The saved file; the empty state with no notifications when the file is missing. Rejects, naming the file, when it
-  // holds anything but a managers state. Drops, without error, each link to a row that is no manager, each link of a
-  // manager row and each notification list of a row that is no manager, and cuts a list to the newest
-  // `MANAGER_NOTIFICATIONS_KEPT`. A manager saved before worker rules reads `''`; a file saved before notifications
-  // or ended managers reads none.
-  load(): Promise<ManagersFile>;
-  // Writes `file` whole, after every earlier write has settled.
-  save(file: ManagersFile): Promise<void>;
+  // The saved state; the empty state when the file is missing. Rejects, naming the file, when it holds anything but a
+  // managers state. Drops, without error, each link to a row that is no manager and each link of a manager row. A
+  // manager saved before worker rules reads `''`; a file saved before ended managers reads none; a key the state does
+  // not hold, such as an earlier run's `notifications`, is ignored.
+  load(): Promise<ManagersState>;
+  // Writes `state` whole, after every earlier write has settled.
+  save(state: ManagersState): Promise<void>;
   // Resolves once every write asked so far has settled.
   settled(): Promise<void>;
 }
@@ -43,12 +27,11 @@ interface SavedManager {
   workerRules?: string;
 }
 
-// The file as saved: a file written before notifications or ended managers has none.
+// The file as saved: a file written before ended managers has none.
 interface SavedState {
   managers: Record<string, SavedManager>;
   workers: Record<string, string>;
   ended?: Record<string, EndedManager>;
-  notifications?: Record<string, ManagerNotification[]>;
 }
 
 function isManagerEntry(value: unknown): boolean {
@@ -81,39 +64,11 @@ function isEndedEntry(value: unknown): boolean {
   );
 }
 
-function isNotification(value: unknown): boolean {
-  if (!isJsonObject(value)) {
-    return false;
-  }
-  const hasTexts = [value.id, value.from, value.summary].every(
-    (text) => typeof text === 'string',
-  );
-  const hasKind = NOTICE_KINDS.some((kind) => kind === value.kind);
-  const hasReplyOrNone =
-    value.reply === undefined || typeof value.reply === 'string';
-  return (
-    hasTexts &&
-    hasKind &&
-    hasReplyOrNone &&
-    typeof value.at === 'number' &&
-    typeof value.takenIn === 'boolean'
-  );
-}
-
-function isNotificationLists(value: unknown): boolean {
-  return (
-    isJsonObject(value) &&
-    Object.values(value).every(
-      (list) => Array.isArray(list) && list.every(isNotification),
-    )
-  );
-}
-
 function isSavedState(value: unknown): value is SavedState {
   if (!isJsonObject(value)) {
     return false;
   }
-  const { managers, workers, ended, notifications } = value;
+  const { managers, workers, ended } = value;
   const hasManagers =
     isJsonObject(managers) && Object.values(managers).every(isManagerEntry);
   const hasWorkers =
@@ -122,9 +77,7 @@ function isSavedState(value: unknown): value is SavedState {
   const hasEndedOrNone =
     ended === undefined ||
     (isJsonObject(ended) && Object.values(ended).every(isEndedEntry));
-  const hasNotificationsOrNone =
-    notifications === undefined || isNotificationLists(notifications);
-  return hasManagers && hasWorkers && hasEndedOrNone && hasNotificationsOrNone;
+  return hasManagers && hasWorkers && hasEndedOrNone;
 }
 
 // The saved state with only `answersForms` and `workerRules` on each manager, `''` for rules it lacks, only links
@@ -148,22 +101,7 @@ function withValidLinks(saved: SavedState): ManagersState {
   return { managers, workers, ended: saved.ended ?? {} };
 }
 
-// The saved lists of `state`'s managers only, each cut to the newest `MANAGER_NOTIFICATIONS_KEPT`.
-function managersNotifications(
-  saved: SavedState,
-  state: ManagersState,
-): ManagerNotifications {
-  return Object.fromEntries(
-    Object.entries(saved.notifications ?? {})
-      .filter(([rowId]) => Object.hasOwn(state.managers, rowId))
-      .map(([rowId, list]) => [
-        rowId,
-        list.slice(0, MANAGER_NOTIFICATIONS_KEPT),
-      ]),
-  );
-}
-
-function parseFile(text: string): ManagersFile {
+function parseFile(text: string): ManagersState {
   const unreadable = new Error(`${MANAGERS_FILE} is not a managers state`);
   let parsed: unknown;
   try {
@@ -174,22 +112,19 @@ function parseFile(text: string): ManagersFile {
   if (!isSavedState(parsed)) {
     throw unreadable;
   }
-  const state = withValidLinks(parsed);
-  return { state, notifications: managersNotifications(parsed, state) };
+  return withValidLinks(parsed);
 }
 
-// The managers, links, ended managers and notifications in `managers.json` in the plugin's data folder, written by one
-// writer, the main part. A file `load` cannot read is the user's state: the part saves nothing after such a load.
+// The managers, links and ended managers in `managers.json` in the plugin's data folder, written by one writer, the
+// main part. A file `load` cannot read is the user's state: the part saves nothing after such a load.
 export function createManagersStore(data: Files): ManagersStore {
   const writes = createSerialQueue();
   return {
     async load() {
       const text = await readIfPresent(data, MANAGERS_FILE);
-      return text === null
-        ? { state: EMPTY_MANAGERS_STATE, notifications: {} }
-        : parseFile(text);
+      return text === null ? EMPTY_MANAGERS_STATE : parseFile(text);
     },
-    save: ({ state, notifications }) =>
+    save: (state) =>
       writes.run(() =>
         data.write(
           MANAGERS_FILE,
@@ -198,7 +133,6 @@ export function createManagersStore(data: Files): ManagersStore {
               managers: state.managers,
               workers: state.workers,
               ended: state.ended,
-              notifications,
             },
             null,
             2,

@@ -41,6 +41,10 @@ import {
   chatSessionSlot,
 } from '../../chat/contract';
 import {
+  type MailboxMainExports,
+  mailboxMainKey,
+} from '../../mailbox/contract';
+import {
   DRIVE_SESSION_DEFAULTS,
   type SessionsMainEvents,
   type SessionsMainExports,
@@ -164,6 +168,7 @@ function createForms(
   api: FormsApi,
   sessions: SessionsMainExports,
   chat: ChatMainExports,
+  mailbox: MailboxMainExports,
   roundType: AgentFormType<Round, FormBody, AnswersPayload>,
   kinds: () => readonly MainItemKind[],
   layoutNames: () => readonly string[],
@@ -220,11 +225,11 @@ function createForms(
   const hold = createReviewHold({
     sessions,
     chat,
+    mailbox,
     chatSessions: api.state.read(chatSessionSlot),
     held,
     holds: () => agentsService,
     kinds,
-    randomHex: services.randomHex,
     savedPath: (roundId) =>
       services.paths.join(
         services.homeDir,
@@ -233,6 +238,10 @@ function createForms(
       ),
     homeDir: services.homeDir,
     sendBacksOf: (row, look) => lookVerdicts.sendBacksOf(row, look),
+    onTurnStarted: (listener) =>
+      api.events.on('chat.turnStarted', ({ sessionId, turn }) =>
+        listener(sessionId, turn),
+      ),
     log: services.log,
   });
   const agentsShows = withShownWaits(tracker.presenter(presenter));
@@ -507,6 +516,7 @@ export const formsMainPart: MainPart<typeof formsManifest> = {
   start(api: FormsApi) {
     const sessions = api.dependency(sessionsMainKey);
     const chat = api.dependency(chatMainKey);
+    const mailbox = api.dependency(mailboxMainKey);
     const layoutNames = () => api.layouts.names();
     // The origins registry is a module's, which the host does not undo, so a
     // start that throws partway takes its holds on it back out.
@@ -515,7 +525,14 @@ export const formsMainPart: MainPart<typeof formsManifest> = {
       for (const spec of FINDING_ORIGIN_SPECS) {
         originsHolds.push(findingOrigins.register(spec));
       }
-      return startOverOrigins(api, sessions, chat, layoutNames, originsHolds);
+      return startOverOrigins(
+        api,
+        sessions,
+        chat,
+        mailbox,
+        layoutNames,
+        originsHolds,
+      );
     } catch (error) {
       for (const hold of originsHolds.toReversed()) {
         hold.dispose();
@@ -531,6 +548,7 @@ function startOverOrigins(
   api: FormsApi,
   sessions: SessionsMainExports,
   chat: ChatMainExports,
+  mailbox: MailboxMainExports,
   layoutNames: () => readonly string[],
   originsHolds: Disposable[],
 ): MainStart<typeof formsManifest> {
@@ -574,6 +592,7 @@ function startOverOrigins(
     api,
     sessions,
     chat,
+    mailbox,
     roundType,
     kinds,
     layoutNames,
@@ -605,6 +624,7 @@ function startOverOrigins(
         [ROUND_OPEN_TOOL]: 'waitsOnUser',
         [ROUND_COLLECT_TOOL]: 'waitsOnUser',
       },
+      reachesUser: [ROUND_OPEN_TOOL],
     },
     startSession: (session) => forms.startSession(session),
     type: roundType,
@@ -629,6 +649,7 @@ function startOverOrigins(
         [ROUND_RELEASE_TOOL]: 'reports',
         [ROUND_SEND_BACK_TOOL]: 'reports',
       },
+      reachesUser: [ROUND_PASS_TOOL],
     },
   );
   const kindsChanged = registry.onChanged(() => tools.refresh());

@@ -7,7 +7,7 @@ describe('move_on', () => {
   it.each<{
     given: string;
     isManager: boolean;
-    // What chat's `release` resolves to; null when no hold is up.
+    // What the mailbox's `release` resolves to; null when no hold is up.
     waiting: number | null;
     result: { text: string; isError?: true };
     released: string[];

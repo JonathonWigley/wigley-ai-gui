@@ -1,4 +1,3 @@
-import type { NoticeKind } from '../../contracts/agent';
 import type { ChannelShape, EventShape } from '../../contracts/plugin';
 import type { KeyedSlotKey, SlotKey } from '../../contracts/state';
 import type { HeldRound } from '../forms/contract';
@@ -32,6 +31,9 @@ export const EMPTY_MANAGERS_STATE: ManagersState = {
   workers: {},
   ended: {},
 };
+
+// The tool a manager's main agent calls to tell the user, in its own chat, that work they asked for finished.
+export const TELL_USER = 'tell_user';
 
 // The managers, links and ended managers main holds now, written at start, once `managers.json` is read, and after
 // each change.
@@ -97,31 +99,6 @@ export const managersInitiativesSlot: KeyedSlotKey<
   'managers'
 > = {
   id: 'managers.initiatives',
-  process: 'main',
-  kind: 'keyed',
-};
-
-// A notice chat reported sent to a manager row (chat's `noticeSent`), with the time main heard it; `takenIn` turns
-// true once chat reports the manager's agent took it in. `reply` is the manager's last reply in a turn that notices
-// alone started, set on the newest notice that turn took in; absent for every other notice.
-export interface ManagerNotification {
-  id: string;
-  at: number;
-  from: string;
-  kind: NoticeKind;
-  summary: string;
-  takenIn: boolean;
-  reply?: string;
-}
-
-// Each real manager row's notifications, newest first, the newest 50 kept, saved in `managers.json`. A row that is no
-// manager, or a demo step's manager, has no key, and neither has a manager no notice reached.
-export const managersNotificationsSlot: KeyedSlotKey<
-  readonly ManagerNotification[],
-  'main',
-  'managers'
-> = {
-  id: 'managers.notifications',
   process: 'main',
   kind: 'keyed',
 };

@@ -364,6 +364,7 @@ export const sessionsMainPart: MainPart<typeof sessionsManifest> = {
         list.setTitle(sessionId, source, title),
       titles: (sessionId) => list.titles(sessionId),
       turnRoleOf: (appTool) => list.turnRoleOf(appTool),
+      reachesUser: (appTool) => list.reachesUser(appTool),
       addProjectNamer: (namer) => list.addProjectNamer(namer),
       addPresenterRoute: (route) => presenterRoutes.add(route),
       presenterOf: (ownerSessionId) =>

@@ -8,7 +8,6 @@ import type { CommandInfo } from '../../../contracts/plugin';
 import type { SlotSnapshot } from '../../../contracts/state';
 import { errorText } from '../../../shared/error-text';
 import { isJsonObject, type JsonObject } from '../../../shared/json';
-import { chatSendToCommand } from '../../chat/contract';
 import { type ConfirmRequest, formsMainKey } from '../../forms/contract';
 import {
   errorResult,
@@ -66,8 +65,8 @@ const RUN_COMMAND_DESCRIPTION =
   'command (required), an id from list_commands; arg (optional), the ' +
   'argument in the shape list_commands gives; session (optional), the app ' +
   'id of the session the command acts on, from read_state sessions.rows, ' +
-  'only for a command marked targets. To message another session, run ' +
-  'chat.sendTo with arg { sessionId, text }. A risky command first asks the ' +
+  'only for a command marked targets. To message another session, call ' +
+  'the send_message tool. A risky command first asks the ' +
   "user Allow or Deny in this session's form and runs only on Allow; from a " +
   'session with no user watching (headless or unattended) it is refused. ' +
   'A risky run that another plugin exempts runs with no Allow, and the reply ' +
@@ -256,7 +255,7 @@ async function runCommand(
       `Unknown command ${command}. Call list_commands for the ids.`,
     );
   }
-  const refusal = runRefusal(deps, confirms, callerId, info, session, arg);
+  const refusal = runRefusal(deps, confirms, callerId, info, session);
   if (refusal !== null) {
     return errorResult(refusal);
   }
@@ -310,13 +309,12 @@ function runRefusal(
   callerId: string,
   info: CommandInfo,
   session: string | undefined,
-  arg: unknown,
 ): string | null {
   if (session !== undefined && info.targets !== true) {
     return `${info.id} does not act on a given session. Run it without session.`;
   }
   const rows = deps.rowIds();
-  const unknownSession = namedSessions(info.id, session, arg).find(
+  const unknownSession = namedSessions(session).find(
     (each) => !rows.includes(each),
   );
   if (unknownSession !== undefined) {
@@ -408,19 +406,9 @@ function exemptRunLine(
   return `${id} ran with no Allow for "${deps.senderName(callerId)}"${onTarget}: ${reason}`;
 }
 
-// The session ids a run names: its `session`, and chat.sendTo's string
-// `arg.sessionId`.
-function namedSessions(
-  id: string,
-  session: string | undefined,
-  arg: unknown,
-): string[] {
-  const named = session === undefined ? [] : [session];
-  const sendToTarget =
-    id === chatSendToCommand.id && isJsonObject(arg)
-      ? arg.sessionId
-      : undefined;
-  return typeof sendToTarget === 'string' ? [...named, sendToTarget] : named;
+// The session ids a run names: its `session`.
+function namedSessions(session: string | undefined): string[] {
+  return session === undefined ? [] : [session];
 }
 
 // The Allow or Deny round's title, detail and subject for a run of `info` that
