@@ -59,8 +59,9 @@ export function createDomainRebind(deps: DomainRebindDeps): DomainRebind {
   let queue: Promise<void> = Promise.resolve();
   let disposed = false;
 
-  // The first failure of a domain's run, as a log line; null when every domain moved. A run is never aborted, a
-  // dispose included: it commits and pushes, and a kill partway would leave the domains split between two titles.
+  // The first failure of a domain's run, as a log line; null when every domain moved. The rebind never aborts a run,
+  // but the plugin host stops a stopping plugin's processes, so a quit mid-move can split the domains between two
+  // titles: judged too unlikely to guard, and the manager rule's check of `decision domain --session` catches it.
   const rebind = async (
     domains: readonly string[],
     title: string,

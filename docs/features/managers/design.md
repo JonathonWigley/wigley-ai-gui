@@ -187,11 +187,15 @@ under the old title, one run at a time across rows. From the rename until the go
 keeps those domains (`ledgerByRow`'s `movingDomains`), so it never turns domain pending in between and its blocks and
 notes do not change; a finished move the second good list after its run still does not name under the title ends
 anyway, logged, so a domain moved elsewhere since never stays on the row. A second rename mid-move carries the same
-domains on to the newest title, unless another real manager row shows it: then the move ends, logged, and the domains
-stay where the last run left them. Nothing moves for a title with no domain, before the first good list (logged), or
-onto a title another real manager row shows (logged); a run that fails logs why and drops the move, and the manager
-turns pending as the list says. A run is never aborted, a quit or plugin stop included, since it commits and pushes:
-its result is ignored once the part stopped. An untag or a close drops the row's move and its remembered title. The take-over (Taking over) needs no change: it rebinds the old manager's
+domains on to the newest title, unless another real manager row shows it: then the move ends, logged, the domains
+stay where the run in flight leaves them, and the row's next title is only remembered. Nothing moves for a title with
+no domain, before the first good list (logged), or onto a title another real manager row shows (logged; the old title
+stays the row's last, so its next rename moves its own domains and never the other manager's); a run that fails logs
+why and drops the move, and the manager turns pending as the list says. The plugin host stops a stopping plugin's
+processes, so a quit or plugin stop mid-move can kill a run partway and leave the domains split between the two
+titles; the user judged this too unlikely to guard (2026-12-06), and the manager rule's check of
+`decision domain --session` catches it. No move starts once the part is stopping. An untag or a close drops the
+row's move and its remembered title. The take-over (Taking over) needs no change: it rebinds the old manager's
 domains itself before it retitles the caller, whose own earlier title then moves only the domains it held.
 
 ## Domain pending
