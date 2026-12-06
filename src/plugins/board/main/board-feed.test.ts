@@ -353,28 +353,52 @@ describe('createBoardFeed', () => {
     },
   );
 
-  it('rows_ARowsPoolLease_NamesItsClone', async () => {
-    changedByRoot['/r/c2'] = ['src/a.ts'];
-    changedByRoot['/r/c3'] = ['src/b.ts'];
-    pools = {
-      pools: [
-        {
-          pool: 'games',
-          updatedAt: 0,
-          queue: [],
-          clones: [leasedBy('rA', '/r/c3')],
-        },
-      ],
-    };
-    const feed = createFeed();
-    await trackAll(feed, ['rA']);
-
-    const row = rowOf(feed.rows('a'), 'rA');
-    expect({ uncommitted: row.uncommitted, clone: row.clone }).toEqual({
+  it.each<{
+    name: string;
+    rowId: string;
+    leasePath: string;
+    uncommitted: BoardRow['uncommitted'];
+  }>([
+    {
+      name: "a clone other than its folder's",
+      rowId: 'rA',
+      leasePath: '/r/c3',
       uncommitted: [{ path: 'src/b.ts', byRowId: null, by: null }],
-      clone: { pool: 'games', number: 3, holder: 'this' },
-    });
-  });
+    },
+    {
+      name: 'a lease path through a symlink, matching touches there',
+      rowId: 'rC',
+      leasePath: '/l/c2',
+      uncommitted: [{ path: 'src/a.ts', byRowId: 'rB', by: 'title rB' }],
+    },
+  ])(
+    'rows_ARowsPoolLease_NamesItsClone: $name',
+    async ({ rowId, leasePath, uncommitted }) => {
+      changedByRoot['/r/c2'] = ['src/a.ts'];
+      changedByRoot['/r/c3'] = ['src/b.ts'];
+      changedByRoot['/r/c9'] = ['src/c.ts'];
+      pools = {
+        pools: [
+          {
+            pool: 'games',
+            updatedAt: 0,
+            queue: [],
+            clones: [leasedBy(rowId, leasePath)],
+          },
+        ],
+      };
+      const feed = createFeed();
+      await trackAll(feed, ['rB', rowId]);
+      feed.noteTouched('rB', 'main', [{ root: '/r/c2', path: 'src/a.ts' }]);
+      await advance(10_000);
+
+      const row = rowOf(feed.rows(null), rowId);
+      expect({ uncommitted: row.uncommitted, clone: row.clone }).toEqual({
+        uncommitted,
+        clone: { pool: 'games', number: 3, holder: 'this' },
+      });
+    },
+  );
 
   it.each<{
     name: string;

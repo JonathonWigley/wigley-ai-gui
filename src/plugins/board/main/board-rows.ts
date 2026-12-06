@@ -194,9 +194,12 @@ function boardClone(
     return null;
   }
   for (const pool of pools.pools) {
-    const clone = pool.clones.find((candidate) =>
-      paths.samePath(candidate.path, root),
-    );
+    // The lease matches first, since its path may name the root through a symlink.
+    const clone =
+      pool.clones.find((candidate) =>
+        isLeasedBy(candidate, session.rowId, session.hostSessionId),
+      ) ??
+      pool.clones.find((candidate) => paths.samePath(candidate.path, root));
     if (clone !== undefined) {
       return {
         pool: pool.pool,

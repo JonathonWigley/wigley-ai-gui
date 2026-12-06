@@ -145,10 +145,45 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
     void work.finally(() => inFlight.delete(work));
   };
 
-  const rowRoot = (rowId: string): string | null =>
-    leasedClonePath(deps.pools(), rowId, deps.facts(rowId).hostSessionId) ??
-    roots.get(rowId) ??
-    null;
+  // Lease clone path → its real path, as touches' roots are; absent until the
+  // lookup lands, the path itself when it fails.
+  const leaseRoots = new Map<string, string>();
+  const resolvingLeases = new Set<string>();
+
+  // The lease's real path; null while it is looked up, which reads that
+  // clone once it lands.
+  const leaseRootOf = (path: string): string | null => {
+    const real = leaseRoots.get(path);
+    if (real !== undefined || resolvingLeases.has(path)) {
+      return real ?? null;
+    }
+    resolvingLeases.add(path);
+    const lookUp = realPathOf(deps, path)
+      .then(
+        (resolved) => resolved.path,
+        (error: unknown) => {
+          log(`board lease clone ${path} not resolved: ${errorText(error)}`);
+          return path;
+        },
+      )
+      .then((root) => {
+        leaseRoots.set(path, root);
+        resolvingLeases.delete(path);
+        void readRoot(root);
+      });
+    keepUntilSettled(lookUp);
+    return null;
+  };
+
+  const rowRoot = (rowId: string): string | null => {
+    const leased = leasedClonePath(
+      deps.pools(),
+      rowId,
+      deps.facts(rowId).hostSessionId,
+    );
+    const leaseRoot = leased === null ? null : leaseRootOf(leased);
+    return leaseRoot ?? roots.get(rowId) ?? null;
+  };
 
   const rootsOf = (project: string | null): Set<string> => {
     const found = new Set<string>();
