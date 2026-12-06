@@ -135,7 +135,7 @@ hjkl is the direction in every layer; the modifier picks the verb.
   `docs/features/factory/design.md` § Keys: on the overview and in the walk `j`/`k` or the arrows move, `gg`/`G` go to
   the top and bottom; on the overview `Enter` reviews the cursor task, `R` runs the report again,
   `o` opens the task's report and `gs` its run's session; in a task's walk `h`/`l` move between the findings list and
-  the card, `Ctrl+h`/`Ctrl+l` the previous and next finding (in the summary `Ctrl+h` returns to the last finding), `a` approve, `x` reject (on a notice, revert), `w` keep
+  the card, `Ctrl+h`/`Ctrl+l` the previous and next finding (in the summary `Ctrl+h` returns to the last finding), `a` approve, `x` reject (on a notice, revert), `r` replace (a Memory Review card with proposed wording only; on that card `a`, `x` and `w` read Keep, Discard and Later), `w` keep
   watching and `i` the reason box (`Enter` saves it, `Esc` drops it); after the last finding `Enter` opens the next
   task; `Cmd+Enter` opens the apply sheet from the overview, the walk and the summary, and applies from it, where `y` applies too and `n`
   or `Esc` goes back; on the running and done sheets `gs` opens the apply session and `Enter` or `Esc` closes the sheet. `Esc` steps back one view. The Sessions list's cursor row also takes `s` favorite its project,

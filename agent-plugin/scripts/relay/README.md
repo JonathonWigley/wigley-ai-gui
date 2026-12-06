@@ -54,11 +54,11 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
 - **`ask_round`** — takes `heading` (one line naming what the form settles), `overview`
   (one or two short, low-detail sentences: the work underway, then what this form
   focuses on), an optional `layout` (a layout name, see [Layouts](#layouts)), `questions`,
-  `findings` and `notices` (lists of any length) and an optional `wait` boolean (`true` when left out), opens the form
+  `findings`, `memory_reviews` and `notices` (lists of any length) and an optional `wait` boolean (`true` when left out), opens the form
   in the app, and waits for the answers; with `wait: false` it returns at once (below). The overview
   draws under the heading, through inline markdown only. A form needs at least one
-  question, finding or notice, and may carry any mix of the three; the app shows findings
-  first, then questions, then every notice together on one page. How each item's text is
+  question, finding, memory review or notice, and may carry any mix of the four; the app shows findings
+  first, then memory reviews, then questions, then every notice together on one page. How each item's text is
   worded is the `auri` plugin's forms skill. Each question object carries six required fields —
   `title` (the item's name in the rail), `summary` (the card's headline: what the user is asked
   to decide and why), `context`, `choices` (2 to 9 strings, one per number key), `recommend`
@@ -112,7 +112,32 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   reviewing session's hand-off message shows it, one line per question (`Research:`, under `pass_round` below). The
   question kind keeps the field optional, so a session with no reviewer is untouched. When a plugin's presenter route
   sends the form to a reviewing session for review, the call fails for each question without `research`, except a
-  question with a `look` or an `approves` entry; the error names each such question and the field to add.
+  question with a `look` or an `approves` entry; the error names each such question and the field to add. A memory
+  review carries `research` in the same shape and under the same rule as a question.
+
+  Each memory review object — one recorded rule that looks stale, for the user to keep, discard or replace — carries
+  these fields, and the card keeps one record per item:
+
+  | Field          | Required            | Means                                                                                   |
+  | -------------- | ------------------- | --------------------------------------------------------------------------------------- |
+  | `title`        | yes                 | the short rule name; the card heads it `Memory Review: <title>` and the rail names the item by it |
+  | `summary`      | yes                 | inline markdown, one or two sentences: what the user is asked                           |
+  | `intro`        | yes                 | markdown: what the rule is about and where the user meets it                            |
+  | `rule`         | yes                 | markdown: the rule in the user's own words                                              |
+  | `evidence`     | yes, 1 to 9 items   | `{lead, text}` each: `lead` a plain string of 1 to 32 characters, `text` inline markdown |
+  | `if_discarded` | yes                 | markdown: what changes for the user if the record goes                                  |
+  | `record`       | yes                 | the decision id, matching `^[a-z0-9][a-z0-9-]*/D[1-9][0-9]*$` (`managers/D7`)           |
+  | `replacement`  | no                  | markdown: proposed new wording; present exactly when choice 3 exists                    |
+  | `sources`      | no                  | markdown, drawn folded                                                                  |
+  | `recommend`    | yes                 | 1, 2 or 3 (3 only with `replacement`)                                                   |
+  | `rationale`    | yes                 | why the recommended choice                                                              |
+  | `research`     | as for a question   | the question's `research` object                                                        |
+  | `layout`       | no                  | as for every item                                                                       |
+
+  The card draws the title, `summary` and `intro`, then The rule, Why it looks stale (the evidence as a bullet list,
+  each `lead` bold), the proposed wording when given, a row of If discarded beside the record id (stacked when
+  narrow), and Sources. The choices are fixed, in this order: 1 `Keep`, 2 `Discard`, 3 `Replace` (only with
+  `replacement`); a memory review sends no `choices`.
 
   Each finding object — a review
   finding or deferred item that needs the user's decision — carries `origin`, which sets
@@ -190,7 +215,7 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   otherwise settled before the form opened. The form's notices share one page, after every
   finding and question: each is one line, its badge and title, that opens to its context and one
   optional comment box. Use `findings` for review
-  findings still open, `questions` for any other open decision, and `notices` for what is
+  findings still open, `memory_reviews` for a recorded rule that looks stale, `questions` for any other open decision, and `notices` for what is
   already handled, a fix the agent made or a decision it took alone included.
 
 - **`collect_last_round`** — takes no required arguments: an optional `round_id` and an
@@ -304,9 +329,10 @@ form the agent left open after a draft. A call the host cancels closes its own f
 
 Both tools return the same payload shape: `outcome`, `round_id` (the form's id, on every
 payload that names a form), `summary`, `note`, `next`, an
-`answers` array that is index-parallel with the questions sent, a `findings` array that
+`answers` array that is index-parallel with the questions sent, a `memory_reviews` array
+that is index-parallel with the memory reviews sent (`[]` when the form held none), a `findings` array that
 is index-parallel with the findings sent, and a `notices` array that is index-parallel
-with the notices sent. Each answer, and each entry in `findings`, carries `index`, `title`,
+with the notices sent. Each answer, and each entry in `memory_reviews` and `findings`, carries `index`, `title`,
 `status`, `choice`, `choice_text`, and `took_recommendation`, plus `notes` when
 the user wrote some, and `dont_ask` (`true`) when the user pressed Don't ask me this on
 that item, with `dont_ask_reason` beside it when the reason box held text. `status`
@@ -325,7 +351,8 @@ left out. An `auto_answered` result marks every item `answered` with `took_recom
 true, and a finding also gets `took_action_recommendation` true. An answer to a question the app drew blind or as a
 settle audit also carries `probe` (`blind` or `settle_audit`) and `first_pick` (the 1-based choice the user made
 before the agent's pick was shown, `null` while none is recorded); its `choice` is the final pick. The repeat card's answer is
-never in the payload. Each notice carries `index`, `title`, `badge`
+never in the payload. Each entry in `memory_reviews` also carries `record` (the item's decision id) and, once the user picked,
+`verdict`: `keep`, `discard` or `replace`; its `choice_text` is the bare label. Each notice carries `index`, `title`, `badge`
 (echoing what the caller sent or the default), and `comment` when the user wrote one — nothing else, since a notice has no
 decision to report. A notice never appears in `answers`, never counts toward `summary`'s
 counts, and never blocks or delays any outcome. A handed-back result (see
@@ -418,7 +445,7 @@ call waits on the form, the app posts one line into the session's running turn, 
 The caller does what the `auri` plugin's forms skill § Settle audit says. Only a session the app's chat owns gets
 the line.
 
-`needs_manual_open` and `no_round` carry empty `answers`, `findings` and `notices`.
+`needs_manual_open` and `no_round` carry empty `answers`, `memory_reviews`, `findings` and `notices`.
 
 A result carrying `earlier_heading` holds the answers to that earlier form, not to the
 form just sent: the caller reads them as the earlier form's answers, then sends its
@@ -459,7 +486,7 @@ which read it as plain JSON. Each file holds `id` (`<epoch>-<8 hex>`),
 `fingerprint`, `outcome` (`open`, `submitted`, `cancelled` or `rework`), `returned`, `auto_answered`, `session_id`,
 `project_dir`, `tool_use_id`, `created` and `updated` (epoch seconds), `args` (the
 `ask_round` arguments as sent: `heading`, `overview`, `questions`, `notices`, and
-`findings` and `layout` when the call carried them), `body`, `answered_by`, `reviewed_by`,
+`findings`, `memory_reviews` and `layout` when the call carried them), `body`, `answered_by`, `reviewed_by`,
 `review`, `sent_back` and `rework`.
 `answered_by` is `user`, or `reviewer` on a form a reviewing session answered with
 `answer_round`, which answers every item or none; a file saved before the field existed
@@ -550,7 +577,7 @@ the request's `_meta["claudecode/toolUseId"]`, or `null` when the host sends non
 re-send that re-attaches, replays or hands back an earlier form adds no id: the file
 keeps its creating call's, and a reader of the saved files places the answers under that call.
 
-A form is matched by its fingerprint: a hash of its questions, notices and findings,
+A form is matched by its fingerprint: a hash of its questions, notices, findings and memory reviews,
 every field but `layout`, and never the heading, the overview or the form's `layout`. A
 choice's `action` is hashed only when it is not `fix_now`, so an omitted `action` and
 `fix_now` hash alike; `action_reasons` is hashed only when it holds an entry, a
@@ -854,7 +881,7 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
   `tools.listChanged`. A tool call whose start failed
   returns outcome `needs_manual_open`, its `summary` carrying the start's reason, and a
   `permission_prompt` call a deny carrying the same reason (see Boundary rules); the next
-  call tries the start again. A tool that opens no form carries no `answers`, `findings` or
+  call tries the start again. A tool that opens no form carries no `answers`, `memory_reviews`, `findings` or
   `notices`, and its `next` names that tool: call it again once the app is back, or tell
   the user it did not run.
 - **App refuses the hello.** When the app answers `ok: false` — the first line is not a

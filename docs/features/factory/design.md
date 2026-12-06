@@ -143,7 +143,7 @@ empty, and is never overwritten.
 
 - **Review** (Enter on a row) opens the task's first undecided finding, with "N of M" and a mini-list of the findings
   on the left.
-- The card is the findings card, the one shape every factory and hill-climb finding takes (`wigley:factory`
+- The card is the findings card, the one shape every finding takes except a Memory Review (below) (`wigley:factory`
   `card.md` § Card in the wigley plugin): the finding's title and `<kind> · from <N> sessions`, then the shared
   `kit.findingCard` drawing the candidate's `card` object, which the report assembles (contract A, schema
   `factory.report/2`). In order: the headline; **What changes**, a Today panel and an After panel, one line per file or
@@ -153,7 +153,19 @@ empty, and is never overwritten.
   each case's runs passed Before and After, a model column only when the rows name more than one model, or the
   untested line and what would show it working, or a pairwise track's wins. A null confidence or risk reads `not
   assessed yet`. The app derives none of it: every section is the report's.
-- Approve, Reject and Keep watching save the decision and open the next finding; an optional reason goes with it.
+- On a findings card, Approve, Reject and Keep watching save the decision and open the next finding; an optional reason goes with it.
+- **A Memory Review card** draws in place of the findings card for a candidate that carries a `memory_review` object
+  (a stale recorded rule, from the decisions-review factory; `FactoryMemoryReview` in `contract.ts`, read through
+  `memoryReviewOf(candidate)`, which is `null` on a notice). The report holds its fields as the kind's own: `title`,
+  `summary`, `intro`, `rule`, `evidence` (`{lead, text}` rows), `if_discarded`, `record` (`<domain>/D<n>`),
+  `replacement` and `sources`, the last two `null` when absent. `cardOf` maps it to the shared
+  `memoryReviewCard`'s input, and the default layout's `card` part draws it through `kit.memoryReviewCard`. The card
+  opens on the title, the summary and the intro, then The rule; Why it looks stale (the evidence as a bullet list);
+  the proposed wording when given; a row of If discarded beside the Record block (the decision id) that stacks when narrow; and Sources.
+  The decision area offers **Keep** (`rule_keep`), **Discard** (`rule_discard`), **Replace** (`rule_replace`, drawn and
+  accepted only when `replacement` is set) and **Later** (`keep`). `decide` refuses any other decision on such a
+  card, and the findings card's three decisions on it. The mini-list marks are `✓` kept, `✕` discarded and `✎` replaced.
+  A card whose `memory_review` cannot be built falls back to the findings card, and the report adds a blocker.
 - A notice — an item committed without the user — opens the same card with **Revert this change** in place of the
   three decisions, and the report's `notice_reason`, a full phrase, drawn as is above them. Moving past a notice
   without reverting it saves `keep` on it: seen, leave it applied, so Apply clears it. A notice the user never
@@ -168,6 +180,9 @@ empty, and is never overwritten.
 - `factory.apply` writes the decisions file (contract B) to `apply/decisions-<UTC stamp>.json` in the plugin's data
   folder, and launches one session through chat's `launch` in the strategy's `folder`, unattended with the harness's
   `auto` permissions, its first message the strategy's `apply` with `{decisions}` replaced.
+- A Memory Review card's decisions `rule_keep`, `rule_discard` and `rule_replace` reach the decisions file as they
+  are; the strategy's apply step maps them to the `decision` command (review, withdraw, or a superseding decide).
+  `keep` on such a card (Later) applies as it does on any card.
 - The session reports each decision through the `report_factory_step` tool, which answers only that session:
   `{factory, slug, result: done | failed, detail}`. A `done` step clears that finding's decision and failure.
 - `factory.apply` refuses with a message when no strategy is picked, when the report is not ready, when an apply is
@@ -182,8 +197,8 @@ empty, and is never overwritten.
 - Decisions not yet applied survive a restart, and so does a running apply: once chat restored its rows, the apply
   finishes with "apply session lost" when chat no longer holds the row, finishes when the row rests idle with every step
   reported, and otherwise waits on the row's turn end, close or crash.
-- `decide` and `undecide` refuse a finding the report does not list, a decision the finding's queue does not take (a card
-  takes approve, reject and keep; a notice takes revert and keep), a revert of a notice whose status is `rejected`, and a
+- `decide` and `undecide` refuse a finding the report does not list, a decision the finding does not take (a card
+  takes approve, reject and keep; a Memory Review card takes rule_keep, rule_discard, rule_replace (with proposed wording) and keep; a notice takes revert and keep), a revert of a notice whose status is `rejected`, and a
   finding a running apply carries. `decide` clears the finding's failure.
 
 ## The sample hold
@@ -216,7 +231,7 @@ publishes the real state and runs the report again.
 
 `docs/keymap.md` holds the binds. In short: `j`/`k` and arrows, `gg`/`G`, Enter to review, `R` run the report again, `o` the
 task's report, `gs` the run's session, `h`/`l` between the list and the card, `⌃H`/`⌃L` between findings, `a` approve,
-`x` reject (revert on a notice), `w` keep watching, `i` a reason, `⌘↩` open the apply sheet and apply from it, `y`/`n`
+`x` reject (revert on a notice), `w` keep watching, `r` replace (a Memory Review card with proposed wording; there `a`, `x` and `w` read Keep, Discard and Later), `i` a reason, `⌘↩` open the apply sheet and apply from it, `y`/`n`
 on the confirm sheet, Esc back, and `Space k f` opens the tab. Every action is a command, and every key shows as a hint beside what it acts on.
 
 ## Seams

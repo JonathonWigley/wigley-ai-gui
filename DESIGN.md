@@ -363,6 +363,18 @@ The primitives, each a builder in `src/shared/page/ui/`:
   empty Today or After), `No cases ran.` (a trial or pairwise with no rows) and `No sources recorded.`. In a container narrower than `480px` the
   Today and After panels stack, the arrow turning down, and Confidence drops under Performance.
 
+- **MemoryReviewCard** (`memoryReviewCard`, `kit.memoryReviewCard` in every layout): one recorded rule up for review,
+  drawn in the FindingCard's blocks, for a forms Memory Review item and a Factory proposal alike. It draws no
+  answer controls: each caller places its own under it. It opens on the title in `text-16` semibold (`Memory Review:
+  <name>`), the summary, and the intro in `fg-secondary`; then stacked blocks, each a `card-background` box:
+  - **The rule**: the rule in the user's own words.
+  - **Why it looks stale**, with a `status-info` left border at `indicator-width`: the evidence as a bullet list,
+    each item opening on its lead in bold.
+  - **Proposed wording**, only when given, with a `status-success` left border.
+  - **If discarded**, with a `status-attention` left border, beside **Record** (the decision id as a neutral Tag, then a
+    `warning` `Possibly stale` Tag): a side-by-side row that stacks when the container is narrow.
+  - **Sources**: folded shut, as the FindingCard's.
+
 - **StepLine** (`createStepLine`, `kit.stepLine` in every layout): a run of an agent's steps as one dim line,
   `div.ui-step-line` holding `div.ui-step-line-summary` in `text-ui` tabular numerals, `fg-tertiary`, its pieces
   `space-1` apart and wrapping: `span.ui-step-line-steps` (`1 step` or `<n> steps`, then `· <name>` per tool, most
@@ -695,7 +707,11 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
     decision`, the Buttons `Approve`, `Reject` and `Keep watching` with their `a`, `x` and `w` control hints (the held
     decision `primary`, the rest `secondary`), the reason box in an InputFrame with its `i` box hint, and `Deciding
     opens the next finding` in `fg-tertiary`. A notice draws a `danger` `Revert this change` Button and a `secondary`
-    `Leave it applied` Button in their place (`Seen` alone on a notice with nothing to revert).
+    `Leave it applied` Button in their place (`Seen` alone on a notice with nothing to revert). A decisions-review
+    proposal carries a `memory_review` and draws the MemoryReviewCard primitive (Primitives, above) in place of the
+    FindingCard, under the same title and kind line; its decision area holds `Keep`, `Discard`, `Replace` (only with
+    proposed wording) and `Later`, with `a`, `x`, `r` and `w` hints, and its mini-list marks are `✓` kept in
+    `status-success`, `✕` discarded in `status-error` and `✎` replaced in `status-success`.
   - **Summary:** the walk header with `<n> of <n> decided`, one line counting each decision, and a `secondary`
     `Next task ›` Button with its Enter hint.
 

@@ -192,7 +192,7 @@ src/shared/      implementation both processes use (CommandRegistry, the plugin 
                  (`layout-host/`: showing layouts, the pick chain, drawing a part, rollback, chrome strips (`chrome-strip.ts`:
                  a slot drawn again on a changed input or pick, and its `is-no-target` marks), `BaseKit` (the kit every
                  owner's kit extends, with the shared `icon`, `chevron`, `edge`, `rowTrailing`, `meter`, `sparkline`, `duration`, `state` and
-                 `findingCard`, the findings card every factory or hill-climb view draws a finding with, and Chat's `stepLine`, `toolRow` and `stepCount`, with the read-only forms `questionCard` (`ui/step-line.ts`, `ui/tool-row.ts`, `ui/question-card.ts`), which Chat's default layout and the Labels conversation draw through) and
+                 `findingCard`, the findings card every factory or hill-climb view draws a finding with, and Chat's `stepLine`, `toolRow` and `stepCount`, with the read-only forms `questionCard` (`ui/step-line.ts`, `ui/tool-row.ts`, `ui/question-card.ts`), which Chat's default layout and the Labels conversation draw through, and `memoryReviewCard` (`ui/memory-review-card.ts`), the Memory Review card that the forms kind and the Factory tab both draw through) and
                  `ownerBaseKitDeps` (the deps an owner's base kit is built from), the markdown mount
                  (`markdown-mount.ts`: draws markdown into an element, hydrates each registered fence's placeholder
                  through its contribution, reuses a mounted fence view while its language, closed flag and source are unchanged,
@@ -446,8 +446,8 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  review hold (`review.ts`): a round whose presenter route reviews is held, published in the
                  `forms.held` slot, and its presenting session gets a `form-handoff` event through the mailbox's `send`,
                  with the route's `before-user` hook lines and its `Research:`, `Images:` and `Looks:` blocks (each
-                 question's `research` field, which `research-required.ts`, a wrapper outermost on the agents' forms
-                 service in `start.ts`, refuses a reviewed round's question to lack unless it has a `look` or an
+                 question's or memory review's `research` field, which `research-required.ts`, a wrapper outermost on the agents' forms
+                 service in `start.ts`, refuses a reviewed round's item to lack unless it has a `look` or an
                  `approves` choice; each image's
                  absolute path, read by `images.ts`'s `markdownImages`; each look item's send-backs used); each hold records the turn that took its hand-off in, read from the
                  hand-off's `delivered` receipt, and
@@ -477,7 +477,10 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  round, the settle-audit line on submit) and the preview's shows fixed probes (`previewRoundType`);
                  the agents' service auto-answers a headless chat session's rounds with every item's recommendation,
                  outcome `auto_answered`, and the preview's never does), page/ (the round popup), layouts/ (the
-                 Layout contract and the built-in `default` layout); main exports `confirm` (an Allow or Deny round
+                 Layout contract and the built-in `default` layout); `memory-review.ts`, the shared `memory_review` kind
+                 spec, `MemoryReview` type and fixed choices, which main's `main/kinds/memory-review/` and the page's
+                 `page/kinds/memory-review/` both import, and `main/kinds/research-field.ts`, the `research` field the
+                 question and memory review kinds share; main exports `confirm` (an Allow or Deny round
                  on forms' confirm service, apart from the agents' service so an open form keeps its slot: a fresh
                  form session and round each call, kept in memory, shown first in the popup of the calling
                  session's presenter route and never held for review; its request carries a required `subject` (a `ConfirmSubject`, or null for none), published in the `forms.confirms` slot while the round is open) `confirmSample` (the same round as a sample that saves nothing and wakes no session, for a demo step) and `sendsAtOnce` (a rule over session ids: every agent's form from a session it names is sent at once and stays open, which managers registers for manager rows) to agent-commands, and `approvedActions` (the actions the user's own submit approved in the form a host session saved under a round id, `[]` for a form that ended any other way, `null` for none saved) to managers, `addOpenFormSource` (registers a read of whether a session has a form open, each over its own form service) to primer and audio-picker, and `hasOpenForm` (whether a session has an agents' round or a registered source's form open; a confirm round never counts) to workflow
@@ -519,7 +522,8 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  pane, the chunk strip and the assistant pane through scoped-agents' `addAgentPane`; layout/, the layout
                  reader and kit), layouts/ (the backlog Layout contract and the built-in `default` layout);
                  `docs/features/backlog/design.md`
-  factory/       manifest.ts, contract.ts (contract A's `FactoryReport` types, `FactoryDecision`, `DecisionKey`, the
+  factory/       manifest.ts, contract.ts (contract A's `FactoryReport` types, `FactoryDecision` (`rule_keep`, `rule_discard` and `rule_replace` are a Memory Review card's
+                 Keep, Discard and Replace), `FactoryMemoryReview` and `memoryReviewOf(candidate)`, `DecisionKey`, the
                  `factory.state` slot, `FactoryChannel`, `FACTORY_MODE_ID`, `factoryReviewTaskCommand`), main/
                  (`factory-reader.ts`, the reader of the `factory` section of `auri.json`; `report-run.ts`, which runs the
                  picked strategy's `report.py report` through `services.processes` and parses its stdout; `start.ts`, which
@@ -533,10 +537,12 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  batch behind the once-a-day toast and the open on focus; `holdSample`, which the demo step and the
                  self-test (`selftest-fixture.ts`, `selftest-script.ts`) use to publish a sample week), page/ (Factory mode:
                  `factory-state.ts`, the pure view state; `factory-model.ts`, the layout inputs, `cardOf` among them, which
-                 maps a candidate's `card` to the findings card's input; `factory-view.ts`, the
+                 maps a candidate's `card` to the findings card's input and its `memory_review` to the Memory Review
+                 card's; `factory-view.ts`, the
                  overview, the task walk and the apply sheets; layout/, the layout reader and kit), layouts/ (the factory
                  Layout contract and the built-in `default` layout, whose `card` part draws the finding through
-                 `kit.findingCard`); `docs/features/factory/design.md`
+                 `kit.findingCard`, or through `kit.memoryReviewCard` when the candidate carries a `memory_review`);
+                 `docs/features/factory/design.md`
   labels/        manifest.ts, contract.ts (the `labels.state` slot, which holds criterion ids, counts, the status and
                  the problem line, each criterion's status and its bad, re-confirm and stale counts, and never an example's text; the page's `labels.place` slot of ids, the Read row flag and filters;
                  `LabelsChannel`, which carries the answers, the keep and the Read pass calls `readQueue`, `readShow`, `readNote` and `undoRead`; the page commands that write (the answers, keep, the two read verdicts, drop, undo and the box's accept) are
@@ -1179,7 +1185,7 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   `--wg-<name>` and never write a raw value (`DESIGN.md` § Tokens and themes). Built-in themes live in
   `src/config/themes/`; the user's own in the `themes` folder of the user config folder override a built-in of the
   same name. A broken theme keeps the last good one and shows its error.
-- **An item kind** in a forms round — question, finding, notice, or a plugin's own — is two registrations tied by
+- **An item kind** in a forms round — question, finding, memory review, notice, or a plugin's own — is two registrations tied by
   one `ItemKindSpec` id (its wire keys `argsKey`, `bodyKey` and `resultKey`, and whether it is answerable): a
   `MainItemKind` (the kind's part of the `ask_round` schema, its validation, fingerprint, saved entries and results)
   through `FormsMainExports.registerKind` (`formsMainKey`), and a `PageKind` (how its saved entries restore, how its
@@ -1195,6 +1201,11 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   `findingActionWord`), `round-draft.ts` (the saved body and the restore) and `form-state.ts` (the store and its
   reducer); the finding's pick rules are in `page/kinds/finding/finding-answer.ts`. The page hands a layout each
   kind's card input, and a layout draws a plugin kind through `cards.kinds[id]` or its `cards.other` (A forms layout).
+  `memory_review` (wire keys `memory_reviews`, `memory_review_answers`; rail order 15, prefix `M`) is a built-in kind
+  whose id sits outside `BuiltInItemKind`, so a layout draws it through `cards.kinds.memory_review` and the `LayoutCards`
+  contract stays as it was; its spec and types are in `memory-review.ts` at the forms root, which main and page both
+  import. The built-ins register in the order notice, finding, memory review, question. It carries `research` under the
+  question's rule (`main/kinds/research-field.ts`) and gets a manager's `pass_round` review as a question does.
 - **A finding origin** — `caused`, `pre_existing`, `design`, `nit` — is one `FindingOriginSpec` (forms' `contract.ts`;
   the built-ins in `finding-origins.ts`) registered through `registerFindingOrigin` in both processes,
   `FormsMainExports` and `FormsPageExports`, each with the same spec: the card it draws as (Defect, Decision, Nit),
@@ -1401,8 +1412,8 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   `kind` matches and whose `match` passes when given; else with `default`, whose `raw` builder draws a harness kind. A
   harness kind joins no activity run. A plugin draws a part inside an entry kind through the `chat` page export
   `addEntryPart({ id, kinds, build })`, placed by a layout's `kit.entryParts(parent)`: permission-review's verdict.
-- **A forms layout** draws the forms view: the three named cards (`question`, `finding`, `notice`), `cards.kinds` (a
-  builder per plugin kind id), `cards.other` (the card of a plugin kind no layout in the chain has a `kinds` builder
+- **A forms layout** draws the forms view: the named cards (`question`, `finding`, `notice`), `cards.kinds` (a
+  builder per plugin kind id, the built-in `memory_review` among them), `cards.other` (the card of a plugin kind no layout in the chain has a `kinds` builder
   for), the `head`, `rail`, `review` and `notices` panes, the rail's `railHead` and `railFoot`, the `pager` over
   the cards and the popup's `tabStrip`, and the cancel prompt's frame and body (`dialogFrame`, `confirmBody`), which the `forms.layout` setting
   picks, never a round. A finding's card, origin, action and severity are strings,

@@ -1,6 +1,6 @@
 ---
 name: forms
-description: "Asking the user through a form in the Auri app: the `auri` server's `ask_round` and `collect_last_round` tools, how each question, finding and notice is worded, what to do on each outcome, headless sessions, and the written fallback. Use when asking the user a question, sending review findings or notices, reading a form's answers, or when the forms tool is missing."
+description: "Asking the user through a form in the Auri app: the `auri` server's `ask_round` and `collect_last_round` tools, how each question, finding, memory review and notice is worded, what to do on each outcome, headless sessions, and the written fallback. Use when asking the user a question, sending review findings, memory reviews or notices, reading a form's answers, or when the forms tool is missing."
 ---
 
 **Contents**
@@ -11,6 +11,7 @@ description: "Asking the user through a form in the Auri app: the `auri` server'
   out.
 - **Findings** — the text of each finding field.
 - **Notices** — the title and context of each badge.
+- **Memory reviews** — when to send one, each field, the fixed choices, and the `record` and `verdict` in the result.
 - **Outcomes** — what the caller does on each `outcome`, the wake, and failed calls.
 - **Reading answers** — status values, notes, Don't ask me this, blank items, and an answer a manager settled.
 - **Probes** — cards the app draws as tests, and what a probed answer's first and final pick mean.
@@ -18,7 +19,7 @@ description: "Asking the user through a form in the Auri app: the `auri` server'
 - **Headless** — a session that runs to completion with no form.
 - **Written fallback** — the same form asked in a reply when no popup can show it.
 
-A **form** is one batch of questions, findings and notices the agent sends to the user. The Auri app shows it in a
+A **form** is one batch of questions, findings, memory reviews and notices the agent sends to the user. The Auri app shows it in a
 popup over the session, the user answers there, and the answers come back as the tool result. A good form reads
 like a colleague giving the user the rundown: what is being asked, why, and what the user needs to know to answer,
 with a mock of each option when the question decides a look.
@@ -27,7 +28,7 @@ with a mock of each option when the question decides a look.
 
 - The `auri` server's `ask_round` tool sends a form and waits for the answers. It takes `heading` (one line naming
   what the form settles), `overview` (one or two short sentences: the work underway, then what this form focuses
-  on), an optional `layout`, and the lists `questions`, `findings` and `notices`. A form holds at least one item.
+  on), an optional `layout`, and the lists `questions`, `findings`, `memory_reviews` and `notices`. A form holds at least one item.
 - `ask_round` also takes an optional `wait` boolean, `true` when left out. With `wait: false` the call returns at
   once with outcome `open` and the form's `round_id`, and the form stays open in the user's popup beside the
   session's other open forms. Every send from a manager session returns at once this way, whatever `wait` says.
@@ -44,6 +45,7 @@ with a mock of each option when the question decides a look.
   name.
 
 Use `questions` for an open decision, `findings` for a review finding or deferred item the user decides, and
+`memory_reviews` for a recorded rule that looks stale, and
 `notices` for what is already handled: a fix the agent made, or a decision it took alone.
 
 ## Every item
@@ -137,7 +139,7 @@ on the card. Each field reads naturally after the one above it.
 
   A worker of a manager carries `research` on every question, except a look sign-off and a question with an
   `approves` choice: the app refuses its form otherwise, naming each question that lacks it. Any other session may
-  send it.
+  send it. A memory review carries `research` under the same rule and the same exemptions.
 
 Every question is as brief as the decision allows.
 
@@ -237,6 +239,37 @@ What becomes a finding is the calling skill's decision. The card opens on the ta
   decision.
 
 Notices ride in a form already being sent. With no form to send, they go in the reply.
+
+## Memory reviews
+
+A memory review asks the user whether one recorded rule, a record in the decision ledger, still holds. Send one when a
+recorded rule looks stale, such as a rule the code or the user's later words contradict. One item holds one record;
+a second stale rule is a second item. The user answers with one of the fixed choices below, so the item carries no
+`choices`.
+
+The card draws the title as `Memory Review: <title>`, then the `summary` and the `intro`, then The rule, Why it looks
+stale (the evidence as bullets), the proposed wording when given, a row of If discarded beside the record id, and
+Sources. § Every item holds for `intro`: it says what the rule is about and where the user meets it, before anything
+about its history.
+
+- **`title`** — the short rule name, one line.
+- **`summary`** — one or two sentences: what the user is asked.
+- **`intro`** — what the rule is about and where the user meets it.
+- **`rule`** — the rule in the user's own words, as recorded.
+- **`evidence`** — 1 to 9 items, each `{lead, text}`: a plain `lead` of 1 to 32 characters (the card draws it bold)
+  and a `text` of inline markdown saying why the rule looks stale.
+- **`if_discarded`** — what changes for the user if the record goes.
+- **`record`** — the decision id, such as `managers/D7`.
+- **`replacement`** — the proposed new wording. Leave it out when no wording is proposed; the Replace choice exists
+  only when it is present.
+- **`sources`** — where the evidence came from; the card folds them.
+- **`recommend`** and **`rationale`** — the recommended choice's number and why. `3` needs a `replacement`.
+- **`research`** — as on a question.
+
+The choices are fixed: 1 **Keep**, 2 **Discard**, 3 **Replace** (only with `replacement`). In the answers,
+`memory_reviews` holds one entry per item, with the usual answer fields plus `record` and, once answered, `verdict`:
+`keep`, `discard` or `replace`. `choice_text` is the bare label. The agent acts on the verdict, for example with
+`decision review`, `decision withdraw` or a superseding `decision decide`.
 
 ## Outcomes
 

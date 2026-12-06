@@ -469,9 +469,6 @@ Closed lists that become registrations, so a plugin adds what is hardcoded today
   `src/plugins/forms/main/kinds/finding/finding-format.ts:144` says the proof is "why it cannot happen" for every
   origin whose spec requires proof. A plugin origin with another reading of proof gets the Nit's wording. Take the
   sentence from the spec, as the proof titles already are.
-- **`ask_round` still names three item kinds** — *agent-ready*: its description says "question, finding or notice, and
-  may carry any mix of the three" (`src/plugins/forms/main/tool-definitions.ts:53`), also when plugin kinds are
-  registered. Build that sentence from the registered kinds.
 - **A round submitted while a kind's plugin is off drops that kind's answers silently** — *agent-ready*: Lane E's live
   session (task 12, check 16) answered a plugin `poll` item, switched its plugin off, and sent the round. The poll
   answer was missing from the result, and nothing told the user. The round view hides a departed kind's items and
