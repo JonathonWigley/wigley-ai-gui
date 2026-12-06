@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.51.0 — 2026-12-05
+
 ### Changed
 
 - The manager card in the side bar keeps one height in every state: one thin row of the manager's name, a Headless
