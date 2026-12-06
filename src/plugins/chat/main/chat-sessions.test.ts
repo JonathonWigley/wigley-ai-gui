@@ -6759,9 +6759,7 @@ describe('createChatSessions restart', () => {
       false,
     );
     const emitted = test.emitted.slice(emittedFrom);
-    expect(emitted.filter((each) => each.event === 'processEnded')).toEqual(
-      [],
-    );
+    expect(emitted.filter((each) => each.event === 'processEnded')).toEqual([]);
     expect(
       emitted.filter(
         (each) =>
