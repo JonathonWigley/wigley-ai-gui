@@ -1,6 +1,6 @@
 # 02 — The tell_user tool
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · follows `src/plugins/managers/main/move-on-tool.ts` and `rules-tool.ts`; every choice is pinned
 Wave: 1 · Depends on: none
@@ -34,3 +34,5 @@ Done when: `npm test -- src/plugins/managers scripts/readme-coverage` passes; `n
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 07042293f · proof: diff read: TELL_USER in managers contract, createTellUserTool contributed mainAgentOnly with turnRoles reports; wave typecheck passed · concerns: start.test.ts fake sessions gained mark/label stubs; nothing run by the worker

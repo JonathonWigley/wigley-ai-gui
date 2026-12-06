@@ -144,9 +144,9 @@ Shared names, pinned:
 Critical path: 01 → 03 → 04 → 07
 
 ### Wave 1
-- [ ] [Chat message-tool seam](01-chat-message-tools.md)
-- [ ] [The tell_user tool](02-tell-user-tool.md)
-- [ ] [Completion-check Stop hook script](05-completion-hook-script.md)
+- [x] [Chat message-tool seam](01-chat-message-tools.md)
+- [x] [The tell_user tool](02-tell-user-tool.md)
+- [x] [Completion-check Stop hook script](05-completion-hook-script.md)
 - [ ] [Retro check M54](06-retro-check.md)
 
 ### Wave 2
@@ -164,8 +164,15 @@ Critical path: 01 → 03 → 04 → 07
 Review base: 5569b22b9
 
 ### Groups
+- 01 · hard · 83bf34248 · diff read: addMessageTool on ChatPageExports, mailTurnEntryIds shownAnyway, EntryListDeps.isMessageTool present; wave typecheck passed, lint clean after oxfmt (e8e03f147) · concerns: chat-view.test.ts changed outside Files (deps fake needs messageTools); a converted tell_user no longer counts in a result entry's step count; nothing run by the worker
+- 02 · standard · 07042293f · diff read: TELL_USER in managers contract, createTellUserTool contributed mainAgentOnly with turnRoles reports; wave typecheck passed · concerns: start.test.ts fake sessions gained mark/label stubs; nothing run by the worker
+- 05 · standard · 82d645444 · diff read: hook.py stop gate, block on remind+text, second Stop command in hooks.json, HOOK_ROWS row, relay README entry; wave lint passed · concerns: nothing run by the worker
 ### Contract changes
 ### Rulings
 - Preflight: rebased completion-notices onto messaging-rebuild 8af20d12c (task 10 and mailbox.send present); Stop hook contract re-read and confirmed as planned; task 06 waits (rebuild task 14 not yet on ai main) — plan Preconditions — 06 lands later or the user decides · main agent
+- 01: registry in its own module chat/page/message-tools.ts (matches entry-renderers.ts, avoids an import cycle) · group 01
+- 01: put() rebuilds when a held entry flips between step and message · group 01
+- 01: EntryListDeps.isMessageTool written as a method, type-compatible with the plan's property · group 01
+- 05: test table split into three methods (reply rows, no-ask stops, exit-zero) · group 05
 ### Review rounds
 ### Test gate

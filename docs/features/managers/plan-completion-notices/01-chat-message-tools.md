@@ -1,6 +1,6 @@
 # 01 — Chat message-tool seam
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds the `addMessageTool` seam that 04 consumes and changes the hidden-turn rule
 Wave: 1 · Depends on: none
@@ -46,3 +46,5 @@ Done when: `npm test -- src/plugins/chat` passes; `npm run lint` passes
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 83bf34248 · proof: diff read: addMessageTool on ChatPageExports, mailTurnEntryIds shownAnyway, EntryListDeps.isMessageTool present; wave typecheck passed, lint clean after oxfmt (e8e03f147) · concerns: chat-view.test.ts changed outside Files (deps fake needs messageTools); a converted tell_user no longer counts in a result entry's step count; nothing run by the worker

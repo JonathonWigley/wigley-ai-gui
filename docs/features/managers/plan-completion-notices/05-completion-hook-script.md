@@ -1,6 +1,6 @@
 # 05 — Completion-check Stop hook script
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · follows `agent-plugin/scripts/look-checks/hook.py` and `scripts/checklist/hook.py stop`; the reply shape is pinned
 Wave: 1 · Depends on: none
@@ -41,3 +41,5 @@ Done when: `(cd agent-plugin/scripts/completion-check && python3 -m unittest dis
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 82d645444 · proof: diff read: hook.py stop gate, block on remind+text, second Stop command in hooks.json, HOOK_ROWS row, relay README entry; wave lint passed · concerns: nothing run by the worker

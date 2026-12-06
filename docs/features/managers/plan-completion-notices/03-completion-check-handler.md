@@ -1,6 +1,6 @@
 # 03 — Completion-check handler
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses chat turn lifecycle, mailbox receipts and the hook relay
 Wave: 2 · Depends on: 01 (both list `src/plugins/chat/contract.ts`), 02
