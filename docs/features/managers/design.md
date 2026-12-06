@@ -177,6 +177,20 @@ you**.
   manager's side pane); done ones are not shown, since the side bar shows current work, not a log. An open initiative that waits on nothing shows nowhere. The sessions side bar shows none.
 - **What counts as one** is the manager's rule, in the pinned manager rules § Intake (`agent-plugin/rules/manager.md`).
 
+## Manager domains follow a rename
+
+A manager's domains bind to the title its row shows, so a rename, by the user's dialog or an agent's
+`sessions.setTitle`, would leave them on the old title. `domain-rebind.ts` moves them: managers main hears each real
+manager row's title (its user, agent or first-message title; a row showing only its folder label tells nothing), and
+when it changes runs `decision rebind <domain> --manager "<new title>"` for every domain the last good list names
+under the old title, one run at a time across rows. From the rename until the good list names the new title, the row
+keeps those domains (`ledgerByRow`'s `movingDomains`), so it never turns domain pending in between and its blocks and
+notes do not change. A second rename mid-move carries the same domains on to the newest title. Nothing moves before
+the first good list, for a title with no domain, or onto a title another real manager row shows (each logged); a run
+that fails logs why and drops the move, and the manager turns pending as the list says. An untag or a close drops
+the row's move and its remembered title. The take-over (Taking over) needs no change: it rebinds the old manager's
+domains itself before it retitles the caller, whose own earlier title then moves only the domains it held.
+
 ## Domain pending
 
 Every manager owns at least one domain: a session with no domain is not really a manager (intake I87). A manager row
@@ -189,8 +203,8 @@ step, `start_session`'s `role`, `managers.toggleManager`) and whether it was tag
   the gate is off where the domain tools are missing. A failed list after a good one, a list naming no domain ledger
   included, keeps the status as the last good list left it: the pending rows and the gate stay, so a transient
   failure never flips it. A row is bound as soon as `intake ledgers` lists a ledger that names its title, so pending clears seconds
-  after a `decision create` or `decision rebind`; renaming a manager whose charters name its old title makes it
-  pending.
+  after a `decision create` or `decision rebind`. A rename moves the domains with it (Manager domains follow a
+  rename), so it makes the manager pending only when that move fails.
 - **What the app publishes**: the keyed slot `managers.domains` (each manager's ledger names) and the slot
   `managers.domainPending` (the pending rows; the demo step's stand in while it runs). The page draws the hub header
   tag from them (The side bar).

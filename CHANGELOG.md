@@ -6,6 +6,14 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- An agent can rename its own session when the user asks, even over a title the user set: the `sessions.setTitle` command, run through `run_command`, writes the title the rename box writes, with no box to type in. `set_session_title`'s reply over a user title now says so.
+
+### Changed
+
+- Renaming a manager, by hand or by an agent, moves its domains to the new title, so it keeps its domain, standing instructions and worker rules instead of turning domain pending.
+
 ## 1.63.0 — 2026-12-06
 
 ### Added

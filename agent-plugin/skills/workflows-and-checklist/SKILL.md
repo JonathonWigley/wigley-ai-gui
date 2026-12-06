@@ -28,6 +28,10 @@ Call the `auri` server's `set_session_title` tool as the first thing in the firs
 and at most 30 characters that names the topic like a heading ("Forms Crash on Resume"). Call it again only when the
 work's focus clearly changes.
 
+That tool sets the agent's own title, which a title the user typed hides. When the user asks you to rename the
+session, run the `auri` server's `run_command` with command `sessions.setTitle` and the new title as `arg`: it
+replaces the title the row shows, the user's included, within the same limit. Run it only on the user's word.
+
 ## The checklist
 
 The session's task list is its **session ledger**, written with `intake task` in the shell. The app watches the

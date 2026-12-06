@@ -455,13 +455,18 @@ export function createInitiativesWatch(deps: {
   };
 }
 
+// The domains a manager row's rename is moving, null for a row with no move.
+export type MovingDomains = (rowId: string) => readonly string[] | null;
+
 // Each tagged manager row's domain ledger names by row id, root first (`rootFirst`): every domain ledger whose manager
 // session equals the row's title (its editable title, else its label), taken only by the first manager row in `rows`'
-// order with that title; `[]` when no ledger matches. A row `managers` does not tag gets no key.
+// order with that title; `[]` when no ledger matches. A row `movingDomains` answers for keeps those domains whatever
+// its title, while a rename moves them (`domain-rebind.ts`). A row `managers` does not tag gets no key.
 export function ledgerByRow(
   snapshot: InitiativesSnapshot,
   managers: ManagersState,
   rows: readonly SessionRow[],
+  movingDomains: MovingDomains = () => null,
 ): Record<string, readonly string[]> {
   const byRow: Record<string, readonly string[]> = {};
   const titlesTaken = new Set<string>();
@@ -470,9 +475,14 @@ export function ledgerByRow(
       continue;
     }
     const title = editableTitle(row.titles) || row.label;
-    byRow[row.sessionId] = titlesTaken.has(title)
-      ? []
-      : rootFirst(snapshot.parents, ledgersOf(snapshot, title));
+    const moving = movingDomains(row.sessionId);
+    if (moving !== null) {
+      byRow[row.sessionId] = rootFirst(snapshot.parents, [...moving]);
+    } else {
+      byRow[row.sessionId] = titlesTaken.has(title)
+        ? []
+        : rootFirst(snapshot.parents, ledgersOf(snapshot, title));
+    }
     titlesTaken.add(title);
   }
   return byRow;
@@ -484,10 +494,11 @@ export function initiativesByRow(
   snapshot: InitiativesSnapshot,
   managers: ManagersState,
   rows: readonly SessionRow[],
+  movingDomains: MovingDomains = () => null,
 ): Record<string, readonly Initiative[]> {
   const byRow: Record<string, readonly Initiative[]> = {};
   for (const [rowId, rowLedgers] of Object.entries(
-    ledgerByRow(snapshot, managers, rows),
+    ledgerByRow(snapshot, managers, rows, movingDomains),
   )) {
     byRow[rowId] = rowLedgers.flatMap(
       (ledger) =>
@@ -500,7 +511,10 @@ export function initiativesByRow(
 
 // The name of every listed domain ledger whose manager session is `title`, in the list's order, whether its `show` read
 // or not.
-function ledgersOf(snapshot: InitiativesSnapshot, title: string): string[] {
+export function ledgersOf(
+  snapshot: InitiativesSnapshot,
+  title: string,
+): string[] {
   return Object.entries(snapshot.managerSessions)
     .filter(([, managerSession]) => managerSession === title)
     .map(([ledger]) => ledger);

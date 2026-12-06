@@ -46,8 +46,7 @@ const ROWS: Row[] = [
     name: 'a title past the limit is refused naming it',
     run: { arg: 'x'.repeat(11), callerSessionId: 'caller' },
     open: ['caller', 'worker'],
-    error:
-      'sessions.setTitle: The title is 11 characters; the limit is 10.',
+    error: 'sessions.setTitle: The title is 11 characters; the limit is 10.',
     user: { caller: 'Mine', worker: 'Worker' },
   },
   {

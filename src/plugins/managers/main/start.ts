@@ -65,6 +65,7 @@ import {
   NO_DOMAIN_STATUS,
   nextDomainStatus,
 } from './domain-status';
+import { createDomainRebind } from './domain-rebind';
 import { nodesOfDomains, type RowNode } from './domain-tree';
 import { addDriveActions } from './drive-actions';
 import { createManagerHooks } from './hooks';
@@ -73,6 +74,7 @@ import {
   type InitiativesSnapshot,
   initiativesByRow,
   ledgerByRow,
+  ledgersOf,
   writeByRow,
 } from './initiatives-watch';
 import { createLinkNotes } from './link-notes';
@@ -351,6 +353,36 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     };
     // The last good list's snapshot, which domains and nodes read from, so a failed list never says they are gone.
     let listedInitiatives = initiatives;
+    // Moves a renamed manager's domains to its new title; the row keeps them while they move.
+    const domainRebind = createDomainRebind({
+      processes: services.processes,
+      log,
+      domainsNamedBy: (title) =>
+        listedInitiatives.listed ? ledgersOf(listedInitiatives, title) : null,
+      isShownByOther: (rowId, title) =>
+        Object.keys(real.managers).some((managerId) => {
+          const row = rows.get(managerId);
+          return (
+            managerId !== rowId && row !== undefined && rowTitle(row) === title
+          );
+        }),
+      settled: () => {
+        publishInitiatives();
+        setBases();
+        readManagerNodes();
+        followDomainStatus();
+      },
+    });
+    const moving = (rowId: string): readonly string[] | null =>
+      domainRebind.movingDomains(rowId);
+    // Tells the domain rebind a real manager row's title. A row showing no title, only its folder label, tells nothing,
+    // so a row that loses its titles for a moment moves no domain to its label.
+    const seeTitle = (row: SessionRow): void => {
+      const title = editableTitle(row.titles);
+      if (title !== '') {
+        domainRebind.titleSeen(row.sessionId, title);
+      }
+    };
     // Which real managers no domain charter names, (`followDomainStatus`).
     let domainStatus: DomainStatus = NO_DOMAIN_STATUS;
 
@@ -367,8 +399,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       state: ManagersState,
       rowId: string,
     ): readonly string[] =>
-      ledgerByRow(listedInitiatives, state, [...rows.all().values()])[rowId] ??
-      [];
+      ledgerByRow(listedInitiatives, state, [...rows.all().values()], moving)[
+        rowId
+      ] ?? [];
 
     const publishedDomainsOf = (rowId: string): readonly string[] =>
       domainsOf(published, rowId);
@@ -562,11 +595,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       const rowList = [...rows.all().values()];
       writeByRow(
         initiativesSlot,
-        initiativesByRow(initiatives, published, rowList),
+        initiativesByRow(initiatives, published, rowList, moving),
       );
       writeByRow(
         domainsSlot,
-        ledgerByRow(listedInitiatives, published, rowList),
+        ledgerByRow(listedInitiatives, published, rowList, moving),
       );
     };
 
@@ -584,7 +617,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }
       const step = nextDomainStatus(
         domainStatus,
-        ledgerByRow(listedInitiatives, real, [...rows.all().values()]),
+        ledgerByRow(listedInitiatives, real, [...rows.all().values()], moving),
         listedInitiatives.listed,
       );
       domainStatus = step.status;
@@ -619,9 +652,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // Each real manager's base, its initiatives read over the real state so a demo leaves them be, then each demo
     // manager's, which has no ledger.
     const wantedBases = (): Map<string, FlowBase> => {
-      const realInitiatives = initiativesByRow(initiatives, real, [
-        ...rows.all().values(),
-      ]);
+      const realInitiatives = initiativesByRow(
+        initiatives,
+        real,
+        [...rows.all().values()],
+        moving,
+      );
       const wanted = new Map<string, FlowBase>();
       const add = (
         rowId: string,
@@ -672,7 +708,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       const owned = new Set<string>();
       const passed = new Set<string>();
       for (const domains of Object.values(
-        ledgerByRow(listedInitiatives, real, [...rows.all().values()]),
+        ledgerByRow(listedInitiatives, real, [...rows.all().values()], moving),
       )) {
         for (const node of nodesOfDomains(listedInitiatives.parents, domains)) {
           (node.owned ? owned : passed).add(node.node);
@@ -709,6 +745,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         // status as the last good list left them.
         if (snapshot.listed) {
           listedInitiatives = snapshot;
+          domainRebind.listed();
         }
         publishInitiatives();
         setBases();
@@ -743,8 +780,14 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       linkNotes.checkRules();
     };
 
-    // A renamed manager may have a domain now, or have lost it: it is read without waiting for a file change.
-    rows.on(() => {
+    // A renamed manager's domains move to its new title (`domain-rebind.ts`); one with no move may have a domain now,
+    // or have lost it: it is read without waiting for a file change.
+    rows.on((rowId, row) => {
+      if (row === undefined) {
+        domainRebind.forget(rowId);
+      } else if (isRealManager(rowId)) {
+        seeTitle(row);
+      }
       publishInitiatives();
       setBases();
       readManagerNodes();
@@ -753,10 +796,23 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     held.on(setBases);
     activities.on(setBases);
 
+    // Tells the domain rebind each real manager's shown title, its first for a newly tagged one, and forgets each row
+    // no longer a real manager.
+    const followManagerTitles = (): void => {
+      for (const row of rows.all().values()) {
+        if (isRealManager(row.sessionId)) {
+          seeTitle(row);
+        } else {
+          domainRebind.forget(row.sessionId);
+        }
+      }
+    };
+
     const publish = (): void => {
       published = publishedState(real, demo);
       stateSlot.set(published);
       rememberTitles();
+      followManagerTitles();
       publishInitiatives();
       setBases();
       chatOnlyRows.changed();
@@ -1405,6 +1461,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         driveActions?.dispose();
         await seeds.settled();
         initiativesWatch.dispose();
+        domainRebind.dispose();
         researchWatch.dispose();
         standing.dispose();
         passedDown.dispose();

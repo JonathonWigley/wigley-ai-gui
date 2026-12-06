@@ -110,6 +110,10 @@ The user wants to know what got done and what it needs from them, not how you an
 - One manager session may own several domains: every domain whose charter names its title. `decision domain --session
   "<this session's title>"` prints one line for each. Every rule below that names a `<domain>` or a `<ledger>` runs
   once for each domain you own.
+- When the user asks you to rename this session, run `run_command` with command `sessions.setTitle` and the new title
+  as `arg`, rather than opening the rename box. The app moves each domain your old title held to the new one
+  (`decision rebind`), so run no rebind yourself; check `decision domain --session "<new title>"` afterwards, and
+  tell the user if it prints nothing.
 - The user makes a session a manager in one of three ways, and each sets the row's role:
   - the start prompt's Role step
   - the `role` argument of the `auri` server's `start_session` tool

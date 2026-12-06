@@ -26,13 +26,14 @@ A session holds up to three titles, one per source (`TitleSource`, `src/plugins/
 
 | Source | Set by | When |
 |---|---|---|
-| `user` | the rename dialog (`<Leader>br`) | the user submits a name; an empty submit clears it |
+| `user` | the rename dialog (`<Leader>br`); the `sessions.setTitle` command | the user submits a name, or an agent the user asked to rename the session runs the command; an empty title clears it |
 | `agent` | the `set_session_title` MCP tool | the agent calls it |
 | `firstMessage` | chat main; sessions main for a connected session | the first message with text sent in a row that has none yet (leading whitespace dropped, then kept to 200 code points), once the harness reports it reached the model (or at once from a harness that reports no delivery), and a local command such as `/effort auto` sets none; or the resumed session's title on resume; a connected session's name in its harness (`AgentHarness.sessionName`), read each time a form opens or its row is activated |
 
 The row shows `user`, else `agent`, else `firstMessage` cut to the limit with `…`, else no title.
-A user title therefore locks out the agent's renames until the user clears it, and the agent's
-later titles are still kept underneath. A row with a title shows it as the main text in place of
+A user title therefore locks out the agent's own `set_session_title` titles until the user clears it
+or asks the agent to rename the session (Renaming on the user's word), and the agent's later titles
+are still kept underneath. A row with a title shows it as the main text in place of
 its folder label (`gamma 2`); the tooltip carries both. A row with no title reads `New Chat`, its folder label in the tooltip.
 
 The limit is the `sessions.titleMaxLength` setting (default 30), counted in code points after
@@ -48,7 +49,8 @@ connected (terminal) session's titles last only while it is connected.
 
 Sessions contributes `set_session_title` (`{ title: string }`) to every session. It refuses an
 empty or over-long title with an error naming the limit, so the agent shortens it itself. Over a
-user title it saves the agent title and says the user's title shows.
+user title it saves the agent title, says the user's title shows, and names `sessions.setTitle` for
+a rename the user asked for.
 
 Claude Code defers MCP tools: an agent sees only the tool's name until it loads it with ToolSearch, so
 the tool's description alone does not prompt a rename. Chat registers one instruction
@@ -77,6 +79,20 @@ the focused pane's session, prefilled with the title the row would show uncut (`
 `firstMessage` in full). Enter submits it as the `user`
 title and Esc cancels; an empty submit clears the `user` title. A title past the limit keeps the
 dialog open with the problem shown.
+
+## Renaming on the user's word
+
+When the user tells an agent to rename its session ("rename this to managers"), the agent runs
+`run_command` with `sessions.setTitle` (main, `targets: true`, a string argument) and the title. It
+writes the `user` title the dialog writes, for the run's target, else the calling session, so the
+row shows it at once and no dialog waits on the user's typing. An empty title clears the user's
+title; a title past the limit, a run naming no session and an ended session are refused, the
+problem in the tool's error. Nothing gates the command: the user asked for the rename to need no
+prompt, and a wrong rename is undone by another. Its description and the title rules tell agents to
+run it only on the user's word, and to name their own topic with `set_session_title`.
+
+Renaming a manager row moves its domains to the new title: Manager domains follow a rename in
+`docs/features/managers/design.md`.
 
 ## Row status
 
