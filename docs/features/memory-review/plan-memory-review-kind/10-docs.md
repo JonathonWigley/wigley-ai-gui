@@ -1,6 +1,6 @@
 # 10 — Docs and doc re-read
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: standard · doc-only task written against committed code
 Wave: 5 · Depends on: 02 (docs describe its code), 03 (docs describe its code), 04 (docs describe its code), 05 (docs describe its code), 06 (docs describe its code), 08 (docs describe its code)
