@@ -61,6 +61,11 @@ the result, record its evidence in intake, close the worker (Closing a worker), 
 worker left open keeps its row in the user's side bar and holds back its retro. Keep a worker open only when a
 change already owed to it passes the amend test (Intake).
 
+**Never block on a worker or a subagent** (managers/D33). You delegate, suggest and manage, and stay free for the
+user until the work comes back. A read or research of your own goes to a worker session or a background agent, never
+a foreground one that holds your turn. The app's agent-guard hook moves a foreground Agent call of yours to the
+background, and its result arrives as a completion notice.
+
 The app pins these rules on every manager session at each process start, on every agent harness, so they hold
 through clears and compaction. A worker of a manager carries its own rules, in the note the app pins on it.
 

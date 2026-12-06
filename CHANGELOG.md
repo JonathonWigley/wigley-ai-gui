@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- A manager's Agent call that would run in the foreground runs in the background instead, so a subagent never holds the manager's turn and you can reach it while the subagent works (the `agent-guard` PreToolUse hook).
+
 ## 1.61.0 — 2026-12-06
 
 ### Added
