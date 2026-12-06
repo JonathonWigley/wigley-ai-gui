@@ -38,13 +38,14 @@ function managerOf(state: ManagersState, rowId: string): string | null {
 // Tells each worker whose process runs of a change to its link once, as a `link-changed` event through the mailbox,
 // which leads the worker's next turn and never wakes it: the new manager's note on a new link or a move, the old
 // manager's release line on a dropped link, and the note again when its manager's rules changed. Each note is worked
-// out from what the worker was last told, the last note sent it, else its link in the state before the change, so a
-// link that goes back to what the worker was last told sends nothing. A resting worker is sent nothing, and what it
-// was told is forgotten, since its next process start carries its current note in its row instructions; a note still
-// owed at that start the mailbox drops. A note the mailbox refuses or a send that fails is not what the worker was
-// told. The row `quietRowId` hears nothing of the change: a launch's row, whose start carried the note, or a closed
-// row. `forget` drops what a row was told: a closed row, or one whose process ended and whose next process start
-// carries the note.
+// out from what the worker was last told, its newest note the mailbox has not refused, else its link in the state
+// before the change, so a link that goes back to what the worker was last told sends nothing. A note the mailbox
+// refuses or a send that fails is not what the worker was told: the note before it is, and the next change, to any
+// row, sends the worker what it is still owed. A resting worker is sent nothing, and what it was told is forgotten,
+// since its next process start carries its current note in its row instructions; a note still owed at that start the
+// mailbox drops. The row `quietRowId` hears nothing of the change: a launch's row, whose start carried the note, or a
+// closed row. `forget` drops what a row was told: a closed row, or one whose process ended and whose next process
+// start carries the note.
 export function createLinkNotes(deps: LinkNotesDeps): {
   changed(
     before: ManagersState,
@@ -54,9 +55,17 @@ export function createLinkNotes(deps: LinkNotesDeps): {
   forget(rowId: string): void;
 } {
   const { log } = deps;
-  // Row id → what the last note sent the worker told it, `told` null for a release. Each send sets a new entry, so a
-  // send that fails drops the entry only while it is still that send's.
-  const lastNotes = new Map<string, { told: Told | null }>();
+  // Row id → what the worker knows of its link (`told` null for no link): `known`, from the newest note the mailbox
+  // took, else from before its first note, and `pending`, each note sent and not yet taken or refused, by send order.
+  // A forget or a rest drops the record, so a send settling later leaves the next record alone.
+  const records = new Map<
+    string,
+    {
+      known: { seq: number; told: Told | null };
+      pending: Map<number, Told | null>;
+    }
+  >();
+  let nextSeq = 1;
 
   // What `state` links the worker to, as it would be told; null for no link.
   const toldOf = (state: ManagersState, workerId: string): Told | null => {
@@ -107,16 +116,38 @@ export function createLinkNotes(deps: LinkNotesDeps): {
     };
   };
 
-  // What the worker was last told: the last note sent it, else what `before` linked it to.
+  // What the worker was last told: its newest note still pending or taken, else what `before` linked it to.
   const lastTold = (before: ManagersState, workerId: string): Told | null => {
-    const last = lastNotes.get(workerId);
-    return last === undefined ? toldOf(before, workerId) : last.told;
+    const record = records.get(workerId);
+    if (record === undefined) {
+      return toldOf(before, workerId);
+    }
+    let newest = record.known;
+    for (const [seq, told] of record.pending) {
+      if (seq > newest.seq) {
+        newest = { seq, told };
+      }
+    }
+    return newest.told;
   };
 
-  // Sends `note` and records `told` as what the worker was last told, dropping that record when the send fails.
-  const send = (workerId: string, note: LinkNote, told: Told | null): void => {
-    const entry = { told };
-    lastNotes.set(workerId, entry);
+  // Sends `note` telling `told` to a worker last told `prior`. A taken note becomes what the worker knows unless a
+  // newer one was taken first; a refused one drops out, so the worker counts as told the note before it.
+  const send = (
+    workerId: string,
+    note: LinkNote,
+    told: Told | null,
+    prior: Told | null,
+  ): void => {
+    let record = records.get(workerId);
+    if (record === undefined) {
+      record = { known: { seq: 0, told: prior }, pending: new Map() };
+      records.set(workerId, record);
+    }
+    const seq = nextSeq++;
+    record.pending.set(seq, told);
+    const ownRecord = record;
+    const isOwn = () => records.get(workerId) === ownRecord;
     const workerTitle = deps.title(workerId);
     log(`link note: ${workerTitle}`);
     sendEvent(
@@ -130,8 +161,17 @@ export function createLinkNotes(deps: LinkNotesDeps): {
       },
       (reason) => {
         log(`link note not sent to ${workerTitle}: ${reason}`);
-        if (lastNotes.get(workerId) === entry) {
-          lastNotes.delete(workerId);
+        ownRecord.pending.delete(seq);
+      },
+      () => {
+        if (!isOwn() || seq < ownRecord.known.seq) {
+          return;
+        }
+        ownRecord.known = { seq, told };
+        for (const pendingSeq of ownRecord.pending.keys()) {
+          if (pendingSeq <= seq) {
+            ownRecord.pending.delete(pendingSeq);
+          }
         }
       },
     );
@@ -142,23 +182,26 @@ export function createLinkNotes(deps: LinkNotesDeps): {
       const workerIds = new Set([
         ...Object.keys(before.workers),
         ...Object.keys(after.workers),
+        // A worker unlinked in both states may still be owed the release a refused note left.
+        ...records.keys(),
       ]);
       if (quietRowId !== null) {
         workerIds.delete(quietRowId);
       }
       for (const workerId of workerIds) {
         if (!deps.processRuns(workerId)) {
-          lastNotes.delete(workerId);
+          records.delete(workerId);
           continue;
         }
-        const note = noteOf(lastTold(before, workerId), after, workerId);
+        const prior = lastTold(before, workerId);
+        const note = noteOf(prior, after, workerId);
         if (note !== null) {
-          send(workerId, note, toldOf(after, workerId));
+          send(workerId, note, toldOf(after, workerId), prior);
         }
       }
     },
     forget(rowId) {
-      lastNotes.delete(rowId);
+      records.delete(rowId);
     },
   };
 }

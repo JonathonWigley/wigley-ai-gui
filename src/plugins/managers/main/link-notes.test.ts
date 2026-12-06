@@ -29,6 +29,22 @@ const ATTACHED: ManagersState = { ...UNLINKED, workers: { w: 'm' } };
 
 const MOVED: ManagersState = { ...UNLINKED, workers: { w: 'n' } };
 
+// A change no worker's link or rules hear of: `n` stops answering forms.
+const N_ANSWERS_OFF = {
+  ...LINKED.managers,
+  n: { answersForms: false, workerRules: '' },
+};
+
+const ATTACHED_N_ANSWERS: ManagersState = {
+  ...ATTACHED,
+  managers: N_ANSWERS_OFF,
+};
+
+const UNLINKED_N_ANSWERS: ManagersState = {
+  ...UNLINKED,
+  managers: N_ANSWERS_OFF,
+};
+
 const WITH_RULES: ManagersState = {
   ...LINKED,
   managers: {
@@ -78,6 +94,8 @@ interface Change {
   quiet?: string;
   resting?: readonly string[];
   forget?: string;
+  // The next change comes before this one's send settles.
+  unsettled?: boolean;
 }
 
 // Link notes over a fake mailbox that records each `link-changed` send, and refuses each when `refuses` is set. No
@@ -243,6 +261,53 @@ describe('createLinkNotes', () => {
       notSent: ['link note not sent to Fix login: no row w'],
     },
     {
+      given: 'a refused link, then an unrelated change',
+      from: UNLINKED,
+      changes: [{ to: ATTACHED }, { to: ATTACHED_N_ANSWERS }],
+      refuses: true,
+      sent: [docs('w'), docs('w')],
+      notSent: [
+        'link note not sent to Fix login: no row w',
+        'link note not sent to Fix login: no row w',
+      ],
+    },
+    {
+      given: 'a refused link, then a detach',
+      from: UNLINKED,
+      changes: [{ to: ATTACHED }, { to: UNLINKED }],
+      refuses: true,
+      sent: [docs('w')],
+      notSent: ['link note not sent to Fix login: no row w'],
+    },
+    {
+      given: 'a refused unlink, then an unrelated change',
+      from: ATTACHED,
+      changes: [{ to: UNLINKED }, { to: UNLINKED_N_ANSWERS }],
+      refuses: true,
+      sent: [W_RELEASED, W_RELEASED],
+      notSent: [
+        'link note not sent to Fix login: no row w',
+        'link note not sent to Fix login: no row w',
+      ],
+    },
+    {
+      given:
+        'a link and a move both refused, the link settling after the move was sent, then a link back',
+      from: UNLINKED,
+      changes: [
+        { to: ATTACHED, unsettled: true },
+        { to: MOVED },
+        { to: ATTACHED },
+      ],
+      refuses: true,
+      sent: [docs('w'), W_NEW_WORK, docs('w')],
+      notSent: [
+        'link note not sent to Fix login: no row w',
+        'link note not sent to Fix login: no row w',
+        'link note not sent to Fix login: no row w',
+      ],
+    },
+    {
       given: 'a refused note, then a link back to what it told',
       from: UNLINKED,
       changes: [{ to: ATTACHED }, { to: MOVED, quiet: 'w' }, { to: ATTACHED }],
@@ -268,8 +333,11 @@ describe('createLinkNotes', () => {
       resting = change.resting ?? [];
       notes.changed(state, change.to, change.quiet ?? null);
       state = change.to;
-      await settle();
+      if (change.unsettled !== true) {
+        await settle();
+      }
     }
+    await settle();
 
     expect({
       sent,

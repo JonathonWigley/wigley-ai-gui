@@ -268,13 +268,14 @@ row shows it. The demo step's managers are not chat-only.
 - **The reminder**: the hand-off's `delivered` receipt carries the number of the manager's turn that took it in
   (`docs/features/mailbox/design.md` § Receipts); a `read` receipt carries none, so forms takes the manager's latest
   turn from chat's `turnStarted`, the turn `read_messages` ran in. Each entry of the `forms.held` slot records it as
-  `handedOffTurn`, null until a turn takes the hand-off in. When a manager's turn ends and leaves held forms it took in unreviewed,
-  the managers plugin sends the manager one `review-reminder` event through the mailbox:
-  `Worker forms wait for your review: <list>. Review each with pass_round, send_back_round or answer_round (before
-  the user) or release_round or return_round (after the user); a form holding a look sign-off takes pass_round or
-  send_back_round with the look critic's verdict, never answer_round. This reminder comes once per form.`, each entry of `<list>` being
+  `handedOffTurn`, null until a turn takes the hand-off in. When a manager's turn ends and leaves held forms it took in
+  unreviewed, the managers plugin sends the manager one `review-reminder` event through the mailbox: `Worker forms wait
+  for your review: <list>. Review each with pass_round, send_back_round or answer_round (before the user) or
+  release_round or return_round (after the user); a form holding a look sign-off takes pass_round or send_back_round
+  with the look critic's verdict, never answer_round. This reminder comes once per form.`, each entry of `<list>` being
   `"<heading>" from <worker title> (round_id <id>)`, joined with `; `. A form is named again only after it left
-  `forms.held` and came back, after its reminder failed to send, or when its hold moved to another manager; a turn end with no newly unreviewed hold sends nothing.
+  `forms.held` and came back, after its reminder failed to send, or when its hold moved to another manager; a turn end
+  with no newly unreviewed hold sends nothing.
 - **The Allow prompt is never held**: a risky command's Allow prompt from a worker shows in the manager's popup
   first, ahead of any form already open there, and only the user answers it; the review tools cannot reach it. The
   worker's open form keeps its slot while the Allow waits (`docs/features/permission-review/design.md` § The confirm
@@ -510,7 +511,8 @@ goes through. The close is the user's own close: it ends the link and queues the
   rules, and it never starts a turn, since a new turn would end in a stop event that wakes the manager. A turn Claude
   starts on its own takes the event too. The worker that a launch just linked gets nothing extra, since its start
   carried the note. A resting worker gets none, since its next process carries the note in its row instructions, and
-  a closed worker hears no link note.
+  a closed worker hears no link note. A note the mailbox refuses is not what the worker was told: the note before it
+  is, and the next managers change sends the worker what it is still owed, the refused link or release included.
 - **Messages along a reporting line**: a worker writes to its manager and to the other workers of its manager, and a
   manager to its workers and to other managers, with `send_message`. Each message between two workers of one manager
   is copied to the manager: a copy of a `question`, `blocker` or `decision`, or of a message the sender marks
