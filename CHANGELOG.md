@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.68.0 — 2026-12-06
+
 ### Added
 
 - Stale-rule reviews arrive as Memory Review cards, in forms and in the Factory tab, with Keep, Discard and Replace.
