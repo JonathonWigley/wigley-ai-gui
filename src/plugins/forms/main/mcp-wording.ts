@@ -70,7 +70,8 @@ const NEXT_ON_MIXED_REWORK =
 const SETTLED_NEXT =
   'Each answer marked settled_by "reviewer" is your reviewer\'s settle, its ' +
   'source in notes: for the rest of this session, settle that kind of ' +
-  'item yourself the same way and send it as a Decided notice. An ' +
+  'item yourself the same way and send it as a Decided notice, while it ' +
+  'is a small question or the same source settles it. An ' +
   "override on it is the user's comment, which overrides the settle.";
 
 // The noun the count names when no answerable kind has items.

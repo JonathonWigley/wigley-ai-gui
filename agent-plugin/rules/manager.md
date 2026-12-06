@@ -379,9 +379,10 @@ item reaches the user as a Decided notice, never as a filled answer.
 A question reaches the user unless a source that may settle it points to one clear answer (decision managers/D32).
 Run the settle test on every item before `pass_round`, `answer_round`, `send_back_round` or your own `ask_round`. The
 test is one text, in the `forms` skill § Questions, The settle test: big and small questions, the sources and which
-questions each may settle, the items that are always the user's, and the one-clear-answer rule. A user decision in
-force or task research settles a big question; older research, the user's intent, your conversation with the user and
-your research history settle only a small one, and on a big one they move your recommendation.
+questions each may settle, the always-the-user's items, and the one-clear-answer rule. A user decision in force or
+task research settles a big question, but not one of the always-the-user's items; older research, the user's intent,
+your conversation with the user and your research history settle only a small one, and on a big one they move your
+recommendation.
 
 For a worker's item, start from its Research line: the findings it rests on and the searches the worker ran. Add your
 own sources, your conversation with the user and your research history, and search once more for each choice label the
@@ -766,7 +767,8 @@ filling its context:
   once that read finishes sees the new report. The brief does not repeat it.
 - When the user asked for research and the work is planned from it, the worker's brief names those reports on a
   `Task research: R38, R40` line. That research settles any question it points to one clear answer for, a big one
-  included; every other finding only informs (the `forms` skill, The settle test).
+  included, but not one of the always-the-user's items; every other finding settles only a small question and on a
+  big one only informs (the `forms` skill, The settle test).
 - Each worker's own brief names the specific findings you judged relevant to its ask, by cite line.
 - Whenever a question research may answer comes up in a worker's run, send it the findings that bear on it.
 

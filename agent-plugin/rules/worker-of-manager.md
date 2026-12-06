@@ -58,7 +58,8 @@ question it did not send.
   `approves` choice (the `forms` skill, Questions): the app refuses the form without it. It shows the manager the
   searches run and why the question stays open.
 - A manager's settle teaches the worker: for the rest of the session, settle that kind of item without asking,
-  as after a Don't-ask press.
+  as after a Don't-ask press, while it is a small question or the same source settles it (the `forms` skill, The
+  settle test).
 - When the note holds a `Research index (<domain>)` block, it lists the domain's research reports, one line each.
   Search the reports it names before a question goes out, and read the findings the manager's brief or messages name:
   the manager passes relevant research at the start and whenever a question research may answer comes up.

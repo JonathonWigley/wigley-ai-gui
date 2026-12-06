@@ -164,7 +164,8 @@ a manager reviews. A question it settles goes out as a Decided notice instead.
      question they move the recommendation and settle nothing.
 
    Two kept sources that disagree settle nothing.
-3. **Always the user's.** These go up whatever the research says: a look sign-off (`look`), a question with a choice
+
+3. **Always the user's items.** These go up whatever the research says: a look sign-off (`look`), a question with a choice
    that `approves` an action, what a player or the user sees or touches (a screen, copy, a key, a mechanic), work that
    crosses into another repo or team, and a question the user already answered in this run. A user decision in force
    that names the case still settles one, except a look sign-off and an `approves` question.

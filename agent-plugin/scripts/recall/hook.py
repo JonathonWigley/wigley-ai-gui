@@ -25,7 +25,8 @@ RECALL_ENABLED = False
 SESSION_ID = re.compile(r"[A-Za-z0-9_-]+")
 
 OPENING = (
-    "auri: research findings bear on this form. Cite them, settling only what the settle test allows (the manager rules in the auri plugin's "
+    "auri: research findings bear on this form. Cite them, settling only what the settle test allows "
+    "(the manager rules in the auri plugin's "
     "rules/manager.md, Research before a question reaches the user), then send the form again; it will not stop "
     "twice."
 )
