@@ -73,8 +73,9 @@ being the row ids that were its workers. A row that `managers.takeOver` closes l
 The app's side moves through one command, `managers.takeOver`, which the successor runs through `run_command` with
 `arg` `{ "from": "<old manager's row id>", "title": "" }`. `from` is an open manager row or a key of `ended`:
 
-- **Open `from`**: it moves every worker link of `from` to the caller, copies the Answers forms switch, closes `from` as the user's close (its retro queues), then sets the caller's title. The links move before
-  the close, so the close releases no worker.
+- **Open `from`**: it moves every worker link of `from` to the caller, copies the Answers forms switch, closes `from` as
+  the user's close (its retro queues), then sets the caller's title. The links move before the close, so the close
+  releases no worker.
 - **Ended `from`**: it links to the caller each former worker that is still open, not a manager and linked to no
   manager, copies the record's Answers forms switch, sets the caller's title, and drops the
   `ended` entry. Nothing closes.
@@ -156,12 +157,12 @@ already did changes nothing.
        in `sessions.rows` the host session id, and its `profile` in `read_state` `chat.session` the profile.
      - **Ended record**: an entry under `ended` whose `title` is the old title. Its key is the row id, and
        `hostSessionId` and `profile` come from the record.
-     - **No record**: neither exists, because the row closed over 30 days ago or ran on another machine. Find its
-       host session id with `transcript-search --title "<old title>" --days <days since it last ran>`, which misses
-       a title the user set in the app; else `transcript-search --command "intake .* <domain>" --days <…>` for one of its domains,
-       taking the newest session that ran the domain's ledger as its manager. When no one session fits, ask the user which
-       it was. The profile transcript-search prints is a config folder's name: the old profile is the profile in
-       `read_state` `core.agentHarnesses` (each harness's `profiles`) whose `configDir` ends in that folder.
+     - **No record**: neither exists, because the row closed over 30 days ago or ran on another machine. Find its host
+       session id with `transcript-search --title "<old title>" --days <days since it last ran>`, which misses a title
+       the user set in the app; else `transcript-search --command "intake .* <domain>" --days <…>` for one of its
+       domains, taking the newest session that ran the domain's ledger as its manager. When no one session fits, ask the
+       user which it was. The profile transcript-search prints is a config folder's name: the old profile is the profile
+       in `read_state` `core.agentHarnesses` (each harness's `profiles`) whose `configDir` ends in that folder.
 2. **Become a manager.** Your row id is the value of `WIGLEY_SESSION_ROW`. When `read_state` `managers.state` has no
    entry for it under `managers`, run `run_command` with command `managers.toggleManager` and no `session`: it tags
    your own row. The app then sends you the manager rules as a note, in this turn or your next; follow them from

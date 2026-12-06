@@ -697,8 +697,9 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  depends on managers; `delivered-text.ts`: the text a delivery hands chat, each message under the `[#<id> <kind> from "<title>" at HH:MM]` line that `src/shared/mail-envelope.ts` writes and chat's page and retro read back; delivery through the
                  `Transport` seam, whose one transport is chat's (into a running turn, a send at idle, a process start with the
                  message as its next prompt, the lead-in of the next turn), batching what waits for one row, and dropping the
-                 `role-changed`, `link-changed` and `standing-changed` mail (all `next-turn` events) a row is owed when its new process starts, whatever starts it, since
-                 that process's instructions carry its current role, link and standing instructions; the stop hold (`hold`, `release`); the `send_message` and `read_messages` tools through sessions'
+                 `role-changed`, `link-changed` and `standing-changed` mail (all `next-turn` events) a row is
+                 owed when its new process starts, whatever starts it, since that process's instructions carry its current
+                 role, link and standing instructions; the stop hold (`hold`, `release`); the `send_message` and `read_messages` tools through sessions'
                  `contributeTools`; the guards; the main exports `send` for app senders and `messagesOf` for auto-retro),
                  page/ (the Messages section in every session's hub through chat's `addSidePart`: the session's own messages,
                  and on a manager's session every message to or from its workers, drawn by the `layout` setting's mailbox layout), layouts/ (its

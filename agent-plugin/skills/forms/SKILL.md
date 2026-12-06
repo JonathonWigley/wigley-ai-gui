@@ -125,8 +125,8 @@ on the card. Each field reads naturally after the one above it.
 - **`research`** — the evidence behind a question that stays open after the settle test (below). The manager reads
   it to judge whether the question had to reach the user; the user's card does not draw it, so cite lines still go in
   the `context` and `rationale`.
-  - `findings` — the ids of the research findings and user decisions the question rests on (`R30.4`, `D58`). May be
-    empty.
+  - `findings` — the ids of the research findings and user decisions the question rests on (`R30.4`, `managers/D18`).
+    May be empty.
   - `searches` — each search run for the question, as its query. At least one when `findings` is empty. With no
     `research` command on PATH, name the other lookups run instead (a `decision` query, the user's intent file).
   - `forked` — one line: why the question stays open ("two viable choices: R30.4 supports both").
@@ -139,9 +139,9 @@ Every question is as brief as the decision allows.
 
 ### The settle test
 
-The user researches and records decisions so that a question already answered is not asked again: only a forked
-decision with no clear answer reaches the user (decision D58). Run this test on every question before a form goes
-out, and on every item a manager reviews. A question it settles goes out as a Decided notice instead.
+The user researches and records decisions so that a question already answered is not asked again: only a forked decision
+with no clear answer reaches the user (decision managers/D18). Run this test on every question before a form goes out,
+and on every item a manager reviews. A question it settles goes out as a Decided notice instead.
 
 1. **Sources.** A settle rests only on a kept source:
    - a `current` research finding: when the `research` command is on PATH, run `research search "<the question's

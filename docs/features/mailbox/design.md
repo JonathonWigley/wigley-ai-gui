@@ -48,9 +48,9 @@ and the manager cost and checks studies (R26, R31):
 - Owed text lived in memory and was lost on an app restart; a resting session that had not started could not be
   woken; the sender was named in message text; posts were capped at 1,500 characters (app chatroom inventory).
 
-The chatroom was a first attempt, and nothing of it is carried over (D55). The parts the research keeps — reporting
-lines, kinds as typed envelopes, the rule that a message never approves a gate — are built here on the mailbox's own
-terms.
+The chatroom was a first attempt, and nothing of it is carried over (managers/D16). The parts the research keeps —
+reporting lines, kinds as typed envelopes, the rule that a message never approves a gate — are built here on the
+mailbox's own terms.
 
 ## The model
 
@@ -63,7 +63,7 @@ terms.
   never words in its body.
 - **Kinds.** An agent sends one of: `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `progress`,
   `note`. The app sends typed events: `worker-stopped`, `worker-ended`, `worker-stalled`, `form-handoff`,
-  `review-reminder`, `role-changed`, `link-changed`, `build-finished`, `question-unanswered`, `claim-conflict`. Each event kind has a typed `data` record
+  `review-reminder`, `role-changed`, `link-changed`, `standing-changed`, `build-finished`, `question-unanswered`, `claim-conflict`. Each event kind has a typed `data` record
   (the worker's row and stage for a stop, the round id for a hand-off, the build and outcome for a build), so a check
   joins events by field rather than by reading text.
 - **Message.** `{ id, at, from, to, kind, subject, body, refs, important, replyTo?, forwardOf?, answerBy?, onNoAnswer?, key?, data? }`.
@@ -129,23 +129,23 @@ A pure policy decides, per kind and recipient, how a message is delivered:
 | Delivery | Kinds | What happens |
 |---|---|---|
 | `interrupt` | `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `worker-stalled`, `worker-ended`, `worker-stopped` (when it needs the manager), `form-handoff`, `review-reminder`, `build-finished`, `question-unanswered`, `claim-conflict` | into the running turn; at idle, sent at once; on a resting row, its process is started with the message as the next prompt |
-| `next-turn` | `note`, `role-changed`, `link-changed` | leads the recipient's next turn, whatever starts it; never starts a turn |
+| `next-turn` | `note`, `role-changed`, `link-changed`, `standing-changed` | leads the recipient's next turn, whatever starts it; never starts a turn |
 | `record` | `progress`, `worker-stopped` (when it needs nothing) | kept in the log and shown to the user; never delivered to the agent |
 
 A message its sender marks `important` is delivered as `interrupt` whatever its kind, to its recipient and to the
 manager a copy goes to; `progress` stays `record`.
 
-`role-changed` and `link-changed` are owed only to the process they were sent to. When a row's new process starts —
-a mailbox write starting a resting row, a clear's fresh process, a restart, the user's own send to a resting row — the
-mailbox drops the ones it still owes the row, each receipt `dropped` with reason `new-process`: the new process starts
-with the current role and link in its instructions. Chat's `processStarted` event tells the mailbox of a start no
-mailbox write made; a starting write's own lead is read with them already dropped. A batch out to the old process that
-comes back unread after the row started a new one drops its `role-changed` and `link-changed` the same way, whatever
-order the return and the start arrive in.
+`role-changed`, `link-changed` and `standing-changed` are owed only to the process they were sent to. When a row's new
+process starts — a mailbox write starting a resting row, a clear's fresh process, a restart, the user's own send to a
+resting row — the mailbox drops the ones it still owes the row, each receipt `dropped` with reason `new-process`: the
+new process starts with the current role and link in its instructions. Chat's `processStarted` event tells the mailbox
+of a start no mailbox write made; a starting write's own lead is read with them already dropped. A batch out to the old
+process that comes back unread after the row started a new one drops its `role-changed`, `link-changed` and
+`standing-changed` the same way, whatever order the return and the start arrive in.
 
-A worker's stop needs its manager when the worker ended its turn idle with nothing of its own still running and no
-open form: it is done, or stuck. A stop while its own subagents or background tasks run, or while it owns an open form,
-needs nothing (R26.3, D44); the stall timer still turns a long wait into a `worker-stalled` event. A `result` from a
+A worker's stop needs its manager when the worker ended its turn idle with nothing of its own still running and no open
+form: it is done, or stuck. A stop while its own subagents or background tasks run, or while it owns an open form, needs
+nothing (R26.3, managers/D6); the stall timer still turns a long wait into a `worker-stalled` event. A `result` from a
 worker also starts a resting manager.
 
 ### The recipient's state
@@ -220,8 +220,9 @@ Every message the app sends a session on its own behalf goes through the mailbox
 (R31.2, R31.9):
 
 - `managers`: `worker-stopped`, `worker-ended` and `worker-stalled` events (its stop and stall detection stays in
-  `managers`; only the send moves); `role-changed` and `link-changed` when a row is tagged or its link or worker rules
-  change mid-life; `review-reminder` at a manager's turn end with held worker forms.
+  `managers`; only the send moves); `role-changed`, `link-changed` and `standing-changed` when a row is tagged or its
+  link, worker rules or standing instructions change mid-life; `review-reminder` at a manager's turn end with held
+  worker forms.
 - `forms`: `form-handoff` to a manager reviewing a worker's form. The forms review hold reads the `delivered` receipt's
   turn number, and keeps the hold on a `read` receipt too (a manager that took it with `read_messages`), taking the
   manager's latest turn from chat's `turnStarted`.
@@ -239,10 +240,10 @@ The worker note pinned at each process start stays a row instruction, not a mess
 
 ## The stop hold
 
-When the user stops a manager's turn, the mailbox holds every message to that manager (D51). The user's own messages
-and form answers still reach it, on chat's path. The manager's `move_on` tool, or the `managers.moveOn` command,
-releases the hold, and the waiting messages arrive oldest first from the end of the current turn. The hold survives
-an app quit and a process end, and ends when the manager is closed. The manager's card shows Needs you while
+When the user stops a manager's turn, the mailbox holds every message to that manager (managers/D12). The user's own
+messages and form answers still reach it, on chat's path. The manager's `move_on` tool, or the `managers.moveOn`
+command, releases the hold, and the waiting messages arrive oldest first from the end of the current turn. The hold
+survives an app quit and a process end, and ends when the manager is closed. The manager's card shows Needs you while
 `mailbox.views` reads the row `held`.
 
 ## The agent's tools
@@ -261,7 +262,7 @@ Both are on the `auri` MCP server. A subagent calls them as itself, through chat
 ## What the user sees
 
 - **In a chat**: a delivered message draws as one collapsed row with its sender tag, kind and subject, opened to the
-  body on click; an app event draws dim. On a manager's chat-only row nothing of it draws (D35, D50).
+  body on click; an app event draws dim. On a manager's chat-only row nothing of it draws (managers/D4, managers/D11).
 - **Messages**, a section of every session's side pane, worker and manager alike, in the place of the removed Worker
   chat section and keeping its look (the user's word in the interview: "similar to today"): a running conversation,
   oldest at the top, each message a head line (sender, kind, time) over a bubble of its subject, received messages
@@ -316,9 +317,9 @@ A demo stage uses an in-memory store, so nothing of a demo reaches the files.
 ## Rejected
 
 - **A group chat or a room the user reads.** No coding harness keeps one for a manager with workers (R15 § Where the
-  field is converging); the user talks to the manager (D35).
+  field is converging); the user talks to the manager (managers/D4).
 - **Agents negotiating among themselves.** Cognition calls it "mostly a distraction" (R15.22).
-- **Converting the chatroom in place.** A different architecture is built fresh and the old one deleted (D55).
+- **Converting the chatroom in place.** A different architecture is built fresh and the old one deleted (managers/D16).
 - **Claude Code's `SendMessage`.** Claude-only, and it does not reach a session with no running process (R15
   § Recommendation, Peer sessions).
 - **The harness as the router.** Delivery works the same for Claude Code and Codex, so it is the app's

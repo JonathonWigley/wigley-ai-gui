@@ -105,14 +105,14 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
 
   A question may carry **`research`** — `{ "findings": [<id>, ...], "searches": [<query>, ...], "forked": "<line>" }`:
   the evidence behind a question the asking agent's settle test left open (the `auri` plugin's forms skill § Questions,
-  The settle test). `findings` lists the research finding and decision ids the question rests on, free strings such
-  as `R30.4` or `D58`, and may be empty. `searches` lists each search run, as its query, and holds at least one entry
-  when `findings` is empty. `forked` is one non-blank line: why the question stays open. All three keys are required
-  and no other is allowed. The app checks the format only and runs nothing. The card does not draw it; the reviewing
-  session's hand-off message shows it, one line per question (`Research:`, under `pass_round` below). The question
-  kind keeps the field optional, so a session with no reviewer is untouched. When a plugin's presenter route sends
-  the form to a reviewing session for review, the call fails for each question without `research`, except a question
-  with a `look` or an `approves` entry; the error names each such question and the field to add.
+  The settle test). `findings` lists the research finding and decision ids the question rests on, free strings such as
+  `R30.4` or `managers/D18`, and may be empty. `searches` lists each search run, as its query, and holds at least one
+  entry when `findings` is empty. `forked` is one non-blank line: why the question stays open. All three keys are
+  required and no other is allowed. The app checks the format only and runs nothing. The card does not draw it; the
+  reviewing session's hand-off message shows it, one line per question (`Research:`, under `pass_round` below). The
+  question kind keeps the field optional, so a session with no reviewer is untouched. When a plugin's presenter route
+  sends the form to a reviewing session for review, the call fails for each question without `research`, except a
+  question with a `look` or an `approves` entry; the error names each such question and the field to add.
 
   Each finding object — a review
   finding or deferred item that needs the user's decision — carries `origin`, which sets

@@ -369,7 +369,7 @@ leaves the flow in its last step.
     flow sets it, since a manager's list is its intake ledger: a manager on no claimed run gets none of the three, and
     a manager under a claimed run keeps the gate and re-show of that run's list.
   - A base whose workflow tracks no list turns the reminder off under a claimed run too, so a manager never gets a
-    turn-end reminder (D44: the reminder cost about 9% of a manager's spend for no work).
+    turn-end reminder (managers/D6: the reminder cost about 9% of a manager's spend for no work).
   - While the app cannot read the session's ledger (`intake` missing or failing, from the failed read until one
     succeeds), a list that is not a read plan answers `tracked: false`, so the edit gate fails open rather than deny
     every edit.
