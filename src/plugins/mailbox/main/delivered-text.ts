@@ -1,8 +1,9 @@
+import { clockTime } from '../../../shared/clock-text';
 import {
   type EnvelopeHeader,
   envelopeLine,
-  envelopeTime,
   neutralisedBody,
+  senderLabelOf,
 } from '../../../shared/mail-envelope';
 import type { MailMessage, OwedMail } from '../contract';
 
@@ -19,12 +20,9 @@ export function headerOf(
     kind: message.kind,
     copy,
     app: 'app' in message.from,
-    from:
-      'app' in message.from
-        ? `app:${message.from.app}`
-        : message.from.agent.title,
+    from: senderLabelOf(message.from),
     to: copy ? message.toTitles : [],
-    time: envelopeTime(new Date(message.at)),
+    time: clockTime(message.at),
     forwarding,
   };
 }

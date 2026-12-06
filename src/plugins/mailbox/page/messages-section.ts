@@ -45,19 +45,16 @@ export interface MessagesSectionDeps {
   ): Promise<unknown>;
 }
 
-// `part` draws a session's messages into its hub's Messages section, nothing
-// for a session whose view holds no message, so chat hides it there.
-// `changed` redraws each built section whose input or layout changed since its
-// last draw. `toggle` opens message `id` in a session's section, closing the
-// one open before, or closes it when open; `showAll` shows every message of the
-// session's view; both last for the app run. `showSamples` draws `view` in
-// row `rowId`'s place until its dispose; `forget` drops what the section keeps
-// for a row that left the side bar; `dispose` disposes every draw.
 export interface MessagesSection {
+  // Draws nothing for a session whose view holds no message, so chat hides it.
   part: ChatSidePart;
-  changed(): void;
+  viewChanged(sessionId: string): void;
+  // Redraws every section only when the row's title changed since it last did.
+  rowChanged(rowId: string): void;
+  // An open message and a show-all last for the app run.
   toggle(sessionId: string, id: number): void;
   showAll(sessionId: string): void;
+  // Draws `view` in row `rowId`'s place until its dispose.
   showSamples(rowId: string, view: MailView): Disposable;
   setLayouts(shown: ShownLayouts<Layout>): void;
   forget(sessionId: string): void;
@@ -100,6 +97,8 @@ export function createMessagesSection(
   const samples = new Map<string, MailView>();
   // Each session's counts, as last logged.
   const loggedTexts = new Map<string, string>();
+  // Each row's title as the sections last drew it, null once the row is gone.
+  const drawnTitles = new Map<string, string | null>();
 
   const titleText = (sessionId: string) => deps.titleOf(sessionId) ?? sessionId;
 
@@ -232,7 +231,17 @@ export function createMessagesSection(
         };
       },
     },
-    changed: () => drawEach([...held]),
+    viewChanged: (sessionId) => redrawSession(sessionId),
+    rowChanged(rowId) {
+      const title = deps.titleOf(rowId);
+      const isTitleDrawn =
+        drawnTitles.has(rowId) && drawnTitles.get(rowId) === title;
+      if (isTitleDrawn) {
+        return;
+      }
+      drawnTitles.set(rowId, title);
+      drawEach([...held]);
+    },
     toggle(sessionId, id) {
       const isClosing = expanded.get(sessionId) === id;
       if (isClosing) {
@@ -270,6 +279,7 @@ export function createMessagesSection(
       expanded.delete(sessionId);
       shownAll.delete(sessionId);
       loggedTexts.delete(sessionId);
+      drawnTitles.delete(sessionId);
     },
     dispose() {
       const holders = [...held];

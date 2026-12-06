@@ -132,7 +132,7 @@ type ReadQuery =
   | { kind: 'conversation'; id: number }
   | { kind: 'from'; from: string };
 
-type ArgsOrError<T> = { readonly args: T } | { readonly error: string };
+export type ArgsOrError<T> = { readonly args: T } | { readonly error: string };
 
 // `mailbox` is the mailbox a row's calls go to, once it is loaded; `project`
 // the project a row shows, null for a session not connected; `toolCaller`
@@ -190,7 +190,8 @@ function optionalRefs(value: unknown): MailRef[] | undefined {
   return value.map(({ type, value: refValue }) => ({ type, value: refValue }));
 }
 
-function parseSendArgs(args: unknown): ArgsOrError<AgentSendFields> {
+// `send_message`'s arguments checked, else the first refusal.
+export function parseSendArgs(args: unknown): ArgsOrError<AgentSendFields> {
   const fields = fieldsOf(args);
   const { to, kind, body } = fields;
   if (!isStringArray(to) || to.length === 0) {
@@ -365,9 +366,7 @@ function readTexts(
     .join('\n\n');
 }
 
-// `send_message` and `read_messages`, in every session, subagents included:
-// each call runs as the agent chat's stream names for it, and a call whose
-// agent it cannot name is refused.
+// `send_message` and `read_messages`, in every session, subagents included.
 export function createMailboxTools(deps: MailboxToolsDeps): {
   definitions: readonly ToolDefinition[];
   startSession(session: AgentSession): ToolSession;

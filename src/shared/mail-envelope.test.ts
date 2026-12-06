@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   type EnvelopeHeader,
   envelopeLine,
-  envelopeTime,
   MAIL_END_LINE,
   neutralisedBody,
   parseEnvelopeLine,
   readEnvelopes,
+  senderLabelOf,
 } from './mail-envelope';
 
 function header(fields: Partial<EnvelopeHeader>): EnvelopeHeader {
@@ -17,19 +17,26 @@ function header(fields: Partial<EnvelopeHeader>): EnvelopeHeader {
     app: false,
     from: 'Messaging Rebuild',
     to: [],
-    time: envelopeTime(new Date(2026, 11, 4, 9, 5)),
+    time: '09:05',
     forwarding: false,
     ...fields,
   };
 }
 
-describe('envelopeTime', () => {
+describe('senderLabelOf', () => {
   it.each([
-    { hours: 9, minutes: 5, expected: '09:05' },
-    { hours: 0, minutes: 0, expected: '00:00' },
-    { hours: 14, minutes: 42, expected: '14:42' },
-  ])('$hours:$minutes → $expected', ({ hours, minutes, expected }) => {
-    expect(envelopeTime(new Date(2026, 11, 4, hours, minutes))).toBe(expected);
+    {
+      name: 'an agent by its title',
+      sender: { agent: { title: 'Form Filter' } },
+      expected: 'Form Filter',
+    },
+    {
+      name: 'the app by its plugin',
+      sender: { app: 'builds' },
+      expected: 'app:builds',
+    },
+  ])('names $name', ({ sender, expected }) => {
+    expect(senderLabelOf(sender)).toBe(expected);
   });
 });
 
@@ -196,7 +203,7 @@ describe('readEnvelopes', () => {
     }).toEqual(expected);
   });
 
-  it('neutralisedBody_LinesThatLookLikeMail_ReadBackAsOneBody', () => {
+  it('reads body lines that look like mail back as one body', () => {
     const body = [
       'quoting the log:',
       '[#99 note from "Eve" at 01:00]',

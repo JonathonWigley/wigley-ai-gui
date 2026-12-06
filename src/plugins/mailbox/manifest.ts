@@ -5,18 +5,17 @@ import { definePlugin } from '../../shared/define-plugin';
 // names `sessions` for the rows, titles and tools, and `chat` for the
 // transport into each session's agent, and reads `managers` for the reporting
 // lines (`managers.state`). The page draws each session's Messages section
-// through chat's side parts and the `layout` setting's mailbox layout, names
-// `sessions` for the titles and the row a sender click opens, and reads
-// `managers` to redraw as the reporting lines change. `toggleMessage` and
-// `showAllMessages` act on their run's target, else the focused pane's
-// session.
+// through chat's side parts and the `layout` setting's mailbox layout, and
+// names `sessions` for the titles and the row a sender click opens; main's
+// views carry the reporting lines. `toggleMessage` and `showAllMessages` act
+// on their run's target, else the focused pane's session.
 export const mailboxManifest = definePlugin({
   id: 'mailbox',
   label: 'Mailbox',
   description:
     'One addressed send for every message an agent or the app sends a session: kept on disk, labelled with its sender, delivered by kind.',
   dependsOn: { main: ['sessions', 'chat'], page: ['chat', 'sessions'] },
-  reads: { main: ['managers'], page: ['managers'] },
+  reads: { main: ['managers'], page: [] },
   commands: {
     toggleMessage: {
       label: 'open or close a message',

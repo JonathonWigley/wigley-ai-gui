@@ -73,11 +73,8 @@ function sampleReceipt(
   };
 }
 
-// A manager's view over `managerId`, its worker `workerId` a demo session too:
-// the worker's question from yesterday and a build event, held back; a
-// worker-stopped event the manager replied to; a handoff between two workers,
-// copied; the manager's answer to that question; then, not taken in, a
-// blocker between two workers, copied, and the worker's new question.
+// A manager's sample view over `managerId`, its worker `workerId` a demo
+// session too.
 function managerSamples(
   managerId: string,
   managerTitle: string,
@@ -215,11 +212,7 @@ function managerSamples(
   };
 }
 
-// The page half of step `mailbox.traffic`, whose main half sends a question,
-// its answer and a progress note between two demo sessions through a stage
-// mailbox: the session hub, held shown with the Messages section expanded,
-// over the asker's conversation, then over the answerer's section showing a
-// manager's sample view. The samples and the hold end with the stage.
+// The page half of step `mailbox.traffic`; its samples end with the stage.
 export function registerDemoSteps(
   services: PageServices,
   deps: MailboxDemoPageDeps,

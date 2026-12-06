@@ -201,6 +201,60 @@ describe('read_messages', () => {
     expect(textOf(result)).toContain('#2');
   });
 
+  // Breaks if a read marks a message sent to the reader as a copy, or a manager's copy as sent.
+  it.each<{ case: string; to: string[]; copies: string[]; copy: boolean }>([
+    { case: 'sent to the reader', to: ['row-ann'], copies: [], copy: false },
+    {
+      case: 'copied to the reader',
+      to: ['row-bo'],
+      copies: ['row-ann'],
+      copy: true,
+    },
+    {
+      case: 'sent and copied to the reader',
+      to: ['row-ann'],
+      copies: ['row-ann'],
+      copy: false,
+    },
+  ])('reads a message $case whole', async ({ to, copies, copy }) => {
+    const message = mailMessage({ id: 3, to, copies });
+    const service = fakeService({
+      message: () => message,
+      visibleTo: () => true,
+    });
+
+    const result = await callAsAnn(service, READ_MESSAGES_TOOL, { id: 3 });
+
+    expect(textOf(result)).toBe(
+      deliveredText({ message, copy, forwarded: null }),
+    );
+  });
+
+  it.each<{ case: string; visible: number[]; expected: string | null }>([
+    {
+      case: 'the messages the caller may see',
+      visible: [1],
+      expected: deliveredText({
+        message: MESSAGES[0],
+        copy: false,
+        forwarded: null,
+      }),
+    },
+    { case: 'a refusal when it may see none', visible: [], expected: null },
+  ])('reads a conversation as $case', async ({ visible, expected }) => {
+    const service = fakeService({
+      conversation: () => MESSAGES,
+      visibleTo: (_rowId, id) => visible.includes(id),
+    });
+
+    const result = await callAsAnn(service, READ_MESSAGES_TOOL, {
+      replyTo: 1,
+    });
+
+    expect(result.isError ?? false).toBe(expected === null);
+    expect(textOf(result)).toBe(expected ?? 'no message #1 you can read');
+  });
+
   it('returns the waiting mail whole in order, then that none waits', async () => {
     const owed: OwedMail[] = MESSAGES.map((message) => ({
       message,

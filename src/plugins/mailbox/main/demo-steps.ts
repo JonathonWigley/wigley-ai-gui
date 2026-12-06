@@ -9,9 +9,33 @@ export interface MailboxDemoMainDeps {
   holdStage(rowIds: readonly string[]): MailboxService & Disposable;
 }
 
-// The demo sessions, launched in this order.
+// The demo sessions, launched in this order; each first message is its title.
 const ASKER = 'Mailbox Asker';
 const ANSWERER = 'Mailbox Answerer';
+// How long the sessions may take to show their titles, and how often the step
+// looks again.
+const TITLES_TIMEOUT_MS = 4_000;
+const TITLES_POLL_MS = 20;
+
+// Resolves once the stage names each row by its title, which every send
+// records; throws past TITLES_TIMEOUT_MS.
+async function waitForTitles(
+  services: Pick<MainServices, 'clock' | 'timers'>,
+  stage: MailboxService,
+  titles: ReadonlyMap<string, string>,
+): Promise<void> {
+  const deadline = services.clock.now() + TITLES_TIMEOUT_MS;
+  const isTitled = () =>
+    [...titles].every(([rowId, title]) => stage.titleOf(rowId) === title);
+  while (!isTitled()) {
+    if (services.clock.now() > deadline) {
+      throw new Error('mailbox demo sessions never showed their titles');
+    }
+    await new Promise<void>((resolve) => {
+      services.timers.set(resolve, TITLES_POLL_MS);
+    });
+  }
+}
 
 function agentOf(stage: MailboxService, rowId: string): Sender {
   return { agent: { rowId, agentId: null, title: stage.titleOf(rowId) } };
@@ -60,6 +84,14 @@ export function registerDemoSteps(
       const answerer = await context.launchSession(ANSWERER);
       const stage = deps.holdStage([asker, answerer]);
       try {
+        await waitForTitles(
+          services,
+          stage,
+          new Map([
+            [asker, ASKER],
+            [answerer, ANSWERER],
+          ]),
+        );
         const questionId = await sendOrThrow(
           stage,
           agentRequest({

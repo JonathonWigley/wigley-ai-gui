@@ -68,9 +68,12 @@ const PAST_THE_WINDOW = Array.from(
 
 const EMPTY_VIEW: MailView = { mail: [], held: null, replies: {} };
 
-// A section over views the test sets; every row is titled `Worker`.
+// A section over views the test sets; every row is titled `Worker` unless
+// `titles` says otherwise; `viewReads` counts the views the section modelled.
 function setUp(initial: Readonly<Record<string, MailView>>) {
   const views = new Map(Object.entries(initial));
+  const titles = new Map<string, string | null>();
+  const counts = { viewReads: 0 };
   const logged: string[] = [];
   const section = createMessagesSection({
     kit: {
@@ -90,8 +93,14 @@ function setUp(initial: Readonly<Record<string, MailView>>) {
       state: noLayoutState,
     },
     log: (message) => logged.push(message),
-    view: (sessionId) => views.get(sessionId) ?? null,
-    titleOf: () => 'Worker',
+    view: (sessionId) => {
+      counts.viewReads += 1;
+      return views.get(sessionId) ?? null;
+    },
+    titleOf: (rowId) => {
+      const title = titles.get(rowId);
+      return title === undefined ? 'Worker' : title;
+    },
     now: () => 0,
     runFor: async () => undefined,
   });
@@ -106,9 +115,9 @@ function setUp(initial: Readonly<Record<string, MailView>>) {
   };
   const setView = (sessionId: string, view: MailView) => {
     views.set(sessionId, view);
-    section.changed();
+    section.viewChanged(sessionId);
   };
-  return { section, summaries, logged, build, setView };
+  return { section, summaries, logged, build, setView, titles, counts };
 }
 
 function subjectsIn(parent: FakeElement): string[] {
@@ -153,14 +162,14 @@ describe('messages section', () => {
     ]);
   });
 
-  it('changed_UnchangedInput_KeepsTheDrawnPart', () => {
+  it('viewChanged_UnchangedInput_KeepsTheDrawnPart', () => {
     const { section, logged, build } = setUp({
       [WORKER]: viewOf(WORKER, ['Which branch?']),
     });
     const parent = build(WORKER);
     const drawn = parent.children[0];
 
-    section.changed();
+    section.viewChanged(WORKER);
 
     expect(parent.children[0]).toBe(drawn);
     expect(logged).toHaveLength(1);
@@ -186,6 +195,40 @@ describe('messages section', () => {
 
     expect(worker.children[0]).not.toBe(workerDrawn);
     expect(other.children[0]).toBe(otherDrawn);
+  });
+
+  it('viewChanged_ModelsOnlyItsSession', () => {
+    const { build, setView, counts } = setUp({
+      [WORKER]: viewOf(WORKER, ['Which branch?']),
+      [OTHER]: viewOf(OTHER, ['Which branch?']),
+    });
+    build(WORKER);
+    build(OTHER);
+    counts.viewReads = 0;
+
+    setView(WORKER, viewOf(WORKER, ['Which branch?', 'Main.']));
+
+    expect(counts.viewReads).toBe(1);
+  });
+
+  // Breaks if a row change that leaves its title alone re-models every section, or a title change re-models none.
+  it('rowChanged_RemodelsEverySectionOnlyWhenTheTitleChanged', () => {
+    const { section, build, titles, counts } = setUp({
+      [WORKER]: viewOf(WORKER, ['Which branch?']),
+      [OTHER]: viewOf(OTHER, ['Which branch?']),
+    });
+    build(WORKER);
+    build(OTHER);
+    section.rowChanged('row-ann');
+    counts.viewReads = 0;
+
+    section.rowChanged('row-ann');
+    const readsForSameTitle = counts.viewReads;
+    titles.set('row-ann', null);
+    section.rowChanged('row-ann');
+
+    expect(readsForSameTitle).toBe(0);
+    expect(counts.viewReads).toBe(2);
   });
 
   it('showSamples_Dispose_RestoresTheRowsView', () => {

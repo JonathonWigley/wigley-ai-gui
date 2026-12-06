@@ -1,10 +1,10 @@
 import type { RetroTrigger } from '../../../contracts/contributions';
 import type { FileEntry, Files } from '../../../contracts/files';
 import { errorText } from '../../../shared/error-text';
+import { senderLabelOf } from '../../../shared/mail-envelope';
 import type {
   EventData,
   MailKind,
-  MailMessage,
   MailRef,
   Receipt,
   ReceiptState,
@@ -74,8 +74,9 @@ function requestsPath(fileName: string): string {
   return `${REQUESTS_FOLDER}/${fileName}`;
 }
 
-// The request files in `requests/` of the plugin data `data`. `write` writes an item's request with its row's mail, false when the write fails; `remove` deletes an item's file, nothing there no error; `sweep` deletes every
-// file but `keep`'s, a file a quit or a dropped run left. Each failure is logged through `log`, never thrown.
+// The request files in `requests/` of the plugin data `data`. `write` writes an item's request with its row's mail,
+// false when the write fails; `remove` deletes an item's file, nothing there no error; `sweep` deletes every file but
+// `keep`'s, a file a quit or a dropped run left. Each failure is logged through `log`, never thrown.
 export function createRequestFiles(
   data: Files,
   log: (line: string) => void,
@@ -159,12 +160,12 @@ function requestMessage(
   return {
     id: message.id,
     at: new Date(message.at).toISOString(),
-    from: 'agent' in from ? from.agent.title : `app:${from.app}`,
+    from: senderLabelOf(from),
     fromRow: agent?.rowId ?? null,
     fromAgent: agent?.agentId ?? null,
     to: [...message.toTitles],
     toRows: [...message.to],
-    copy: rowId !== null && isCopyTo(message, receipts, rowId),
+    copy: rowId !== null && message.copies.includes(rowId),
     kind: message.kind,
     subject: message.subject,
     body: message.body,
@@ -175,21 +176,6 @@ function requestMessage(
     data: message.data,
     receipts: receipts.map(requestReceipt),
   };
-}
-
-// True when `rowId` got `message` only as its manager's copy: neither its sender nor a recipient.
-function isCopyTo(
-  message: MailMessage,
-  receipts: readonly Receipt[],
-  rowId: string,
-): boolean {
-  const isSender =
-    'agent' in message.from && message.from.agent.rowId === rowId;
-  const isRecipient = message.to.includes(rowId);
-  const hasCopyReceipt = receipts.some(
-    (receipt) => receipt.rowId === rowId && receipt.copy,
-  );
-  return !isSender && !isRecipient && hasCopyReceipt;
 }
 
 function requestReceipt(receipt: Receipt): RequestReceipt {

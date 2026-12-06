@@ -1,4 +1,5 @@
 import { clockTime, dayText } from '../../../shared/clock-text';
+import { senderLabelOf } from '../../../shared/mail-envelope';
 import type { MailMessage, MailView, ReceiptState, RowMail } from '../contract';
 import type { MessageItem, MessagesInput } from '../layouts/layout';
 
@@ -41,12 +42,6 @@ function directionOf(message: MailMessage, rowId: string): Direction {
   return message.copies.includes(rowId) ? 'copied' : 'between';
 }
 
-function senderText(message: MailMessage): string {
-  return 'agent' in message.from
-    ? message.from.agent.title
-    : `app:${message.from.app}`;
-}
-
 // Each recipient's title while the side bar holds it, else its title at send
 // time.
 function recipientsText(
@@ -60,7 +55,8 @@ function recipientsText(
 
 // A message sent or copied to `rowId` whose last receipt for the row leaves it
 // owed: queued, held or handed back.
-function isNotTakenIn(entry: RowMail, rowId: string, direction: Direction) {
+function isNotTakenIn(entry: RowMail, rowId: string): boolean {
+  const direction = directionOf(entry.message, rowId);
   const isDeliveredToRow = direction === 'received' || direction === 'copied';
   const last = entry.receipts.findLast((receipt) => receipt.rowId === rowId);
   return (
@@ -71,11 +67,14 @@ function isNotTakenIn(entry: RowMail, rowId: string, direction: Direction) {
 }
 
 function tagsOf(message: MailMessage): string[] {
-  return [
-    ...message.refs.map(({ type, value }) => `${type} ${value}`),
-    ...(message.replyTo === null ? [] : [`re #${message.replyTo}`]),
-    ...(message.forwardOf === null ? [] : [`fwd #${message.forwardOf}`]),
-  ];
+  const tags = message.refs.map(({ type, value }) => `${type} ${value}`);
+  if (message.replyTo !== null) {
+    tags.push(`re #${message.replyTo}`);
+  }
+  if (message.forwardOf !== null) {
+    tags.push(`fwd #${message.forwardOf}`);
+  }
+  return tags;
 }
 
 function itemOf(
@@ -97,13 +96,13 @@ function itemOf(
     day: dayText(message.at, input.now),
     side: direction === 'sent' ? 'right' : 'left',
     from: isOverheard
-      ? `${senderText(message)} → ${recipientsText(message, input.titleOf)}`
-      : senderText(message),
+      ? `${senderLabelOf(message.from)} → ${recipientsText(message, input.titleOf)}`
+      : senderLabelOf(message.from),
     fromRowId: isSenderShown ? senderRowId : null,
     kind: message.kind,
     warn: WARNING_KINDS.has(message.kind) && !answered.has(message.id),
     dim: 'app' in message.from || message.kind === 'progress',
-    notTakenIn: isNotTakenIn(entry, input.rowId, direction),
+    notTakenIn: isNotTakenIn(entry, input.rowId),
     subject: message.subject,
     open: isOpen,
     body: isOpen ? message.body : null,
@@ -115,25 +114,24 @@ function itemOf(
   };
 }
 
-// A row's mailbox view as its Messages section shows it: every message as an
-// item, oldest first, then the newest `MESSAGES_SHOWN` of them unless
+// A row's mailbox view as its Messages section shows it: the newest
+// `MESSAGES_SHOWN` messages as items, oldest first, or every one when
 // `showAll`. A `question` or `blocker` is answered once any message of the
 // view names it in `replyTo`.
 export function messagesModel(input: MessagesModelInput): MessagesInput {
+  const { mail } = input.view;
   const answered = new Set(
-    input.view.mail.flatMap(({ message }) =>
+    mail.flatMap(({ message }) =>
       message.replyTo === null ? [] : [message.replyTo],
     ),
   );
   const replyBy = input.titleOf(input.rowId) ?? input.rowId;
-  const all = input.view.mail.map((entry) =>
-    itemOf(entry, input, answered, replyBy),
-  );
-  const items = input.showAll ? all : all.slice(-MESSAGES_SHOWN);
+  const shown = input.showAll ? mail : mail.slice(-MESSAGES_SHOWN);
+  const items = shown.map((entry) => itemOf(entry, input, answered, replyBy));
   return {
     items,
-    earlier: all.length - items.length,
+    earlier: mail.length - items.length,
     firstNotTakenIn: items.find(({ notTakenIn }) => notTakenIn)?.id ?? null,
-    notTakenIn: all.filter(({ notTakenIn }) => notTakenIn).length,
+    notTakenIn: mail.filter((entry) => isNotTakenIn(entry, input.rowId)).length,
   };
 }

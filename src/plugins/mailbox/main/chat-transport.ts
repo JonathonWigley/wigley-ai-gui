@@ -5,9 +5,9 @@ import type {
   ChatSessionInfo,
   SendPrefix,
 } from '../../chat/contract';
+import { senderLabelOf } from '../../../shared/mail-envelope';
 import type {
   LeadBatch,
-  MailMessage,
   OwedMail,
   RecipientState,
   Transport,
@@ -40,17 +40,10 @@ interface LeadWatch {
   isDelivered: boolean;
 }
 
-function senderLabel(message: MailMessage): string {
-  return 'app' in message.from
-    ? `app:${message.from.app}`
-    : message.from.agent.title;
-}
-
-// The mail notes of one write carrying `batch`, one per item in order.
 function batchMail(batch: readonly OwedMail[]): MailNote[] {
   return batch.map(({ message, copy }) => ({
     id: message.id,
-    from: senderLabel(message),
+    from: senderLabelOf(message.from),
     kind: message.kind,
     subject: message.subject,
     copy,
@@ -58,7 +51,6 @@ function batchMail(batch: readonly OwedMail[]): MailNote[] {
   }));
 }
 
-// One write's text: each message's envelope and body, a blank line between.
 function batchText(batch: readonly OwedMail[]): string {
   return batch.map(deliveredText).join('\n\n');
 }
@@ -67,13 +59,7 @@ function batchMessage(batch: readonly OwedMail[]): UserMessage {
   return { text: batchText(batch), images: [], mail: batchMail(batch) };
 }
 
-// The mailbox's transport into chat sessions. A row chat does not own, or
-// whose `chat.session` is not written yet, has none. `into-turn` writes by
-// `sendIntoTurn` and reports the latest `turnStarted` turn heard for the row;
-// `start-turn` writes by `sendForReview`, whose turn it reports, null being
-// not taken. A lead leads chat's next turn-starting write as a send prefix
-// and is taken with the first turn that starts after chat read it; chat
-// reads none while the row is in a turn.
+// The mailbox's transport into the sessions chat owns.
 export function createChatTransport(
   deps: ChatTransportDeps,
 ): Transport & Disposable {

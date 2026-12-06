@@ -6,7 +6,6 @@ import type {
 } from '../../../contracts/plugin';
 import { kitCommandsOf } from '../../../shared/page/layout-host/base-kit';
 import { chatPageKey } from '../../chat/contract';
-import { managersStateSlot } from '../../managers/contract';
 import {
   editableTitle,
   followRows,
@@ -26,8 +25,9 @@ import { createMessagesSection } from './messages-section';
 type MailboxApi = PageApi<typeof mailboxManifest, ChannelShape>;
 
 // Draws every session hub's Messages section through chat's side parts and the
-// `mailbox.layout` layout, from main's `mailbox.views`, redrawn on each change
-// of the views, of `managers.state`, of the session rows and of the layouts.
+// `mailbox.layout` layout, from main's `mailbox.views`: a session's section
+// redraws when its view changes, every section when a row's title or the
+// layouts change.
 // `toggleMessage` and `showAllMessages` act on their run's target, else the
 // focused pane's session (`sessions.active`). Registers the Messages demo
 // step's page half.
@@ -39,7 +39,6 @@ export const mailboxPagePart: PagePart<typeof mailboxManifest> = {
     const chat = api.dependency(chatPageKey);
     const sessions = api.dependency(sessionsPageKey);
     const views = api.state.read(mailboxViewsSlot);
-    const managersState = api.state.read(managersStateSlot);
     const rows = api.state.read(sessionsRowsSlot);
     const activeSession = api.state.read(sessionsActiveSlot);
 
@@ -72,9 +71,8 @@ export const mailboxPagePart: PagePart<typeof mailboxManifest> = {
       now: () => services.clock.now(),
     });
 
-    views.on(() => section.changed());
-    managersState.on(() => section.changed());
-    rows.on(() => section.changed());
+    views.on((sessionId) => section.viewChanged(sessionId));
+    rows.on((rowId) => section.rowChanged(rowId));
     followRows(rows, { removed: (sessionId) => section.forget(sessionId) });
 
     api.layouts.show<Layout>({

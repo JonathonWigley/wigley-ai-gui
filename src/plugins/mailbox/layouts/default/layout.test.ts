@@ -51,12 +51,9 @@ function treeLines(root: FakeElement): string[] {
   const pending = root.children.map((node) => ({ node, depth: 0 })).reverse();
   while (pending.length > 0) {
     const { node, depth } = pending.pop()!;
-    lines.push(
-      [
-        `${'  '.repeat(depth)}${node.className} ${node.part}`.trimEnd(),
-        ...(node.click === '' ? [] : [`(${node.click})`]),
-      ].join(' '),
-    );
+    const line = `${'  '.repeat(depth)}${node.className} ${node.part}`;
+    const click = node.click === '' ? '' : ` (${node.click})`;
+    lines.push(`${line.trimEnd()}${click}`);
     pending.push(
       ...node.children
         .map((child) => ({ node: child, depth: depth + 1 }))

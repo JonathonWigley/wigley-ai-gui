@@ -8,9 +8,8 @@
 // - the section's frame, its title, its summary (the count of messages the agent has not taken in) and its fold, which
 //   are chat's;
 // - no keys and no focus: the part takes neither;
-// - every redraw: on each change of the session's mailbox view, of the managers state, of the session rows and of the
-//   layouts, and on a message's toggle and a show-all. There is no timer, so times and day lines change only at a
-//   redraw.
+// - every redraw: on each change of the session's mailbox view, of a row's title and of the layouts, and on a
+//   message's toggle and a show-all. There is no timer, so times and day lines change only at a redraw.
 import type { BaseKit } from '../../../shared/page/layout-host/kit';
 
 // One message as the section shows it. `time` is the local `HH:MM` it was sent; `day` its day line (`Today`,

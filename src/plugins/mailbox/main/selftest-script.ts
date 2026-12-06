@@ -19,8 +19,9 @@ const ANSWERER_TITLE = 'mailbox self-test answerer';
 const QUESTION_BODY = 'Is clone 3 free for the build?';
 const ANSWER_BODY = 'Yes, take it.';
 
-// How long the whole exchange may take, and how often a wait looks again.
-const EXCHANGE_TIMEOUT_MS = 10_000;
+// How long the whole exchange may take, inside the self-test runner's 5 s
+// result wait, and how often a wait looks again.
+const EXCHANGE_TIMEOUT_MS = 4_000;
 const WAIT_POLL_MS = 20;
 
 export interface MailboxSelfTestDeps {
@@ -77,11 +78,8 @@ function isDeliveredInTurn(receipt: Receipt | null): boolean {
   return receipt?.state === 'delivered' && receipt.turn !== null;
 }
 
-// `open` launches the asker's session, then the answerer's, each with its
-// title as its first message, and shows the answerer's row. Once the
-// answerer is idle, the asker's main agent sends it a question through the
-// path `send_message` runs; the answerer's chat takes it in a turn under its
-// envelope line, and the answerer's main agent answers it with `replyTo`.
+// One question and its answer between two launched sessions, sent as
+// `send_message` sends.
 export function mailboxSelfTestScript(
   deps: MailboxSelfTestDeps,
 ): SelfTestScript {

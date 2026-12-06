@@ -37,7 +37,7 @@ function owed(
     message: mailMessage({
       id,
       kind: fields.kind ?? 'note',
-      ...(fields.from === undefined ? {} : { from: fields.from }),
+      from: fields.from ?? ANN,
       body,
       subject: body,
       to: [ROW],
@@ -58,9 +58,9 @@ function owed(
 
 // The transport over a fake of chat's exports: `ROW` has profile `work` and
 // `state`; `turnStarted` and `turnFinished` are fired by the test.
-function startTransport(state: ChatState | undefined = IDLE) {
+function startTransport(state: ChatState = IDLE) {
   const fake = {
-    state,
+    state: state as ChatState | undefined,
     profile: 'work' as string | null,
     prefixReader: null as
       | ((row: { rowId: string }) => SendPrefix | null)
@@ -153,8 +153,9 @@ describe('createChatTransport', () => {
       expected: 'in-turn',
     },
   ])('maps $name to $expected', ({ profile, state, expected }) => {
-    const { fake, transport } = startTransport(state);
+    const { fake, transport } = startTransport();
     fake.profile = profile;
+    fake.state = state;
 
     expect(transport.stateOf(ROW)).toBe(expected);
   });

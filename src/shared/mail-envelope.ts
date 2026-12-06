@@ -22,13 +22,11 @@ const ENVELOPE_LINE = new RegExp(
   String.raw`^\[(forwarding )?#([1-9]\d*) ([a-z]+(?:-[a-z]+)*)( copy)? from (app:[a-z0-9-]+|${QUOTED_TITLE})(?: to (${QUOTED_TITLE}(?:, ${QUOTED_TITLE})*))? at (\d{2}:\d{2})\]$`,
 );
 
-function twoDigits(value: number): string {
-  return String(value).padStart(2, '0');
-}
-
-// `at`'s local hours and minutes as `HH:MM`.
-export function envelopeTime(at: Date): string {
-  return `${twoDigits(at.getHours())}:${twoDigits(at.getMinutes())}`;
+// A sender as every message line names it: `app:<plugin>` for the app.
+export function senderLabelOf(
+  sender: { agent: { title: string } } | { app: string },
+): string {
+  return 'app' in sender ? `app:${sender.app}` : sender.agent.title;
 }
 
 function quoted(title: string): string {
@@ -117,12 +115,7 @@ interface OpenMessage {
   lines: string[];
 }
 
-// `text` holding delivered messages split back into its parts: `before` the
-// text ahead of the first envelope line, each message's header and body, and
-// `after` the text past `MAIL_END_LINE`. A forwarding line stays in its
-// forwarder's body. One blank line that separates parts is dropped from the
-// part before it, and from the start of `after`; each body line
-// `neutralisedBody` escaped is restored.
+// A forwarding line stays in its forwarder's body.
 export function readEnvelopes(text: string): {
   before: string;
   mail: readonly { header: EnvelopeHeader; body: string }[];

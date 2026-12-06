@@ -40,12 +40,17 @@ const layout = {
 
 /** @param {import('../layout').MessageItem} item */
 function messageClass(item) {
-  return [
-    'mailbox-messages-message',
-    ...(item.side === 'right' ? ['is-own'] : []),
-    ...(item.notTakenIn ? ['is-new'] : []),
-    ...(item.dim ? ['is-dim'] : []),
-  ].join(' ');
+  const classes = ['mailbox-messages-message'];
+  if (item.side === 'right') {
+    classes.push('is-own');
+  }
+  if (item.notTakenIn) {
+    classes.push('is-new');
+  }
+  if (item.dim) {
+    classes.push('is-dim');
+  }
+  return classes.join(' ');
 }
 
 /**
