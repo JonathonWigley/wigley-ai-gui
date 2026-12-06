@@ -1,6 +1,6 @@
 # 04 — Out-of-app forms readers in the app repo
 
-Status: not started
+Status: done
 Type: Batch
 Rung: standard · follows each script's own item-list pattern (`ITEM_FIELDS` in `look-checks/looks.py`, the `questions` read in `recall/hook.py`) and adds no shared interface
 Wave: 1 · Depends on: none
@@ -54,3 +54,7 @@ Tests:
 
 Done when: the three suites above pass. Runtime checks (a live `ask_round` with a memory review through the look-checks hook) are in "11-final-verification.md".
 Commit:    one commit for the group
+
+## Proof
+
+Commit 2d67e5737 · proof: diff read: ITEM_FIELDS pinned tuple, _field_texts, Memory review section line and ITEMS_CUT, relay memory_reviews [] present; Python, no compile; tests wait for the gate · concerns: recall sections now (label, title, hits); non-dict questions skipped in recall (was fail-open); test_relay.py ~377 asserts findings only, fixture covers memory_reviews

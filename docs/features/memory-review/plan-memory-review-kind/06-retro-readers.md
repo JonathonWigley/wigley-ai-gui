@@ -1,6 +1,6 @@
 # 06 — Retro readers in the ai repo
 
-Status: not started
+Status: done
 Type: Task
 Rung: standard · follows the `_kind_items` pattern in `picks.py` for one more item kind; every count rule is pinned below
 Wave: 1 · Depends on: none
@@ -122,3 +122,5 @@ round trip is "11-final-verification.md" check 1.
 Commit: one commit for the group: "retro: read Memory Review answers from saved forms".
 
 ## Proof
+
+Commit e8ebdf983 · proof: diff read: MEMORY_REVIEW, MEMORY_REVIEW_CHOICES and kind_of_item memory_review present in picks.py; pick_key m mark; Python, no compile; tests wait for the gate · concerns: fixed labels passed as a labels parameter to _choice_pick/_choice_label; extra test test_memory_reviews_count_toward_the_item_cap

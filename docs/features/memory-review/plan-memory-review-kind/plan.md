@@ -241,8 +241,8 @@ Critical path: 01 → 05 → 07 → 08 → 10
 - [ ] [Shared memoryReviewCard primitive](01-shared-card.md)
 - [ ] [Forms main kind memory_review](02-forms-main-kind.md)
 - [ ] [Factory ledger, report and decisions-review prompt](03-factory-scripts.md)
-- [ ] [Out-of-app forms readers in the app repo](04-app-readers.md)
-- [ ] [Retro readers in the ai repo](06-retro-readers.md)
+- [x] [Out-of-app forms readers in the app repo](04-app-readers.md)
+- [x] [Retro readers in the ai repo](06-retro-readers.md)
 
 ### Wave 2
 - [ ] [Forms page kind and default card](05-forms-page-kind.md) — after 01, 02
@@ -260,10 +260,14 @@ Critical path: 01 → 05 → 07 → 08 → 10
 
 ## Run log
 
-Review base: <sha, written by wigley:make at preflight>
+Review base: d7ab3bce2
 
 ### Groups
+- 06 · standard · e8ebdf983 · diff read: MEMORY_REVIEW, MEMORY_REVIEW_CHOICES and kind_of_item memory_review present in picks.py; pick_key m mark; Python, no compile; tests wait for the gate · concerns: fixed labels passed as a labels parameter to _choice_pick/_choice_label; extra test test_memory_reviews_count_toward_the_item_cap
+- 04 · standard · 2d67e5737 · diff read: ITEM_FIELDS pinned tuple, _field_texts, Memory review section line and ITEMS_CUT, relay memory_reviews [] present; Python, no compile; tests wait for the gate · concerns: recall sections now (label, title, hits); non-dict questions skipped in recall (was fail-open); test_relay.py ~377 asserts findings only, fixture covers memory_reviews
 ### Contract changes
 ### Rulings
+- Two repos, two review bases: app d7ab3bce2, ai repo d8ee3a83d (worktree branch memory-review-kind in each) — the plan spans both repos — a single base would miss the ai range · main agent
+- Task 06 commit e8ebdf983 sits in the ai repo (worktree branch memory-review-kind) — the plan spans both repos — main agent · group 06
 ### Review rounds
 ### Test gate
