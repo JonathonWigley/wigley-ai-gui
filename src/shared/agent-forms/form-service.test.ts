@@ -1837,7 +1837,8 @@ describe('routing', () => {
     return { routing, held, answersHeld, change };
   }
 
-  // Owner 'app-1' under a routing that starts on `route`.
+  // Owner 'app-1' under a routing that starts on `route`, logging nowhere
+  // unless `more` names a log.
   function startRouted(
     route: AgentFormRoute | null,
     more: Parameters<typeof newService>[1] = {},
@@ -1845,6 +1846,7 @@ describe('routing', () => {
     const routed = fakeRouting(route);
     const service = newService(globalTimers, {
       routing: routed.routing,
+      log: () => {},
       ...more,
     });
     const session = service.startSession({ id: 'app-1', info: SESSION });

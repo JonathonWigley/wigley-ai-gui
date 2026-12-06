@@ -1657,10 +1657,10 @@ const REPEAT_SETTINGS = {
   probeRepeatShare: 1,
 };
 
-// Saves a form the worker submitted 20 days before the harness clock's 0,
-// with a blind first pick on its one question and the two notes that make
-// the worker engaged, so a form it opens under REPEAT_SETTINGS draws the
-// app's repeat question.
+// Saves a form the worker submitted 20 days before the harness clock's 0 and
+// whose answers it received, with a blind first pick on its one question and
+// the two notes that make the worker engaged, so a form it opens under
+// REPEAT_SETTINGS draws the app's repeat question.
 async function seedRepeatSource(
   routed: ReturnType<typeof startRouted>,
 ): Promise<void> {
@@ -1672,6 +1672,7 @@ async function seedRepeatSource(
       session_id: `host-${WORKER}`,
       created: -20 * 24 * 60 * 60,
       outcome: 'submitted',
+      returned: true,
       args: FIRST_ROUND_ARGS,
       body: {
         ...ALLOW_BODY,
