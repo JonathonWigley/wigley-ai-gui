@@ -187,16 +187,48 @@
   margin: 0 0 var(--wg-space-1);
 }
 
-/* Each tag a pill on the row, wrapping whole; one wider than the row ends in an ellipsis. */
+/* Each tag a pill on the row, wrapping whole at its own width; one wider than the row ends in an ellipsis. */
 [data-layout-owner='mailbox'][data-layout='default']
   .mailbox-messages-tags
   > * {
+  flex: none;
   box-sizing: border-box;
   max-width: 100%;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A path tag starts at 8em, so it shares a row with the short tags, and grows to its full text in the room left;
+   short of that, its head ends in an ellipsis and its tail (the file name) stays whole, and only a tail wider than
+   the whole tag shortens too. */
+[data-layout-owner='mailbox'][data-layout='default']
+  .mailbox-messages-tags
+  > .is-path {
+  display: inline-flex;
+  flex: 1 1 0;
+  min-width: min(8em, 100%);
+  max-width: max-content;
+}
+
+[data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-tag-head,
+[data-layout-owner='mailbox'][data-layout='default']
+  .mailbox-messages-tag-tail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-layout-owner='mailbox'][data-layout='default']
+  .mailbox-messages-tag-head {
+  flex: 0 1000 auto;
+}
+
+[data-layout-owner='mailbox'][data-layout='default']
+  .mailbox-messages-tag-tail {
+  flex: 0 1 auto;
 }
 
 [data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-tags {

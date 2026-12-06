@@ -6,8 +6,8 @@
 // divider above the oldest not taken in; each message a head of sender, kind
 // and time over a bubble of its subject, the session's own sends on the right,
 // every other message on the left. An opened bubble adds the body and its
-// tags, each tag titled with its full text; a reply goes set in under its
-// message.
+// tags, each tag titled with its full text and a path tag shortened from the
+// middle; a reply goes set in under its message.
 
 /** @type {import('../layout').CompleteLayout} */
 const layout = {
@@ -111,9 +111,31 @@ function drawOpened(bubble, item, kit) {
   if (item.tags.length > 0) {
     const tags = kit.el(body, 'div', 'mailbox-messages-tags');
     for (const tag of item.tags) {
-      kit.tag(tags, tag, 'neutral').title = tag;
+      drawTag(tags, tag, kit);
     }
   }
+}
+
+/**
+ * A tag titled with its full text. One holding a `/` (a path) is a head, the
+ * text before its last `/`, and a tail from that `/` on, so a tag wider than
+ * its room shortens from the middle and keeps its file name whole.
+ *
+ * @param {HTMLElement} tags
+ * @param {string} text
+ * @param {import('../layout').MessagesKit} kit
+ */
+function drawTag(tags, text, kit) {
+  const lastSlash = text.lastIndexOf('/');
+  if (lastSlash < 0) {
+    kit.tag(tags, text, 'neutral').title = text;
+    return;
+  }
+  const tag = kit.tag(tags, '', 'neutral');
+  tag.className = `${tag.className} is-path`;
+  tag.title = text;
+  kit.el(tag, 'span', 'mailbox-messages-tag-head', text.slice(0, lastSlash));
+  kit.el(tag, 'span', 'mailbox-messages-tag-tail', text.slice(lastSlash));
 }
 
 export default layout;

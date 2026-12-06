@@ -267,7 +267,7 @@ Both are on the `auri` MCP server. A subagent calls them as itself, through chat
   oldest at the top, each message a head line (sender, kind, time) over a bubble of its subject, received messages
   on the left and the session's own sends on the right, a `not taken in` divider, day lines, the newest five with a
   `Show <n> earlier` link, and a count of the messages the agent has not taken in. A click on a bubble opens its
-  body under the subject, without the first line when that line is the subject, and its refs as pills, or closes it;
+  body under the subject, without the first line when that line is the subject, and its refs as pills sharing a row where they fit, a path ref shortened from the middle so its file name stays whole, or closes it;
   a click on a link in it, or one that ends a text selection, leaves it as it is. The session's reply in a turn that mail alone started (chat's `mailTurnReply`) goes as a line set in under the newest message that turn took in (chat's `mailIds`, known as the turn ends, which its `delivered` receipt may not yet be), since
   that turn draws nothing in a chat-only row. A manager's section adds every message to or from its workers, the
   copies included, so the manager's own sends show beside its workers'.

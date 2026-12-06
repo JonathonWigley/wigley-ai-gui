@@ -106,8 +106,9 @@ describe('default mailbox layout', () => {
   // Breaks if the earlier link draws at 0 or loses its click, a day line repeats within a day, the divider lands beside
   // the wrong message, an own send loses its side, the kind leaves the sender's run, a warning kind loses its class, a
   // dim or new message loses its mark, a gone sender gets a click, a bubble loses its toggle, an open bubble loses its
-  // body, its tags or a tag's full-text title, an open bubble with nothing under its subject draws an empty body, or the
-  // reply drops.
+  // body, its tags or a tag's full-text title, a path tag loses its head and tail split at the last `/` (so it would
+  // shorten from the end and cut the file name), a tag with no `/` gets split, an open bubble with nothing under its
+  // subject draws an empty body, or the reply drops.
   it.each<{ case: string; input: MessagesInput; expected: string[] }>([
     {
       case: 'earlier link, day lines, divider and sides',
@@ -167,7 +168,7 @@ describe('default mailbox layout', () => {
           dim: true,
           open: true,
           body: 'Forms Task stopped.',
-          tags: ['file src/a.ts', 're #4'],
+          tags: ['file src/plugins/a.ts', 're #4'],
           reply: 'Moves to review next.',
         }),
       ]),
@@ -184,7 +185,9 @@ describe('default mailbox layout', () => {
         '    mailbox-messages-body div:',
         '      mailbox-messages-markdown markdown:Forms Task stopped.',
         '      mailbox-messages-tags div:',
-        '         tag:neutral:file src/a.ts [file src/a.ts]',
+        '         is-path tag:neutral: [file src/plugins/a.ts]',
+        '          mailbox-messages-tag-head span:file src/plugins',
+        '          mailbox-messages-tag-tail span:/a.ts',
         '         tag:neutral:re #4 [re #4]',
         '  mailbox-messages-reply div:',
         '    mailbox-messages-reply-label span:Me',
