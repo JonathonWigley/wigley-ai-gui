@@ -1322,6 +1322,7 @@ interface RoutedSetup {
   // run out.
   reviewTurns?: readonly (number | null | Promise<number | null>)[];
   profileOf?: (sessionId: string) => string | null;
+  settings?: (typeof formsManifest)['settings'];
 }
 
 // Forms over `toolSessionsFake` with the workers `row-w` and `row-w2` routed
@@ -1355,6 +1356,7 @@ function startRouted(setup: RoutedSetup = {}) {
       }),
       sessions.dependency,
     ],
+    ...(setup.settings === undefined ? {} : { settings: setup.settings }),
     services: {
       homeDir: '/home/user',
       alerts: { setOpenCount() {} },
@@ -1646,6 +1648,45 @@ const SETTLES_EVERY_ITEM_REFUSAL =
 // A reviewer's settle of a question to its second choice.
 const SETTLE_D58 = { choice: 2, cite: 'D58' };
 
+// The repeat question the only probe drawn, on every past blind pick.
+const REPEAT_SETTINGS = {
+  ...formsMainPart.manifest.settings,
+  probeBlindEnabled: false,
+  probeFormatEnabled: false,
+  probeSettleAuditEnabled: false,
+  probeRepeatShare: 1,
+};
+
+// Saves a form the worker submitted 20 days before the harness clock's 0,
+// with a blind first pick on its one question and the two notes that make
+// the worker engaged, so a form it opens under REPEAT_SETTINGS draws the
+// app's repeat question.
+async function seedRepeatSource(
+  routed: ReturnType<typeof startRouted>,
+): Promise<void> {
+  await routed.harness.files.write(
+    posixPaths.join('/home/user', SAVED_ROUNDS_FOLDER, 'r-past.json'),
+    JSON.stringify({
+      id: 'r-past',
+      fingerprint: 'fp-past',
+      session_id: `host-${WORKER}`,
+      created: -20 * 24 * 60 * 60,
+      outcome: 'submitted',
+      args: FIRST_ROUND_ARGS,
+      body: {
+        ...ALLOW_BODY,
+        note: 'Keep names short.',
+        answers: ALLOW_BODY.answers.map((answer) => ({
+          ...answer,
+          notes: 'Short wins.',
+        })),
+      },
+      probes: [{ probe: 'blind', index: 0, first_pick: 2, revealed_at: 1 }],
+    }),
+  );
+  await flush();
+}
+
 // The worker asks TWO_QUESTIONS_ARGS, the presenter passes it with question 1
 // settled by SETTLE_D58, the user submits ALLOW_BODY, which picks choice 1 of
 // the one question shown, and the presenter releases the answers.
@@ -1740,12 +1781,14 @@ describe('presenter route', () => {
 
   // Breaks if pass_round shows a round held for another session, takes a bad
   // index or a malformed settle, drops the changed recommend, shows a form
-  // whose every question and finding it settles, or lets that refusal win
-  // over an item's own settle refusal.
+  // whose every question and finding it settles, counts the app's repeat
+  // question among them, or lets that refusal win over an item's own settle
+  // refusal.
   it.each<{
     case: string;
     caller: string;
     round?: object;
+    repeatDrawn?: boolean;
     args: (roundId: string) => object;
     expected: (roundId: string) => ToolResult;
     recommend: number | null;
@@ -1808,6 +1851,21 @@ describe('presenter route', () => {
       args: (roundId: string) => ({
         round_id: roundId,
         items: [{ kind: 'question', index: 1, settle: SETTLE_D58 }],
+      }),
+      expected: () => errorResult(SETTLES_EVERY_ITEM_REFUSAL),
+      recommend: null,
+    },
+    {
+      case: 'every sent item settled beside a repeat question',
+      caller: PRESENTER,
+      round: TWO_QUESTIONS_ARGS,
+      repeatDrawn: true,
+      args: (roundId: string) => ({
+        round_id: roundId,
+        items: [
+          { kind: 'question', index: 1, settle: SETTLE_D58 },
+          { kind: 'question', index: 2, settle: SETTLE_D58 },
+        ],
       }),
       expected: () => errorResult(SETTLES_EVERY_ITEM_REFUSAL),
       recommend: null,
@@ -1886,8 +1944,13 @@ describe('presenter route', () => {
     },
   ])(
     'passRound_ $case',
-    async ({ caller, round, args, expected, recommend }) => {
-      const routed = startRouted();
+    async ({ caller, round, repeatDrawn, args, expected, recommend }) => {
+      const routed = startRouted(
+        repeatDrawn === true ? { settings: REPEAT_SETTINGS } : {},
+      );
+      if (repeatDrawn === true) {
+        await seedRepeatSource(routed);
+      }
       const callerSession =
         caller === PRESENTER
           ? routed.presenter
@@ -1994,7 +2057,7 @@ describe('presenter route', () => {
 
     expect(passed).toEqual(
       textResult(
-        `${shownText(roundId)} 1 item settled show as Decided notices.`,
+        `${shownText(roundId)} 1 item settled shows as a Decided notice.`,
       ),
     );
     expect(shown?.form.items.question).toEqual([
@@ -3088,8 +3151,7 @@ describe('presenter route', () => {
       args: { looks: [{ index: 1, verdict: 'maybe', regions: 'x' }] },
       seeded: 0,
       readFails: null,
-      expected: () =>
-        'pass_round takes round_id (string), and optional items (list), note (string) and looks (list of {index, verdict, regions, checklist}).',
+      expected: () => PASS_ARGS_REFUSAL,
     },
     {
       case: 'pass_round, the store read rejects',

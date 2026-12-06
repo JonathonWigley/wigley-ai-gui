@@ -1,7 +1,7 @@
 import { type Files, readIfPresent } from '../../../contracts/files';
-import type { JsonObject } from '../../../shared/json';
+import { type JsonObject, parsedObject } from '../../../shared/json';
 import { createSerialQueue } from '../../../shared/serial-queue';
-import { MAX_SEND_BACKS, parsedObject } from './look-verdicts';
+import { MAX_SEND_BACKS } from './look-verdicts';
 
 // One line of the form send-back store: `at` in epoch seconds, `worker_row`
 // the worker's row id, `heading` the form's heading.

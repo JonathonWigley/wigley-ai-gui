@@ -12,7 +12,7 @@ import { type Files, readIfPresent } from '../../contracts/files';
 import type { PluginLog } from '../../contracts/log';
 import type { Paths } from '../../contracts/paths';
 import { errorText } from '../error-text';
-import { isIndex, isJsonObject, type JsonObject } from '../json';
+import { isIndex, isJsonObject, isWholeNumber, type JsonObject } from '../json';
 import { createSerialQueue } from '../serial-queue';
 
 // retro's backfill reaches back 90 days (scripts/factory/ledger.py STALE_DAYS).
@@ -318,7 +318,7 @@ function settleFrom(value: unknown): AgentFormSettle | null {
     return null;
   }
   const { choice, action, cite } = value;
-  if (!isSettleChoice(choice) || typeof cite !== 'string') {
+  if (!isWholeNumber(choice) || typeof cite !== 'string') {
     return null;
   }
   return {
@@ -326,10 +326,6 @@ function settleFrom(value: unknown): AgentFormSettle | null {
     ...(typeof action === 'string' ? { action } : {}),
     cite,
   };
-}
-
-function isSettleChoice(value: unknown): value is number {
-  return Number.isInteger(value) && (value as number) >= 0;
 }
 
 // The reviewer's answers a file lists, dropping each entry that is not an

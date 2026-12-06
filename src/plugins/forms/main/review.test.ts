@@ -86,21 +86,6 @@ const CACHE_RESEARCH: QuestionResearch = {
   forked: 'two viable choices',
 };
 
-// `round` with `research` set on the questions it numbers: the question kind
-// takes no `research` in its args yet.
-function withResearch(
-  round: Round,
-  research: Readonly<Record<number, QuestionResearch>>,
-): Round {
-  const questions = (round.items.question ?? []).map((item, i) => {
-    const added = research[i + 1];
-    return added === undefined
-      ? item
-      : { ...(item as object), research: added };
-  });
-  return { ...round, items: { ...round.items, question: questions } };
-}
-
 interface Sketch {
   caption: string;
 }
@@ -314,15 +299,12 @@ describe('handOffText', () => {
     {
       case: 'a question with research and one without',
       round: () =>
-        withResearch(
-          roundOf({
-            questions: [
-              question({ context: '![render](/r/name.png)' }),
-              question({ title: 'Cache key' }),
-            ],
-          }),
-          { 2: CACHE_RESEARCH },
-        ),
+        roundOf({
+          questions: [
+            question({ context: '![render](/r/name.png)' }),
+            question({ title: 'Cache key', research: CACHE_RESEARCH }),
+          ],
+        }),
       hookLines: [HOOK_LINE],
       lines: [
         HAND_OFF_FIRST_LINE,
@@ -340,23 +322,25 @@ describe('handOffText', () => {
     {
       case: 'research with no findings, and with no searches',
       round: () =>
-        withResearch(
-          roundOf({
-            questions: [question(), question({ title: 'Cache key' })],
-          }),
-          {
-            1: {
-              findings: [],
-              searches: ['name rule', 'file names'],
-              forked: 'no rule fits',
-            },
-            2: {
-              findings: ['R30.4', 'D52'],
-              searches: [],
-              forked: 'both hold',
-            },
-          },
-        ),
+        roundOf({
+          questions: [
+            question({
+              research: {
+                findings: [],
+                searches: ['name rule', 'file names'],
+                forked: 'no rule fits',
+              },
+            }),
+            question({
+              title: 'Cache key',
+              research: {
+                findings: ['R30.4', 'D52'],
+                searches: [],
+                forked: 'both hold',
+              },
+            }),
+          ],
+        }),
       hookLines: [],
       lines: [
         HAND_OFF_FIRST_LINE,
@@ -440,17 +424,18 @@ describe('handOffText', () => {
   // items.
   it('handOffText_Over4000_PointsToTheSavedRound', () => {
     const choices = ['a'.repeat(80), 'b'.repeat(80)];
-    const many = withResearch(
-      roundOf({
-        questions: [
-          lookQuestion('Question 1', { choices }),
-          ...Array.from({ length: 59 }, (_, i) =>
-            question({ title: `Question ${i + 2}`, choices }),
-          ),
-        ],
-      }),
-      { 2: CACHE_RESEARCH },
-    );
+    const many = roundOf({
+      questions: [
+        lookQuestion('Question 1', { choices }),
+        ...Array.from({ length: 59 }, (_, i) =>
+          question({
+            title: `Question ${i + 2}`,
+            choices,
+            ...(i === 0 ? { research: CACHE_RESEARCH } : {}),
+          }),
+        ),
+      ],
+    });
 
     expect(handOff(many).split('\n')).toEqual([
       HAND_OFF_FIRST_LINE,
@@ -896,7 +881,8 @@ const PRESENT_IN = 'row-mgr';
 // used through `sendBacksOf`, with `kinds` registered; `notices` records each
 // hand-off's notice id, `sent` each hand-off's session and text, `copies` each
 // answer copy's session and text, and `moveTo` moves the route. `presenter`
-// sets whether OWNER has the route and whether PRESENT_IN's process runs.
+// sets whether OWNER has the route, whether the route reviews, whether
+// PRESENT_IN's process runs and whether chat has a profile for it.
 function reviewHoldOf(
   service: Partial<AgentFormHolds<Round, FormBody>>,
   startHex = 'run1',
@@ -904,7 +890,12 @@ function reviewHoldOf(
   sendBacksOf: (workerRow: string, look: string) => Promise<number> = () =>
     Promise.resolve(0),
   kinds: readonly MainItemKind[] = BUILT_IN_KINDS,
-  presenter: { routed: boolean; running: boolean } = {
+  presenter: {
+    routed: boolean;
+    running: boolean;
+    reviews?: boolean;
+    profiled?: boolean;
+  } = {
     routed: true,
     running: false,
   },
@@ -916,7 +907,7 @@ function reviewHoldOf(
   const logs: string[] = [];
   let route: PresenterRoute = {
     presentIn: PRESENT_IN,
-    reviews: true,
+    reviews: presenter.reviews ?? true,
     hooks: [],
   };
   const holds = {
@@ -937,7 +928,7 @@ function reviewHoldOf(
       label: () => 'Worker title',
     },
     chat: {
-      profileOf: () => 'p',
+      profileOf: () => (presenter.profiled === false ? null : 'p'),
       send: (sessionId: string, message: UserMessage) => {
         copies.push({ sessionId, text: message.text });
         return Promise.resolve();
@@ -1037,19 +1028,62 @@ function settle(): Promise<void> {
 
 describe('createReviewHold', () => {
   // Breaks if the research check asks for research of a worker whose rounds
-  // would not be held: no route, or a presenter whose process stopped.
+  // would not be held: no route, a route that reviews nothing, a presenter
+  // whose process stopped, or one chat has no profile for.
   it.each([
-    { case: 'running presenter', routed: true, running: true, reviews: true },
-    { case: 'stopped presenter', routed: true, running: false, reviews: false },
-    { case: 'no route', routed: false, running: true, reviews: false },
-  ])('reviewsFormsOf_ $case', ({ routed, running, reviews }) => {
-    const hold = reviewHoldOf({}, 'run1', undefined, undefined, undefined, {
-      routed,
-      running,
-    });
+    {
+      case: 'running presenter',
+      routed: true,
+      routeReviews: true,
+      running: true,
+      profiled: true,
+      reviews: true,
+    },
+    {
+      case: 'stopped presenter',
+      routed: true,
+      routeReviews: true,
+      running: false,
+      profiled: true,
+      reviews: false,
+    },
+    {
+      case: 'no route',
+      routed: false,
+      routeReviews: true,
+      running: true,
+      profiled: true,
+      reviews: false,
+    },
+    {
+      case: 'a route that reviews nothing',
+      routed: true,
+      routeReviews: false,
+      running: true,
+      profiled: true,
+      reviews: false,
+    },
+    {
+      case: 'running presenter with no chat profile',
+      routed: true,
+      routeReviews: true,
+      running: true,
+      profiled: false,
+      reviews: false,
+    },
+  ])(
+    'reviewsFormsOf_ $case',
+    ({ routed, routeReviews, running, profiled, reviews }) => {
+      const hold = reviewHoldOf({}, 'run1', undefined, undefined, undefined, {
+        routed,
+        running,
+        reviews: routeReviews,
+        profiled,
+      });
 
-    expect(hold.review.reviewsFormsOf(OWNER)).toBe(reviews);
-  });
+      expect(hold.review.reviewsFormsOf(OWNER)).toBe(reviews);
+    },
+  );
 
   // Breaks if the send counter restarting with a forms start repeats a notice
   // id chat already holds for the row's app run.

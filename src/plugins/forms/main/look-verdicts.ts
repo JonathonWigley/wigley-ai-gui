@@ -1,5 +1,5 @@
 import { type Files, readIfPresent } from '../../../contracts/files';
-import { isJsonObject, type JsonObject } from '../../../shared/json';
+import { type JsonObject, parsedObject } from '../../../shared/json';
 import { createSerialQueue } from '../../../shared/serial-queue';
 
 // How many times a worker's form may go back to it: per look title on a
@@ -80,20 +80,6 @@ function storeLine(line: LookVerdictLine): string {
     action: line.action,
   };
   return `${JSON.stringify(ordered)}\n`;
-}
-
-// The store line's JSON object; null for a blank line, a line that is not
-// JSON, or JSON that is not an object.
-export function parsedObject(line: string): JsonObject | null {
-  if (line.trim() === '') {
-    return null;
-  }
-  try {
-    const value: unknown = JSON.parse(line);
-    return isJsonObject(value) ? value : null;
-  } catch {
-    return null;
-  }
 }
 
 function isSendBackOf(

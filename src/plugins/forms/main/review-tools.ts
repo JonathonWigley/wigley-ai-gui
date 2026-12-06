@@ -8,7 +8,12 @@ import type {
 } from '../../../contracts/agent-forms';
 import type { Clock } from '../../../contracts/ambient';
 import { errorText } from '../../../shared/error-text';
-import { isIndex, isJsonObject, type JsonObject } from '../../../shared/json';
+import {
+  isIndex,
+  isJsonObject,
+  isWholeNumber,
+  type JsonObject,
+} from '../../../shared/json';
 import {
   type AgentSession,
   errorResult,
@@ -209,16 +214,15 @@ function settleOf(raw: unknown): AgentFormSettle | null {
   }
   const { choice, action, cite } = raw;
   const hasAction = Object.hasOwn(raw, 'action');
-  const isChoice = Number.isInteger(choice) && (choice as number) >= 0;
   const isWellFormed =
-    isChoice &&
+    isWholeNumber(choice) &&
     typeof cite === 'string' &&
     (!hasAction || typeof action === 'string');
   if (!isWellFormed) {
     return null;
   }
   return {
-    choice: choice as number,
+    choice,
     ...(hasAction ? { action: action as string } : {}),
     cite: cite as string,
   };
@@ -712,6 +716,16 @@ function answerableCount(kinds: readonly MainItemKind[], round: Round): number {
     .reduce((count, kind) => count + itemsOf(round, kind).length, 0);
 }
 
+// How many items of the round's answerable kinds the asking agent sent: the
+// app's repeat question is left out.
+function sentAnswerableCount(
+  kinds: readonly MainItemKind[],
+  round: Round,
+): number {
+  const repeatCount = round.repeat === undefined ? 0 : 1;
+  return answerableCount(kinds, round) - repeatCount;
+}
+
 // The review tools a presenting session calls on a round held for it:
 // `pass_round` shows the round to the user in that session with its changed
 // recommendations and the items it settles as Decided notices, refusing a
@@ -938,7 +952,8 @@ export function createReviewTools(deps: {
     }
     const settledCount = shown.settled?.length ?? 0;
     const settlesEveryItem =
-      settledCount > 0 && settledCount === answerableCount(kinds, held.form);
+      settledCount > 0 &&
+      settledCount === sentAnswerableCount(kinds, held.form);
     if (settlesEveryItem) {
       return errorResult(SETTLES_EVERY_ITEM_TEXT);
     }
@@ -953,7 +968,9 @@ export function createReviewTools(deps: {
     const settledText =
       settledCount === 0
         ? ''
-        : ` ${countOf(settledCount, 'item')} settled show as Decided notices.`;
+        : settledCount === 1
+          ? ' 1 item settled shows as a Decided notice.'
+          : ` ${countOf(settledCount, 'item')} settled show as Decided notices.`;
     return textResult(
       `Round ${read.roundId} is shown to the user in this session. The ` +
         "user's answers come back to you for review before they reach " +

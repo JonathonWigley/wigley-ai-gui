@@ -2314,6 +2314,7 @@ function requireHookDeps<Form, Body, Payload>(
   const hasLoggedHook =
     type.openFields !== undefined ||
     type.shownForm !== undefined ||
+    type.settledForm !== undefined ||
     type.fieldsAfterSave !== undefined ||
     type.submitMessage !== undefined ||
     type.submitMessageSent !== undefined;

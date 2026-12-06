@@ -35,19 +35,24 @@ const RESEARCH: QuestionResearch = {
   forked: 'two viable choices',
 };
 
-// `args` parsed with the built-in kinds, with RESEARCH set on the questions
-// numbered in `researched`: the question kind takes no `research` yet.
+// `args` parsed with the built-in kinds, with RESEARCH sent on the questions
+// numbered in `researched`.
 function roundOf(
   args: Record<string, unknown>,
   researched: readonly number[] = [],
 ): Round {
-  const round = parseRound(BUILT_IN_KINDS, { heading: 'Pick', ...args });
-  const questions = (round.items.question ?? []).map((item, i) =>
-    researched.includes(i + 1)
-      ? { ...(item as object), research: RESEARCH }
-      : item,
-  );
-  return { ...round, items: { ...round.items, question: questions } };
+  const questions = Array.isArray(args.questions)
+    ? {
+        questions: args.questions.map((item: object, i) =>
+          researched.includes(i + 1) ? { ...item, research: RESEARCH } : item,
+        ),
+      }
+    : {};
+  return parseRound(BUILT_IN_KINDS, {
+    heading: 'Pick',
+    ...args,
+    ...questions,
+  });
 }
 
 describe('questionsMissingResearch', () => {

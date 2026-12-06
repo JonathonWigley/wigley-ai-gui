@@ -349,6 +349,50 @@ describe('createFolderFormStore', () => {
       },
     },
     {
+      case: 'settles whose choice is negative or not an integer',
+      file: {
+        review: {
+          items: [
+            { kind: 'question', index: 1, settle: { choice: -1, cite: 'D1' } },
+            { kind: 'question', index: 2, settle: { choice: 1.5, cite: 'D2' } },
+          ],
+          note: null,
+        },
+      },
+      reviewedBy: null,
+      review: {
+        items: [
+          { kind: 'question', index: 1 },
+          { kind: 'question', index: 2 },
+        ],
+        answers: null,
+        note: null,
+      },
+    },
+    {
+      case: 'a settle whose action is not a string',
+      file: {
+        review: {
+          items: [
+            {
+              kind: 'finding',
+              index: 1,
+              settle: { choice: 2, action: 7, cite: 'D58' },
+            },
+          ],
+          note: null,
+        },
+      },
+      reviewedBy: null,
+      review: {
+        items: [
+          { kind: 'finding', index: 1, settle: { choice: 2, cite: 'D58' } },
+        ],
+        answers: null,
+        note: null,
+      },
+    },
+    {
       case: 'a review whose items are not a list',
       file: { review: { items: 'x' } },
       reviewedBy: null,

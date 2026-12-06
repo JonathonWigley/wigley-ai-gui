@@ -6,6 +6,20 @@ export function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+// The JSON object `line` holds; null for a blank line, a line that is not
+// JSON, or JSON that is not an object.
+export function parsedObject(line: string): JsonObject | null {
+  if (line.trim() === '') {
+    return null;
+  }
+  try {
+    const value: unknown = JSON.parse(line);
+    return isJsonObject(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 // A value's JSON kind as a problem message names it.
 export type JsonKind =
   | 'an object'
@@ -56,6 +70,11 @@ export function userValue(
 // Whether `value` is a 1-based index: an integer of 1 or more.
 export function isIndex(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1;
+}
+
+// Whether `value` is a whole number: an integer of 0 or more.
+export function isWholeNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
 }
 
 // Whether `value` is a string with at least one character.

@@ -4866,11 +4866,21 @@ describe("the type's fields hooks", () => {
 
   it.each<{
     case: string;
-    hooks: Partial<Hooks>;
+    hooks: Partial<
+      Hooks &
+        Pick<AgentFormType<TestForm, TestBody, TestPayload>, 'settledForm'>
+    >;
     hasLog: boolean;
     hasClock: boolean;
     error: RegExp;
   }>([
+    {
+      case: 'settledForm and no log',
+      hooks: { settledForm: (form) => form },
+      hasLog: false,
+      hasClock: true,
+      error: /needs a log/,
+    },
     {
       case: 'fields hooks and no log',
       hooks: { shownForm: recordingFieldsHooks().hooks.shownForm },

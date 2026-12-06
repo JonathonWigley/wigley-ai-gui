@@ -46,7 +46,7 @@ import {
   ROUND_RETURN_TOOL,
   ROUND_SEND_BACK_TOOL,
 } from './mcp-wording';
-import { bodyEntries, itemsOf, readFormBody } from './round';
+import { bodyEntries, itemsOf, itemTitleOf, readFormBody } from './round';
 
 // The most code points a hand-off message writes with its item lines; a
 // longer one points to the saved round instead, then drops image lines of
@@ -335,8 +335,7 @@ function settledLinesOf(
     if (kind === undefined) {
       throw new Error(`settled item of unregistered kind ${settle.kind}`);
     }
-    const rawTitle = isJsonObject(settle.item) ? settle.item.title : undefined;
-    const title = typeof rawTitle === 'string' ? rawTitle : '';
+    const title = itemTitleOf(kind, settle.item, settle.index);
     const cite =
       typeof settle.entry.notes === 'string' ? settle.entry.notes : '';
     const pick = answeredPick(
