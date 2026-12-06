@@ -1595,6 +1595,77 @@ describe('sessions parts', () => {
     },
   );
 
+  // Breaks if the default layout drops the grip from a reorderable card or brief card, draws one on a row that is not
+  // reorderable, or a layout placing it twice stops falling back to the default.
+  it.each<{
+    case: string;
+    brief: boolean;
+    reorderable: boolean;
+    layout?: Layout;
+    expected: { drawnBy: string; grips: number; failures: string[] };
+  }>([
+    {
+      case: 'a reorderable brief card',
+      brief: true,
+      reorderable: true,
+      expected: { drawnBy: 'default', grips: 1, failures: [] },
+    },
+    {
+      case: 'a reorderable card',
+      brief: false,
+      reorderable: true,
+      expected: { drawnBy: 'default', grips: 1, failures: [] },
+    },
+    {
+      case: 'a brief card that is not reorderable',
+      brief: true,
+      reorderable: false,
+      expected: { drawnBy: 'default', grips: 0, failures: [] },
+    },
+    {
+      case: 'a layout placing the grip twice',
+      brief: false,
+      reorderable: true,
+      layout: {
+        row: (parent, input, kit) => {
+          const element = kit.el(parent, 'div', 'bare', input.label);
+          kit.dragHandle(element);
+          kit.dragHandle(element);
+          return { element };
+        },
+      },
+      expected: {
+        drawnBy: 'default',
+        grips: 1,
+        failures: ['layout mine row failed: dragHandle placed twice'],
+      },
+    },
+  ])(
+    'row_Reorderable_DrawsTheGrip ($case)',
+    ({ brief, reorderable, layout, expected }) => {
+      const { parts, logged } = sessionsPartsSetup();
+      if (layout !== undefined) {
+        parts.setLayouts(withUser<Layout>(defaultLayout, layout));
+      }
+
+      const drawn = parts.row(
+        document.createElement('div'),
+        {
+          ...briefRowInput({ activity: null, marked: false, tags: [] }),
+          brief,
+          reorderable,
+        },
+        null,
+      );
+
+      expect({
+        drawnBy: drawn.layoutName,
+        grips: findAll(asFake(drawn.built.element), 'session-row-grip').length,
+        failures: logged.filter((line) => line.includes(' failed: ')),
+      }).toEqual(expected);
+    },
+  );
+
   // Breaks if a brief build misses the rows its fold hides, or a tag's emphasis stops drawing it solid with the
   // row's edge in its tone, or a plain tag gets either.
   it('briefRow_HandsTheFoldedRowsAndDrawsAnEmphasisedTag', () => {

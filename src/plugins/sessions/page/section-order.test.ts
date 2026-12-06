@@ -65,6 +65,25 @@ describe('createSectionOrders', () => {
     expect(createSectionOrders(uiState).orderOf('m')).toEqual(after);
   });
 
+  // Breaks on an id of a row main still holds dropped, a gone id kept, or a
+  // save when nothing dropped.
+  it('sectionOrders_keepOnly_dropsOnlyIdsNotHeld', () => {
+    const uiState = fakeUiState([
+      ['section-orders', { m: ['a', 'gone', 'b'], other: ['x'] }],
+    ]);
+    const orders = createSectionOrders(uiState);
+
+    orders.keepOnly((id) => id !== 'gone');
+    expect(uiState.get('section-orders')).toEqual({
+      m: ['a', 'b'],
+      other: ['x'],
+    });
+
+    uiState.set('section-orders', 'untouched');
+    orders.keepOnly((id) => id !== 'gone');
+    expect(uiState.get('section-orders')).toBe('untouched');
+  });
+
   it.each([
     { case: 'nothing saved', saved: undefined },
     { case: 'not a record', saved: ['a'] },

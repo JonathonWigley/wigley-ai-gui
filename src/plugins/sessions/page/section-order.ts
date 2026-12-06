@@ -5,9 +5,11 @@ const SECTION_ORDERS_KEY = 'section-orders';
 // The user's own order of the top rows of each side bar section that sets
 // `reorderTopRows`, by section id: row ids, placed first in this order, the
 // rows it holds no place for after them. Ids of rows not drawn now keep their
-// place, so a row that comes back returns to it.
+// place, so a row that comes back returns to it; `keepOnly` drops every id
+// `isHeld` answers false for, saving only when it drops one.
 export interface SectionOrders {
   orderOf(sectionId: string): readonly string[];
+  keepOnly(isHeld: (rowId: string) => boolean): void;
   // Places row `rowId` before the `index`-th row of `shown` without it, `index`
   // clamped to that list; `shown` is the section's top rows as drawn, `rowId`
   // included. Every row of `shown` takes its drawn place in the saved order.
@@ -26,6 +28,18 @@ export function createSectionOrders(uiState: UiState): SectionOrders {
   let orders = readOrders(uiState.get(SECTION_ORDERS_KEY));
   return {
     orderOf: (sectionId) => orders[sectionId] ?? [],
+    keepOnly(isHeld) {
+      let isChanged = false;
+      const kept: Record<string, string[]> = {};
+      for (const [sectionId, order] of Object.entries(orders)) {
+        kept[sectionId] = order.filter(isHeld);
+        isChanged ||= kept[sectionId].length !== order.length;
+      }
+      if (isChanged) {
+        orders = kept;
+        uiState.set(SECTION_ORDERS_KEY, orders);
+      }
+    },
     place(sectionId, rowId, index, shown) {
       const others = shown.filter((id) => id !== rowId);
       const clamped = Math.min(Math.max(index, 0), others.length);

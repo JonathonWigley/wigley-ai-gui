@@ -43,7 +43,7 @@ import {
 import { type PaneSessions, shownElsewhere } from './pane-sessions';
 import { PREVIEW_STATE, previewRowState, previewSections } from './preview';
 import type { ProjectFavorites } from './project-favorites';
-import { createSectionOrders } from './section-order';
+import type { SectionOrders } from './section-order';
 import { createRowActivities } from './row-activities';
 import type { RowFolds } from './row-folds';
 import type { SessionRecency } from './session-recency';
@@ -93,7 +93,8 @@ import { rowChanges, stepSession } from './tabs';
 // last draw of main's rows;
 // `titleMaxLength` reads the setting
 // each row draw cuts a first-message title to; `recency` and `favorites` order
-// the side bar's rows, and `folds` holds the rows the user folded;
+// the side bar's rows, `folds` holds the rows the user folded, and
+// `sectionOrders` the user's order of each reordering section's top rows;
 // `uiState` holds the one drawer height; `drawerLeft`
 // hands the keys from a session's drawer holding focus to the focused pane's
 // selected tab; the rest is what the sessions layout's kits read.
@@ -122,6 +123,7 @@ export interface SessionsViewDeps extends Omit<
   recency: SessionRecency;
   favorites: ProjectFavorites;
   folds: RowFolds;
+  sectionOrders: SectionOrders;
   uiState: UiState;
   drawerLeft(): void;
   // Writes `sessionsActivitySlot`, which holds the rows' activities.
@@ -270,8 +272,7 @@ export function mountSessionsView(deps: SessionsViewDeps): SessionsView {
   const parts = createSessionsParts(deps);
   // The preview sample while it shows, else null.
   let preview: SessionsState | null = null;
-  const { favorites, recency } = deps;
-  const sectionOrders = createSectionOrders(deps.uiState);
+  const { favorites, recency, sectionOrders } = deps;
 
   const toggleFavorite = (project: string) => {
     const isFavorite = favorites.toggle(project);

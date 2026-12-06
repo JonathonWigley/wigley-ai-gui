@@ -565,9 +565,13 @@ describe('createDragReorder', () => {
   });
 
   // The zone `list` (top 0, height 100, width 40) holding head `p` (0–20) with
-  // followers at 20–40 and 40–60, then `q` (70–90), both 4 in from the start.
-  function followerFixture() {
+  // followers at 20–40 and 40–60, then `q` (70–90), both 4 in from the start;
+  // a `layoutWidth` sets the zone's own width, as a zoomed page reports it.
+  function followerFixture(layoutWidth?: number) {
     const list = new FakeElement('div');
+    if (layoutWidth !== undefined) {
+      Object.assign(list, { offsetWidth: layoutWidth });
+    }
     list.getBoundingClientRect = () => ({
       left: 0,
       top: 0,
@@ -642,10 +646,25 @@ describe('createDragReorder', () => {
       },
       index: 0,
     },
+    {
+      name: 'a page zoomed 2x sets the insets in the zone’s own pixels',
+      pointerY: 50,
+      layoutWidth: 20,
+      mark: 'is-drop-after',
+      line: {
+        isAfter: true,
+        insets: {
+          '--ui-drag-reorder-line-start': '2px',
+          '--ui-drag-reorder-line-end': '0px',
+          '--ui-drag-reorder-line-bottom': '20px',
+        },
+      },
+      index: 1,
+    },
   ])(
     'dragReorder_itemWithFollowers_drawsOneLineInTheZone: $name',
-    ({ pointerY, mark, line, index }) => {
-      const fx = followerFixture();
+    ({ pointerY, layoutWidth, mark, line, index }) => {
+      const fx = followerFixture(layoutWidth);
 
       fx.fire(fx.q, 'dragstart');
       fx.fire(fx.list, 'dragover', pointerY);

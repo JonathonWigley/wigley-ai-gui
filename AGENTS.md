@@ -735,8 +735,8 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  its self-test script, and `drive-actions.ts`: the `managers.seed` drive action, a manager with owned and
                  connected workers attached, and `seed-store.ts`: `seed.json` in the plugin's data, the folders the last seed made, which a seed after an app restart closes), page/ (the Managers section at the top of the side bar, each worker nested
                  under its manager on a slim row with its worker line (`worker-line.ts`), each manager row drawn brief
-                 (`briefTopRows`: a high-level card) and dragged into the user's order (`reorderTopRows`) with its card line part `managers.cardLine` (`card-line.ts`: its
-                 state, `compacting` included, and the `Needs you` tag while the mailbox view holds the manager or an initiative needs the user), a manager session's hub sections through chat's `addSidePart`
+                 (`briefTopRows`: a high-level card) with its card line part `managers.cardLine` (`card-line.ts`: its
+                 state, `compacting` included, and the `Needs you` tag while the mailbox view holds the manager or an initiative needs the user) and dragged into the user's order (`reorderTopRows`), a manager session's hub sections through chat's `addSidePart`
                  (`hub-sections.ts`: Initiatives, the asks that need the user grouped by what they wait on, each with its workers, and a Parked fold, from `initiatives-model.ts`), the `Answers forms` tag in the hub header through chat's `setHeaderTag`, the `at manager` row activity, the
                  commands and the manager picker, the toast of a manager's end, the demo step), layouts/ (its Layout
                  contract and `default` layout); `docs/features/managers/design.md`

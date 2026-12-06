@@ -66,10 +66,11 @@ row, and always with its label, unless a plugin holds `showOnly` on it.
   a top row of it, newest first under its parent; a chain draws one level deep and a cycle draws both rows at the top.
   A section that sets `reorderTopRows` lets the user order its top rows by dragging them with the mouse (DragReorder,
   `DESIGN.md`), each taking its nested rows along: the whole row drags, a grip (`RowKit.dragHandle`) shows at its title
-  line's end while it is hovered, and a row drops only among its own section's top rows. The order sits in the sessions
-  page's `uiState` (`section-orders`, by section id; `section-order.ts`); a top row it holds no place for draws after
-  the placed ones, newest first, and the id of a row not drawn now keeps its place, so a row that comes back returns
-  to it. The Managers section sets it.
+  line's end while no drag runs and it is hovered, and a row drops only among its own section's top rows; mid-drag the
+  row under the pointer keeps its look at rest, so only the drop line marks the drop. The order sits in the sessions
+  page's `uiState` (`section-orders`, by section id; `section-order.ts`), pruned of rows main no longer holds as the
+  folds are; a top row it holds no place for draws after the placed ones, newest first, and the id of a row not drawn
+  now keeps its place, so a row that comes back returns to it. The Managers section sets it.
   A parent row folds: its fold state sits in the sessions page's `uiState` (`folded`), pruned of rows main no longer
   holds, `za` on the list cursor (on a nested row, its parent) or a click on its chevron toggles it, and a folded
   parent's rows leave the drawn order, the step keys and the list cursor, except the focused pane's session, which

@@ -21,6 +21,7 @@ import {
 import { createSessionsParts } from './layout/sessions-parts';
 import { createProjectFavorites } from './project-favorites';
 import { createRowFolds } from './row-folds';
+import { createSectionOrders } from './section-order';
 import { sessionRow } from '../contract.test-support';
 import { fakeUiState } from './session-fakes';
 import { createSessionRecency } from './session-recency';
@@ -143,6 +144,7 @@ export function sessionsViewSetup(
       view.toggleFold(sessionId);
     },
     folds: createRowFolds(uiState),
+    sectionOrders: createSectionOrders(uiState),
     selectTab(sessionId, tab) {
       runs.push(['sessions.selectTab', { sessionId, tab }]);
       view.tabs.select(sessionId, tab);
