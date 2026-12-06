@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.53.0 — 2026-12-05
+
 ### Added
 
 - A worker of a manager with a domain carries the domain's research index (`research cards --domain <domain>`) in its note.
