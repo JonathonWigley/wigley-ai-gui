@@ -182,6 +182,15 @@
   display: inline-flex;
 }
 
+/* While a drag runs, no row shows its grip, so the card under the pointer keeps
+   its tags at the line's end. */
+.ui-drag-reorder-zone:has(.is-dragging)
+  .session-row:hover
+  > .ui-row-trailing
+  > .session-row-grip {
+  display: none;
+}
+
 /* A favorite's star has no fill at rest; hover and press keep the button's. */
 .ui-icon-button.session-group-star.is-active:not(:hover, :active) {
   background: transparent;
