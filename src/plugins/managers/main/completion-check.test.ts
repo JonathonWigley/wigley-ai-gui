@@ -1,0 +1,167 @@
+import { describe, expect, it } from 'vitest';
+import { type AgentEvent, MAIN_AGENT_ID } from '../../../contracts/agent';
+import type { MailKind, MailMessage, RowMail } from '../../mailbox/contract';
+import type { SessionInfo } from '../../sessions/contract';
+import {
+  type CompletionCheckEvent,
+  createCompletionCheck,
+} from './completion-check';
+
+const SESSION_ID = 'row-m';
+const NOW = 9000;
+const FORGET = 'forget';
+
+const REMINDER =
+  "This turn took in a worker's result or stop and told the user nothing. If it finished work the user asked for, or " +
+  'the work failed, stopped for good or changed scope, call tell_user now with what finished and what the user owes ' +
+  "next. If the work was not the user's, end the turn.";
+
+function rowMail(id: number, kind: MailKind): RowMail {
+  return { message: { id, kind } as MailMessage, receipts: [] };
+}
+
+function takenIn(...ids: number[]): CompletionCheckEvent {
+  return { type: 'mailTakenIn', ids };
+}
+
+function toolStarted(
+  appTool: string,
+  agentId: string = MAIN_AGENT_ID,
+): CompletionCheckEvent {
+  const event: AgentEvent = {
+    type: 'toolStarted',
+    at: 1,
+    agentId,
+    toolUseId: 't1',
+    tool: `mcp__plugin_auri_auri__${appTool}`,
+    summary: '',
+    appTool,
+  };
+  return { type: 'agentEvent', event };
+}
+
+const TURN_FINISHED: CompletionCheckEvent = { type: 'turnFinished' };
+
+describe('createCompletionCheck', () => {
+  // Breaks if a reminder skips its manager, mail-only, untold or completion-kind test, matches mail by kind alone,
+  // counts a subagent's call, keeps a turn past its end or a forget, or reminds when the mailbox read fails.
+  it.each<{
+    given: string;
+    steps: (CompletionCheckEvent | typeof FORGET)[];
+    isManager?: boolean;
+    mailOnly?: boolean;
+    mail?: readonly RowMail[] | 'rejects';
+    mode?: string;
+    remind: boolean;
+  }>([
+    {
+      given: "a manager's mail-only turn that took in a result",
+      steps: [takenIn(7)],
+      remind: true,
+    },
+    {
+      given: 'the same turn after a tell_user started',
+      steps: [takenIn(7), toolStarted('tell_user')],
+      remind: false,
+    },
+    {
+      given: 'the same turn after an ask_round started',
+      steps: [takenIn(7), toolStarted('ask_round')],
+      remind: false,
+    },
+    {
+      given: "the same turn after a subagent's tell_user started",
+      steps: [takenIn(7), toolStarted('tell_user', 'sub-1')],
+      remind: true,
+    },
+    {
+      given: 'a mail-only turn that took in only a progress message',
+      steps: [takenIn(8)],
+      mail: [rowMail(7, 'result'), rowMail(8, 'progress')],
+      remind: false,
+    },
+    {
+      given: "a turn the user's message started that took in a result",
+      steps: [takenIn(7)],
+      mailOnly: false,
+      remind: false,
+    },
+    {
+      given: 'a row that is no manager',
+      steps: [takenIn(7)],
+      isManager: false,
+      remind: false,
+    },
+    {
+      given: 'a turn that took in a worker-stopped event',
+      steps: [takenIn(4)],
+      mail: [rowMail(4, 'worker-stopped')],
+      remind: true,
+    },
+    {
+      given: 'the next turn, which took in nothing, after a turn end',
+      steps: [takenIn(7), TURN_FINISHED],
+      remind: false,
+    },
+    {
+      given: 'the next turn, which took in only a progress message',
+      steps: [takenIn(7), TURN_FINISHED, takenIn(8)],
+      mail: [rowMail(7, 'result'), rowMail(8, 'progress')],
+      remind: false,
+    },
+    {
+      given: 'a turn whose mailbox read rejects',
+      steps: [takenIn(7)],
+      mail: 'rejects',
+      remind: false,
+    },
+    {
+      given: 'ids that match no message or only a worker-ended one',
+      steps: [takenIn(7, 12)],
+      mail: [rowMail(99, 'result'), rowMail(7, 'worker-ended')],
+      remind: false,
+    },
+    {
+      given: 'a request whose mode is not stop',
+      steps: [takenIn(7)],
+      mode: 'other',
+      remind: false,
+    },
+    {
+      given: 'a forgotten session',
+      steps: [takenIn(7), FORGET],
+      remind: false,
+    },
+  ])('$given → remind $remind', async (row) => {
+    const mail = row.mail ?? [rowMail(7, 'result')];
+    const check = createCompletionCheck({
+      isManager: () => row.isManager ?? true,
+      isMailOnlyTurn: () => row.mailOnly ?? true,
+      messagesOf: (rowId, until) => {
+        if (mail === 'rejects') {
+          return Promise.reject(new Error('mailbox stopped'));
+        }
+        return Promise.resolve(
+          rowId === SESSION_ID && until === NOW ? mail : [],
+        );
+      },
+      now: () => NOW,
+    });
+    for (const step of row.steps) {
+      if (step === FORGET) {
+        check.forget(SESSION_ID);
+      } else {
+        check.note(SESSION_ID, step);
+      }
+    }
+
+    const reply = await check.handler(
+      { id: SESSION_ID, info: {} as SessionInfo },
+      { mode: row.mode ?? 'stop' },
+    );
+
+    expect(reply).toEqual(
+      row.remind ? { remind: true, text: REMINDER } : { remind: false },
+    );
+  });
+});

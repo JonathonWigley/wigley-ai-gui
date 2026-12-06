@@ -204,6 +204,10 @@ export interface ChatSessions {
   isHeadless(sessionId: string): boolean;
   // Whether the held session is unattended; false for a row chat does not hold.
   isUnattended(sessionId: string): boolean;
+  // Whether mail alone started the held session's turns since its shown
+  // activity last went idle, as `readTurnEnd` reads them at the turn's end;
+  // false for a row chat does not hold.
+  isMailOnlyTurn(sessionId: string): boolean;
   // Whether the held session's last process start carried the headless note;
   // the saved flag until its first start in this app run. False for a row
   // chat does not hold.
@@ -5878,6 +5882,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       held.get(sessionId)?.slots.info().activeTime ?? null,
     isHeadless: (sessionId) => held.get(sessionId)?.headless ?? false,
     isUnattended: (sessionId) => held.get(sessionId)?.unattended ?? false,
+    isMailOnlyTurn: (sessionId) => {
+      const session = held.get(sessionId);
+      return (
+        session !== undefined &&
+        tookInMailOnly(session.slots.entries(), session.lastFinishedEntryId)
+      );
+    },
     launchedHeadless: (sessionId) =>
       held.get(sessionId)?.launchHeadless ?? false,
     setHeadless(sessionId, headless) {

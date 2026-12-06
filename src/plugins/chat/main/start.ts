@@ -757,6 +757,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
           : Promise.resolve(null),
       isHeadless: (sessionId) => chat.isHeadless(sessionId),
       isUnattended: (sessionId) => chat.isUnattended(sessionId),
+      isMailOnlyTurn: (sessionId) => chat.isMailOnlyTurn(sessionId),
       senderName,
       launchedHeadless: (sessionId) => chat.launchedHeadless(sessionId),
       defaultProfile,

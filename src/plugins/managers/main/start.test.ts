@@ -37,12 +37,15 @@ import {
 import {
   type MailboxMainExports,
   type MailKind,
+  type MailMessage,
   mailboxMainKey,
+  type RowMail,
   type SendRequest,
 } from '../../mailbox/contract';
 import {
   type AgentSession,
   type ContributeToolsOptions,
+  type HookHandler,
   type MarkOptions,
   NEEDS_YOU_ACTIVITY,
   type PresenterRoute,
@@ -70,6 +73,7 @@ import {
   managersStateSlot,
 } from '../contract';
 import { intakeOpen } from '../contract.test-support';
+import { COMPLETION_CHECK_HOOK } from './completion-check';
 import { MANAGERS_FILE } from './managers-store';
 import { taggedNote, UNTAGGED_NOTE } from './role-notes';
 import { managersMainPart } from './start';
@@ -128,6 +132,28 @@ const AT_MANAGER_SOURCE: RowActivitySource = {
 
 // A `setBase` call, as [session id, base].
 type BaseCall = [string, FlowBase | null];
+
+// The id of the one `result` message the fake mailbox's `messagesOf` lists for every row.
+const RESULT_MAIL_ID = 9;
+
+// A `chat.agentEvent` of manager `m`'s main agent starting `tell_user`.
+function tellUserEvent(replayed: boolean) {
+  return {
+    sessionId: 'm',
+    profileDir: null,
+    hostSessionId: 'host-m',
+    event: {
+      type: 'toolStarted',
+      at: 1,
+      agentId: MAIN_AGENT_ID,
+      toolUseId: 't1',
+      tool: 'mcp__plugin_auri_auri__tell_user',
+      summary: '',
+      appTool: 'tell_user',
+    },
+    replayed,
+  };
+}
 
 // A fake mailbox call: a `send` as [to, kind, body], a `hold` or a `release` as its row id.
 type MailboxCall =
@@ -279,6 +305,8 @@ const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
 // makes, unless `rolesUnheard`, defaults to `defaultRole`, and gives `MANAGER_RULES` as the `manager` role's rules. The
 // fake chat's `launch` resolves `launched`, its `close` records each call in `closes`, and its `profileOf` reads the
 // row's `chat.session`; the fake sessions' `setTitle` records each call in `titlesSet` and sets the row's user title.
+// The fake sessions keeps each hook handler for `askHook`, the fake chat's `isMailOnlyTurn` is true for every row, and
+// the fake mailbox's `messagesOf` lists one `result` message, `RESULT_MAIL_ID`, for every row.
 // `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, …. `lines` leaves out the
 // initiatives watch's `intake` lines, which a start with no `intake` run scripted logs, the standing instructions'
 // `decision` lines, which a manager whose ledger is scripted with no `decision` run logs, the research index's
@@ -332,6 +360,7 @@ async function startPart(options: PartOptions = {}) {
     start: (session: AgentSession) => ToolSession;
     options: ContributeToolsOptions | undefined;
   }[] = [];
+  const hookHandlers = new Map<string, HookHandler>();
   let changes = 0;
   const baseCalls: BaseCall[] = [];
   const foldHolds: Promise<unknown>[] = [];
@@ -369,6 +398,14 @@ async function startPart(options: PartOptions = {}) {
             ) {
               contributed.push({ tools, start, options });
               return consumer.track({ dispose: () => undefined });
+            },
+            addHookHandler(name: string, handler: HookHandler) {
+              hookHandlers.set(name, handler);
+              return consumer.track({
+                dispose: () => {
+                  hookHandlers.delete(name);
+                },
+              });
             },
             closeRefusal: () => null,
             mark(sessionId: string, markOptions: MarkOptions) {
@@ -419,6 +456,7 @@ async function startPart(options: PartOptions = {}) {
             },
             userTyped: (sessionId: string) =>
               sessionId === 'm' ? ['yes, push it to origin'] : [],
+            isMailOnlyTurn: () => true,
             addChatOnly(read: ChatOnlyReader) {
               chatOnlyReaders.push(read);
               return consumer.track({
@@ -522,6 +560,12 @@ async function startPart(options: PartOptions = {}) {
               mailbox.push(['release', rowId]);
               return 2;
             },
+            messagesOf: async (): Promise<readonly RowMail[]> => [
+              {
+                message: { id: RESULT_MAIL_ID, kind: 'result' } as MailMessage,
+                receipts: [],
+              },
+            ],
           }) as unknown as MailboxMainExports,
       ),
     ],
@@ -647,6 +691,14 @@ async function startPart(options: PartOptions = {}) {
           toolUseId: 'tool-use-1',
           signal: new AbortController().signal,
         });
+    },
+    // Asks the hook handler `name` as the relay does for the row's session.
+    askHook: (name: string, rowId: string, request: unknown) => {
+      const handler = hookHandlers.get(name);
+      if (handler === undefined) {
+        throw new Error(`managers added no hook handler ${name}`);
+      }
+      return handler({ id: rowId, info: {} as SessionInfo }, request);
     },
     enterDemo: () => {
       const step = demoSteps.list().find(({ id }) => id === 'managers.section');
@@ -2687,6 +2739,53 @@ describe('managersMainPart', () => {
     await part.callTool('m', 'tell_user', { text: 'Done' });
 
     expect(part.marks).toEqual([['m', { text: row.text, action: 'read it' }]]);
+  });
+
+  // Breaks if the completion check is not registered, or chat's taken-in mail, live tool calls, turn ends or clears do
+  // not reach its tracker, or a replayed call counts.
+  it.each<{ given: string; after: [string, unknown][]; remind: boolean }>([
+    { given: 'a result taken in', after: [], remind: true },
+    {
+      given: 'a live tell_user call',
+      after: [['chat.agentEvent', tellUserEvent(false)]],
+      remind: false,
+    },
+    {
+      given: 'a replayed tell_user call',
+      after: [['chat.agentEvent', tellUserEvent(true)]],
+      remind: true,
+    },
+    {
+      given: 'the turn end',
+      after: [
+        [
+          'chat.turnFinished',
+          { sessionId: 'm', how: 'idle', turn: 1, stopped: false },
+        ],
+      ],
+      remind: false,
+    },
+    {
+      given: 'a clear',
+      after: [['chat.sessionCleared', { sessionId: 'm' }]],
+      remind: false,
+    },
+  ])('completionCheck_HearsChatsTurn: $given', async (row) => {
+    const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
+    await part.emit('chat.mailTakenIn', {
+      sessionId: 'm',
+      ids: [RESULT_MAIL_ID],
+      turn: 1,
+    });
+    for (const [event, data] of row.after) {
+      await part.emit(event, data);
+    }
+
+    const reply = await part.askHook(COMPLETION_CHECK_HOOK, 'm', {
+      mode: 'stop',
+    });
+
+    expect(reply.remind).toBe(row.remind);
   });
 
   // Breaks if a user's stop of a real manager does not hold it, or a stop of a worker or a demo manager, or a turn

@@ -48,6 +48,10 @@ import {
 } from '../contract';
 import layoutTypes from '../layouts/layout.d.ts?raw';
 import { managersManifest } from '../manifest';
+import {
+  COMPLETION_CHECK_HOOK,
+  createCompletionCheck,
+} from './completion-check';
 import { registerDemoSteps } from './demo-steps';
 import { createDomainBlocks } from './domain-blocks';
 import { addDriveActions } from './drive-actions';
@@ -986,6 +990,21 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       title: titleOf,
       log,
     });
+    const completionCheck = createCompletionCheck({
+      isManager: isRealManager,
+      isMailOnlyTurn: (sessionId) => chat.isMailOnlyTurn(sessionId),
+      messagesOf: (rowId, until) => mailbox.messagesOf(rowId, until),
+      now: () => services.clock.now(),
+    });
+    sessions.addHookHandler(COMPLETION_CHECK_HOOK, completionCheck.handler);
+    api.events.on('chat.mailTakenIn', ({ sessionId, ids }) => {
+      completionCheck.note(sessionId, { type: 'mailTakenIn', ids });
+    });
+    api.events.on('chat.agentEvent', ({ sessionId, event, replayed }) => {
+      if (!replayed) {
+        completionCheck.note(sessionId, { type: 'agentEvent', event });
+      }
+    });
     api.events.on('chat.turnFinished', (event) => {
       // The user stopped a real manager: the mailbox holds its mail, the reminder below included, until it moves on.
       if (event.stopped && isRealManager(event.sessionId)) {
@@ -995,14 +1014,16 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       reports.finished(event);
       reminder.finished(event);
       managerControls.finished(event);
+      completionCheck.note(event.sessionId, { type: 'turnFinished' });
     });
-    const reportsForget = ({ sessionId }: { sessionId: string }): void => {
+    const forgetTurns = ({ sessionId }: { sessionId: string }): void => {
       reports.forget(sessionId);
+      completionCheck.forget(sessionId);
     };
-    api.events.on('sessions.closed', reportsForget);
-    api.events.on('sessions.ended', reportsForget);
-    api.events.on('chat.sessionClosed', reportsForget);
-    api.events.on('chat.sessionCleared', reportsForget);
+    api.events.on('sessions.closed', forgetTurns);
+    api.events.on('sessions.ended', forgetTurns);
+    api.events.on('chat.sessionClosed', forgetTurns);
+    api.events.on('chat.sessionCleared', forgetTurns);
     const controlsHeard = chatControls.on((rowId) =>
       managerControls.controlsChanged(rowId),
     );

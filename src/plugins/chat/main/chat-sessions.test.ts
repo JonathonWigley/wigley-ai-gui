@@ -2773,6 +2773,61 @@ describe('createChatSessions', () => {
     },
   );
 
+  // Breaks if the mid-turn read is not of the running turn alone, since the row's last turn end, or reads a row chat
+  // does not hold.
+  it.each<{
+    given: string;
+    ended: ChatEntry[];
+    running: ChatEntry[];
+    sessionId: string;
+    mailOnly: boolean;
+  }>([
+    {
+      given: 'a running mail turn with an entry after its message',
+      ended: [],
+      running: [userEntry('u2', WORKER_STOPPED), assistant('a2', 'noted')],
+      sessionId: ROW_ID,
+      mailOnly: true,
+    },
+    {
+      given: "a running turn the user's message started",
+      ended: [],
+      running: [userEntry('u2', 'go on'), assistant('a2', 'on it')],
+      sessionId: ROW_ID,
+      mailOnly: false,
+    },
+    {
+      given: "a running mail turn after a turn the user's message started",
+      ended: [userEntry('u1', 'go on'), assistant('a1', 'on it')],
+      running: [userEntry('u2', WORKER_STOPPED), assistant('a2', 'noted')],
+      sessionId: ROW_ID,
+      mailOnly: true,
+    },
+    {
+      given: 'a row chat does not hold',
+      ended: [],
+      running: [userEntry('u2', WORKER_STOPPED), assistant('a2', 'noted')],
+      sessionId: 'row-unknown',
+      mailOnly: false,
+    },
+  ])('isMailOnlyTurn_ReadsTheRunningTurn ($given)', async (row) => {
+    const test = await started();
+    if (row.ended.length > 0) {
+      test.activity('working');
+      for (const entry of row.ended) {
+        test.process.events.entry(entry);
+      }
+      test.activity('idle');
+    }
+
+    test.activity('working');
+    for (const entry of row.running) {
+      test.process.events.entry(entry);
+    }
+
+    expect(test.chat.isMailOnlyTurn(row.sessionId)).toBe(row.mailOnly);
+  });
+
   it.each([
     { label: null, text: 'Turn finished in app' },
     { label: 'gamma 2', text: 'Turn finished in gamma 2' },

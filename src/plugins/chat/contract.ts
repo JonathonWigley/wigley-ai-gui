@@ -893,6 +893,10 @@ export interface ChatMainExports {
   // Whether a session chat owns is unattended (launched with `unattended`
   // true); false for any other session id.
   isUnattended(sessionId: string): boolean;
+  // Whether mail alone started the turns of a session chat owns since its
+  // last turn end, read mid-turn as `turnFinished`'s `mailOnly` reads them at
+  // the end; false for any other session id.
+  isMailOnlyTurn(sessionId: string): boolean;
   // The name a session goes by in a quoted line another plugin writes, by
   // `senderDisplayName`, escaped: its title as a rename starts from, else its
   // side-bar label, else its id.

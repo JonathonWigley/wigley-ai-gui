@@ -27,6 +27,7 @@ import {
 } from '../../../shared/fake-agent-harness';
 import { fakeDriveHost } from '../../../shared/fake-drive-host';
 import { createFakeSessionHost } from '../../../shared/fake-session-host';
+import { envelopeLine } from '../../../shared/mail-envelope';
 import { createMemoryFiles } from '../../../shared/memory-files';
 import { posixPaths } from '../../../shared/paths/posix-paths';
 import {
@@ -374,6 +375,7 @@ function startChatPart(
   const processEvents: {
     sessionId: (id: string) => void;
     ended: (exit: { code: number; error: string | null }) => void;
+    entry: (entry: ChatEntry) => void;
     agentEvent: (event: AgentEvent) => void;
     activity: (activity: ProcessActivity) => void;
   }[] = [];
@@ -1173,6 +1175,41 @@ describe('chat main part', () => {
     });
     expect(result?.isError ?? false).toBe(false);
     expect(chat.exports.isHeadless('row-1')).toBe(true);
+  });
+
+  // Breaks if the export does not read the row's running turn.
+  it('exports_IsMailOnlyTurn_ReadsTheRunningTurn', async () => {
+    const chat = startChatPart();
+    await chat.invoke('start', {
+      projectDir: '/p',
+      harness: 'claude',
+      profile: 'work',
+      role: null,
+    });
+    await settle();
+    const mail = envelopeLine({
+      id: 7,
+      kind: 'result',
+      copy: false,
+      app: false,
+      from: 'Fix login',
+      to: [],
+      time: '14:02',
+      forwarding: false,
+    });
+
+    chat.processEvents[0].activity('working');
+    chat.processEvents[0].entry({
+      kind: 'user',
+      id: 'u1',
+      at: 1000,
+      text: `${mail}\ndone`,
+      images: [],
+      delivery: null,
+      raw: [],
+    });
+
+    expect(chat.exports.isMailOnlyTurn('row-1')).toBe(true);
   });
 
   it.each([{ tool: 'start_session', offline: undefined }])(
