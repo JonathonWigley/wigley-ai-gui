@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.54.0 — 2026-12-05
+
 ### Changed
 
 - A form a manager returns to the user with callouts shows only the items it questions, each with its callout and the user's earlier answer; the other answers are held back and reach the manager and the worker with the rest.
