@@ -488,7 +488,8 @@ goes through. The close is the user's own close: it ends the link and queues the
   searches what is on file before a question goes out (D58). Past a cap of 16,000 characters the block keeps the
   newest reports and ends with one line naming `research cards --domain <domain>` for the rest. With no `research`
   program there is no block, logged once. Main reads the index of every real manager's domain again at each change
-  the initiatives watch hears, each time a report is filed in the research store, and at a tag or rename; a worker
+  the initiatives watch hears and each time a report is filed in the research store, and first for a newly tagged or
+  renamed manager's domain; a worker
   start pins the last good read. A filed report is heard through the store's ledger, `research.jsonl` at the store's
   root as `research root` prints it, watched read only: with no `research` program, a failed `research root` or no
   store folder there is no watch, and main looks for the root and the folder again each minute. The manager's brief adds the specific findings it judged relevant
