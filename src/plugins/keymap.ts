@@ -989,6 +989,7 @@ export const defaultKeymap = {
     { keys: 'a', scope: 'factory.walk', command: 'factory.approve' },
     { keys: 'x', scope: 'factory.walk', command: 'factory.reject' },
     { keys: 'w', scope: 'factory.walk', command: 'factory.keep' },
+    { keys: 'r', scope: 'factory.walk', command: 'factory.replace' },
     { keys: 'i', scope: 'factory.walk', command: 'factory.reason' },
     // The scroll keys scroll the walk's card and the running and done sheet.
     ...(['factory.walk', 'factory.sheet'] as const).flatMap((scope) => [

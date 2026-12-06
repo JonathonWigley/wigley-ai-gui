@@ -14,7 +14,8 @@ export interface FactorySelfTestDeps {
 }
 
 // The sample week: Retro weekly (two cards, then a notice), Harness watch
-// (one card), Agent-retro review (NGP) and Factory review. The page keeps the
+// (one card), Decisions review (two Memory Review cards), Agent-retro review
+// (NGP) and Factory review. The page keeps the
 // overview's cursor across runs, so the open group moves it to Retro weekly
 // with `g g` before stepping from it.
 function factoryGroups(): SelfTestGroup[] {
@@ -125,22 +126,49 @@ function factoryGroups(): SelfTestGroup[] {
     },
     {
       keys: ['Enter'],
+      expect: '[factory] walk Decisions review 1 of 2',
+      screenshot: 'memory-review',
+      why: 'A finding with a Memory Review draws the Memory Review card, with Keep, Discard and Later.',
+    },
+  ];
+  const memoryReview: SelfTestStep[] = [
+    {
+      keys: ['r'],
+      expect: '[factory] replace ignored: managers-d13 has no proposed wording',
+      why: 'Replace needs proposed wording, which this card has none of.',
+    },
+    {
+      keys: ['x'],
+      expect: '[factory] decided managers-d13 rule_discard',
+      alsoExpect: [
+        /^\[factory\] finding 2 of 2 Manager handoff carries the board$/,
+      ],
+      screenshot: 'memory-review-replace',
+      why: 'x on a Memory Review card discards the rule; the next card has proposed wording, so it draws Replace.',
+    },
+    {
+      keys: ['r'],
+      expect: '[factory] decided managers-d14 rule_replace',
+      alsoExpect: [/^\[factory\] summary Decisions review$/],
+    },
+    {
+      keys: ['Enter'],
       expect: '[factory] no next task',
-      why: 'No task after Harness watch has a card to decide.',
+      why: 'No task after Decisions review has a card to decide.',
     },
   ];
   const apply: SelfTestStep[] = [
     {
       keys: ['<D-Enter>'],
-      expect: '[factory] confirm 4 decisions',
+      expect: '[factory] confirm 6 decisions',
       screenshot: 'confirm',
     },
-    { keys: ['n'], expect: '[factory] summary Harness watch' },
-    { keys: ['<D-Enter>'], expect: '[factory] confirm 4 decisions' },
+    { keys: ['n'], expect: '[factory] summary Decisions review' },
+    { keys: ['<D-Enter>'], expect: '[factory] confirm 6 decisions' },
     {
       keys: ['y'],
       expect: '[factory] apply running',
-      alsoExpect: [/^\[factory\] apply done 4 of 4$/],
+      alsoExpect: [/^\[factory\] apply done 6 of 6$/],
       screenshot: 'done',
       why: "The held sample's apply runs every step and finishes on the next tick, writing no file and starting no session.",
     },
@@ -173,8 +201,13 @@ function factoryGroups(): SelfTestGroup[] {
       steps: nextTask,
     },
     {
+      name: 'memory review',
+      why: 'On a Memory Review card, r replaces only with proposed wording, x discards and r replaces.',
+      steps: memoryReview,
+    },
+    {
       name: 'apply',
-      why: 'Cmd+Enter confirms the four decisions, n backs out, y applies them on the held sample, and Esc leaves the done sheet.',
+      why: 'Cmd+Enter confirms the six decisions, n backs out, y applies them on the held sample, and Esc leaves the done sheet.',
       steps: apply,
     },
   ];
@@ -202,7 +235,7 @@ export function factorySelfTestScript(
       hold?.dispose();
       hold = deps.holdSample(factoryFixtureState());
       return {
-        shownLine: '[factory] state ready 4 tasks',
+        shownLine: '[factory] state ready 5 tasks',
         result: Promise.resolve([]),
       };
     },

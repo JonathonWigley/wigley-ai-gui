@@ -57,6 +57,7 @@ import {
   type FactoryState,
   type FactoryTaskRow,
   type FactoryToast,
+  memoryReviewOf,
 } from '../contract';
 import defaultLayout from '../layouts/default/layout.js';
 import type {
@@ -125,6 +126,14 @@ export type FactoryCommand = Exclude<
 const LIST_SPLIT = { initial: 240, min: 160, endMin: 320 };
 
 const OPEN_ACTION: ToastAction = { label: 'Open', command: 'factory.open' };
+
+// The decision each decision key saves on a Memory Review card.
+const MEMORY_REVIEW_DECISIONS = {
+  approve: 'rule_keep',
+  reject: 'rule_discard',
+  keep: 'keep',
+  replace: 'rule_replace',
+} as const satisfies Record<string, FactoryDecision>;
 
 export interface FactoryViewDeps {
   markdown: MarkdownRenderer;
@@ -898,26 +907,13 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
     dispatch(action);
   };
 
-  // The finding's decision from a pressed key: on a notice, reject reverts
-  // and approve is ignored; the decision held already is cleared.
-  const decide = (pressed: 'approve' | 'reject' | 'keep') => {
-    const state = store.get();
-    const finding = state.screen === 'walk' ? cursorFinding(state) : null;
-    if (finding === null) {
-      return;
-    }
+  // Saves `decision` on `finding`, or clears it when it is the one held.
+  const saveOrClear = (
+    state: FactoryPageState,
+    finding: FactoryFinding,
+    decision: FactoryDecision,
+  ) => {
     const { candidate, key } = finding;
-    const isNotice = candidate.queue === 'notice';
-    if (isNotice && pressed === 'approve') {
-      deps.log(`approve ignored: ${candidate.slug} is a notice`);
-      return;
-    }
-    if (isNotice && pressed === 'reject' && candidate.status === 'rejected') {
-      deps.log(`reject ignored: ${candidate.slug} has nothing to revert`);
-      return;
-    }
-    const decision: FactoryDecision =
-      isNotice && pressed === 'reject' ? 'revert' : pressed;
     const held = state.data?.decisions[key];
     if (held?.decision === decision) {
       runCommand('undecide', {
@@ -931,6 +927,48 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
     runDecide(finding, decision, reasonOf(state, key));
     dispatch({ type: 'decided', key, decision });
     deps.log(`decided ${candidate.slug} ${decision}`);
+  };
+
+  // The finding's decision from a pressed key: on a Memory Review card,
+  // approve keeps the rule, reject discards it, replace replaces it and keep
+  // is Later; replace on any other finding is ignored. On a notice, reject
+  // reverts and approve is ignored. The decision held already is cleared.
+  const decide = (pressed: 'approve' | 'reject' | 'keep' | 'replace') => {
+    const state = store.get();
+    const finding = state.screen === 'walk' ? cursorFinding(state) : null;
+    if (finding === null) {
+      return;
+    }
+    const { candidate } = finding;
+    const review = memoryReviewOf(candidate);
+    if (review !== null) {
+      if (pressed === 'replace' && review.replacement === null) {
+        deps.log(
+          `replace ignored: ${candidate.slug} has no proposed wording`,
+        );
+        return;
+      }
+      saveOrClear(state, finding, MEMORY_REVIEW_DECISIONS[pressed]);
+      return;
+    }
+    if (pressed === 'replace') {
+      deps.log(`replace ignored: ${candidate.slug} is not a memory review`);
+      return;
+    }
+    const isNotice = candidate.queue === 'notice';
+    if (isNotice && pressed === 'approve') {
+      deps.log(`approve ignored: ${candidate.slug} is a notice`);
+      return;
+    }
+    if (isNotice && pressed === 'reject' && candidate.status === 'rejected') {
+      deps.log(`reject ignored: ${candidate.slug} has nothing to revert`);
+      return;
+    }
+    saveOrClear(
+      state,
+      finding,
+      isNotice && pressed === 'reject' ? 'revert' : pressed,
+    );
   };
 
   // ── Reason box ─────────────────────────────────────────────────────────
@@ -1124,6 +1162,7 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
     approve: () => decide('approve'),
     reject: () => decide('reject'),
     keep: () => decide('keep'),
+    replace: () => decide('replace'),
     reason: openReason,
     confirmApply() {
       if (store.get().screen === 'confirm') {

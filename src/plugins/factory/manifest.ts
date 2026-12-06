@@ -99,9 +99,22 @@ export const factoryManifest = definePlugin({
       runsIn: 'page',
     },
     focusCard: { label: 'focus the card', group: 'walk', runsIn: 'page' },
-    approve: { label: 'approve', group: 'decisions', runsIn: 'page' },
-    reject: { label: 'reject', group: 'decisions', runsIn: 'page' },
-    keep: { label: 'keep watching', group: 'decisions', runsIn: 'page' },
+    approve: {
+      label: 'approve, or keep the rule',
+      group: 'decisions',
+      runsIn: 'page',
+    },
+    reject: {
+      label: 'reject, or discard the rule',
+      group: 'decisions',
+      runsIn: 'page',
+    },
+    keep: {
+      label: 'keep watching, or later',
+      group: 'decisions',
+      runsIn: 'page',
+    },
+    replace: { label: 'replace the rule', group: 'decisions', runsIn: 'page' },
     reason: { label: 'type a reason', group: 'decisions', runsIn: 'page' },
     confirmApply: {
       label: 'apply the decisions',

@@ -48,7 +48,9 @@ export interface FactoryRun {
 
 // One queued finding: a card, or a notice of an item committed without the
 // user. `notice_reason`: why a notice was committed without review, null on a
-// card. `card`: the findings card the report assembled.
+// card. `card`: the findings card the report assembled. `memory_review`: the
+// Memory Review card's fields; null, or absent in an older report, for a
+// findings card.
 export interface FactoryCandidate {
   slug: string;
   title: string;
@@ -61,6 +63,7 @@ export interface FactoryCandidate {
   commit: string | null;
   notice_reason: string | null;
   card: FactoryCard;
+  memory_review?: FactoryMemoryReview | null;
 }
 
 // A session a finding came from; `note` is its occurrence line.
@@ -78,6 +81,27 @@ export interface FactoryCard {
   confidence: { level: 'low' | 'medium' | 'high'; why: string } | null;
   risk: string | null;
   sources: FactoryCardSources;
+}
+
+// The Memory Review card's fields, snake case as `report.py` prints them.
+// `rule` is read from the decision ledger; `record` is `<domain>/D<n>`.
+export interface FactoryMemoryReview {
+  title: string;
+  summary: string;
+  intro: string;
+  rule: string;
+  evidence: { lead: string; text: string }[];
+  if_discarded: string;
+  record: string;
+  replacement: string | null;
+  sources: string | null;
+}
+
+// The candidate's Memory Review, or null: a notice never carries one.
+export function memoryReviewOf(
+  candidate: FactoryCandidate,
+): FactoryMemoryReview | null {
+  return candidate.queue === 'card' ? (candidate.memory_review ?? null) : null;
 }
 
 export type FactoryCardPerformance =
@@ -135,8 +159,16 @@ export interface FactoryBlocker {
   factories: string[];
 }
 
-// On a notice, `keep` is "seen, leave it applied" and `revert` undoes it.
-export type FactoryDecision = 'approve' | 'reject' | 'keep' | 'revert';
+// On a notice, `keep` is "seen, leave it applied" and `revert` undoes it. The
+// three `rule_` decisions are a Memory Review card's Keep, Discard and Replace.
+export type FactoryDecision =
+  | 'approve'
+  | 'reject'
+  | 'keep'
+  | 'revert'
+  | 'rule_keep'
+  | 'rule_discard'
+  | 'rule_replace';
 
 // `<factory>/<slug>`, built only by `decisionKey`.
 export type DecisionKey = string;

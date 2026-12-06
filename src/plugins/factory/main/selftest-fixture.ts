@@ -7,6 +7,7 @@ import {
   type FactoryState,
   type FactoryTaskRow,
 } from '../contract';
+import { untestedCard } from '../factory-card.test-support';
 
 // The sample week's Monday, 30 November 2026, at `hour`:`minute` local time,
 // as ISO: each time shows as written in any time zone.
@@ -300,6 +301,100 @@ function harnessCandidates(): FactoryCandidate[] {
   ];
 }
 
+function decisionsReviewCandidates(): FactoryCandidate[] {
+  const relaySummary =
+    'Recorded in March; no manager session since has relayed an approval to a worker.';
+  const relaySession = {
+    id: '5e0c2a91',
+    date: '2026-11-30',
+    note: 'managers/D13 came due with no use in 40 sessions.',
+  };
+  const handoffSummary =
+    "The handoff rule names domains and workers, but a new manager also needs the board's open claims.";
+  const handoffSession = {
+    id: '5e0c2a91',
+    date: '2026-11-30',
+    note: 'A handoff on 27 November lost two open claims.',
+  };
+  return [
+    {
+      slug: 'managers-d13',
+      title: 'Managers relay worker approvals',
+      kind: 'withdraw',
+      severity: 'medium',
+      status: 'carded',
+      queue: 'card',
+      sessions: [relaySession],
+      draft: 'fresh',
+      commit: null,
+      notice_reason: null,
+      card: untestedCard(relaySummary),
+      memory_review: {
+        title: 'Managers relay worker approvals',
+        summary: relaySummary,
+        intro:
+          'A manager session passes an approval the user gave in its own form on to the worker that asked for it.',
+        rule: "A manager forwards the user's approval to its worker as the user's own message.",
+        evidence: [
+          {
+            lead: 'Unused',
+            text: 'No manager session relayed an approval in the last 40 sessions.',
+          },
+          {
+            lead: 'Replaced',
+            text: 'Workers now ask the user through their own form.',
+          },
+          {
+            lead: 'Contradicted',
+            text: '`managers/D21` says a worker asks the user directly.',
+          },
+        ],
+        if_discarded:
+          'Managers stop relaying approvals, and a worker asks the user itself.',
+        record: 'managers/D13',
+        replacement: null,
+        sources: '- `decision show managers D13`\n- Session `5e0c2a91`',
+      },
+    },
+    {
+      slug: 'managers-d14',
+      title: 'Manager handoff carries the board',
+      kind: 'supersede',
+      severity: 'medium',
+      status: 'carded',
+      queue: 'card',
+      sessions: [handoffSession],
+      draft: 'fresh',
+      commit: null,
+      notice_reason: null,
+      card: untestedCard(handoffSummary),
+      memory_review: {
+        title: 'Manager handoff carries the board',
+        summary: handoffSummary,
+        intro:
+          'When a manager hands its work to a new manager, the rule lists what moves with it.',
+        rule: 'A manager hands off its domains and its workers to the new manager.',
+        evidence: [
+          {
+            lead: 'Missed',
+            text: 'A handoff on 27 November dropped two open board claims.',
+          },
+          {
+            lead: 'Narrow',
+            text: 'The rule names domains and workers only.',
+          },
+        ],
+        if_discarded:
+          'A handoff follows no recorded rule, and each manager decides what moves.',
+        record: 'managers/D14',
+        replacement:
+          'A manager hands off its domains, its workers and its open board claims to the new manager.',
+        sources: null,
+      },
+    },
+  ];
+}
+
 function fixtureReport(): FactoryReport {
   return {
     schema: FACTORY_REPORT_SCHEMA,
@@ -341,6 +436,23 @@ function fixtureReport(): FactoryReport {
         ],
         candidates: harnessCandidates(),
       },
+      {
+        name: 'decisions-review',
+        task: 'Decisions review',
+        kind: 'watch',
+        report: null,
+        runs: [
+          {
+            run: '5e0c2a91',
+            date: '2026-11-30',
+            source: 'run',
+            note: null,
+            offered: { notice: 0, card: 2 },
+            test_usd: 0,
+          },
+        ],
+        candidates: decisionsReviewCandidates(),
+      },
     ],
     blockers: [
       {
@@ -375,6 +487,15 @@ function fixtureTasks(): FactoryTaskRow[] {
       toDecide: 1,
     },
     {
+      taskId: 'fixture-decisions-review',
+      name: 'Decisions review',
+      due: mondayAt(8, 0),
+      factory: 'decisions-review',
+      result: 'ran',
+      runs: [{ at: mondayAt(8, 0), outcome: 'finished', rowId: null }],
+      toDecide: 2,
+    },
+    {
       taskId: 'fixture-ngp-review',
       name: 'Agent-retro review (NGP)',
       due: mondayAt(8, 0),
@@ -396,9 +517,10 @@ function fixtureTasks(): FactoryTaskRow[] {
 }
 
 // The sample week the self-test and the Factory demo step hold in place of
-// main's real state: four scheduled tasks, the retro's two cards and one
-// notice, the harness watch's one card, a failure from an earlier apply and a
-// blocker. A fresh value on each call; no clock read.
+// main's real state: five scheduled tasks, the retro's two cards and one
+// notice, the harness watch's one card, the decisions review's two Memory
+// Review cards (one with proposed wording), a failure from an earlier apply
+// and a blocker. A fresh value on each call; no clock read.
 export function factoryFixtureState(): FactoryState {
   return {
     status: 'ready',
@@ -407,9 +529,9 @@ export function factoryFixtureState(): FactoryState {
     batchToastDay: null,
     week: {
       start: '2026-11-30',
-      counts: { scheduled: 4, ran: 3, paused: 1, missed: 0 },
+      counts: { scheduled: 5, ran: 4, paused: 1, missed: 0 },
       notes: [
-        "Every run started late, at 11:17, because the app wasn't open at the scheduled times.",
+        "Three runs started late, at 11:17, because the app wasn't open at the scheduled times.",
       ],
     },
     tasks: fixtureTasks(),

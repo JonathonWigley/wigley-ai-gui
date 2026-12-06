@@ -1,4 +1,4 @@
-import type { FactoryCard } from './contract';
+import type { FactoryCard, FactoryMemoryReview } from './contract';
 
 // A findings card with only `headline` set: untested, nothing in its sources.
 export function untestedCard(headline: string): FactoryCard {
@@ -23,5 +23,23 @@ export function untestedCard(headline: string): FactoryCard {
       disprove: null,
       counts: [],
     },
+  };
+}
+
+// A Memory Review with one evidence item, no proposed wording and no sources.
+export function memoryReview(
+  overrides: Partial<FactoryMemoryReview> = {},
+): FactoryMemoryReview {
+  return {
+    title: 'Manager speaks for its workers',
+    summary: 'S',
+    intro: 'I',
+    rule: 'R',
+    evidence: [{ lead: 'Built', text: 'T' }],
+    if_discarded: 'D',
+    record: 'managers/D9',
+    replacement: null,
+    sources: null,
+    ...overrides,
   };
 }

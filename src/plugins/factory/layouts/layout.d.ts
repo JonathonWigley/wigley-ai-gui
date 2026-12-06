@@ -2,6 +2,7 @@ import type {
   BaseKit,
   DotStatus,
   FindingCardInput,
+  MemoryReviewCardInput,
   PromptActionInput,
 } from '../../../shared/page/layout-host/kit';
 
@@ -104,21 +105,30 @@ export interface FindingItemInput {
   markTone: MarkTone;
   isCursor: boolean;
 }
-// The finding's card: its title, `kindLine` `<kind> · from <N> sessions`, and `card`, drawn with
-// `kit.findingCard(parent, card)`.
-export interface CardInput {
-  title: string;
-  kindLine: string;
-  card: FindingCardInput;
-}
+// The finding's card. `findings`: its title, `kindLine` `<kind> · from <N> sessions`, and `card`, drawn with
+// `kit.findingCard(parent, card)`. `memoryReview`: `kindLine` and `card`, drawn with
+// `kit.memoryReviewCard(parent, card)`, which draws its own `Memory Review: <name>` title.
+export type CardInput =
+  | { kind: 'findings'; title: string; kindLine: string; card: FindingCardInput }
+  | { kind: 'memoryReview'; kindLine: string; card: MemoryReviewCardInput };
 // The decision area. `queue`: a card draws Approve, Reject and Keep watching; a notice draws Revert this change and
-// Leave it applied. `held`: the saved decision, whose Button is `primary`. `canRevert`: false for a notice whose status
-// is `rejected`, which draws no Revert and reads `Seen`. `failure`: the last apply's error, drawn as an error Card.
-// `noticeReason`: why a notice was committed without review, a full phrase drawn as is in a muted line above the
-// buttons; null on a card.
+// Leave it applied. `memoryReview`: set on a Memory Review card, which draws Keep, Discard, Replace (only with
+// `canReplace`) and Later in place of the card's three; null on every other card and on a notice. `held`: the saved
+// decision, whose Button is `primary`. `canRevert`: false for a notice whose status is `rejected`, which draws no
+// Revert and reads `Seen`. `failure`: the last apply's error, drawn as an error Card. `noticeReason`: why a notice was
+// committed without review, a full phrase drawn as is in a muted line above the buttons; null on a card.
 export interface DecisionInput {
   queue: 'card' | 'notice';
-  held: 'approve' | 'reject' | 'keep' | 'revert' | null;
+  held:
+    | 'approve'
+    | 'reject'
+    | 'keep'
+    | 'revert'
+    | 'rule_keep'
+    | 'rule_discard'
+    | 'rule_replace'
+    | null;
+  memoryReview: { canReplace: boolean } | null;
   canRevert: boolean;
   failure: string | null;
   noticeReason: string | null;

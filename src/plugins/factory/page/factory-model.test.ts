@@ -7,7 +7,7 @@ import type {
   FactoryState,
   FactoryTaskRow,
 } from '../contract';
-import { untestedCard } from '../factory-card.test-support';
+import { memoryReview, untestedCard } from '../factory-card.test-support';
 import type {
   AttentionItemInput,
   CardInput,
@@ -59,6 +59,16 @@ function finding(
     factory: 'retro',
     candidate: candidate(slug, { queue }),
   };
+}
+
+// `input`'s findings card; throws on a Memory Review card.
+function findingsInput(
+  input: CardInput,
+): Extract<CardInput, { kind: 'findings' }> {
+  if (input.kind !== 'findings') {
+    throw new Error(`drew a ${input.kind} card`);
+  }
+  return input;
 }
 
 function row(overrides: Partial<FactoryTaskRow> = {}): FactoryTaskRow {
@@ -346,6 +356,33 @@ describe('markOf', () => {
       tone: 'error',
     },
     {
+      case: 'rule_keep',
+      queue: 'card',
+      decision: 'rule_keep',
+      failed: false,
+      cursor: false,
+      mark: '✓',
+      tone: 'success',
+    },
+    {
+      case: 'rule_discard',
+      queue: 'card',
+      decision: 'rule_discard',
+      failed: false,
+      cursor: false,
+      mark: '✕',
+      tone: 'error',
+    },
+    {
+      case: 'rule_replace',
+      queue: 'card',
+      decision: 'rule_replace',
+      failed: false,
+      cursor: false,
+      mark: '✎',
+      tone: 'success',
+    },
+    {
       case: 'a failure, undecided',
       queue: 'card',
       decision: null,
@@ -390,6 +427,25 @@ describe('summaryLine', () => {
     });
     expect(summaryLine('Retro weekly', findings, data)).toBe(
       'Retro weekly: 2 approved, 1 seen, 1 reverted, 1 undecided',
+    );
+  });
+
+  it('counts the memory review parts after rejected, and Later as kept watching', () => {
+    const findings = ['f', 'e', 'd', 'c', 'b', 'a'].map((slug) =>
+      finding(slug),
+    );
+    const data = factoryState({
+      decisions: {
+        'retro/a': { decision: 'approve', reason: null },
+        'retro/b': { decision: 'reject', reason: null },
+        'retro/c': { decision: 'rule_keep', reason: null },
+        'retro/d': { decision: 'rule_discard', reason: null },
+        'retro/e': { decision: 'rule_replace', reason: null },
+        'retro/f': { decision: 'keep', reason: null },
+      },
+    });
+    expect(summaryLine('Decisions review', findings, data)).toBe(
+      'Decisions review: 1 approved, 1 rejected, 1 rule kept, 1 discarded, 1 replaced, 1 kept watching',
     );
   });
 });
@@ -438,6 +494,63 @@ describe('confirmSheetOf', () => {
       {
         heading: 'Seen · it stays applied',
         items: [{ name: 'retro · s title', reason: null }],
+      },
+    ]);
+  });
+
+  it('groups the memory review decisions after reject and before keep watching', () => {
+    const reviewed = (slug: string) =>
+      candidate(slug, {
+        memory_review: memoryReview({ replacement: 'New words.' }),
+      });
+    const data = factoryState({
+      report: {
+        schema: 'factory.report/2',
+        generated: '',
+        week_start: '2026-11-30',
+        watch: [],
+        blockers: [],
+        factories: [
+          factory(
+            [],
+            [
+              reviewed('later'),
+              reviewed('replace'),
+              reviewed('discard'),
+              reviewed('keep'),
+              candidate('a'),
+            ],
+          ),
+        ],
+      },
+      decisions: {
+        'retro/later': { decision: 'keep', reason: null },
+        'retro/replace': { decision: 'rule_replace', reason: null },
+        'retro/discard': { decision: 'rule_discard', reason: 'stale' },
+        'retro/keep': { decision: 'rule_keep', reason: null },
+        'retro/a': { decision: 'reject', reason: null },
+      },
+    });
+    expect(confirmSheetOf(data).groups).toEqual([
+      {
+        heading: 'Reject · it is not proposed again',
+        items: [{ name: 'retro · a title', reason: null }],
+      },
+      {
+        heading: 'Keep · the rule is recorded as reviewed',
+        items: [{ name: 'retro · keep title', reason: null }],
+      },
+      {
+        heading: 'Discard · the rule is withdrawn',
+        items: [{ name: 'retro · discard title', reason: 'stale' }],
+      },
+      {
+        heading: 'Replace · the proposed wording supersedes the rule',
+        items: [{ name: 'retro · replace title', reason: null }],
+      },
+      {
+        heading: 'Keep watching · it stays in the queue',
+        items: [{ name: 'retro · later title', reason: null }],
       },
     ]);
   });
@@ -523,7 +636,7 @@ describe('cardOf', () => {
   it.each<{
     case: string;
     card: FactoryCard;
-    read: (input: CardInput) => unknown;
+    read: (input: Extract<CardInput, { kind: 'findings' }>) => unknown;
     expected: unknown;
   }>([
     {
@@ -614,9 +727,81 @@ describe('cardOf', () => {
       expected: ['D', ['N']],
     },
   ])('$case', ({ card: reportCard, read, expected }) => {
-    expect(read(cardOf(candidate('c', { card: reportCard })))).toStrictEqual(
-      expected,
-    );
+    expect(
+      read(findingsInput(cardOf(candidate('c', { card: reportCard })))),
+    ).toStrictEqual(expected);
+  });
+
+  const reviewCard = {
+    name: 'Manager speaks for its workers',
+    summary: 'S',
+    intro: 'I',
+    rule: 'R',
+    evidence: [{ lead: 'Built', text: 'T' }],
+    ifDiscarded: 'D',
+    replacement: null,
+    record: 'managers/D9',
+    sources: null,
+  };
+  it.each<{
+    case: string;
+    overrides: Partial<FactoryCandidate>;
+    expected: unknown;
+  }>([
+    {
+      case: 'title reads as name and if_discarded as ifDiscarded',
+      overrides: {
+        memory_review: memoryReview({
+          title: 'Workers ask first',
+          if_discarded: 'Workers stop asking.',
+          sources: '- `decision show`',
+        }),
+      },
+      expected: {
+        kind: 'memoryReview',
+        card: {
+          ...reviewCard,
+          name: 'Workers ask first',
+          ifDiscarded: 'Workers stop asking.',
+          sources: '- `decision show`',
+        },
+      },
+    },
+    {
+      case: 'a replacement passes as it is',
+      overrides: {
+        memory_review: memoryReview({ replacement: 'New words.' }),
+      },
+      expected: {
+        kind: 'memoryReview',
+        card: { ...reviewCard, replacement: 'New words.' },
+      },
+    },
+    {
+      case: 'a null memory_review draws the findings card',
+      overrides: { memory_review: null },
+      expected: { kind: 'findings' },
+    },
+    {
+      case: 'no memory_review key draws the findings card',
+      overrides: {},
+      expected: { kind: 'findings' },
+    },
+    {
+      case: 'a notice draws the findings card whatever it carries',
+      overrides: { queue: 'notice', memory_review: memoryReview() },
+      expected: { kind: 'findings' },
+    },
+  ])('reads a memory review into the memory review card: $case', ({
+    overrides,
+    expected,
+  }) => {
+    const input = cardOf(candidate('c', overrides));
+    expect(
+      input.kind === 'memoryReview'
+        ? { kind: input.kind, card: input.card }
+        : { kind: input.kind },
+    ).toStrictEqual(expected);
   });
 
   it('reads the kind line from the kind and the session count', () => {
@@ -652,6 +837,38 @@ describe('decisionOf', () => {
       candidate: candidate('n', overrides),
     };
     expect(decisionOf(notice, null).noticeReason).toBe(noticeReason);
+  });
+
+  it.each<{
+    case: string;
+    overrides: Partial<FactoryCandidate>;
+    expected: { canReplace: boolean } | null;
+  }>([
+    {
+      case: 'a memory review card with proposed wording',
+      overrides: {
+        memory_review: memoryReview({ replacement: 'New words.' }),
+      },
+      expected: { canReplace: true },
+    },
+    {
+      case: 'a memory review card without proposed wording',
+      overrides: { memory_review: memoryReview() },
+      expected: { canReplace: false },
+    },
+    { case: 'a findings card', overrides: {}, expected: null },
+    {
+      case: 'a notice',
+      overrides: { queue: 'notice', memory_review: memoryReview() },
+      expected: null,
+    },
+  ])('sets memoryReview on $case', ({ overrides, expected }) => {
+    const reviewed: FactoryFinding = {
+      key: 'retro/r',
+      factory: 'retro',
+      candidate: candidate('r', overrides),
+    };
+    expect(decisionOf(reviewed, null).memoryReview).toEqual(expected);
   });
 });
 

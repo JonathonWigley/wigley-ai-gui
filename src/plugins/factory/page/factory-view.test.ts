@@ -20,7 +20,7 @@ import {
   type FactoryState,
   type FactoryToast,
 } from '../contract';
-import { untestedCard } from '../factory-card.test-support';
+import { memoryReview, untestedCard } from '../factory-card.test-support';
 import { factoryManifest } from '../manifest';
 import { createFactoryView } from './factory-view';
 
@@ -45,7 +45,8 @@ function candidate(
 }
 
 // Task t1 runs the `retro` factory, whose findings are, in order: the
-// committed notice n1, the card c1 and the rejected notice r1.
+// committed notice n1, the card c1, the rejected notice r1, and the Memory
+// Review cards m1, with proposed wording, and m2, without.
 function factoryState(decisions: FactoryState['decisions'] = {}): FactoryState {
   return {
     status: 'ready',
@@ -90,6 +91,10 @@ function factoryState(decisions: FactoryState['decisions'] = {}): FactoryState {
             }),
             candidate('c1'),
             candidate('r1', { queue: 'notice', status: 'rejected' }),
+            candidate('m1', {
+              memory_review: memoryReview({ replacement: 'New words.' }),
+            }),
+            candidate('m2', { memory_review: memoryReview() }),
           ],
         },
       ],
@@ -226,7 +231,7 @@ describe('factory view decisions', () => {
     case: string;
     decisions: FactoryState['decisions'];
     at: string;
-    press: 'approve' | 'reject';
+    press: 'approve' | 'reject' | 'keep' | 'replace';
     runs: [string, unknown][];
     log: string;
   }>([
@@ -269,6 +274,92 @@ describe('factory view decisions', () => {
       press: 'approve',
       runs: [['factory.undecide', { factory: 'retro', slug: 'c1' }]],
       log: 'undecided c1',
+    },
+    {
+      case: 'a on a memory review keeps the rule',
+      decisions: {},
+      at: 'retro/m2',
+      press: 'approve',
+      runs: [
+        [
+          'factory.decide',
+          { factory: 'retro', slug: 'm2', decision: 'rule_keep', reason: '' },
+        ],
+      ],
+      log: 'decided m2 rule_keep',
+    },
+    {
+      case: 'x on a memory review discards the rule',
+      decisions: {},
+      at: 'retro/m2',
+      press: 'reject',
+      runs: [
+        [
+          'factory.decide',
+          {
+            factory: 'retro',
+            slug: 'm2',
+            decision: 'rule_discard',
+            reason: '',
+          },
+        ],
+      ],
+      log: 'decided m2 rule_discard',
+    },
+    {
+      case: 'w on a memory review is Later',
+      decisions: {},
+      at: 'retro/m2',
+      press: 'keep',
+      runs: [
+        [
+          'factory.decide',
+          { factory: 'retro', slug: 'm2', decision: 'keep', reason: '' },
+        ],
+      ],
+      log: 'decided m2 keep',
+    },
+    {
+      case: 'r on a memory review with proposed wording replaces the rule',
+      decisions: {},
+      at: 'retro/m1',
+      press: 'replace',
+      runs: [
+        [
+          'factory.decide',
+          {
+            factory: 'retro',
+            slug: 'm1',
+            decision: 'rule_replace',
+            reason: '',
+          },
+        ],
+      ],
+      log: 'decided m1 rule_replace',
+    },
+    {
+      case: 'the held rule decision is cleared',
+      decisions: { 'retro/m2': { decision: 'rule_discard', reason: null } },
+      at: 'retro/m2',
+      press: 'reject',
+      runs: [['factory.undecide', { factory: 'retro', slug: 'm2' }]],
+      log: 'undecided m2',
+    },
+    {
+      case: 'r on a memory review without proposed wording does nothing',
+      decisions: {},
+      at: 'retro/m2',
+      press: 'replace',
+      runs: [],
+      log: 'replace ignored: m2 has no proposed wording',
+    },
+    {
+      case: 'r on a findings card does nothing',
+      decisions: {},
+      at: 'retro/c1',
+      press: 'replace',
+      runs: [],
+      log: 'replace ignored: c1 is not a memory review',
     },
   ])('$case', ({ decisions, at, press, runs, log }) => {
     const setup = factorySetup({ decisions });
@@ -364,7 +455,7 @@ describe('factory view decisions', () => {
         { factory: 'retro', slug: 'n1', decision: 'keep', reason: '' },
       ],
     ]);
-    expect(setup.logs).toContain('finding 2 of 3 c1 title');
+    expect(setup.logs).toContain('finding 2 of 5 c1 title');
   });
 });
 
@@ -383,6 +474,42 @@ describe('factory view card', () => {
     ).toEqual(['ARTICLE']);
     expect(sheet.querySelectorAll('.factory-evidence-slot')).toHaveLength(0);
   });
+
+  it.each([
+    {
+      case: 'with proposed wording',
+      at: 'retro/m1',
+      labels: ['Keep', 'Discard', 'Replace', 'Later'],
+    },
+    {
+      case: 'without proposed wording',
+      at: 'retro/m2',
+      labels: ['Keep', 'Discard', 'Later'],
+    },
+  ])(
+    'the walk draws a memory review card and its four decisions: $case',
+    ({ at, labels }) => {
+      const setup = factorySetup({ decisions: { 'retro/n1': KEPT } });
+
+      setup.walkTo(at);
+
+      const { sheet } = setup.view;
+      const pane = sheet.querySelector('.factory-card-pane');
+      const reviews = [
+        ...(pane?.querySelectorAll('.ui-memory-review-card') ?? []),
+      ];
+      expect(reviews.map((card) => card.tagName)).toEqual(['ARTICLE']);
+      expect(
+        pane?.querySelectorAll('.ui-finding-card-headline').length,
+      ).toBe(reviews[0]?.querySelectorAll('.ui-finding-card-headline').length);
+      const buttons = sheet.querySelector('.factory-decision-buttons');
+      expect(
+        [...(buttons?.querySelectorAll('.ui-button-label') ?? [])].map(
+          (label) => label.textContent,
+        ),
+      ).toEqual(labels);
+    },
+  );
 
   it.each([
     {

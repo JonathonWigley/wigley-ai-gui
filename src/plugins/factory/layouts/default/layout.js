@@ -14,11 +14,20 @@ const COLUMNS = /** @type {const} */ ([
   ['action', ''],
 ]);
 
-// The three decisions on a card, in order, with their commands.
+// The findings card's three decisions, in order, with their commands.
 const CARD_DECISIONS = /** @type {const} */ ([
   ['approve', 'Approve', 'approve'],
   ['reject', 'Reject', 'reject'],
   ['keep', 'Keep watching', 'keep'],
+]);
+
+// A Memory Review card's decisions, in order, with their commands; Replace
+// draws only with `canReplace`.
+const MEMORY_REVIEW_DECISIONS = /** @type {const} */ ([
+  ['rule_keep', 'Keep', 'approve'],
+  ['rule_discard', 'Discard', 'reject'],
+  ['rule_replace', 'Replace', 'replace'],
+  ['keep', 'Later', 'keep'],
 ]);
 
 /**
@@ -223,6 +232,11 @@ const layout = {
   },
   card(parent, input, kit) {
     const card = kit.el(parent, 'div', 'factory-card');
+    if (input.kind === 'memoryReview') {
+      muted(card, kit, 'p', input.kindLine);
+      kit.memoryReviewCard(card, input.card);
+      return card;
+    }
     kit.el(card, 'h2', 'factory-card-title', input.title);
     muted(card, kit, 'p', input.kindLine);
     kit.findingCard(card, input.card);
@@ -239,7 +253,17 @@ const layout = {
       muted(area, kit, 'p', input.noticeReason);
     }
     const buttons = kit.el(area, 'div', 'factory-decision-buttons');
-    if (input.queue === 'card') {
+    if (input.memoryReview !== null) {
+      for (const [decision, label, command] of MEMORY_REVIEW_DECISIONS) {
+        if (decision === 'rule_replace' && !input.memoryReview.canReplace) {
+          continue;
+        }
+        kit.button(buttons, label, `factory.${command}`, {
+          variant: input.held === decision ? 'primary' : 'secondary',
+          keys: kit.keys(command),
+        });
+      }
+    } else if (input.queue === 'card') {
       for (const [decision, label, command] of CARD_DECISIONS) {
         kit.button(buttons, label, `factory.${command}`, {
           variant: input.held === decision ? 'primary' : 'secondary',

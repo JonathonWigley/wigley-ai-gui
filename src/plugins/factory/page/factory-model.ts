@@ -2,6 +2,7 @@ import type {
   DotStatus,
   FindingCardInput,
   FindingPerformance,
+  MemoryReviewCardInput,
 } from '../../../shared/page/layout-host/kit';
 import {
   type DecisionKey,
@@ -10,9 +11,11 @@ import {
   type FactoryCard,
   type FactoryCardPerformance,
   type FactoryDecision,
+  type FactoryMemoryReview,
   type FactoryReportFactory,
   type FactoryState,
   type FactoryTaskRow,
+  memoryReviewOf,
 } from '../contract';
 import type {
   ApplySheetInput,
@@ -292,6 +295,12 @@ export function markOf(
         : { mark: '↻', markTone: 'secondary' };
     case 'revert':
       return { mark: '↶', markTone: 'error' };
+    case 'rule_keep':
+      return { mark: '✓', markTone: 'success' };
+    case 'rule_discard':
+      return { mark: '✕', markTone: 'error' };
+    case 'rule_replace':
+      return { mark: '✎', markTone: 'success' };
     case null:
       return hasFailure
         ? { mark: '!', markTone: 'error' }
@@ -316,6 +325,9 @@ export function summaryLine(
   const counts = {
     approved: 0,
     rejected: 0,
+    'rule kept': 0,
+    discarded: 0,
+    replaced: 0,
     'kept watching': 0,
     seen: 0,
     reverted: 0,
@@ -336,6 +348,9 @@ function summaryPart(
 ):
   | 'approved'
   | 'rejected'
+  | 'rule kept'
+  | 'discarded'
+  | 'replaced'
   | 'kept watching'
   | 'seen'
   | 'reverted'
@@ -345,6 +360,12 @@ function summaryPart(
       return 'approved';
     case 'reject':
       return 'rejected';
+    case 'rule_keep':
+      return 'rule kept';
+    case 'rule_discard':
+      return 'discarded';
+    case 'rule_replace':
+      return 'replaced';
     case 'keep':
       return finding.candidate.queue === 'notice' ? 'seen' : 'kept watching';
     case 'revert':
@@ -391,6 +412,9 @@ function reportFindings(data: FactoryState): FactoryFinding[] {
 const CONFIRM_GROUPS = [
   'approve',
   'reject',
+  'ruleKeep',
+  'ruleDiscard',
+  'ruleReplace',
   'keepWatching',
   'seen',
   'revert',
@@ -401,6 +425,9 @@ type ConfirmGroupKind = (typeof CONFIRM_GROUPS)[number];
 const CONFIRM_HEADINGS: Record<ConfirmGroupKind, string> = {
   approve: 'Approve · the change is applied and committed',
   reject: 'Reject · it is not proposed again',
+  ruleKeep: 'Keep · the rule is recorded as reviewed',
+  ruleDiscard: 'Discard · the rule is withdrawn',
+  ruleReplace: 'Replace · the proposed wording supersedes the rule',
   keepWatching: 'Keep watching · it stays in the queue',
   seen: 'Seen · it stays applied',
   revert: 'Revert · the commit is reverted',
@@ -410,10 +437,18 @@ function confirmGroupOf(
   queue: FactoryCandidate['queue'],
   decision: FactoryDecision,
 ): ConfirmGroupKind {
-  if (decision === 'keep') {
-    return queue === 'notice' ? 'seen' : 'keepWatching';
+  switch (decision) {
+    case 'keep':
+      return queue === 'notice' ? 'seen' : 'keepWatching';
+    case 'rule_keep':
+      return 'ruleKeep';
+    case 'rule_discard':
+      return 'ruleDiscard';
+    case 'rule_replace':
+      return 'ruleReplace';
+    default:
+      return decision;
   }
-  return decision;
 }
 
 // The confirm sheet: one group per decision present, in the groups' order,
@@ -455,6 +490,20 @@ const STEP_DOTS: Record<
   DotStatus
 > = { pending: 'running', done: 'success', failed: 'error' };
 
+// An apply step's decision as the sheet's tag reads it.
+function stepDecisionText(decision: FactoryDecision): string {
+  switch (decision) {
+    case 'rule_keep':
+      return 'keep rule';
+    case 'rule_discard':
+      return 'discard rule';
+    case 'rule_replace':
+      return 'replace rule';
+    default:
+      return decision;
+  }
+}
+
 // The running or done sheet: one row per step, named by its finding.
 export function applySheetOf(data: FactoryState): ApplySheetInput {
   const { apply } = data;
@@ -478,7 +527,7 @@ export function applySheetOf(data: FactoryState): ApplySheetInput {
       const title = titles.get(step.key) ?? step.key.slice(factory.length + 1);
       return {
         name: `${factory} · ${title}`,
-        decision: step.decision,
+        decision: stepDecisionText(step.decision),
         dot: STEP_DOTS[step.result],
         detail: step.detail,
         isFailed: step.result === 'failed',
@@ -552,14 +601,39 @@ function findingCardOf(card: FactoryCard): FindingCardInput {
   };
 }
 
-// The finding's card: its title, kind line and findings card.
+function memoryReviewCardOf(review: FactoryMemoryReview): MemoryReviewCardInput {
+  return {
+    name: review.title,
+    summary: review.summary,
+    intro: review.intro,
+    rule: review.rule,
+    evidence: review.evidence,
+    ifDiscarded: review.if_discarded,
+    replacement: review.replacement,
+    record: review.record,
+    sources: review.sources,
+  };
+}
+
+// The finding's card: its kind line, and the Memory Review card when the
+// candidate carries one, else its title and findings card.
 export function cardOf(candidate: FactoryCandidate): CardInput {
   const sessionCount = candidate.sessions.length;
   const sessionsText =
     sessionCount === 1 ? '1 session' : `${String(sessionCount)} sessions`;
+  const kindLine = `${kindInWords(candidate.kind)} · from ${sessionsText}`;
+  const review = memoryReviewOf(candidate);
+  if (review !== null) {
+    return {
+      kind: 'memoryReview',
+      kindLine,
+      card: memoryReviewCardOf(review),
+    };
+  }
   return {
+    kind: 'findings',
     title: candidate.title,
-    kindLine: `${kindInWords(candidate.kind)} · from ${sessionsText}`,
+    kindLine,
     card: findingCardOf(candidate.card),
   };
 }
@@ -569,9 +643,12 @@ export function decisionOf(
   finding: FactoryFinding,
   data: FactoryState | null,
 ): DecisionInput {
+  const review = memoryReviewOf(finding.candidate);
   return {
     queue: finding.candidate.queue,
     held: heldDecision(data, finding.key),
+    memoryReview:
+      review === null ? null : { canReplace: review.replacement !== null },
     canRevert: finding.candidate.status !== 'rejected',
     failure: data?.failures[finding.key] ?? null,
     noticeReason: finding.candidate.notice_reason,

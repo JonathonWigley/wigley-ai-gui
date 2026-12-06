@@ -6,7 +6,7 @@ import {
   type FactoryReport,
   type FactoryStepReport,
 } from '../contract';
-import { untestedCard } from '../factory-card.test-support';
+import { memoryReview, untestedCard } from '../factory-card.test-support';
 import {
   type DecideRequest,
   decide,
@@ -43,6 +43,17 @@ function candidate(
   };
 }
 
+function reviewCandidate(
+  slug: string,
+  queue: FactoryCandidate['queue'],
+  replacement: string | null,
+): FactoryCandidate {
+  return {
+    ...candidate(slug, queue),
+    memory_review: memoryReview({ replacement }),
+  };
+}
+
 // Two factories, `watch` listed before `retro`, so report order is not name order.
 const REPORT: FactoryReport = {
   schema: FACTORY_REPORT_SCHEMA,
@@ -60,6 +71,7 @@ const REPORT: FactoryReport = {
         candidate('b', 'notice'),
         candidate('closed', 'notice', 'rejected'),
         candidate('unopened', 'notice'),
+        reviewCandidate('reviewed', 'notice', 'New words.'),
       ],
     },
     {
@@ -68,7 +80,12 @@ const REPORT: FactoryReport = {
       kind: 'retro',
       report: null,
       runs: [],
-      candidates: [candidate('a', 'card'), candidate('c', 'card')],
+      candidates: [
+        candidate('a', 'card'),
+        candidate('c', 'card'),
+        reviewCandidate('rule', 'card', 'New words.'),
+        reviewCandidate('bare', 'card', null),
+      ],
     },
   ],
   blockers: [],
@@ -172,6 +189,66 @@ describe('decide', () => {
       case: 'notice keep',
       key: 'watch/closed',
       decision: 'keep',
+      refusal: null,
+    },
+    {
+      case: 'memory review rule_keep',
+      key: 'retro/rule',
+      decision: 'rule_keep',
+      refusal: null,
+    },
+    {
+      case: 'memory review rule_discard',
+      key: 'retro/bare',
+      decision: 'rule_discard',
+      refusal: null,
+    },
+    {
+      case: 'memory review keep',
+      key: 'retro/bare',
+      decision: 'keep',
+      refusal: null,
+    },
+    {
+      case: 'memory review rule_replace with proposed wording',
+      key: 'retro/rule',
+      decision: 'rule_replace',
+      refusal: null,
+    },
+    {
+      case: 'memory review rule_replace without proposed wording',
+      key: 'retro/bare',
+      decision: 'rule_replace',
+      refusal: 'rule_replace needs proposed wording.',
+    },
+    {
+      case: 'approve on a memory review card',
+      key: 'retro/rule',
+      decision: 'approve',
+      refusal: 'approve does not apply to a memory review card.',
+    },
+    {
+      case: 'rule_keep on a findings card',
+      key: 'retro/c',
+      decision: 'rule_keep',
+      refusal: 'rule_keep does not apply to a card.',
+    },
+    {
+      case: 'rule_discard on a notice',
+      key: 'watch/unopened',
+      decision: 'rule_discard',
+      refusal: 'rule_discard does not apply to a notice.',
+    },
+    {
+      case: 'rule_keep on a notice carrying a memory review',
+      key: 'watch/reviewed',
+      decision: 'rule_keep',
+      refusal: 'rule_keep does not apply to a notice.',
+    },
+    {
+      case: 'revert on a notice carrying a memory review',
+      key: 'watch/reviewed',
+      decision: 'revert',
       refusal: null,
     },
   ])('decide_Refusals: $case', ({ key, decision, refusal }) => {
@@ -281,6 +358,23 @@ describe('decisionsFile', () => {
     expect(decisionsFile(store, REPORT, CREATED).decisions).toEqual([
       { factory: 'watch', slug: 'b', decision: 'keep', reason: null },
       { factory: 'retro', slug: 'a', decision: 'approve', reason: 'clear win' },
+    ]);
+  });
+
+  it('writes a memory review decision as it is', () => {
+    const store = decide(
+      EMPTY_FACTORY_STORE,
+      REPORT,
+      request('retro/bare', 'rule_discard', 'stale'),
+    );
+
+    expect(decisionsFile(store, REPORT, CREATED).decisions).toEqual([
+      {
+        factory: 'retro',
+        slug: 'bare',
+        decision: 'rule_discard',
+        reason: 'stale',
+      },
     ]);
   });
 });

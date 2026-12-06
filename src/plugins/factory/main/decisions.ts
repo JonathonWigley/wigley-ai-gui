@@ -11,6 +11,7 @@ import {
   type FactoryDecisionsFile,
   type FactoryReport,
   type FactoryStepReport,
+  memoryReviewOf,
 } from '../contract';
 import type { FactoryStore } from './factory-store';
 
@@ -33,7 +34,23 @@ const DECISIONS_OF: Record<FactoryCandidate['queue'], readonly string[]> = {
   notice: ['revert', 'keep'],
 };
 
-const DECISIONS: readonly string[] = ['approve', 'reject', 'keep', 'revert'];
+// The decisions a Memory Review card takes; `keep` is Later.
+const MEMORY_REVIEW_DECISIONS: readonly string[] = [
+  'rule_keep',
+  'rule_discard',
+  'rule_replace',
+  'keep',
+];
+
+const DECISIONS: readonly string[] = [
+  'approve',
+  'reject',
+  'keep',
+  'revert',
+  'rule_keep',
+  'rule_discard',
+  'rule_replace',
+];
 
 function candidateOf(
   report: FactoryReport | null,
@@ -59,9 +76,30 @@ function without<V>(
   return rest;
 }
 
+// The refusal of `decision` on `candidate`, or null when it takes it. A card with a Memory Review takes its own
+// decisions, `rule_replace` only with proposed wording; any other finding takes its queue's.
+function decisionRefusal(
+  candidate: FactoryCandidate,
+  decision: string,
+): string | null {
+  const review = memoryReviewOf(candidate);
+  if (review === null) {
+    return DECISIONS_OF[candidate.queue].includes(decision)
+      ? null
+      : `${decision} does not apply to a ${candidate.queue}.`;
+  }
+  if (!MEMORY_REVIEW_DECISIONS.includes(decision)) {
+    return `${decision} does not apply to a memory review card.`;
+  }
+  if (decision === 'rule_replace' && review.replacement === null) {
+    return 'rule_replace needs proposed wording.';
+  }
+  return null;
+}
+
 // `store` with `request`'s decision saved and the key's failure cleared, since the user acted on the error. Throws
-// the refusal: no such finding, not a decision, a decision the finding's queue does not take, a revert of a notice
-// closed without a change, or a key a running apply carries.
+// the refusal: no such finding, not a decision, a decision the finding does not take, a revert of a notice closed
+// without a change, or a key a running apply carries.
 export function decide(
   store: FactoryStore,
   report: FactoryReport | null,
@@ -76,8 +114,9 @@ export function decide(
   if (!DECISIONS.includes(decision)) {
     throw new Error(`${decision} is not a decision.`);
   }
-  if (!DECISIONS_OF[candidate.queue].includes(decision)) {
-    throw new Error(`${decision} does not apply to a ${candidate.queue}.`);
+  const refusal = decisionRefusal(candidate, decision);
+  if (refusal !== null) {
+    throw new Error(refusal);
   }
   const isClosedNotice =
     candidate.queue === 'notice' && candidate.status === 'rejected';

@@ -406,12 +406,14 @@ async function startPart(
   };
 }
 
-// The sample week's four decisions, one per finding, in report order.
+// The sample week's six decisions, one per finding, in report order.
 const SAMPLE_DECISIONS = [
   ['retro/plan-reader-renames', 'approve'],
   ['retro/notes-agent-only', 'reject'],
   ['retro/retro-tools-pointer', 'revert'],
   ['harness/escape-hidden-chars', 'keep'],
+  ['decisions-review/managers-d13', 'rule_discard'],
+  ['decisions-review/managers-d14', 'rule_replace'],
 ] as const;
 
 describe('factoryMainPart', () => {
@@ -1514,7 +1516,7 @@ describe('factoryMainPart holding a sample', () => {
     await settled();
 
     expect(part.state()).toMatchObject({ decisions: {} });
-    expect(part.state()?.tasks).toHaveLength(4);
+    expect(part.state()?.tasks).toHaveLength(5);
     expect(part.runs()).toHaveLength(runs);
   });
 });
