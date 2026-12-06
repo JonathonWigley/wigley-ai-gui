@@ -224,6 +224,20 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
   },
   managers: {
     sublayers: {
+      // Runs the fixture's stand-in intake with the machine's Python through the real process and file adapters.
+      'src/plugins/managers/main/selftest-fixture.test.ts': {
+        layers: [
+          'src/contracts',
+          'src/shared',
+          'src/shared/paths',
+          'src/plugins/managers/contract.ts',
+          'src/plugins/managers/main',
+          'src/main/processes',
+          'src/main/processes/node-processes.test-support.ts',
+          'src/main/files',
+        ],
+        packages: ['node:'],
+      },
       // Starts the real managers page over the chat and sessions fakes the agent forms' tests share.
       'src/plugins/managers/page/start.test.ts': {
         layers: [

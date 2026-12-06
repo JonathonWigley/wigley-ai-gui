@@ -1,0 +1,94 @@
+import type { Files } from '../../../contracts/files';
+import type { Paths } from '../../../contracts/paths';
+import type { ProgramCandidate } from '../../../contracts/platform';
+import type { ProcessRunner } from '../../../contracts/processes';
+
+// The fixture's folder under the self-test's temp home.
+const FIXTURE_DIR = 'dev/managers-fixture';
+const SCRIPT_FILE = `${FIXTURE_DIR}/intake`;
+// The folder holding the fixture's one domain folder, which the initiatives watch watches.
+const DOMAINS_DIR = `${FIXTURE_DIR}/domains`;
+
+// The one domain the stand-in `intake` lists.
+export const MANAGERS_FIXTURE_DOMAIN = 'managers-selftest';
+
+export interface ManagersFixtureDeps {
+  files: Pick<Files, 'write' | 'makeFolder'>;
+  paths: Pick<Paths, 'join'>;
+}
+
+// Writes the stand-in `intake` under `homeDir`, the self-test's temp home: one domain ledger, `MANAGERS_FIXTURE_DOMAIN`,
+// whose charter names `managerTitle` and which holds no items, so the self-test's manager has a domain and takes
+// workers, while the domain-pending gate stays as it is. Returns the script's path.
+export async function writeManagersFixture(
+  deps: ManagersFixtureDeps,
+  homeDir: string,
+  managerTitle: string,
+): Promise<string> {
+  const { files, paths } = deps;
+  const domainDir = paths.join(homeDir, DOMAINS_DIR, MANAGERS_FIXTURE_DOMAIN);
+  await files.makeFolder(domainDir);
+  const ledgerPath = paths.join(domainDir, 'intake.jsonl');
+  await files.write(ledgerPath, '');
+  await files.write(
+    paths.join(domainDir, 'domain.json'),
+    `${JSON.stringify({ manager_session: managerTitle, parent: null }, null, 2)}\n`,
+  );
+  const script = paths.join(homeDir, SCRIPT_FILE);
+  await files.write(script, standInIntake(ledgerPath, managerTitle));
+  return script;
+}
+
+// `processes` with `intake` resolved to the stand-in at `script`, run by the platform's Python, once `script` is
+// written; every other program resolves as `processes` resolves it.
+export function withStandInIntake<
+  P extends Pick<ProcessRunner, 'resolveProgram'>,
+>(processes: P, script: Promise<string>): P {
+  return {
+    ...processes,
+    async resolveProgram(name): Promise<ProgramCandidate | null> {
+      if (name !== 'intake') {
+        return processes.resolveProgram(name);
+      }
+      const [path, python] = await Promise.all([
+        script,
+        processes.resolveProgram('python'),
+      ]);
+      return python === null
+        ? null
+        : { command: python.command, args: [...python.args, path] };
+    },
+  };
+}
+
+// Answers `ledgers --json` and `show <ledger> --json` as `intake` version 1 does, for the one fixture domain; `show` of
+// any other ledger exits 2, as `intake` does for a ledger it does not know.
+function standInIntake(ledgerPath: string, managerTitle: string): string {
+  return `import json
+import sys
+
+LEDGER = ${JSON.stringify(MANAGERS_FIXTURE_DOMAIN)}
+PATH = ${JSON.stringify(ledgerPath)}
+MANAGER = ${JSON.stringify(managerTitle)}
+
+
+def main(args):
+    if args == ["ledgers", "--json"]:
+        print(json.dumps({"version": 1, "ledgers": [
+            {"ledger": LEDGER, "kind": "domain", "manager_session": MANAGER,
+             "parent": None, "aliases": [], "path": PATH}]}))
+        return 0
+    if len(args) == 3 and args[0] == "show" and args[2] == "--json":
+        if args[1] != LEDGER:
+            print("self-test intake: unknown ledger " + args[1], file=sys.stderr)
+            return 2
+        print(json.dumps({"version": 1, "ledger": LEDGER,
+                          "manager_session": MANAGER, "items": []}))
+        return 0
+    print("self-test intake: unknown command " + " ".join(args), file=sys.stderr)
+    return 1
+
+
+sys.exit(main(sys.argv[1:]))
+`;
+}

@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- The managers self-test attaches workers again: under the self-test, `intake` is a stand-in whose one domain names the self-test's manager, so the domain-pending gate no longer refuses its attaches, and the self-test no longer reads the user's own ledgers.
+
 ## 1.64.0 — 2026-12-06
 
 ### Added

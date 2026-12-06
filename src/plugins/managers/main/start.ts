@@ -104,7 +104,8 @@ import { createResearchLedgerWatch } from './research-watch';
 import { createReviewReminder } from './review-reminder';
 import { createRoleNotes } from './role-notes';
 import { createSeedStore } from './seed-store';
-import { managersSelfTestScript } from './selftest-script';
+import { withStandInIntake, writeManagersFixture } from './selftest-fixture';
+import { BOSS_TITLE, managersSelfTestScript } from './selftest-script';
 import { sendEvent } from './send-event';
 import {
   PASSED_DOWN_INSTRUCTIONS,
@@ -166,6 +167,15 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
   start(api: ManagersApi) {
     const { services } = api;
     const { log } = services;
+    // Under the self-test, `intake` is the fixture's stand-in, whose one domain names the self-test's manager, so its
+    // script attaches workers with the domain-pending gate in force and never reads the user's ledgers.
+    const processes =
+      services.selfTest === null
+        ? services.processes
+        : withStandInIntake(
+            services.processes,
+            writeManagersFixture(services, services.homeDir, BOSS_TITLE),
+          );
     api.layouts.register({ layoutTypes });
     const chat = api.dependency(chatMainKey);
     const mailbox = api.dependency(mailboxMainKey);
@@ -322,24 +332,24 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // Each node's worker rules as last read, owned or not, whose change reaches each running worker through
     // `linkNotes`.
     const standing = createDomainBlocks({
-      processes: services.processes,
+      processes,
       log,
       source: STANDING_INSTRUCTIONS,
       changed: () => standingNotes.check(),
     });
     const passedDown = createDomainBlocks({
-      processes: services.processes,
+      processes,
       log,
       source: PASSED_DOWN_INSTRUCTIONS,
       changed: () => standingNotes.check(),
     });
     const researchIndex = createDomainBlocks({
-      processes: services.processes,
+      processes,
       log,
       source: RESEARCH_INDEX,
     });
     const workerRulesBlocks = createDomainBlocks({
-      processes: services.processes,
+      processes,
       log,
       source: WORKER_RULES,
       changed: () => linkNotes.checkRules(),
@@ -355,7 +365,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     let listedInitiatives = initiatives;
     // Moves a renamed manager's domains to its new title; the row keeps them while they move.
     const domainRebind = createDomainRebind({
-      processes: services.processes,
+      processes,
       log,
       domainsNamedBy: (title) =>
         listedInitiatives.listed ? ledgersOf(listedInitiatives, title) : null,
@@ -736,7 +746,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     };
 
     const initiativesWatch = createInitiativesWatch({
-      processes: services.processes,
+      processes,
       files: services.files,
       paths: services.paths,
       timers: services.timers,
@@ -769,7 +779,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     });
     // A report filed in the research store reads every domain's research index again.
     const researchWatch = createResearchLedgerWatch({
-      processes: services.processes,
+      processes,
       files: services.files,
       timers: services.timers,
       log,
