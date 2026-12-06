@@ -201,23 +201,35 @@ export interface OtherCard {
   round: RoundInfo;
 }
 
-// A plugin kind's card kit: `answerControls` is present when the kind takes an answer. It draws the Not applicable
-// and Don't ask toggles always, and places the Notes and reason boxes when the kind has those fields.
+// The numbered choices `KindKit.choiceList` draws: each choice's 1-based `number`, which its click and key pick, and
+// the `line` its row reads, as inline markdown, in the order drawn; `recommend` is the recommended choice's number,
+// null for none; `rationale` is block markdown.
+export interface KindChoiceListInput {
+  choices: { number: number; line: string }[];
+  recommend: number | null;
+  rationale: string;
+}
+
+// A plugin kind's card kit: `answerControls` and `choiceList` are present when the kind takes an answer.
+// `answerControls` draws the Not applicable and Don't ask toggles always, and places the Notes and reason boxes when
+// the kind has those fields.
 export interface KindKit extends Kit {
   answerControls?(parent: HTMLElement): HTMLElement;
+  // `div.answer` holding the Clear button row and `ol.choices`, drawn as `QuestionKit.choiceList` draws an unprobed
+  // question's on 'recommended': each row its number, its line, the Recommended tag on `recommend`'s row and its key,
+  // `rationale` under that row (a blank rationale draws nothing); a click picks the row's number on this item. Returns
+  // the `div.answer`, which `answerControls` may be appended to.
+  choiceList?(parent: HTMLElement, input: KindChoiceListInput): HTMLElement;
 }
 
 // The input of `cards.kinds.memory_review`, forms' Memory Review kind. `card` is `kit.memoryReviewCard`'s input.
 // `choices` are the item's fixed choices in number order (Keep, Discard, and Replace only beside a proposed wording),
-// each with the line its row reads. A layout draws them itself: a click picks one with
-// `kit.command('forms.chooseAt', { item: kit.position, number })`, obtained while the card builds, and its key draws
-// with `kit.keyHint(parent, 'choose', { arg: number })`. `recommend` is the recommended choice's number.
-export interface MemoryReviewItemCard {
+// each with the line its row reads; `kit.choiceList(parent, input)` draws them, `input` being this card's input.
+// `recommend` is the recommended choice's number.
+export interface MemoryReviewItemCard extends KindChoiceListInput {
   label: string;
   card: MemoryReviewCardInput;
-  choices: { number: number; line: string }[];
   recommend: number;
-  rationale: string;
   round: RoundInfo;
 }
 

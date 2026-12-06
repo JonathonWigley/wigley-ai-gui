@@ -96,56 +96,13 @@ const layout = {
         const card = kit.card(parent, 'item memory-review');
         kit.itemHead(card, 'Memory Review');
         kit.memoryReviewCard(card, input.card);
-        const answer = kit.el(card, 'div', 'answer');
-        const head = kit.el(answer, 'div', 'answer-head');
-        kit.button(head, 'Clear', 'forms.clearChoiceAt', {
-          arg: kit.position,
-          keys: kit.keys('clearChoice'),
-        });
-        const list = kit.el(answer, 'ol', 'choices');
-        /** @type {{ number: number, entry: HTMLElement }[]} */
-        const entries = [];
-        for (const { number, line } of input.choices) {
-          const isRecommended = number === input.recommend;
-          const entry = kit.el(list, 'li', 'choice');
-          if (isRecommended) {
-            entry.classList.add('is-recommended');
+        if (kit.choiceList !== undefined) {
+          const answer = kit.choiceList(card, input);
+          if (kit.answerControls !== undefined) {
+            kit.answerControls(answer);
           }
-          const pick = kit.el(entry, 'button', 'choice-pick');
-          pick.setAttribute('type', 'button');
-          const choose = kit.command('forms.chooseAt', {
-            item: kit.position,
-            number,
-          });
-          pick.addEventListener('mousedown', (event) => event.preventDefault());
-          pick.addEventListener('click', choose);
-          kit.el(pick, 'span', 'choice-number', String(number));
-          kit.el(pick, 'span', 'choice-text', line);
-          if (isRecommended) {
-            kit.tag(pick, 'Recommended', 'accent');
-          }
-          kit.keyHint(pick, 'choose', {
-            className: 'choice-keys',
-            arg: number,
-          });
-          if (isRecommended && input.rationale.trim() !== '') {
-            const reason = kit.el(entry, 'div', 'choice-reason');
-            kit.markdown(reason, input.rationale, 'choice-reason-body md');
-          }
-          entries.push({ number, entry });
         }
-        if (kit.answerControls !== undefined) {
-          kit.answerControls(answer);
-        }
-        return {
-          element: card,
-          update(current) {
-            for (const { number, entry } of entries) {
-              entry.classList.toggle('is-selected', number === current.choice);
-            }
-            list.classList.toggle('is-locked', current.notApplicable);
-          },
-        };
+        return { element: card };
       },
     },
   },

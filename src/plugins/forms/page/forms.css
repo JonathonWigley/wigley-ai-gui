@@ -193,9 +193,10 @@
   color: var(--wg-fg-on-accent);
 }
 
-/* The label shrinks to its longest word and no further, so a word never breaks while the Recommended tag and key hint stay on the label's first line. */
+/* The Recommended tag and key hint stay on the label's first line; only a word wider than the row breaks. */
 :where(.form-tab) .choice-text {
   flex: 1 1 0;
+  min-width: 0;
   overflow-wrap: break-word;
 }
 

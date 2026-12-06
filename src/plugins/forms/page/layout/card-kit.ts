@@ -60,6 +60,7 @@ import {
   buildChoiceList,
   buildField,
   buildItemHead,
+  type ChoiceList,
   type ReasonDeps,
   statusLabel,
 } from '../kinds/card-parts';
@@ -303,8 +304,8 @@ export function createCardKit<K extends BuiltInCard>(
 }
 
 // The kit for the card of plugin kind `kind` item `index` at rail `position`:
-// the base kit, with `answerControls` when the kind takes an answer. Throws for
-// a kind the round has no registration for.
+// the base kit, with `answerControls` and `choiceList` when the kind takes an
+// answer. Throws for a kind the round has no registration for.
 export function createKindKit(
   kind: ItemKind,
   index: number,
@@ -314,7 +315,7 @@ export function createKindKit(
 ): CardKit<KindKit> {
   const card = cardContext({ kind, index }, round, position, deps);
   const kit = card.kind.spec.answerable
-    ? buildAnswerKit(card)
+    ? buildAnswerKindKit(card, card.item)
     : buildBaseKit(card);
   return cardKitOver(card, kit);
 }
@@ -601,6 +602,72 @@ function buildAnswerKit(card: CardContext): AnswerKit {
   };
 }
 
+// The answer kit with `choiceList` for answerable plugin kind `item`.
+function buildAnswerKindKit(card: CardContext, item: AnswerableItem): KindKit {
+  const kit = buildAnswerKit(card);
+  return {
+    ...kit,
+    choiceList(parent, input) {
+      const choices = input.choices.map(({ number, line }) => ({
+        text: line,
+        number,
+      }));
+      const { answerArea, choiceList } = appendChoiceList(
+        parent,
+        card,
+        kit,
+        item,
+        choices,
+        input.recommend,
+      );
+      const recommended = choices.findIndex(
+        (choice) => choice.number === input.recommend,
+      );
+      const entry = choiceList.entries[recommended];
+      if (entry !== undefined) {
+        appendChoiceReason(entry, null, input.rationale, reasonDepsOf(card));
+      }
+      return answerArea;
+    },
+  };
+}
+
+// Appends `div.answer` to `parent`, holding the Clear row and `ol.choices`: a
+// row per choice, picking its number on `item`, the one numbered `recommended`
+// tagged. Its updater marks the picked row and locks the list while the item
+// is not applicable.
+function appendChoiceList(
+  parent: HTMLElement,
+  card: CardContext,
+  kit: Kit,
+  item: AnswerableItem,
+  choices: { text: string; number: number }[],
+  recommended: number | null,
+): { answerArea: HTMLElement; choiceList: ChoiceList } {
+  const answerArea = appendAnswerArea(parent, card, kit, null);
+  const list = element('ol', 'choices');
+  answerArea.append(list);
+  const choiceList = buildChoiceList(
+    list,
+    choices,
+    recommended,
+    choosePick(card, kit, choices.map((choice) => choice.number)),
+    { markdown: card.deps.markdown, mount: card.mount, anchor: card.anchor },
+  );
+  const { entries } = choiceList;
+  const showPick = pickShower();
+  card.updaters.push((current) => {
+    const picked = pickNumber(current, item);
+    entries.forEach((entry, i) =>
+      entry.classList.toggle('is-selected', picked === choices[i].number),
+    );
+    showPick(picked, entries[picked - 1]);
+    const isLocked = itemAnswer(current, item).notApplicable;
+    list.classList.toggle('is-locked', isLocked);
+  });
+  return { answerArea, choiceList };
+}
+
 // `choiceList` for question `item`, whose card `input` describes. A blind
 // question draws no recommendation until its reveal (`buildRevealPart`),
 // whatever the layout's `reasons`; the repeat question, marked by its `probe`
@@ -619,24 +686,14 @@ function buildQuestionKit(
   return {
     ...kit,
     choiceList(parent, reasons) {
-      const answerArea = appendAnswerArea(parent, card, kit, null);
-      const list = element('ol', 'choices');
-      answerArea.append(list);
       const choices = input.choices.map((text, i) => ({ text, number: i + 1 }));
-      const choiceList = buildChoiceList(
-        list,
+      const { answerArea, choiceList } = appendChoiceList(
+        parent,
+        card,
+        kit,
+        item,
         choices,
         hidesRecommendation ? null : input.recommend,
-        choosePick(
-          card,
-          kit,
-          choices.map((choice) => choice.number),
-        ),
-        {
-          markdown: card.deps.markdown,
-          mount: card.mount,
-          anchor: card.anchor,
-        },
       );
       const { entries } = choiceList;
       const reasonDeps = reasonDepsOf(card);
@@ -663,18 +720,6 @@ function buildQuestionKit(
           element('div', 'choice-posts', `Posts as you: ${line}`),
         );
       }
-      const showPick = pickShower();
-      card.updaters.push((current) => {
-        const picked = pickNumber(current, item);
-        entries.forEach((entry, i) =>
-          entry.classList.toggle('is-selected', picked === choices[i].number),
-        );
-        showPick(picked, entries[picked - 1]);
-        list.classList.toggle(
-          'is-locked',
-          itemAnswer(current, item).notApplicable,
-        );
-      });
       return answerArea;
     },
   };

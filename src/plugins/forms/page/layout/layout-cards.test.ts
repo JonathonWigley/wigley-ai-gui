@@ -473,6 +473,7 @@ describe('a plugin kind card', () => {
         index: 1,
       });
       expect(seen[0].kit.answerControls !== undefined).toBe(answerable);
+      expect(seen[0].kit.choiceList !== undefined).toBe(answerable);
     },
   );
 
@@ -582,7 +583,7 @@ describe('the memory review card', () => {
         classes.findIndex((name) => name.includes('ui-memory-review-card')),
       ).toBeLessThan(classes.indexOf('answer'));
       expect(
-        entries.map((entry) => findAll(entry, 'choice-text')[0].textContent),
+        entries.map((entry) => findAll(entry, 'choice-text')[0].innerHTML),
       ).toEqual(lines);
       expect(
         entries.map((entry) =>

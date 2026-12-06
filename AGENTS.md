@@ -1419,7 +1419,8 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   picks, never a round. A finding's card, origin, action and severity are strings,
   since a plugin may register more. The `notices` pane is the round's one notices page, after every other rail
   stop, plugin kinds' included: a line per notice that opens to that notice's card. Its contract is `src/plugins/forms/layouts/layout.d.ts`: the input for each card and
-  pane, and the kit of ready-made parts (sections, grouped choices, answer controls, verdict, rail entry, save status, unanswered and item edges, notice line, review row,
+  pane, and the kit of ready-made parts (sections, the choice list a question's card and an answerable plugin kind's
+  card share (`choiceList`), grouped choices, answer controls, verdict, rail entry, save status, unanswered and item edges, notice line, review row,
   round note, send and cancel buttons, other plugins' card parts (`contributedParts`), the plain parts `card`, `tag`,
   `kbd`, `button` — a command id with its `arg`, variant and `keys` — and `sectionHeader`, and
   `command(qualifiedId, arg?)` and `keysFor(qualifiedId)`

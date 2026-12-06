@@ -20,6 +20,7 @@ import { active, run } from '../form-state.test-support';
 import { findingPageKind } from '../kinds/finding/finding-card';
 import { questionPageKind } from '../kinds/question/question-card';
 import type { CardDeps } from '../kinds/item-format';
+import { UNTOUCHED_ANSWER } from '../kinds/item-answer';
 import { fakeKitCommandsOf } from '../../../../shared/page/layout-host/fake-kit-commands.test-support';
 import { formsManifest } from '../../manifest';
 import {
@@ -1019,6 +1020,61 @@ describe('plugin kind kit', () => {
     expect(findAll(parent, 'field')).toHaveLength(0);
     expect(deps.placeBox).not.toHaveBeenCalled();
   });
+
+  // Catches: the tag or rationale on the wrong row, a blank rationale drawn, a
+  // click picking another number, or the pick and the lock left unshown.
+  it.each([
+    { rationale: 'No is safer', reasons: [0, 1] },
+    { rationale: '  ', reasons: [0, 0] },
+  ])(
+    'choiceList_KindKit_DrawsTaggedRowsThatPickAndShowThePick (rationale "$rationale")',
+    ({ rationale, reasons }) => {
+      const { deps, run } = fakeCardDeps(createFormsContributions());
+      const { kit, round } = pollKit(pollPageKind('poll'), deps);
+      const choiceList = kit.kit.choiceList;
+      if (choiceList === undefined) {
+        throw new Error('an answerable kind has no choiceList');
+      }
+
+      const answer = choiceList(div(), {
+        choices: [
+          { number: 1, line: 'Yes' },
+          { number: 2, line: 'No' },
+        ],
+        recommend: 2,
+        rationale,
+      });
+      clickPick(answer, 0);
+      kit.update({
+        ...round,
+        itemAnswers: {
+          ...round.itemAnswers,
+          poll: [{ ...UNTOUCHED_ANSWER, choice: 1, notApplicable: true }],
+        },
+      });
+
+      const entries = findAll(asFake(answer), 'choice');
+      expect(
+        entries.map((entry) => ({
+          text: findAll(entry, 'choice-text')[0].innerHTML,
+          tags: findAll(entry, 'ui-tag').length,
+          selected: entry.classList.contains('is-selected'),
+        })),
+      ).toEqual([
+        { text: 'Yes', tags: 0, selected: true },
+        { text: 'No', tags: 1, selected: false },
+      ]);
+      expect(
+        entries.map((entry) => findAll(entry, 'choice-reason').length),
+      ).toEqual(reasons);
+      expect(
+        findAll(asFake(answer), 'choices')[0].classList.contains('is-locked'),
+      ).toBe(true);
+      expect(run.mock.calls).toEqual([
+        ['forms.chooseAt', { item: 0, number: 1 }],
+      ]);
+    },
+  );
 });
 
 function div(): HTMLElement {
