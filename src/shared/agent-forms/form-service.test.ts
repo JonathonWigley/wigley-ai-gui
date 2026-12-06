@@ -3043,7 +3043,11 @@ describe('routing', () => {
     // applied after its settles, reads an older return's callouts, applies a
     // return to a form whose settles failed, fails to open when the type's
     // returnedForm throws, or is held for review before the user again.
-    const RETURNED_FORM = (form: TestForm, saved: unknown, callouts: unknown) => ({
+    const RETURNED_FORM = (
+      form: TestForm,
+      saved: unknown,
+      callouts: unknown,
+    ) => ({
       ...form,
       heading: `${form.heading} returned ${JSON.stringify(callouts)} from ${(saved as TestBody).note}`,
     });

@@ -1441,11 +1441,11 @@ describe('withProbes', () => {
         returned === true
           ? { ...twoAnswers(first), answers: [answer({ choice: 1 })] }
           : twoAnswers(first);
-      const message = probeHooks(random).submitMessage(
-        round,
-        body,
-        { sessionId: appSessionId ?? 'app-1', owner: HOST, saved: [ENGAGING] },
-      );
+      const message = probeHooks(random).submitMessage(round, body, {
+        sessionId: appSessionId ?? 'app-1',
+        owner: HOST,
+        saved: [ENGAGING],
+      });
 
       expect(message).toBe(expected);
     },

@@ -1366,8 +1366,7 @@ function openForm<Form, Body, Payload>(
   const route = routeOf(session, form);
   // Only a pass leaves a review on a form still open, and only a form the
   // user answered has a return: either is past its review before the user.
-  const isPassedEarlier =
-    record.review !== null || record.sent_back.length > 0;
+  const isPassedEarlier = record.review !== null || record.sent_back.length > 0;
   if (route !== null && route.hold && !isPassedEarlier) {
     holdFor(session, open, route.presentIn);
   } else {

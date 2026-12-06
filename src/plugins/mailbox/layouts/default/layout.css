@@ -208,7 +208,7 @@
   > .is-path {
   display: inline-flex;
   flex: 1 1 0;
-  min-width: min(8em, 100%);
+  min-width: min(calc(var(--wg-space-8) * 3), 100%);
   max-width: max-content;
 }
 
