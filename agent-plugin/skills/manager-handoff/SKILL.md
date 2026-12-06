@@ -162,10 +162,10 @@ already did changes nothing.
 5. **Each worker.** Every worker of the old manager, in progress or not, is handed off. Its workers are the rows linked
    to the old row in `read_state` `managers.state` (`workers` maps each worker row id to its manager's row id); for an
    ended record they are its `workers`, which step 6 drops, so keep the list; with no record, take them from the owners
-   in the brief's open items and from the chatroom board. Capture each one first: run `handoff worker --from <worker's
+   in the brief's open items and from the board (the board plugin's `read_board` tool). Capture each one first: run `handoff worker --from <worker's
    host session id> --tree <its folder> [--tree <its worktree>]`. The host session id is the worker's `hostSessionId` in
    `read_state` `sessions.rows`; its folder is `projectDir` in `read_state` `chat.session`, and its worktrees are on
-   `chatroom_board` and in its result posts. The output holds its original brief, its messages and form answers, its
+   `read_board` and in its result messages. The output holds its original brief, its messages and form answers, its
    open forms, each tree's branch, ahead and behind counts, uncommitted files and unpushed commits, its plan folders
    with ticked and total boxes, and its last reply. Its resume note is the `--note` on its intake item. Then pick, for
    each worker:
