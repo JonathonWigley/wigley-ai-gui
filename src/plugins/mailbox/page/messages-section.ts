@@ -113,9 +113,14 @@ export function createMessagesSection(
       ownerBaseKitDeps(mailboxManifest, deps.kit, null, rollback),
     ),
     toggle(element, id) {
-      element.addEventListener('click', () =>
-        run(TOGGLE_MESSAGE, id, { targetSessionId: sessionId }),
-      );
+      element.addEventListener('click', (event) => {
+        // A link click or the end of a text selection inside an open message must leave it open.
+        const isOnLink = (event.target as Element).closest('a') !== null;
+        const isSelecting = window.getSelection()?.isCollapsed === false;
+        if (!isOnLink && !isSelecting) {
+          run(TOGGLE_MESSAGE, id, { targetSessionId: sessionId });
+        }
+      });
     },
     showAll(element) {
       element.addEventListener('click', () =>

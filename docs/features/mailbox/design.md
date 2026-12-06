@@ -253,9 +253,10 @@ Both are on the `auri` MCP server. A subagent calls them as itself, through chat
   oldest at the top, each message a head line (sender, kind, time) over a bubble of its subject, received messages
   on the left and the session's own sends on the right, a `not taken in` divider, day lines, the newest five with a
   `Show <n> earlier` link, and a count of the messages the agent has not taken in. A click on a bubble opens its
-  body. Under a message, the session's reply in a turn that mail alone started (chat's `mailTurnReply`) goes as a
-  line set in, since that turn draws nothing in a chat-only row. A manager's section adds every message to or from
-  its workers, the copies included, so the manager's own sends show beside its workers'.
+  body, or closes it; a click on a link in it, or one that ends a text selection, leaves it as it is. Under a
+  message, the session's reply in a turn that mail alone started (chat's `mailTurnReply`) goes as a line set in, since
+  that turn draws nothing in a chat-only row. A manager's section adds every message to or from its workers, the
+  copies included, so the manager's own sends show beside its workers'.
 - There is no mode or log view of its own: the old room mode is gone with nothing in its place (the user's word in
   the interview). The log stays on disk for retro and audits (Store).
 

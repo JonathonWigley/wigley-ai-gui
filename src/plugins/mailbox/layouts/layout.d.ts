@@ -50,8 +50,9 @@ export interface MessagesInput {
   notTakenIn: number;
 }
 
-// `toggle` makes a click on `element` open message `id`'s body, or close it when open; `showAll` makes a click show
-// every held-back message; `openRow` makes a click select row `rowId` in the side bar.
+// `toggle` makes a click on `element` open message `id`'s body, or close it when open, except a click on a link inside
+// it or one that ends a text selection; `showAll` makes a click show every held-back message; `openRow` makes a click
+// select row `rowId` in the side bar.
 export interface MessagesKit extends BaseKit {
   toggle(element: HTMLElement, id: number): void;
   showAll(element: HTMLElement): void;

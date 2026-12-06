@@ -5,6 +5,7 @@ import { NO_FENCES } from '../../../shared/page/markdown-mount.test-support';
 import {
   asHtml,
   FakeElement,
+  fakeWindow,
   findAll,
   installFakeDom,
 } from '../../../shared/page/test-dom';
@@ -75,6 +76,8 @@ function setUp(initial: Readonly<Record<string, MailView>>) {
   const titles = new Map<string, string | null>();
   const counts = { viewReads: 0 };
   const logged: string[] = [];
+  // Each command a click ran, as `<id> <arg> <target session>`.
+  const runs: string[] = [];
   const section = createMessagesSection({
     kit: {
       markdown: {
@@ -102,7 +105,9 @@ function setUp(initial: Readonly<Record<string, MailView>>) {
       return title === undefined ? 'Worker' : title;
     },
     now: () => 0,
-    runFor: async () => undefined,
+    runFor: async (id, arg, sessions) => {
+      runs.push(`${id} ${String(arg)} ${sessions.targetSessionId}`);
+    },
   });
   const summaries: string[] = [];
   const build = (sessionId: string) => {
@@ -117,7 +122,7 @@ function setUp(initial: Readonly<Record<string, MailView>>) {
     views.set(sessionId, view);
     section.viewChanged(sessionId);
   };
-  return { section, summaries, logged, build, setView, titles, counts };
+  return { section, summaries, logged, runs, build, setView, titles, counts };
 }
 
 function subjectsIn(parent: FakeElement): string[] {
@@ -195,6 +200,47 @@ describe('messages section', () => {
 
     expect(worker.children[0]).not.toBe(workerDrawn);
     expect(other.children[0]).toBe(otherDrawn);
+  });
+
+  // Breaks if a click on a link or one ending a text selection toggles the message, or a plain click toggles none.
+  it.each<{
+    case: string;
+    click(bubble: FakeElement): void;
+    expected: string[];
+  }>([
+    {
+      case: 'a plain click',
+      click: (bubble) => bubble.click(),
+      expected: ['mailbox.toggleMessage 1 row-worker'],
+    },
+    {
+      case: 'a click inside a link',
+      click: (bubble) => {
+        const link = new FakeElement('a');
+        const label = new FakeElement('span');
+        link.append(label);
+        bubble.append(link);
+        bubble.fire('click', { target: label });
+      },
+      expected: [],
+    },
+    {
+      case: 'a click that ends a text selection',
+      click: (bubble) => {
+        fakeWindow().isSelectionCollapsed = false;
+        bubble.click();
+      },
+      expected: [],
+    },
+  ])('bubbleClick_TogglesOnlyAPlainClick ($case)', ({ click, expected }) => {
+    const { runs, build } = setUp({
+      [WORKER]: viewOf(WORKER, ['Which branch?']),
+    });
+    const parent = build(WORKER);
+
+    click(findAll(parent, 'mailbox-messages-bubble')[0]);
+
+    expect(runs).toEqual(expected);
   });
 
   it('viewChanged_ModelsOnlyItsSession', () => {
