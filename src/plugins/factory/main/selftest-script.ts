@@ -15,9 +15,9 @@ export interface FactorySelfTestDeps {
 
 // The sample week: Retro weekly (two cards, then a notice), Harness watch
 // (one card), Decisions review (two Memory Review cards), Agent-retro review
-// (NGP) and Factory review. The page keeps the
-// overview's cursor across runs, so the open group moves it to Retro weekly
-// with `g g` before stepping from it.
+// (NGP) and Factory review. The page keeps the overview's cursor across runs,
+// so the open group moves it to Retro weekly with `g g` before stepping from
+// it.
 function factoryGroups(): SelfTestGroup[] {
   const open: SelfTestStep[] = [
     {

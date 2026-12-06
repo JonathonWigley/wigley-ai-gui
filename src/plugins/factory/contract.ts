@@ -49,8 +49,8 @@ export interface FactoryRun {
 // One queued finding: a card, or a notice of an item committed without the
 // user. `notice_reason`: why a notice was committed without review, null on a
 // card. `card`: the findings card the report assembled. `memory_review`: the
-// Memory Review card's fields; null, or absent in an older report, for a
-// findings card.
+// Memory Review card's fields, null or absent (an older report) on a findings
+// card.
 export interface FactoryCandidate {
   slug: string;
   title: string;

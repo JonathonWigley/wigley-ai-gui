@@ -487,7 +487,7 @@ describe('factory view card', () => {
       labels: ['Keep', 'Discard', 'Later'],
     },
   ])(
-    'the walk draws a memory review card and its four decisions: $case',
+    'the walk draws a memory review card and its decisions: $case',
     ({ at, labels }) => {
       const setup = factorySetup({ decisions: { 'retro/n1': KEPT } });
 

@@ -95,11 +95,51 @@ function missingCandidateField(candidate: unknown): string | null {
   if (!isJsonObject(candidate.card)) {
     return '.card';
   }
+  if (
+    candidate.memory_review != null &&
+    !isMemoryReview(candidate.memory_review)
+  ) {
+    return '.memory_review';
+  }
   return null;
 }
 
+const MEMORY_REVIEW_STRINGS = [
+  'title',
+  'summary',
+  'intro',
+  'rule',
+  'if_discarded',
+  'record',
+] as const;
+
+const MEMORY_REVIEW_NULLABLE_STRINGS = ['replacement', 'sources'] as const;
+
+// A `memory_review` the card pane can draw: its text fields strings, its
+// proposed wording and sources a string or null, its evidence a list of
+// `{lead, text}`. Null or absent is a findings card, left to the caller.
+function isMemoryReview(value: unknown): boolean {
+  if (!isJsonObject(value)) {
+    return false;
+  }
+  const { evidence } = value;
+  return (
+    MEMORY_REVIEW_STRINGS.every((key) => typeof value[key] === 'string') &&
+    MEMORY_REVIEW_NULLABLE_STRINGS.every(
+      (key) => value[key] == null || typeof value[key] === 'string',
+    ) &&
+    Array.isArray(evidence) &&
+    evidence.every(
+      (item) =>
+        isJsonObject(item) &&
+        typeof item.lead === 'string' &&
+        typeof item.text === 'string',
+    )
+  );
+}
+
 // `report.py report`'s stdout as a report, checking its top level, each factory's fields and each candidate's `slug`,
-// `queue` and `card` object, and trusting the rest of contract A, the card's insides included.
+// `queue`, `card` object and `memory_review` shape, and trusting the rest of contract A, the card's insides included.
 export function readReport(stdout: string): ReportOutcome {
   let parsed: unknown;
   try {

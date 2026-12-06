@@ -7,6 +7,7 @@ import {
 } from '../../../shared/memory-files';
 import { programNotFoundMessage } from '../../../shared/program-lookup';
 import { FACTORY_REPORT_SCHEMA, type FactoryReport } from '../contract';
+import { memoryReview } from '../factory-card.test-support';
 import {
   readReport,
   REPORT_TIMEOUT_MS,
@@ -370,6 +371,32 @@ describe('readReport', () => {
       }),
       expected: failed(
         'report.py printed a report missing factories[0].candidates[0].card',
+      ),
+    })),
+    ...[
+      { case: 'a field that is no string', review: { ...memoryReview(), rule: 4 } },
+      {
+        case: 'no evidence',
+        review: { ...memoryReview(), evidence: undefined },
+      },
+      {
+        case: 'an evidence item missing its text',
+        review: { ...memoryReview(), evidence: [{ lead: 'Built' }] },
+      },
+      { case: 'no object', review: 'none' },
+    ].map(({ case: name, review }) => ({
+      case: `a candidate with a memory_review of ${name}`,
+      stdout: printed({
+        ...REPORT,
+        factories: [
+          {
+            ...REPORT.factories[0],
+            candidates: [{ ...CANDIDATE, memory_review: review }],
+          },
+        ],
+      }),
+      expected: failed(
+        'report.py printed a report missing factories[0].candidates[0].memory_review',
       ),
     })),
   ])('readReport_TopLevel: $case', ({ stdout, expected }) => {
