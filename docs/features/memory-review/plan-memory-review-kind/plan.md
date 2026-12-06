@@ -276,5 +276,6 @@ Review base: d7ab3bce2
 - decision_records(domain) built as decision_records(domain, timeout) — the shared 40 s deadline passes the time left to each call — only report.py calls it · contract change, task 03 · group 03
 - AnswersPayload.memory_reviews typed AnswerResult[], not MemoryReviewResult[] — contract.ts may not import main/ — consumers read record and verdict from the extra fields · contract change, task 02 · group 02
 - settle.action now refused on every non-finding kind, not only questions — main agent accepts as task 02 ruling · group 02
+- Task 07 look sign-off sent as round 1796582135-86238224 (attempt 1, held for the manager): renders .drive/mr-look/screenshots/memory-review-d13.png and memory-review-d14.png beside look-target/style2-factory-d4.png; drive run mr-look at 2292 wide with page zoom 2 (the live 1146-pt layout in real 2x), window made taller to fit each card · main agent
 ### Review rounds
 ### Test gate
