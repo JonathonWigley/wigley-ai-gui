@@ -53,6 +53,7 @@ import {
 } from '../../sessions/contract';
 import {
   type AdoptRequest,
+  carriesMail,
   type ChatChannel,
   type ChatMainEvents,
   type ChatOnlyHandle,
@@ -188,8 +189,9 @@ export interface ChatSessions {
   // row closes first, `session <id> ended before its harness reported a
   // session id` when the process it waits on ends first, `session <id> not
   // moved to host <host id>: <error>` when the reported id is one another
-  // session holds, and `session <id> not settled: chat is stopping` at
-  // `detachAll` and for a call after it that would wait.
+  // session holds, for a call waiting then and every later call until a
+  // reported id moves the row, and `session <id> not settled: chat is
+  // stopping` at `detachAll` and for a call after it that would wait.
   hostSessionIdSettled(sessionId: string): Promise<string>;
   // The held session's active-time clock; null for a row chat does not hold.
   activeTimeOf(sessionId: string): ActiveTime | null;
@@ -391,10 +393,11 @@ export interface ChatSessions {
   // once from a harness that reports no delivery; a local command sets none. A
   // row waiting on its harness rejects with
   // `<label> is not loaded. Send again once it is.` before anything queues.
-  // A message with `mail` is written as its text holds it. Once taken in it
-  // fires `mailTakenIn`; one that leaves chat untaken (an interrupt, a drop, a
-  // process end, a clear, a close) fires `mailReturned` and goes to neither
-  // the queue nor the box. A pull-back refuses it.
+  // A message with `mail` is written as its text holds it. Once the process
+  // received it (its entry `received`) it fires `mailTakenIn`; one that leaves
+  // chat untaken (an interrupt, a drop, an entry `notReceived`, a process end,
+  // a clear, a close) fires `mailReturned` and goes to neither the queue nor
+  // the box. A pull-back refuses it.
   send(sessionId: string, message: UserMessage): Promise<void>;
   // While the harness reports the turn running, with no compaction running and
   // no hold up, writes `message` to the agent at once and plainly, never asking
@@ -402,25 +405,27 @@ export interface ChatSessions {
   // running tool returns: a `now` write would end that tool. Its row shows in
   // `chat.queued`, marked with the entry id, until the agent takes it in, and
   // never returns to the box. Resolves true at the harness's `messageQueued`
-  // or the message's entry with a delivery, false at an entry with none (no
-  // lifecycle confirms it), its `messageDropped`, the process's end or the
-  // row's close. Otherwise, and when the write throws, it writes and queues
-  // nothing and resolves false; `send`'s refusal still rejects. A line already
-  // written may still fold into the turn after the caller gave up on it, or run
-  // as a turn of its own after an interrupt. A message with `mail` that
-  // resolves true fires `mailTakenIn` with the row's turn.
+  // or the message's entry `received`, false at an entry `notReceived` or
+  // with no delivery (no lifecycle confirms it), its `messageDropped`, the
+  // process's end or the row's close; an entry `sent` settles nothing.
+  // Otherwise, and when the write throws, it writes and queues nothing and
+  // resolves false; `send`'s refusal still rejects. A line already written may
+  // still fold into the turn after the caller gave up on it, or run as a turn
+  // of its own after an interrupt. A message with `mail` that resolves true
+  // fires `mailTakenIn` with the row's turn.
   sendIntoTurn(sessionId: string, message: UserMessage): Promise<boolean>;
   // As `sendIntoTurn` while the turn takes messages, writing the same queued
   // row; otherwise as `send`. Resolves once, with the turn number of the
-  // `turnStarted` that took the message in: the shown turn at its entry with
-  // `sent` or `received` while the row is not idle, else the next turn to
-  // start, as for an entry with no delivery. Resolves null, logging `review
-  // message to <id> not taken in`, when the agent drops it, its entry arrives
-  // `notReceived`, the process ends or the row clears first, its queued row
-  // leaves the queue unsent, the row closes, the write into the turn throws,
-  // and for a session chat does not hold. Rejects where `send` throws. A
-  // message with `mail` fires `mailTakenIn` with the turn it resolves with, or
-  // `mailReturned` when it resolves null after chat accepted it.
+  // `turnStarted` that took the message in: the shown turn at its entry
+  // `received` while the row is not idle, else the next turn to start, as for
+  // an entry with no delivery; an entry `sent` settles nothing. Resolves null,
+  // logging `review message to <id> not taken in`, when the agent drops it,
+  // its entry arrives `notReceived`, the process ends or the row clears first,
+  // its queued row leaves the queue unsent, the row closes, the write into the
+  // turn throws, and for a session chat does not hold. Rejects where `send`
+  // throws. A message with `mail` fires `mailTakenIn` with the turn it
+  // resolves with, or `mailReturned` when it resolves null after chat accepted
+  // it.
   sendForReview(
     sessionId: string,
     message: UserMessage,
@@ -684,6 +689,9 @@ interface HeldSession {
     resolve(hostId: string): void;
     reject(error: Error): void;
   }[];
+  // The logged text of the latest `adoptHostId` refusal, until a reported id
+  // moves the row; `hostSessionIdSettled` rejects with it instead of waiting.
+  hostIdRefusal: string | null;
   process: AgentProcess | null;
   // A message was ever sent, so a start resumes the conversation.
   sent: boolean;
@@ -796,6 +804,10 @@ interface HeldSession {
   // Entry ids of the messages the row's last process start dropped that went
   // back to the page: a re-attach replays those drops.
   returnedDrops: Set<string>;
+  // Entry ids of the row's last process start whose mail a let-go returned
+  // (`forgetWritten`): a replay's drop of one fires no `mailReturned` again.
+  // Not saved.
+  mailReturnedEntryIds: Set<string>;
   // The `before` of the pending history read: the attached process's start;
   // null when the row replayed nothing.
   historyBefore: number | null;
@@ -1133,10 +1145,6 @@ function userMessageOf(held: UserMessage): UserMessage {
   };
 }
 
-function hasMail(carrier: { mail?: readonly MailNote[] }): boolean {
-  return carrier.mail !== undefined && carrier.mail.length > 0;
-}
-
 function mailIdsOf(carrier: { mail?: readonly MailNote[] }): number[] {
   return (carrier.mail ?? []).map(({ id }) => id);
 }
@@ -1163,6 +1171,12 @@ function rowOrderOf(session: HeldSession, row: QueuedMessage): number {
     throw new Error(`queued message ${row.id} has no write order`);
   }
   return order;
+}
+
+// A user entry a turn took in that its process has not received yet: its
+// `received` or `notReceived` follows.
+function isAwaitingReceipt(entry: ChatEntry): boolean {
+  return entry.kind === 'user' && entry.delivery === 'sent';
 }
 
 function isUnsent(queued: QueuedMessage): boolean {
@@ -1227,11 +1241,11 @@ function savedSessionOf(
     processId: session.pendingClear === null ? session.processId : null,
     queued: session.slots
       .queued()
-      .filter((row) => isUnsent(row) && !hasMail(row))
+      .filter((row) => isUnsent(row) && !carriesMail(row))
       .map(userMessageOf),
     returned: session.slots
       .returned()
-      .filter((row) => !hasMail(row))
+      .filter((row) => !carriesMail(row))
       .map(userMessageOf),
     launchControls: session.launchControls,
     launchResume: session.launchResume,
@@ -1278,11 +1292,11 @@ function writtenMessageOf(
   prefixes: readonly SendPrefix[],
 ): UserMessage {
   const plainTexts = prefixes
-    .filter((prefix) => !hasMail(prefix))
+    .filter((prefix) => !carriesMail(prefix))
     .map(({ text }) => text);
-  const mailTexts = prefixes.filter(hasMail).map(({ text }) => text);
+  const mailTexts = prefixes.filter(carriesMail).map(({ text }) => text);
   const hasText = message.text !== '';
-  const endsMail = mailTexts.length > 0 && !hasMail(message) && hasText;
+  const endsMail = mailTexts.length > 0 && !carriesMail(message) && hasText;
   const parts = [
     ...plainTexts,
     ...mailTexts,
@@ -1767,7 +1781,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   ) {
     returnToBox(
       session,
-      messages.filter((message) => !hasMail(message)),
+      messages.filter((message) => !carriesMail(message)),
     );
   }
 
@@ -1852,19 +1866,37 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Forgets the written messages and the sent rows of a process that may still
-  // take them in, as a relaunch forgets them; unsent rows stay queued.
+  // take them in, as a relaunch forgets them, and settles null the follower of
+  // each of its entries, whose ids the row's next process reuses. Unsent rows
+  // stay queued with their followers, but for one carrying mail, which leaves
+  // the queue as `returnAllHeld` takes it: the mailbox owes that mail again.
   function forgetWritten(session: HeldSession) {
     session.writtenMessages.clear();
     const queued = session.slots.queued();
-    const sent = queued.filter((row) => !isUnsent(row));
-    if (sent.length === 0) {
+    const unsentIds = new Set(queued.filter(isUnsent).map((row) => row.id));
+    for (const [key, review] of [...session.reviewWaiters]) {
+      if (!unsentIds.has(key)) {
+        if (review.mail.length > 0) {
+          session.mailReturnedEntryIds.add(key);
+        }
+        settleReviewNotTakenIn(session, key);
+      }
+    }
+    const isForgotten = (row: QueuedMessage) =>
+      !isUnsent(row) || carriesMail(row);
+    const forgotten = queued.filter(isForgotten);
+    if (forgotten.length === 0) {
       return;
     }
-    for (const row of sent) {
+    for (const row of forgotten) {
       session.rowOrders.delete(row.id);
       session.intoTurnRowIds.delete(row.id);
+      settleReviewNotTakenIn(session, row.sentEntryId ?? row.id);
     }
-    setQueued(session, queued.filter(isUnsent));
+    setQueued(
+      session,
+      queued.filter((row) => !isForgotten(row)),
+    );
     save();
   }
 
@@ -1872,11 +1904,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // process dropped (the attach replaying now, or a later attach of the
   // process left running on the session host as the row's unheld process,
   // which `restDetached` keeps only for a settled host id with no clear
-  // pending), its written messages and sent rows are forgotten
-  // (`forgetWritten`) and that replay returns them. Otherwise no replay can,
-  // and every held message returns now, as `returnAllHeld` does. Then every
-  // `sendIntoTurn` call still waiting settles false and every `sendForReview`
-  // call null.
+  // pending), `forgetWritten` forgets its written messages and sent rows,
+  // which that replay returns, and its unsent mail rows; a follower of an
+  // unsent row it keeps, or of a message waiting on the next turn, still waits.
+  // Otherwise no replay can: every held message returns now, as
+  // `returnAllHeld` does, and every `sendForReview` call still waiting settles
+  // null. Either way every `sendIntoTurn` call still waiting settles false.
   function letGoOfProcess(session: HeldSession) {
     const isReplayable =
       session.replay.isReplaying || session.unheldProcessId !== null;
@@ -1884,9 +1917,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       forgetWritten(session);
     } else {
       returnAllHeld(session);
+      settleEveryReview(session);
     }
     settleEveryIntoTurn(session);
-    settleEveryReview(session);
   }
 
   // Takes every row not sent now out of the queue and returns its message as
@@ -2126,14 +2159,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // The agent took in the message written under `entryId`: a sent row for it
   // leaves the queue, and a written message is held no longer. A `sendIntoTurn`
-  // call waiting on it settles true only for `entry` carrying a delivery: a
-  // harness reporting no lifecycle gives the entry at the write, which confirms
-  // nothing. Its follower settles as `takeInReview` says.
+  // call waiting on it settles once the process received it or never will: an
+  // entry `sent` settles nothing, `received` settles true, and any other false,
+  // since a harness reporting no lifecycle gives the entry at the write, which
+  // confirms nothing. Its follower settles then, as `takeInReview` says.
   function takeIn(session: HeldSession, entry: ChatEntry) {
     session.writtenMessages.delete(entry.id);
-    const isConfirmed = entry.kind === 'user' && entry.delivery !== null;
-    settleIntoTurn(session, entry.id, isConfirmed);
-    takeInReview(session, entry);
+    if (!isAwaitingReceipt(entry)) {
+      const isReceived = entry.kind === 'user' && entry.delivery === 'received';
+      settleIntoTurn(session, entry.id, isReceived);
+      takeInReview(session, entry);
+    }
     dropSentRow(session, entry.id);
   }
 
@@ -2233,9 +2269,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
   }
 
-  // The follower of `entry`, if any: a message the shown turn took in settles
-  // with that turn, one with no delivery or taken in at idle waits for the
-  // next turn, and one the model never got settles null.
+  // The follower of `entry`, if any: a message the shown turn's process
+  // received settles with that turn, one with no delivery or received at idle
+  // waits for the next turn, and one the model never got settles null.
   function takeInReview(session: HeldSession, entry: ChatEntry) {
     const review = session.reviewWaiters.get(entry.id);
     if (review === undefined || entry.kind !== 'user') {
@@ -2246,9 +2282,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       settleReview(session, review, null);
       return;
     }
-    const isTakenInByTheShownTurn =
-      entry.delivery !== null && session.slots.info().activity !== 'idle';
-    if (isTakenInByTheShownTurn) {
+    const isReceivedInTheShownTurn =
+      entry.delivery === 'received' && session.slots.info().activity !== 'idle';
+    if (isReceivedInTheShownTurn) {
       settleReview(session, review, session.turnCount);
       return;
     }
@@ -2309,12 +2345,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const returned =
       written?.message ??
       (sentRow === undefined
-        ? unrecordedDropOf(session, message)
+        ? unrecordedDropOf(session, entryId, message)
         : userMessageOf(sentRow));
     dropSentRow(session, entryId);
     if (isReviewed) {
       log(`sent message ${entryId} dropped: its review went to the user`);
-    } else if (returned === null || hasMail(returned)) {
+    } else if (returned === null || carriesMail(returned)) {
       log(`sent message ${entryId} dropped: it held only mail`);
     } else {
       returnMessages(session, [returned]);
@@ -2323,13 +2359,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // A dropped message chat holds no record of: its mail fires `mailReturned`,
-  // and the box's message is what `droppedForBox` leaves.
+  // unless a let-go already returned it, and the box's message is what
+  // `droppedForBox` leaves.
   function unrecordedDropOf(
     session: HeldSession,
+    entryId: string,
     message: UserMessage,
   ): UserMessage | null {
     const { ids, box } = droppedForBox(message);
-    reportMailReturned(session, ids);
+    if (!session.mailReturnedEntryIds.delete(entryId)) {
+      reportMailReturned(session, ids);
+    }
     return box;
   }
 
@@ -2751,6 +2791,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       pendingOpened,
       pendingClear: null,
       hostIdWaiters: [],
+      hostIdRefusal: null,
       process: null,
       sent: opening.sent,
       historyPending: opening.historyPending,
@@ -2792,6 +2833,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       launchControls: opening.launchControls,
       launchResume: opening.launchResume,
       returnedDrops: new Set(opening.returnedDrops),
+      mailReturnedEntryIds: new Set(),
       historyBefore: null,
       attaching: null,
       replay: { isReplaying: false },
@@ -2825,7 +2867,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // `hostSessionIdSettled` waiters and saves. A move with no clear pending
   // forgets the process as the old id's: it now runs `id`. An id another
   // session holds is logged, leaves the row as it was and rejects its
-  // `hostSessionIdSettled` waiters with the logged text.
+  // `hostSessionIdSettled` waiters with the logged text, which the row keeps
+  // as its refusal until a reported id moves it.
   function adoptHostId(session: HeldSession, id: string, profileDir: string) {
     const { sessionId, pendingClear } = session;
     if (session.processId !== null) {
@@ -2839,9 +2882,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     } catch (error) {
       const notMoved = `session ${sessionId} not moved to host ${id}: ${errorText(error)}`;
       log(notMoved);
+      session.hostIdRefusal = notMoved;
       rejectHostIdWaiters(session, notMoved);
       return;
     }
+    session.hostIdRefusal = null;
     const oldHostId = session.hostId;
     session.hostId = id;
     session.pendingClear = null;
@@ -3166,6 +3211,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.launchResume = resume;
     session.launchHeadless = session.headless;
     session.returnedDrops.clear();
+    session.mailReturnedEntryIds.clear();
     const role = startRoleOf(session.role, true);
     const process = harness.start(
       {
@@ -4071,7 +4117,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     refuseWhileWaiting(session);
-    const follower = review ?? (hasMail(message) ? trackerOf(message) : null);
+    const follower =
+      review ?? (carriesMail(message) ? trackerOf(message) : null);
     session.interruptHold = null;
     if (waits(session)) {
       followReview(session, queue(session, message).id, follower);
@@ -4682,7 +4729,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       tellPrefixes(prefixes, 'returned', log);
       throw error;
     }
-    const needsTracker = prefixes.length > 0 || hasMail(message);
+    const needsTracker = prefixes.length > 0 || carriesMail(message);
     const follower = review ?? (needsTracker ? trackerOf(message) : null);
     follower?.prefixes.push(...prefixes);
     follower?.mail.push(...prefixMailIdsOf(prefixes));
@@ -5862,6 +5909,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           new Error(`session ${sessionId} not settled: chat is stopping`),
         );
       }
+      if (session.hostIdRefusal !== null) {
+        return Promise.reject(new Error(session.hostIdRefusal));
+      }
       return new Promise<string>((resolve, reject) => {
         session.hostIdWaiters.push({ resolve, reject });
       });
@@ -6010,7 +6060,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         log(`queued message ${queuedId} already sent`);
         return;
       }
-      if (hasMail(pulled)) {
+      if (carriesMail(pulled)) {
         log(`queued message ${queuedId} carries mail; not pulled back`);
         return;
       }

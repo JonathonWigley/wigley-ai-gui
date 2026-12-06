@@ -18,7 +18,12 @@ import {
 } from '../../../shared/page/layout-host/draw-part';
 import { textLineHeightPx } from '../../../shared/page/text-line';
 import { isScrolledToEnd, scrollContent } from '../../../shared/content-scroll';
-import type { ChatPlace, EntryFocus, QueuedMessage } from '../contract';
+import {
+  carriesMail,
+  type ChatPlace,
+  type EntryFocus,
+  type QueuedMessage,
+} from '../contract';
 import { chatCommand, chatScope } from '../ids';
 import { canPullBack } from './chat-state';
 import { mailTurnEntryIds, readMail } from '../mail-turns';
@@ -706,7 +711,7 @@ export function createEntryList(deps: EntryListDeps): EntryList {
     const skipKey =
       deps.kit.keys.keysFor(chatCommand('interrupt'), chatScope('chat')) ?? '';
     const drawn = chatOnly
-      ? messages.filter((message) => message.mail === undefined)
+      ? messages.filter((message) => !carriesMail(message))
       : messages;
     for (const message of drawn) {
       const id = queuedStopId(message.id);

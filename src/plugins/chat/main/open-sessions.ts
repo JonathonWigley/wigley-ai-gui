@@ -7,6 +7,7 @@ import { type Files, readIfPresent } from '../../../contracts/files';
 import type { PluginLog } from '../../../contracts/log';
 import { isJsonObject } from '../../../shared/json';
 import { type SessionTitles, TITLE_SOURCES } from '../../sessions/contract';
+import { carriesMail } from '../contract';
 import { UNRECORDED_HARNESS_ID } from './lookups';
 
 export const OPEN_SESSIONS_FILE = 'open-sessions.json';
@@ -159,10 +160,16 @@ function isSavedMessage(value: unknown): boolean {
   );
 }
 
-// A message the mailbox delivered, by its `mail` or a `notice` an older build
-// saved.
+// A message an older build saved with a `notice`, which nothing delivers
+// again.
+function isOldNotice(stored: UserMessage): boolean {
+  return 'notice' in stored;
+}
+
+// A message the mailbox delivered: one carrying mail, or an older build's
+// notice.
 function isMailMessage(stored: UserMessage): boolean {
-  return 'mail' in stored || 'notice' in stored;
+  return carriesMail(stored) || isOldNotice(stored);
 }
 
 // A saved message as chat holds it, `byUser` only when true.
@@ -180,11 +187,14 @@ function savedMessagesOf(
     .map(savedMessageOf);
 }
 
-// How many saved messages of `sessions` are mail.
-function mailCountOf(sessions: readonly StoredSession[]): number {
+// How many saved messages of `sessions` match `matches`.
+function savedCountOf(
+  sessions: readonly StoredSession[],
+  matches: (stored: UserMessage) => boolean,
+): number {
   return sessions
     .flatMap(({ queued, returned }) => [...(queued ?? []), ...(returned ?? [])])
-    .filter(isMailMessage).length;
+    .filter(matches).length;
 }
 
 function isOptionalId(value: unknown): boolean {
@@ -306,9 +316,15 @@ function parseSavedSessions(text: string, log: PluginLog): SavedSessions {
     throw unreadable;
   }
   const storedSessions = sessions as StoredSession[];
-  const mailCount = mailCountOf(storedSessions);
+  const mailCount = savedCountOf(storedSessions, carriesMail);
   if (mailCount > 0) {
     log(`${mailCount} saved mail message(s) dropped: the mailbox owes them`);
+  }
+  const noticeCount = savedCountOf(storedSessions, isOldNotice);
+  if (noticeCount > 0) {
+    log(
+      `${noticeCount} saved notice message(s) of an older build dropped: nothing delivers them again`,
+    );
   }
   return {
     sessions: storedSessions.map((stored) => ({

@@ -935,6 +935,8 @@ async function startedSilent() {
     written,
     // The registered harness, to register again once it left.
     silentHarness: silent,
+    // The fake under it, to script an attach.
+    fake,
     refuseWrites: (isRefused: boolean) => {
       isRefusing = isRefused;
     },
@@ -9375,10 +9377,28 @@ describe('createChatSessions send gate and hold', () => {
       isQueued: true,
     },
     {
-      given: 'the agent takes it in',
-      answer: (events: AgentProcessEvents) =>
-        events.entry(userEntry('user-1', 'approved', 'sent')),
+      given: 'its process receives it',
+      answer: (events: AgentProcessEvents) => {
+        events.entry(userEntry('user-1', 'approved', 'sent'));
+        events.entry(userEntry('user-1', 'approved', 'received'));
+      },
       isQueued: true,
+    },
+    {
+      given: 'its entry arrives sent, then not received',
+      answer: (events: AgentProcessEvents) => {
+        events.entry(userEntry('user-1', 'approved', 'sent'));
+        events.entry(userEntry('user-1', 'approved', 'notReceived'));
+      },
+      isQueued: false,
+    },
+    {
+      given: 'its entry arrives sent, then the process ends',
+      answer: (events: AgentProcessEvents) => {
+        events.entry(userEntry('user-1', 'approved', 'sent'));
+        events.ended({ code: 0, error: null });
+      },
+      isQueued: false,
     },
     {
       given: 'its entry comes with no delivery, as with no lifecycle',
@@ -9432,9 +9452,10 @@ describe('createChatSessions send gate and hold', () => {
   const reviewEntry = (delivery: UserDelivery | null) =>
     userEntry('user-1', 'review', delivery);
 
-  // Breaks if the call resolves at the write or at `messageQueued` rather than
-  // at the take-in, names the turn before the one that took the message in, or
-  // never settles once the message cannot be taken in.
+  // Breaks if the call resolves at the write, at `messageQueued` or at `sent`
+  // rather than once its process received the message, names the turn before
+  // the one that took the message in, or never settles once the message cannot
+  // be taken in.
   it.each<{
     given: string;
     before: (test: Silent, events: AgentProcessEvents) => void;
@@ -9450,9 +9471,32 @@ describe('createChatSessions send gate and hold', () => {
     {
       given: 'the running turn takes it in',
       before: runTurnOne,
-      after: (_, events) => events.entry(reviewEntry('sent')),
+      after: (_, events) => {
+        events.entry(reviewEntry('sent'));
+        events.entry(reviewEntry('received'));
+      },
       queues: false,
       turn: 1,
+    },
+    {
+      given: 'its entry arrives sent, then not received',
+      before: runTurnOne,
+      after: (_, events) => {
+        events.entry(reviewEntry('sent'));
+        events.entry(reviewEntry('notReceived'));
+      },
+      queues: false,
+      turn: null,
+    },
+    {
+      given: 'its entry arrives sent, then the process ends',
+      before: runTurnOne,
+      after: (_, events) => {
+        events.entry(reviewEntry('sent'));
+        events.ended({ code: 0, error: null });
+      },
+      queues: false,
+      turn: null,
     },
     {
       given: 'the turn takes it in, then goes idle',
@@ -9470,7 +9514,7 @@ describe('createChatSessions send gate and hold', () => {
       before: endTurnOne,
       after: (_, events) => {
         events.activity('working');
-        events.entry(reviewEntry('sent'));
+        events.entry(reviewEntry('received'));
       },
       queues: false,
       turn: 2,
@@ -9481,7 +9525,7 @@ describe('createChatSessions send gate and hold', () => {
       after: (_, events) => {
         events.agentEvent(compactionEndedEvent('done', 'harness'));
         events.activity('idle');
-        events.entry(reviewEntry('sent'));
+        events.entry(reviewEntry('received'));
       },
       queues: true,
       turn: 1,
@@ -10703,6 +10747,48 @@ describe('createChatSessions mail', () => {
       expected: ['returned 9'],
       box: ['run it'],
     },
+    {
+      route: 'its entry arriving sent, then not received',
+      act: async (test) => {
+        await test.chat.send(ROW_ID, mailMessage(7));
+        test.processes[0].events.activity('working');
+        test.processes[0].events.entry(
+          userEntry('user-1', test.written[0].text, 'sent'),
+        );
+        test.processes[0].events.entry(
+          userEntry('user-1', test.written[0].text, 'notReceived'),
+        );
+      },
+      expected: ['returned 7'],
+    },
+    {
+      route: 'a let-go a replay can undo, with mail written and queued',
+      act: async (test) => {
+        await test.chat.send(ROW_ID, mailMessage(8));
+        test.processes[0].events.activity('working');
+        await test.chat.send(ROW_ID, mailMessage(7));
+        test.leave(FAKE_HARNESS_ID);
+      },
+      expected: ['returned 8', 'returned 7'],
+    },
+    {
+      route: 'the replay of that let-go dropping the written mail',
+      act: async (test) => {
+        await test.chat.send(ROW_ID, mailMessage(8));
+        const { processId } = test.processes[0].request;
+        test.leave(FAKE_HARNESS_ID);
+        test.sessionHost.setList([
+          { id: processId, startedAt: 5000, running: true, current: true },
+        ]);
+        test.fake.scriptAttach(processId, {
+          outcome: 'process',
+          replay: (events) => events.messageDropped('user-1', test.written[0]),
+        });
+        test.register(test.silentHarness);
+        await test.chat.harnessReturned(FAKE_HARNESS_ID);
+      },
+      expected: ['returned 8'],
+    },
   ])('mail_Returned: $route', async (row) => {
     const test = await startedSilent();
     const steps: string[] = [];
@@ -10807,6 +10893,7 @@ describe('createChatSessions mail', () => {
   // the mailbox's own redelivery, or a pull-back puts it in the box.
   it('mail_Queued_LeftOutOfTheSaveAndNotPulledBack', async () => {
     const test = await startedSilent();
+    test.chat.restore(NOTHING_SAVED, []);
     test.processes[0].events.activity('working');
     await test.chat.send(ROW_ID, mailMessage(7));
     await test.chat.send(ROW_ID, { text: 'q', images: [] });
@@ -12630,6 +12717,16 @@ describe('createChatSessions host session ids', () => {
         return settling;
       },
       rejects: `session ${ROW_ID} not settled: chat is stopping`,
+    },
+    {
+      given: 'a call after its harness reported an id another session holds',
+      settle: async (test: ReturnType<typeof setUp>) => {
+        test.refuseHostId('fake-session-1');
+        await test.chat.start(START);
+        await flush();
+        return test.chat.hostSessionIdSettled(ROW_ID);
+      },
+      rejects: `session ${ROW_ID} not moved to host fake-session-1: host fake-session-1 is held by another row`,
     },
     {
       given: 'a call after detachAll that would wait',

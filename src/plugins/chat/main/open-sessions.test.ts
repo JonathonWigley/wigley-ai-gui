@@ -355,14 +355,37 @@ describe('createOpenSessions', () => {
     expect(await test.open.load()).toEqual(row.expected);
   });
 
-  // Breaks if a saved mail message is delivered again by chat beside the mailbox's own redelivery, unlogged.
-  it('logs how many saved mail messages it dropped', async () => {
+  // Breaks if a saved mail message is delivered again by chat beside the
+  // mailbox's own redelivery, or a dropped mail or old notice goes unlogged.
+  it('logs how many saved mail and notice messages it dropped', async () => {
     const test = setUp();
-    const mail = { text: 'm', images: [], mail: [] };
+    const mail = {
+      text: 'm',
+      images: [],
+      mail: [
+        {
+          id: 7,
+          from: 'Worker b',
+          kind: 'note',
+          subject: 'm',
+          copy: false,
+          event: false,
+        },
+      ],
+    };
+    const notice = {
+      text: 'worker done',
+      images: [],
+      notice: { id: 'n-4', from: 'b', kind: 'result', summary: 'ok' },
+    };
     await test.data.write(
       OPEN_SESSIONS_FILE,
       withSessions([
-        { ...TWO_SESSIONS.sessions[1], queued: [mail], returned: [mail] },
+        {
+          ...TWO_SESSIONS.sessions[1],
+          queued: [mail, notice],
+          returned: [mail],
+        },
       ]),
     );
 
@@ -370,6 +393,7 @@ describe('createOpenSessions', () => {
 
     expect(test.logged).toEqual([
       '2 saved mail message(s) dropped: the mailbox owes them',
+      '1 saved notice message(s) of an older build dropped: nothing delivers them again',
     ]);
   });
 

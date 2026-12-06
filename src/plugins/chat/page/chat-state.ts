@@ -5,7 +5,11 @@ import type {
 } from '../../../contracts/agent';
 import type { Paths } from '../../../contracts/paths';
 import { NEEDS_YOU_ACTIVITY, type RowActivity } from '../../sessions/contract';
-import type { ChatSessionState, QueuedMessage } from '../contract';
+import {
+  carriesMail,
+  type ChatSessionState,
+  type QueuedMessage,
+} from '../contract';
 import { isWorkRunning } from '../session-work';
 
 export type PermissionEntry = Extract<ChatEntry, { kind: 'permission' }>;
@@ -28,7 +32,7 @@ export function applyEntry(
 // Whether the user may pull a pending message back: not one carrying mail,
 // which is the mailbox's and which main keeps queued.
 export function canPullBack(message: QueuedMessage): boolean {
-  return message.mail === undefined;
+  return !carriesMail(message);
 }
 
 // The first unanswered permission entry, in list order.
