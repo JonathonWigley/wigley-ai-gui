@@ -47,6 +47,8 @@ import {
   type Initiative,
   type InitiativeWaits,
   type ManagersState,
+  managersDomainPendingSlot,
+  managersDomainsSlot,
   managersInitiativesSlot,
   managersStateSlot,
 } from '../contract';
@@ -60,6 +62,10 @@ const AT_MANAGER_ACTIVITY: RowActivity = {
   rank: 25,
 };
 const ANSWERS_TAG: RowTag = { text: 'Answers forms', tone: 'accent-outline' };
+const DOMAIN_PENDING_TAG: RowTag = {
+  text: 'Domain: none yet',
+  tone: 'warning',
+};
 
 // Each row's user title.
 const TITLES: Record<string, string> = {
@@ -213,6 +219,8 @@ function startOnHarness(
   const controls = harness.state.publish(chatControlsSlot);
   const usage = harness.state.publish(usageSnapshotSlot);
   const initiatives = harness.state.publish(managersInitiativesSlot);
+  const domains = harness.state.publish(managersDomainsSlot);
+  const domainPending = harness.state.publish(managersDomainPendingSlot);
   const activitySlot = harness.state.publish(sessionsActivitySlot);
   return {
     harness,
@@ -221,6 +229,8 @@ function startOnHarness(
     sideParts,
     messageTools,
     initiatives,
+    domains,
+    domainPending,
     tags,
     tagOrders,
     headerTags,
@@ -256,6 +266,23 @@ function startOnHarness(
 }
 
 type Test = ReturnType<typeof startOnHarness>;
+
+// `LINKED` with `m1`'s answers switch on.
+const ANSWERING: ManagersState = {
+  ...LINKED,
+  managers: { m1: { answersForms: true } },
+};
+
+// A step that publishes `managers.state`.
+const setState = (next: ManagersState) => (test: Test) => test.setState(next);
+
+// A step that publishes `managers.domainPending`.
+const setPending = (rows: readonly string[]) => (test: Test) =>
+  test.domainPending.set(rows);
+
+// A step that publishes the row's `managers.domains` key.
+const setDomains = (rowId: string, names: readonly string[]) => (test: Test) =>
+  test.domains.set(rowId, names);
 
 // A row's Messages view with `held` messages waiting on its stop hold, null for no hold.
 function mailView(held: number | null): MailView {
@@ -324,9 +351,11 @@ describe('managersPagePart', () => {
       },
     ]);
     publishClock(test, { totalMs: 0, since: 0 });
+    test.domainPending.set(['m1']);
     buildLine(test, 'w1');
     const before = {
       answers: test.headerTags.get('m1|managers.answers'),
+      domain: test.headerTags.get('m1|managers.domain'),
       atManager: test.activities.get('w1|managers'),
     };
 
@@ -336,12 +365,17 @@ describe('managersPagePart', () => {
       before,
       after: {
         answers: test.headerTags.get('m1|managers.answers'),
+        domain: test.headerTags.get('m1|managers.domain'),
         atManager: test.activities.get('w1|managers'),
       },
       counts: test.harness.counts(),
     }).toEqual({
-      before: { answers: ANSWERS_TAG, atManager: AT_MANAGER_ACTIVITY },
-      after: { answers: null, atManager: null },
+      before: {
+        answers: ANSWERS_TAG,
+        domain: DOMAIN_PENDING_TAG,
+        atManager: AT_MANAGER_ACTIVITY,
+      },
+      after: { answers: null, domain: null, atManager: null },
       counts: noCounts,
     });
   });
@@ -661,59 +695,103 @@ describe('managersPagePart', () => {
     },
   );
 
-  // Breaks if the switch misses the hub header, the tag outlives the switch or the manager, a row tag comes back on the
-  // side bar, or the log misses a change.
+  // Breaks if the switch or the domain misses the hub header, a tag outlives the switch, the pending state or the
+  // manager, a non-manager gets a Domain tag, a row tag comes back on the side bar, or the log misses a change.
   it.each<{
     given: string;
-    states: ManagersState[];
+    steps: ((test: Test) => void)[];
     answers: RowTag | null;
+    domain: RowTag | null;
     logged: string[];
   }>([
     {
       given: 'switch off',
-      states: [LINKED],
+      steps: [setState(LINKED)],
       answers: null,
+      domain: null,
       logged: [],
     },
     {
       given: 'switch on',
-      states: [
-        LINKED,
-        {
-          ...LINKED,
-          managers: { m1: { answersForms: true } },
-        },
-      ],
+      steps: [setState(LINKED), setState(ANSWERING)],
       answers: ANSWERS_TAG,
+      domain: null,
       logged: ['tags Docs: Answers forms'],
     },
     {
       given: 'untagged',
-      states: [
-        {
-          ...LINKED,
-          managers: { m1: { answersForms: true } },
-        },
-        EMPTY_MANAGERS_STATE,
-      ],
+      steps: [setState(ANSWERING), setState(EMPTY_MANAGERS_STATE)],
       answers: null,
+      domain: null,
       logged: ['tags Docs: Answers forms', 'tags Docs: none'],
     },
-  ])('tags_FollowTheState: $given', ({ states, answers, logged }) => {
+    {
+      given: 'domain pending',
+      steps: [setState(LINKED), setPending(['m1'])],
+      answers: null,
+      domain: DOMAIN_PENDING_TAG,
+      logged: ['tags Docs: Domain: none yet'],
+    },
+    {
+      given: 'switch on and domain pending',
+      steps: [setState(ANSWERING), setPending(['m1'])],
+      answers: ANSWERS_TAG,
+      domain: DOMAIN_PENDING_TAG,
+      logged: [
+        'tags Docs: Answers forms',
+        'tags Docs: Answers forms, Domain: none yet',
+      ],
+    },
+    {
+      given: 'pending, then bound to two domains',
+      steps: [
+        setState(LINKED),
+        setPending(['m1']),
+        setDomains('m1', ['managers', 'docs']),
+        setPending([]),
+      ],
+      answers: null,
+      domain: { text: 'Domain: managers, docs', tone: 'neutral' },
+      logged: [
+        'tags Docs: Domain: none yet',
+        'tags Docs: Domain: managers, docs',
+      ],
+    },
+    {
+      given: 'untagged while pending',
+      steps: [
+        setState(LINKED),
+        setPending(['m1']),
+        setState(EMPTY_MANAGERS_STATE),
+      ],
+      answers: null,
+      domain: null,
+      logged: ['tags Docs: Domain: none yet', 'tags Docs: none'],
+    },
+    {
+      given: 'pending row that is no manager',
+      steps: [setState(EMPTY_MANAGERS_STATE), setPending(['m1'])],
+      answers: null,
+      domain: null,
+      logged: [],
+    },
+  ])('tags_FollowTheState: $given', ({ steps, answers, domain, logged }) => {
     const test = startOnHarness();
     test.setRows(['m1', 'w1']);
 
-    for (const next of states) {
-      test.setState(next);
+    for (const step of steps) {
+      step(test);
     }
 
     expect({
       answers: test.headerTags.get('m1|managers.answers'),
+      domain: test.headerTags.get('m1|managers.domain') ?? null,
       rowTags: [...test.tags.values()].filter(
-        (tag) => tag?.text === ANSWERS_TAG.text,
+        (tag) =>
+          tag?.text === ANSWERS_TAG.text || tag?.text.startsWith('Domain'),
       ).length,
       logged: test.lines().filter((line) => line.startsWith('tags ')),
-    }).toEqual({ answers, rowTags: 0, logged });
+    }).toEqual({ answers, domain, rowTags: 0, logged });
   });
 
   // Breaks if the activity misses a form held at either stop.

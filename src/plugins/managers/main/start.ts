@@ -41,6 +41,8 @@ import {
   type ManagersReleased,
   type ManagersState,
   type ManagersWorkerClosed,
+  managersDomainPendingSlot,
+  managersDomainsSlot,
   managersInitiativesSlot,
   managersStateSlot,
   reviewsHeldRound,
@@ -54,6 +56,12 @@ import {
 } from './completion-check';
 import { registerDemoSteps } from './demo-steps';
 import { createDomainBlocks, type DomainBlocks } from './domain-blocks';
+import {
+  type DomainStatus,
+  domainPendingNote,
+  NO_DOMAIN_STATUS,
+  nextDomainStatus,
+} from './domain-status';
 import { nodesOfDomains, type RowNode } from './domain-tree';
 import { addDriveActions } from './drive-actions';
 import { createManagerHooks } from './hooks';
@@ -62,7 +70,7 @@ import {
   type InitiativesSnapshot,
   initiativesByRow,
   ledgerByRow,
-  writeInitiatives,
+  writeByRow,
 } from './initiatives-watch';
 import { createLinkNotes } from './link-notes';
 import { forwardApproval } from './forward-approval';
@@ -92,6 +100,7 @@ import { createReviewReminder } from './review-reminder';
 import { createRoleNotes } from './role-notes';
 import { createSeedStore } from './seed-store';
 import { managersSelfTestScript } from './selftest-script';
+import { sendEvent } from './send-event';
 import {
   PASSED_DOWN_INSTRUCTIONS,
   STANDING_INSTRUCTIONS,
@@ -336,9 +345,15 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       parents: {},
       managerSessions: {},
       listed: false,
+      ledgersRead: 'unread',
     };
     // The last good list's snapshot, which domains and nodes read from, so a failed list never says they are gone.
     let listedInitiatives = initiatives;
+    // Which real managers no domain charter names, and which were told so (`followDomainStatus`).
+    let domainStatus: DomainStatus = NO_DOMAIN_STATUS;
+
+    const isDomainPending = (rowId: string): boolean =>
+      domainStatus.pending.includes(rowId);
 
     // The blocks a node's standing instructions are read through.
     const blocksOf = (node: RowNode): DomainBlocks =>
@@ -412,7 +427,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     // A manager row carries the app's manager rules at each process start, after its role's own rules, then the
     // standing instructions of each node on its domains' chains, root first, which `standingNotes` records as what the
-    // row was given; a row the published state does not hold yet has no domain.
+    // row was given, then the domain pending note while no domain charter names it; a row the published state does not
+    // hold yet has no domain.
     const managerRulesInstructions = chat.addRowInstructions(({ rowId }) => {
       if (!isManagerRole(rowId)) {
         return null;
@@ -425,9 +441,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         text: blocksOf(node).textOf(node.node),
       }));
       standingNotes.pinned(rowId, nodes);
-      const texts = [pinned.manager, ...nodes.map(({ text }) => text)].filter(
-        (text) => text !== null,
-      );
+      const texts = [
+        pinned.manager,
+        ...nodes.map(({ text }) => text),
+        isDomainPending(rowId) ? domainPendingNote(titleOf(rowId)) : null,
+      ].filter((text) => text !== null);
       return texts.length === 0 ? null : texts.join('\n\n');
     });
 
@@ -524,11 +542,57 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     };
 
     const initiativesSlot = api.state.publish(managersInitiativesSlot);
+    const domainsSlot = api.state.publish(managersDomainsSlot);
+    // Writes each published manager row's initiatives, and its domains from the last good list.
     const publishInitiatives = (): void => {
-      writeInitiatives(
+      const rowList = [...rows.all().values()];
+      writeByRow(
         initiativesSlot,
-        initiativesByRow(initiatives, published, [...rows.all().values()]),
+        initiativesByRow(initiatives, published, rowList),
       );
+      writeByRow(
+        domainsSlot,
+        ledgerByRow(listedInitiatives, published, rowList),
+      );
+    };
+
+    // The demo step's domain pending rows, published in place of the real ones while not null, and never told.
+    let demoPending: readonly string[] | null = null;
+    const domainPendingSlot = api.state.publish(managersDomainPendingSlot);
+    domainPendingSlot.set([]);
+
+    // Steps the real managers' domain status (`nextDomainStatus`) over the ledgers as last read: sends each manager
+    // whose pending spell starts the domain note, whether its process runs or rests, logs each whose spell ended, and
+    // publishes the pending rows, the demo's in their place while it runs. It reads the latest snapshot, a failed list's
+    // included, so a failed list (`unread`) marks no row pending, as `nextDomainStatus` says.
+    const followDomainStatus = (): void => {
+      if (isStopped) {
+        return;
+      }
+      const step = nextDomainStatus(
+        domainStatus,
+        ledgerByRow(initiatives, real, [...rows.all().values()]),
+        initiatives.ledgersRead,
+      );
+      domainStatus = step.status;
+      for (const rowId of step.tell) {
+        const title = titleOf(rowId);
+        log(`domain pending: ${title}`);
+        sendEvent(
+          mailbox,
+          rowId,
+          domainPendingNote(title),
+          { kind: 'domain-pending', title },
+          (reason) => log(`domain note not sent to ${title}: ${reason}`),
+        );
+      }
+      for (const rowId of step.ended) {
+        log(`domain set: ${titleOf(rowId)}`);
+      }
+      const pending = demoPending ?? domainStatus.pending;
+      if (!isSameJson(domainPendingSlot.get(), pending)) {
+        domainPendingSlot.set(pending);
+      }
     };
 
     const reviews = (rowId: string): boolean =>
@@ -629,8 +693,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         initiatives = snapshot;
         publishInitiatives();
         setBases();
-        // A failed list leaves every manager's domains, blocks and notes as the last good list left them.
+        // A failed list leaves every manager's domains, blocks and notes as the last good list left them; only the
+        // domain status follows it.
         if (!snapshot.listed) {
+          followDomainStatus();
           return;
         }
         listedInitiatives = snapshot;
@@ -643,6 +709,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         workerRulesBlocks.refresh(allNodesOf(nodes));
         standingNotes.check();
         linkNotes.checkRules();
+        followDomainStatus();
       },
     });
     // A report filed in the research store reads every domain's research index again.
@@ -661,11 +728,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       linkNotes.checkRules();
     };
 
-    // A renamed manager may have a domain now: it is read without waiting for a file change.
+    // A renamed manager may have a domain now, or have lost it: it is read without waiting for a file change.
     rows.on(() => {
       publishInitiatives();
       setBases();
       readManagerNodes();
+      followDomainStatus();
     });
     held.on(setBases);
     activities.on(setBases);
@@ -695,6 +763,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       publish();
       route.changed();
       readManagerNodes();
+      followDomainStatus();
     };
 
     const commit = (state: ManagersState): void => {
@@ -1211,6 +1280,13 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         demo = state;
         publish();
         route.changed();
+      },
+      setDemoDomainPending(pending) {
+        if (isStopped) {
+          return;
+        }
+        demoPending = pending;
+        followDomainStatus();
       },
     });
 

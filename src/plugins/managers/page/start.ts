@@ -49,6 +49,8 @@ import {
   type ManagersChannel,
   type ManagersReleased,
   type ManagersState,
+  managersDomainPendingSlot,
+  managersDomainsSlot,
   managersInitiativesSlot,
   managersStateSlot,
   needYouCount,
@@ -74,6 +76,12 @@ const SECTION_ID = 'managers';
 const ANSWERS_TAG_SOURCE = 'managers.answers';
 const ACTIVITY_SOURCE = 'managers';
 const ANSWERS_TAG: RowTag = { text: 'Answers forms', tone: 'accent-outline' };
+const DOMAIN_TAG_SOURCE = 'managers.domain';
+// The hub header's Domain tag of a manager no domain charter names yet.
+const DOMAIN_PENDING_TAG: RowTag = {
+  text: 'Domain: none yet',
+  tone: 'warning',
+};
 // What the page logs for a row's tags while it has none.
 const NO_TAGS_TEXT = 'none';
 // A worker whose form waits on its manager's review: over chat's `working` (20), which the worker's waiting
@@ -162,11 +170,10 @@ function claimsIn(shape: SectionShape, rowId: string): boolean {
   return shape.managers.includes(rowId) || parentIn(shape, rowId) !== null;
 }
 
-// `Answers forms` for a manager whose switch is on, else `none`.
-function tagsText(state: ManagersState, rowId: string): string {
-  const answersForms =
-    Object.hasOwn(state.managers, rowId) && state.managers[rowId].answersForms;
-  return answersForms ? ANSWERS_TAG.text : NO_TAGS_TEXT;
+// The texts of a row's header tags in their order, joined, else `none`.
+function tagsText(tags: readonly (RowTag | null)[]): string {
+  const texts = tags.flatMap((tag) => (tag === null ? [] : [tag.text]));
+  return texts.length === 0 ? NO_TAGS_TEXT : texts.join(', ');
 }
 
 // `1 worker` or `<n> workers`.
@@ -183,7 +190,8 @@ function workersText(count: number): string {
 // and while a card is folded, draws the workers its fold hides under its title as the brief build of the row part
 // `managers.cardLine`, each a small card of its title and chip, redrawn on each change of the managers, the rows and
 // the layouts. Nothing on the card is clickable. Tags a manager session's hub header `Answers forms` while its switch
-// is on (chat's `setHeaderTag`); marks a worker whose round `forms.held` holds for review `at manager`; and draws a
+// is on, and with its domain: `Domain: <names>` from `managers.domains`, or `Domain: none yet` while
+// `managers.domainPending` holds it (chat's `setHeaderTag`); marks a worker whose round `forms.held` holds for review `at manager`; and draws a
 // worker's line under its slim row as the section's nested line (its model and effort from `chat.controls`, context and
 // spend from `usage.snapshot`, and running time from `chat.session`, ticking each second while it runs), through the
 // `managers.layout` layout. The commands act on the run's target, else its caller's session, else the row in focus,
@@ -233,6 +241,8 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     const controls = api.state.read(chatControlsSlot);
     const usage = api.state.read(usageSnapshotSlot);
     const initiatives = api.state.read(managersInitiativesSlot);
+    const domains = api.state.read(managersDomainsSlot);
+    const domainPending = api.state.read(managersDomainPendingSlot);
     const activeSession = api.state.read(sessionsActiveSlot);
     // The harnesses' profiles, which name a row's profile by its config folder (`rowProfileName`).
     const harnesses = api.state.read(coreAgentHarnessesSlot);
@@ -534,39 +544,51 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       section = addSection(next);
     };
 
-    // The hub header's `Answers forms` tag of a manager with `manager`'s switch on, none for null or the switch off.
-    const setAnswersTag = (rowId: string, manager: ManagerEntry | null) =>
-      chat.setHeaderTag(
-        rowId,
-        ANSWERS_TAG_SOURCE,
-        manager?.answersForms === true ? ANSWERS_TAG : null,
-      );
+    // The hub header's Domain tag of a manager: `none yet` while it is pending, else its domains; null while it has
+    // neither, as before the ledgers are read.
+    const domainTagOf = (rowId: string): RowTag | null => {
+      if ((domainPending.get() ?? []).includes(rowId)) {
+        return DOMAIN_PENDING_TAG;
+      }
+      const names = domains.get(rowId) ?? [];
+      return names.length === 0
+        ? null
+        : { text: `Domain: ${names.join(', ')}`, tone: 'neutral' };
+    };
+
+    // Sets the hub header's tags of a manager with `manager`'s entry, none for null: `Answers forms` while its switch is
+    // on, then its Domain tag. Returns their text.
+    const setHeaderTags = (
+      rowId: string,
+      manager: ManagerEntry | null,
+    ): string => {
+      const answers = manager?.answersForms === true ? ANSWERS_TAG : null;
+      const domain = manager === null ? null : domainTagOf(rowId);
+      chat.setHeaderTag(rowId, ANSWERS_TAG_SOURCE, answers);
+      chat.setHeaderTag(rowId, DOMAIN_TAG_SOURCE, domain);
+      return tagsText([answers, domain]);
+    };
 
     // A row's place in `tagged` marks it a manager, its value the text last logged, so a manager with no tag (`none`)
     // logs nothing when it is tagged or untagged.
     const followTags = () => {
       const current = state();
-      for (const [rowId, manager] of Object.entries(current.managers)) {
-        setAnswersTag(rowId, manager);
-      }
-      for (const rowId of [...tagged.keys()]) {
-        if (!Object.hasOwn(current.managers, rowId)) {
-          setAnswersTag(rowId, null);
-        }
-      }
       const rowIds = new Set([
-        ...tagged.keys(),
         ...Object.keys(current.managers),
+        ...tagged.keys(),
       ]);
       for (const rowId of rowIds) {
-        const text = tagsText(current, rowId);
+        const manager = Object.hasOwn(current.managers, rowId)
+          ? current.managers[rowId]
+          : null;
+        const text = setHeaderTags(rowId, manager);
         if (text !== (tagged.get(rowId) ?? NO_TAGS_TEXT)) {
           log(`tags ${titleOf(rowId)}: ${text}`);
         }
-        if (Object.hasOwn(current.managers, rowId)) {
-          tagged.set(rowId, text);
-        } else {
+        if (manager === null) {
           tagged.delete(rowId);
+        } else {
+          tagged.set(rowId, text);
         }
       }
     };
@@ -669,6 +691,8 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       followCardTags();
       hub.changed();
     });
+    domains.on(() => followTags());
+    domainPending.on(() => followTags());
     activeSession.on(() => followCardTags());
     harnesses.on(() => followCardTags());
     chatSessions.on((sessionId) => {
@@ -845,7 +869,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         atManager.clear();
         callEach<() => void>(
           [
-            ...taggedRows.map((rowId) => () => setAnswersTag(rowId, null)),
+            ...taggedRows.map((rowId) => () => setHeaderTags(rowId, null)),
             ...cardRows.map((rowId) => () => setCardTags(rowId, NO_CARD_TAGS)),
             ...markedRows.map(
               (rowId) => () =>

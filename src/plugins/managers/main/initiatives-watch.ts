@@ -33,14 +33,22 @@ export interface LedgerInitiatives {
   initiatives: readonly Initiative[];
 }
 
-// Every domain ledger with a good read, in `intake ledgers`' order, and the parent and the manager session of every
-// domain ledger `intake ledgers` lists, by ledger name, whether its `show` read or not.
+// How far the watch read the domain ledgers: `unread` before a list is taken, while it shows nothing and retries, and
+// while any listed ledger's `show` answers an unknown version; `settling` while some listed domain ledger has had no
+// `show` settle since it was listed; `read` once every listed domain ledger's `show` settled at least once, a good read
+// or an exit 2.
+export type LedgersRead = 'unread' | 'settling' | 'read';
+
+// Every domain ledger with a good read, in `intake ledgers`' order, the parent and the manager session of every
+// domain ledger `intake ledgers` lists, by ledger name, whether its `show` read or not, and how far the ledgers were
+// read.
 export interface InitiativesSnapshot {
   ledgers: readonly LedgerInitiatives[];
   parents: Readonly<Record<string, string | null>>;
   managerSessions: Readonly<Record<string, string | null>>;
   // False before the first good `intake ledgers` list and after a failed run: an empty snapshot then says nothing.
   listed: boolean;
+  ledgersRead: LedgersRead;
 }
 
 // Holds the items of every domain ledger the `intake` tool lists, from `intake ledgers --json` and one `intake show
@@ -51,7 +59,8 @@ export interface InitiativesSnapshot {
 // again. A list that changes a domain's parent or manager session publishes a snapshot. One `show` runs per ledger at a
 // time, and a change during it runs one more after it. A ledger whose `show` exits 2 or answers an unknown version
 // shows nothing; any other failed `show` keeps the ledger's last good read. No `intake` program, a failed `ledgers` run
-// or no ledger to watch shows nothing and scans again a minute later; only the last is `listed`. Each line is logged
+// or no ledger to watch shows nothing and scans again a minute later; only the last is `listed`. A change of
+// `ledgersRead` publishes a snapshot; a ledger stays settled across a rescan while it is listed. Each line is logged
 // once. Every run is killed at `dispose`, and `rescan` after it does nothing.
 export interface InitiativesWatch {
   snapshot(): InitiativesSnapshot;
@@ -80,7 +89,7 @@ type ShowOutcome =
       initiatives: Initiative[];
       skipped: string[];
     }
-  | { kind: 'nothing'; line: string; logKey: string }
+  | { kind: 'nothing'; line: string; logKey: string; unknownVersion: boolean }
   | { kind: 'kept'; line: string };
 
 export function createInitiativesWatch(deps: {
@@ -101,6 +110,12 @@ export function createInitiativesWatch(deps: {
     string,
     { managerSession: string | null; initiatives: readonly Initiative[] }
   >();
+  // Each listed domain ledger whose `show` settled since it was listed: a good read or an exit 2.
+  const settled = new Set<string>();
+  // Each listed domain ledger whose last `show` answered an unknown version.
+  const unfit = new Set<string>();
+  // The `ledgersRead` the last snapshot published.
+  let publishedRead: LedgersRead = 'unread';
   const logged = new Set<string>();
   let watches: FileWatch[] = [];
   let watchedRoots: readonly string[] = [];
@@ -109,6 +124,19 @@ export function createInitiativesWatch(deps: {
   let scanNumber = 0;
   let scan: Scan | null = null;
   let disposed = false;
+
+  const ledgersRead = (): LedgersRead => {
+    const domains = ledgers.filter(isDomain);
+    if (
+      domains.length === 0 ||
+      domains.some(({ ledger }) => unfit.has(ledger))
+    ) {
+      return 'unread';
+    }
+    return domains.every(({ ledger }) => settled.has(ledger))
+      ? 'read'
+      : 'settling';
+  };
 
   const snapshot = (): InitiativesSnapshot => ({
     ledgers: ledgers.flatMap((entry) => {
@@ -126,10 +154,20 @@ export function createInitiativesWatch(deps: {
         .map((entry) => [entry.ledger, entry.managerSession]),
     ),
     listed: isListed,
+    ledgersRead: ledgersRead(),
   });
 
   const publish = () => {
-    deps.changed(snapshot());
+    const next = snapshot();
+    publishedRead = next.ledgersRead;
+    deps.changed(next);
+  };
+
+  // Publishes when `ledgersRead` moved since the last snapshot and nothing else published it.
+  const publishWhenReadMoved = () => {
+    if (ledgersRead() !== publishedRead) {
+      publish();
+    }
   };
 
   const logOnce = (line: string, key = line) => {
@@ -155,6 +193,8 @@ export function createInitiativesWatch(deps: {
     ledgers = [];
     isListed = listed;
     shown.clear();
+    settled.clear();
+    unfit.clear();
     if (!isSameJson(before, snapshot())) {
       publish();
     }
@@ -185,8 +225,9 @@ export function createInitiativesWatch(deps: {
     }
   };
 
-  // Takes the new list, forgetting the read of each ledger it no longer lists, and publishes when that dropped a read
-  // or a domain's parent or manager session changed, or it is the first good list since none or a failed one.
+  // Takes the new list, forgetting the read and the settled show of each ledger it no longer lists, and publishes when
+  // that dropped a read, a domain's parent or manager session changed, it is the first good list since none or a
+  // failed one, or `ledgersRead` moved.
   const takeLedgers = (read: readonly IntakeLedger[]) => {
     const { parents, managerSessions, listed } = snapshot();
     ledgers = read;
@@ -198,6 +239,13 @@ export function createInitiativesWatch(deps: {
         dropped = true;
       }
     }
+    for (const names of [settled, unfit]) {
+      for (const ledger of [...names]) {
+        if (!isListedDomain(ledger)) {
+          names.delete(ledger);
+        }
+      }
+    }
     const after = snapshot();
     if (
       dropped ||
@@ -206,6 +254,8 @@ export function createInitiativesWatch(deps: {
       !isSameJson(managerSessions, after.managerSessions)
     ) {
       publish();
+    } else {
+      publishWhenReadMoved();
     }
   };
 
@@ -288,6 +338,7 @@ export function createInitiativesWatch(deps: {
         kind: 'nothing',
         line: `${name} ${exitText(result)}; showing nothing`,
         logKey: `${name} exited ${UNKNOWN_LEDGER_EXIT}`,
+        unknownVersion: false,
       };
     }
     if (result.code !== 0) {
@@ -305,7 +356,7 @@ export function createInitiativesWatch(deps: {
       case 'unknownVersion': {
         const version = String(read.version);
         const line = `${name} has version ${version}; showing nothing`;
-        return { kind: 'nothing', line, logKey: line };
+        return { kind: 'nothing', line, logKey: line, unknownVersion: true };
       }
       case 'invalid':
         return { kind: 'kept', line: `${name} not read: ${read.reason}` };
@@ -322,12 +373,22 @@ export function createInitiativesWatch(deps: {
           managerSession: outcome.managerSession,
           initiatives: outcome.initiatives,
         });
+        settled.add(ledger);
+        unfit.delete(ledger);
         publish();
         return;
       case 'nothing':
         logOnce(outcome.line, outcome.logKey);
+        if (outcome.unknownVersion) {
+          unfit.add(ledger);
+        } else {
+          settled.add(ledger);
+          unfit.delete(ledger);
+        }
         if (shown.delete(ledger)) {
           publish();
+        } else {
+          publishWhenReadMoved();
         }
         return;
       case 'kept':
@@ -505,20 +566,20 @@ function ledgersOf(snapshot: InitiativesSnapshot, title: string): string[] {
     .map(([ledger]) => ledger);
 }
 
-// Writes `byRow` to the slot: deletes each key it no longer holds and sets each one whose value changed.
-export function writeInitiatives(
-  slot: KeyedSlotWriter<readonly Initiative[]>,
-  byRow: Record<string, readonly Initiative[]>,
+// Writes `byRow` to the keyed slot: deletes each key it no longer holds and sets each one whose value changed.
+export function writeByRow<V>(
+  slot: KeyedSlotWriter<V>,
+  byRow: Record<string, V>,
 ): void {
   for (const rowId of slot.all().keys()) {
     if (!Object.hasOwn(byRow, rowId)) {
       slot.delete(rowId);
     }
   }
-  for (const [rowId, initiatives] of Object.entries(byRow)) {
+  for (const [rowId, value] of Object.entries(byRow)) {
     const held = slot.get(rowId);
-    if (held === undefined || !isSameJson(held, initiatives)) {
-      slot.set(rowId, initiatives);
+    if (held === undefined || !isSameJson(held, value)) {
+      slot.set(rowId, value);
     }
   }
 }

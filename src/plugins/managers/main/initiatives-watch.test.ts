@@ -17,8 +17,9 @@ import {
   createInitiativesWatch,
   type InitiativesSnapshot,
   initiativesByRow,
+  type LedgersRead,
   ledgerByRow,
-  writeInitiatives,
+  writeByRow,
 } from './initiatives-watch';
 
 const settled = () => new Promise((settle) => setImmediate(settle));
@@ -526,6 +527,7 @@ describe('createInitiativesWatch', () => {
         parents: {},
         managerSessions: {},
         listed: false,
+        ledgersRead: 'unread',
       },
     });
     expect(started.published.at(-1)).toEqual(started.watch.snapshot());
@@ -559,6 +561,180 @@ describe('createInitiativesWatch', () => {
       factory: null,
     });
   });
+
+  // Breaks if a transient failure or a read in flight looks like a finished read, an `intake` that does not fit looks
+  // like one, a rescan forgets what was read, or a change of `ledgersRead` never reaches `changed`.
+  it.each<{
+    case: string;
+    setup?: (processes: FakeProcesses) => void;
+    act?: (started: Started) => Promise<void> | void;
+    reads: LedgersRead[];
+    now: LedgersRead;
+    runs?: string[];
+  }>([
+    {
+      case: 'before the first list',
+      setup: (processes) =>
+        processes.script('intake', LEDGERS, deferred<ProcessResult>().promise),
+      reads: [],
+      now: 'unread',
+    },
+    {
+      case: 'a show still running',
+      setup: (processes) =>
+        processes.script(
+          'intake',
+          showArgs('harness'),
+          deferred<ProcessResult>().promise,
+        ),
+      reads: ['settling'],
+      now: 'settling',
+    },
+    { case: 'every show read', reads: ['settling', 'read'], now: 'read' },
+    {
+      case: 'a show exiting 2 counts as settled',
+      setup: (processes) =>
+        processes.script('intake', showArgs('harness'), {
+          code: 2,
+          stdout: '',
+          stderr: "intake: unknown ledger 'harness'\n",
+          timedOut: false,
+        }),
+      reads: ['settling', 'read'],
+      now: 'read',
+    },
+    {
+      case: 'a show answering an unknown version',
+      setup: (processes) =>
+        processes.script(
+          'intake',
+          showArgs('harness'),
+          ok(JSON.stringify({ version: 2 })),
+        ),
+      reads: ['settling', 'unread'],
+      now: 'unread',
+    },
+    {
+      case: 'a first show failing with exit 1 is not retried in a minute',
+      setup: (processes) =>
+        processes.script('intake', showArgs('harness'), {
+          code: 1,
+          stdout: '',
+          stderr: 'ValueError: bad line\n',
+          timedOut: false,
+        }),
+      act: ({ timers }) => timers.runAfter(60_000),
+      reads: ['settling'],
+      now: 'settling',
+      runs: START_RUNS,
+    },
+    {
+      case: 'a first show failing with exit 1, then a change under its ledger',
+      setup: (processes) =>
+        processes.script('intake', showArgs('harness'), {
+          code: 1,
+          stdout: '',
+          stderr: 'ValueError: bad line\n',
+          timedOut: false,
+        }),
+      act: ({ processes, change }) => {
+        processes.script(
+          'intake',
+          showArgs('harness'),
+          showResult('harness', 'H1'),
+        );
+        change('harness/intake.jsonl');
+      },
+      reads: ['settling', 'read'],
+      now: 'read',
+    },
+    {
+      case: 'a failed ledgers run',
+      setup: (processes) =>
+        processes.script('intake', LEDGERS, {
+          code: 1,
+          stdout: '',
+          stderr: 'boom\n',
+          timedOut: false,
+        }),
+      reads: [],
+      now: 'unread',
+    },
+    {
+      case: 'a ledgers run failing after a read',
+      act: ({ processes, change }) => {
+        processes.script('intake', LEDGERS, {
+          code: 1,
+          stdout: '',
+          stderr: 'boom\n',
+          timedOut: false,
+        });
+        change('art/domain.json');
+      },
+      reads: ['settling', 'read', 'unread'],
+      now: 'unread',
+    },
+    {
+      case: 'no intake program',
+      setup: (processes) => processes.scriptProgram('intake', null),
+      reads: [],
+      now: 'unread',
+    },
+    {
+      case: 'a ledger newly listed after a read',
+      act: async ({ processes, change }) => {
+        const held = deferred<ProcessResult>();
+        processes.script(
+          'intake',
+          LEDGERS,
+          ledgersResult(
+            ledgerEntry('harness'),
+            ledgerEntry('factory'),
+            ledgerEntry('art'),
+          ),
+        );
+        processes.script('intake', showArgs('art'), held.promise);
+        change('art/domain.json');
+        await settled();
+        held.resolve(showResult('art', 'A1'));
+      },
+      reads: ['settling', 'read', 'settling', 'read'],
+      now: 'read',
+    },
+    {
+      case: 'a rescan keeps the ledgers read',
+      act: async ({ processes, watch }) => {
+        processes.script(
+          'intake',
+          showArgs('harness'),
+          deferred<ProcessResult>().promise,
+        );
+        watch.rescan();
+      },
+      reads: ['settling', 'read'],
+      now: 'read',
+    },
+  ])(
+    'ledgersRead_FollowsTheListAndEachFirstShow ($case)',
+    async ({ setup, act, reads, now, runs }) => {
+      const processes = scriptedProcesses();
+      setup?.(processes);
+      const started = startWatch(processes);
+      await settled();
+
+      await act?.(started);
+      await settled();
+
+      const heard = started.published
+        .map(({ ledgersRead }) => ledgersRead)
+        .filter((read, index, all) => index === 0 || read !== all[index - 1]);
+      expect({
+        reads: heard,
+        now: started.watch.snapshot().ledgersRead,
+        ...(runs === undefined ? {} : { runs: started.observed().runs }),
+      }).toEqual({ reads, now, ...(runs === undefined ? {} : { runs }) });
+    },
+  );
 });
 
 function row(sessionId: string, user: string | null): SessionRow {
@@ -608,6 +784,7 @@ const SNAPSHOT: InitiativesSnapshot = {
   parents: { harness: null, docs: null },
   managerSessions: { harness: 'Harness', docs: 'label d' },
   listed: true,
+  ledgersRead: 'read',
 };
 
 function domainLedger(
@@ -642,6 +819,7 @@ const TREE: InitiativesSnapshot = {
     'tiki-smash': 'Tiki Smash',
   },
   listed: true,
+  ledgersRead: 'read',
 };
 
 // Two roots of one title, listed out of name order.
@@ -653,6 +831,7 @@ const ROOTS: InitiativesSnapshot = {
   parents: { 'b-root': null, 'a-root': null },
   managerSessions: { 'b-root': 'Roots', 'a-root': 'Roots' },
   listed: true,
+  ledgersRead: 'read',
 };
 
 // `Harness` has the ledger `harness` read and the ledger `hidden` listed with no good read of its show.
@@ -661,6 +840,7 @@ const UNREAD: InitiativesSnapshot = {
   parents: { harness: null, hidden: null },
   managerSessions: { harness: 'Harness', hidden: 'Harness' },
   listed: true,
+  ledgersRead: 'settling',
 };
 
 function managersOf(...rowIds: string[]): ManagersState {
@@ -776,10 +956,10 @@ describe('initiativesByRow and ledgerByRow', () => {
   );
 });
 
-describe('writeInitiatives', () => {
+describe('writeByRow', () => {
   // Breaks if an equal value is written again, a changed one is missed, or a
   // row gone keeps its key.
-  it('writeInitiatives_SetsChangedKeysAndDropsGoneOnes', () => {
+  it('writeByRow_SetsChangedKeysAndDropsGoneOnes', () => {
     const slot = createSlotStore(() => undefined).publish(
       managersInitiativesSlot,
     );
@@ -797,14 +977,14 @@ describe('writeInitiatives', () => {
       },
       dispose: () => slot.dispose(),
     };
-    writeInitiatives(recorded, {
+    writeByRow(recorded, {
       kept: [initiative('K1')],
       changed: [initiative('C1')],
       gone: [],
     });
     writes.length = 0;
 
-    writeInitiatives(recorded, {
+    writeByRow(recorded, {
       kept: [initiative('K1')],
       changed: [initiative('C2')],
     });
