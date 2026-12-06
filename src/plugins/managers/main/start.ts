@@ -331,9 +331,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       managerSessions: {},
       listed: false,
     };
-    // The last snapshot from a good list, which each manager's domains and nodes are read from, so a failed list tells
-    // no manager or worker that its domains are gone; not `listed` until the first good list, while every manager
-    // reads as holding no domain.
+    // The last good list's snapshot, which domains and nodes read from, so a failed list never says they are gone.
     let listedInitiatives = initiatives;
 
     // The blocks a node's standing instructions are read through.

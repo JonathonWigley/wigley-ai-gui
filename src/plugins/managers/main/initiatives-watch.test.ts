@@ -169,6 +169,8 @@ describe('createInitiativesWatch', () => {
     watched?: string[];
     closed?: number;
     aborted?: boolean;
+    // `listed` of the first snapshot published, for a row whose first list is good.
+    firstListed?: boolean;
   }>([
     { case: 'start reads every ledger', runs: START_RUNS },
     {
@@ -318,6 +320,7 @@ describe('createInitiativesWatch', () => {
         'intake lists no domain ledger to watch; trying again in a minute',
       ],
       watched: ['/d recursive'],
+      firstListed: true,
     },
     {
       case: 'a transient failure keeps the last good items: exit 1',
@@ -416,7 +419,17 @@ describe('createInitiativesWatch', () => {
     },
   ])(
     'initiativesWatch ($case)',
-    async ({ setup, act, runs, shown, logs, watched, closed, aborted }) => {
+    async ({
+      setup,
+      act,
+      runs,
+      shown,
+      logs,
+      watched,
+      closed,
+      aborted,
+      firstListed,
+    }) => {
       const processes = scriptedProcesses();
       setup?.(processes);
       const started = startWatch(processes);
@@ -434,6 +447,9 @@ describe('createInitiativesWatch', () => {
         aborted: aborted ?? false,
         timeouts: runs.length === 0 ? [] : [30_000],
       });
+      if (firstListed !== undefined) {
+        expect(started.published[0]?.listed).toBe(firstListed);
+      }
     },
   );
 

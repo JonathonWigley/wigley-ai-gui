@@ -39,8 +39,7 @@ export interface InitiativesSnapshot {
   ledgers: readonly LedgerInitiatives[];
   parents: Readonly<Record<string, string | null>>;
   managerSessions: Readonly<Record<string, string | null>>;
-  // Whether a good `intake ledgers` list stands behind it: false before the first, and after a failed run or no
-  // `intake` program, whose empty snapshot says nothing about what the ledgers hold.
+  // False before the first good `intake ledgers` list and after a failed run: an empty snapshot then says nothing.
   listed: boolean;
 }
 
