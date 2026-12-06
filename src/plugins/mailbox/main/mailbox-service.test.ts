@@ -75,6 +75,7 @@ function startService(
     addLead: () => ({ dispose() {} }),
     onTurnEnd: () => ({ dispose() {} }),
     onProcessStart: () => ({ dispose() {} }),
+    onTakenLate: () => ({ dispose() {} }),
   };
   const emitted: Receipt[] = [];
   const delivery = createDeliveryQueue({

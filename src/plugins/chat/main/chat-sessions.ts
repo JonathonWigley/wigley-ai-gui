@@ -800,6 +800,10 @@ interface HeldSession {
   // Entry ids of the messages the row's last process start dropped that went
   // back to the page: a re-attach replays those drops.
   returnedDrops: Set<string>;
+  // Entry ids of the row's last process start whose follower a let-go settled
+  // null (`forgetWritten`): a replay that shows one received reports its mail
+  // `mailTakenInLate`. Not saved.
+  forgottenEntryIds: Set<string>;
   // The `before` of the pending history read: the attached process's start;
   // null when the row replayed nothing.
   historyBefore: number | null;
@@ -1833,15 +1837,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // Forgets the written messages and the sent rows of a process that may still
   // take them in, as a relaunch forgets them, and settles null the follower of
-  // each of its entries, whose ids the row's next process reuses. Unsent rows
+  // each of its entries, whose ids the row's next process reuses, keeping the
+  // ids for `takeInForgotten`. Unsent rows
   // stay queued with their followers, but for one carrying mail, which leaves
   // the queue as `returnAllHeld` takes it: the mailbox owes that mail again.
   function forgetWritten(session: HeldSession) {
     session.writtenMessages.clear();
     const queued = session.slots.queued();
     const unsentIds = new Set(queued.filter(isUnsent).map((row) => row.id));
-    for (const [key, review] of session.reviewWaiters) {
+    for (const key of session.reviewWaiters.keys()) {
       if (!unsentIds.has(key)) {
+        session.forgottenEntryIds.add(key);
         settleReviewNotTakenIn(session, key);
       }
     }
@@ -2136,8 +2142,29 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       const isReceived = entry.kind === 'user' && entry.delivery === 'received';
       settleIntoTurn(session, entry.id, isReceived);
       takeInReview(session, entry);
+      takeInForgotten(session, entry, isReceived);
     }
     dropSentRow(session, entry.id);
+  }
+
+  // An entry a let-go handed back that its process received after all: the
+  // mail its text holds fires `mailTakenInLate` with the row's turn.
+  function takeInForgotten(
+    session: HeldSession,
+    entry: ChatEntry,
+    isReceived: boolean,
+  ) {
+    if (!session.forgottenEntryIds.delete(entry.id) || entry.kind !== 'user') {
+      return;
+    }
+    const ids = readMail(entry.text).mail.map(({ header }) => header.id);
+    if (isReceived && ids.length > 0) {
+      deps.emit('mailTakenInLate', {
+        sessionId: session.sessionId,
+        ids,
+        turn: session.turnCount,
+      });
+    }
   }
 
   // Settles the `sendIntoTurn` call waiting on `entryId`, if any.
@@ -2773,6 +2800,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       launchControls: opening.launchControls,
       launchResume: opening.launchResume,
       returnedDrops: new Set(opening.returnedDrops),
+      forgottenEntryIds: new Set(),
       historyBefore: null,
       attaching: null,
       replay: { isReplaying: false },
@@ -3150,6 +3178,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.launchResume = resume;
     session.launchHeadless = session.headless;
     session.returnedDrops.clear();
+    session.forgottenEntryIds.clear();
     session.hostIdRefusal = null;
     const role = startRoleOf(session.role, true);
     const process = harness.start(

@@ -139,7 +139,9 @@ manager a copy goes to; `progress` stays `record`.
 a mailbox write starting a resting row, a clear's fresh process, a restart, the user's own send to a resting row — the
 mailbox drops the ones it still owes the row, each receipt `dropped` with reason `new-process`: the new process starts
 with the current role and link in its instructions. Chat's `processStarted` event tells the mailbox of a start no
-mailbox write made; a starting write's own lead is read with them already dropped.
+mailbox write made; a starting write's own lead is read with them already dropped. A batch out to the old process that
+comes back unread after the row started a new one drops its `role-changed` and `link-changed` the same way, whatever
+order the return and the start arrive in.
 
 A worker's stop needs its manager when the worker ended its turn idle with nothing of its own still running and no
 open form: it is done, or stuck. A stop while its own subagents or background tasks run, or while it owns an open form,
@@ -189,7 +191,11 @@ Every write goes by chat's `sendForReview`, which writes into the running turn w
 sends it as a turn-starting message. Chat reports back on each write: the call resolves with the number of the turn
 that took it in, and a lead hears `delivered` with that number, or the message came back unread (an interrupt, a
 process end, a clear, a drop): the call resolves null, or the lead hears `returned`. The transport counts no turns of
-its own. A message that comes back goes to the front of the mailbox queue. Chat draws the envelope and knows nothing
+its own. A message that comes back goes to the front of the mailbox queue. When chat let go of a process it may
+re-attach, it hands back mail the process had not yet confirmed; if the re-attach's replay shows the process took it
+in after all, chat's `mailTakenInLate` names it with the turn, and the mailbox writes it `delivered` at that turn and
+sends it no more. A re-send already out by then that comes back is not queued again; one a turn takes in reaches the
+agent twice, its receipt naming the later turn. Chat draws the envelope and knows nothing
 else of mail.
 
 A row with no transport keeps its messages until `read_messages` takes them. An ACP transport, carrying a message as

@@ -147,6 +147,10 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
         api.events.on('chat.processStarted', ({ sessionId }) =>
           listener(sessionId),
         ),
+      onMailTakenInLate: (listener) =>
+        api.events.on('chat.mailTakenInLate', ({ sessionId, ids, turn }) =>
+          listener(sessionId, ids, turn),
+        ),
     });
 
     const buildMailbox = (options: {

@@ -430,6 +430,10 @@ interview on 2026-10-23; this file is the record of both.
       `sendForReview` call resolves null or its prefix hears `returned`, and the mailbox puts those messages at the
       front of its queue (the mailbox owns requeueing, so chat holds no mail across an interrupt). A drop chat holds
       no record of returns the rest of the message to the box and leaves the mail to the mailbox's own logs.
+    - **Taken in late.** A let-go a replay can undo settles each written message's call null, so the mailbox owes
+      its mail again. When that replay shows the process received such a message after all, chat emits
+      `mailTakenInLate { sessionId, ids, turn }` once for it, with the ids of the mail its text holds and the row's
+      turn, and the mailbox counts that mail delivered.
   - **Returned messages**: every return (a pull-back, an interrupt, a clear, a process end, a drop) stays with the row
     until the page puts it in the box, since no page or tab may be there to take it, as during a re-attach's replay
     at startup. Main holds each message in the `chat.returned` slot, keyed by session (each with an id of its own),

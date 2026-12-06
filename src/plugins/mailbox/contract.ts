@@ -226,13 +226,17 @@ export interface LeadBatch {
 // takes the batch in, else sends it to start a turn, starting a resting row's
 // process, and resolves with the turn that took it in. `onTurnEnd` hears a
 // row's turn end, idle or resting; `onProcessStart` its new process start,
-// whatever started it.
+// whatever started it; `onTakenLate` mail a write handed back unread that the
+// row's process took in after all, at `turn`.
 export interface Transport {
   stateOf(rowId: string): RecipientState | null;
   deliver(rowId: string, batch: readonly OwedMail[]): Promise<TransportOutcome>;
   addLead(read: (rowId: string) => LeadBatch | null): Disposable;
   onTurnEnd(listener: (rowId: string) => void): Disposable;
   onProcessStart(listener: (rowId: string) => void): Disposable;
+  onTakenLate(
+    listener: (rowId: string, ids: readonly number[], turn: number) => void,
+  ): Disposable;
 }
 
 // A row's Messages section. `mail` holds the row's newest `VIEW_MAIL_MAX`

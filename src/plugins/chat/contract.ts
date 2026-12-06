@@ -760,6 +760,10 @@ export type HistoryLoad =
 // `activity` and a current `activeTime`. `turnFinished`'s `stopped` is true
 // when the user's interrupt stopped the running turn that ended idle; false for
 // every other end, `rested` included.
+// `mailTakenInLate`: a message whose `sendForReview` call or send prefix a
+// let-go a replay can undo settled as not taken in, whose replay then shows
+// its process received it after all; `ids` are the mail its text holds, and
+// `turn` the row's turn at that entry. Once per such entry.
 export interface ChatMainEvents extends EventShape {
   agentEvent: ChatAgentEvent;
   planUsage: { profileDir: string | null; update: PlanRowUpdate };
@@ -803,6 +807,7 @@ export interface ChatMainEvents extends EventShape {
     ephemeral?: true;
   };
   processStarted: { sessionId: string };
+  mailTakenInLate: { sessionId: string; ids: readonly number[]; turn: number };
   sessionArchived: { hostSessionId: string; archived: boolean };
   messageSent: { sessionId: string; entryId: string };
   turnStarted: { sessionId: string; turn: number };

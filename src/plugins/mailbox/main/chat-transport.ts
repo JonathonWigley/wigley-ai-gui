@@ -16,7 +16,7 @@ import { deliveredText } from './delivered-text';
 
 // `chatState` reads the row's `chat.session` value, undefined before it has
 // one; `onTurnFinished` hears chat's `turnFinished`, `onProcessStarted` its
-// `processStarted`.
+// `processStarted`, `onMailTakenInLate` its `mailTakenInLate`.
 export interface ChatTransportDeps {
   chat: Pick<ChatMainExports, 'profileOf' | 'sendForReview' | 'addSendPrefix'>;
   chatState(
@@ -24,6 +24,9 @@ export interface ChatTransportDeps {
   ): Pick<ChatSessionInfo, 'activity' | 'running' | 'userStopped'> | undefined;
   onTurnFinished(listener: (rowId: string) => void): Disposable;
   onProcessStarted(listener: (rowId: string) => void): Disposable;
+  onMailTakenInLate(
+    listener: (rowId: string, ids: readonly number[], turn: number) => void,
+  ): Disposable;
 }
 
 function batchMail(batch: readonly OwedMail[]): MailNote[] {
@@ -89,6 +92,9 @@ export function createChatTransport(deps: ChatTransportDeps): Transport {
     },
     onProcessStart(listener) {
       return deps.onProcessStarted(listener);
+    },
+    onTakenLate(listener) {
+      return deps.onMailTakenInLate(listener);
     },
   };
 }

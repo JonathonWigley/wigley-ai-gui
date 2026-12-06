@@ -40,6 +40,9 @@ function fakeTransport() {
     lead: null as ((rowId: string) => LeadBatch | null) | null,
     turnEnd: null as ((rowId: string) => void) | null,
     processStart: null as ((rowId: string) => void) | null,
+    takenLate: null as
+      | ((rowId: string, ids: readonly number[], turn: number) => void)
+      | null,
   };
   const transport: Transport = {
     stateOf: () => fake.state,
@@ -59,6 +62,10 @@ function fakeTransport() {
     onProcessStart(listener): Disposable {
       fake.processStart = listener;
       return { dispose: () => (fake.processStart = null) };
+    },
+    onTakenLate(listener): Disposable {
+      fake.takenLate = listener;
+      return { dispose: () => (fake.takenLate = null) };
     },
   };
   return { fake, transport };
@@ -421,6 +428,99 @@ describe('createDeliveryQueue', () => {
           : delivery.fake.calls.flatMap(({ ids }) => ids);
 
       expect(carriedIds).toEqual(carried);
+      expect(delivery.written()).toEqual(written);
+    },
+  );
+
+  // Breaks if a role or link note out to a process that ended comes back to
+  // the queue once a new process started, or is dropped when none did.
+  it.each<{ started: boolean; written: string[] }>([
+    {
+      started: true,
+      written: [
+        `1 dropped ${NEW_PROCESS_REASON}`,
+        `2 dropped ${NEW_PROCESS_REASON}`,
+        '3 returned',
+      ],
+    },
+    {
+      started: false,
+      written: ['1 returned', '2 returned', '3 returned'],
+    },
+  ])(
+    'returns a batch in flight, its notes dropped when a process started since (started $started)',
+    async ({ started, written }) => {
+      const delivery = startQueue();
+      delivery.fake.state = 'in-turn';
+      const outcome = deferred<TransportOutcome>();
+      delivery.fake.outcome = () => outcome.promise;
+      delivery.queue.owe(ROW, owed(1, 'role-changed'));
+      delivery.queue.owe(ROW, owed(2, 'link-changed'));
+      delivery.queue.owe(ROW, owed(3));
+      await settle();
+
+      if (started) {
+        delivery.fake.processStart?.(ROW);
+      }
+      outcome.resolve({ taken: false });
+      await settle();
+
+      expect(delivery.written()).toEqual(written);
+    },
+  );
+
+  // Breaks if mail a replay showed taken in after a let-go goes out again
+  // while still owed, or a re-send already out queues it a third time.
+  it.each<{
+    name: string;
+    resent: TransportOutcome | null;
+    calls: number;
+    written: string[];
+  }>([
+    {
+      name: 'before the re-send went',
+      resent: null,
+      calls: 1,
+      written: ['1 returned', '1 delivered 5'],
+    },
+    {
+      name: 'after the re-send went, which comes back',
+      resent: { taken: false },
+      calls: 2,
+      written: ['1 returned', '1 delivered 5'],
+    },
+    {
+      name: 'after the re-send went, which a turn takes in again',
+      resent: { taken: true, turn: TURN },
+      calls: 2,
+      written: ['1 returned', `1 delivered ${TURN}`],
+    },
+  ])(
+    'settles mail a replay showed taken in $name',
+    async ({ resent, calls, written }) => {
+      const delivery = startQueue();
+      delivery.fake.state = 'in-turn';
+      const second = deferred<TransportOutcome>();
+      delivery.fake.outcome = () =>
+        delivery.fake.calls.length === 1
+          ? Promise.resolve({ taken: false })
+          : second.promise;
+      delivery.queue.owe(ROW, owed(1));
+      await settle();
+
+      if (resent !== null) {
+        delivery.fake.turnEnd?.(ROW);
+        await settle();
+      }
+      delivery.fake.takenLate?.(ROW, [1], 5);
+      if (resent !== null) {
+        second.resolve(resent);
+      }
+      await settle();
+      delivery.fake.turnEnd?.(ROW);
+      await settle();
+
+      expect(delivery.fake.calls).toHaveLength(calls);
       expect(delivery.written()).toEqual(written);
     },
   );

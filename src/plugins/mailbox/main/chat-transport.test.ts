@@ -81,6 +81,7 @@ function startTransport(state: ChatState = IDLE) {
     chatState: () => fake.state,
     onTurnFinished: () => ({ dispose() {} }),
     onProcessStarted: () => ({ dispose() {} }),
+    onMailTakenInLate: () => ({ dispose() {} }),
   });
   return { fake, transport, sendForReview };
 }

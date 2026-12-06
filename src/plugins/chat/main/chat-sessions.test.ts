@@ -10804,6 +10804,42 @@ describe('createChatSessions mail', () => {
     }).toEqual({ steps: row.expected, box: row.box ?? [], queued: [] });
   });
 
+  // Breaks if mail a let-go handed back that the replay shows received is not
+  // reported taken in, or one the replay shows not received is.
+  it.each<{ delivery: 'received' | 'notReceived'; late: unknown[] }>([
+    {
+      delivery: 'received',
+      late: [{ sessionId: ROW_ID, ids: [8], turn: 1 }],
+    },
+    { delivery: 'notReceived', late: [] },
+  ])(
+    'mail_ReplayAfterALetGo_$delivery_ReportsLateTakeIn',
+    async ({ delivery, late }) => {
+      const test = await startedSilent();
+      const steps: string[] = [];
+      reviewMail(test, steps, 8);
+      await flush();
+      const { processId } = test.processes[0].request;
+      test.leave(FAKE_HARNESS_ID);
+      test.sessionHost.setList([
+        { id: processId, startedAt: 5000, running: true, current: true },
+      ]);
+      test.fake.scriptAttach(processId, {
+        outcome: 'process',
+        replay: (events) => {
+          events.activity('working');
+          events.entry(userEntry('user-1', test.written[0].text, delivery));
+        },
+      });
+      test.register(test.silentHarness);
+      await test.chat.harnessReturned(FAKE_HARNESS_ID);
+      await flush();
+
+      expect(steps).toEqual(['review null']);
+      expect(emittedOf(test, 'mailTakenInLate')).toEqual(late);
+    },
+  );
+
   // Breaks if the parts of a write move, the end line is missing or misplaced,
   // the `mail` field reaches the harness, or the title takes the envelope.
   it.each<{

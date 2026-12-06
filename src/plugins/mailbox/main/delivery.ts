@@ -52,6 +52,13 @@ interface RowMailState {
   isRetryOwed: boolean;
   isDropped: boolean;
   dropReason: string;
+  // Process starts heard for the row, and their count when the batch in
+  // flight went out.
+  processStarts: number;
+  inFlightStarts: number;
+  // Message id → turn, for in-flight mail a replay showed taken in after a
+  // let-go handed it back.
+  takenLate: Map<number, number>;
 }
 
 function hasInterrupt(owed: readonly OwedMail[]): boolean {
@@ -97,6 +104,9 @@ export function createDeliveryQueue(
       isRetryOwed: false,
       isDropped: false,
       dropReason: '',
+      processStarts: 0,
+      inFlightStarts: 0,
+      takenLate: new Map(),
     };
     rows.set(rowId, created);
     return created;
@@ -136,6 +146,33 @@ export function createDeliveryQueue(
     });
   };
 
+  // A batch that came back unread goes to the front of the row's queue, but
+  // for mail a replay showed taken in after all, `delivered` with its turn, and
+  // process-scoped mail of a process that has ended since it went out.
+  const returnBatch = (
+    rowId: string,
+    row: RowMailState,
+    batch: readonly OwedMail[],
+    takenLate: ReadonlyMap<number, number>,
+  ): void => {
+    const isFromEndedProcess = row.processStarts !== row.inFlightStarts;
+    const back: OwedMail[] = [];
+    const stale: OwedMail[] = [];
+    for (const mail of batch) {
+      const lateTurn = takenLate.get(mail.message.id);
+      if (lateTurn !== undefined) {
+        writeReceipts(rowId, [mail], 'delivered', { turn: lateTurn });
+      } else if (isFromEndedProcess && isProcessScoped(mail.message)) {
+        stale.push(mail);
+      } else {
+        back.push(mail);
+      }
+    }
+    row.owed = [...back, ...row.owed];
+    writeReceipts(rowId, stale, 'dropped', { reason: NEW_PROCESS_REASON });
+    writeReceipts(rowId, back, 'returned');
+  };
+
   const settle = (
     rowId: string,
     row: RowMailState,
@@ -146,14 +183,15 @@ export function createDeliveryQueue(
       return;
     }
     row.inFlight = null;
+    const takenLate = new Map(row.takenLate);
+    row.takenLate.clear();
     if (outcome.taken) {
       writeReceipts(rowId, batch, 'delivered', { turn: outcome.turn });
     } else if (row.isDropped) {
       writeReceipts(rowId, batch, 'dropped', { reason: row.dropReason });
       return;
     } else {
-      row.owed = [...batch, ...row.owed];
-      writeReceipts(rowId, batch, 'returned');
+      returnBatch(rowId, row, batch, takenLate);
     }
     if (row.isRetryOwed) {
       row.isRetryOwed = false;
@@ -193,6 +231,7 @@ export function createDeliveryQueue(
     const batch = row.owed;
     row.owed = [];
     row.inFlight = batch;
+    row.inFlightStarts = row.processStarts;
     settle(rowId, row, batch, await deliverBatch(rowId, batch));
   };
 
@@ -234,6 +273,7 @@ export function createDeliveryQueue(
     const batch = row.owed;
     row.owed = [];
     row.inFlight = batch;
+    row.inFlightStarts = row.processStarts;
     let isSettled = false;
     const settleOnce = (outcome: TransportOutcome): void => {
       if (!isSettled) {
@@ -261,7 +301,24 @@ export function createDeliveryQueue(
     transport.onProcessStart((rowId) => {
       const row = rows.get(rowId);
       if (row !== undefined && !isDisposed) {
+        row.processStarts += 1;
         dropProcessScoped(rowId, row);
+      }
+    }),
+    // Owed mail is delivered at `turn` and goes out no more; mail in flight
+    // settles at its return, or as delivered again when the write takes it.
+    transport.onTakenLate((rowId, ids, turn) => {
+      const row = rows.get(rowId);
+      if (row === undefined || isDisposed) {
+        return;
+      }
+      const idSet = new Set(ids);
+      const isTaken = (mail: OwedMail) => idSet.has(mail.message.id);
+      const taken = row.owed.filter(isTaken);
+      row.owed = row.owed.filter((mail) => !isTaken(mail));
+      writeReceipts(rowId, taken, 'delivered', { turn });
+      for (const mail of row.inFlight?.filter(isTaken) ?? []) {
+        row.takenLate.set(mail.message.id, turn);
       }
     }),
   ];
