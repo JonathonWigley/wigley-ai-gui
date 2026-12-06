@@ -1,0 +1,63 @@
+/* Style 3, Callout and notice lines. */
+.mrc-title {
+  color: var(--wg-fg-secondary);
+  font-size: var(--wg-text-12);
+  font-weight: var(--wg-weight-semibold);
+  letter-spacing: 0.02em;
+  margin: 0 0 var(--wg-space-1);
+}
+
+.mrc-intro {
+  margin-bottom: var(--wg-space-3);
+}
+
+.mrc .mrc-rule {
+  margin: var(--wg-space-3) 0 var(--wg-space-4);
+}
+
+.mrc .mrc-rule .md > :first-child {
+  margin-top: 0;
+}
+
+.mrc .mrc-rule .md > :last-child {
+  margin-bottom: 0;
+}
+
+.mrc-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-0_5);
+  margin: var(--wg-space-1) 0 var(--wg-space-4);
+}
+
+.mrc-line {
+  align-items: baseline;
+  border-radius: var(--wg-radius-sm);
+  display: flex;
+  gap: var(--wg-space-2);
+  padding: var(--wg-space-1) var(--wg-space-2);
+  background: var(--wg-block-background);
+}
+
+.mrc-line > .ui-tag {
+  flex: none;
+}
+
+.mrc .ui-card.mrc-discarded {
+  margin-bottom: var(--wg-space-4);
+}
+
+.mrc-label {
+  color: var(--wg-fg-secondary);
+  font-size: var(--wg-text-12);
+  font-weight: var(--wg-weight-semibold);
+  margin-bottom: var(--wg-space-1);
+}
+
+.mrc-discarded .md > :first-child {
+  margin-top: 0;
+}
+
+.mrc-discarded .md > :last-child {
+  margin-bottom: 0;
+}
