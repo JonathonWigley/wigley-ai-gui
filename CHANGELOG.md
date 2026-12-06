@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.59.0 — 2026-12-06
+
 ### Added
 
 - A running manager gets a `standing-changed` event in its next turn when a Standing instructions block on its chain changes, a domain's first read included.
