@@ -103,9 +103,10 @@ class LooksTestCase(unittest.TestCase):
         os.utime(path, (older, older))
         return path
 
-    def form(self, questions=None, findings=None, notices=None, heading="Look check") -> dict:
+    def form(self, questions=None, findings=None, notices=None, heading="Look check", memory_reviews=None) -> dict:
         tool_input = {"heading": heading}
-        for key, items in (("questions", questions), ("findings", findings), ("notices", notices)):
+        for key, items in (("questions", questions), ("findings", findings), ("memory_reviews", memory_reviews),
+                           ("notices", notices)):
             if items is not None:
                 tool_input[key] = items
         return {"session_id": "session-1", "transcript_path": str(self.transcript), "tool_input": tool_input}
@@ -207,10 +208,11 @@ class ImageCheckTests(LooksTestCase):
                     self.assertTrue(reason.splitlines()[1].startswith(f"{path}: {check} ("), reason)
 
     def test_deny_reason_shape(self):
-        missing = [self.folder / f"{name}.png" for name in ("question", "finding", "notice")]
+        missing = [self.folder / f"{name}.png" for name in ("question", "finding", "memory-review", "notice")]
         reason = self.deny(self.form(questions=[question(f"![a]({missing[0]})")],
                                      findings=[{"title": "f", "finding": f"![a]({missing[1]})"}],
-                                     notices=[{"title": "n", "context": f"![a]({missing[2]})"}]))
+                                     memory_reviews=[{"title": "m", "summary": f"![a]({missing[2]})"}],
+                                     notices=[{"title": "n", "context": f"![a]({missing[3]})"}]))
         lines = reason.splitlines()
         self.assertEqual(lines[0], OPENING)
         self.assertEqual([line.split(": ")[0] for line in lines[1:]], [str(path) for path in missing])
@@ -225,6 +227,35 @@ class ImageCheckTests(LooksTestCase):
                 reason = self.deny(self.form(questions=[question(summary)]), self.folder / f"state-{name}")
                 self.assertEqual(reason.splitlines()[-1] == RESEND_NOTE, has_note, reason)
                 self.assertEqual(RESEND_NOTE in reason, has_note)
+
+    def test_memory_review_fields_are_scanned(self):
+        for key, fields in looks.ITEM_FIELDS:
+            if key != "memory_reviews":
+                continue
+            for field in fields:
+                with self.subTest(field):
+                    missing = self.folder / f"{field}.png"
+                    markdown = f"![a]({missing})"
+                    value = [{"text": markdown}] if field == "evidence" else markdown
+                    reason = self.deny(self.form(memory_reviews=[{"title": "m", field: value}]))
+                    self.assertEqual(reason.splitlines()[1:], [f"{missing}: missing (no such file)"])
+
+    def test_field_texts(self):
+        missing = self.folder / "nowhere.png"
+        markdown = f"![a]({missing})"
+        rows = [
+            ("evidence not a list", {"evidence": 5}, None),
+            ("evidence element not a dict", {"evidence": ["x", {"text": markdown}]}, [str(missing)]),
+            ("evidence element without text", {"evidence": [{"quote": markdown}, {"text": markdown}]}, [str(missing)]),
+            ("evidence element with a non-string text", {"evidence": [{"text": 3}, {"text": markdown}]},
+             [str(missing)]),
+            ("replacement None", {"replacement": None}, None),
+        ]
+        for name, fields, expected in rows:
+            with self.subTest(name):
+                reason = self.deny(self.form(memory_reviews=[{"title": "m", **fields}]))
+                paths = [line.split(": ")[0] for line in reason.splitlines()[1:]] if reason else None
+                self.assertEqual(paths, expected)
 
     def test_deny_reason_cap(self):
         missing = [self.folder / f"missing-{number}.png" for number in range(300)]

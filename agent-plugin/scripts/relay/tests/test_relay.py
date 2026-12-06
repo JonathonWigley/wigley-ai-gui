@@ -32,8 +32,8 @@ TOOLS_CHANGED = {"jsonrpc": "2.0", "method": "notifications/tools/list_changed"}
 
 ROUND_NOT_STARTED_NEXT = (
     "No form exists. Send the same form again with ask_round once: the relay tries the start again. If "
-    "needs_manual_open comes back a second time, tell the user the reason in summary and ask the form's questions "
-    "and findings in the reply. collect_last_round is never the answer to this outcome.")
+    "needs_manual_open comes back a second time, tell the user the reason in summary and ask the form's questions, "
+    "findings and memory reviews in the reply. collect_last_round is never the answer to this outcome.")
 PRIMER_NOT_STARTED_NEXT = (
     "No primer exists. Send the same primer again with open_primer once: the relay tries the start again. If "
     "needs_manual_open comes back a second time, tell the user the reason in summary and work through the "
@@ -52,7 +52,8 @@ ROUND_REFUSED = (
     "on each call. If the refusal comes back, tell the user the app's reason. When the reason is a protocol mismatch, "
     "the user updates the app, which carries the auri plugin, so both speak one relay protocol.")
 ROUND_NOT_STARTED = {"outcome": "needs_manual_open", "summary": "The wigley-ai-gui app could not be started: boom",
-                     "next": ROUND_NOT_STARTED_NEXT, "answers": [], "findings": [], "notices": []}
+                     "next": ROUND_NOT_STARTED_NEXT, "answers": [], "memory_reviews": [], "findings": [],
+                     "notices": []}
 PRIMER_NOT_STARTED = {"outcome": "needs_manual_open", "summary": "The wigley-ai-gui app could not be started: boom",
                       "next": PRIMER_NOT_STARTED_NEXT}
 AUDIO_PICKER_NOT_STARTED = {"outcome": "needs_manual_open",

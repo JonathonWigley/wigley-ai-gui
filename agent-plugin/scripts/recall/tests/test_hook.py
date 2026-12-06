@@ -103,9 +103,12 @@ class MainTests(unittest.TestCase):
         bad_json = subprocess.CompletedProcess(["research"], 0, "not json", "")
         empty_query = form()
         empty_query["tool_input"]["questions"] = [{"title": "", "summary": "", "choices": []}]
+        no_items = form()
+        no_items["tool_input"]["memory_reviews"] = []
         rows = [
             ("subagent call", form("q", agent_id="agent-7"), {"q": hits}, None),
             ("no questions", form(), {}, None),
+            ("no questions and no memory reviews", no_items, {}, None),
             ("research not on PATH", form("q"), {"q": hits}, {"PATH": str(empty_bin)}),
             ("search exits non-zero", form("q"), {"q": failed}, None),
             ("search prints bad JSON", form("q"), {"q": bad_json}, None),
@@ -178,6 +181,29 @@ class MainTests(unittest.TestCase):
             "- R2.1 cite line\n"
             "- R3.2 cite line"))
 
+    def test_main_denies_on_memory_reviews(self):
+        hook_input = form("Which store?")
+        hook_input["tool_input"]["memory_reviews"] = [
+            {"title": "Keep tabs", "summary": "a habit", "rule": "Use tabs", "evidence": []}]
+        search = FakeSearch({
+            "Which store?": [finding("R1.1")],
+            "Keep tabs a habit Use tabs": [finding("R4.2")],
+        })
+
+        output = self.run_hook(hook_input, search)
+
+        self.assertEqual(output, deny_line(
+            "auri: research findings bear on this form. Cite them, settling only what the settle test allows "
+            "(the manager rules in the auri plugin's "
+            "rules/manager.md, Research before a question reaches the user), then send the form again; it will not stop "
+            "twice.\n"
+            "\n"
+            "Question 1: Which store?\n"
+            "- R1.1 cite line\n"
+            "\n"
+            "Memory review 1: Keep tabs\n"
+            "- R4.2 cite line"))
+
     def test_main_denies_once_per_hit_set(self):
         old = finding("R1.1")
         new = finding("R2.1")
@@ -212,9 +238,9 @@ class MainTests(unittest.TestCase):
         one_question = {"q1": long_hits("R1", hook.CONTEXT_CAP // 2)}
         # The first question alone passes the cap and a second one follows.
         first_over_cap = {"q1": long_hits("R1", hook.CONTEXT_CAP // 2), "q2": [finding("R2.1")]}
-        both_cut = f"… {hook.PER_QUESTION - 1} more findings cut\n… 1 more questions cut"
+        both_cut = f"… {hook.PER_QUESTION - 1} more findings cut\n… 1 more items cut"
         rows = [
-            ("questions pass the cap", many_questions, "… 2 more questions cut", "q2"),
+            ("questions pass the cap", many_questions, "… 2 more items cut", "q2"),
             ("first question and later questions pass the cap", first_over_cap, both_cut, "q2"),
             ("one question passes the cap", one_question, f"… {hook.PER_QUESTION - 1} more findings cut", "q1"),
         ]

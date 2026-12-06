@@ -1,4 +1,5 @@
-"""The ask_round recall hook: denies a form once when its questions match new research findings; see README.md."""
+"""The ask_round recall hook: denies a form once when its questions or memory reviews match new research findings;
+see README.md."""
 
 from __future__ import annotations
 
@@ -30,7 +31,7 @@ OPENING = (
     "rules/manager.md, Research before a question reaches the user), then send the form again; it will not stop "
     "twice."
 )
-QUESTIONS_CUT = "… {count} more questions cut"
+ITEMS_CUT = "… {count} more items cut"
 FINDINGS_CUT = "… {count} more findings cut"
 
 
@@ -42,8 +43,8 @@ def run_research_search(research_path: str, query: str, timeout: float) -> subpr
 
 def main(stdin, stdout, env, run_search=run_research_search, state_dir: Path | None = None,
          clock=time.monotonic, recall_enabled: bool = RECALL_ENABLED) -> int:
-    """Prints the deny line for an `ask_round` call whose questions match new current findings, and nothing otherwise;
-    always returns 0, an exception reported on stderr only. With `recall_enabled` false it prints nothing, reading no
+    """Prints the deny line for an `ask_round` call whose questions or memory reviews match new current findings, and
+    nothing otherwise; always returns 0, an exception reported on stderr only. With `recall_enabled` false it prints nothing, reading no
     state and running no search."""
     if not recall_enabled:
         return 0
@@ -63,8 +64,8 @@ def _hook_output(stdin, env, run_search, state_dir: Path | None, clock) -> dict 
     if hook_input.get("agent_id"):
         return None
     tool_input = hook_input.get("tool_input") or {}
-    questions = tool_input.get("questions")
-    if not isinstance(questions, list) or not questions:
+    items = _form_items(tool_input)
+    if not items:
         return None
     research_path = shutil.which("research", path=env.get("PATH"))
     if research_path is None:
@@ -78,7 +79,7 @@ def _hook_output(stdin, env, run_search, state_dir: Path | None, clock) -> dict 
     if heading_already_denied:
         return None
 
-    sections = _sections_with_new_hits(questions, research_path, run_search, set(state["shown"]), start, clock)
+    sections = _sections_with_new_hits(items, research_path, run_search, set(state["shown"]), start, clock)
     if not sections:
         return None
     reason, printed_ids = _reason(sections)
@@ -90,13 +91,27 @@ def _hook_output(stdin, env, run_search, state_dir: Path | None, clock) -> dict 
                                    "permissionDecisionReason": reason}}
 
 
-def _sections_with_new_hits(questions: list, research_path: str, run_search, shown: set[str], start: float,
-                            clock) -> list[tuple[int, str, list[dict]]]:
-    """`(number, title, kept hits)` for each question, in form order, whose kept hits hold one not in `shown`; stops
-    searching once TOTAL_BUDGET_SECONDS have passed since `start`."""
+def _form_items(tool_input: dict) -> list[tuple[str, str, str]]:
+    """`(label, title, query)` for each question, then each memory review, in form order; labels number each kind
+    from 1."""
+    items = []
+    for key, label, build_query in (("questions", "Question", _query),
+                                    ("memory_reviews", "Memory review", _memory_review_query)):
+        entries = tool_input.get(key)
+        if not isinstance(entries, list):
+            continue
+        for number, entry in enumerate(entries, 1):
+            if isinstance(entry, dict):
+                items.append((f"{label} {number}", entry.get("title") or "", build_query(entry)))
+    return items
+
+
+def _sections_with_new_hits(items: list[tuple[str, str, str]], research_path: str, run_search, shown: set[str],
+                            start: float, clock) -> list[tuple[str, str, list[dict]]]:
+    """`(label, title, kept hits)` for each question and memory review, in form order, whose kept hits hold one not in
+    `shown`; stops searching once TOTAL_BUDGET_SECONDS have passed since `start`."""
     sections = []
-    for number, question in enumerate(questions, 1):
-        query = _query(question)
+    for label, title, query in items:
         if not query:
             continue
         timeout = min(SEARCH_DEADLINE_SECONDS, TOTAL_BUDGET_SECONDS - (clock() - start))
@@ -104,7 +119,7 @@ def _sections_with_new_hits(questions: list, research_path: str, run_search, sho
             break
         kept = _kept_hits(_search(run_search, research_path, query, timeout))
         if any(hit["id"] not in shown for hit in kept):
-            sections.append((number, question.get("title") or "", kept))
+            sections.append((label, title, kept))
     return sections
 
 
@@ -112,6 +127,11 @@ def _query(question: dict) -> str:
     choices = [choice for choice in question.get("choices") or [] if isinstance(choice, str)]
     parts = [question.get("title") or "", question.get("summary") or "", *choices]
     return " ".join(part for part in parts if part).strip()
+
+
+def _memory_review_query(memory_review: dict) -> str:
+    parts = [memory_review.get("title"), memory_review.get("summary"), memory_review.get("rule")]
+    return " ".join(part for part in parts if isinstance(part, str) and part).strip()
 
 
 def _search(run_search, research_path: str, query: str, timeout: float) -> list:
@@ -145,35 +165,35 @@ def _kept_hits(hits: list) -> list[dict]:
     return kept
 
 
-def _reason(sections: list[tuple[int, str, list[dict]]]) -> tuple[str, list[str]]:
+def _reason(sections: list[tuple[str, str, list[dict]]]) -> tuple[str, list[str]]:
     """The deny reason within CONTEXT_CAP and the finding ids its cite lines print."""
     for kept_count in range(len(sections), 0, -1):
         kept = sections[:kept_count]
-        reason = _render(kept, questions_cut=len(sections) - kept_count, findings_cut=0)
+        reason = _render(kept, items_cut=len(sections) - kept_count, findings_cut=0)
         if len(reason) <= CONTEXT_CAP:
             return reason, [hit["id"] for _, _, hits in kept for hit in hits]
-    number, title, hits = sections[0]
+    label, title, hits = sections[0]
     hit_count = len(hits) - 1
-    while hit_count > 0 and _first_question_over_cap(number, title, hits, hit_count, len(sections) - 1):
+    while hit_count > 0 and _first_item_over_cap(label, title, hits, hit_count, len(sections) - 1):
         hit_count -= 1
-    reason = _render([(number, title, hits[:hit_count])], len(sections) - 1, len(hits) - hit_count)
+    reason = _render([(label, title, hits[:hit_count])], len(sections) - 1, len(hits) - hit_count)
     return reason, [hit["id"] for hit in hits[:hit_count]]
 
 
-def _first_question_over_cap(number: int, title: str, hits: list[dict], hit_count: int, questions_cut: int) -> bool:
-    reason = _render([(number, title, hits[:hit_count])], questions_cut, len(hits) - hit_count)
+def _first_item_over_cap(label: str, title: str, hits: list[dict], hit_count: int, items_cut: int) -> bool:
+    reason = _render([(label, title, hits[:hit_count])], items_cut, len(hits) - hit_count)
     return len(reason) > CONTEXT_CAP
 
 
-def _render(sections: list[tuple[int, str, list[dict]]], questions_cut: int, findings_cut: int) -> str:
+def _render(sections: list[tuple[str, str, list[dict]]], items_cut: int, findings_cut: int) -> str:
     lines = [OPENING]
-    for number, title, hits in sections:
-        lines += ["", f"Question {number}: {title}", *(f"- {hit['cite']}" for hit in hits)]
+    for label, title, hits in sections:
+        lines += ["", f"{label}: {title}", *(f"- {hit['cite']}" for hit in hits)]
     cut_lines = []
     if findings_cut:
         cut_lines.append(FINDINGS_CUT.format(count=findings_cut))
-    if questions_cut:
-        cut_lines.append(QUESTIONS_CUT.format(count=questions_cut))
+    if items_cut:
+        cut_lines.append(ITEMS_CUT.format(count=items_cut))
     if cut_lines:
         lines += ["", *cut_lines]
     return "\n".join(lines)

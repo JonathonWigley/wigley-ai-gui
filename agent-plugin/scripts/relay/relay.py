@@ -52,7 +52,7 @@ OFFLINE_LEFT_OUT = APP_IS_CLOSED + ": {tool} did not run."
 OFFLINE_NO_TOOL = APP_IS_CLOSED + ": this call named no tool, so it did not run."
 BUILT_IN_TOOLS = {"tools": [
     {"name": "ask_round",
-     "description": ("Open a form of questions, findings and notices in the wigley-ai-gui app and wait for the "
+     "description": ("Open a form of questions, findings, memory reviews and notices in the wigley-ai-gui app and wait for the "
                      "answers. The app is not running, so this is a stand-in for its full description."),
      "inputSchema": {"type": "object"}},
     {"name": "collect_last_round",
@@ -100,7 +100,7 @@ def _no_form_words(tool: str) -> _RetryWords:
 
 
 _ROUND_WORDS = _form_words("form", "ask_round", "collect_last_round",
-                           "ask the form's questions and findings in the reply")
+                           "ask the form's questions, findings and memory reviews in the reply")
 _PRIMER_WORDS = _form_words("primer", "open_primer", "collect_last_primer",
                             "work through the primer's rows in chat")
 _AUDIO_PICKER_WORDS = _form_words(
@@ -182,7 +182,7 @@ def not_started(reason: str, tool: str | None) -> dict[str, Any]:
     }
     if words is not _ROUND_WORDS:
         return payload
-    return {**payload, "answers": [], "findings": [], "notices": []}
+    return {**payload, "answers": [], "memory_reviews": [], "findings": [], "notices": []}
 
 
 def _refused_text(reason: str, tool: str | None) -> str:

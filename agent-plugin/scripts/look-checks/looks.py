@@ -41,7 +41,12 @@ GATE_LINE = ('"{title}": a design question with images needs its reference besid
 CUT_LINE = "… {count} more"
 
 # The markdown fields scanned for images, per item list, in the order the reason lists them.
-ITEM_FIELDS = (("questions", ("summary", "context")), ("findings", ("finding",)), ("notices", ("context",)))
+ITEM_FIELDS = (
+    ("questions", ("summary", "context")),
+    ("findings", ("finding",)),
+    ("memory_reviews", ("summary", "intro", "rule", "evidence", "if_discarded", "replacement", "sources")),
+    ("notices", ("context",)),
+)
 
 MARKDOWN_IMAGE = re.compile(
     r'!\[(?P<alt>[^\]]*)\]\(\s*(?:<(?P<angled>[^>]*)>|(?P<plain>[^\s)]+))(?:\s+"[^"]*")?\s*\)')
@@ -114,7 +119,8 @@ def denial(hook_input: dict, state_dir: Path | None, budget_seconds: float, cloc
 
 
 def _failures(tool_input: dict, checks: _ImageChecks) -> list[Failure]:
-    """Every failing question and image, questions first, then findings, then notices; images in field order."""
+    """Every failing question and image, questions first, then findings, then memory reviews, then notices; images in
+    field order."""
     failures = []
     for key, fields in ITEM_FIELDS:
         items = tool_input.get(key)
@@ -123,7 +129,7 @@ def _failures(tool_input: dict, checks: _ImageChecks) -> list[Failure]:
         for item in items:
             if not isinstance(item, dict):
                 continue
-            texts = [item[field] for field in fields if isinstance(item.get(field), str)]
+            texts = [text for field in fields for text in _field_texts(item.get(field))]
             images = [image for text in texts for image in _images(text)]
             has_crops = sum(1 for image in images if not image.is_reference) > 1
             if key == "questions" and _lacks_reference(item, texts, images):
@@ -136,6 +142,16 @@ def _failures(tool_input: dict, checks: _ImageChecks) -> list[Failure]:
                 if failure is not None:
                     failures.append(failure)
     return failures
+
+
+def _field_texts(value) -> list[str]:
+    """The markdown texts of one item field: a string is its own text; a list gives the `text` of each element that is a
+    dict with a string `text`; any other value gives none."""
+    if isinstance(value, str):
+        return [value]
+    if not isinstance(value, list):
+        return []
+    return [element["text"] for element in value if isinstance(element, dict) and isinstance(element.get("text"), str)]
 
 
 def _images(text: str) -> list[Image]:
