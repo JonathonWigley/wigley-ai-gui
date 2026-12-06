@@ -1,6 +1,6 @@
 # 17 — Final verification
 
-Status: not started
+Status: done
 Type: Task
 Wave: 7 · Depends on: 16 (it walks the finished, documented build)
 Plan: [plan.md](plan.md)
@@ -97,3 +97,4 @@ result carries the scheduled task's new prompt text.
 
 ## Proof
 
+Commit a9f4a5930 · proof: Looks signed off by the user (round 1796537080-901d09ce) after two send-backs; live checks 25/28 pass, FAIL 22 fixed in b97ec87f3, 8 and 11 need a real session; suite 23,498 pass after merging origin/main; lint clean · concerns: Live checks 8 and 11 not run: they need a real Claude session

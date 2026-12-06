@@ -251,7 +251,7 @@ Critical path: 04 → 05 → 06 → 10 → 09 → 12 → 16 → 17
 
 ### Wave 7
 - [x] [Doc re-read](16-doc-re-read.md) — after every task above
-- [ ] [Final verification](17-final-verification.md) — after 16
+- [x] [Final verification](17-final-verification.md) — after 16
 
 ## Run log
 
@@ -278,6 +278,7 @@ Review base: e72a83fc4 (was 1733e032a before the fifth 2026-12-05 rebase, onto a
 - 12 · hard · ee45f3f74 82d9dd7bd · diff read (removal, registration, keymap, TOOL_COUNT 42, test samples); wave-6 typecheck and lint clean; source grep clean after 82d9dd7bd fixed manager-handoff SKILL.md's two chatroom_board lines · concerns: task doc expected the hook.py stub and relay README to print in grep 1, neither names the chatroom; data-folder ask open as form 1796515891-4b88763e
 - 15 · hard · ai 474a407a3 · 13 candidates rejected via reject --tier notice; 7 kept reworded; INDEX.md rebuilt: 0 malformed, none of the 13 under Open or Carded · concerns: the 13 sit under ## Held as rejected until the next retro archive; three kept candidates' drafts quote chatroom-era manager.md wording; two kept candidates name the removed managing-workers skill in home
 - 16 · standard · 559b777bb (app) + 2c09b34d5 (ai) · diff read of 13 docs against the code (moveOn command, canPullBack, chat-sessions write shapers, delivered-text.ts, receipt reason); Done-when greps: chatroom left only in history (mailbox design Why/Rejected, CHANGELOG, followups.md:890, messages-section-mock look-target comment), no chatroom_ names, no not-built-yet marks · concerns: relay README has no line for the chatroom hook stub; doc-trial claude.md Plugin hooks list stale against hooks.json (not messaging); manager-facts.md:28 unchecked; manager.md terminal-session no-push claim unchecked; form-turn-cases folder gone so 01/11 had no doc there
+- 17 · standard (look fixes), hard (send-back fixes), deep (reply-keeper race, merge) · a9f4a5930 · Looks signed off by the user (round 1796537080-901d09ce) after two send-backs; live checks 25/28 pass, FAIL 22 fixed in b97ec87f3, 8 and 11 need a real session; suite 23,498 pass after merging origin/main; lint clean · concerns: Live checks 8 and 11 not run: they need a real Claude session
 ### Contract changes
 - createMailboxService: returns MailboxService → MailboxCore (MailboxService plus writeReceipt, restore, openDeadlines, owedDays) · why: start.ts wires receipts, restart rebuild, app events and retention through them · consumers: 20 (takes MailboxService, unaffected) · group 05
 - 20: MailboxToolsDeps takes mailbox(rowId): Promise<MailboxService>, project and toolCaller; consumers 19, 21
