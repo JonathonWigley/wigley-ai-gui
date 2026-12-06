@@ -1,6 +1,6 @@
 # 05 — Forms page kind and default card
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · the default layout's first `cards.kinds` builder draws its own choices; no instance of that pattern exists yet
 Wave: 2 · Depends on: 01, 02
