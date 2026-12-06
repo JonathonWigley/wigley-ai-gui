@@ -8,7 +8,7 @@
   layers, the relay and agent sessions, and where a new plugin, registration, shell area, mode, session tab, key, event, setting,
   user config file, theme, plugin data, layout, agent harness, session control, agent form type, MCP tool or
   third-party tool goes, and the layer check.
-- **Review** — every review recommendation taken without a form round.
+- **Review** — every review recommendation taken without a form round, by the rule `WigleyRepos.md` holds.
 - **README, changelog and boundary** — the README and changelog kept true on every change, the version heading on
   landing, and the names no app code may hold.
 - **Running and testing** — the stable and dev apps side by side, `npm run install-app` and the app icon, the restart, Node
@@ -1464,13 +1464,8 @@ old path for one release, a script that exits 0 and prints nothing, and the next
 
 ## Review
 
-The user takes every recommendation in a review of this repo, so a review here — `wigley:review`, or `wigley:make`'s
-step 6 — sends no forms round for its findings and questions. Each item takes its recommended pick, and the
-run carries on as if the user had submitted the round with every item on its recommendation: `Fix now` and
-`Step back` dispatched and re-reviewed, `Follow-up` appended to the follow-ups, `Leave it` left. Follow-up rounds
-after the fixes land are taken the same way. The reply lists the pick each item took beside the round's notices, so
-the user can still overrule one. A pick that would push, install third-party code or destroy the user's state still
-stops for the user, per `~/wigley-agents/AGENTS.md` § Hard gates.
+The user takes every recommendation in a review of this repo, with no forms round. The rule's one home is
+`~/wigley-agents/WigleyRepos.md` § Review, which holds it for every wigley repo.
 
 ## README, changelog and boundary
 

@@ -176,13 +176,16 @@ a manager reviews. A question it settles goes out as a Decided notice instead.
 4. **Eliminate.** Strike a choice only where a source that may settle this question rules it out in so many words.
    The question has **one clear answer** when exactly one choice survives, the survivor rests on at least one such
    source, and nothing kept contradicts it. Several viable choices surviving, or a survivor resting on nothing that may
-   settle it, is **forked**: the question goes up, to the manager first for a worker of a manager, then to the user.
-   When unsure which, it is forked.
+   settle it, is **forked**; when unsure which, it is forked. A forked question goes up — to the manager first for a
+   worker of a manager, then to the user — only when it is big (step 1) or an always-the-user's item (step 3). A
+   forked small question — a determined fix, a low-level mechanism, an item another answer made moot — is settled on
+   the agent's judgement and the user's intent (decision managers/D29).
 5. **Nothing filed.** When nothing on file bears on a question research could answer, research it, file the report
    in the research store, and run the test again: that report is task research.
 6. **Act.** A question with one clear answer goes out as a Decided notice: its title is the decision, its context
    names the source's cite line. A manager settles a worker's item with `pass_round` instead, and the app draws the
-   notice (the manager rules, A form hand-off). A forked question goes in the form with its `research` field, each
+   notice (the manager rules, A form hand-off). A forked small question goes out as a Decided notice whose context gives the agent's reason. A forked
+   question that goes up goes in the form with its `research` field, each
    kept source's cite line in its rationale, and its recommendation moved toward what the sources support.
 
 ## Findings

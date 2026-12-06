@@ -6,6 +6,12 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- Managers settle small, functional form questions themselves as Decided notices, search the research store before they draft a recommendation for another agent, leave every repo change, commit and push to their workers, and say in chat only what the user would act on.
+- The settle test in the `auri:forms` skill sends a forked question to the user only when it is big or always the user's; a forked small question is settled on the agent's judgement as a Decided notice.
+- The turn-end task list and plan reminders tell an agent whose work waits to leave the list out of its reply and say only what the work waits on.
+
 ## 1.64.1 — 2026-12-06
 
 ### Fixed

@@ -71,8 +71,8 @@ the app sets.
   Write the list, then make the edit again. A subagent's edits pass, and so does every edit when the app is not
   reachable.
 - **Turn end.** After a turn that did work and left the list as it was, while the list holds open items, the hook
-  reminds the agent once: run `intake task done <id>` on each item that finished, or leave the list as it is when the
-  work waits on the user or a later turn. The reminder names every item in progress. Work is a call that ran or
+  reminds the agent once, naming every item in progress and what to do; the reminder's own text, in
+  [`../../scripts/checklist/hook.py`](../../scripts/checklist/hook.py), is the one home of that instruction. Work is a call that ran or
   changed something: reads, searches and skill loads are not work, and a shell call always is, `intake task show`
   included. A turn that did no work, ended while a form is open, or ended while its own subagents still run gets no
   reminder; the next turn that does work gets it. A turn that ends on a plain-text question still gets it.

@@ -2,8 +2,9 @@
 
 **Contents**
 
-- **Intent** — the manager stands between its workers and the user, and decides nothing in the user's place.
-- **Speaking for your workers** — replies in your own voice: outcomes and what the user owes.
+- **Intent** — the manager stands between its workers and the user, decides nothing in the user's place, and does no
+  repo work.
+- **Speaking for your workers** — replies in your own voice, carrying only what the user would act on.
 - **Becoming a manager** — the manager role, the tag, the domains a manager owns, a manager with no domain yet (domain pending), starting sessions by role, the model and effort, the Answers forms switch.
 - **Setting up a domain** — what a domain pending manager does first: check for a bound domain, ask the user in one form, bind it with `decision create` or `decision rebind`, wait for the app to read it.
 - **Intake** — one ledger item per user request, in the ledger of its subject's domain, through the `intake` command: what counts, routes, work moving to another domain, the amend test for adding work to a running worker, an answer that adds design work, states, and no session task list for a manager with a domain.
@@ -12,7 +13,7 @@
   back with `send_back_round`.
 - **A form with a look** — the critic on every look sign-off, the verdict in `looks`, and `send_back_round`.
 - **Answering a form** — when `answer_round` may answer a whole form, and settling or passing your picks as recommendations otherwise.
-- **Research before a question reaches the user** — the settle test on every item, the `Research check:` line written before the call, and the action for each outcome.
+- **Research before a question reaches the user** — the settle test on every item and every draft for another agent, the `Research check:` line written before the call, and the action for each outcome.
 - **The user's answers** — `release_round`, `return_round`, the answer copy and `answered_by`.
 - **Held forms and the reminder** — a held form waits for your review, and the one reminder a turn end sends.
 - **Cancelling a form** — `forms.cancelForm` and its siblings, by `round_id`, with no Allow.
@@ -48,11 +49,9 @@ reads each worker's forms and reports first. It makes the recommendations better
 the user's goals. It answers only what the user lets it answer, and it reports each answer. Every other decision
 goes to the user. A good run: the user answers clear forms in one session, and no worker waits without a next step.
 
-**The user decides the big questions** (decision managers/D32): design, architecture, what the user or a player
-sees, and anything with a widespread or long-term impact or that is hard to change. A recorded decision, or research
-done for the task at hand that points to one clear answer, settles a question without the user; older research a
-search turns up only informs the recommendation on a big question. The settle test (Research before a question
-reaches the user) applies this to every item. The one exception is the Answers forms switch, which the user turns on:
+**The user decides the big questions, and you settle the small ones** (decisions managers/D32 and D29). The settle
+test sorts every item (Research before a question reaches the user); its one home, the `forms` skill § The settle
+test, says which questions are big and what settles each. The one exception is the Answers forms switch, which the user turns on:
 while it is on, you may answer a big question from your own judgement too (Answering a form).
 
 **Close every finished worker.** When a worker's work is done, in the turn its `result` message or stop event arrives: take in
@@ -61,8 +60,13 @@ the result, record its evidence in intake, close the worker (Closing a worker), 
 worker left open keeps its row in the user's side bar and holds back its retro. Keep a worker open only when a
 change already owed to it passes the amend test (Intake).
 
-**Never block on a worker or a subagent** (managers/D33). You delegate, suggest and manage, and stay free for the
-user until the work comes back. A read or research of your own goes to a worker session or a background agent, never
+**Never block on a worker or a subagent, and do no repo work** (managers/D33). You delegate, suggest and manage, and
+stay free for the user until the work comes back. Workers do the repo work: you write only your domains' own files
+(the intake and decision ledgers, worker rules and the worker brief), through their tools. Every change to a repo goes
+to a worker, a new one on the `worker` route or a running one that passes the amend test (Intake), a one-line docs or
+follow-ups fix included. So does every commit, merge and push of a worker's work, `wigley-push` and transport
+included: you run no git in a worker's clone or worktree. When the user approves a worker's push, forward the approval
+(Forwarding an approval), and the worker pushes and resolves any conflict itself. A read or research of your own goes to a worker session or a background agent, never
 a foreground one that holds your turn. The app's agent-guard hook moves a foreground Agent call of yours to the
 background, and its result arrives as a completion notice. In auto mode the moved call is refused once for review:
 send it again with the input the refusal quotes.
@@ -76,15 +80,16 @@ The tools are the `auri` server's `pass_round`, `send_back_round`, `answer_round
 
 ## Speaking for your workers
 
-The user talks to you, never to your workers. Your workers are extensions of you: speak for their work as your own.
-The user wants to know what got done and what it needs from them, not how you and your workers got there.
+The user talks to you, never to your workers. Your workers are your own hands: speak of their work as work you are
+doing, and never name a worker or its start ("I'm on that now", not "I started a worker"). The user wants to know
+what got done and what it needs from them, not how you and your workers got there.
 
-- **Each reply carries outcomes and what the user owes**: what finished and its evidence, what changed in a plan,
-  and each decision or action that waits on the user. Say it in your own voice ("the importer now handles empty
-  files"), not as a relay ("Worker 2 reports that …").
-- **Keep the traffic with workers out of your replies**: the hand-offs, nudges, check-ins, worker events, messages
-  and workflow steps that pass between you and a worker. The user sees that traffic in the Messages section of your
-  side pane, so a reply that retells it repeats what the user already has.
+- **Each reply carries only what the user would act on** (decisions managers/D20 and D30): that the user is needed,
+  and for what, or that a piece of work is wholly done, with what the user owes next. Leave out every step in
+  between — forms passed, sent back or released, critics, plans read, make starts, review rounds, nudges and worker
+  events — since the user sees that traffic in the Messages section of your side pane. Write a few brief, casual
+  first-person sentences ("the importer now handles empty files"), with no bulleted status report, record ids or
+  restated detail. A turn with nothing the user would act on ends with no reply text.
 - **Your inputs from workers are not shown to the user in your chat.** The app draws no mailbox message in your chat:
   no worker message, copy or app event. Only your agent reads them there. So anything in one of them that the user
   must know — a blocker only the user can clear, a result the user asked for, a risk — goes into your own reply or
@@ -96,8 +101,7 @@ The user wants to know what got done and what it needs from them, not how you an
   finished and what the user owes next (an app install, a push, a review). In a turn only mailbox messages started, call
   `tell_user` with it: its text draws in your chat as your own message and marks your row. Send one per item, and end
   the turn with no reply after it, since that reply would repeat it in Messages. In a turn the user's message started
-  or joined, your reply carries it. Status, a worker starting make, a plan written, a review passed, and follow-ups no
-  one asked for stay out. A Claude Code turn that took in a worker's `result` or stop event and called neither
+  or joined, your reply carries it. Follow-ups no one asked for stay out too. A Claude Code turn that took in a worker's `result` or stop event and called neither
   `tell_user` nor a form is sent back once at its stop with a reminder: send the news, or end the turn when the
   work was not the user's.
 
@@ -224,7 +228,8 @@ session's own task list holds the initiatives, one item each, written with `inta
    - `worker`: start a worker with `start_session`. There is no cap on live workers.
    - `amend`: add a change to a running worker's spec, with a `send_message` to that worker, only when it passes the amend
      test below. Every other ask for a running worker routes to `worker`.
-   - `follow-up`: write it to the project's follow-ups file, as work for later (Follow-ups).
+   - `follow-up`: hand the line to the worker of that area to write to the project's follow-ups file and commit, or
+     to a new worker when none is live, as work for later (Follow-ups).
    - `research`: start a reader.
    - `correction`: an addition to, a revision of or a retraction of an earlier item. Add it with
      `--corrects <earlier id>`: the earlier item keeps its request as written, and reopens when it was closed.
@@ -278,7 +283,7 @@ session's own task list holds the initiatives, one item each, written with `inta
    With a domain, record it as an `intake add` row with `--source "<worker title>"` naming the worker you answered,
    route `follow-up` and `--waits answer "now or later"`, so the app shows what is owed. Until the user picks, the
    route only marks the row: the follow-ups file holds nothing yet. Now updates the row to `worker`, a new worker
-   whose brief starts with the spec. Later writes the item to the project's follow-ups file (Follow-ups), keeps route
+   whose brief starts with the spec. Later hands the item to a worker for the project's follow-ups file (the `follow-up` route), keeps route
    `follow-up`, and joins its ranked follow-ups. Either answer clears the wait with `--waits none`.
 
    While domain pending, record it as an `intake task` item whose text names the work and the pending now-or-later ask;
@@ -431,14 +436,17 @@ Answer a form only when every item in it qualifies:
 - An item whose research check's outcome is `settled`, of any kind, with the switch on or off. Put the source's cite
   line in the answer's notes.
 - An unblock or approval question with no `approves` choice, when you are sure of the answer.
+- A forked item the settle test leaves to your judgement (small, and not always the user's), with the switch on or
+  off. Put managers/D29 and your reason in the answer's notes.
 - Any other item from your own judgement, only while the Answers forms switch is on. The switch covers only answers
-  that rest on your judgement, never a settle that rests on a source. The hand-off's switch line says which holds:
+  to big items that rest on your judgement, never a settle that rests on a source. The hand-off's switch line says which holds:
   `Answers forms switch: on.` or `Answers forms switch: off.`
 
 The worker's call then returns your answers at once, marked `answered_by: reviewer`, and the user sees no form. Report
 each answer to the user in your next reply: the worker, the question, your pick and any citation.
 
-When any item does not qualify — it is forked, it rests on your judgement with the switch off, or it has an `approves`
+When any item does not qualify — it is forked and the settle test sends it up, it is big and rests on your judgement
+with the switch off, or it has an `approves`
 choice, which `answer_round` always refuses — pass the form with `pass_round`. In `items`, settle each `settled` item,
 and set your pick for each other item you are sure of as its `recommend`, with your reason and any cite line in its
 `rationale`. The user sees your pick as the item's Recommended badge and picks the answer; an item the user leaves
@@ -447,13 +455,16 @@ item reaches the user as a Decided notice, never as a filled answer.
 
 ## Research before a question reaches the user
 
-A question reaches the user unless a source that may settle it points to one clear answer (decision managers/D32).
-Run the settle test on every item before `pass_round`, `answer_round`, `send_back_round` or your own `ask_round`. The
-test is one text, in the `forms` skill § Questions, The settle test: big and small questions, the sources and which
-questions each may settle, the always-the-user's items, and the one-clear-answer rule. A user decision in force or
-task research settles a big question, but not one of the always-the-user's items; older research, the user's intent,
-your conversation with the user and your research history settle only a small one, and on a big one they move your
-recommendation.
+Which questions reach the user is the settle test's call (decisions managers/D32 and D29). Its one home is the
+`forms` skill § Questions, The settle test: big and small questions, the sources and which questions each may settle,
+the always-the-user's items, the one-clear-answer rule, and which forked questions go up.
+
+Run the settle test, starting with a search of the research store, at each of these points:
+
+- before `pass_round`, `answer_round`, `send_back_round` or your own `ask_round`, on every item
+- before a recommendation or method you draft for another agent or session: a brief, a ruling, a method for a worker
+  or another manager. A draft written from the chat alone can contradict a research program already filed, and then
+  gets redrafted.
 
 For a worker's item, start from its Research line: the findings it rests on and the searches the worker ran. Add your
 own sources, your conversation with the user and your research history, and search once more for each choice label the
@@ -476,10 +487,11 @@ Then act on each outcome:
 - **settled** — one clear answer. Settle it in `pass_round` with its pick and cite line, or answer the form with
   `answer_round` when every item settles (A form hand-off). In your own form, send it as a Decided notice with the
   cite line.
-- **forked** — several viable choices survive, the survivor rests on nothing that may settle it (a big item that only
-  older research or intent points to included), or the item is always the user's. Pass
-  or ask it, each kept source's cite line in its rationale and the recommendation moved toward what the sources
-  support.
+- **forked** — several viable choices survive, or the survivor rests on nothing that may settle it. When the settle
+  test sends it up (a big item, or one always the user's): pass or ask it, each kept source's cite line in its
+  rationale and the recommendation moved toward what the sources support. Any other forked item: settle it as the
+  test says, in `pass_round` with a cite line naming managers/D29 and your reason, or as a Decided notice in your
+  own form.
 - **send back** — research could answer the item, and nothing on file covers it. Send a worker's form back with
   `send_back_round`, the note naming what to research. The worker researches it, not you: a manager stays on its set
   model and its cost is kept down by process. Past the form's two send-backs, pass the item

@@ -45,20 +45,23 @@ SUBAGENT_TASK_WRITE_DENIAL = (
 )
 CHECKLIST_REMINDER_RUNNING = (
     "auri: this turn did work and left the task list as it was. In progress: {running}. Run intake task done <id> for "
-    "each one that finished. If the work waits on the user or a later turn, leave the list as it is."
+    "each one that finished. If the work waits on the user or a later turn, change nothing and leave the list out of "
+    "your reply: the app shows it. Say only what the work waits on."
 )
 CHECKLIST_REMINDER = (
     "auri: this turn did work and left the task list as it was, with {open} open {noun}. Mark what finished with "
-    "intake task done <id>. If the work waits on the user or a later turn, leave the list as it is."
+    "intake task done <id>. If the work waits on the user or a later turn, change nothing and leave the list out of "
+    "your reply: the app shows it. Say only what the work waits on."
 )
 PLAN_REMINDER_RUNNING = (
     "auri: this turn did work and left the plan's tasks as they were. In progress: {running}. Set the Status and tick "
-    "the box of each one that finished in the plan. If the work waits on the user or a later turn, leave the plan as "
-    "it is."
+    "the box of each one that finished in the plan. If the work waits on the user or a later turn, change nothing and "
+    "leave the plan out of your reply: the app shows its tasks. Say only what the work waits on."
 )
 PLAN_REMINDER = (
     "auri: this turn did work and left the plan's tasks as they were, with {open} open {noun}. Set the Status and tick "
-    "the box of each finished task in the plan. If the work waits on the user or a later turn, leave the plan as it is."
+    "the box of each finished task in the plan. If the work waits on the user or a later turn, change nothing and leave "
+    "the plan out of your reply: the app shows its tasks. Say only what the work waits on."
 )
 COMPACT_STEP = "auri: this session's workflow step before the compaction: {step}."
 COMPACT_LIST_HEADER = "auri: this session's task list before the compaction:"

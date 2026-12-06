@@ -23,18 +23,20 @@ DENIAL = ("auri: this app session has written no task list for this task yet. Be
           "then make this edit again.")
 REMINDER_RUNNING = ("auri: this turn did work and left the task list as it was. In progress: T2 \"Write the hook\". "
                     "Run intake task done <id> for each one that finished. If the work waits on the user or a later "
-                    "turn, leave the list as it is.")
+                    "turn, change nothing and leave the list out of your reply: the app shows it. Say only what the "
+                    "work waits on.")
 REMINDER_TWO_RUNNING = REMINDER_RUNNING.replace("\"Write the hook\".", "\"Write the hook\", T3 \"Run the tests\".")
 REMINDER_TWO_OPEN = ("auri: this turn did work and left the task list as it was, with 2 open items. Mark what "
-                     "finished with intake task done <id>. If the work waits on the user or a later turn, leave the "
-                     "list as it is.")
+                     "finished with intake task done <id>. If the work waits on the user or a later turn, change "
+                     "nothing and leave the list out of your reply: the app shows it. Say only what the work waits on.")
 PLAN_REMINDER_RUNNING = ("auri: this turn did work and left the plan's tasks as they were. In progress: Task 2 "
                          "\"Write the hook\", Task 3 \"Run the tests\". Set the Status and tick the box of each one "
-                         "that finished in the plan. If the work waits on the user or a later turn, leave the plan as "
-                         "it is.")
+                         "that finished in the plan. If the work waits on the user or a later turn, change nothing and "
+                         "leave the plan out of your reply: the app shows its tasks. Say only what the work waits on.")
 PLAN_REMINDER_TWO_OPEN = ("auri: this turn did work and left the plan's tasks as they were, with 2 open tasks. Set the "
                           "Status and tick the box of each finished task in the plan. If the work waits on the user "
-                          "or a later turn, leave the plan as it is.")
+                          "or a later turn, change nothing and leave the plan out of your reply: the app shows its tasks. "
+                          "Say only what the work waits on.")
 COMPACT_LIST = ("auri: this session's task list before the compaction:\n"
                 "- [T1 done] Read the relay\n"
                 "- [T2 in progress] Write the hook\n"
