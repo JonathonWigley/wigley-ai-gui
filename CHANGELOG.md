@@ -11,6 +11,18 @@ changes for the user.
 - Manager cards in the side bar, and cards on the Board, drag again: pressing and dragging one moves it to where it is dropped, where before the press showed the grab cursor and nothing moved.
 - The drive's `drag` carries an HTML5 drag the press starts and drops it at the end point, so a drive run can check a drag-to-reorder end to end.
 
+## 1.67.0 — 2026-12-06
+
+### Changed
+
+- A manager's worker reports a wait on a lock, clone or tree another session holds, past one minute or at once when a tool refuses on it, as a `blocker` naming the holder, and the manager forwards it in the same turn to the holder's manager, or to the holder when it has none, to release it or coordinate.
+
+## 1.66.0 — 2026-12-06
+
+### Changed
+
+- Managers no longer report each form they answer for the user in chat, answer a form whose items are all settled or small, and hand later follow-ups to a worker to write; the settle test sends a question about keeping or discarding a possibly stale rule to the user.
+
 ## 1.65.0 — 2026-12-06
 
 ### Changed
