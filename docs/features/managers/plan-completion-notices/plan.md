@@ -185,4 +185,5 @@ Review base: 5569b22b9
 - 06: rebuild task 14 is committed on ai branch messaging-rebuild (4bce25ce3), not ai main; task 06 builds on that branch's local tip in worktree ~/Documents/.worktrees/ai-completion-notices (branch completion-notices-m54) and lands after messaging-rebuild lands (AGENTS.md § Git: unpushed peer work is a base). The app branch already builds on messaging-rebuild, so both pushes wait on the rebuild's land.
 - 06: miss detail names the turn's first result or worker-stopped mail · group 06
 ### Review rounds
+- Cycle 1 fixes 9a576fbe0, 9dc7a16d3, 81c8d3abb, latest format/type commit: risk Medium (completion-check behaviour, dock steps) -> re-review, correctness lane on the fix commits
 ### Test gate
