@@ -12,12 +12,12 @@ import {
   type BoardHookRequest,
 } from '../contract';
 import type { BoardFeed } from './board-feed';
-import type { Claims } from './claims';
+import { type Claims, minutesLeft } from './claims';
 import type { ConflictSender } from './conflicts';
+import { type RealPath, realPathOf } from './real-paths';
 
 export const MAX_WARNING_LINES = 5;
 
-const MINUTE_MS = 60_000;
 const HOOK_TOOLS: readonly BoardHookRequest['tool'][] = [
   'edit',
   'write',
@@ -31,7 +31,7 @@ export interface HookHandlersDeps {
   readonly feed: Pick<BoardFeed, 'noteTouched' | 'uncommittedByOthers'>;
   readonly conflicts: ConflictSender;
   readonly git: Pick<Git, 'topLevel'>;
-  readonly files: Pick<Files, 'stat'>;
+  readonly files: Pick<Files, 'stat' | 'realPath'>;
   readonly paths: Pick<
     Paths,
     'isAbsolute' | 'join' | 'parent' | 'samePath' | 'segmentsBelow'
@@ -42,11 +42,12 @@ export interface HookHandlersDeps {
   project(rowId: string): string | null;
 }
 
-// A touched path below the top folder of the clone holding it.
+// A touched path below the top folder of the clone holding it; `isFolder` for an existing folder.
 interface RootedPath {
   readonly asked: string;
   readonly root: string;
   readonly relative: string;
+  readonly isFolder: boolean;
 }
 
 type HookReplyText = { text: string | null };
@@ -79,12 +80,7 @@ function capLines(lines: readonly string[]): string[] {
   return [...kept, `… and ${lines.length - MAX_WARNING_LINES} more.`];
 }
 
-// The board's two hooks around an agent's edit, write or commit: `board.pre`
-// warns of other rows' claims and uncommitted files on its paths and reports
-// each overlap to the conflict sender, and `board.post` records an edit or
-// write as the row's touch. An edited path counts in the clone that holds it,
-// not the hook's cwd; its touch and uncommitted check are kept only when that
-// clone is the session folder's, where the feed keeps the row's touches.
+// An edited path counts in the clone holding it; touches and uncommitted checks only in the session folder's clone.
 export function createHookHandlers(deps: HookHandlersDeps): {
   pre: HookHandler;
   post: HookHandler;
@@ -97,28 +93,21 @@ export function createHookHandlers(deps: HookHandlersDeps): {
   const fullPathOf = (path: string, cwd: string): string =>
     paths.isAbsolute(path) ? path : paths.join(cwd, path);
 
-  // The nearest folder holding `path` that exists, so a file a write is about
-  // to create in a new folder still finds its clone.
-  const existingFolderOf = async (path: string): Promise<string> => {
-    let folder = paths.parent(path);
-    while (
-      (await deps.files.stat(folder)) === null &&
-      paths.parent(folder) !== folder
-    ) {
-      folder = paths.parent(folder);
-    }
-    return folder;
-  };
+  const realPathOrNull = (path: string): Promise<RealPath | null> =>
+    realPathOf(deps, path).catch(() => null);
 
   const rooted = (
     asked: string,
-    full: string,
+    real: RealPath,
     root: string | null,
   ): RootedPath | null => {
-    const segments = root === null ? null : paths.segmentsBelow(full, root);
+    const segments =
+      root === null ? null : paths.segmentsBelow(real.path, root);
+    const isFolder =
+      real.stat?.isFolder === true && paths.samePath(real.existing, real.path);
     return root === null || segments === null
       ? null
-      : { asked, root, relative: segments.join('/') };
+      : { asked, root, relative: segments.join('/'), isFolder };
   };
 
   // A commit's paths below the clone it runs in; an edit's or write's paths
@@ -127,22 +116,19 @@ export function createHookHandlers(deps: HookHandlersDeps): {
     request: BoardHookRequest,
   ): Promise<RootedPath[]> => {
     const found: RootedPath[] = [];
-    if (request.tool === 'commit') {
-      const root = await topLevelOf(request.cwd);
-      for (const asked of request.paths) {
-        const path = rooted(asked, fullPathOf(asked, request.cwd), root);
-        if (path !== null) {
-          found.push(path);
-        }
-      }
-      return found;
-    }
+    const isCommit = request.tool === 'commit';
+    const commitRoot = isCommit ? await topLevelOf(request.cwd) : null;
     for (const asked of request.paths) {
-      const full = fullPathOf(asked, request.cwd);
-      const folder = await existingFolderOf(full).catch(() => null);
-      const root = folder === null ? null : await topLevelOf(folder);
-      const path = rooted(asked, full, root);
-      if (path !== null && path.relative !== '') {
+      const real = await realPathOrNull(fullPathOf(asked, request.cwd));
+      if (real === null) {
+        continue;
+      }
+      const folder = real.stat?.isFolder
+        ? real.existing
+        : paths.parent(real.existing);
+      const root = isCommit ? commitRoot : await topLevelOf(folder);
+      const path = rooted(asked, real, root);
+      if (path !== null && (isCommit || path.relative !== '')) {
         found.push(path);
       }
     }
@@ -162,20 +148,16 @@ export function createHookHandlers(deps: HookHandlersDeps): {
       : segments.join('/');
   };
 
-  const minutesLeft = (expiresAt: number): number =>
-    Math.max(1, Math.ceil((expiresAt - deps.clock.now()) / MINUTE_MS));
-
   const claimLines = async (
     rowId: string,
     project: string,
     path: RootedPath,
     request: BoardHookRequest,
   ): Promise<string[]> => {
-    const isCommit = request.tool === 'commit';
     const claims = await deps.claims.covering(
       project,
       path.relative,
-      isCommit,
+      path.isFolder,
       rowId,
     );
     const target = path.relative === '' ? '**' : path.relative;
@@ -183,23 +165,23 @@ export function createHookHandlers(deps: HookHandlersDeps): {
       void deps.conflicts.overlap([rowId, claim.holder.rowId], target, {
         claimId: claim.id,
       });
-      return `Board: ${shownPath(path.asked, request.cwd)} is claimed by "${deps.title(claim.holder.rowId)}" (${claim.reason}; ${minutesLeft(claim.expiresAt)} min left) — ask them with send_message before you change it.`;
+      return `Board: ${shownPath(path.asked, request.cwd)} is claimed by "${deps.title(claim.holder.rowId)}" (${claim.reason}; ${minutesLeft(claim.expiresAt, deps.clock.now())} min left) — ask them with send_message before you change it.`;
     });
   };
 
   const touchLines = (
     rowId: string,
     path: RootedPath,
-    request: BoardHookRequest,
+    realCwd: string,
   ): string[] =>
     deps.feed
-      .uncommittedByOthers(rowId, [path.relative], request.tool === 'commit')
+      .uncommittedByOthers(rowId, [path.relative], path.isFolder)
       .map((touch) => {
         void deps.conflicts.overlap([rowId, touch.rowId], touch.path, {
           touch: { rowId: touch.rowId, path: touch.path },
         });
         const file = paths.join(path.root, touch.path);
-        return `Board: ${shownPath(file, request.cwd)} has uncommitted changes from "${deps.title(touch.rowId)}" — ask them with send_message before you change or commit it.`;
+        return `Board: ${shownPath(file, realCwd)} has uncommitted changes from "${deps.title(touch.rowId)}" — ask them with send_message before you change or commit it.`;
       });
 
   const warningLines = async (
@@ -212,13 +194,14 @@ export function createHookHandlers(deps: HookHandlersDeps): {
     }
     const project = deps.project(session.id);
     const rowRoot = await rowRootOf(session);
+    const realCwd = (await realPathOrNull(request.cwd))?.path ?? request.cwd;
     const lines: string[] = [];
     for (const path of touched) {
       if (project !== null) {
         lines.push(...(await claimLines(session.id, project, path, request)));
       }
       if (rowRoot !== null && paths.samePath(path.root, rowRoot)) {
-        lines.push(...touchLines(session.id, path, request));
+        lines.push(...touchLines(session.id, path, realCwd));
       }
     }
     return lines;

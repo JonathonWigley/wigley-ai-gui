@@ -1,8 +1,8 @@
-"""The board's edit warning, as a Claude Code hook: before an edit or a `git commit`, and after an edit, it sends the app one neutral
-request naming the touched paths and prints the app's reply text as `additionalContext`. It never blocks a tool, always
-exits 0, and prints nothing when the app is away, refuses, or does not answer within HOOK_DEADLINE_SECONDS.
-`hooks/hooks.json` runs it as `hook.py pre` and `hook.py post`; it talks to the app through relay/hook_client.py, and
-relay/README.md § The relay holds the wire. Standard library only.
+"""The board's edit warning, as a Claude Code hook: before an edit or a `git commit`, and after an edit, it sends the
+app one neutral request naming the touched paths and prints the app's reply text as `additionalContext`. It never
+blocks a tool, always exits 0, and prints nothing when the app is away, refuses, or does not answer within
+HOOK_DEADLINE_SECONDS. `hooks/hooks.json` runs it as `hook.py pre` and `hook.py post`; it talks to the app through
+relay/hook_client.py, and relay/README.md § The relay holds the wire. Standard library only.
 """
 
 from __future__ import annotations

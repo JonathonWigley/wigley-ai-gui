@@ -64,8 +64,8 @@ class HookTestCase(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.dir = Path(folder.name)
 
-    def start_app(self, mode: str) -> tuple[str, FakeHookApp]:
-        channel = str(self.dir / f"{mode}.sock")
+    def start_app(self, mode: str, name: str | None = None) -> tuple[str, FakeHookApp]:
+        channel = str(self.dir / f"{name or mode}.sock")
         app = FakeHookApp(channel, *APP_BEHAVIOUR[mode])
         self.addCleanup(app.stop)
         return channel, app
@@ -237,7 +237,7 @@ class MainTests(HookTestCase):
         env = {"WIGLEY_AI_GUI_ENDPOINT_DIR": str(self.dir), "WIGLEY_SESSION_ROW": "row-7"}
         for event, name in [("pre", "board.pre"), ("post", "board.post")]:
             with self.subTest(event), mock.patch.object(hook, "HOOK_DEADLINE_SECONDS", TEST_DEADLINE_SECONDS):
-                channel, app = self.start_app("text")
+                channel, app = self.start_app("text", event)
                 self.write_endpoint(channel)
                 with mock.patch("sys.stderr", io.StringIO()):
                     hook.main([event], io.StringIO(json.dumps(self.EDIT_INPUT)), io.StringIO(), env)

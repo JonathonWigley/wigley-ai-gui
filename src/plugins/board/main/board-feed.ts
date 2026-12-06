@@ -16,6 +16,7 @@ import {
   type GitFolderState,
   type Touch,
 } from './board-rows';
+import { type RealPathDeps, realPathOf } from './real-paths';
 
 // The shortest time between the starts of two git reads of one clone.
 export const GIT_READ_WINDOW_MS = 2_000;
@@ -30,12 +31,7 @@ export interface BoardSessionFacts {
   readonly closed: boolean;
 }
 
-// `title` and `project` follow the session's title rule and its project;
-// `chat` is chat's session slot and `activities` sessions' activity slot, both
-// keyed by row id; `workers` is `managers.state`'s worker → manager map;
-// `claims` the live claims of every project. `onAgentEvent` hears chat's
-// agent events, replayed ones included; `onRowChanged` hears a row's turn
-// ending and each change of its chat state.
+// `onAgentEvent` hears chat's replayed agent events too.
 export interface BoardFeedDeps {
   readonly git: Pick<
     Git,
@@ -45,9 +41,10 @@ export interface BoardFeedDeps {
     | 'hasUpstream'
     | 'unpushedPaths'
   >;
+  readonly files: RealPathDeps['files'];
   readonly paths: Pick<
     Paths,
-    'samePath' | 'segmentsBelow' | 'isInside' | 'join'
+    'samePath' | 'segmentsBelow' | 'isInside' | 'join' | 'parent'
   >;
   readonly clock: Clock;
   readonly timers: Timers;
@@ -66,12 +63,7 @@ export interface BoardFeedDeps {
   onRowChanged(listener: (rowId: string) => void): Disposable;
 }
 
-// The board's rows over the tracked sessions. A tracked row's root is its
-// folder's `Git.topLevel`, read once. Each root's git state is read on the
-// row's file writes, turn ends and chat state changes, `noteTouched` and
-// `refresh`: at most one read starts per root per GIT_READ_WINDOW_MS, one at
-// a time, later asks waiting for the next. Touches are kept `/`-separated below
-// the writing row's root; a write outside it is dropped.
+// At most one git read starts per root per GIT_READ_WINDOW_MS; a write outside the writing row's root is dropped.
 export interface BoardFeed {
   track(rowId: string, folder: string | null): void;
   untrack(rowId: string): void;
@@ -269,18 +261,28 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
     if (event.type !== 'fileWritten') {
       return;
     }
-    withRoot(sessionId, (root) => {
-      const segments = paths.segmentsBelow(event.path, root);
-      if (segments !== null && segments.length > 0) {
-        tracker.touched(
-          root,
-          sessionId,
-          event.agentId,
-          segments.join('/'),
-          event.at,
-        );
-      }
-    });
+    const touched = realPathOf(deps, event.path).then(
+      (real) => {
+        if (isStopped) {
+          return;
+        }
+        withRoot(sessionId, (root) => {
+          const segments = paths.segmentsBelow(real.path, root);
+          if (segments !== null && segments.length > 0) {
+            tracker.touched(
+              root,
+              sessionId,
+              event.agentId,
+              segments.join('/'),
+              event.at,
+            );
+          }
+        });
+      },
+      (error: unknown) =>
+        log(`board write of ${event.path} not read: ${errorText(error)}`),
+    );
+    keepUntilSettled(touched);
   };
 
   const managerTitles = (): Map<string, string> =>

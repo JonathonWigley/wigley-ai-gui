@@ -60,6 +60,12 @@ const git: BoardFeedDeps['git'] = {
   unpushedPaths: async () => [],
 };
 
+// Every path exists; `/l/c2` is a symlink to `/r/c2`.
+const files: BoardFeedDeps['files'] = {
+  stat: async () => ({ isFolder: false, isLink: false }),
+  realPath: async (path) => path.replace(/^\/l\/c2(?=\/|$)/, '/r/c2'),
+};
+
 // Lets every settled promise chain run; the feed's timers are the fake ones.
 function flush(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
@@ -87,6 +93,7 @@ async function advance(ms: number): Promise<void> {
 function createFeed(): BoardFeed {
   return createBoardFeed({
     git,
+    files,
     paths: posixPaths,
     clock: { now: () => now },
     timers,
@@ -220,6 +227,11 @@ describe('createBoardFeed', () => {
     {
       name: 'a write inside the root',
       written: '/r/c2/src/a.ts',
+      expected: 'rA',
+    },
+    {
+      name: 'a write through a symlinked folder',
+      written: '/l/c2/src/a.ts',
       expected: 'rA',
     },
     {

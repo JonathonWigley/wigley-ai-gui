@@ -15,14 +15,14 @@ import {
 import type { BoardClone, BoardRow, Claim, ClaimTarget } from '../contract';
 import type { BoardFeed } from './board-feed';
 import { claimTargetText, parseClaimTarget } from './claim-targets';
-import type { ClaimResult, Claims } from './claims';
+import { type ClaimResult, type Claims, minutesLeft } from './claims';
 import type { ConflictSender } from './conflicts';
+import { type RealPathDeps, realPathOf } from './real-paths';
 
 export const READ_BOARD_TOOL = 'read_board';
 export const CLAIM_TOOL = 'claim';
 export const RELEASE_CLAIM_TOOL = 'release_claim';
 
-const MINUTE_MS = 60_000;
 const NO_PROJECT = 'no project';
 
 const READ_BOARD_DEFINITION: ToolDefinition = {
@@ -81,7 +81,7 @@ const TARGET_ERROR = 'target must be a string.';
 const REASON_ERROR = 'reason must be a string.';
 const MINUTES_ERROR = 'minutes must be a whole number above 0.';
 
-// The prefixes of a branch and a resource target, as 03's text form writes them.
+// The prefixes of a branch and a resource target, as `claimTargetText` writes them.
 const NAMED_PREFIXES = [
   claimTargetText({ branch: '' }),
   claimTargetText({ resource: '' }),
@@ -102,7 +102,11 @@ export interface BoardToolsDeps {
   readonly feed: Pick<BoardFeed, 'refresh' | 'rows'>;
   readonly conflicts: ConflictSender;
   readonly git: Pick<Git, 'topLevel'>;
-  readonly paths: Pick<Paths, 'isAbsolute' | 'join' | 'segmentsBelow'>;
+  readonly files: RealPathDeps['files'];
+  readonly paths: Pick<
+    Paths,
+    'isAbsolute' | 'join' | 'parent' | 'segmentsBelow'
+  >;
   readonly clock: Clock;
   title(rowId: string): string;
   project(rowId: string): string | null;
@@ -168,7 +172,7 @@ function parseClaimArgs(
 // other text is a path, absolute or relative to `folder`, made relative to
 // the folder's clone.
 export async function resolveClaimTarget(
-  deps: Pick<BoardToolsDeps, 'git' | 'paths'>,
+  deps: Pick<BoardToolsDeps, 'git' | 'files' | 'paths'>,
   folder: string | null,
   text: string,
 ): Promise<TargetOrRefusal> {
@@ -189,7 +193,9 @@ export async function resolveClaimTarget(
   const fullPath = deps.paths.isAbsolute(asked)
     ? asked
     : deps.paths.join(folder, asked);
-  const segments = deps.paths.segmentsBelow(fullPath, root);
+  const real = await realPathOf(deps, fullPath).catch(() => null);
+  const segments =
+    real === null ? null : deps.paths.segmentsBelow(real.path, root);
   if (segments === null) {
     return { refusal: `${asked} is outside this session's repo.` };
   }
@@ -202,7 +208,7 @@ export async function resolveClaimTarget(
 export async function claimAsAgent(
   deps: Pick<
     BoardToolsDeps,
-    'claims' | 'conflicts' | 'git' | 'paths' | 'project'
+    'claims' | 'conflicts' | 'git' | 'files' | 'paths' | 'project'
   >,
   request: AgentClaim,
 ): Promise<ClaimResult> {
@@ -248,10 +254,6 @@ function reportOverlaps(
       claimId: overlap.id,
     });
   }
-}
-
-function minutesLeft(expiresAt: number, now: number): number {
-  return Math.max(1, Math.ceil((expiresAt - now) / MINUTE_MS));
 }
 
 // `items`, then `… and <more> more` when `more` is above 0, comma-separated.

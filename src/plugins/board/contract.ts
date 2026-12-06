@@ -56,12 +56,7 @@ export interface Claim {
   readonly expiresAt: number;
 }
 
-// One live session on the board. `harness` is the harness id (`claude`,
-// `codex`), null when none is known; `step` the workflow flow's stage id;
-// `uncommitted` and `unpushedPaths` list their first 200 files in plain string
-// order, with the `More` counts giving the files left out; `unpushedPaths` is
-// null when the clone has no upstream or the board has no git state for it;
-// `manager` the title of the session's manager.
+// `uncommitted` and `unpushedPaths` list their first 200 files; `unpushedPaths` is null with no upstream.
 export interface BoardRow {
   readonly rowId: string;
   readonly title: string;

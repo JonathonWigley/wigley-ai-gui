@@ -213,6 +213,10 @@ describe('createConflictSender', () => {
       feed,
       conflicts,
       git,
+      files: {
+        stat: async () => ({ isFolder: true, isLink: false }),
+        realPath: async (path: string) => path,
+      },
       paths: posixPaths,
       clock: { now: () => now },
       title: (rowId: string) => TITLES[rowId],
@@ -237,7 +241,6 @@ describe('createConflictSender', () => {
         });
     const hooks = createHookHandlers({
       ...deps,
-      files: { stat: async () => ({ isFolder: true, isLink: false }) },
       log: (message) => logs.push(message),
     });
 

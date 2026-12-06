@@ -44,10 +44,7 @@ export type ClaimResult =
     }
   | { readonly ok: false; readonly refusal: string };
 
-// The live claims: every read leaves out a claim whose `expiresAt` is past at
-// the call, and every save writes the live ones only. Calls run one at a time,
-// in call order. "Others" means another row: a session's agents never overlap
-// each other.
+// Reads leave out expired claims; calls run one at a time, in call order.
 export interface Claims {
   // Renews the claim the same holder already holds on the target in the
   // project (its id kept), else adds one with a fresh id.
@@ -76,9 +73,7 @@ export interface ClaimsDeps {
   claimMinutes: () => number;
 }
 
-// `claims.json` in `data`, a JSON array of `Claim`, read once and written
-// whole through one serial queue. A file it cannot read or parse loads as no
-// claims, logged.
+// A `claims.json` it cannot read or parse loads as no claims, logged.
 export function createFileClaimStore(data: Files, log: PluginLog): ClaimStore {
   const writes = createSerialQueue();
   let saved: Promise<readonly Claim[]> | null = null;
@@ -110,6 +105,10 @@ export function createFileClaimStore(data: Files, log: PluginLog): ClaimStore {
     },
     settled: () => writes.settled(),
   };
+}
+
+export function minutesLeft(expiresAt: number, now: number): number {
+  return Math.max(1, Math.ceil((expiresAt - now) / MINUTE_MS));
 }
 
 export function createMemoryClaimStore(): ClaimStore {

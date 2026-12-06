@@ -19,10 +19,11 @@ const START = Date.UTC(2026, 11, 5, 9, 0, 0);
 
 const TITLES: Record<string, string> = { rA: 'Alpha', rB: 'Beta' };
 
-// Folder → its clone; any other folder is in no clone.
+// Folder → its clone; any other folder is in no clone. `/l/app` is a symlink to `/r/app`.
 const CLONES: Record<string, string> = {
   '/r/app': '/r/app',
   '/r/app/src': '/r/app',
+  '/l/app/src': '/r/app',
 };
 
 // Tool use id → the agent chat names for it.
@@ -60,6 +61,10 @@ function deps(): BoardToolsDeps {
       },
     },
     git: { topLevel: async (folder) => CLONES[folder] ?? null },
+    files: {
+      stat: async () => ({ isFolder: true, isLink: false }),
+      realPath: async (path) => path.replace(/^\/l\/app(?=\/|$)/, '/r/app'),
+    },
     paths: posixPaths,
     clock: { now: () => now },
     title: (rowId) => TITLES[rowId] ?? rowId,
@@ -234,6 +239,18 @@ describe('createBoardTools', () => {
       `Claim ${id} holds src/a.ts until 2026-12-05T09:06:00.000Z.\n${overlapLine}`,
     );
     expect(await claims.live(null)).toHaveLength(2);
+  });
+
+  it('claim_FromASymlinkedFolder_HoldsThePathBelowTheClone', async () => {
+    await call(
+      CLAIM_TOOL,
+      { target: 'a.ts', reason: 'fix' },
+      { folder: '/l/app/src' },
+    );
+
+    expect((await claims.live(null)).map(({ target }) => target)).toEqual([
+      { path: 'src/a.ts' },
+    ]);
   });
 
   it('claim_HoldsAsTheCallingSubagent', async () => {

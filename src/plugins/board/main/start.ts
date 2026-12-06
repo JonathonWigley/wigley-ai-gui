@@ -75,13 +75,7 @@ const READ_DRIVE_DESCRIPTION =
 const CLAIM_DRIVE_DESCRIPTION =
   "Claims as the main agent of session row row, as its claim tool does, and sends the same claim-conflict events. Throws with the refusal. Returns { id, overlaps }, overlaps being the overlapping claims' ids.";
 
-// Keeps a board row for every live session: each `sessions.rows` row at
-// start and each `sessions.connected` session, closed at `sessions.closed`
-// until `sessions.ended` drops it and ends its claims. Keeps the claims in
-// `claims.json` in plugin data, or in memory while a demo runs, and exports
-// the rows. Contributes `read_board`, `claim` and `release_claim`, handles the
-// `board.pre` and `board.post` hooks, sends `claim-conflict` through the
-// mailbox, and offers the `read` and `claim` drive actions.
+// Claims stay in memory while a demo runs.
 export const boardMainPart: MainPart<typeof boardManifest> = {
   manifest: boardManifest,
   start(api: BoardApi) {
@@ -125,6 +119,7 @@ export const boardMainPart: MainPart<typeof boardManifest> = {
 
     const feed = createBoardFeed({
       git: services.git,
+      files: services.files,
       paths: services.paths,
       clock: services.clock,
       timers: services.timers,
@@ -186,6 +181,7 @@ export const boardMainPart: MainPart<typeof boardManifest> = {
       feed,
       conflicts,
       git: services.git,
+      files: services.files,
       paths: services.paths,
       clock: services.clock,
       title: titleOf,

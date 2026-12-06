@@ -16,6 +16,31 @@ const NOW = 1_000_000;
 // Folder prefix → the clone holding it; a folder under neither is in no clone.
 const CLONES = ['/r/app', '/r/clone2'];
 
+// The files that exist; every folder above one exists too.
+const FILES = ['/r/app/src/a.ts', '/r/app/docs/notes.md', '/r/clone2/src/a.ts'];
+
+// Symlink → its target.
+const LINKS: Record<string, string> = { '/l/app': '/r/app' };
+
+function realOf(path: string): string {
+  for (const [link, target] of Object.entries(LINKS)) {
+    const below = posixPaths.segmentsBelow(path, link);
+    if (below !== null) {
+      return posixPaths.join(target, ...below);
+    }
+  }
+  return path;
+}
+
+async function statOf(path: string) {
+  const real = realOf(path);
+  if (FILES.includes(real)) {
+    return { isFolder: false, isLink: false };
+  }
+  const isFolder = FILES.some((file) => posixPaths.isInside(file, real));
+  return isFolder ? { isFolder: true, isLink: false } : null;
+}
+
 const SESSION: AgentSession = {
   id: 'rA',
   info: {
@@ -68,7 +93,15 @@ function deps(): HookHandlersDeps {
       topLevel: async (folder) =>
         CLONES.find((clone) => posixPaths.isInside(folder, clone)) ?? null,
     },
-    files: { stat: async () => ({ isFolder: true, isLink: false }) },
+    files: {
+      stat: statOf,
+      async realPath(path) {
+        if ((await statOf(path)) === null) {
+          throw new Error(`nothing at ${path}`);
+        }
+        return realOf(path);
+      },
+    },
     paths: posixPaths,
     clock: { now: () => NOW },
     log: (message) => logs.push(message),
@@ -151,6 +184,25 @@ describe('createHookHandlers', () => {
         cwd: '/r/app',
       },
       text: 'Board: /r/app is claimed by "title rB" (editing; 30 min left) — ask them with send_message before you change it.',
+    },
+    {
+      name: 'a commit of a staged file is not warned of a glob claim beside it',
+      arrange: () => claimAs(B, 'src/*.md'),
+      request: {
+        tool: 'commit',
+        paths: ['/r/app/src/a.ts'],
+        agentId: null,
+        cwd: '/r/app',
+      },
+      text: null,
+    },
+    {
+      name: 'an edit through a symlinked folder',
+      arrange: async () => {
+        touches = [touchBy('rB', 'src/a.ts')];
+      },
+      request: edit('/l/app/src/a.ts', '/l/app/src'),
+      text: 'Board: a.ts has uncommitted changes from "title rB" — ask them with send_message before you change or commit it.',
     },
     {
       name: "an edit in another clone checks claims there, not this clone's touches",
@@ -237,6 +289,11 @@ describe('createHookHandlers', () => {
         cwd: '/r/app/src',
       },
       noted: [{ rowId: 'rA', agentId: 'sub-1', paths: ['docs/new.md'] }],
+    },
+    {
+      name: 'an edit through a symlinked folder',
+      request: edit('/l/app/src/a.ts', '/l/app'),
+      noted: [{ rowId: 'rA', agentId: 'main', paths: ['src/a.ts'] }],
     },
     {
       name: 'a commit',

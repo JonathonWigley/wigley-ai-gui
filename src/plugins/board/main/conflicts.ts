@@ -42,8 +42,7 @@ interface SentConflict {
 }
 
 export function createConflictSender(deps: ConflictSenderDeps): ConflictSender {
-  // `<pair>\n<source>` → the conflict, kept from before its send starts so a
-  // second call during the send finds it; dropped again on a failed send.
+  // Set before the send starts, so a call during it finds the key.
   const sent = new Map<string, SentConflict>();
 
   const forgetEnded = async (): Promise<void> => {
