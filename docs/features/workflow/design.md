@@ -185,7 +185,9 @@ A **base** is a flow another plugin puts a session on, over whatever run the ses
   line), and it runs nested under the base. A claim never moves the row off its base.
 - **The setter owns the base.** No agent event, report or claim moves the base's stage or count; only `setBase` does,
   folded as a `baseSet` signal. The engine holds each session's base for the app run, gives it to a flow that opens
-  later, and never saves it in `flows.json`, so the setter sets it again at each start.
+  later, and never saves it in `flows.json`, so the setter sets it again at each start. The engine's
+  `holdFoldsUntil(until)` export holds every chat and sessions fold until `until` settles: the managers plugin holds
+  it until its first bases are set, so no event folds on a manager row before its base.
 - **No `No workflow` tag.** A session with a base never marks unclaimed work.
 - **No pane of its own.** A base draws its tag and, with no claimed stage, the strip's status line; it draws no side
   pane section. What the setter lists draws through the setter's own hub section (the managers plugin's Initiatives,
@@ -296,16 +298,20 @@ skill, the lowest `order` wins (Small 10, Medium 20, Large 30, Spike 40).
 and the compaction re-show all read one list: the current run's tasks. When a new run starts, the app closes the
 earlier run's unticked tasks in the task ledger.
 
-- The fold decides the switch (`flow.ts`, pure) and sets `flow.runStart = {seq, label, carrySince, decidedAt, written: false}`.
-  The flow keeps `turnStartedAt`, the current turn's start time, for `carrySince`; `decidedAt` is the deciding
-  signal's time.
-- Main (`main/start.ts`) sees an unwritten `runStart` and writes it through the intake adapter,
+- The fold decides the switch (`flow.ts`, pure) and sets
+  `flow.runStart = {seq, label, kind: 'clear' | 'workflow', carrySince, written: false}`. `carrySince` is the time
+  from which the ledger's tasks carry into the run: the deciding signal's time, or the current turn's start time
+  (`turnStartedAt`) for a first claim (the table below). `kind` is `clear` for a run a `/clear` started.
+- The run writer (`main/run-writer.ts`) writes an unwritten `runStart` through the intake adapter,
   `startRun(row, label, carrySince)` in `src/shared/intake/session-tasks.ts`, which runs
-  `intake task run --session <row> --label <label> --carry-since <iso>`, the time being `carrySince` when set,
-  else `decidedAt`: the agent writes the new run's first tasks right after a claim, often before the write lands or
-  while a failed write waits to retry, and those tasks carry. It then reads the
-  ledger again and folds `runWritten` with the items it read, so a ledger read taken during the write cannot
-  show the earlier run's tasks. `runStart` is saved with the flow, so a switch not yet written is written after a restart.
+  `intake task run --session <row> --label <label> --carry-since <iso>`: the agent writes the new run's first tasks
+  right after a claim, often before the write lands or while a failed write waits to retry, and those tasks carry. It
+  writes a switch as the fold decides it, and again at each turn start and turn end while the switch is unwritten, so
+  a failed write retries there and not on every agent event. It then reads the ledger again and folds `runWritten`
+  with the items it read, so a ledger read taken during the write cannot show the earlier run's tasks. `runStart` is
+  saved with the flow, so a switch not yet written is written after a restart.
+- While a switch is unwritten, a ledger read shows only the tasks the switch would carry (added at or after
+  `carrySince`), so the earlier run's tasks never show under the new run.
 - The ledger appends the run `R<n>` and drops each earlier open task with the note `closed: <label> run started`, in
   one write; `intake task show --json` then prints only the new run's tasks (`wigley-agents/tools/intake/README.md`
   § Session ledgers, Runs). The ledger is the one record of a task's run and state: the flow keeps no list of
@@ -313,11 +319,11 @@ earlier run's unticked tasks in the task ledger.
 
 | Signal | Situation | Run switch | `carrySince` |
 |---|---|---|---|
-| claim | another workflow claims, a move-up included | yes, labelled with the new workflow's label | null |
-| claim | the same workflow claims after its run finished (its stage `finishes`) | yes | null |
-| claim | the session is on the Checklist flow (no run claimed yet), or the last switch was a `clear` | yes | the current turn's start time |
+| claim | another workflow claims, a move-up included | yes, labelled with the new workflow's label | the claim's time |
+| claim | the same workflow claims after its run finished (its stage `finishes`) | yes | the claim's time |
+| claim | the session is on the Checklist flow (no run claimed yet), or its current run is a `clear` run: any claiming workflow, an own claim included | yes, labelled with the claiming workflow's label (Clear & make's run carries its workflow's label) | the current turn's start time |
 | claim | the same workflow claims mid-run: a skill reload | no | — |
-| conversation cleared | a `/clear`, or Clear & make's clear | yes, labelled `clear` | null |
+| conversation cleared | a `/clear`, or Clear & make's clear | yes, labelled `clear` | the clear's time |
 | any | the flow has a base (`flow.base` set: a manager row) | never | — |
 | cleared | `hostSessionChanged` alone: a process restart with no conversation clear | no | — |
 
@@ -368,7 +374,9 @@ leaves the flow in its last step.
     succeeds), a list that is not a read plan answers `tracked: false`, so the edit gate fails open rather than deny
     every edit.
   - The turn-end reminder is due only when the main agent's current turn did work and did not change the list
-    (`touchList`: a ledger read that changed the list while no plan is the list, a plan read that changed its tasks;
+    (`touchList`: a ledger read that changed the list while no plan is the list, a plan read that changed its tasks,
+    and a run write's re-read whose latest `updated` is at or after the turn's start, since an agent list change
+    during the run write counts as touching the list;
     `reminderDue`, from `main/turn-work.ts`), only when the turn ends with none of the main agent's subagents still
     running (`runningSubagents` empty), and only when no form is open in the session at the turn's end. A turn that
     ends waiting on its own subagents gets none, and the next turn that does work gets it.
@@ -379,7 +387,7 @@ leaves the flow in its last step.
     default, and any tool with no app tool name, such as Bash), unless its `toolStarted` event carries `readsOnly`.
     Which tools only read is harness knowledge, so the harness adapter sets the flag: Claude Code's
     (`src/plugins/claude-code/main/stream-decoder.ts`) marks `Read`, `Grep`, `Glob`, `LS`, `NotebookRead`, `WebFetch`,
-    `WebSearch`, `ToolSearch`, `Skill`, `TaskOutput`, `ListMcpResourcesTool` and `ReadMcpResourceTool`, and the fake
+    `WebSearch`, `ToolSearch`, `Skill`, `TaskOutput`, `BashOutput`, `ListMcpResourcesTool` and `ReadMcpResourceTool`, and the fake
     harness lets a test call carry it. A `readsOnly` call is no work, like a `reports` app tool; an app tool keeps
     its contributed role. A Bash call always counts as work: the event carries the tool's name and description, not
     the command, so a shell `intake task show` counts. The app's reporting tools (step, plan, title, chatroom reads
