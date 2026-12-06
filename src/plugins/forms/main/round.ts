@@ -100,6 +100,18 @@ export function itemsOf(round: Round, kind: MainItemKind): readonly unknown[] {
   return round.items[kind.spec.id] ?? [];
 }
 
+// Each item of the round's user-only kinds as `<noun> <n>`, in kind order.
+export function userOnlyItemNames(
+  kinds: readonly MainItemKind[],
+  round: Round,
+): string[] {
+  return kinds
+    .filter((kind) => kind.userOnly === true)
+    .flatMap((kind) =>
+      itemsOf(round, kind).map((_, i) => `${kind.noun} ${i + 1}`),
+    );
+}
+
 // The kind's entries in a body: the one place main narrows body entries.
 export function bodyEntries(
   body: FormBody,
@@ -1157,8 +1169,8 @@ export function isRepeatQuestion(
 // reads it, the cite in `notes`. Throws a RoundError at the item for a settle
 // the item refuses: on a kind the user does not answer, beside a changed
 // recommendation, on the app's repeat question, a look sign-off, an item
-// with an approving choice or an item of a user-only kind, with a blank cite, an action the kind does not
-// take or lacks, or a pick that answers nothing.
+// with an approving choice or an item of a user-only kind, with a blank cite,
+// an action the kind does not take or lacks, or a pick that answers nothing.
 function settleEntryOf(
   round: Round,
   named: NamedItem<SettleItem>,

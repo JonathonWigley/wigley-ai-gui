@@ -197,8 +197,9 @@ const ANSWER_ROUND_DESCRIPTION =
   "the user's alone: never " +
   "fill an answer in the user's form. To leave items to the user, pass the " +
   `form with ${ROUND_PASS_TOOL} and send your pick for each item you are ` +
-  'sure of as its recommendation. The review message says which questions ' +
-  'you may answer. A form holding a question with a look field is refused ' +
+  "sure of as its recommendation. The review message's Next line leaves " +
+  `${ROUND_ANSWER_TOOL} out on a form with a look or a memory review. ` +
+  'A form holding a question with a look field is refused ' +
   `too: run the look critic, then call ${ROUND_PASS_TOOL} or ` +
   `${ROUND_SEND_BACK_TOOL}.`;
 

@@ -130,6 +130,15 @@ const NEXT_LINE =
 const LOOK_NEXT_LINE =
   "Next: call pass_round or send_back_round with round_id r-1, with the look critic's verdict for each look in looks.";
 
+// The tail a round's Next line gets for its user-only items `names`.
+function userOnlyTail(names: string): string {
+  return ` Only the user answers ${names}: send your pick for each as its recommend in pass_round.`;
+}
+
+const MEMORY_NEXT_LINE =
+  'Next: call pass_round with round_id r-1, settling in items each item a source answers; or send_back_round with a note naming what to research, settle or re-ask.' +
+  userOnlyTail('memory review 1');
+
 const HAND_OFF_SAVED_PATH = '/home/user/.agents/wigley-forms/rounds/r-1.json';
 
 const HAND_OFF_FIRST_LINE =
@@ -189,8 +198,9 @@ describe('handOffText', () => {
   // items and the Next line, no hook line leaves a blank line, an image takes
   // the wrong role or order, an empty block still writes its heading, a look
   // takes another look's count or a missing count is not 0, an untitled item
-  // writes a title, a look round keeps the answer_round Next line, a question
-  // with no research writes a research line, empty findings or searches
+  // writes a title, a look round or a round with a memory review keeps the
+  // answer_round Next line, a memory review is left out of the recommend-only
+  // tail, a question with no research writes a research line, empty findings or searches
   // write nothing in place of `none`, or a line break in research text
   // splits its line.
   it.each<{
@@ -340,7 +350,7 @@ describe('handOffText', () => {
         '- memory review 1: "Ask before every push" (managers/D7) — choices: 1) Keep 2) Discard; recommended 2: The guard covers the rule.',
         'Research:',
         '- memory review 1 "Ask before every push": findings R30.4 · searches "cache key per profile" · forked: two viable choices',
-        NEXT_LINE,
+        MEMORY_NEXT_LINE,
       ],
     },
     {
@@ -359,7 +369,28 @@ describe('handOffText', () => {
         'Research:',
         '- memory review 1 "Ask before every push": findings R30.4 · searches "cache key per profile" · forked: two viable choices',
         '- question 1 "Name": findings R30.4 · searches "cache key per profile" · forked: two viable choices',
-        NEXT_LINE,
+        MEMORY_NEXT_LINE,
+      ],
+    },
+    {
+      case: 'two memory reviews and a look question',
+      round: () =>
+        roundOf({
+          questions: [lookQuestion('Shop popup')],
+          memory_reviews: [memoryReview(), memoryReview()],
+        }),
+      hookLines: [],
+      lines: [
+        HAND_OFF_FIRST_LINE,
+        'Items:',
+        '- memory review 1: "Ask before every push" (managers/D7) — choices: 1) Keep 2) Discard; recommended 2: The guard covers the rule.',
+        '- memory review 2: "Ask before every push" (managers/D7) — choices: 1) Keep 2) Discard; recommended 2: The guard covers the rule.',
+        questionLine(1, 'Shop popup'),
+        'Images:',
+        '- question 1 "Shop popup": reference /r/ref.png · render /r/whole.png',
+        'Looks:',
+        lookLine(1, 'Shop popup', 0),
+        LOOK_NEXT_LINE + userOnlyTail('memory review 1, memory review 2'),
       ],
     },
     {

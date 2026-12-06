@@ -2609,8 +2609,9 @@ describe('presenter route', () => {
   });
 
   // Breaks if answer_round refuses a question it may answer, ignores an
-  // approving choice or a memory review, finishes a round with items left, counts the app's
-  // repeat question among them, or shows the user a round with the
+  // approving choice, answers any item of a round holding a memory review,
+  // finishes a round with items left, counts the app's repeat question among
+  // them, or shows the user a round with the
   // reviewer's picks filled in.
   it.each<{
     case: string;
@@ -2647,9 +2648,21 @@ describe('presenter route', () => {
       case: 'a memory review',
       args: MEMORY_REVIEW_ARGS,
       answers: [{ kind: 'memory_review', index: 1, entry: { choice: 2 } }],
-      expected: () =>
+      expected: (roundId: string) =>
         errorResult(
-          'Memory review 1: is a memory review, which only the user may answer. Pass the round with pass_round, your pick as its recommend.',
+          `Round ${roundId} holds memory review 1, which only the user may answer: call pass_round with your pick as its recommend.`,
+        ),
+      finishes: false,
+    },
+    {
+      case: 'a question beside a memory review',
+      args: {
+        ...FIRST_ROUND_ARGS,
+        memory_reviews: MEMORY_REVIEW_ARGS.memory_reviews,
+      },
+      expected: (roundId: string) =>
+        errorResult(
+          `Round ${roundId} holds memory review 1, which only the user may answer: call pass_round with your pick as its recommend.`,
         ),
       finishes: false,
     },

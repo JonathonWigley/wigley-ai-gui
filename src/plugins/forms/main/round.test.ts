@@ -139,6 +139,7 @@ function body(answers: AnswerEntry[], extra: Partial<FormBody> = {}): FormBody {
   return {
     note: '',
     answers,
+    memory_review_answers: [],
     finding_answers: [],
     notice_comments: [],
     ...extra,

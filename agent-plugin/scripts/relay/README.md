@@ -240,8 +240,9 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   left out), each image the items show by
   absolute path in a question's `summary` or `context`, a finding's `finding`, a memory review's markdown fields or a notice's `context` (`Images:`), and
   each look item with its send-backs used (`Looks:`). Its `Next:` line names `pass_round`, `answer_round` and
-  `send_back_round` on a form with no look item, and `pass_round` and `send_back_round` on a look form, which
-  `answer_round` refuses.
+  `send_back_round` on a form with no look item or memory review, and `pass_round` and `send_back_round` on a
+  look form or a form with a memory review, which `answer_round` refuses; on a form with memory reviews it names
+  each one as the user's alone, to send the reviewer's pick for as its `recommend` in `pass_round`.
 
   An `items` entry with **`settle`** — `{ "choice": <1-based>, "action": "<action>", "cite": "<cite line>" }` —
   settles that item in the user's place: `choice` is the reviewer's pick (`0` on a finding whose action has no
@@ -283,11 +284,11 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   the answer's `choice`, `action`, `not_applicable` and `notes`; any other field, such as
   `dont_ask`, is dropped). It answers every answerable item (question or finding) or none, but for the app's repeat
   question, which it neither needs nor takes an answer for: that stays unanswered, as on a form the user never saw.
-  It fails for an answer to the repeat question, for an item with a choice that approves an action, for a memory
-  review, which always reaches the user, and for a call
+  It fails for an answer to the repeat question, for an item with a choice that approves an action, and for a call
   that leaves any item unanswered, naming `pass_round` with the reviewer's picks as recommendations instead,
   since a filled answer in the user's form is only ever the user's own. It also fails for
-  any form holding a look item, naming `pass_round`, since only the user signs off a look. On success the
+  any form holding a look item, naming `pass_round`, since only the user signs off a look, and for any form holding a
+  memory review, naming the first one and `pass_round`, since a memory review always reaches the user. On success the
   asking call returns the answers at once with `answered_by: "reviewer"`, and the user
   sees no form.
 

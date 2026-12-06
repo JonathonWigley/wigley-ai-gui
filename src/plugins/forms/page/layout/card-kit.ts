@@ -661,7 +661,8 @@ function appendChoiceList(
     entries.forEach((entry, i) =>
       entry.classList.toggle('is-selected', picked === choices[i].number),
     );
-    showPick(picked, entries[picked - 1]);
+    const pickedAt = choices.findIndex((choice) => choice.number === picked);
+    showPick(picked, entries[pickedAt]);
     const isLocked = itemAnswer(current, item).notApplicable;
     list.classList.toggle('is-locked', isLocked);
   });

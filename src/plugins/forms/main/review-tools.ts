@@ -71,6 +71,7 @@ import {
   returnedRound,
   reviewedRound,
   settledRound,
+  userOnlyItemNames,
   wholeOf,
 } from './round';
 
@@ -479,8 +480,7 @@ function roundRefusal(
 
 // The answers' entries under each kind's body key, refusing with a RoundError
 // an answer to a kind that takes none, to the app's repeat question, to an
-// item with a choice that approves an action, to an item of a user-only kind,
-// or that answers nothing.
+// item with a choice that approves an action, or that answers nothing.
 function answerEntries(
   kinds: readonly MainItemKind[],
   round: Round,
@@ -514,13 +514,6 @@ function answerEntries(
         problem:
           'has a choice that approves an action, so only the user may ' +
           'answer it.',
-        detail: `Pass the round with ${ROUND_PASS_TOOL}, your pick as its recommend.`,
-      });
-    }
-    if (kind.userOnly === true) {
-      throw new RoundError({
-        path: at,
-        problem: `is a ${kind.noun}, which only the user may answer.`,
         detail: `Pass the round with ${ROUND_PASS_TOOL}, your pick as its recommend.`,
       });
     }
@@ -750,8 +743,9 @@ function sentAnswerableCount(
 // `pass_round` shows the round to the user in that session with its changed
 // recommendations and the items it settles as Decided notices, refusing a
 // call that would settle every answerable item, `answer_round` answers
-// every item in the user's place and finishes the round, refusing a call that
-// leaves any item open, so no reviewer's pick ever shows in the user's form as
+// every item in the user's place and finishes the round, refusing a round
+// holding an item of a user-only kind and a call that leaves any item open,
+// so no reviewer's pick ever shows in the user's form as
 // an answer, and `send_back_round` ends the round unanswered with a rework for
 // the owner: a look send-back when the look critic failed one of its looks,
 // else a form send-back with the reviewer's note, at most `MAX_SEND_BACKS` per
@@ -1179,6 +1173,13 @@ export function createReviewTools(deps: {
           `"${firstLook.title}"), which only the user may answer: run the ` +
           `look critic, then call ${ROUND_PASS_TOOL} or ` +
           `${ROUND_SEND_BACK_TOOL} with its verdict in looks.`,
+      );
+    }
+    const [firstUserOnly] = userOnlyItemNames(kinds, round);
+    if (firstUserOnly !== undefined) {
+      return errorResult(
+        `Round ${roundId} holds ${firstUserOnly}, which only the user may ` +
+          `answer: call ${ROUND_PASS_TOOL} with your pick as its recommend.`,
       );
     }
     const answerable = sentAnswerableCount(kinds, round);

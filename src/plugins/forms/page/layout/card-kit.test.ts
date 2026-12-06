@@ -1075,6 +1075,45 @@ describe('plugin kind kit', () => {
       ]);
     },
   );
+
+  // Catches: a changed pick scrolling the row at its number's position in
+  // place of the row carrying that number.
+  it('choiceList_KindKit_ChangedPick_ScrollsTheRowWithItsNumber', () => {
+    const scrolledTexts: string[] = [];
+    const scrolled = vi
+      .spyOn(FakeElement.prototype, 'scrollIntoView')
+      .mockImplementation(function (this: FakeElement) {
+        scrolledTexts.push(findAll(this, 'choice-text')[0].innerHTML);
+      });
+    const { deps } = fakeCardDeps(createFormsContributions());
+    const { kit, round } = pollKit(pollPageKind('poll'), deps);
+    const choiceList = kit.kit.choiceList;
+    if (choiceList === undefined) {
+      throw new Error('an answerable kind has no choiceList');
+    }
+    choiceList(div(), {
+      choices: [
+        { number: 3, line: 'Three' },
+        { number: 1, line: 'One' },
+        { number: 2, line: 'Two' },
+      ],
+      recommend: 3,
+      rationale: '',
+    });
+    const picking = (choice: number) => ({
+      ...round,
+      itemAnswers: {
+        ...round.itemAnswers,
+        poll: [{ ...UNTOUCHED_ANSWER, choice }],
+      },
+    });
+
+    kit.update(picking(2));
+    kit.update(picking(1));
+    scrolled.mockRestore();
+
+    expect(scrolledTexts.at(-1)).toBe('One');
+  });
 });
 
 function div(): HTMLElement {

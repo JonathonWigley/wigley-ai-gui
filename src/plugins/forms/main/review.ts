@@ -52,6 +52,7 @@ import {
   itemsOf,
   itemTitleOf,
   readFormBody,
+  userOnlyItemNames,
   wholeOf,
 } from './round';
 
@@ -157,7 +158,8 @@ function researchLinesOf(
 // the `before-user` hand-off: the round, its items through each kind's
 // `reviewText`, each item's research, the items' images by path, each
 // look question's sign-off and send-backs used, the route's `before-user` hook
-// lines and the tools to call next.
+// lines and the tools to call next, leaving out answer_round and naming each
+// user-only item as recommend-only on a round that holds one.
 export function handOffText(
   kinds: readonly MainItemKind[],
   hand: HandOff,
@@ -179,16 +181,26 @@ export function handOffText(
       `${MAX_SEND_BACKS}. Record the critic's verdict in ${ROUND_PASS_TOOL} ` +
       `or ${ROUND_SEND_BACK_TOOL} looks.`,
   );
+  const userOnlyNames = userOnlyItemNames(kinds, round);
+  const answerStep =
+    userOnlyNames.length === 0
+      ? `${ROUND_ANSWER_TOOL} when every item settles or you are sure of ` +
+        'every item; '
+      : '';
+  const recommendOnly =
+    userOnlyNames.length === 0
+      ? ''
+      : ` Only the user answers ${userOnlyNames.join(', ')}: send your pick ` +
+        `for each as its recommend in ${ROUND_PASS_TOOL}.`;
   const nextLine =
-    lookLines.length === 0
+    (lookLines.length === 0
       ? `Next: call ${ROUND_PASS_TOOL} with round_id ${hand.roundId}, ` +
-        'settling in items each item a source answers; ' +
-        `${ROUND_ANSWER_TOOL} when every item settles or you are sure of ` +
-        `every item; or ${ROUND_SEND_BACK_TOOL} with a note naming what to ` +
-        'research, settle or re-ask.'
+        `settling in items each item a source answers; ${answerStep}` +
+        `or ${ROUND_SEND_BACK_TOOL} with a note naming what to research, ` +
+        'settle or re-ask.'
       : `Next: call ${ROUND_PASS_TOOL} or ${ROUND_SEND_BACK_TOOL} with ` +
         `round_id ${hand.roundId}, with the look critic's verdict for each ` +
-        'look in looks.';
+        'look in looks.') + recommendOnly;
   const block = (heading: string, lines: readonly string[]) =>
     lines.length === 0 ? [] : [heading, ...lines];
   const write = (items: readonly string[], images: readonly string[]) =>
