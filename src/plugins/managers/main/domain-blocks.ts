@@ -26,13 +26,16 @@ export interface DomainBlockSource {
 // domains with no run started since they were last forgotten, or whose every run so far failed. One run per domain at
 // a time, and a request during it runs it once more after it. Exit 0 holds the source's block, and logs the source's
 // changed line when the block changed; the source's unknown-domain exit or no program holds null; any other exit, a
-// timeout or a failed run keeps the last good block. Each failure line is logged once. `dispose` kills every run, and
-// nothing settling after it is held.
+// timeout or a failed run keeps the last good block. Each failure line is logged once. `changed` hears each domain
+// whose held value was set for the first time or to another value, once the new value is held. `dispose` kills every
+// run, and nothing settling after it is held.
 export interface DomainBlocks {
   refresh(domains: readonly string[]): void;
   ensure(domains: readonly string[]): void;
   // The domain's last good block; null before its first read, when its read built none, or once it is forgotten.
   textOf(domain: string): string | null;
+  // Whether the domain holds a value, null included: false before its first read and once it is forgotten.
+  isRead(domain: string): boolean;
   dispose(): void;
 }
 
@@ -46,6 +49,12 @@ export function createDomainBlocks(deps: {
   processes: Pick<ProcessRunner, 'run' | 'resolveProgram'>;
   log: PluginLog;
   source: DomainBlockSource;
+  // `before` is null when the domain held no value.
+  changed?: (
+    domain: string,
+    before: string | null,
+    after: string | null,
+  ) => void;
 }): DomainBlocks {
   const { processes, log, source } = deps;
   const stopRuns = new AbortController();
@@ -91,20 +100,51 @@ export function createDomainBlocks(deps: {
     return { kind: 'read', block: source.block(domain, result.stdout) };
   };
 
+  const tellChanged = (
+    domain: string,
+    before: string | null,
+    after: string | null,
+  ) => {
+    try {
+      deps.changed?.(domain, before, after);
+    } catch (error) {
+      logOnce(
+        `${source.runName(domain)} changed callback failed: ${errorText(error)}`,
+      );
+    }
+  };
+
+  // Holds `block` for the domain; when the domain held no value before or another one, logs `changedLine` when given,
+  // then tells `changed`.
+  const setHeld = (
+    domain: string,
+    block: string | null,
+    changedLine: string | null,
+  ): void => {
+    const isChanged = !blocks.has(domain) || blocks.get(domain) !== block;
+    const before = blocks.get(domain) ?? null;
+    blocks.set(domain, block);
+    if (!isChanged) {
+      return;
+    }
+    if (changedLine !== null) {
+      log(changedLine);
+    }
+    tellChanged(domain, before, block);
+  };
+
   const hold = (domain: string, outcome: RunOutcome) => {
     switch (outcome.kind) {
-      case 'read': {
-        const isChanged =
-          !blocks.has(domain) || blocks.get(domain) !== outcome.block;
-        blocks.set(domain, outcome.block);
-        if (isChanged) {
-          log(source.changedLine(domain, outcome.block));
-        }
+      case 'read':
+        setHeld(
+          domain,
+          outcome.block,
+          source.changedLine(domain, outcome.block),
+        );
         return;
-      }
       case 'dropped':
         logOnce(outcome.line);
-        blocks.set(domain, null);
+        setHeld(domain, null, null);
         return;
       case 'kept':
         logOnce(outcome.line);
@@ -173,6 +213,7 @@ export function createDomainBlocks(deps: {
       }
     },
     textOf: (domain) => blocks.get(domain) ?? null,
+    isRead: (domain) => blocks.has(domain),
     dispose() {
       disposed = true;
       stopRuns.abort();

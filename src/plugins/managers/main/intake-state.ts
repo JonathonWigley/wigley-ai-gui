@@ -5,13 +5,15 @@ import {
   type InitiativeWaits,
 } from '../contract';
 
-// One ledger `intake ledgers --json` lists: `path` is its `intake.jsonl`, and `managerSession` is null when the
-// ledger's charter names no manager. `kind` is kept whatever its word, so a reader picks the kinds it shows.
+// One ledger `intake ledgers --json` lists: `path` is its `intake.jsonl`, `managerSession` is null when the ledger's
+// charter names no manager, and `parent` is its parent domain's name, null on a root, on a non-domain ledger and from
+// an `intake` that prints none. `kind` is kept whatever its word, so a reader picks the kinds it shows.
 export interface IntakeLedger {
   ledger: string;
   kind: string;
   managerSession: string | null;
   path: string;
+  parent: string | null;
 }
 
 // Why the output was not read: a version other than 1, or a shape version 1 does not allow, the reason naming the
@@ -125,7 +127,7 @@ function readLedger(value: unknown, at: string): IntakeLedger | string {
   if (!isJsonObject(value)) {
     return unread(value, at, 'an object');
   }
-  const { ledger, kind, path } = value;
+  const { ledger, kind, path, parent } = value;
   const managerSession = value.manager_session;
   if (typeof ledger !== 'string') {
     return unread(ledger, `${at}.ledger`, 'a string');
@@ -139,7 +141,16 @@ function readLedger(value: unknown, at: string): IntakeLedger | string {
   if (typeof path !== 'string') {
     return unread(path, `${at}.path`, 'a string');
   }
-  return { ledger, kind, managerSession, path };
+  if (parent !== undefined && parent !== null && typeof parent !== 'string') {
+    return unread(parent, `${at}.parent`, 'a string or null');
+  }
+  return {
+    ledger,
+    kind,
+    managerSession,
+    path,
+    parent: typeof parent === 'string' ? parent : null,
+  };
 }
 
 // The item as an initiative, or the reason it is skipped.

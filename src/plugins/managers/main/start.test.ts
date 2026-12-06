@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DemoMainContext, DemoMainStep } from '../../../contracts/demo';
 import { readIfPresent } from '../../../contracts/files';
 import type { PresenterHookEvent } from '../../../contracts/presenter-route';
+import type { ProcessResult } from '../../../contracts/processes';
 import type { KeyedSlotWriter } from '../../../contracts/state';
 import { createDemoStepRegistry } from '../../../shared/demo-step-registry';
 import {
@@ -71,6 +72,7 @@ import {
 import { intakeOpen } from '../contract.test-support';
 import { MANAGERS_FILE } from './managers-store';
 import { taggedNote, UNTAGGED_NOTE } from './role-notes';
+import { standingChangedNote } from './standing-notes';
 import { managersMainPart } from './start';
 import { releaseLine, workerNote } from './worker-note';
 
@@ -754,7 +756,147 @@ function scriptDocsLedger(
   return scriptLedger(part, 'docs', 'Docs', items);
 }
 
-const STANDING_ARGS = ['show', 'harness', '--kind', 'process', '--brief'];
+// A node's `decision show` args: owned, its own records; passed down, its own records with `inherit`.
+const ownArgs = (node: string) => [
+  'show',
+  node,
+  '--own',
+  '--kind',
+  'process',
+  '--brief',
+];
+const passedDownArgs = (node: string) => [
+  'show',
+  node,
+  '--own',
+  '--passed-down',
+  '--kind',
+  'process',
+  '--brief',
+];
+
+const STANDING_ARGS = ownArgs('harness');
+
+// A run that exits 0 printing `stdout`.
+function exitedZero(stdout: string): ProcessResult {
+  return { code: 0, stdout, stderr: '', timedOut: false };
+}
+
+// Scripts `intake` to list `ledgers` in the order given, each a domain ledger holding no item under `/domains`, with
+// its manager session and parent, then runs the minute's rescan a start with no `intake` run scripted waits for, and
+// lets every show and `decision` read it starts settle.
+async function scriptTree(
+  part: Part,
+  ledgers: readonly {
+    ledger: string;
+    managerSession: string;
+    parent: string | null;
+  }[],
+) {
+  const { processes } = part.harness;
+  processes.script(
+    'intake',
+    ['ledgers', '--json'],
+    exitedZero(
+      JSON.stringify({
+        version: 1,
+        ledgers: ledgers.map(({ ledger, managerSession, parent }) => ({
+          ledger,
+          kind: 'domain',
+          manager_session: managerSession,
+          path: `/domains/${ledger}/intake.jsonl`,
+          parent,
+        })),
+      }),
+    ),
+  );
+  for (const { ledger, managerSession } of ledgers) {
+    processes.script(
+      'intake',
+      ['show', ledger, '--json'],
+      exitedZero(
+        JSON.stringify({
+          version: 1,
+          ledger,
+          manager_session: managerSession,
+          items: [],
+        }),
+      ),
+    );
+  }
+  part.harness.advance(60_000);
+  await settleRuns();
+}
+
+// Lets a chain of runs, each started when the one before settled, settle.
+async function settleRuns() {
+  for (let round = 0; round < 5; round++) {
+    await flush();
+  }
+}
+
+// The standing instructions records `scriptTreeDecisions` prints: `managers`' own and passed down (a second passed-down
+// record for a change), and each child's own.
+const OWN_M = 'D1 [own] Managers record for its owner';
+const DOWN_M = 'D2 [down] Managers record passed down';
+const DOWN_M2 = 'D3 [down] A new managers record passed down';
+const OWN_T = 'D1 [tiki] Tiki Smash record';
+const OWN_A = 'D1 [engine] Auri Engine record';
+const OWN_NG = 'D1 [ng] NG Framework record';
+
+// Scripts `decision` for the nodes of the tree fixtures, each with one record.
+function scriptTreeDecisions(part: Part) {
+  const { processes } = part.harness;
+  processes.script('decision', ownArgs('managers'), exitedZero(`${OWN_M}\n`));
+  processes.script(
+    'decision',
+    passedDownArgs('managers'),
+    exitedZero(`${DOWN_M}\n`),
+  );
+  processes.script('decision', ownArgs('tiki-smash'), exitedZero(`${OWN_T}\n`));
+  processes.script(
+    'decision',
+    ownArgs('auri-engine'),
+    exitedZero(`${OWN_A}\n`),
+  );
+  processes.script(
+    'decision',
+    ownArgs('ng-framework'),
+    exitedZero(`${OWN_NG}\n`),
+  );
+}
+
+// Managers `m` (Docs) with worker `w`, and `p` (Plain).
+const TWO_MANAGERS: ManagersState = {
+  managers: {
+    m: { answersForms: false, workerRules: '' },
+    p: { answersForms: false, workerRules: '' },
+  },
+  workers: { w: 'm' },
+  ended: {},
+};
+
+// The root `managers` with no manager row, its child `tiki-smash` of Docs (`m`) and its child `ng-framework` of Plain
+// (`p`).
+const TIKI_TREE = [
+  { ledger: 'managers', managerSession: 'Work Harness', parent: null },
+  { ledger: 'tiki-smash', managerSession: 'Docs', parent: 'managers' },
+  { ledger: 'ng-framework', managerSession: 'Plain', parent: 'managers' },
+];
+
+// The research index lines of a child domain, and of the root.
+const REPORT_LINES =
+  'R12 2026-12-04 Instruction scopes and workstreams\nR11 2026-12-02 Pool clone leases\nR10 2026-11-30 Look critic';
+const ROOT_REPORT_LINE = 'R13 2026-12-05 Manager domains';
+
+// Each standing note the fake mailbox took, as [to, body].
+function standingNotesMailed(part: Part): [string, string][] {
+  return part
+    .mailed()
+    .flatMap(([to, kind, body]) =>
+      kind === 'standing-changed' ? [[to, body] as [string, string]] : [],
+    );
+}
 const STANDING_LINES =
   'D32 [push] Push only when the user asks — why: pushes reach the team — user 2026-12-01\n' +
   'D33 [merge] Merge with --no-ff — why: keeps the history — user 2026-12-02 (until 2026-12-31)';
@@ -2506,37 +2648,214 @@ describe('managersMainPart', () => {
     );
   });
 
-  // Breaks if a worker's start misses the research index of its manager's domain, or the wiring reads it from another
-  // program or domain.
-  it('rowInstructions_WorkerNote_CarriesTheResearchIndex', async () => {
-    const reportLines =
-      'R12 2026-12-04 Instruction scopes and workstreams\nR11 2026-12-02 Pool clone leases\nR10 2026-11-30 Look critic';
+  // Breaks if an ancestor the manager does not own is read without `--passed-down`, a node it owns is read as passed
+  // down or pinned twice, or the blocks come in `intake`'s order rather than root first.
+  it.each<{
+    given: string;
+    ledgers: {
+      ledger: string;
+      managerSession: string;
+      parent: string | null;
+    }[];
+    text: string;
+  }>([
+    {
+      given:
+        'a child-domain manager pins the passed-down root, then its own node',
+      ledgers: [
+        { ledger: 'managers', managerSession: 'Work Harness', parent: null },
+        { ledger: 'tiki-smash', managerSession: 'Docs', parent: 'managers' },
+      ],
+      text: `Standing instructions (managers)\n${DOWN_M}\n\nStanding instructions (tiki-smash)\n${OWN_T}`,
+    },
+    {
+      given: 'a root-owning manager pins the root once, owned',
+      ledgers: [
+        { ledger: 'auri-engine', managerSession: 'Docs', parent: 'managers' },
+        { ledger: 'managers', managerSession: 'Docs', parent: null },
+      ],
+      text: `Standing instructions (managers)\n${OWN_M}\n\nStanding instructions (auri-engine)\n${OWN_A}`,
+    },
+  ])('managerRules_PinOneBlockPerNodeRootFirst: $given', async (test) => {
     const part = await startPart({
       rows: ROWS,
-      roles: { m: 'manager', w: 'worker' },
-      file: JSON.stringify(LINKED_WITH_RULES),
-      pinnedRules: true,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
     });
     await flush();
-    const { processes } = part.harness;
-    processes.scriptProgram('research', { command: 'research', args: [] });
-    processes.script('research', ['cards', '--domain', 'harness'], {
-      code: 0,
-      stdout: `${reportLines}\n`,
-      stderr: '',
-      timedOut: false,
-    });
-    await scriptLedger(part, 'harness', 'Docs', []);
-    await flush();
+    scriptTreeDecisions(part);
 
-    expect(part.rowNote({ rowId: 'w', startedBy: null })).toBe(
-      workerNote(
-        { title: 'Docs', rowId: 'm', rules: RULES },
-        PINNED_WORKER,
-        `Research index (harness)\n${reportLines}`,
-      ),
+    await scriptTree(part, test.ledgers);
+
+    expect(part.rowNote({ rowId: 'm', startedBy: null })).toBe(test.text);
+  });
+
+  // Breaks if a running manager misses a changed block on its chain, or a resting one is sent it.
+  it('standingNotes_RunningManagerHearsAChangedNodeBlock', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager', p: 'manager' },
+      file: JSON.stringify(TWO_MANAGERS),
+    });
+    await flush();
+    scriptTreeDecisions(part);
+    await scriptTree(part, TIKI_TREE);
+    part.chatSessions.set('m', { running: true } as ChatSessionInfo);
+    part.rowNote({ rowId: 'm', startedBy: null });
+
+    part.harness.processes.script(
+      'decision',
+      passedDownArgs('managers'),
+      exitedZero(`${DOWN_M}\n${DOWN_M2}\n`),
+    );
+    await part.harness.files.write('/domains/managers/decisions.jsonl', '{}\n');
+    await settleRuns();
+
+    expect(standingNotesMailed(part)).toEqual([
+      [
+        'm',
+        standingChangedNote(
+          'managers',
+          `Standing instructions (managers)\n${DOWN_M}\n${DOWN_M2}`,
+        ),
+      ],
+    ]);
+  });
+
+  // Breaks if a manager whose process started before its node's first read never hears the block, or one started
+  // after the read, whose pin carried it, hears it again.
+  it('standingNotes_FirstReadAfterStart_ManagerHearsIt', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager', p: 'manager' },
+      file: JSON.stringify(TWO_MANAGERS),
+    });
+    await flush();
+    scriptTreeDecisions(part);
+    const tikiRead = deferred<ProcessResult>();
+    part.harness.processes.script(
+      'decision',
+      ownArgs('tiki-smash'),
+      tikiRead.promise,
+    );
+    await scriptTree(part, TIKI_TREE);
+    part.chatSessions.set('m', { running: true } as ChatSessionInfo);
+    part.rowNote({ rowId: 'm', startedBy: null });
+
+    tikiRead.resolve(exitedZero(`${OWN_T}\n`));
+    await settleRuns();
+    part.chatSessions.set('p', { running: true } as ChatSessionInfo);
+    part.rowNote({ rowId: 'p', startedBy: null });
+    await part.harness.files.write(
+      '/domains/ng-framework/decisions.jsonl',
+      '{}\n',
+    );
+    await settleRuns();
+
+    expect(standingNotesMailed(part)).toEqual([
+      [
+        'm',
+        standingChangedNote(
+          'tiki-smash',
+          `Standing instructions (tiki-smash)\n${OWN_T}`,
+        ),
+      ],
+    ]);
+  });
+
+  // Breaks if a node one manager owns and another inherits is read through one source for both, or read once per
+  // manager.
+  it('realManagerNodes_SharedNodeReadOnceBySource', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager', p: 'manager' },
+      file: JSON.stringify(TWO_MANAGERS),
+    });
+    await flush();
+    scriptTreeDecisions(part);
+    await scriptTree(part, [
+      { ledger: 'managers', managerSession: 'Docs', parent: null },
+      { ledger: 'tiki-smash', managerSession: 'Plain', parent: 'managers' },
+    ]);
+    const { processes } = part.harness;
+    processes.runs.length = 0;
+
+    await part.harness.files.write(
+      '/domains/tiki-smash/decisions.jsonl',
+      '{}\n',
+    );
+    await settleRuns();
+
+    expect(
+      processes.runs
+        .filter(({ command }) => command === 'decision')
+        .map(({ args }) => args.join(' '))
+        .sort(),
+    ).toEqual(
+      [ownArgs('managers'), passedDownArgs('managers'), ownArgs('tiki-smash')]
+        .map((args) => args.join(' '))
+        .sort(),
     );
   });
+
+  // Breaks if a worker's start misses the research index of its manager's domains, takes them out of root-first
+  // order, or the wiring reads it from another program or domain.
+  it.each<{
+    given: string;
+    ledgers: {
+      ledger: string;
+      managerSession: string;
+      parent: string | null;
+    }[];
+    index: string;
+  }>([
+    {
+      given: 'one domain',
+      ledgers: [{ ledger: 'harness', managerSession: 'Docs', parent: null }],
+      index: `Research index (harness)\n${REPORT_LINES}`,
+    },
+    {
+      given: 'two domains, listed child first',
+      ledgers: [
+        { ledger: 'auri-engine', managerSession: 'Docs', parent: 'managers' },
+        { ledger: 'managers', managerSession: 'Docs', parent: null },
+      ],
+      index: `Research index (managers)\n${ROOT_REPORT_LINE}\n\nResearch index (auri-engine)\n${REPORT_LINES}`,
+    },
+  ])(
+    'rowInstructions_WorkerNote_CarriesTheResearchIndex: $given',
+    async (test) => {
+      const part = await startPart({
+        rows: ROWS,
+        roles: { m: 'manager', w: 'worker' },
+        file: JSON.stringify(LINKED_WITH_RULES),
+        pinnedRules: true,
+      });
+      await flush();
+      const { processes } = part.harness;
+      processes.scriptProgram('research', { command: 'research', args: [] });
+      for (const [domain, lines] of [
+        ['harness', REPORT_LINES],
+        ['auri-engine', REPORT_LINES],
+        ['managers', ROOT_REPORT_LINE],
+      ]) {
+        processes.script(
+          'research',
+          ['cards', '--domain', domain],
+          exitedZero(`${lines}\n`),
+        );
+      }
+      await scriptTree(part, test.ledgers);
+
+      expect(part.rowNote({ rowId: 'w', startedBy: null })).toBe(
+        workerNote(
+          { title: 'Docs', rowId: 'm', rules: RULES },
+          PINNED_WORKER,
+          test.index,
+        ),
+      );
+    },
+  );
 
   // Breaks if a report filed in the research store waits for an intake ledger change or a worker start before the
   // research index is read again.

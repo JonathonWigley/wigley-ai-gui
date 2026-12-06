@@ -69,7 +69,8 @@ function shown(
 }
 
 describe('readLedgers', () => {
-  // Breaks if a kind is filtered here, a null manager session fails the read, or a bad entry passes.
+  // Breaks if a kind is filtered here, a null manager session fails the read, a bad entry passes, the parent is
+  // dropped, or a missing parent leaves the whole list unread.
   it.each<{ case: string; stdout: string; read: LedgersRead }>([
     {
       case: 'ok',
@@ -93,14 +94,72 @@ describe('readLedgers', () => {
             kind: 'domain',
             managerSession: 'Harness',
             path: '/d/harness/intake.jsonl',
+            parent: null,
           },
           {
             ledger: 'row-7',
             kind: 'session',
             managerSession: null,
             path: '/s/row-7/intake.jsonl',
+            parent: null,
           },
         ],
+      },
+    },
+    {
+      case: 'parent read',
+      stdout: JSON.stringify({
+        version: 1,
+        ledgers: [
+          { ...HARNESS, parent: 'managers' },
+          { ...HARNESS, ledger: 'managers', parent: null },
+        ],
+      }),
+      read: {
+        kind: 'ok',
+        ledgers: [
+          {
+            ledger: 'harness',
+            kind: 'domain',
+            managerSession: 'Harness',
+            path: '/d/harness/intake.jsonl',
+            parent: 'managers',
+          },
+          {
+            ledger: 'managers',
+            kind: 'domain',
+            managerSession: 'Harness',
+            path: '/d/harness/intake.jsonl',
+            parent: null,
+          },
+        ],
+      },
+    },
+    {
+      case: 'missing parent reads null',
+      stdout: JSON.stringify({ version: 1, ledgers: [HARNESS] }),
+      read: {
+        kind: 'ok',
+        ledgers: [
+          {
+            ledger: 'harness',
+            kind: 'domain',
+            managerSession: 'Harness',
+            path: '/d/harness/intake.jsonl',
+            parent: null,
+          },
+        ],
+      },
+    },
+    {
+      case: 'parent not a string is invalid',
+      stdout: JSON.stringify({
+        version: 1,
+        ledgers: [{ ...HARNESS, parent: 7 }],
+      }),
+      read: {
+        kind: 'invalid',
+        reason: 'ledgers.0.parent is not a string or null',
       },
     },
     {

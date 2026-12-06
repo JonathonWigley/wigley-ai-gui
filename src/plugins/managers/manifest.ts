@@ -23,9 +23,12 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // the row stops being a manager. A tag sets the session's model and effort from the `model` and `effort` settings.
 // Every manager row is chat-only, so its chat draws only the user and the manager and its composer only the box. Main
 // also reads each tagged manager's initiatives from the intake tool's ledgers (`intake ledgers` and `intake show`,
-// read only) into the `managers.initiatives` keyed slot, pins at each manager row's process start, after the manager
-// rules, its domain's standing instructions (`decision show <domain> --kind process --brief`, read only, rerun at each
-// change the ledgers' watch hears), puts each manager row on workflow's Manager flow, its stage Waiting on you while
+// read only) into the `managers.initiatives` keyed slot, every ledger of the manager's domains root first, pins at each
+// manager row's process start, after the manager rules, one standing instructions block per node on its domains'
+// chains, root first (`decision show <node> --own --kind process --brief` for a node it owns, with `--passed-down` for
+// an ancestor it does not, read only, rerun at each change the ledgers' watch hears), tells a running manager of a
+// changed block, a node's first read included, as a `standing-changed` event through the mailbox that leads its next
+// turn, puts each manager row on workflow's Manager flow, its stage Waiting on you while
 // the row's top activity in `sessions.activity` is Needs you, else Reviewing while it holds a worker's form, else
 // Managing, with its initiatives that need the user counted, and offers a drive run the `managers.seed` and
 // `managers.setRules` fixtures. Its page part draws the Managers section at the top of the side bar, each manager drawn
@@ -42,7 +45,7 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // chat-only manager rows, a row's role, its change and its rules, and the messages the user typed in a manager's chat
 // (`userTyped`), the send of a forwarded approval (`sendIntoTurn`, else `send`), the close of the manager a takeover
 // ends (`close`), and the profile a hand-off launches its successor on and a manager's close records (`launch`,
-// `profileOf`). Main names `mailbox` for the stop, stall, end, role, link and review reminder events it sends (`send`),
+// `profileOf`). Main names `mailbox` for the stop, stall, end, role, link, standing and review reminder events it sends (`send`),
 // and the stop hold it puts on a manager and releases (`hold`, `release`). It names `agent-commands` for the exemptions
 // that let a manager run its worker's stage action, and close its idle worker, with no Allow. Main names `workflow` for
 // a manager's Manager flow base and a worker's stage and its workflow's declared stages, and `forms` for the send rule

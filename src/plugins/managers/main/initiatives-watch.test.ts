@@ -27,12 +27,17 @@ const ROOT = '/d';
 const LEDGERS = ['ledgers', '--json'];
 const showArgs = (ledger: string) => ['show', ledger, '--json'];
 
-function ledgerEntry(ledger: string, kind = 'domain') {
+function ledgerEntry(
+  ledger: string,
+  kind = 'domain',
+  parent: string | null = null,
+) {
   return {
     ledger,
     kind,
     manager_session: `${ledger} manager`,
     path: `${ROOT}/${ledger}/intake.jsonl`,
+    parent,
   };
 }
 
@@ -92,6 +97,7 @@ function startWatch(processes: FakeProcesses) {
   };
   const signals: AbortSignal[] = [];
   const logs: string[] = [];
+  const published: InitiativesSnapshot[] = [];
   const watch = createInitiativesWatch({
     processes: {
       resolveProgram: (name) => processes.resolveProgram(name),
@@ -106,13 +112,15 @@ function startWatch(processes: FakeProcesses) {
     paths: posixPaths,
     timers: timers.timers,
     log: (line) => logs.push(line),
-    changed: () => undefined,
+    changed: (snapshot) => published.push(snapshot),
   });
   return {
     watch,
     timers,
     processes,
     logs,
+    // Each snapshot `changed` heard, in order.
+    published,
     // A change the OS reports under the root, relative to it.
     change: (path: string) => watches.at(-1)?.onChange(path),
     lastOptions: () => watches.at(-1)?.options,
@@ -401,6 +409,11 @@ describe('createInitiativesWatch', () => {
       closed: 1,
       aborted: true,
     },
+    {
+      case: "a known ledger's domain.json change reruns ledgers and show for it",
+      act: ({ change }) => change('harness/domain.json'),
+      runs: [...START_RUNS, 'ledgers', 'show harness'],
+    },
   ])(
     'initiativesWatch ($case)',
     async ({ setup, act, runs, shown, logs, watched, closed, aborted }) => {
@@ -423,6 +436,70 @@ describe('createInitiativesWatch', () => {
       });
     },
   );
+
+  // Breaks if the chain loses a node whose intake read failed, or a non-domain ledger joins the tree.
+  it('snapshot_ParentsListEveryDomainLedger', async () => {
+    const processes = new FakeProcesses();
+    processes.script(
+      'intake',
+      LEDGERS,
+      ledgersResult(
+        ledgerEntry('harness', 'domain', 'managers'),
+        ledgerEntry('managers'),
+        ledgerEntry('row-7', 'session'),
+      ),
+    );
+    processes.script(
+      'intake',
+      showArgs('harness'),
+      showResult('harness', 'H1'),
+    );
+    processes.script('intake', showArgs('managers'), {
+      code: 2,
+      stdout: '',
+      stderr: "intake: unknown ledger 'managers'\n",
+      timedOut: false,
+    });
+    const { watch } = startWatch(processes);
+    await settled();
+
+    expect({
+      shown: textsOf(watch.snapshot()),
+      parents: watch.snapshot().parents,
+    }).toEqual({
+      shown: { harness: ['Request H1'] },
+      parents: { harness: 'managers', managers: null },
+    });
+  });
+
+  // Breaks if a reparent in a known ledger's charter waits for an unrelated relist, or for a show that keeps its last
+  // read, before the new parent is published.
+  it('reparent_CharterChange_PublishesTheNewParent', async () => {
+    const started = startWatch(scriptedProcesses());
+    await settled();
+    started.processes.script(
+      'intake',
+      LEDGERS,
+      ledgersResult(
+        ledgerEntry('harness', 'domain', 'factory'),
+        ledgerEntry('factory'),
+      ),
+    );
+    started.processes.script('intake', showArgs('harness'), {
+      code: 1,
+      stdout: '',
+      stderr: 'ValueError: bad line\n',
+      timedOut: false,
+    });
+
+    started.change('harness/domain.json');
+    await settled();
+
+    expect(started.published.at(-1)?.parents).toEqual({
+      harness: 'factory',
+      factory: null,
+    });
+  });
 });
 
 function row(sessionId: string, user: string | null): SessionRow {
@@ -469,6 +546,44 @@ const SNAPSHOT: InitiativesSnapshot = {
       initiatives: [initiative('D1')],
     },
   ],
+  parents: { harness: null, docs: null },
+};
+
+function domainLedger(
+  ledger: string,
+  managerSession: string,
+  ...ids: string[]
+): InitiativesSnapshot['ledgers'][number] {
+  return {
+    ledger,
+    kind: 'domain',
+    managerSession,
+    initiatives: ids.map(initiative),
+  };
+}
+
+// `managers` with the child `auri-engine` of "Work Harness" and the child `tiki-smash` of "Tiki Smash", listed by
+// folder name as `intake ledgers` sorts them: the child first.
+const TREE: InitiativesSnapshot = {
+  ledgers: [
+    domainLedger('auri-engine', 'Work Harness', 'A1', 'A2'),
+    domainLedger('managers', 'Work Harness', 'M1'),
+    domainLedger('tiki-smash', 'Tiki Smash', 'T1'),
+  ],
+  parents: {
+    'auri-engine': 'managers',
+    managers: null,
+    'tiki-smash': 'managers',
+  },
+};
+
+// Two roots of one title, listed out of name order.
+const ROOTS: InitiativesSnapshot = {
+  ledgers: [
+    domainLedger('b-root', 'Roots', 'B1'),
+    domainLedger('a-root', 'Roots', 'R1'),
+  ],
+  parents: { 'b-root': null, 'a-root': null },
 };
 
 function managersOf(...rowIds: string[]): ManagersState {
@@ -482,35 +597,37 @@ function managersOf(...rowIds: string[]): ManagersState {
 }
 
 describe('initiativesByRow and ledgerByRow', () => {
-  // Breaks if a worker row with the manager's title takes the ledger, the order is not the rows', or the two pick
-  // different ledgers for one row.
+  // Breaks if a worker row with the manager's title takes the ledger, the order is not the rows', the two pick
+  // different ledgers for one row, a second ledger of one title is lost, ordered by `intake`'s list, or handed to the
+  // second row.
   it.each<{
     case: string;
+    snapshot?: InitiativesSnapshot;
     managers: ManagersState;
     rows: SessionRow[];
     byRow: Record<string, string[]>;
-    ledgers: Record<string, string | null>;
+    ledgers: Record<string, string[]>;
   }>([
     {
       case: 'title match',
       managers: managersOf('m'),
       rows: [row('w', 'Harness'), row('m', 'Harness')],
       byRow: { m: ['H1', 'H2'] },
-      ledgers: { m: 'harness' },
+      ledgers: { m: ['harness'] },
     },
     {
       case: 'editableTitle wins over label',
       managers: managersOf('d', 'm'),
       rows: [row('d', 'Harness'), row('m', null)],
       byRow: { d: ['H1', 'H2'], m: [] },
-      ledgers: { d: 'harness', m: null },
+      ledgers: { d: ['harness'], m: [] },
     },
     {
       case: 'two managers share the title: first in row order',
       managers: managersOf('m1', 'm2'),
       rows: [row('m2', 'Harness'), row('m1', 'Harness')],
       byRow: { m2: ['H1', 'H2'], m1: [] },
-      ledgers: { m2: 'harness', m1: null },
+      ledgers: { m2: ['harness'], m1: [] },
     },
     {
       case: 'untagged row gets no key',
@@ -524,27 +641,51 @@ describe('initiativesByRow and ledgerByRow', () => {
       managers: managersOf('m'),
       rows: [row('m', 'Unmatched')],
       byRow: { m: [] },
-      ledgers: { m: null },
+      ledgers: { m: [] },
     },
     {
       case: 'the label matches a second ledger',
       managers: managersOf('d', 'm'),
       rows: [row('m', 'Harness'), row('d', null)],
       byRow: { m: ['H1', 'H2'], d: ['D1'] },
-      ledgers: { m: 'harness', d: 'docs' },
+      ledgers: { m: ['harness'], d: ['docs'] },
+    },
+    {
+      case: 'one title owns two ledgers: root first, items concatenated',
+      snapshot: TREE,
+      managers: managersOf('m', 't'),
+      rows: [row('m', 'Work Harness'), row('t', 'Tiki Smash')],
+      byRow: { m: ['M1', 'A1', 'A2'], t: ['T1'] },
+      ledgers: { m: ['managers', 'auri-engine'], t: ['tiki-smash'] },
+    },
+    {
+      case: 'two roots of one title sort by name',
+      snapshot: ROOTS,
+      managers: managersOf('m'),
+      rows: [row('m', 'Roots')],
+      byRow: { m: ['R1', 'B1'] },
+      ledgers: { m: ['a-root', 'b-root'] },
+    },
+    {
+      case: 'two managers share the title: the first takes every ledger',
+      snapshot: TREE,
+      managers: managersOf('m1', 'm2'),
+      rows: [row('m2', 'Work Harness'), row('m1', 'Work Harness')],
+      byRow: { m2: ['M1', 'A1', 'A2'], m1: [] },
+      ledgers: { m2: ['managers', 'auri-engine'], m1: [] },
     },
   ])(
     'initiativesByRow and ledgerByRow ($case)',
-    ({ managers, rows, byRow, ledgers }) => {
+    ({ snapshot = SNAPSHOT, managers, rows, byRow, ledgers }) => {
       const ids = Object.fromEntries(
-        Object.entries(initiativesByRow(SNAPSHOT, managers, rows)).map(
+        Object.entries(initiativesByRow(snapshot, managers, rows)).map(
           ([rowId, list]) => [rowId, list.map(({ id }) => id)],
         ),
       );
 
       expect({
         initiatives: ids,
-        ledgers: ledgerByRow(SNAPSHOT, managers, rows),
+        ledgers: ledgerByRow(snapshot, managers, rows),
       }).toEqual({ initiatives: byRow, ledgers });
     },
   );

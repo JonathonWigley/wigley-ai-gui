@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { standingBlock } from './standing-instructions';
+import type { DomainBlockSource } from './domain-blocks';
+import {
+  PASSED_DOWN_INSTRUCTIONS,
+  STANDING_INSTRUCTIONS,
+  standingBlock,
+} from './standing-instructions';
 
 const PUSH_LINE =
   'D32 [push] Push only when the user asks — why: pushes reach the team — user 2026-12-01';
@@ -31,5 +36,40 @@ describe('standingBlock', () => {
     },
   ])('standingBlock_HeadingThenOutput ($case)', ({ output, block }) => {
     expect(standingBlock('harness', output)).toBe(block);
+  });
+});
+
+describe('standing sources', () => {
+  // Breaks if an ancestor is read without `--passed-down`, an owned node without `--own`, or the two blocks head
+  // differently.
+  it.each<{ case: string; source: DomainBlockSource; args: string[] }>([
+    {
+      case: 'owned',
+      source: STANDING_INSTRUCTIONS,
+      args: ['show', 'managers', '--own', '--kind', 'process', '--brief'],
+    },
+    {
+      case: 'passed down',
+      source: PASSED_DOWN_INSTRUCTIONS,
+      args: [
+        'show',
+        'managers',
+        '--own',
+        '--passed-down',
+        '--kind',
+        'process',
+        '--brief',
+      ],
+    },
+  ])('sources_ArgsAndHeading ($case)', ({ source, args }) => {
+    expect({
+      program: source.program,
+      args: source.args('managers'),
+      block: source.block('managers', `${PUSH_LINE}\n`),
+    }).toEqual({
+      program: 'decision',
+      args,
+      block: `Standing instructions (managers)\n${PUSH_LINE}`,
+    });
   });
 });

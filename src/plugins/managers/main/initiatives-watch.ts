@@ -13,10 +13,13 @@ import { isSameJson } from '../../../shared/json';
 import { programNotFoundMessage } from '../../../shared/program-lookup';
 import { editableTitle, type SessionRow } from '../../sessions/contract';
 import type { Initiative, ManagersState } from '../contract';
+import { rootFirst } from './domain-tree';
 import { type IntakeLedger, readLedgerShow, readLedgers } from './intake-state';
 
 // The kind of ledger a manager session keeps; the watch shows no other kind.
 const DOMAIN_LEDGER = 'domain';
+// A domain folder's charter, which holds its parent.
+const CHARTER_FILE = 'domain.json';
 const RUN_TIMEOUT_MS = 30_000;
 const RETRY_MS = 60_000;
 // `intake show`'s exit for a ledger it does not know or cannot read.
@@ -30,17 +33,19 @@ export interface LedgerInitiatives {
   initiatives: readonly Initiative[];
 }
 
-// Every domain ledger with a good read, in `intake ledgers`' order.
+// Every domain ledger with a good read, in `intake ledgers`' order, and the parent of every domain ledger
+// `intake ledgers` lists, by ledger name, whether its `show` read or not.
 export interface InitiativesSnapshot {
   ledgers: readonly LedgerInitiatives[];
+  parents: Readonly<Record<string, string | null>>;
 }
 
 // Holds the items of every domain ledger the `intake` tool lists, from `intake ledgers --json` and one
 // `intake show <ledger> --json` per ledger, and calls `changed` with the new snapshot after each change. Only runs the
 // two commands: it never writes a ledger and never reads its files. It watches each folder holding the ledgers'
-// folders: a change under a ledger's folder shows that ledger again, the folder itself changing or a change naming a
-// folder no ledger has lists the ledgers again, a watch error rescans, and missed changes list and show every ledger
-// again. One `show` runs per ledger at a time, and a change during it runs one more after it. A ledger whose `show`
+// folders: a change under a ledger's folder shows that ledger again, the folder itself or its `domain.json` changing,
+// or a change naming a folder no ledger has, lists the ledgers again, a watch error rescans, and missed changes list and
+// show every ledger again. A list that changes a domain's parent publishes a snapshot. One `show` runs per ledger at a time, and a change during it runs one more after it. A ledger whose `show`
 // exits 2 or answers an unknown version shows nothing; any other failed `show` keeps the ledger's last good read. No
 // `intake` program, a failed `ledgers` run or no ledger to watch shows nothing and scans again a minute later. Each
 // line is logged once. Every run is killed at `dispose`, and `rescan` after it does nothing.
@@ -107,6 +112,9 @@ export function createInitiativesWatch(deps: {
         ? [{ ledger: entry.ledger, kind: entry.kind, ...read }]
         : [];
     }),
+    parents: Object.fromEntries(
+      ledgers.filter(isDomain).map((entry) => [entry.ledger, entry.parent]),
+    ),
   });
 
   const publish = () => {
@@ -164,8 +172,10 @@ export function createInitiativesWatch(deps: {
     }
   };
 
-  // Takes the new list, forgetting the read of each ledger it no longer lists.
+  // Takes the new list, forgetting the read of each ledger it no longer lists, and publishes when that dropped a read
+  // or a domain's parent changed.
   const takeLedgers = (read: readonly IntakeLedger[]) => {
+    const parentsBefore = snapshot().parents;
     ledgers = read;
     let dropped = false;
     for (const ledger of [...shown.keys()]) {
@@ -174,7 +184,7 @@ export function createInitiativesWatch(deps: {
         dropped = true;
       }
     }
-    if (dropped) {
+    if (dropped || !isSameJson(parentsBefore, snapshot().parents)) {
       publish();
     }
   };
@@ -340,9 +350,10 @@ export function createInitiativesWatch(deps: {
     const entry = ledgers.find((each) =>
       paths.samePath(paths.parent(each.path), paths.join(root, folder)),
     );
+    const isCharter = segments.length === 2 && segments[1] === CHARTER_FILE;
     if (entry === undefined) {
       relist(current);
-    } else if (segments.length === 1) {
+    } else if (segments.length === 1 || isCharter) {
       relist(current, { ledger: entry.ledger });
     } else if (isDomain(entry)) {
       requestShow(current, entry.ledger);
@@ -423,15 +434,15 @@ export function createInitiativesWatch(deps: {
   };
 }
 
-// Each tagged manager row's domain ledger name by row id: the first domain ledger whose manager session equals the
-// row's title (its editable title, else its label), taken only by the first manager row in `rows`' order with that
-// title; null when no ledger matches. A row `managers` does not tag gets no key.
+// Each tagged manager row's domain ledger names by row id, root first (`rootFirst`): every domain ledger whose manager
+// session equals the row's title (its editable title, else its label), taken only by the first manager row in `rows`'
+// order with that title; `[]` when no ledger matches. A row `managers` does not tag gets no key.
 export function ledgerByRow(
   snapshot: InitiativesSnapshot,
   managers: ManagersState,
   rows: readonly SessionRow[],
-): Record<string, string | null> {
-  const byRow: Record<string, string | null> = {};
+): Record<string, readonly string[]> {
+  const byRow: Record<string, readonly string[]> = {};
   const titlesTaken = new Set<string>();
   for (const row of rows) {
     if (!Object.hasOwn(managers.managers, row.sessionId)) {
@@ -439,38 +450,38 @@ export function ledgerByRow(
     }
     const title = editableTitle(row.titles) || row.label;
     byRow[row.sessionId] = titlesTaken.has(title)
-      ? null
-      : ledgerOf(snapshot, title);
+      ? []
+      : rootFirst(snapshot.parents, ledgersOf(snapshot, title));
     titlesTaken.add(title);
   }
   return byRow;
 }
 
-// Each tagged manager row's initiatives by row id: the items of its ledger by `ledgerByRow`, `[]` when it has none.
+// Each tagged manager row's initiatives by row id: the items of its ledgers by `ledgerByRow`, one ledger after
+// another in that order, `[]` when it has none.
 export function initiativesByRow(
   snapshot: InitiativesSnapshot,
   managers: ManagersState,
   rows: readonly SessionRow[],
 ): Record<string, readonly Initiative[]> {
   const byRow: Record<string, readonly Initiative[]> = {};
-  for (const [rowId, ledger] of Object.entries(
+  for (const [rowId, rowLedgers] of Object.entries(
     ledgerByRow(snapshot, managers, rows),
   )) {
-    byRow[rowId] =
-      snapshot.ledgers.find((each) => each.ledger === ledger)?.initiatives ??
-      [];
+    byRow[rowId] = rowLedgers.flatMap(
+      (ledger) =>
+        snapshot.ledgers.find((each) => each.ledger === ledger)?.initiatives ??
+        [],
+    );
   }
   return byRow;
 }
 
-// The name of the first domain ledger whose manager session is `title`; null when none is.
-function ledgerOf(snapshot: InitiativesSnapshot, title: string): string | null {
-  for (const each of snapshot.ledgers) {
-    if (isDomain(each) && each.managerSession === title) {
-      return each.ledger;
-    }
-  }
-  return null;
+// The name of every domain ledger whose manager session is `title`, in the snapshot's order.
+function ledgersOf(snapshot: InitiativesSnapshot, title: string): string[] {
+  return snapshot.ledgers
+    .filter((each) => isDomain(each) && each.managerSession === title)
+    .map((each) => each.ledger);
 }
 
 // Writes `byRow` to the slot: deletes each key it no longer holds and sets each one whose value changed.

@@ -48,7 +48,8 @@ import {
 import layoutTypes from '../layouts/layout.d.ts?raw';
 import { managersManifest } from '../manifest';
 import { registerDemoSteps } from './demo-steps';
-import { createDomainBlocks } from './domain-blocks';
+import { createDomainBlocks, type DomainBlocks } from './domain-blocks';
+import { nodesOfDomains, type RowNode } from './domain-tree';
 import { addDriveActions } from './drive-actions';
 import { createManagerHooks } from './hooks';
 import {
@@ -89,7 +90,11 @@ import { createRoleNotes } from './role-notes';
 import { createRulesTool, RULES_TOOLS, SET_WORKER_RULES } from './rules-tool';
 import { createSeedStore } from './seed-store';
 import { managersSelfTestScript } from './selftest-script';
-import { STANDING_INSTRUCTIONS } from './standing-instructions';
+import {
+  PASSED_DOWN_INSTRUCTIONS,
+  STANDING_INSTRUCTIONS,
+} from './standing-instructions';
+import { createStandingNotes } from './standing-notes';
 import { createStopReports } from './stop-reports';
 import { createTakeOver } from './take-over';
 import { workerNote } from './worker-note';
@@ -293,29 +298,44 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const isManagerRole = (rowId: string): boolean =>
       chat.roleOf(rowId) === api.settings().role;
 
-    // Each domain's standing instructions and research index as last read; nothing pushes them to a running session.
+    // Each node's standing instructions as last read: `standing` for a node a manager owns, `passedDown` for an
+    // ancestor of a manager's domain that it does not own. A change reaches each running manager through
+    // `standingNotes`. Each owned domain's research index as last read, which nothing pushes to a running session.
     const standing = createDomainBlocks({
       processes: services.processes,
       log,
       source: STANDING_INSTRUCTIONS,
+      changed: () => standingNotes.check(),
+    });
+    const passedDown = createDomainBlocks({
+      processes: services.processes,
+      log,
+      source: PASSED_DOWN_INSTRUCTIONS,
+      changed: () => standingNotes.check(),
     });
     const researchIndex = createDomainBlocks({
       processes: services.processes,
       log,
       source: RESEARCH_INDEX,
     });
-    let initiatives: InitiativesSnapshot = { ledgers: [] };
+    let initiatives: InitiativesSnapshot = { ledgers: [], parents: {} };
 
-    // A manager row's domain in the published state; null for a manager with no domain, or a row the published state
-    // does not hold yet.
-    const publishedDomainOf = (rowId: string): string | null =>
+    // The blocks a node's standing instructions are read through.
+    const blocksOf = (node: RowNode): DomainBlocks =>
+      node.owned ? standing : passedDown;
+
+    // A manager row's domains in the published state, root first; `[]` for a manager with no domain, or a row the
+    // published state does not hold yet.
+    const publishedDomainsOf = (rowId: string): readonly string[] =>
       ledgerByRow(initiatives, published, [...rows.all().values()])[rowId] ??
-      null;
+      [];
 
-    // The research index block of the manager's domain as last read; null when the manager has no published domain.
+    // The research index blocks of the manager's published domains as last read, root first; null when none holds one.
     const researchIndexOf = (managerId: string): string | null => {
-      const domain = publishedDomainOf(managerId);
-      return domain === null ? null : researchIndex.textOf(domain);
+      const texts = publishedDomainsOf(managerId)
+        .map((domain) => researchIndex.textOf(domain))
+        .filter((text) => text !== null);
+      return texts.length === 0 ? null : texts.join('\n\n');
     };
 
     // Read from the published state: a demo worker shows the note in a demo, and the note grants nothing. A row that
@@ -337,17 +357,24 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       );
     });
 
-    // A manager row carries the app's manager rules at each process start, after its role's own rules, then its
-    // domain's standing instructions; a row the published state does not hold yet has no domain.
+    // A manager row carries the app's manager rules at each process start, after its role's own rules, then the
+    // standing instructions of each node on its domains' chains, root first, which `standingNotes` records as what the
+    // row was given; a row the published state does not hold yet has no domain.
     const managerRulesInstructions = chat.addRowInstructions(({ rowId }) => {
       if (!isManagerRole(rowId)) {
         return null;
       }
-      const domain = publishedDomainOf(rowId);
-      const texts = [
-        pinned.manager,
-        domain === null ? null : standing.textOf(domain),
-      ].filter((text) => text !== null);
+      const nodes = nodesOfDomains(
+        initiatives.parents,
+        publishedDomainsOf(rowId),
+      ).map((node) => ({
+        node: node.node,
+        text: blocksOf(node).textOf(node.node),
+      }));
+      standingNotes.pinned(rowId, nodes);
+      const texts = [pinned.manager, ...nodes.map(({ text }) => text)].filter(
+        (text) => text !== null,
+      );
       return texts.length === 0 ? null : texts.join('\n\n');
     });
 
@@ -356,6 +383,22 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     const processRuns = (rowId: string): boolean =>
       chatSessions.get(rowId)?.running === true;
+
+    // A real manager row's domains, root first; `[]` for one with no domain.
+    const realDomainsOf = (rowId: string): readonly string[] =>
+      ledgerByRow(initiatives, real, [...rows.all().values()])[rowId] ?? [];
+
+    const standingNotes = createStandingNotes({
+      mailbox,
+      managers: () => Object.keys(real.managers),
+      nodesOf: (rowId) =>
+        nodesOfDomains(initiatives.parents, realDomainsOf(rowId)),
+      isRead: (node) => blocksOf(node).isRead(node.node),
+      blockOf: (node) => blocksOf(node).textOf(node.node),
+      processRuns,
+      title: titleOf,
+      log,
+    });
 
     const linkNotes = createLinkNotes({
       mailbox,
@@ -481,11 +524,28 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }
     };
 
-    // The domain of each real manager that has one.
-    const realManagerDomains = (): string[] =>
-      Object.values(
+    // Over every real manager: `owned`, each domain one owns; `passedDown`, each node on a manager's chains that it does
+    // not own. A node owned by one manager and an ancestor of another's domain is in both.
+    const realManagerNodes = (): { owned: string[]; passedDown: string[] } => {
+      const owned = new Set<string>();
+      const passed = new Set<string>();
+      for (const domains of Object.values(
         ledgerByRow(initiatives, real, [...rows.all().values()]),
-      ).filter((domain) => domain !== null);
+      )) {
+        for (const node of nodesOfDomains(initiatives.parents, domains)) {
+          (node.owned ? owned : passed).add(node.node);
+        }
+      }
+      return { owned: [...owned], passedDown: [...passed] };
+    };
+
+    // Reads each real manager's nodes whose blocks have not been read.
+    const ensureManagerNodes = (): void => {
+      const nodes = realManagerNodes();
+      standing.ensure(nodes.owned);
+      passedDown.ensure(nodes.passedDown);
+      researchIndex.ensure(nodes.owned);
+    };
 
     const initiativesWatch = createInitiativesWatch({
       processes: services.processes,
@@ -497,9 +557,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         initiatives = snapshot;
         publishInitiatives();
         setBases();
-        // Any change under a domain folder, its `decisions.jsonl` included, reads every domain's again.
-        standing.refresh(realManagerDomains());
-        researchIndex.refresh(realManagerDomains());
+        // Any change under a domain folder, its `decisions.jsonl` included, reads every node's again.
+        const nodes = realManagerNodes();
+        standing.refresh(nodes.owned);
+        passedDown.refresh(nodes.passedDown);
+        researchIndex.refresh(nodes.owned);
+        standingNotes.check();
       },
     });
     // A report filed in the research store reads every domain's research index again.
@@ -508,14 +571,13 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       files: services.files,
       timers: services.timers,
       log,
-      changed: () => researchIndex.refresh(realManagerDomains()),
+      changed: () => researchIndex.refresh(realManagerNodes().owned),
     });
     // A renamed manager may have a domain now: it is read without waiting for a file change.
     rows.on(() => {
       publishInitiatives();
       setBases();
-      standing.ensure(realManagerDomains());
-      researchIndex.ensure(realManagerDomains());
+      ensureManagerNodes();
     });
     held.on(setBases);
     activities.on(setBases);
@@ -544,8 +606,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       real = withoutStaleEnded(state, services.clock.now());
       publish();
       route.changed();
-      standing.ensure(realManagerDomains());
-      researchIndex.ensure(realManagerDomains());
+      ensureManagerNodes();
     };
 
     const commit = (state: ManagersState): void => {
@@ -888,13 +949,14 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     // A user close, a connected row's included, chat's own closes and a session's end, which is how a connected
     // session's row goes; the second event of one close finds nothing.
-    // The closed row hears no link or role note, and what it was told is forgotten. A worker's close is told before its
+    // The closed row hears no link, role or standing note, and what it was told is forgotten. A worker's close is told before its
     // link is dropped, so a listener reading `managers.state` still finds the link. A manager's close records it as
     // ended, unless a takeover is closing it.
     const closed = ({ sessionId }: { sessionId: string }): void => {
       void queued(() => {
         linkNotes.forget(sessionId);
         roleNotes.forget(sessionId);
+        standingNotes.forget(sessionId);
         const ending =
           takenOver.delete(sessionId) || !isRealManager(sessionId)
             ? null
@@ -926,9 +988,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     api.events.on('sessions.ended', closed);
     api.events.on('chat.sessionClosed', closed);
 
-    // A row whose process ended rests, and its next process start carries its current note and role: the mailbox drops
-    // the `link-changed` and `role-changed` mail it still owes the row at that start, and here what the row was told of
-    // its link is forgotten and a tag's note still reading its rules is dropped. Heard as the row's `chat.session`
+    // A row whose process ended rests, and its next process start carries its current note, role and standing
+    // instructions: the mailbox drops the `link-changed`, `role-changed` and `standing-changed` mail it still owes the
+    // row at that start, and here what the row was told of its link and its standing instructions is forgotten and a
+    // tag's note still reading its rules is dropped. Heard as the row's `chat.session`
     // turning from running, which chat writes at every process end, one with no host session id included and a clear's
     // old process too. A clear's fresh process hears what changes after it starts, so `chat.sessionCleared` forgets
     // nothing.
@@ -946,6 +1009,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       if (runningRows.delete(rowId)) {
         linkNotes.forget(rowId);
         roleNotes.forget(rowId);
+        standingNotes.forget(rowId);
       }
     });
 
@@ -1154,6 +1218,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         initiativesWatch.dispose();
         researchWatch.dispose();
         standing.dispose();
+        passedDown.dispose();
         researchIndex.dispose();
         controlsHeard.dispose();
         processesHeard.dispose();

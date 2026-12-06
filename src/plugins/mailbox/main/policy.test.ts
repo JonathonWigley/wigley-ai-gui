@@ -46,6 +46,7 @@ describe('deliveryOf', () => {
     { kind: 'review-reminder', copy: false, expected: 'interrupt' },
     { kind: 'role-changed', copy: false, expected: 'next-turn' },
     { kind: 'link-changed', copy: false, expected: 'next-turn' },
+    { kind: 'standing-changed', copy: false, expected: 'next-turn' },
     { kind: 'build-finished', copy: false, expected: 'interrupt' },
     { kind: 'question-unanswered', copy: false, expected: 'interrupt' },
     { kind: 'claim-conflict', copy: false, expected: 'interrupt' },

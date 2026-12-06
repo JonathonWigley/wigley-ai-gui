@@ -87,9 +87,10 @@ export function reviewsHeldRound(
   return false;
 }
 
-// Each tagged manager row's initiatives, in its ledger's order: the `domain` ledger whose manager session is the row's
-// title, taken by the first manager row in row order that has the title; `[]` when none matches. A row that is no
-// manager has no key. Main republishes a row's key only when its value changed.
+// Each tagged manager row's initiatives: the items of every `domain` ledger whose manager session is the row's title,
+// one ledger after another, root first, each in its ledger's order, all taken by the first manager row in row order
+// that has the title; `[]` when none matches. A row that is no manager has no key. Main republishes a row's key only
+// when its value changed.
 export const managersInitiativesSlot: KeyedSlotKey<
   readonly Initiative[],
   'main',

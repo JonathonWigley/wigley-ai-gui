@@ -6,6 +6,14 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- A running manager gets a `standing-changed` event in its next turn when a Standing instructions block on its chain changes, a domain's first read included.
+
+### Changed
+
+- A manager session may own several domains: its Initiatives show every domain's items, root first, and its pin holds one Standing instructions block per domain on its chain, the root first.
+
 ## 1.55.0 — 2026-12-06
 
 ### Changed
