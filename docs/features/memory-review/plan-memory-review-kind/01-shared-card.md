@@ -1,6 +1,6 @@
 # 01 — Shared memoryReviewCard primitive
 
-Status: not started
+Status: done
 Type: Task
 Rung: hard · adds the MemoryReviewCardInput contract and the kit member that 05 and 08 consume
 Wave: 1 · Depends on: none
@@ -150,3 +150,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit a7dcfddf2 · proof: diff read: memoryReviewCard(input, deps) in src/shared/page/ui/memory-review-card.ts, kit.memoryReviewCard and MemoryReviewCardInput in kit.d.ts; wave 1 typecheck passed · concerns: no base-kit test of markdown through the kit's one mount; AGENTS.md § Architecture and DESIGN.md § Primitives wait for task 10; test-d line 84 chars may need oxfmt

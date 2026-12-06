@@ -238,9 +238,9 @@ Boundary rules: the shared primitive knows nothing of forms or factory; forms an
 Critical path: 01 → 05 → 07 → 08 → 10
 
 ### Wave 1
-- [ ] [Shared memoryReviewCard primitive](01-shared-card.md)
-- [ ] [Forms main kind memory_review](02-forms-main-kind.md)
-- [ ] [Factory ledger, report and decisions-review prompt](03-factory-scripts.md)
+- [x] [Shared memoryReviewCard primitive](01-shared-card.md)
+- [x] [Forms main kind memory_review](02-forms-main-kind.md)
+- [x] [Factory ledger, report and decisions-review prompt](03-factory-scripts.md)
 - [x] [Out-of-app forms readers in the app repo](04-app-readers.md)
 - [x] [Retro readers in the ai repo](06-retro-readers.md)
 
@@ -265,9 +265,15 @@ Review base: d7ab3bce2
 ### Groups
 - 06 · standard · e8ebdf983 · diff read: MEMORY_REVIEW, MEMORY_REVIEW_CHOICES and kind_of_item memory_review present in picks.py; pick_key m mark; Python, no compile; tests wait for the gate · concerns: fixed labels passed as a labels parameter to _choice_pick/_choice_label; extra test test_memory_reviews_count_toward_the_item_cap
 - 04 · standard · 2d67e5737 · diff read: ITEM_FIELDS pinned tuple, _field_texts, Memory review section line and ITEMS_CUT, relay memory_reviews [] present; Python, no compile; tests wait for the gate · concerns: recall sections now (label, title, hits); non-dict questions skipped in recall (was fail-open); test_relay.py ~377 asserts findings only, fixture covers memory_reviews
+- 03 · hard · 52225a072 · diff read: CARD_KEYS gain rule_name, intro, evidence, if_discarded; report memory_review field, decision_records, supersede_wording; prompt.md On approve mapping present; Python, no compile; tests wait for the gate · concerns: rule may be null on a malformed record (task 08 may block); failures cached per report; card.md § Fields does not list the new keys; decision_records PATH test relies on /bin/sh shebang scripts
+- 01 · hard · a7dcfddf2 · diff read: memoryReviewCard(input, deps) in src/shared/page/ui/memory-review-card.ts, kit.memoryReviewCard and MemoryReviewCardInput in kit.d.ts; wave 1 typecheck passed · concerns: no base-kit test of markdown through the kit's one mount; AGENTS.md § Architecture and DESIGN.md § Primitives wait for task 10; test-d line 84 chars may need oxfmt
+- 02 · hard · 141f87a5c · diff read: MEMORY_REVIEW_KIND_SPEC in src/plugins/forms/memory-review.ts with the pinned keys, memoryReviewKind registered between finding and question; wave 1 typecheck passed · concerns: golden regen ran the whole suite (8 failures in 2 files, mostly fixed, rerun denied): round.test.ts and memory-review-format.test.ts to watch at the gate; page fixtures lack memory_review_answers; docs say research is question-only (task 10)
 ### Contract changes
 ### Rulings
 - Two repos, two review bases: app d7ab3bce2, ai repo d8ee3a83d (worktree branch memory-review-kind in each) — the plan spans both repos — a single base would miss the ai range · main agent
 - Task 06 commit e8ebdf983 sits in the ai repo (worktree branch memory-review-kind) — the plan spans both repos — main agent · group 06
+- decision_records(domain) built as decision_records(domain, timeout) — the shared 40 s deadline passes the time left to each call — only report.py calls it · contract change, task 03 · group 03
+- AnswersPayload.memory_reviews typed AnswerResult[], not MemoryReviewResult[] — contract.ts may not import main/ — consumers read record and verdict from the extra fields · contract change, task 02 · group 02
+- settle.action now refused on every non-finding kind, not only questions — main agent accepts as task 02 ruling · group 02
 ### Review rounds
 ### Test gate

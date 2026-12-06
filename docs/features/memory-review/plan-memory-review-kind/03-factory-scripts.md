@@ -1,6 +1,6 @@
 # 03 — Factory ledger, report and decisions-review prompt
 
-Status: not started
+Status: done
 Type: Task
 Rung: hard · adds the `memory_review` report field that 08 consumes, and a new subprocess seam in `report.py`
 Wave: 1 · Depends on: none
@@ -241,3 +241,5 @@ Done when: `(cd plugins/wigley/scripts/factory && python3 -m unittest discover)`
 Commit: one commit for the group: "factory: Memory Review card fields, report field and decisions-review apply".
 
 ## Proof
+
+Commit 52225a072 · proof: diff read: CARD_KEYS gain rule_name, intro, evidence, if_discarded; report memory_review field, decision_records, supersede_wording; prompt.md On approve mapping present; Python, no compile; tests wait for the gate · concerns: rule may be null on a malformed record (task 08 may block); failures cached per report; card.md § Fields does not list the new keys; decision_records PATH test relies on /bin/sh shebang scripts

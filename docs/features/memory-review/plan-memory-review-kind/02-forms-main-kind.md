@@ -1,6 +1,6 @@
 # 02 — Forms main kind memory_review
 
-Status: not started
+Status: done
 Type: Task
 Rung: hard · adds the `memory_review` wire, the shared `MemoryReview` types and the choice table that 05 consumes
 Wave: 1 · Depends on: none
@@ -173,3 +173,7 @@ Tests:
 
 Done when: `npm run typecheck` and `npm run lint` (all but `check-changelog`, see above) pass; the test gate runs the tests above. Runtime checks (a live form with a memory review, `pass_round` and settle on it) are in "11-final-verification.md".
 Commit:    one commit for the group
+
+## Proof
+
+Commit 141f87a5c · proof: diff read: MEMORY_REVIEW_KIND_SPEC in src/plugins/forms/memory-review.ts with the pinned keys, memoryReviewKind registered between finding and question; wave 1 typecheck passed · concerns: golden regen ran the whole suite (8 failures in 2 files, mostly fixed, rerun denied): round.test.ts and memory-review-format.test.ts to watch at the gate; page fixtures lack memory_review_answers; docs say research is question-only (task 10)
