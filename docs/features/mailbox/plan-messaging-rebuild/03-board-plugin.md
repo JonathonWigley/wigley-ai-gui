@@ -65,7 +65,7 @@ Produces:
 - in `src/plugins/board/main/start.ts`: `export const boardMainPart: MainPart<typeof boardManifest>`, typed with `MainApi<typeof boardManifest, ChannelShape, Record<never, never>, QualifiedEvents<'chat', ChatMainEvents> & QualifiedEvents<'sessions', SessionsMainEvents>>` (the board emits no events: it tells a manager of a conflict through the mailbox, 19) (the pattern in `src/plugins/sessions/main/start.ts` ~60 and `src/plugins/auto-retro/main/start.ts` ~74)
 
 Decisions:
-- **Manifest** (`definePlugin`, as `src/plugins/chatroom/manifest.ts`): id `board`, label `Board`, description
+- **Manifest** (`definePlugin`, as `src/plugins/chatroom/manifest.ts`): id `board`, label `Session board`, description
   `"Every session's live state, and advisory claims on paths, branches and named resources."`;
   `dependsOn: { main: ['sessions', 'chat', 'workflow', 'mailbox'], page: [] }` (`mailbox` for 19's `claim-conflict`
   send; nothing in this task calls it), `reads: { main: ['unity-pool', 'managers'], page: [] }`;

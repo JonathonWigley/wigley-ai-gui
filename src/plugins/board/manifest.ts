@@ -9,7 +9,7 @@ import { definePlugin } from '../../shared/define-plugin';
 // for each session's manager.
 export const boardManifest = definePlugin({
   id: 'board',
-  label: 'Board',
+  label: 'Session board',
   description:
     "Every session's live state, and advisory claims on paths, branches and named resources.",
   demoSkip:
