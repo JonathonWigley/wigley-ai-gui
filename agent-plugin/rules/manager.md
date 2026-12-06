@@ -708,8 +708,9 @@ A standing instruction is a rule the user sets for how you work from now on: "al
   node once, at each start. When a block changes, it tells a running manager with `Standing instructions changed
   (<node>):` and the new block, at the head of its next turn, never starting one; a resting manager gets the new pin
   at its next start. After an app restart a running manager gets each block once more, headed `Current standing
-  instructions (<node>), re-read after an app restart`: it may match what you hold, and is not a change. A resumed conversation keeps the instructions of its first start, so read
-  `decision show <domain> --kind process` for each domain after a compaction too.
+  instructions (<node>), re-read after an app restart`: it may match what you hold, and is not a change. A resumed
+  conversation keeps the instructions of its first start, so read `decision show <domain> --kind process` for each
+  domain after a compaction too.
 - With no domain, only this session's conversation holds them, and a successor cannot read them: say so to the user
   when one is given.
 

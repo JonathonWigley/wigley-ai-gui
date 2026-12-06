@@ -39,6 +39,9 @@ export interface InitiativesSnapshot {
   ledgers: readonly LedgerInitiatives[];
   parents: Readonly<Record<string, string | null>>;
   managerSessions: Readonly<Record<string, string | null>>;
+  // Whether a good `intake ledgers` list stands behind it: false before the first, and after a failed run or no
+  // `intake` program, whose empty snapshot says nothing about what the ledgers hold.
+  listed: boolean;
 }
 
 // Holds the items of every domain ledger the `intake` tool lists, from `intake ledgers --json` and one `intake show
@@ -49,8 +52,8 @@ export interface InitiativesSnapshot {
 // again. A list that changes a domain's parent or manager session publishes a snapshot. One `show` runs per ledger at a
 // time, and a change during it runs one more after it. A ledger whose `show` exits 2 or answers an unknown version
 // shows nothing; any other failed `show` keeps the ledger's last good read. No `intake` program, a failed `ledgers` run
-// or no ledger to watch shows nothing and scans again a minute later. Each line is logged once. Every run is killed at
-// `dispose`, and `rescan` after it does nothing.
+// or no ledger to watch shows nothing and scans again a minute later; only the last is `listed`. Each line is logged
+// once. Every run is killed at `dispose`, and `rescan` after it does nothing.
 export interface InitiativesWatch {
   snapshot(): InitiativesSnapshot;
   rescan(): void;
@@ -91,8 +94,9 @@ export function createInitiativesWatch(deps: {
 }): InitiativesWatch {
   const { processes, files, paths, timers, log } = deps;
   const stopRuns = new AbortController();
-  // The last `intake ledgers` list, in its order.
+  // The last `intake ledgers` list, in its order, and whether it came from a good run.
   let ledgers: readonly IntakeLedger[] = [];
+  let isListed = false;
   // Each domain ledger's last good read, by ledger name.
   const shown = new Map<
     string,
@@ -122,6 +126,7 @@ export function createInitiativesWatch(deps: {
         .filter(isDomain)
         .map((entry) => [entry.ledger, entry.managerSession]),
     ),
+    listed: isListed,
   });
 
   const publish = () => {
@@ -144,11 +149,12 @@ export function createInitiativesWatch(deps: {
       signal: stopRuns.signal,
     });
 
-  // Logs `reason`, shows nothing, and scans again a minute later.
-  const showNothingAndRetry = (reason: string) => {
+  // Logs `reason`, shows nothing, and scans again a minute later; `listed` when a good list named no domain ledger.
+  const showNothingAndRetry = (reason: string, listed = false) => {
     logOnce(`${reason}; trying again in a minute`);
     const before = snapshot();
     ledgers = [];
+    isListed = listed;
     shown.clear();
     if (!isSameJson(before, snapshot())) {
       publish();
@@ -181,10 +187,11 @@ export function createInitiativesWatch(deps: {
   };
 
   // Takes the new list, forgetting the read of each ledger it no longer lists, and publishes when that dropped a read
-  // or a domain's parent or manager session changed.
+  // or a domain's parent or manager session changed, or it is the first good list since none or a failed one.
   const takeLedgers = (read: readonly IntakeLedger[]) => {
-    const { parents, managerSessions } = snapshot();
+    const { parents, managerSessions, listed } = snapshot();
     ledgers = read;
+    isListed = true;
     let dropped = false;
     for (const ledger of [...shown.keys()]) {
       if (!isListedDomain(ledger)) {
@@ -195,6 +202,7 @@ export function createInitiativesWatch(deps: {
     const after = snapshot();
     if (
       dropped ||
+      !listed ||
       !isSameJson(parents, after.parents) ||
       !isSameJson(managerSessions, after.managerSessions)
     ) {
@@ -219,7 +227,7 @@ export function createInitiativesWatch(deps: {
     }
     const roots = rootsOf(read, paths);
     if (roots.length === 0) {
-      showNothingAndRetry('intake lists no domain ledger to watch');
+      showNothingAndRetry('intake lists no domain ledger to watch', true);
       return;
     }
     if (watches.length === 0) {

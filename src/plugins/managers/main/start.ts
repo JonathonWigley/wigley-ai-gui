@@ -324,13 +324,17 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       source: WORKER_RULES,
       changed: () => linkNotes.checkRules(),
     });
+    // The watch's last snapshot, which the Initiatives view and each manager's base show as it is.
     let initiatives: InitiativesSnapshot = {
       ledgers: [],
       parents: {},
       managerSessions: {},
+      listed: false,
     };
-    // False until the first snapshot lands, while every manager reads as holding no domain.
-    let isInitiativesRead = false;
+    // The last snapshot from a good list, which each manager's domains and nodes are read from, so a failed list tells
+    // no manager or worker that its domains are gone; not `listed` until the first good list, while every manager
+    // reads as holding no domain.
+    let listedInitiatives = initiatives;
 
     // The blocks a node's standing instructions are read through.
     const blocksOf = (node: RowNode): DomainBlocks =>
@@ -342,20 +346,21 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       state: ManagersState,
       rowId: string,
     ): readonly string[] =>
-      ledgerByRow(initiatives, state, [...rows.all().values()])[rowId] ?? [];
+      ledgerByRow(listedInitiatives, state, [...rows.all().values()])[rowId] ??
+      [];
 
     const publishedDomainsOf = (rowId: string): readonly string[] =>
       domainsOf(published, rowId);
 
     // The manager's worker rules in `state`: the block of each node on its domains' chains, owned or not, root first,
-    // joined with a blank line, `''` when none holds rules; `settled` once the first snapshot landed and every node has
-    // been read, so a manager left with no node settles on no rules.
+    // joined with a blank line, `''` when none holds rules; `settled` once the first good list landed and every node
+    // has been read, so a manager left with no node settles on no rules.
     const composedRulesOf = (
       state: ManagersState,
       managerId: string,
     ): { text: string; settled: boolean } => {
       const nodes = nodesOfDomains(
-        initiatives.parents,
+        listedInitiatives.parents,
         domainsOf(state, managerId),
       );
       const texts = nodes
@@ -364,7 +369,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       return {
         text: texts.join('\n\n'),
         settled:
-          isInitiativesRead &&
+          listedInitiatives.listed &&
           nodes.every(({ node }) => workerRulesBlocks.isRead(node)),
       };
     };
@@ -409,7 +414,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         return null;
       }
       const nodes = nodesOfDomains(
-        initiatives.parents,
+        listedInitiatives.parents,
         publishedDomainsOf(rowId),
       ).map((node) => ({
         node: node.node,
@@ -444,7 +449,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       mailbox,
       managers: () => Object.keys(real.managers),
       nodesOf: (rowId) =>
-        nodesOfDomains(initiatives.parents, realDomainsOf(rowId)),
+        nodesOfDomains(listedInitiatives.parents, realDomainsOf(rowId)),
       isRead: (node) => blocksOf(node).isRead(node.node),
       blockOf: (node) => blocksOf(node).textOf(node.node),
       processRuns,
@@ -586,9 +591,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       const owned = new Set<string>();
       const passed = new Set<string>();
       for (const domains of Object.values(
-        ledgerByRow(initiatives, real, [...rows.all().values()]),
+        ledgerByRow(listedInitiatives, real, [...rows.all().values()]),
       )) {
-        for (const node of nodesOfDomains(initiatives.parents, domains)) {
+        for (const node of nodesOfDomains(listedInitiatives.parents, domains)) {
           (node.owned ? owned : passed).add(node.node);
         }
       }
@@ -618,9 +623,13 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
       changed: (snapshot) => {
         initiatives = snapshot;
-        isInitiativesRead = true;
         publishInitiatives();
         setBases();
+        // A failed list leaves every manager's domains, blocks and notes as the last good list left them.
+        if (!snapshot.listed) {
+          return;
+        }
+        listedInitiatives = snapshot;
         // Any change under a domain folder, its `decisions.jsonl` and `worker-rules.md` included, reads every node's
         // again; a manager's chain may change with no block changing, so its workers' rules are checked here too.
         const nodes = realManagerNodes();

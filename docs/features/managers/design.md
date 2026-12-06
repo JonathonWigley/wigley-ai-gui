@@ -152,8 +152,11 @@ you**.
   it finds `claude` (on PATH, else in `~/.local/bin`), runs `intake ledgers --json` at start, and runs
   `intake show <ledger> --json` for each ledger, taking that ledger's items whole. It watches the folder that holds the
   ledger folders: a change to a ledger's file runs `show` for it again, a ledger folder added or removed runs
-  `ledgers` again, and a watch error or missed events read everything again. The tool works out each item's state;
-  the app never reads the ledger's event lines, never writes it, and keeps no copy.
+  `ledgers` again, and a watch error or missed events read everything again. A failed `ledgers` run (an exit other
+  than 0, a timeout, output it cannot read) or no `intake` program shows no initiatives and tries again a minute
+  later, but each manager's domains, blocks and notes stay as the last good list left them, so an outage tells no
+  manager or worker its domains are gone. The tool works out each item's state; the app never reads the ledger's event
+  lines, never writes it, and keeps no copy.
 - **Which manager**: a ledger belongs to the manager row whose session title equals its `manager_session`; when two
   manager rows share the title, the first in row order takes it. A row may own several ledgers, one per domain it owns
   (`ledgerByRow` maps it to each one's name, ordered by chain depth then name, so a domain it owns sits after the owned
@@ -506,13 +509,15 @@ goes through. The close is the user's own close: it ends the link and queues the
   minute. The manager's brief adds the specific findings it judged relevant (`agent-plugin/rules/manager.md` § The
   worker brief).
 - **A domain block source**: the research index, the worker rules and the manager's pinned standing instructions
-  (Handoff) are adapters over one seam. Each names its program and args, its run name, the exit that means an unknown
-  domain, how its block is built from the output and the line logged when the block changes. The standing instructions
-  have two adapters, one for a node the manager owns (`--own`) and one for an ancestor (`--own --passed-down`).
-  `start.ts` decides where each block is pinned: the standing instructions after the manager rules at a manager-role
-  row's process start, the research index and the worker rules in a worker's note at each worker process start and in
-  the `link-changed` event a running worker gets. The seam runs the program per domain, one run at a time, and keeps the
-  last good read, so the row-instructions reader stays synchronous.
+  (Handoff) are adapters over one seam. Each names its program and args, its run name, a predicate over the run's
+  result that says the program knows no such domain (`knowsNoDomain`), how its block is built from the output and the
+  line logged when the block changes. For `decision` that is exit 2 with a `decision: unknown domain` stderr line, and
+  holds no block; a tree error exits 2 too and keeps the last good block. The research index knows no unknown-domain
+  result. The standing instructions have two adapters, one for a node the manager owns (`--own`) and one for an
+  ancestor (`--own --passed-down`). `start.ts` decides where each block is pinned: the standing instructions after
+  the manager rules at a manager-role row's process start, the research index and the worker rules in a worker's note
+  at each worker process start and in the `link-changed` event a running worker gets. The seam runs the program per
+  domain, one run at a time, and keeps the last good read, so the row-instructions reader stays synchronous.
 - **A change reaches a worker once**: a new link, or a changed `worker-rules.md` on its manager's chains once every
   node has been read, sends the worker a `link-changed` event from `app:managers` through the mailbox, carrying the
   whole note again; a dropped link sends one carrying the release line. The kind

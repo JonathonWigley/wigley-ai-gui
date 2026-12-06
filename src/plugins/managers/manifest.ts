@@ -39,35 +39,35 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // (the initiatives that need the user, grouped by what they wait on, with the workers that have them, and its Parked
 // fold), and runs the commands. It names `sessions` for the rows, their section, tags, close, end, close guards,
 // projects, the presenter route, the `move_on` tool, the seed's connected sessions and the title a takeover sets
-// (`setTitle`), and `chat` for the launch, close, clear and turn-end events, a row's running process, its own running
-// subagents and tasks and its process end in `chat.session`, the end of chat's restore, a worker's replies, a manager's
-// controls and their pick, the row instructions that carry a worker's note and a manager's rules and standing
-// instructions, the agent that called `move_on`, the chat-only manager rows, a row's role, its change and its rules,
-// and the messages the user typed in a manager's chat (`userTyped`), the send of a forwarded approval (`sendIntoTurn`,
-// else `send`), the close of the manager a takeover ends (`close`), and the profile a hand-off launches its successor
-// on and a manager's close records (`launch`, `profileOf`). Main names `mailbox` for the stop, stall, end, role, link,
-// standing and review reminder events it sends (`send`), and the stop hold it puts on a manager and releases (`hold`,
-// `release`). It names `agent-commands` for the exemptions that let a manager run its worker's stage action, and close
-// its idle worker, with no Allow. Main names `workflow` for a manager's Manager flow base and a worker's stage and its
-// workflow's declared stages, and `forms` for the send rule its `sendsAtOnce` takes, the actions the user approved in a
-// manager's form (`approvedActions`), and the `forms.held` slot: the held rounds of a worker and of a manager's review,
-// which the reminder reads; the page names `sessions` too for the rows' slim parts that draw a worker's chip in the hub
-// (`drawSlimParts`), `workflow` for the demo step's sample flows on the workers, and `chat` for the hub sections
-// (`addSidePart`), the demo's hub holds, the hub header's `Answers forms` tag (`setHeaderTag`), and a worker's clock
-// and controls, and reads `forms` for the rounds held for a manager's review, `mailbox` for a manager's stop hold
-// (`mailbox.views`) and `usage` for a worker's context and spend, which a missing `usage` leaves out. The main commands
-// `forwardFormApproval` and `forwardChatApproval` act on their `arg.worker`, run from the session of that worker's
-// manager. A manager's close, unless a takeover closes it, records it in `managers.state` and `managers.json` as ended:
-// its title, host session, profile, answers switch and workers, kept 30 days. The main command `takeOver`, run from a
-// manager's session (the successor's, through `run_command`), takes over `arg.from`: from a manager it moves every
-// worker to the caller with the answers switch and closes `arg.from` as the user's close; from an ended manager it
-// re-links each former worker still open, linked to no manager and no manager itself, copies the switch, and drops the
-// ended record. Either way it then sets the caller's title to `arg.title`, `''` keeping `arg.from`'s, as `attach`'s
-// `''` stands in for a left-out argument. Each page command but `toggleHubFold` acts on its run's target, else its
-// caller's session, else the row in focus; `toggleHubFold` acts on its run's target, else the focused pane's session,
-// and flips that manager session's `parked` fold for the app run. `attach` always takes a string, since a `'string'`
-// argument cannot be left out: `''` opens the manager picker, `'none'` detaches the row, any other value is the
-// manager's row id.
+// (`setTitle`), and `chat` for the launch, close, clear and turn-end events, a row's process start, its running
+// process, its own running subagents and tasks and its process end in `chat.session`, the end of chat's restore, a
+// worker's replies, a manager's controls and their pick, the row instructions that carry a worker's note and a
+// manager's rules and standing instructions, the agent that called `move_on`, the chat-only manager rows, a row's role,
+// its change and its rules, and the messages the user typed in a manager's chat (`userTyped`), the send of a forwarded
+// approval (`sendIntoTurn`, else `send`), the close of the manager a takeover ends (`close`), and the profile a
+// hand-off launches its successor on and a manager's close records (`launch`, `profileOf`). Main names `mailbox` for
+// the stop, stall, end, role, link, standing and review reminder events it sends (`send`), and the stop hold it puts on
+// a manager and releases (`hold`, `release`). It names `agent-commands` for the exemptions that let a manager run its
+// worker's stage action, and close its idle worker, with no Allow. Main names `workflow` for a manager's Manager flow
+// base and a worker's stage and its workflow's declared stages, and `forms` for the send rule its `sendsAtOnce` takes,
+// the actions the user approved in a manager's form (`approvedActions`), and the `forms.held` slot: the held rounds of
+// a worker and of a manager's review, which the reminder reads; the page names `sessions` too for the rows' slim parts
+// that draw a worker's chip in the hub (`drawSlimParts`), `workflow` for the demo step's sample flows on the workers,
+// and `chat` for the hub sections (`addSidePart`), the demo's hub holds, the hub header's `Answers forms` tag
+// (`setHeaderTag`), and a worker's clock and controls, and reads `forms` for the rounds held for a manager's review,
+// `mailbox` for a manager's stop hold (`mailbox.views`) and `usage` for a worker's context and spend, which a missing
+// `usage` leaves out. The main commands `forwardFormApproval` and `forwardChatApproval` act on their `arg.worker`, run
+// from the session of that worker's manager. A manager's close, unless a takeover closes it, records it in
+// `managers.state` and `managers.json` as ended: its title, host session, profile, answers switch and workers, kept 30
+// days. The main command `takeOver`, run from a manager's session (the successor's, through `run_command`), takes over
+// `arg.from`: from a manager it moves every worker to the caller with the answers switch and closes `arg.from` as the
+// user's close; from an ended manager it re-links each former worker still open, linked to no manager and no manager
+// itself, copies the switch, and drops the ended record. Either way it then sets the caller's title to `arg.title`,
+// `''` keeping `arg.from`'s, as `attach`'s `''` stands in for a left-out argument. Each page command but
+// `toggleHubFold` acts on its run's target, else its caller's session, else the row in focus; `toggleHubFold` acts on
+// its run's target, else the focused pane's session, and flips that manager session's `parked` fold for the app run.
+// `attach` always takes a string, since a `'string'` argument cannot be left out: `''` opens the manager picker,
+// `'none'` detaches the row, any other value is the manager's row id.
 export const managersManifest = definePlugin({
   id: 'managers',
   label: 'Managers',

@@ -26,9 +26,9 @@ export interface DomainBlockSource {
 // domains with no run started since they were last forgotten, or whose every run so far failed. One run per domain at
 // a time, and a request during it runs it once more after it. Exit 0 holds the source's block, and logs the source's
 // changed line when the block changed; a result the source reads as an unknown domain, or no program, holds null; any
-// other exit, a timeout or a failed run keeps the last good block. Each failure line is logged once. `changed` hears each domain
-// whose held value was set for the first time or to another value, once the new value is held. `dispose` kills every
-// run, and nothing settling after it is held.
+// other exit, a timeout or a failed run keeps the last good block. Each failure line is logged once. `changed` hears
+// each domain whose held value was set for the first time or to another value, once the new value is held. `dispose`
+// kills every run, and nothing settling after it is held.
 export interface DomainBlocks {
   refresh(domains: readonly string[]): void;
   ensure(domains: readonly string[]): void;

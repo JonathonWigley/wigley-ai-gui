@@ -478,7 +478,7 @@ describe('createInitiativesWatch', () => {
   });
 
   // Breaks if a failed `ledgers` run, after every show failed, leaves the published parents and owners behind the
-  // empty snapshot the watch holds.
+  // empty snapshot the watch holds, or publishes it as a good list.
   it('snapshot_LedgersFailAfterNoShowRead_PublishesEmpty', async () => {
     const processes = scriptedProcesses();
     const failed = {
@@ -498,11 +498,19 @@ describe('createInitiativesWatch', () => {
     await settled();
 
     expect({
-      listed: listed?.managerSessions,
+      listed: { owners: listed?.managerSessions, listed: listed?.listed },
       published: started.published.at(-1),
     }).toEqual({
-      listed: { harness: 'harness manager', factory: 'factory manager' },
-      published: { ledgers: [], parents: {}, managerSessions: {} },
+      listed: {
+        owners: { harness: 'harness manager', factory: 'factory manager' },
+        listed: true,
+      },
+      published: {
+        ledgers: [],
+        parents: {},
+        managerSessions: {},
+        listed: false,
+      },
     });
     expect(started.published.at(-1)).toEqual(started.watch.snapshot());
   });
@@ -583,6 +591,7 @@ const SNAPSHOT: InitiativesSnapshot = {
   ],
   parents: { harness: null, docs: null },
   managerSessions: { harness: 'Harness', docs: 'label d' },
+  listed: true,
 };
 
 function domainLedger(
@@ -616,6 +625,7 @@ const TREE: InitiativesSnapshot = {
     managers: 'Work Harness',
     'tiki-smash': 'Tiki Smash',
   },
+  listed: true,
 };
 
 // Two roots of one title, listed out of name order.
@@ -626,6 +636,7 @@ const ROOTS: InitiativesSnapshot = {
   ],
   parents: { 'b-root': null, 'a-root': null },
   managerSessions: { 'b-root': 'Roots', 'a-root': 'Roots' },
+  listed: true,
 };
 
 // `Harness` has the ledger `harness` read and the ledger `hidden` listed with no good read of its show.
@@ -633,6 +644,7 @@ const UNREAD: InitiativesSnapshot = {
   ledgers: [domainLedger('harness', 'Harness', 'H1')],
   parents: { harness: null, hidden: null },
   managerSessions: { harness: 'Harness', hidden: 'Harness' },
+  listed: true,
 };
 
 function managersOf(...rowIds: string[]): ManagersState {

@@ -3001,6 +3001,70 @@ describe('managersMainPart', () => {
     });
   });
 
+  // Breaks if a failed `intake ledgers` list settles the first-read gate, leaving an attached worker's pin settled as
+  // no rules, so its first good read goes out worded as a change.
+  it('notes_AttachedProcessFirstListFails_FirstGoodReadIsWordedAsAReread', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager', p: 'manager' },
+      file: JSON.stringify({ ...TWO_MANAGERS, workers: { w: 'm' } }),
+    });
+    await flush();
+    scriptTreeWorkerRules(part);
+    part.harness.processes.script('intake', ['ledgers', '--json'], {
+      code: 1,
+      stdout: '',
+      stderr: 'TreeError: bad domain.json\n',
+      timedOut: false,
+    });
+    part.harness.advance(60_000);
+    await settleRuns();
+    part.chatSessions.set('w', { running: true } as ChatSessionInfo);
+    part.rowNote({ rowId: 'w', startedBy: null }, { attached: true });
+
+    await scriptTree(part, TIKI_TREE);
+
+    expect(linkNotesMailed(part)).toEqual([
+      ['w', workerRereadNote(docsNote(`${MANAGERS_BLOCK}\n\n${TIKI_BLOCK}`))],
+    ]);
+  });
+
+  // Breaks if a failed `intake ledgers` list after a good one is read as every manager holding no domain, so each
+  // running manager hears its nodes removed and each running worker hears no rules, then both hear them back.
+  it('initiativesWatch_FailedListThenRecovery_MailsNothing', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager', p: 'manager' },
+      file: JSON.stringify({ ...TWO_MANAGERS, workers: { w: 'm' } }),
+    });
+    await flush();
+    scriptTreeDecisions(part);
+    scriptTreeWorkerRules(part);
+    await scriptTree(part, TIKI_TREE);
+    for (const rowId of ['m', 'p', 'w']) {
+      part.chatSessions.set(rowId, { running: true } as ChatSessionInfo);
+      part.rowNote({ rowId, startedBy: null });
+    }
+
+    part.harness.processes.script('intake', ['ledgers', '--json'], {
+      code: 2,
+      stdout: '',
+      stderr: 'intake: /domains/tiki-smash/domain.json: bad JSON\n',
+      timedOut: false,
+    });
+    await part.harness.files.write('/domains/tiki-smash/domain.json', '{\n');
+    await settleRuns();
+    const failed = part.harness.logs.some(({ message }) =>
+      message.startsWith('intake ledgers exited 2'),
+    );
+    await scriptTree(part, TIKI_TREE);
+
+    expect({ failed, mailed: part.mailed() }).toEqual({
+      failed: true,
+      mailed: [],
+    });
+  });
+
   // Breaks if a node one manager owns and another inherits is read through one source for both, or read once per
   // manager, or a node's worker rules are read once per source.
   it('realManagerNodes_SharedNodeReadOnceBySource', async () => {
