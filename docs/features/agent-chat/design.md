@@ -610,7 +610,7 @@ interview on 2026-10-23; this file is the record of both.
   rules (`addRowInstructions`), role settings, plugins, skills, MCP servers and settings. A resume alone keeps the
   system prompt of the conversation's first start, from the `prompt_snapshot` Claude Code stores in the transcript;
   a compaction on the resumed process takes the new text, and over stream-json the same process follows it from
-  then on (R36.1, R36.2, R36.4). Only the user runs it: it has no command,
+  then on (R36.1, R36.2, R36.4). Only the user runs it: it has no palette command,
   menu item or agent tool. It works on every row, a manager's or a worker's.
   - **When**: typed while the row is busy, it waits, with the info notice `Restart waits for the turn to end`, and
     runs at the row's next idle point, before any queued message. Busy is a turn or a compaction running or asked

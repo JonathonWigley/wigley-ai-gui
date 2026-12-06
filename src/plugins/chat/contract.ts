@@ -613,7 +613,8 @@ export interface ChatChannel extends ChannelShape {
     // waits for the row's next idle, with a notice. Resolves once the restarted
     // process has started and its compaction has begun, or once a pending
     // restart is recorded. Rejects when the start throws, leaving the row
-    // resting, or when the row is not held.
+    // resting, when the row closes while restarting, or for a row waiting on
+    // its harness; a session chat does not hold is logged and left alone.
     restart(sessionId: string): Promise<void>;
     // Writes the row's headless flag into `chat.session` and saves it; a
     // session chat does not hold is logged and left alone.
