@@ -680,6 +680,7 @@ rows are its workers (`docs/features/board/design.md` § The board).
   worker's `progress` is only recorded and its `note` waits for the manager's next turn; an `interrupt` kind, such as
   a `question`, `blocker`, `handoff` or `result`, reaches it at once and starts it while it rests, since a resting
   manager gets no stop event.
+- **A manager tells the user in its chat** (D59): work the user asked for that finishes or takes a major turn reaches the user in the manager's own chat through `tell_user`, even in a turn worker messages alone started, since that turn draws nothing else there. A Stop hook reminds once, and the retro's M54 reports the misses.
 - **Every app message goes through the mailbox, the user's word does not**: stop events, role and link notes,
   hand-offs and the reminder share one log and one delivery (D55); approval forwards, the form-submit wake and the
   answer copy carry the user's word, so they stay on chat's user path.

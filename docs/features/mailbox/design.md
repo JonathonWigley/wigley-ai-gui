@@ -261,7 +261,7 @@ Both are on the `auri` MCP server. A subagent calls them as itself, through chat
 ## What the user sees
 
 - **In a chat**: a delivered message draws as one collapsed row with its sender tag, kind and subject, opened to the
-  body on click; an app event draws dim. On a manager's chat-only row nothing of it draws (D35, D50).
+  body on click; an app event draws dim. On a manager's chat-only row nothing of it draws (D35, D50), except that a registered message tool's call (`addMessageTool`, such as a manager's `tell_user`) draws as an assistant message even in a turn mail alone started.
 - **Messages**, a section of every session's side pane, worker and manager alike, in the place of the removed Worker
   chat section and keeping its look (the user's word in the interview: "similar to today"): a running conversation,
   oldest at the top, each message a head line (sender, kind, time) over a bubble of its subject, received messages

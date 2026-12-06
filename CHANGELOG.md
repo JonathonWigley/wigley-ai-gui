@@ -9,6 +9,7 @@ changes for the user.
 ### Added
 
 - A manager tells you in its own chat when work you asked for is finished or takes a major turn, even when only a worker woke it, through the new `tell_user` tool; its row gets the dot and toast.
+- A manager's turn that took in a worker's result or stop and told you nothing is sent back once at its stop with a reminder (the `completion-check` Stop hook).
 
 ## 1.55.0 — 2026-12-06
 

@@ -507,8 +507,8 @@ Read the lines, then do one of these:
   in your form.
 - **The worker's work is done**, in this order: take in its result; record the evidence in intake (`intake close
   --evidence`, or `intake update` while the item stays open); close the worker (Closing a worker); tell the user when
-  the item was theirs (Speaking for your workers); then go on to its follow-ups (Follow-ups, below). Keep the worker open only when a change already owed to it passes the amend test
-  (Intake).
+  the item was theirs (Speaking for your workers); then go on to its follow-ups (Follow-ups, below). Keep the worker
+  open only when a change already owed to it passes the amend test (Intake).
 
 ## When the user stops you
 

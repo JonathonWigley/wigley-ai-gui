@@ -77,7 +77,7 @@ export const FAKE_HOLD_TEXT = 'fake: hold';
 // A send of this text runs one tool before the reply.
 export const FAKE_TOOL_TEXT = 'fake: tool';
 // A send whose text contains this runs one `tell_user` tool call before the
-// reply, as an agent told to send its manager a completion notice does.
+// reply, as a manager telling the user that work finished does.
 export const FAKE_TELL_TEXT = 'fake: tell';
 // A send of this text runs one Bash tool, `unity command editor_play` on the
 // process's own project folder, before the reply.
