@@ -1,6 +1,6 @@
 # 03 — Doc re-read against the built restart
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · doc-only, prose against settled code
 Wave: 3 · Depends on: 01, 02
@@ -27,3 +27,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit 079a27432 · proof: diff read: plan marks removed, § Restart matches rulings and code texts, § Clear clause added; manager-handoff mentions checked, unchanged; lint names none of the three files · concerns: the claim 'Only the user runs it: it has no command, menu item or agent tool' was left unverified by the worker

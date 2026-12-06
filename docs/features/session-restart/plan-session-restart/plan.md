@@ -135,7 +135,7 @@ Critical path: 01 → 02 → 03 → 04
 - [x] [The /restart command](02-restart-command.md) — after 01
 
 ### Wave 3
-- [ ] [Doc re-read](03-doc-re-read.md) — after 01, 02
+- [x] [Doc re-read](03-doc-re-read.md) — after 01, 02
 
 ### Wave 4
 - [ ] [Final verification](04-final-verification.md) — after 03
@@ -147,6 +147,7 @@ Review base: 1d02835cd056059d66468cd21be055eb1c56efd2
 ### Groups
 - 01 · deep · 7ee28b283 · diff read: restart in ChatSessions, ChatChannel and start.ts handler present, ChatMainExports untouched; typecheck passes; lint's chat files clean after an oxfmt commit (73e012db9), pre-existing lint failures elsewhere (managers card-line test layer import, managers layout.css raw length, other files' format) untouched · concerns: interrupt hold cleared by beginProcess so held rows may write after the restart compaction; restartedProcessStart relies on end() resolving after ended; idle handling for a pending restart spread over three call sites; tests chain flushRestart (10 flushes)
 - 02 · standard · c4c0c71bf · diff read: addRestartCommand present in restart-command.ts, wired and disposed in page/start.ts, CHANGELOG Added line; typecheck passes; lint shows only the known pre-existing failures · concerns: the worker ran no tests or formatter; the main agent ran oxfmt (no changes)
+- 03 · standard · 079a27432 · diff read: plan marks removed, § Restart matches rulings and code texts, § Clear clause added; manager-handoff mentions checked, unchanged; lint names none of the three files · concerns: the claim 'Only the user runs it: it has no command, menu item or agent tool' was left unverified by the worker
 ### Contract changes
 - Swap step 1 letGoOfProcess(session): as planned → letGoForRestart(session) (returns only written or sent-not-taken-in messages; unsent queued rows and their review waiters stay; returnAllHeld now calls a deepened returnHeld(session, rows); settleReviewsAwaitingTurn takes turn | null) · why: letGoOfProcess empties the whole queue, contradicting Kept: queue · consumers: none · group 01
 - 02: addRestartCommand deps gain log: PluginLog, for the skip-when-registered log line; no consumers
