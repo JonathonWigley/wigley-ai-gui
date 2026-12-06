@@ -290,7 +290,10 @@ Review base: d7ab3bce2
 - 09: ten saved rounds name memory-review-* (mostly screenshot paths); a missing layout draws default, pick.ts pickLayout · group 09
 - 08: contract.ts gains memoryReviewOf(candidate) so page and main share the card-and-not-notice test · group 08
 - 08: self-test walks decisions-review after Harness with two new screenshots (memory-review, memory-review-replace) · group 08
+- Task 11 check 3 adapts to userOnly memory reviews: the live check proves pass_round recommend changes and the refusals of settle and answer_round instead of a reviewer settle.
 ### Review rounds
 - Fix pass 1 (app ce8cb57c9..26f79c91d, ai 71589ad20..34704fbe2): Medium — behaviour changes in the forms settle gate (userOnly), the shared choice-row kit builder, the Factory report shape check and report.py's decision lookup; re-review, correctness lane on the fix commits.
 - Fix pass 2 (app 125fb8d4a..c5160b81b fix commits db91f07d9, c5160b81b; ai d9a06f78e): Medium — answer_round's new up-front refusal and the hand-off Next line, the Factory Later tag through markOf and the apply sheet, the choice-list scroll lookup; re-review, correctness lane on the fix commits (cycle 2 of 2).
+- Cycle 2 re-review (correctness, app db91f07d9 c5160b81b, ai d9a06f78e): 2 Minor determined (DESIGN.md wrap, a branch in the card test) applied in 21e841c47; review-reminder and hooks texts now name memory reviews. Repeats of R1#9 (hand-off Next line) and R1#18 (rewraps) recorded as follow-ups.
 ### Test gate
+- Full app suite at 59bf3dd2d: 23833 passed (1002 files); typecheck and lint (layers, styles, changelog, boundary, oxlint, oxfmt) clean after the formatter commit 59bf3dd2d. Failures fixed at the gate in 21e841c47: memory-review-card.test (renderer's data-md-lines marks), round-type.test (draft lacks memory_review_answers). node-files watch test timed out once in the full run and passed alone (flake, file untouched). Python: look-checks 14, recall 10, relay 117 (3 skipped), ai factory 355, retro 406, all OK.
