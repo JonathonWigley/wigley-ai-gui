@@ -255,7 +255,7 @@ Critical path: 04 → 05 → 06 → 10 → 09 → 12 → 16 → 17
 
 ## Run log
 
-Review base: 6ba6c1edb (was c49b792d1 before the second 2026-12-05 rebase, onto auri 1.50.0; 1b1040461 before the first)
+Review base: 301f736c1 (was 6ba6c1edb before the third 2026-12-05 rebase, onto auri 1.51.0; c49b792d1 before the second 2026-12-05 rebase, onto auri 1.50.0; 1b1040461 before the first)
 
 ### Groups
 - 01 · deep · da7dbd5c9 · diff read: Produces present; wave 1 typecheck and lint pass (after cd31f953f, a46d8c079 oxfmt) · concerns: fake sends now confirm (sent then received), so other suites building the fake may change outcome at the gate; a refused host-id move leaves later hostSessionIdSettled calls waiting until close; followups.md auto-retro queue entry names the id collision this fixes
@@ -316,5 +316,10 @@ Review base: 6ba6c1edb (was c49b792d1 before the second 2026-12-05 rebase, onto 
 - 09: a sender click runs sessions.selectRow with no target (the command is not declared targets) · group 09
 - 12: manager-handoff SKILL.md (added by the auri 1.49.0 rebase) named chatroom_board; pointed at read_board in 82d9dd7bd · group 12
 - 15: ledger.py index refused the worktree ledger (registry looks only under ~/wigley-agents/factories); the worker ran it with HOME on a scratch copy of the retro factory.json aimed at the worktree · group 15
+- Third rebase (app onto auri 1.51.0 with Manager Card Rows; ai onto main): commit map for proved groups — 01 a5db6bed7, 02 6f0531eaa, 04 912362e46+c0fee8fec+19dcbe3aa, 11 acd97358b, 05 23719f4b0+671b7656b, 20 2cdc223ff, 07 a78f2ee17, 13 cab4c88d5, 08 be63a5135, 03 5c758b244, 06 a03be9195, 21 3c71cbaed, 19 a6e83d1c3, 10 df36bad6c, 09 bdf3f6a5e, 12 e83364248+6070eb372; wave fixes 8a3104b64, 5cbc7d893, 9fd29e824; reconcile fix 1e3b1870e. ai: sweep 3ddb6235d, 14 4bce25ce3, 18 fe1df23bd, 15 d5cff886f
+- Rebase ruling: main's one-row manager card has no held count, so the mailbox view's held (any hold, 0 waiting included) turns on the card's Needs you tag, as main's old session.held did; managers.moveOn replaces the removed Move on button in the stop-hold docs
+- Rebase ruling: 1e3b1870e also fixes two lint failures main itself carries (card-line.test importing agent-form-fakes across layers; a raw 20px line-height)
+- 12 data-folder ask (round 1796515891-4b88763e): user chose leave in place; nothing deleted; Work Harness asked (#6256) to track 'safe to delete after the messaging-rebuild install' as an initiative, per the user's note
+- Known failing test carried to the gate: managers/main/start.test.ts restore_ReconcilesEachRowWithItsRole gets one extra link-changed mail (failed before the rebase too)
 ### Review rounds
 ### Test gate
