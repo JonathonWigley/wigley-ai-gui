@@ -554,6 +554,11 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         await chat.clear(sessionId);
       }
     });
+    api.channel.handle('restart', async (sessionId) => {
+      if (!ignoredInPreview('restart', sessionId)) {
+        await chat.restart(sessionId);
+      }
+    });
     api.channel.handle('setHeadless', (sessionId, headless) => {
       if (!ignoredInPreview('setHeadless', sessionId)) {
         chat.setHeadless(sessionId, headless);

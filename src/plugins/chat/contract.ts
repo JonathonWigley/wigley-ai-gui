@@ -603,8 +603,18 @@ export interface ChatChannel extends ChannelShape {
     // every message written but not taken in, then every queued message,
     // goes into `chat.returned`, one with a notice to the front of the queue
     // and one a `sendForReview` call followed nowhere. Rejects when the fresh
-    // process cannot start, leaving the row resting.
+    // process cannot start, leaving the row resting, and while a restart
+    // starts its process.
     clear(sessionId: string): Promise<void>;
+    // Starts the session's process again on the same conversation, then
+    // compacts it under `Restart: loading current rules`, so it loads the
+    // current rules; `chat.session` keeps `running` true, and the entries,
+    // queue and row flags stay. While a turn, a compaction or an attach runs it
+    // waits for the row's next idle, with a notice. Resolves once the restarted
+    // process has started and its compaction has begun, or once a pending
+    // restart is recorded. Rejects when the start throws, leaving the row
+    // resting, or when the row is not held.
+    restart(sessionId: string): Promise<void>;
     // Writes the row's headless flag into `chat.session` and saves it; a
     // session chat does not hold is logged and left alone.
     setHeadless(sessionId: string, headless: boolean): void;
@@ -1002,8 +1012,8 @@ export interface ChatMainExports {
   // chat.controls does not hold for the row, and a value that is no choice of that control.
   pickControl(sessionId: string, controlId: string, value: string): void;
   // The `/clear` command's clear: resolves once the fresh process started and
-  // reported its host session id; rejects when it cannot start, or for a
-  // session chat does not hold.
+  // reported its host session id; rejects when it cannot start, while a
+  // `/restart` starts the row's process, or for a session chat does not hold.
   // `sessions.hostSessionChanged` is emitted before it resolves.
   clear(sessionId: string): Promise<void>;
   // Drops every session chat holds in `projectDir` (compared as samePath
@@ -1078,7 +1088,8 @@ export interface ChatMainExports {
   // `Turn finished` mark. True when it started one. False, logged, starting
   // nothing, for a session chat does not hold, one whose process is not
   // running or still attaching, one not idle, one with a compaction running or
-  // a hold up, or when the harness refuses.
+  // a hold up, one whose restart is starting its process, or when the harness
+  // refuses.
   compact(sessionId: string, reason: string): boolean;
   // Sections show at the top of the start prompt in registration order. One
   // whose `rows` fails is logged and left out. Disposing the handle removes the

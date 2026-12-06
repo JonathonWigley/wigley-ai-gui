@@ -6656,6 +6656,599 @@ describe('createChatSessions clear', () => {
   });
 });
 
+const RESTART_REASON = 'Restart: loading current rules';
+const RESTARTED_NOTICE = {
+  kind: 'notice',
+  tone: 'info',
+  text: 'Session restarted: current rules loaded',
+};
+const RESTART_WAITS_NOTICE = {
+  kind: 'notice',
+  tone: 'info',
+  text: 'Restart waits for the turn to end',
+};
+const NOTHING_TO_RESTART_NOTICE = {
+  kind: 'notice',
+  tone: 'info',
+  text: "Nothing to restart: this session's next start loads the current rules",
+};
+
+// `flush`, long enough for a restart's end, history read, roles refresh,
+// start and compaction to run through.
+async function flushRestart() {
+  for (let turn = 0; turn < 10; turn++) {
+    await flush();
+  }
+}
+
+// Each `running` the row's `chat.session` writes held in `timeline`, in order.
+function runningWrites(timeline: readonly TimelineItem[]): boolean[] {
+  return timeline.flatMap((item) =>
+    !('rested' in item) &&
+    item.kind === 'keyed' &&
+    item.id === chatSessionSlot.id &&
+    item.key === ROW_ID &&
+    item.value !== undefined
+      ? [(item.value as ChatSessionInfo).running]
+      : [],
+  );
+}
+
+// A running row whose first message's turn has ended.
+async function startedAndSent(options?: Parameters<typeof setUp>[0]) {
+  const test = await started(options);
+  await test.chat.send(ROW_ID, IDLE_SEND);
+  await flush();
+  return test;
+}
+
+// A harness whose processes report their session id only while `reportsIds`
+// holds.
+function idDroppingHarness() {
+  const fake = createFakeAgentHarness(
+    { now: () => 1000 },
+    createMemoryFiles(),
+    FAKE_MICROTASK_TIMERS,
+  );
+  const control = { reportsIds: true };
+  const harness: FakeAgentHarness = {
+    ...fake,
+    start: (request, events) => {
+      const reportsId = control.reportsIds;
+      return fake.start(request, {
+        ...events,
+        sessionId: (id) => {
+          if (reportsId) {
+            events.sessionId(id);
+          }
+        },
+      });
+    },
+  };
+  return { harness, control };
+}
+
+describe('createChatSessions restart', () => {
+  // Breaks if the restart starts before the old end settles, starts a new
+  // conversation, publishes the row resting, lets the old exit reach
+  // listeners, shows an exit notice, skips the compaction or drops entries.
+  it('restart_IdleRunningRow_SwapsTheProcessUnseenAndCompacts', async () => {
+    const test = await startedAndSent();
+    const old = test.process;
+    const entriesBefore = test.chat.sessions()[0].entries;
+    const noticesBefore = noticesOf(test);
+    const timelineFrom = test.timeline.length;
+    const emittedFrom = test.emitted.length;
+    test.harness.holdEnd();
+
+    const restarting = test.chat.restart(ROW_ID);
+    await flush();
+    const startsWhileEnding = test.harness.processes.length;
+    test.harness.releaseEnd();
+    await restarting;
+    await flushRestart();
+
+    expect(startsWhileEnding).toBe(1);
+    expect(old.calls).toContainEqual({ method: 'end' });
+    expect(test.harness.processes[1].request).toMatchObject({
+      sessionId: 'fake-session-1',
+      resume: true,
+      rowId: ROW_ID,
+    });
+    expect(runningWrites(test.timeline.slice(timelineFrom))).not.toContain(
+      false,
+    );
+    const emitted = test.emitted.slice(emittedFrom);
+    expect(emitted.filter((each) => each.event === 'processEnded')).toEqual(
+      [],
+    );
+    expect(
+      emitted.filter(
+        (each) =>
+          each.event === 'agentEvent' &&
+          each.data.event.type === 'sessionEnded',
+      ),
+    ).toEqual([]);
+    expect(
+      test
+        .sent('compaction')
+        .some((sent) => sent.compaction?.reason === RESTART_REASON),
+    ).toBe(true);
+    expect(test.harness.processes[1].calls[0]).toEqual({ method: 'compact' });
+    expect(noticesOf(test)).toEqual([...noticesBefore, RESTARTED_NOTICE]);
+    expect(
+      test.chat.sessions()[0].entries.slice(0, entriesBefore.length),
+    ).toEqual(entriesBefore);
+    expect(test.chat.sessions()[0].running).toBe(true);
+    expect(test.sent('sessionRested')).toEqual([]);
+    expect(test.logged).toContain(`session ${ROW_ID} restarted`);
+  });
+
+  // Breaks if a mid-turn restart ends the turn, shows its notice twice,
+  // swallows the turn's `turnFinished`, or lets the queued message run ahead
+  // of the restart's compaction.
+  it('restart_MidTurn_WaitsForTheTurnThenRunsAheadOfTheQueue', async () => {
+    const test = await startedAndSent();
+    const old = test.process;
+    test.activity('working');
+    await test.chat.send(ROW_ID, LATER);
+    const atTurnFinished: { processes: number; oldEnded: boolean }[] = [];
+    test.setOnEmit((emitted) => {
+      if (emitted.event === 'turnFinished') {
+        atTurnFinished.push({
+          processes: test.harness.processes.length,
+          oldEnded: old.calls.some((call) => call.method === 'end'),
+        });
+      }
+    });
+
+    await test.chat.restart(ROW_ID);
+    await test.chat.restart(ROW_ID);
+    const queuedWhileWaiting = test.chat.sessions()[0].queued.length;
+    test.activity('idle');
+    await flushRestart();
+
+    expect(queuedWhileWaiting).toBe(1);
+    expect(
+      noticesOf(test).filter(
+        (notice) => notice.text === RESTART_WAITS_NOTICE.text,
+      ),
+    ).toEqual([RESTART_WAITS_NOTICE]);
+    expect(atTurnFinished[0]).toEqual({ processes: 1, oldEnded: false });
+    expect(writtenWithNow({ process: old })).toEqual([[IDLE_SEND.text, false]]);
+    expect(
+      test.harness.processes[1].calls.map((call) =>
+        call.method === 'send' ? call.text : call.method,
+      ),
+    ).toEqual(['compact', LATER.text]);
+    expect(noticesOf(test)).toContainEqual(RESTARTED_NOTICE);
+  });
+
+  // Breaks if a send while the restart starts writes ahead of its compaction
+  // or starts a process of its own.
+  it('restart_SendWhileStarting_QueuesBehindTheCompaction', async () => {
+    const test = await startedAndSent();
+    test.harness.holdEnd();
+    const restarting = test.chat.restart(ROW_ID);
+    await flush();
+
+    await test.chat.send(ROW_ID, LATER);
+    const queuedWhileStarting = test.chat
+      .sessions()[0]
+      .queued.map((row) => row.text);
+    test.harness.releaseEnd();
+    await restarting;
+    await flushRestart();
+
+    expect(queuedWhileStarting).toEqual([LATER.text]);
+    expect(startsOf(test)).toHaveLength(2);
+    expect(
+      test.harness.processes[1].calls.map((call) =>
+        call.method === 'send' ? call.text : call.method,
+      ),
+    ).toEqual(['compact', LATER.text]);
+  });
+
+  // Breaks if a restart runs into an attach, a resting start or a compaction
+  // instead of waiting, or never runs at the idle that follows.
+  it.each<{
+    given: string;
+    arrange(
+      test: ReturnType<typeof setUp>,
+    ): Promise<() => Promise<void> | void>;
+    hostId: string;
+  }>([
+    {
+      given: 'an attach running',
+      arrange: async (test) => {
+        test.harness.scriptAttach('p1', {
+          outcome: 'process',
+          turns: 0,
+          replay() {},
+        });
+        restoreOne(test, hostedRecord({ sent: true }), [hostedP1()]);
+        return () => undefined;
+      },
+      hostId: 'host-a',
+    },
+    {
+      given: 'a resting start in flight',
+      arrange: async (test) => {
+        await test.chat.start({
+          harness: FAKE_HARNESS_ID,
+          projectDir: PROJECT_DIR,
+          profile: 'personal',
+          role: null,
+        });
+        await flush();
+        await test.chat.send(ROW_ID, IDLE_SEND);
+        await flush();
+        test.harness.processes[0].events.ended({ code: 0, error: null });
+        const release = test.holdRefreshes();
+        void test.chat.send(ROW_ID, LATER);
+        await flush();
+        return release;
+      },
+      hostId: 'fake-session-1',
+    },
+    {
+      given: 'a compaction running',
+      arrange: async (test) => {
+        await test.chat.start({
+          harness: FAKE_HARNESS_ID,
+          projectDir: PROJECT_DIR,
+          profile: 'personal',
+          role: null,
+        });
+        await flush();
+        await test.chat.send(ROW_ID, IDLE_SEND);
+        await flush();
+        test.harness.holdCompactions();
+        test.chat.compact(ROW_ID, 'other');
+        await flush();
+        return () => test.harness.releaseCompactions();
+      },
+      hostId: 'fake-session-1',
+    },
+  ])(
+    'restart_RowBusy_WaitsThenRestartsAtTheNextIdle given $given',
+    async ({ arrange, hostId }) => {
+      const test = setUp();
+      const release = await arrange(test);
+
+      await test.chat.restart(ROW_ID);
+      const startsWhileWaiting = startsOf(test).length;
+      await release();
+      await flushRestart();
+
+      expect(noticesOf(test)).toContainEqual(RESTART_WAITS_NOTICE);
+      expect(startsOf(test).length).toBeGreaterThan(startsWhileWaiting);
+      expect(startsOf(test).at(-1)?.request).toMatchObject({
+        sessionId: hostId,
+        resume: true,
+      });
+      expect(noticesOf(test).at(-1)).toEqual(RESTARTED_NOTICE);
+    },
+  );
+
+  // Breaks if a resting row restarts as a new conversation, skips the
+  // compaction, or starts beside an unheld process the host still runs.
+  it.each<{
+    given: string;
+    arrange(test: ReturnType<typeof setUp>): Promise<void>;
+    hostId: string;
+    attaches: number;
+  }>([
+    {
+      given: 'no unheld process',
+      arrange: async (test) => {
+        await test.chat.start({
+          harness: FAKE_HARNESS_ID,
+          projectDir: PROJECT_DIR,
+          profile: 'personal',
+          role: null,
+        });
+        await flush();
+        await test.chat.send(ROW_ID, IDLE_SEND);
+        await flush();
+        test.harness.processes[0].events.ended({ code: 0, error: null });
+      },
+      hostId: 'fake-session-1',
+      attaches: 0,
+    },
+    {
+      given: 'an unheld process the host no longer runs',
+      arrange: async (test) => {
+        test.harness.scriptAttach('p1', { outcome: 'reject', message: 'x' });
+        restoreOne(test, hostedRecord({ sent: true }), [hostedP1()]);
+        await flush();
+        test.sessionHost.setList([hostedP1({ running: false })]);
+      },
+      hostId: 'host-a',
+      attaches: 0,
+    },
+    {
+      given: 'an unheld process the host still runs',
+      arrange: async (test) => {
+        test.harness.scriptAttach('p1', { outcome: 'reject', message: 'x' });
+        restoreOne(test, hostedRecord({ sent: true }), [hostedP1()]);
+        await flush();
+        test.sessionHost.setList([hostedP1()]);
+        test.harness.scriptAttach('p1', {
+          outcome: 'process',
+          turns: 0,
+          replay() {},
+        });
+      },
+      hostId: 'host-a',
+      attaches: 1,
+    },
+  ])(
+    'restart_RestingRow_ResumesThenCompacts given $given',
+    async ({ arrange, hostId, attaches }) => {
+      const test = setUp();
+      await arrange(test);
+      const attachesBefore = test.harness.attachCalls.length;
+      const startsBefore = startsOf(test).length;
+
+      await test.chat.restart(ROW_ID);
+      await flushRestart();
+
+      expect(test.harness.attachCalls.length - attachesBefore).toBe(attaches);
+      expect(
+        attachedOf(test).every((process) =>
+          process.calls.some((call) => call.method === 'end'),
+        ),
+      ).toBe(true);
+      const restarted = startsOf(test).slice(startsBefore);
+      expect(restarted.map((process) => process.request)).toEqual([
+        expect.objectContaining({ sessionId: hostId, resume: true }),
+      ]);
+      expect(restarted[0].calls[0]).toEqual({ method: 'compact' });
+      expect(test.chat.sessions()[0].running).toBe(true);
+      expect(noticesOf(test).at(-1)).toEqual(RESTARTED_NOTICE);
+    },
+  );
+
+  // Breaks if a row with no conversation to resume ends its process or
+  // starts one instead of saying there is nothing to restart.
+  it.each<{
+    given: string;
+    arrange(): Promise<ReturnType<typeof setUp>>;
+  }>([
+    {
+      given: 'no host id',
+      arrange: async () => {
+        const { harness, control } = idDroppingHarness();
+        control.reportsIds = false;
+        const test = setUp({ harnesses: [harness] });
+        await test.chat.start({
+          harness: FAKE_HARNESS_ID,
+          projectDir: PROJECT_DIR,
+          profile: 'personal',
+          role: null,
+        });
+        await flush();
+        await test.chat.send(ROW_ID, IDLE_SEND);
+        await flush();
+        return test;
+      },
+    },
+    {
+      given: 'a clear pending',
+      arrange: async () => {
+        const { harness, control } = idDroppingHarness();
+        const test = setUp({ harnesses: [harness] });
+        await test.chat.start({
+          harness: FAKE_HARNESS_ID,
+          projectDir: PROJECT_DIR,
+          profile: 'personal',
+          role: null,
+        });
+        await flush();
+        control.reportsIds = false;
+        await test.chat.clear(ROW_ID);
+        await flush();
+        await test.chat.send(ROW_ID, IDLE_SEND);
+        await flush();
+        return test;
+      },
+    },
+    {
+      given: 'nothing sent',
+      arrange: async () => {
+        const test = setUp();
+        await test.chat.start({
+          harness: FAKE_HARNESS_ID,
+          projectDir: PROJECT_DIR,
+          profile: 'personal',
+          role: null,
+        });
+        await flush();
+        return test;
+      },
+    },
+  ])(
+    'restart_NoConversationToResume_SaysSoAndStartsNothing given $given',
+    async ({ arrange }) => {
+      const test = await arrange();
+      const processes = test.chat.sessions()[0].running ? 1 : 0;
+      const callsBefore = test.harness.processes.map(
+        (process) => process.calls.length,
+      );
+
+      await test.chat.restart(ROW_ID);
+      await flush();
+
+      expect(processes).toBe(1);
+      expect(noticesOf(test).at(-1)).toEqual(NOTHING_TO_RESTART_NOTICE);
+      expect(
+        test.harness.processes.map((process) => process.calls.length),
+      ).toEqual(callsBefore);
+    },
+  );
+
+  // Breaks if an unknown or stopping row is acted on, or a row waiting on
+  // its harness restarts instead of refusing as a send does.
+  it.each<{
+    given: string;
+    sessionId: string;
+    arrange(test: ReturnType<typeof setUp>): void;
+    logged: string | null;
+    rejects: string | null;
+  }>([
+    {
+      given: 'an unknown session',
+      sessionId: 'row-x',
+      arrange: () => undefined,
+      logged: 'restart for unknown session row-x ignored',
+      rejects: null,
+    },
+    {
+      given: 'detachAll',
+      sessionId: ROW_ID,
+      arrange: (test) => void test.chat.detachAll(),
+      logged: `restart for session ${ROW_ID} ignored: chat is stopping`,
+      rejects: null,
+    },
+    {
+      given: 'a row waiting on its harness',
+      sessionId: ROW_ID,
+      arrange: (test) => test.leave(FAKE_HARNESS_ID),
+      logged: null,
+      rejects: 'Fake is not loaded',
+    },
+  ])(
+    'restart_Guarded_StartsNothing given $given',
+    async ({ sessionId, arrange, logged, rejects }) => {
+      const test = await startedAndSent();
+      arrange(test);
+
+      const restarting = test.chat.restart(sessionId);
+      if (rejects === null) {
+        await restarting;
+      } else {
+        await expect(restarting).rejects.toThrow(rejects);
+      }
+      await flush();
+
+      expect(test.harness.processes).toHaveLength(1);
+      if (logged !== null) {
+        expect(test.logged).toContain(logged);
+      }
+    },
+  );
+
+  // Breaks if a failed start leaves the row looking alive, shows no reason,
+  // or resolves as if the restart worked.
+  it('restart_StartThrows_RestsTheRowWithTheReasonAndRejects', async () => {
+    const test = await startedAndSent();
+    test.harness.failNextStart('spawn failed');
+
+    await expect(test.chat.restart(ROW_ID)).rejects.toThrow('spawn failed');
+    await flush();
+
+    expect(test.chat.sessions()[0].running).toBe(false);
+    expect(test.chat.sessions()[0].activity).toBe('idle');
+    expect(noticesOf(test).at(-1)).toEqual({
+      kind: 'notice',
+      tone: 'error',
+      text: 'Restart failed: spawn failed',
+    });
+    expect(test.sent('sessionRested')).toEqual([
+      { sessionId: ROW_ID, error: null },
+    ]);
+  });
+
+  // Breaks if a compaction that did not finish still reports the new rules
+  // loaded.
+  it('restart_CompactionInterrupted_SaysTheOldRulesAreStillLoaded', async () => {
+    const test = await startedAndSent();
+    test.harness.holdCompactions();
+    await test.chat.restart(ROW_ID);
+    await flush();
+
+    test.harness.processes[1].events.agentEvent(
+      compactionEndedEvent('interrupted'),
+    );
+    await flush();
+
+    expect(noticesOf(test).at(-1)).toEqual({
+      kind: 'notice',
+      tone: 'error',
+      text: 'Restarted, but the compaction failed: the old rules are still loaded (interrupted)',
+    });
+  });
+
+  // Breaks if the swap drops the row's owner, role, headless flag, delivery
+  // hold or the messages that hold keeps queued.
+  it('restart_RowFlags_KeptAcrossTheSwap', async () => {
+    const test = setUp();
+    restoreOne(
+      test,
+      record('host-a', {
+        sent: true,
+        owner: 'forms',
+        role: 'manager',
+        headless: true,
+        deliveryHeld: true,
+      }),
+      [],
+    );
+    await test.chat.send(ROW_ID, { ...IDLE_SEND, byUser: true });
+    await flush();
+    await test.chat.send(ROW_ID, LATER);
+    await flush();
+
+    await test.chat.restart(ROW_ID);
+    await flushRestart();
+
+    expect(startsOf(test)).toHaveLength(2);
+    expect(test.chat.sessions()[0]).toMatchObject({
+      running: true,
+      headless: true,
+      held: [{ summary: LATER.text }],
+    });
+    expect(test.chat.sessions()[0].queued.map((row) => row.text)).toEqual([
+      LATER.text,
+    ]);
+    expect(test.saved.last()?.sessions[0]).toMatchObject({
+      owner: 'forms',
+      role: 'manager',
+      headless: true,
+      deliveryHeld: true,
+    });
+    expect(test.sentReturned()).toEqual([]);
+  });
+
+  // Breaks if the restart's start reuses the first start's instructions
+  // instead of asking the readers again.
+  it('restart_Start_AsksTheRowInstructionsAgain', async () => {
+    const test = setUp();
+    let reads = 0;
+    test.chat.addRowInstructions(() => {
+      reads += 1;
+      return `rules ${reads}`;
+    });
+    await test.chat.start({
+      harness: FAKE_HARNESS_ID,
+      projectDir: PROJECT_DIR,
+      profile: 'personal',
+      role: null,
+    });
+    await flush();
+    await test.chat.send(ROW_ID, IDLE_SEND);
+    await flush();
+
+    await test.chat.restart(ROW_ID);
+    await flushRestart();
+
+    expect(
+      test.harness.processes.map((process) => process.request.instructions),
+    ).toEqual([['rules 1'], ['rules 2']]);
+  });
+});
+
 // A change to a session's work at `at`: the activity its harness reports, its
 // one permission call asked or answered, or its one background task starting (1)
 // or finishing (0).
