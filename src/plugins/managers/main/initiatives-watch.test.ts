@@ -744,7 +744,7 @@ describe('initiativesByRow and ledgerByRow', () => {
       ledgers: { m: ['a-root', 'b-root'] },
     },
     {
-      case: 'a listed ledger whose show has no read is still the manager\'s',
+      case: "a listed ledger whose show has no read is still the manager's",
       snapshot: UNREAD,
       managers: managersOf('m'),
       rows: [row('m', 'Harness')],

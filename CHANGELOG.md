@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- `npm run lint` passes again: one managers test file is formatted as `oxfmt` expects.
+
 ## 1.59.0 — 2026-12-06
 
 ### Added
