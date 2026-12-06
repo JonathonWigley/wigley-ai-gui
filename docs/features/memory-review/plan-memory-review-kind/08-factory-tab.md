@@ -1,6 +1,6 @@
 # 08 — Factory tab Memory Review card
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · consumes two contracts (01's kit member, 03's report field), changes the layout contract and adds a decision path across page, main and the decisions file
 Wave: 4 · Depends on: 01, 03, 07 (the user signs off the card's look before the Factory tab draws it, plan D-k)
@@ -244,3 +244,5 @@ Commit: one commit for the group: "Factory: Memory Review card with Keep, Discar
   them in the `summaryLine` test.
 
 ## Proof
+
+Commit ec6aae17d · proof: diff read: FactoryMemoryReview, memory_review?, FactoryDecision rule_*, CardInput union, DecisionInput.memoryReview present; factory markdown dep renders block markdown (base-kit.ts:241-243, 313-314); typecheck clean; tests wait for the gate · concerns: selftest-fixture.ts (shipped) imports untestedCard from factory-card.test-support.ts; design.md:219 walk keys lack r (task 10); fixture week note now 'Three runs started late'
