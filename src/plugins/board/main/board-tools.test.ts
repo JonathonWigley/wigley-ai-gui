@@ -19,11 +19,11 @@ const START = Date.UTC(2026, 11, 5, 9, 0, 0);
 
 const TITLES: Record<string, string> = { rA: 'Alpha', rB: 'Beta' };
 
-// Folder → its clone; any other folder is in no clone. `/l/app` is a symlink to `/r/app`.
+// Clone → its project; a folder under none is in no clone. `/l/app` is a symlink to `/r/app`.
 const CLONES: Record<string, string> = {
-  '/r/app': '/r/app',
-  '/r/app/src': '/r/app',
-  '/l/app/src': '/r/app',
+  '/r/app': 'app',
+  '/r/app2': 'app',
+  '/r/tool': 'tool',
 };
 
 // Tool use id → the agent chat names for it.
@@ -54,13 +54,19 @@ function deps(): BoardToolsDeps {
       },
       rows: (project) =>
         rows.filter((row) => project === null || row.project === project),
+      projectOfClone: async (root) => CLONES[root] ?? null,
     },
     conflicts: {
       async overlap(rowIds, target, source) {
         overlaps.push({ rowIds, target, source });
       },
     },
-    git: { topLevel: async (folder) => CLONES[folder] ?? null },
+    git: {
+      topLevel: async (folder) =>
+        Object.keys(CLONES).find((clone) =>
+          posixPaths.isInside(folder, clone),
+        ) ?? null,
+    },
     files: {
       stat: async () => ({ isFolder: true, isLink: false }),
       realPath: async (path) => path.replace(/^\/l\/app(?=\/|$)/, '/r/app'),
@@ -159,17 +165,23 @@ beforeEach(() => {
 describe('createBoardTools', () => {
   it.each<{ name: string; folder: string; args: unknown; refusal: string }>([
     {
-      name: 'a path outside the repo',
+      name: 'a path in no repo',
       folder: '/r/app/src',
       args: { target: '/elsewhere/a.ts', reason: 'fix' },
-      refusal: "/elsewhere/a.ts is outside this session's repo.",
+      refusal:
+        '/elsewhere/a.ts is in no git repo; claim a branch: or resource: target.',
     },
     {
       name: 'a path from a folder in no repo',
       folder: '/r/loose',
       args: { target: 'a.ts', reason: 'fix' },
-      refusal:
-        "This session's folder is in no git repo; claim a branch: or resource: target.",
+      refusal: 'a.ts is in no git repo; claim a branch: or resource: target.',
+    },
+    {
+      name: 'a path in a clone of another project',
+      folder: '/r/app/src',
+      args: { target: '/r/tool/src/a.ts', reason: 'fix' },
+      refusal: "/r/tool/src/a.ts is outside this session's project.",
     },
     {
       name: 'a branch with no name',
@@ -247,6 +259,14 @@ describe('createBoardTools', () => {
       { target: 'a.ts', reason: 'fix' },
       { folder: '/l/app/src' },
     );
+
+    expect((await claims.live(null)).map(({ target }) => target)).toEqual([
+      { path: 'src/a.ts' },
+    ]);
+  });
+
+  it('claim_InAnotherCloneOfItsProject_HoldsThePathBelowThatClone', async () => {
+    await call(CLAIM_TOOL, { target: '/r/app2/src/a.ts', reason: 'fix' });
 
     expect((await claims.live(null)).map(({ target }) => target)).toEqual([
       { path: 'src/a.ts' },

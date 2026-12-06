@@ -36,8 +36,10 @@ export function claimTargetText(target: ClaimTarget): string {
   return target.path;
 }
 
-// Two paths overlap when a file may fall under both: two literals when equal, a
-// literal and a pattern when the pattern matches it, two patterns when the text
+// Two paths overlap when a file may fall under both. A literal names itself and
+// everything below it, so a folder name claims the folder: two literals overlap
+// when equal or one is below the other, a literal and a pattern when the
+// pattern matches the literal or a path below it, two patterns when the text
 // before the first wildcard of one starts the other's, so two patterns that
 // share no file can still overlap. A branch overlaps only the same branch, a
 // resource only the same resource, and kinds never cross.
@@ -56,10 +58,16 @@ export function isPathPattern(path: string): boolean {
   return WILDCARD.test(path);
 }
 
-// Whether a path target names the repo-relative, `/`-separated `path`; false
-// for a branch or a resource.
+// Whether a path target names the repo-relative, `/`-separated `path`: a
+// literal its own path and every path below it, read as `<literal>/**`, a
+// pattern the paths it matches; false for a branch or a resource.
 export function claimCoversPath(target: ClaimTarget, path: string): boolean {
-  return 'path' in target && matchesPattern(target.path, path);
+  if (!('path' in target)) {
+    return false;
+  }
+  return isPathPattern(target.path)
+    ? matchesPattern(target.path, path)
+    : isSameOrBelow(path, target.path);
 }
 
 function normalizedPath(text: string): string | null {
@@ -80,17 +88,53 @@ function pathsOverlap(left: string, right: string): boolean {
   const isLeftLiteral = !WILDCARD.test(left);
   const isRightLiteral = !WILDCARD.test(right);
   if (isLeftLiteral && isRightLiteral) {
-    return left === right;
+    return isSameOrBelow(left, right) || isSameOrBelow(right, left);
   }
   if (isLeftLiteral) {
-    return matchesPattern(right, left);
+    return matchesAtOrBelow(right, left);
   }
   if (isRightLiteral) {
-    return matchesPattern(left, right);
+    return matchesAtOrBelow(left, right);
   }
   const leftStem = stemOf(left);
   const rightStem = stemOf(right);
   return leftStem.startsWith(rightStem) || rightStem.startsWith(leftStem);
+}
+
+function isSameOrBelow(path: string, literal: string): boolean {
+  return path === literal || path.startsWith(`${literal}/`);
+}
+
+// Whether `pattern` matches `literal` or a path below it: some pattern segment
+// is still reachable once the literal's segments are read, a `**` staying put
+// or being skipped at each step.
+function matchesAtOrBelow(pattern: string, literal: string): boolean {
+  const patternSegments = pattern.split('/');
+  const withGlobstarsSkipped = (states: Set<number>): Set<number> => {
+    for (const state of states) {
+      if (patternSegments[state] === GLOBSTAR) {
+        states.add(state + 1);
+      }
+    }
+    return states;
+  };
+  let states = withGlobstarsSkipped(new Set([0]));
+  for (const segment of literal.split('/')) {
+    const next = new Set<number>();
+    for (const state of states) {
+      const patternSegment = patternSegments[state];
+      if (patternSegment === GLOBSTAR) {
+        next.add(state);
+      } else if (
+        patternSegment !== undefined &&
+        segmentMatches(patternSegment, segment)
+      ) {
+        next.add(state + 1);
+      }
+    }
+    states = withGlobstarsSkipped(next);
+  }
+  return states.size > 0;
 }
 
 // The text before the first `*` or `?`.

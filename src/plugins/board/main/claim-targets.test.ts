@@ -64,6 +64,24 @@ describe('claimTargetsOverlap', () => {
       expected: false,
     },
     {
+      name: 'a folder literal and a file below it',
+      a: { path: 'src' },
+      b: { path: 'src/a.ts' },
+      expected: true,
+    },
+    {
+      name: 'a folder literal and a pattern below it',
+      a: { path: 'src' },
+      b: { path: 'src/ui/*.ts' },
+      expected: true,
+    },
+    {
+      name: 'a literal and a pattern of a sibling name',
+      a: { path: 'src/a' },
+      b: { path: 'src/a.*' },
+      expected: false,
+    },
+    {
       name: 'patterns whose stems start one another',
       a: { path: 'src/ui/*.ts' },
       b: { path: 'src/**' },
@@ -125,9 +143,15 @@ describe('claimCoversPath', () => {
       expected: true,
     },
     {
-      name: 'a literal, a file below it',
+      name: 'a folder name, a file below it',
       target: { path: 'src' },
-      path: 'src/a.ts',
+      path: 'src/ui/a.ts',
+      expected: true,
+    },
+    {
+      name: 'a literal, a sibling sharing its name as a prefix',
+      target: { path: 'src' },
+      path: 'srcx/a.ts',
       expected: false,
     },
     {

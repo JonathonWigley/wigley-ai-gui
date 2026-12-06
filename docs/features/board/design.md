@@ -38,6 +38,9 @@ rule), then waiting, working, idle, connected, done and gone, each state's sessi
 - title, project, state (`needs you`, `waiting`, `working`, `idle`, `done`, `connected`, `gone`), and the workflow step
 - folder, branch, pool clone and its holder
 - uncommitted files, each with the session that wrote it; unpushed paths
+
+The branch, files and pool clone are those of the session's clone: the pool clone its unity-pool lease names, else the
+clone holding its folder.
 - live claims
 - its manager, when it has one
 
@@ -49,22 +52,28 @@ At most 200 paths are listed per row, with a count of the rest.
 
 A session claims a path glob, a branch or a named resource for a number of minutes (the `board.claimMinutes`
 setting, 30 by default) with a reason. A claim is advisory: it warns, it never blocks. Paths are stored relative to
-the repo root. A claim ends when its time runs out, when its session releases it, or when its session ends. An
+the top folder of the clone holding them, and a claim holds in every clone of its project, so a claim made in clone 1
+of a pool covers the same file in clone 2. A folder name claims everything under it, as `folder/**`. The project of a
+clone is the project of a live session in it, else of a live session in a clone of the same origin repo. A claim
+ends when its time runs out, when its session releases it, or when its session ends. An
 expired claim is gone from every read at once, not at the next rebuild. Unity clone holds stay the unity pool's and
 show on the board read-only.
 
 ## Touches
 
 The board attributes each uncommitted file to the session whose agent wrote it: from chat's file-written agent events
-for app-run sessions, and from the edit hook for terminal sessions. A touch whose file git no longer reports as
-changed is dropped.
+for app-run sessions, and from the edit hook for terminal sessions. Each touch is kept in the clone holding the file,
+whichever clone, worktree or submodule that is, not the clone the session started in, and that clone's git is read
+after the write. A touch whose file git no longer reports as changed is dropped.
 
 ## The edit warning
 
 Before an Edit, Write, MultiEdit or NotebookEdit, and before a Bash `git commit` (following `-C`, `git add -A`/`-u`
 and pathspecs), the `auri` plugin's PreToolUse hook (`agent-plugin/scripts/board/hook.py pre`) asks the app's
 `board.pre` hook handler whether the paths touch another session's claim or uncommitted files, and adds up to five
-warning lines to the agent's context. It never blocks. After an edit, `board.post` records the touch for a terminal
+warning lines to the agent's context. Each path is checked in the clone holding it, symlinks resolved: that clone's
+uncommitted files, and the claims of that clone's project. A commit's glob pathspec is matched by the claim glob
+rules against both. It never blocks. After an edit, `board.post` records the touch for a terminal
 session. When a claim overlaps another session's live claim, or a warning names another session's claim or
 uncommitted files, and the two sessions are workers of one manager, the board sends that manager a `claim-conflict`
 event through the mailbox's `send`, from `app:board`, with `{ rowIds, target }` as its data. The board sends it, not
@@ -77,8 +86,9 @@ the mailbox only for this send; the mailbox never reads the board. The hook reac
 On the `auri` MCP server; a subagent calls them as itself.
 
 - **`read_board`** — the board, every project's rows, in attention order; `project` narrows it to one.
-- **`claim`** — `target` (a path glob, `branch:<name>` or `resource:<name>`), `reason`, optional `minutes`.
-  Returns the claim and any overlapping claims of others.
+- **`claim`** — `target` (a path glob relative to the session's folder or absolute in any clone of its project,
+  `branch:<name>` or `resource:<name>`), `reason`, optional `minutes`. A path in a clone of another project is
+  refused. Returns the claim and any overlapping claims of others.
 - **`release_claim`** — a target, or every claim of this session.
 
 ## Store and settings

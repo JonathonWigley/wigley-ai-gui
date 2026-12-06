@@ -449,17 +449,15 @@ describe('createTouchTracker', () => {
     tracker.touched(ROOT, 'A', 'main', 'src/committed.ts', 5_000);
     tracker.touched(ROOT, 'A', 'main', 'src/late.ts', 5_001);
     tracker.touched(ROOT, 'A', 'main', 'src/kept.ts', 4_000);
-    tracker.touched(ROOT, 'A', 'main', 'sub/inner.ts', 4_000);
     tracker.touched('/r/c9', 'A', 'main', 'src/committed.ts', 4_000);
 
     tracker.forgetCommitted(
       gitState({ changed: ['src/kept.ts'], readAt: 5_000 }),
-      [ROOT, `${ROOT}/sub`, '/r/c9'],
     );
 
     const paths = (root: string) =>
       (tracker.byRoot().get(root) ?? []).map((touch) => touch.path).sort();
-    expect(paths(ROOT)).toEqual(['src/kept.ts', 'src/late.ts', 'sub/inner.ts']);
+    expect(paths(ROOT)).toEqual(['src/kept.ts', 'src/late.ts']);
     expect(paths('/r/c9')).toEqual(['src/committed.ts']);
   });
 

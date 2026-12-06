@@ -23,7 +23,10 @@ const TITLES: Record<string, string> = {
 const WORKERS: Record<string, string> = { rA: 'rM', rB: 'rM', rC: 'rN' };
 
 const CLAIM_B: ConflictSource = { claimId: 'cB' };
-const TOUCH_B: ConflictSource = { touch: { rowId: 'rB', path: 'src/a.ts' } };
+const TOUCH_ROOT = '/r/app';
+const TOUCH_B: ConflictSource = {
+  touch: { rowId: 'rB', root: TOUCH_ROOT, path: 'src/a.ts' },
+};
 
 let liveClaims: Claim[];
 let touches: Touch[];
@@ -54,9 +57,12 @@ function sender() {
     },
     claims: { live: async () => liveClaims },
     feed: {
-      uncommittedByOthers: (rowId, paths) =>
+      uncommittedByOthers: (rowId, root, paths) =>
         touches.filter(
-          (touch) => touch.rowId !== rowId && paths.includes(touch.path),
+          (touch) =>
+            root === TOUCH_ROOT &&
+            touch.rowId !== rowId &&
+            paths.includes(touch.path),
         ),
     },
     workers: () => WORKERS,
@@ -192,6 +198,7 @@ describe('createConflictSender', () => {
       rows: () => [],
       noteTouched: () => undefined,
       uncommittedByOthers: () => [],
+      projectOfClone: async () => 'app',
     };
     const conflicts = createConflictSender({
       send: async (request) => {

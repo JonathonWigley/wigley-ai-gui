@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { posixPaths } from '../../../shared/paths/posix-paths';
 import type { AgentSession } from '../../sessions/contract';
 import type { ClaimHolder } from '../contract';
+import type { RootedFile } from './board-feed';
 import type { Touch } from './board-rows';
+import { claimCoversPath } from './claim-targets';
 import { type Claims, createClaims, createMemoryClaimStore } from './claims';
 import type { ConflictSource } from './conflicts';
 import {
@@ -13,11 +15,20 @@ import {
 
 const NOW = 1_000_000;
 
-// Folder prefix → the clone holding it; a folder under neither is in no clone.
-const CLONES = ['/r/app', '/r/clone2'];
+// Clone → its project; a folder under none is in no clone.
+const CLONES: Record<string, string> = {
+  '/r/app': 'app',
+  '/r/clone2': 'app',
+  '/r/tool': 'tool',
+};
 
 // The files that exist; every folder above one exists too.
-const FILES = ['/r/app/src/a.ts', '/r/app/docs/notes.md', '/r/clone2/src/a.ts'];
+const FILES = [
+  '/r/app/src/a.ts',
+  '/r/app/docs/notes.md',
+  '/r/clone2/src/a.ts',
+  '/r/tool/src/a.ts',
+];
 
 // Symlink → its target.
 const LINKS: Record<string, string> = { '/l/app': '/r/app' };
@@ -61,9 +72,9 @@ interface OverlapCall {
 
 let claims: Claims;
 let nextHex: number;
-// Touches below rA's clone, `/r/app`.
-let touches: Touch[];
-let noted: { rowId: string; agentId: string; paths: readonly string[] }[];
+// Clone → the touches below it.
+let touches: Record<string, Touch[]>;
+let noted: { rowId: string; agentId: string; files: readonly RootedFile[] }[];
 let overlaps: OverlapCall[];
 let logs: string[];
 
@@ -71,18 +82,22 @@ function deps(): HookHandlersDeps {
   return {
     claims,
     feed: {
-      noteTouched(rowId, agentId, paths) {
-        noted.push({ rowId, agentId, paths });
+      noteTouched(rowId, agentId, files) {
+        noted.push({ rowId, agentId, files });
       },
-      uncommittedByOthers: (rowId, paths, under) =>
-        touches.filter((touch) => {
-          const isAsked = paths.some((path) =>
-            under
-              ? path === '' || touch.path.startsWith(`${path}/`)
-              : touch.path === path,
-          );
+      uncommittedByOthers: (rowId, root, paths, match) =>
+        (touches[root] ?? []).filter((touch) => {
+          const isAsked = paths.some((path) => {
+            if (match === 'under') {
+              return path === '' || touch.path.startsWith(`${path}/`);
+            }
+            return match === 'pattern'
+              ? claimCoversPath({ path }, touch.path)
+              : touch.path === path;
+          });
           return touch.rowId !== rowId && isAsked;
         }),
+      projectOfClone: async (root) => CLONES[root] ?? null,
     },
     conflicts: {
       async overlap(rowIds, target, source) {
@@ -91,7 +106,9 @@ function deps(): HookHandlersDeps {
     },
     git: {
       topLevel: async (folder) =>
-        CLONES.find((clone) => posixPaths.isInside(folder, clone)) ?? null,
+        Object.keys(CLONES).find((clone) =>
+          posixPaths.isInside(folder, clone),
+        ) ?? null,
     },
     files: {
       stat: statOf,
@@ -110,9 +127,13 @@ function deps(): HookHandlersDeps {
   };
 }
 
-async function claimAs(holder: ClaimHolder, path: string): Promise<string> {
+async function claimAs(
+  holder: ClaimHolder,
+  path: string,
+  project = 'app',
+): Promise<string> {
   const result = await claims.claim({
-    project: 'app',
+    project,
     holder,
     target: { path },
     reason: 'editing',
@@ -123,6 +144,8 @@ async function claimAs(holder: ClaimHolder, path: string): Promise<string> {
   }
   return result.claim.id;
 }
+
+const APP_A: RootedFile = { root: '/r/app', path: 'src/a.ts' };
 
 function touchBy(rowId: string, path: string): Touch {
   return { path, rowId, agentId: 'main', at: 1 };
@@ -141,7 +164,7 @@ beforeEach(() => {
     randomHex: () => `c${nextHex++}`,
     claimMinutes: () => 30,
   });
-  touches = [];
+  touches = {};
   noted = [];
   overlaps = [];
   logs = [];
@@ -169,7 +192,7 @@ describe('createHookHandlers', () => {
     {
       name: "another row's uncommitted file, shown from a deeper cwd",
       arrange: async () => {
-        touches = [touchBy('rB', 'src/a.ts')];
+        touches = { '/r/app': [touchBy('rB', 'src/a.ts')] };
       },
       request: edit('/r/app/src/a.ts', '/r/app/src'),
       text: 'Board: a.ts has uncommitted changes from "title rB" — ask them with send_message before you change or commit it.',
@@ -208,21 +231,49 @@ describe('createHookHandlers', () => {
       text: 'Board: docs/*.md is claimed by "title rB" (editing; 30 min left) — ask them with send_message before you change it.',
     },
     {
+      name: "a commit of a glob pathspec is warned of another session's uncommitted file it matches",
+      arrange: async () => {
+        touches = { '/r/app': [touchBy('rB', 'docs/notes.md')] };
+      },
+      request: {
+        tool: 'commit',
+        paths: ['docs/*.md'],
+        agentId: null,
+        cwd: '/r/app',
+      },
+      text: 'Board: docs/notes.md has uncommitted changes from "title rB" — ask them with send_message before you change or commit it.',
+    },
+    {
       name: 'an edit through a symlinked folder',
       arrange: async () => {
-        touches = [touchBy('rB', 'src/a.ts')];
+        touches = { '/r/app': [touchBy('rB', 'src/a.ts')] };
       },
       request: edit('/l/app/src/a.ts', '/l/app/src'),
       text: 'Board: a.ts has uncommitted changes from "title rB" — ask them with send_message before you change or commit it.',
     },
     {
-      name: "an edit in another clone checks claims there, not this clone's touches",
+      name: "an edit in another clone of the project checks that clone's claims and touches",
       arrange: async () => {
         await claimAs(B, 'src/a.ts');
-        touches = [touchBy('rB', 'src/a.ts')];
+        touches = {
+          '/r/app': [touchBy('rB', 'src/a.ts')],
+          '/r/clone2': [touchBy('rC', 'src/a.ts')],
+        };
       },
       request: edit('/r/clone2/src/a.ts', '/r/clone2'),
-      text: 'Board: src/a.ts is claimed by "title rB" (editing; 30 min left) — ask them with send_message before you change it.',
+      text: [
+        'Board: src/a.ts is claimed by "title rB" (editing; 30 min left) — ask them with send_message before you change it.',
+        'Board: src/a.ts has uncommitted changes from "title rC" — ask them with send_message before you change or commit it.',
+      ].join('\n'),
+    },
+    {
+      name: 'an edit in a clone of another project checks that project, not this one',
+      arrange: async () => {
+        await claimAs(B, 'src/a.ts');
+        await claimAs({ rowId: 'rT', agentId: null }, 'src/**', 'tool');
+      },
+      request: edit('/r/tool/src/a.ts'),
+      text: 'Board: /r/tool/src/a.ts is claimed by "title rT" (editing; 30 min left) — ask them with send_message before you change it.',
     },
     {
       name: 'a path in no clone',
@@ -267,7 +318,7 @@ describe('createHookHandlers', () => {
 
   it('pre_CallsOverlapPerLine', async () => {
     const claimId = await claimAs(B, 'src/**');
-    touches = [touchBy('rC', 'src/a.ts')];
+    touches = { '/r/app': [touchBy('rC', 'src/a.ts')] };
 
     await createHookHandlers(deps()).pre(SESSION, edit('/r/app/src/a.ts'));
 
@@ -276,7 +327,7 @@ describe('createHookHandlers', () => {
       {
         rowIds: ['rA', 'rC'],
         target: 'src/a.ts',
-        source: { touch: { rowId: 'rC', path: 'src/a.ts' } },
+        source: { touch: { rowId: 'rC', root: '/r/app', path: 'src/a.ts' } },
       },
     ]);
   });
@@ -284,12 +335,12 @@ describe('createHookHandlers', () => {
   it.each<{
     name: string;
     request: unknown;
-    noted: { rowId: string; agentId: string; paths: readonly string[] }[];
+    noted: { rowId: string; agentId: string; files: readonly RootedFile[] }[];
   }>([
     {
       name: 'an edit by the main agent',
       request: edit('/r/app/src/a.ts'),
-      noted: [{ rowId: 'rA', agentId: 'main', paths: ['src/a.ts'] }],
+      noted: [{ rowId: 'rA', agentId: 'main', files: [APP_A] }],
     },
     {
       name: 'a write by a subagent',
@@ -299,12 +350,18 @@ describe('createHookHandlers', () => {
         agentId: 'sub-1',
         cwd: '/r/app/src',
       },
-      noted: [{ rowId: 'rA', agentId: 'sub-1', paths: ['docs/new.md'] }],
+      noted: [
+        {
+          rowId: 'rA',
+          agentId: 'sub-1',
+          files: [{ root: '/r/app', path: 'docs/new.md' }],
+        },
+      ],
     },
     {
       name: 'an edit through a symlinked folder',
       request: edit('/l/app/src/a.ts', '/l/app'),
-      noted: [{ rowId: 'rA', agentId: 'main', paths: ['src/a.ts'] }],
+      noted: [{ rowId: 'rA', agentId: 'main', files: [APP_A] }],
     },
     {
       name: 'a commit',
@@ -317,9 +374,15 @@ describe('createHookHandlers', () => {
       noted: [],
     },
     {
-      name: 'an edit in another clone',
+      name: 'an edit in another clone, kept in that clone',
       request: edit('/r/clone2/src/a.ts', '/r/clone2'),
-      noted: [],
+      noted: [
+        {
+          rowId: 'rA',
+          agentId: 'main',
+          files: [{ root: '/r/clone2', path: 'src/a.ts' }],
+        },
+      ],
     },
   ])(
     'post_RecordsEditsNotCommits: $name',

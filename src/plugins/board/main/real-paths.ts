@@ -13,6 +13,15 @@ export interface RealPath {
   readonly stat: FileStat | null;
 }
 
+// The folder to ask for the clone holding `real`: its existing part when that
+// is a folder, else that part's parent.
+export function folderHolding(
+  paths: Pick<Paths, 'parent'>,
+  real: RealPath,
+): string {
+  return real.stat?.isFolder ? real.existing : paths.parent(real.existing);
+}
+
 export async function realPathOf(
   deps: RealPathDeps,
   path: string,

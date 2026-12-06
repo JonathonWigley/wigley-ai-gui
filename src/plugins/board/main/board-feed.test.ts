@@ -4,6 +4,7 @@ import { createListeners, type Listeners } from '../../../shared/listeners';
 import { posixPaths } from '../../../shared/paths/posix-paths';
 import { deferred } from '../../../shared/plugin-part-harness.test-support';
 import type { ChatAgentEvent } from '../../chat/contract';
+import type { PoolClone, PoolSnapshot } from '../../unity-pool/contract';
 import type { BoardRow } from '../contract';
 import {
   type BoardFeed,
@@ -11,12 +12,22 @@ import {
   createBoardFeed,
   GIT_READ_WINDOW_MS,
 } from './board-feed';
+import type { PathMatch } from './claims';
 
 // Row id → [project, folder].
 const ROWS: Record<string, [string, string]> = {
   rA: ['a', '/r/c2/src'],
   rB: ['a', '/r/c2'],
   rC: ['b', '/r/c9'],
+};
+
+// Clone → its origin repo name; `/r/c3` is a second clone of `/r/c2`'s repo.
+// A folder under none is in no clone.
+const CLONES: Record<string, string | null> = {
+  '/r/c2': 'repo',
+  '/r/c3': 'repo',
+  '/r/c9': 'other',
+  '/r/c7': null,
 };
 
 let now: number;
@@ -26,6 +37,7 @@ let changedByRoot: Record<string, string[]>;
 let failingRoots: Set<string>;
 let heldRead: Promise<void> | null;
 let heldTopLevel: Promise<void> | null;
+let pools: PoolSnapshot | null;
 let gitReads: { root: string; at: number }[];
 let logs: string[];
 let agentEvents: Listeners<ChatAgentEvent>;
@@ -45,8 +57,12 @@ const timers: Timers = {
 const git: BoardFeedDeps['git'] = {
   async topLevel(folder) {
     await heldTopLevel;
-    return folder.startsWith('/r/c2') ? '/r/c2' : folder;
+    return (
+      Object.keys(CLONES).find((clone) => posixPaths.isInside(folder, clone)) ??
+      null
+    );
   },
+  originRepoName: async (folder) => CLONES[folder] ?? null,
   currentBranch: async () => 'feat',
   async changedPaths(root) {
     gitReads.push({ root, at: now });
@@ -110,7 +126,7 @@ function createFeed(): BoardFeed {
     flows: () => [],
     stageFinishes: () => false,
     activities: () => new Map(),
-    pools: () => null,
+    pools: () => pools,
     workers: () => ({}),
     claims: async () => [],
     onAgentEvent: (listener) => agentEvents.add(listener),
@@ -135,6 +151,20 @@ function fileWritten(sessionId: string, path: string, at: number): void {
   });
 }
 
+function leasedBy(rowId: string, path: string): PoolClone {
+  return {
+    number: 3,
+    path,
+    facts: { branch: null, dirty: null, editor: 'unknown', probedAt: null },
+    claim: { kind: 'agent', session: null, row: rowId, since: 0, renewedAt: 0 },
+    handoff: null,
+    stranded: null,
+    lastHolder: null,
+    lastReleasedAt: null,
+    warmup: null,
+  };
+}
+
 function rowOf(rows: BoardRow[], rowId: string): BoardRow {
   const row = rows.find((candidate) => candidate.rowId === rowId);
   if (row === undefined) {
@@ -151,6 +181,7 @@ beforeEach(() => {
   failingRoots = new Set();
   heldRead = null;
   heldTopLevel = null;
+  pools = null;
   gitReads = [];
   logs = [];
   agentEvents = createListeners<ChatAgentEvent>();
@@ -167,7 +198,7 @@ describe('createBoardFeed', () => {
 
     rowChanges.tell('rB');
     await advance(500);
-    feed.noteTouched('rB', 'main', ['src/a.ts']);
+    feed.noteTouched('rB', 'main', [{ root: '/r/c2', path: 'src/a.ts' }]);
     await advance(1_000);
     fileWritten('rB', '/r/c2/src/b.ts', now);
     await advance(GIT_READ_WINDOW_MS * 2);
@@ -215,50 +246,162 @@ describe('createBoardFeed', () => {
 
     fileWritten('rB', '/r/c2/src/a.ts', now);
     await advance(1);
-    feed.noteTouched('rA', 'main', ['src/a.ts']);
+    feed.noteTouched('rA', 'main', [{ root: '/r/c2', path: 'src/a.ts' }]);
 
-    expect(feed.uncommittedByOthers('rB', ['src/a.ts'], false)).toEqual([
-      { path: 'src/a.ts', rowId: 'rA', agentId: 'main', at: now },
-    ]);
-    expect(feed.uncommittedByOthers('rA', ['src'], true)).toEqual([]);
+    expect(
+      feed.uncommittedByOthers('rB', '/r/c2', ['src/a.ts'], 'exact'),
+    ).toEqual([{ path: 'src/a.ts', rowId: 'rA', agentId: 'main', at: now }]);
+    expect(feed.uncommittedByOthers('rA', '/r/c2', ['src'], 'under')).toEqual(
+      [],
+    );
   });
 
-  it.each<{ name: string; written: string; expected: string | null }>([
+  it.each<{ name: string; paths: string[]; match: PathMatch; found: string[] }>(
+    [
+      {
+        name: 'a file, exact',
+        paths: ['docs/notes.md'],
+        match: 'exact',
+        found: ['docs/notes.md'],
+      },
+      {
+        name: 'a glob, exact, is literal',
+        paths: ['docs/*.md'],
+        match: 'exact',
+        found: [],
+      },
+      {
+        name: 'a folder, under',
+        paths: ['docs'],
+        match: 'under',
+        found: ['docs/notes.md'],
+      },
+      {
+        name: 'a glob pathspec, as a pattern',
+        paths: ['docs/*.md'],
+        match: 'pattern',
+        found: ['docs/notes.md'],
+      },
+      {
+        name: 'a glob pathspec, as a pattern, stays in one segment',
+        paths: ['*.md'],
+        match: 'pattern',
+        found: [],
+      },
+    ],
+  )(
+    'uncommittedByOthers_ReadsPathsAsMatchSays: $name',
+    async ({ paths, match, found }) => {
+      changedByRoot['/r/c2'] = ['docs/notes.md', 'src/a.ts'];
+      const feed = createFeed();
+      await trackAll(feed, ['rA', 'rB']);
+      feed.noteTouched('rA', 'main', [
+        { root: '/r/c2', path: 'docs/notes.md' },
+        { root: '/r/c2', path: 'src/a.ts' },
+      ]);
+      await advance(10_000);
+
+      expect(
+        feed
+          .uncommittedByOthers('rB', '/r/c2', paths, match)
+          .map((touch) => touch.path),
+      ).toEqual(found);
+    },
+  );
+
+  it.each<{ name: string; written: string; rowId: string }>([
     {
-      name: 'a write inside the root',
+      name: "a write in the row's clone",
       written: '/r/c2/src/a.ts',
-      expected: 'rA',
+      rowId: 'rA',
     },
     {
       name: 'a write through a symlinked folder',
       written: '/l/c2/src/a.ts',
-      expected: 'rA',
+      rowId: 'rA',
     },
     {
-      name: 'a write outside the root',
+      name: 'a write in another clone',
       written: '/r/c9/src/a.ts',
-      expected: null,
+      rowId: 'rC',
     },
   ])(
-    'touches_HeardBeforeTheRootLands_AreKept: $name',
-    async ({ written, expected }) => {
+    'touches_KeptInTheCloneHoldingTheFile_HeardBeforeTheRootLands: $name',
+    async ({ written, rowId }) => {
       changedByRoot['/r/c2'] = ['src/a.ts'];
+      changedByRoot['/r/c9'] = ['src/a.ts'];
       const lookUp = deferred<void>();
       heldTopLevel = lookUp.promise;
       const feed = createFeed();
       feed.track('rA', ROWS.rA[1]);
+      feed.track('rC', ROWS.rC[1]);
 
       fileWritten('rA', written, now);
       lookUp.resolve();
       await feed.settled();
 
-      expect(rowOf(feed.rows('a'), 'rA').uncommitted).toEqual([
+      const attributed = (row: BoardRow) =>
+        row.uncommitted.map((file) => file.byRowId);
+      const rows = feed.rows(null);
+      expect({
+        rA: attributed(rowOf(rows, 'rA')),
+        rC: attributed(rowOf(rows, 'rC')),
+      }).toEqual({
+        rA: [rowId === 'rA' ? 'rA' : null],
+        rC: [rowId === 'rC' ? 'rA' : null],
+      });
+    },
+  );
+
+  it('rows_ARowsPoolLease_NamesItsClone', async () => {
+    changedByRoot['/r/c2'] = ['src/a.ts'];
+    changedByRoot['/r/c3'] = ['src/b.ts'];
+    pools = {
+      pools: [
         {
-          path: 'src/a.ts',
-          byRowId: expected,
-          by: expected === null ? null : `title ${expected}`,
+          pool: 'games',
+          updatedAt: 0,
+          queue: [],
+          clones: [leasedBy('rA', '/r/c3')],
         },
-      ]);
+      ],
+    };
+    const feed = createFeed();
+    await trackAll(feed, ['rA']);
+
+    const row = rowOf(feed.rows('a'), 'rA');
+    expect({ uncommitted: row.uncommitted, clone: row.clone }).toEqual({
+      uncommitted: [{ path: 'src/b.ts', byRowId: null, by: null }],
+      clone: { pool: 'games', number: 3, holder: 'this' },
+    });
+  });
+
+  it.each<{
+    name: string;
+    root: string;
+    preferred: string | null;
+    expected: string | null;
+  }>([
+    { name: "a row's clone", root: '/r/c9', preferred: 'a', expected: 'b' },
+    {
+      name: 'a clone of the same origin as a row',
+      root: '/r/c3',
+      preferred: null,
+      expected: 'a',
+    },
+    {
+      name: 'a clone no row shares',
+      root: '/r/c7',
+      preferred: 'a',
+      expected: null,
+    },
+  ])(
+    'projectOfClone_FromTheRowsOfTheClone: $name',
+    async ({ root, preferred, expected }) => {
+      const feed = createFeed();
+      await trackAll(feed, ['rA', 'rC']);
+
+      expect(await feed.projectOfClone(root, preferred)).toBe(expected);
     },
   );
 
@@ -267,7 +410,7 @@ describe('createBoardFeed', () => {
     const feed = createFeed();
     await trackAll(feed, ['rA', 'rB']);
     await advance(10_000);
-    feed.noteTouched('rA', 'main', ['src/a.ts']);
+    feed.noteTouched('rA', 'main', [{ root: '/r/c2', path: 'src/a.ts' }]);
     await advance(10_000);
 
     changedByRoot['/r/c2'] = [];

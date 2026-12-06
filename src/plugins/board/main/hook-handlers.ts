@@ -15,7 +15,7 @@ import type { BoardFeed } from './board-feed';
 import { isPathPattern } from './claim-targets';
 import { type Claims, minutesLeft, type PathMatch } from './claims';
 import type { ConflictSender } from './conflicts';
-import { type RealPath, realPathOf } from './real-paths';
+import { folderHolding, type RealPath, realPathOf } from './real-paths';
 
 export const MAX_WARNING_LINES = 5;
 
@@ -29,7 +29,10 @@ const HOOK_TOOLS: readonly BoardHookRequest['tool'][] = [
 // null for a session not connected.
 export interface HookHandlersDeps {
   readonly claims: Pick<Claims, 'covering'>;
-  readonly feed: Pick<BoardFeed, 'noteTouched' | 'uncommittedByOthers'>;
+  readonly feed: Pick<
+    BoardFeed,
+    'noteTouched' | 'uncommittedByOthers' | 'projectOfClone'
+  >;
   readonly conflicts: ConflictSender;
   readonly git: Pick<Git, 'topLevel'>;
   readonly files: Pick<Files, 'stat' | 'realPath'>;
@@ -82,7 +85,8 @@ function capLines(lines: readonly string[]): string[] {
   return [...kept, `… and ${lines.length - MAX_WARNING_LINES} more.`];
 }
 
-// An edited path counts in the clone holding it; touches and uncommitted checks only in the session folder's clone.
+// Every path counts in the clone holding it: its touches, uncommitted files and
+// the claims of that clone's project.
 export function createHookHandlers(deps: HookHandlersDeps): {
   pre: HookHandler;
   post: HookHandler;
@@ -135,21 +139,15 @@ export function createHookHandlers(deps: HookHandlersDeps): {
       if (real === null) {
         continue;
       }
-      const folder = real.stat?.isFolder
-        ? real.existing
-        : paths.parent(real.existing);
-      const root = isCommit ? commitRoot : await topLevelOf(folder);
+      const root = isCommit
+        ? commitRoot
+        : await topLevelOf(folderHolding(paths, real));
       const path = rooted(asked, real, root, isCommit);
       if (path !== null && (isCommit || path.relative !== '')) {
         found.push(path);
       }
     }
     return found;
-  };
-
-  const rowRootOf = (session: AgentSession): Promise<string | null> => {
-    const folder = session.info.projectDir;
-    return folder === null ? Promise.resolve(null) : topLevelOf(folder);
   };
 
   // A path below `cwd` relative to it, `/`-separated; any other path as given.
@@ -187,10 +185,10 @@ export function createHookHandlers(deps: HookHandlersDeps): {
     realCwd: string,
   ): string[] =>
     deps.feed
-      .uncommittedByOthers(rowId, [path.relative], path.match === 'under')
+      .uncommittedByOthers(rowId, path.root, [path.relative], path.match)
       .map((touch) => {
         void deps.conflicts.overlap([rowId, touch.rowId], touch.path, {
-          touch: { rowId: touch.rowId, path: touch.path },
+          touch: { rowId: touch.rowId, root: path.root, path: touch.path },
         });
         const file = paths.join(path.root, touch.path);
         return `Board: ${shownPath(file, realCwd)} has uncommitted changes from "${deps.title(touch.rowId)}" — ask them with send_message before you change or commit it.`;
@@ -204,17 +202,15 @@ export function createHookHandlers(deps: HookHandlersDeps): {
     if (touched.length === 0) {
       return [];
     }
-    const project = deps.project(session.id);
-    const rowRoot = await rowRootOf(session);
+    const ownProject = deps.project(session.id);
     const realCwd = (await realPathOrNull(request.cwd))?.path ?? request.cwd;
     const lines: string[] = [];
     for (const path of touched) {
+      const project = await deps.feed.projectOfClone(path.root, ownProject);
       if (project !== null) {
         lines.push(...(await claimLines(session.id, project, path, request)));
       }
-      if (rowRoot !== null && paths.samePath(path.root, rowRoot)) {
-        lines.push(...touchLines(session.id, path, realCwd));
-      }
+      lines.push(...touchLines(session.id, path, realCwd));
     }
     return lines;
   };
@@ -245,13 +241,9 @@ export function createHookHandlers(deps: HookHandlersDeps): {
       if (hookRequest === null || hookRequest.tool === 'commit') {
         return NO_TEXT;
       }
-      const rowRoot = await rowRootOf(session);
-      if (rowRoot === null) {
-        return NO_TEXT;
-      }
-      const touched = (await rootedPaths(hookRequest))
-        .filter((path) => paths.samePath(path.root, rowRoot))
-        .map((path) => path.relative);
+      const touched = (await rootedPaths(hookRequest)).map(
+        ({ root, relative }) => ({ root, path: relative }),
+      );
       if (touched.length > 0) {
         deps.feed.noteTouched(
           session.id,

@@ -7,10 +7,16 @@ import type { Claims } from './claims';
 const SENDER_PLUGIN = 'board';
 
 // What an overlap rests on: another row's claim, or another row's uncommitted
-// file, its path `/`-separated below the asking row's root.
+// file, its path `/`-separated below `root`, the clone holding it.
 export type ConflictSource =
   | { readonly claimId: string }
-  | { readonly touch: { readonly rowId: string; readonly path: string } };
+  | {
+      readonly touch: {
+        readonly rowId: string;
+        readonly root: string;
+        readonly path: string;
+      };
+    };
 
 export interface ConflictSender {
   // Sends `claim-conflict` to the one manager both rows work for, once per
@@ -106,7 +112,7 @@ function conflictKey(
   const sourceText =
     'claimId' in source
       ? `claim:${source.claimId}`
-      : `touch:${source.touch.path}`;
+      : `touch:${source.touch.root}\n${source.touch.path}`;
   return `${pair}\n${sourceText}`;
 }
 
@@ -119,7 +125,12 @@ function isSourceLive(
     return liveClaimIds.has(source.claimId);
   }
   return feed
-    .uncommittedByOthers(askerRowId, [source.touch.path], false)
+    .uncommittedByOthers(
+      askerRowId,
+      source.touch.root,
+      [source.touch.path],
+      'exact',
+    )
     .some((touch) => touch.rowId === source.touch.rowId);
 }
 

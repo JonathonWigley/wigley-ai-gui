@@ -30,8 +30,9 @@ const ATTENTION_ORDER: readonly BoardState[] = [
   'gone',
 ];
 
-// A live session. `root` is the top folder of the clone holding `folder`, as
-// `Git.topLevel` returns it; `hostSessionId` the harness's session id;
+// A live session. `root` is the top folder of the session's clone: the pool
+// clone its lease names, else the clone holding `folder`, as `Git.topLevel`
+// returns it; `hostSessionId` the harness's session id;
 // `marked` its sessions row's mark, false with no row; `closed` true once
 // its row closed while the session lives on.
 export interface BoardSession {
@@ -207,8 +208,6 @@ function boardClone(
   return null;
 }
 
-// A claim with `row` null is a terminal session's, matched by its host
-// session id.
 function cloneHolder(
   clone: PoolClone,
   session: BoardSession,
@@ -220,10 +219,42 @@ function cloneHolder(
   if (claim.kind === 'hold') {
     return 'user';
   }
-  const isClaimedByThisRow = claim.row === session.rowId;
-  const isClaimedByThisHostSession =
-    claim.session !== null && claim.session === session.hostSessionId;
-  return isClaimedByThisRow || isClaimedByThisHostSession ? 'this' : 'other';
+  return isLeasedBy(clone, session.rowId, session.hostSessionId)
+    ? 'this'
+    : 'other';
+}
+
+// A lease with `row` null is a terminal session's, matched by its host
+// session id.
+function isLeasedBy(
+  clone: PoolClone,
+  rowId: string,
+  hostSessionId: string | null,
+): boolean {
+  const claim = clone.claim;
+  if (claim === null || claim.kind === 'hold') {
+    return false;
+  }
+  const isThisHostSession =
+    claim.session !== null && claim.session === hostSessionId;
+  return claim.row === rowId || isThisHostSession;
+}
+
+// The path of the pool clone the session's lease names; null with no lease.
+export function leasedClonePath(
+  pools: PoolSnapshot | null,
+  rowId: string,
+  hostSessionId: string | null,
+): string | null {
+  for (const pool of pools?.pools ?? []) {
+    const clone = pool.clones.find((candidate) =>
+      isLeasedBy(candidate, rowId, hostSessionId),
+    );
+    if (clone !== undefined) {
+      return clone.path;
+    }
+  }
+  return null;
 }
 
 function firstListed(paths: readonly string[]): {
@@ -274,13 +305,12 @@ export interface TouchTracker {
   byRoot(): ReadonlyMap<string, readonly Touch[]>;
   latest(root: string, path: string): Touch | null;
   // Drops the touches the read shows committed: under its root, made at or
-  // before its `readAt`, of a file it does not list as changed. A touch inside
-  // a deeper root of `roots` is left for that root's reads.
-  forgetCommitted(state: GitFolderState, roots: Iterable<string>): void;
+  // before its `readAt`, of a file it does not list as changed.
+  forgetCommitted(state: GitFolderState): void;
 }
 
 export function createTouchTracker(
-  paths: Pick<Paths, 'samePath' | 'isInside' | 'join'>,
+  paths: Pick<Paths, 'samePath'>,
 ): TouchTracker {
   // Root → its touches, in the order of the calls that stored them.
   const stored = new Map<string, Touch[]>();
@@ -314,25 +344,17 @@ export function createTouchTracker(
       const index = indexOf(touches, path);
       return index === -1 ? null : touches[index];
     },
-    forgetCommitted(state, roots) {
+    forgetCommitted(state) {
       const touches = stored.get(state.root);
       if (touches === undefined) {
         return;
       }
-      const deeperRoots = [...roots].filter(
-        (root) =>
-          paths.isInside(root, state.root) && !paths.samePath(root, state.root),
-      );
       const kept = touches.filter((touch) => {
         const isReadByThisState = touch.at <= state.readAt;
         const isChanged = state.changed.some((entry) =>
           paths.samePath(entry, touch.path),
         );
-        const file = paths.join(state.root, touch.path);
-        const isUnderDeeperRoot = deeperRoots.some((root) =>
-          paths.isInside(file, root),
-        );
-        return !isReadByThisState || isChanged || isUnderDeeperRoot;
+        return !isReadByThisState || isChanged;
       });
       stored.set(state.root, kept);
     },

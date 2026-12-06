@@ -14,9 +14,12 @@ import {
   buildBoardRows,
   createTouchTracker,
   type GitFolderState,
+  leasedClonePath,
   type Touch,
 } from './board-rows';
-import { type RealPathDeps, realPathOf } from './real-paths';
+import { claimCoversPath } from './claim-targets';
+import type { PathMatch } from './claims';
+import { folderHolding, type RealPathDeps, realPathOf } from './real-paths';
 
 // The shortest time between the starts of two git reads of one clone.
 export const GIT_READ_WINDOW_MS = 2_000;
@@ -36,6 +39,7 @@ export interface BoardFeedDeps {
   readonly git: Pick<
     Git,
     | 'topLevel'
+    | 'originRepoName'
     | 'currentBranch'
     | 'changedPaths'
     | 'hasUpstream'
@@ -63,7 +67,15 @@ export interface BoardFeedDeps {
   onRowChanged(listener: (rowId: string) => void): Disposable;
 }
 
-// At most one git read starts per root per GIT_READ_WINDOW_MS; a write outside the writing row's root is dropped.
+// A file `/`-separated below `root`, the top folder of the clone holding it.
+export interface RootedFile {
+  readonly root: string;
+  readonly path: string;
+}
+
+// At most one git read starts per root per GIT_READ_WINDOW_MS. A row's root is
+// its pool lease's clone, else the clone holding its folder; a write is kept
+// in the clone holding the written file, whichever clone that is.
 export interface BoardFeed {
   track(rowId: string, folder: string | null): void;
   untrack(rowId: string): void;
@@ -74,17 +86,28 @@ export interface BoardFeed {
   // (every root for null); resolves once each root had a read that started at
   // or after the call. Never rejects.
   refresh(project: string | null): Promise<void>;
-  // Records the agent's write now of each path, `/`-separated below the
-  // row's root.
-  noteTouched(rowId: string, agentId: string, paths: readonly string[]): void;
+  // Records the agent's write now of each file, for a tracked row.
+  noteTouched(
+    rowId: string,
+    agentId: string,
+    files: readonly RootedFile[],
+  ): void;
   // The newest touches, by rows other than `rowId`, of the changed files of
-  // the row root's last git read that are `paths` (`/`-separated below that
-  // root), or below them with `under`.
+  // `root`'s last git read that `paths` (`/`-separated below `root`) name,
+  // read as `match` says.
   uncommittedByOthers(
     rowId: string,
+    root: string,
     paths: readonly string[],
-    under: boolean,
+    match: PathMatch,
   ): readonly Touch[];
+  // The project of the clone at `root`: a tracked row's whose root it is,
+  // else a tracked row's whose root has the same origin repo name; `preferred`
+  // when it is among them, null with none.
+  projectOfClone(
+    root: string,
+    preferred: string | null,
+  ): Promise<string | null>;
   // Resolves once every read started so far has settled.
   settled(): Promise<void>;
   // Clears the window timers, stops hearing events and resolves every
@@ -107,10 +130,10 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
   // Row id → its folder, and a token so a late `topLevel` of a row untracked
   // and tracked again is dropped.
   const tracked = new Map<string, { folder: string | null; token: object }>();
-  // Row id → its root; absent while `topLevel` runs.
+  // Row id → the clone holding its folder; absent while `topLevel` runs.
   const roots = new Map<string, string | null>();
-  // Row id → the touches heard while its root was unknown, applied once known.
-  const pendingTouches = new Map<string, ((root: string) => void)[]>();
+  // Root → its origin repo name lookup.
+  const origins = new Map<string, Promise<string | null>>();
   const gitStates = new Map<string, GitFolderState>();
   const reads = new Map<string, RootReads>();
   const inFlight = new Set<Promise<unknown>>();
@@ -122,19 +145,15 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
     void work.finally(() => inFlight.delete(work));
   };
 
-  const trackedRoots = (): Set<string> => {
-    const found = new Set<string>();
-    for (const root of roots.values()) {
-      if (root !== null) {
-        found.add(root);
-      }
-    }
-    return found;
-  };
+  const rowRoot = (rowId: string): string | null =>
+    leasedClonePath(deps.pools(), rowId, deps.facts(rowId).hostSessionId) ??
+    roots.get(rowId) ??
+    null;
 
   const rootsOf = (project: string | null): Set<string> => {
     const found = new Set<string>();
-    for (const [rowId, root] of roots) {
+    for (const rowId of tracked.keys()) {
+      const root = rowRoot(rowId);
       const isInProject = project === null || deps.project(rowId) === project;
       if (root !== null && isInProject) {
         found.add(root);
@@ -143,9 +162,37 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
     return found;
   };
 
+  const originOf = (root: string): Promise<string | null> => {
+    let origin = origins.get(root);
+    if (origin === undefined) {
+      origin = git.originRepoName(root).catch(() => null);
+      origins.set(root, origin);
+    }
+    return origin;
+  };
+
+  // The projects of the tracked rows whose roots `isClone` accepts; `preferred`
+  // alone when it is among them.
+  const projectsOf = async (
+    isClone: (root: string) => Promise<boolean>,
+    preferred: string | null,
+  ): Promise<string[]> => {
+    const found: string[] = [];
+    for (const rowId of tracked.keys()) {
+      const root = rowRoot(rowId);
+      const project = deps.project(rowId);
+      if (root !== null && project !== null && (await isClone(root))) {
+        found.push(project);
+      }
+    }
+    return preferred !== null && found.includes(preferred)
+      ? [preferred]
+      : found;
+  };
+
   const afterRead = (state: GitFolderState): void => {
     gitStates.set(state.root, state);
-    tracker.forgetCommitted(state, trackedRoots());
+    tracker.forgetCommitted(state);
   };
 
   const readsOf = (root: string): RootReads => {
@@ -220,11 +267,19 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
       startWhenDue(root, rootReads);
     });
 
-  const readRowRoot = (rowId: string): void => {
-    const root = roots.get(rowId);
-    if (root !== undefined && root !== null) {
-      void readRoot(root);
+  // The row's root and every root it wrote a kept touch in.
+  const readRowRoots = (rowId: string): void => {
+    const toRead = new Set<string>();
+    const root = rowRoot(rowId);
+    if (root !== null) {
+      toRead.add(root);
     }
+    for (const [touchedRoot, touches] of tracker.byRoot()) {
+      if (touches.some((touch) => touch.rowId === rowId)) {
+        toRead.add(touchedRoot);
+      }
+    }
+    toRead.forEach((readFrom) => void readRoot(readFrom));
   };
 
   const readClaims = (): Promise<void> => {
@@ -240,48 +295,38 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
     return read;
   };
 
-  // Runs `touch` with the row's root once it is known; drops it for a row in
-  // no clone or not tracked.
-  const withRoot = (rowId: string, touch: (root: string) => void): void => {
-    if (!tracked.has(rowId)) {
-      return;
-    }
-    const root = roots.get(rowId);
-    if (root === undefined) {
-      pendingTouches.set(rowId, [...(pendingTouches.get(rowId) ?? []), touch]);
-      return;
-    }
-    if (root !== null) {
-      touch(root);
-      void readRoot(root);
-    }
-  };
-
+  // A write in no clone, or by a row not tracked once its clone is known, is
+  // dropped.
   const heardAgentEvent = ({ sessionId, event }: ChatAgentEvent): void => {
     if (event.type !== 'fileWritten') {
       return;
     }
-    const touched = realPathOf(deps, event.path).then(
-      (real) => {
-        if (isStopped) {
+    const touched = realPathOf(deps, event.path)
+      .then(async (real) => {
+        const root = await git.topLevel(folderHolding(paths, real));
+        const segments =
+          root === null ? null : paths.segmentsBelow(real.path, root);
+        if (
+          isStopped ||
+          !tracked.has(sessionId) ||
+          root === null ||
+          segments === null ||
+          segments.length === 0
+        ) {
           return;
         }
-        withRoot(sessionId, (root) => {
-          const segments = paths.segmentsBelow(real.path, root);
-          if (segments !== null && segments.length > 0) {
-            tracker.touched(
-              root,
-              sessionId,
-              event.agentId,
-              segments.join('/'),
-              event.at,
-            );
-          }
-        });
-      },
-      (error: unknown) =>
+        tracker.touched(
+          root,
+          sessionId,
+          event.agentId,
+          segments.join('/'),
+          event.at,
+        );
+        void readRoot(root);
+      })
+      .catch((error: unknown) =>
         log(`board write of ${event.path} not read: ${errorText(error)}`),
-    );
+      );
     keepUntilSettled(touched);
   };
 
@@ -302,7 +347,7 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
         project: deps.project(rowId),
         harness: facts.harness,
         folder,
-        root: roots.get(rowId) ?? null,
+        root: rowRoot(rowId),
         hostSessionId: facts.hostSessionId,
         marked: facts.marked,
         closed: facts.closed,
@@ -313,7 +358,7 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
     deps.onAgentEvent(heardAgentEvent),
     deps.onRowChanged((rowId) => {
       if (tracked.has(rowId)) {
-        readRowRoot(rowId);
+        readRowRoots(rowId);
       }
     }),
   ];
@@ -337,19 +382,13 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
           return;
         }
         roots.set(rowId, root);
-        const touches = pendingTouches.get(rowId) ?? [];
-        pendingTouches.delete(rowId);
-        if (root !== null) {
-          touches.forEach((touch) => touch(root));
-          void readRoot(root);
-        }
+        readRowRoots(rowId);
       });
       keepUntilSettled(settledRoot);
     },
     untrack(rowId) {
       tracked.delete(rowId);
       roots.delete(rowId);
-      pendingTouches.delete(rowId);
     },
     rows(project) {
       const built = buildBoardRows(
@@ -378,34 +417,64 @@ export function createBoardFeed(deps: BoardFeedDeps): BoardFeed {
       }
       await Promise.all([readClaims(), ...[...rootsOf(project)].map(readRoot)]);
     },
-    noteTouched(rowId, agentId, touchedPaths) {
+    noteTouched(rowId, agentId, files) {
+      if (!tracked.has(rowId)) {
+        return;
+      }
       const at = clock.now();
-      withRoot(rowId, (root) => {
-        for (const path of touchedPaths) {
-          tracker.touched(root, rowId, agentId, path, at);
-        }
-      });
+      const touchedRoots = new Set<string>();
+      for (const { root, path } of files) {
+        tracker.touched(root, rowId, agentId, path, at);
+        touchedRoots.add(root);
+      }
+      touchedRoots.forEach((root) => void readRoot(root));
     },
-    uncommittedByOthers(rowId, askedPaths, under) {
-      const root = roots.get(rowId) ?? null;
-      const state = root === null ? undefined : gitStates.get(root);
-      if (root === null || state === undefined) {
+    uncommittedByOthers(rowId, root, askedPaths, match) {
+      const state = gitStates.get(root);
+      if (state === undefined) {
         return [];
       }
+      const isNamedBy = (entry: string, asked: string): boolean => {
+        if (match === 'under') {
+          return paths.isInside(
+            paths.join(root, entry),
+            paths.join(root, asked),
+          );
+        }
+        return match === 'pattern'
+          ? claimCoversPath({ path: asked }, entry)
+          : paths.samePath(entry, asked);
+      };
       const found: Touch[] = [];
       for (const asked of askedPaths) {
-        const folder = paths.join(root, asked);
         for (const entry of state.changed) {
-          const counts = under
-            ? paths.isInside(paths.join(root, entry), folder)
-            : paths.samePath(entry, asked);
-          const touch = counts ? tracker.latest(root, entry) : null;
+          const touch = isNamedBy(entry, asked)
+            ? tracker.latest(root, entry)
+            : null;
           if (touch !== null && touch.rowId !== rowId) {
             found.push(touch);
           }
         }
       }
       return found;
+    },
+    async projectOfClone(root, preferred) {
+      const direct = await projectsOf(
+        async (rowRootPath) => paths.samePath(rowRootPath, root),
+        preferred,
+      );
+      if (direct.length > 0) {
+        return direct[0];
+      }
+      const origin = await originOf(root);
+      if (origin === null) {
+        return null;
+      }
+      const sameOrigin = await projectsOf(
+        async (rowRootPath) => (await originOf(rowRootPath)) === origin,
+        preferred,
+      );
+      return sameOrigin[0] ?? null;
     },
     async settled() {
       while (inFlight.size > 0) {

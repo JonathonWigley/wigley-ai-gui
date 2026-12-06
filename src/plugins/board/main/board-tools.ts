@@ -17,7 +17,7 @@ import type { BoardFeed } from './board-feed';
 import { claimTargetText, parseClaimTarget } from './claim-targets';
 import { type ClaimResult, type Claims, minutesLeft } from './claims';
 import type { ConflictSender } from './conflicts';
-import { type RealPathDeps, realPathOf } from './real-paths';
+import { folderHolding, type RealPathDeps, realPathOf } from './real-paths';
 
 export const READ_BOARD_TOOL = 'read_board';
 export const CLAIM_TOOL = 'claim';
@@ -41,7 +41,7 @@ const READ_BOARD_DEFINITION: ToolDefinition = {
 const CLAIM_DEFINITION: ToolDefinition = {
   name: CLAIM_TOOL,
   description:
-    "Claims a path glob (relative to your folder, or absolute inside your repo), branch:<name> or resource:<name> for reason, for minutes (the setting board.claimMinutes when left out). Claims are advisory: another session about to edit or commit a claimed path is warned to ask you. Claiming the same target again renews it. Returns the claim and any other session's claim it overlaps.",
+    "Claims a path glob (relative to your folder, or absolute in any clone of your project; a folder claims everything below it), branch:<name> or resource:<name> for reason, for minutes (the setting board.claimMinutes when left out). Claims are advisory: another session about to edit or commit a claimed path is warned to ask you. Claiming the same target again renews it. Returns the claim and any other session's claim it overlaps.",
   inputSchema: {
     type: 'object',
     properties: {
@@ -73,8 +73,8 @@ const BOARD_TOOLS: readonly ToolDefinition[] = [
   RELEASE_CLAIM_DEFINITION,
 ];
 
-const NO_REPO_REFUSAL =
-  "This session's folder is in no git repo; claim a branch: or resource: target.";
+const NO_FOLDER_REFUSAL =
+  'This session has no folder; claim an absolute path, or a branch: or resource: target.';
 const NO_PROJECT_REFUSAL = 'This session has no project to claim in.';
 const PROJECT_ERROR = 'project must be a string.';
 const TARGET_ERROR = 'target must be a string.';
@@ -99,7 +99,7 @@ const CLONE_HOLDERS: Readonly<Record<BoardClone['holder'], string>> = {
 // a call.
 export interface BoardToolsDeps {
   readonly claims: Pick<Claims, 'claim' | 'release'>;
-  readonly feed: Pick<BoardFeed, 'refresh' | 'rows'>;
+  readonly feed: Pick<BoardFeed, 'refresh' | 'rows' | 'projectOfClone'>;
   readonly conflicts: ConflictSender;
   readonly git: Pick<Git, 'topLevel'>;
   readonly files: RealPathDeps['files'];
@@ -124,8 +124,10 @@ export interface AgentClaim {
   readonly minutes: number | null;
 }
 
+// `root` is the top folder of the clone holding a path target, null for a
+// branch or a resource.
 type TargetOrRefusal =
-  | { readonly target: ClaimTarget }
+  | { readonly target: ClaimTarget; readonly root: string | null }
   | { readonly refusal: string };
 
 type ArgsOrError<T> = { readonly args: T } | { readonly error: string };
@@ -170,7 +172,7 @@ function parseClaimArgs(
 
 // `branch:<name>` and `resource:<name>` as `parseClaimTarget` reads them; any
 // other text is a path, absolute or relative to `folder`, made relative to
-// the folder's clone.
+// the clone holding it.
 export async function resolveClaimTarget(
   deps: Pick<BoardToolsDeps, 'git' | 'files' | 'paths'>,
   folder: string | null,
@@ -180,35 +182,43 @@ export async function resolveClaimTarget(
   const notATarget = { refusal: `Not a claim target: ${asked}.` };
   if (NAMED_PREFIXES.some((prefix) => asked.startsWith(prefix))) {
     const named = parseClaimTarget(asked);
-    return named === null ? notATarget : { target: named };
+    return named === null ? notATarget : { target: named, root: null };
   }
   if (asked === '') {
     return notATarget;
   }
-  const root =
-    folder === null ? null : await deps.git.topLevel(folder).catch(() => null);
-  if (folder === null || root === null) {
-    return { refusal: NO_REPO_REFUSAL };
+  const isAbsolute = deps.paths.isAbsolute(asked);
+  if (folder === null && !isAbsolute) {
+    return { refusal: NO_FOLDER_REFUSAL };
   }
-  const fullPath = deps.paths.isAbsolute(asked)
-    ? asked
-    : deps.paths.join(folder, asked);
+  const fullPath =
+    isAbsolute || folder === null ? asked : deps.paths.join(folder, asked);
   const real = await realPathOf(deps, fullPath).catch(() => null);
+  const root =
+    real === null
+      ? null
+      : await deps.git
+          .topLevel(folderHolding(deps.paths, real))
+          .catch(() => null);
   const segments =
-    real === null ? null : deps.paths.segmentsBelow(real.path, root);
-  if (segments === null) {
-    return { refusal: `${asked} is outside this session's repo.` };
+    real === null || root === null
+      ? null
+      : deps.paths.segmentsBelow(real.path, root);
+  if (root === null || segments === null) {
+    return {
+      refusal: `${asked} is in no git repo; claim a branch: or resource: target.`,
+    };
   }
   const target = parseClaimTarget(segments.join('/'));
-  return target === null ? notATarget : { target };
+  return target === null ? notATarget : { target, root };
 }
 
-// Claims as `request` says, then tells the conflict sender of the first
-// overlapping claim of each other row.
+// Claims as `request` says, a path only in a clone of the row's project, then
+// tells the conflict sender of the first overlapping claim of each other row.
 export async function claimAsAgent(
   deps: Pick<
     BoardToolsDeps,
-    'claims' | 'conflicts' | 'git' | 'files' | 'paths' | 'project'
+    'claims' | 'conflicts' | 'feed' | 'git' | 'files' | 'paths' | 'project'
   >,
   request: AgentClaim,
 ): Promise<ClaimResult> {
@@ -223,6 +233,15 @@ export async function claimAsAgent(
   const project = deps.project(request.rowId);
   if (project === null) {
     return { ok: false, refusal: NO_PROJECT_REFUSAL };
+  }
+  if (
+    resolved.root !== null &&
+    (await deps.feed.projectOfClone(resolved.root, project)) !== project
+  ) {
+    return {
+      ok: false,
+      refusal: `${request.target.trim()} is outside this session's project.`,
+    };
   }
   const result = await deps.claims.claim({
     project,
