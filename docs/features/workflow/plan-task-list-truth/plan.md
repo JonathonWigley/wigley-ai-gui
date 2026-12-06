@@ -197,7 +197,7 @@ Critical path: 01 → 04 → 05 → 06
 
 ### Wave 3
 - [x] [Doc re-read](05-doc-re-read.md)
-- [ ] [Final verification](06-final-verification.md)
+- [x] [Final verification](06-final-verification.md)
 
 ## Run log
 
@@ -209,6 +209,7 @@ Review base: 97e7a7414
 - 03 · deep (layer fix on deep) · 841ef5102, e632cd728, b4e586d7d fmt · diff read; wave typecheck+lint clean after layer fix and oxfmt · concerns: workflow, primer, audio-picker now depend on forms (forms off takes them down); engine-fakes startEngineMainPart passes no forms fake; hasOpenForm still counts after detach
 - 04 · deep · 9db0797f8 · diff read (Produces present: RunStart, runStart/turnStartedAt, at on signals, runWritten, MainWorkflow.label, SessionTask.run, startRun, TaskLedgerWatch.read); wave typecheck+lint clean after oxfmt · concerns: Done-when grep for settledTaskIds hits flow-store's load strip and its test (Decisions keep it); tests that claim without scripting a run now log a rejected intake run; sample self-test checklists after a run switch untested
 - 05 · standard · f4bcad711 (app), 9d485e059 (ai) · diff read: every listed doc checked against code at d3ef1869e/d40366025; task grep hits left are unrelated or deliberate · concerns: design.md carrySince column now holds the deciding signal's time for non-first claims and clears
+- 06 · opus-low · none · live: selftest --plugin workflow passed; drive runs tlt06b/tlt06c: run switch, same-turn carry, /clear, reminder all PASS (report 06-1.md) · concerns: drive runs have no sample auri.json; fake harness cannot write the ledger, so checks 2-5 ran on real Claude
 ### Contract changes
 - RunStart: carrySince number|null + decidedAt -> kind ('clear'|'workflow') + carrySince number (review 12, 13). SessionTask gains required added; run required (review 3, 11). intake task show --json prints added. TaskLedgerWatch.read resolves {items, lastUpdated}. WorkflowMainExports.holdFoldsUntil. MainWorkflow.claims takes SkillStartedSignal.
 ### Rulings
@@ -224,3 +225,4 @@ Review base: 97e7a7414
 - Round 1 (pinned app 1d1ebf0f0, ai 1fe32b725): 5 lanes, NEEDS FIXES — 4 Important, 10 Minor, 1 pre-existing (left: cannot happen). Report: scratchpad review-1d1ebf0f0c8763423b9d05f5a92967674ff82c7b.md. Lead-applied 5ae645e98 (findings 1,5,6,7). Fix range app e8ba1f5ab, 41e67e57f, d3ef1869e + ai d40366025 (findings 2,3,4,8-14, BashOutput). Tier: High — run-write concurrency, startup fold ordering across plugins, ledger parse; re-review (correctness) runs.
 - Round 2 (re-review of e8ba1f5ab..d3ef1869e + ai d40366025, correctness): NEEDS FIXES — 0 Important, 3 Minor. 3 (holdFoldsUntil comment) lead-applied 861f696a8; 2 (managers hold call untested) to a test worker; 1 (earlier-run task changed in the run-write window) is a repeat of R1#2 → Follow-up in docs/features/followups.md (Latent defects), per app AGENTS § Review taking the recommendation. Last cycle (2 of 2).
 ### Test gate
+- Vitest picked (workflow, forms, primer, audio-picker, managers, claude-code, auto-compact, chatroom, shared/agent-forms, shared/intake, fake-agent-harness): 6202 tests; 1 failed (new managers hold test read the harness's first start's hold) → fixed in 66ef303c9 by its worker, managers suite 597/597 pass. Python: intake 40 OK, checklist hook 7 OK. typecheck + lint clean.

@@ -1,6 +1,6 @@
 # 06 — Final verification
 
-Status: not started
+Status: done
 Type: Task
 Wave: 3 · Depends on: 05 (runs after every code task and the doc re-read)
 Plan: [plan.md](plan.md)
@@ -42,3 +42,7 @@ Dropped (covered by tests in 01–04): the run event's shape and drops (01's tes
 (04's `flow.test.ts` rows), `readsOnly` classification (02's tests), the hook's text (03's `test_hook.py`).
 
 Not checked by the agent: none expected.
+
+## Proof
+
+Commit none · proof: live: selftest --plugin workflow passed; drive runs tlt06b/tlt06c: run switch, same-turn carry, /clear, reminder all PASS (report 06-1.md) · concerns: drive runs have no sample auri.json; fake harness cannot write the ledger, so checks 2-5 ran on real Claude
