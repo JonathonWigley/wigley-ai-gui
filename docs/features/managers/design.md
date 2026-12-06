@@ -263,10 +263,12 @@ row shows it. The demo step's managers are not chat-only.
   end releases nothing, so a manager that sends its own form and ends its turn loses no hand-off. When the process
   stops, a held round shows to the user in the manager's popup at once, as when the manager is not running, and held
   answers go on to the worker unchanged. A hand-off whose final receipt is `dropped` (the manager was closed or
-  removed) releases its form at once, so a held form never waits with no way out.
+  removed) or `recorded` releases its form at once, so a held form never waits with no way out. A `read` receipt
+  (the manager took the hand-off with `read_messages`) keeps the hold, as a delivered one does.
 - **The reminder**: the hand-off's `delivered` receipt carries the number of the manager's turn that took it in
-  (`docs/features/mailbox/design.md` § Receipts). Each entry of the `forms.held` slot records it as `handedOffTurn`,
-  null until a turn takes the hand-off in. When a manager's turn ends and leaves held forms it took in unreviewed,
+  (`docs/features/mailbox/design.md` § Receipts); a `read` receipt carries none, so forms takes the manager's latest
+  turn from chat's `turnStarted`, the turn `read_messages` ran in. Each entry of the `forms.held` slot records it as
+  `handedOffTurn`, null until a turn takes the hand-off in. When a manager's turn ends and leaves held forms it took in unreviewed,
   the managers plugin sends the manager one `review-reminder` event through the mailbox:
   `Worker forms wait for your review: <list>. Review each with pass_round, send_back_round or answer_round (before
   the user) or release_round or return_round (after the user); a form holding a look sign-off takes pass_round or

@@ -238,6 +238,10 @@ function createForms(
       ),
     homeDir: services.homeDir,
     sendBacksOf: (row, look) => lookVerdicts.sendBacksOf(row, look),
+    onTurnStarted: (listener) =>
+      api.events.on('chat.turnStarted', ({ sessionId, turn }) =>
+        listener(sessionId, turn),
+      ),
     log: services.log,
   });
   const agentsShows = withShownWaits(tracker.presenter(presenter));

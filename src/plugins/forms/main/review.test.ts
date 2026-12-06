@@ -926,7 +926,8 @@ interface ReviewHoldOptions {
 
 // A review hold over one route from OWNER to PRESENT_IN, over `service`'s
 // holds, settling as `options` says; `requests` records each hand-off's mail,
-// `copies` each answer copy's session and text, and `moveTo` moves the route.
+// `copies` each answer copy's session and text, `moveTo` moves the route, and
+// `startTurn` fires chat's `turnStarted` for a row.
 function reviewHoldOf(
   service: Partial<AgentFormHolds<Round, FormBody>>,
   options: ReviewHoldOptions = {},
@@ -950,6 +951,7 @@ function reviewHoldOf(
   const presenter = options.presenter ?? { routed: true, running: false };
   const copies: { sessionId: string; text: string }[] = [];
   const logs: string[] = [];
+  const turnListeners: ((sessionId: string, turn: number) => void)[] = [];
   let route: PresenterRoute = {
     presentIn: PRESENT_IN,
     reviews: presenter.reviews ?? true,
@@ -1009,6 +1011,10 @@ function reviewHoldOf(
     savedPath: (roundId) => `/saved/${roundId}.json`,
     homeDir: '/home/user',
     sendBacksOf: options.sendBacksOf ?? (() => Promise.resolve(0)),
+    onTurnStarted: (listener) => {
+      turnListeners.push(listener);
+      return { dispose() {} };
+    },
     log: (message) => logs.push(message),
   });
   const holdRound = (
@@ -1028,6 +1034,11 @@ function reviewHoldOf(
   const moveTo = (presentIn: string) => {
     route = { ...route, presentIn };
   };
+  const startTurn = (sessionId: string, turn: number) => {
+    for (const listener of turnListeners) {
+      listener(sessionId, turn);
+    }
+  };
   return {
     review,
     held,
@@ -1037,6 +1048,7 @@ function reviewHoldOf(
     holdRound,
     holdAnswers,
     moveTo,
+    startTurn,
   };
 }
 
@@ -1178,13 +1190,15 @@ describe('createReviewHold', () => {
     },
   );
 
-  // Breaks if a final receipt other than `delivered` keeps the hold, a
-  // delivered turn is not written, another row's receipt is taken for the
-  // presenter's, or a refusal is swallowed.
+  // Breaks if a final receipt other than `delivered` or `read` keeps the
+  // hold, a `read` one releases it or takes another row's turn, a delivered
+  // turn is not written, another row's receipt is taken for the presenter's,
+  // or a refusal is swallowed.
   it.each<{
     case: string;
     receipt: Receipt | null;
     refusal?: string;
+    turnsStarted?: [string, number][];
     handedOffTurn: number | null;
     presented: string[];
     logs: string[];
@@ -1204,11 +1218,23 @@ describe('createReviewHold', () => {
       logs: ['review hand-off to row-mgr dropped: f-1 released'],
     },
     {
-      case: 'read',
+      case: 'read in turn 4',
+      receipt: receiptOf('read'),
+      turnsStarted: [
+        [PRESENT_IN, 3],
+        [PRESENT_IN, 4],
+        ['row-other', 9],
+      ],
+      handedOffTurn: 4,
+      presented: [],
+      logs: [],
+    },
+    {
+      case: 'read with no turn heard',
       receipt: receiptOf('read'),
       handedOffTurn: null,
-      presented: ['f-1'],
-      logs: ['review hand-off to row-mgr read: f-1 released'],
+      presented: [],
+      logs: [],
     },
     {
       case: 'recorded',
@@ -1234,7 +1260,14 @@ describe('createReviewHold', () => {
     },
   ])(
     'handOff_Receipt_SetsTurnOrReleases: $case',
-    async ({ receipt, refusal, handedOffTurn, presented, logs }) => {
+    async ({
+      receipt,
+      refusal,
+      turnsStarted = [],
+      handedOffTurn,
+      presented,
+      logs,
+    }) => {
       const shown: string[] = [];
       const hold = reviewHoldOf(
         {
@@ -1245,6 +1278,9 @@ describe('createReviewHold', () => {
         },
         { handOffReceipt: () => Promise.resolve(receipt), refusal },
       );
+      for (const [sessionId, turn] of turnsStarted) {
+        hold.startTurn(sessionId, turn);
+      }
 
       hold.holdRound('f-1');
       await settle();

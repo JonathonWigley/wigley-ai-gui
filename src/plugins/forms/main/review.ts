@@ -451,6 +451,22 @@ function handOffRequest(
   };
 }
 
+// The turn of `receipt` that took a hand-off in: a `delivered` receipt's own
+// turn, or `currentTurn` for a `read` one, null when none is known; null in
+// place of the object when the hand-off was not taken in.
+function takenIn(
+  receipt: Receipt | null,
+  currentTurn: number | null,
+): { turn: number | null } | null {
+  if (receipt?.state === 'read') {
+    // read_messages runs inside the reader's running turn.
+    return { turn: currentTurn };
+  }
+  return receipt?.state === 'delivered' && receipt.turn !== null
+    ? { turn: receipt.turn }
+    : null;
+}
+
 // What a hand-off's send came to: the mailbox's refusal, or `presentIn`'s
 // first final receipt, null when the receipts hold none for it.
 type HandOffOutcome = { refusal: string } | { receipt: Receipt | null };
@@ -478,9 +494,11 @@ async function handOffOutcome(
 // `form-handoff` mail from forms. A hold ends on a review tool, on the process
 // stop of the presenting session, which releases every hold it presents, or on
 // a hand-off the mailbox refused or whose final receipt for the presenting
-// session is not `delivered`, which releases its hold at once; a hand-off
-// delivered into a turn writes that turn into its `held` entry's
-// `handedOffTurn`. A released round shows in the presenting
+// session is neither `delivered` nor `read`, which releases its hold at once;
+// a hand-off delivered into a turn writes that turn into its `held` entry's
+// `handedOffTurn`, and one read with `read_messages` writes the presenting
+// session's latest turn `onTurnStarted` heard, leaving null when it heard
+// none. A released round shows in the presenting
 // session's popup with the draft it opened with, and released answers go to
 // the owner's waiting call unchanged. A hold also ends when its owner's route
 // stops reviewing (the hold goes) or moves to another session (the hold moves
@@ -510,6 +528,9 @@ export function createReviewHold(deps: {
   savedPath: (roundId: string) => string;
   homeDir: string;
   sendBacksOf(workerRow: string, look: string): Promise<number>;
+  onTurnStarted(
+    listener: (sessionId: string, turn: number) => void,
+  ): Disposable;
   log: PluginLog;
 }): {
   routing: AgentFormRouting<Round, FormBody>;
@@ -523,6 +544,7 @@ export function createReviewHold(deps: {
   const holds = new Map<string, Hold>();
   const listeners = new Set<() => void>();
   const running = new Map<string, boolean>();
+  const latestTurns = new Map<string, number>();
   for (const [key, info] of chatSessions.all()) {
     running.set(key, info.running);
   }
@@ -596,13 +618,17 @@ export function createReviewHold(deps: {
           return;
         }
         const { receipt } = outcome;
-        const turn = receipt?.state === 'delivered' ? receipt.turn : null;
-        if (turn === null) {
+        const taken = takenIn(receipt, latestTurns.get(presentIn) ?? null);
+        if (taken === null) {
           log(
             `review hand-off to ${presentIn} ${receipt?.state ?? 'missing'}: ` +
               `${formId} released`,
           );
           release(formId, hold);
+          return;
+        }
+        const { turn } = taken;
+        if (turn === null) {
           return;
         }
         const owner = hold.ownerSessionId;
@@ -823,11 +849,13 @@ export function createReviewHold(deps: {
       }
       if (info === undefined) {
         running.delete(key);
+        latestTurns.delete(key);
       } else {
         running.set(key, isNowRunning);
       }
       holdChanged();
     }),
+    deps.onTurnStarted((sessionId, turn) => latestTurns.set(sessionId, turn)),
   ];
 
   return {
