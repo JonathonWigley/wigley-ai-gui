@@ -225,8 +225,41 @@ Every skill in `claims` appears in exactly one stage's `skill` trigger: that tri
 | `unseenActivity` | object | The same shape, shown in place of a finished turn's done until the user views the session. |
 | `actions` | string[] | Action ids in order, the main action first. |
 | `auto` | string | An action id the countdown runs on entry, when `workflow.autoStart` lists the workflow. |
+| `review` | object | Holds a worker at this stage for its manager's review (Review). |
 
 Every activity takes rank `STAGE_ACTIVITY_RANK` (15). `tone` is a sessions `ActivityTone`, and `emphasis` is `raised` or `urgent`.
+
+#### Review
+
+A stage's `review` holds a worker there until its manager decides, while the worker has a reviewing presenter route
+(`docs/features/workflow/design.md` § Review hold). The engine names no plan: the declaration supplies every word.
+
+```json
+"review": {
+  "heldActivity": { "word": "plan approval", "tone": "idle" },
+  "revisingWord": "revising",
+  "subject": "{plan.file}",
+  "approve": ["clearAndMake", "makeInNewSession"],
+  "sendBacks": 2
+}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `heldActivity` | object | The row tag while held, an `ActivityDecl`, also the word the strip reads (`Make · plan approval`). Required. |
+| `revisingWord` | string | The row tag and strip word while the manager has sent the worker back. Required. |
+| `subject` | template | What the review is of, rendered when the hold starts and sent with the hand-off; `{plan.file}` and `{plan}` are allowed. Left out: no subject, and send-backs count against one empty subject. |
+| `approve` | string[] | Action ids the manager may approve with, the default first. Required. |
+| `sendBacks` | number | How many times the manager may send one subject back. A whole number of at least 0. Required. |
+
+The reader refuses the section with one reason starting at `[i].stages[j].review`:
+
+- `review` or `heldActivity` is not an object, or `heldActivity` has a bad shape (the activity check's own reason)
+- `revisingWord` is not a non-empty string
+- `subject` is not a string, or names an unknown variable
+- `approve` is not a non-empty array of action ids
+- an `approve` id names no action of the workflow, is not listed in the stage's own `actions`, or is an `openPlan` action (an approval runs through main, so it must be a `send`, `clearAndSend`, `launch` or `event` action)
+- `sendBacks` is not a whole number of at least 0
 
 ### Triggers
 
@@ -304,6 +337,7 @@ A template is a string with `{variable}` slots:
 | Variable | Value |
 |---|---|
 | `{plan}` | the plan folder's full path |
+| `{plan.file}` | the plan file's full path: the plan folder joined with the `planFormat` file name. Only a review's `subject` takes it |
 | `{plan.title}` | the plan's title |
 | `{plan.checked}`, `{plan.total}` | ticked and total boxes |
 | `{plan.build}` | `<checked>/<total>` over every box but the verification task |
@@ -313,7 +347,7 @@ A template is a string with `{variable}` slots:
 | `{checklist}` | `<checked>/<total>` of the session's list |
 | `{base.needYou}` | the session's base's `needYou` count, which its setter keeps (`docs/features/workflow/design.md` § Base flows) |
 
-Every `{plan.…}` variable is empty until the plan is read, `{checklist}` until the session's list holds an item, and `{base.needYou}` while the session has no base; a `0/0` count is empty. A template whose every variable is empty, null or 0 renders `''`. A `detail` part that renders `''` is left out. A command `text` with an empty `{plan}` does not run, and the engine logs `no plan to make`.
+Every `{plan.…}` variable is empty until the plan is read, `{checklist}` until the session's list holds an item, and `{base.needYou}` while the session has no base; a `0/0` count is empty. A template whose every variable is empty, null or 0 renders `''`. A `detail` part that renders `''` is left out. A command `text` with an empty `{plan}` does not run, and the engine logs `no plan to make`. `{plan}` is allowed only in an action's `text` and a review's `subject`, and `{plan.file}` only in a review's `subject`; the reader refuses either elsewhere (`{plan.file} is only for a review's subject`).
 
 ### Example: the user's workflows
 
@@ -705,6 +739,11 @@ interface StageDecl {
   progress?: string; chipProgress?: string; detail?: string[];
   rowActivity?: ActivityDecl; unseenActivity?: ActivityDecl;
   actions?: string[]; auto?: string;
+  review?: ReviewDecl;
+}
+interface ReviewDecl {
+  heldActivity: ActivityDecl; revisingWord: string;
+  subject?: string; approve: string[]; sendBacks: number;
 }
 type TriggerDecl =
   | { skill: string; from?: string[]; when?: PredicateDecl[]; clearsPlan?: true; planFromArgs?: true }
@@ -820,6 +859,16 @@ interface SessionFlow {           // fields added to today's
   counters: Record<string, number>;
   enteredFrom: StageId | null;    // the stage a finishing stage was entered from
   countdownEndsAt: number | null;
+  review: StageReview | null;     // the hold on the current stage, when its declaration has `review`
+  reviewSendBacks: Readonly<Record<string, number>>;  // send-backs used, per rendered subject
+}
+interface StageReview {
+  stage: StageId; state: 'held' | 'revising' | 'released';
+  reviewer: string | null;        // the reviewing row id; null once released
+  subject: string;                // rendered at hold time; '' for none
+  heldAt: number;
+  handOff: { messageId: number; takenInTurn: number | null } | null;
+  note: { text: string; from: string } | null;
 }
 interface PlanState {
   dir: string | null;

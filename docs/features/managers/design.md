@@ -15,11 +15,14 @@
   hold until reviewed and its reminder, the research field, `pass_round` and its per-item settle, the look guard and
   `send_back_round` with or without a look, the hold on the user's answers, the answers switch, and the managers
   plugin's seam for the send rule and the reminder.
+- **The plan-ready hold** — a worker's stage held for its manager: the hand-off, the reminder, Reviewing and the three
+  commands.
 - **Model and effort** — what a tag sets on a manager's session.
 - **Worker stop events** — the mailbox event a manager gets when a worker stops, ends or stalls.
 - **The stop hold** — the user's stop of a manager, held in the mailbox until Move on.
 - **The manager's chat** — only the user and the manager in its chat; its workers' traffic in Messages.
-- **Clear and make with no Allow** — the one workflow action a manager runs on its worker without asking.
+- **Sessions and workflow with no Allow** — the sessions and workflow commands a manager runs on its worker without
+  asking.
 - **Closing a worker** — the close a manager runs on its idle worker without asking.
 - **Worker rules and messages** — the worker note, its research index and the rules each domain's file holds, and
   messages along a reporting line.
@@ -242,7 +245,7 @@ strip; the side bar card draws its own tags instead: the `managers` plugin sets 
 tag and at each start once `managers.json` is read, and takes it off at the untag.
 
 - **Stage**: `Waiting on you` while the manager's row shows Needs you (main reads the row's top activity in
-  `sessions.activity`, so a main restart reads it again with no page report), else `Reviewing` while `forms.held` holds a round this manager reviews, at either stop, else `Managing`.
+  `sessions.activity`, so a main restart reads it again with no page report), else `Reviewing` while `forms.held` holds a round this manager reviews, at either stop, or while a worker's flow is held for this manager's review (`isHeldForReview` with `review.reviewer` this row, § The plan-ready hold), else `Managing`. A flow in `revising` or `released` does not count.
 - **Needs-you count**: the base's `needYou` is the count of the manager's initiatives that need you, so the tag reads
   `Managing · 2 need you`, and `Managing` alone at 0. The flow draws no pane of its own; the initiatives draw in the managers plugin's hub section.
 - **A size run nests**: a size skill the manager loads for its own edits draws as a second, smaller tag after the
@@ -346,6 +349,20 @@ row shows it. The demo step's managers are not chat-only.
   `"<heading>" from <worker title> (round_id <id>)`, joined with `; `. A form is named again only after it left
   `forms.held` and came back, after its reminder failed to send, or when its hold moved to another manager; a turn end
   with no newly unreviewed hold sends nothing.
+- **The reminder's stages**: the same `review-reminder` event also names the manager's held stages
+  (`§ The plan-ready hold`): its `data.stages` holds `{ workerRowId, stage, subject }` per stage, `rounds` is `[]` when
+  only stages are due, and one message carries both paragraphs when both are due. A stage is due once per hold, keyed
+  by the worker and the hold's `heldAt`, when it is held for that manager and either its `stage-held` hand-off was
+  taken in by the manager's turn that just ended or earlier, or it has no hand-off because the mailbox refused or
+  dropped it, so a lost hand-off is still named. A hold from an earlier app run is named as soon as it lands in
+  `workflow.flows`: workflow opens its flows only after `ready`, which waits on the managers plugin's first bases, so
+  the reminder's seed knows no flow, and a hold whose `heldAt` is older than the reminder names itself whatever its
+  hand-off holds. A stage held for a demo manager, or for a manager whose process ended, is never named; one held
+  again (a new `heldAt`) or moved to another manager is named again. The text, with each entry `"<worker title>" (row
+  <row>) at <stage>, reading <plan file>`:
+  `Worker stages wait for your review: <entry>; <entry>. Act on each with run_command, session set to the worker's row:
+  workflow.approveReview (arg: an action id, or '' for the default), workflow.sendBackReview (arg: your note) or
+  workflow.handReviewToUser (arg: your note). This reminder comes once per hold.`
 - **The Allow prompt is never held**: a risky command's Allow prompt from a worker shows in the manager's popup
   first, ahead of any form already open there, and only the user answers it; the review tools cannot reach it. The
   worker's open form keeps its slot while the Allow waits (`docs/features/permission-review/design.md` § The confirm
@@ -455,6 +472,24 @@ approval is of the action the form named, and the forward posts only into the ma
 chat's user path, never the mailbox, since a mailbox message never approves a gate
 (`docs/features/mailbox/design.md` § The envelope).
 
+## The plan-ready hold
+
+A worker whose workflow reaches a stage that declares a manager review (the Large workflow's plan-ready stage) is held
+there until its manager acts (`docs/features/workflow/design.md` owns the hold: its record, row tag and strip). The
+managers plugin supplies the reviewer through the presenter route and reads the hold in three places:
+
+- **The hand-off**: workflow sends the manager a `stage-held` event naming the plan file (`docs/features/mailbox/design.md`
+  § Stage review events). The worker's stop is not reported (§ Worker stop events).
+- **The reminder**: § Forms through a manager, The reminder's stages.
+- **The Manager flow**: Reviewing while a flow is held for the manager (§ The Manager flow).
+
+The manager acts through three commands run with `run_command` and `session` the worker's row: `workflow.approveReview`,
+`workflow.sendBackReview` (at most 2 per plan file) and `workflow.handReviewToUser`; they run with no Allow
+(§ Sessions and workflow with no Allow). The manager never blocks on the worker (D33): the hold waits with no countdown,
+survives the manager's stop and an app restart, and ends through the manager's commands, the user's own Clear & make
+or Make in new session (which records a `stage-released` event for the manager), the worker leaving the stage, or an
+unlink. The pinned rules are `agent-plugin/rules/manager.md` § Moving a worker from plan to make.
+
 ## Model and effort
 
 A manager runs on its own model and effort: the settings `managers.model` (default `fable`, the value of the Fable choice in a Claude session's model picker) and
@@ -477,6 +512,13 @@ each event is delivered (§ Delivery there).
   the stall time. The body names the worker, its project, how it stopped, its workflow stage and the closing lines of
   its last reply, then the `turn-end` hook lines of the worker's route. The typed `data` holds the worker's row id and
   stage, so a check joins events by field.
+- **A held stop sends nothing**: a worker whose flow is held for its manager's review (§ The plan-ready hold) already
+  gave the manager a `stage-held` event, so its stop sends no `worker-stopped`. The turn-end fold that holds the flow
+  can land after chat's `turnFinished`, so the stop report waits for it: a worker whose flow is missing or shows
+  `turnRunning: false` reports at once; one still showing `turnRunning: true` is decided when the flow settles, or after
+  2 s (`STOP_REPORT_SETTLE_MS`) on the flow as it stands. A held flow logs `stop report skipped: <worker title> held for
+  review`, clears the worker's stall timer and records the stop as the last report, so the same stop is not reported
+  once the hold ends. A process end (`rested`) reports at once.
 - **Needs the manager or not**: a `worker-stopped` needs the manager when the worker ended its turn idle with nothing
   of its own still running and no open form: it is done, or stuck. Then it is delivered as `interrupt`. A turn end
   while the worker owns an open form (the form already reaches the manager), or while its own subagents or background

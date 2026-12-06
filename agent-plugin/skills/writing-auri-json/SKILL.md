@@ -84,6 +84,7 @@ claimed skills loads (`workflows-and-checklist` skill).
 | `progress`, `chipProgress`, `detail` | Templates after the status text, on the row chip, and in the side pane (joined by `·`).                             |
 | `rowActivity`, `unseenActivity`      | `{ "word", "tone", "emphasis"? }` shown on the row while the stage waits, or until the user views a finished turn.  |
 | `actions`, `auto`                    | Action ids, the main one first; an action the countdown runs on entry when `workflow.autoStart` lists the workflow. |
+| `review`                             | Holds a worker at the stage for its manager's review (Review hold, below).                                         |
 
 **Triggers** — `{ "skill": "<skill>" }`, `{ "step": "<step>" }` or `{ "event": "<event>" }`, each with optional `from`
 (stage ids and group names the flow must be in) and `when` (predicates that must all hold). A `skill` trigger may add
@@ -103,7 +104,39 @@ it runs. Each action becomes an app command, `workflow.<plugin>-<id>-<action>`, 
 
 **Templates** — `{plan}`, `{plan.title}`, `{plan.checked}`, `{plan.total}`, `{plan.build}`, `{plan.wave}`,
 `{plan.counter.<name>}`, `{counter.<name>}`, `{checklist}`. A template whose every variable is empty renders `''`,
-and a command whose `{plan}` is empty does not run.
+and a command whose `{plan}` is empty does not run. `{plan}` belongs only in an action's `text` and a review's `subject`;
+`{plan.file}` (the plan file's full path) only in a review's `subject`.
+
+**Review hold** — add `review` to a stage whose worker waits on a manager's decision, such as a stage that ends with a
+plan. While the worker has a manager, the app holds it there until the manager approves, sends it back with a note or
+hands it to the user; a worker with no manager runs the stage as without `review`. All fields but `subject` are required:
+
+```json
+{
+  "id": "ready",
+  "label": "Build",
+  "status": "ready",
+  "enter": [{ "event": "planChanged", "from": ["draft"] }],
+  "actions": ["start", "startElsewhere", "openPlan"],
+  "review": {
+    "heldActivity": { "word": "awaiting approval", "tone": "idle" },
+    "revisingWord": "revising",
+    "subject": "{plan.file}",
+    "approve": ["start", "startElsewhere"],
+    "sendBacks": 2
+  }
+}
+```
+
+- `heldActivity` — the row tag while held, in the shape of `rowActivity`; the strip reads `<label> · <word>`
+- `revisingWord` — the tag and strip word while the manager has sent the worker back
+- `subject` — what the manager reviews, rendered when the hold starts (`{plan.file}` is the plan file's path); left out,
+  the review has no subject
+- `approve` — action ids the manager may run to approve, the default first. Each must be in the stage's own `actions` and
+  be a `send`, `clearAndSend`, `launch` or `event` action, never `openPlan`
+- `sendBacks` — how often the manager may send one subject back, a whole number of 0 or more
+
+The app shows a config problem naming the `review` path when a field breaks one of these rules.
 
 A minimal workflow:
 
