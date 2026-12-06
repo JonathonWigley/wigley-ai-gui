@@ -129,7 +129,7 @@ Committed with this plan; task 03 re-reads them against the code and drops each 
 Critical path: 01 → 02 → 03 → 04
 
 ### Wave 1
-- [ ] [Chat main restart](01-chat-main-restart.md)
+- [x] [Chat main restart](01-chat-main-restart.md)
 
 ### Wave 2
 - [ ] [The /restart command](02-restart-command.md) — after 01
@@ -145,7 +145,13 @@ Critical path: 01 → 02 → 03 → 04
 Review base: 1d02835cd056059d66468cd21be055eb1c56efd2
 
 ### Groups
+- 01 · deep · 7ee28b283 · diff read: restart in ChatSessions, ChatChannel and start.ts handler present, ChatMainExports untouched; typecheck passes; lint's chat files clean after an oxfmt commit (73e012db9), pre-existing lint failures elsewhere (managers card-line test layer import, managers layout.css raw length, other files' format) untouched · concerns: interrupt hold cleared by beginProcess so held rows may write after the restart compaction; restartedProcessStart relies on end() resolving after ended; idle handling for a pending restart spread over three call sites; tests chain flushRestart (10 flushes)
 ### Contract changes
+- Swap step 1 letGoOfProcess(session): as planned → letGoForRestart(session) (returns only written or sent-not-taken-in messages; unsent queued rows and their review waiters stay; returnAllHeld now calls a deepened returnHeld(session, rows); settleReviewsAwaitingTurn takes turn | null) · why: letGoOfProcess empties the whole queue, contradicting Kept: queue · consumers: none · group 01
 ### Rulings
+- Busy also counts a compaction asked for but not started and a written message not yet taken in — else a resting start's first idle restarts and returns the message it just wrote — a restart waits one extra idle · group 01 · group 01
+- Restart-running blocks writes only in the starting stage; a pending restart is skipped explicitly at the three idle points — a pending restart can never block sends for good — a send path outside those points could write ahead of a pending restart · group 01 · group 01
+- A waiting or running restart is dropped when the row rests, clears, closes or detaches; clear and compact are refused only while the restart starts — no stuck restart state — a user's clear during the restart's compaction drops its notice · group 01 · group 01
+- A compaction that does not start shows 'Restarted, but the compaction failed: … (not started)' then writes the queue's first row — plan named the notice, not the queue — none seen · group 01 · group 01
 ### Review rounds
 ### Test gate

@@ -1,6 +1,6 @@
 # 01 — Chat main restart: same conversation, fresh process, then compaction
 
-Status: not started
+Status: done
 Type: Task
 Rung: deep · crosses process lifecycle, async waits, the idle handler and the forms hold through `running`
 Wave: 1 · Depends on: none
@@ -117,3 +117,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit 7ee28b283 · proof: diff read: restart in ChatSessions, ChatChannel and start.ts handler present, ChatMainExports untouched; typecheck passes; lint's chat files clean after an oxfmt commit (73e012db9), pre-existing lint failures elsewhere (managers card-line test layer import, managers layout.css raw length, other files' format) untouched · concerns: interrupt hold cleared by beginProcess so held rows may write after the restart compaction; restartedProcessStart relies on end() resolving after ended; idle handling for a pending restart spread over three call sites; tests chain flushRestart (10 flushes)
