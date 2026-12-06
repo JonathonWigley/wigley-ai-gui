@@ -208,30 +208,29 @@
 
 /* The session's reply in a turn mail alone started: under its message, set in from the left, three lines at most. */
 [data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-reply {
-  display: flex;
-  align-self: flex-start;
-  gap: var(--wg-space-1);
-  max-width: 88%;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  align-self: stretch;
   min-width: 0;
   margin-left: var(--wg-space-3);
   font-size: var(--wg-text-12);
   line-height: var(--wg-leading-ui);
   color: var(--wg-fg-secondary);
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
 }
 
 [data-layout-owner='mailbox'][data-layout='default']
   .mailbox-messages-reply-label {
-  flex: none;
+  margin-right: var(--wg-space-1);
+  white-space: nowrap;
   font-size: calc(var(--wg-text-11) - 1px);
   color: var(--wg-fg-tertiary);
 }
 
 [data-layout-owner='mailbox'][data-layout='default']
   .mailbox-messages-reply-text {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
+  display: inline;
 }
