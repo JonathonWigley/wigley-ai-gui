@@ -182,9 +182,11 @@ step, `start_session`'s `role`, `managers.toggleManager`) and whether it was tag
   `[]` for a row no charter names) and how far the initiatives watch read the ledgers (`ledgersRead`). A finished read
   marks a row pending. A read in flight keeps the rows already pending that are still unbound and clears a row the
   snapshot finds bound. A failed or absent `intake`, or one whose version the app does not know, marks none: the gate
-  is off where the domain tools are missing and never flips on a transient failure. A row is bound as soon as
-  `intake ledgers` lists a ledger that names its title, so pending clears seconds after a `decision create` or
-  `decision rebind`; renaming a manager whose charters name its old title makes it pending.
+  is off where the domain tools are missing and never flips on a transient failure. A failed list after a good one
+  clears the pending rows too, while `managers.domains` and each manager's blocks and notes keep the last good list
+  (Reading). A row is bound as soon as `intake ledgers` lists a ledger that names its title, so pending clears seconds
+  after a `decision create` or `decision rebind`; renaming a manager whose charters name its old title makes it
+  pending.
 - **What the app publishes**: the keyed slot `managers.domains` (each manager's ledger names) and the slot
   `managers.domainPending` (the pending rows; the demo step's stand in while it runs). The page draws the hub header
   tag from them (The side bar).

@@ -3613,6 +3613,37 @@ describe('managersMainPart', () => {
     }).toEqual({ first: ['m'], whileUnread: [], after: ['m'], notes: 1 });
   });
 
+  // Breaks if a failed list after a good one empties a bound manager's `managers.domains`, so its hub header loses its
+  // domain while the domains stand.
+  it('domains_ListFailsAfterGoodRead_KeepsTheDomains', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    await scriptDocsLedger(part, []);
+
+    part.harness.processes.script('intake', ['ledgers', '--json'], {
+      code: 1,
+      stdout: '',
+      stderr: 'boom\n',
+      timedOut: false,
+    });
+    await part.harness.files.write('/domains/docs/domain.json', '{}\n');
+    await settleRuns();
+    const failed = part.harness.logs.some(({ message }) =>
+      message.startsWith('intake ledgers exited 1'),
+    );
+
+    const { pending, domains } = domainView(part);
+    expect({ failed, pending, domains }).toEqual({
+      failed: true,
+      pending: [],
+      domains: { m: ['docs'] },
+    });
+  });
+
   // Breaks if a charter naming a pending manager leaves it pending, or its spell's end is not logged.
   it('domainPending_Bound_ClearsAndLogs', async () => {
     const part = await startPart({
