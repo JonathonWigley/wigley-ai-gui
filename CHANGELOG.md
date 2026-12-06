@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- `/restart` in a session's chat starts its agent again on the same conversation and compacts it, so the session loads the current rules, plugins and skills and keeps its forms and workers.
+
 ### Changed
 
 - A manager asked in plain words to restart or reload points the user to `/restart` first, and hands off to a new session only when the user still wants one.

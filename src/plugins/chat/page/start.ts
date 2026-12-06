@@ -57,6 +57,7 @@ import { registerDemoSteps } from './demo-steps';
 import { createChatLayouts } from './chat-layouts';
 import { createEntryRenderers } from './entry-renderers';
 import { addClearCommands } from './clear-commands';
+import { addRestartCommand } from './restart-command';
 import { clipboardWriter } from './clipboard';
 import { createCompletionRows, descriptionDraw } from './completion-rows';
 import { mountChatView, type TabPlace } from './chat-view';
@@ -236,10 +237,15 @@ export const chatPagePart: PagePart<typeof chatManifest> = {
       channel: api.channel,
       isStopped: () => isStopped,
     });
-    addClearCommands({
+    const clearCommands = addClearCommands({
       commands: slashCommands,
       channel: api.channel,
       harnesses: api.state.read(coreAgentHarnessesSlot),
+      log: services.log,
+    });
+    const restartCommand = addRestartCommand({
+      commands: slashCommands,
+      channel: api.channel,
       log: services.log,
     });
     const completionRows = createCompletionRows(services.log);
@@ -511,6 +517,8 @@ export const chatPagePart: PagePart<typeof chatManifest> = {
         isStopped = true;
         callEach<() => void>(
           [
+            () => restartCommand.dispose(),
+            () => clearCommands.dispose(),
             () => startPrompt.dispose(),
             () => view.dispose(),
             () => viewer.dispose(),
