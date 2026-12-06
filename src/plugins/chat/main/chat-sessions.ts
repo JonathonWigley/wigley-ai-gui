@@ -190,7 +190,8 @@ export interface ChatSessions {
   // session id` when the process it waits on ends first, `session <id> not
   // moved to host <host id>: <error>` when the reported id is one another
   // session holds, for a call waiting then and every later call until a
-  // reported id moves the row, and `session <id> not settled: chat is
+  // reported id moves the row or a new process starts, and `session <id> not
+  // settled: chat is
   // stopping` at `detachAll` and for a call after it that would wait.
   hostSessionIdSettled(sessionId: string): Promise<string>;
   // The held session's active-time clock; null for a row chat does not hold.
@@ -690,7 +691,8 @@ interface HeldSession {
     reject(error: Error): void;
   }[];
   // The logged text of the latest `adoptHostId` refusal, until a reported id
-  // moves the row; `hostSessionIdSettled` rejects with it instead of waiting.
+  // moves the row or a new process starts; `hostSessionIdSettled` rejects with
+  // it instead of waiting.
   hostIdRefusal: string | null;
   process: AgentProcess | null;
   // A message was ever sent, so a start resumes the conversation.
@@ -2868,7 +2870,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // forgets the process as the old id's: it now runs `id`. An id another
   // session holds is logged, leaves the row as it was and rejects its
   // `hostSessionIdSettled` waiters with the logged text, which the row keeps
-  // as its refusal until a reported id moves it.
+  // as its refusal until a reported id moves it or a new process starts.
   function adoptHostId(session: HeldSession, id: string, profileDir: string) {
     const { sessionId, pendingClear } = session;
     if (session.processId !== null) {
@@ -3212,6 +3214,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.launchHeadless = session.headless;
     session.returnedDrops.clear();
     session.mailReturnedEntryIds.clear();
+    session.hostIdRefusal = null;
     const role = startRoleOf(session.role, true);
     const process = harness.start(
       {

@@ -12,6 +12,7 @@ import {
   createClaims,
   createFileClaimStore,
   createMemoryClaimStore,
+  type PathMatch,
 } from './claims';
 
 const MINUTE_MS = 60_000;
@@ -221,7 +222,7 @@ describe.each<{ name: string; create(): ClaimStore }>([
     const expected = isLive ? [held] : [];
 
     const live = await claims.live(PROJECT);
-    const covering = await claims.covering(PROJECT, 'src/a.ts', false, 'rC');
+    const covering = await claims.covering(PROJECT, 'src/a.ts', 'exact', 'rC');
     const result = await claims.claim(request(MAIN_B, { path: 'src/b.ts' }));
 
     expect(live).toEqual(expected);
@@ -235,7 +236,7 @@ describe.each<{ name: string; create(): ClaimStore }>([
     name: string;
     project: string;
     path: string;
-    under: boolean;
+    match: PathMatch;
     asker: string;
     expected: string[];
   }>([
@@ -243,7 +244,7 @@ describe.each<{ name: string; create(): ClaimStore }>([
       name: 'a file a glob names',
       project: PROJECT,
       path: 'src/ui/a.ts',
-      under: false,
+      match: 'exact',
       asker: 'rC',
       expected: ['id1'],
     },
@@ -251,7 +252,7 @@ describe.each<{ name: string; create(): ClaimStore }>([
       name: 'a file a literal names',
       project: PROJECT,
       path: 'docs/readme.md',
-      under: false,
+      match: 'exact',
       asker: 'rC',
       expected: ['id2'],
     },
@@ -259,7 +260,7 @@ describe.each<{ name: string; create(): ClaimStore }>([
       name: 'a folder, under',
       project: PROJECT,
       path: 'docs',
-      under: true,
+      match: 'under',
       asker: 'rC',
       expected: ['id2'],
     },
@@ -267,15 +268,31 @@ describe.each<{ name: string; create(): ClaimStore }>([
       name: 'the repo root, under',
       project: PROJECT,
       path: '',
-      under: true,
+      match: 'under',
       asker: 'rC',
       expected: ['id1', 'id2'],
+    },
+    {
+      name: 'a file a glob path matches, as a pattern',
+      project: PROJECT,
+      path: 'docs/*.md',
+      match: 'pattern',
+      asker: 'rC',
+      expected: ['id2'],
+    },
+    {
+      name: 'a glob path, exact',
+      project: PROJECT,
+      path: 'docs/*.md',
+      match: 'exact',
+      asker: 'rC',
+      expected: [],
     },
     {
       name: "the asker's own claim",
       project: PROJECT,
       path: 'src/ui/a.ts',
-      under: false,
+      match: 'exact',
       asker: 'rA',
       expected: [],
     },
@@ -283,18 +300,18 @@ describe.each<{ name: string; create(): ClaimStore }>([
       name: 'another project',
       project: 'other',
       path: 'src/ui/a.ts',
-      under: false,
+      match: 'exact',
       asker: 'rC',
       expected: [],
     },
   ])(
     'covering_OtherRowsClaims: $name',
-    async ({ project, path, under, asker, expected }) => {
+    async ({ project, path, match, asker, expected }) => {
       await granted(claims, request(MAIN_A, { path: 'src/**' }));
       await granted(claims, request(MAIN_B, { path: 'docs/readme.md' }));
       await granted(claims, request(MAIN_B, { branch: 'docs' }));
 
-      expect(ids(await claims.covering(project, path, under, asker))).toEqual(
+      expect(ids(await claims.covering(project, path, match, asker))).toEqual(
         expected,
       );
     },

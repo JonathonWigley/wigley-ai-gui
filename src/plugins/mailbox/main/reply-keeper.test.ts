@@ -33,8 +33,10 @@ function finished(fields: Partial<FinishedTurn>): FinishedTurn {
 }
 
 describe('createReplyKeeper', () => {
-  // Breaks if the reply goes to the oldest message of the turn or to one another row took in at that turn, or is kept
-  // for a turn mail alone did not start, a rested turn, a turn with no reply, or a turn that took in no message.
+  // Breaks if the reply goes to the oldest message of the turn or to one
+  // another row took in at that turn, or is kept for a turn mail alone did
+  // not start, a rested turn, a turn with no reply, or a turn that took in no
+  // message.
   it.each<{
     case: string;
     turn: FinishedTurn;

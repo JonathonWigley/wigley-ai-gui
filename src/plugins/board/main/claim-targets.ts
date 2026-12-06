@@ -51,6 +51,11 @@ export function claimTargetsOverlap(a: ClaimTarget, b: ClaimTarget): boolean {
   return 'resource' in a && 'resource' in b && a.resource === b.resource;
 }
 
+// Whether `path` holds a glob wildcard.
+export function isPathPattern(path: string): boolean {
+  return WILDCARD.test(path);
+}
+
 // Whether a path target names the repo-relative, `/`-separated `path`; false
 // for a branch or a resource.
 export function claimCoversPath(target: ClaimTarget, path: string): boolean {

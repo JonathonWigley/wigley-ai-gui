@@ -360,8 +360,9 @@ describe('createDeliveryQueue', () => {
     expect(delivery.written()).toEqual(['1 returned']);
   });
 
-  // Breaks if role or link notes reach a new process, whose instructions carry them, whatever started it, or are
-  // dropped at a write into a running one or from the lead a starting write carries. `started` fires the transport's
+  // Breaks if role or link notes reach a new process, whose instructions
+  // carry them, whatever started it, or are dropped at a write into a running
+  // one or from a lead already in flight. `started` fires the transport's
   // process start before or after the lead is read.
   it.each<{
     name: string;
@@ -389,16 +390,6 @@ describe('createDeliveryQueue', () => {
       started: 'after-lead',
       carried: [1, 2, 3],
       written: [],
-    },
-    {
-      name: 'a lead starting a resting row',
-      state: 'resting',
-      via: 'lead',
-      carried: [3],
-      written: [
-        `1 dropped ${NEW_PROCESS_REASON}`,
-        `2 dropped ${NEW_PROCESS_REASON}`,
-      ],
     },
     {
       name: 'a lead into an idle row',

@@ -236,16 +236,9 @@ export function createDeliveryQueue(
       });
   };
 
-  // Read by chat at a turn-starting write, before the write starts a process.
+  // Read by chat at a turn-starting write into a running process.
   const leadFor = (rowId: string): LeadBatch | null => {
     const row = rows.get(rowId);
-    const isProcessStart =
-      row !== undefined &&
-      !isDisposed &&
-      startsProcess(transport.stateOf(rowId));
-    if (isProcessStart) {
-      dropProcessScoped(rowId, row);
-    }
     const isLeadable =
       row !== undefined &&
       !isDisposed &&
@@ -279,8 +272,9 @@ export function createDeliveryQueue(
         trigger(rowId);
       }
     }),
-    // A start no mailbox write made: a clear, a restart, a user's own send. The
-    // batch a starting write leads is in flight, not owed, so it stays.
+    // A start no mailbox write made: a clear, a restart, a user's own send.
+    // Chat reads the start's lead after this. A batch the mailbox's own
+    // starting write carries is in flight, not owed, so it stays.
     transport.onProcessStart((rowId) => {
       const row = rows.get(rowId);
       if (row !== undefined && !isDisposed) {

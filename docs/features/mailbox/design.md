@@ -281,7 +281,7 @@ A demo stage uses an in-memory store, so nothing of a demo reaches the files.
   same sender used before stores once.
 - `messagesOf(rowId, until)` — every message a row sent or was sent, up to a time, with its receipts: auto-retro's
   feed.
-- `hold(rowId)`, `release(rowId)`, `heldCount(rowId)`.
+- `hold(rowId)`, `release(rowId)`.
 - Event `mailbox.receipt`; slot `mailbox.views` (what the Messages section draws).
 
 ## Guards

@@ -132,7 +132,7 @@ type ReadQuery =
   | { kind: 'conversation'; id: number }
   | { kind: 'from'; from: string };
 
-export type ArgsOrError<T> = { readonly args: T } | { readonly error: string };
+type ArgsOrError<T> = { readonly args: T } | { readonly error: string };
 
 // `mailbox` is the mailbox a row's calls go to, once it is loaded; `project`
 // the project a row shows, null for a session not connected; `toolCaller`

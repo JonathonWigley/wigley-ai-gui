@@ -12,7 +12,8 @@ import {
   type BoardHookRequest,
 } from '../contract';
 import type { BoardFeed } from './board-feed';
-import { type Claims, minutesLeft } from './claims';
+import { isPathPattern } from './claim-targets';
+import { type Claims, minutesLeft, type PathMatch } from './claims';
 import type { ConflictSender } from './conflicts';
 import { type RealPath, realPathOf } from './real-paths';
 
@@ -42,12 +43,13 @@ export interface HookHandlersDeps {
   project(rowId: string): string | null;
 }
 
-// A touched path below the top folder of the clone holding it; `isFolder` for an existing folder.
+// A touched path below the top folder of the clone holding it. `match` is `under` for an existing folder, `pattern`
+// for a commit's glob pathspec that names no existing path, else `exact`.
 interface RootedPath {
   readonly asked: string;
   readonly root: string;
   readonly relative: string;
-  readonly isFolder: boolean;
+  readonly match: PathMatch;
 }
 
 type HookReplyText = { text: string | null };
@@ -100,14 +102,24 @@ export function createHookHandlers(deps: HookHandlersDeps): {
     asked: string,
     real: RealPath,
     root: string | null,
+    isCommit: boolean,
   ): RootedPath | null => {
     const segments =
       root === null ? null : paths.segmentsBelow(real.path, root);
-    const isFolder =
-      real.stat?.isFolder === true && paths.samePath(real.existing, real.path);
-    return root === null || segments === null
-      ? null
-      : { asked, root, relative: segments.join('/'), isFolder };
+    if (root === null || segments === null) {
+      return null;
+    }
+    const relative = segments.join('/');
+    const isExisting = paths.samePath(real.existing, real.path);
+    const isFolder = real.stat?.isFolder === true && isExisting;
+    const isGlobPathspec = isCommit && !isExisting && isPathPattern(relative);
+    let match: PathMatch = 'exact';
+    if (isFolder) {
+      match = 'under';
+    } else if (isGlobPathspec) {
+      match = 'pattern';
+    }
+    return { asked, root, relative, match };
   };
 
   // A commit's paths below the clone it runs in; an edit's or write's paths
@@ -127,7 +139,7 @@ export function createHookHandlers(deps: HookHandlersDeps): {
         ? real.existing
         : paths.parent(real.existing);
       const root = isCommit ? commitRoot : await topLevelOf(folder);
-      const path = rooted(asked, real, root);
+      const path = rooted(asked, real, root, isCommit);
       if (path !== null && (isCommit || path.relative !== '')) {
         found.push(path);
       }
@@ -157,7 +169,7 @@ export function createHookHandlers(deps: HookHandlersDeps): {
     const claims = await deps.claims.covering(
       project,
       path.relative,
-      path.isFolder,
+      path.match,
       rowId,
     );
     const target = path.relative === '' ? '**' : path.relative;
@@ -175,7 +187,7 @@ export function createHookHandlers(deps: HookHandlersDeps): {
     realCwd: string,
   ): string[] =>
     deps.feed
-      .uncommittedByOthers(rowId, [path.relative], path.isFolder)
+      .uncommittedByOthers(rowId, [path.relative], path.match === 'under')
       .map((touch) => {
         void deps.conflicts.overlap([rowId, touch.rowId], touch.path, {
           touch: { rowId: touch.rowId, path: touch.path },

@@ -9454,19 +9454,23 @@ describe('createChatSessions send gate and hold', () => {
 
   // Breaks if the call resolves at the write, at `messageQueued` or at `sent`
   // rather than once its process received the message, names the turn before
-  // the one that took the message in, or never settles once the message cannot
-  // be taken in.
+  // the one that took the message in, never settles once the message cannot
+  // be taken in, or settles at a let-go a replay can undo while its message is
+  // unsent or waits on the next turn.
   it.each<{
     given: string;
     before: (test: Silent, events: AgentProcessEvents) => void;
     after: (test: Silent, events: AgentProcessEvents) => void;
     sessionId?: string;
     queues: boolean;
-    turn: number | null;
+    // `waiting` for a call still unsettled at the end.
+    turn: number | null | 'waiting';
     finished?: number[];
     // The user's own route takes the message back into the box; every other
     // route returns it nowhere.
     boxed?: true;
+    // The message stays queued.
+    kept?: true;
   }>([
     {
       given: 'the running turn takes it in',
@@ -9650,6 +9654,24 @@ describe('createChatSessions send gate and hold', () => {
       queues: false,
       turn: null,
     },
+    {
+      given: 'a let-go a replay can undo while it is queued',
+      before: compactTurnOne,
+      after: (test) => test.leave(FAKE_HARNESS_ID),
+      queues: true,
+      turn: 'waiting',
+      kept: true,
+    },
+    {
+      given: 'a let-go a replay can undo while it waits for the next turn',
+      before: endTurnOne,
+      after: (test, events) => {
+        events.entry(reviewEntry(null));
+        test.leave(FAKE_HARNESS_ID);
+      },
+      queues: false,
+      turn: 'waiting',
+    },
   ])(
     'sendForReview_ResolvesWithTheTurnThatTookItIn: $given',
     async ({
@@ -9660,6 +9682,7 @@ describe('createChatSessions send gate and hold', () => {
       turn,
       finished,
       boxed,
+      kept,
     }) => {
       const test = await startedSilent();
       const [process] = test.processes;
@@ -9675,13 +9698,17 @@ describe('createChatSessions send gate and hold', () => {
       const row = test.chat
         .sessions()
         .find((session) => session.sessionId === ROW_ID);
-      const heldTexts = [...(row?.queued ?? []), ...(row?.returned ?? [])]
-        .map((held) => held.text)
-        .filter((text) => text === 'review');
+      const reviewTexts = (held: readonly { text: string }[] = []) =>
+        held.map(({ text }) => text).filter((text) => text === 'review');
 
       expect(isQueued).toBe(queues);
-      expect(await taken).toBe(turn);
-      expect(heldTexts).toEqual(boxed === true ? ['review'] : []);
+      expect(
+        await Promise.race([taken, flush().then(() => 'waiting' as const)]),
+      ).toBe(turn);
+      expect(reviewTexts(row?.returned)).toEqual(
+        boxed === true ? ['review'] : [],
+      );
+      expect(reviewTexts(row?.queued)).toEqual(kept === true ? ['review'] : []);
       expect(
         test.logged.filter(
           (line) => line === `review message to ${sessionId} not taken in`,
@@ -12639,39 +12666,64 @@ describe('createChatSessions host session ids', () => {
   it.each([
     {
       given: 'a row with a known host id',
-      arrange: async (test: ReturnType<typeof setUp>) => {
+      settle: (test: ReturnType<typeof setUp>) => {
         test.chat.restore(
           { sessions: [record('host-a')], selectedHostSessionId: null },
           [],
         );
+        return test.chat.hostSessionIdSettled(ROW_ID);
       },
       settles: 'host-a',
     },
     {
       given: 'a new row once its harness reports',
-      arrange: async (test: ReturnType<typeof setUp>) => {
+      settle: async (test: ReturnType<typeof setUp>) => {
         await test.chat.start(START);
+        return test.chat.hostSessionIdSettled(ROW_ID);
       },
       settles: 'fake-session-1',
     },
     {
       given: 'a cleared row once its fresh process reports',
-      arrange: async (test: ReturnType<typeof setUp>) => {
+      settle: async (test: ReturnType<typeof setUp>) => {
         await test.chat.start(START);
         await flush();
         await test.chat.clear(ROW_ID);
+        return test.chat.hostSessionIdSettled(ROW_ID);
+      },
+      settles: 'fake-session-2',
+    },
+    {
+      given: 'a row its process moves after an id another session holds',
+      settle: async (test: ReturnType<typeof setUp>) => {
+        test.refuseHostId('fake-session-1');
+        await test.chat.start(START);
+        await flush();
+        test.harness.processes[0].events.sessionId('fake-session-9');
+        return test.chat.hostSessionIdSettled(ROW_ID);
+      },
+      settles: 'fake-session-9',
+    },
+    {
+      given: 'a call before a new process reports, after a refused id',
+      settle: async (test: ReturnType<typeof setUp>) => {
+        test.refuseHostId('fake-session-1');
+        await test.chat.start(START);
+        await flush();
+        void test.chat.clear(ROW_ID);
+        for (const turn of turnsUntilProcesses(test.harness.processes, 2)) {
+          await turn;
+        }
+        return test.chat.hostSessionIdSettled(ROW_ID);
       },
       settles: 'fake-session-2',
     },
   ])(
     'hostSessionIdSettled_Cases resolve given $given',
-    async ({ arrange, settles }) => {
+    async ({ settle, settles }) => {
       const test = setUp();
-      await arrange(test);
 
-      await expect(test.chat.hostSessionIdSettled(ROW_ID)).resolves.toBe(
-        settles,
-      );
+      await expect(settle(test)).resolves.toBe(settles);
     },
   );
 

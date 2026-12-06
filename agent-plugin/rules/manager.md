@@ -733,7 +733,7 @@ before anything else:
   gives you its title. An open old row it closes; a closed one it takes from the record the app keeps of a closed
   manager for 30 days. It needs nothing from the old manager's session, so it works when that profile has no tokens.
 - **Every worker is handed off**, in progress or not, and the successor picks for each one: **revive** it (keep its
-  session; the takeover re-links it and a `send_message` of kind `handoff` resumes it) when its profile still runs and the handoff is
-  a restart on the same profile, or start a **new** worker on the successor's profile from its capture (its
-  original brief, the tree, branch and plan folder, and the step to resume), then close the old row. Each pick shows
-  as a Decided notice in the successor's first form, not as a question.
+  session; the takeover re-links it and a `send_message` of kind `handoff` resumes it) when its profile still runs
+  and the handoff is a restart on the same profile, or start a **new** worker on the successor's profile from its
+  capture (its original brief, the tree, branch and plan folder, and the step to resume), then close the old row.
+  Each pick shows as a Decided notice in the successor's first form, not as a question.

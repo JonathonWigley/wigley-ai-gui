@@ -12,6 +12,10 @@ import {
 
 export const CLAIMS_FILE = 'claims.json';
 
+// How `covering` reads its path: `exact` names one path, `under` any path
+// below it (`''` is the repo root), `pattern` any path it matches as a glob.
+export type PathMatch = 'exact' | 'under' | 'pattern';
+
 const MINUTE_MS = 60_000;
 const TARGET_KINDS = ['path', 'branch', 'resource'] as const;
 
@@ -54,12 +58,12 @@ export interface Claims {
   release(rowId: string, target: ClaimTarget | null): Promise<readonly Claim[]>;
   // The live claims of `project`, every project's for null.
   live(project: string | null): Promise<readonly Claim[]>;
-  // Other rows' live claims in `project` naming the repo-relative `path`, or,
-  // with `under`, any path below it (`''` names the repo root).
+  // Other rows' live claims in `project` naming the repo-relative `path`, read
+  // as `match` says.
   covering(
     project: string,
     path: string,
-    under: boolean,
+    match: PathMatch,
     askerRowId: string,
   ): Promise<readonly Claim[]>;
   endSession(rowId: string): Promise<void>;
@@ -202,16 +206,20 @@ export function createClaims(deps: ClaimsDeps): Claims {
           ? live
           : live.filter((claim) => claim.project === project);
       }),
-    covering: (project, path, under, askerRowId) =>
+    covering: (project, path, match, askerRowId) =>
       calls.run(async () => {
         const { live } = await liveIn(deps.store());
-        const below: ClaimTarget = { path: path === '' ? '**' : `${path}/**` };
+        const asked: ClaimTarget =
+          match === 'under'
+            ? { path: path === '' ? '**' : `${path}/**` }
+            : { path };
         return live.filter((claim) => {
           const isOthersInProject =
             claim.project === project && claim.holder.rowId !== askerRowId;
-          const isNamed = under
-            ? claimTargetsOverlap(claim.target, below)
-            : claimCoversPath(claim.target, path);
+          const isNamed =
+            match === 'exact'
+              ? claimCoversPath(claim.target, path)
+              : claimTargetsOverlap(claim.target, asked);
           return isOthersInProject && isNamed;
         });
       }),

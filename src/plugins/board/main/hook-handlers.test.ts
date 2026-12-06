@@ -197,6 +197,17 @@ describe('createHookHandlers', () => {
       text: null,
     },
     {
+      name: 'a commit of a glob pathspec is warned of a claim on a file it matches',
+      arrange: () => claimAs(B, 'docs/notes.md'),
+      request: {
+        tool: 'commit',
+        paths: ['docs/*.md'],
+        agentId: null,
+        cwd: '/r/app',
+      },
+      text: 'Board: docs/*.md is claimed by "title rB" (editing; 30 min left) — ask them with send_message before you change it.',
+    },
+    {
       name: 'an edit through a symlinked folder',
       arrange: async () => {
         touches = [touchBy('rB', 'src/a.ts')];
