@@ -1,6 +1,6 @@
 # 03 — Doc re-read against the built restart
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · doc-only, prose against settled code
 Wave: 3 · Depends on: 01, 02

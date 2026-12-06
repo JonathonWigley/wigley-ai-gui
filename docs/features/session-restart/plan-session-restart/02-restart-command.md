@@ -1,6 +1,6 @@
 # 02 — The /restart app slash command
 
-Status: not started
+Status: done
 Type: Task
 Rung: standard · follows `src/plugins/chat/page/clear-commands.ts`, adds nothing another task consumes
 Wave: 2 · Depends on: 01
@@ -39,3 +39,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit c4c0c71bf · proof: diff read: addRestartCommand present in restart-command.ts, wired and disposed in page/start.ts, CHANGELOG Added line; typecheck passes; lint shows only the known pre-existing failures · concerns: the worker ran no tests or formatter; the main agent ran oxfmt (no changes)
