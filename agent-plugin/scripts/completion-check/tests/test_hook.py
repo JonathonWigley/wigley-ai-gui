@@ -52,9 +52,9 @@ class MainTests(unittest.TestCase):
             ("no remind", {"ok": True, "reply": {"remind": False}}, ""),
             ("not ok", {"ok": False}, ""),
         ]
-        for name, answer, expected in rows:
+        for index, (name, answer, expected) in enumerate(rows):
             with self.subTest(name):
-                app = self.start_app("app", answer)
+                app = self.start_app(f"app-{index}", answer)
                 self.assertEqual(self.run_main(STOP_INPUT, self.env), (0, expected))
                 hello, request = app.next_received()
                 self.assertEqual((hello["hook"], hello["row_id"]), ("managers.completionCheck", "row-7"))
