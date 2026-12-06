@@ -6,7 +6,7 @@ description: "Asking the user through a form in the Auri app: the `auri` server'
 **Contents**
 
 - **The form** — what a form holds, the two tools, and the full contract's place.
-- **Every item** — plain words for a reader who never saw the run.
+- **Every item** — plain words for a reader who knows the work in general but not its details.
 - **Questions** — the summary, the rundown in `context`, mocks and visuals, the `look` field of a look sign-off, sources, change lists, choices, the rationale, `approves`, `kind`, `choice_reasons` and `research`, and the settle test run on every question before a form goes
   out.
 - **Findings** — the text of each finding field.
@@ -48,9 +48,13 @@ Use `questions` for an open decision, `findings` for a review finding or deferre
 
 ## Every item
 
-- Write for a reader who never saw the run. Say what a thing is before using its name. Explain or leave out any name
-  coined during the run or taken from a source the user may not have read, such as a teammate's branch or another
-  team's acronyms. Say who added the thing and what changes for the user or the product's users.
+- Write for a reader who knows the work in general but none of the details an item turns on, and who never saw the
+  run. Open each item on what it is about: what each feature, rule, record or name it names is, and where the user
+  meets it, before anything about it. This holds for an established app feature as much as for a name coined in the
+  run: a question on a stale rule that named the Initiatives list without saying what the list shows left the user
+  unable to answer. Explain or leave out any name taken from a source the user may not have read, such as a
+  teammate's branch or another team's acronyms. Say who added the thing and what changes for the user or the
+  product's users.
 - Each line says what the user gets, in plain words, before any symbol name or term of art. Name the change, never
   only the markup or symbol behind it.
 - Say each fact once. The card draws its parts in order, so a fact in the summary is not repeated in the context,
