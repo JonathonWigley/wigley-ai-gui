@@ -684,6 +684,8 @@ describe('chat page part', () => {
   // Breaks if one consumer's dispose drops a message tool another still holds,
   // or the last dispose leaves its calls drawn as messages.
   it('exports_MessageToolAddedTwice_DrawsUntilTheLastDispose', async () => {
+    // A drawn assistant message reads the list's scroll padding.
+    vi.stubGlobal('getComputedStyle', () => ({ scrollPaddingBottom: '0px' }));
     const tabs: HTMLElement[] = [];
     const harness = startChatPage(
       () => undefined,
