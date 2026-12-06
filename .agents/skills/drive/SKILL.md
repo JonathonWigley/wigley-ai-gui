@@ -144,6 +144,11 @@ Conventions:
   the visible element (`.session-body:not([hidden]) …`). A click or drag fails, sending nothing,
   when the element has no size (it is not shown) or another element covers its centre, naming the
   cover: that is a finding, not a flake.
+- An HTML5 drag the press starts (a `draggable` element, such as a manager card or a Board card)
+  moves with the pointer and drops at the end point, so a drag checks a reorder end to end: the
+  offscreen window runs no OS drag session, so the drive holds the drag through Chromium's drag
+  interception and sends its `dragenter`, `dragover` and `drop` itself. While another debugger
+  (DevTools) holds the page, the drag still presses and moves, but an HTML5 drag never drops.
 - `drag --hold` leaves the left button down at the drag's end point, so `query` and `screenshot`
   can read a style that shows only while the button is held; `release` lifts it there and returns
   the lines it caused. Until `release`, another `drag` or a `click` rejects with `A drag from

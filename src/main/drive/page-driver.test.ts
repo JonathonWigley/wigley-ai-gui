@@ -437,6 +437,43 @@ describe('drag', () => {
       modifiers: [],
     });
   });
+
+  // The offscreen window runs no OS drag session, so an HTML5 drag the press
+  // started never dropped and a reorder could not be driven end to end.
+  it('drag_PressStartsAnHtml5Drag_CarriesItWithThePointerAndDropsAtTheEnd', async () => {
+    const { window, inputs, dragging } = pageWithTargetAt60x40(null);
+    const send = window.sendInput;
+    window.sendInput = (input) => {
+      send(input);
+      // The page starts its drag on the first move after the press.
+      if (input.type === 'mouseMove' && dragging.holding) {
+        dragging.isHeld = true;
+      }
+    };
+
+    await drag(window, '.target', 80, 0);
+
+    expect(dragging.steps.map(({ step }) => step)).toEqual([
+      'dragEnter',
+      ...Array<string>(9).fill('dragOver'),
+      'drop',
+    ]);
+    expect(dragging.steps.at(-1)).toEqual({ step: 'drop', x: 140, y: 40 });
+    expect(inputs.at(-1)).toMatchObject({ type: 'mouseUp', x: 140, y: 40 });
+    expect(dragging.holding).toBe(false);
+  });
+
+  it('drag_WindowCannotHoldDrags_StillPressesMovesAndReleases', async () => {
+    const { window, inputs } = pageWithTargetAt60x40(null);
+    window.holdDrags = () => Promise.reject(new Error('debugger held'));
+
+    await drag(window, '.target', 80, 0);
+
+    expect(inputs.filter((input) => input.type === 'mouseMove')).toHaveLength(
+      10,
+    );
+    expect(inputs.at(-1)).toMatchObject({ type: 'mouseUp', x: 140, y: 40 });
+  });
 });
 
 describe('withPrimitiveClipping', () => {
