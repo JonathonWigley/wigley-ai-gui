@@ -462,6 +462,7 @@ describe('audio-picker main part', () => {
         open_audio_picker: 'waitsOnUser',
         collect_last_audio_picker: 'waitsOnUser',
       },
+      reachesUser: ['open_audio_picker'],
     });
     expect(contribution?.options?.offline).not.toHaveProperty(
       'collect_last_audio_picker',

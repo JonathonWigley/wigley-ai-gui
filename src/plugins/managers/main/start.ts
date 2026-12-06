@@ -847,7 +847,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
             action: 'read it',
           }),
       }),
-      { mainAgentOnly: true, turnRoles: { [TELL_USER]: 'reports' } },
+      {
+        mainAgentOnly: true,
+        turnRoles: { [TELL_USER]: 'reports' },
+        reachesUser: [TELL_USER],
+      },
     );
 
     api.channel.handle('moveOn', async (rowId) => {
@@ -995,7 +999,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       isMailOnlyTurn: (sessionId) => chat.isMailOnlyTurn(sessionId),
       messagesOf: (rowId, until) => mailbox.messagesOf(rowId, until),
       now: () => services.clock.now(),
-      roleOf: (appTool) => sessions.turnRoleOf(appTool),
+      reachesUser: (appTool) => sessions.reachesUser(appTool),
       log,
     });
     sessions.addHookHandler(COMPLETION_CHECK_HOOK, completionCheck.handler);

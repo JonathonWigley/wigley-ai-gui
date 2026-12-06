@@ -346,6 +346,7 @@ describe('forms main part', () => {
             ask_round: 'waitsOnUser',
             collect_last_round: 'waitsOnUser',
           },
+          reachesUser: ['ask_round'],
         },
       },
       {
@@ -372,6 +373,7 @@ describe('forms main part', () => {
             release_round: 'reports',
             send_back_round: 'reports',
           },
+          reachesUser: ['pass_round'],
         },
       },
     ]);

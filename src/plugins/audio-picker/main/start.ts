@@ -213,6 +213,7 @@ export const audioPickerMainPart: MainPart<typeof audioPickerManifest> = {
           [OPEN_AUDIO_PICKER_TOOL]: 'waitsOnUser',
           [COLLECT_AUDIO_PICKER_TOOL]: 'waitsOnUser',
         },
+        reachesUser: [OPEN_AUDIO_PICKER_TOOL],
       },
     );
     // Always resolves: a failed write is logged, and the open that needs the

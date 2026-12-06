@@ -173,6 +173,7 @@ export const primerMainPart: MainPart<typeof primerManifest> = {
           [primerType.openTool]: 'waitsOnUser',
           [primerType.collectTool]: 'waitsOnUser',
         },
+        reachesUser: [primerType.openTool],
       },
     );
     services.selfTest?.run(primerSelfTestScript(sessions));

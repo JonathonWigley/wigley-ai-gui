@@ -473,8 +473,9 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   still knows no manager.
 - **The completion check**: a Stop hook (`agent-plugin/scripts/completion-check/hook.py`, Claude Code only) asks the
   `managers` handler `managers.completionCheck` at each manager stop. When the turn is mail-only, took in a worker
-  `result` message or a `worker-stopped` event, and called neither `tell_user` nor a form (a tool whose turn role is
-  `waitsOnUser`) that finished ok, the hook blocks the stop once with a reminder; a stop already continued by a hook
+  `result` message or a `worker-stopped` event, and called no tool that puts something in front of the user
+  (`tell_user`, a form, a primer or an audio picker: a tool its contribution marks `reachesUser`, read through
+  `sessions.reachesUser`) that finished ok, the hook blocks the stop once with a reminder; a stop already continued by a hook
   passes. The retro's manager check M54 reports the misses that got through.
 - **Chat knows no manager**: chat draws the envelope and hides by the chat-only reader; the mailbox keeps the log and
   the receipts; managers sends events and keeps no copy of any message.

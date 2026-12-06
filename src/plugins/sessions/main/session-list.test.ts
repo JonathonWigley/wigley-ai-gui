@@ -676,6 +676,11 @@ describe('createSessionList', () => {
       options: { turnRoles: { b: 'reports' } },
       error: 'Turn role names the tool "b"',
     },
+    {
+      name: 'a reaching-user mark',
+      options: { reachesUser: ['b'] },
+      error: 'Reaches user names the tool "b"',
+    },
   ])(
     'throws on $name naming a tool the contribution does not list, adding none of it',
     async ({ options, error }) => {
@@ -689,6 +694,7 @@ describe('createSessionList', () => {
       ).toThrow(error);
       expect(list.tools().map((each) => each.name)).toEqual(['x']);
       expect(list.turnRoleOf('b')).toBe('work');
+      expect(list.reachesUser('b')).toBe(false);
       expect(handler.started).toEqual([]);
       await expect(connected.call('a', {}, CONTEXT)).rejects.toThrow(
         'Unknown tool: a',
@@ -717,6 +723,29 @@ describe('createSessionList', () => {
       'work',
       'work',
       'reports',
+    ]);
+  });
+
+  it("reachesUser reads each live contribution's marks, false for a tool none marks", () => {
+    const { list } = setUp();
+    const first = list.contributeTools(
+      [tool('a'), tool('b')],
+      fakeContribution().start,
+      { reachesUser: ['a'] },
+    );
+    list.contributeTools([tool('c')], fakeContribution().start, {
+      reachesUser: ['c'],
+    });
+
+    expect(
+      ['a', 'b', 'c', 'unknown'].map((name) => list.reachesUser(name)),
+    ).toEqual([true, false, true, false]);
+
+    first.dispose();
+
+    expect(['a', 'c'].map((name) => list.reachesUser(name))).toEqual([
+      false,
+      true,
     ]);
   });
 

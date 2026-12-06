@@ -1281,7 +1281,10 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   that it did not run (`docs/features/scheduled-tasks/design.md` § With the app closed). A contribution names its
   tools' turn roles through `contributeTools(…, { turnRoles })` — `reports` (bookkeeping) or `waitsOnUser` (a form
   the user answers), every tool left out `work` — and a plugin reads them through `turnRoleOf`, never another
-  plugin's tool list. Stopping sessions leaves
+  plugin's tool list. A contribution names the tools whose call puts something in front of the user through
+  `contributeTools(…, { reachesUser })` (managers' `tell_user`, forms' `ask_round` and `pass_round`, `open_primer`,
+  `open_audio_picker`; never a tool that reads an answer back), and a plugin reads the mark through `reachesUser`.
+  Stopping sessions leaves
   `endpoint.json` and `tools.json` in place, since the relay answers `tools/list` from `tools.json` while the app is
   away. Claude Code keeps the tool schemas a session started with, so a new tool reaches only sessions started after it
   lands. An agent reaches every app action through `agent-commands`' three tools, `list_commands`, `run_command` and

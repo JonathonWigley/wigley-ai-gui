@@ -288,6 +288,8 @@ export interface ContributeToolsOptions {
   readonly offline?: Readonly<Record<string, OfflineAnswer>>;
   // Each listed tool's turn role, by tool name. A tool left out is `work`.
   readonly turnRoles?: Readonly<Record<string, Exclude<TurnRole, 'work'>>>;
+  // The listed tools whose call puts something in front of the user, such as a message or a form.
+  readonly reachesUser?: readonly string[];
 }
 
 // A project name for a session folder, or null when the namer names none.
@@ -310,14 +312,15 @@ export interface SessionsMainExports {
   // session that connects later. The handle's `dispose` ends those tool
   // sessions and frees the tool names; a second `dispose` does nothing. Throws
   // on a tool name another contribution already holds, one this contribution
-  // lists twice, or an `offline` or `turnRoles` key naming a tool this
-  // contribution does not list. A `start` that throws for a live session ends
+  // lists twice, or an `offline` or `turnRoles` key or a `reachesUser` name
+  // naming a tool this contribution does not list. A `start` that throws for a live session ends
   // the tool sessions already started, leaves no contribution, and rethrows.
   // `mainAgentOnly` true marks each of the contribution's tools
   // main-agent-only, which every tool-call guard reads from the call; absent or
   // false marks none. `offline` joins the offline table written beside the tool
-  // list, and `turnRoles` the roles `turnRoleOf` reads. The marks, the offline
-  // answers and the roles go with the tool names when the handle disposes.
+  // list, `turnRoles` the roles `turnRoleOf` reads, and `reachesUser` the
+  // tools `reachesUser` answers true for. The marks, the offline answers, the
+  // roles and the reach go with the tool names when the handle disposes.
   contributeTools(
     tools: ToolDefinition[],
     start: (session: AgentSession) => ToolSession,
@@ -325,6 +328,8 @@ export interface SessionsMainExports {
   ): Disposable;
   // The turn role a live contribution gives the tool named `appTool`; `work` for a name none marks.
   turnRoleOf(appTool: string): TurnRole;
+  // Whether a live contribution marks the tool named `appTool` as putting something in front of the user.
+  reachesUser(appTool: string): boolean;
   // Joins an owned session, or connects the session with no row, writing
   // none; `mark` or `activate` adds a connected session's row, and `release`
   // closes it. In order: an `info.rowId` naming an owned session joins it

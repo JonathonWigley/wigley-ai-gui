@@ -136,8 +136,14 @@ type BaseCall = [string, FlowBase | null];
 // The id of the one `result` message the fake mailbox's `messagesOf` lists for every row.
 const RESULT_MAIL_ID = 9;
 
-// The `chat.agentEvent`s of manager `m`'s main agent starting `tell_user` and finishing it ok.
-function tellUserEvents(replayed: boolean): [string, unknown][] {
+// The app tools another plugin marks as reaching the user, as the fake sessions answers them beside managers' own marks.
+const OTHER_TOOLS_REACHING_USER: ReadonlySet<string> = new Set(['ask_round']);
+
+// The `chat.agentEvent`s of manager `m`'s main agent starting `appTool` and finishing it ok.
+function mainCallEvents(
+  appTool: string,
+  replayed: boolean,
+): [string, unknown][] {
   const agentEvent = (event: unknown) => ({
     sessionId: 'm',
     profileDir: null,
@@ -153,9 +159,9 @@ function tellUserEvents(replayed: boolean): [string, unknown][] {
         at: 1,
         agentId: MAIN_AGENT_ID,
         toolUseId: 't1',
-        tool: 'mcp__plugin_auri_auri__tell_user',
+        tool: `mcp__plugin_auri_auri__${appTool}`,
         summary: '',
-        appTool: 'tell_user',
+        appTool,
       }),
     ],
     [
@@ -415,6 +421,12 @@ async function startPart(options: PartOptions = {}) {
               contributed.push({ tools, start, options });
               return consumer.track({ dispose: () => undefined });
             },
+            reachesUser: (appTool: string) =>
+              OTHER_TOOLS_REACHING_USER.has(appTool) ||
+              contributed.some(
+                (contribution) =>
+                  contribution.options?.reachesUser?.includes(appTool) === true,
+              ),
             addHookHandler(name: string, handler: HookHandler) {
               hookHandlers.set(name, handler);
               return consumer.track({
@@ -2713,21 +2725,24 @@ describe('managersMainPart', () => {
     ).toEqual([STANDING_ARGS]);
   });
 
-  // Breaks if a tool loses its reporting mark, so a call counts as the turn's own work, or its main-agent-only mark.
-  it.each(['set_worker_rules', 'move_on', 'tell_user'])(
-    'start_MarksTheToolAsReporting: %s',
-    async (name) => {
-      const part = await startPart({
-        rows: ROWS,
-        file: JSON.stringify(LINKED),
-      });
+  // Breaks if a tool loses its reporting mark, so a call counts as the turn's own work, its main-agent-only mark, or
+  // tell_user its mark as reaching the user.
+  it.each<{ name: string; reachesUser?: string[] }>([
+    { name: 'set_worker_rules' },
+    { name: 'move_on' },
+    { name: 'tell_user', reachesUser: ['tell_user'] },
+  ])('start_MarksTheToolAsReporting: $name', async ({ name, reachesUser }) => {
+    const part = await startPart({
+      rows: ROWS,
+      file: JSON.stringify(LINKED),
+    });
 
-      expect(part.toolOptions(name)).toEqual({
-        mainAgentOnly: true,
-        turnRoles: { [name]: 'reports' },
-      });
-    },
-  );
+    expect(part.toolOptions(name)).toEqual({
+      mainAgentOnly: true,
+      turnRoles: { [name]: 'reports' },
+      ...(reachesUser === undefined ? {} : { reachesUser }),
+    });
+  });
 
   // Breaks if tell_user marks the row with the wrong text, or loses the fallback for a row with no label.
   it.each<{
@@ -2758,17 +2773,22 @@ describe('managersMainPart', () => {
   });
 
   // Breaks if the completion check is not registered, or chat's taken-in mail, live tool calls, turn ends or clears do
-  // not reach its tracker, or a replayed call counts.
+  // not reach its tracker, the tracker does not read the sessions' reaching-user marks, or a replayed call counts.
   it.each<{ given: string; after: [string, unknown][]; remind: boolean }>([
     { given: 'a result taken in', after: [], remind: true },
     {
       given: 'a live tell_user call',
-      after: tellUserEvents(false),
+      after: mainCallEvents('tell_user', false),
+      remind: false,
+    },
+    {
+      given: "a live call of another plugin's tool reaching the user",
+      after: mainCallEvents('ask_round', false),
       remind: false,
     },
     {
       given: 'a replayed tell_user call',
-      after: tellUserEvents(true),
+      after: mainCallEvents('tell_user', true),
       remind: true,
     },
     {

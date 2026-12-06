@@ -2,8 +2,7 @@ import { type AgentEvent, MAIN_AGENT_ID } from '../../../contracts/agent';
 import type { PluginLog } from '../../../contracts/log';
 import { errorText } from '../../../shared/error-text';
 import type { MailKind, RowMail } from '../../mailbox/contract';
-import type { HookHandler, TurnRole } from '../../sessions/contract';
-import { TELL_USER } from '../contract';
+import type { HookHandler } from '../../sessions/contract';
 
 export const COMPLETION_CHECK_HOOK = 'managers.completionCheck';
 
@@ -26,8 +25,8 @@ export interface CompletionCheckDeps {
   isMailOnlyTurn(sessionId: string): boolean;
   messagesOf(rowId: string, until: number): Promise<readonly RowMail[]>;
   now(): number;
-  // The turn role another plugin's app tool declared; a tool that waits on the user reaches the user.
-  roleOf(appTool: string): TurnRole;
+  // Whether the app tool's contribution marks it as putting something in front of the user.
+  reachesUser(appTool: string): boolean;
   log: PluginLog;
 }
 
@@ -108,7 +107,7 @@ export function createCompletionCheck(
   };
 }
 
-// A main-agent call of `tell_user` or of a tool that waits on the user.
+// A main-agent call of an app tool marked as reaching the user.
 function isMainCallReachingUser(
   deps: CompletionCheckDeps,
   event: AgentEvent,
@@ -117,8 +116,7 @@ function isMainCallReachingUser(
     event.type === 'toolStarted' &&
     event.agentId === MAIN_AGENT_ID &&
     event.appTool !== undefined &&
-    (event.appTool === TELL_USER ||
-      deps.roleOf(event.appTool) === 'waitsOnUser')
+    deps.reachesUser(event.appTool)
   );
 }
 

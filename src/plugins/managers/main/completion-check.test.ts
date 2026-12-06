@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type AgentEvent, MAIN_AGENT_ID } from '../../../contracts/agent';
 import type { MailKind, MailMessage, RowMail } from '../../mailbox/contract';
-import type { SessionInfo, TurnRole } from '../../sessions/contract';
+import type { SessionInfo } from '../../sessions/contract';
 import {
   type CompletionCheckEvent,
   createCompletionCheck,
@@ -11,11 +11,8 @@ const SESSION_ID = 'row-m';
 const NOW = 9000;
 const FORGET = 'forget';
 
-// The turn roles other plugins' app tools declared, as the sessions plugin answers them.
-const ROLES: Readonly<Record<string, TurnRole>> = {
-  ask_round: 'waitsOnUser',
-  move_on: 'reports',
-};
+// The app tools their contributions mark as reaching the user, as the sessions plugin answers them.
+const REACHING_USER: ReadonlySet<string> = new Set(['tell_user', 'ask_round']);
 
 const REMINDER =
   "This turn took in a worker's result or stop and told the user nothing. If it finished work the user asked for, or " +
@@ -64,7 +61,7 @@ const TURN_FINISHED: CompletionCheckEvent = { type: 'turnFinished' };
 
 describe('createCompletionCheck', () => {
   // Breaks if a reminder skips its manager, mail-only, untold or completion-kind test, matches mail by kind alone,
-  // counts a subagent's call, a failed call or another app tool, misses a tool that waits on the user, keeps a turn
+  // counts a subagent's call, a failed call or a tool not marked as reaching the user, misses a marked tool, keeps a turn
   // past its end or a forget, or reminds or logs nothing when the mailbox read fails.
   it.each<{
     given: string;
@@ -92,9 +89,14 @@ describe('createCompletionCheck', () => {
       remind: true,
     },
     {
-      given: 'the same turn after a tool that waits on the user finished ok',
+      given: 'the same turn after another tool reaching the user finished ok',
       steps: [takenIn(7), ...toolCall('ask_round')],
       remind: false,
+    },
+    {
+      given: 'the same turn after a form read-back finished ok',
+      steps: [takenIn(7), ...toolCall('collect_last_round')],
+      remind: true,
     },
     {
       given: 'the same turn after another app tool finished ok',
@@ -182,7 +184,7 @@ describe('createCompletionCheck', () => {
         );
       },
       now: () => NOW,
-      roleOf: (appTool) => ROLES[appTool] ?? 'work',
+      reachesUser: (appTool) => REACHING_USER.has(appTool),
       log: (line) => logs.push(line),
     });
     for (const step of row.steps) {
