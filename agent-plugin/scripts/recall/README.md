@@ -45,7 +45,7 @@ subagent does not send forms.
    `SEARCH_DEADLINE_SECONDS` (3); all of a form's searches share `TOTAL_BUDGET_SECONDS` (7), inside the hook's
    10-second timeout, and the items after the budget runs out are not searched.
 4. It keeps a finding only when its `status` is `current` and its `matched` list holds at least `MIN_MATCHED` (2)
-   distinct words. It keeps the first `PER_QUESTION` (3) such findings per item, in search order. Both constants
+   distinct words. It keeps the first `PER_ITEM` (3) such findings per item, in search order. Both constants
    are set in `hook.py` from runs against past forms.
 5. It drops the findings whose ids are in this session's shown set. When no item keeps a new finding, it prints
    nothing and the form goes out.

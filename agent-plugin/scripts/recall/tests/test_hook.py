@@ -105,6 +105,11 @@ class MainTests(unittest.TestCase):
         empty_query["tool_input"]["questions"] = [{"title": "", "summary": "", "choices": []}]
         no_items = form()
         no_items["tool_input"]["memory_reviews"] = []
+        not_dicts = form()
+        not_dicts["tool_input"]["questions"] = ["q", 5, None]
+        not_dicts["tool_input"]["memory_reviews"] = ["q", ["q"]]
+        number_title = form()
+        number_title["tool_input"]["questions"] = [{"title": 5}]
         rows = [
             ("subagent call", form("q", agent_id="agent-7"), {"q": hits}, None),
             ("no questions", form(), {}, None),
@@ -119,6 +124,8 @@ class MainTests(unittest.TestCase):
              {"q": [finding("R1.1", ["word0"] * hook.MIN_MATCHED)]}, None),
             ("a report object", form("q"), {"q": [finding("R1")]}, None),
             ("a question with an empty query", empty_query, {"": hits}, None),
+            ("questions and memory reviews that are not objects", not_dicts, {"q": hits}, None),
+            ("a question with a non-string title", number_title, {"5": hits, "": hits}, None),
         ]
         for name, hook_input, outcomes, env in rows:
             with self.subTest(name):
@@ -141,12 +148,12 @@ class MainTests(unittest.TestCase):
         self.assertFalse(os.path.exists(self.state_dir))
 
     def test_main_keeps_hits(self):
-        many = [finding(f"R1.{index}") for index in range(1, hook.PER_QUESTION + 2)]
+        many = [finding(f"R1.{index}") for index in range(1, hook.PER_ITEM + 2)]
         rows = [
             ("exactly MIN_MATCHED distinct words", [finding("R1.1", words(hook.MIN_MATCHED))], False,
              ["- R1.1 cite line"]),
-            ("more kept hits than PER_QUESTION", many, False,
-             [f"- {hit['cite']}" for hit in many[:hook.PER_QUESTION]]),
+            ("more kept hits than PER_ITEM", many, False,
+             [f"- {hit['cite']}" for hit in many[:hook.PER_ITEM]]),
             ("unreadable state file", [finding("R1.1")], True, ["- R1.1 cite line"]),
         ]
         for name, hits, unreadable_state, expected in rows:
@@ -229,20 +236,20 @@ class MainTests(unittest.TestCase):
     def test_main_caps_reason(self):
         def long_hits(prefix: str, cite_length: int) -> list[dict]:
             return [finding(f"{prefix}.{index}", cite=f"{prefix}.{index} " + "x" * cite_length)
-                    for index in range(1, hook.PER_QUESTION + 1)]
+                    for index in range(1, hook.PER_ITEM + 1)]
 
         # One question fits under the cap and two do not.
-        question_sized = hook.CONTEXT_CAP // (hook.PER_QUESTION + 1)
+        question_sized = hook.CONTEXT_CAP // (hook.PER_ITEM + 1)
         many_questions = {f"q{index}": long_hits(f"R{index}", question_sized) for index in range(1, 4)}
         # One cite line fits and two do not.
         one_question = {"q1": long_hits("R1", hook.CONTEXT_CAP // 2)}
         # The first question alone passes the cap and a second one follows.
         first_over_cap = {"q1": long_hits("R1", hook.CONTEXT_CAP // 2), "q2": [finding("R2.1")]}
-        both_cut = f"… {hook.PER_QUESTION - 1} more findings cut\n… 1 more items cut"
+        both_cut = f"… {hook.PER_ITEM - 1} more findings cut\n… 1 more items cut"
         rows = [
             ("questions pass the cap", many_questions, "… 2 more items cut", "q2"),
             ("first question and later questions pass the cap", first_over_cap, both_cut, "q2"),
-            ("one question passes the cap", one_question, f"… {hook.PER_QUESTION - 1} more findings cut", "q1"),
+            ("one question passes the cap", one_question, f"… {hook.PER_ITEM - 1} more findings cut", "q1"),
         ]
         for name, outcomes, trailer, cut_title in rows:
             with self.subTest(name):

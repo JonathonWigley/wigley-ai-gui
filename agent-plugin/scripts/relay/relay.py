@@ -52,8 +52,9 @@ OFFLINE_LEFT_OUT = APP_IS_CLOSED + ": {tool} did not run."
 OFFLINE_NO_TOOL = APP_IS_CLOSED + ": this call named no tool, so it did not run."
 BUILT_IN_TOOLS = {"tools": [
     {"name": "ask_round",
-     "description": ("Open a form of questions, findings, memory reviews and notices in the wigley-ai-gui app and wait for the "
-                     "answers. The app is not running, so this is a stand-in for its full description."),
+     "description": ("Open a form of questions, findings, memory reviews and notices in the wigley-ai-gui app and "
+                     "wait for the answers. The app is not running, so this is a stand-in for its full "
+                     "description."),
      "inputSchema": {"type": "object"}},
     {"name": "collect_last_round",
      "description": ("Re-attach to the form open in the wigley-ai-gui app, or return the last finished form's "

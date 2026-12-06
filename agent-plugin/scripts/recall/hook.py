@@ -17,7 +17,7 @@ SEARCH_DEADLINE_SECONDS = 3
 # Spent across all of a form's searches, inside the hook's 10-second timeout.
 TOTAL_BUDGET_SECONDS = 7
 MIN_MATCHED = 2
-PER_QUESTION = 3
+PER_ITEM = 3
 SEARCH_LIMIT = 10
 # Claude Code's cap on one hook's text.
 CONTEXT_CAP = 10_000
@@ -44,8 +44,8 @@ def run_research_search(research_path: str, query: str, timeout: float) -> subpr
 def main(stdin, stdout, env, run_search=run_research_search, state_dir: Path | None = None,
          clock=time.monotonic, recall_enabled: bool = RECALL_ENABLED) -> int:
     """Prints the deny line for an `ask_round` call whose questions or memory reviews match new current findings, and
-    nothing otherwise; always returns 0, an exception reported on stderr only. With `recall_enabled` false it prints nothing, reading no
-    state and running no search."""
+    nothing otherwise; always returns 0, an exception reported on stderr only. With `recall_enabled` false it prints
+    nothing, reading no state and running no search."""
     if not recall_enabled:
         return 0
     try:
@@ -102,7 +102,8 @@ def _form_items(tool_input: dict) -> list[tuple[str, str, str]]:
             continue
         for number, entry in enumerate(entries, 1):
             if isinstance(entry, dict):
-                items.append((f"{label} {number}", entry.get("title") or "", build_query(entry)))
+                title = entry.get("title")
+                items.append((f"{label} {number}", title if isinstance(title, str) else "", build_query(entry)))
     return items
 
 
@@ -125,8 +126,8 @@ def _sections_with_new_hits(items: list[tuple[str, str, str]], research_path: st
 
 def _query(question: dict) -> str:
     choices = [choice for choice in question.get("choices") or [] if isinstance(choice, str)]
-    parts = [question.get("title") or "", question.get("summary") or "", *choices]
-    return " ".join(part for part in parts if part).strip()
+    parts = [question.get("title"), question.get("summary"), *choices]
+    return " ".join(part for part in parts if isinstance(part, str) and part).strip()
 
 
 def _memory_review_query(memory_review: dict) -> str:
@@ -150,7 +151,7 @@ def _search(run_search, research_path: str, query: str, timeout: float) -> list:
 
 
 def _kept_hits(hits: list) -> list[dict]:
-    """The first PER_QUESTION current findings, in search order, that matched at least MIN_MATCHED distinct words."""
+    """The first PER_ITEM current findings, in search order, that matched at least MIN_MATCHED distinct words."""
     kept = []
     for hit in hits:
         is_finding = isinstance(hit, dict) and "." in str(hit.get("id", ""))
@@ -160,7 +161,7 @@ def _kept_hits(hits: list) -> list[dict]:
         matched_enough = len(set(hit.get("matched") or [])) >= MIN_MATCHED
         if is_current and matched_enough:
             kept.append(hit)
-        if len(kept) == PER_QUESTION:
+        if len(kept) == PER_ITEM:
             break
     return kept
 

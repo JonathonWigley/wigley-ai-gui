@@ -229,16 +229,14 @@ class ImageCheckTests(LooksTestCase):
                 self.assertEqual(RESEND_NOTE in reason, has_note)
 
     def test_memory_review_fields_are_scanned(self):
-        for key, fields in looks.ITEM_FIELDS:
-            if key != "memory_reviews":
-                continue
-            for field in fields:
-                with self.subTest(field):
-                    missing = self.folder / f"{field}.png"
-                    markdown = f"![a]({missing})"
-                    value = [{"text": markdown}] if field == "evidence" else markdown
-                    reason = self.deny(self.form(memory_reviews=[{"title": "m", field: value}]))
-                    self.assertEqual(reason.splitlines()[1:], [f"{missing}: missing (no such file)"])
+        fields = ["summary", "intro", "rule", "evidence", "if_discarded", "replacement", "sources"]
+        for field in fields:
+            with self.subTest(field):
+                missing = self.folder / f"{field}.png"
+                markdown = f"![a]({missing})"
+                value = [{"text": markdown}] if field == "evidence" else markdown
+                reason = self.deny(self.form(memory_reviews=[{"title": "m", field: value}]))
+                self.assertEqual(reason.splitlines()[1:], [f"{missing}: missing (no such file)"])
 
     def test_field_texts(self):
         missing = self.folder / "nowhere.png"
