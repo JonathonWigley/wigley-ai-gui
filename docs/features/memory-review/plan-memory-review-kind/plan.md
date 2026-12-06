@@ -292,4 +292,5 @@ Review base: d7ab3bce2
 - 08: self-test walks decisions-review after Harness with two new screenshots (memory-review, memory-review-replace) · group 08
 ### Review rounds
 - Fix pass 1 (app ce8cb57c9..26f79c91d, ai 71589ad20..34704fbe2): Medium — behaviour changes in the forms settle gate (userOnly), the shared choice-row kit builder, the Factory report shape check and report.py's decision lookup; re-review, correctness lane on the fix commits.
+- Fix pass 2 (app 125fb8d4a..c5160b81b fix commits db91f07d9, c5160b81b; ai d9a06f78e): Medium — answer_round's new up-front refusal and the hand-off Next line, the Factory Later tag through markOf and the apply sheet, the choice-list scroll lookup; re-review, correctness lane on the fix commits (cycle 2 of 2).
 ### Test gate
