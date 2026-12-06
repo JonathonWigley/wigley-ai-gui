@@ -298,8 +298,8 @@ export interface Round {
   // the body.
   bodyKeys: Readonly<Record<ItemKind, string>>;
   // The reviewing session's callouts on the items it questions, when it sent
-  // the user's answers back; each draws on its item's card. Outside the
-  // fingerprint and the body.
+  // the user's answers back, numbered in this round; each draws on its item's
+  // card. Outside the fingerprint and the body.
   callouts?: readonly RoundCallout[];
   // The shown round's probe draw, the probed questions only, in question
   // order; absent means none. Outside the fingerprint.
@@ -311,6 +311,21 @@ export interface Round {
   // The items the reviewer settled, which the shown round leaves out; absent
   // means none. Outside the fingerprint and the body.
   settled?: readonly SettledItem[];
+  // The whole round a reviewer returned to the user, when this round shows
+  // only the items it called out; absent means the round is whole. Outside
+  // the fingerprint and the body.
+  returned?: ReturnedRound;
+}
+
+// A round a reviewer returned with callouts: `whole` the round the user
+// answered, never itself returned; `body` the user's answers to it at the
+// return, as `whole` reads them; `callouts` the reviewer's, numbered in
+// `whole`, which name the items the returned round shows, every other item
+// held back with its answer in `body`.
+export interface ReturnedRound {
+  whole: Round;
+  body: FormBody;
+  callouts: readonly RoundCallout[];
 }
 
 // One item the reviewer settled: `index` is 1-based within `kind` in the

@@ -25,6 +25,7 @@ import { createKindRegistry } from './kinds/registry';
 import { roundErrorText, roundPayload } from './mcp-wording';
 import {
   answersResult,
+  approvalMessage,
   approvesAnyChoice,
   fingerprint,
   handedBackResult,
@@ -35,11 +36,14 @@ import {
   readFormBody,
   recommendedBody,
   requireKnownLayouts,
+  returnedRound,
   type ReviewedItem,
   reviewedRound,
   savedBodyOf,
+  savedReturnedRound,
   settledRound,
   shownBodyOf,
+  wholeOf,
 } from './round';
 import { autoAnsweredPayload, createRoundType } from './round-type';
 
@@ -2651,6 +2655,232 @@ describe('saved bodies of a settled round', () => {
       { index: 2, choice: 2, settled_by: 'reviewer', override: 'No' },
       { index: 3, choice: 2 },
     ]);
+  });
+});
+
+describe('a returned round', () => {
+  // heldRound with B settled, as the user saw it: questions A, C and the
+  // repeat (A again), the own notice and B's settle notice, and the finding.
+  const shownOf = () => settledRound(BUILT_IN_KINDS, heldRound(), [SETTLE_B]);
+  // The callouts on C and the finding, in the settled round's numbers.
+  const CALLOUTS = [
+    { kind: 'question', index: 2, text: 'Why C?' },
+    { kind: 'finding', index: 1, text: 'Why n/a?' },
+  ];
+  // The user's first answers to the settled round.
+  const firstBody = () =>
+    body(
+      [
+        answer({ index: 1, choice: 1, notes: 'a' }),
+        answer({ index: 2, choice: 2 }),
+        answer({ index: 3, choice: 1 }),
+      ],
+      {
+        note: 'first',
+        finding_answers: [findingAnswer({ index: 1, not_applicable: true })],
+        notice_comments: [
+          { index: 1, comment: 'own' },
+          { index: 2, comment: 'No' },
+        ],
+        [PROBE_PICKS_BODY_KEY]: [{ index: 1, first_pick: 2 }],
+      },
+    );
+  // The user's answers to the returned round: C and the finding again.
+  const secondBody = () =>
+    body([answer({ index: 1, choice: 1 })], {
+      note: 'second',
+      finding_answers: [
+        findingAnswer({ index: 1, choice: 2, action: 'fix_now' }),
+      ],
+    });
+  const returnedOf = () =>
+    returnedRound(BUILT_IN_KINDS, shownOf(), firstBody(), CALLOUTS);
+
+  // Breaks if the returned round shows an item no callout names, a notice,
+  // the repeat question or the blind draw, keeps a callout's whole-round
+  // number, or loses the overview line.
+  it('returnedRound_ShowsOnlyTheCalledOutItems', () => {
+    const returned = returnedOf();
+
+    expect(
+      returned.items.question?.map((each) => (each as Question).title),
+    ).toEqual(['C']);
+    expect(returned.items.finding).toHaveLength(1);
+    expect(returned.items.notice).toEqual([]);
+    expect(returned.callouts).toEqual([
+      { kind: 'question', index: 1, text: 'Why C?' },
+      { kind: 'finding', index: 1, text: 'Why n/a?' },
+    ]);
+    expect(returned).not.toHaveProperty('repeat');
+    expect(returned).not.toHaveProperty('probes');
+    expect(returned).not.toHaveProperty('settled');
+    expect(returned.overview).toBe(
+      '**Returned:** 2 items need another look; your answers to the other 2 items are kept as you gave them.',
+    );
+  });
+
+  // Breaks if the returned form's draft loses the user's earlier answer or
+  // form note, or takes another item's answer.
+  it('shownBodyOf_Returned_DraftsTheEarlierAnswers', () => {
+    const saved = savedBodyOf(BUILT_IN_KINDS, shownOf(), firstBody());
+
+    const draft = shownBodyOf(BUILT_IN_KINDS, returnedOf(), saved);
+
+    expect(draft.note).toBe('first');
+    expect(draft.answers).toMatchObject([{ index: 1, choice: 2 }]);
+    expect(draft.finding_answers).toMatchObject([
+      { index: 1, not_applicable: true },
+    ]);
+    expect(draft.notice_comments).toEqual([]);
+  });
+
+  // Breaks if a held-back answer, a notice comment, the settle's override
+  // or a first pick is lost from the file, or an answer lands at a returned
+  // round's index.
+  it('savedBodyOf_Returned_HoldsTheWholeAnswerSet', () => {
+    const saved = savedBodyOf(BUILT_IN_KINDS, returnedOf(), secondBody());
+
+    expect(saved.note).toBe('second');
+    expect(saved.answers).toMatchObject([
+      { index: 1, choice: 1, notes: 'a' },
+      { index: 2, choice: 2, settled_by: 'reviewer', override: 'No' },
+      { index: 3, choice: 1 },
+      { index: 4, choice: 1 },
+    ]);
+    expect(saved.finding_answers).toMatchObject([
+      { index: 1, choice: 2, action: 'fix_now' },
+    ]);
+    expect(saved.notice_comments).toEqual([{ index: 1, comment: 'own' }]);
+    expect(saved[PROBE_PICKS_BODY_KEY]).toEqual([{ index: 2, first_pick: 2 }]);
+  });
+
+  // Breaks if the results leave out a held-back item, take a returned
+  // round's numbers, or lose the settle.
+  it('answersResult_Returned_AnswersEverySentItem', () => {
+    const { results, note } = answersResult(
+      BUILT_IN_KINDS,
+      returnedOf(),
+      'submitted',
+      secondBody(),
+      false,
+      'user',
+    );
+
+    expect(note).toBe('second');
+    expect(results.question).toMatchObject([
+      { index: 1, title: 'A', choice: 1, notes: 'a' },
+      { index: 2, title: 'B', choice: 2, settled_by: 'reviewer' },
+      { index: 3, title: 'C', choice: 1 },
+    ]);
+    expect(results.finding).toMatchObject([{ index: 1, choice: 2 }]);
+    expect(results.notice).toHaveLength(1);
+  });
+
+  // Breaks if a reopen from the saved file shows other items, other
+  // callouts or another draft than the live return did.
+  it('savedReturnedRound_Reopen_MatchesTheLiveReturn', () => {
+    const savedAtReturn = savedBodyOf(BUILT_IN_KINDS, shownOf(), firstBody());
+    const live = returnedOf();
+    const savedDraft = savedBodyOf(BUILT_IN_KINDS, live, secondBody());
+
+    const reopened = savedReturnedRound(
+      BUILT_IN_KINDS,
+      shownOf(),
+      savedAtReturn,
+      CALLOUTS,
+    );
+
+    expect(reopened).toEqual(live);
+    expect(shownBodyOf(BUILT_IN_KINDS, reopened, savedDraft)).toEqual(
+      readFormBody(BUILT_IN_KINDS, live, secondBody()),
+    );
+  });
+
+  // Breaks if saved callouts that are no list, empty, malformed, or name an
+  // item the round lacks reopen as a returned round.
+  it.each([
+    { case: 'no list', callouts: null },
+    { case: 'an empty list', callouts: [] },
+    { case: 'a malformed entry', callouts: [{ kind: 'question', index: 1 }] },
+    {
+      case: 'an item the round lacks',
+      callouts: [{ kind: 'question', index: 9, text: 'Why?' }],
+    },
+  ])('savedReturnedRound_BadCallouts_Throws: $case', ({ callouts }) => {
+    expect(() =>
+      savedReturnedRound(BUILT_IN_KINDS, shownOf(), {}, callouts),
+    ).toThrow();
+  });
+
+  // Breaks if a second return nests the first, shows the items the first
+  // return showed instead of the new callouts, or loses an answer the user
+  // gave in the first returned round.
+  it('returnedRound_SecondReturn_BuildsFromTheWholeRound', () => {
+    const first = returnedOf();
+    const whole = wholeOf(BUILT_IN_KINDS, first, secondBody());
+
+    const second = returnedRound(BUILT_IN_KINDS, whole.round, whole.body, [
+      { kind: 'question', index: 1, text: 'Why A?' },
+    ]);
+
+    expect(second.returned?.whole).toBe(first.returned?.whole);
+    expect(
+      second.items.question?.map((each) => (each as Question).title),
+    ).toEqual(['A']);
+    expect(second.items.finding).toEqual([]);
+    const { results } = answersResult(
+      BUILT_IN_KINDS,
+      second,
+      'submitted',
+      body([answer({ index: 1, choice: 2 })]),
+      false,
+      'user',
+    );
+    expect(results.question).toMatchObject([
+      { index: 1, title: 'A', choice: 2 },
+      { index: 2, title: 'B', settled_by: 'reviewer' },
+      { index: 3, title: 'C', choice: 1 },
+    ]);
+    expect(results.finding).toMatchObject([{ index: 1, choice: 2 }]);
+  });
+
+  // Breaks if a settle applies to a returned round, whose answers would then
+  // land off their items.
+  it('settledRound_Returned_Refuses', () => {
+    expect(() =>
+      settledRound(BUILT_IN_KINDS, returnedOf(), [
+        { kind: 'question', index: 1, settle: { choice: 1, cite: 'R1' } },
+      ]),
+    ).toThrow(RoundError);
+  });
+
+  // Breaks if a held-back pick that approves an action stops posting its
+  // approval when the returned round is submitted.
+  it('approvalMessage_Returned_KeepsTheHeldBackApproval', () => {
+    const round = parseRound(BUILT_IN_KINDS, {
+      heading: 'H',
+      questions: [
+        question({
+          title: 'Push',
+          approves: [{ choice: 1, action: 'push main' }],
+        }),
+        question({ title: 'Name' }),
+      ],
+    });
+    const returned = returnedRound(
+      BUILT_IN_KINDS,
+      round,
+      body([answer({ index: 1, choice: 1 }), answer({ index: 2, choice: 2 })]),
+      [{ kind: 'question', index: 2, text: 'Why?' }],
+    );
+
+    const message = approvalMessage(
+      BUILT_IN_KINDS,
+      returned,
+      body([answer({ index: 1, choice: 1 })]),
+    );
+
+    expect(message).toContain('push main');
   });
 });
 

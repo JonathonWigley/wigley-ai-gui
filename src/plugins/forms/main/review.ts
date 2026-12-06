@@ -34,6 +34,7 @@ import type {
   MainItemKind,
   Question,
   Round,
+  RoundCallout,
   SettledItem,
 } from '../contract';
 import {
@@ -50,7 +51,13 @@ import {
   ROUND_RETURN_TOOL,
   ROUND_SEND_BACK_TOOL,
 } from './mcp-wording';
-import { bodyEntries, itemsOf, itemTitleOf, readFormBody } from './round';
+import {
+  bodyEntries,
+  itemsOf,
+  itemTitleOf,
+  readFormBody,
+  wholeOf,
+} from './round';
 
 // The most code points a hand-off message writes with its item lines; a
 // longer one points to the saved round instead, then drops image lines of
@@ -358,16 +365,43 @@ function settledLinesOf(
   });
 }
 
+// The line naming the items a reviewer returned to the user, `<noun> <n>` in
+// the whole round's numbers; null when it returned none.
+function returnedLineOf(
+  kinds: readonly MainItemKind[],
+  returned: readonly RoundCallout[],
+): string | null {
+  if (returned.length === 0) {
+    return null;
+  }
+  const names = returned.map((callout) => {
+    const noun =
+      kinds.find((kind) => kind.spec.id === callout.kind)?.noun ?? callout.kind;
+    return `${noun} ${callout.index}`;
+  });
+  return (
+    `Returned to the user and answered again: ${names.join(', ')}; every ` +
+    'other answer is the one the user gave before.'
+  );
+}
+
 // The message a reviewing session gets when the user's answers to the owner's
 // round are held for it, the `after-user` hand-off: the user's picks `parts`
-// as the answer copy reads them, the form note of `body`, the items the
-// reviewer settled with the user's comments on their notices, the route's
-// `after-user` hook lines and the tools to call next.
+// as the answer copy reads them, the form note of `body`, the items `returned`
+// names when the reviewer had returned the round, the items the reviewer
+// settled with the user's comments on their notices, the route's `after-user`
+// hook lines and the tools to call next. `round`, `parts`, `body` and
+// `returned` are the whole round's (wholeOf).
 export function answersHandOffText(
   kinds: readonly MainItemKind[],
-  hand: HandOff & { parts: readonly string[]; body: FormBody },
+  hand: HandOff & {
+    parts: readonly string[];
+    body: FormBody;
+    returned: readonly RoundCallout[];
+  },
 ): string {
   const answerLines = hand.parts.map((part) => `- ${part}`);
+  const returnedLine = returnedLineOf(kinds, hand.returned);
   const { note } = hand.body;
   const settledLines = settledLinesOf(
     kinds,
@@ -379,6 +413,7 @@ export function answersHandOffText(
       `The user answered the form from "${hand.ownerTitle}" (row ` +
         `${hand.ownerId}): round ${hand.roundId}, "${hand.round.heading}".`,
       ...answers,
+      ...(returnedLine === null ? [] : [returnedLine]),
       ...(settledLines.length === 0
         ? []
         : [
@@ -785,19 +820,23 @@ export function createReviewHold(deps: {
       'after-user',
       `held answers ${answers.formId} have no route`,
       (hand) => {
+        const kinds = deps.kinds();
+        const whole = wholeOf(kinds, answers.form, answers.body);
         const parts = answerPartsOrNull(
-          deps.kinds(),
-          answers.form,
-          answers.body,
+          kinds,
+          whole.round,
+          whole.body,
           handOffFailure(answers.formId),
           log,
         );
         return parts === null
           ? null
-          : answersHandOffText(deps.kinds(), {
+          : answersHandOffText(kinds, {
               ...hand,
+              round: whole.round,
               parts,
-              body: answers.body,
+              body: whole.body,
+              returned: answers.form.returned?.callouts ?? [],
             });
       },
     )?.sendHandOff(new Map());
@@ -821,10 +860,11 @@ export function createReviewHold(deps: {
       if (hasNoCopy) {
         return;
       }
+      const whole = wholeOf(deps.kinds(), form.form, end.body);
       const parts = answerPartsOrNull(
         deps.kinds(),
-        form.form,
-        end.body,
+        whole.round,
+        whole.body,
         `answer copy of ${form.formId} not built`,
         log,
       );

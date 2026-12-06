@@ -276,9 +276,13 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   `index`, 1-based within that kind, and `text`, what to check: a contradiction with an
   earlier decision or a note, a change of mind with no reason given, or what the pick
   leaves undefined) and sends the form back to the user instead of releasing the user's
-  answers. The form opens again in the reviewing session with the user's own answers filled
-  in and each callout on its item as a comment, never a pick, and the user's new answers come back to the reviewing
-  session the same way. The reviewing agent never changes an answer itself.
+  answers. The form opens again in the reviewing session showing only the called-out items,
+  each with the user's own answer filled in and its callout as a comment, never a pick, under
+  an overview line saying how many items need another look; every other item is held back
+  with its answer. The user's new answers come back to the reviewing session as the whole
+  answer set, the held-back answers at their own numbers, with a line naming the items
+  answered again, and the asking call gets every item's answer in its own order. The
+  reviewing agent never changes an answer itself.
 
 A session may hold several open forms. An `ask_round` sent with `wait: false` opens its
 form at once beside the session's open forms and returns outcome `open` with the form's
@@ -476,9 +480,11 @@ existed. `answered_by` stays `user` on a form passed with settled items: `body` 
 sent and holds each settled item's answer as the asking call returned it, `settled_by` and any `override` included, so a reader of the user's picks skips an
 answer carrying `settled_by` unless it holds an `override`. `sent_back` lists each
 time a reviewing session sent the user's answers back with `return_round`, oldest first:
-`at` (epoch seconds), `body` (the answers the user had submitted) and `callouts` (as the
-reviewing session sent them); the final answers stay in `body`, and a file saved before the
-field existed reads `[]`. `rework` records a form a reviewing session sent back to the asking
+`at` (epoch seconds), `body` (the whole answer set the user had submitted, in the asking
+agent's index space like `body`) and `callouts` (as the reviewing session sent them, numbered
+in the form it reviewed); the final answers stay in `body`, and a file saved before the
+field existed reads `[]`. A form left open after a return reopens showing only the newest
+entry's called-out items. `rework` records a form a reviewing session sent back to the asking
 agent with `send_back_round`, whose `outcome` reads `rework`: the same `items`, `note` and
 `send_backs` the asking call returned ([Outcomes](#outcomes)), each item's `kind` and `note` included. It is `null` on every other form,
 and absent on a file saved before the field existed.

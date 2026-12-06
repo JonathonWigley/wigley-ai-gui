@@ -261,6 +261,8 @@ Notices ride in a form already being sent. With no form to send, they go in the 
 - An answer carrying `settled_by: "reviewer"` is a manager's settle, not the user's pick: the manager took the item
   off the form by the settle test and showed it to the user as a Decided notice. Its `notes` hold the cite. An
   `override` on it is the user's comment on that notice, and it overrides the settle: act on the comment.
+- A manager that returned the form to the user with callouts showed the user only the items it questioned; the
+  answers still cover every item, each held-back one as the user first gave it.
 
 ## Probes
 

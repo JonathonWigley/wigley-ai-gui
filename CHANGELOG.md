@@ -10,6 +10,16 @@ changes for the user.
 
 - The chatroom is replaced by the mailbox and the board: every session's hub has a Messages section with what its agent sent and received (a manager's adds its workers' messages both ways), and the Chatroom mode and `<Leader>kc` are gone. An agent's message to another session always arrives, even when that session rests or the app restarted, under a line naming its sender; a manager gets typed events when a worker stops, ends or stalls, and a copy of what its workers send each other. Agents send with `send_message` and read the board and claims with `read_board`, `claim` and `release_claim`.
 
+## 1.54.0 — 2026-12-05
+
+### Changed
+
+- A form a manager returns to the user with callouts shows only the items it questions, each with its callout and the user's earlier answer; the other answers are held back and reach the manager and the worker with the rest.
+
+### Fixed
+
+- A returned form left open over an app restart reopens with the manager's callouts.
+
 ## 1.53.0 — 2026-12-05
 
 ### Added

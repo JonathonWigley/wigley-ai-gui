@@ -3039,6 +3039,77 @@ describe('routing', () => {
       },
     );
 
+    // Breaks if a file a reviewer returned reopens without its newest return
+    // applied after its settles, reads an older return's callouts, applies a
+    // return to a form whose settles failed, fails to open when the type's
+    // returnedForm throws, or is held for review before the user again.
+    const RETURNED_FORM = (form: TestForm, saved: unknown, callouts: unknown) => ({
+      ...form,
+      heading: `${form.heading} returned ${JSON.stringify(callouts)} from ${(saved as TestBody).note}`,
+    });
+    it.each([
+      {
+        case: 'the newest return applied',
+        type: { ...BODY_HOOKS_TYPE, returnedForm: RETURNED_FORM },
+        heading: 'Naming decisions (1 settled) returned ["second"] from b',
+      },
+      {
+        case: 'a returnedForm that throws, the settled form kept',
+        type: {
+          ...BODY_HOOKS_TYPE,
+          returnedForm: () => {
+            throw new Error('bad callouts');
+          },
+        },
+        heading: 'Naming decisions (1 settled)',
+      },
+      {
+        case: 'a settledForm that throws, the whole form kept',
+        type: {
+          ...BODY_HOOKS_TYPE,
+          settledForm: () => {
+            throw new Error('bad settle');
+          },
+          returnedForm: RETURNED_FORM,
+        },
+        heading: 'Naming decisions',
+      },
+    ])(
+      'a file left open that a reviewer returned reopens through returnedForm: $case',
+      async ({ type, heading }) => {
+        const record = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
+        store.reviewed(record, SETTLE_REVIEW);
+        store.sentBack(record, body('a'), ['first']);
+        store.sentBack(record, body('b'), ['second']);
+        const session = sessionOf({ type });
+
+        void session.collect(true, record.id, live());
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(presenter.latest()).toMatchObject({
+          formId: record.id,
+          form: { heading },
+        });
+      },
+    );
+
+    it('a file left open that a reviewer returned, with no saved review, reopens shown, not held', async () => {
+      const record = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
+      store.sentBack(record, body('a'), ['first']);
+      const { session, held } = startRouted(HELD_ROUTE, {
+        type: { ...BODY_HOOKS_TYPE, returnedForm: RETURNED_FORM },
+      });
+
+      void session.collect(true, record.id, live());
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(held).toEqual([]);
+      expect(presenter.latest()).toMatchObject({
+        formId: record.id,
+        form: { heading: 'Naming decisions returned ["first"] from a' },
+      });
+    });
+
     // Breaks if a file left open reopens without the settles its review
     // holds, or with its body read without shownBody.
     it.each([

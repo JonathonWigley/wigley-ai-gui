@@ -23,6 +23,7 @@ import type {
   MainItemKind,
   QuestionResearch,
   Round,
+  RoundCallout,
   SettledItem,
 } from '../contract';
 import { useBuiltInFindingOrigins } from '../finding-origins.test-support';
@@ -663,14 +664,40 @@ describe('answersHandOffText', () => {
   // writes its answers and note or loses its hook lines, the Settled block
   // takes the shown round's numbers, drops a title or source, writes a blank
   // comment, takes another notice's comment, splits its line at a line break
-  // in a comment, or leaves the pointer form.
+  // in a comment, or leaves the pointer form, or a returned round's line is
+  // dropped or names an item by other than the whole round's number.
   it.each<{
     case: string;
     round: () => Round;
     body: FormBody;
     hookLines: readonly string[];
+    returned?: readonly RoundCallout[];
     lines: readonly string[];
   }>([
+    {
+      case: 'a returned round names the items it showed',
+      round: () =>
+        roundOf({ questions: [question(), question()], findings: [finding()] }),
+      body: body(
+        [answer({ index: 1, choice: 1 }), answer({ index: 2, choice: 2 })],
+        [findingAnswer({ not_applicable: true })],
+      ),
+      hookLines: [],
+      returned: [
+        { kind: 'question', index: 2, text: 'Check the key.' },
+        { kind: 'finding', index: 1, text: 'Why n/a?' },
+      ],
+      lines: [
+        ANSWERS_HEAD,
+        'Answers:',
+        '- finding 1 → n/a',
+        '- question 1 → 1',
+        '- question 2 → 2',
+        'Returned to the user and answered again: question 2, finding 1; ' +
+          'every other answer is the one the user gave before.',
+        ANSWERS_NEXT,
+      ],
+    },
     {
       case: 'a pick with notes, an n/a, a form note and a hook line',
       round: () => roundOf({ questions: [question()], findings: [finding()] }),
@@ -813,23 +840,27 @@ describe('answersHandOffText', () => {
         ANSWERS_NEXT,
       ],
     },
-  ])('answersHandOffText_ $case', ({ round, body, hookLines, lines }) => {
-    const built = round();
-    const text = answersHandOffText(BUILT_IN_KINDS, {
-      ownerTitle: 'Worker title',
-      ownerId: 'row-w',
-      roundId: 'r-1',
-      round: built,
-      parts: partsOf(built, body),
-      body,
-      hookLines,
-      savedPath: SAVED_PATH,
-      homeDir: '/home/user',
-      sendBacksUsed: new Map(),
-    });
+  ])(
+    'answersHandOffText_ $case',
+    ({ round, body, hookLines, returned, lines }) => {
+      const built = round();
+      const text = answersHandOffText(BUILT_IN_KINDS, {
+        ownerTitle: 'Worker title',
+        ownerId: 'row-w',
+        roundId: 'r-1',
+        round: built,
+        parts: partsOf(built, body),
+        body,
+        returned: returned ?? [],
+        hookLines,
+        savedPath: SAVED_PATH,
+        homeDir: '/home/user',
+        sendBacksUsed: new Map(),
+      });
 
-    expect(text.split('\n')).toEqual(lines);
-  });
+      expect(text.split('\n')).toEqual(lines);
+    },
+  );
 });
 
 describe('answerCopyText', () => {

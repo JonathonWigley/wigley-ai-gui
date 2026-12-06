@@ -399,10 +399,12 @@ its notice. The user's comment overrides the settle.
 1. Read each answer. Check it against the user's earlier decisions, the notes in the form, and what the pick leaves
    undefined for the worker.
 2. When nothing needs a second look, call `release_round` with `round_id`. The worker gets the answers unchanged.
-3. Otherwise call `return_round` with `round_id` and one callout per item you question. Each callout says what to check:
-   a contradiction with an earlier decision or a note, a change of mind with no reason given, or what the pick leaves
-   undefined. The form opens again for the user with the user's own answers filled in and each callout as a comment on
-   its item, never a pick, and the new answers come back to you.
+3. Otherwise call `return_round` with `round_id` and one callout per item you question, numbered as in the hand-off's
+   Answers. Each callout says what to check: a contradiction with an earlier decision or a note, a change of mind with
+   no reason given, or what the pick leaves undefined. The form opens again for the user showing only the items you
+   call out, each with the user's own answer filled in and your callout as a comment on it, never a pick; every other
+   answer is held back as the user gave it. The whole answer set comes back to you, numbered as before, with a line
+   naming the items the user answered again.
 
 You never change an answer yourself.
 

@@ -467,8 +467,9 @@ function formFromRecord<Form, Body, Payload>(
 }
 
 // The form a saved file shows: its args as the type shows them given its
-// fields, with the settles its saved review holds applied again, or without
-// them when the type's `settledForm` throws. Throws as formFromRecord does.
+// fields, with the settles its saved review holds applied again, then as the
+// reviewer last returned it; without either when the type's hook for it
+// throws. Throws as formFromRecord does.
 function savedShownForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   record: SavedAgentForm,
@@ -478,16 +479,51 @@ function savedShownForm<Form, Body, Payload>(
     formFromRecord(session, record),
     record.fields,
   );
+  const settled = savedSettledForm(session, record, form);
+  // A return's callouts name items of the settled form, so a form whose
+  // settles failed shows whole rather than with the wrong items.
+  return settled === null ? form : savedReturnedForm(session, record, settled);
+}
+
+// `form` with the settles the saved review of `record` holds applied again;
+// `form` itself when it holds none, and null when the type's `settledForm`
+// throws.
+function savedSettledForm<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  record: SavedAgentForm,
+  form: Form,
+): Form | null {
   const { settledForm } = session.type;
   const items = record.review?.items ?? [];
   const holdsSettle = items.some((item) => item.settle !== undefined);
   if (settledForm === undefined || !holdsSettle) {
     return form;
   }
-  return hookOrFallback(
+  return hookOrFallback<Form, Body, Payload, Form | null>(
     session,
     'settledForm',
     () => settledForm(form, items),
+    null,
+  );
+}
+
+// `form` as the reviewer last returned it, from the newest `sent_back` entry
+// of `record`; `form` itself when it was never returned or the type's
+// `returnedForm` throws.
+function savedReturnedForm<Form, Body, Payload>(
+  session: SessionContext<Form, Body, Payload>,
+  record: SavedAgentForm,
+  form: Form,
+): Form {
+  const { returnedForm } = session.type;
+  const last = record.sent_back.at(-1);
+  if (returnedForm === undefined || last === undefined) {
+    return form;
+  }
+  return hookOrFallback(
+    session,
+    'returnedForm',
+    () => returnedForm(form, last.body, last.callouts),
     form,
   );
 }
@@ -1328,8 +1364,10 @@ function openForm<Form, Body, Payload>(
   session.shownIds.add(record.id);
   session.openForms.set(record.id, open);
   const route = routeOf(session, form);
-  // Only a pass leaves a review on a form still open.
-  const isPassedEarlier = record.review !== null;
+  // Only a pass leaves a review on a form still open, and only a form the
+  // user answered has a return: either is past its review before the user.
+  const isPassedEarlier =
+    record.review !== null || record.sent_back.length > 0;
   if (route !== null && route.hold && !isPassedEarlier) {
     holdFor(session, open, route.presentIn);
   } else {
@@ -2246,21 +2284,20 @@ function findHeldSubmit<Form, Body, Payload>(
 }
 
 // Records the reviewer's `callouts` with the held answers, then shows `form`
-// where its route says now with those answers read against `form` as its
-// draft; the user's next submit may be held again.
+// where its route says now with those answers, as the saved file holds
+// them, read for `form` as its draft, so a form that shows other items than
+// the held one keeps each answer on its item; the user's next submit may be
+// held again.
 function returnSubmit<Form, Body, Payload>(
   owned: OwnedHeldSubmit<Form, Body, Payload>,
   form: Form,
   callouts: unknown,
 ): void {
   const { session, open, held } = owned;
-  session.store.sentBack(
-    open.record,
-    bodyToSave(session.type, open.form, held.body),
-    callouts,
-  );
+  const saved = bodyToSave(session.type, open.form, held.body);
+  session.store.sentBack(open.record, saved, callouts);
   open.form = form;
-  open.latestBody = session.type.readBody(form, held.body);
+  open.latestBody = savedBodyRead(session.type, form, saved);
   open.heldSubmit = null;
   showIn(
     session,
@@ -2341,6 +2378,7 @@ function requireHookDeps<Form, Body, Payload>(
     type.openFields !== undefined ||
     type.shownForm !== undefined ||
     type.settledForm !== undefined ||
+    type.returnedForm !== undefined ||
     type.fieldsAfterSave !== undefined ||
     type.submitMessage !== undefined ||
     type.submitMessageSent !== undefined;

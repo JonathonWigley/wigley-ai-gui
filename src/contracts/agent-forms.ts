@@ -190,8 +190,8 @@ export interface AgentFormHolds<Form, Body> {
   // Ends the form submitted with the held body, answered by the user.
   releaseAnswers(formId: string): 'released' | 'not-held';
   // Records `callouts` with the held body in the saved form, then shows
-  // `form` where its route says now, with the held body read against `form`
-  // as its draft.
+  // `form` where its route says now, with the held body, as the saved file
+  // holds it, read for `form` as its draft.
   returnAnswers(
     formId: string,
     form: Form,
@@ -366,10 +366,13 @@ export interface AgentFormType<Form, Body, Payload> {
   // is and reads a saved form as it is. `savedBody`: `body` as the saved file
   // holds it. `shownBody`: a saved body, in the asking agent's index space,
   // read for `form`. `settledForm`: `form`, read from a saved file, with the
-  // settles in the saved review's `items` applied again.
+  // settles in the saved review's `items` applied again. `returnedForm`:
+  // `form`, read from a saved file and settled, as the reviewer last
+  // returned it, from that `sent_back` entry's saved body and callouts.
   savedBody?(form: Form, body: Body): unknown;
   shownBody?(form: Form, saved: unknown): Body;
   settledForm?(form: Form, items: readonly AgentFormReviewItem[]): Form;
+  returnedForm?(form: Form, saved: unknown, callouts: unknown): Form;
   // A new form's draft from the newest saved body with its fingerprint;
   // `finished` is true when that save holds answers (submitted or cancelled).
   prefill(form: Form, saved: Body, finished: boolean): Body;

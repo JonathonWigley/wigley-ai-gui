@@ -17,7 +17,9 @@ import {
   PROBE_PICKS_BODY_KEY,
   type ProbePick,
   type PythonJsonValue,
+  type ReturnedRound,
   type Round,
+  type RoundCallout,
   RoundError,
   type RoundEnd,
   type RoundErrorPath,
@@ -330,7 +332,200 @@ export function sentItemIndex(
   kindId: string,
   shown: number,
 ): number {
+  const { returned } = round;
+  if (returned !== undefined) {
+    const whole = returnedIndexesOf(returned, kindId)[shown - 1] ?? shown;
+    return sentItemIndex(returned.whole, kindId, whole);
+  }
   return sentIndexOf(settledIndexesOf(round.settled ?? [], kindId), shown);
+}
+
+// The 1-based indexes, ascending, in the whole round of the items of kind
+// `kindId` the returned round shows: the ones its callouts name.
+function returnedIndexesOf(returned: ReturnedRound, kindId: string): number[] {
+  return returned.callouts
+    .filter((callout) => callout.kind === kindId)
+    .map((callout) => callout.index)
+    .toSorted((a, b) => a - b);
+}
+
+// `count` and `noun`, plural past one: `1 item`, `5 items`.
+function counted(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}
+
+// How many answerable items of `whole`, the repeat question included, a
+// return with `shownCount` callouts holds back.
+export function heldBackCount(
+  kinds: readonly MainItemKind[],
+  whole: Round,
+  shownCount: number,
+): number {
+  const answerable = kinds
+    .filter((kind) => kind.spec.answerable)
+    .reduce((count, kind) => count + itemsOf(whole, kind).length, 0);
+  return answerable - shownCount;
+}
+
+// The returned round's overview: the whole round's, then a line saying how
+// many items need another look and that the other answers are kept.
+function returnedOverview(
+  kinds: readonly MainItemKind[],
+  whole: Round,
+  shownCount: number,
+): string {
+  const kept = heldBackCount(kinds, whole, shownCount);
+  const needs = shownCount === 1 ? 'needs' : 'need';
+  const keptText =
+    kept === 0
+      ? ''
+      : `; your answers to the other ${counted(kept, 'item')} are kept as ` +
+        'you gave them';
+  const line = `**Returned:** ${counted(shownCount, 'item')} ${needs} another look${keptText}.`;
+  return whole.overview === '' ? line : `${whole.overview} ${line}`;
+}
+
+// The round a reviewer returns to the user: only the items `callouts` names
+// (numbered in `whole`, which `itemsNamed` has checked), each with its
+// callout, and `returned` holding `whole` with the user's answers `body` to
+// it, so every other item is held back with its answer. The notices, the
+// settled items and the probe draw stay with `whole`, and the repeat question
+// shows only when a callout names it. `whole` is never itself returned.
+export function returnedRound(
+  kinds: readonly MainItemKind[],
+  whole: Round,
+  body: FormBody,
+  callouts: readonly RoundCallout[],
+): Round {
+  const returned: ReturnedRound = {
+    whole,
+    body: readFormBody(kinds, whole, body),
+    callouts,
+  };
+  const items: Record<string, readonly unknown[]> = {};
+  for (const kind of kinds) {
+    const wholeItems = itemsOf(whole, kind);
+    items[kind.spec.id] = returnedIndexesOf(returned, kind.spec.id).map(
+      (index) => wholeItems[index - 1],
+    );
+  }
+  const shownCallouts = callouts.map((callout) => ({
+    ...callout,
+    index: returnedIndexesOf(returned, callout.kind).indexOf(callout.index) + 1,
+  }));
+  const { repeat } = whole;
+  const repeatAt =
+    repeat === undefined
+      ? -1
+      : returnedIndexesOf(returned, BUILT_IN_KIND_SPECS.question.id).indexOf(
+          repeat.index + 1,
+        );
+  return {
+    heading: whole.heading,
+    overview: returnedOverview(kinds, whole, callouts.length),
+    layout: whole.layout,
+    items,
+    bodyKeys: whole.bodyKeys,
+    callouts: shownCallouts,
+    ...(repeat !== undefined && repeatAt >= 0
+      ? { repeat: { ...repeat, index: repeatAt } }
+      : {}),
+    returned,
+  };
+}
+
+// The returned round of a saved form: `round` (read from the file as the
+// user answered it) returned with the `sent_back` entry's `saved` body and
+// `rawCallouts`. Throws when the callouts are not a non-empty list of
+// callouts naming items `round` has.
+export function savedReturnedRound(
+  kinds: readonly MainItemKind[],
+  round: Round,
+  saved: unknown,
+  rawCallouts: unknown,
+): Round {
+  const raw: readonly unknown[] = Array.isArray(rawCallouts) ? rawCallouts : [];
+  const callouts = raw.filter(
+    (each): each is RoundCallout =>
+      isJsonObject(each) &&
+      typeof each.kind === 'string' &&
+      Number.isInteger(each.index) &&
+      typeof each.text === 'string',
+  );
+  if (callouts.length === 0 || callouts.length !== raw.length) {
+    throw new Error('the saved callouts are not a list of callouts');
+  }
+  itemsNamed(kinds, round, callouts, 'callouts');
+  return returnedRound(
+    kinds,
+    round,
+    shownBodyOf(kinds, round, saved),
+    callouts,
+  );
+}
+
+// A round with the user's answers to it.
+export interface AnsweredRound {
+  round: Round;
+  body: FormBody;
+}
+
+// `round` and `body` as the whole round and its answers: for a returned
+// round, its whole round with the answers held back at their own indexes and
+// `body`'s answers to the items it shows, and `body`'s form note; any other
+// round as it is.
+export function wholeOf(
+  kinds: readonly MainItemKind[],
+  round: Round,
+  body: FormBody,
+): AnsweredRound {
+  const { returned } = round;
+  if (returned === undefined) {
+    return { round, body };
+  }
+  const read = readFormBody(kinds, round, body);
+  const merged: Record<string, unknown> = {
+    ...returned.body,
+    note: read.note,
+  };
+  for (const kind of kinds) {
+    const indexes = returnedIndexesOf(returned, kind.spec.id);
+    if (indexes.length === 0) {
+      continue;
+    }
+    const entries = [...bodyEntries(returned.body, kind)];
+    bodyEntries(read, kind).forEach((entry, i) => {
+      const index = indexes[i] as number;
+      entries[index - 1] = isJsonObject(entry) ? { ...entry, index } : entry;
+    });
+    merged[kind.spec.bodyKey] = entries;
+  }
+  return {
+    round: returned.whole,
+    body: readFormBody(kinds, returned.whole, merged),
+  };
+}
+
+// `wholeBody`, answers to the returned round's whole round, as answers to
+// the returned round: each shown item's entry at its shown index, and the
+// form note.
+function returnedBodyOf(
+  kinds: readonly MainItemKind[],
+  round: Round,
+  returned: ReturnedRound,
+  wholeBody: FormBody,
+): FormBody {
+  const shown: Record<string, unknown> = { note: wholeBody.note };
+  for (const kind of kinds) {
+    const entries = bodyEntries(wholeBody, kind);
+    shown[kind.spec.bodyKey] = returnedIndexesOf(returned, kind.spec.id).map(
+      (index, i) => {
+        const entry = entries[index - 1];
+        return isJsonObject(entry) ? { ...entry, index: i + 1 } : entry;
+      },
+    );
+  }
+  return readFormBody(kinds, round, shown);
 }
 
 // The round's notices without the Decided notices of the items its reviewer
@@ -395,7 +590,8 @@ function withSettledResults(
 // its probe and first pick (withBlindProbe). The repeat question gets no
 // result, and each item the reviewer settled gets its settled answer at its
 // sent index, so each kind's results stay index-parallel with the items the
-// agent sent; the notices' results leave out the settle notices.
+// agent sent; the notices' results leave out the settle notices. A returned
+// round answers for its whole round (wholeOf).
 export function answersResult(
   kinds: readonly MainItemKind[],
   round: Round,
@@ -404,6 +600,17 @@ export function answersResult(
   approvalPosted: boolean,
   answeredBy: AgentFormAnsweredBy,
 ): RoundResult {
+  if (round.returned !== undefined) {
+    const whole = wholeOf(kinds, round, body);
+    return answersResult(
+      kinds,
+      whole.round,
+      outcome,
+      whole.body,
+      approvalPosted,
+      answeredBy,
+    );
+  }
   const read = readFormBody(kinds, round, body);
   const picks = normalizeProbePicks(round, read[PROBE_PICKS_BODY_KEY]);
   const settled = round.settled ?? [];
@@ -504,12 +711,17 @@ function movedProbePicks(
 // sent indexes, each settled item's answer sits at its sent index as
 // answersResult gives it, the comments on the settle notices are dropped, and
 // the blind first picks name the sent questions. `body` itself when the
-// reviewer settled nothing.
+// reviewer settled nothing. A returned round saves its whole round's
+// answers (wholeOf).
 export function savedBodyOf(
   kinds: readonly MainItemKind[],
   round: Round,
   body: FormBody,
 ): FormBody {
+  if (round.returned !== undefined) {
+    const whole = wholeOf(kinds, round, body);
+    return savedBodyOf(kinds, whole.round, whole.body);
+  }
   const settled = round.settled ?? [];
   if (settled.length === 0) {
     return body;
@@ -559,12 +771,18 @@ export function savedBodyOf(
 // shown `round`: every entry carrying `settled_by`, and every entry of an item
 // `round` settles, dropped (so a reviewer's settle never shows as a filled
 // pick), the rest moved to their shown indexes, and each settled answer's
-// `override` given back as its notice's comment.
+// `override` given back as its notice's comment. A returned round reads it
+// for its whole round, then keeps the entries of the items it shows.
 export function shownBodyOf(
   kinds: readonly MainItemKind[],
   round: Round,
   saved: unknown,
 ): FormBody {
+  const { returned } = round;
+  if (returned !== undefined) {
+    const wholeBody = shownBodyOf(kinds, returned.whole, saved);
+    return returnedBodyOf(kinds, round, returned, wholeBody);
+  }
   const raw = isJsonObject(saved) ? saved : {};
   const settled = round.settled ?? [];
   const shown: Record<string, unknown> = { ...raw };
@@ -697,6 +915,10 @@ export function approvedActionsOf(
   round: Round,
   body: unknown,
 ): string[] {
+  if (round.returned !== undefined) {
+    const whole = wholeOf(kinds, round, readFormBody(kinds, round, body));
+    return approvedActionsOf(kinds, whole.round, whole.body);
+  }
   const read = readFormBody(kinds, round, body);
   const actions: string[] = [];
   for (const kind of kinds) {
@@ -1033,8 +1255,8 @@ export function itemTitleOf(
 // round's own notices, in `items` order, `settled` listing them, and the
 // repeat question and the probes placed on the shown questions, a probe on a
 // settled question dropped. `round` itself when no entry has a `settle`.
-// Throws a RoundError for a `round` settled already, an entry `itemsNamed`
-// refuses or a settle its item refuses (settleEntryOf).
+// Throws a RoundError for a `round` settled already or returned to the user,
+// an entry `itemsNamed` refuses or a settle its item refuses (settleEntryOf).
 export function settledRound(
   kinds: readonly MainItemKind[],
   round: Round,
@@ -1052,6 +1274,14 @@ export function settledRound(
       problem:
         'The round is settled already: its settles apply once, to the ' +
         'round as sent.',
+    });
+  }
+  if (round.returned !== undefined) {
+    throw new RoundError({
+      path: { at: 'call' },
+      problem:
+        'The round was returned to the user already: settles apply only ' +
+        'before the user answers.',
     });
   }
   const ownNotices = round.items[BUILT_IN_KIND_SPECS.notice.id] ?? [];

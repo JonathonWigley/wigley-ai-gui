@@ -223,10 +223,11 @@ const RETURN_ROUND_DESCRIPTION =
   'and index (1-based within that kind) name the item, and text says what to ' +
   'check — a contradiction with an earlier decision or a note, a change of ' +
   'mind with no reason given, or what the pick leaves undefined. The form ' +
-  "opens again in this session with the user's own answers filled in and " +
-  "each callout on its item as a comment, never a pick. The user's new " +
-  'answers come back to you the same way. You never change an answer ' +
-  'yourself.';
+  'opens again in this session showing only the items you call out, each ' +
+  "with the user's own answer filled in and your callout as a comment, " +
+  'never a pick; every other answer is held back as the user gave it. The ' +
+  'whole answer set comes back to you the same way. You never change an ' +
+  'answer yourself.';
 
 const REVIEW_ROUND_ID_SCHEMA = {
   type: 'string',

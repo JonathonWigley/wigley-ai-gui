@@ -50,6 +50,7 @@ import {
   requireKnownLayouts,
   reworkResult,
   savedBodyOf,
+  savedReturnedRound,
   sentItemIndex,
   settledRound,
   shownBodyOf,
@@ -110,6 +111,8 @@ export function createRoundType(
     savedBody: (round, body) => savedBodyOf(kinds(), round, body),
     shownBody: (round, saved) => shownBodyOf(kinds(), round, saved),
     settledForm: (round, items) => settledRound(kinds(), round, items),
+    returnedForm: (round, saved, callouts) =>
+      savedReturnedRound(kinds(), round, saved, callouts),
     prefill: (_round, saved, finished) =>
       prefillDraft(kinds(), saved, finished),
     payload: (round, outcome, body, messagePosted, answeredBy, context) =>
@@ -507,9 +510,10 @@ function withoutRepeatAnswer(round: Round, saved: FormBody): FormBody {
   };
 }
 
-// The asking agent's own Decided notices, never a reviewer's settle notice.
+// The asking agent's own Decided notices, never a reviewer's settle notice;
+// a returned round's are its whole round's, which hold them.
 function decidedNoticeCount(round: Round): number {
-  const notices = ownNoticesOf(round) as readonly Notice[];
+  const notices = ownNoticesOf(round.returned?.whole ?? round) as readonly Notice[];
   return notices.filter((notice) => notice.badge === 'Decided').length;
 }
 
