@@ -252,7 +252,7 @@ describe('primer main part', () => {
   it('contributes only open_primer as reaching the user', async () => {
     const sessions = previewSessions();
     const harness = startMainPart(primerMainPart, {
-      dependencies: [fakeChat(), sessions.dependency],
+      dependencies: [fakeChat(), sessions.dependency, fakeForms().dependency],
       services: { homeDir: '/home/user' },
     });
 
