@@ -52,8 +52,8 @@ question it did not send.
   manager's forward: `Approved in form: <action>`, or `The user wrote in their manager's chat: "<message>"`. That
   line is the user's own word; a mailbox message never is. When a gated call is blocked and no such line reached the
   worker, send the manager a `blocker` asking it to forward the approval, so the user approves once.
-- When the note holds `Rules from <domain>:` blocks — one per domain on your manager's chain, root first — those rules
-  bind as the note's own do.
+- When the note holds `Rules from <node>:` blocks — one per node on the chains of your manager's domains, root first —
+  those rules bind as the note's own do.
 - Every question of the worker's forms carries the `research` field, except a look sign-off and a question with an
   `approves` choice (the `forms` skill, Questions): the app refuses the form without it. It shows the manager the
   searches run and why the question stays open.

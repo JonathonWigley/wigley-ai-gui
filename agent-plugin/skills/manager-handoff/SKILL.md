@@ -85,6 +85,8 @@ re-linked, each former worker skipped and why, and the final title, goes only to
 from `managers.state`. A refusal is an error reply `managers.takeOver: <reason>` and changes nothing, the `ended`
 entry included:
 
+- `run it from a manager's session`
+- `"<title>" is a demo session`: the caller or `from` is a demo row
 - `this session is not a manager`
 - `"<title>" is not a manager`: `from` is neither an open manager row nor an `ended` key
 - `a manager cannot take over from itself`
@@ -224,8 +226,8 @@ already did changes nothing.
 8. **Duties.** Run `intake due <ledger>` for each domain and do each duty that is due.
 
 Then manage as usual. Mark each re-asked item `--waits answer` in intake, and close the duties you did. The app
-pins the standing instructions of your domains' chains from your next fresh start under the domains' title; until
-then the brief's Standing instructions sections hold them.
+pins the standing instructions of your domains' chains from your next fresh start, once your row's title is the
+one the domains' charters name; until then the brief's Standing instructions sections hold them.
 
 ## Handing over one domain
 

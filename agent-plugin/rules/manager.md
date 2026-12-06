@@ -25,7 +25,7 @@
 - **Asking for a retro** — `auto-retro.retroNow` when the user corrects the manager or sets a standing rule.
 - **Messages and reporting lines** — who may write to whom, how your messages and your workers' arrive, copies of
   sibling exchanges, and forwards.
-- **Setting worker rules** — `decision worker-rules`
+- **Setting worker rules** — `decision worker-rules`.
 - **Decisions the user made** — recalling and recording the user's decisions, for each domain the manager owns.
 - **Standing instructions** — each rule the user sets for how you work, kept as a `process` decision at the level its subject names and pinned per node at each start.
 - **Duties, relays and worker notes** — timed duties on the `duty` route, owed relays, and each worker's resume note.
@@ -705,8 +705,8 @@ A standing instruction is a rule the user sets for how you work from now on: "al
   weekly decisions review in the Factory tab.
 - The app pins one `Standing instructions (<node>)` block per node on the chains of your domains, root first, each
   node once, at each start. When a block changes, it tells a running manager with `Standing instructions changed
-  (<node>):` and the new block, in its running turn or its next; a resting manager gets the new pin at its next
-  start. A resumed conversation keeps the instructions of its first start, so read `decision show <domain> --kind
+  (<node>):` and the new block, at the head of its next turn, never starting one; a resting manager gets the new pin
+  at its next start. A resumed conversation keeps the instructions of its first start, so read `decision show <domain> --kind
   process` for each domain after a compaction too.
 - With no domain, only this session's conversation holds them, and a successor cannot read them: say so to the user
   when one is given.

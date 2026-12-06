@@ -156,7 +156,8 @@ you**.
   the app never reads the ledger's event lines, never writes it, and keeps no copy.
 - **Which manager**: a ledger belongs to the manager row whose session title equals its `manager_session`; when two
   manager rows share the title, the first in row order takes it. A row may own several ledgers, one per domain it
-  owns (`ledgerByRow` maps it to each one's name, root first, the root of a domain's chain before the domain). The
+  owns (`ledgerByRow` maps it to each one's name, ordered by chain depth then name, so a domain it owns sits after the owned
+  domains above it). The
   watch reads each domain's parent from its `domain.json` and relists on a change to one.
   `managers.initiatives` holds each such row's initiatives concatenated, root first and in each ledger's order; a row
   that is no manager gets none, and a ledger no manager row takes shows nowhere.
@@ -579,7 +580,7 @@ The app does three things:
   each moved worker of its new link, so the note names the final title. The order is the point: the links leave `from`
   before the close, so the close releases no worker, and the title changes only once `from` is gone, so no two live rows
   share it as a mail address or in the Initiatives match. The close is marked as a takeover's first, so it records no
-  ended manager. A demo row, a caller that is no real manager, a `from` that is neither a real manager nor an `ended`
+  ended manager. A run with no calling session, a demo row, a caller that is no real manager, a `from` that is neither a real manager nor an `ended`
   key (`"<title>" is not a manager`), and `from` equal to the caller are refused with the reason. The successor keeps
   `from`'s title by default, so the domain's ledger and initiatives follow it; a new title needs the domain's charter
   rebound first (`decision rebind`). The title is normalized (whitespace collapsed and trimmed) as sessions' `setTitle`
