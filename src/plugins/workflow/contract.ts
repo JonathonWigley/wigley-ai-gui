@@ -621,9 +621,10 @@ export interface WorkflowMainExports {
   // The load of flows.json, the first declared workflows and every hold taken
   // before that load settled.
   ready: Promise<void>;
-  // Folds no chat or sessions event until `until` settles, a rejection
-  // included: a base setter passes the promise of its first bases at its
-  // start. A hold taken once `ready` settled holds nothing.
+  // Holds `ready`, and with it every fold and everything that waits on it,
+  // until `until` settles, a rejection included: a base setter passes the
+  // promise of its first bases at its start. A hold taken after flows.json and
+  // the first declared workflows loaded holds nothing.
   holdFoldsUntil(until: Promise<unknown>): void;
   signal(
     sessionId: string,
