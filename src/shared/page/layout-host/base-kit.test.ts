@@ -617,6 +617,29 @@ describe('createBaseKit', () => {
     expect(node.className).toBe('ui-finding-card');
   });
 
+  it('memoryReviewCard_AppendsTheCardToItsParent', () => {
+    const { kit } = kitOver(null);
+    const parent = new FakeElement('div');
+
+    const node = asFake(
+      kit.memoryReviewCard(asHtml(parent), {
+        name: 'Manager speaks for its workers',
+        summary: 'A manager answers for its workers.',
+        intro: 'Recorded when managers ran one worker each.',
+        rule: 'The manager relays every worker question.',
+        evidence: [{ lead: 'Built', text: 'Workers ask directly.' }],
+        ifDiscarded: 'Workers keep asking directly.',
+        replacement: null,
+        record: 'managers/D9',
+        sources: null,
+      }),
+    );
+
+    expect(parent.childNodes).toEqual([node]);
+    expect(node.tagName).toBe('ARTICLE');
+    expect(node.className).toBe('ui-finding-card ui-memory-review-card');
+  });
+
   it.each<{
     member: string;
     draw(kit: BaseKit, parent: HTMLElement): HTMLElement;

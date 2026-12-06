@@ -232,7 +232,7 @@ export function createGalleryView(
 }
 
 // Every primitive's block, in the order the sheet shows them. `kit` draws the
-// question card samples, which need its markdown. `kept` holds the
+// question card and Memory Review card samples, which need its markdown. `kept` holds the
 // split the split sample made last; `hScrollers` what the HScroller samples
 // log through and the scrollers they made last; `keptDragReorder` the drag the
 // DragReorder sample made last.
@@ -270,6 +270,7 @@ function sectionSpecs(
     section('Step line and tool row', stepLineCells),
     framed('Findings card', findingCardSample),
     framed('Question card', () => questionCardSample(kit)),
+    framed('Memory Review card', () => memoryReviewCardSample(kit)),
     framed('FloatingPanel', () => floatingPanelSample(platform)),
     framed('Dialog', () => dialogSample(drawFrame), true),
     section('EmptyState', () => emptyStateCells(platform)),
@@ -1184,6 +1185,39 @@ function questionCardSample(kit: BaseKit): HTMLElement {
       },
     ],
     notices: [],
+  });
+  return cards;
+}
+
+// A rule with a replacement and sources, then one with neither, each in its
+// own frame.
+function memoryReviewCardSample(kit: BaseKit): HTMLElement {
+  const cards = element('div', 'gallery-finding-cards');
+  const frame = () => appended(cards, element('div', 'gallery-finding-card'));
+  kit.memoryReviewCard(frame(), {
+    name: 'Manager speaks for its workers',
+    summary: 'A manager answers **for** its workers.',
+    intro: 'Recorded when each manager ran one worker at a time.',
+    rule: 'The manager relays every worker question to the user.',
+    evidence: [
+      { lead: 'Built', text: 'Workers now ask the user **directly**.' },
+      { lead: 'Seen', text: 'Three sessions skipped the relay.' },
+    ],
+    ifDiscarded: 'Workers keep asking the user directly.',
+    replacement: 'The manager relays only **approvals**.',
+    record: 'managers/D9',
+    sources: '- `managers/D9`, 2026-10-02\n- Session `4f2a`, 2026-12-01',
+  });
+  kit.memoryReviewCard(frame(), {
+    name: 'Plans live in the worktree',
+    summary: 'A plan is written in its own worktree.',
+    intro: 'Recorded before plans moved to the features folder.',
+    rule: 'Write every plan in a fresh worktree.',
+    evidence: [{ lead: 'Built', text: 'Plans now live in `docs/features/`.' }],
+    ifDiscarded: 'Plans stay in the features folder.',
+    replacement: null,
+    record: 'agents/D4',
+    sources: null,
   });
   return cards;
 }

@@ -1,0 +1,49 @@
+/* One recorded rule up for review, drawn in the finding card's blocks. */
+.ui-memory-review-card-title {
+  font-size: var(--wg-text-16);
+  font-weight: var(--wg-weight-semibold);
+  margin: 0;
+}
+
+.ui-memory-review-card .ui-finding-card-block--risk {
+  border-left: var(--wg-indicator-width) solid var(--wg-status-attention);
+}
+
+.ui-memory-review-card-block--replacement {
+  border-left: var(--wg-indicator-width) solid var(--wg-status-success);
+}
+
+.ui-memory-review-card .md > :first-child {
+  margin-top: 0;
+}
+
+.ui-memory-review-card .md > :last-child {
+  margin-bottom: 0;
+}
+
+.ui-memory-review-card-intro {
+  color: var(--wg-fg-secondary);
+}
+
+.ui-memory-review-card .ui-memory-review-card-evidence {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-1);
+  padding-left: var(--wg-space-4);
+  list-style: disc;
+}
+
+.ui-memory-review-card-lead {
+  font-weight: var(--wg-weight-semibold);
+  color: var(--wg-fg);
+}
+
+.ui-memory-review-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--wg-space-1_5);
+}
+
+.ui-memory-review-card-sources {
+  margin-top: var(--wg-space-2);
+}

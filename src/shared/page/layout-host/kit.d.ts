@@ -187,6 +187,20 @@ export interface FindingOccurrence {
   isNew: boolean;
 }
 
+// `article.ui-memory-review-card`: one recorded rule up for review. Every text field is markdown, `summary` and each
+// evidence `text` inline; `replacement` null draws no Proposed wording block, `sources` null draws no Sources.
+export interface MemoryReviewCardInput {
+  name: string;
+  summary: string;
+  intro: string;
+  rule: string;
+  evidence: { lead: string; text: string }[];
+  ifDiscarded: string;
+  replacement: string | null;
+  record: string;
+  sources: string | null;
+}
+
 // A tool call's state on its row and in a step line: `running` until its result arrives, then `success` or `error`.
 export type KitToolStatus = 'running' | 'success' | 'error';
 // One tool call, from any harness. `summary` is the call's one-line target ('' draws the name alone); `durationMs`
@@ -343,6 +357,13 @@ export interface BaseKit {
   // `article.ui-finding-card`: one finding's headline, What changes, Why, Performance beside Confidence, Risk and revert,
   // and its Sources folded shut.
   findingCard(parent: HTMLElement, input: FindingCardInput): HTMLElement;
+  // `article.ui-memory-review-card`: one recorded rule up for review — its title, summary, intro, The rule, Why it looks
+  // stale (a row per evidence item), If discarded, Proposed wording when given, the record and its Sources folded shut.
+  // It draws no choices.
+  memoryReviewCard(
+    parent: HTMLElement,
+    input: MemoryReviewCardInput,
+  ): HTMLElement;
   // `div.ui-step-line`: a run's step count, each tool's name and count, its failed count and its time. With
   // `options.calls`, its summary toggles a tool row per call under it.
   stepLine(

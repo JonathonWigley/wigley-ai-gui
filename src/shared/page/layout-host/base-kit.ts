@@ -30,6 +30,7 @@ import { icon } from '../ui/icon';
 import { kbd } from '../ui/kbd';
 import { keyChevron } from '../ui/key-anchors';
 import { keyPrompt } from '../ui/key-prompt';
+import { memoryReviewCard } from '../ui/memory-review-card';
 import { meter } from '../ui/meter';
 import { questionCard } from '../ui/question-card';
 import { row } from '../ui/row';
@@ -304,6 +305,15 @@ export function createBaseKit(deps: BaseKitDeps): BaseKit {
     sparkline: (parent, values, tone) =>
       appended(parent, sparkline(values, tone)),
     findingCard: (parent, input) => appended(parent, findingCard(input)),
+    memoryReviewCard: (parent, input) =>
+      appended(
+        parent,
+        memoryReviewCard(input, {
+          inlineMarkdown: (target, text) => kit.inlineMarkdown(target, text),
+          markdown: (target, text) =>
+            kit.markdown(target, text, '', { liveFences: false }),
+        }),
+      ),
     stepLine(parent, input, options = {}) {
       const line = createStepLine(input, options, {
         toolRow: (rows, call) => kit.toolRow(rows, call),
