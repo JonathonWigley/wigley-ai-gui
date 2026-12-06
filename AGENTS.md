@@ -1413,7 +1413,7 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   harness kind joins no activity run. A plugin draws a part inside an entry kind through the `chat` page export
   `addEntryPart({ id, kinds, build })`, placed by a layout's `kit.entryParts(parent)`: permission-review's verdict.
 - **A forms layout** draws the forms view: the named cards (`question`, `finding`, `notice`), `cards.kinds` (a
-  builder per plugin kind id, the built-in `memory_review` among them), `cards.other` (the card of a plugin kind no layout in the chain has a `kinds` builder
+  builder per kind id outside the named cards: each plugin kind's, and the built-in `memory_review`), `cards.other` (the card of a plugin kind no layout in the chain has a `kinds` builder
   for), the `head`, `rail`, `review` and `notices` panes, the rail's `railHead` and `railFoot`, the `pager` over
   the cards and the popup's `tabStrip`, and the cancel prompt's frame and body (`dialogFrame`, `confirmBody`), which the `forms.layout` setting
   picks, never a round. A finding's card, origin, action and severity are strings,
