@@ -187,4 +187,5 @@ Review base: 5569b22b9
 ### Review rounds
 - Cycle 1 fixes 9a576fbe0, 9dc7a16d3, 81c8d3abb, latest format/type commit: risk Medium (completion-check behaviour, dock steps) -> re-review, correctness lane on the fix commits
 - Re-review 1 (30cd8150b): NEEDS FIXES — #1 repeat of R1#1 (waitsOnUser counts read-back tools) sent to user, form 1796517082-160a45f8, user chose a per-tool reachesUser mark; #2 wiring test folded in. Cycle 2 fix e51a2bb63: risk Medium (sessions contract addition, check behaviour) -> re-review 2, correctness lane
+- Re-review 2 (e51a2bb63): R1#1 and #2 closed; one Minor determined (primer reachesUser untested) fixed in 3fa83493e with the reachesUser comment recommendation; risk Low (test + comment), closed on commit and compile. Review cycles done: 2.
 ### Test gate
