@@ -583,7 +583,7 @@ interview on 2026-10-23; this file is the record of both.
 - **Clear**: `/clear` and each harness's clear aliases (registered by the page's `clear-commands.ts` from `core.agentHarnesses`; an alias clears any session, whatever its harness), each calling chat's `clear`
   channel call) end the row's process and start a fresh one at once in the same row, as a new conversation whose host
   session id the harness reports, and with the row's mode and the model and effort the user picked (§ Saved sessions), so the harness loads its plugins,
-  skills, MCP servers and settings again. A running turn is interrupted first; waiting permission calls are cancelled
+  skills, MCP servers and settings again (`/restart`, § Restart, does the same and keeps the conversation). A running turn is interrupted first; waiting permission calls are cancelled
   and written messages not yet taken in, then queued messages, are pulled back into the box, as on an exit; no exit notice shows for the old process and no
   turn-finished mark fires. The old process's later events are no longer live: none reaches the chat, but its
   `agentEvent`s that do emit keep the old host id, and its `sessionEnded` still emits; the agents roster folds each host
@@ -612,26 +612,33 @@ interview on 2026-10-23; this file is the record of both.
   a compaction on the resumed process takes the new text, and over stream-json the same process follows it from
   then on (R36.1, R36.2, R36.4). Only the user runs it: it has no command,
   menu item or agent tool. It works on every row, a manager's or a worker's.
-  - **When**: typed while a turn, a compaction or an attach runs, it waits, with the info notice `Restart waits for
-    the turn to end`, and runs when the row goes idle, before any queued message. A second `/restart` while one
-    waits or runs adds nothing, and a message sent while a restart runs queues behind its compaction. The turn that
-    ends still raises its usual turn-finished signals. A resting row with a host id starts its process the same way,
+  - **When**: typed while the row is busy, it waits, with the info notice `Restart waits for the turn to end`, and
+    runs at the row's next idle point, before any queued message. Busy is a turn or a compaction running or asked
+    for, an attach or a resting start running, or a written message the process has not taken in yet. A second
+    `/restart` while one waits or runs adds nothing, and logs it. The turn that ends still raises its usual
+    turn-finished signals. A waiting restart is dropped when the row rests, clears, closes or detaches. A resting row
+    with a host id starts its process the same way,
     after settling an unheld process still on the session host; a row with no conversation to resume (no host id, a
     clear pending, or nothing sent yet) shows `Nothing to restart: this session's next start loads the current rules`.
   - **Steps**: the old process is ended and its end awaited, so two processes never write one transcript; the roles
     are read again; the process starts with the row's host id as a resume, with the row's mode and the model and
-    effort the user picked; then chat starts an app compaction with the reason `Restart: loading current rules`.
-    When the compaction ends, the row shows the info notice `Session restarted: current rules loaded`.
+    effort the user picked; then, at the new process's first idle, chat starts an app compaction with the reason
+    `Restart: loading current rules`. When the compaction ends done, the row shows the info notice `Session
+    restarted: current rules loaded`. Messages written that the old process never took in return to the box. Chat
+    logs `session <id> restarted` as the restart starts.
   - **One continuous process**: the row's `running` stays true across the swap, and the old process's events are no
     longer live: its exit fires no `processEnded`, shows no exit notice and raises no turn-finished mark, and its
     `sessionEnded` reaches no listener, though the host id is the same. So the forms review hold keeps a manager's
     held forms and held answers (R36.3), the delivery hold, the queue and the row's owner, role and headless flag
     stay as they were, and the job runner, auto-retro, factory, workflow, the agents roster and auto-compact see no
     end. The entries stay. The compaction draws, and signals its turn start and finish, as any app compaction does.
+  - **Writes and refusals**: a restart blocks writes only while its new process starts, from its start until its
+    compaction begins: a send then queues and nothing writes, and `clear` and `compact` are refused. A restart
+    waiting blocks neither, though no queued message goes ahead of it at an idle point.
   - **Failure**: a start that throws leaves the row resting with the error notice `Restart failed: <reason>`; a
-    compaction refused or ended other than done shows `Restarted, but the compaction failed: the old rules are still
-    loaded (<reason>)`.
-  - Planned in `session-restart/plan-session-restart/`, not built yet.
+    compaction that ends other than done shows `Restarted, but the compaction failed: the old rules are still
+    loaded (<outcome>)`. A compaction that does not start shows the same notice with `(not started)`, and chat then
+    writes the queue's first message at once.
 - **Sign-in identity**: main runs one sign-in at a time. The page names each sign-in by an id it picks, since the
   sign-in's link can reach the page before `logIn` answers; the link, the end, the code and the cancel all carry it,
   and the dialog ignores a message for any other id. A cancel stops the sign-in at once, so another may start, and
@@ -645,6 +652,7 @@ interview on 2026-10-23; this file is the record of both.
   agent's, without repeats (§ Slash completion). A handler reports through chat's `notice` channel call, which adds a notice entry
   main keeps, in a resting session too. Chat registers `/login` (the sign-in dialog for the session's profile), `/logout` (signs the profile
   out) and `/status`, each reporting through a notice, never a toast (`/logout`: `Signed out of <profile>`; `/status`: `<profile>: signed in as <account>` or `<profile>: not signed in`).
+  Chat's `/restart` is skipped with the log line `/restart skipped: /restart is already registered` when another command holds the name.
 - **Images**: pasting an image file into the composer, or dropping one anywhere on the Chat tab, attaches it: PNG, JPEG, GIF and WebP;
   one whose base64 text is over 5 MB (the API's per-image limit, which counts that text) is shrunk to fit first
   (`docs/features/file-drop/design.md` § Images over 5 MB). Any other file goes into the box as a file chip, its path. Attached images show as a strip of
