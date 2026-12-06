@@ -34,7 +34,9 @@ function contentRefusal(request: SendRequest, bodyCap: number): string | null {
   if (length > bodyCap) {
     return `body is ${length} characters; the cap is ${bodyCap}: put the content in a file and send its path in refs`;
   }
-  if (request.kind === 'answer' && request.replyTo === null) {
+  const isAnswerToNothing =
+    request.kind === 'answer' && request.replyTo === null;
+  if (isAnswerToNothing) {
     return 'an answer needs replyTo: the id of the message it answers';
   }
   const hasQuestionFields =
@@ -67,16 +69,17 @@ function rateRefusal(
   now: number,
   sendsPerMinute: number,
 ): string | null {
+  const cap = Math.max(1, sendsPerMinute);
   const inWindow = sent.filter((message) => now - message.at < RATE_WINDOW_MS);
-  if (inWindow.length < sendsPerMinute) {
+  if (inWindow.length < cap) {
     return null;
   }
-  const leavesFirst = inWindow[inWindow.length - sendsPerMinute];
+  const leavesFirst = inWindow[inWindow.length - cap];
   const seconds = Math.max(
     1,
     Math.ceil((leavesFirst.at + RATE_WINDOW_MS - now) / 1000),
   );
-  return `at most ${sendsPerMinute} messages a minute: send again in ${seconds}s`;
+  return `at most ${cap} messages a minute: send again in ${seconds}s`;
 }
 
 // Why an agent's `request` is refused, the first rule that fails giving the

@@ -194,51 +194,19 @@ describe('mailboxMainPart', () => {
     await harness.stop();
   });
 
-  // Breaks if the reply goes to the oldest message of the turn or to one another row took in at that turn, or is kept
-  // for a turn mail alone did not start, a rested turn, a turn with no reply, or a turn that took in no message.
-  it.each<{
-    case: string;
-    event: ChatMainEvents['turnFinished'];
-    replies: Record<string, string>;
-  }>([
-    {
-      case: 'an idle mail-only turn with a reply',
-      event: turnFinished({}),
-      replies: { '3': 'Merged it.' },
-    },
-    {
-      case: 'a turn mail alone did not start',
-      event: turnFinished({ mailOnly: false }),
-      replies: {},
-    },
-    {
-      case: 'a rested turn',
-      event: turnFinished({ how: 'rested' }),
-      replies: {},
-    },
-    {
-      case: 'no reply',
-      event: turnFinished({ mailTurnReply: null }),
-      replies: {},
-    },
-    {
-      case: 'no message taken in at that turn',
-      event: turnFinished({ turn: 9 }),
-      replies: {},
-    },
-  ])('reply keeper ($case)', async ({ event, replies }) => {
+  it("shows a mail-only turn's reply in the row's view", async () => {
     const { harness, repliesOf } = startMailbox({
       store: await storeTakenInByTurn(),
       rowIds: [MANAGER, OTHER],
     });
     await settle();
 
-    harness.emit('chat.turnFinished', event);
+    harness.emit('chat.turnFinished', turnFinished({}));
 
     expect({
       manager: repliesOf(MANAGER),
       other: repliesOf(OTHER),
-    }).toEqual({ manager: replies, other: {} });
+    }).toEqual({ manager: { '3': 'Merged it.' }, other: {} });
     await harness.stop();
   });
 

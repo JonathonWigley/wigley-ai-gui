@@ -3,6 +3,20 @@ import type { MailMessage, OwedMail, Receipt, ReceiptState } from '../contract';
 // The states that leave a message owed to its recipient.
 const OWED_STATES: readonly ReceiptState[] = ['queued', 'held', 'returned'];
 
+// One row a message goes to; `copy` for a manager in `copies`.
+export interface Recipient {
+  rowId: string;
+  copy: boolean;
+}
+
+// Every row `message` goes to: `to` in order, then `copies`.
+export function recipientsOf(message: MailMessage): Recipient[] {
+  return [
+    ...message.to.map((rowId) => ({ rowId, copy: false })),
+    ...message.copies.map((rowId) => ({ rowId, copy: true })),
+  ];
+}
+
 function receiptKey(messageId: number, rowId: string): string {
   return `${messageId}\n${rowId}`;
 }
@@ -31,13 +45,11 @@ export function owedOf(
   const owed = new Map<string, OwedMail[]>();
   const sorted = [...messages].sort((a, b) => a.id - b.id);
   for (const message of sorted) {
-    const recipients = [
-      ...message.to.map((rowId) => ({ rowId, copy: false })),
-      ...message.copies.map((rowId) => ({ rowId, copy: true })),
-    ];
-    for (const { rowId, copy } of recipients) {
+    for (const { rowId, copy } of recipientsOf(message)) {
       const receipt = last.get(receiptKey(message.id, rowId));
-      if (receipt !== undefined && !OWED_STATES.includes(receipt.state)) {
+      const isOwed =
+        receipt === undefined || OWED_STATES.includes(receipt.state);
+      if (!isOwed) {
         continue;
       }
       const forwarded =

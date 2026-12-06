@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { readIfPresent } from '../../../contracts/files';
 import {
   createMemoryFiles,
   type MemoryFiles,
@@ -137,6 +138,13 @@ describe('createJsonlMailStore', () => {
 
     expect(id).toBe(42);
     expect(JSON.parse(await files.read(SEQUENCE_FILE))).toEqual({ next: 43 });
+  });
+
+  it('nextId_BeforeLoad_ThrowsAndHandsOutNoId', async () => {
+    await files.write(DAY_FILE, lineOf(mailMessage({ id: 40 })));
+
+    await expect(store.nextId()).rejects.toThrow('before load');
+    expect(await readIfPresent(files, SEQUENCE_FILE)).toBeNull();
   });
 
   it.each([

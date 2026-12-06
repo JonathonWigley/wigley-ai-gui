@@ -59,6 +59,7 @@ describe('guardRefusal', () => {
     name: string;
     request: SendRequest;
     history: readonly MailMessage[];
+    limits?: GuardLimits;
     refusal: string | null;
   }>([
     { name: 'a valid note', request: request(), history: [], refusal: null },
@@ -175,13 +176,27 @@ describe('guardRefusal', () => {
       refusal: null,
     },
     {
+      name: 'a rate setting of 0 and no sends in the window',
+      request: request(),
+      history: [],
+      limits: { ...LIMITS, sendsPerMinute: 0 },
+      refusal: null,
+    },
+    {
+      name: 'a rate setting of 0 and one send in the window',
+      request: request(),
+      history: sends(1, 30_000),
+      limits: { ...LIMITS, sendsPerMinute: 0 },
+      refusal: 'at most 1 messages a minute',
+    },
+    {
       name: 'an app sender',
       request: request({ from: { app: 'managers' }, body: '' }),
       history: [],
       refusal: null,
     },
-  ])('$name', ({ request: given, history, refusal }) => {
-    const refused = guardRefusal(given, history, NOW, LIMITS);
+  ])('$name', ({ request: given, history, limits = LIMITS, refusal }) => {
+    const refused = guardRefusal(given, history, NOW, limits);
 
     if (refusal === null) {
       expect(refused).toBeNull();

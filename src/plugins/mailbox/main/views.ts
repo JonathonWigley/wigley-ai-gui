@@ -1,14 +1,17 @@
-import type { LinesState, MailMessage, Receipt, RowMail } from '../contract';
+import {
+  type LinesState,
+  type MailMessage,
+  type Receipt,
+  type RowMail,
+  senderRowOf,
+} from '../contract';
 import { isManager, managerOf } from './reporting-lines';
 
 // The most messages one row's Messages section holds.
 export const VIEW_MAIL_MAX = 200;
 
-function senderRowOf(message: MailMessage): string | null {
-  return 'agent' in message.from ? message.from.agent.rowId : null;
-}
-
-function involvedRows(message: MailMessage): string[] {
+// The rows that sent, were sent or were copied `message`.
+export function involvedRows(message: MailMessage): string[] {
   const sender = senderRowOf(message);
   return [
     ...(sender === null ? [] : [sender]),
@@ -17,9 +20,9 @@ function involvedRows(message: MailMessage): string[] {
   ];
 }
 
-// Whether `message` shows in `rowId`'s section: the row sent it, was sent it
-// or was copied, or the row manages a row that sent or was sent it.
-function isInView(
+// Whether `rowId` may see `message`: the row is involved in it, or manages a
+// row that is.
+export function isInView(
   message: MailMessage,
   rowId: string,
   lines: LinesState,
@@ -31,9 +34,15 @@ function isInView(
   return rows.includes(rowId) || isAboutOwnWorker;
 }
 
-// `rowId`'s mail: every message it sent, was sent or was copied, and for a
-// manager every message to or from one of its workers; the newest
-// `VIEW_MAIL_MAX`, oldest first, each with all its receipts in log order.
+// The rows that may see `message`: each involved row and its manager.
+export function rowsShowing(message: MailMessage, lines: LinesState): string[] {
+  const rows = involvedRows(message);
+  const managers = rows.flatMap((rowId) => managerOf(rowId, lines) ?? []);
+  return [...new Set([...rows, ...managers])];
+}
+
+// The newest `VIEW_MAIL_MAX` messages `rowId` may see, oldest first, each with
+// all its receipts in log order.
 export function viewMailOf(
   rowId: string,
   messages: readonly MailMessage[],

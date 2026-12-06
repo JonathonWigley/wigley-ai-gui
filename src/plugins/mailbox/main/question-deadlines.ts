@@ -1,4 +1,4 @@
-import type { MailMessage } from '../contract';
+import { type MailMessage, senderRowOf } from '../contract';
 
 // An agent's question with `answerBy` that no answer replied to yet: `due` in
 // epoch milliseconds; `to` the asker's row, then the question's copies (the
@@ -13,8 +13,9 @@ export interface QuestionDeadline {
 function closedQuestionIds(messages: readonly MailMessage[]): Set<number> {
   const closed = new Set<number>();
   for (const message of messages) {
-    if (message.kind === 'answer' && message.replyTo !== null) {
-      closed.add(message.replyTo);
+    const answered = message.kind === 'answer' ? message.replyTo : null;
+    if (answered !== null) {
+      closed.add(answered);
     }
     if (message.data?.kind === 'question-unanswered') {
       closed.add(message.data.questionId);
@@ -31,18 +32,18 @@ export function openDeadlines(
   const closed = closedQuestionIds(messages);
   const deadlines: QuestionDeadline[] = [];
   for (const message of messages) {
-    if (!('agent' in message.from)) {
+    const asker = senderRowOf(message);
+    if (asker === null) {
       continue;
     }
-    if (
-      message.kind === 'question' &&
-      message.answerBy !== null &&
-      !closed.has(message.id)
-    ) {
+    const { answerBy } = message;
+    const hasDeadline = message.kind === 'question' && answerBy !== null;
+    const isOpen = !closed.has(message.id);
+    if (hasDeadline && isOpen) {
       deadlines.push({
         questionId: message.id,
-        due: message.at + message.answerBy * 60_000,
-        to: [message.from.agent.rowId, ...message.copies],
+        due: message.at + answerBy * 60_000,
+        to: [asker, ...message.copies],
         onNoAnswer: message.onNoAnswer,
       });
     }

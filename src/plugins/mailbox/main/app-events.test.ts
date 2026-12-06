@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeTimers } from '../../../shared/fake-timers.test-support';
 import type { SendRequest, SendResult } from '../contract';
-import { DEADLINE_CHECK_MAX_MS, startAppEvents } from './app-events';
+import {
+  DEADLINE_CHECK_MAX_MS,
+  startAppEvents,
+  UNANSWERED_RETRY_MS,
+} from './app-events';
 import { localAt } from './mail-store.test-support';
 import type { QuestionDeadline } from './question-deadlines';
 
@@ -25,14 +29,19 @@ function questionIdOf(request: SendRequest): number | null {
     : null;
 }
 
-// App events over `open` deadlines and a clock the test moves. Each send,
-// once it settles, closes its question as the stored event does and tells
-// the `onSent` listener.
-function startEvents(open: QuestionDeadline[]) {
+// App events over `open` deadlines and a clock the test moves. The first
+// `failures` sends reject; each other send, once it settles, closes its
+// question as the stored event does and tells the `onSent` listener.
+function startEvents(open: QuestionDeadline[], failures = 0) {
   const fake = { now: NOW, open, sentListener: (): void => undefined };
   const { timers, armed, fireAll } = fakeTimers();
+  let failuresLeft = failures;
   const send = vi.fn(async (request: SendRequest): Promise<SendResult> => {
     await Promise.resolve();
+    if (failuresLeft > 0) {
+      failuresLeft -= 1;
+      throw new Error('disk full');
+    }
     const questionId = questionIdOf(request);
     fake.open = fake.open.filter((each) => each.questionId !== questionId);
     fake.sentListener();
@@ -88,6 +97,23 @@ describe('startAppEvents', () => {
         },
       },
     ]);
+  });
+
+  it('sends a failed question-unanswered again after the retry wait', async () => {
+    const due = NOW + 5 * MINUTE;
+    const { armed, send, fireAt } = startEvents([deadline(3, due)], 1);
+
+    fireAt(due);
+    await settle();
+    const waitAfterFailure = [...armed.values()].map(({ ms }) => ms);
+    fireAt(due + UNANSWERED_RETRY_MS);
+    await settle();
+
+    expect(waitAfterFailure).toEqual([UNANSWERED_RETRY_MS]);
+    expect(send.mock.calls.map(([request]) => questionIdOf(request))).toEqual([
+      3, 3,
+    ]);
+    expect(armed.size).toBe(0);
   });
 
   it('sends nothing for a question answered before its deadline', () => {

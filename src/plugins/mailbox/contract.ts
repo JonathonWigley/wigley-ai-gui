@@ -50,6 +50,11 @@ export interface AgentSender {
 // An agent, or the app under the sending plugin's id.
 export type Sender = { agent: AgentSender } | { app: string };
 
+// The row whose agent sent `message`, null for the app.
+export function senderRowOf(message: { from: Sender }): string | null {
+  return 'agent' in message.from ? message.from.agent.rowId : null;
+}
+
 export interface MailRef {
   type: 'file' | 'branch' | 'commit' | 'plan' | 'message';
   value: string;
@@ -243,14 +248,12 @@ export interface MailView {
 
 // `messagesOf` lists every message the row sent, was sent or was copied at or
 // before `until`, oldest first, with all its receipts. `release` resolves with
-// the count that was waiting, null when the row was not held; `heldCount` is
-// null while no hold is up.
+// the count that was waiting, null when the row was not held.
 export interface MailboxMainExports {
   send(request: SendRequest): Promise<SendResult>;
   messagesOf(rowId: string, until: number): Promise<readonly RowMail[]>;
   hold(rowId: string): void;
   release(rowId: string): Promise<number | null>;
-  heldCount(rowId: string): number | null;
 }
 
 // Heard as `mailbox.receipt`: every receipt as it is written.

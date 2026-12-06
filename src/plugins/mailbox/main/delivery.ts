@@ -12,43 +12,43 @@ import type {
   TransportOutcome,
 } from '../contract';
 import type { MailStore } from './mail-store';
-import { deliveryOf } from './policy';
+import { deliveryOf, isProcessScoped } from './policy';
 
-// When each row's owed mail reaches its agent. `owe` adds a message the row
-// is owed, in send order; `hold` and `release` are the stop hold (`release`
-// resolves with the count that was waiting, null for a row not held);
-// `heldCount` is the row's owed count while held, else null; `read` takes the
-// owed mail of a row with no transport and no hold, marked `read`; `drop`
-// ends a row: its owed mail `dropped` with `reason`, its hold ended; `kick`
-// tries every row with owed mail.
+// The `reason` of process-scoped mail dropped at a new process's start.
+export const NEW_PROCESS_REASON = 'new-process';
+
 export interface DeliveryQueue {
+  // Adds a message the row is owed, after the ones owed before it.
   owe(rowId: string, mail: OwedMail): void;
   hold(rowId: string): void;
+  // Resolves with the count that was waiting, null for a row not held.
   release(rowId: string): Promise<number | null>;
+  // The row's owed count while held, else null.
   heldCount(rowId: string): number | null;
+  // Takes the owed mail of a row with no transport and no hold, marked `read`.
   read(rowId: string): readonly OwedMail[];
+  // Ends a row: its owed mail `dropped` with `reason`, its hold ended.
   drop(rowId: string, reason: string): void;
+  // Tries every row with owed mail.
   kick(): void;
 }
 
-// `holds` are the rows held at start, from `holds.json`; `writeReceipt`
-// stores, emits and shows each receipt the queue makes.
 export interface DeliveryQueueDeps {
   transport: Transport;
   store: Pick<MailStore, 'writeHolds'>;
+  // The rows held at start, from `holds.json`.
   holds: readonly string[];
   clock: Clock;
   writeReceipt(receipt: Receipt): void;
   log: PluginLog;
 }
 
-// One row's mail. `owed` is what waits, in send order, returned mail at its
-// front; `inFlight` the one batch out, by `deliver` or as a lead. A trigger
-// that finds a batch in flight sets `isRetryOwed`, tried once it settles.
 interface RowMailState {
+  // Returned mail goes back to the front.
   owed: OwedMail[];
   inFlight: readonly OwedMail[] | null;
   isAttemptQueued: boolean;
+  // A trigger came while a batch was in flight.
   isRetryOwed: boolean;
   isDropped: boolean;
   dropReason: string;
@@ -74,12 +74,12 @@ function modeFor(
   return state === 'idle' || state === 'resting' ? 'start-turn' : null;
 }
 
-// Each row's owed mail, held per row with one batch in flight at a time:
-// interrupt mail goes into a running turn, starts an idle or resting row, and
-// waits on a user-stopped row; next-turn mail joins any batch and leads the
-// row's next turn-starting write; a held row and a row with no transport
-// send nothing. A batch not taken goes back to the front with `returned`
-// receipts and waits for the row's next trigger.
+// Whether a turn-starting write to a row in `state` starts a new process.
+function startsProcess(state: RecipientState | null): boolean {
+  return state === 'resting' || state === 'user-stopped';
+}
+
+// Each row's owed mail, delivered with one batch in flight per row.
 export function createDeliveryQueue(
   deps: DeliveryQueueDeps,
 ): DeliveryQueue & Disposable {
@@ -122,6 +122,14 @@ export function createDeliveryQueue(
         copy,
         reason: fields.reason ?? null,
       });
+    }
+  };
+
+  const dropProcessScoped = (rowId: string, row: RowMailState): void => {
+    const stale = row.owed.filter(({ message }) => isProcessScoped(message));
+    if (stale.length > 0) {
+      row.owed = row.owed.filter(({ message }) => !isProcessScoped(message));
+      writeReceipts(rowId, stale, 'dropped', { reason: NEW_PROCESS_REASON });
     }
   };
 
@@ -171,14 +179,21 @@ export function createDeliveryQueue(
 
   const attempt = async (rowId: string, row: RowMailState): Promise<void> => {
     row.isAttemptQueued = false;
-    if (isDisposed || row.isDropped || held.has(rowId)) {
+    const isClosedToDelivery = isDisposed || row.isDropped || held.has(rowId);
+    if (isClosedToDelivery) {
       return;
     }
     if (row.inFlight !== null) {
       row.isRetryOwed = true;
       return;
     }
-    const mode = modeFor(transport.stateOf(rowId), row.owed);
+    const state = transport.stateOf(rowId);
+    const isProcessStart =
+      startsProcess(state) && modeFor(state, row.owed) !== null;
+    if (isProcessStart) {
+      dropProcessScoped(rowId, row);
+    }
+    const mode = modeFor(state, row.owed);
     if (mode === null) {
       return;
     }
@@ -202,7 +217,8 @@ export function createDeliveryQueue(
   // them all.
   const trigger = (rowId: string): void => {
     const row = rows.get(rowId);
-    if (row === undefined || isDisposed) {
+    const isUntriable = row === undefined || isDisposed;
+    if (isUntriable) {
       return;
     }
     if (row.inFlight !== null) {
@@ -220,8 +236,16 @@ export function createDeliveryQueue(
       });
   };
 
+  // Read by chat at a turn-starting write, before the write starts a process.
   const leadFor = (rowId: string): LeadBatch | null => {
     const row = rows.get(rowId);
+    const isProcessStart =
+      row !== undefined &&
+      !isDisposed &&
+      startsProcess(transport.stateOf(rowId));
+    if (isProcessStart) {
+      dropProcessScoped(rowId, row);
+    }
     const isLeadable =
       row !== undefined &&
       !isDisposed &&

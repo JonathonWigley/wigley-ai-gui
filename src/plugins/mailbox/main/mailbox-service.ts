@@ -19,59 +19,53 @@ import {
 import type { DeliveryQueue } from './delivery';
 import { type GuardLimits, guardRefusal } from './guards';
 import { dayOf, type MailStore } from './mail-store';
-import { owedOf } from './owed';
+import { owedOf, type Recipient, recipientsOf } from './owed';
 import { deliveryOf } from './policy';
 import { openDeadlines, type QuestionDeadline } from './question-deadlines';
-import { managerCopiesOf, managerOf, refusalOf } from './reporting-lines';
-import { viewMailOf } from './views';
+import { managerCopiesOf, refusalOf } from './reporting-lines';
+import { involvedRows, isInView, rowsShowing, viewMailOf } from './views';
 
 // The most code points of a message's subject.
 const SUBJECT_MAX = 200;
 
-// The mailbox the tools call. `byKey` is the id a sender's `key` first
-// stored; `visibleTo` whether the message shows in the row's Messages
-// section; `conversation` the reply chain holding the message, oldest first;
-// `read` takes the row's mail no transport delivered, marked read;
-// `latestFrom` the messages `from.rowId`'s main agent (or, with `subagents`,
-// `rowId`'s own subagents) sent `rowId`, newest first, at most `max`, marking
-// nothing read; `messagesOf` every message the row sent, was sent or was
-// copied at or before `until`, oldest first, with all its receipts;
-// `titleOf` the one title every recipient list and envelope uses;
-// `liveRows` the rows in `sessions.rows`.
+// The mailbox the tools call.
 export interface MailboxService {
   send(request: SendRequest): Promise<SendResult>;
+  // The id the sender's `key` first stored.
   byKey(sender: Sender, key: string): number | null;
   message(id: number): MailMessage | null;
+  // Whether the row may see the message.
   visibleTo(rowId: string, id: number): boolean;
+  // The reply chain holding the message, oldest first.
   conversation(id: number): readonly MailMessage[];
+  // Takes the row's mail no transport delivered, marked read.
   read(rowId: string): readonly OwedMail[];
+  // What `from.rowId`'s main agent, or with `subagents` `rowId`'s own
+  // subagents, sent `rowId`: newest first, at most `max`, none marked read.
   latestFrom(
     rowId: string,
     from: { rowId: string; subagents: boolean },
     max: number,
   ): readonly MailMessage[];
+  // Every message the row is involved in, at or before `until`, oldest first.
   messagesOf(rowId: string, until: number): readonly RowMail[];
   view(rowId: string): MailView;
+  // The one title every recipient list and envelope uses.
   titleOf(rowId: string): string;
+  // The rows in `sessions.rows`.
   liveRows(): readonly string[];
 }
 
-// What `start.ts` wires beyond the tools' service: `writeReceipt` stores,
-// emits and shows a receipt the delivery made; `restore` owes the loaded mail
-// again once chat's restore settled, writing `dropped` for a row no longer
-// live and `recorded` for a `record` message with no receipt;
-// `openDeadlines` the open questions' deadlines; `owedDays` the days holding
-// a message owed to a live row.
 export interface MailboxCore extends MailboxService {
+  // Stores, emits and shows a receipt the delivery made.
   writeReceipt(receipt: Receipt): void;
+  // Owes the loaded mail again once chat's restore settled.
   restore(): void;
   openDeadlines(): readonly QuestionDeadline[];
+  // The days holding a message owed to a live row.
   owedDays(): ReadonlySet<string>;
 }
 
-// `loaded` is the store's load. `emitReceipt` hears every receipt once it is
-// appended; `viewsChanged` the rows whose Messages section changed; `sent`
-// each message once it is stored and owed.
 export interface MailboxServiceDeps {
   store: Pick<MailStore, 'nextId' | 'appendMessage' | 'appendReceipt'>;
   loaded: {
@@ -84,15 +78,12 @@ export interface MailboxServiceDeps {
   lines(): LinesState;
   titleOf(rowId: string): string;
   liveRows(): readonly string[];
+  // Hears every receipt once it is appended.
   emitReceipt(receipt: Receipt): void;
   viewsChanged(rowIds: readonly string[]): void;
+  // Hears each message once it is stored and owed.
   sent(message: MailMessage): void;
   log: PluginLog;
-}
-
-interface Recipient {
-  rowId: string;
-  copy: boolean;
 }
 
 // A sender's `receipts` promise not yet settled.
@@ -111,32 +102,8 @@ function keyIndexOf(sender: Sender, key: string): string {
   return `${senderKeyOf(sender)}\n${key}`;
 }
 
-function recipientsOf(message: MailMessage): Recipient[] {
-  return [
-    ...message.to.map((rowId) => ({ rowId, copy: false })),
-    ...message.copies.map((rowId) => ({ rowId, copy: true })),
-  ];
-}
-
-function senderRowOf(message: MailMessage): string | null {
-  return 'agent' in message.from ? message.from.agent.rowId : null;
-}
-
 function isFinal(state: ReceiptState): boolean {
   return FINAL_RECEIPT_STATES.includes(state);
-}
-
-// The rows whose Messages section shows `message`: its sender, recipients and
-// copies, and the manager of each.
-function rowsShowing(message: MailMessage, lines: LinesState): string[] {
-  const sender = senderRowOf(message);
-  const rows = [
-    ...(sender === null ? [] : [sender]),
-    ...message.to,
-    ...message.copies,
-  ];
-  const managers = rows.flatMap((rowId) => managerOf(rowId, lines) ?? []);
-  return [...new Set([...rows, ...managers])];
 }
 
 // The id of the first message of `message`'s reply chain loaded.
@@ -146,9 +113,10 @@ function chainRootOf(
 ): number {
   const seen = new Set<number>();
   let current = message;
-  while (current.replyTo !== null && !seen.has(current.id)) {
+  while (!seen.has(current.id)) {
     seen.add(current.id);
-    const parent = byId.get(current.replyTo);
+    const parent =
+      current.replyTo === null ? undefined : byId.get(current.replyTo);
     if (parent === undefined) {
       break;
     }
@@ -157,10 +125,7 @@ function chainRootOf(
   return current.id;
 }
 
-// The mailbox over its loaded logs: sends checked, stored, given their first
-// receipts and owed in one serial order; reads, views and the key index from
-// memory; every receipt appended, emitted and settled against the senders
-// waiting on it.
+// The mailbox over its loaded logs, its sends run in one serial order.
 export function createMailboxService(deps: MailboxServiceDeps): MailboxCore {
   const { store, delivery, clock, log } = deps;
   const messages: MailMessage[] = [...deps.loaded.messages];
@@ -234,7 +199,8 @@ export function createMailboxService(deps: MailboxServiceDeps): MailboxCore {
     });
     deps.emitReceipt(receipt);
     const waiting = waiters.get(receipt.messageId);
-    if (waiting === undefined || !isFinal(receipt.state)) {
+    const canSettleWaiters = waiting !== undefined && isFinal(receipt.state);
+    if (!canSettleWaiters) {
       return;
     }
     const left = waiting.filter(
@@ -362,7 +328,8 @@ export function createMailboxService(deps: MailboxServiceDeps): MailboxCore {
     for (const recipient of recipientsOf(message)) {
       const state = sendStateOf(message, recipient, live);
       appendReceipt(receiptFor(message, recipient, state));
-      if (state === 'queued' || state === 'held') {
+      const isOwed = state === 'queued' || state === 'held';
+      if (isOwed) {
         delivery.owe(recipient.rowId, owedMailOf(message, recipient.copy));
       }
     }
@@ -370,11 +337,6 @@ export function createMailboxService(deps: MailboxServiceDeps): MailboxCore {
     deps.sent(message);
     return { ok: true, id: message.id, receipts: finalReceiptsOf(message) };
   };
-
-  const isOfRow = (message: MailMessage, rowId: string): boolean =>
-    senderRowOf(message) === rowId ||
-    message.to.includes(rowId) ||
-    message.copies.includes(rowId);
 
   const isFromSender = (
     message: MailMessage,
@@ -396,10 +358,7 @@ export function createMailboxService(deps: MailboxServiceDeps): MailboxCore {
     message: (id) => byId.get(id) ?? null,
     visibleTo(rowId, id) {
       const message = byId.get(id);
-      return (
-        message !== undefined &&
-        viewMailOf(rowId, [message], [], deps.lines()).length > 0
-      );
+      return message !== undefined && isInView(message, rowId, deps.lines());
     },
     conversation(id) {
       const message = byId.get(id);
@@ -421,7 +380,10 @@ export function createMailboxService(deps: MailboxServiceDeps): MailboxCore {
     },
     messagesOf(rowId, until) {
       return messages
-        .filter((message) => message.at <= until && isOfRow(message, rowId))
+        .filter(
+          (message) =>
+            message.at <= until && involvedRows(message).includes(rowId),
+        )
         .map((message) => ({
           message,
           receipts: receiptsById.get(message.id) ?? [],

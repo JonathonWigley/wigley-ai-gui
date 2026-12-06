@@ -41,7 +41,8 @@ function mainAgentRefusal(
       : `you report to "${titleOf(ownManager)}": write to "${titleOf(ownManager)}" or another of its workers`;
   }
   const isOwnWorker = isManager(rowId, lines) && targetManager === rowId;
-  if (targetManager === null || isOwnWorker) {
+  const isUnmanaged = targetManager === null;
+  if (isUnmanaged || isOwnWorker) {
     return null;
   }
   return `"${titleOf(target)}" reports to "${titleOf(targetManager)}": write to "${titleOf(targetManager)}"`;
@@ -77,7 +78,9 @@ export function managerCopiesOf(
   lines: LinesState,
 ): readonly string[] {
   const manager = managerOf(from.rowId, lines);
-  if (from.agentId !== null || manager === null || to.includes(manager)) {
+  const isSubagent = from.agentId !== null;
+  const isManagerWrittenTo = manager !== null && to.includes(manager);
+  if (isSubagent || manager === null || isManagerWrittenTo) {
     return [];
   }
   const isToPeer = to.some(

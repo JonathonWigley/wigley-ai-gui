@@ -130,21 +130,17 @@ function dayPath(folder: string, day: string): string {
   return `${folder}/${day}.jsonl`;
 }
 
-// The store over `messages/` and `receipts/` day files, `sequence.json` and
-// `holds.json` in plugin data. Every call runs on one serial queue, in call
-// order, so a file's lines are in append order and messages in id order. A
-// line that does not parse or validate is skipped and logged by file and
-// 1-based line; the first append to a file after a load or a failed append
-// leads with a newline, ending a line a crash may have cut.
+// The store over day files in plugin data, every call run in call order.
 export function createJsonlMailStore(deps: {
   files: Pick<Files, 'read' | 'write' | 'append' | 'list' | 'deleteFile'>;
   log: PluginLog;
 }): MailStore {
   const queue = createSerialQueue();
-  // The files whose last append in this run ended its line.
+  // Files whose last append ended its line; others lead with a newline.
   const wholeTails = new Set<string>();
   let highestId = 0;
   let next: number | null = null;
+  let isLoaded = false;
 
   const dayFiles = async (folder: string): Promise<string[]> =>
     (await deps.files.list(folder))
@@ -227,7 +223,8 @@ export function createJsonlMailStore(deps: {
       );
       return 1;
     }
-    if (!isJsonObject(value) || !isIndex(value.next)) {
+    const isSequence = isJsonObject(value) && isIndex(value.next);
+    if (!isSequence) {
       deps.log('sequence.json unreadable; ids continue from the messages');
       return 1;
     }
@@ -250,11 +247,15 @@ export function createJsonlMailStore(deps: {
         const holds = await loadedHolds();
         wholeTails.clear();
         highestId = Math.max(highestId, messages.at(-1)?.id ?? 0);
+        isLoaded = true;
         return { messages, receipts, holds };
       });
     },
     nextId() {
       return queue.run(async () => {
+        if (!isLoaded) {
+          throw new Error('nextId called before load: it could reuse an id');
+        }
         next ??= await loadedSequence();
         const id = Math.max(next, highestId + 1, 1);
         await deps.files.write(SEQUENCE_FILE, JSON.stringify({ next: id + 1 }));

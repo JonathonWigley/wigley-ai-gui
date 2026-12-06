@@ -10,7 +10,11 @@ import type {
   Transport,
   TransportOutcome,
 } from '../contract';
-import { createDeliveryQueue, type DeliveryQueue } from './delivery';
+import {
+  createDeliveryQueue,
+  type DeliveryQueue,
+  NEW_PROCESS_REASON,
+} from './delivery';
 import { mailMessage } from './mail-store.test-support';
 
 const ROW = 'row-m';
@@ -335,6 +339,104 @@ describe('createDeliveryQueue', () => {
     expect(secondRead).toBeNull();
     expect(delivery.written()).toEqual([`1 delivered ${TURN}`]);
     expect(delivery.fake.lead?.(ROW) ?? null).toBeNull();
+  });
+
+  it('puts a returned lead back ahead of the mail owed since', async () => {
+    const delivery = startQueue();
+    delivery.queue.owe(ROW, owed(1, 'note'));
+    await settle();
+
+    const first = delivery.fake.lead?.(ROW) ?? null;
+    delivery.queue.owe(ROW, owed(2, 'note'));
+    first?.returned();
+    const second = delivery.fake.lead?.(ROW) ?? null;
+
+    expect(second?.mail.map(({ message }) => message.id)).toEqual([1, 2]);
+    expect(delivery.written()).toEqual(['1 returned']);
+  });
+
+  // Breaks if role or link notes reach a new process, whose instructions carry them, or are dropped at a write into a
+  // running one.
+  it.each<{
+    name: string;
+    state: RecipientState;
+    via: 'lead' | 'interrupt';
+    carried: number[];
+    written: string[];
+  }>([
+    {
+      name: 'a lead starting a resting row',
+      state: 'resting',
+      via: 'lead',
+      carried: [3],
+      written: [
+        `1 dropped ${NEW_PROCESS_REASON}`,
+        `2 dropped ${NEW_PROCESS_REASON}`,
+      ],
+    },
+    {
+      name: 'a lead into an idle row',
+      state: 'idle',
+      via: 'lead',
+      carried: [1, 2, 3],
+      written: [],
+    },
+    {
+      name: 'an interrupt starting a resting row',
+      state: 'resting',
+      via: 'interrupt',
+      carried: [3, 4],
+      written: [
+        `1 dropped ${NEW_PROCESS_REASON}`,
+        `2 dropped ${NEW_PROCESS_REASON}`,
+        `3 delivered ${TURN}`,
+        `4 delivered ${TURN}`,
+      ],
+    },
+    {
+      name: 'an interrupt into an idle row',
+      state: 'idle',
+      via: 'interrupt',
+      carried: [1, 2, 3, 4],
+      written: [1, 2, 3, 4].map((id) => `${id} delivered ${TURN}`),
+    },
+  ])(
+    'drops role and link notes only at $name',
+    async ({ state, via, carried, written }) => {
+      const delivery = startQueue();
+      delivery.fake.state = state;
+      const kinds: MailKind[] = ['role-changed', 'link-changed', 'note'];
+      if (via === 'interrupt') {
+        kinds.push('question');
+      }
+
+      kinds.forEach((kind, index) =>
+        delivery.queue.owe(ROW, owed(index + 1, kind)),
+      );
+      await settle();
+      const lead = via === 'lead' ? (delivery.fake.lead?.(ROW) ?? null) : null;
+      const carriedIds =
+        via === 'lead'
+          ? lead?.mail.map(({ message }) => message.id)
+          : delivery.fake.calls.flatMap(({ ids }) => ids);
+
+      expect(carriedIds).toEqual(carried);
+      expect(delivery.written()).toEqual(written);
+    },
+  );
+
+  it('writes dropped for a batch in flight when the row ends', async () => {
+    const delivery = startQueue();
+    const outcome = deferred<TransportOutcome>();
+    delivery.fake.outcome = () => outcome.promise;
+    delivery.queue.owe(ROW, owed(1));
+    await settle();
+
+    delivery.queue.drop(ROW, 'closed');
+    outcome.resolve({ taken: false });
+    await settle();
+
+    expect(delivery.written()).toEqual(['1 dropped closed']);
   });
 
   it('drops owed mail and ends the hold when the row ends', async () => {

@@ -27,6 +27,18 @@ const INTERRUPTING_COPY_KINDS: readonly MailKind[] = [
   'decision',
 ];
 
+// The instructions a new process starts with carry the current role and link.
+const PROCESS_SCOPED_KINDS: readonly MailKind[] = [
+  'role-changed',
+  'link-changed',
+];
+
+// Whether `message` is owed only to the process it was sent to: a write that
+// starts a new process drops it.
+export function isProcessScoped(message: MailMessage): boolean {
+  return PROCESS_SCOPED_KINDS.includes(message.kind);
+}
+
 function needsManager(message: MailMessage): boolean {
   return message.data?.kind === 'worker-stopped' && message.data.needsManager;
 }
@@ -35,7 +47,8 @@ function deliveryByKind(message: MailMessage, copy: boolean): Delivery {
   const direct = needsManager(message)
     ? 'interrupt'
     : DIRECT_DELIVERY[message.kind];
-  if (!copy || direct === 'record') {
+  const keepsDirectDelivery = !copy || direct === 'record';
+  if (keepsDirectDelivery) {
     return direct;
   }
   return INTERRUPTING_COPY_KINDS.includes(message.kind)

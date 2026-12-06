@@ -8,6 +8,9 @@ import type { QuestionDeadline } from './question-deadlines';
 // The longest one deadline timer waits before it looks again.
 export const DEADLINE_CHECK_MAX_MS = 86_400_000;
 
+// How long after a failed `question-unanswered` send it is tried again.
+export const UNANSWERED_RETRY_MS = 60_000;
+
 // `deadlines` reads the open questions' deadlines; `onSent` hears each stored
 // send.
 export interface AppEventsDeps {
@@ -49,12 +52,13 @@ function unansweredRequest(deadline: QuestionDeadline): SendRequest {
 
 // The mailbox's own app events: a `question-unanswered` to the asker, and to
 // the manager a question between two of its workers was copied to, once the
-// question's `answerBy` passes with no answer. One timer waits for the
-// earliest open deadline, at most `DEADLINE_CHECK_MAX_MS` at a time, and is
-// set again at start and after every send.
+// question's `answerBy` passes with no answer, a failed send tried again
+// `UNANSWERED_RETRY_MS` later.
 export function startAppEvents(deps: AppEventsDeps): Disposable {
   const { clock, timers, log } = deps;
   const sending = new Set<number>();
+  // Question id → when a failed send is tried again.
+  const retryAt = new Map<number, number>();
   let handle: number | null = null;
   let isStopped = false;
 
@@ -62,25 +66,35 @@ export function startAppEvents(deps: AppEventsDeps): Disposable {
     deps
       .deadlines()
       .filter(({ questionId }) => !sending.has(questionId))
+      .map((deadline) => ({
+        ...deadline,
+        due: Math.max(deadline.due, retryAt.get(deadline.questionId) ?? 0),
+      }))
       .sort((a, b) => a.due - b.due);
 
   const sendUnanswered = (deadline: QuestionDeadline): void => {
-    sending.add(deadline.questionId);
+    const { questionId } = deadline;
+    const failed = (why: string): void => {
+      log(`question-unanswered for #${questionId} ${why}`);
+      retryAt.set(questionId, clock.now() + UNANSWERED_RETRY_MS);
+    };
+    sending.add(questionId);
     deps
       .send(unansweredRequest(deadline))
       .then((result) => {
-        if (!result.ok) {
-          log(
-            `question-unanswered for #${deadline.questionId} refused: ${result.refusal}`,
-          );
+        if (result.ok) {
+          retryAt.delete(questionId);
+        } else {
+          failed(`refused: ${result.refusal}`);
         }
       })
       .catch((error: unknown) => {
-        log(
-          `question-unanswered for #${deadline.questionId} not sent: ${errorText(error)}`,
-        );
+        failed(`not sent: ${errorText(error)}`);
       })
-      .finally(() => sending.delete(deadline.questionId));
+      .finally(() => {
+        sending.delete(questionId);
+        schedule();
+      });
   };
 
   const fire = (): void => {
@@ -103,7 +117,8 @@ export function startAppEvents(deps: AppEventsDeps): Disposable {
       handle = null;
     }
     const [earliest] = openDeadlines();
-    if (isStopped || earliest === undefined) {
+    const hasNothingToWaitFor = isStopped || earliest === undefined;
+    if (hasNothingToWaitFor) {
       return;
     }
     const wait = Math.max(0, earliest.due - clock.now());

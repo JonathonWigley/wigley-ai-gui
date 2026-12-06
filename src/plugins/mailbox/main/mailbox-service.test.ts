@@ -12,7 +12,7 @@ import type {
 import { createDeliveryQueue } from './delivery';
 import { createMailboxService } from './mailbox-service';
 import type { MailStore } from './mail-store';
-import { localAt, mailMessage } from './mail-store.test-support';
+import { localAt, mailMessage, receipt } from './mail-store.test-support';
 import { createMemoryMailStore } from './memory-mail-store';
 
 const NOW = localAt(5, 9, 0);
@@ -57,6 +57,8 @@ function request(fields: Partial<SendRequest> = {}): SendRequest {
 function startService(
   options: {
     loaded?: readonly MailMessage[];
+    loadedReceipts?: readonly Receipt[];
+    holds?: readonly string[];
     store?: MailStore;
   } = {},
 ) {
@@ -77,14 +79,17 @@ function startService(
   const delivery = createDeliveryQueue({
     transport,
     store,
-    holds: [],
+    holds: options.holds ?? [],
     clock: { now: () => NOW },
     writeReceipt: (receipt) => service.writeReceipt(receipt),
     log: () => undefined,
   });
   const service = createMailboxService({
     store,
-    loaded: { messages: options.loaded ?? [], receipts: [] },
+    loaded: {
+      messages: options.loaded ?? [],
+      receipts: options.loadedReceipts ?? [],
+    },
     delivery,
     clock: { now: () => NOW },
     limits: () => ({ bodyCap: 1000, sendsPerMinute: 10 }),
@@ -204,7 +209,18 @@ describe('createMailboxService', () => {
     },
   );
 
-  it.each<{ name: string; request: SendRequest; expected: string[] }>([
+  it.each<{
+    name: string;
+    request: SendRequest;
+    holds?: string[];
+    expected: string[];
+  }>([
+    {
+      name: 'a send to a held row is held',
+      request: request({ kind: 'question' }),
+      holds: ['row-b'],
+      expected: ['row-b held false'],
+    },
     {
       name: 'a note between workers copies their manager',
       request: request({ from: agent('row-w1'), to: ['row-w2'] }),
@@ -226,8 +242,8 @@ describe('createMailboxService', () => {
     },
   ])(
     'writes the first receipts when $name',
-    async ({ request: sent, expected }) => {
-      const { service, store } = startService();
+    async ({ request: sent, holds, expected }) => {
+      const { service, store } = startService({ holds });
 
       const result = await service.send(sent);
       const { messages, receipts } = await store.load();
@@ -384,5 +400,45 @@ describe('createMailboxService', () => {
     const mail = service.messagesOf('row-a', NOW - 1000);
 
     expect(mail.map(({ message }) => message.id)).toEqual([1, 2, 4]);
+  });
+
+  it("restore owes live mail again, drops a gone row's and records a record kind", async () => {
+    const { service, emitted } = startService({
+      loaded: [
+        mailMessage({ id: 1, kind: 'question', to: ['row-b'] }),
+        mailMessage({ id: 2, kind: 'question', to: ['row-gone'] }),
+        mailMessage({ id: 3, kind: 'progress', to: ['row-b'] }),
+        mailMessage({ id: 4, kind: 'question', to: ['row-a'] }),
+      ],
+      loadedReceipts: [
+        receipt({ messageId: 1, rowId: 'row-b', state: 'returned' }),
+        receipt({ messageId: 4, rowId: 'row-a', state: 'delivered', turn: 2 }),
+      ],
+    });
+
+    service.restore();
+    await settle();
+
+    expect(
+      emitted
+        .map(({ messageId, rowId, state }) => `${messageId} ${rowId} ${state}`)
+        .sort(),
+    ).toEqual(['1 row-b delivered', '2 row-gone dropped', '3 row-b recorded']);
+  });
+
+  it('owedDays lists the days of mail owed to a live row', () => {
+    const { service } = startService({
+      loaded: [
+        mailMessage({ id: 1, at: localAt(2, 9, 0), to: ['row-b'] }),
+        mailMessage({ id: 2, at: localAt(3, 9, 0), to: ['row-b'] }),
+        mailMessage({ id: 3, at: localAt(4, 9, 0), to: ['row-gone'] }),
+      ],
+      loadedReceipts: [
+        receipt({ messageId: 1, rowId: 'row-b', state: 'delivered', turn: 1 }),
+        receipt({ messageId: 2, rowId: 'row-b', state: 'held' }),
+      ],
+    });
+
+    expect([...service.owedDays()]).toEqual(['2026-12-03']);
   });
 });
