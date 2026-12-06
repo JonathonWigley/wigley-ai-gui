@@ -62,6 +62,7 @@ import { createCompletionRows, descriptionDraw } from './completion-rows';
 import { mountChatView, type TabPlace } from './chat-view';
 import { createImageViewer } from './image-viewer';
 import { createMainAgentPart } from './main-agent-part';
+import { createMessageTools } from './message-tools';
 import { createPicker } from './picker';
 import { readChatLayout } from './read-chat-layout';
 import { createRowClock } from './row-clock';
@@ -98,7 +99,8 @@ type ChatApi = PageApi<typeof chatManifest, ChatChannel>;
 // keys (`nextSection` to `hubHalfPageUp`) walk, fold and scroll its sections; chat's own
 // Main agent section holds the activity dock, and its Session section the
 // session's facts with the tags other plugins put on its header
-// (`setHeaderTag`). Images
+// (`setHeaderTag`). The tools other plugins add (`addMessageTool`) draw their
+// main agent calls as the agent's messages. Images
 // pasted or dropped into a Chat tab attach to its next message, other files go
 // into the box as file chips, and a sent message's images open full size in
 // the image viewer. The picker, the deny
@@ -194,6 +196,7 @@ export const chatPagePart: PagePart<typeof chatManifest> = {
     const runKey = keyRunner(api.commands, services.log);
     const layouts = createChatLayouts(services.log);
     const entryRenderers = createEntryRenderers(services.log);
+    const messageTools = createMessageTools();
     // What every surface's layout kit reads.
     const partDeps = {
       layouts,
@@ -334,6 +337,7 @@ export const chatPagePart: PagePart<typeof chatManifest> = {
       layouts,
       renderers: entryRenderers,
       entryParts,
+      messageTools,
       composerParts,
       statusParts,
       sideParts,
@@ -463,7 +467,12 @@ export const chatPagePart: PagePart<typeof chatManifest> = {
       },
       setHeaderTag: (sessionId, sourceId, tag) =>
         sessionPart.setHeaderTag(sessionId, sourceId, tag),
+<<<<<<< HEAD
       rowProfileName: (sessionId) => rowProfile.nameOf(sessionId),
+=======
+      addMessageTool: (toolName) =>
+        consumer.track(messageTools.add(toolName)),
+>>>>>>> 83bf34248 (Chat message tools: a tool call that draws as the agent's message (plan task 01))
     });
     return {
       commands: {

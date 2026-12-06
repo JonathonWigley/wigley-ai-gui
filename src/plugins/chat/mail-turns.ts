@@ -63,9 +63,10 @@ function isMailOnlyTurn(turn: readonly ChatEntry[]): boolean {
 
 // The ids of the entries a chat-only row draws nothing of: every entry of a
 // harness turn mail alone started, from its first message on, but an error
-// notice.
+// notice and an entry `shownAnyway` passes.
 export function mailTurnEntryIds(
   entries: readonly ChatEntry[],
+  shownAnyway: (entry: ChatEntry) => boolean = () => false,
 ): ReadonlySet<string> {
   const ids = new Set<string>();
   for (const turn of harnessTurns(entries)) {
@@ -75,7 +76,7 @@ export function mailTurnEntryIds(
     const firstMessage = turn.findIndex((entry) => entry.kind === 'user');
     for (const entry of turn.slice(firstMessage)) {
       const isError = entry.kind === 'notice' && entry.tone === 'error';
-      if (!isError) {
+      if (!isError && !shownAnyway(entry)) {
         ids.add(entry.id);
       }
     }

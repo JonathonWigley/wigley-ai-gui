@@ -462,6 +462,14 @@ const permission = (id: string): ChatEntry => ({
   answer: null,
   raw: [],
 });
+// A main agent call of `tell_user` with `input`, `fields` over the rest.
+const tellUser = (
+  id: string,
+  input: unknown,
+  fields: Partial<Extract<ChatEntry, { kind: 'tool' }>> = {},
+): ChatEntry => ({ ...tool(id), name: 'tell_user', input, ...fields });
+const isTellUser = (entry: ChatEntry) =>
+  entry.kind === 'tool' && entry.name === 'tell_user';
 const result = (id: string): ChatEntry => ({
   kind: 'result',
   id,
@@ -542,7 +550,8 @@ function activityShown(
 // A list over `shown`, in session `s1`, drawing `entryParts` wherever a layout
 // places them, its layouts, entry renderers, logs, toasts, disposed anchors,
 // timers, a clock whose `time` the test sets, the ids each pending row click
-// pulled back, and the counts of `placeChanged` and `focusChanged` calls.
+// pulled back, the counts of `placeChanged` and `focusChanged` calls, and the
+// tool names `isMessageTool` answers true for, which the test fills.
 // `put` puts an entry into the session's list, replacing the one holding its
 // id.
 const TURN_LINE_CLASS = 'chat-turn-line-slot';
@@ -565,6 +574,7 @@ function setUpList(
   const clock = { time: 1000, now: () => clock.time };
   const placeChanges = { count: 0 };
   const focusChanges = { count: 0 };
+  const messageTools = new Set<string>();
   const list = createEntryList({
     layouts,
     renderers,
@@ -621,6 +631,8 @@ function setUpList(
     focusChanged: () => {
       focusChanges.count++;
     },
+    isMessageTool: (entry) =>
+      entry.kind === 'tool' && messageTools.has(entry.name),
   });
   const held = new Map<string, ChatEntry>();
   const put = (entry: ChatEntry) => {
@@ -642,6 +654,7 @@ function setUpList(
     renderers,
     placeChanges,
     focusChanges,
+    messageTools,
     put,
     entries,
   };
@@ -3776,8 +3789,60 @@ describe('mail', () => {
       chatOnly: true,
       expected: assistant('done'),
     },
+    {
+      given: 'full row, a message tool call',
+      entry: tellUser('t1', { text: ' Done \n' }),
+      chatOnly: false,
+      expected: {
+        kind: 'assistant',
+        id: 't1',
+        at: 1000,
+        agentId: MAIN_AGENT_ID,
+        text: 'Done',
+        streaming: false,
+        raw: [],
+      },
+    },
+    {
+      given: 'full row, a message tool call with no text yet',
+      entry: tellUser('t1', {}),
+      chatOnly: false,
+      expected: tellUser('t1', {}),
+    },
+    {
+      given: 'full row, a message tool call with blank text',
+      entry: tellUser('t1', { text: '  ' }),
+      chatOnly: false,
+      expected: tellUser('t1', { text: '  ' }),
+    },
+    {
+      given: 'full row, a call of a tool not registered',
+      entry: { ...tool('t1'), input: { text: 'Done' } },
+      chatOnly: false,
+      expected: { ...tool('t1'), input: { text: 'Done' } },
+    },
+    {
+      given: 'full row, a message tool call that failed',
+      entry: tellUser(
+        't1',
+        { text: 'Done' },
+        { result: { text: 'not a manager', isError: true } },
+      ),
+      chatOnly: false,
+      expected: tellUser(
+        't1',
+        { text: 'Done' },
+        { result: { text: 'not a manager', isError: true } },
+      ),
+    },
+    {
+      given: "full row, a subagent's message tool call",
+      entry: tellUser('t1', { text: 'Done' }, { agentId: 'agent-1' }),
+      chatOnly: false,
+      expected: tellUser('t1', { text: 'Done' }, { agentId: 'agent-1' }),
+    },
   ])('shownEntry_ByRowAndEntry: $given', ({ entry, chatOnly, expected }) => {
-    expect(shownEntry(entry, chatOnly)).toEqual(expected);
+    expect(shownEntry(entry, chatOnly, isTellUser)).toEqual(expected);
   });
 
   // Breaks if a turn mail alone started draws its steps, reply or end on a chat-only row.
@@ -3819,8 +3884,19 @@ describe('mail', () => {
       ],
       added: 4,
     },
+    {
+      given: 'a message tool call in a worker-woken turn',
+      entries: [
+        mailEntry('u1', 'tests pass'),
+        assistantText('a1', 'noted'),
+        tellUser('t1', { text: 'Done' }),
+        result('r1'),
+      ],
+      added: 1,
+    },
   ])('mail_WorkerWokenTurn_DrawsWhatItMust ($given)', ({ entries, added }) => {
-    const { list, put } = setUpList(activityShown());
+    const { list, put, messageTools } = setUpList(activityShown());
+    messageTools.add('tell_user');
     list.setChatOnly(true);
     put(userText('u0', 'hi'));
     put(result('r0'));
@@ -3877,6 +3953,33 @@ describe('mail', () => {
     counts.push(drawnSlots(list.element).length);
 
     expect(counts).toEqual([2, 1, 2]);
+  });
+
+  // Breaks if a registry change leaves the open list drawing a call the old way.
+  it('messageTools_Changed_RedrawsTheCallInItsSlot', () => {
+    const { list, put, messageTools } = setUpList(activityShown());
+    put(userText('u1', 'go'));
+    put(tellUser('t1', { text: 'Done' }));
+    put(result('r1'));
+    const drawnAs = () => {
+      const slot = drawnSlots(list.element).find(
+        (each) => each.dataset.chatEntry === 't1',
+      );
+      if (slot === undefined) {
+        return 'none';
+      }
+      return slot.querySelector('.chat-assistant') === null ? 'step' : 'message';
+    };
+    const drawn = [drawnAs()];
+
+    messageTools.add('tell_user');
+    list.messageToolsChanged();
+    drawn.push(drawnAs());
+    messageTools.delete('tell_user');
+    list.messageToolsChanged();
+    drawn.push(drawnAs());
+
+    expect(drawn).toEqual(['step', 'message', 'step']);
   });
 
   it('mail_ReceivedOnLatestDrawn', () => {

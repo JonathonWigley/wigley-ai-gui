@@ -413,8 +413,11 @@ interview on 2026-10-23; this file is the record of both.
       draws each user entry with its mail taken out, with its images; an entry left with no text and no images draws
       nothing, and neither does a pending row whose message carries mail. A harness turn that mail alone started (its
       first message came before any work of the agent's, and each message it took in holds mail and no other text
-      or image) draws nothing there from that message on: no steps, no reply, no result, an error notice excepted. A message of the user's that joins such a turn draws the whole
-      turn, and the list rebuilds when one does. Every other turn mail started draws as before. `Received` goes
+      or image) draws nothing there from that message on: no steps, no reply, no result, an error notice and a message tool call excepted. A message of the user's that joins such a turn draws the whole
+      turn, and the list rebuilds when one does. Every other turn mail started draws as before. A message tool call
+      is the main agent's call of a tool another plugin adds through `addMessageTool`, whose input's `text` is a
+      non-blank string and whose call did not fail: every row draws it as a plain assistant message holding that
+      text, in its step's place, and chat knows no such tool by name. `Received` goes
       on the latest drawn user message. Chat knows no reason
       for it: another plugin decides through `addChatOnly`, a reader asked per row, and chat publishes the
       answer as `ChatSessionInfo.chatOnly`, true when any reader says so; the same flag draws the row's composer as

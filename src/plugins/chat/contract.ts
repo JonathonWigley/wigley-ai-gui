@@ -1245,6 +1245,14 @@ export type CompletionRowDraw = (
 // without writing `uiState`. Holds stack: the hub stays shown while any hold
 // lives. Each dispose after the first does nothing. The last dispose shows the
 // hub and the section as `uiState` holds them then.
+// `addMessageTool` makes each main agent call of tool `toolName` (the
+// harness's full name, such as an MCP tool's `mcp__<server>__<tool>`) whose
+// input's `text` is a non-blank string and whose call did not fail draw in
+// every Chat tab as the agent's message holding that text, until its
+// `dispose`; on a chat-only row it draws even in a turn mail alone started,
+// which the row otherwise leaves out. A name added more than once stays
+// added until its last `dispose`; a name's first add and its last `dispose`
+// each redraw every Chat tab's entries.
 // `setHeaderTag` sets the tag `sourceId` holds on the session hub's Session
 // header, null removing it, as sessions' `setRowTag` does on a row: the header
 // draws its tags after the model and effort, in the order each source first
@@ -1283,7 +1291,11 @@ export interface ChatPageExports {
   addEntryPart<K extends AnyEntryKind>(part: ChatEntryPart<K>): Disposable;
   showHubForNow(sectionId: string): Disposable;
   setHeaderTag(sessionId: string, sourceId: string, tag: RowTag | null): void;
+<<<<<<< HEAD
   rowProfileName(sessionId: string): string | null;
+=======
+  addMessageTool(toolName: string): Disposable;
+>>>>>>> 83bf34248 (Chat message tools: a tool call that draws as the agent's message (plan task 01))
 }
 
 // Draws entries of `kind`, a known kind or a harness's own

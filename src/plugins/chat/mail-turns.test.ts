@@ -64,6 +64,21 @@ function result(id: string): ChatEntry {
   };
 }
 
+function tellUser(id: string, text: string): ChatEntry {
+  return {
+    kind: 'tool',
+    id,
+    at: 0,
+    agentId: MAIN_AGENT_ID,
+    toolUseId: `use-${id}`,
+    name: 'tell_user',
+    input: { text },
+    summary: text,
+    result: null,
+    raw: [],
+  };
+}
+
 function errorNotice(id: string): ChatEntry {
   return {
     kind: 'notice',
@@ -153,10 +168,31 @@ describe('mail turns', () => {
       ],
       hidden: ['u1', 'a1', 'r1'],
     },
+    {
+      given: 'a call shown anyway in a mail turn',
+      entries: [
+        user('u1', MAIL),
+        reply('a1', 'x'),
+        tellUser('t1', 'Done'),
+        reply('a2', 'y'),
+      ],
+      shownAnyway: (entry: ChatEntry) => entry.kind === 'tool',
+      hidden: ['u1', 'a1', 'a2'],
+    },
+    {
+      given: 'the same call with nothing shown anyway',
+      entries: [
+        user('u1', MAIL),
+        reply('a1', 'x'),
+        tellUser('t1', 'Done'),
+        reply('a2', 'y'),
+      ],
+      hidden: ['u1', 'a1', 't1', 'a2'],
+    },
   ])(
     'mailTurnEntryIds leaves out the turns mail alone started ($given)',
-    ({ entries, hidden }) => {
-      expect([...mailTurnEntryIds(entries)]).toEqual(hidden);
+    ({ entries, shownAnyway, hidden }) => {
+      expect([...mailTurnEntryIds(entries, shownAnyway)]).toEqual(hidden);
     },
   );
 

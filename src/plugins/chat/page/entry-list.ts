@@ -106,7 +106,8 @@ import { resultStepCount } from './working-turn';
 // draws and hides it. `placeChanged` hears each change of `place()` once: the
 // cursor, a run, or an expander as the list reads it at its entry's draw or
 // toggle. `focusChanged` hears each change of the focused
-// stop at once, inside the call that moved it.
+// stop at once, inside the call that moved it. `isMessageTool` is whether a
+// tool entry calls a tool whose calls draw as messages (`shownEntry`).
 export interface EntryListDeps {
   layouts: ChatLayouts;
   renderers: Pick<EntryRenderers, 'pick'>;
@@ -122,6 +123,7 @@ export interface EntryListDeps {
   turnLine: HTMLElement;
   placeChanged(): void;
   focusChanged(): void;
+  isMessageTool(entry: ChatEntry): boolean;
 }
 
 // The part of a Chat tab's place the list holds.
@@ -196,6 +198,9 @@ export interface EntryList {
   // pending row whose message carries mail draws only while false. A change
   // rebuilds the list from the entries last given; before any, it is only kept.
   setChatOnly(chatOnly: boolean): void;
+  // Rebuilds the list from the entries last given, after `isMessageTool`'s
+  // answers changed; before any entries, does nothing.
+  messageToolsChanged(): void;
   // Moves one stop, a block being a stop of its own; the focused stop after the
   // move, null with no stops. A move onto the last stop scrolls to the bottom and
   // follows, unless the stop is too tall for the visible band: then it scrolls
@@ -909,8 +914,13 @@ export function createEntryList(deps: EntryListDeps): EntryList {
   const rebuild = (next: readonly ChatEntry[]) => {
     lastEntries = next;
     activityInTranscript = isActivityInTranscript(deps.layouts.shown());
-    leftOutTurnIds = leftOutTurnIdsOf(next, chatOnly);
-    const shown = shownEntries(next, chatOnly, leftOutTurnIds);
+    leftOutTurnIds = leftOutTurnIdsOf(next, chatOnly, deps.isMessageTool);
+    const shown = shownEntries(
+      next,
+      chatOnly,
+      leftOutTurnIds,
+      deps.isMessageTool,
+    );
     entries = transcriptEntries(shown, activityInTranscript);
     const openStates = new Map(
       [...slots].map(([id, slot]) => [id, slot.kit.expanders.openStates()]),
@@ -953,19 +963,31 @@ export function createEntryList(deps: EntryListDeps): EntryList {
     put(entry, next) {
       const leftOutBefore = leftOutTurnIds;
       const heldBefore = lastEntries ?? [];
-      const leftOutNow = leftOutTurnIdsOf(next, chatOnly);
+      const leftOutNow = leftOutTurnIdsOf(next, chatOnly, deps.isMessageTool);
       // A message of the user's joining a turn mail started shows the
       // whole turn, and a turn can come to be left out: either redraws.
       const isATurnShownOrHidden = heldBefore.some(
         (held) => leftOutBefore.has(held.id) !== leftOutNow.has(held.id),
       );
-      if (isATurnShownOrHidden) {
+      // A call turning into a message, or back into a step, moves between
+      // the runs and the messages: it redraws too.
+      const isMessage = (held: ChatEntry) =>
+        messageToolText(held, deps.isMessageTool) !== null;
+      const before = heldBefore.find((held) => held.id === entry.id);
+      const isMessageTurned =
+        before !== undefined && isMessage(before) !== isMessage(entry);
+      if (isATurnShownOrHidden || isMessageTurned) {
         rebuild(next);
         return;
       }
       lastEntries = next;
       leftOutTurnIds = leftOutNow;
-      const shown = shownEntries(next, chatOnly, leftOutNow);
+      const shown = shownEntries(
+        next,
+        chatOnly,
+        leftOutNow,
+        deps.isMessageTool,
+      );
       entries = transcriptEntries(shown, activityInTranscript);
       const drawn = shown.find((held) => held.id === entry.id) ?? null;
       const slot = slots.get(entry.id);
@@ -1001,6 +1023,11 @@ export function createEntryList(deps: EntryListDeps): EntryList {
         return;
       }
       chatOnly = next;
+      if (lastEntries !== null) {
+        rebuild(lastEntries);
+      }
+    },
+    messageToolsChanged() {
       if (lastEntries !== null) {
         rebuild(lastEntries);
       }
@@ -1235,13 +1262,28 @@ function transcriptEntries(
   return entries.filter((entry) => isInTranscript(entry, activityInTranscript));
 }
 
-// `entry` as the list draws it. A user entry holding mail loses it on a
-// chat-only row, and is null when no text or image is left. Every other entry,
-// and every entry on any other row, is as is.
+// `entry` as the list draws it. A message tool entry (`messageToolText`) draws
+// on every row as the main agent's message holding its text, under its own id.
+// A user entry holding mail loses it on a chat-only row, and is null when no
+// text or image is left. Every other entry, and every entry on any other row,
+// is as is.
 export function shownEntry(
   entry: ChatEntry,
   chatOnly: boolean,
+  isMessageTool: (entry: ChatEntry) => boolean,
 ): ChatEntry | null {
+  const messageText = messageToolText(entry, isMessageTool);
+  if (messageText !== null) {
+    return {
+      kind: 'assistant',
+      id: entry.id,
+      at: entry.at,
+      agentId: MAIN_AGENT_ID,
+      text: messageText,
+      streaming: false,
+      raw: entry.raw,
+    };
+  }
   if (entry.kind !== 'user' || !chatOnly) {
     return entry;
   }
@@ -1253,13 +1295,42 @@ export function shownEntry(
   return isLeftEmpty ? null : { ...entry, text: rest };
 }
 
+// The text of a message tool entry: the main agent's call of a tool
+// `isMessageTool` names, whose call did not fail and whose `input.text` is a
+// non-blank string, that text trimmed; null for every other entry.
+function messageToolText(
+  entry: ChatEntry,
+  isMessageTool: (entry: ChatEntry) => boolean,
+): string | null {
+  if (entry.kind !== 'tool' || entry.agentId !== MAIN_AGENT_ID) {
+    return null;
+  }
+  const hasFailed = entry.result?.isError === true;
+  if (hasFailed || !isMessageTool(entry)) {
+    return null;
+  }
+  const { input } = entry;
+  const text =
+    typeof input === 'object' && input !== null && 'text' in input
+      ? input.text
+      : null;
+  return typeof text === 'string' && text.trim() !== '' ? text.trim() : null;
+}
+
 // The ids of the entries a chat-only row leaves out with the turn
-// mail alone started them in; none on any other row.
+// mail alone started them in, a message tool entry kept; none on any other
+// row.
 function leftOutTurnIdsOf(
   entries: readonly ChatEntry[],
   chatOnly: boolean,
+  isMessageTool: (entry: ChatEntry) => boolean,
 ): ReadonlySet<string> {
-  return chatOnly ? mailTurnEntryIds(entries) : new Set();
+  return chatOnly
+    ? mailTurnEntryIds(
+        entries,
+        (entry) => messageToolText(entry, isMessageTool) !== null,
+      )
+    : new Set();
 }
 
 // One row per message `text` holds, in order, and the text a layout draws
@@ -1291,12 +1362,13 @@ function shownEntries(
   entries: readonly ChatEntry[],
   chatOnly: boolean,
   leftOutTurnIds: ReadonlySet<string>,
+  isMessageTool: (entry: ChatEntry) => boolean,
 ): ChatEntry[] {
   return entries.flatMap((entry) => {
     if (leftOutTurnIds.has(entry.id)) {
       return [];
     }
-    const shown = shownEntry(entry, chatOnly);
+    const shown = shownEntry(entry, chatOnly, isMessageTool);
     return shown === null ? [] : [shown];
   });
 }
