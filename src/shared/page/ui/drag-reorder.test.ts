@@ -291,6 +291,21 @@ describe('createDragReorder', () => {
       traffic: OWN_TRAFFIC,
     },
     {
+      name: 'a drag of an ordered zone’s only item over that zone marks nothing',
+      steps(fx) {
+        redrawList(fx);
+        fx.start(fx.a);
+        fx.over(fx.list, 5);
+      },
+      marks: ['a is-dragging'],
+      drops: [],
+      started: 1,
+      ended: 0,
+      isDragging: true,
+      isPrevented: true,
+      traffic: OWN_TRAFFIC,
+    },
+    {
       name: 'marks move to the zone under the pointer, whichever leave comes after',
       steps(fx) {
         fx.start(fx.a);
@@ -476,13 +491,16 @@ describe('createDragReorder', () => {
     {
       name: 'ended may clear and register: what it drew takes the next drag',
       steps(fx) {
-        fx.hooks.ended = () => redrawList(fx);
+        fx.hooks.ended = () => {
+          redrawList(fx);
+          fx.reorder.item(asHtml(fx.b), asHtml(fx.b), 'b', 'list');
+        };
         fx.fire(fx.a, 'dragstart', { dataTransfer: fakeTransfer() });
         fx.fire(fx.a, 'dragend');
         fx.start(fx.a);
         fx.over(fx.list, 5);
       },
-      marks: ['a is-dragging', 'list is-drop-target'],
+      marks: ['a is-dragging', 'b is-drop-before'],
       drops: [],
       started: 2,
       ended: 1,

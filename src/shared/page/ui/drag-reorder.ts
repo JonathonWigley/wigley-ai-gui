@@ -164,15 +164,19 @@ function dropIndexIn(
 }
 
 // An ordered zone with no other item has nothing to mark a line on, so the
-// zone takes the mark an unordered one does.
+// zone takes the mark an unordered one does; when the dragged item is that
+// zone's only one, a drop moves nothing, so it takes no mark.
 function dropMarkIn(
   zone: Zone,
   zoneItems: readonly Item[],
   dragged: Item,
   pointerY: number,
-): DropMark {
+): DropMark | null {
   const others = zoneItems.filter((item) => item !== dragged);
   const last = others.at(-1);
+  if (zone.isOrdered && last === undefined && zoneItems.includes(dragged)) {
+    return null;
+  }
   if (!zone.isOrdered || last === undefined) {
     return {
       element: zone.element,
