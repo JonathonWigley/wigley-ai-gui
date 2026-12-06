@@ -439,7 +439,7 @@ describe('createLinkNotes', () => {
       sent: [],
     },
     {
-      given: 'an empty chain',
+      given: 'an empty chain before the first snapshot',
       pinned: RULES,
       rules: { m: { text: '', settled: false } },
       sent: [],

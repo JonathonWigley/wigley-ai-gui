@@ -36,9 +36,9 @@ export function standingChangedNote(
 // Tells each manager whose process runs, once, of each node on its chains whose block differs from what the row was
 // last given for it: its pin at the process start, else its last note. One `standing-changed` event through the
 // mailbox per row and `check`, which leads the row's next turn and never wakes it. A node not read yet is skipped, and
-// a node the row was never given counts as given null, so its first read reaches the row. A resting row is sent
-// nothing and what it was given is forgotten, since its next process start pins the current blocks. A note the mailbox
-// refuses is logged and not sent again. `forget` drops what a row was given: a closed row, or one whose process ended.
+// a node the row was never given counts as given null, so its first read reaches the row; a node the row was given a
+// block for that leaves its chains is told as null. A resting row is sent nothing and what it was given is forgotten,
+// since its next process start pins the current blocks. A note the mailbox refuses is logged and not sent again. `forget` drops what a row was given: a closed row, or one whose process ended.
 export function createStandingNotes(deps: StandingNotesDeps): {
   pinned(rowId: string, nodes: readonly PinnedNode[]): void;
   check(): void;
@@ -48,8 +48,8 @@ export function createStandingNotes(deps: StandingNotesDeps): {
   // Row id → node → the text the row was last given for it.
   const told = new Map<string, Map<string, string | null>>();
 
-  // Each read node of the row whose block differs from what the row was told, in the row's node order, each now
-  // counted as told.
+  // Each read node of the row whose block differs from what the row was told, in the row's node order, then each node
+  // the row was told a block for that has left its chains, as null; each now counted as told.
   const changedNodesOf = (rowId: string): PinnedNode[] => {
     let rowTold = told.get(rowId);
     if (rowTold === undefined) {
@@ -57,7 +57,8 @@ export function createStandingNotes(deps: StandingNotesDeps): {
       told.set(rowId, rowTold);
     }
     const changed: PinnedNode[] = [];
-    for (const node of deps.nodesOf(rowId)) {
+    const nodes = deps.nodesOf(rowId);
+    for (const node of nodes) {
       if (!deps.isRead(node)) {
         continue;
       }
@@ -66,6 +67,16 @@ export function createStandingNotes(deps: StandingNotesDeps): {
         changed.push({ node: node.node, text: block });
         rowTold.set(node.node, block);
       }
+    }
+    const onChains = new Set(nodes.map(({ node }) => node));
+    for (const [node, text] of rowTold) {
+      if (onChains.has(node)) {
+        continue;
+      }
+      if (text !== null) {
+        changed.push({ node, text: null });
+      }
+      rowTold.delete(node);
     }
     return changed;
   };

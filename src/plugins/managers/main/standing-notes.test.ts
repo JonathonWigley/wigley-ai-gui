@@ -72,7 +72,7 @@ const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 describe('createStandingNotes', () => {
   // Breaks if a block equal to what the row was given sends again, a first read or a rebind's node sends nothing, an
   // unread node reads as "no standing instructions now", a resting row is sent a note or keeps what it was given, a
-  // node off the row's chains sends, or a flip between sources sends an unchanged block.
+  // node that left the row's chains goes untold or is told twice, or a flip between sources sends an unchanged block.
   it.each<{ given: string; act: (notes: Notes) => void; sent: Sent[] }>([
     {
       given: 'pinned B, block now B2, process up',
@@ -139,9 +139,20 @@ describe('createStandingNotes', () => {
       sent: [[ROW, standingChangedNote('n', B2), ['n']]],
     },
     {
-      given: 'a row without the node',
+      given: 'the node left the row, pinned B',
       act: ({ notes, pin, block, setNodes }) => {
         pin(B);
+        block(B2);
+        setNodes([]);
+        notes.check();
+        notes.check();
+      },
+      sent: [[ROW, standingChangedNote('n', null), ['n']]],
+    },
+    {
+      given: 'the node left the row, pinned null',
+      act: ({ notes, pin, block, setNodes }) => {
+        pin(null);
         block(B2);
         setNodes([]);
         notes.check();

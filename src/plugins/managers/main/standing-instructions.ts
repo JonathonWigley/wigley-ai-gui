@@ -1,8 +1,7 @@
+import { decisionKnowsNoDomain } from './decision-exit';
 import type { DomainBlockSource } from './domain-blocks';
 
 const HEADING = 'Standing instructions';
-// `decision show`'s exit for a domain it does not know.
-const UNKNOWN_DOMAIN_EXIT = 2;
 
 // The pinned block of a domain's standing instructions: `Standing instructions (<domain>)`, then `output` verbatim,
 // its trailing whitespace trimmed; null when nothing is left.
@@ -18,7 +17,7 @@ export const STANDING_INSTRUCTIONS: DomainBlockSource = {
   program: 'decision',
   runName: (domain) => `decision show ${domain}`,
   args: (domain) => ['show', domain, '--own', '--kind', 'process', '--brief'],
-  unknownDomainExit: UNKNOWN_DOMAIN_EXIT,
+  knowsNoDomain: decisionKnowsNoDomain,
   block: standingBlock,
   changedLine: (domain, block) =>
     `standing instructions ${domain}: ${recordCount(block)} records`,
@@ -39,7 +38,7 @@ export const PASSED_DOWN_INSTRUCTIONS: DomainBlockSource = {
     'process',
     '--brief',
   ],
-  unknownDomainExit: UNKNOWN_DOMAIN_EXIT,
+  knowsNoDomain: decisionKnowsNoDomain,
   block: standingBlock,
   changedLine: (domain, block) =>
     `standing instructions ${domain} passed down: ${recordCount(block)} records`,

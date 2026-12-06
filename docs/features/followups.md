@@ -931,6 +931,13 @@ because the earlier items rewrite many of these tests anyway.
 - **A gone manager dropped at load releases its workers silently** — *agent-ready*: managers' `keepRows` drops a
   saved manager whose row is gone, with its links, but emits no `released` and logs only "dropped N links", unlike the
   untag's "manager untagged: …, released N".
+- **A clear's late process end can drop its fresh process's pinned records** — *agent-ready*, unchecked theory: in
+  managers' `start.ts`, `processesHeard` forgets a row's `linkNotes` and `standingNotes` records when its
+  `chat.session` turns from running. If a `/clear`'s fresh process start (which pins) is heard before the old
+  process's `running → false`, the late end forgets the new pin: the worker's record is gone, so `checkRules` skips it
+  and it stops hearing rules changes, and the manager's told map is gone, so its next check re-sends every block.
+  Whether chat can deliver the events in that order is in `chat-sessions.ts`; check that first, then key the forget to
+  the process it ends. Source: the instruction-scopes review (lane corr-app-rules #7).
 - **A resumed row's role may reach it twice** — *agent-ready*, unchecked theory: `resume`'s `withResumedRole`
   (`chat-sessions.ts`) sets the role on an open row, and managers applies the change later on its queue; if a send
   starts the resting row first, `applyRole` finds it running and owes a role note its start already carried.

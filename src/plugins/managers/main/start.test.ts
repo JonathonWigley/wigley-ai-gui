@@ -2582,6 +2582,31 @@ describe('managersMainPart', () => {
     ]);
   });
 
+  // Breaks if a manager whose rebind leaves it with no domain leaves its running worker on the old domain's rules.
+  it('workerRules_ManagerLosesItsLastDomain_WorkersHearNoRules', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager', p: 'manager' },
+      file: JSON.stringify(TWO_MANAGERS),
+    });
+    await flush();
+    scriptTreeWorkerRules(part);
+    await scriptTree(part, TIKI_TREE);
+    part.chatSessions.set('w', { running: true } as ChatSessionInfo);
+    part.rowNote({ rowId: 'w', startedBy: null });
+
+    await scriptTree(part, [
+      { ledger: 'managers', managerSession: 'Work Harness', parent: null },
+      { ledger: 'tiki-smash', managerSession: 'Plain', parent: 'managers' },
+      { ledger: 'ng-framework', managerSession: 'Plain', parent: 'managers' },
+    ]);
+    // The rebind's `domain.json` write, which lists the ledgers again.
+    await part.harness.files.write('/domains/tiki-smash/domain.json', '{}\n');
+    await settleRuns();
+
+    expect(linkNotesMailed(part)).toEqual([['w', docsNote('')]]);
+  });
+
   // Breaks if a worker whose process started before a node's first read never hears its rules, hears them twice, or
   // one started after the read, whose note carried them, hears them again.
   it('workerRules_FirstReadAfterStart_WorkerHearsItOnce', async () => {
@@ -2848,7 +2873,7 @@ describe('managersMainPart', () => {
   });
 
   // Breaks if a rename that gives a running manager a node already read for another manager waits for a ledger change
-  // before the manager hears that node's block.
+  // before the manager hears that node's block, or the manager is never told the node it left stopped applying.
   it('standingNotes_RenameOntoAReadNode_ManagerHearsItAtOnce', async () => {
     const part = await startPart({
       rows: ROWS,
@@ -2867,10 +2892,10 @@ describe('managersMainPart', () => {
     expect(standingNotesMailed(part)).toEqual([
       [
         'm',
-        standingChangedNote(
+        `${standingChangedNote(
           'ng-framework',
           `Standing instructions (ng-framework)\n${OWN_NG}`,
-        ),
+        )}\n\n${standingChangedNote('tiki-smash', null)}`,
       ],
     ]);
   });

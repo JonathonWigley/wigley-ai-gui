@@ -42,7 +42,7 @@ export const RESEARCH_INDEX: DomainBlockSource = {
   runName: (domain) => `research cards ${domain}`,
   args: (domain) => ['cards', '--domain', domain],
   // `research cards` exits 0 with no output for a domain it does not know.
-  unknownDomainExit: null,
+  knowsNoDomain: () => false,
   block: researchIndexBlock,
   changedLine: (domain, block) =>
     `research index ${domain}: ${reportCount(domain, block)} reports`,

@@ -55,6 +55,9 @@ const TIMED_OUT: ProcessResult = {
 const PUSH_BLOCK = `Standing instructions (harness)\n${PUSH_LINE}`;
 const UNKNOWN_DOMAIN = exited(2, "decision: unknown domain 'harness'\n");
 const BAD_LINE = exited(1, 'ValueError: bad line\n');
+const TREE_ERROR_LINE =
+  'decision: /domains/managers/domain.json: expected a JSON object';
+const TREE_ERROR = exited(2, `${TREE_ERROR_LINE}\n`);
 
 // Each `changed` call, as [domain, before, after].
 type ChangedCall = [string, string | null, string | null];
@@ -98,9 +101,9 @@ function startBlocks(
 describe('createDomainBlocks', () => {
   // Each entry is one `refresh(['harness'])` answered by that result, or by no program for null; the source is the
   // standing instructions unless the row names another.
-  // Breaks if a failed read loses the last good block, the unknown-domain exit or a missing program keeps it, a
-  // source with no unknown-domain exit drops a block on any exit, a failure is logged again on each read, or a cut
-  // research index counts its pointer line as a report.
+  // Breaks if a failed read loses the last good block, an unknown domain or a missing program keeps it, a domain tree
+  // `decision` cannot load drops it, a source that knows no unknown domain drops a block on any exit, a failure is
+  // logged again on each read, or a cut research index counts its pointer line as a report.
   it.each<{
     case: string;
     source?: DomainBlockSource;
@@ -130,6 +133,12 @@ describe('createDomainBlocks', () => {
       ],
     },
     {
+      case: 'exit 2 from a tree error after a good read keeps it, logged once',
+      reads: [ok(TWO_LINES), TREE_ERROR, TREE_ERROR],
+      text: HARNESS_BLOCK,
+      logs: [TWO_RECORDS, `decision show harness exited 2: ${TREE_ERROR_LINE}`],
+    },
+    {
       case: 'exit 1 after a good read keeps it',
       reads: [
         ok(TWO_LINES),
@@ -155,7 +164,7 @@ describe('createDomainBlocks', () => {
       logs: [TWO_RECORDS, programNotFoundMessage('decision')],
     },
     {
-      case: 'no unknown-domain exit: exit 0 empty after a good read holds nothing',
+      case: 'no unknown domain: exit 0 empty after a good read holds nothing',
       source: RESEARCH_INDEX,
       reads: [ok(REPORT_LINES), ok('')],
       text: null,
@@ -165,7 +174,7 @@ describe('createDomainBlocks', () => {
       ],
     },
     {
-      case: 'no unknown-domain exit: exit 2 after a good read keeps it',
+      case: 'no unknown domain: exit 2 after a good read keeps it',
       source: RESEARCH_INDEX,
       reads: [ok(REPORT_LINES), exited(2, 'usage: research cards\n')],
       text: HARNESS_INDEX,
@@ -185,6 +194,16 @@ describe('createDomainBlocks', () => {
       logs: [
         'worker rules harness: 1 lines',
         "decision worker-rules harness exited 2: decision: unknown domain 'harness'",
+      ],
+    },
+    {
+      case: 'worker rules: exit 2 from a tree error after a good read keeps it',
+      source: WORKER_RULES,
+      reads: [ok('1. Send every form with ask_round.\n'), TREE_ERROR],
+      text: 'Rules from harness:\n1. Send every form with ask_round.',
+      logs: [
+        'worker rules harness: 1 lines',
+        `decision worker-rules harness exited 2: ${TREE_ERROR_LINE}`,
       ],
     },
     {

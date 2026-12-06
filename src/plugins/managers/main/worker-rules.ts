@@ -1,7 +1,5 @@
+import { decisionKnowsNoDomain } from './decision-exit';
 import type { DomainBlockSource } from './domain-blocks';
-
-// `decision worker-rules`' exit for a domain it does not know.
-const UNKNOWN_DOMAIN_EXIT = 2;
 
 // The block of a node's worker rules: `Rules from <node>:`, then `output` verbatim, its trailing whitespace trimmed;
 // null when nothing is left.
@@ -16,7 +14,7 @@ export const WORKER_RULES: DomainBlockSource = {
   program: 'decision',
   runName: (node) => `decision worker-rules ${node}`,
   args: (node) => ['worker-rules', node, '--show'],
-  unknownDomainExit: UNKNOWN_DOMAIN_EXIT,
+  knowsNoDomain: decisionKnowsNoDomain,
   block: workerRulesBlock,
   changedLine: (node, block) =>
     `worker rules ${node}: ${ruleLineCount(block)} lines`,

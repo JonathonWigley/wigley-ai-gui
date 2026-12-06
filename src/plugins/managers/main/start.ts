@@ -329,6 +329,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       parents: {},
       managerSessions: {},
     };
+    // False until the first snapshot lands, while every manager reads as holding no domain.
+    let isInitiativesRead = false;
 
     // The blocks a node's standing instructions are read through.
     const blocksOf = (node: RowNode): DomainBlocks =>
@@ -346,8 +348,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       domainsOf(published, rowId);
 
     // The manager's worker rules in `state`: the block of each node on its domains' chains, owned or not, root first,
-    // joined with a blank line, `''` when none holds rules; `settled` once the manager has a node and every one of them
-    // has been read.
+    // joined with a blank line, `''` when none holds rules; `settled` once the first snapshot landed and every node has
+    // been read, so a manager left with no node settles on no rules.
     const composedRulesOf = (
       state: ManagersState,
       managerId: string,
@@ -362,7 +364,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       return {
         text: texts.join('\n\n'),
         settled:
-          nodes.length > 0 &&
+          isInitiativesRead &&
           nodes.every(({ node }) => workerRulesBlocks.isRead(node)),
       };
     };
@@ -606,6 +608,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
       changed: (snapshot) => {
         initiatives = snapshot;
+        isInitiativesRead = true;
         publishInitiatives();
         setBases();
         // Any change under a domain folder, its `decisions.jsonl` and `worker-rules.md` included, reads every node's

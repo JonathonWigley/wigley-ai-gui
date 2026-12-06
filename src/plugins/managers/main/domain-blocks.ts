@@ -10,13 +10,13 @@ import { programNotFoundMessage } from '../../../shared/program-lookup';
 const RUN_TIMEOUT_MS = 30_000;
 
 // What one kind of domain block reads and how it builds and logs the block: the program run for a domain, its args
-// after the program's own, the name its log lines give a run, the exit that means the program does not know the
-// domain (null when none does), the block built from a run's stdout, and the line logged when a domain's block changed.
+// after the program's own, the name its log lines give a run, whether a run's result means the program does not know
+// the domain, the block built from a run's stdout, and the line logged when a domain's block changed.
 export interface DomainBlockSource {
   program: ProgramName;
   runName(domain: string): string;
   args(domain: string): readonly string[];
-  unknownDomainExit: number | null;
+  knowsNoDomain(result: ProcessResult): boolean;
   block(domain: string, output: string): string | null;
   changedLine(domain: string, block: string | null): string;
 }
@@ -25,8 +25,8 @@ export interface DomainBlockSource {
 // start. `refresh` runs every listed domain again and forgets each domain not listed; `ensure` runs only listed
 // domains with no run started since they were last forgotten, or whose every run so far failed. One run per domain at
 // a time, and a request during it runs it once more after it. Exit 0 holds the source's block, and logs the source's
-// changed line when the block changed; the source's unknown-domain exit or no program holds null; any other exit, a
-// timeout or a failed run keeps the last good block. Each failure line is logged once. `changed` hears each domain
+// changed line when the block changed; a result the source reads as an unknown domain, or no program, holds null; any
+// other exit, a timeout or a failed run keeps the last good block. Each failure line is logged once. `changed` hears each domain
 // whose held value was set for the first time or to another value, once the new value is held. `dispose` kills every
 // run, and nothing settling after it is held.
 export interface DomainBlocks {
@@ -91,7 +91,7 @@ export function createDomainBlocks(deps: {
     } catch (error) {
       return { kind: 'kept', line: `${name} not run: ${errorText(error)}` };
     }
-    if (result.code === source.unknownDomainExit && !result.timedOut) {
+    if (!result.timedOut && source.knowsNoDomain(result)) {
       return { kind: 'dropped', line: `${name} ${exitText(result)}` };
     }
     if (result.code !== 0 || result.timedOut) {
