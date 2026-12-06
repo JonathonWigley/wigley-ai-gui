@@ -222,4 +222,5 @@ Review base: 97e7a7414
 - Review finding 14: workflow exports holdFoldsUntil; managers holds every fold until managers.json and chat's restore have set its first bases.
 ### Review rounds
 - Round 1 (pinned app 1d1ebf0f0, ai 1fe32b725): 5 lanes, NEEDS FIXES — 4 Important, 10 Minor, 1 pre-existing (left: cannot happen). Report: scratchpad review-1d1ebf0f0c8763423b9d05f5a92967674ff82c7b.md. Lead-applied 5ae645e98 (findings 1,5,6,7). Fix range app e8ba1f5ab, 41e67e57f, d3ef1869e + ai d40366025 (findings 2,3,4,8-14, BashOutput). Tier: High — run-write concurrency, startup fold ordering across plugins, ledger parse; re-review (correctness) runs.
+- Round 2 (re-review of e8ba1f5ab..d3ef1869e + ai d40366025, correctness): NEEDS FIXES — 0 Important, 3 Minor. 3 (holdFoldsUntil comment) lead-applied 861f696a8; 2 (managers hold call untested) to a test worker; 1 (earlier-run task changed in the run-write window) is a repeat of R1#2 → Follow-up in docs/features/followups.md (Latent defects), per app AGENTS § Review taking the recommendation. Last cycle (2 of 2).
 ### Test gate

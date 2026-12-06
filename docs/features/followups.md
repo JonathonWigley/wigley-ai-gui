@@ -932,6 +932,14 @@ Duplication and drift with no user-visible defect.
 Defects with no path to the user today, checks waiting on a live window, and test cleanup. Test cleanup goes last
 because the earlier items rewrite many of these tests anyway.
 
+- **A list change to an earlier run's task during a run write still leaves the reminder due** — *needs a feature
+  plan*: while `intake task run` runs, the workflow watch drops live ledger reads (`run-writer.ts` `writing`), and the
+  write's re-read reports `listChanged` only from tasks in the new run (`lastUpdated`). An agent that marks done, notes
+  or drops an earlier-run task the switch does not carry, inside that window, is never counted as touching its list, so
+  the turn-end reminder fires. Rare (one `intake` call long). A repeat of the task-list-truth review's finding 2: the
+  window was patched once already, so it needs a design look — a ledger-wide latest `updated` from `show --json`, or a
+  dropped live read tested against the turn start once the write lands. Source: the task-list-truth re-review.
+
 - **An agent's `chat.send` run posts another session's box as the user's own message** — *needs a look call*:
   `chat.send` and `chat.sendNow` (`src/plugins/chat/manifest.ts`) are page commands with `targets: true` and no risk
   mark, so any agent can send another session's composer box, a draft the user left or text it put there with
