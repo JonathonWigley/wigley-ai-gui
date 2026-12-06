@@ -783,8 +783,9 @@ describe('managersPagePart', () => {
       step(test);
     }
 
+    // A tag never set reads as no tag, as a tag set to null does.
     expect({
-      answers: test.headerTags.get('m1|managers.answers'),
+      answers: test.headerTags.get('m1|managers.answers') ?? null,
       domain: test.headerTags.get('m1|managers.domain') ?? null,
       rowTags: [...test.tags.values()].filter(
         (tag) =>
