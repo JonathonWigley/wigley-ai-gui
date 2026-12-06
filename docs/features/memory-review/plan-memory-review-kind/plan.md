@@ -291,4 +291,5 @@ Review base: d7ab3bce2
 - 08: contract.ts gains memoryReviewOf(candidate) so page and main share the card-and-not-notice test · group 08
 - 08: self-test walks decisions-review after Harness with two new screenshots (memory-review, memory-review-replace) · group 08
 ### Review rounds
+- Fix pass 1 (app ce8cb57c9..26f79c91d, ai 71589ad20..34704fbe2): Medium — behaviour changes in the forms settle gate (userOnly), the shared choice-row kit builder, the Factory report shape check and report.py's decision lookup; re-review, correctness lane on the fix commits.
 ### Test gate
