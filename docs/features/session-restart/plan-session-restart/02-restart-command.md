@@ -16,8 +16,9 @@ Decisions:
   aliases: unlike clear, no harness declares a restart name.
 - If a name is already registered, `/restart` is skipped and logged, the way `addClearCommands` skips an alias
   (`commands.list()` check). In that case the deps take a `log`.
-- `src/plugins/chat/page/start.ts` calls it right after `addClearCommands`, tracked the same way, so a page stop
-  disposes it.
+- `src/plugins/chat/page/start.ts` calls it right after `addClearCommands`. Today `addClearCommands`' Disposable
+  is dropped (~239). Keep both handles and dispose them where the page's other registrations are disposed on stop.
+  Commands registered this way then go when the page stops.
 - Failures need no new code: `runSlashCommand` in `chat-commands.ts` already logs and toasts a rejection as
   `/restart failed: <reason>`.
 - `CHANGELOG.md`, under `## Unreleased` › `### Added`: one line saying that `/restart` in a session's chat starts its

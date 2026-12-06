@@ -10,8 +10,9 @@ REQUIRED SUB-SKILL: Use wigley:make to implement this plan
 The user types `/restart` in any session's chat, a manager's or a worker's, and the session loads the current
 pinned rules (`addRowInstructions`: manager rules, standing instructions, role settings), plugins, skills and
 settings. The row, its conversation and its worker links stay. Afterwards the session carries on from a compaction
-summary, and nothing else in the app sees the restart: held forms stay held, queued deliveries wait, and no process
-end fires. Only the user runs it. It has no palette command, menu item or agent tool, and no all-managers form: the
+summary, and nothing else in the app sees a process end: held forms stay held, queued deliveries wait, and neither
+`processEnded` nor the old process's `sessionEnded` fires. The restart's compaction signals its turn start and
+finish like any app compaction. Only the user runs it. It has no palette command, menu item or agent tool, and no all-managers form: the
 user types it in each session (user's answers, round 1796533339-855445fc).
 
 ## Architecture
@@ -21,7 +22,8 @@ waits for idle, ends the old process and awaits that end, reads the roles again,
 the same host id, then starts an app compaction. A resume alone keeps the conversation's first-start system prompt
 (R36.1). The compaction on the resumed process takes the new one (R36.2), and over the app's stream-json input the
 same process follows the new pin from then on (R36.4, measured at plan time). The swap is hidden inside chat. `running`
-stays true, `processEnded` does not fire, and the old process's events stop being live. Every listener on process
+stays true, the old process's events stop being live (`processStarts` bumped), and neither `processEnded` nor its
+`sessionEnded` fires. Every listener on process
 state therefore stays as it is, including the forms review hold (R36.3), the job runner, auto-retro and factory. No
 listener gains a "restarting" flag to honour.
 
@@ -84,14 +86,15 @@ Committed with this plan; task 03 re-reads them against the code and drops each 
 - **Waiting**: during a turn, a compaction or an attach, the restart is pending. It shows the info notice
   `Restart waits for the turn to end` and runs at the row's next idle, before any queued row is written. While a
   restart is pending or running, `/restart` adds nothing.
-- **Rows with nothing to reload**: a row with no host id shows `Nothing to restart: this session's next start loads
+- **Rows with nothing to reload**: a row with no host id, a pending clear or nothing sent shows `Nothing to restart: this session's next start loads
   the current rules` and does nothing. A resting row with a host id starts as below, with no process to end.
 - **Swap**: `await process.end()` comes before the start, so two processes never write one transcript. That is
   unlike `clear`, whose end is fire-and-forget because its fresh process uses a new transcript. `running` is not
   set false. The old process's `ended` is not live, so it raises no `processEnded`, exit notice or turn-finished
   mark. `pid` takes the new process's value.
-- **Start**: the same roles refresh and start that `startResting` runs, with `resume` true (`session.sent`), so
-  `addRowInstructions` is asked as at any start. Mode, model and effort come from the row as at a relaunch.
+- **Start**: a restart-only helper (history read, roles refresh, `startProcess(…, true)`), not `startResting`,
+  which refuses while `running` is true and writes the first queued row. `addRowInstructions` is asked as at any
+  start. A send during the restart queues until its compaction has started (`restartRunning`). Mode, model and effort come from the row as at a relaunch.
 - **Compaction**: once the new process is idle, chat main's own app compaction runs with the reason
   `Restart: loading current rules`. Its `compactionEnded` outcome `done` adds `Session restarted: current rules
   loaded`. Any other outcome, or a refused start, adds the error notice `Restarted, but the compaction failed: the
