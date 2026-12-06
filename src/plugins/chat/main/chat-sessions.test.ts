@@ -6672,6 +6672,11 @@ const NOTHING_TO_RESTART_NOTICE = {
   tone: 'info',
   text: "Nothing to restart: this session's next start loads the current rules",
 };
+const RESTART_DROPPED_NOTICE = {
+  kind: 'notice',
+  tone: 'info',
+  text: 'Restart dropped: the session stopped; type /restart again',
+};
 
 // `flush`, long enough for a restart's end, history read, roles refresh,
 // start and compaction to run through.
@@ -6726,6 +6731,68 @@ function idDroppingHarness() {
     },
   };
   return { harness, control };
+}
+
+// A harness whose resumed processes hold back their first idle until
+// `releaseIdle`, so a restart's process stays before its first idle.
+function firstIdleHoldingHarness() {
+  const fake = createFakeAgentHarness(
+    { now: () => 1000 },
+    createMemoryFiles(),
+    FAKE_MICROTASK_TIMERS,
+  );
+  const heldIdles: (() => void)[] = [];
+  const harness: FakeAgentHarness = {
+    ...fake,
+    start: (request, events) => {
+      if (!request.resume) {
+        return fake.start(request, events);
+      }
+      let isFirstIdle = true;
+      return fake.start(request, {
+        ...events,
+        activity: (activity) => {
+          if (activity === 'idle' && isFirstIdle) {
+            isFirstIdle = false;
+            heldIdles.push(() => events.activity(activity));
+            return;
+          }
+          events.activity(activity);
+        },
+      });
+    },
+  };
+  const releaseIdle = () => {
+    for (const emit of heldIdles.splice(0)) {
+      emit();
+    }
+  };
+  return { harness, releaseIdle };
+}
+
+// A harness whose resumed processes refuse every compaction.
+function compactRefusingHarness() {
+  const fake = createFakeAgentHarness(
+    { now: () => 1000 },
+    createMemoryFiles(),
+    FAKE_MICROTASK_TIMERS,
+  );
+  const harness: FakeAgentHarness = {
+    ...fake,
+    start: (request, events) => {
+      const process = fake.start(request, events);
+      if (!request.resume) {
+        return process;
+      }
+      return {
+        ...process,
+        compact: () => {
+          throw new Error('refused');
+        },
+      };
+    },
+  };
+  return harness;
 }
 
 describe('createChatSessions restart', () => {
@@ -6908,6 +6975,45 @@ describe('createChatSessions restart', () => {
       },
       hostId: 'fake-session-1',
     },
+    {
+      given: 'background work running',
+      arrange: async (test) => {
+        await test.chat.start({
+          harness: FAKE_HARNESS_ID,
+          projectDir: PROJECT_DIR,
+          profile: 'personal',
+          role: null,
+        });
+        await flush();
+        await test.chat.send(ROW_ID, IDLE_SEND);
+        await flush();
+        const { events } = test.harness.processes[0];
+        events.agentEvent(backgroundEvent(1000, 1));
+        return () => events.agentEvent(backgroundEvent(1000, 0));
+      },
+      hostId: 'fake-session-1',
+    },
+    {
+      given: 'a permission card waiting',
+      arrange: async (test) => {
+        await test.chat.start({
+          harness: FAKE_HARNESS_ID,
+          projectDir: PROJECT_DIR,
+          profile: 'personal',
+          role: null,
+        });
+        await flush();
+        await test.chat.send(ROW_ID, IDLE_SEND);
+        await flush();
+        await askBash(test);
+        return () =>
+          test.chat.answerPermission(ROW_ID, 'fake-permission-1', {
+            allowed: true,
+            reason: null,
+          });
+      },
+      hostId: 'fake-session-1',
+    },
   ])(
     'restart_RowBusy_WaitsThenRestartsAtTheNextIdle given $given',
     async ({ arrange, hostId }) => {
@@ -7076,7 +7182,7 @@ describe('createChatSessions restart', () => {
       );
 
       await test.chat.restart(ROW_ID);
-      await flush();
+      await flushRestart();
 
       expect(processes).toBe(1);
       expect(noticesOf(test).at(-1)).toEqual(NOTHING_TO_RESTART_NOTICE);
@@ -7128,7 +7234,7 @@ describe('createChatSessions restart', () => {
       } else {
         await expect(restarting).rejects.toThrow(rejects);
       }
-      await flush();
+      await flushRestart();
 
       expect(test.harness.processes).toHaveLength(1);
       if (logged !== null) {
@@ -7138,9 +7244,10 @@ describe('createChatSessions restart', () => {
   );
 
   // Breaks if a failed start leaves the row looking alive, shows no reason,
-  // or resolves as if the restart worked.
+  // resolves as if the restart worked, or ends the row unheard by listeners.
   it('restart_StartThrows_RestsTheRowWithTheReasonAndRejects', async () => {
     const test = await startedAndSent();
+    const emittedFrom = test.emitted.length;
     test.harness.failNextStart('spawn failed');
 
     await expect(test.chat.restart(ROW_ID)).rejects.toThrow('spawn failed');
@@ -7154,8 +7261,202 @@ describe('createChatSessions restart', () => {
       text: 'Restart failed: spawn failed',
     });
     expect(test.sent('sessionRested')).toEqual([
-      { sessionId: ROW_ID, error: null },
+      { sessionId: ROW_ID, error: 'spawn failed' },
     ]);
+    expect(
+      test.emitted
+        .slice(emittedFrom)
+        .filter((each) => each.event === 'processEnded')
+        .map((each) => each.data),
+    ).toEqual([
+      {
+        sessionId: ROW_ID,
+        hostSessionId: 'fake-session-1',
+        reason: 'crash',
+        code: null,
+        error: 'spawn failed',
+      },
+    ]);
+  });
+
+  // Breaks if a restart releases a user's interrupt's hold on the queue, so
+  // its compaction's end writes the row the interrupt held.
+  it('restart_AfterAnInterrupt_CompactionEndWritesNoHeldRow', async () => {
+    const test = await startedAndSent();
+    test.activity('working');
+    await test.chat.send(ROW_ID, {
+      text: 'tell',
+      images: [],
+      notice: { id: 'n-1', from: 'Worker b', kind: 'result', summary: 'done' },
+    });
+    test.chat.interrupt(ROW_ID);
+    await test.chat.restart(ROW_ID);
+
+    test.activity('idle');
+    await flushRestart();
+
+    expect(noticesOf(test).at(-1)).toEqual(RESTARTED_NOTICE);
+    expect(test.harness.processes[1].calls.map((call) => call.method)).toEqual([
+      'compact',
+    ]);
+    expect(test.chat.sessions()[0].queued.map((row) => row.text)).toEqual([
+      'tell',
+    ]);
+  });
+
+  // Breaks if a clear runs into a restart starting its process instead of
+  // refusing, so two starts race on one row.
+  it('restart_ClearWhileStarting_Rejects', async () => {
+    const test = await startedAndSent();
+    test.harness.holdEnd();
+    const restarting = test.chat.restart(ROW_ID);
+    await flush();
+
+    await expect(test.chat.clear(ROW_ID)).rejects.toThrow(
+      `session ${ROW_ID} is restarting`,
+    );
+    test.harness.releaseEnd();
+    await restarting;
+    await flushRestart();
+
+    expect(startsOf(test)).toHaveLength(2);
+    expect(noticesOf(test).at(-1)).toEqual(RESTARTED_NOTICE);
+  });
+
+  // Breaks if a close during the swap lets the restart start a process,
+  // resolves its call as if it worked, or keeps the old process's
+  // `sessionEnded` from listeners though no process goes on with the host id.
+  it('restart_ClosedWhileEnding_RejectsAndTheSessionEnds', async () => {
+    const test = await startedAndSent();
+    test.harness.holdEnd();
+    const restarting = test.chat.restart(ROW_ID);
+    await flush();
+    const emittedFrom = test.emitted.length;
+
+    test.chat.closed(ROW_ID, 'user');
+    test.harness.releaseEnd();
+
+    await expect(restarting).rejects.toThrow(
+      `session ${ROW_ID} closed while restarting`,
+    );
+    await flushRestart();
+    expect(test.harness.processes).toHaveLength(1);
+    expect(
+      test.emitted
+        .slice(emittedFrom)
+        .filter(
+          (each) =>
+            each.event === 'agentEvent' &&
+            each.data.event.type === 'sessionEnded',
+        ),
+    ).toHaveLength(1);
+  });
+
+  // Breaks if a waiting restart outlives the row's rest, clear or close and
+  // runs on a later process, or a rest drops it without saying so.
+  it.each<{
+    given: string;
+    act(test: Awaited<ReturnType<typeof startedAndSent>>): Promise<void> | void;
+    dropNotices: number;
+  }>([
+    {
+      given: 'a rest',
+      act: (test) => test.process.events.ended({ code: 0, error: null }),
+      dropNotices: 1,
+    },
+    {
+      given: 'a clear',
+      act: async (test) => {
+        await test.chat.clear(ROW_ID);
+      },
+      dropNotices: 0,
+    },
+    {
+      given: 'a close',
+      act: (test) => test.chat.closed(ROW_ID, 'user'),
+      dropNotices: 0,
+    },
+  ])(
+    'restart_WaitingThenRowGoes_DropsTheRestart given $given',
+    async ({ act, dropNotices }) => {
+      const test = await startedAndSent();
+      test.activity('working');
+      await test.chat.restart(ROW_ID);
+
+      await act(test);
+      await flushRestart();
+      test.harness.processes.at(-1)?.events.activity('idle');
+      await flushRestart();
+
+      expect(
+        test.harness.processes.some((process) =>
+          process.calls.some((call) => call.method === 'compact'),
+        ),
+      ).toBe(false);
+      expect(
+        test.harness.processes.filter((process) => process.request.resume),
+      ).toEqual([]);
+      const notices = test.chat.sessions().flatMap((row) => row.entries);
+      expect(
+        notices.filter(
+          (entry) =>
+            entry.kind === 'notice' &&
+            entry.text === RESTART_DROPPED_NOTICE.text,
+        ),
+      ).toHaveLength(dropNotices);
+    },
+  );
+
+  // Breaks if the restart's process ending before its first idle leaves the
+  // restart running, its call unsettled, or starts its compaction.
+  it('restart_NewProcessEndsBeforeItsFirstIdle_SettlesTheRestart', async () => {
+    const { harness, releaseIdle } = firstIdleHoldingHarness();
+    const test = await startedAndSent({ harnesses: [harness] });
+    let isSettled = false;
+    const restarting = test.chat.restart(ROW_ID).then(() => {
+      isSettled = true;
+    });
+    await flushRestart();
+    const isSettledBeforeEnd = isSettled;
+
+    harness.processes[1].events.ended({ code: 1, error: 'crashed' });
+    releaseIdle();
+    await restarting;
+    await flushRestart();
+
+    expect(isSettledBeforeEnd).toBe(false);
+    expect(test.chat.sessions()[0].running).toBe(false);
+    expect(harness.processes[1].calls).not.toContainEqual({
+      method: 'compact',
+    });
+    expect(noticesOf(test)).not.toContainEqual(RESTARTED_NOTICE);
+  });
+
+  // Breaks if a restart whose compaction does not start keeps the queue
+  // waiting or says the new rules loaded.
+  it('restart_CompactionNotStarted_SaysSoThenWritesTheQueue', async () => {
+    const harness = compactRefusingHarness();
+    const test = await startedAndSent({ harnesses: [harness] });
+    harness.holdEnd();
+    const restarting = test.chat.restart(ROW_ID);
+    await flush();
+    await test.chat.send(ROW_ID, LATER);
+
+    harness.releaseEnd();
+    await restarting;
+    await flushRestart();
+
+    expect(noticesOf(test)).toContainEqual({
+      kind: 'notice',
+      tone: 'error',
+      text: 'Restarted, but the compaction failed: the old rules are still loaded (not started)',
+    });
+    expect(noticesOf(test)).not.toContainEqual(RESTARTED_NOTICE);
+    expect(
+      harness.processes[1].calls.flatMap((call) =>
+        call.method === 'send' ? [call.text] : [],
+      ),
+    ).toEqual([LATER.text]);
   });
 
   // Breaks if a compaction that did not finish still reports the new rules
@@ -11708,6 +12009,7 @@ describe('createChatSessions compact', () => {
   it.each<{
     given: string;
     sessionId?: string;
+    harness?: FakeAgentHarness;
     act(test: Awaited<ReturnType<typeof started>>): Promise<void> | void;
     logged: string;
   }>([
@@ -11745,21 +12047,35 @@ describe('createChatSessions compact', () => {
       },
       logged: 'compact for session row-1 ignored: a hold is up',
     },
+    {
+      given: 'a restart starting its process',
+      harness: firstIdleHoldingHarness().harness,
+      act: async (test) => {
+        await test.chat.send(ROW_ID, IDLE_SEND);
+        await flush();
+        void test.chat.restart(ROW_ID);
+        await flushRestart();
+      },
+      logged: 'compact for session row-1 ignored: a restart starts',
+    },
   ])('compact_Refused_StartsNothing: $given', async (row) => {
-    const test = await started();
+    const test = await started(
+      row.harness === undefined ? undefined : { harnesses: [row.harness] },
+    );
     await row.act(test);
+    const { processes } = row.harness ?? test.harness;
+    const compactCalls = () =>
+      processes
+        .flatMap((process) => process.calls)
+        .filter((call) => call.method === 'compact').length;
     const before = test.chat.sessions()[0].compaction;
-    const calls = test.process.calls.filter(
-      (call) => call.method === 'compact',
-    ).length;
+    const calls = compactCalls();
 
     expect(test.chat.compact(row.sessionId ?? ROW_ID, REASON)).toBe(false);
 
     expect(test.logged).toContain(row.logged);
     expect(test.chat.sessions()[0].compaction).toEqual(before);
-    expect(
-      test.process.calls.filter((call) => call.method === 'compact').length,
-    ).toBe(calls);
+    expect(compactCalls()).toBe(calls);
   });
 
   it('compact_FromATurnFinishedListener_ItsIdleAnnouncesNothing', async () => {

@@ -614,9 +614,13 @@ interview on 2026-10-23; this file is the record of both.
   menu item or agent tool. It works on every row, a manager's or a worker's.
   - **When**: typed while the row is busy, it waits, with the info notice `Restart waits for the turn to end`, and
     runs at the row's next idle point, before any queued message. Busy is a turn or a compaction running or asked
-    for, an attach or a resting start running, or a written message the process has not taken in yet. A second
+    for, an attach or a resting start running, a written message the process has not taken in yet, background work
+    (subagents, tasks) running, or a permission card waiting, since the swap would kill that work or strand the
+    card. Background work ending, a card answered or a resting start settling runs the waiting restart when the
+    process is idle, as an idle point does. A second
     `/restart` while one waits or runs adds nothing, and logs it. The turn that ends still raises its usual
-    turn-finished signals. A waiting restart is dropped when the row rests, clears, closes or detaches. A resting row
+    turn-finished signals. A waiting restart is dropped when the row rests, clears, closes or detaches; a rest adds
+    the info notice `Restart dropped: the session stopped; type /restart again`, and the others drop it silently. A resting row
     with a host id starts its process the same way,
     after settling an unheld process still on the session host; a row with no conversation to resume (no host id, a
     clear pending, or nothing sent yet) shows `Nothing to restart: this session's next start loads the current rules`.
@@ -632,10 +636,15 @@ interview on 2026-10-23; this file is the record of both.
     held forms and held answers (R36.3), the delivery hold, the queue and the row's owner, role and headless flag
     stay as they were, and the job runner, auto-retro, factory, workflow, the agents roster and auto-compact see no
     end. The entries stay. The compaction draws, and signals its turn start and finish, as any app compaction does.
+    A user's interrupt's hold on the queue outlives the swap, so the compaction's end writes none of the rows it
+    holds. A row closed during the swap lets the old process's `sessionEnded` reach listeners, since no process
+    goes on with the host id.
   - **Writes and refusals**: a restart blocks writes only while its new process starts, from its start until its
     compaction begins: a send then queues and nothing writes, and `clear` and `compact` are refused. A restart
     waiting blocks neither, though no queued message goes ahead of it at an idle point.
-  - **Failure**: a start that throws leaves the row resting with the error notice `Restart failed: <reason>`; a
+  - **Failure**: a start that throws leaves the row resting with the error notice `Restart failed: <reason>`, sends
+    `sessionRested` with the reason, and, for a row that was running, fires `processEnded` as a `crash` carrying
+    the reason (code null), so the job runner, session log and factory hear the end; a
     compaction that ends other than done shows `Restarted, but the compaction failed: the old rules are still
     loaded (<outcome>)`. A compaction that does not start shows the same notice with `(not started)`, and chat then
     writes the queue's first message at once.
