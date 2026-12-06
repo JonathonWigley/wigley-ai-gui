@@ -39,7 +39,8 @@ export interface InitiativesSnapshot {
   ledgers: readonly LedgerInitiatives[];
   parents: Readonly<Record<string, string | null>>;
   managerSessions: Readonly<Record<string, string | null>>;
-  // False before the first good `intake ledgers` list and after a failed run: an empty snapshot then says nothing.
+  // False before the first good `intake ledgers` list, one naming a domain ledger, and after a failed run or a list
+  // naming none: an empty snapshot then says nothing.
   listed: boolean;
 }
 
@@ -51,7 +52,7 @@ export interface InitiativesSnapshot {
 // again. A list that changes a domain's parent or manager session publishes a snapshot. One `show` runs per ledger at a
 // time, and a change during it runs one more after it. A ledger whose `show` exits 2 or answers an unknown version
 // shows nothing; any other failed `show` keeps the ledger's last good read. No `intake` program, a failed `ledgers` run
-// or no ledger to watch shows nothing and scans again a minute later; only the last is `listed`. Each line is logged
+// or a list naming no domain ledger shows nothing, is not `listed`, and scans again a minute later. Each line is logged
 // once. Every run is killed at `dispose`, and `rescan` after it does nothing.
 export interface InitiativesWatch {
   snapshot(): InitiativesSnapshot;
@@ -148,12 +149,12 @@ export function createInitiativesWatch(deps: {
       signal: stopRuns.signal,
     });
 
-  // Logs `reason`, shows nothing, and scans again a minute later; `listed` when a good list named no domain ledger.
-  const showNothingAndRetry = (reason: string, listed = false) => {
+  // Logs `reason`, shows nothing, is not `listed`, and scans again a minute later.
+  const showNothingAndRetry = (reason: string) => {
     logOnce(`${reason}; trying again in a minute`);
     const before = snapshot();
     ledgers = [];
-    isListed = listed;
+    isListed = false;
     shown.clear();
     if (!isSameJson(before, snapshot())) {
       publish();
@@ -226,7 +227,7 @@ export function createInitiativesWatch(deps: {
     }
     const roots = rootsOf(read, paths);
     if (roots.length === 0) {
-      showNothingAndRetry('intake lists no domain ledger to watch', true);
+      showNothingAndRetry('intake lists no domain ledger to watch');
       return;
     }
     if (watches.length === 0) {

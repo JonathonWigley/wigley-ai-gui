@@ -704,8 +704,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       changed: (snapshot) => {
         initiatives = snapshot;
         // A good list becomes the listed one before anything is published, so the domains slot and the bases follow
-        // it; a failed list leaves every manager's domains, blocks, notes and domain status as the last good list left
-        // them.
+        // it; a failed list, or one naming no domain ledger, leaves every manager's domains, blocks, notes and domain
+        // status as the last good list left them.
         if (snapshot.listed) {
           listedInitiatives = snapshot;
         }

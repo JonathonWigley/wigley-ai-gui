@@ -153,9 +153,9 @@ you**.
   it finds `claude` (on PATH, else in `~/.local/bin`), runs `intake ledgers --json` at start, and runs
   `intake show <ledger> --json` for each ledger, taking that ledger's items whole. It watches the folder that holds the
   ledger folders: a change to a ledger's file runs `show` for it again, a ledger folder added or removed runs
-  `ledgers` again, and a watch error or missed events read everything again. A failed `ledgers` run (an exit other
-  than 0, a timeout, output it cannot read) or no `intake` program shows no initiatives and tries again a minute
-  later, but each manager's domains, blocks and notes stay as the last good list left them, so an outage tells no
+  `ledgers` again, and a watch error or missed events read everything again. A good list names at least one domain
+  ledger. A failed `ledgers` run (an exit other than 0, a timeout, output it cannot read), a list that names no domain
+  ledger, or no `intake` program shows no initiatives and tries again a minute later, but each manager's domains, blocks and notes stay as the last good list left them, so an outage tells no
   manager or worker its domains are gone. The tool works out each item's state; the app never reads the ledger's event
   lines, never writes it, and keeps no copy.
 - **Which manager**: a ledger belongs to the manager row whose session title equals its `manager_session`; when two
@@ -165,8 +165,8 @@ you**.
   `managers.initiatives` holds each such row's initiatives concatenated, root first and in each ledger's order; a row
   that is no manager gets none, and a ledger no manager row takes shows nowhere.
 - **Failures show nothing and log**: an unknown `version` shows nothing for that ledger and logs once; exit code 2
-  from `show` shows nothing for that ledger; no `intake` program, or a `ledgers` run that fails, shows nothing and is
-  tried again once a minute.
+  from `show` shows nothing for that ledger; no `intake` program, a `ledgers` run that fails, or a list that names no
+  domain ledger shows nothing, logs once, and is tried again once a minute.
 - **Where they show**: the needs-you count on the manager's Manager flow tag, the Needs you Tag on its side bar card, the initiatives that
   need you in the Initiatives section of the manager session's hub, and the parked ones as a count there (The
   manager's side pane); done ones are not shown, since the side bar shows current work, not a log. An open initiative that waits on nothing shows nowhere. The sessions side bar shows none.
@@ -181,9 +181,9 @@ step, `start_session`'s `role`, `managers.toggleManager`) and whether it was tag
 - **Which rows**: `domain-status.ts` (`nextDomainStatus`) steps over each real manager row's domains in the last good
   `intake ledgers` list (`ledgerByRow`, `[]` for a row no charter names), as everything else that reads domains does
   (Reading). Binding reads the list alone, never a ledger's `show`. Before the first good list no row is pending, so
-  the gate is off where the domain tools are missing. A failed list after a good one keeps the status as the last good
-  list left it: the pending rows and the gate stay, so a transient failure never flips it. A row is
-  bound as soon as `intake ledgers` lists a ledger that names its title, so pending clears seconds
+  the gate is off where the domain tools are missing. A failed list after a good one, a list naming no domain ledger
+  included, keeps the status as the last good list left it: the pending rows and the gate stay, so a transient
+  failure never flips it. A row is bound as soon as `intake ledgers` lists a ledger that names its title, so pending clears seconds
   after a `decision create` or `decision rebind`; renaming a manager whose charters name its old title makes it
   pending.
 - **What the app publishes**: the keyed slot `managers.domains` (each manager's ledger names) and the slot

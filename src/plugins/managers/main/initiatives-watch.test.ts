@@ -169,8 +169,6 @@ describe('createInitiativesWatch', () => {
     watched?: string[];
     closed?: number;
     aborted?: boolean;
-    // `listed` of the first snapshot published, for a row whose first list is good.
-    firstListed?: boolean;
   }>([
     { case: 'start reads every ledger', runs: START_RUNS },
     {
@@ -320,7 +318,6 @@ describe('createInitiativesWatch', () => {
         'intake lists no domain ledger to watch; trying again in a minute',
       ],
       watched: ['/d recursive'],
-      firstListed: true,
     },
     {
       case: 'a transient failure keeps the last good items: exit 1',
@@ -419,17 +416,7 @@ describe('createInitiativesWatch', () => {
     },
   ])(
     'initiativesWatch ($case)',
-    async ({
-      setup,
-      act,
-      runs,
-      shown,
-      logs,
-      watched,
-      closed,
-      aborted,
-      firstListed,
-    }) => {
+    async ({ setup, act, runs, shown, logs, watched, closed, aborted }) => {
       const processes = scriptedProcesses();
       setup?.(processes);
       const started = startWatch(processes);
@@ -447,9 +434,6 @@ describe('createInitiativesWatch', () => {
         aborted: aborted ?? false,
         timeouts: runs.length === 0 ? [] : [30_000],
       });
-      if (firstListed !== undefined) {
-        expect(started.published[0]?.listed).toBe(firstListed);
-      }
     },
   );
 
@@ -493,43 +477,50 @@ describe('createInitiativesWatch', () => {
     });
   });
 
-  // Breaks if a failed `ledgers` run, after every show failed, leaves the published parents and owners behind the
-  // empty snapshot the watch holds, or publishes it as a good list.
-  it('snapshot_LedgersFailAfterNoShowRead_PublishesEmpty', async () => {
-    const processes = scriptedProcesses();
-    const failed = {
-      code: 1,
-      stdout: '',
-      stderr: 'ValueError: bad line\n',
-      timedOut: false,
-    };
-    processes.script('intake', showArgs('harness'), failed);
-    processes.script('intake', showArgs('factory'), failed);
-    const started = startWatch(processes);
-    await settled();
-    const listed = started.published.at(-1);
-    processes.script('intake', LEDGERS, failed);
+  const FAILED_RUN: ProcessResult = {
+    code: 1,
+    stdout: '',
+    stderr: 'ValueError: bad line\n',
+    timedOut: false,
+  };
 
-    started.change('art');
-    await settled();
+  // Breaks if a failed `ledgers` run or a list naming no domain ledger, after every show failed, leaves the published
+  // parents and owners behind the empty snapshot the watch holds, or publishes it as a good list.
+  it.each<{ given: string; list: ProcessResult }>([
+    { given: 'a failed ledgers run', list: FAILED_RUN },
+    { given: 'a list naming no domain ledger', list: ledgersResult() },
+  ])(
+    'snapshot_ListUnreadAfterNoShowRead_PublishesEmpty: $given',
+    async (test) => {
+      const processes = scriptedProcesses();
+      processes.script('intake', showArgs('harness'), FAILED_RUN);
+      processes.script('intake', showArgs('factory'), FAILED_RUN);
+      const started = startWatch(processes);
+      await settled();
+      const listed = started.published.at(-1);
+      processes.script('intake', LEDGERS, test.list);
 
-    expect({
-      listed: { owners: listed?.managerSessions, listed: listed?.listed },
-      published: started.published.at(-1),
-    }).toEqual({
-      listed: {
-        owners: { harness: 'harness manager', factory: 'factory manager' },
-        listed: true,
-      },
-      published: {
-        ledgers: [],
-        parents: {},
-        managerSessions: {},
-        listed: false,
-      },
-    });
-    expect(started.published.at(-1)).toEqual(started.watch.snapshot());
-  });
+      started.change('art');
+      await settled();
+
+      expect({
+        listed: { owners: listed?.managerSessions, listed: listed?.listed },
+        published: started.published.at(-1),
+      }).toEqual({
+        listed: {
+          owners: { harness: 'harness manager', factory: 'factory manager' },
+          listed: true,
+        },
+        published: {
+          ledgers: [],
+          parents: {},
+          managerSessions: {},
+          listed: false,
+        },
+      });
+      expect(started.published.at(-1)).toEqual(started.watch.snapshot());
+    },
+  );
 
   // Breaks if a reparent in a known ledger's charter waits for an unrelated relist, or for a show that keeps its last
   // read, before the new parent is published.

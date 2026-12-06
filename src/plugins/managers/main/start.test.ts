@@ -3581,34 +3581,6 @@ describe('managersMainPart', () => {
     });
   });
 
-  // Breaks if a good list naming no domain ledger after one that bound a manager leaves it bound, as if it were a failed
-  // list, so it is never pending or told.
-  it('domainPending_GoodListNamesNoLedger_BoundManagerPending', async () => {
-    const part = await startPart({
-      rows: ROWS,
-      roles: { m: 'manager' },
-      file: JSON.stringify(LINKED),
-    });
-    await flush();
-    await scriptDocsLedger(part, []);
-
-    part.harness.processes.script(
-      'intake',
-      ['ledgers', '--json'],
-      exitedZero(JSON.stringify({ version: 1, ledgers: [] })),
-    );
-    await part.harness.files.write('/domains/docs/domain.json', '{}\n');
-    await settleRuns();
-
-    expect(domainView(part)).toEqual({
-      pending: ['m'],
-      notes: [['m', domainPendingNote('Docs')]],
-      data: [['m', { kind: 'domain-pending', title: 'Docs' }]],
-      lines: ['domain pending: Docs'],
-      domains: { m: [] },
-    });
-  });
-
   // Breaks if a failed list after a good one clears a pending row, or a list that returns tells a row already told this
   // spell again.
   it('domainPending_ListFailsThenReturns_StaysPendingWithNoSecondNote', async () => {
@@ -3682,36 +3654,46 @@ describe('managersMainPart', () => {
     expect(domainView(part).pending).toEqual(['m']);
   });
 
-  // Breaks if a failed list after a good one empties a bound manager's `managers.domains`, so its hub header loses its
-  // domain while the domains stand.
-  it('domains_ListFailsAfterGoodRead_KeepsTheDomains', async () => {
-    const part = await startPart({
-      rows: ROWS,
-      roles: { m: 'manager' },
-      file: JSON.stringify(LINKED),
-    });
-    await flush();
-    await scriptDocsLedger(part, []);
+  // Breaks if a failed list, or one naming no domain ledger, after a good one empties a bound manager's
+  // `managers.domains` or makes it pending and tells it, so its hub header loses its domain while the domains stand.
+  it.each<{ given: string; list: ProcessResult; logged: string }>([
+    {
+      given: 'a failed ledgers run',
+      list: { code: 1, stdout: '', stderr: 'boom\n', timedOut: false },
+      logged: 'intake ledgers exited 1',
+    },
+    {
+      given: 'a list naming no domain ledger',
+      list: exitedZero(JSON.stringify({ version: 1, ledgers: [] })),
+      logged: 'intake lists no domain ledger to watch',
+    },
+  ])(
+    'domains_ListUnreadAfterGoodRead_KeepsTheDomains: $given',
+    async (test) => {
+      const part = await startPart({
+        rows: ROWS,
+        roles: { m: 'manager' },
+        file: JSON.stringify(LINKED),
+      });
+      await flush();
+      await scriptDocsLedger(part, []);
 
-    part.harness.processes.script('intake', ['ledgers', '--json'], {
-      code: 1,
-      stdout: '',
-      stderr: 'boom\n',
-      timedOut: false,
-    });
-    await part.harness.files.write('/domains/docs/domain.json', '{}\n');
-    await settleRuns();
-    const failed = part.harness.logs.some(({ message }) =>
-      message.startsWith('intake ledgers exited 1'),
-    );
+      part.harness.processes.script('intake', ['ledgers', '--json'], test.list);
+      await part.harness.files.write('/domains/docs/domain.json', '{}\n');
+      await settleRuns();
+      const logged = part.harness.logs.some(({ message }) =>
+        message.startsWith(test.logged),
+      );
 
-    const { pending, domains } = domainView(part);
-    expect({ failed, pending, domains }).toEqual({
-      failed: true,
-      pending: [],
-      domains: { m: ['docs'] },
-    });
-  });
+      const { pending, notes, domains } = domainView(part);
+      expect({ logged, pending, notes, domains }).toEqual({
+        logged: true,
+        pending: [],
+        notes: [],
+        domains: { m: ['docs'] },
+      });
+    },
+  );
 
   // Breaks if a charter naming a pending manager leaves it pending, or its spell's end is not logged.
   it('domainPending_Bound_ClearsAndLogs', async () => {
