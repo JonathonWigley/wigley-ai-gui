@@ -104,7 +104,8 @@ export const managersInitiativesSlot: KeyedSlotKey<
 
 // Each tagged manager row's domains: the name of every `domain` ledger whose manager session is the row's title, root
 // first, taken by the first manager row in row order that has the title, as `managers.initiatives` takes their items;
-// `[]` when none matches. A row that is no manager has no key. Main republishes a row's key only when its value changed.
+// `[]` when none matches. A row that is no manager has no key. Main republishes a row's key only when its value
+// changed.
 export const managersDomainsSlot: KeyedSlotKey<
   readonly string[],
   'main',
@@ -116,8 +117,8 @@ export const managersDomainsSlot: KeyedSlotKey<
 };
 
 // The domain pending manager rows: each tagged manager whose title no domain charter names, once the `intake` reads
-// settled; `[]` while they have not, or when `intake` is missing or unreadable. The demo step's pending rows stand in
-// for them while it runs. Set only when it changed.
+// settled; `[]` before the ledgers' first full read and while `intake` is missing or unreadable; a read in flight keeps
+// the rows already pending. The demo step's pending rows stand in for them while it runs. Set only when it changed.
 export const managersDomainPendingSlot: SlotKey<
   readonly string[],
   'main',

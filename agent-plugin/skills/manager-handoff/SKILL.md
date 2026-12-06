@@ -15,8 +15,8 @@ description: 'Handing a manager session''s domains and workers to a new manager 
 
 Every manager owns a domain; a manager whose title no domain charter names is domain pending (the manager rules,
 Becoming a manager), and the app refuses to start or attach its workers until its domain is bound and read. A
-successor is pending from its start until its `decision rebind` is read, so each place below that starts or attaches
-a worker waits for that.
+successor is pending from its start until a domain charter names its title and the app has read it, so each place
+below that starts or attaches a worker waits for that.
 
 A manager may own several domains (`decision domain --session` prints one line each). Every step below that runs
 `decision domain --session`, `decision show`, `handoff brief`, `decision rebind` or reads a ledger runs it for each of
@@ -174,8 +174,8 @@ already did changes nothing.
    entry for it under `managers`, run `run_command` with command `managers.toggleManager` and no `session`: it tags
    your own row. The app then sends you the manager rules as a note, in this turn or your next; follow them from
    there. A connected session has no role and is refused: tell the user to start the session from the app. A session
-   the takeover prompt started is a manager already. Either way you are domain pending until step 6's `decision
-   rebind` is read; the manager rules' domain-pending note and § Setting up a domain send you here instead of to a
+   the takeover prompt started is a manager already. Either way you are domain pending until a domain charter names
+   your title and the app has read it (step 6); the manager rules' domain-pending note and § Setting up a domain send you here instead of to a
    form. Pending refuses `start_session` of a worker, so step 5 starts a New worker only after step 6.
 3. **Read the brief.** Run `handoff brief <domain>… --from <old host session id>`, naming every domain of step 1, and
    keep its output, one set of sections per domain: the charter, standing instructions, decisions in force, duties,
@@ -224,11 +224,12 @@ already did changes nothing.
      whose row is closed, that is a manager now, or that another manager holds. A closed one you revived needs a
      new worker by step 5's New pick. Leave one that is a manager or another manager's worker, and name it in your
      first form: ask whether to take it with `managers.attach`, recommending to leave it with its manager.
-   - **No record** (step 1's transcript-search case): link each revived worker with `run_command` command
-     `managers.attach`, `session` the worker's row id and `arg` your row id. Set a title within the limit the
-     `set_session_title` tool names, the old title when it fits, with that tool, then run `decision rebind <domain>
-     --manager "<that title>"` for each domain. In your first form, ask the user whether the old manager answered
-     forms; on yes, run `run_command` command `managers.toggleAnswers` with no `session`.
+   - **No record** (step 1's transcript-search case): set a title within the limit the `set_session_title` tool
+     names, the old title when it fits, with that tool, then run `decision rebind <domain> --manager "<that title>"`
+     for each domain. Wait until `read_state` slot `managers.domainPending` no longer lists your row, since the app
+     refuses an attach to a pending manager, then link each revived worker with `run_command` command
+     `managers.attach`, `session` the worker's row id and `arg` your row id. In your first form, ask the user whether
+     the old manager answered forms; on yes, run `run_command` command `managers.toggleAnswers` with no `session`.
 
    Once your row's title is the one the charters name, the app reads them within seconds. Wait until `read_state` slot
    `managers.domainPending` no longer lists your row, then start each New worker of step 5: the launch gate refuses
@@ -288,7 +289,8 @@ none yet is domain pending and sets one up first, as the manager rules' § Setti
   step 0), so the hand-over always moves stores and the successor's prompt carries no notes.
 - **Taking over** from an old manager that had no domain (`decision domain --session "<old title>"` prints nothing:
   it handed over before the domain rule, or cannot run): you are pending too, and this skill is no exemption. Before
-  step 3, set up a domain per the manager rules' § Setting up a domain, with the user in your first form, and wait
+  step 3, set up a domain per the manager rules' § Setting up a domain, from its step 2, asking the user in a form of
+  its own, and wait
   until `managers.domainPending` no longer lists your row. Then skip step 3, and read the old manager's asks with
   `transcript-recall <old host session id> --all --kind prompts --kind forms`. Audit them as step 4 does, against
   your new ledger: add each ask no item tracks, re-ask each open one in your first form, and record each standing

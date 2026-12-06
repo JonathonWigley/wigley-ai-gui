@@ -191,18 +191,18 @@ function workersText(count: number): string {
 // `managers.cardLine`, each a small card of its title and chip, redrawn on each change of the managers, the rows and
 // the layouts. Nothing on the card is clickable. Tags a manager session's hub header `Answers forms` while its switch
 // is on, and with its domain: `Domain: <names>` from `managers.domains`, or `Domain: none yet` while
-// `managers.domainPending` holds it (chat's `setHeaderTag`); marks a worker whose round `forms.held` holds for review `at manager`; and draws a
-// worker's line under its slim row as the section's nested line (its model and effort from `chat.controls`, context and
-// spend from `usage.snapshot`, and running time from `chat.session`, ticking each second while it runs), through the
-// `managers.layout` layout. The commands act on the run's target, else its caller's session, else the row in focus,
-// through main, toasting a refusal and rejecting with it; `attach` with `''` opens the manager picker first. Toasts a
-// manager's end when it released any worker. Adds the manager hub's Initiatives section through chat's `addSidePart`
-// (`hub-sections.ts`), redrawn on each change of the managers, `managers.initiatives`, the rows, their activities and
-// the layouts; `toggleHubFold` acts on its run's target, else the focused pane's session (`sessions.active`). Logs the
-// section's counts, each manager's tags, each `at manager` mark and each worker line when they change, the tick's draws
-// aside, and each card's tags and folded workers when they change. Registers the demo step, whose managers main shows,
-// whose workers show workflow's sample flows, and whose first manager's hub shows sample initiatives. Stop clears every
-// tag and activity it set.
+// `managers.domainPending` holds it (chat's `setHeaderTag`); marks a worker whose round `forms.held` holds for review
+// `at manager`; and draws a worker's line under its slim row as the section's nested line (its model and effort from
+// `chat.controls`, context and spend from `usage.snapshot`, and running time from `chat.session`, ticking each second
+// while it runs), through the `managers.layout` layout. The commands act on the run's target, else its caller's
+// session, else the row in focus, through main, toasting a refusal and rejecting with it; `attach` with `''` opens the
+// manager picker first. Toasts a manager's end when it released any worker. Adds the manager hub's Initiatives section
+// through chat's `addSidePart` (`hub-sections.ts`), redrawn on each change of the managers, `managers.initiatives`, the
+// rows, their activities and the layouts; `toggleHubFold` acts on its run's target, else the focused pane's session
+// (`sessions.active`). Logs the section's counts, each manager's tags, each `at manager` mark and each worker line when
+// they change, the tick's draws aside, and each card's tags and folded workers when they change. Registers the demo
+// step, whose managers main shows, whose workers show workflow's sample flows, and whose first manager's hub shows
+// sample initiatives. Stop clears every tag and activity it set.
 export const managersPagePart: PagePart<typeof managersManifest> = {
   manifest: managersManifest,
   start(api: ManagersApi) {
@@ -556,8 +556,8 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         : { text: `Domain: ${names.join(', ')}`, tone: 'neutral' };
     };
 
-    // Sets the hub header's tags of a manager with `manager`'s entry, none for null: `Answers forms` while its switch is
-    // on, then its Domain tag. Returns their text.
+    // Sets the hub header's tags of a manager with `manager`'s entry, none for null: `Answers forms` while its switch
+    // is on, then its Domain tag. Returns their text.
     const setHeaderTags = (
       rowId: string,
       manager: ManagerEntry | null,

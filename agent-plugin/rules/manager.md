@@ -134,7 +134,8 @@ domain charter that names this session's title, chosen by the user, with the app
 1. **A takeover sets up nothing here.** A session whose first message starts `Take over as manager from` or `Take
    over the domain "<domain>" as manager from`, and any session running the `auri:manager-handoff` skill's § Taking
    over or § Handing over one domain (a take-over the user asked for in chat included), gets its domains from that
-   skill's `decision rebind`. Follow the skill.
+   skill's `decision rebind`. Follow the skill, unless the skill sent you here because the old manager had no domain
+   (`decision domain --session "<old title>"` prints nothing): then go on at step 2.
 2. **Look at the choices.** Run `decision domains`: each line holds a domain's name, its manager session title and its
    parent. Recommend a domain from this session's own work: an existing one when its goal covers that work, else a new
    one.

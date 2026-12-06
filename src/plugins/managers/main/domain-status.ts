@@ -17,7 +17,7 @@ export interface DomainStatusStep {
 
 export const NO_DOMAIN_STATUS: DomainStatus = { pending: [], told: [] };
 
-// The status after `last`, from each manager row's domains (`ledgerByRow`: its keys are the managers, in their order,
+// The status after `last`, from each manager row's domains (`domainsByRow`: its keys are the managers, in their order,
 // `[]` for one with no domain) and how far the watch read the ledgers. Only a finished read (`read`) marks a row
 // pending; a read in flight (`settling`) keeps the rows already pending that are still unbound and clears a row the
 // snapshot finds bound; a failed or absent read (`unread`) marks none, yet keeps who was told so a read that returns

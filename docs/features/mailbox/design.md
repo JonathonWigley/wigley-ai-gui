@@ -129,7 +129,7 @@ A pure policy decides, per kind and recipient, how a message is delivered:
 | Delivery | Kinds | What happens |
 |---|---|---|
 | `interrupt` | `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `worker-stalled`, `worker-ended`, `worker-stopped` (when it needs the manager), `form-handoff`, `review-reminder`, `build-finished`, `question-unanswered`, `claim-conflict` | into the running turn; at idle, sent at once; on a resting row, its process is started with the message as the next prompt |
-| `next-turn` | `note`, `role-changed`, `link-changed`, `standing-changed` | leads the recipient's next turn, whatever starts it; never starts a turn |
+| `next-turn` | `note`, `role-changed`, `link-changed`, `standing-changed`, `domain-pending` | leads the recipient's next turn, whatever starts it; never starts a turn |
 | `record` | `progress`, `worker-stopped` (when it needs nothing) | kept in the log and shown to the user; never delivered to the agent |
 
 A message its sender marks `important` is delivered as `interrupt` whatever its kind, to its recipient and to the
