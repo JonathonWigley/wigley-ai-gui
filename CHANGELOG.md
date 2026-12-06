@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.58.0 — 2026-12-06
+
 ### Changed
 
 - Every agent's form questions now open by saying what each feature, rule or record they name is and where you meet it, written for a reader who knows the work in general but not its details.
