@@ -1,6 +1,6 @@
 # 15 — Retire the chatroom-era learning candidates
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: hard · ledger edits through the ledger's own `reject` command and frontmatter wording, no code, but the re-sweep's unlisted hits are judged by the rules below
 Wave: 6 · Depends on: none (it runs last so no retro run during the build adds occurrences to these candidates after they are retired)
@@ -112,3 +112,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit ai 474a407a3 · proof: 13 candidates rejected via reject --tier notice; 7 kept reworded; INDEX.md rebuilt: 0 malformed, none of the 13 under Open or Carded · concerns: the 13 sit under ## Held as rejected until the next retro archive; three kept candidates' drafts quote chatroom-era manager.md wording; two kept candidates name the removed managing-workers skill in home

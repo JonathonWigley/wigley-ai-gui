@@ -1,6 +1,6 @@
 # 12 — Delete the chatroom
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · a removal across keymap, registration, layer rules and a count pin three other tasks move, with a per-run data-destruction ask; no earlier plugin removal to copy (registration lines in `src/plugins/main.ts`, `page.ts`, `manifests.ts` undone in reverse)
 Wave: 6 · Depends on: 10 (both edit `src/plugins/chat/main/start.test.ts`), 11 (its grep expects 11's chatroom hook stub and its removal of `chatroom.pre`/`chatroom.post` from `agent-plugin/`), 13 (auto-retro's `dependsOn.main` and `messagesOf` read the chatroom until 13 moves them to the mailbox), 06 (its grep expects 06's rewrite of the managers' worker note, move-on tool text and `start.test.ts` fixture, which name the chatroom), 21 (its grep expects 21's rewrite of `src/plugins/managers/page/demo-steps.ts` and `hub-sections.test.ts`, which name the chatroom), 09 (the Messages section is the chatroom's replacement on the page; 12 deletes the chatroom after it), 19 (the board's tools replace `chatroom_board`, `chatroom_claim` and `chatroom_release`, and 19 reads `chatroom-tools.ts` as its pattern), 20 (the mailbox's tools replace `chatroom_post` and `chatroom_read`, and 20 reads `chatroom-tools.ts` and `roster.ts` as its pattern)
@@ -123,3 +123,4 @@ committed)
 
 ## Proof
 
+Commit ee45f3f74 82d9dd7bd · proof: diff read (removal, registration, keymap, TOOL_COUNT 42, test samples); wave-6 typecheck and lint clean; source grep clean after 82d9dd7bd fixed manager-handoff SKILL.md's two chatroom_board lines · concerns: task doc expected the hook.py stub and relay README to print in grep 1, neither names the chatroom; data-folder ask open as form 1796515891-4b88763e

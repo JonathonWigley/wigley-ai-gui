@@ -246,8 +246,8 @@ Critical path: 04 → 05 → 06 → 10 → 09 → 12 → 16 → 17
 - [x] [Messages side-pane section](09-messages-section.md) — after 05, 21, 10
 
 ### Wave 6
-- [ ] [Delete the chatroom](12-delete-chatroom.md) — after 10, 11, 13, 09, 06, 19, 20, 21, 14
-- [ ] [Retire chatroom-era learning candidates](15-retire-chatroom-candidates.md) — last before 16 and 17, so no retro run of this plan's waves clashes with it on the candidates
+- [x] [Delete the chatroom](12-delete-chatroom.md) — after 10, 11, 13, 09, 06, 19, 20, 21, 14
+- [x] [Retire chatroom-era learning candidates](15-retire-chatroom-candidates.md) — last before 16 and 17, so no retro run of this plan's waves clashes with it on the candidates
 
 ### Wave 7
 - [ ] [Doc re-read](16-doc-re-read.md) — after every task above
@@ -275,6 +275,8 @@ Review base: 6ba6c1edb (was c49b792d1 before the second 2026-12-05 rebase, onto 
 - 19 · hard · 03550827f · diff read; wave-4 typecheck and lint clean (oxfmt in e509dede4) · concerns: an edit in another clone records no touch or uncommitted warning (feed API taking the root proposed as a 03 contract change); multi-line doc comments; no-project claim refusal wording; start.test fakes the mailbox inline
 - 10 · deep · 4fac3ce18 · diff read of contracts, mail-turns, sender-name and tools; wave-4 typecheck and lint clean after the layout test's fixtures moved to module scope (in 4fac3ce18) · concerns: chat and mailbox run fails 2: chat-sessions mail_Queued_LeftOutOfTheSaveAndNotPulledBack (saved undefined) and chat-transport 'maps a row with no chat state to null' (stateOf returns idle) — for the test gate; forgetWritten then a replayed no-record drop can fire mailReturned twice; chat-state.test has no canPullBack row; clear()'s contract comment on mail reads garbled; odd comment wraps
 - 09 · deep · 546734b23 · diff read of model, reply keeper, manifest, page.ts, dayText; wave-5 typecheck clean, lint clean after oxfmt on 5 files · concerns: mailbox.traffic main step runs for the first time (unproven live); every row change re-runs the model for every built section; app AGENTS.md mailbox entry left for 16; look unsigned until 17
+- 12 · hard · ee45f3f74 82d9dd7bd · diff read (removal, registration, keymap, TOOL_COUNT 42, test samples); wave-6 typecheck and lint clean; source grep clean after 82d9dd7bd fixed manager-handoff SKILL.md's two chatroom_board lines · concerns: task doc expected the hook.py stub and relay README to print in grep 1, neither names the chatroom; data-folder ask open as form 1796515891-4b88763e
+- 15 · hard · ai 474a407a3 · 13 candidates rejected via reject --tier notice; 7 kept reworded; INDEX.md rebuilt: 0 malformed, none of the 13 under Open or Carded · concerns: the 13 sit under ## Held as rejected until the next retro archive; three kept candidates' drafts quote chatroom-era manager.md wording; two kept candidates name the removed managing-workers skill in home
 ### Contract changes
 - createMailboxService: returns MailboxService → MailboxCore (MailboxService plus writeReceipt, restore, openDeadlines, owedDays) · why: start.ts wires receipts, restart rebuild, app events and retention through them · consumers: 20 (takes MailboxService, unaffected) · group 05
 - 20: MailboxToolsDeps takes mailbox(rowId): Promise<MailboxService>, project and toolCaller; consumers 19, 21
@@ -312,5 +314,7 @@ Review base: 6ba6c1edb (was c49b792d1 before the second 2026-12-05 rebase, onto 
 - 09 contract change: the demo step is the page half of 05's mailbox.traffic main step, not a new mailbox.messages step (a page step gets sessions only from a main step of the same id) · group 09
 - 09 contract change: messagesModel input drops rowIdOfTitle; the sender's row id comes with the message · group 09
 - 09: a sender click runs sessions.selectRow with no target (the command is not declared targets) · group 09
+- 12: manager-handoff SKILL.md (added by the auri 1.49.0 rebase) named chatroom_board; pointed at read_board in 82d9dd7bd · group 12
+- 15: ledger.py index refused the worktree ledger (registry looks only under ~/wigley-agents/factories); the worker ran it with HOME on a scratch copy of the retro factory.json aimed at the worktree · group 15
 ### Review rounds
 ### Test gate
