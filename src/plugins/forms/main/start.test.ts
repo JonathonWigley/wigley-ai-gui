@@ -56,6 +56,7 @@ import {
 } from '../contract';
 import { findingOrigins } from '../finding-origins';
 import type { formsManifest } from '../manifest';
+import { memoryReview } from './kinds/memory-review/memory-review.test-support';
 import { pollKind } from './kinds/poll-kind.test-support';
 import {
   addDriveActions,
@@ -1389,6 +1390,15 @@ const APPROVES_ARGS = {
   ],
 };
 
+// A round of one memory review, with research.
+const MEMORY_REVIEW_ARGS = {
+  heading: 'Review a rule',
+  overview: 'A recorded rule may be stale.',
+  memory_reviews: [
+    memoryReview({ research: FIRST_ROUND_ARGS.questions[0].research }),
+  ],
+};
+
 // FIRST_ROUND_ARGS with its question's research left out.
 const NO_RESEARCH_ARGS = {
   ...FIRST_ROUND_ARGS,
@@ -2599,7 +2609,7 @@ describe('presenter route', () => {
   });
 
   // Breaks if answer_round refuses a question it may answer, ignores an
-  // approving choice, finishes a round with items left, counts the app's
+  // approving choice or a memory review, finishes a round with items left, counts the app's
   // repeat question among them, or shows the user a round with the
   // reviewer's picks filled in.
   it.each<{
@@ -2630,6 +2640,16 @@ describe('presenter route', () => {
       expected: () =>
         errorResult(
           'Question 1: has a choice that approves an action, so only the user may answer it. Pass the round with pass_round, your pick as its recommend.',
+        ),
+      finishes: false,
+    },
+    {
+      case: 'a memory review',
+      args: MEMORY_REVIEW_ARGS,
+      answers: [{ kind: 'memory_review', index: 1, entry: { choice: 2 } }],
+      expected: () =>
+        errorResult(
+          'Memory review 1: is a memory review, which only the user may answer. Pass the round with pass_round, your pick as its recommend.',
         ),
       finishes: false,
     },

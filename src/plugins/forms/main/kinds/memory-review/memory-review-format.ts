@@ -275,6 +275,7 @@ export const memoryReviewKind: MainItemKind<
 > = {
   spec: MEMORY_REVIEW_KIND_SPEC,
   noun: 'memory review',
+  userOnly: true,
   describe: () => ({
     type: 'array',
     items: {

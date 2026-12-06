@@ -3288,26 +3288,17 @@ describe('settledRound', () => {
       problem: 'takes no action in its settle: send choice and cite.',
     },
     {
-      case: 'a memory review settle with an action',
+      case: 'a memory review',
       round: memoryReviewRound,
       item: {
         kind: 'memory_review',
         index: 1,
-        settle: { choice: 2, action: 'fix_now', cite: 'R1' },
+        settle: { choice: 2, cite: 'R1' },
       },
       kind: 'memory_review',
-      problem: 'takes no action in its settle: send choice and cite.',
-    },
-    {
-      case: 'a memory review Replace with no replacement',
-      round: memoryReviewRound,
-      item: {
-        kind: 'memory_review',
-        index: 1,
-        settle: { choice: 3, cite: 'R1' },
-      },
-      kind: 'memory_review',
-      problem: 'has a settle that answers nothing: pick a choice the item has.',
+      problem:
+        'is a memory review, which only the user may answer: send your ' +
+        'pick as its recommend.',
     },
     {
       case: 'a finding settle with no action',
@@ -3514,42 +3505,6 @@ describe('settledRound', () => {
       expect(shown.probes?.map((probe) => probe.index)).toEqual(probeIndexes);
     },
   );
-
-  // Breaks if a memory review settle is refused, keeps the item on the form,
-  // drops settled_by or the verdict, or titles its notice by anything but the
-  // item's title and the picked label.
-  it('settledRound_MemoryReview_AnswersAndAddsADecidedNotice', () => {
-    const shown = settledRound(BUILT_IN_KINDS, memoryReviewRound(), [
-      { kind: 'memory_review', index: 1, settle: { choice: 2, cite: 'R7' } },
-    ]);
-
-    const { results } = answersResult(
-      BUILT_IN_KINDS,
-      shown,
-      'submitted',
-      body([]),
-      false,
-      'user',
-    );
-
-    expect(shown.items.memory_review).toEqual([]);
-    expect(shown.items.notice).toEqual([
-      {
-        title: 'Ask before every push: Discard',
-        context: 'Settled in review: Discard. Source: R7',
-        badge: 'Decided',
-        layout: null,
-      },
-    ]);
-    expect(results.memory_review?.[0]).toMatchObject({
-      status: 'answered',
-      choice: 2,
-      choice_text: 'Discard',
-      record: 'managers/D7',
-      verdict: 'discard',
-      settled_by: 'reviewer',
-    });
-  });
 
   it('settledRound_NoSettle_ReturnsTheRound', () => {
     const held = heldRound();

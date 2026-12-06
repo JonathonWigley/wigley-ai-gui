@@ -164,7 +164,8 @@ const PASS_ROUND_DESCRIPTION =
   "skill. The settled item leaves the user's form and shows on it as a " +
   "Decided notice; the asking agent's call gets it answered with your pick, " +
   'marked settled_by. A look item, an item with a choice that approves an ' +
-  "action and the app's repeat question are refused, and so is a call that " +
+  "action, a memory review and the app's repeat question are refused, since " +
+  'only the user answers them, and so is a call that ' +
   'would settle every answerable item: answer that form with ' +
   `${ROUND_ANSWER_TOOL}. Items you leave out keep the asking agent's ` +
   "recommendation. A recommendation shows as the item's " +
@@ -186,13 +187,14 @@ const ANSWER_ROUND_DESCRIPTION =
   'repeat question, which only the user answers and which stays ' +
   'unanswered: kind and index (1-based within that kind) name the item, ' +
   "and entry is its answer as the form's saved body holds it — a question " +
-  'or memory review {choice, notes?}, a finding {choice, action, notes?} ' +
+  '{choice, notes?}, a finding {choice, action, notes?} ' +
   'with choice 0 for ' +
   "an action picked alone, or {not_applicable: true}. The asking agent's " +
   'call returns your answers at ' +
   'once, marked answered_by: reviewer, and the user sees no form. A call ' +
-  'that leaves any item unanswered is refused, and so is a form with an ' +
-  "item whose choice approves an action, which is the user's alone: never " +
+  'that leaves any item unanswered is refused, and so is a form with a ' +
+  'memory review or an item whose choice approves an action, which are ' +
+  "the user's alone: never " +
   "fill an answer in the user's form. To leave items to the user, pass the " +
   `form with ${ROUND_PASS_TOOL} and send your pick for each item you are ` +
   'sure of as its recommendation. The review message says which questions ' +

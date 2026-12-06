@@ -16,7 +16,8 @@ question it did not send.
 ## Rules
 
 - The worker's forms go to its manager first. The manager may settle single items, answer the whole form, pass it to
-  the user, or send it back with `send_back_round`. Forms are the worker's only way to the user: no message goes to
+  the user, or send it back with `send_back_round`. A memory review always reaches the user: the manager never
+  settles or answers one. Forms are the worker's only way to the user: no message goes to
   the user.
 - A look sign-off carries `look: { sign_off: <choice number> }` and shows its reference beside each render (the
   `forms` skill, Questions).

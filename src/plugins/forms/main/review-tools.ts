@@ -479,7 +479,8 @@ function roundRefusal(
 
 // The answers' entries under each kind's body key, refusing with a RoundError
 // an answer to a kind that takes none, to the app's repeat question, to an
-// item with a choice that approves an action, or that answers nothing.
+// item with a choice that approves an action, to an item of a user-only kind,
+// or that answers nothing.
 function answerEntries(
   kinds: readonly MainItemKind[],
   round: Round,
@@ -513,6 +514,13 @@ function answerEntries(
         problem:
           'has a choice that approves an action, so only the user may ' +
           'answer it.',
+        detail: `Pass the round with ${ROUND_PASS_TOOL}, your pick as its recommend.`,
+      });
+    }
+    if (kind.userOnly === true) {
+      throw new RoundError({
+        path: at,
+        problem: `is a ${kind.noun}, which only the user may answer.`,
         detail: `Pass the round with ${ROUND_PASS_TOOL}, your pick as its recommend.`,
       });
     }

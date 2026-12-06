@@ -1156,8 +1156,8 @@ export function isRepeatQuestion(
 // The entry the settle of `named` answers its item with, as the item's kind
 // reads it, the cite in `notes`. Throws a RoundError at the item for a settle
 // the item refuses: on a kind the user does not answer, beside a changed
-// recommendation, on the app's repeat question, a look sign-off or an item
-// with an approving choice, with a blank cite, an action the kind does not
+// recommendation, on the app's repeat question, a look sign-off, an item
+// with an approving choice or an item of a user-only kind, with a blank cite, an action the kind does not
 // take or lacks, or a pick that answers nothing.
 function settleEntryOf(
   round: Round,
@@ -1192,6 +1192,12 @@ function settleEntryOf(
   if (approvesAnyChoice(kind, item, index)) {
     throw refusal(
       'has a choice that approves an action, so only the user may answer it.',
+    );
+  }
+  if (kind.userOnly === true) {
+    throw refusal(
+      `is a ${kind.noun}, which only the user may answer: send your pick ` +
+        'as its recommend.',
     );
   }
   if (settle.cite.trim() === '') {

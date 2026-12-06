@@ -314,7 +314,7 @@ The worker's slim row draws no `at manager` label: its dot goes idle, and your f
 A settled item leaves the form the user sees and shows on it as a Decided notice from you: the question's title and
 your pick, with the cite. The worker gets your pick as that item's answer, marked `settled_by: reviewer`. A comment
 the user writes on the notice reaches the worker as the user's override. `pass_round` refuses a settle on a look item,
-an item with an `approves` choice or the app's repeat question, and a call that would settle every item, naming
+an item with an `approves` choice, a memory review or the app's repeat question, and a call that would settle every item, naming
 `answer_round`.
 
 The form then shows in this session's popup, headed `Form from <worker>`. A form you have not passed or answered stays
@@ -369,7 +369,7 @@ The worker's call then returns your answers at once, marked `answered_by: review
 each answer to the user in your next reply: the worker, the question, your pick and any citation.
 
 When any item does not qualify — it is forked, it rests on your judgement with the switch off, or it has an `approves`
-choice, which `answer_round` always refuses — pass the form with `pass_round`. In `items`, settle each `settled` item,
+choice or is a memory review, which `answer_round` always refuses — pass the form with `pass_round`. In `items`, settle each `settled` item,
 and set your pick for each other item you are sure of as its `recommend`, with your reason and any cite line in its
 `rationale`. The user sees your pick as the item's Recommended badge and picks the answer; an item the user leaves
 untouched comes back unanswered. Never fill an answer in a form that reaches the user (decision managers/D13): a settled

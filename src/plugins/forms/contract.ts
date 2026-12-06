@@ -728,6 +728,9 @@ export interface MainItemKind<
   // agent's plain words, which a submit posts as the user's own message;
   // absent for a kind whose answers approve nothing.
   approvedActions?(item: Item, entry: Entry): readonly string[];
+  // True for a kind whose items only the user answers: a reviewing session
+  // settles and answers none of them.
+  readonly userOnly?: boolean;
   // One line of the item for the review hand-off message, after its
   // `<noun> <n>` prefix; absent writes the prefix alone.
   reviewText?(item: Item): string;

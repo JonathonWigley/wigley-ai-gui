@@ -252,7 +252,7 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   `<item title>: <choice text>` (a finding: `<item title>: <action label>`, or `<item title>: <action label> — <choice
   text>` when its action has choices), context `Settled in review: <pick>. Source: <cite>`. The asking call gets the item answered
   with the pick, marked `settled_by` (below). The call fails for a `settle` on a look
-  item, on an item with a choice that `approves` an action, on the app's repeat question, and when every answerable
+  item, on an item with a choice that `approves` an action, on a memory review, on the app's repeat question, and when every answerable
   item would be settled, naming `answer_round`.
 
   On a form with a look item
@@ -281,9 +281,10 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
 
 - **`answer_round`** — takes `round_id`, `answers` (per item `kind`, `index` and `entry`,
   the answer's `choice`, `action`, `not_applicable` and `notes`; any other field, such as
-  `dont_ask`, is dropped). It answers every answerable item (question, finding or memory review) or none, but for the app's repeat
+  `dont_ask`, is dropped). It answers every answerable item (question or finding) or none, but for the app's repeat
   question, which it neither needs nor takes an answer for: that stays unanswered, as on a form the user never saw.
-  It fails for an answer to the repeat question, for an item with a choice that approves an action and for a call
+  It fails for an answer to the repeat question, for an item with a choice that approves an action, for a memory
+  review, which always reaches the user, and for a call
   that leaves any item unanswered, naming `pass_round` with the reviewer's picks as recommendations instead,
   since a filled answer in the user's form is only ever the user's own. It also fails for
   any form holding a look item, naming `pass_round`, since only the user signs off a look. On success the
