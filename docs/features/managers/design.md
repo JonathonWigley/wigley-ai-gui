@@ -195,8 +195,9 @@ step, `start_session`'s `role`, `managers.toggleManager`) and whether it was tag
 - **What it blocks**: the chat plugin's `addLaunchCheck` seam lets managers refuse `start_session` from a pending
   manager (`LAUNCH_REFUSAL`) unless the new session has the manager role, so a pending manager may still start a
   hand-over's successor. The page's `managers.attach` of a worker to a pending manager is refused with
-  `attachRefusal(title)`, which the page toasts. Both texts tell the manager to set up its domain and, when it was just
-  bound, to wait until `managers.domainPending` no longer lists its row.
+  `attachRefusal(title)`, which the page toasts. `LAUNCH_REFUSAL` tells the manager to set up its domain and, when it
+  was just bound, to wait until `managers.domainPending` no longer lists its row; `attachRefusal` says only that the
+  manager takes workers once its domain is set up and the app has read it.
 - **What the manager does**: asks the user in a form to pick an existing domain or name a new one, then binds it with
   `decision rebind` or `decision create`. A domain another open manager holds moves only through the
   `auri:manager-handoff` take-over. A session taking over from another manager rebinds in the skill's own steps, ahead
