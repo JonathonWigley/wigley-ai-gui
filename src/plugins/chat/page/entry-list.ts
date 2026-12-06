@@ -9,7 +9,7 @@ import type { ContentScroll, ScrollStep } from '../../../contracts/editor';
 import type { ToastTone } from '../../../contracts/plugin';
 import { callEach } from '../../../shared/call-each';
 import { errorText } from '../../../shared/error-text';
-import { firstLine } from '../../../shared/first-line';
+import { mailSubject } from '../../../shared/mail-envelope';
 import { isSameJson } from '../../../shared/json';
 import { element } from '../../../shared/page/dom';
 import {
@@ -1262,9 +1262,6 @@ function leftOutTurnIdsOf(
   return chatOnly ? mailTurnEntryIds(entries) : new Set();
 }
 
-// The most code points of a mail row's subject.
-const MAIL_SUBJECT_MAX = 200;
-
 // One row per message `text` holds, in order, and the text a layout draws
 // under them: `text` itself when it holds no mail.
 function mailRowsOf(text: string): {
@@ -1280,7 +1277,7 @@ function mailRowsOf(text: string): {
     from: header.from,
     to: header.copy && header.to.length > 0 ? header.to.join(', ') : null,
     kind: header.kind,
-    subject: firstLine(body, MAIL_SUBJECT_MAX),
+    subject: mailSubject(body),
     body,
     copy: header.copy,
     event: header.app,

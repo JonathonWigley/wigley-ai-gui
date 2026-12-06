@@ -279,6 +279,14 @@ export function createDeliveryQueue(
         trigger(rowId);
       }
     }),
+    // A start no mailbox write made: a clear, a restart, a user's own send. The
+    // batch a starting write leads is in flight, not owed, so it stays.
+    transport.onProcessStart((rowId) => {
+      const row = rows.get(rowId);
+      if (row !== undefined && !isDisposed) {
+        dropProcessScoped(rowId, row);
+      }
+    }),
   ];
 
   return {

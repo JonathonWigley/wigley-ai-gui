@@ -223,12 +223,12 @@ export function createJsonlMailStore(deps: {
       );
       return 1;
     }
-    const isSequence = isJsonObject(value) && isIndex(value.next);
-    if (!isSequence) {
+    const next = isJsonObject(value) ? value.next : undefined;
+    if (!isIndex(next)) {
       deps.log('sequence.json unreadable; ids continue from the messages');
       return 1;
     }
-    return value.next;
+    return next;
   };
 
   const appendLine = async (path: string, record: unknown): Promise<void> => {

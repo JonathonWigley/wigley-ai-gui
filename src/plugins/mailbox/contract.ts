@@ -222,7 +222,8 @@ export interface LeadBatch {
 }
 
 // How text reaches a session's agent. `stateOf` is null for a row the
-// transport does not carry.
+// transport does not carry; `onProcessStart` hears a row's new process start,
+// whatever started it.
 export interface Transport {
   stateOf(rowId: string): RecipientState | null;
   deliver(
@@ -234,6 +235,7 @@ export interface Transport {
   onTurnEnd(
     listener: (rowId: string, how: 'idle' | 'rested') => void,
   ): Disposable;
+  onProcessStart(listener: (rowId: string) => void): Disposable;
 }
 
 // A row's Messages section. `mail` holds the row's newest `VIEW_MAIL_MAX`

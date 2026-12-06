@@ -33,8 +33,8 @@ const PROCESS_SCOPED_KINDS: readonly MailKind[] = [
   'link-changed',
 ];
 
-// Whether `message` is owed only to the process it was sent to: a write that
-// starts a new process drops it.
+// Whether `message` is owed only to the process it was sent to: a new
+// process's start drops it, whether a mailbox write started it or not.
 export function isProcessScoped(message: MailMessage): boolean {
   return PROCESS_SCOPED_KINDS.includes(message.kind);
 }

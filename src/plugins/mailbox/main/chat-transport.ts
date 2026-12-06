@@ -16,7 +16,7 @@ import { deliveredText } from './delivered-text';
 
 // `chatState` reads the row's `chat.session` value, undefined before it has
 // one; `onTurnStarted` hears chat's `turnStarted`, `onTurnFinished` its
-// `turnFinished`.
+// `turnFinished`, `onProcessStarted` its `processStarted`.
 export interface ChatTransportDeps {
   chat: Pick<
     ChatMainExports,
@@ -29,6 +29,7 @@ export interface ChatTransportDeps {
   onTurnFinished(
     listener: (rowId: string, how: 'idle' | 'rested') => void,
   ): Disposable;
+  onProcessStarted(listener: (rowId: string) => void): Disposable;
 }
 
 // A lead batch chat has read: `turn` is the first `turnStarted` heard for the
@@ -146,6 +147,9 @@ export function createChatTransport(
     },
     onTurnEnd(listener) {
       return deps.onTurnFinished(listener);
+    },
+    onProcessStart(listener) {
+      return deps.onProcessStarted(listener);
     },
     dispose() {
       for (const registration of registrations) {

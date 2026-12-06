@@ -1874,7 +1874,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.writtenMessages.clear();
     const queued = session.slots.queued();
     const unsentIds = new Set(queued.filter(isUnsent).map((row) => row.id));
-    for (const [key, review] of [...session.reviewWaiters]) {
+    for (const [key, review] of session.reviewWaiters) {
       if (!unsentIds.has(key)) {
         if (review.mail.length > 0) {
           session.mailReturnedEntryIds.add(key);
@@ -3242,6 +3242,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     running.add(process);
     session.slots.setInfo({ running: true, pid: null });
     log(`session ${sessionId} process started (resume ${resume})`);
+    deps.emit('processStarted', { sessionId });
     if (session.recordsRecentFolder) {
       deps.recent
         .record(projectDir, harness.id, profile.name)

@@ -1,7 +1,7 @@
 import type { Clock } from '../../../contracts/ambient';
 import type { PluginLog } from '../../../contracts/log';
 import { errorText } from '../../../shared/error-text';
-import { firstLine } from '../../../shared/first-line';
+import { mailSubject } from '../../../shared/mail-envelope';
 import { createSerialQueue } from '../../../shared/serial-queue';
 import {
   FINAL_RECEIPT_STATES,
@@ -24,9 +24,6 @@ import { deliveryOf } from './policy';
 import { openDeadlines, type QuestionDeadline } from './question-deadlines';
 import { managerCopiesOf, refusalOf } from './reporting-lines';
 import { involvedRows, isInView, rowsShowing, viewMailOf } from './views';
-
-// The most code points of a message's subject.
-const SUBJECT_MAX = 200;
 
 // The mailbox the tools call.
 export interface MailboxService {
@@ -285,7 +282,7 @@ export function createMailboxService(deps: MailboxServiceDeps): MailboxCore {
           ? managerCopiesOf(request.from.agent, request.to, lines)
           : [],
       kind: request.kind,
-      subject: firstLine(request.body, SUBJECT_MAX),
+      subject: mailSubject(request.body),
       body: request.body,
       refs: request.refs,
       important: request.important,

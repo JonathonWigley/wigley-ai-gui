@@ -40,6 +40,7 @@ function fakeTransport() {
     calls: [] as DeliverCall[],
     lead: null as ((rowId: string) => LeadBatch | null) | null,
     turnEnd: null as ((rowId: string, how: 'idle' | 'rested') => void) | null,
+    processStart: null as ((rowId: string) => void) | null,
   };
   const transport: Transport = {
     stateOf: () => fake.state,
@@ -55,6 +56,10 @@ function fakeTransport() {
     onTurnEnd(listener): Disposable {
       fake.turnEnd = listener;
       return { dispose: () => (fake.turnEnd = null) };
+    },
+    onProcessStart(listener): Disposable {
+      fake.processStart = listener;
+      return { dispose: () => (fake.processStart = null) };
     },
   };
   return { fake, transport };
@@ -355,15 +360,36 @@ describe('createDeliveryQueue', () => {
     expect(delivery.written()).toEqual(['1 returned']);
   });
 
-  // Breaks if role or link notes reach a new process, whose instructions carry them, or are dropped at a write into a
-  // running one.
+  // Breaks if role or link notes reach a new process, whose instructions carry them, whatever started it, or are
+  // dropped at a write into a running one or from the lead a starting write carries. `started` fires the transport's
+  // process start before or after the lead is read.
   it.each<{
     name: string;
     state: RecipientState;
     via: 'lead' | 'interrupt';
+    started?: 'before-lead' | 'after-lead';
     carried: number[];
     written: string[];
   }>([
+    {
+      name: 'a process start no mailbox write made',
+      state: 'idle',
+      via: 'lead',
+      started: 'before-lead',
+      carried: [3],
+      written: [
+        `1 dropped ${NEW_PROCESS_REASON}`,
+        `2 dropped ${NEW_PROCESS_REASON}`,
+      ],
+    },
+    {
+      name: 'a process start under the lead it carries',
+      state: 'idle',
+      via: 'lead',
+      started: 'after-lead',
+      carried: [1, 2, 3],
+      written: [],
+    },
     {
       name: 'a lead starting a resting row',
       state: 'resting',
@@ -402,7 +428,7 @@ describe('createDeliveryQueue', () => {
     },
   ])(
     'drops role and link notes only at $name',
-    async ({ state, via, carried, written }) => {
+    async ({ state, via, started, carried, written }) => {
       const delivery = startQueue();
       delivery.fake.state = state;
       const kinds: MailKind[] = ['role-changed', 'link-changed', 'note'];
@@ -414,7 +440,13 @@ describe('createDeliveryQueue', () => {
         delivery.queue.owe(ROW, owed(index + 1, kind)),
       );
       await settle();
+      if (started === 'before-lead') {
+        delivery.fake.processStart?.(ROW);
+      }
       const lead = via === 'lead' ? (delivery.fake.lead?.(ROW) ?? null) : null;
+      if (started === 'after-lead') {
+        delivery.fake.processStart?.(ROW);
+      }
       const carriedIds =
         via === 'lead'
           ? lead?.mail.map(({ message }) => message.id)

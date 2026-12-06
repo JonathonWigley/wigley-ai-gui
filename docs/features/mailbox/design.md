@@ -135,6 +135,12 @@ A pure policy decides, per kind and recipient, how a message is delivered:
 A message its sender marks `important` is delivered as `interrupt` whatever its kind, to its recipient and to the
 manager a copy goes to; `progress` stays `record`.
 
+`role-changed` and `link-changed` are owed only to the process they were sent to. When a row's new process starts —
+a mailbox write starting a resting row, a clear's fresh process, a restart, the user's own send to a resting row — the
+mailbox drops the ones it still owes the row, each receipt `dropped` with reason `new-process`: the new process starts
+with the current role and link in its instructions. Chat's `processStarted` event tells the mailbox of a start no
+mailbox write made; a starting write's own lead is read with them already dropped.
+
 A worker's stop needs its manager when the worker ended its turn idle with nothing of its own still running and no
 open form: it is done, or stuck. A stop while its own subagents or background tasks run, or while it owns an open form,
 needs nothing (R26.3, D44); the stall timer still turns a long wait into a `worker-stalled` event. A `result` from a

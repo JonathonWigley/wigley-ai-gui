@@ -11502,6 +11502,36 @@ describe('createChatSessions lifecycle events', () => {
     expect(emittedOf(test, 'processEnded')).toEqual([]);
   });
 
+  // Breaks if the mailbox misses a new process's start, a clear's included,
+  // and keeps owing it role and link notes its instructions already carry.
+  it('processStarted_StartAndClear_FiresOncePerProcess', async () => {
+    const test = await started();
+
+    await test.chat.clear(ROW_ID);
+    await flush();
+
+    expect(emittedOf(test, 'processStarted')).toEqual([
+      { sessionId: ROW_ID },
+      { sessionId: ROW_ID },
+    ]);
+  });
+
+  // Breaks if an attach to a running process reads as a new one, and the
+  // mailbox drops notes that process was never given.
+  it('processStarted_Attach_FiresNothing', async () => {
+    const test = setUp();
+    test.harness.scriptAttach('p1', {
+      outcome: 'process',
+      turns: 1,
+      replay() {},
+    });
+
+    restoreOne(test, hostedRecord(), [hostedP1()]);
+    await flush();
+
+    expect(emittedOf(test, 'processStarted')).toEqual([]);
+  });
+
   // Breaks if a new row whose start throws fires lifecycle events or saves a
   // record under a host id no harness reported.
   it('openAndStart_StartThrows_NoOpenedNoClosedNoRecord', async () => {

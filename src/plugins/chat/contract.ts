@@ -729,6 +729,10 @@ export type HistoryLoad =
 // none.
 // `processEnded`: a row's live process exiting, outside a replay;
 // `hostSessionId` is the id it started under.
+// `processStarted`: chat starting a new process for a row, a clear's fresh
+// process and a restart included, once its instructions are built and before
+// any message is written to it. An attach to a process already running fires
+// none.
 // `sessionOpened`, `sessionClosed`, `sessionCleared` and `processEnded` carry
 // `ephemeral: true` for a row launched `ephemeral`, and no `ephemeral` key for
 // any other row: a listener that writes to disk skips such a row.
@@ -809,6 +813,7 @@ export interface ChatMainEvents extends EventShape {
     error: string | null;
     ephemeral?: true;
   };
+  processStarted: { sessionId: string };
   sessionArchived: { hostSessionId: string; archived: boolean };
   messageSent: { sessionId: string; entryId: string };
   turnStarted: { sessionId: string; turn: number };

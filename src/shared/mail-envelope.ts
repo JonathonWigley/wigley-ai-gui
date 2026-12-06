@@ -1,3 +1,5 @@
+import { firstLine } from './first-line';
+
 // The line that heads a delivered message, as the mailbox writes it and chat
 // reads it. `from` is the sender's title, or `app:<plugin>` when `app`; `to`
 // holds the recipients' titles on a copy line only; `time` is `HH:MM`;
@@ -11,6 +13,15 @@ export interface EnvelopeHeader {
   to: readonly string[];
   time: string;
   forwarding: boolean;
+}
+
+// The most code points of a message's subject.
+const MAIL_SUBJECT_MAX = 200;
+
+// A message's subject, as the mailbox stores it and chat draws a mail row: the
+// body's first line that is not blank, trimmed and cut to `MAIL_SUBJECT_MAX`.
+export function mailSubject(body: string): string {
+  return firstLine(body, MAIL_SUBJECT_MAX);
 }
 
 // Ends the mail when text that is not mail follows it.

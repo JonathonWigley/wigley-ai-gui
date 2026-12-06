@@ -1,6 +1,12 @@
 import { clockTime, dayText } from '../../../shared/clock-text';
 import { senderLabelOf } from '../../../shared/mail-envelope';
-import type { MailMessage, MailView, ReceiptState, RowMail } from '../contract';
+import {
+  type MailMessage,
+  type MailView,
+  type ReceiptState,
+  type RowMail,
+  senderRowOf,
+} from '../contract';
 import type { MessageItem, MessagesInput } from '../layouts/layout';
 
 // How many of the newest messages the section shows until the user asks for all.
@@ -31,9 +37,7 @@ const NOT_TAKEN_IN_STATES: ReadonlySet<ReceiptState> = new Set([
 ]);
 
 function directionOf(message: MailMessage, rowId: string): Direction {
-  const isOwnSend =
-    'agent' in message.from && message.from.agent.rowId === rowId;
-  if (isOwnSend) {
+  if (senderRowOf(message) === rowId) {
     return 'sent';
   }
   if (message.to.includes(rowId)) {
@@ -86,7 +90,7 @@ function itemOf(
   const { message } = entry;
   const direction = directionOf(message, input.rowId);
   const isOverheard = direction === 'copied' || direction === 'between';
-  const senderRowId = 'agent' in message.from ? message.from.agent.rowId : null;
+  const senderRowId = senderRowOf(message);
   const isSenderShown =
     senderRowId !== null && input.titleOf(senderRowId) !== null;
   const isOpen = input.expanded === message.id;

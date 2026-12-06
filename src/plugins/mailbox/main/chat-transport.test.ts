@@ -89,6 +89,7 @@ function startTransport(state: ChatState = IDLE) {
       return { dispose() {} };
     },
     onTurnFinished: () => ({ dispose() {} }),
+    onProcessStarted: () => ({ dispose() {} }),
   });
   return { fake, transport, sendIntoTurn, sendForReview };
 }

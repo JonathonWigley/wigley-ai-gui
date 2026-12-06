@@ -370,9 +370,9 @@ interview on 2026-10-23; this file is the record of both.
     turn takes messages in, as `sendIntoTurn` reads it, main writes the message into that turn as `sendIntoTurn`
     does; otherwise it sends as `send` does: queued while the row waits, written at idle, starting a resting row's
     process. The call resolves with the number of the turn that took the message in (**Turn numbers**, below), read when the
-    message's entry arrives with a delivery. When the row shows `idle` at that moment, or the entry comes with no
-    delivery (a CLI with no lifecycle gives it at the write), it resolves with the number of the next turn that
-    starts. It resolves null when the agent drops the message or the model never gets it (its entry arrives with delivery `notReceived`), its process ends before the message is taken in, the
+    message's entry arrives `received`; an entry still `sent` settles nothing, and the call waits for its next
+    delivery. When the row shows `idle` at that moment, or the entry comes with no delivery (a CLI with no lifecycle
+    gives it at the write), it resolves with the number of the next turn that starts. It resolves null when the agent drops the message or the model never gets it (its entry arrives with delivery `notReceived`), its process ends before the message is taken in, the
     row closes or clears, its write into the turn throws, or its queued row leaves the queue unsent (returned to the box or removed). The call rejects for a session chat does not hold at the call (`send`'s refusals), and resolves null when the row closes while the call waits on its attach. A message whose call resolved null because the agent dropped it, its process ended or its row cleared comes back nowhere, neither queue nor box: the caller handles it (a drop logs `sent message <id> dropped: its review went to the user`); an interrupt or pull-back of a review row with no mail returns it to the box. A message the CLI takes
     in at a turn's tail and runs as a turn of its own keeps the same number: the row shows working while any message
     it wrote is still open (claude-stream.md § Message lifecycle), so no `idle` crossing comes between the two.
