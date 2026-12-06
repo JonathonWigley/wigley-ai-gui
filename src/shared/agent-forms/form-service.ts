@@ -479,31 +479,31 @@ function savedShownForm<Form, Body, Payload>(
     formFromRecord(session, record),
     record.fields,
   );
-  return savedReturnedForm(
-    session,
-    record,
-    savedSettledForm(session, record, form),
-  );
+  const settled = savedSettledForm(session, record, form);
+  // A return's callouts name items of the settled form, so a form whose
+  // settles failed shows whole rather than with the wrong items.
+  return settled === null ? form : savedReturnedForm(session, record, settled);
 }
 
 // `form` with the settles the saved review of `record` holds applied again;
-// `form` itself when it holds none or the type's `settledForm` throws.
+// `form` itself when it holds none, and null when the type's `settledForm`
+// throws.
 function savedSettledForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   record: SavedAgentForm,
   form: Form,
-): Form {
+): Form | null {
   const { settledForm } = session.type;
   const items = record.review?.items ?? [];
   const holdsSettle = items.some((item) => item.settle !== undefined);
   if (settledForm === undefined || !holdsSettle) {
     return form;
   }
-  return hookOrFallback(
+  return hookOrFallback<Form, Body, Payload, Form | null>(
     session,
     'settledForm',
     () => settledForm(form, items),
-    form,
+    null,
   );
 }
 
@@ -1364,8 +1364,10 @@ function openForm<Form, Body, Payload>(
   session.shownIds.add(record.id);
   session.openForms.set(record.id, open);
   const route = routeOf(session, form);
-  // Only a pass leaves a review on a form still open.
-  const isPassedEarlier = record.review !== null;
+  // Only a pass leaves a review on a form still open, and only a form the
+  // user answered has a return: either is past its review before the user.
+  const isPassedEarlier =
+    record.review !== null || record.sent_back.length > 0;
   if (route !== null && route.hold && !isPassedEarlier) {
     holdFor(session, open, route.presentIn);
   } else {

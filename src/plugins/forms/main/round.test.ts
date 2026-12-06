@@ -43,6 +43,7 @@ import {
   savedReturnedRound,
   settledRound,
   shownBodyOf,
+  wholeOf,
 } from './round';
 import { autoAnsweredPayload, createRoundType } from './round-type';
 
@@ -2809,6 +2810,48 @@ describe('a returned round', () => {
     expect(() =>
       savedReturnedRound(BUILT_IN_KINDS, shownOf(), {}, callouts),
     ).toThrow();
+  });
+
+  // Breaks if a second return nests the first, shows the items the first
+  // return showed instead of the new callouts, or loses an answer the user
+  // gave in the first returned round.
+  it('returnedRound_SecondReturn_BuildsFromTheWholeRound', () => {
+    const first = returnedOf();
+    const whole = wholeOf(BUILT_IN_KINDS, first, secondBody());
+
+    const second = returnedRound(BUILT_IN_KINDS, whole.round, whole.body, [
+      { kind: 'question', index: 1, text: 'Why A?' },
+    ]);
+
+    expect(second.returned?.whole).toBe(first.returned?.whole);
+    expect(
+      second.items.question?.map((each) => (each as Question).title),
+    ).toEqual(['A']);
+    expect(second.items.finding).toEqual([]);
+    const { results } = answersResult(
+      BUILT_IN_KINDS,
+      second,
+      'submitted',
+      body([answer({ index: 1, choice: 2 })]),
+      false,
+      'user',
+    );
+    expect(results.question).toMatchObject([
+      { index: 1, title: 'A', choice: 2 },
+      { index: 2, title: 'B', settled_by: 'reviewer' },
+      { index: 3, title: 'C', choice: 1 },
+    ]);
+    expect(results.finding).toMatchObject([{ index: 1, choice: 2 }]);
+  });
+
+  // Breaks if a settle applies to a returned round, whose answers would then
+  // land off their items.
+  it('settledRound_Returned_Refuses', () => {
+    expect(() =>
+      settledRound(BUILT_IN_KINDS, returnedOf(), [
+        { kind: 'question', index: 1, settle: { choice: 1, cite: 'R1' } },
+      ]),
+    ).toThrow(RoundError);
   });
 
   // Breaks if a held-back pick that approves an action stops posting its

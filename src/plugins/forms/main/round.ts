@@ -354,6 +354,19 @@ function counted(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
+// How many answerable items of `whole`, the repeat question included, a
+// return with `shownCount` callouts holds back.
+export function heldBackCount(
+  kinds: readonly MainItemKind[],
+  whole: Round,
+  shownCount: number,
+): number {
+  const answerable = kinds
+    .filter((kind) => kind.spec.answerable)
+    .reduce((count, kind) => count + itemsOf(whole, kind).length, 0);
+  return answerable - shownCount;
+}
+
 // The returned round's overview: the whole round's, then a line saying how
 // many items need another look and that the other answers are kept.
 function returnedOverview(
@@ -361,10 +374,7 @@ function returnedOverview(
   whole: Round,
   shownCount: number,
 ): string {
-  const answerable = kinds
-    .filter((kind) => kind.spec.answerable)
-    .reduce((count, kind) => count + itemsOf(whole, kind).length, 0);
-  const kept = answerable - shownCount;
+  const kept = heldBackCount(kinds, whole, shownCount);
   const needs = shownCount === 1 ? 'needs' : 'need';
   const keptText =
     kept === 0
@@ -1264,6 +1274,14 @@ export function settledRound(
       problem:
         'The round is settled already: its settles apply once, to the ' +
         'round as sent.',
+    });
+  }
+  if (round.returned !== undefined) {
+    throw new RoundError({
+      path: { at: 'call' },
+      problem:
+        'The round was returned to the user already: settles apply only ' +
+        'before the user answers.',
     });
   }
   const ownNotices = round.items[BUILT_IN_KIND_SPECS.notice.id] ?? [];

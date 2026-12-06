@@ -60,6 +60,7 @@ import { ownerTitle } from './review';
 import {
   approvesAnyChoice,
   bodyEntries,
+  heldBackCount,
   isRepeatQuestion,
   type ItemRef,
   itemsNamed,
@@ -1244,7 +1245,7 @@ export function createReviewTools(deps: {
     if (service.returnAnswers(roundId, shown, trimmed) === 'not-held') {
       return errorResult(noAnswersText(roundId));
     }
-    const kept = sentAnswerableCount(kinds, whole.round) - trimmed.length;
+    const kept = heldBackCount(kinds, whole.round, trimmed.length);
     return textResult(
       `Round ${roundId} is back with the user in this session, showing only ` +
         `the ${countOf(trimmed.length, 'item')} you called out; the other ` +
