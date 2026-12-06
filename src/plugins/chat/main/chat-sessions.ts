@@ -495,11 +495,14 @@ export interface ChatSessions {
   // process never took in return to the box. A resting row with an unheld
   // process settles it first, as a send does, then restarts running or
   // resting by the result. While a turn, a compaction, an attach, a resting
-  // start, a written message not yet taken in, background work (subagents,
-  // tasks) or a waiting permission card keeps the row busy, the
+  // start or a written message not yet taken in keeps the row busy, the
   // restart waits with the info notice `Restart waits for the turn to end`
   // and runs at the row's next idle, ahead of any queued message, after the
-  // turn's own `turnFinished`; a restart already waiting or running makes a
+  // turn's own `turnFinished`. While only background work (subagents, tasks)
+  // or a waiting permission card keeps it busy, it waits with the info notice
+  // `Restart waits for background work and permission cards to finish`,
+  // queued messages go at idle as usual, and it runs at the first idle the
+  // row is busy with none of these; a restart already waiting or running makes a
   // second one log and add nothing. From its start until its compaction
   // begins, a send queues and nothing writes. The compaction's `done` end
   // adds the info notice `Session restarted: current rules loaded`; any other
@@ -514,8 +517,8 @@ export interface ChatSessions {
   // carrying it when the row was running, then rejects. A row that rests,
   // clears or closes drops a waiting restart; a rest adds the info notice
   // `Restart dropped: the session stopped; type /restart again`. A row closed
-  // during the swap lets the old process's `sessionEnded` reach listeners,
-  // since no process goes on with the host id. Resolves once
+  // while the old process is still ending lets its `sessionEnded` reach
+  // listeners. Resolves once
   // the compaction has begun, or once a waiting restart is recorded; rejects
   // when the start throws or the row closes meanwhile, and with `send`'s
   // refusal for a row waiting on its harness. Logs and does nothing for a
@@ -1001,6 +1004,9 @@ const STOPPED_TEXT = 'Session stopped. Your next message resumes this session.';
 const RESTART_COMPACTION_REASON = 'Restart: loading current rules';
 
 const RESTART_WAITS_TEXT = 'Restart waits for the turn to end';
+
+const RESTART_WAITS_FOR_WORK_TEXT =
+  'Restart waits for background work and permission cards to finish';
 
 const RESTARTED_TEXT = 'Session restarted: current rules loaded';
 
@@ -1615,12 +1621,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return session.restart?.stage === 'starting';
   }
 
-  // The row is not at an idle point a restart may run at: a turn or a
-  // compaction runs or is asked for, an attach or a resting start runs, a
-  // message written is not taken in yet, background work (subagents, tasks)
-  // runs, or a permission card waits; the swap would kill the work or strand
-  // the card.
+  // The row is not at an idle point a restart may run at.
   function isBusyForRestart(session: HeldSession): boolean {
+    return isTurnBusyForRestart(session) || hasWorkOutsideTurn(session);
+  }
+
+  // A turn or a compaction runs or is asked for, an attach or a resting start
+  // runs, or a message written is not taken in yet; a restart waiting on it
+  // holds the queue.
+  function isTurnBusyForRestart(session: HeldSession): boolean {
     const isCompacting =
       session.slots.info().compaction !== null ||
       session.compactionReason !== null;
@@ -1632,10 +1641,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       isCompacting ||
       session.attaching !== null ||
       session.restingStart !== null ||
-      hasWriteNotTakenIn ||
-      session.backgroundIds.size > 0 ||
-      session.pending.size > 0
+      hasWriteNotTakenIn
     );
+  }
+
+  // Background work (subagents, tasks) runs or a permission card waits, which
+  // a restart's swap would kill or strand; a restart waiting only on it lets
+  // queued messages go.
+  function hasWorkOutsideTurn(session: HeldSession): boolean {
+    return session.backgroundIds.size > 0 || session.pending.size > 0;
   }
 
   // The session's held state while its process runs, or null after logging
@@ -2347,7 +2361,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // A replayed end acts on nothing that already happened: the attach's end
   // drains the queue. A stopped process takes no more. A restart waiting runs
-  // in place of the queue's next write.
+  // in place of the queue's next write, unless only work outside the turn
+  // keeps it waiting.
   function compactionEnded(
     session: HeldSession,
     outcome: Extract<AgentEvent, { type: 'compactionEnded' }>['outcome'],
@@ -2580,7 +2595,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // and fails `isLive`; its queue goes with them, returned nowhere. Every
   // `hostSessionIdSettled` still waiting rejects, and a restart waiting or
   // running ends: no process goes on with the host id, so the process a
-  // restart ended reports its `sessionEnded` again.
+  // restart is ending reports its `sessionEnded` when it arrives.
   function drop(session: HeldSession) {
     session.slots.close();
     held.delete(session.sessionId);
@@ -2727,7 +2742,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         // stopped process takes no more, and an idle while a user's interrupt
         // holds the queue writes nothing. A restart waiting writes nothing
         // ahead of it and runs once the idle is shown, after its
-        // `turnFinished`.
+        // `turnFinished`; the turn ends at this idle, so one waiting only on
+        // work outside the turn lets the queue write.
         const isHeldByInterrupt = isQueueHeldAt(session, activity);
         const isLiveIdle =
           !replay.isReplaying &&
@@ -2743,8 +2759,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         if (isHoldStranded) {
           releaseHoldWithNoCompaction(session);
         }
-        const isRestartWaiting = session.restart?.stage === 'pending';
-        if (writesNext && !isRestartWaiting && writeNextQueued(session)) {
+        const isQueueHeldByRestart =
+          session.restart?.stage === 'pending' && !hasWorkOutsideTurn(session);
+        if (writesNext && !isQueueHeldByRestart && writeNextQueued(session)) {
           return;
         }
         session.harnessActivity = activity;
@@ -2799,11 +2816,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         }
         if (isLiveEvent) {
           trackBackground(session, event);
-          const isBackgroundDone =
-            event.type === 'agentFinished' || event.type === 'taskFinished';
-          if (isBackgroundDone && !replay.isReplaying) {
-            runPendingRestartAtIdle(session);
-          }
           if (event.type === 'fileWritten') {
             noteWorktree(session, event.path);
           }
@@ -3697,7 +3709,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Rests a row whose attach found no process to hold, with no exit notice,
-  // and shows each permission card the replay left waiting as cancelled. A
+  // dropping a restart waiting (with its dropped notice), and shows each
+  // permission card the replay left waiting as cancelled. A
   // row that ended during the replay or closed is only logged. A row waiting
   // on its harness reads no saved usage: the harness is gone.
   function restAfterFailedAttach(
@@ -3720,6 +3733,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     letGoOfProcess(session);
     clearCompaction(session, profileDirOf(profile));
     clearBackground(session);
+    if (session.restart?.stage === 'pending') {
+      addNotice(session, RESTART_DROPPED_TEXT, 'info');
+    }
+    forgetRestart(session);
     cancelWaitingCards(session);
     showRestingIdle(session);
     send('sessionRested', { sessionId, error: null });
@@ -6136,31 +6153,41 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   function waitToRestart(session: HeldSession, run: RestartRun) {
     run.stage = 'pending';
-    addNotice(session, RESTART_WAITS_TEXT, 'info');
+    const waitsText = isTurnBusyForRestart(session)
+      ? RESTART_WAITS_TEXT
+      : RESTART_WAITS_FOR_WORK_TEXT;
+    addNotice(session, waitsText, 'info');
     log(`restart of session ${session.sessionId} waits for the row to idle`);
     run.callSettled.resolve();
   }
 
-  // Runs the row's waiting restart unless the row is busy; true while one
-  // waits, so no queued message goes ahead of it.
+  // Runs the row's waiting restart unless the row is busy; true while it
+  // holds the queue, so no queued message goes ahead of it: it runs now, or
+  // the turn keeps it waiting.
   function runPendingRestart(session: HeldSession): boolean {
     const run = session.restart;
     if (run?.stage !== 'pending') {
       return false;
     }
-    if (!isBusyForRestart(session)) {
-      runRestart(session, run).catch((error: unknown) =>
-        log(
-          `restart of session ${session.sessionId} failed: ${errorText(error)}`,
-        ),
-      );
+    if (isTurnBusyForRestart(session)) {
+      return true;
     }
+    if (hasWorkOutsideTurn(session)) {
+      return false;
+    }
+    runRestart(session, run).catch((error: unknown) =>
+      log(
+        `restart of session ${session.sessionId} failed: ${errorText(error)}`,
+      ),
+    );
     return true;
   }
 
-  // Background work ending, a permission card answered or a resting start
-  // settling brings no idle of its own: a restart they kept waiting runs now
-  // when the row's process is idle.
+  // A permission card answered or a resting start settling brings no idle of
+  // its own: a restart they kept waiting runs now when the row's process is
+  // idle. Background work ending does not: Claude runs a turn of its own on
+  // a task's notification or a subagent's hand-back, and the idle after it
+  // runs the restart.
   function runPendingRestartAtIdle(session: HeldSession) {
     const isIdle =
       session.process !== null &&
@@ -6227,12 +6254,18 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     if (session.slots.info().running) {
       await endForRestart(session);
-      await startForRestart(session, run, harness, profile);
+      await startForRestart(session, run, harness, profile, true);
       return;
     }
     // Shared with every resting start asked for meanwhile, so none starts a
     // second process.
-    session.restingStart = startForRestart(session, run, harness, profile)
+    session.restingStart = startForRestart(
+      session,
+      run,
+      harness,
+      profile,
+      false,
+    )
       .then(() => true)
       .finally(() => {
         session.restingStart = null;
@@ -6259,13 +6292,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // A resume of the row's host id once its pending history read and a roles
   // refresh settle; it writes no queued row, since the restart's compaction
-  // goes first. A user's interrupt's hold on the queue outlives the swap, so
-  // the compaction's end writes none of the rows it holds.
+  // goes first. On a running row's swap a user's interrupt's hold on the
+  // queue outlives it, so the compaction's end writes none of the rows it
+  // holds.
   async function startForRestart(
     session: HeldSession,
     run: RestartRun,
     harness: AgentHarness,
     profile: HarnessProfile,
+    isSwap: boolean,
   ) {
     const reading = historyReadOf(session, profile, harness);
     await Promise.all([reading, deps.roles.refresh()]);
@@ -6273,7 +6308,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     refuseWhileWaiting(session);
     const { interruptHold } = session;
     startProcess(session, harness, profile, true);
-    session.interruptHold = interruptHold;
+    if (isSwap) {
+      session.interruptHold = interruptHold;
+    }
     run.processStart = session.processStarts;
     save();
   }
@@ -6294,13 +6331,16 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Sends write again behind the compaction; one that does not start writes
-  // the queue's first message at once.
+  // the queue's first message at once, unless a user's interrupt holds the
+  // queue.
   function startRestartCompaction(session: HeldSession, run: RestartRun) {
     if (!startAppCompaction(session, RESTART_COMPACTION_REASON)) {
       addNotice(session, restartCompactionFailedText('not started'), 'error');
       log(`session ${session.sessionId} restart compaction not started`);
       forgetRestart(session);
-      writeFirstQueued(session);
+      if (session.interruptHold === null) {
+        writeFirstQueued(session);
+      }
       return;
     }
     setCompaction(session, {

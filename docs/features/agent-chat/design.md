@@ -612,14 +612,19 @@ interview on 2026-10-23; this file is the record of both.
   a compaction on the resumed process takes the new text, and over stream-json the same process follows it from
   then on (R36.1, R36.2, R36.4). Only the user runs it: it has no palette command,
   menu item or agent tool. It works on every row, a manager's or a worker's.
-  - **When**: typed while the row is busy, it waits, with the info notice `Restart waits for the turn to end`, and
-    runs at the row's next idle point, before any queued message. Busy is a turn or a compaction running or asked
-    for, an attach or a resting start running, a written message the process has not taken in yet, background work
-    (subagents, tasks) running, or a permission card waiting, since the swap would kill that work or strand the
-    card. Background work ending, a card answered or a resting start settling runs the waiting restart when the
-    process is idle, as an idle point does. A second
+  - **When**: typed while the row is busy, it waits, and runs at the row's next idle point at which nothing keeps
+    the row busy, before any queued message. Busy is a turn or a compaction running or asked for, an attach or a
+    resting start running, a written message the process has not taken in yet, background work (subagents, tasks)
+    running, or a permission card waiting, since the swap would kill that work or strand the card. While a turn, a
+    compaction, an attach, a resting start or an unsent write is the cause, the notice is `Restart waits for the turn
+    to end` and no queued message goes ahead of the restart. While only background work or a card is the cause, the
+    notice is `Restart waits for background work and permission cards to finish`, and queued messages go at idle as
+    usual. A card answered or a resting start settling runs the waiting restart when the process is idle, as an
+    idle point does. Background work ending does not: Claude runs a turn of its own on a task's notification or a
+    subagent's hand-back, and the idle after that turn runs the restart. A second
     `/restart` while one waits or runs adds nothing, and logs it. The turn that ends still raises its usual
-    turn-finished signals. A waiting restart is dropped when the row rests, clears, closes or detaches; a rest adds
+    turn-finished signals. A waiting restart is dropped when the row rests, clears, closes or detaches; a rest, a
+    failed attach or the harness leaving adds
     the info notice `Restart dropped: the session stopped; type /restart again`, and the others drop it silently. A resting row
     with a host id starts its process the same way,
     after settling an unheld process still on the session host; a row with no conversation to resume (no host id, a
@@ -636,18 +641,20 @@ interview on 2026-10-23; this file is the record of both.
     held forms and held answers (R36.3), the delivery hold, the queue and the row's owner, role and headless flag
     stay as they were, and the job runner, auto-retro, factory, workflow, the agents roster and auto-compact see no
     end. The entries stay. The compaction draws, and signals its turn start and finish, as any app compaction does.
-    A user's interrupt's hold on the queue outlives the swap, so the compaction's end writes none of the rows it
-    holds. A row closed during the swap lets the old process's `sessionEnded` reach listeners, since no process
-    goes on with the host id.
+    A user's interrupt's hold on the queue outlives the swap of a running row, so the compaction's end writes none
+    of the rows it holds. A row closed while the old process is still ending lets that process's `sessionEnded`
+    reach listeners, since no process goes on with the host id; one already passed over is not sent again, as the
+    idle swap leaves listeners nothing open.
   - **Writes and refusals**: a restart blocks writes only while its new process starts, from its start until its
     compaction begins: a send then queues and nothing writes, and `clear` and `compact` are refused. A restart
-    waiting blocks neither, though no queued message goes ahead of it at an idle point.
+    waiting blocks neither, though no queued message goes ahead of it at an idle point unless only background work
+    or a card keeps it waiting.
   - **Failure**: a start that throws leaves the row resting with the error notice `Restart failed: <reason>`, sends
     `sessionRested` with the reason, and, for a row that was running, fires `processEnded` as a `crash` carrying
     the reason (code null), so the job runner, session log and factory hear the end; a
     compaction that ends other than done shows `Restarted, but the compaction failed: the old rules are still
     loaded (<outcome>)`. A compaction that does not start shows the same notice with `(not started)`, and chat then
-    writes the queue's first message at once.
+    writes the queue's first message at once, unless an interrupt holds the queue.
 - **Sign-in identity**: main runs one sign-in at a time. The page names each sign-in by an id it picks, since the
   sign-in's link can reach the page before `logIn` answers; the link, the end, the code and the cancel all carry it,
   and the dialog ignores a message for any other id. A cancel stops the sign-in at once, so another may start, and

@@ -608,13 +608,18 @@ export interface ChatChannel extends ChannelShape {
     clear(sessionId: string): Promise<void>;
     // Starts the session's process again on the same conversation, then
     // compacts it under `Restart: loading current rules`, so it loads the
-    // current rules; `chat.session` keeps `running` true, and the entries,
-    // queue and row flags stay. While a turn, a compaction or an attach runs it
-    // waits for the row's next idle, with a notice. Resolves once the restarted
-    // process has started and its compaction has begun, or once a pending
-    // restart is recorded. Rejects when the start throws, leaving the row
-    // resting, when the row closes while restarting, or for a row waiting on
-    // its harness; a session chat does not hold is logged and left alone.
+    // current rules; `chat.session` keeps `running` true, no `processEnded`
+    // fires for the swap, and the entries, queue and row flags stay. While a
+    // turn, a compaction, an attach, a resting start, background work or a
+    // waiting permission card keeps the row busy it waits, with a notice;
+    // queued messages still go while only background work or a card is the
+    // cause. A rest drops a waiting restart with a notice, a clear or a close
+    // without one. Resolves once the restarted process has started and its
+    // compaction has begun, or once a pending restart is recorded. Rejects
+    // when the start throws (the row rests, `sessionRested` carries the
+    // error, and a row that was running fires a `crash` `processEnded`), when
+    // the row closes while restarting, or for a row waiting on its harness; a
+    // session chat does not hold is logged and left alone.
     restart(sessionId: string): Promise<void>;
     // Writes the row's headless flag into `chat.session` and saves it; a
     // session chat does not hold is logged and left alone.
@@ -662,7 +667,8 @@ export interface ChatChannel extends ChannelShape {
     openPreview(): void;
   };
   messages: {
-    // A started process exited, or a re-attach or a clear left the row with none,
+    // A started process exited, or a re-attach, a clear or a failed restart
+    // left the row with none,
     // and its row rests until the user closes it. `running: false` reaches
     // `chat.session` first.
     sessionRested: { sessionId: string; error: string | null };
@@ -749,8 +755,10 @@ export type HistoryLoad =
 // process reports that id, with the titles it holds and whether the old
 // conversation was sent a message. A clear of a row with no host id yet fires
 // none.
-// `processEnded`: a row's live process exiting, outside a replay;
-// `hostSessionId` is the id it started under.
+// `processEnded`: a row's live process exiting, outside a replay, or a restart
+// of a running row whose new process failed to start, as a `crash` with `code`
+// null and the start's error; a process a restart ends and replaces fires
+// none. `hostSessionId` is the id it started under.
 // `sessionOpened`, `sessionClosed`, `sessionCleared` and `processEnded` carry
 // `ephemeral: true` for a row launched `ephemeral`, and no `ephemeral` key for
 // any other row: a listener that writes to disk skips such a row.
