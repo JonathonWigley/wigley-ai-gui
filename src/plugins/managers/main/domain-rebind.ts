@@ -24,7 +24,8 @@ export interface DomainRebindDeps {
 export interface DomainRebind {
   // A real manager row's shown title. The first one heard for a row is remembered; another moves the domains the
   // last one held. A row whose move is still open moves the same domains on to the newest title, unless another
-  // manager shows it: then the move ends, logged, and the domains stay where the last run left them.
+  // manager shows it: then the move ends, logged, and the row's next title is only remembered. A rename refused
+  // because another manager shows the title keeps the old title as the row's last, where its domains still are.
   titleSeen(rowId: string, title: string): void;
   // The domains a row's move carries, which the row keeps from its rename until the good list names its new title,
   // so it is never domain pending in between; null for a row with no move.
@@ -101,16 +102,23 @@ export function createDomainRebind(deps: DomainRebindDeps): DomainRebind {
     }
     const title = move.title;
     const failure = await rebind(move.domains, title);
-    if (disposed || moves.get(rowId) !== move) {
+    if (disposed) {
+      return;
+    }
+    // Logged even for a move dropped mid-run, so the log says where its domains went.
+    log(
+      failure === null
+        ? `domains moved: ${move.domains.join(', ')} → "${title}"`
+        : `domains of row ${rowId} not moved to "${title}": ${failure}`,
+    );
+    if (moves.get(rowId) !== move) {
       return;
     }
     if (failure !== null) {
-      log(`domains of row ${rowId} not moved to "${title}": ${failure}`);
       moves.delete(rowId);
       deps.settled(rowId);
       return;
     }
-    log(`domains moved: ${move.domains.join(', ')} → "${title}"`);
     move.boundTo = title;
     move.listsSinceBound = 0;
     if (move.title === title && isNamedUnder(move)) {
@@ -138,9 +146,12 @@ export function createDomainRebind(deps: DomainRebindDeps): DomainRebind {
       if (move !== undefined) {
         if (deps.isShownByOther(rowId, title)) {
           log(
-            `domains ${move.domains.join(', ')} left on "${move.boundTo ?? last}": another manager shows "${title}"`,
+            `domains ${move.domains.join(', ')} not moved on to "${title}": another manager shows it`,
           );
           moves.delete(rowId);
+          // Where the domains end up turns on the run in flight, so the row's next title is only remembered: read
+          // as a rename, it would move the other manager's domains.
+          lastTitles.delete(rowId);
           return;
         }
         move.title = title;
@@ -159,6 +170,8 @@ export function createDomainRebind(deps: DomainRebindDeps): DomainRebind {
       }
       if (deps.isShownByOther(rowId, title)) {
         log(`domains of "${last}" not moved: another manager shows "${title}"`);
+        // The domains stay on the old title, so the row's next rename moves them and never the other manager's.
+        lastTitles.set(rowId, last);
         return;
       }
       moves.set(rowId, { domains, title, boundTo: null, listsSinceBound: 0 });

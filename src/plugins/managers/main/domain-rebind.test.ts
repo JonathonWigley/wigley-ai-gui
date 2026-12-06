@@ -250,17 +250,47 @@ describe('createDomainRebind', () => {
     first.resolve(OK);
     await settledRuns();
 
+    started.rebind.titleSeen('row-1', 'Managers 3');
+    await settledRuns();
+
     expect({
-      runs: started.runs().filter((run) => run.endsWith('Games')),
+      runs: started.runs(),
       moving: started.rebind.movingDomains('row-1'),
       logs: started.logs,
     }).toEqual({
-      runs: [],
+      runs: [
+        'rebind managers --manager Managers 2',
+        'rebind auri --manager Managers 2',
+      ],
       moving: null,
       logs: [
-        'domains managers, auri left on "Managers 2": another manager shows "Games"',
+        'domains managers, auri not moved on to "Games": another manager shows it',
+        'domains moved: managers, auri → "Managers 2"',
       ],
     });
+  });
+
+  // Breaks if a rename refused for another manager's title leaves that title as the row's last, so the row's next
+  // rename moves the other manager's domains.
+  it("moves the row's own domains, never the other manager's, on the rename after a refused one", async () => {
+    const started = startRebind(undefined, ['Games']);
+    for (const domain of ['managers', 'auri', 'games']) {
+      started.processes.script(
+        'decision',
+        rebindArgs(domain, 'Managers 2'),
+        OK,
+      );
+    }
+
+    started.rebind.titleSeen('row-1', 'Managers');
+    started.rebind.titleSeen('row-1', 'Games');
+    started.rebind.titleSeen('row-1', 'Managers 2');
+    await settledRuns();
+
+    expect(started.runs()).toEqual([
+      'rebind managers --manager Managers 2',
+      'rebind auri --manager Managers 2',
+    ]);
   });
 
   // Breaks if a row untagged or closed mid-move keeps its domains, or a later first title is read as a rename.

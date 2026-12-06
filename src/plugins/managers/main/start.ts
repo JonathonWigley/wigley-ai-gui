@@ -786,6 +786,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // A renamed manager's domains move to its new title (`domain-rebind.ts`); one with no move may have a domain now,
     // or have lost it: it is read without waiting for a file change.
     const renamesHeard = rows.on((rowId, row) => {
+      if (isStopped) {
+        return;
+      }
       if (row === undefined) {
         domainRebind.forget(rowId);
       } else if (isRealManager(rowId)) {
@@ -796,8 +799,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       readManagerNodes();
       followDomainStatus();
     });
-    held.on(setBases);
-    activities.on(setBases);
+    const heldHeard = held.on(setBases);
+    const activitiesHeard = activities.on(setBases);
 
     // Tells the domain rebind each real manager's shown title, its first for a newly tagged one, and forgets each row
     // no longer a real manager.
@@ -1462,17 +1465,21 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           fail(new Error('managers stopped'));
         }
         driveActions?.dispose();
+        // Row and slot listeners go before the first await: one heard while seeds settle would publish or start a move
+        // after the stop.
+        domainRebind.dispose();
+        renamesHeard.dispose();
+        rowHostsHeard.dispose();
+        heldHeard.dispose();
+        activitiesHeard.dispose();
         await seeds.settled();
         initiativesWatch.dispose();
-        domainRebind.dispose();
         researchWatch.dispose();
         standing.dispose();
         passedDown.dispose();
         researchIndex.dispose();
         workerRulesBlocks.dispose();
         controlsHeard.dispose();
-        renamesHeard.dispose();
-        rowHostsHeard.dispose();
         processesHeard.dispose();
         rowInstructions.dispose();
         managerRulesInstructions.dispose();

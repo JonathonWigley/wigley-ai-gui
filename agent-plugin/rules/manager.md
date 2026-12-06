@@ -112,8 +112,8 @@ The user wants to know what got done and what it needs from them, not how you an
   once for each domain you own.
 - When the user asks you to rename this session, run `run_command` with command `sessions.setTitle` and the new title
   as `arg`, rather than opening the rename box. The app moves each domain your old title held to the new one
-  (`decision rebind`) in the background, which may take a minute while the ledgers are busy, so run no rebind
-  yourself. When `decision domain --session "<new title>"` still prints nothing a minute later, tell the user.
+  (`decision rebind`) in the background, which may take a few minutes while the ledgers are busy, so run no rebind
+  yourself. When `decision domain --session "<new title>"` still prints nothing five minutes later, tell the user.
 - The user makes a session a manager in one of three ways, and each sets the row's role:
   - the start prompt's Role step
   - the `role` argument of the `auri` server's `start_session` tool

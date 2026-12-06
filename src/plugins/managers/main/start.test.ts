@@ -3603,6 +3603,32 @@ describe('managersMainPart', () => {
     });
   });
 
+  // Breaks if a manager untagged mid-move keeps the moved domain once tagged again, though no charter names its title.
+  it('domainRebind_UntaggedMidMove_ForgetsTheMove', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    await scriptDocsLedger(part, []);
+    const run = deferred<ProcessResult>();
+    part.harness.processes.script(
+      'decision',
+      ['rebind', 'docs', '--manager', 'Renamed'],
+      run.promise,
+    );
+
+    part.rows.set('m', sessionRow('m', 'Renamed'));
+    await flush();
+    await part.changeRole('m', 'reviewer');
+    await part.changeRole('m', 'manager');
+    run.resolve(exitedZero(''));
+    await settleRuns();
+
+    expect(domainView(part).domains).toEqual({ m: [] });
+  });
+
   // Breaks if a manager whose domain move is refused stays bound to a domain no charter gives it, or is not told.
   it('domainPending_RenameRebindRefused_EntersPending', async () => {
     const part = await startPart({
