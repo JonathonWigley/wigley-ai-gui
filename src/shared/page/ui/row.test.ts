@@ -55,18 +55,36 @@ describe('rowAction', () => {
 
   // The press's default focuses the list box over the row; a click on a
   // manager card left the composer's focus there, with no list holding keys.
-  it.each(['click', 'dragend'])(
-    'rowAction_%sAfterAPressMovedFocusOverADraggableRow_GivesFocusBack',
-    (end) => {
+  it.each([
+    { pressEnd: 'mouseup', end: 'click' },
+    { pressEnd: 'dragstart', end: 'dragend' },
+  ])(
+    'rowAction_$endAfterAPressMovedFocusOverADraggableRow_GivesFocusBack',
+    ({ pressEnd, end }) => {
       const { box, list, root } = draggableRowBesideFocusedBox();
 
       root.fire('mousedown');
       list.focus();
+      root.fire(pressEnd);
       root.fire(end);
 
       expect(doc.activeElement).toBe(box);
     },
   );
+
+  // A drop into a new place redraws the list, so the dragged row is gone by
+  // its `dragend` while the list box keeps the press's focus.
+  it('rowAction_DragendAfterTheDropDetachedTheRow_GivesFocusBack', () => {
+    const { box, list, root } = draggableRowBesideFocusedBox();
+
+    root.fire('mousedown');
+    list.focus();
+    root.fire('dragstart');
+    root.remove();
+    root.fire('dragend');
+
+    expect(doc.activeElement).toBe(box);
+  });
 
   it('rowAction_ClickOnADraggableRowFocusesElsewhere_KeepsThatFocus', () => {
     const pane = new FocusFakeElement('div');
@@ -74,6 +92,7 @@ describe('rowAction', () => {
 
     root.fire('mousedown');
     list.focus();
+    root.fire('mouseup');
     root.fire('click');
 
     expect(doc.activeElement).toBe(pane);

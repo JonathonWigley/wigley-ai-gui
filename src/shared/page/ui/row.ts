@@ -47,15 +47,27 @@ export function row(options: RowOptions): HTMLElement {
 // its default, since Chromium starts no HTML5 drag from a mousedown whose
 // default was prevented; that default moves focus to the root's nearest
 // focusable ancestor, so the click or the drag's end gives focus back to the
-// element that held it, unless something else took focus meanwhile.
+// element that held it, while the element the press focused, or the body,
+// still holds it. A drop that redraws the list detaches the root before its
+// `dragend`, so the check names the pressed element rather than the root.
 export function rowAction(root: HTMLElement, onClick: () => void): void {
   root.classList.add('ui-row--action');
   // The element focused as a press on the draggable root began, undefined
   // while no such press waits on its click or drag end.
   let focusBeforePress: HTMLElement | null | undefined = undefined;
+  // The element the press's default focused, read once the press ends in a
+  // release or a drag start.
+  let focusAfterPress: Element | null = null;
+  const notePressFocus = () => {
+    if (focusBeforePress !== undefined) {
+      focusAfterPress = document.activeElement;
+    }
+  };
   const giveFocusBack = () => {
     const before = focusBeforePress;
+    const pressed = focusAfterPress;
     focusBeforePress = undefined;
+    focusAfterPress = null;
     if (before === undefined || before === null || !before.isConnected) {
       return;
     }
@@ -63,8 +75,7 @@ export function rowAction(root: HTMLElement, onClick: () => void): void {
     if (active === before) {
       return;
     }
-    // Focus the press put on an element over the root, or dropped.
-    if (active === null || active.contains(root)) {
+    if (active === null || active === document.body || active === pressed) {
       before.focus({ preventScroll: true });
     }
   };
@@ -74,7 +85,10 @@ export function rowAction(root: HTMLElement, onClick: () => void): void {
       return;
     }
     focusBeforePress = document.activeElement as HTMLElement | null;
+    focusAfterPress = null;
   });
+  root.addEventListener('mouseup', notePressFocus);
+  root.addEventListener('dragstart', notePressFocus);
   root.addEventListener('click', () => {
     if (!root.classList.contains('is-disabled')) {
       onClick();

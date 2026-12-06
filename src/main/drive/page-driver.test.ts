@@ -463,6 +463,26 @@ describe('drag', () => {
     expect(dragging.holding).toBe(false);
   });
 
+  it('drag_CarryStepThrowsMidDrag_LiftsTheButtonAndStopsHoldingDrags', async () => {
+    const { window, inputs, dragging } = pageWithTargetAt60x40(null);
+    const send = window.sendInput;
+    window.sendInput = (input) => {
+      send(input);
+      if (input.type === 'mouseMove' && dragging.holding) {
+        dragging.isHeld = true;
+      }
+    };
+    window.sendDrag = (step) =>
+      step === 'dragOver'
+        ? Promise.reject(new Error('page gone'))
+        : Promise.resolve();
+
+    await expect(drag(window, '.target', 80, 0)).rejects.toThrow('page gone');
+
+    expect(inputs.at(-1)).toMatchObject({ type: 'mouseUp' });
+    expect(dragging.holding).toBe(false);
+  });
+
   it('drag_WindowCannotHoldDrags_StillPressesMovesAndReleases', async () => {
     const { window, inputs } = pageWithTargetAt60x40(null);
     window.holdDrags = () => Promise.reject(new Error('debugger held'));
