@@ -2,7 +2,8 @@
   position: relative;
 }
 
-.ui-drag-reorder-item.is-dragging {
+.ui-drag-reorder-item.is-dragging,
+.ui-drag-reorder-follower.is-dragging {
   opacity: 0.5;
 }
 

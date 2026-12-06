@@ -43,6 +43,7 @@ import {
 import { type PaneSessions, shownElsewhere } from './pane-sessions';
 import { PREVIEW_STATE, previewRowState, previewSections } from './preview';
 import type { ProjectFavorites } from './project-favorites';
+import { createSectionOrders } from './section-order';
 import { createRowActivities } from './row-activities';
 import type { RowFolds } from './row-folds';
 import type { SessionRecency } from './session-recency';
@@ -270,6 +271,7 @@ export function mountSessionsView(deps: SessionsViewDeps): SessionsView {
   // The preview sample while it shows, else null.
   let preview: SessionsState | null = null;
   const { favorites, recency } = deps;
+  const sectionOrders = createSectionOrders(deps.uiState);
 
   const toggleFavorite = (project: string) => {
     const isFavorite = favorites.toggle(project);
@@ -311,18 +313,24 @@ export function mountSessionsView(deps: SessionsViewDeps): SessionsView {
           deps.runFoldRowAt(sessionId);
         }
       },
-      dropped({ key: project, zone, index }, shownFavorites) {
+      dropped({ key, zone, index }, shown) {
         if (preview !== null) {
           return;
         }
         if (zone === 'favorites') {
-          favorites.place(project, index, shownFavorites);
+          favorites.place(key, index, shown);
           drawSidebar();
-          deps.log(`moved ${project} to favorites ${index}`);
-        } else if (favorites.isFavorite(project)) {
-          favorites.remove(project);
+          deps.log(`moved ${key} to favorites ${index}`);
+        } else if (zone === 'recent') {
+          if (favorites.isFavorite(key)) {
+            favorites.remove(key);
+            drawSidebar();
+            deps.log(`unfavorited ${key}`);
+          }
+        } else {
+          sectionOrders.place(zone, key, index, shown);
           drawSidebar();
-          deps.log(`unfavorited ${project}`);
+          deps.log(`moved ${key} to ${zone} ${index}`);
         }
       },
     },
@@ -357,6 +365,7 @@ export function mountSessionsView(deps: SessionsViewDeps): SessionsView {
       recency.projectStamps(),
       registered,
       deps.folds.folded(),
+      sectionOrders.orderOf,
     );
   };
 

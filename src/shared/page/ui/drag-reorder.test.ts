@@ -568,10 +568,20 @@ describe('createDragReorder', () => {
   // followers at 20–40 and 40–60, then `q` (70–90), both 4 in from the start.
   function followerFixture() {
     const list = new FakeElement('div');
-    list.getBoundingClientRect = () => ({ left: 0, top: 0, width: 40, height: 100 });
+    list.getBoundingClientRect = () => ({
+      left: 0,
+      top: 0,
+      width: 40,
+      height: 100,
+    });
     const span = (top: number) => {
       const node = new FakeElement('div');
-      node.getBoundingClientRect = () => ({ left: 4, top, width: 36, height: 20 });
+      node.getBoundingClientRect = () => ({
+        left: 4,
+        top,
+        width: 36,
+        height: 20,
+      });
       list.append(node);
       return node;
     };
@@ -661,6 +671,8 @@ describe('createDragReorder', () => {
     );
     expect(faded).toEqual([true, true, true]);
     fx.fire(fx.p, 'dragend');
-    expect(fx.followers.some((node) => node.classList.contains('is-dragging'))).toBe(false);
+    expect(
+      fx.followers.some((node) => node.classList.contains('is-dragging')),
+    ).toBe(false);
   });
 });

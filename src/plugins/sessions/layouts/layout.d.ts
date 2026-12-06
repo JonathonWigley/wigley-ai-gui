@@ -130,6 +130,9 @@ export interface RowTag {
 // row; `default` draws a brief row as a card whose title line holds the title, its tags and a Tag only for an activity
 // that needs the user, at the line's end, with a status edge only with that Tag and no other activity label, over a foot
 // lined up with the title of the contributed parts, which on a brief row are only the parts' brief builds.
+// `reorderable` is true on a top row of a section that sets `reorderTopRows`, false on every other row: the whole row
+// drags to reorder its section's top rows, and `default` ends its title line in the grip (`RowKit.dragHandle`), shown
+// while the row is hovered.
 export interface SessionRowInput {
   sessionId: string;
   title: string | null;
@@ -147,6 +150,7 @@ export interface SessionRowInput {
   prompt: readonly PromptActionInput[];
   slim: boolean;
   brief: boolean;
+  reorderable: boolean;
 }
 
 // One side bar section: each plugin section placed at the top that claims a row, Favorites and Recent, which always
@@ -335,6 +339,11 @@ export interface RowKit extends SessionsKit {
   // throws `foldToggle placed twice`, and a call on a row whose `fold` is null throws `foldToggle on a row with no
   // nested rows`, so the row draws with `default`.
   foldToggle(parent: HTMLElement): HTMLElement;
+  // `span.session-row-grip` holding the `gripper` icon, appended to `parent`: a visual cue, since the whole row drags.
+  // A reorderable row that leaves it out still drags. A second call throws `dragHandle placed twice`, and a call on a
+  // row whose `reorderable` is false throws `dragHandle on a row that is not reorderable`, so the row draws with
+  // `default`.
+  dragHandle(parent: HTMLElement): HTMLElement;
 }
 
 export interface SectionKit extends SessionsKit {

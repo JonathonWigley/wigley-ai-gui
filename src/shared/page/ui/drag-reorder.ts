@@ -132,7 +132,10 @@ function drawLine(mark: DropMark): HTMLElement | null {
     const bottomInset = zone.top + zone.height - (tail.top + tail.height);
     line.style.setProperty('--ui-drag-reorder-line-bottom', `${bottomInset}px`);
   } else {
-    line.style.setProperty('--ui-drag-reorder-line-top', `${head.top - zone.top}px`);
+    line.style.setProperty(
+      '--ui-drag-reorder-line-top',
+      `${head.top - zone.top}px`,
+    );
   }
   mark.zone.append(line);
   return line;
@@ -330,9 +333,15 @@ export function createDragReorder(events: DragReorderEvents): DragReorder {
       const item: Item = { element, followers, key, zoneId };
       items.push(item);
       element.classList.add('ui-drag-reorder-item');
+      for (const follower of followers) {
+        follower.classList.add('ui-drag-reorder-follower');
+      }
       source.draggable = true;
       undos.push(() => {
         element.classList.remove('ui-drag-reorder-item');
+        for (const follower of followers) {
+          follower.classList.remove('ui-drag-reorder-follower');
+        }
         source.draggable = false;
       });
       listen(source, 'dragstart', (event) => startDrag(item, source, event));

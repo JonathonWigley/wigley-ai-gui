@@ -282,6 +282,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         parentOf: (row) => parentIn(shape, row.sessionId),
         nestedLine: workerLinePart,
         briefTopRows: true,
+        reorderTopRows: true,
       });
       const managerCount = shape.managers.filter((id) =>
         shape.present.includes(id),

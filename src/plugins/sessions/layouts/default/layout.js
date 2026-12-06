@@ -103,16 +103,18 @@ function drawActivityLabel(parent, { word, tone, emphasis }, kit) {
 
 // A card row's title line ends in its tags and its activity's label, a running
 // activity drawing none, with a status edge for an activity with an emphasis,
-// over the footer holding other plugins' row parts.
+// over the footer holding other plugins' row parts; a reorderable row's line
+// ends in the grip.
 /**
  * @param {HTMLElement} element
  * @param {readonly import('../layout').RowTag[]} tags
  * @param {import('../layout').ActivityInput | null} activity
+ * @param {boolean} reorderable
  * @param {Parameters<import('../layout').CompleteLayout['row']>[2]} kit
  */
-function drawCardRow(element, tags, activity, kit) {
+function drawCardRow(element, tags, activity, reorderable, kit) {
   const drawsActivity = activity !== null && activity.tone !== 'running';
-  if (tags.length > 0 || drawsActivity) {
+  if (tags.length > 0 || drawsActivity || reorderable) {
     const trailing = kit.rowTrailing(element);
     drawTags(element, trailing, tags, kit);
     if (activity !== null && drawsActivity) {
@@ -121,6 +123,9 @@ function drawCardRow(element, tags, activity, kit) {
         element.classList.add(`session-row-edge--${activity.tone}`);
       }
     }
+    if (reorderable) {
+      kit.dragHandle(trailing);
+    }
   }
   const foot = kit.el(element, 'div', 'session-row-foot');
   kit.contributedParts(foot);
@@ -128,21 +133,25 @@ function drawCardRow(element, tags, activity, kit) {
 
 // A brief row's title line ends in its tags and a Tag only for an activity
 // that needs the user, with its status edge, over the footer holding the
-// parts' brief builds.
+// parts' brief builds; a reorderable row's title line ends in the grip.
 /**
  * @param {HTMLElement} element
  * @param {readonly import('../layout').RowTag[]} tags
  * @param {import('../layout').ActivityInput | null} activity
  * @param {boolean} needsYou
+ * @param {boolean} reorderable
  * @param {Parameters<import('../layout').CompleteLayout['row']>[2]} kit
  */
-function drawBriefRow(element, tags, activity, needsYou, kit) {
+function drawBriefRow(element, tags, activity, needsYou, reorderable, kit) {
   element.classList.add('session-row--brief');
   const trailing = kit.rowTrailing(element);
   drawTags(element, trailing, tags, kit);
   if (activity !== null && needsYou) {
     drawActivityLabel(trailing, activity, kit);
     element.classList.add(`session-row-edge--${activity.tone}`);
+  }
+  if (reorderable) {
+    kit.dragHandle(trailing);
   }
   const foot = kit.el(element, 'div', 'session-row-foot');
   kit.contributedParts(foot);
@@ -232,9 +241,16 @@ const layout = {
     if (input.slim) {
       drawSlimRow(element, input.tags, activity, input.needsYou, kit);
     } else if (input.brief) {
-      drawBriefRow(element, input.tags, activity, input.needsYou, kit);
+      drawBriefRow(
+        element,
+        input.tags,
+        activity,
+        input.needsYou,
+        input.reorderable,
+        kit,
+      );
     } else {
-      drawCardRow(element, input.tags, activity, kit);
+      drawCardRow(element, input.tags, activity, input.reorderable, kit);
     }
     if (input.prompt.length > 0) {
       const prompt = kit.el(element, 'span', 'session-row-actions');

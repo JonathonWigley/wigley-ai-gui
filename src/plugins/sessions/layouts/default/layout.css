@@ -169,6 +169,19 @@
   visibility: visible;
 }
 
+/* A reorderable row's grip shows only while the row is hovered, and takes no
+   room until then, so the tags beside it keep the line's end at rest. */
+.session-row-grip {
+  display: none;
+  flex: none;
+  color: var(--wg-fg-secondary);
+  cursor: grab;
+}
+
+.session-row:hover > .ui-row-trailing > .session-row-grip {
+  display: inline-flex;
+}
+
 /* A favorite's star has no fill at rest; hover and press keep the button's. */
 .ui-icon-button.session-group-star.is-active:not(:hover, :active) {
   background: transparent;

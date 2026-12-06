@@ -543,6 +543,44 @@ describe('sessions view side bar', () => {
     expect(headerOf(setup, 'beta').title).toBe('beta');
   });
 
+  // Breaks on a section row's drop not saved, saved under the wrong section,
+  // drawn without its nested rows after it, or marking the Favorites drop
+  // boxes.
+  it('sectionDrag_DroppedTopRow_SavesAndDrawsTheSectionOrder', () => {
+    const uiState = fakeUiState([]);
+    const setup = sessionsViewSetup(undefined, undefined, undefined, {
+      uiState,
+    });
+    setup.sections.add({
+      ...nestingSection(),
+      claims: (row) => ['p1', 'c1', 'p2'].includes(row.sessionId),
+      reorderTopRows: true,
+    });
+    setup.view.render(stateWith([...NESTING_ROWS, rowIn('p2', 'alpha')]));
+    const [list] = findAll(setup.sideBar, 'session-sidebar');
+    const dropRow = (id: string, clientY: number) => {
+      const [zone] = findAll(setup.sideBar, 'session-section-groups');
+      const dataTransfer = fakeTransfer();
+      const row = drawnRowOf(setup, id);
+      row.fire('dragstart', { dataTransfer });
+      expect(list.classList.contains('is-reordering')).toBe(false);
+      zone.fire('drop', { dataTransfer, clientY });
+      row.fire('dragend', { dataTransfer });
+    };
+
+    dropRow('p1', 1);
+    const sectionRows = () =>
+      drawnRows(setup.sideBar)
+        .map(drawnId)
+        .filter((id) => ['p1', 'c1', 'p2'].includes(id));
+    expect(sectionRows()).toEqual(['p2', 'p1', 'c1']);
+    expect(uiState.get('section-orders')).toEqual({ 'plugin-a': ['p2', 'p1'] });
+
+    dropRow('p1', -1);
+    expect(sectionRows()).toEqual(['p1', 'c1', 'p2']);
+    expect(uiState.get('section-orders')).toEqual({ 'plugin-a': ['p1', 'p2'] });
+  });
+
   it('sidebarDrag_HoldsRedrawsAndMarksReorderingOnTheNextTick', () => {
     let tick: (() => void) | null = null;
     const setup = sessionsViewSetup(undefined, undefined, undefined, {

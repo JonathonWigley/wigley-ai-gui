@@ -305,14 +305,27 @@ export function createSessionsParts(deps: SessionsPartsDeps): SessionsParts {
         let isSlimPlaced = false;
         let placedLine: HTMLElement | null = null;
         let foldToggle: HTMLElement | null = null;
+        let grip: HTMLElement | null = null;
         const rowParts = deps.rowParts.parts();
         // A brief row's foot holds only the parts' brief builds.
         const footParts: readonly ContributedPart[] = input.brief
           ? briefBuildsOf(rowParts, { folded })
           : rowParts;
         const slimBuilds = buildsOf(rowParts, 'slimBuild');
+        const base = sessionsKit(rollback, 'sidebar');
         const kit: RowKit = {
-          ...sessionsKit(rollback, 'sidebar'),
+          ...base,
+          dragHandle(gripParent) {
+            if (grip !== null) {
+              throw new Error('dragHandle placed twice');
+            }
+            if (!input.reorderable) {
+              throw new Error('dragHandle on a row that is not reorderable');
+            }
+            grip = base.el(gripParent, 'span', 'session-row-grip');
+            base.icon(grip, 'gripper');
+            return grip;
+          },
           foldToggle(toggleParent) {
             if (foldToggle !== null) {
               throw new Error('foldToggle placed twice');

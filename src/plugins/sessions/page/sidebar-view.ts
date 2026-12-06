@@ -7,6 +7,7 @@ import type { DrawnPart } from '../../../shared/page/layout-host/draw-part';
 import type { PromptActionInput } from '../../../shared/page/layout-host/kit';
 import {
   createDragReorder,
+  type DragReorder,
   type ReorderDrop,
 } from '../../../shared/page/ui/drag-reorder';
 import { rowAction } from '../../../shared/page/ui/row';
@@ -53,14 +54,17 @@ export interface RowState {
 }
 
 // What the side bar's clicks and drops ask for; the view owns what they mean.
-// `dropped`'s zone is a section's kind, and `shownFavorites` the Favorites
-// section's projects as drawn, the dragged one included. `toggleFold` is a
-// click on a row's fold chevron.
+// `dropped`'s zone is `favorites` or `recent` for a project group, whose key
+// is its project, or the id of a section with `reorderTopRows` for one of its
+// top rows, whose key is its session id; `shown` is the zone's keys as drawn,
+// the dragged one included: the Favorites section's projects for a group, the
+// section's top rows for a row. `toggleFold` is a click on a row's fold
+// chevron.
 export interface SidebarEvents {
   activate(sessionId: string): void;
   toggleFavorite(project: string): void;
   toggleFold(sessionId: string): void;
-  dropped(drop: ReorderDrop, shownFavorites: readonly string[]): void;
+  dropped(drop: ReorderDrop, shown: readonly string[]): void;
 }
 
 // The side bar list's cursor: the row it sits on, null for none, and whether
@@ -146,7 +150,9 @@ const SECTION_TEXT: Record<SectionKind, { label: string; dropHint: string }> = {
 // row of a section with a `nestedLine` draws slim, with the row parts'
 // `slimBuild`s and over that line, and a top row of a section with
 // `briefTopRows` draws brief, with only the row parts' `briefBuild`s under its
-// title line. The rows box carries
+// title line. A top row of a section with `reorderTopRows` drags, with its
+// nested rows, to another place among that section's top rows, and drops
+// nowhere else. The rows box carries
 // `has-favorites` while Favorites holds a group, and `is-reordering` while a
 // group header drags; it takes focus by script alone (`tabIndex` -1) while the
 // list holds the keys, drawing no outline of its own. The view keeps each row's
@@ -209,6 +215,12 @@ export function mountSidebarView(
   // cancel its drag in Chromium.
   let reorderingTimer: number | null = null;
 
+  const drawHeld = () => {
+    const draw = heldDraw;
+    heldDraw = null;
+    draw?.();
+  };
+
   const dragReorder = createDragReorder({
     dropped: (drop) => events.dropped(drop, shownFavorites),
     started() {
@@ -223,18 +235,41 @@ export function mountSidebarView(
         reorderingTimer = null;
       }
       pane.built.rows.classList.remove('is-reordering');
-      const draw = heldDraw;
-      heldDraw = null;
-      draw?.();
+      drawHeld();
     },
   });
+  // Each section with `reorderTopRows`'s own drag, so its rows drop only
+  // among its own top rows, and its top rows' ids as drawn.
+  const sectionDrags = new Map<string, DragReorder>();
+  let shownTopRows = new Map<string, string[]>();
+  const sectionDragOf = (sectionId: string): DragReorder => {
+    const known = sectionDrags.get(sectionId);
+    if (known !== undefined) {
+      return known;
+    }
+    const drag = createDragReorder({
+      dropped: (drop) =>
+        events.dropped(drop, shownTopRows.get(sectionId) ?? []),
+      started: () => undefined,
+      ended: drawHeld,
+    });
+    sectionDrags.set(sectionId, drag);
+    return drag;
+  };
+  const isDragging = () =>
+    dragReorder.isDragging() ||
+    [...sectionDrags.values()].some((drag) => drag.isDragging());
 
   const disposeRows = () => {
     const drawns = [...rows, ...groups, ...sections];
     rows = [];
     groups = [];
     sections = [];
+    shownTopRows = new Map();
     dragReorder.clear();
+    for (const drag of sectionDrags.values()) {
+      drag.clear();
+    }
     callEach(drawns, (drawn) => drawn.dispose());
   };
 
@@ -269,6 +304,7 @@ export function mountSidebarView(
           null,
           GROUP_ROW_NEST,
           null,
+          false,
           false,
           [],
           events,
@@ -313,8 +349,9 @@ export function mountSidebarView(
     }
   };
 
-  // A registered section: no drop zone, its drawn rows straight in its box,
-  // each with its nest.
+  // A registered section: its drawn rows straight in its box, each with its
+  // nest; with `reorderTopRows` its box is its drag's zone and each top row an
+  // item, its nested rows following it.
   const drawPluginSection = (
     claimed: ClaimedSection<SessionRow, SidebarSection>,
     selectedSessionId: string | null,
@@ -335,6 +372,13 @@ export function mountSidebarView(
       section.header ?? null,
     );
     sections.push(drawn);
+    const isReorderable = section.reorderTopRows === true;
+    // Each top row as drawn, with the nested rows drawn under it.
+    const topRows: {
+      sessionId: string;
+      element: HTMLElement;
+      followers: HTMLElement[];
+    }[] = [];
     for (const session of drawnSectionRows(claimed)) {
       const nest = nests.get(session.sessionId) ?? GROUP_ROW_NEST;
       // A folded row's nested rows, which the brief builds list in its place.
@@ -347,29 +391,56 @@ export function mountSidebarView(
               )
               .map((row) => row.sessionId)
           : [];
-      rows.push(
-        drawRow(
-          parts,
-          drawn.built.groups,
+      const drawnRow = drawRow(
+        parts,
+        drawn.built.groups,
+        session,
+        session.sessionId === selectedSessionId,
+        rowStateOf(session),
+        section.id,
+        nest,
+        nest.depth > 0 ? (section.nestedLine ?? null) : null,
+        nest.depth === 0 && section.briefTopRows === true,
+        nest.depth === 0 && isReorderable,
+        folded,
+        events,
+        promptOf(
+          cursor,
           session,
-          session.sessionId === selectedSessionId,
-          rowStateOf(session),
-          section.id,
-          nest,
-          nest.depth > 0 ? (section.nestedLine ?? null) : null,
-          nest.depth === 0 && section.briefTopRows === true,
-          folded,
-          events,
-          promptOf(
-            cursor,
-            session,
-            shownFavorites.includes(session.project),
-            nest.fold,
-          ),
-          harnesses,
+          shownFavorites.includes(session.project),
+          nest.fold,
         ),
+        harnesses,
+      );
+      rows.push(drawnRow);
+      if (nest.depth === 0) {
+        topRows.push({
+          sessionId: session.sessionId,
+          element: drawnRow.built.element,
+          followers: [],
+        });
+      } else {
+        topRows.at(-1)?.followers.push(drawnRow.built.element);
+      }
+    }
+    if (!isReorderable) {
+      return;
+    }
+    const drag = sectionDragOf(section.id);
+    drag.zone(drawn.built.groups, section.id, { ordered: true });
+    for (const top of topRows) {
+      drag.item(
+        top.element,
+        top.element,
+        top.sessionId,
+        section.id,
+        top.followers,
       );
     }
+    shownTopRows.set(
+      section.id,
+      topRows.map((top) => top.sessionId),
+    );
   };
 
   return {
@@ -438,7 +509,7 @@ export function mountSidebarView(
         }
         scrolledTo = cursor.hasKeys ? cursor.sessionId : null;
       };
-      if (dragReorder.isDragging()) {
+      if (isDragging()) {
         heldDraw = draw;
         return;
       }
@@ -482,6 +553,7 @@ function drawRow(
   { depth, fold }: RowNest,
   line: SessionPart | null,
   brief: boolean,
+  reorderable: boolean,
   folded: readonly string[],
   events: Pick<SidebarEvents, 'activate' | 'toggleFold'>,
   {
@@ -509,6 +581,7 @@ function drawRow(
       prompt,
       slim: line !== null,
       brief,
+      reorderable,
     },
     line,
     folded,

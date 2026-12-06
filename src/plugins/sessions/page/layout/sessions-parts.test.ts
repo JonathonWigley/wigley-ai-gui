@@ -391,6 +391,7 @@ function slimRowInput({
     prompt: [],
     slim: true,
     brief: false,
+    reorderable: false,
   };
 }
 
@@ -517,6 +518,18 @@ describe('sessions parts', () => {
         row: (parent, input, kit) => {
           const element = kit.el(parent, 'div', 'bare', input.label);
           kit.slimLine(element);
+          return { element };
+        },
+      },
+      partName: 'row',
+      roots: ({ sideBar }) => drawnRows(sideBar),
+    },
+    {
+      case: 'row places dragHandle on a row that is not reorderable',
+      layout: {
+        row: (parent, input, kit) => {
+          const element = kit.el(parent, 'div', 'bare', input.label);
+          kit.dragHandle(element);
           return { element };
         },
       },
@@ -979,6 +992,7 @@ describe('sessions parts', () => {
           prompt,
           slim: false,
           brief: false,
+          reorderable: false,
         },
         null,
       );

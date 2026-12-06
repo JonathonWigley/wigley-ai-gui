@@ -114,6 +114,11 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
   line holds the title, its tags and a Tag only for an activity that needs the user, over a foot of the row parts with
   a `briefBuild`: managers' card line (`managers.cardLine`) alone, since usage's context meter and cache mark draw on
   no brief row.
+- **The user orders the managers** by dragging a manager's card with the mouse, no keys needed: its workers move with
+  it, a grip shows at the card's title line end on hover, and a card drops only among the other managers. The section
+  sets sessions' `reorderTopRows` (`docs/features/session-groups/design.md`), so the order survives restarts in the
+  sessions page's `uiState`, apart for stable and dev, and a manager not yet placed joins below the placed ones, newest
+  first. A click on a card still opens the manager.
 - **A folded manager card lists its workers**: the card line draws only while the card is folded, one small dark card
   (`block-background`, `card-border`, `radius-md`) per worker the fold hides, in the side bar's order, newest first,
   every worker listed: its title, ellipsized, then its compact workflow chip (the row parts' `slimBuild`s), its title

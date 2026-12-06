@@ -12,13 +12,15 @@ export interface OrderedRow {
 
 // A registered section as the order reads it: its id, its place among the
 // registered sections of its placement (`'end'` when left out), which rows it
-// takes out of the project groups, and the row id each claimed row nests under.
+// takes out of the project groups, the row id each claimed row nests under,
+// and whether the user orders its top rows.
 export interface RowClaim<R extends OrderedRow> {
   id: string;
   order: number;
   placement?: 'top' | 'end';
   claims(row: R): boolean;
   parentOf?(row: R): string | null;
+  reorderTopRows?: true;
 }
 
 export interface SidebarGroup<R extends OrderedRow> {
@@ -70,7 +72,9 @@ const NO_STAMP = -Infinity;
 // is a top row of the section (its own `parentOf` null, or naming a row the
 // section does not claim); every other claimed row is a top row. A section
 // draws its top rows newest first, each followed by its nested rows, newest
-// first. A row with nested rows is `'folded'` when `folded` holds its id, else
+// first; a section that sets `reorderTopRows` draws first the top rows
+// `topRowOrders` holds for its id, in that order, then the rest newest first.
+// A row with nested rows is `'folded'` when `folded` holds its id, else
 // `'open'`. Tied rows keep the order of `rows`, and tied groups the order their
 // first row appears in it.
 export function sidebarSections<R extends OrderedRow, S extends RowClaim<R>>(
@@ -80,6 +84,7 @@ export function sidebarSections<R extends OrderedRow, S extends RowClaim<R>>(
   projectStamps: ReadonlyMap<string, number>,
   sections: readonly S[],
   folded: ReadonlySet<string>,
+  topRowOrders: (sectionId: string) => readonly string[] = () => [],
 ): SidebarSections<R, S> {
   const stampOf = (row: R) => stamps.get(row.sessionId) ?? NO_STAMP;
   const byNewest = (left: R, right: R) =>
@@ -127,7 +132,14 @@ export function sidebarSections<R extends OrderedRow, S extends RowClaim<R>>(
     if (sectionRows.length === 0) {
       continue;
     }
-    const claimed = nestedSection(section, sectionRows.sort(byNewest), folded);
+    const savedOrder =
+      section.reorderTopRows === true ? topRowOrders(section.id) : [];
+    const claimed = nestedSection(
+      section,
+      sectionRows.sort(byNewest),
+      folded,
+      savedOrder,
+    );
     (section.placement === 'top' ? top : plugins).push(claimed);
   }
   return {
@@ -139,11 +151,13 @@ export function sidebarSections<R extends OrderedRow, S extends RowClaim<R>>(
 }
 
 // `section` over `sorted`, its claimed rows newest first, put in nest order:
-// each top row followed by its nested rows, each row given its nest.
+// each top row followed by its nested rows, each row given its nest; the top
+// rows `savedOrder` holds come first, in its order.
 function nestedSection<R extends OrderedRow, S extends RowClaim<R>>(
   section: S,
   sorted: readonly R[],
   folded: ReadonlySet<string>,
+  savedOrder: readonly string[],
 ): ClaimedSection<R, S> {
   const claimedIds = new Set(sorted.map((row) => row.sessionId));
   // Each row's parent when `parentOf` names another row the section claims.
@@ -170,7 +184,7 @@ function nestedSection<R extends OrderedRow, S extends RowClaim<R>>(
   }
   const ordered: R[] = [];
   const nests = new Map<string, RowNest>();
-  for (const row of topRows) {
+  for (const row of placedFirst(topRows, savedOrder)) {
     const children = childrenOf.get(row.sessionId) ?? [];
     const fold = foldOf(children.length, folded.has(row.sessionId));
     ordered.push(row);
@@ -185,6 +199,23 @@ function nestedSection<R extends OrderedRow, S extends RowClaim<R>>(
     }
   }
   return { section, rows: ordered, nests };
+}
+
+// `rows` with those `savedOrder` places first, in its order, then the rest in
+// their own order.
+function placedFirst<R extends OrderedRow>(
+  rows: readonly R[],
+  savedOrder: readonly string[],
+): R[] {
+  const placeOf = new Map(savedOrder.map((id, place) => [id, place]));
+  const placed = rows
+    .filter((row) => placeOf.has(row.sessionId))
+    .sort(
+      (left, right) =>
+        (placeOf.get(left.sessionId) ?? 0) -
+        (placeOf.get(right.sessionId) ?? 0),
+    );
+  return [...placed, ...rows.filter((row) => !placeOf.has(row.sessionId))];
 }
 
 function foldOf(

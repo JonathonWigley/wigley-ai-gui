@@ -6,6 +6,15 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- Managers in the side bar reorder by dragging a manager's card, its workers moving with it; the order survives restarts, and a new manager joins at the bottom. A grip shows at the card's end on hover.
+- Sessions lets a side bar section opt in to letting the user drag its top rows into their own order (`reorderTopRows`).
+
+### Changed
+
+- A drag to reorder draws its drop line as its own element, so it no longer fights a row's status edge or nested rule.
+
 ## 1.61.0 — 2026-12-06
 
 ### Added

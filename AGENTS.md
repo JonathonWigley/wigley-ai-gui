@@ -344,7 +344,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  page/ (Sessions mode: the sidebar, whose rows sit in project groups under Favorites and Recent sections, then
                  the sections other plugins register through `addSection`, each claiming its own rows, at the top
                  (`placement: 'top'`, above Favorites) or after Recent, with rows nested one level under a parent row
-                 (`parentOf`, a section's `nestedLine` under each nested row, and a row part's `slimBuild` on a slim row's title line, or drawn elsewhere through the page export `drawSlimParts`; a section's `briefTopRows` draws its top rows as brief cards: the title line over only the parts' `briefBuild`s, no slim parts) that fold and unfold
+                 (`parentOf`, a section's `nestedLine` under each nested row, and a row part's `slimBuild` on a slim row's title line, or drawn elsewhere through the page export `drawSlimParts`; a section's `briefTopRows` draws its top rows as brief cards: the title line over only the parts' `briefBuild`s, no slim parts; its `reorderTopRows` lets the user drag its top rows into an order kept in `uiState` by `section-order.ts`) that fold and unfold
                  (`row-folds.ts`: `za`, `sessions.listFold`, or a click on the row's chevron, `sessions.foldRowAt`;
                  the folded rows kept in `uiState`), row tags (`setRowTag`, held in the shared `src/shared/page/session-tags.ts` store), `rowInFocus` (the list
                  cursor's row while the list holds the keys, else the focused pane's session), and `showOnly`, which narrows the side bar to one such section until its handle is disposed —
@@ -735,7 +735,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  its self-test script, and `drive-actions.ts`: the `managers.seed` drive action, a manager with owned and
                  connected workers attached, and `seed-store.ts`: `seed.json` in the plugin's data, the folders the last seed made, which a seed after an app restart closes), page/ (the Managers section at the top of the side bar, each worker nested
                  under its manager on a slim row with its worker line (`worker-line.ts`), each manager row drawn brief
-                 (`briefTopRows`: a high-level card) with its card line part `managers.cardLine` (`card-line.ts`: its
+                 (`briefTopRows`: a high-level card) and dragged into the user's order (`reorderTopRows`) with its card line part `managers.cardLine` (`card-line.ts`: its
                  state, `compacting` included, and the `Needs you` tag while the mailbox view holds the manager or an initiative needs the user), a manager session's hub sections through chat's `addSidePart`
                  (`hub-sections.ts`: Initiatives, the asks that need the user grouped by what they wait on, each with its workers, and a Parked fold, from `initiatives-model.ts`), the `Answers forms` tag in the hub header through chat's `setHeaderTag`, the `at manager` row activity, the
                  commands and the manager picker, the toast of a manager's end, the demo step), layouts/ (its Layout

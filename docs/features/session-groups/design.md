@@ -64,6 +64,12 @@ row, and always with its label, unless a plugin holds `showOnly` on it.
   while open); the Managers section keeps a manager's card to one row this way. A row tag with an `emphasis` draws as
   an activity's Tag with it, on any row: solid for `urgent`, and the row's status edge in its tone. A section's `parentOf` nests a claimed row under another row of the same section that is
   a top row of it, newest first under its parent; a chain draws one level deep and a cycle draws both rows at the top.
+  A section that sets `reorderTopRows` lets the user order its top rows by dragging them with the mouse (DragReorder,
+  `DESIGN.md`), each taking its nested rows along: the whole row drags, a grip (`RowKit.dragHandle`) shows at its title
+  line's end while it is hovered, and a row drops only among its own section's top rows. The order sits in the sessions
+  page's `uiState` (`section-orders`, by section id; `section-order.ts`); a top row it holds no place for draws after
+  the placed ones, newest first, and the id of a row not drawn now keeps its place, so a row that comes back returns
+  to it. The Managers section sets it.
   A parent row folds: its fold state sits in the sessions page's `uiState` (`folded`), pruned of rows main no longer
   holds, `za` on the list cursor (on a nested row, its parent) or a click on its chevron toggles it, and a folded
   parent's rows leave the drawn order, the step keys and the list cursor, except the focused pane's session, which
