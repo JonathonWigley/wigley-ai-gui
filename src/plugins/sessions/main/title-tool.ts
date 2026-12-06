@@ -10,6 +10,7 @@ import {
   type ToolSession,
 } from '../contract';
 import { titleProblem } from '../session-title';
+import { SET_TITLE_COMMAND } from './title-command';
 
 export const SET_SESSION_TITLE_TOOL: ToolDefinition = {
   name: 'set_session_title',
@@ -48,7 +49,7 @@ export interface TitleToolDeps {
 function storedText(title: string, userTitle: string | null): string {
   return userTitle === null
     ? `Title set to "${title}".`
-    : `Saved "${title}" as the agent title; the user's own title "${userTitle}" shows until they clear it.`;
+    : `Saved "${title}" as the agent title; the user's own title "${userTitle}" shows until they clear it. Only when the user asked you to rename this session, replace their title with run_command "${SET_TITLE_COMMAND}" and the title as its argument.`;
 }
 
 // Stores a valid `title` as the session's agent title; a missing, empty or
