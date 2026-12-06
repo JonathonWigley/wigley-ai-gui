@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SendResult } from '../../mailbox/contract';
 import type { ManagersState } from '../contract';
 import { createLinkNotes } from './link-notes';
-import { releaseLine, workerNote } from './worker-note';
+import { releaseLine, workerNote, workerRereadNote } from './worker-note';
 
 const TITLES: Record<string, string> = {
   m: 'Docs',
@@ -77,6 +77,13 @@ const W_RELEASED: Note = ['w', releaseLine('Docs'), null, 'Docs'];
 
 const W_NEW_RULES: Note = ['w', noteWith('m', NEW_RULES), 'm', 'Docs'];
 
+const W_REREAD_RULES: Note = [
+  'w',
+  workerRereadNote(noteWith('m', RULES)),
+  'm',
+  'Docs',
+];
+
 type Rules = { text: string; settled: boolean };
 
 // One change from the state the last step left: `quiet` names its `quietRowId`, `resting` the rows whose process does
@@ -92,9 +99,11 @@ interface Change {
 
 // Link notes over a fake mailbox that records each `link-changed` send, and refuses each when `refuses` is set. Every
 // manager's rules are `''` and settled unless `rules` gives others; no manager has a research index unless
-// `researchIndex` gives one; the real state is `state`, `ATTACHED` unless given.
+// `researchIndex` gives one; the real state is `state`, `ATTACHED` unless given. Every running process is one this app
+// run started unless `attached` lists its row.
 function linkNotesOver(options: {
   resting: () => readonly string[];
+  attached?: readonly string[];
   refuses?: boolean;
   researchIndex?: (managerId: string) => string | null;
   rules?: () => Readonly<Record<string, Rules>>;
@@ -123,6 +132,7 @@ function linkNotesOver(options: {
     },
     state: options.state ?? (() => ATTACHED),
     processRuns: (rowId) => !options.resting().includes(rowId),
+    attached: (rowId) => (options.attached ?? []).includes(rowId),
     title: (rowId) => TITLES[rowId],
     pinnedRules: () => PINNED,
     rulesOf: (state, managerId) =>
@@ -388,14 +398,19 @@ describe('createLinkNotes', () => {
     expect(sent).toEqual([]);
   });
 
-  // Breaks if a rules change is missed, sent with rules missing, sent to a resting worker or one never recorded, or
-  // sent for a link move that `changed` owns.
+  // Breaks if a rules change is missed, sent with rules missing, sent to a resting worker or one never recorded, sent
+  // for a link move that `changed` owns, or if the first settled read after an attached worker's pin is worded as a
+  // change, or a later change as a re-read.
   it.each<{
     given: string;
     // The rules `w`'s process start carried, from manager `pinnedTo`; null for no `pinned` call.
     pinned: string | null;
     pinnedTo?: string;
+    // `w`'s process was attached to, not started by this app run.
+    attached?: boolean;
     rules: Readonly<Record<string, Rules>>;
+    // The rules a second check reads.
+    thenRules?: Readonly<Record<string, Rules>>;
     state?: ManagersState;
     // `w` rests during the first check and runs during a second.
     restsThenRuns?: boolean;
@@ -418,6 +433,30 @@ describe('createLinkNotes', () => {
       pinned: '',
       rules: { m: { text: NEW_RULES, settled: true } },
       sent: [W_NEW_RULES],
+    },
+    {
+      given: 'attached, no rules read at the start, then the first read',
+      pinned: '',
+      attached: true,
+      rules: { m: { text: RULES, settled: true } },
+      thenRules: { m: { text: NEW_RULES, settled: true } },
+      sent: [W_REREAD_RULES, W_NEW_RULES],
+    },
+    {
+      given: 'attached, the first settled read the same rules, then a change',
+      pinned: RULES,
+      attached: true,
+      rules: { m: { text: RULES, settled: true } },
+      thenRules: { m: { text: NEW_RULES, settled: true } },
+      sent: [W_NEW_RULES],
+    },
+    {
+      given: 'attached, a node not read yet, then the first settled read',
+      pinned: '',
+      attached: true,
+      rules: { m: { text: RULES, settled: false } },
+      thenRules: { m: { text: RULES, settled: true } },
+      sent: [W_REREAD_RULES],
     },
     {
       given: 'no pinned call for the worker',
@@ -463,9 +502,11 @@ describe('createLinkNotes', () => {
     },
   ])('checkRules_SendsWhenTheToldRulesDiffer: $given', async (row) => {
     let resting: readonly string[] = row.restsThenRuns === true ? ['w'] : [];
+    let rules = row.rules;
     const { notes, sent } = linkNotesOver({
       resting: () => resting,
-      rules: () => row.rules,
+      attached: row.attached === true ? ['w'] : [],
+      rules: () => rules,
       state: () => row.state ?? ATTACHED,
     });
     if (row.pinned !== null) {
@@ -478,6 +519,11 @@ describe('createLinkNotes', () => {
       notes.checkRules();
     }
     await settle();
+    if (row.thenRules !== undefined) {
+      rules = row.thenRules;
+      notes.checkRules();
+      await settle();
+    }
 
     expect(sent).toEqual(row.sent);
   });

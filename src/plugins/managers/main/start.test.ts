@@ -72,9 +72,9 @@ import {
 import { intakeOpen } from '../contract.test-support';
 import { MANAGERS_FILE } from './managers-store';
 import { taggedNote, UNTAGGED_NOTE } from './role-notes';
-import { standingChangedNote } from './standing-notes';
+import { standingChangedNote, standingRereadNote } from './standing-notes';
 import { managersMainPart } from './start';
-import { releaseLine, workerNote } from './worker-note';
+import { releaseLine, workerNote, workerRereadNote } from './worker-note';
 
 const MANAGERS_PATH = `/data/managers/${MANAGERS_FILE}`;
 
@@ -618,14 +618,22 @@ async function startPart(options: PartOptions = {}) {
     isChatOnly: (rowId: string) =>
       chatOnlyReaders.some((read) => read({ rowId })),
     chatOnlyChanges: () => chatOnlyChanges,
-    // Every live row reader's text for the row, joined as chat joins them; null when none gives one.
-    rowNote: (row: { rowId: string; startedBy: string | null }) => {
+    // Every live row reader's text for the row, joined as chat joins them; null when none gives one. A process start
+    // then fires `chat.processStarted`, as chat does once the instructions are built; an attach to a process already
+    // running (`attached`) fires none.
+    rowNote: (
+      row: { rowId: string; startedBy: string | null },
+      { attached = false }: { attached?: boolean } = {},
+    ) => {
       if (readers.length === 0) {
         throw new Error('managers added no row instructions');
       }
       const texts = readers
         .map((read) => read(row))
         .filter((text) => text !== null);
+      if (!attached) {
+        harness.emit('chat.processStarted', { sessionId: row.rowId });
+      }
       return texts.length === 0 ? null : texts.join('\n\n');
     },
     callTool: (rowId: string, name: string, args: unknown) => {
@@ -2939,6 +2947,58 @@ describe('managersMainPart', () => {
         ),
       ],
     ]);
+  });
+
+  // Breaks if the notes' wiring counts a row attached to a process no `chat.processStarted` announced as a process this
+  // app run started, so its first read after an app restart is worded as a change.
+  it('notes_AttachedProcess_FirstReadIsWordedAsAReread', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager', p: 'manager' },
+      file: JSON.stringify({ ...TWO_MANAGERS, workers: { w: 'm' } }),
+    });
+    await flush();
+    scriptTreeDecisions(part);
+    scriptTreeWorkerRules(part);
+    const tikiRead = deferred<ProcessResult>();
+    part.harness.processes.script(
+      'decision',
+      ownArgs('tiki-smash'),
+      tikiRead.promise,
+    );
+    const tikiRulesRead = deferred<ProcessResult>();
+    part.harness.processes.script(
+      'decision',
+      workerRulesArgs('tiki-smash'),
+      tikiRulesRead.promise,
+    );
+    await scriptTree(part, TIKI_TREE);
+    for (const rowId of ['m', 'w']) {
+      part.chatSessions.set(rowId, { running: true } as ChatSessionInfo);
+      part.rowNote({ rowId, startedBy: null }, { attached: true });
+    }
+
+    tikiRead.resolve(exitedZero(`${OWN_T}\n`));
+    tikiRulesRead.resolve(exitedZero(`${TIKI_RULES}\n`));
+    await settleRuns();
+
+    expect({
+      standing: standingNotesMailed(part),
+      link: linkNotesMailed(part),
+    }).toEqual({
+      standing: [
+        [
+          'm',
+          standingRereadNote(
+            'tiki-smash',
+            `Standing instructions (tiki-smash)\n${OWN_T}`,
+          ),
+        ],
+      ],
+      link: [
+        ['w', workerRereadNote(docsNote(`${MANAGERS_BLOCK}\n\n${TIKI_BLOCK}`))],
+      ],
+    });
   });
 
   // Breaks if a node one manager owns and another inherits is read through one source for both, or read once per

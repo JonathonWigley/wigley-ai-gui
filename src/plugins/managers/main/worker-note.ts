@@ -21,6 +21,12 @@ export function workerNote(
   return [headLine, ...pinnedLines, ...indexLines, ...ruleLines].join('\n');
 }
 
+// The note giving an attached worker its current `note`, first read after an app restart: the process may already
+// hold it, so it is not worded as a change.
+export function workerRereadNote(note: string): string {
+  return `Current worker rules, re-read after an app restart; they may match what you hold:\n${note}`;
+}
+
 // The message a running worker gets when its link to the manager `managerTitle` ends.
 export function releaseLine(managerTitle: string): string {
   return `You no longer report to "${managerTitle}"; its rules no longer apply.`;

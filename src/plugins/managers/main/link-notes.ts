@@ -2,7 +2,7 @@ import type { PluginLog } from '../../../contracts/log';
 import type { MailboxMainExports } from '../../mailbox/contract';
 import type { ManagersState } from '../contract';
 import { sendEvent } from './send-event';
-import { releaseLine, workerNote } from './worker-note';
+import { releaseLine, workerNote, workerRereadNote } from './worker-note';
 
 export interface LinkNotesDeps {
   mailbox: Pick<MailboxMainExports, 'send'>;
@@ -10,6 +10,8 @@ export interface LinkNotesDeps {
   state(): ManagersState;
   // Whether the row's process runs: false for a resting worker.
   processRuns(rowId: string): boolean;
+  // Whether the row's running process was already running when chat attached to it, not one this app run started.
+  attached(rowId: string): boolean;
   // The row's title, asked before the change commits, so a manager that ends keeps its name.
   title(rowId: string): string;
   // The app's pinned worker rules as last read, null when unread; the note carries them.
@@ -41,10 +43,11 @@ interface LinkNote {
 
 // What a worker knows of its link (`told` null for no link): `known`, from the newest note the mailbox took, else from
 // before its first note or its process start, and `pending`, each note sent and not yet taken or refused, by send
-// order.
+// order. `isPinUnread`: the record came from a pin that no settled read or taken note has followed yet.
 interface WorkerRecord {
   known: { seq: number; told: Told | null };
   pending: Map<number, Told | null>;
+  isPinUnread: boolean;
 }
 
 function managerOf(state: ManagersState, rowId: string): string | null {
@@ -73,8 +76,10 @@ function newestTold(record: WorkerRecord): Told | null {
 // carries its current note in its row instructions; a note still owed at that start the mailbox drops. The row
 // `quietRowId` hears nothing of the change: a launch's row, whose start carried the note, or a closed row. `checkRules`
 // sends the note to each running worker whose recorded rules differ from its manager's settled rules now, leaving
-// link moves to `changed`. `forget` drops what a row was told: a closed row, or one whose process ended and whose next
-// process start carries the note.
+// link moves to `changed`; the first settled read after the pin of an `attached` worker is worded as its current
+// rules re-read after an app restart, since that pin holds rules not read yet, and still sent, so a change made while
+// the app was down reaches the worker. `forget` drops what a row was told: a closed row, or one whose process ended
+// and whose next process start carries the note.
 export function createLinkNotes(deps: LinkNotesDeps): {
   changed(
     before: ManagersState,
@@ -158,7 +163,11 @@ export function createLinkNotes(deps: LinkNotesDeps): {
   ): void => {
     let record = records.get(workerId);
     if (record === undefined) {
-      record = { known: { seq: 0, told: prior }, pending: new Map() };
+      record = {
+        known: { seq: 0, told: prior },
+        pending: new Map(),
+        isPinUnread: false,
+      };
       records.set(workerId, record);
     }
     const seq = nextSeq++;
@@ -185,6 +194,7 @@ export function createLinkNotes(deps: LinkNotesDeps): {
           return;
         }
         ownRecord.known = { seq, told };
+        ownRecord.isPinUnread = false;
         for (const pendingSeq of ownRecord.pending.keys()) {
           if (pendingSeq <= seq) {
             ownRecord.pending.delete(pendingSeq);
@@ -205,6 +215,30 @@ export function createLinkNotes(deps: LinkNotesDeps): {
     if (note !== null) {
       send(workerId, note, now?.told ?? null, prior);
     }
+  };
+
+  // `sendOwed` for a rules check: the first settled read after an attached worker's pin is sent as a re-read.
+  const sendRulesOwed = (
+    workerId: string,
+    record: WorkerRecord,
+    state: ManagersState,
+  ): void => {
+    const prior = newestTold(record);
+    const now = toldOf(state, workerId);
+    const note = noteOf(prior, now);
+    const isReread = record.isPinUnread && deps.attached(workerId);
+    if (now?.settled === true && note === null) {
+      record.isPinUnread = false;
+    }
+    if (note === null) {
+      return;
+    }
+    send(
+      workerId,
+      isReread ? { ...note, text: workerRereadNote(note.text) } : note,
+      now?.told ?? null,
+      prior,
+    );
   };
 
   return {
@@ -233,6 +267,7 @@ export function createLinkNotes(deps: LinkNotesDeps): {
           told: { managerId, title: deps.title(managerId), rules },
         },
         pending: new Map(),
+        isPinUnread: true,
       });
     },
     checkRules() {
@@ -246,10 +281,10 @@ export function createLinkNotes(deps: LinkNotesDeps): {
         if (record === undefined) {
           continue;
         }
-        const prior = newestTold(record);
-        const isLinkMove = prior?.managerId !== state.workers[workerId];
+        const isLinkMove =
+          newestTold(record)?.managerId !== state.workers[workerId];
         if (!isLinkMove) {
-          sendOwed(workerId, prior, state);
+          sendRulesOwed(workerId, record, state);
         }
       }
     },

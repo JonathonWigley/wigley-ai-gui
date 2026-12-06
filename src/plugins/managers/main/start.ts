@@ -428,6 +428,14 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const processRuns = (rowId: string): boolean =>
       chatSessions.get(rowId)?.running === true;
 
+    // Rows whose running process this app run started, heard from `chat.processStarted`, which an attach to a process
+    // already running, one that outlived an app restart, never fires; a row leaves at its process end.
+    const startedProcesses = new Set<string>();
+    api.events.on('chat.processStarted', ({ sessionId }) => {
+      startedProcesses.add(sessionId);
+    });
+    const attached = (rowId: string): boolean => !startedProcesses.has(rowId);
+
     // A real manager row's domains, root first; `[]` for one with no domain.
     const realDomainsOf = (rowId: string): readonly string[] =>
       domainsOf(real, rowId);
@@ -440,6 +448,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       isRead: (node) => blocksOf(node).isRead(node.node),
       blockOf: (node) => blocksOf(node).textOf(node.node),
       processRuns,
+      attached,
       title: titleOf,
       log,
     });
@@ -448,6 +457,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       mailbox,
       state: () => real,
       processRuns,
+      attached,
       title: titleOf,
       pinnedRules: () => pinned.workerOfManager,
       rulesOf: composedRulesOf,
@@ -1040,6 +1050,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         runningRows.add(rowId);
         return;
       }
+      startedProcesses.delete(rowId);
       if (runningRows.delete(rowId)) {
         linkNotes.forget(rowId);
         roleNotes.forget(rowId);

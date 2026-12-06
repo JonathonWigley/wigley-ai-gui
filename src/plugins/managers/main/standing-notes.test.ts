@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { SendResult } from '../../mailbox/contract';
 import type { RowNode } from './domain-tree';
-import { createStandingNotes, standingChangedNote } from './standing-notes';
+import {
+  createStandingNotes,
+  standingChangedNote,
+  standingRereadNote,
+} from './standing-notes';
 
 const ROW = 'm';
 const TITLE = 'Tiki Smash';
@@ -13,12 +17,14 @@ type Sent = [string, string, readonly string[]];
 
 // Standing notes for the one manager row `m` over a fake mailbox that records each `standing-changed` send, and
 // refuses each with `r` when `refuses` is set. The row's nodes, its process and each source's blocks are what the
-// test sets: `block` reads a node through the source its `owned` picks, and a node never set is not read.
+// test sets: `block` reads a node through the source its `owned` picks, and a node never set is not read. The row's
+// process is one this app run started unless `setAttached` says it was attached to.
 function notesOver(options: { refuses?: boolean } = {}) {
   const sent: Sent[] = [];
   const lines: string[] = [];
   let nodes: readonly RowNode[] = [{ node: 'n', owned: true }];
   let running = true;
+  let attached = false;
   const blocks = {
     owned: new Map<string, string | null>(),
     passedDown: new Map<string, string | null>(),
@@ -42,6 +48,7 @@ function notesOver(options: { refuses?: boolean } = {}) {
     isRead: (node) => sourceOf(node).has(node.node),
     blockOf: (node) => sourceOf(node).get(node.node) ?? null,
     processRuns: () => running,
+    attached: () => attached,
     title: () => TITLE,
     log: (line) => {
       lines.push(line);
@@ -62,6 +69,9 @@ function notesOver(options: { refuses?: boolean } = {}) {
     setRunning: (next: boolean) => {
       running = next;
     },
+    setAttached: (next: boolean) => {
+      attached = next;
+    },
   };
 }
 
@@ -72,7 +82,9 @@ const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 describe('createStandingNotes', () => {
   // Breaks if a block equal to what the row was given sends again, a first read or a rebind's node sends nothing, an
   // unread node reads as "no standing instructions now", a resting row is sent a note or keeps what it was given, a
-  // node that left the row's chains goes untold or is told twice, or a flip between sources sends an unchanged block.
+  // node that left the row's chains goes untold or is told twice, a flip between sources sends an unchanged block, or
+  // a pinned node's first read for an attached row is worded as a change, or a later change or a rebind's node as a
+  // re-read.
   it.each<{ given: string; act: (notes: Notes) => void; sent: Sent[] }>([
     {
       given: 'pinned B, block now B2, process up',
@@ -96,6 +108,53 @@ describe('createStandingNotes', () => {
       given: 'pinned null, first read B',
       act: ({ notes, pin, block }) => {
         pin(null);
+        block(B);
+        notes.check();
+      },
+      sent: [[ROW, standingChangedNote('n', B), ['n']]],
+    },
+    {
+      given: 'attached, pinned null, first read B',
+      act: ({ notes, pin, block, setAttached }) => {
+        setAttached(true);
+        pin(null);
+        block(B);
+        notes.check();
+      },
+      sent: [[ROW, standingRereadNote('n', B), ['n']]],
+    },
+    {
+      given: 'attached, pinned null, first read B, then B2',
+      act: ({ notes, pin, block, setAttached }) => {
+        setAttached(true);
+        pin(null);
+        block(B);
+        notes.check();
+        block(B2);
+        notes.check();
+      },
+      sent: [
+        [ROW, standingRereadNote('n', B), ['n']],
+        [ROW, standingChangedNote('n', B2), ['n']],
+      ],
+    },
+    {
+      given: 'attached, pinned B, first read B, then B2',
+      act: ({ notes, pin, block, setAttached }) => {
+        setAttached(true);
+        pin(B);
+        block(B);
+        notes.check();
+        block(B2);
+        notes.check();
+      },
+      sent: [[ROW, standingChangedNote('n', B2), ['n']]],
+    },
+    {
+      given:
+        'attached, no pinned call for the node (a rebind added it), block B',
+      act: ({ notes, block, setAttached }) => {
+        setAttached(true);
         block(B);
         notes.check();
       },
@@ -256,6 +315,15 @@ describe('standingChangedNote', () => {
   it('standingChangedNote_NullBlock', () => {
     expect(standingChangedNote('managers', null)).toBe(
       'Standing instructions changed (managers):\nNo standing instructions from managers now.',
+    );
+  });
+});
+
+describe('standingRereadNote', () => {
+  // Breaks if a re-read after an app restart reads as a change.
+  it('standingRereadNote_NamesTheRestart', () => {
+    expect(standingRereadNote('managers', B)).toBe(
+      `Current standing instructions (managers), re-read after an app restart; they may match what you hold:\n${B}`,
     );
   });
 });

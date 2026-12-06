@@ -521,7 +521,10 @@ goes through. The close is the user's own close: it ends the link and queues the
   starts on its own takes the event too. The worker that a launch just linked gets nothing extra, since its start
   carried the note. A resting worker gets none, since its next process carries the note in its row instructions, and
   a closed worker hears no link note. A note the mailbox refuses is not what the worker was told: the note before it
-  is, and the next managers change sends the worker what it is still owed, the refused link or release included.
+  is, and the next managers change sends the worker what it is still owed, the refused link or release included. A
+  worker whose process outlived an app restart, which chat attaches to without a `chat.processStarted`, carried rules
+  not read yet in its attach's note, so the first settled read sends it the note again, headed `Current worker rules,
+  re-read after an app restart` rather than as a change; later changes go as above.
 - **Messages along a reporting line**: a worker writes to its manager and to the other workers of its manager, and a
   manager to its workers and to other managers, with `send_message`. Each message between two workers of one manager
   is copied to the manager: a copy of a `question`, `blocker` or `decision`, or of a message the sender marks
@@ -602,7 +605,10 @@ The app does three things:
   read, so the row-instructions reader stays synchronous; a node with no `process` record has no block.
 - **The standing note** (`standing-notes.ts`): the app records what each manager row's pin held for each node. When a
   node's block changes, a first read included, it sends a running manager one `standing-changed` event through the
-  mailbox, `Standing instructions changed (<node>):` with the new block, or that none are left. The kind is
+  mailbox, `Standing instructions changed (<node>):` with the new block, or that none are left. A manager whose
+  process outlived an app restart, which chat attaches to without a `chat.processStarted`, was pinned blocks not read
+  yet, so each pinned node's first read is sent as `Current standing instructions (<node>), re-read after an app
+  restart` rather than as a change; a change made while the app was down still reaches it. The kind is
   `next-turn`: it leads the manager's next turn and never starts one. A resting manager is sent nothing, since its next
   process start pins the current blocks, and the mailbox drops the event when a new process starts. A resumed
   conversation keeps the system prompt of its first start until compaction, and a successor's first start carries its

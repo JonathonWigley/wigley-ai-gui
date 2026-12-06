@@ -595,6 +595,12 @@ User-facing features, those other work builds on first.
 - **Stall watchdog for a working worker** — *needs a feature plan*: the manager hears of a worker that sits in a turn
   with no tool call, or idles on a question nobody answered (R33 G4). The `worker-stalled` event covers only a wait on
   the worker's own subagents or background tasks (`managers.stallMinutes`). Source: research R33.
+- **No standing or worker-rules re-send after an app restart** — *needs a feature plan*: after a restart chat attaches
+  to each running process before the managers plugin has read any block, so `standing-notes.ts` and `link-notes.ts`
+  send every running manager its standing instructions and every running worker its note once more, worded as a
+  re-read after an app restart (`chat.processStarted` never fires for an attach). Suppressing the re-send needs a
+  process id that survives an app restart, exposed by chat: then managers can persist what each process was told, or
+  chat's `InstructionsRow` can carry an attach flag. Today only the wording differs.
 - **Read-only Chat tab for terminal sessions** — *needs a feature plan*: a Chat tab for sessions started in a
   terminal, following the session's transcript file.
 - **"Always allow" on a chat permission card** — *needs a feature plan*: writes the rule to the project's local Claude
