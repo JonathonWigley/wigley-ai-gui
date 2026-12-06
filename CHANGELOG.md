@@ -6,6 +6,11 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- Manager cards in the side bar, and cards on the Board, drag again: pressing and dragging one moves it to where it is dropped, where before the press showed the grab cursor and nothing moved.
+- The drive's `drag` carries an HTML5 drag the press starts and drops it at the end point, so a drive run can check a drag-to-reorder end to end.
+
 ## 1.65.0 — 2026-12-06
 
 ### Changed

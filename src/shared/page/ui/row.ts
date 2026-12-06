@@ -43,10 +43,16 @@ export function row(options: RowOptions): HTMLElement {
 
 // Makes `root` clickable the way a row with `onClick` is: `ui-row--action`,
 // a mousedown that takes no focus, and a click that runs `onClick` unless the
-// root is `is-disabled`.
+// root is `is-disabled`. A press on a root that is draggable at the time keeps
+// its default and so may take focus: Chromium starts no HTML5 drag from a
+// mousedown whose default was prevented.
 export function rowAction(root: HTMLElement, onClick: () => void): void {
   root.classList.add('ui-row--action');
-  root.addEventListener('mousedown', (event) => event.preventDefault());
+  root.addEventListener('mousedown', (event) => {
+    if (!root.draggable) {
+      event.preventDefault();
+    }
+  });
   root.addEventListener('click', () => {
     if (!root.classList.contains('is-disabled')) {
       onClick();
