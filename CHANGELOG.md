@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.61.0 — 2026-12-06
+
 ### Added
 
 - A manager no domain charter names is domain pending: it is told once, in its next turn, to set up its domain with the user, its hub header shows `Domain: none yet`, and the app starts and attaches no workers for it until a domain is bound.
