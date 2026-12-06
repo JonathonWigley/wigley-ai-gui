@@ -204,6 +204,10 @@ export interface ChatSessions {
   isHeadless(sessionId: string): boolean;
   // Whether the held session is unattended; false for a row chat does not hold.
   isUnattended(sessionId: string): boolean;
+  // Whether mail alone started the held session's turns since its shown
+  // activity last went idle, as `readTurnEnd` reads them at the turn's end;
+  // false for a row chat does not hold.
+  isMailOnlyTurn(sessionId: string): boolean;
   // Whether the held session's last process start carried the headless note;
   // the saved flag until its first start in this app run. False for a row
   // chat does not hold.
@@ -461,7 +465,8 @@ export interface ChatSessions {
   // process raises no exit notice and no turn-finished mark. The entries
   // become one `Conversation cleared` notice. A resting session just starts its
   // fresh process. Rejects before changing anything when the profile or
-  // harness is missing or while the row attaches; a fresh start that throws
+  // harness is missing, while the row attaches, or while a restart starts
+  // its process; a fresh start that throws
   // leaves the row resting with the clear pending, then rejects: its next start
   // passes no session id, and that start's report fires `sessionCleared`. An
   // unheld process is left running on the host, since the fresh
@@ -471,6 +476,48 @@ export interface ChatSessions {
   // are read again, and a send meanwhile waits on that start. Logs and does
   // nothing for a session chat does not hold, or after `detachAll`.
   clear(sessionId: string): Promise<void>;
+  // Starts the row's process again on the same conversation, a resume of its
+  // host id with the row's mode and confirmed picks once the roles are read
+  // again, then starts an app compaction under `Restart: loading current
+  // rules` at the new process's first idle, so the row loads the current
+  // instructions. A running row's process is ended and its end awaited first;
+  // `running` stays true across the swap, and the old process's later events
+  // are no longer live: its exit raises no `processEnded`, exit notice or
+  // turn-finished mark, and its `sessionEnded` reaches no listener. The
+  // entries, queue, delivery hold, review holds, owner, role, headless flag,
+  // active time, controls and `sent` stay; only messages written that the old
+  // process never took in return to the box. A resting row with an unheld
+  // process settles it first, as a send does, then restarts running or
+  // resting by the result. While a turn, a compaction, an attach, a resting
+  // start or a written message not yet taken in keeps the row busy, the
+  // restart waits with the info notice `Restart waits for the turn to end`
+  // and runs at the row's next idle, ahead of any queued message, after the
+  // turn's own `turnFinished`. While any background work (subagents, tasks)
+  // or a waiting permission card keeps it busy, with a turn or without, it
+  // waits with the info notice `Restart waits for background work and
+  // permission cards to finish`, queued messages go at idle as usual, and it
+  // runs at the first idle the row is busy with none of these; a restart already waiting or running makes a
+  // second one log and add nothing. From its start until its compaction
+  // begins, a send queues and nothing writes. The compaction's `done` end
+  // adds the info notice `Session restarted: current rules loaded`; any other
+  // end, or a compaction that does not start, adds the error notice
+  // `Restarted, but the compaction failed: the old rules are still loaded
+  // (<outcome or reason>)`; queued messages then go out as after any
+  // compaction. A row with no conversation to resume (no host id, a clear
+  // pending, nothing sent) gets the info notice `Nothing to restart: this
+  // session's next start loads the current rules`. A start that throws rests
+  // the row with the error notice `Restart failed: <reason>` and
+  // `sessionRested` carrying the reason, emits `processEnded` as a crash
+  // carrying it when the row was running, then rejects. A row that rests,
+  // clears or closes drops a waiting restart; a rest adds the info notice
+  // `Restart dropped: the session stopped; type /restart again`. A row closed
+  // while the old process is still ending lets its `sessionEnded` reach
+  // listeners. Resolves once
+  // the compaction has begun, or once a waiting restart is recorded; rejects
+  // when the start throws or the row closes meanwhile, and with `send`'s
+  // refusal for a row waiting on its harness. Logs and does nothing for a
+  // session chat does not hold, or after `detachAll`.
+  restart(sessionId: string): Promise<void>;
   // Takes the queued message out of the queue and returns it; logs and sends
   // nothing for one no longer queued or already sent now. On the held row the
   // compaction goes on, and the rows behind wait for its end.
@@ -596,8 +643,8 @@ export interface ChatSessions {
   // running, with no compaction running and no hold up; the session's
   // `compaction` shows `reason` from now until the compaction ends, and a
   // message sent meanwhile queues behind it. Returns false, logged, and starts
-  // nothing for any other session, during an attach, or when the process's
-  // `compact` throws.
+  // nothing for any other session, during an attach, while a restart starts
+  // its process, or when the process's `compact` throws.
   compact(sessionId: string, reason: string): boolean;
   // Adds `section` at the end of the sections `resumeSections` asks. Each call is
   // its own registration, and its handle removes only it; a second `dispose` does
@@ -669,8 +716,22 @@ interface ReviewCall {
   readonly holdsRound: boolean;
 }
 
-// `process` is null whenever the session rests, and while the harness's
-// `start` or `attach` runs.
+// One `/restart` of a row: `pending` until the row's next idle, `starting`
+// from its start until its compaction begins, `compacting` until that
+// compaction ends.
+interface RestartRun {
+  stage: 'pending' | 'starting' | 'compacting';
+  // The restart's own process, once started: its first idle starts the
+  // compaction.
+  processStart: number | null;
+  // Resolves the `restart` call once the compaction begins, the restart is
+  // recorded as pending, or the run ends without either.
+  callSettled: PromiseWithResolvers<void>;
+}
+
+// `process` is null whenever the session rests, while the harness's `start`
+// or `attach` runs, and while a restart ends the old process and starts the
+// new one.
 interface HeldSession {
   sessionId: string;
   slots: SessionSlots;
@@ -750,8 +811,15 @@ interface HeldSession {
   crossingsCountedOf: Map<string, number>;
   // The crossings the attach replaying now has replayed so far.
   replayedCrossings: number;
-  // Processes started in this row, the one running included.
+  // Processes started in this row, the one running included, plus one for
+  // each process a restart ended.
   processStarts: number;
+  // The `processStarts` number of the last process a restart ended: its
+  // `sessionEnded` reaches no listener.
+  restartedProcessStart: number | null;
+  // The row's `/restart` from its call until its compaction ends; null when
+  // none waits or runs.
+  restart: RestartRun | null;
   // Control id → the value the user picked in this row that a report confirmed,
   // until a report holds no value for that control. A start passes these and no
   // other model or effort. Saved with the row.
@@ -920,6 +988,27 @@ const OLDER_HOST_REFUSAL_TEXT =
   'This session is still finishing in another app version. Send again once it ends.';
 
 const STOPPED_TEXT = 'Session stopped. Your next message resumes this session.';
+
+const RESTART_COMPACTION_REASON = 'Restart: loading current rules';
+
+const RESTART_WAITS_TEXT = 'Restart waits for the turn to end';
+
+const RESTART_WAITS_FOR_WORK_TEXT =
+  'Restart waits for background work and permission cards to finish';
+
+const RESTARTED_TEXT = 'Session restarted: current rules loaded';
+
+const NOTHING_TO_RESTART_TEXT =
+  "Nothing to restart: this session's next start loads the current rules";
+
+const RESTART_DROPPED_TEXT =
+  'Restart dropped: the session stopped; type /restart again';
+
+// The error notice of a restart whose compaction ended `reason`, or did not
+// start.
+function restartCompactionFailedText(reason: string): string {
+  return `Restarted, but the compaction failed: the old rules are still loaded (${reason})`;
+}
 
 // The notice a row waiting on the harness labelled `harnessLabel` shows.
 export function harnessWaitingText(harnessLabel: string): string {
@@ -1463,8 +1552,46 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return (
       isTurnRunning(session) ||
       session.slots.info().compaction !== null ||
-      isHoldUp(session)
+      isHoldUp(session) ||
+      isRestartStarting(session)
     );
+  }
+
+  // A restart runs and its compaction has not begun, so nothing writes ahead
+  // of it.
+  function isRestartStarting(session: HeldSession): boolean {
+    return session.restart?.stage === 'starting';
+  }
+
+  // The row is not at an idle point a restart may run at.
+  function isBusyForRestart(session: HeldSession): boolean {
+    return isTurnBusyForRestart(session) || hasWorkOutsideTurn(session);
+  }
+
+  // A turn or a compaction runs or is asked for, an attach or a resting start
+  // runs, or a message written is not taken in yet; a restart waiting on it
+  // alone holds the queue.
+  function isTurnBusyForRestart(session: HeldSession): boolean {
+    const isCompacting =
+      session.slots.info().compaction !== null ||
+      session.compactionReason !== null;
+    const hasWriteNotTakenIn =
+      session.writtenMessages.size > 0 ||
+      session.slots.queued().some((row) => !isUnsent(row));
+    return (
+      isTurnRunning(session) ||
+      isCompacting ||
+      session.attaching !== null ||
+      session.restingStart !== null ||
+      hasWriteNotTakenIn
+    );
+  }
+
+  // Background work (subagents, tasks) runs or a permission card waits, which
+  // a restart's swap would kill or strand; a restart waiting on it, with a
+  // turn or without, lets queued messages go.
+  function hasWorkOutsideTurn(session: HeldSession): boolean {
+    return session.backgroundIds.size > 0 || session.pending.size > 0;
   }
 
   // The session's held state while its process runs, or null after logging
@@ -1671,7 +1798,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     if (turnStarted && !isReplayed) {
       deps.emit('turnStarted', { sessionId, turn: session.turnCount });
-      settleReviewsAwaitingTurn(session);
+      settleReviewsAwaitingTurn(session, session.turnCount);
       const isAgentsOwnTurn =
         !session.wroteSinceIdle &&
         session.slots.info().compaction === null &&
@@ -1807,12 +1934,18 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // Empties the queue and the written messages, and returns every message they
-  // held in the order written, as `returnMessages` does, rows sent now or not,
-  // each written one without its send prefix texts; writes nothing when both
-  // are empty. Each message's follower settles null (`settleReview`), and a
-  // `sendForReview` call's message returns nowhere: the user holds the round.
+  // held, as `returnHeld` does.
   function returnAllHeld(session: HeldSession) {
-    const queued = session.slots.queued();
+    returnHeld(session, session.slots.queued());
+  }
+
+  // Empties the written messages and takes the queued `rows` out of the
+  // queue, and returns every message they held in the order written, as
+  // `returnMessages` does, rows sent now or not, each written one without its
+  // send prefix texts, which go back to their owners; writes nothing when
+  // both are empty. The `sendForReview` calls following them settle null, and
+  // their messages return nowhere: the user holds the round.
+  function returnHeld(session: HeldSession, rows: readonly QueuedMessage[]) {
     const written = [...session.writtenMessages];
     session.writtenMessages.clear();
     const held: WrittenMessage[] = [];
@@ -1821,7 +1954,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         held.push(message);
       }
     }
-    for (const row of queued) {
+    for (const row of rows) {
       const isIntoTurn = isIntoTurnRow(session, row);
       const isReviewed = settleReviewNotTakenIn(
         session,
@@ -1834,8 +1967,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.rowOrders.delete(row.id);
       session.intoTurnRowIds.delete(row.id);
     }
-    if (queued.length > 0) {
-      setQueued(session, []);
+    if (rows.length > 0) {
+      setQueued(
+        session,
+        session.slots.queued().filter((row) => !rows.includes(row)),
+      );
       save();
     }
     const messages = held
@@ -1900,6 +2036,20 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     settleEveryIntoTurn(session);
   }
 
+  // Lets go of the process a restart ends: the written messages and sent rows
+  // it never took in return as `returnHeld` returns them, the unsent rows stay
+  // queued with the `sendForReview` calls following them, every `sendIntoTurn`
+  // call still waiting settles false, and every `sendForReview` call waiting on
+  // a turn settles null.
+  function letGoForRestart(session: HeldSession) {
+    returnHeld(
+      session,
+      session.slots.queued().filter((row) => !isUnsent(row)),
+    );
+    settleEveryIntoTurn(session);
+    settleReviewsAwaitingTurn(session, null);
+  }
+
   // Takes every row not sent now out of the queue and returns its message as
   // `returnMessages` does, oldest first; writes nothing when none is unsent.
   // Each row's follower settles null, and a `sendForReview` call's message goes
@@ -1927,9 +2077,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // Writes the oldest queued message not sent now to the agent, led by the
   // send prefix texts; false when none is queued, a hold is up, a compaction
-  // runs, or the write throws, which puts it back at its place.
+  // runs, a restart starts, or the write throws, which puts it back at its
+  // place.
   function writeNextQueued(session: HeldSession): boolean {
-    if (isHoldUp(session) || session.slots.info().compaction !== null) {
+    const isBlocked =
+      isHoldUp(session) ||
+      session.slots.info().compaction !== null ||
+      isRestartStarting(session);
+    if (isBlocked) {
       return false;
     }
     const queued = session.slots.queued();
@@ -2101,24 +2256,30 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // A replayed end acts on nothing that already happened: the attach's end
-  // drains the queue. A stopped process takes no more.
+  // drains the queue. A stopped process takes no more. A restart waiting runs
+  // in place of the queue's next write, unless only work outside the turn
+  // keeps it waiting.
   function compactionEnded(
     session: HeldSession,
     outcome: Extract<AgentEvent, { type: 'compactionEnded' }>['outcome'],
     isReplaying: boolean,
   ) {
     const { sessionId } = session;
+    const isRestartCompaction = session.restart?.stage === 'compacting';
     forgetCompaction(session);
     const releasedId = releaseHeldRow(session);
     if (releasedId !== null) {
       log(`held message ${releasedId} released in ${sessionId} (${outcome})`);
+    }
+    if (isRestartCompaction && !isReplaying) {
+      endRestartCompaction(session, outcome);
     }
     const writesNext =
       !isReplaying &&
       !session.isStopRequested &&
       session.interruptHold === null &&
       session.harnessActivity === 'idle';
-    if (writesNext) {
+    if (writesNext && !runPendingRestart(session)) {
       writeNextQueued(session);
     }
   }
@@ -2253,12 +2414,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
   }
 
-  // The followers waiting on a turn settle with the one starting.
-  function settleReviewsAwaitingTurn(session: HeldSession) {
+  // The followers waiting on a turn settle with `turn` (`settleReview`).
+  function settleReviewsAwaitingTurn(
+    session: HeldSession,
+    turn: number | null,
+  ) {
     const reviews = session.reviewsAwaitingTurn;
     session.reviewsAwaitingTurn = [];
     for (const review of reviews) {
-      settleReview(review, session.turnCount);
+      settleReview(review, turn);
     }
   }
 
@@ -2351,11 +2515,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // The slots close first, so every later event for the session writes no slot
   // and fails `isLive`; its queue goes with them, returned nowhere. Every
-  // `hostSessionIdSettled` still waiting rejects.
+  // `hostSessionIdSettled` still waiting rejects, and a restart waiting or
+  // running ends: no process goes on with the host id, so the process a
+  // restart is ending reports its `sessionEnded` when it arrives.
   function drop(session: HeldSession) {
     session.slots.close();
     held.delete(session.sessionId);
     historyMayBeReadable();
+    forgetRestart(session);
+    session.restartedProcessStart = null;
     session.pending.clear();
     settleEveryIntoTurn(session);
     settleEveryReview(session);
@@ -2452,6 +2620,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           entry.kind === 'permission' && entry.answer !== null;
         if (isAnsweredCard && session.pending.delete(rowEntry.id)) {
           updateActivity(session, replay.isReplaying);
+          if (!replay.isReplaying) {
+            runPendingRestartAtIdle(session);
+          }
         }
       },
       permission(request) {
@@ -2491,13 +2662,16 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         // A queued message starts the next turn, so the session shows no idle
         // in between and the turn-finished mark waits for the last one. A
         // stopped process takes no more, and an idle while a user's interrupt
-        // holds the queue writes nothing.
+        // holds the queue writes nothing. A restart waiting writes nothing
+        // ahead of it and runs once the idle is shown, after its
+        // `turnFinished`; the turn ends at this idle, so one waiting only on
+        // work outside the turn lets the queue write.
         const isHeldByInterrupt = isQueueHeldAt(session, activity);
-        const writesNext =
+        const isLiveIdle =
           !replay.isReplaying &&
           !session.isStopRequested &&
-          !isHeldByInterrupt &&
           activity === 'idle';
+        const writesNext = isLiveIdle && !isHeldByInterrupt;
         // A fresh process's first idle can precede `compact`'s working stretch.
         const isHoldStranded =
           writesNext &&
@@ -2507,11 +2681,16 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         if (isHoldStranded) {
           releaseHoldWithNoCompaction(session);
         }
-        if (writesNext && writeNextQueued(session)) {
+        const isQueueHeldByRestart =
+          session.restart?.stage === 'pending' && !hasWorkOutsideTurn(session);
+        if (writesNext && !isQueueHeldByRestart && writeNextQueued(session)) {
           return;
         }
         session.harnessActivity = activity;
         updateActivity(session, replay.isReplaying);
+        if (isLiveIdle) {
+          restartAtIdle(session, processStart);
+        }
       },
       commands(commands) {
         if (
@@ -2529,8 +2708,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       },
       agentEvent(event) {
         // A closed row's process still ends, and its log and roster close on
-        // its `sessionEnded`.
-        const endsTheSession = event.type === 'sessionEnded' && !isDetached;
+        // its `sessionEnded`. A process a restart ended ends no session: the
+        // row's next process goes on with the same host id.
+        const endsTheSession =
+          event.type === 'sessionEnded' &&
+          !isDetached &&
+          session.restartedProcessStart !== processStart;
         const isLiveEvent = isLive(session, processStart);
         // A replayed call too, so a subagent's call from while the app was
         // closed still reads as that subagent's.
@@ -2606,6 +2789,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         session.slots.setInfo({ running: false, pid: null });
         session.process = null;
         forgetCompaction(session);
+        const isRestartDropped = session.restart?.stage === 'pending';
+        forgetRestart(session);
         // The process sent each waiting card's cancelled entry before `ended`.
         session.pending.clear();
         if (session.hostId === null || session.pendingClear !== null) {
@@ -2625,6 +2810,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
             exitNoticeText(harnessLabel, code, error),
             isCleanExit ? 'info' : 'error',
           );
+        }
+        if (isRestartDropped) {
+          addNotice(session, RESTART_DROPPED_TEXT, 'info');
         }
         send('sessionRested', { sessionId, error });
         clearBackground(session);
@@ -2791,6 +2979,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       crossingsCountedOf: new Map(),
       replayedCrossings: 0,
       processStarts: 0,
+      restartedProcessStart: null,
+      restart: null,
       confirmedPicks: new Map(Object.entries(opening.confirmedPicks)),
       pendingPicks: new Map(),
       isOnlyAppCompaction: false,
@@ -3437,13 +3627,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     log(`session ${sessionId} re-attached to process ${session.processId}`);
     updateActiveTime(session);
-    if (session.harnessActivity === 'idle') {
+    if (session.harnessActivity === 'idle' && !runPendingRestart(session)) {
       writeNextQueued(session);
     }
   }
 
   // Rests a row whose attach found no process to hold, with no exit notice,
-  // and shows each permission card the replay left waiting as cancelled. A
+  // dropping a restart waiting (with its dropped notice), and shows each
+  // permission card the replay left waiting as cancelled. A
   // row that ended during the replay or closed is only logged. A row waiting
   // on its harness reads no saved usage: the harness is gone.
   function restAfterFailedAttach(
@@ -3466,6 +3657,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     letGoOfProcess(session);
     clearCompaction(session, profileDirOf(profile));
     clearBackground(session);
+    if (session.restart?.stage === 'pending') {
+      addNotice(session, RESTART_DROPPED_TEXT, 'info');
+    }
+    forgetRestart(session);
     cancelWaitingCards(session);
     showRestingIdle(session);
     send('sessionRested', { sessionId, error: null });
@@ -3480,7 +3675,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // Lets go of the row's process, which keeps running on the session host as
   // the row's unheld process, and rests the row as a failed attach does, with
-  // no saved-usage read and no notice. A process whose conversation has no
+  // no saved-usage read and no exit notice, dropping a restart waiting (with
+  // its dropped notice) or running.
+  // A process whose conversation has no
   // settled host id (none reported yet, or a clear's fresh process) leaves
   // nothing a return could resume, so it is ended instead, once the row
   // rests, and the row's `hostSessionIdSettled` calls reject.
@@ -3498,6 +3695,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.historyBefore = null;
     letGoOfProcess(session);
     clearCompaction(session, session.processProfileDir);
+    if (session.restart?.stage === 'pending') {
+      addNotice(session, RESTART_DROPPED_TEXT, 'info');
+    }
+    forgetRestart(session);
     clearBackground(session);
     showRestingIdle(session);
     send('sessionRested', { sessionId, error: null });
@@ -4224,6 +4425,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.restingStart ??= startResting(session, harness, profile).finally(
       () => {
         session.restingStart = null;
+        runPendingRestartAtIdle(session);
       },
     );
     return session.restingStart;
@@ -4384,6 +4586,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (session.slots.info().compaction !== null) {
       return 'a compaction runs';
     }
+    if (isRestartStarting(session)) {
+      return 'a restart starts';
+    }
     if (session.slots.info().activity !== 'idle') {
       return 'not idle';
     }
@@ -4433,6 +4638,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         save();
       }
       skipCompaction(session);
+      return;
+    }
+    if (isRestartStarting(session)) {
+      if (message !== null) {
+        appendQueued(session, message);
+        save();
+      }
       return;
     }
     if (!waits(session)) {
@@ -5719,6 +5931,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (session.attaching !== null) {
       throw new Error(`session ${sessionId} is still attaching`);
     }
+    if (isRestartStarting(session)) {
+      throw new Error(`session ${sessionId} is restarting`);
+    }
     const harness = harnessOfRow(session);
     const profile = profileOfRow(session, harness);
     if (session.unheldProcessId !== null) {
@@ -5727,6 +5942,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       );
       session.unheldProcessId = null;
     }
+    forgetRestart(session);
     endForClear(session);
     session.slots.setInfo({ activeTime: NO_ACTIVE_TIME });
     clearCompaction(session, profileDirOf(profile));
@@ -5762,6 +5978,294 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     log(
       `conversation cleared in ${path.basename(session.slots.info().projectDir)}`,
     );
+  }
+
+  async function restart(sessionId: string) {
+    const session = held.get(sessionId);
+    if (session === undefined) {
+      log(`restart for unknown session ${sessionId} ignored`);
+      return;
+    }
+    if (isDetached) {
+      log(`restart for session ${sessionId} ignored: chat is stopping`);
+      return;
+    }
+    refuseWhileWaiting(session);
+    const hasConversation =
+      session.hostId !== null && session.pendingClear === null && session.sent;
+    if (!hasConversation) {
+      addNotice(session, NOTHING_TO_RESTART_TEXT, 'info');
+      return;
+    }
+    if (session.restart !== null) {
+      log(
+        `restart for session ${sessionId} ignored: a restart already waits or runs`,
+      );
+      return;
+    }
+    const run: RestartRun = {
+      stage: 'pending',
+      processStart: null,
+      callSettled: Promise.withResolvers<void>(),
+    };
+    session.restart = run;
+    if (isBusyForRestart(session)) {
+      waitToRestart(session, run);
+      return;
+    }
+    await runRestart(session, run);
+    await run.callSettled.promise;
+  }
+
+  function waitToRestart(session: HeldSession, run: RestartRun) {
+    run.stage = 'pending';
+    // Work outside the turn outlasts the turn, so its notice wins.
+    const waitsText = hasWorkOutsideTurn(session)
+      ? RESTART_WAITS_FOR_WORK_TEXT
+      : RESTART_WAITS_TEXT;
+    addNotice(session, waitsText, 'info');
+    log(`restart of session ${session.sessionId} waits for the row to idle`);
+    run.callSettled.resolve();
+  }
+
+  // Runs the row's waiting restart unless the row is busy; true while it
+  // holds the queue, so no queued message goes ahead of it: it runs now, or
+  // the turn alone keeps it waiting. Background work or a waiting card lets
+  // the queue go, as at a live idle.
+  function runPendingRestart(session: HeldSession): boolean {
+    const run = session.restart;
+    if (run?.stage !== 'pending') {
+      return false;
+    }
+    if (hasWorkOutsideTurn(session)) {
+      return false;
+    }
+    if (isTurnBusyForRestart(session)) {
+      return true;
+    }
+    runRestart(session, run).catch((error: unknown) =>
+      log(
+        `restart of session ${session.sessionId} failed: ${errorText(error)}`,
+      ),
+    );
+    return true;
+  }
+
+  // A permission card answered or a resting start settling brings no idle of
+  // its own: a restart they kept waiting runs now when the row's process is
+  // idle. Background work ending does not: Claude usually runs a turn of its
+  // own on a task's notification or a subagent's hand-back, and the idle after
+  // it runs the restart; when none follows, the next turn's idle runs it.
+  function runPendingRestartAtIdle(session: HeldSession) {
+    const isIdle =
+      session.process !== null &&
+      session.harnessActivity === 'idle' &&
+      !session.isStopRequested;
+    if (isIdle) {
+      runPendingRestart(session);
+    }
+  }
+
+  // At a live idle of the row's `processStart`th process: the restart's own
+  // process starts the restart's compaction, and any other idle runs a
+  // waiting restart.
+  function restartAtIdle(session: HeldSession, processStart: number) {
+    const run = session.restart;
+    const isRestartsProcess =
+      run?.stage === 'starting' && run.processStart === processStart;
+    if (isRestartsProcess) {
+      startRestartCompaction(session, run);
+      return;
+    }
+    runPendingRestart(session);
+  }
+
+  // A throw rests a row it left with no process, since its old process is
+  // gone, and ends the run.
+  async function runRestart(session: HeldSession, run: RestartRun) {
+    run.stage = 'starting';
+    log(`session ${session.sessionId} restarted`);
+    try {
+      const harness = harnessOfRow(session);
+      const profile = profileOfRow(session, harness);
+      await restartProcess(session, run, harness, profile);
+    } catch (error) {
+      const isRowHere = held.get(session.sessionId) === session && !isDetached;
+      if (isRowHere && session.process === null) {
+        restAfterFailedRestart(session, error);
+      }
+      if (session.restart === run) {
+        forgetRestart(session);
+      }
+      throw error;
+    }
+  }
+
+  // Settles an unheld process first, as a send does; a row that leaves busy
+  // keeps the restart waiting. A running row's process ends before the start.
+  async function restartProcess(
+    session: HeldSession,
+    run: RestartRun,
+    harness: AgentHarness,
+    profile: HarnessProfile,
+  ) {
+    if (isUnheld(session)) {
+      const settled = await settleUnheld(session, harness, profile);
+      requireRestartable(session, run);
+      if (settled.refusal !== null) {
+        throw new Error(settled.refusal);
+      }
+      if (isBusyForRestart(session)) {
+        waitToRestart(session, run);
+        return;
+      }
+    }
+    if (session.slots.info().running) {
+      await endForRestart(session);
+      await startForRestart(session, run, harness, profile, true);
+      return;
+    }
+    // Shared with every resting start asked for meanwhile, so none starts a
+    // second process.
+    session.restingStart = startForRestart(
+      session,
+      run,
+      harness,
+      profile,
+      false,
+    )
+      .then(() => true)
+      .finally(() => {
+        session.restingStart = null;
+      });
+    await session.restingStart;
+  }
+
+  // The old process's end is awaited, so two processes never write one
+  // transcript; `running` stays true across it.
+  async function endForRestart(session: HeldSession) {
+    const { sessionId, process } = session;
+    letGoForRestart(session);
+    session.pending.clear();
+    session.restartedProcessStart = session.processStarts;
+    session.processStarts += 1;
+    session.process = null;
+    session.slots.setInfo({ pid: null });
+    try {
+      await process?.end();
+    } catch (error) {
+      log(`session ${sessionId} end failed: ${errorText(error)}`);
+    }
+  }
+
+  // A resume of the row's host id once its pending history read and a roles
+  // refresh settle; it writes no queued row, since the restart's compaction
+  // goes first. On a running row's swap a user's interrupt's hold on the
+  // queue outlives it, so the compaction's end writes none of the rows it
+  // holds.
+  async function startForRestart(
+    session: HeldSession,
+    run: RestartRun,
+    harness: AgentHarness,
+    profile: HarnessProfile,
+    isSwap: boolean,
+  ) {
+    const reading = historyReadOf(session, profile, harness);
+    await Promise.all([reading, deps.roles.refresh()]);
+    requireRestartable(session, run);
+    refuseWhileWaiting(session);
+    const { interruptHold } = session;
+    startProcess(session, harness, profile, true);
+    if (isSwap) {
+      session.interruptHold = interruptHold;
+    }
+    run.processStart = session.processStarts;
+    save();
+  }
+
+  // Throws when the row closed, rested or chat began stopping while the
+  // restart awaited.
+  function requireRestartable(session: HeldSession, run: RestartRun) {
+    const { sessionId } = session;
+    if (held.get(sessionId) !== session) {
+      throw new Error(`session ${sessionId} closed while restarting`);
+    }
+    if (isDetached) {
+      throw new Error(`session ${sessionId} not restarted: chat is stopping`);
+    }
+    if (session.restart !== run) {
+      throw new Error(`session ${sessionId} rested while restarting`);
+    }
+  }
+
+  // Sends write again behind the compaction; one that does not start writes
+  // the queue's first message at once, unless a user's interrupt holds the
+  // queue.
+  function startRestartCompaction(session: HeldSession, run: RestartRun) {
+    if (!startAppCompaction(session, RESTART_COMPACTION_REASON)) {
+      addNotice(session, restartCompactionFailedText('not started'), 'error');
+      log(`session ${session.sessionId} restart compaction not started`);
+      forgetRestart(session);
+      if (session.interruptHold === null) {
+        writeFirstQueued(session);
+      }
+      return;
+    }
+    setCompaction(session, {
+      trigger: 'app',
+      reason: RESTART_COMPACTION_REASON,
+      startedAt: deps.clock.now(),
+    });
+    run.stage = 'compacting';
+    run.callSettled.resolve();
+  }
+
+  function endRestartCompaction(
+    session: HeldSession,
+    outcome: Extract<AgentEvent, { type: 'compactionEnded' }>['outcome'],
+  ) {
+    forgetRestart(session);
+    if (outcome === 'done') {
+      addNotice(session, RESTARTED_TEXT, 'info');
+    } else {
+      addNotice(session, restartCompactionFailedText(outcome), 'error');
+    }
+    log(`session ${session.sessionId} restart compaction ended (${outcome})`);
+  }
+
+  // Drops the row's restart, waiting or running; its `restart` call resolves.
+  function forgetRestart(session: HeldSession) {
+    const run = session.restart;
+    session.restart = null;
+    run?.callSettled.resolve();
+  }
+
+  // The row really stops: the old process's `ended` was not live, so none of
+  // this happened on it. A row the restart found running reports its process
+  // ended as a crash carrying the start's error, as `ended` reports one.
+  function restAfterFailedRestart(session: HeldSession, error: unknown) {
+    const { sessionId, hostId } = session;
+    const wasRunning = session.slots.info().running;
+    const reason = errorText(error);
+    session.slots.setInfo({ running: false, pid: null });
+    session.process = null;
+    forgetCompaction(session);
+    session.pending.clear();
+    clearBackground(session);
+    showRestingIdle(session);
+    addNotice(session, `Restart failed: ${reason}`, 'error');
+    save();
+    send('sessionRested', { sessionId, error: reason });
+    if (wasRunning && hostId !== null) {
+      deps.emit('processEnded', {
+        sessionId,
+        hostSessionId: hostId,
+        reason: 'crash',
+        code: null,
+        error: reason,
+        ...ephemeralKeyOf(session.ephemeral),
+      });
+    }
   }
 
   // Today's end of a closed row: its process's, then the owned session's.
@@ -5878,6 +6382,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       held.get(sessionId)?.slots.info().activeTime ?? null,
     isHeadless: (sessionId) => held.get(sessionId)?.headless ?? false,
     isUnattended: (sessionId) => held.get(sessionId)?.unattended ?? false,
+    isMailOnlyTurn: (sessionId) => {
+      const session = held.get(sessionId);
+      return (
+        session !== undefined &&
+        tookInMailOnly(session.slots.entries(), session.lastFinishedEntryId)
+      );
+    },
     launchedHeadless: (sessionId) =>
       held.get(sessionId)?.launchHeadless ?? false,
     setHeadless(sessionId, headless) {
@@ -6002,6 +6513,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       });
     },
     clear,
+    restart,
     pullBack(sessionId, queuedId) {
       const session = held.get(sessionId);
       if (session === undefined) {
@@ -6100,6 +6612,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         reason: answer.reason,
       });
       updateActivity(session);
+      runPendingRestartAtIdle(session);
     },
     closed(sessionId, reason) {
       const session = held.get(sessionId);
@@ -6153,6 +6666,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
                   session,
                   `session ${session.sessionId} not settled: chat is stopping`,
                 );
+                forgetRestart(session);
                 session.process?.detach();
               }),
             () => callEach(unheld, (process) => process.kill()),

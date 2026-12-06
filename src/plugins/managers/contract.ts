@@ -30,6 +30,9 @@ export const EMPTY_MANAGERS_STATE: ManagersState = {
   ended: {},
 };
 
+// The tool a manager's main agent calls to tell the user, in its own chat, that work they asked for finished.
+export const TELL_USER = 'tell_user';
+
 // The managers, links and ended managers main holds now, written at start, once `managers.json` is read, and after
 // each change.
 export const managersStateSlot: SlotKey<ManagersState, 'main', 'managers'> = {

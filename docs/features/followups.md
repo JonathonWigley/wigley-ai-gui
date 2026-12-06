@@ -1371,6 +1371,17 @@ because the earlier items rewrite many of these tests anyway.
 - **`agentPluginHooks_CommandsNameExistingScripts` fails on `main`** — *agent-ready*: 4059dd9e added a hook to
   `agent-plugin/hooks/hooks.json` (7 hooks) without its row in `HOOK_ROWS` (6) in `src/shared/agent-plugin.test.ts`.
   Add the row. Found by the forms-queue test gate.
+- **A waiting restart's run point is spread across callers** — *needs a feature plan*: whether a waiting `/restart`
+  runs, and whether queued rows go ahead of it, is decided at several idle points in
+  `src/plugins/chat/main/chat-sessions.ts` (the activity handler, `compactionEnded`, re-attach, card answers,
+  resting-start settles) and not in `writeNextQueued`; review rounds of session-restart fixed this mechanism three
+  times (interrupt hold, busy causes, background waits). A restart waiting only on background work runs only at a
+  later harness idle, so when no turn follows a background end (tasks stopped by an interrupt at idle) it waits for
+  the user's next turn. Step back: one run point, possibly fed by the harness reporting a task it stopped.
+- **A restart at a turn's idle may cut off Claude's queued notification turn** — *needs a feature plan*: when
+  background work ends during a user turn, the turn's idle runs a waiting `/restart` at once; if Claude had a
+  task-notification turn queued behind that idle, the swap ends the process first. Whether a resumed conversation
+  keeps an undelivered task notification is unchecked.
 - **The board hook misses a commit behind `cd`, `--no-pager`, `-P` or `--git-dir`** — *agent-ready*: `_git_commands` in
   `agent-plugin/scripts/board/hook.py` steps over only the `-C` and `-c` pairs (`GIT_PAIR_OPTIONS`) between `git` and
   its subcommand, so `git --no-pager commit`, `git -P commit` and `git --git-dir=<dir> commit` are not seen as commits,

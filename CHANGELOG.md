@@ -21,6 +21,29 @@ changes for the user.
 
 - The `set_worker_rules` tool and the `managers.setRules` drive action; worker rules saved in `managers.json` are dropped.
 
+## 1.58.0 — 2026-12-06
+
+### Changed
+
+- Every agent's form questions now open by saying what each feature, rule or record they name is and where you meet it, written for a reader who knows the work in general but not its details.
+
+## 1.57.0 — 2026-12-06
+
+### Added
+
+- `/restart` in a session's chat starts its agent again on the same conversation and compacts it, so the session loads the current rules, plugins and skills and keeps its forms and workers.
+
+### Changed
+
+- A manager asked in plain words to restart or reload points the user to `/restart` first, and hands off to a new session only when the user still wants one.
+
+## 1.56.0 — 2026-12-06
+
+### Added
+
+- A manager tells you in its own chat when work you asked for is finished or takes a major turn, even when only a worker woke it, through the new `tell_user` tool; its row gets the dot and toast.
+- A manager's turn that took in a worker's result or stop and told you nothing is sent back once at its stop with a reminder (the `completion-check` Stop hook).
+
 ## 1.55.0 — 2026-12-06
 
 ### Changed

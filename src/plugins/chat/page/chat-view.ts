@@ -97,6 +97,7 @@ import {
 import { blockIndexOfStop, entryIdOfStop } from './entry-focus';
 import { createEntryList, type EntryList } from './entry-list';
 import type { EntryRenderers } from './entry-renderers';
+import type { MessageTools } from './message-tools';
 import { sessionFactsOf, type SessionFactsSource } from './session-part';
 import type { SideSections, SideTab } from './side-sections';
 import { completionCommands } from './slash-commands';
@@ -271,6 +272,9 @@ export type ChatTabScope = 'chat' | 'hub';
 // stop changes, null at the view's dispose. `hasSavedPlace` is whether
 // sessions held a saved place for the session when chat's page part started:
 // a tab added for such a session leaves its selection to sessions.
+// `messageTools` names the tools whose calls every tab's entries draw as the
+// agent's messages and their activity docks leave out of their steps, and a
+// change to it rebuilds every tab's entries and dock.
 export interface ChatViewDeps extends SurfaceKitDeps {
   channel: PageChannel<ChatChannel>;
   slots: ChatSlotReaders;
@@ -296,6 +300,7 @@ export interface ChatViewDeps extends SurfaceKitDeps {
   layouts: ChatLayouts;
   renderers: Pick<EntryRenderers, 'pick' | 'onChanged'>;
   entryParts: Pick<PartStore<ChatEntryPart>, 'parts' | 'onChanged'>;
+  messageTools: Pick<MessageTools, 'isMessageTool' | 'onChanged'>;
   composerParts: Pick<PartStore<ChatComposerPart>, 'parts' | 'onChanged'>;
   statusParts: Pick<PartStore<ChatStatusPart>, 'parts' | 'onChanged'>;
   sideParts: Pick<PartStore<ChatSidePart>, 'onChanged'>;
@@ -471,6 +476,12 @@ export function mountChatView(deps: ChatViewDeps): ChatTabs {
     deps.entryParts.onChanged(() => {
       for (const tab of tabs.values()) {
         tab.entries.rebuild(tab.state.entries);
+      }
+    }),
+    deps.messageTools.onChanged(() => {
+      for (const tab of tabs.values()) {
+        tab.entries.messageToolsChanged();
+        drawTurn(tab);
       }
     }),
     deps.composerParts.onChanged(drawEveryComposer),
@@ -1325,6 +1336,7 @@ function createTab(
       log: deps.log,
       clock: deps.clock,
       timers: deps.timers,
+      isMessageTool: (entry) => deps.messageTools.isMessageTool(entry),
     },
     {
       sessionId,
@@ -1368,6 +1380,7 @@ function createTab(
     turnLine: composer.turnLineSlot,
     placeChanged: () => writeTabPlace(tab),
     focusChanged: () => view.focusChanged(),
+    isMessageTool: (entry) => deps.messageTools.isMessageTool(entry),
   });
   const place = deps.placeOf(sessionId);
   attachments.onChange((images) => {

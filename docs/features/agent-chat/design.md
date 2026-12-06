@@ -413,8 +413,11 @@ interview on 2026-10-23; this file is the record of both.
       draws each user entry with its mail taken out, with its images; an entry left with no text and no images draws
       nothing, and neither does a pending row whose message carries mail. A harness turn that mail alone started (its
       first message came before any work of the agent's, and each message it took in holds mail and no other text
-      or image) draws nothing there from that message on: no steps, no reply, no result, an error notice excepted. A message of the user's that joins such a turn draws the whole
-      turn, and the list rebuilds when one does. Every other turn mail started draws as before. `Received` goes
+      or image) draws nothing there from that message on: no steps, no reply, no result, an error notice and a message tool call excepted. A message of the user's that joins such a turn draws the whole
+      turn, and the list rebuilds when one does. Every other turn mail started draws as before. A message tool call
+      is the main agent's call of a tool another plugin adds through `addMessageTool`, whose input's `text` is a
+      non-blank string and whose call did not fail: every row draws it as a plain assistant message holding that
+      text, in its step's place, and chat knows no such tool by name. `Received` goes
       on the latest drawn user message. Chat knows no reason
       for it: another plugin decides through `addChatOnly`, a reader asked per row, and chat publishes the
       answer as `ChatSessionInfo.chatOnly`, true when any reader says so; the same flag draws the row's composer as
@@ -575,7 +578,7 @@ interview on 2026-10-23; this file is the record of both.
 - **Clear**: `/clear` and each harness's clear aliases (registered by the page's `clear-commands.ts` from `core.agentHarnesses`; an alias clears any session, whatever its harness), each calling chat's `clear`
   channel call) end the row's process and start a fresh one at once in the same row, as a new conversation whose host
   session id the harness reports, and with the row's mode and the model and effort the user picked (§ Saved sessions), so the harness loads its plugins,
-  skills, MCP servers and settings again. A running turn is interrupted first; waiting permission calls are cancelled
+  skills, MCP servers and settings again (`/restart`, § Restart, does the same and keeps the conversation). A running turn is interrupted first; waiting permission calls are cancelled
   and written messages not yet taken in, then queued messages, are pulled back into the box, as on an exit; no exit notice shows for the old process and no
   turn-finished mark fires. The old process's later events are no longer live: none reaches the chat, but its
   `agentEvent`s that do emit keep the old host id, and its `sessionEnded` still emits; the agents roster folds each host
@@ -597,6 +600,58 @@ interview on 2026-10-23; this file is the record of both.
   `clear for session <id> ignored: chat is stopping` and does nothing. The app clears rather than passing `/clear` to
   Claude: Claude's own clear (measured on 2.1.314) keeps the same process, so its plugins and settings stay as loaded,
   and it moves the conversation to a new session id the row would not follow.
+- **Restart**: `/restart` (registered by the page's `restart-command.ts`, calling chat's `restart` channel call) starts
+  the row's process again on the same conversation and then compacts it, so the session loads the current pinned
+  rules (`addRowInstructions`), role settings, plugins, skills, MCP servers and settings. A resume alone keeps the
+  system prompt of the conversation's first start, from the `prompt_snapshot` Claude Code stores in the transcript;
+  a compaction on the resumed process takes the new text, and over stream-json the same process follows it from
+  then on (R36.1, R36.2, R36.4). Only the user runs it: it has no palette command,
+  menu item or agent tool. It works on every row, a manager's or a worker's.
+  - **When**: typed while the row is busy, it waits, and runs at the row's next idle point at which nothing keeps
+    the row busy, before any queued message. Busy is a turn or a compaction running or asked for, an attach or a
+    resting start running, a written message the process has not taken in yet, background work (subagents, tasks)
+    running, or a permission card waiting, since the swap would kill that work or strand the card. While any
+    background work or a card is a cause, with a turn or without, the notice is `Restart waits for background work
+    and permission cards to finish`, and queued messages go at idle as usual. While only a turn, a compaction, an
+    attach, a resting start or an unsent write is the cause, the notice is `Restart waits for the turn to end` and no
+    queued message goes ahead of the restart. A card answered or a resting start settling runs the waiting restart
+    when the process is idle, as an idle point does. Background work ending does not: a restart waiting on it runs
+    at the next harness idle after the work ends. Claude usually runs a turn of its own on a task's notification or
+    a subagent's hand-back; when none follows (tasks stopped by an interrupt at idle, for example), the restart waits
+    for the end of the user's next turn, so a message sent meanwhile runs under the old rules first. A second
+    `/restart` while one waits or runs adds nothing, and logs it. The turn that ends still raises its usual
+    turn-finished signals. A waiting restart is dropped when the row rests, clears, closes or detaches; a rest, a
+    failed attach or the harness leaving adds
+    the info notice `Restart dropped: the session stopped; type /restart again`, and the others drop it silently. A resting row
+    with a host id starts its process the same way,
+    after settling an unheld process still on the session host; a row with no conversation to resume (no host id, a
+    clear pending, or nothing sent yet) shows `Nothing to restart: this session's next start loads the current rules`.
+  - **Steps**: the old process is ended and its end awaited, so two processes never write one transcript; the roles
+    are read again; the process starts with the row's host id as a resume, with the row's mode and the model and
+    effort the user picked; then, at the new process's first idle, chat starts an app compaction with the reason
+    `Restart: loading current rules`. When the compaction ends done, the row shows the info notice `Session
+    restarted: current rules loaded`. Messages written that the old process never took in return to the box. Chat
+    logs `session <id> restarted` as the restart starts.
+  - **One continuous process**: the row's `running` stays true across the swap, and the old process's events are no
+    longer live: its exit fires no `processEnded`, shows no exit notice and raises no turn-finished mark, and its
+    `sessionEnded` reaches no listener, though the host id is the same. So the forms review hold keeps a manager's
+    held forms and held answers (R36.3), the delivery hold, the queue and the row's owner, role and headless flag
+    stay as they were, and the job runner, auto-retro, factory, workflow, the agents roster and auto-compact see no
+    end. The entries stay. The compaction draws, and signals its turn start and finish, as any app compaction does.
+    A user's interrupt's hold on the queue outlives the swap of a running row, so the compaction's end writes none
+    of the rows it holds. A row closed while the old process is still ending lets that process's `sessionEnded`
+    reach listeners, since no process goes on with the host id; one already passed over is not sent again, as the
+    idle swap leaves listeners nothing open.
+  - **Writes and refusals**: a restart blocks writes only while its new process starts, from its start until its
+    compaction begins: a send then queues and nothing writes, and `clear` and `compact` are refused. A restart
+    waiting blocks neither, though no queued message goes ahead of it at an idle point unless background work
+    or a card keeps it waiting.
+  - **Failure**: a start that throws leaves the row resting with the error notice `Restart failed: <reason>`, sends
+    `sessionRested` with the reason, and, for a row that was running, fires `processEnded` as a `crash` carrying
+    the reason (code null), so the job runner, session log and factory hear the end; a
+    compaction that ends other than done shows `Restarted, but the compaction failed: the old rules are still
+    loaded (<outcome>)`. A compaction that does not start shows the same notice with `(not started)`, and chat then
+    writes the queue's first message at once, unless an interrupt holds the queue.
 - **Sign-in identity**: main runs one sign-in at a time. The page names each sign-in by an id it picks, since the
   sign-in's link can reach the page before `logIn` answers; the link, the end, the code and the cancel all carry it,
   and the dialog ignores a message for any other id. A cancel stops the sign-in at once, so another may start, and
@@ -610,6 +665,7 @@ interview on 2026-10-23; this file is the record of both.
   agent's, without repeats (§ Slash completion). A handler reports through chat's `notice` channel call, which adds a notice entry
   main keeps, in a resting session too. Chat registers `/login` (the sign-in dialog for the session's profile), `/logout` (signs the profile
   out) and `/status`, each reporting through a notice, never a toast (`/logout`: `Signed out of <profile>`; `/status`: `<profile>: signed in as <account>` or `<profile>: not signed in`).
+  Chat's `/restart` is skipped with the log line `/restart skipped: /restart is already registered` when another command holds the name.
 - **Images**: pasting an image file into the composer, or dropping one anywhere on the Chat tab, attaches it: PNG, JPEG, GIF and WebP;
   one whose base64 text is over 5 MB (the API's per-image limit, which counts that text) is shrunk to fit first
   (`docs/features/file-drop/design.md` § Images over 5 MB). Any other file goes into the box as a file chip, its path. Attached images show as a strip of

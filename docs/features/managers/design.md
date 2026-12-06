@@ -468,7 +468,20 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   its sender tag (`docs/features/mailbox/design.md` § What the user sees). A hiding row also draws nothing of a turn
   that mailbox messages alone started, and its end marks nothing, so a worker message that needs nothing of the user
   leaves nothing in the manager's chat. The manager answers its workers with `send_message`, so its answers show in
-  Messages.
+  Messages. A `tell_user` call is the one exception (Telling the user).
+- **Telling the user**: a manager's main agent calls the `auri` server's `tell_user` with markdown `text` when work the
+  user asked for finishes or takes a major turn (managers/D19). Chat draws the call as a plain assistant message of the
+  manager, never a card, even inside a turn mailbox messages alone started, and the call marks the manager's row
+  (`sessions.mark`, `Message from <label>`), which does nothing while the row is selected. The tool refuses a
+  non-manager; a subagent's call does nothing, since chat's `mainAgentOnly` guard answers it with a success that
+  changes nothing. Chat learns which tools draw as messages through a page seam (`addMessageTool`), so it
+  still knows no manager.
+- **The completion check**: a Stop hook (`agent-plugin/scripts/completion-check/hook.py`, Claude Code only) asks the
+  `managers` handler `managers.completionCheck` at each manager stop. When the turn is mail-only, took in a worker
+  `result` message or a `worker-stopped` event, and called no tool that puts something in front of the user
+  (`tell_user`, a form, a primer or an audio picker: a tool its contribution marks `reachesUser`, read through
+  `sessions.reachesUser`) that finished ok, the hook blocks the stop once with a reminder; a stop already continued by a hook
+  passes. The retro's manager check M55 reports the misses that got through.
 - **Chat knows no manager**: chat draws the envelope and hides by the chat-only reader; the mailbox keeps the log and
   the receipts; managers sends events and keeps no copy of any message.
 
@@ -710,6 +723,7 @@ rows are its workers (`docs/features/board/design.md` § The board).
   domain through `decision rebind` to a successor or a new manager, a domain's rules are read by every manager of it,
   and the manager's rules tool and the `managers.json` field are gone. The level follows the subject: rules for every
   manager's workers at `managers`, a domain's own at that domain.
+- **A manager tells the user in its chat** (managers/D19): work the user asked for that finishes or takes a major turn reaches the user in the manager's own chat through `tell_user`, even in a turn worker messages alone started, since that turn draws nothing else there. A Stop hook reminds once, and the retro's M55 reports the misses.
 - **Every app message goes through the mailbox, the user's word does not**: stop events, role and link notes, hand-offs
   and the reminder share one log and one delivery (managers/D16); approval forwards, the form-submit wake and the answer
   copy carry the user's word, so they stay on chat's user path.

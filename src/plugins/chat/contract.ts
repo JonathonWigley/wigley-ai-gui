@@ -592,8 +592,24 @@ export interface ChatChannel extends ChannelShape {
     // to 0 in `chat.session`, and every message written but not taken in, then
     // every queued message, goes into `chat.returned`, except one carrying
     // `mail` or one a `sendForReview` call followed, which goes nowhere.
-    // Rejects when the fresh process cannot start, leaving the row resting.
+    // Rejects when the fresh process cannot start, leaving the row resting,
+    // and while a restart starts its process.
     clear(sessionId: string): Promise<void>;
+    // Starts the session's process again on the same conversation, then
+    // compacts it under `Restart: loading current rules`, so it loads the
+    // current rules; `chat.session` keeps `running` true, no `processEnded`
+    // fires for the swap, and the entries, queue and row flags stay. While a
+    // turn, a compaction, an attach, a resting start, a written message not
+    // yet taken in, background work or a waiting permission card keeps the
+    // row busy it waits, with a notice; queued messages still go while any
+    // background work or card is a cause. A rest drops a waiting restart with a notice, a clear or a close
+    // without one. Resolves once the restarted process has started and its
+    // compaction has begun, or once a pending restart is recorded. Rejects
+    // when the start throws (the row rests, `sessionRested` carries the
+    // error, and a row that was running fires a `crash` `processEnded`), when
+    // the row closes while restarting, or for a row waiting on its harness; a
+    // session chat does not hold is logged and left alone.
+    restart(sessionId: string): Promise<void>;
     // Writes the row's headless flag into `chat.session` and saves it; a
     // session chat does not hold is logged and left alone.
     setHeadless(sessionId: string, headless: boolean): void;
@@ -640,7 +656,8 @@ export interface ChatChannel extends ChannelShape {
     openPreview(): void;
   };
   messages: {
-    // A started process exited, or a re-attach or a clear left the row with none,
+    // A started process exited, or a re-attach, a clear or a failed restart
+    // left the row with none,
     // and its row rests until the user closes it. `running: false` reaches
     // `chat.session` first.
     sessionRested: { sessionId: string; error: string | null };
@@ -727,8 +744,10 @@ export type HistoryLoad =
 // process reports that id, with the titles it holds and whether the old
 // conversation was sent a message. A clear of a row with no host id yet fires
 // none.
-// `processEnded`: a row's live process exiting, outside a replay;
-// `hostSessionId` is the id it started under.
+// `processEnded`: a row's live process exiting, outside a replay, or a restart
+// of a running row whose new process failed to start, as a `crash` with `code`
+// null and the start's error; a process a restart ends and replaces fires
+// none. `hostSessionId` is the id it started under.
 // `processStarted`: chat starting a new process for a row, a clear's fresh
 // process and a restart included, once its instructions are built and before
 // any message is written to it. An attach to a process already running fires
@@ -893,6 +912,10 @@ export interface ChatMainExports {
   // Whether a session chat owns is unattended (launched with `unattended`
   // true); false for any other session id.
   isUnattended(sessionId: string): boolean;
+  // Whether mail alone started the turns of a session chat owns since its
+  // last turn end, read mid-turn as `turnFinished`'s `mailOnly` reads them at
+  // the end; false for any other session id.
+  isMailOnlyTurn(sessionId: string): boolean;
   // The name a session goes by in a quoted line another plugin writes, by
   // `senderDisplayName`, escaped: its title as a rename starts from, else its
   // side-bar label, else its id.
@@ -971,8 +994,8 @@ export interface ChatMainExports {
   // chat.controls does not hold for the row, and a value that is no choice of that control.
   pickControl(sessionId: string, controlId: string, value: string): void;
   // The `/clear` command's clear: resolves once the fresh process started and
-  // reported its host session id; rejects when it cannot start, or for a
-  // session chat does not hold.
+  // reported its host session id; rejects when it cannot start, while a
+  // `/restart` starts the row's process, or for a session chat does not hold.
   // `sessions.hostSessionChanged` is emitted before it resolves.
   clear(sessionId: string): Promise<void>;
   // Drops every session chat holds in `projectDir` (compared as samePath
@@ -1042,7 +1065,8 @@ export interface ChatMainExports {
   // `Turn finished` mark. True when it started one. False, logged, starting
   // nothing, for a session chat does not hold, one whose process is not
   // running or still attaching, one not idle, one with a compaction running or
-  // a hold up, or when the harness refuses.
+  // a hold up, one whose restart is starting its process, or when the harness
+  // refuses.
   compact(sessionId: string, reason: string): boolean;
   // Sections show at the top of the start prompt in registration order. One
   // whose `rows` fails is logged and left out. Disposing the handle removes the
@@ -1245,6 +1269,14 @@ export type CompletionRowDraw = (
 // without writing `uiState`. Holds stack: the hub stays shown while any hold
 // lives. Each dispose after the first does nothing. The last dispose shows the
 // hub and the section as `uiState` holds them then.
+// `addMessageTool` makes each main agent call of tool `toolName` (the
+// harness's full name, such as an MCP tool's `mcp__<server>__<tool>`) whose
+// input's `text` is a non-blank string and whose call did not fail draw in
+// every Chat tab as the agent's message holding that text, until its
+// `dispose`; on a chat-only row it draws even in a turn mail alone started,
+// which the row otherwise leaves out. A name added more than once stays
+// added until its last `dispose`; a name's first add and its last `dispose`
+// each redraw every Chat tab's entries.
 // `setHeaderTag` sets the tag `sourceId` holds on the session hub's Session
 // header, null removing it, as sessions' `setRowTag` does on a row: the header
 // draws its tags after the model and effort, in the order each source first
@@ -1284,6 +1316,7 @@ export interface ChatPageExports {
   showHubForNow(sectionId: string): Disposable;
   setHeaderTag(sessionId: string, sourceId: string, tag: RowTag | null): void;
   rowProfileName(sessionId: string): string | null;
+  addMessageTool(toolName: string): Disposable;
 }
 
 // Draws entries of `kind`, a known kind or a harness's own

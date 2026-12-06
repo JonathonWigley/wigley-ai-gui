@@ -409,6 +409,10 @@ function mounted(
       onChanged: (listener: () => void) =>
         counted('entryParts', entryParts.onChanged(listener)),
     },
+    messageTools: {
+      isMessageTool: () => false,
+      onChanged: () => counted('messageTools', { dispose: noEvent }),
+    },
     composerParts: {
       ...composerParts,
       onChanged: (listener: () => void) =>
@@ -2559,6 +2563,7 @@ describe('mountChatView dispose', () => {
     'layouts',
     'renderers',
     'entryParts',
+    'messageTools',
     'composerParts',
     'statusParts',
     'sideParts',

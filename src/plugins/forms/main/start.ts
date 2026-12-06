@@ -624,6 +624,7 @@ function startOverOrigins(
         [ROUND_OPEN_TOOL]: 'waitsOnUser',
         [ROUND_COLLECT_TOOL]: 'waitsOnUser',
       },
+      reachesUser: [ROUND_OPEN_TOOL],
     },
     startSession: (session) => forms.startSession(session),
     type: roundType,
@@ -648,6 +649,7 @@ function startOverOrigins(
         [ROUND_RELEASE_TOOL]: 'reports',
         [ROUND_SEND_BACK_TOOL]: 'reports',
       },
+      reachesUser: [ROUND_PASS_TOOL],
     },
   );
   const kindsChanged = registry.onChanged(() => tools.refresh());

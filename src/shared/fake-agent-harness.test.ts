@@ -39,6 +39,7 @@ import {
   FAKE_SIGN_IN_CODE,
   FAKE_SIGN_IN_URL,
   FAKE_STEPS_TEXT,
+  FAKE_TELL_TEXT,
   FAKE_TOOL_TEXT,
   FAKE_VISUAL_HOLD_MS,
   FAKE_VISUAL_TEXT,
@@ -444,20 +445,35 @@ describe('createFakeAgentHarness', () => {
     {
       given: 'a tool text',
       text: FAKE_TOOL_TEXT,
-      command: 'echo fake',
+      name: 'Bash',
+      input: { command: 'echo fake' },
+      summary: 'echo fake',
       result: 'fake',
       reply: 'fake agent ran a tool',
     },
     {
       given: 'a playtest text',
       text: FAKE_PLAYTEST_TEXT,
-      command: `unity command editor_play --result-only --project-path '${request.projectDir}'`,
+      name: 'Bash',
+      input: {
+        command: `unity command editor_play --result-only --project-path '${request.projectDir}'`,
+      },
+      summary: `unity command editor_play --result-only --project-path '${request.projectDir}'`,
       result: 'Entered Play Mode.',
       reply: 'fake agent entered Play Mode',
     },
+    {
+      given: 'a tell text after a mail envelope line',
+      text: `[#1 note from "Worker" at 10:00]\n${FAKE_TELL_TEXT}`,
+      name: 'mcp__plugin_auri_auri__tell_user',
+      input: { text: 'Done' },
+      summary: 'Done',
+      result: 'Sent',
+      reply: 'fake agent told the user',
+    },
   ])(
     'send_ToolText_EmitsToolWithResult given $given',
-    async ({ text, command, result, reply }) => {
+    async ({ text, name, input, summary, result, reply }) => {
       const { agent, heard, agentEvents } = await startedProcess();
 
       agent.send({ text, images: [] });
@@ -469,17 +485,17 @@ describe('createFakeAgentHarness', () => {
         at: 1000,
         agentId: MAIN_AGENT_ID,
         toolUseId: 'fake-tool-1',
-        name: 'Bash',
-        input: { command },
-        summary: command,
+        name,
+        input,
+        summary,
       };
       expect(agentEvents).toContainEqual({
         type: 'toolStarted',
         at: 1000,
         agentId: MAIN_AGENT_ID,
         toolUseId: 'fake-tool-1',
-        tool: 'Bash',
-        summary: command,
+        tool: name,
+        summary,
       });
       expect(heard.slice(3)).toEqual([
         ['entry', { ...tool, result: null, raw: [{ fake: 'tool' }] }],

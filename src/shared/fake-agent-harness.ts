@@ -29,6 +29,7 @@ import {
 import type { Clock, Timers } from '../contracts/ambient';
 import type { Files } from '../contracts/files';
 import type { HostedSpawn, IdleRule } from '../contracts/session-host';
+import { claudePluginToolName } from './agent-plugin';
 import { createEntryStamp, type EntryDraft } from './entry-stamp';
 import { errorText } from './error-text';
 import { capPermission } from './permission-cap';
@@ -75,6 +76,9 @@ import { typedSkill } from './typed-skill';
 export const FAKE_HOLD_TEXT = 'fake: hold';
 // A send of this text runs one tool before the reply.
 export const FAKE_TOOL_TEXT = 'fake: tool';
+// A send whose text contains this runs one `tell_user` tool call before the
+// reply, as a manager telling the user that work finished does.
+export const FAKE_TELL_TEXT = 'fake: tell';
 // A send of this text runs one Bash tool, `unity command editor_play` on the
 // process's own project folder, before the reply.
 export const FAKE_PLAYTEST_TEXT = 'fake: playtest';
@@ -682,9 +686,10 @@ type ToolCall = Omit<ToolEntryDraft, 'result' | 'raw'>;
 
 type ToolResult = { text: string; isError: boolean };
 
-// The Bash command a one-tool turn runs, its result, and the reply after it.
-interface FakeBashRun {
-  command: string;
+// The tool a one-tool turn runs with its input, its result, and the reply after it.
+interface FakeToolRun {
+  name: string;
+  input: Record<string, unknown>;
   result: ToolResult;
   reply: string;
 }
@@ -800,16 +805,16 @@ function emitToolTurn(
   emitTurnUsage: EmitTurnUsage,
   clock: Clock,
   turn: number,
-  run: FakeBashRun,
+  run: FakeToolRun,
 ) {
   const tool: ToolCall = {
     kind: 'tool',
     id: `tool-${turn}`,
     agentId: MAIN_AGENT_ID,
     toolUseId: `fake-tool-${turn}`,
-    name: 'Bash',
-    input: { command: run.command },
-    summary: toolSummary('Bash', { command: run.command }),
+    name: run.name,
+    input: run.input,
+    summary: toolSummary(run.name, run.input),
   };
   startFakeTool(events, emitEntry, clock, tool, 'tool', false);
   finishFakeTool(events, emitEntry, clock, tool, 'tool', run.result);
@@ -2024,13 +2029,24 @@ export function createFakeAgentHarness(
             emitStepsTurn(events, emitEntry, clock, sentTurn);
           } else if (text === FAKE_TOOL_TEXT) {
             emitToolTurn(events, emitEntry, emitTurnUsage, clock, sentTurn, {
-              command: 'echo fake',
+              name: 'Bash',
+              input: { command: 'echo fake' },
               result: { text: 'fake', isError: false },
               reply: 'fake agent ran a tool',
             });
+          } else if (text.includes(FAKE_TELL_TEXT)) {
+            emitToolTurn(events, emitEntry, emitTurnUsage, clock, sentTurn, {
+              name: claudePluginToolName('auri', 'auri', 'tell_user'),
+              input: { text: 'Done' },
+              result: { text: 'Sent', isError: false },
+              reply: 'fake agent told the user',
+            });
           } else if (text === FAKE_PLAYTEST_TEXT) {
             emitToolTurn(events, emitEntry, emitTurnUsage, clock, sentTurn, {
-              command: `unity command editor_play --result-only --project-path '${record.request.projectDir}'`,
+              name: 'Bash',
+              input: {
+                command: `unity command editor_play --result-only --project-path '${record.request.projectDir}'`,
+              },
               result: { text: 'Entered Play Mode.', isError: false },
               reply: 'fake agent entered Play Mode',
             });

@@ -2,6 +2,7 @@ import type { CommandSessions } from '../../../contracts/commands';
 import { coreAgentHarnessesSlot } from '../../../contracts/core-state';
 import type { Disposable } from '../../../contracts/disposable';
 import type { PageApi, PagePart } from '../../../contracts/plugin';
+import { claudePluginToolName } from '../../../shared/agent-plugin';
 import { callEach } from '../../../shared/call-each';
 import { errorText } from '../../../shared/error-text';
 import { isSameJson } from '../../../shared/json';
@@ -51,6 +52,7 @@ import {
   managersInitiativesSlot,
   managersStateSlot,
   needYouCount,
+  TELL_USER,
 } from '../contract';
 import defaultLayout from '../layouts/default/layout.js';
 import defaultStylesheet from '../layouts/default/layout.css?url';
@@ -616,6 +618,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         api.commands.runFor(id, arg, runSessions),
     });
     chat.addSidePart(hub.initiatives);
+    chat.addMessageTool(claudePluginToolName('auri', 'auri', TELL_USER));
 
     // Shows `samples` in the manager's hub from `byManager` in place of the slot's until the dispose.
     const showSamples = <T>(

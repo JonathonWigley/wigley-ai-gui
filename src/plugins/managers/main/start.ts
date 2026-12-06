@@ -44,9 +44,14 @@ import {
   managersInitiativesSlot,
   managersStateSlot,
   reviewsHeldRound,
+  TELL_USER,
 } from '../contract';
 import layoutTypes from '../layouts/layout.d.ts?raw';
 import { managersManifest } from '../manifest';
+import {
+  COMPLETION_CHECK_HOOK,
+  createCompletionCheck,
+} from './completion-check';
 import { registerDemoSteps } from './demo-steps';
 import { createDomainBlocks, type DomainBlocks } from './domain-blocks';
 import { nodesOfDomains, type RowNode } from './domain-tree';
@@ -94,6 +99,7 @@ import {
 import { createStandingNotes } from './standing-notes';
 import { createStopReports } from './stop-reports';
 import { createTakeOver } from './take-over';
+import { createTellUserTool, TELL_USER_TOOLS } from './tell-user-tool';
 import { workerNote } from './worker-note';
 import { WORKER_RULES } from './worker-rules';
 
@@ -944,6 +950,23 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       { mainAgentOnly: true, turnRoles: { [MOVE_ON]: 'reports' } },
     );
 
+    sessions.contributeTools(
+      TELL_USER_TOOLS,
+      createTellUserTool({
+        isManager: isRealManager,
+        mark: (rowId) =>
+          sessions.mark(rowId, {
+            text: `Message from ${sessions.label(rowId) ?? 'a manager'}`,
+            action: 'read it',
+          }),
+      }),
+      {
+        mainAgentOnly: true,
+        turnRoles: { [TELL_USER]: 'reports' },
+        reachesUser: [TELL_USER],
+      },
+    );
+
     api.channel.handle('moveOn', async (rowId) => {
       if (!isRealManager(rowId)) {
         refuse('moveOn', `${titleOf(rowId)} is not a manager`);
@@ -1087,7 +1110,27 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       title: titleOf,
       log,
     });
+    const completionCheck = createCompletionCheck({
+      isManager: isRealManager,
+      isMailOnlyTurn: (sessionId) => chat.isMailOnlyTurn(sessionId),
+      messagesOf: (rowId, until) => mailbox.messagesOf(rowId, until),
+      now: () => services.clock.now(),
+      reachesUser: (appTool) => sessions.reachesUser(appTool),
+      log,
+    });
+    sessions.addHookHandler(COMPLETION_CHECK_HOOK, completionCheck.handler);
+    api.events.on('chat.turnStarted', ({ sessionId, turn }) => {
+      completionCheck.note(sessionId, { type: 'turnStarted', turn });
+    });
+    api.events.on('chat.agentEvent', ({ sessionId, event, replayed }) => {
+      if (!replayed) {
+        completionCheck.note(sessionId, { type: 'agentEvent', event });
+      }
+    });
+    // Claude Code runs a Stop hook before the turn's result line, so the completion check answers before this event,
+    // and a block continues the same turn.
     api.events.on('chat.turnFinished', (event) => {
+      completionCheck.note(event.sessionId, { type: 'turnFinished' });
       // The user stopped a real manager: the mailbox holds its mail, the reminder below included, until it moves on.
       if (event.stopped && isRealManager(event.sessionId)) {
         mailbox.hold(event.sessionId);
@@ -1097,13 +1140,14 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       reminder.finished(event);
       managerControls.finished(event);
     });
-    const reportsForget = ({ sessionId }: { sessionId: string }): void => {
+    const forgetTurns = ({ sessionId }: { sessionId: string }): void => {
       reports.forget(sessionId);
+      completionCheck.forget(sessionId);
     };
-    api.events.on('sessions.closed', reportsForget);
-    api.events.on('sessions.ended', reportsForget);
-    api.events.on('chat.sessionClosed', reportsForget);
-    api.events.on('chat.sessionCleared', reportsForget);
+    api.events.on('sessions.closed', forgetTurns);
+    api.events.on('sessions.ended', forgetTurns);
+    api.events.on('chat.sessionClosed', forgetTurns);
+    api.events.on('chat.sessionCleared', forgetTurns);
     const controlsHeard = chatControls.on((rowId) =>
       managerControls.controlsChanged(rowId),
     );

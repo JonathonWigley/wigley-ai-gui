@@ -289,10 +289,10 @@ function unknownToolError(entry: SessionEntry, name: string): Error {
 
 function requireListedTools(
   label: string,
-  byTool: Readonly<Record<string, unknown>>,
+  names: readonly string[],
   listed: ReadonlySet<string>,
 ): void {
-  for (const name of Object.keys(byTool)) {
+  for (const name of names) {
     if (!listed.has(name)) {
       throw new Error(
         `${label} names the tool "${name}", which the contribution does not list`,
@@ -356,6 +356,8 @@ export function createSessionList(deps: SessionListDeps): SessionList {
   const mainAgentOnlyByTool = new Map<string, boolean>();
   // Each contributed tool name a contribution gives a turn role other than `work`.
   const turnRoleByTool = new Map<string, TurnRole>();
+  // Each contributed tool name a contribution marks as reaching the user.
+  const toolsReachingUser = new Set<string>();
   // Each registration its own object, so one function added twice is two.
   const toolCallGuards = new Set<{ guard: ToolCallGuard }>();
   // Each registration its own object, so one function added twice is two.
@@ -622,6 +624,7 @@ export function createSessionList(deps: SessionListDeps): SessionList {
     for (const tool of contribution.tools) {
       mainAgentOnlyByTool.delete(tool.name);
       turnRoleByTool.delete(tool.name);
+      toolsReachingUser.delete(tool.name);
     }
     callEach([...entries.values()], (entry) => {
       const toolSession = entry.toolSessions.get(contribution);
@@ -889,8 +892,18 @@ export function createSessionList(deps: SessionListDeps): SessionList {
       }
       const offline = options?.offline ?? {};
       const turnRoles = options?.turnRoles ?? {};
-      requireListedTools('Offline answer', offline, namesInThisContribution);
-      requireListedTools('Turn role', turnRoles, namesInThisContribution);
+      const reachesUser = options?.reachesUser ?? [];
+      requireListedTools(
+        'Offline answer',
+        Object.keys(offline),
+        namesInThisContribution,
+      );
+      requireListedTools(
+        'Turn role',
+        Object.keys(turnRoles),
+        namesInThisContribution,
+      );
+      requireListedTools('Reaches user', reachesUser, namesInThisContribution);
       const contribution: Contribution = { tools, start, offline };
       const started = startAllOrNone(
         entries.values(),
@@ -902,6 +915,9 @@ export function createSessionList(deps: SessionListDeps): SessionList {
       }
       for (const [name, role] of Object.entries(turnRoles)) {
         turnRoleByTool.set(name, role);
+      }
+      for (const name of reachesUser) {
+        toolsReachingUser.add(name);
       }
       contributions.push(contribution);
       for (const [entry, toolSession] of started) {
@@ -1149,6 +1165,7 @@ export function createSessionList(deps: SessionListDeps): SessionList {
       setTitle(sessionId, 'user', title);
     },
     turnRoleOf: (appTool) => turnRoleByTool.get(appTool) ?? 'work',
+    reachesUser: (appTool) => toolsReachingUser.has(appTool),
     tools: () => contributions.flatMap((contribution) => contribution.tools),
     offlineTable: () =>
       Object.fromEntries(
