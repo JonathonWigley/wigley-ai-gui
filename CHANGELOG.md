@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.57.0 — 2026-12-06
+
 ### Added
 
 - `/restart` in a session's chat starts its agent again on the same conversation and compacts it, so the session loads the current rules, plugins and skills and keeps its forms and workers.
