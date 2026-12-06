@@ -327,4 +327,5 @@ Review base: e72a83fc4 (was 1733e032a before the fifth 2026-12-05 rebase, onto a
 ### Review rounds
 - Fix pass 1: app 9797e11eb..53c360809 (7 worker fix commits), ai 07cef6862-based c9df2779c, 17a2c720d, 621153af1. Risk High: chat's take-in settles at received, let-go settling, a new chat processStarted event the mailbox drops role/link notes on, board real-path claim matching. Re-review: correctness lane on the fix commits.
 - Re-review 1 (app 53c360809, ai 621153af1): NEEDS FIXES, 1 Important (repeat, to form) + Minors. Fix pass 2 one worker commit. Risk Medium: board claim matching takes glob patterns again, chat clears a refused host id at process start. Re-review 2 (last cycle): correctness on the fix pass 2 commits.
+- Re-review 2 (app d862a56f6, ai f0a5933c9): all 11 fixed findings closed; NEEDS FIXES on 1 Minor style (lead-applied 1d2b25012) and 1 Minor open (glob pathspec follows claim rules, not git's) + 1 pre-existing (uncommitted-by-others compares a glob literally). Max cycles reached: both to the user's form.
 ### Test gate
