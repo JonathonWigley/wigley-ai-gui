@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.52.0 — 2026-12-05
+
 ### Changed
 
 - The turn-end task reminder no longer fires after a turn that only read: Read, Grep, Glob, web fetches and searches, tool searches and skill loads count as no work.
