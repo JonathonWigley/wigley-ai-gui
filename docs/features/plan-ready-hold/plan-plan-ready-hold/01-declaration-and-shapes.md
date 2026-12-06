@@ -2,7 +2,7 @@
 
 Status: not started
 Type: Batch
-Rung: hard · adds the shared shapes (`ReviewDecl`, `StageReview`, `MainStageReview`, `PageStageReview`, the three mailbox kinds, `WorkflowSelfTestHooks.addSample`) that 02, 03, 04 and 05 consume
+Rung: deep · changes the save data format (`flows.json` gains `review` and `reviewSendBacks`, checked by `isFileFlow` at load) and the mailbox's stored event data, and adds the shared shapes 02, 03, 04 and 05 consume
 Wave: 1 · Depends on: none
 Plan: [plan.md](plan.md)
 
@@ -11,7 +11,8 @@ Files:
 - modify `src/shared/contributions-schema.ts` — `review` in the stage schema
 - modify `src/contracts/presenter-route.ts` — the `reviews` comment
 - modify `src/plugins/workflow/contract.ts` — the review types, `SessionFlow` fields, `sampleFlow` defaults, `MainStage.review`, `PageStage.review`, `isHeldForReview`, `stageStatusText`, `shownRowActivity` and `statusLine` through it, `WorkflowChannel.runAction` arg, `WorkflowSelfTestHooks.addSample`
-- modify `src/plugins/workflow/main/start.ts` — the three `buildMainWorkflow` call sites (l.164, l.486, l.489) and `selfTestHooks.addSample`; nothing else (02 owns the engine wiring in this file)
+- modify `src/plugins/workflow/main/start.ts` — the three `buildMainWorkflow` call sites (l.164, l.486, l.489), `selfTestHooks.addSample`, and the `addSample` dep of the `addDriveActions` call (l.434); nothing else (02 owns the engine wiring in this file)
+- modify `src/plugins/workflow/main/drive-actions.ts` — the `addSample` drive action
 - modify `src/plugins/workflow/flow.ts` — `newFlow` defaults, `sameFlow`
 - modify `src/plugins/workflow/main/flow-store.ts` — load checks
 - modify `src/plugins/workflow/declared/workflows-reader.ts` — `checkReview`, the `{plan.file}` rule
@@ -87,6 +88,12 @@ export function buildMainWorkflow(
 | { kind: 'stage-sent-back'; reviewerRowId: string; stage: string; word: string; subject: string; note: string; sendBacksLeft: number }
 | { kind: 'stage-released'; workerRowId: string; stage: string; by: 'user' }
 // 'review-reminder' data gains:  stages: readonly { workerRowId: string; stage: string; subject: string }[];
+//   Required on every new send. A review-reminder stored before this change lacks it, so a reader reads
+//   `data.stages ?? []`. No code reads the field today.
+
+// src/plugins/workflow/main/drive-actions.ts
+// WorkflowDriveDeps gains:  addSample(id: 'small' | 'medium' | 'large' | 'spike'): { workflow: string; shadowed: boolean };
+// drive action `workflow.addSample`, args '{ "id": "small" | "medium" | "large" | "spike" }'
 ```
 
 Each new exported type and member carries a one-line comment: `StageReview.reviewer` "the reviewing row id; null once
@@ -105,6 +112,9 @@ first", `stage-held.workflow` "the qualified workflow id", each mail kind's `sta
 - **Reader checks** follow the existing per-field pattern (`checkStage`, `checkActivity`): every failure is one reason
   starting with its path, `[i].stages[j].review…`. `approve` ids must name an action of the workflow, listed in the
   stage's own `actions`, of a kind main runs (`AUTO_KINDS`): the approve command runs it through the declared actions.
+  Each `approve` id gets at most one reason, from an else-if chain in this order: not an action of the workflow, then
+  not in the stage's `actions`, then not an `AUTO_KINDS` kind. So `nope` gives only `nope is not an action`. This
+  matches the table (one reason per fault) and the existing `checkStageActions` tests.
 - **`sendBacks`** is a whole number of at least 0.
 - **Row tag and strip** (form 3):
   - held: the declared `heldActivity` (Large: "plan approval", tone `idle`, no emphasis), strip "Make · plan approval"
@@ -115,9 +125,15 @@ first", `stage-held.workflow` "the qualified workflow id", each mail kind's `sta
   `flow.review.stage === stage.id` and the stage has `review`.
 - **Saving.** `review` and `reviewSendBacks` are saved in `flows.json` with the flow. A file written before them lacks
   them and loads `newFlow`'s `null` and `{}` (the store's existing missing-field rule, no migration). A present field
-  of the wrong shape makes the file unreadable, as every other field does today (`isFileFlow`).
+  of the wrong shape makes the file unreadable, as every other field does today (`isFileFlow`). Every saved flow
+  carries `"review": null` until it is held, so `isFileFlow` checks
+  `isMissingOr(value.review, (v) => v === null || isStageReview(v))` and `isMissingOr(value.reviewSendBacks, isCounters)`.
+  `isStageReview` alone refuses `null` and would make every `flows.json` unreadable.
 - **Mailbox delivery** (plan.md § Architecture): `stage-held` interrupt, `stage-sent-back` interrupt, `stage-released`
-  record (managers/D20: the user's override never interrupts the manager).
+  record (managers/D20: the user's override never interrupts the manager). A copy follows `policy.ts`'s existing copy
+  rule: `INTERRUPTING_COPY_KINDS` does not change, so a copy of `stage-held` or `stage-sent-back` is `next-turn`, and a
+  copy of `stage-released` stays `record`. This is how the sibling kinds `form-handoff` and `review-reminder` behave,
+  and a manager's copy must not interrupt a second time.
 - **Fixture.** `sample-auri.json`'s Large `planReady` gains the pinned `review` object, verbatim, placed after
   `"auto"`. The sample fixture stays in step with the wigley plugin's `auri.json`, which 05 edits.
 - **`main/start.ts` in this task** (plan.md File Structure): this task changes the `buildMainWorkflow` signature, so
@@ -130,7 +146,18 @@ first", `stage-held.workflow` "the qualified workflow id", each mail kind's `sta
   way. The id union is written out in `contract.ts` (it cannot import `SampleWorkflowId` from `declared/`, which
   imports `contract.ts`); `sample-workflows.ts`'s `SampleWorkflowId` stays as it is. The doc comment of
   `WorkflowSelfTestHooks` gains: "`addSample` enables the sample declaration `id` as `addDeclared` does, until the
-  dispose."
+  dispose." Two enables of one id in one app run are harmless: `mergeDeclared` (`declared/declared-set.ts`) keeps
+  the first entry of an id and ignores the later one until the first is disposed, and each dispose removes only its
+  own entry.
+- **The `workflow.addSample` drive action** (07 needs it: a drive run has no other way to enable the sample Large,
+  and 07 checks the hold live). It is added in `main/drive-actions.ts` beside `reportStep` and `foldTasks`, with
+  description "Enables the sample declared workflow `id` (small, medium, large or spike) for the rest of the run, as
+  the self-test's `addSample` does. `shadowed` is true when a contributed declaration of the same qualified id wins,
+  so the sample is not the one enabled." It validates `id` against the four ids and throws
+  `id must be one of small, medium, large, spike` for any other value. `start.ts`'s dep builds `sample = sampleDeclared(id)`, enables it with the hooks' `addDeclared(sample)` (the body
+  of `addSample`), and returns `{ workflow: sample.id, shadowed }`, where `shadowed` is whether
+  `enabled.enabledWorkflows()` holds an entry of `sample.id` that is not `sample` itself. The drive run never disposes it. `selfTestHooks` is built before the drive
+  actions are added, or the dep reads it late through a lambda.
 - **Compile-only edits.** Changing the `runAction` channel arg and the `review-reminder` data breaks code other tasks
   own. This task makes the smallest edit that keeps `npm run typecheck` green, and the owning task later replaces it:
   - `page/start.ts` (03's file): the invoke at l.239 passes `callerSessionId: null`; 03 fills the real caller.
@@ -184,7 +211,8 @@ GIVEN the page `planReady` stage WHEN `stageStatusText` and `shownRowActivity` r
 | released in `planReady`, idle | `Make · ready` | the stage's `ready to make` |
 | held, but its `stage` another stage id | `Make · ready` | the stage's `ready to make` |
 
-GIVEN a held flow WHEN `statusLine` reads it THEN it is `stageStatusText` followed by the stage's `statusProgress`.
+GIVEN a held flow on a stage whose `statusProgress` gives ` 3/9` WHEN `statusLine` reads it THEN it is
+`Make · plan approval 3/9`: `stageStatusText` followed by the stage's `statusProgress`.
 GIVEN any flow WHEN `isHeldForReview` reads it THEN it is `flow.review?.state === 'held'`.
 
 GIVEN a saved flow with a held review (with `handOff` and `note`) and `reviewSendBacks: { '/r/plan-f/plan.md': 1 }`
@@ -195,10 +223,17 @@ unreadable (`flows.json unreadable; starting with no flows`).
 
 `isStageReview(value)`: an object with `stage` a string, `state` one of the three, `reviewer` a string or null,
 `subject` a string, `heldAt` a number, `handOff` null or `{ messageId: number, takenInTurn: number | null }`, `note` null
-or `{ text: string, from: string }`. `reviewSendBacks` takes the existing `isCounters` check.
+or `{ text: string, from: string }`. `isFileFlow` wraps it as Decisions, Saving says, so a saved `"review": null`
+loads. `reviewSendBacks` takes the existing `isCounters` check.
 
-GIVEN a `stage-held` or `stage-sent-back` message WHEN `deliveryOf` reads it, direct or as a copy, THEN `interrupt`
-direct and by the copy rule as a copy. GIVEN a `stage-released` message THEN `record`, direct and as a copy.
+GIVEN the drive action `workflow.addSample` with `{ "id": "large" }` WHEN it runs THEN the sample Large is enabled
+for the rest of the run and it returns `{ workflow: 'wigley:large', shadowed: false }` when no contributed
+declaration has that id. GIVEN `{ "id": "huge" }` THEN it throws `id must be one of small, medium, large, spike`.
+No unit test: it is a pass-through to `addSample` (`wigley:writing-tests` § What earns neither), proved by 07's drive
+run.
+
+GIVEN a `stage-held` or `stage-sent-back` message WHEN `deliveryOf` reads it THEN it is `interrupt` direct and
+`next-turn` as a copy. GIVEN a `stage-released` message THEN `record`, direct and as a copy.
 
 `newFlow` and `sampleFlow` default `review: null` and `reviewSendBacks: {}`. `sameFlow` compares `review` and
 `reviewSendBacks` by their JSON, as it does `plan` and `counters`, so it stays whole over every saved field.
@@ -221,25 +256,32 @@ subject: STRING, approve: STRINGS, sendBacks: { type: 'integer', minimum: 0 } }`
     `{plan.file}` subject.
   - `Read_$name_IsRefusedWithItsPath` gains one row per reason in the table above, each built with
     `largeWith` on `stage(decl, PLAN_READY)`, plus a `{plan.file}` row in a stage `progress` and one in
-    `actions.clearAndMake.text`.
+    `actions.clearAndMake.text`. Each row expects exactly one reason.
+  - `sendBacks` rows: `-1`, `1.5` and `'2'` are each refused with the `sendBacks` reason.
   - The existing `{plan}` row's reason gains "or a review's subject".
+  - Accepted rows (a `Read_…_Passes` it.each beside the refusals, or the existing accepted-shape test): a review
+    whose `subject` is `{plan}`, built with `largeWith`; a review with `sendBacks: 0`; a review with no `subject`.
 - `templates.test.ts`: the `renderTemplate` table gains a `context` column (undefined for every existing row), with
   rows for `{plan.file}` with a `planFile`, with none, and with `planFile: null`. The `isTemplateVariable` table gains
   `plan.file` → true.
 - `build-main.test.ts`: `Review_SubjectRendersThePlanFile_AndAStageWithoutReviewHasNone` — `planReady`'s subject with a
-  plan folder and without, and `make`'s `review` undefined.
+  plan folder and without, `make`'s `review` undefined, and a `planReady` whose `review` has no `subject` (built
+  with `largeWith`), whose `MainStageReview.subject(flow)` gives `''`.
 - `build-page.test.ts`: `PlanReady_HasCancelThenItsActions_AndItsActivity` also expects `planReady.review` as above.
 - `contract.test.ts`:
-  - the `shownRowActivity` table gains the held, held-busy, revising, released and other-stage rows; its `stageWith`
-    helper takes an optional `review`
+  - the `shownRowActivity` table gains the held, held-busy, revising, released and other-stage rows. The
+    `stageWith` helper today builds id `build`, label `Build`; it gains optional `id`, `label`, `review` and
+    `statusProgress` arguments (defaults: today's values, no review, no progress). The new rows use id `planReady`
+    and label `Make`, and the other-stage row's record names another stage id.
   - new `stageStatusText_ReviewRecord_ReadsItsWord` holds the six rows of the table above, and one assertion that
-    `statusLine` of the held row is `Make · plan approval` followed by the stage's progress
+    `statusLine` of the held row on a `stageWith` whose `statusProgress` gives ` 3/9` is `Make · plan approval 3/9`
 - `flow-store.test.ts`:
   - `Load_ValidFlow_RoundTrips` gains the held-review row
   - `Load_InvalidFlow_DropsAll` gains the three bad-shape rows
+  - `Load_ValidFlow_RoundTrips` also gains a row whose saved `review` is `null`, which loads
   - the defaults table's "no declared-workflow fields" row expects `review: null` and `reviewSendBacks: {}`
-- `policy.test.ts`: the `deliveryOf` table gains `stage-held`, `stage-sent-back` and `stage-released` rows, direct and
-  as a copy.
+- `policy.test.ts`: the `deliveryOf` table gains six rows: `stage-held` direct `interrupt`, copy `next-turn`;
+  `stage-sent-back` direct `interrupt`, copy `next-turn`; `stage-released` direct `record`, copy `record`.
 
 ## Done when
 

@@ -38,7 +38,8 @@ The systems touched:
 
 Each was verified at plan time. `wigley:make` re-runs them before the first group.
 
-- The worktree is on branch `plan-ready-hold` from `origin/main` at `e0b014210`:
+- The worktree is on branch `plan-ready-hold`, rebased on `main` at `a33f4dad3` (Release auri 1.68.0); rebase onto
+  `origin/main` before the first group:
   `git -C /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-plan-ready-hold log --oneline -1`.
 - The stage `planReady` in `/Users/jonathonwigley/Documents/ai/wigley-ai-marketplace/plugins/wigley/auri.json` has
   `auto: "clearAndMake"` and actions `clearAndMake`, `makeInNewSession`, `openPlan`:
@@ -80,6 +81,7 @@ workflow main apply(): foldFlow ─► reviewAfterFold(before, after, signal, sp
     reviewer = sessions.presenterOf(worker): route.reviews ? route.presentIn : null      (managers fills the route)
     hold began        ─► mailbox `stage-held` (interrupt) to the reviewer; receipt ─► handOff.takenInTurn
     presenter changed ─► held moves to the new reviewer (fresh stage-held) · no reviewer ─► released
+    reviewers may have changed (presenter change, opened, demo end) ─► an idle unheld worker on the stage is held
 SessionFlow.review { stage, state: held|revising|released, reviewer, subject, heldAt, handOff, note }
     page:     row tag = heldActivity while held · strip "<label> · <word>" · note line while released
     managers: stop report skips a held stop · review reminder lists held stages · manager flow reads Reviewing
@@ -124,17 +126,24 @@ user's Clear & make / Make in new session ─► ends the hold (override), recor
   report, which need no page change, and keeps its wave.
 - **Restart.** A turn that ended while the app was closed is held on restart.
 - **Takeover** moves the hold to the new manager with a fresh `stage-held`. An unlink releases it with no countdown.
-- **Demo runs.** While the managers demo runs, the workflow ignores presenter-route changes, so the demo cannot
-  release real holds. A worker entering a reviewed stage during the demo waits with no countdown; when the demo ends
-  it is held, or counts down when it has no reviewer [02].
-- **A failed approval** (the action does not run, or throws) puts the hold back, and the manager's command is
-  refused saying the worker is still held [02].
+- **Reviewer changes.** Whenever reviewers may have changed (a presenter change, a flow opened, the demo's end), one
+  re-check runs. Besides moving or releasing a record, it holds an open flow that sits idle on a stage that declares
+  `review`, with no record, whose stage action has not run, when the worker has a reviewer. So a worker linked to a
+  manager after it reached "ready" is held, as one that entered with a manager is [02].
+- **Demo runs.** While the managers demo runs, no re-check runs, so the demo cannot release real holds, and a fold
+  entering a reviewed stage writes no record. Such a worker's countdown waits: it runs nothing while the demo runs.
+  When the demo ends, the re-check holds it when it has a reviewer, else its countdown resumes, and one that ran out
+  fires at once [02].
+- **A failed approval** (the action does not run, or throws) puts the hold back only while the worker is still idle
+  at the held stage with no record; the manager's command is refused saying the worker is still held, or that its
+  review ended [02].
 - **A lost hand-off.** A held stage whose `stage-held` the mailbox refused or dropped is named by the manager's next
   review reminder [04].
 - **Old command.** The manager's old `workflow.<wf>-clearAndMake` run on a held worker counts as an approval with
   that action.
 - **The user's override** records a `stage-released` mailbox event for the manager (record-only, never interrupts:
-  managers/D20).
+  managers/D20), once the action ran. An override whose action fails puts the hold back as a failed approval does,
+  and sends nothing [02].
 
 ### Out of scope
 
@@ -199,6 +208,7 @@ export function stageStatusText(stage: PageStage, flow: SessionFlow): string;
 // WorkflowChannel.invoke.runAction arg gains:  callerSessionId: string | null
 // WorkflowSelfTestHooks gains:  addSample(id: 'small' | 'medium' | 'large' | 'spike'): Disposable;
 //   implemented in workflow main/start.ts as addDeclared(sampleDeclared(id)) [01]; managers' self-test uses it [04]
+// drive action workflow.addSample { id } → { workflow, shadowed }, in workflow main/drive-actions.ts [01]; 07 uses it
 
 // src/plugins/workflow/declared/templates.ts
 export interface TemplateContext { planFile: string | null }
@@ -223,7 +233,7 @@ export interface StageReviews {
   folded(before: SessionFlow, after: SessionFlow): void;
   opened(flow: SessionFlow): void;
   reviewersChanged(): void;
-  acted(sessionId: string, callerSessionId: string | null): void;
+  acted(sessionId: string, callerSessionId: string | null): (ran: boolean) => void;   // the settle
   approve(callerId: string, sessionId: string, action: string | null): Promise<ReviewOutcome>;
   sendBack(callerId: string, sessionId: string, note: string): Promise<ReviewOutcome>;
   handToUser(callerId: string, sessionId: string, note: string): ReviewOutcome;
@@ -261,8 +271,9 @@ The task that owns each file is in brackets.
 - `src/plugins/workflow/contract.ts`, `flow.ts`, `main/flow-store.ts` — the shapes and saving [01]
 - `src/plugins/workflow/declared/workflows-reader.ts`, `templates.ts`, `build-main.ts`, `build-page.ts`,
   `fixtures/sample-auri.json` — reading the declaration, `{plan.file}` [01]
-- `src/plugins/workflow/main/start.ts` — the `buildMainWorkflow` call sites and `selfTestHooks.addSample` [01], so 01
-  compiles alone; the engine wiring in it is 02's
+- `src/plugins/workflow/main/start.ts` — the `buildMainWorkflow` call sites, `selfTestHooks.addSample` and the
+  `addSample` dep of `addDriveActions` [01], so 01 compiles alone; the engine wiring in it is 02's
+- `src/plugins/workflow/main/drive-actions.ts` — the `workflow.addSample` drive action [01]
 - compile-only edits by 01, replaced by the owning task: `workflow/page/start.ts` passes `callerSessionId: null`
   [03 owns], `managers/main/review-reminder.ts` sends `stages: []` [04 owns], and the tests that build a full
   `SessionFlow` or call `buildMainWorkflow` (`board/main/board-rows.test.ts`, `auto-compact/main/start.test.ts`,
@@ -304,7 +315,7 @@ The task that owns each file is in brackets.
 > `wigley:make` ticks a box once its group is committed and proved, and sets `Status: done` in the
 > task document in the same change. The run is done when every box is ticked.
 
-Critical path: 01 → 02 → 06 → 07
+Critical path: 01 → 02 → 06
 
 ### Wave 1
 - [ ] [Declaration, shapes, saving and mailbox kinds](01-declaration-and-shapes.md)
@@ -317,8 +328,18 @@ Critical path: 01 → 02 → 06 → 07
 
 ### Wave 3
 - [ ] [Doc re-read and changelog](06-doc-re-read.md) — after 02, 03, 04, 05
+- [ ] [Final verification](07-final-verification.md) — run last, after the test gate
 
-### Wave 4
-- [ ] [Final verification](07-final-verification.md) — after 06
+## Close order
+
+`wigley:make`'s close runs these, in this order, after every box is ticked. The app's `main` goes first, so an app
+built from `main` knows the `review` field before the plugin update ships it (05, Push order).
+
+1. `wigley-push /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-plan-ready-hold` (the app worktree).
+2. Wait until `origin/main` holds 01's commit: `git -C /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-plan-ready-hold
+   fetch origin`, then `git -C … merge-base --is-ancestor <01's commit> origin/main` exits 0.
+3. `wigley-push /Users/jonathonwigley/Documents/.worktrees/ai-plan-ready-hold` (05's `ai` worktree), which merges it
+   into `main`, pushes it and updates the plugin.
+4. The installed-plugin check 07 names: a drive run's start shows no config problem naming `wigley`.
 
 ## Run log

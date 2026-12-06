@@ -22,7 +22,7 @@ Consumes:
 - `isHeldForReview(flow: SessionFlow): boolean` ← 01
 - the `review-reminder` data's `stages: readonly { workerRowId: string; stage: string; subject: string }[]` ← 01
 - `review` on stage `planReady` of the sample Large in `src/plugins/workflow/declared/fixtures/sample-auri.json` ← 01
-- `WorkflowSelfTestHooks.addSample(id: 'small' | 'medium' | 'large' | 'spike'): Disposable` ← 01 — not in plan.md's shared names yet; see the plan gap reported with this document. It adds the sample declaration `id` as `addDeclared` does, so managers' script reaches the sample Large without importing workflow internals (the layer check lets managers main import only workflow's `contract.ts`).
+- `WorkflowSelfTestHooks.addSample(id: 'small' | 'medium' | 'large' | 'spike'): Disposable` ← 01. It adds the sample declaration `id` as `addDeclared` does, so managers' script reaches the sample Large without importing workflow internals (the layer check lets managers main import only workflow's `contract.ts`). The workflow plugin's own sample Large script enables the same declaration in the same app run; that is harmless, since `mergeDeclared` keeps the first entry of an id and each dispose removes only its own entry (01, Decisions, `addSample`).
 - the workflow engine's hold at runtime (`reviewAfterFold`, the hand-off's `takenInTurn` from the mailbox receipt), built by 02 and read only through `workflow.flows`; no compile dependency, and the self-test group runs at the test gate after every group lands.
 
 Produces:
@@ -46,10 +46,11 @@ Decisions:
 
 `finished({ sessionId, how })` today reports at once. After:
 
-- `how: 'rested'` reports at once, as today.
+- `how: 'rested'` first drops the worker's pending wait (timer included), then reports at once, as today.
 - `how: 'idle'` for a worker settles first. The worker's flow is settled when `deps.flows.get(workerId)` is undefined or its `turnRunning` is false. A settled flow at `finished` runs the decision synchronously, as today, so no timer is armed. An unsettled one is left pending, keyed by worker row id, with a fallback timer of `STOP_REPORT_SETTLE_MS` through `deps.timers`.
 - One `deps.flows.on` listener, made at `createStopReports`, runs the decision for a pending worker whose flow settled, clearing its timer. The fallback timer runs the decision on the flow as it stands then.
 - A second `finished` for a worker still pending drops the first wait, timer included, and waits again. `forget(workerId)` drops its wait. `dispose()` drops every wait and disposes the listener; managers' `start.ts` calls it in the part's stop beside `heldHeard.dispose()`.
+- The decision re-reads `managerOf(workerId)` when it runs: a worker unlinked while it waited has none, so the decision clears the worker's stall timer and returns with nothing sent. It never uses a manager id read at `finished`.
 - The decision: when `isHeldForReview(flow)` is true for the settled flow, nothing is sent. It logs `stop report skipped: <worker title> held for review`, clears the worker's stall timer, and sets `lastReported` to the key the report would have had (the same `sameAs` list, `needsManager` from `waitOf`), so the same stop is not reported once the hold ends. Otherwise the decision is today's `finished` body: `waitOf`, the stall timer, `report`.
 
 GIVEN a worker whose turn ended idle and whose flow is held for review (`turnRunning` false) WHEN `finished` runs THEN no event is sent and the log reads `stop report skipped: Docs audit held for review`
@@ -61,10 +62,16 @@ GIVEN a worker with no flow, or a flow already settled WHEN `finished` runs THEN
 
 ## Review reminder — `review-reminder.ts`
 
-A **due stage** for manager `m` with last finished turn `t`: a flow in `deps.flows.all()` with `review.state === 'held'`, `review.reviewer === m`, no `reminded` entry for its key, and either `review.handOff === null` (the hand-off never reached `m`: the mailbox refused or dropped it, agent's call so a lost hand-off is still named at `m`'s next turn end) or `review.handOff.takenInTurn !== null && review.handOff.takenInTurn <= t`. Its key is `${managerId}\nstage:${workerId}:${heldAt}`, so a stage held again (a new `heldAt`) or moved to another manager is named again. Due stages are listed in `flows.all()` order.
+A **due stage** for manager `m` with last finished turn `t`: a flow in `deps.flows.all()` with `review.state === 'held'`, `review.reviewer === m`, no `reminded` entry for its key, and one of these:
+- `review.handOff.takenInTurn !== null && review.handOff.takenInTurn <= t`, on every path
+- `review.handOff === null`, only in `finished` (`m`'s own idle turn end) and in `seed()`, never in the `flows.on` path. A fresh hold also has `handOff: null` while its `stage-held` send is in flight, so only a turn end, after the hand-off had time to settle, can call a null hand-off lost (agent's call so a lost hand-off is still named at `m`'s next turn end)
+- the earlier-run rule (Decisions), on the `flows.on` path once `seed()` has run
+
+Its key is `${managerId}\nstage:${workerId}:${heldAt}`, so a stage held again (a new `heldAt`) or moved to another manager is named again. The `stage:` after the newline marks a stage key; a form key has a round id there. Due stages are listed in `flows.all()` order.
 
 - `finished` and the existing `held.on` path remind due forms and due stages together, in one `review-reminder` event: `{ kind: 'review-reminder', rounds, stages }`. `stages` holds `{ workerRowId, stage, subject }` per due stage, and `rounds` is `[]` when only stages are due. Nothing is sent when neither is due.
-- A new `deps.flows.on` listener does what `held.on` does: it forgets stage keys no longer held for that manager, then reminds each manager in `lastFinished` that is still a manager. After `seed()` has run, it also reminds each real manager of its earlier-run stages (Decisions) not yet reminded. `dispose()` disposes it.
+- Each prune touches only its own kind of key. `forgetLeftRounds`, on the `held.on` path, forgets only form keys (no `stage:` after the newline) whose round is gone. A new `forgetLeftStages`, on the `flows.on` path, forgets only stage keys whose stage is no longer held for that manager with that `heldAt`. So a forms change never forgets a reminded stage, and a flows change never forgets a reminded form.
+- A new `deps.flows.on` listener runs `forgetLeftStages`, then reminds each manager in `lastFinished` that is still a manager of its due stages and forms by the `flows.on` rules above. After `seed()` has run, it also reminds each real manager of its earlier-run stages (Decisions) not yet reminded. `dispose()` disposes it.
 - `seed()` keeps naming every taken-in form, and also names, for each real manager, every stage held for it whose `heldAt` is earlier than the reminder's creation time, whatever `takenInTurn` holds.
 - A failed send forgets the stage keys it set, as it does round ids.
 - `remind` logs `review reminder: <n> forms → <manager title>` when no stage is due (today's line), and `review reminder: <n> forms, <m> stages → <manager title>` when one is.
@@ -80,6 +87,9 @@ Worker stages wait for your review: <entry>; <entry>. Act on each with run_comma
 GIVEN a stage held for `m` whose hand-off turn 4 took in WHEN `m`'s turn 4 ends THEN one `review-reminder` names it, with `stages: [{ workerRowId: 'w', stage: 'planReady', subject: '/p/docs/features/x/plan-x/plan.md' }]` and `rounds: []`
 GIVEN that stage already reminded WHEN turn 5 ends THEN nothing more is sent
 GIVEN a held stage for `m` with `handOff: null` WHEN `m`'s turn 4 ends THEN the reminder names it
+GIVEN `m` finished turn 4, and then a fresh held stage for `m` lands in `workflow.flows` with `handOff: null` WHEN the flows change THEN nothing is sent
+GIVEN a reminded stage WHEN `forms.held` changes THEN the stage is not named again
+GIVEN a reminder naming a stage whose send fails WHEN the next turn of `m` ends THEN the stage is named again
 GIVEN a held stage whose hand-off has `takenInTurn: null`, one taken in by a later running turn, one held for `n`, or one in state `revising` WHEN `m`'s turn 4 ends THEN nothing is sent
 GIVEN a held stage whose `takenInTurn` is written as 4 after `m`'s turn 4 ended WHEN `workflow.flows` changes THEN the reminder is sent at once
 GIVEN a reminded stage that is released, then held again with a new `heldAt` WHEN the next turn ends THEN it is named again
@@ -123,9 +133,12 @@ Tests:
 - `stop-reports.test.ts` `finished_SendsTheStopEvent` gains the row `given: 'a stop held for review'`: the flow `{ workflow: 'p:large', stage: 'planReady', turnRunning: false, review: <held for row-m> }` gives `sends: []` and `log: ['stop report skipped: Docs audit held for review']`. The fixture's `flows` becomes a writable keyed store, with `on` firing, so the next tests can change a flow.
 - `stop-reports.test.ts` new `finished_WhileTheTurnRuns_WaitsForTheFold` (it.each): a flow `turnRunning: true` at `finished`; then (a) set held and `turnRunning: false` → no send, the skip line, no timer left; (b) set not held and `turnRunning: false` → `needsManager(FLOW_REPORT)`; (c) fire the timer with the flow still running and held → the skip line; (d) fire the timer with it running and not held → the report. Breaks if the decision runs before the fold lands, waits forever, or arms the timer for a settled flow.
 - `stop-reports.test.ts` new `finished_HeldThenAgainUnheld_DropsTheRepeat`: a held skip, then the same stop unheld → `NOTHING_NEW_LINE`, no send. Breaks if the held skip leaves `lastReported` unset.
-- `stop-reports.test.ts` new `forget_WhileWaiting_DropsTheWait`: `finished` with a running flow, `forget`, then the flow settles → no send, no timer.
+- `stop-reports.test.ts` new `forget_WhileWaiting_DropsTheWait` (it.each): `finished` with a running flow, then `forget`, `finished` with `how: 'rested'`, or `dispose()`, then the flow settles → no idle decision, no timer left (the `rested` row sends only its `rested` report).
+- `stop-reports.test.ts` new `finished_TwiceWhileWaiting_WaitsOnce`: two `finished` for a pending worker, then the flow settles → one decision, one timer armed at a time.
+- `stop-reports.test.ts` new `finished_UnlinkedWhileWaiting_SendsNothing`: `finished` with a running flow, the worker unlinked (`managerOf` undefined), then the flow settles → no send, no throw, no timer.
+- `stop-reports.test.ts` `finished_SendsTheStopEvent` gains `given: 'a held stop of a worker whose wait is own-work'`: its stall timer is cleared (`timers` ends at 0).
 - `review-reminder.test.ts` `reviewReminderText` gains rows: one stage with a subject, one with `''`, and one form plus one stage. Each row asserts the full pinned text, since the manager rules read it.
-- `review-reminder.test.ts` `createReviewReminder` gains rows, one per GIVEN of § Review reminder. `startReminder` publishes `workflowFlowsSlot` on its slot store, builds flows with `sampleFlow`, and takes `now` from the test.
+- `review-reminder.test.ts` `createReviewReminder` gains rows, one per GIVEN of § Review reminder, plus: a flow held for real manager `m` with `heldAt` before creation that lands before `seed()` runs → not reminded until `seed()` runs, then reminded. `startReminder` publishes `workflowFlowsSlot` on its slot store, builds flows with `sampleFlow`, and takes `now` from the test.
 - `start.test.ts` `managerBase_SetOnItsChanges` gains rows: `'a worker flow held for it moves it to reviewing'` → `[['m', MANAGING], ['m', REVIEWING]]`; `'a flow held for another row, or revising, does not move it'` → `[['m', MANAGING]]`; `'its held flow released returns it to managing'` → `[['m', MANAGING], ['m', REVIEWING], ['m', MANAGING]]`.
 - `manager-flow.test.ts`: no row. `managerBase` is unchanged.
 

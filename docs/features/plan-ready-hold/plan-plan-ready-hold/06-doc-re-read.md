@@ -20,8 +20,8 @@ Produces: docs that say what the code does, a changelog entry, and the follow-up
 Decisions:
 - **The docs were written before the code** (plan.md § Docs written ahead). Read each one against the code as built
   and change the doc wherever the two differ: a command name, a refusal's text, an event field, a word on the row or
-  strip, the reminder's paragraph, the stop report's wait. Where a doc marks something "planned in
-  `plan-ready-hold`, not built yet", drop the mark once the code has it. The code wins unless it contradicts
+  strip, the reminder's paragraph, the stop report's wait. The docs carry no "planned" mark (plan.md § Docs written
+  ahead), so there is no mark to drop: read each doc's names, words and refusals against the code. The code wins unless it contradicts
   plan.md § Decisions; a contradiction there is a defect in the code, reported back to the run rather than written
   into the doc.
 - **The manager's rules** (`agent-plugin/rules/manager.md`) must quote the reminder's stages paragraph and the
@@ -33,13 +33,19 @@ Decisions:
   make still overrides. Add a `### Added` heading under `## Unreleased` if none is there. No version heading: the
   push route writes it.
 - **Follow-up.** Remove the bullet "A plan-ready hold for the manager's review" from `docs/features/followups.md`
-  (it starts at l.612, measured at plan time, re-verify; it runs until the next bullet). Leave the four follow-ups
+  (it starts at l.609, measured at plan time, re-verify; it runs until the next bullet). Leave the four follow-ups
   plan.md § Out of scope names.
 - **README.** The hold adds no plugin, MCP tool, setting, skill or hook, so `README.md` changes only if a doc
   written ahead touched it and the code differs.
 
 GIVEN the built code WHEN each listed doc is read beside it THEN every name, word and refusal in the doc matches the
-code, and no "planned … not built yet" mark is left for a part that is built
+code
+GIVEN the pinned agent-read texts — each refusal and ok text of 02 § Outcomes and refusals, the three hand-off
+bodies of 02 § Hand-off texts, and 04's reminder stages paragraph — WHEN each text's fixed part (the words between
+its `<…>` names) is grepped as it stands in the built code over `agent-plugin/rules/manager.md`,
+`agent-plugin/rules/worker-of-manager.md`, `docs/features/workflow/design.md`, `docs/features/managers/design.md`
+and `docs/features/mailbox/design.md` THEN every doc that quotes one quotes it exactly; the task reports each doc
+whose quote differs and the fix it made, since a manager acts on those exact words
 GIVEN the branch WHEN `npm run lint` runs THEN `lint:changelog`, `lint:boundary` and the layer check pass
 
 Tests: none added; `scripts/readme-coverage.test.mts` runs in `npm test`.

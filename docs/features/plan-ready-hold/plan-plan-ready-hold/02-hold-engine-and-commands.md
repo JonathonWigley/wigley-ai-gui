@@ -50,7 +50,8 @@ export interface StageReviews {
   folded(before: SessionFlow, after: SessionFlow): void;
   opened(flow: SessionFlow): void;
   reviewersChanged(): void;
-  acted(sessionId: string, callerSessionId: string | null): void;
+  // Ends the record before a main-run action runs; the returned settle takes whether the action ran.
+  acted(sessionId: string, callerSessionId: string | null): (ran: boolean) => void;
   approve(callerId: string, sessionId: string, action: string | null): Promise<ReviewOutcome>;
   sendBack(callerId: string, sessionId: string, note: string): Promise<ReviewOutcome>;
   handToUser(callerId: string, sessionId: string, note: string): ReviewOutcome;
@@ -59,9 +60,17 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews;
 
 // src/plugins/workflow/declared/actions.ts
 // DeclaredActionsDeps gains:
-//   reviewActed(sessionId: string, callerSessionId: string | null): void;
+//   reviewActed(sessionId: string, callerSessionId: string | null): (ran: boolean) => void;
 // DeclaredActions:
 //   run(sessionId: string, action: string, callerSessionId: string | null): Promise<boolean>;
+
+// src/plugins/workflow/declared/countdown.ts
+// AutoStartDeps gains:
+//   // True while the countdown of this flow must not run its action: the demo runs and the flow's stage declares review.
+//   waitsForReview(flow: SessionFlow): boolean;
+// AutoStart gains:
+//   // Arms every known flow whose countdownEndsAt is set and that has no timer.
+//   resume(): void;
 
 // src/plugins/workflow/manifest.ts — commands (all runsIn 'main', group 'workflow', targets true, risky true)
 approveReview:    { label: 'approve the stage a worker is held at for your review', arg: 'string' }
@@ -79,6 +88,8 @@ export interface StageReviewsDeps {
   flows(): readonly SessionFlow[];
   // Writes these fields with no fold, keeping the save time (start.ts's setFlowFields).
   setReview(sessionId: string, patch: Partial<Pick<SessionFlow, 'review' | 'reviewSendBacks'>>): void;
+  // autoStart.cancel: writes countdownEndsAt null and stops the session's timer.
+  cancelCountdown(sessionId: string): void;
   // The MainStageReview of the flow's stage in its registered workflow; null for none.
   specOf(flow: SessionFlow): MainStageReview | null;
   // The flow's declared workflow and the declaration of its current stage; null when the flow has neither.
@@ -107,39 +118,72 @@ export interface StageReviewsDeps {
   and `risky: true`, so the manager exemption (`manager-exemption.ts`, which already covers `workflow`) runs them with
   no Allow. The target is the worker's row id, and the caller is `callerSessionId`.
 - **Restart** (plan.md): a turn that ended while the app was closed folds as a replay through `apply`, so it holds
-  like a live fold.
+  like a live fold. A replayed event at or before the last save folds only the running state (`applyReplayed`), so
+  a flow saved idle on the reviewed stage with no record is held by `opened`'s re-check instead.
 - **Takeover** (plan.md): a held record moves to the new reviewer, with a fresh `heldAt` and a fresh `stage-held`. A
   revising record changes its reviewer only. An unlink releases with no note and no countdown.
-- **Demo** (plan.md, OPEN 8 option b): while `demo.run` reads `running`, presenter changes and `opened` leave every
-  record as it is. The fold step keeps a record's own reviewer, so a demo cannot release a revising record. When
-  `running` turns false, `reviewersChanged()` runs once. Workflow reads the slot through `reads.main: ['demo']`, as
-  managers' `reads` does for its slots.
-  - **Entry during the demo** (agent's call: `presenterOf` answers with the demo's links while it runs, so the real
-    reviewer is unknown): a fold entering a stage that declares `review` writes no record and starts no countdown
-    while the demo runs. When `running` turns false, `reviewersChanged()` also re-runs entry for every open flow that
-    sits idle on a stage declaring `review` with `review === null` and whose stage was entered while the demo ran:
-    held when `deps.reviewerOf` names a reviewer, else the countdown starts as on a normal entry. Test
-    `EntryWhileTheDemoRuns_WaitsWithNoCountdown_ThenHoldsOrCountsDownWhenItEnds`.
+- **The re-check** (plan.md § Decisions, Reviewer changes): whenever reviewers may have changed — a
+  `sessions.onPresenterChanged`, `opened`, and the demo's end — the re-check runs. It covers two kinds of flow:
+  - a flow with a held or revising record: the re-check table in § Runtime behaviour
+  - a flow with no record: an open flow that is idle (`!isBusy(flow)`), on a stage that declares `review`
+    (`deps.specOf(flow) !== null`), with `review === null`, whose stage action has not run, is held when
+    `deps.reviewerOf` names a reviewer. So a worker linked to a manager after it reached the stage, or a worker that
+    reached it during the demo, is held as a worker that entered with a reviewer is.
+  - "Its stage action has not run" is read from `actedInStage`, an in-memory `Set<string>` of session ids in
+    `stage-reviews.ts`. A settle with `ran: true` (see `acted`) adds the session. `folded(before, after)` deletes it
+    when the fold changed the stage or the workflow, and `opened` and a closed flow start without it. It is not
+    saved: every Large action leaves `planReady` once it runs, so after a restart the stage alone tells.
+- **Demo** (plan.md, OPEN 8 option b): while `demo.run` reads `running`, no re-check runs: presenter changes and
+  `opened` leave every record and every flow as they are. The fold step keeps a record's own reviewer and passes
+  `reviewer` null to rule 2, so a demo cannot release a revising record, and a fold entering a reviewed stage during
+  the demo writes no record. The countdown of such a flow starts as on a normal entry, but it waits: `fire` runs
+  nothing for a flow whose stage declares `review` while the demo runs (§ Runtime behaviour, `countdown.ts`). When
+  `running` turns false, `reviewersChanged()` runs the re-check, which holds each such flow that has a reviewer, then
+  `autoStart.resume()` re-arms each countdown still set; one that ran out during the demo fires at once. The rule is
+  broader than its reason: `presenterOf` answers with demo links only while the managers step publishes them, but
+  the wait covers the whole demo, a harmless over-wait.
+- **Reading the demo slot.** `demoRunSlot` is published by the demo page; workflow main reads it through
+  `api.state.read(demoRunSlot)`, as `demo/main/start.ts` does, and declares it with `reads.main: ['demo']`, as
+  mailbox's manifest declares `reads.main: ['managers']`.
+- **An unregistered workflow keeps its record.** `afterFold` returns `after` unchanged when `deps.declOf(after)` is
+  null (the flow's workflow is not registered now, such as a plugin briefly gone, or a drive run before
+  `workflow.addSample`), and the re-check skips such a flow. This matches `flow-store`'s rule that such a flow keeps
+  its run (`Open_SavedWorkflow`).
 - **Old command** (plan.md): a declared action run whose caller is the record's reviewer ends the record as the
   reviewer's own decision. No `stage-released` is sent.
 - **The user's override** (plan.md; managers/D20): any other run of a main-run action ends the record first. When the
-  record had a reviewer, the override sends that reviewer a record-only `stage-released`.
+  record had a reviewer and the action ran, the override sends that reviewer a record-only `stage-released`.
   - "Any other run" means the caller is null (a click or a key) or another session.
   - The hold ends after the action's `enabled` and plan checks pass, and before the action runs. Of two quick runs,
     only the first meets a record, and a run that would do nothing leaves the hold up.
+  - An action that then does not run (it rejects) gets the put-back rule below, and no `stage-released` is sent:
+    the manager hears only of an action that happened (agent's call, the same rule as a failed approval). The old
+    command's run by the reviewer gets the same put-back.
   - `cancelCountdown`, and `openPlan` (which runs in the page), never end a hold.
-- **Countdown** (plan.md): none starts while `flow.review !== null`. An entry hold is written in `apply` before the
-  observers hear the fold, so the countdown observer sees it. Every write of a record (entry, re-hold, takeover)
-  also writes `countdownEndsAt: null`, so a countdown already running stops and the page's Cancel action, which is
-  available while `countdownEndsAt !== null`, never shows on a held worker (03 consumes this).
+- **The put-back rule** (approve, the override, the old command): the record `R` that a run ended is written back,
+  with `cancelCountdown`, only when all of these hold: the flow exists, its `workflow` is the one at the run's
+  start, `flow.stage === R.stage`, `!isBusy(flow)`, and `flow.review === null`. Otherwise the flow keeps no record,
+  and the line `review of <worker> not put back: it left <stage> or started a turn` is logged.
+- **Countdown** (plan.md): none starts or fires while `flow.review !== null`. Three parts make it so:
+  - Every record a fold writes (rules 2 and 3) also writes `countdownEndsAt: null` on the returned flow. The fold's
+    record is written in `apply` before the observers hear the fold, so `autoStart.folded` syncs a flow with no
+    countdown and stops its timer.
+  - Every record written outside a fold (the re-check's hold and takeover, a put-back) is written with `setReview`,
+    then `deps.cancelCountdown(sessionId)` runs, which writes `countdownEndsAt: null` and stops the timer.
+  - `fire` returns before it runs the action when `flow.review !== null`.
+  So the page's Cancel action, which is available while `countdownEndsAt !== null`, never shows on a held worker
+  (03 consumes this).
 - **Send-backs** count per rendered subject, in `reviewSendBacks[subject]`, capped by `MainStageReview.sendBacks`. A
   claim never resets the count. A new plan folder is a new subject, so it starts at 0 (plan.md).
 - **Sending order.**
-  - `sendBack` sends the note first and writes `revising` only once the mailbox took it. A refusal leaves the hold
-    as it was.
+  - `sendBack` writes `revising` and the count + 1 first, then sends the note. So the worker's turn that the note
+    starts always ends on a `revising` record, which rule 3 holds again. A mailbox refusal rolls back: when the
+    record is still the `revising` record this call wrote (same `heldAt`, state `revising`), `R` and the old count
+    are written back; otherwise nothing is written back.
   - `approve` ends the hold, then runs the action. An action that then does not run (resolves false or rejects)
-    puts the record back as it was before the approve, so the worker stays held for its manager and its row tells
-    the truth (agent's call: a failed approval is no decision).
+    gets the put-back rule, so the worker stays held for its manager when it is still idle at the stage (agent's
+    call: a failed approval is no decision). When the put-back rule leaves no record, the refusal says the review
+    ended.
 - **A hand-off the mailbox refuses or drops** is logged, and the record stays held with no hand-off. `opened` sends
   a held record's missing hand-off again, and the reminder (04) names held stages.
 - **Labels and words**: `MainStageReview` carries no labels. The hand-off texts read the workflow label, the stage
@@ -147,20 +191,24 @@ export interface StageReviewsDeps {
 
 ## `reviewAfterFold` rules (pure, in order; returns `after` itself when nothing applies)
 
-`R = after.review` (`foldFlow` carries it over from `before`).
+`R = after.review` (`foldFlow` carries it over from `before`). Rules 1 to 3 run in order on one working flow `f`,
+which starts as `after`; each rule reads the `f` the rule before it left.
 
-1. `R !== null` and any of these holds → `{ ...after, review: null }` (`reviewSendBacks` kept):
+1. `R !== null` and any of these holds → `f = { ...after, review: null }` (`reviewSendBacks` kept), and the pass
+   goes on to rule 2:
    - `after.workflow !== before.workflow`
    - `after.stage !== R.stage`
    - `spec === null`, meaning the stage no longer declares a review
-2. `R === null`, the fold entered the stage (`after.stage !== before.stage || after.workflow !== before.workflow`),
-   `spec !== null` and `reviewer !== null` → `review: { stage: after.stage, state: 'held', reviewer, subject:
-   spec.subject(after), heldAt: now, handOff: null, note: null }`.
-3. `R.state === 'revising'`, `signal.type === 'turnEnded'` and `!isBusy(after)`. The flow is in `R.stage` by rule 1.
-   - `reviewer !== null` → `{ ...R, state: 'held', reviewer, subject: spec.subject(after), heldAt: now, handOff:
-     null, note: null }`
-   - `reviewer === null` → `{ ...R, state: 'released', reviewer: null, handOff: null, note: null }`
-4. Otherwise `after`.
+2. `f.review === null`, the fold entered the stage (`after.stage !== before.stage || after.workflow !==
+   before.workflow`), `spec !== null` and `reviewer !== null` → `f = { ...f, countdownEndsAt: null, review: { stage:
+   after.stage, state: 'held', reviewer, subject: spec.subject(after), heldAt: now, handOff: null, note: null } }`.
+   So a fold that moves straight from one reviewed stage to another clears the old record and holds the new stage.
+3. `R.state === 'revising'`, `f.review === R`, `signal.type === 'turnEnded'` and `!isBusy(after)`:
+   - `reviewer !== null` → `f = { ...f, countdownEndsAt: null, review: { ...R, state: 'held', reviewer, subject:
+     spec.subject(after), heldAt: now, handOff: null, note: null } }`
+   - `reviewer === null` → `f = { ...f, countdownEndsAt: null, review: { ...R, state: 'released', reviewer: null,
+     handOff: null, note: null } }`
+4. Return `f`. When no rule changed it, `f` is `after` itself (`toBe`).
 
 ## Hand-off texts (pinned)
 
@@ -240,13 +288,16 @@ Then each method's own checks:
 | approve | action not in `spec.approve` | refusal `"<arg>" is not an action this review approves: use "" or one of <ids joined ", ">.` |
 | approve | `isBusy(flow)` | refusal `"<worker>" is busy: approve once its turn ends.` |
 | approve | ran | the record is set to null, then `runAction(row, actionCommandShortId(workflow, id), caller)` resolves true → ok `Approved "<worker>": <label> runs.` |
-| approve | resolved false | the record is put back as it was; refusal `<label> did not run for "<worker>": the workflow log says why. It is still held for your review.` |
-| approve | rejected | the record is put back as it was; refusal `<label> failed for "<worker>": <error text>. It is still held for your review.` |
+| approve | resolved false, put back | refusal `<label> did not run for "<worker>": the workflow log says why. It is still held for your review.` |
+| approve | resolved false, not put back | refusal `<label> did not run for "<worker>": the workflow log says why. Its review ended: it left <stage> or started a turn.` |
+| approve | rejected, put back | refusal `<label> failed for "<worker>": <error text>. It is still held for your review.` |
+| approve | rejected, not put back | refusal `<label> failed for "<worker>": <error text>. Its review ended: it left <stage> or started a turn.` |
 | sendBack | `note.trim() === ''` | refusal `The note is empty: write what the worker should change.` |
 | sendBack | used ≥ cap | refusal `<used> of <cap> used: approve it or hand it to the user` (Large: `2 of 2 used: approve it or hand it to the user`) |
-| sendBack | the mailbox refuses | refusal `The note did not reach "<worker>": <mailbox refusal>. It stays held for your review.` |
-| sendBack | sent, record unchanged since (same `heldAt`, still held) | write `review: { ...R, state: 'revising', handOff: null }` and `reviewSendBacks[subject] = used + 1` → ok `Sent "<worker>" back with your note (<left> of <cap> send-backs left). It comes back for your review when its turn ends.` |
-| sendBack | sent, record changed meanwhile | refusal `The note reached "<worker>", but its review ended meanwhile.` |
+| sendBack | before the send | write `review: { ...R, state: 'revising', handOff: null }` and `reviewSendBacks[subject] = used + 1`, then send `stage-sent-back` |
+| sendBack | the mailbox refuses, rolled back | refusal `The note did not reach "<worker>": <mailbox refusal>. It stays held for your review.` |
+| sendBack | the mailbox refuses, record changed meanwhile (no roll back) | refusal `The note did not reach "<worker>": <mailbox refusal>. Its review changed meanwhile.` |
+| sendBack | sent | ok `Sent "<worker>" back with your note (<left> of <cap> send-backs left). It comes back for your review when its turn ends.` |
 | handToUser | `note.trim() === ''` | refusal `The note is empty: write what the user should know.` |
 | handToUser | ok | write `review: { ...R, state: 'released', reviewer: null, handOff: null, note: { text: note.trim(), from: <reviewer title> } }` → ok `Handed "<worker>" to the user with your note.` |
 
@@ -260,10 +311,11 @@ The note is sent trimmed.
 3. the existing put, claim and run-log steps on `after`, then `tellFolded` and `runWriter.folded`
 4. `reviews.folded(before, after)`
 
-`afterFold` calls `reviewAfterFold(before, after, signal, deps.specOf(after), reviewer, clock.now())`. The `reviewer`
-argument is:
-- `after.review.reviewer`, while the demo runs and `after` holds a record
-- `deps.reviewerOf(after.sessionId)` otherwise
+`afterFold` returns `after` itself when `deps.declOf(after)` is null (Decisions, An unregistered workflow). Else it
+calls `reviewAfterFold(before, after, signal, deps.specOf(after), reviewer, clock.now())`. The `reviewer` argument
+is:
+- while the demo runs: `after.review?.reviewer ?? null`, so no new record is written
+- otherwise: `deps.reviewerOf(after.sessionId)`
 
 GIVEN a worker with a reviewing route WHEN a live or replayed fold enters a stage declaring `review` THEN the flow is
 held for the reviewer, and no countdown starts.
@@ -272,8 +324,10 @@ GIVEN the same with no route, or a route whose `reviews` is false THEN no record
 today.
 
 **Hand-off.** `folded(before, after)` sends `stage-held` when `after.review` is held with `handOff === null`, and
-`before.review` was null, not held, or had another `heldAt`. Once `send` resolves ok, `handOff` becomes `{ messageId,
-takenInTurn: null }`, if the record is still held with the same `heldAt` and reviewer. Then:
+`before.review` was null, not held, or had another `heldAt`. The re-check's hold and takeover send it the same way.
+Once `send` resolves ok, the line `stage-held sent to <reviewer> for <worker> (message #<id>)` is logged, and
+`handOff` becomes `{ messageId, takenInTurn: null }`, if the record is still held with the same `heldAt` and
+reviewer. Then:
 - the send's `receipts` promise and every `mailbox.receipt` event (`deps.onReceipt`) set `takenInTurn` when all of
   these hold:
   - the receipt's `messageId` is the hand-off's
@@ -290,38 +344,52 @@ the record stays held with `handOff: null`.
 
 **`opened(flow)`**, called by `openFlow` after the observers and the base fold, on `store.get(sessionId)`:
 - does nothing while the demo runs
-- for a held or revising record, applies the reviewer re-check below
+- runs the re-check below on the flow
 - then a held record with `handOff === null` sends its hand-off
 
 **`reviewersChanged()`**, run on `sessions.onPresenterChanged` under `whenReady`, and once when `demo.run`'s `running`
 turns false:
 - does nothing while the demo runs
-- otherwise runs the reviewer re-check for every open flow with a held or revising record
+- otherwise runs the re-check on every open flow
 
-The re-check sets `new = deps.reviewerOf(sessionId)`:
+The re-check skips a flow whose workflow is not registered (`deps.declOf(flow) === null`). It sets `new =
+deps.reviewerOf(sessionId)`:
 
 | Record | `new` | Result |
 |---|---|---|
+| none; idle on a stage whose `specOf` is not null; not in `actedInStage` | a row | `{ stage: flow.stage, state: 'held', reviewer: new, subject: spec.subject(flow), heldAt: now, handOff: null, note: null }`, then `cancelCountdown`, then a `stage-held` to `new` |
+| none, any other case | any | unchanged |
 | held or revising | same as the record's | unchanged |
 | held or revising | null | `{ ...R, state: 'released', reviewer: null, handOff: null, note: null }`, logged |
-| held | another row | `{ ...R, reviewer: new, heldAt: now, handOff: null }`, then a fresh `stage-held` to `new` |
+| held | another row | `{ ...R, reviewer: new, heldAt: now, handOff: null }`, then `cancelCountdown`, then a fresh `stage-held` to `new` |
 | revising | another row | `{ ...R, reviewer: new }`, no mail |
 
-**`acted(sessionId, caller)`**, called by `actions.run` through `reviewActed`:
+**`acted(sessionId, caller)`**, called by `actions.run` through `reviewActed`. It acts on the record at once and
+returns a settle that `actions.run` calls once with whether the action ran:
 
-| Record | Caller | Result |
-|---|---|---|
-| none | any | nothing |
-| any state | the record's reviewer (not null) | review null, logged as the reviewer's approval, no mail |
-| any state, reviewer not null | null or another session | review null, `stage-released` to the old reviewer |
-| released (reviewer null) | null or another session | review null, no mail |
+| Record | Caller | At once | Settle `ran: true` | Settle `ran: false` |
+|---|---|---|---|---|
+| none | any | nothing | add to `actedInStage` | nothing |
+| any state | the record's reviewer (not null) | review null, logged as the reviewer's approval | add to `actedInStage`; no mail | the put-back rule; no mail |
+| any state, reviewer not null | null or another session | review null | add to `actedInStage`; `stage-released` to the old reviewer, logged as `review of <worker> ended by the user: stage-released to <reviewer>` | the put-back rule; no mail |
+| released (reviewer null) | null or another session | review null | add to `actedInStage`; no mail | the put-back rule; no mail |
 
 **`actions.ts`.** `run(sessionId, action, callerSessionId)`. After the `enabled` and `lacksPlan` checks pass, and before
-`runDeclared`, it calls `deps.reviewActed(sessionId, callerSessionId)`. `cancelCountdown` returns before reaching it.
-`start.ts` passes the channel arg's `callerSessionId` to it. The countdown's auto run passes `null`, and `approve`
-passes the caller, whose record is already null.
+`runDeclared`, it calls `settle = deps.reviewActed(sessionId, callerSessionId)`. It then awaits `runDeclared`: when it
+resolves, `settle(true)` and the run resolves true; when it rejects, `settle(false)` and the run rethrows.
+`cancelCountdown` returns before reaching it. `start.ts` passes the channel arg's `callerSessionId` to it. The
+countdown's auto run passes `null`, and `approve` passes the caller, whose record is already null.
 
-**`countdown.ts`.** `startCountdown`'s condition gains `flow.review === null`. The module comment names the rule.
+**`countdown.ts`:**
+- `startCountdown`'s condition gains `flow.review === null`.
+- `fire(sessionId)`: when `deps.waitsForReview(flow)` is true, it returns first, before it writes
+  `countdownEndsAt`: the countdown stays set and its timer is gone (the timer is forgotten before `fire` runs), so it
+  waits. Otherwise it writes `countdownEndsAt: null` and syncs as today, then returns before it runs the action when
+  `flow.review !== null`.
+- `resume()` calls `sync` on every session in `sessionIds`; `countdown.sync` arms each flow whose `countdownEndsAt`
+  is set and that has no timer. A countdown already past its end fires at once.
+- The module comment names the three rules.
+- `start.ts` builds `waitsForReview: (flow) => isDemoRunning() && specOf(flow) !== null`.
 
 **`manifest.ts`:**
 - `dependsOn.main` gains `'mailbox'`
@@ -339,19 +407,23 @@ passes the caller, whose record is already null.
 - `reviewerOf` reads `sessions.presenterOf(id)`: `route !== null && route.reviews ? route.presentIn : null`
 - `specOf` finds the flow's stage in `workflowOf(flow)?.stages`
 - `declOf` reads `enabled.workflowOf(flow)` and its stage with `flow.stage`
-- `setReview` is `setFlowFields`
+- `setReview` is `setFlowFields`, and `cancelCountdown` is `autoStart.cancel`
 - `title` is `sessions.label(id) ?? id`
 - `onReceipt` is `events.on('mailbox.receipt', …)`, and `onTurnStarted` is `events.on('chat.turnStarted', …)`
 - `sessions.onPresenterChanged(() => void whenReady(() => reviews.reviewersChanged(), undefined))`
-- `demoRun.on`: a change from running to not running calls `reviewersChanged()` under `whenReady`
+- `demoRun.on`: a change from running to not running calls `reviewersChanged()`, then `autoStart.resume()`, under
+  `whenReady`
 
 ## Tests
 
 - `review-fold.test.ts` — `reviewAfterFold_Rules`, one row per case:
-  - entering with a reviewer holds
+  - entering with a reviewer holds, with `countdownEndsAt` null on a flow that had one set
   - entering with no reviewer, and entering a stage with no spec, return `after` itself
   - leaving the stage, a workflow change, and a spec gone each clear the record and keep `reviewSendBacks`
-  - revising, then an idle `turnEnded` with a reviewer, holds again with a new `heldAt` and a re-rendered subject
+  - a held record in reviewed stage A, then a fold straight into reviewed stage B with a reviewer: the record is
+    for B, with a new `heldAt`
+  - revising, then an idle `turnEnded` with a reviewer, holds again with a new `heldAt`, a re-rendered subject and
+    `countdownEndsAt` null
   - the same with no reviewer releases
   - revising, then a `turnEnded` while a subagent runs, is unchanged
   - revising, then `planChanged`, is unchanged
@@ -359,39 +431,69 @@ passes the caller, whose record is already null.
   - Each row's `now` and subject differ from every other value.
 - `stage-reviews.test.ts`, on fakes for every dep:
   - `folded_HoldBegan_SendsStageHeldToTheReviewer`: the whole request for the sample Large, the body in full (an agent
-    reads it), then `handOff.messageId` written
+    reads it), then `handOff.messageId` written and the `stage-held sent to …` line logged
+  - `HandOffTexts_FullBodies` (it.each, each body asserted in full, since an agent reads it): `stage-held` with an
+    empty subject (`Do one of these, each with session "<row>":`); `stage-sent-back` with a subject and with an
+    empty one (`Revise your work`); `stage-released`
   - `HandOff_Refused_KeepsTheHeldRecordAndLogs`
   - `HandOff_Receipt_SetsTakenInTurn`, a table: `delivered` turn 7 → 7; `read` after turn 4 started → 4; `dropped`,
     a copy, another message id and another row each → null; a second receipt after one set it → unchanged
-  - `afterFold_Reviewer_RouteOrTheRecordsWhileTheDemoRuns`
-  - `ReviewerRecheck_Table`: the four re-check rows, plus "the demo runs → unchanged", through `reviewersChanged` and
-    through `opened`
+  - `afterFold_Reviewer_RouteOrTheRecordsWhileTheDemoRuns`: with the demo running, a fold entering the reviewed stage
+    writes no record; a revising record re-holds for its own reviewer
+  - `afterFold_UnregisteredWorkflow_KeepsTheRecord`: `declOf` null → `after` itself, the record kept
+  - `ReviewerRecheck_Table`: the four record rows; the no-record rows (idle on the reviewed stage with a reviewer →
+    held, `cancelCountdown` called, `stage-held` sent; busy → unchanged; in `actedInStage` → unchanged; no reviewer →
+    unchanged; a stage with no spec → unchanged; an unregistered workflow → unchanged); and "the demo runs →
+    unchanged". Each through `reviewersChanged` and through `opened`
+  - `actedInStage_LeavingTheStage_Forgets`: a settle `ran: true`, then a fold to another stage and back with no
+    reviewer, then a reviewer appears → held
   - `opened_HeldWithNoHandOff_SendsIt`
   - `NotHeldForTheCaller_RefusesEveryMethod`: the four refusals × the three methods
   - `approve_Refusals`: unknown action, busy
   - `approve_DefaultOrNamedAction_EndsTheHoldThenRunsItWithTheCaller`: `null` → `<wf>-clearAndMake`;
     `'makeInNewSession'` → that one; the record is null before `runAction` is called
-  - `approve_ActionDidNotRunOrRejected_PutsTheHoldBackAndReportsIt`
+  - `approve_ActionDidNotRunOrRejected_PutBackOnlyWhileIdleInTheStage` (it.each over resolved false and rejected):
+    still idle in the stage → the record put back with `cancelCountdown`, the "still held" refusal; a clear that
+    ran before the throw and moved the flow to another stage → no record, the "review ended" refusal; a turn
+    running → no record, the "review ended" refusal; a new record written meanwhile → that record kept
   - `sendBack_Table`:
     - an empty note
     - the cap reached: `2 of 2 used: approve it or hand it to the user`
-    - a mailbox refusal leaves the record held
-    - a send writes `revising` with the count +1 for that subject, and `stage-sent-back` carries the note and
-      `sendBacksLeft`
+    - the record reads `revising` with the count + 1 when `mailbox.send` is called
+    - a mailbox refusal rolls back to the held record and the old count
+    - a mailbox refusal after the record changed meanwhile writes nothing back and gives the "changed meanwhile"
+      refusal
+    - a send gives the ok text, and `stage-sent-back` carries the note and `sendBacksLeft`
+    - a `turnEnded` folded while the send is pending holds again (rule 3), and the send still gives the ok text
     - another subject counts from 0
-    - a record changed during the send is refused
   - `handToUser_EmptyNoteRefused_ElseReleasedWithTheNote`
-  - `acted_Table`: the four rows above, with the mail each sends or does not
+  - `acted_Table`: the four rows above, each settled `ran: true` and `ran: false`, with the mail each sends or does
+    not and the put-back each makes
 - `actions.test.ts` — `Run_ReviewActedBeforeAMainRunAction_WithTheCaller`: `clearAndMake` with caller `m1` calls
-  `reviewActed('s1', 'm1')` before `clear`; `cancelCountdown` and a disabled `clearAndMake` call it not at all. The
-  existing rows pass `null` as the caller.
-- `countdown.test.ts` — the `$name starts no countdown` table gains "a fold into planReady with a review record".
+  `reviewActed('s1', 'm1')` before `clear`, and its settle with `true` once the send resolves; a `clear` that
+  rejects calls the settle with `false` and the run rejects; `cancelCountdown` and a disabled `clearAndMake` call it
+  not at all. The existing rows pass `null` as the caller.
+- `countdown.test.ts`:
+  - the `$name starts no countdown` table gains "a fold into planReady with a review record"
+  - new `fire_ReviewOrDemoWait_RunsNothing` (it.each): a countdown running, then a record written with
+    `cancelCountdown` → the timer cleared, nothing runs; a timer firing on a flow with a record → `countdownEndsAt`
+    null, nothing runs; a timer firing while `waitsForReview` is true → `countdownEndsAt` kept, nothing runs
+  - new `resume_ArmsAWaitingCountdown`: after a waited `fire`, `waitsForReview` false and `resume()` → the action
+    runs once
 - `start.test.ts`, the hook-up proved once per path, on a fake mailbox and a sessions fake whose `presenterOf` the
   test sets:
   - `ReviewStage_FoldIn_HoldsSendsStageHeldAndStartsNoCountdown`, with `autoStart` listing the workflow
   - `ReviewStage_NoReviewer_CountsDownAsBefore`
   - `Restart_SavedHeldRecordWhoseReviewerWent_IsReleasedAtOpen`
+  - `Restart_TurnEndedWhileClosed_Holds` (it.each): a replayed `turnEnded` (`origin: 'replay'`, `at` after the last
+    save) that enters `planReady` → held; one at or before the save (`foldRunningState`, no fold) on a flow saved
+    idle on `planReady` with no record → held by `opened`'s re-check
+  - `PresenterAppears_IdleOnTheReviewedStage_Holds`: a worker with no route counting down on `planReady`, then a
+    reviewing route → held, `stage-held` sent, the countdown cleared
   - `PresenterChanged_WhileTheDemoRuns_LeavesTheRecord_ThenRechecksWhenItEnds`
+  - `EntryWhileTheDemoRuns_CountdownWaits_ThenHoldsOrRunsWhenItEnds` (it.each): a fold into `planReady` while the
+    demo runs writes no record and its countdown fires nothing; when the demo ends, with a reviewing route → held
+    and the countdown cleared; with none → the countdown runs `clearAndMake`
   - `ApproveReviewCommand_HeldForTheCaller_EndsTheHoldAndRunsClearAndMake`
   - `ApproveReviewCommand_NoTarget_Throws`
   - `RunAction_UsersClearAndMakeOnAHeldWorker_SendsStageReleased`
@@ -400,7 +502,9 @@ passes the caller, whose record is already null.
 
 `npm run typecheck` and `npm run lint` pass, the layer check included, with `mailbox` in `dependsOn.main` and `demo`
 in `reads.main`. The test gate runs the tests above. Live checks of the hold (row tag, strip, the manager's turn) are
-in the final verification task.
+in the final verification task. The old command counting as an approval end to end needs 03's caller in
+`page/start.ts`: this task proves it at `actions.run` with a direct caller (`actions.test.ts`), and 03 and 07 prove
+the whole path.
 
 ## Commit
 

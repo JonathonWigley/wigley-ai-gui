@@ -34,7 +34,7 @@ Consumes:
 - `WorkflowChannel.invoke.runAction(arg: { sessionId: string; action: string; callerSessionId: string | null })` ← 01; 01 passes `callerSessionId: null` at `page/start.ts` l.239, and this task replaces that
 - `review` on stage `planReady` of the sample Large (`sample-auri.json`), so `sampleDeclared('large')` carries it ← 01
 - `sampleFlow` defaulting `review: null` and `reviewSendBacks: {}` ← 01
-- at runtime only, read through `workflow.flows`: 02 writes the record (held, revising, released), writes `note.from` as the manager's name (see the gap in the report), and writes `countdownEndsAt: null` while a record exists, so the `Cancel` action (`available` while `countdownEndsAt !== null`, `declared/build-page.ts` l.176, measured at plan time, re-verify) does not show while held. No compile dependency on 02.
+- at runtime only, read through `workflow.flows`: 02 writes the record (held, revising, released), writes `note.from` as the manager's title (`deps.title(reviewer)`, 02 § Outcomes, `handToUser`), and writes `countdownEndsAt: null` while a record exists, so the `Cancel` action (`available` while `countdownEndsAt !== null`, `declared/build-page.ts` l.176, measured at plan time, re-verify) does not show while held. No compile dependency on 02.
 
 Produces:
 - `StripInput` gains `note: { from: string; text: string } | null;` in `src/plugins/workflow/layouts/layout.d.ts` (`SidePaneInput` gets it through `extends`)
@@ -46,7 +46,7 @@ Produces:
 
 ## Decisions
 
-Every line number below was measured at plan time on `e0b014210`; re-verify each before editing, since 01 lands
+Every line number below was measured at plan time on `e0b014210` (the page files are unchanged at `a33f4dad3`); re-verify each before editing, since 01 lands
 first and moves some of them.
 
 - **Side bar row tag** (plan.md § Decisions, Side bar row; form 3). 01's `shownRowActivity` already gives the held
@@ -95,9 +95,11 @@ first and moves some of them.
   `manifest.ts` (02's file) does not change:
   - `page/start.ts` `registerActions`' handler (l.270) and `runOnSelected` (l.397) read `callerSessionId` from their
     context and pass it to `runOnTarget` / the stage action run.
-  - Both run `workflow.stageAction` through `api.commands.runFor(workflowStageActionCommand.id, { sessionId, action },
-    { callerSessionId })` when a caller is set, and through `runKey` as today when none is, each wrapped by
-    `runLogged` as `runKey` is.
+  - Both run `workflow.stageAction` through
+    `runLogged(workflowStageActionCommand.id, log, () => api.commands.runFor(workflowStageActionCommand.id, { sessionId,
+    action }, { callerSessionId }))` when a caller is set, and through `runKey` as today when none is. `runLogged` is
+    the helper `runKey` already uses (`src/shared/page/layout-host/base-kit.ts` l.193): a throw at the call logs
+    `command <id> failed: <text>`, and a rejection is logged by the command core, so both paths fail the same way.
   - The `stageAction` handler (l.434) reads `callerSessionId` from its context and calls
     `view.runFor(arg.sessionId, arg.action, callerSessionId ?? null)`.
   - `view.runFor` passes it to `workflow.runAction(sessionId, spec.command, flow, callerSessionId)` (l.874). The
@@ -111,7 +113,9 @@ first and moves some of them.
 - **Preview samples** (`declared/preview.ts`). `previewFlows` keeps one sample per stage, in stage order. After the
   sample of each stage whose declaration has `review`, it adds three samples of that stage, idle, with
   `countdownEndsAt: null`, each with `review: sampleStageReview(stage.id, <state>, <plan file>, now)`, in the order
-  held, revising, released. `<plan file>` is the sample plan's folder joined with `plan.md`, `''` with no plan.
+  held, revising, released. `<plan file>` is the sample plan's folder joined with `planFileName(<the workflow's
+  planFormat>)` (`src/plugins/workflow/plan/read-plan.ts`), the same rule 01's `{plan.file}` uses, and `''` with no
+  plan. Never write `'plan.md'` by hand: one rule decides the subject.
 - **`sampleStageReview`** gives `{ stage, state, reviewer, subject, heldAt, handOff: null, note }`. `reviewer` is
   `'sample-manager'` for held and revising and null for released. `note` is null for held and revising, and for
   released it is (pinned copy):
@@ -119,8 +123,10 @@ first and moves some of them.
   The demo beats use the same helper, so the samples hold one truth.
 - **Demo beats** (`sample-demo-steps.ts`, the Large step at l.233). The beats become, in this order: `Interview`
   (as today), `Ready to make`, `Plan approval`, `Revising`, `Handed to you`, `Closed` (as today). The four new beats
-  are `planReady`, `turnRunning: false`, the plan at `{ checked: 0, reviewRounds: 0 }`, and `review` null, held,
-  revising and released (`sampleStageReview` with the demo plan's file and `clock.now()` of the page services).
+  are `planReady`, `turnRunning: false`, `countdownEndsAt: null`, the plan at `{ checked: 0, reviewRounds: 0 }`, and
+  `review` null, held, revising and released (`sampleStageReview` with the demo plan's file and `clock.now()` of the
+  page services). The demo plan's file is its folder (`plan-daily-quests`) joined with `planFileName(<the sample
+  Large's planFormat>)`, as in the preview. So the four beats differ only in the record, and none shows a countdown.
   `largeBeat` gains a `review` parameter for this. The caption becomes:
   `'Large workflow: a planned feature from primer to plan, held for a manager's approval when one reviews it, then make, review and close'`.
   `Ready to make` is the reference look for the sign-off step.
@@ -155,6 +161,13 @@ GIVEN the demo's Large step WHEN its beats show THEN they read Interview, Ready 
 The look is signed off before the rest of this task is built on it (plan.md, the rule for looks; `deciding.md`: a new
 look is shown before it is applied).
 
+This task runs as two worker runs, because a worker cannot ask the user:
+- The first run does step 1 and the captures of step 2, then stops. It commits nothing: its changes stay in the
+  worktree. It reports the eight absolute PNG paths and leaves Status `in progress`.
+- `wigley:make`'s main agent sends the sign-off form of step 2.
+- On the sign-off pick, `wigley:make` starts the second run with the answer. It does step 3 on top of the first
+  run's changes, and makes the group's one commit. A send-back starts a run that changes step 1 and captures again.
+
 1. **The look.** Build the row tag's word path, the strip's step word, the countdown rule, `StripInput.note` with the
    default layout's note line and CSS, `sampleStageReview`, and the Large step's demo beats. Run `npm run typecheck`.
    Done when: typecheck passes and the demo's Large step shows each new beat.
@@ -170,11 +183,11 @@ look is shown before it is applied).
      `released-strip`.
    - Check each PNG is cropped tight to the element and in real 2x pixels: its pixel size is twice the element's CSS
      box from `query`.
-   - Hand the eight absolute paths to the run's main agent. It sends one form question titled `Plan approval look`,
+   - `quit` the drive run, then end the first worker run: report the eight absolute paths to the run's main agent.
+     The main agent sends one form question titled `Plan approval look`,
      with `look: { sign_off: <n> }`, `<n>` being the choice that approves the look. The question shows each state's
      row and strip beside the reference `Ready to make` row and strip, per the `forms` skill's look rules
      (`/Users/jonathonwigley/Documents/wigley-ai-gui/agent-plugin/skills/forms/SKILL.md`). Recommend approve.
-   - `quit` the drive run.
    Done when: the user picked the sign-off choice. A send-back changes step 1 and repeats this step; nothing in step 3
    starts before the sign-off.
 3. **The rest.** The tag log line, the caller path, the preview samples, the doc comments and every test below.
@@ -190,6 +203,11 @@ look is shown before it is applied).
     null; revising → ` · revising`, null; released with a note → `''`, the note; released with no note → `''`, null;
     held, its `stage` another id → `''`, null. Each row asserts the current step's `progress` and `note` on the
     drawn strip input.
+  - new `rowTag_AfterForget_LogsAgain`: a held row logs `proj tag plan approval`; `forget` of the session, then the
+    same held flow drawn again → the line is logged again. Breaks if `forget` leaves the `loggedTags` entry.
+  - new `statusLine_ReviewRecord_ReadsStageStatusText` (it.each): the side pane's status line for a held, a revising
+    and a released flow in `planReady` reads `Make · plan approval`, `Make · revising` and `Make · ready`. Breaks if
+    `reviewWord` replaces `stageStatusText` outside the stepper.
   - new `countdown_ReviewRecord_ShowsNone`: `countdownText` gives `5s`; a held flow draws chip and strip with
     `countdown: null`, arms no tick (`sets` empty), and logs no `countdown shown` line. `Countdown_Generic` stays the
     no-record row.
@@ -197,7 +215,8 @@ look is shown before it is applied).
     `['s1', 'b', flow, null]`; a second run with `'m'` expects `['s1', 'b', flow, 'm']`.
 - `start.test.ts`: new `stageAction_CarriesTheCaller` (it.each over `startWithSmallAction`): `workflow.stageAction`
   run with no caller → `ran` holds caller null; run with `callerSessionId: 'm'` → `'m'`. `ran`'s tuple gains the
-  caller. If the test harness's command run cannot carry a caller, report it and assert at `view.runFor` instead.
+  caller. A third row runs `cancelCountdown` with `callerSessionId: 'm'` through `runOnTarget` → `'m'`. If the test
+  harness's command run cannot carry a caller, report it and assert at `view.runFor` instead.
 - `layout.test.ts`: `stripInput` gains `note: null`. New `strip_Note_DrawsLastOnItsOwnLine` (it.each): a note →
   the parts end on `el:workflow-strip-note` reading `From Docs manager: Two tasks edit one file. Pick which task owns
   it, then make.`; null → no such part. `strip_DrawsThePinnedParts` keeps its rows.
@@ -206,7 +225,7 @@ look is shown before it is applied).
     after `planReady`; Small's row is unchanged.
   - new `Previews_ReviewedStage_SamplesHeldRevisingReleased`: the three samples after `planReady` hold `review.state`
     held, revising, released, each `countdownEndsAt` null, the released one's note as pinned, and `review.subject`
-    the sample plan's `plan.md`.
+    the sample plan's folder joined with `planFileName` of the sample Large's `planFormat`.
   - `previewFlows_EverySample_RunsTheCountdownSetting` keeps expecting `['planReady']`: one sample only.
   - new `runAction_DeclaredAction_PassesTheCaller`: `page.runAction('s1', <a declared action>, flow, 'm')` reaches
     `deps.runAction` with `'m'`.
