@@ -25,6 +25,7 @@ const READS_PROGRESS: PlanFold = {
 
 const skill = (name: string, args = ''): WorkflowSignal => ({
   type: 'skillStarted',
+  at: 1,
   skill: name,
   args,
   argsPath: null,
@@ -227,14 +228,14 @@ describe('buildMainWorkflow › trigger rules', () => {
     );
   });
 
-  it.each<WorkflowSignal>([{ type: 'turnStarted' }, { type: 'cleared' }])(
-    '$type stops the countdown',
-    (signal) => {
-      const flow = largeIn('planReady', { countdownEndsAt: 9_000 });
+  it.each<WorkflowSignal>([
+    { type: 'turnStarted', at: 1 },
+    { type: 'cleared' },
+  ])('$type stops the countdown', (signal) => {
+    const flow = largeIn('planReady', { countdownEndsAt: 9_000 });
 
-      expect(folds(LARGE, flow, [signal]).countdownEndsAt).toBe(null);
-    },
-  );
+    expect(folds(LARGE, flow, [signal]).countdownEndsAt).toBe(null);
+  });
 });
 
 describe('buildMainWorkflow › counters', () => {
@@ -278,6 +279,16 @@ describe('buildMainWorkflow › flagsUnclaimedWork', () => {
     expect(buildMainWorkflow(small, READS_PROGRESS).flagsUnclaimedWork).toBe(
       flags,
     );
+  });
+});
+
+describe('buildMainWorkflow › label', () => {
+  // Breaks: a run switch labelled with the id, or with no label.
+  it('BuildMain_CarriesTheDeclarationsLabel', () => {
+    const small = sampleDeclared('small');
+    small.decl.label = 'Tiny';
+
+    expect(buildMainWorkflow(small, READS_PROGRESS).label).toBe('Tiny');
   });
 });
 

@@ -78,7 +78,13 @@ const OTHER_WORKFLOW: DeclaredWorkflow = {
 };
 
 function skill(name: string, argsPath: string | null): WorkflowSignal {
-  return { type: 'skillStarted', skill: name, args: argsPath ?? '', argsPath };
+  return {
+    type: 'skillStarted',
+    at: 1,
+    skill: name,
+    args: argsPath ?? '',
+    argsPath,
+  };
 }
 
 function planHeld(fields: Partial<PlanState>): PlanState {
@@ -306,7 +312,7 @@ describe('startPlanCapability', () => {
     await settled();
     expect(subject.lastFlow()?.stage).toBe('closed');
 
-    await subject.signal({ type: 'turnStarted' });
+    await subject.signal({ type: 'turnStarted', at: 1 });
     await subject.project.write(PLAN_FILE, PLAN_TICKED);
     await subject.signal({ type: 'fileWritten', path: PLAN_FILE });
 
@@ -322,7 +328,7 @@ describe('startPlanCapability', () => {
     await subject.signal({ type: 'turnEnded' });
     expect(subject.lastFlow()?.stage).toBe('closed');
 
-    await subject.signal({ type: 'turnStarted' });
+    await subject.signal({ type: 'turnStarted', at: 1 });
 
     expect(subject.lastFlow()?.stage).toBe('make');
   });

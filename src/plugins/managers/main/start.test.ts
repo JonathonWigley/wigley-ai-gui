@@ -346,6 +346,7 @@ async function startPart(options: PartOptions = {}) {
   }[] = [];
   let changes = 0;
   const baseCalls: BaseCall[] = [];
+  const foldHolds: Promise<unknown>[] = [];
   const atOnceRules: {
     rule: (sessionId: string) => boolean;
     disposed: boolean;
@@ -505,6 +506,9 @@ async function startPart(options: PartOptions = {}) {
             setBase(sessionId: string, base: FlowBase | null) {
               baseCalls.push([sessionId, base]);
             },
+            holdFoldsUntil(until: Promise<unknown>) {
+              foldHolds.push(until);
+            },
           }) as unknown as WorkflowMainExports,
       ),
       fakeDependency(
@@ -614,6 +618,7 @@ async function startPart(options: PartOptions = {}) {
     },
     changes: () => changes,
     baseCalls: () => baseCalls,
+    foldHolds: () => foldHolds,
     toolOptions: (name: string) =>
       contributed.find(({ tools }) => tools.some((tool) => tool.name === name))
         ?.options,
@@ -1425,6 +1430,46 @@ describe('managersMainPart', () => {
         ),
       ]),
     );
+  });
+
+  // Breaks if the start stops holding workflow's folds until managers.json's load and chat's restore both settle.
+  it('holdFoldsUntil_PendingUntilTheLoadAndTheRestoreSettle', async () => {
+    const part = await startPart({
+      rows: ['m', 'w'],
+      file: JSON.stringify(LINKED),
+      holdsRead: true,
+    });
+    const stateOfHold = async () => {
+      // startPart starts the part, then restarts it to read the file: the last hold is the live start's.
+      const hold = part.foldHolds().at(-1);
+      if (hold === undefined) {
+        return 'not held';
+      }
+      const pending = {};
+      const first = await Promise.race([
+        hold.then(() => 'settled'),
+        flush().then(() => pending),
+      ]);
+      return first === pending ? 'pending' : 'settled';
+    };
+
+    const beforeEither = await stateOfHold();
+    part.restored.resolve();
+    const restoredOnly = await stateOfHold();
+    part.heldRead.resolve();
+    const both = await stateOfHold();
+
+    expect({
+      holds: part.foldHolds().length,
+      beforeEither,
+      restoredOnly,
+      both,
+    }).toEqual({
+      holds: 2,
+      beforeEither: 'pending',
+      restoredOnly: 'pending',
+      both: 'settled',
+    });
   });
 
   // Breaks if the start does not seed the review reminder once the load and chat's restore settle.

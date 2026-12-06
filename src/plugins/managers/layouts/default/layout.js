@@ -1,9 +1,8 @@
 // @ts-check
 
 // The built-in managers look: a worker's slim line with its running time,
-// context, model and effort, a manager card's quiet line with its state (an
-// error in the error colour; a held manager's Move on button after the line)
-// and need-you count, and a manager hub's initiatives that need the user, as
+// context, model and effort, a folded manager card's workers as small dark
+// cards of their title and compact chip, and a manager hub's initiatives that need the user, as
 // cards under group heads, and worker chat.
 
 /** @type {import('../layout').CompleteLayout} */
@@ -14,23 +13,10 @@ const layout = {
   },
   cardLine(parent, input, kit) {
     const element = kit.el(parent, 'div', 'managers-card-line');
-    const text = kit.el(element, 'span', 'managers-card-text');
-    if (input.state !== null && input.word !== null) {
-      kit.el(
-        text,
-        'span',
-        `managers-card-state managers-card-state--${input.state}`,
-        input.word,
-      );
-    }
-    if (input.needYou > 0) {
-      const separator = input.word === null ? '' : ' · ';
-      kit.el(text, 'span', '', `${separator}${input.needYou} need you`);
-    }
-    if (input.state === 'held') {
-      const button = kit.el(element, 'button', 'managers-move-on', 'Move on');
-      button.setAttribute('type', 'button');
-      kit.moveOn(button);
+    for (const worker of input.workers) {
+      const card = kit.el(element, 'div', 'managers-card-worker');
+      kit.el(card, 'span', 'managers-card-worker-title', worker.title);
+      kit.workerChip(card, worker.rowId);
     }
     return { element };
   },

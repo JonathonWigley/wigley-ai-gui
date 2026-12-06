@@ -225,6 +225,13 @@ const started = (
   summary: string,
 ) => ({ type: 'toolStarted', agentId, toolUseId, tool, summary });
 
+const readStarted = (
+  agentId: string,
+  toolUseId: string,
+  tool: string,
+  summary: string,
+) => ({ ...started(agentId, toolUseId, tool, summary), readsOnly: true });
+
 const replied = (
   agentId: string,
   model: string,
@@ -1688,10 +1695,65 @@ describe('createStreamDecoder', () => {
   });
 
   it.each([
+    ...[
+      'Read',
+      'Grep',
+      'Glob',
+      'LS',
+      'NotebookRead',
+      'WebFetch',
+      'WebSearch',
+      'ToolSearch',
+      'Skill',
+      'TaskOutput',
+      'BashOutput',
+      'ListMcpResourcesTool',
+      'ReadMcpResourceTool',
+    ].map((tool) => ({
+      tool,
+      lines: [toolUseLine('t1', tool, {})],
+      expected: [readStarted('main', 't1', tool, '')],
+    })),
+    {
+      tool: 'Read from a subagent',
+      lines: [agentCall('a1'), toolUseLine('t1', 'Read', {}, 'a1')],
+      expected: [spawned('a1'), readStarted('a1', 't1', 'Read', '')],
+    },
+    ...['Bash', 'Edit', 'Write', 'mcp__plugin_other_x__y'].map((tool) => ({
+      tool,
+      lines: [toolUseLine('t1', tool, {})],
+      expected: [started('main', 't1', tool, '')],
+    })),
+    {
+      tool: 'mcp__plugin_auri_auri__set_workflow_step',
+      lines: [
+        toolUseLine('t1', 'mcp__plugin_auri_auri__set_workflow_step', {}),
+      ],
+      expected: [
+        {
+          ...started(
+            'main',
+            't1',
+            'mcp__plugin_auri_auri__set_workflow_step',
+            '',
+          ),
+          appTool: 'set_workflow_step',
+        },
+      ],
+    },
+  ])('decode_ToolUse_MarksReadOnlyTools_$tool', ({ lines, expected }) => {
+    const decoder = createStreamDecoder();
+
+    const drafts = lines.flatMap((text) => decoder.decode(text).agentEvents);
+
+    expect(drafts).toEqual(expected);
+  });
+
+  it.each([
     {
       case: 'main tool',
       lines: [toolUseLine('t1', 'Read', { file_path: 'notes.txt' })],
-      expected: [started('main', 't1', 'Read', 'notes.txt')],
+      expected: [readStarted('main', 't1', 'Read', 'notes.txt')],
     },
     {
       case: 'app tool',
@@ -1741,7 +1803,7 @@ describe('createStreamDecoder', () => {
       ],
       expected: [
         spawned('a1'),
-        started('a1', 't1', 'Read', 'notes.txt'),
+        readStarted('a1', 't1', 'Read', 'notes.txt'),
         { type: 'toolFinished', agentId: 'a1', toolUseId: 't1', ok: true },
       ],
     },
@@ -1752,7 +1814,7 @@ describe('createStreamDecoder', () => {
         toolResultLine('t1', { isError: true }),
       ],
       expected: [
-        started('main', 't1', 'Read', 'missing.txt'),
+        readStarted('main', 't1', 'Read', 'missing.txt'),
         { type: 'toolFinished', agentId: 'main', toolUseId: 't1', ok: false },
       ],
     },
@@ -1804,7 +1866,7 @@ describe('createStreamDecoder', () => {
       expected: [
         spawned('b1'),
         launched('b1'),
-        started('b1', 't1', 'Read', 'notes.txt'),
+        readStarted('b1', 't1', 'Read', 'notes.txt'),
         { type: 'toolFinished', agentId: 'b1', toolUseId: 't1', ok: true },
         finished('b1', 'done'),
       ],
@@ -1964,8 +2026,8 @@ describe('createStreamDecoder', () => {
       ],
       expected: [
         spawned('a1'),
-        started('a1', 't1', 'Read', 'notes.txt'),
-        started('a1', 't2', 'Grep', 'x'),
+        readStarted('a1', 't1', 'Read', 'notes.txt'),
+        readStarted('a1', 't2', 'Grep', 'x'),
         { type: 'toolFinished', agentId: 'a1', toolUseId: 't2', ok: true },
         { type: 'toolFinished', agentId: 'a1', toolUseId: 't1', ok: false },
         finished('a1', 'failed'),
@@ -1986,8 +2048,8 @@ describe('createStreamDecoder', () => {
         started('main', 't0', 'Bash', 'ls'),
         spawned('a1'),
         spawned('n1', 'Explore', 'a1'),
-        started('a1', 't1', 'Read', 'notes.txt'),
-        started('n1', 't2', 'Read', 'todo.txt'),
+        readStarted('a1', 't1', 'Read', 'notes.txt'),
+        readStarted('n1', 't2', 'Read', 'todo.txt'),
         { type: 'toolFinished', agentId: 'a1', toolUseId: 't1', ok: false },
         finished('a1', 'failed'),
         { type: 'toolFinished', agentId: 'n1', toolUseId: 't2', ok: false },
@@ -2004,7 +2066,7 @@ describe('createStreamDecoder', () => {
         }),
       ],
       expected: [
-        started('main', 's1', 'Skill', 'wigley:feature'),
+        readStarted('main', 's1', 'Skill', 'wigley:feature'),
         skillStarted('main', 'wigley:feature', 'plan x'),
       ],
     },
@@ -2012,14 +2074,14 @@ describe('createStreamDecoder', () => {
       case: 'skill without args',
       lines: [toolUseLine('s1', 'Skill', { skill: 'wigley:make' })],
       expected: [
-        started('main', 's1', 'Skill', 'wigley:make'),
+        readStarted('main', 's1', 'Skill', 'wigley:make'),
         skillStarted('main', 'wigley:make', ''),
       ],
     },
     {
       case: 'skill without a name',
       lines: [toolUseLine('s1', 'Skill', { args: 'x' })],
-      expected: [started('main', 's1', 'Skill', 'x')],
+      expected: [readStarted('main', 's1', 'Skill', 'x')],
     },
     {
       case: 'subagent skill',
@@ -2034,7 +2096,7 @@ describe('createStreamDecoder', () => {
       ],
       expected: [
         spawned('a1'),
-        started('a1', 's1', 'Skill', 'wigley:feature'),
+        readStarted('a1', 's1', 'Skill', 'wigley:feature'),
         skillStarted('a1', 'wigley:feature', 'plan x'),
       ],
     },
@@ -2118,7 +2180,7 @@ describe('createStreamDecoder', () => {
         toolResultLine('t1'),
       ],
       expected: [
-        started('main', 't1', 'Read', '/p/a.md'),
+        readStarted('main', 't1', 'Read', '/p/a.md'),
         { type: 'toolFinished', agentId: 'main', toolUseId: 't1', ok: true },
       ],
     },
@@ -2256,10 +2318,10 @@ describe('createStreamDecoder', () => {
         started('main', 's2', 'SendMessage', ''),
         spawned('a9'),
         launched('a9'),
-        started('a9', 't-a9', 'Read', ''),
+        readStarted('a9', 't-a9', 'Read', ''),
         spawned('a8'),
         launched('a8'),
-        started('a8', 't-a8', 'Read', ''),
+        readStarted('a8', 't-a8', 'Read', ''),
         { type: 'toolFinished', agentId: 'a8', toolUseId: 't-a8', ok: false },
         finished('a8', 'done'),
         { type: 'toolFinished', agentId: 'a9', toolUseId: 't-a9', ok: false },
@@ -2276,7 +2338,7 @@ describe('createStreamDecoder', () => {
       ],
       expected: [
         started('main', 's1', 'SendMessage', ''),
-        started('a8', 't-a8', 'Read', ''),
+        readStarted('a8', 't-a8', 'Read', ''),
       ],
     },
     {
@@ -2424,7 +2486,7 @@ describe('createStreamDecoder', () => {
         }),
         launched('b1'),
         replied('b1', 'claude-haiku-5-5', 0.0005, 0, null),
-        started('b1', 't1', 'Read', 'notes.txt'),
+        readStarted('b1', 't1', 'Read', 'notes.txt'),
       ],
     },
     {
@@ -2469,7 +2531,7 @@ describe('createStreamDecoder', () => {
         started('main', 's1', 'SendMessage', ''),
         spawned('b1'),
         launched('b1'),
-        started('b1', 't1', 'Read', ''),
+        readStarted('b1', 't1', 'Read', ''),
       ],
     },
     {
@@ -2508,7 +2570,7 @@ describe('createStreamDecoder', () => {
         finished('b1', 'done'),
         spawned('b1'),
         launched('b1'),
-        started('b1', 't1', 'Read', ''),
+        readStarted('b1', 't1', 'Read', ''),
         TURN_ENDED,
         { type: 'toolFinished', agentId: 'b1', toolUseId: 't1', ok: true },
         finished('b1', 'done'),
@@ -2609,7 +2671,7 @@ describe('createStreamDecoder', () => {
         spawned('b1'),
         launched('b1'),
         finished('b1', 'failed'),
-        started('b1', 't1', 'Read', ''),
+        readStarted('b1', 't1', 'Read', ''),
       ],
     },
     {
@@ -2676,7 +2738,7 @@ describe('createStreamDecoder', () => {
           15639,
           null,
         ),
-        started(
+        readStarted(
           MEASURED_AGENT_CALL,
           'toolu_01Th9zCiM7nvQkeAH1gsms6w',
           'Read',

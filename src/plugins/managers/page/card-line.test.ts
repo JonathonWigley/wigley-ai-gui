@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { chatRow } from '../../agent-form-fakes.test-support';
 import {
   NEEDS_YOU_ACTIVITY,
   type RowActivity,
   type RowActivitySource,
 } from '../../sessions/contract';
-import { type ManagerCardFacts, managerCardLine } from './card-line';
+import {
+  cardTagsText,
+  type ManagerCardFacts,
+  managerCardTags,
+} from './card-line';
 
 const WORKING: RowActivity = { word: 'working', tone: 'running', rank: 20 };
 const ERROR: RowActivity = { word: 'error', tone: 'error', rank: 30 };
@@ -17,123 +22,87 @@ function sources(...activities: RowActivity[]): RowActivitySource[] {
   }));
 }
 
-const IDLE: ManagerCardFacts = {
+const SESSION = chatRow('m1', false);
+const QUIET: ManagerCardFacts = {
   activities: [],
   marked: false,
-  held: null,
-  reviewing: false,
-  working: false,
-  compacting: false,
-  needYou: 3,
+  selected: false,
+  session: SESSION,
+  profile: 'p',
+  needYou: 0,
 };
 
-describe('managerCardLine', () => {
-  // Breaks if a state wins out of turn, compacting yields to Needs you, Needs you stops hiding the other states, an
-  // error from a source under a higher-ranked activity is missed, or the count shows at 0 or a separator is left
-  // dangling.
+describe('managerCardTags', () => {
+  // Breaks if a tag shows without its cause or misses one, Needs you misses a hold or an ask, shows twice beside the
+  // row's own label or hides behind a mark the selection hides, an error under a higher-ranked activity is missed, or a
+  // row with no profile name gets a profile tag.
   it.each<{ case: string; facts: ManagerCardFacts; text: string }>([
-    { case: 'idle', facts: IDLE, text: 'idle · 3 need you' },
+    { case: 'quiet', facts: QUIET, text: 'p' },
     {
-      case: 'compacting alone',
-      facts: { ...IDLE, needYou: 0, compacting: true },
-      text: 'compacting',
+      case: 'no chat session, a profile by its folder',
+      facts: { ...QUIET, session: null },
+      text: 'p',
     },
     {
-      case: 'compacting over needs you, with 2 need you',
-      facts: {
-        ...IDLE,
-        needYou: 2,
-        compacting: true,
-        activities: sources(NEEDS_YOU_ACTIVITY),
-      },
-      text: 'compacting · 2 need you',
+      case: 'no profile',
+      facts: { ...QUIET, session: null, profile: null },
+      text: 'none',
     },
     {
-      case: 'compacting over error',
-      facts: { ...IDLE, compacting: true, activities: sources(ERROR) },
-      text: 'compacting · 3 need you',
-    },
-    {
-      case: 'compacting over working',
-      facts: { ...IDLE, compacting: true, working: true },
-      text: 'compacting · 3 need you',
-    },
-    {
-      case: 'working',
-      facts: { ...IDLE, working: true, activities: sources(WORKING) },
-      text: 'working · 3 need you',
-    },
-    {
-      case: 'reviewing over working',
-      facts: { ...IDLE, working: true, reviewing: true },
-      text: "reviewing a worker's form · 3 need you",
-    },
-    {
-      case: 'held over reviewing and working, with its waiting count',
-      facts: { ...IDLE, working: true, reviewing: true, held: ['a', 'b'] },
-      text: 'held · 2 waiting · 3 need you',
+      case: 'headless',
+      facts: { ...QUIET, session: { ...SESSION, headless: true } },
+      text: 'Headless, p',
     },
     {
       case: 'held with none waiting',
-      facts: { ...IDLE, held: [] },
-      text: 'held · 3 need you',
+      facts: { ...QUIET, session: { ...SESSION, held: [] } },
+      text: 'p, Needs you',
+    },
+    { case: 'an ask', facts: { ...QUIET, needYou: 2 }, text: 'p, Needs you' },
+    {
+      case: 'working with an ask',
+      facts: { ...QUIET, needYou: 1, activities: sources(WORKING) },
+      text: 'p, Needs you',
     },
     {
-      case: 'error over held',
-      facts: { ...IDLE, held: ['a'], activities: sources(ERROR) },
-      text: 'error · 3 need you',
+      case: 'the row already says Needs you',
+      facts: { ...QUIET, needYou: 1, activities: sources(NEEDS_YOU_ACTIVITY) },
+      text: 'p',
     },
     {
-      case: 'error over reviewing and working',
+      case: 'marked with no activity: the row says it',
+      facts: { ...QUIET, needYou: 1, marked: true },
+      text: 'p',
+    },
+    {
+      case: 'marked but selected: the row hides its mark',
+      facts: { ...QUIET, needYou: 1, marked: true, selected: true },
+      text: 'p, Needs you',
+    },
+    {
+      case: 'error',
+      facts: { ...QUIET, activities: sources(ERROR) },
+      text: 'p, Error',
+    },
+    {
+      case: 'an error under a done from another source, held',
       facts: {
-        ...IDLE,
-        working: true,
-        reviewing: true,
-        activities: sources(ERROR),
+        ...QUIET,
+        session: { ...SESSION, held: [{ summary: 'a' }] },
+        activities: sources(ERROR, { ...DONE, rank: 35 }),
       },
-      text: 'error · 3 need you',
+      text: 'p, Error, Needs you',
     },
-    {
-      case: 'an error under a done from another source',
-      facts: { ...IDLE, activities: sources(ERROR, { ...DONE, rank: 35 }) },
-      text: 'error · 3 need you',
-    },
-    {
-      case: 'needs you hides the state',
-      facts: {
-        ...IDLE,
-        working: true,
-        reviewing: true,
-        activities: sources(ERROR, NEEDS_YOU_ACTIVITY),
-      },
-      text: '3 need you',
-    },
-    {
-      case: 'marked with no activity: needs you',
-      facts: { ...IDLE, marked: true, working: true },
-      text: '3 need you',
-    },
-    {
-      case: 'marked under an activity: the activity rules',
-      facts: {
-        ...IDLE,
-        marked: true,
-        working: true,
-        activities: sources(WORKING),
-      },
-      text: 'working · 3 need you',
-    },
-    {
-      case: 'needs you with none needing you: nothing',
-      facts: { ...IDLE, needYou: 0, activities: sources(NEEDS_YOU_ACTIVITY) },
-      text: '',
-    },
-    {
-      case: 'none needing you hides the count',
-      facts: { ...IDLE, needYou: 0, working: true },
-      text: 'working',
-    },
-  ])('text ($case)', ({ facts, text }) => {
-    expect(managerCardLine(facts).text).toBe(text);
+  ])('tags ($case)', ({ facts, text }) => {
+    expect(cardTagsText(managerCardTags(facts))).toBe(text);
+  });
+
+  // Breaks if Needs you stops drawing as the row's own label does: solid, with the attention edge.
+  it('needsYou_DrawsAsTheRowsOwnLabel', () => {
+    expect(managerCardTags({ ...QUIET, needYou: 1 }).needsYou).toEqual({
+      text: 'Needs you',
+      tone: 'attention',
+      emphasis: 'urgent',
+    });
   });
 });

@@ -19,7 +19,7 @@ export const workflowManifest = definePlugin({
   description:
     "Shows each session's workflow on its row, above the composer and in a side pane.",
   dependsOn: {
-    main: ['chat', 'sessions', 'contributions'],
+    main: ['chat', 'sessions', 'contributions', 'forms'],
     page: ['chat', 'sessions', 'docs'],
   },
   reads: { main: [], page: [] },

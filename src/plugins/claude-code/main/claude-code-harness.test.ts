@@ -2020,6 +2020,7 @@ describe('createClaudeCodeHarness', () => {
         toolUseId: 't1',
         tool: 'Read',
         summary: 'notes.txt',
+        readsOnly: true,
       },
       { type: 'sessionEnded', at: 2000 },
     ]);

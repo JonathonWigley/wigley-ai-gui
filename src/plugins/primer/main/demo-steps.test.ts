@@ -6,6 +6,7 @@ import {
   fakeDependency,
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
+import { fakeForms } from '../../agent-form-fakes.test-support';
 import { type ChatMainExports, chatMainKey } from '../../chat/contract';
 import { sessionsMainPart } from '../../sessions/main/start';
 import {
@@ -45,6 +46,7 @@ describe('primer demo steps', () => {
               send,
             }) as unknown as ChatMainExports,
         ),
+        fakeForms().dependency,
       ],
       services: {
         demoSteps,

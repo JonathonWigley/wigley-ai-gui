@@ -47,7 +47,7 @@ const WAITING_FLOW: SessionFlow = {
   stage: 'build',
   checklist: null,
   taskLedger: null,
-  settledTaskIds: [],
+  runStart: null,
   checklistReported: false,
   plan: null,
   counters: {},
@@ -55,6 +55,7 @@ const WAITING_FLOW: SessionFlow = {
   countdownEndsAt: null,
   unclaimedWork: false,
   turnRunning: false,
+  turnStartedAt: null,
   runningSubagents: ['agent-1'],
   base: null,
 };

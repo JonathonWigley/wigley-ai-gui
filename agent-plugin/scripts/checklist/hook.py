@@ -1,5 +1,5 @@
 """The task-list hook for app sessions: `hook.py edit` denies an edit until the session has written a task list with
-`intake task`, naming the open items carried over from before, `hook.py bash` denies a subagent's `intake task` write
+`intake task`, `hook.py bash` denies a subagent's `intake task` write
 (a subagent's shell inherits its main agent's `WIGLEY_SESSION_ROW`, and only the hook input's `agent_id` tells the two
 apart), `hook.py stop` reminds the agent at the end of a turn the
 app says is due one, and `hook.py compact` shows the workflow step and the list again after a compaction; a session the
@@ -28,7 +28,7 @@ MODES = ("edit", "bash", "stop", "compact")
 # An `intake task` subcommand that writes a ledger, at the start of a command or after a shell separator or a path.
 TASK_WRITE = re.compile(
     r"(?:^|[\s;&|(`/])intake\s+task\s+(?:--session(?:=|\s+)\S+\s+)?"
-    r"(?:add|start|done|drop|reopen|note|reword|batch)\b"
+    r"(?:add|start|done|drop|reopen|note|reword|batch|run)\b"
 )
 # Claude Code's cap on one hook's additionalContext.
 CONTEXT_CAP = 10_000
@@ -43,20 +43,18 @@ SUBAGENT_TASK_WRITE_DENIAL = (
     "shell's WIGLEY_SESSION_ROW names the main agent's list. Leave the list alone and name what finished in your "
     "report; the main agent updates it."
 )
-CHECKLIST_DENIAL_CARRIED = "Open items carried over from before:"
-CHECKLIST_DENIAL_CARRIED_FOOTER = "Finish or drop what no longer applies."
 CHECKLIST_REMINDER_RUNNING = (
-    "auri: this turn did work and left the task list as it was. {id} \"{text}\" is in progress: if it finished, run "
-    "intake task done {id}. If the work waits on the user or a later turn, leave the list as it is."
+    "auri: this turn did work and left the task list as it was. In progress: {running}. Run intake task done <id> for "
+    "each one that finished. If the work waits on the user or a later turn, leave the list as it is."
 )
 CHECKLIST_REMINDER = (
     "auri: this turn did work and left the task list as it was, with {open} open {noun}. Mark what finished with "
     "intake task done <id>. If the work waits on the user or a later turn, leave the list as it is."
 )
 PLAN_REMINDER_RUNNING = (
-    "auri: this turn did work and left the plan's tasks as they were. Task {number} \"{text}\" is in progress: if it "
-    "finished, set its Status and tick its box in the plan. If the work waits on the user or a later turn, leave the "
-    "plan as it is."
+    "auri: this turn did work and left the plan's tasks as they were. In progress: {running}. Set the Status and tick "
+    "the box of each one that finished in the plan. If the work waits on the user or a later turn, leave the plan as "
+    "it is."
 )
 PLAN_REMINDER = (
     "auri: this turn did work and left the plan's tasks as they were, with {open} open {noun}. Set the Status and tick "
@@ -90,7 +88,7 @@ def decide(mode: str, hook_input: dict, env, reply: dict | None) -> dict | None:
     if not is_gated(mode, hook_input, env) or not _is_checklist_reply(reply):
         return None
     if mode == "edit":
-        return _deny(denial_text(reply)) if reply["tracked"] and not reply["reported"] else None
+        return _deny(CHECKLIST_DENIAL) if reply["tracked"] and not reply["reported"] else None
     if mode == "stop":
         return _context("Stop", reminder_text(reply)) if reply["remind"] else None
     return _context("SessionStart", compact_text(reply)) if reply["tracked"] else None
@@ -106,23 +104,17 @@ def decide_bash(hook_input: dict) -> dict | None:
     return _deny(SUBAGENT_TASK_WRITE_DENIAL)
 
 
-def denial_text(reply: dict) -> str:
-    """The edit denial for a well-formed `reply`, then the open items it carried over from before, if any."""
-    carried = [item_line(item) for item in reply["items"] if not item["done"]]
-    if not carried:
-        return CHECKLIST_DENIAL
-    return "\n".join([CHECKLIST_DENIAL, CHECKLIST_DENIAL_CARRIED, *carried, CHECKLIST_DENIAL_CARRIED_FOOTER])
-
-
 def reminder_text(reply: dict) -> str:
     """The turn-end reminder for a well-formed `reply`: the plan's texts when its list is the plan, else the list's;
-    the running text when an item is in progress, else the open count. A running list item with no id gets the open
-    count, since only a ledger id names it to `intake task done`."""
-    running = reply["running"]
-    if running is not None and reply["plan"]:
-        return PLAN_REMINDER_RUNNING.format(number=running["number"], text=running["text"])
-    if running is not None and running.get("id") is not None:
-        return CHECKLIST_REMINDER_RUNNING.format(id=running["id"], text=running["text"])
+    the running text naming every item in progress, else the open count. A running list item with no id goes unnamed,
+    since only a ledger id names it to `intake task done`."""
+    if reply["plan"]:
+        named = [f"Task {entry['number']} \"{entry['text']}\"" for entry in reply["running"]]
+    else:
+        named = [f"{entry['id']} \"{entry['text']}\"" for entry in reply["running"] if entry.get("id") is not None]
+    if named:
+        template = PLAN_REMINDER_RUNNING if reply["plan"] else CHECKLIST_REMINDER_RUNNING
+        return template.format(running=", ".join(named))
     template = PLAN_REMINDER if reply["plan"] else CHECKLIST_REMINDER
     noun = ("task" if reply["plan"] else "item") + ("" if reply["open"] == 1 else "s")
     return template.format(open=reply["open"], noun=noun)
@@ -177,9 +169,12 @@ def compact_list(items: list[dict], opening: list[str], footer: str) -> str:
 
 
 def item_line(item: dict) -> str:
-    """`- [<id> <state>] <text>` for a ledger item, `- [x] <text>` or `- [ ] <text>` for a plan task."""
+    """`- [<id> <state>] <text>` for a ledger item, `- [x] <text>`, `- [ ] <text> (in progress)` or `- [ ] <text>` for a
+    plan task."""
     if item.get("id") is None:
-        return f"- [{'x' if item['done'] else ' '}] {item['text']}"
+        if item["done"]:
+            return f"- [x] {item['text']}"
+        return f"- [ ] {item['text']} (in progress)" if item.get("running") is True else f"- [ ] {item['text']}"
     state = "done" if item["done"] else "in progress" if item.get("running") is True else "pending"
     return f"- [{item['id']} {state}] {item['text']}"
 
@@ -223,8 +218,8 @@ def _hook_output(argv: list[str], stdin, env, deadline: float) -> dict | None:
 def _is_checklist_reply(reply) -> bool:
     """Whether `reply` holds bools `reported`, `tracked`, `remind` and `plan`, an int `open`, a list of items each with
     a str `text`, a bool `done`, and an optional bool `running`, str `id` and str-or-None `note`, a `step` that is a
-    str or None (an app from before `step` sends none), and a `running` that is None or an int `number` with a str
-    `text` and an optional `id` that is a str or None."""
+    str or None (an app from before `step` sends none), and a `running` list whose every entry has an int `number`, a
+    str `text` and an optional `id` that is a str or None."""
     if not isinstance(reply, dict):
         return False
     items = reply.get("items")
@@ -232,7 +227,8 @@ def _is_checklist_reply(reply) -> bool:
     is_open_count = _is_int(reply.get("open"))
     is_item_list = isinstance(items, list) and all(_is_item(item) for item in items)
     is_step = reply.get("step") is None or isinstance(reply.get("step"), str)
-    is_running = "running" in reply and (reply["running"] is None or _is_running(reply["running"]))
+    running = reply.get("running")
+    is_running = isinstance(running, list) and all(_is_running(entry) for entry in running)
     return are_flags and is_open_count and is_item_list and is_step and is_running
 
 

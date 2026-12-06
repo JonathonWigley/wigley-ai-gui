@@ -270,6 +270,7 @@ export function mountSidebarView(
           GROUP_ROW_NEST,
           null,
           false,
+          [],
           events,
           promptOf(cursor, session, isFavorite, null),
           harnesses,
@@ -336,6 +337,16 @@ export function mountSidebarView(
     sections.push(drawn);
     for (const session of drawnSectionRows(claimed)) {
       const nest = nests.get(session.sessionId) ?? GROUP_ROW_NEST;
+      // A folded row's nested rows, which the brief builds list in its place.
+      const folded =
+        nest.fold === 'folded'
+          ? claimed.rows
+              .filter(
+                (row) =>
+                  nests.get(row.sessionId)?.parentId === session.sessionId,
+              )
+              .map((row) => row.sessionId)
+          : [];
       rows.push(
         drawRow(
           parts,
@@ -347,6 +358,7 @@ export function mountSidebarView(
           nest,
           nest.depth > 0 ? (section.nestedLine ?? null) : null,
           nest.depth === 0 && section.briefTopRows === true,
+          folded,
           events,
           promptOf(
             cursor,
@@ -470,6 +482,7 @@ function drawRow(
   { depth, fold }: RowNest,
   line: SessionPart | null,
   brief: boolean,
+  folded: readonly string[],
   events: Pick<SidebarEvents, 'activate' | 'toggleFold'>,
   {
     isPrompted,
@@ -498,6 +511,7 @@ function drawRow(
       brief,
     },
     line,
+    folded,
   );
   drawn.built.element.classList.toggle('is-cursor', isPrompted);
   const entry = drawn.built.element;

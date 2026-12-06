@@ -7,8 +7,13 @@
 // page's startup reload reads its preload from there, until the self-test
 // prints that the page load after that reload starts its run, or
 // `STARTUP_RELOAD_WAIT_MS` after the first load's run started when no reload
-// comes, or until the self-test closes, whichever is first.
+// comes, or until the self-test closes, whichever is first. Its
+// `INTAKE_SESSIONS_ROOT` is a fresh folder under the OS temp folder, removed
+// when the self-test closes, so its `intake task` writes reach no real session
+// ledger.
 import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { filterEnvOf, parseSelfTestArgs } from './selftest-args.mts';
@@ -58,13 +63,23 @@ function runSelfTest(
     '.bin',
     isWindows ? 'electron-forge.cmd' : 'electron-forge',
   );
+  const sessionsRoot = mkdtempSync(
+    path.join(os.tmpdir(), 'auri-selftest-intake-'),
+  );
+  const removeSessionsRoot = () =>
+    rmSync(sessionsRoot, { recursive: true, force: true });
   // Node refuses to spawn a `.cmd` file without a shell, and the shell splits
   // an unquoted path at a space.
   const child = spawn(isWindows ? `"${forge}"` : forge, ['start'], {
     cwd: REPO_DIR,
     stdio: ['ignore', 'pipe', 'pipe'],
     shell: isWindows,
-    env: { ...process.env, ...filterEnv, PROOF_SELFTEST: '1' },
+    env: {
+      ...process.env,
+      ...filterEnv,
+      PROOF_SELFTEST: '1',
+      INTAKE_SESSIONS_ROOT: sessionsRoot,
+    },
   });
 
   let hasPassed = false;
@@ -97,12 +112,14 @@ function runSelfTest(
   child.on('error', (error) => {
     clearTimeout(reloadWait);
     startLock.release();
+    removeSessionsRoot();
     console.error(`Could not start ${forge}: ${error.message}`);
     process.exitCode = 1;
   });
   child.on('close', () => {
     clearTimeout(reloadWait);
     startLock.release();
+    removeSessionsRoot();
     process.exitCode = hasPassed ? 0 : 1;
   });
 }

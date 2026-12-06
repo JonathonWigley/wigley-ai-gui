@@ -6,6 +6,7 @@ import {
   type MainWorkflow,
   type PageWorkflow,
   type SessionFlow,
+  type SkillStartedSignal,
   type WorkflowDraw,
   type WorkflowSignal,
 } from '../contract';
@@ -61,8 +62,14 @@ function pageStageOf(id: SampleWorkflowId, stageId: string) {
   return stage;
 }
 
-function skill(name: string): WorkflowSignal {
-  return { type: 'skillStarted', skill: name, args: '', argsPath: null };
+function skill(name: string): SkillStartedSignal {
+  return {
+    type: 'skillStarted',
+    at: 1,
+    skill: name,
+    args: '',
+    argsPath: null,
+  };
 }
 
 function step(name: string): WorkflowSignal {

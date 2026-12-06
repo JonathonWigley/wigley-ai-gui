@@ -29,9 +29,11 @@ export interface RowProfileDeps {
 // `part` is the row part sessions draws under each session row. `profilesChanged`
 // draws every kept row again, after a harness's profiles changed. `changed`
 // draws the session's row again when its name changed, after chat's state for
-// it changed; a session with no row drawn is ignored.
+// it changed; a session with no row drawn is ignored. `nameOf` is the name the
+// part draws for the session, null for none.
 export interface RowProfile {
   part: SessionPart;
+  nameOf(sessionId: string): string | null;
   profilesChanged(): void;
   changed(sessionId: string): void;
 }
@@ -126,6 +128,7 @@ export function createRowProfile(deps: RowProfileDeps): RowProfile {
         };
       },
     },
+    nameOf,
     profilesChanged: drawEveryRow,
     changed(sessionId) {
       const row = rows.get(sessionId);

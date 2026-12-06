@@ -23,8 +23,9 @@ export interface ChecklistHookReply {
   remind: boolean;
   // True when `items` are the read plan's tasks.
   plan: boolean;
-  // `number` counts from 1 in `items`; `id` is null for a plan task.
-  running: { id: string | null; number: number; text: string } | null;
+  // Every running item in `items` order; `number` counts from 1 in `items`;
+  // `id` is null for a plan task.
+  running: { id: string | null; number: number; text: string }[];
 }
 
 // What the reply reads beside the flow.
@@ -42,8 +43,10 @@ export interface ChecklistHookContext {
   runFinished: boolean;
   // How the workflow's plan is read.
   planFormat: PlanFormat | null;
-  // The turn's `TurnWork.reminderDue`.
+  // The turn's `TurnWork.reminderDue`: it did work and left the list as it was.
   reminderDue: boolean;
+  // Whether a form of the session is open as the turn ends.
+  formOpen: boolean;
   // Whether the last ledger read succeeded.
   tasksReadable: boolean;
 }
@@ -55,6 +58,7 @@ const NO_FLOW_CONTEXT: ChecklistHookContext = {
   runFinished: false,
   planFormat: null,
   reminderDue: false,
+  formOpen: false,
   tasksReadable: true,
 };
 
@@ -71,7 +75,7 @@ export function checklistHookReply(
       tracked: true,
       remind: false,
       plan: false,
-      running: null,
+      running: [],
     };
   }
   const isPlan = planIsList(flow);
@@ -99,10 +103,11 @@ export function checklistHookReply(
       reported &&
       open > 0 &&
       context.reminderDue &&
+      !context.formOpen &&
       !waitsOnSubagents &&
       baseTracks,
     plan: isPlan,
-    running: runningOf(items),
+    running: runningEntries(items),
   };
 }
 
@@ -116,6 +121,7 @@ export function checklistHookHandler(deps: {
   runFinished(flow: SessionFlow): boolean;
   planFormatOf(flow: SessionFlow): PlanFormat | null;
   reminderDue(sessionId: string): boolean;
+  formOpen(sessionId: string): boolean;
   refreshTasks(sessionId: string): Promise<void>;
   tasksReadable(sessionId: string): boolean;
 }): HookHandler {
@@ -136,23 +142,23 @@ export function checklistHookHandler(deps: {
             runFinished: deps.runFinished(flow),
             planFormat: deps.planFormatOf(flow),
             reminderDue: deps.reminderDue(session.id),
+            formOpen: deps.formOpen(session.id),
             tasksReadable: deps.tasksReadable(session.id),
           };
     return { ...checklistHookReply(flow, context) };
   };
 }
 
-// The first item `runningItems` picks, numbered by its place in `items`.
-function runningOf(
+// Every item `runningItems` picks, numbered by its place in `items`.
+function runningEntries(
   items: readonly ChecklistItem[],
 ): ChecklistHookReply['running'] {
   const running = runningItems([{ title: '', items }]);
-  const index = items.findIndex((item) => running.has(item));
-  if (index === -1) {
-    return null;
-  }
-  const { id, text } = items[index];
-  return { id: id ?? null, number: index + 1, text };
+  return items.flatMap((item, index) =>
+    running.has(item)
+      ? [{ id: item.id ?? null, number: index + 1, text: item.text }]
+      : [],
+  );
 }
 
 function modeOf(request: unknown): unknown {

@@ -662,6 +662,110 @@ describe('forms main part', () => {
     },
   );
 
+  // Breaks if the agents' round stops counting, a confirm round counts, a
+  // source's throw escapes or goes unlogged, or a source outlives its
+  // registration or its consumer.
+  it.each<{
+    case: string;
+    ask: 'round' | 'confirm' | 'none';
+    source: 'true' | 'throws' | 'none';
+    dispose: 'handle' | 'consumer' | 'none';
+    isOpen: boolean;
+    failures: number;
+  }>([
+    {
+      case: "an open agents' round of the session",
+      ask: 'round',
+      source: 'none',
+      dispose: 'none',
+      isOpen: true,
+      failures: 0,
+    },
+    {
+      case: 'none',
+      ask: 'none',
+      source: 'none',
+      dispose: 'none',
+      isOpen: false,
+      failures: 0,
+    },
+    {
+      case: 'a source that throws',
+      ask: 'none',
+      source: 'throws',
+      dispose: 'none',
+      isOpen: false,
+      failures: 1,
+    },
+    {
+      case: 'a registered source true for the session',
+      ask: 'none',
+      source: 'true',
+      dispose: 'none',
+      isOpen: true,
+      failures: 0,
+    },
+    {
+      case: 'that source disposed',
+      ask: 'none',
+      source: 'true',
+      dispose: 'handle',
+      isOpen: false,
+      failures: 0,
+    },
+    {
+      case: 'the consumer stopped',
+      ask: 'none',
+      source: 'true',
+      dispose: 'consumer',
+      isOpen: false,
+      failures: 0,
+    },
+    {
+      case: 'an open confirm round only',
+      ask: 'confirm',
+      source: 'none',
+      dispose: 'none',
+      isOpen: false,
+      failures: 0,
+    },
+  ])(
+    'hasOpenForm_AgentsRoundOrARegisteredSource: $case',
+    async ({ ask, source, dispose, isOpen, failures }) => {
+      const { harness, sessions, forms, consumer } = startWithToolSessions();
+      const toolSession = sessions.connect('app-a');
+      const sources = {
+        true: (sessionId: string) => sessionId === 'app-a',
+        throws: (): boolean => {
+          throw new Error('source broke');
+        },
+      };
+      const handle =
+        source === 'none' ? null : forms.addOpenFormSource(sources[source]);
+      if (dispose === 'handle') {
+        handle?.dispose();
+      } else if (dispose === 'consumer') {
+        consumer.dispose();
+      }
+      if (ask === 'round') {
+        callAskRound(toolSession);
+      } else if (ask === 'confirm') {
+        forms
+          .confirm('app-a', CONFIRM_REQUEST, live(), null)
+          .catch(() => undefined);
+      }
+      await flush();
+
+      expect({
+        isOpen: forms.hasOpenForm('app-a'),
+        failures: harness.logs.filter(({ message }) =>
+          message.startsWith('open form source failed'),
+        ).length,
+      }).toEqual({ isOpen, failures });
+      await harness.stop();
+    },
+  );
+
   // Breaks if the lookup skips the load wait, or matches on the id alone.
   it('approvedActions_FindsTheFormByHostAndId', async () => {
     const action = 'push main past PR protection';

@@ -1,5 +1,6 @@
 import type {
   AgentFormHolds,
+  AgentFormOpenQuery,
   AgentFormPayloadContext,
   AgentFormPresenter,
 } from '../../../contracts/agent-forms';
@@ -151,11 +152,11 @@ const PREVIEW_SAVED_ROUNDS = 20;
 // which writes the rounds and the answers it holds into `held`; `forms` is
 // that service behind the load wait, the layout check and the research check
 // for an owner whose rounds `hold` holds for review; `agents` is the service
-// before they wrap it, for the review tools. Only the agents' service reads
-// `sendsAtOnce`. `lookVerdicts` is the look critic's verdict store under the
-// home, for the review tools; `hold` reads its send-back counts for a look
-// round's hand-off. `formSendBacks` is the form send-back store under the
-// home, for the review tools.
+// before they wrap it, for the review tools and `hasOpenForm`. Only the
+// agents' service reads `sendsAtOnce`. `lookVerdicts` is the look critic's
+// verdict store under the home, for the review tools; `hold` reads its
+// send-back counts for a look round's hand-off. `formSendBacks` is the form
+// send-back store under the home, for the review tools.
 // `approvedActions` reads the folder store once its first read settles: the
 // actions the user's submit approved in the form `roundId` of the host session
 // `hostSessionId`, null for no such form.
@@ -171,7 +172,7 @@ function createForms(
   sendsAtOnce: (sessionId: string) => boolean,
 ): {
   forms: FormsService;
-  agents: AgentFormHolds<Round, FormBody>;
+  agents: AgentFormHolds<Round, FormBody> & AgentFormOpenQuery;
   hold: Disposable;
   samples: FormsService;
   confirmForms: FormsService;
@@ -335,6 +336,34 @@ function createForms(
   };
 }
 
+// One registration of `addOpenFormSource`.
+interface OpenFormSource {
+  hasOpenForm(sessionId: string): boolean;
+}
+
+// Whether `agents` or any of `sources` has a form of the session open; a
+// source that throws is logged and counts as false.
+function hasOpenFormIn(
+  agents: AgentFormOpenQuery,
+  sources: Iterable<OpenFormSource>,
+  sessionId: string,
+  log: (message: string) => void,
+): boolean {
+  if (agents.hasOpenForm(sessionId)) {
+    return true;
+  }
+  for (const source of sources) {
+    try {
+      if (source.hasOpenForm(sessionId)) {
+        return true;
+      }
+    } catch (error) {
+      log(`open form source failed: ${errorText(error)}`);
+    }
+  }
+  return false;
+}
+
 // `presenter` with each form it shows marked to lead its popup.
 function leading<Form, Body>(
   presenter: AgentFormPresenter<Form, Body>,
@@ -468,8 +497,11 @@ export function addDriveActions(
 // shown first in the session's route popup and never held, that
 // `forms.confirms` holds while it is open when it has a subject,
 // `confirmSample`, the same round as a demo sample, `sendsAtOnce`, a rule
-// that makes the sessions it names send every agents' form at once, and
-// `approvedActions`, the actions the user's submit of a saved form approved.
+// that makes the sessions it names send every agents' form at once,
+// `approvedActions`, the actions the user's submit of a saved form approved,
+// `hasOpenForm`, whether an agents' round or a registered source's form of
+// the session is open, and `addOpenFormSource`, which registers such a
+// source.
 export const formsMainPart: MainPart<typeof formsManifest> = {
   manifest: formsManifest,
   start(api: FormsApi) {
@@ -523,6 +555,8 @@ function startOverOrigins(
   }
   // One entry per registration, so a rule registered twice is two.
   const atOnceRules = new Set<{ rule: (sessionId: string) => boolean }>();
+  // One entry per registration, as with `atOnceRules`.
+  const openFormSources = new Set<OpenFormSource>();
   const {
     forms,
     agents,
@@ -681,6 +715,17 @@ function startOverOrigins(
         });
       },
       approvedActions,
+      hasOpenForm: (sessionId) =>
+        hasOpenFormIn(agents, openFormSources, sessionId, api.services.log),
+      addOpenFormSource: (hasOpenForm) => {
+        const entry = { hasOpenForm };
+        openFormSources.add(entry);
+        return consumer.track({
+          dispose: () => {
+            openFormSources.delete(entry);
+          },
+        });
+      },
     }),
     // The origins listener goes first, so removing the built-in origins
     // republishes no tool.

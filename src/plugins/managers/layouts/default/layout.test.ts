@@ -17,7 +17,7 @@ class FakeElement {
   className = '';
   title = '';
   children: FakeElement[] = [];
-  // What a click on it runs, from the kit's `openWorker`, `toggleFold`, `showAll` or `moveOn`.
+  // What a click on it runs, from the kit's `openWorker`, `toggleFold` or `showAll`.
   click = '';
   attributes: Record<string, string> = {};
 
@@ -58,9 +58,6 @@ const fakeParts = {
   },
   showAll(element: HTMLElement) {
     asFake(element).click = 'show all';
-  },
-  moveOn(element: HTMLElement) {
-    asFake(element).click = 'move on';
   },
 };
 const fakeKit = fakeParts as unknown as InitiativesKit;
@@ -139,68 +136,16 @@ const GROUPS: InitiativesInput['groups'] = [
 ];
 
 describe('default managers layout', () => {
-  // Breaks if the state loses its own class (the error colour), the count shows at 0, the separator leads a line
-  // with no state, a held line loses its Move on button and click, or another state gets either.
-  it.each<{ case: string; input: ManagerCardLineInput; expected: string[] }>([
-    {
-      case: 'error and need you',
-      input: {
-        state: 'error',
-        word: 'error',
-        needYou: 2,
-        text: 'error · 2 need you',
-      },
-      expected: [
-        'managers-card-state managers-card-state--error span:error',
-        ' span: · 2 need you',
-      ],
-    },
-    {
-      case: 'compacting',
-      input: {
-        state: 'compacting',
-        word: 'compacting',
-        needYou: 0,
-        text: 'compacting',
-      },
-      expected: [
-        'managers-card-state managers-card-state--compacting span:compacting',
-      ],
-    },
-    {
-      case: 'needs you: the count alone',
-      input: { state: null, word: null, needYou: 3, text: '3 need you' },
-      expected: [' span:3 need you'],
-    },
-    {
-      case: 'none needing you',
-      input: { state: 'idle', word: 'idle', needYou: 0, text: 'idle' },
-      expected: ['managers-card-state managers-card-state--idle span:idle'],
-    },
-    {
-      case: 'held with two waiting',
-      input: {
-        state: 'held',
-        word: 'held · 2 waiting',
-        needYou: 1,
-        text: 'held · 2 waiting · 1 need you',
-      },
-      expected: [
-        'managers-card-state managers-card-state--held span:held · 2 waiting',
-        ' span: · 1 need you',
-        'managers-move-on button:Move on (move on) type=button',
-      ],
-    },
-    {
-      case: 'held with none waiting',
-      input: { state: 'held', word: 'held', needYou: 0, text: 'held' },
-      expected: [
-        'managers-card-state managers-card-state--held span:held',
-        'managers-move-on button:Move on (move on) type=button',
-      ],
-    },
-  ])('cardLine ($case)', ({ input, expected }) => {
+  // Breaks if a folded worker loses its card, title or chip, the workers lose their order, or anything on the card
+  // takes a click.
+  it('cardLine_DrawsEachFoldedWorkerAsACard', () => {
     const parent = new FakeElement('parent') as unknown as HTMLElement;
+    const input: ManagerCardLineInput = {
+      workers: [
+        { rowId: 'w2', title: 'Newer' },
+        { rowId: 'w1', title: 'Older' },
+      ],
+    };
 
     const { element } = layout.cardLine(
       parent,
@@ -208,20 +153,20 @@ describe('default managers layout', () => {
       fakeParts as unknown as CardLineKit,
     );
 
-    const [text, ...after] = asFake(element).children;
-    expect(text.className).toBe('managers-card-text');
-    expect([
-      ...text.children.map((child) => `${child.className} ${child.part}`),
-      ...after.map((child) =>
-        [
-          `${child.className} ${child.part}`,
-          `(${child.click})`,
-          ...Object.entries(child.attributes).map(
-            ([name, value]) => `${name}=${value}`,
-          ),
-        ].join(' '),
-      ),
-    ]).toEqual(expected);
+    expect({
+      className: asFake(element).className,
+      tree: treeLines(asFake(element)),
+    }).toEqual({
+      className: 'managers-card-line',
+      tree: [
+        'managers-card-worker div:',
+        '  managers-card-worker-title span:Newer',
+        '   chip:w2',
+        'managers-card-worker div:',
+        '  managers-card-worker-title span:Older',
+        '   chip:w1',
+      ],
+    });
   });
 
   // Breaks if a group head joins its label and count or counts wrong, a card loses the request as its tooltip, waits

@@ -8,8 +8,8 @@ import {
   type MainWorkflow,
   type PlanState,
   type SessionFlow,
+  type SkillStartedSignal,
   startsSkill,
-  type WorkflowSignal,
 } from '../contract';
 import type { PlanFold } from './plan-fold';
 import {
@@ -25,7 +25,7 @@ export function buildMainWorkflow(
   planFold: PlanFold,
 ): MainWorkflow {
   const { decl } = workflow;
-  const claims = (signal: WorkflowSignal) =>
+  const claims = (signal: SkillStartedSignal) =>
     decl.claims.some((skill) => startsSkill(signal, skill));
   const stages: MainStage[] = decl.stages.map((stage, index) => ({
     id: stage.id,
@@ -39,6 +39,7 @@ export function buildMainWorkflow(
   }));
   return {
     id: workflow.id,
+    label: decl.label,
     order: decl.order,
     claims,
     firstStage: firstStageOf(decl.stages),
@@ -53,7 +54,10 @@ export function buildMainWorkflow(
       );
       const stopsCountdown =
         signal.type === 'turnStarted' || signal.type === 'cleared';
-      const resetsCounters = claims(signal) && decl.counters !== undefined;
+      const resetsCounters =
+        signal.type === 'skillStarted' &&
+        claims(signal) &&
+        decl.counters !== undefined;
       if (plan === flow.plan && !stopsCountdown && !resetsCounters) {
         return flow;
       }

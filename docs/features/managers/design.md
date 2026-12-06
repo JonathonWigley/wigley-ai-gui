@@ -93,23 +93,32 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
   relaunch), the fold key `za` on the list cursor (`sessions.listFold`) and a click on the chevron. A folded parent's
   children leave the drawn order, so the step keys and the list cursor skip them; folding with the cursor on a child
   folds its parent.
-- **The manager card is high level**, two rows and nothing else:
-  - the fold chevron and the title at full width, and while the user must act a solid Needs you Tag at the end, with
-    the attention edge;
-  - the card line, `text-12` `fg-tertiary`: the manager's state, `compacting`, `working`, `reviewing a worker's
-    form`, `idle`, `held · N waiting` (`held` at 0) or `error` (in `status-error`), then ` · N need you` while any
-    open initiative waits on the user (Initiatives). The state is left out while Needs you shows, unless it is
-    `compacting`, and the line is absent when empty. Compacting wins over every other state, then error over held over
-    reviewing over working (`page/card-line.ts`); compacting is the manager's chat session holding a `compaction`. A
-    held line ends on a quiet accent `Move on` button that keeps its width while the text ellipsizes; its click runs
-    `managers.moveOn` without selecting the row (The stop hold).
+- **The manager card is one thin row** in every state (I73, 2026-12-05, replacing the 2026-12-02 "high level only, no
+  worker lists" card of I30): the fold chevron and the title, then its title tags, which managers sets as sessions
+  row tags (`page/card-line.ts`, `managerCardTags`), in this order, which managers fixes with sessions'
+  `orderRowTags` before its first tag:
+  - `Headless` (accent) while the manager's chat session is headless;
+  - its profile's name (neutral), as chat's row profile part draws it under the row (`rowProfileName`): the profile
+    chat opened it under, else the profile whose config folder the row's is; none for a row with neither;
+  - `Error` (error) while any activity of tone `error` in `sessions.activity` is on the row;
+  - a solid `Needs you` Tag with the attention edge (a tag with emphasis `urgent`) while the manager is held (The stop
+    hold) or any open initiative waits on the user (Initiatives). While the row's own Needs you label shows (its
+    turn or form waits on the user, or its mark while it is not the focused pane's session, the side bar's selected row), managers sets none, so the card
+    says it once.
 
-  No Manager flow chip, context meter, run time, profile, worker counts, `Manager` tag or initiatives, and no nested tag for a size
-  run the manager runs. The section sets sessions' `briefTopRows`, so a manager row draws **brief**
-  (`docs/features/session-groups/design.md`): its title line holds the title and a Tag only for an activity that
-  needs the user, over a foot of the row parts with a `briefBuild`: managers' card line (`managers.cardLine`) alone, since
-  usage's context meter and cache mark draw on no brief row. Working is the chat clock running, reviewing is `forms.held` holding a round this manager
-  reviews, and error is any activity of tone `error` in `sessions.activity`. Managers sets no row tag on it. `Answers forms`
+  No state words, need-you count, Move on button, Manager flow chip, context meter, run time, `Manager` tag or
+  initiatives, and nothing on the card is clickable: the user releases a held manager and answers it in its chat. The
+  title line takes the fold chevron's height with or without one, so every card is the same height. The section sets
+  sessions' `briefTopRows`, so a manager row draws **brief** (`docs/features/session-groups/design.md`): its title
+  line holds the title, its tags and a Tag only for an activity that needs the user, over a foot of the row parts with
+  a `briefBuild`: managers' card line (`managers.cardLine`) alone, since usage's context meter and cache mark draw on
+  no brief row.
+- **A folded manager card lists its workers**: the card line draws only while the card is folded, one small dark card
+  (`block-background`, `card-border`, `radius-md`) per worker the fold hides, in the side bar's order, newest first,
+  every worker listed: its title, ellipsized, then its compact workflow chip (the row parts' `slimBuild`s), its title
+  alone with no workflow. No status dot, run time or Needs you there. Sessions hands the brief build the rows the fold
+  hides (`BriefRow.folded`), so the list matches the rows the fold took away. An open card has no card line; its
+  workers draw as slim rows under it. `Answers forms`
   (outlined accent, while the switch is on) draws in the manager session's hub header beside its other tags, through
   chat's `setHeaderTag`. The detail lives in the manager's own session (The manager's side pane).
 - **Worker rows**: a worker's row draws slim, as its section's nested line (`SidebarSection.nestedLine`): no
@@ -151,7 +160,7 @@ you**.
 - **Failures show nothing and log**: an unknown `version` shows nothing for that ledger and logs once; exit code 2
   from `show` shows nothing for that ledger; no `intake` program, or a `ledgers` run that fails, shows nothing and is
   tried again once a minute.
-- **Where they show**: the needs-you count on the manager's Manager flow tag and its card line, the initiatives that
+- **Where they show**: the needs-you count on the manager's Manager flow tag, the Needs you Tag on its side bar card, the initiatives that
   need you in the Initiatives section of the manager session's hub, and the parked ones as a count there (The
   manager's side pane); done ones are not shown, since the side bar shows current work, not a log. An open initiative that waits on nothing shows nowhere. The sessions side bar shows none.
 - **What counts as one** is the manager's rule, in the pinned manager rules § Intake (`agent-plugin/rules/manager.md`).
@@ -160,7 +169,7 @@ you**.
 
 A tagged manager row sits on the workflow plugin's built-in Manager flow, a base flow
 (`docs/features/workflow/design.md` § Base flows), held in the data and drawn in the manager session's hub header and
-strip; the side bar card draws its own card line instead: the `managers` plugin sets it with the workflow's `setBase` at the
+strip; the side bar card draws its own tags instead: the `managers` plugin sets it with the workflow's `setBase` at the
 tag and at each start once `managers.json` is read, and takes it off at the untag.
 
 - **Stage**: `Waiting on you` while the manager's row shows Needs you (main reads the row's top activity in
@@ -425,8 +434,8 @@ When the user stops a real manager's turn (chat's `turnFinished` with `stopped`)
 through chat's `hold` (`docs/features/agent-chat/design.md` § Delivery hold): stop reports, form hand-offs, chatroom
 wakes and posts and the review reminder wait, so the manager answers the user first. The user's own messages and form
 answers still reach it. A demo manager or a worker is never held, and a stop while held changes nothing. The card
-reads `held · N waiting` (The side bar). The hold ends when the manager's `move_on` tool or the card's Move on
-(`managers.moveOn`) calls chat's `release`, which resolves with how many messages waited; the queue then writes them
+shows Needs you (The side bar). The hold ends when the manager's `move_on` tool or the `managers.moveOn` command
+calls chat's `release`, which resolves with how many messages waited; the queue then writes them
 oldest first, from the end of the manager's current turn. The pinned manager rules' § When the user stops you
 (`agent-plugin/rules/manager.md`) have the manager ask `Good to move on?` and call `move_on` only on the user's yes. The hold and what waits survive an app quit. A process
 end of the manager keeps the hold, but only notice messages still wait: a held form hand-off settles null and its form
@@ -606,7 +615,7 @@ session):
   takes a string: `''` opens the picker, `'none'` detaches the row, any other value is the manager's row id (an
   agent's usual call).
 - `managers.toggleAnswers` — `<Leader>bf`: flip the manager's answers switch.
-- `managers.moveOn` — no key: let a held manager move on (The stop hold); the card's Move on runs it.
+- `managers.moveOn` — no key: let a held manager move on (The stop hold); the card has no button for it.
 - `managers.forwardFormApproval` and `managers.forwardChatApproval` — no key, main process, run by a manager's agent:
   forward an approval to one of its workers (Forwarding an approval).
 - `managers.takeOver` — no key, main process, run by the successor's agent: take over another manager's workers,

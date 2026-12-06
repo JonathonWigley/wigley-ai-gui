@@ -9,8 +9,8 @@ import { registerDemoSteps } from './demo-steps';
 // `Title w1`; `samples` lists each sample shown by its session, `<session>:stageless` for one with no checklist to
 // draw, dropped at its dispose; `initiatives` lists each manager's shown initiatives as
 // `<manager>: <state> <owner> <title> <waits kind>` lines, `-` for no owner or title and `none` for no waits, and `notifications` each manager's shown notifications in time order as
-// `<manager>: <kind> <from> <taken in|not taken in> <minutes ago>` lines, each dropped at its dispose. The clock reads
-// `NOW`.
+// `<manager>: <kind> <from> <taken in|not taken in> <minutes ago>` lines, each dropped at its dispose; `toggled` lists
+// each row `toggleFold` folds or unfolds. The clock reads `NOW`.
 const NOW = Date.UTC(2026, 11, 2, 15, 0);
 
 function startManagersStep(workers: Readonly<Record<string, string[]>> = {}) {
@@ -21,6 +21,7 @@ function startManagersStep(workers: Readonly<Record<string, string[]>> = {}) {
   const samples: string[] = [];
   const initiatives: string[][] = [];
   const notifications: string[][] = [];
+  const toggled: string[] = [];
   const services = { demoSteps: registry, clock: { now: () => NOW } };
   registerDemoSteps(services as unknown as PageServices, {
     showOnly(sectionId) {
@@ -68,6 +69,7 @@ function startManagersStep(workers: Readonly<Record<string, string[]>> = {}) {
         },
       };
     },
+    toggleFold: (rowId) => toggled.push(rowId),
     showSample(flow) {
       const hasStage = flow.checklist !== null && flow.checklist.length > 0;
       const shown = hasStage ? flow.sessionId : `${flow.sessionId}:stageless`;
@@ -88,6 +90,7 @@ function startManagersStep(workers: Readonly<Record<string, string[]>> = {}) {
     samples,
     initiatives,
     notifications,
+    toggled,
   };
 }
 
@@ -158,6 +161,36 @@ describe('managers demo steps', () => {
       ],
       holdsAfter: [],
       samplesAfter: [],
+    });
+  });
+
+  // Breaks if the folded beat misses the fold, stepping back leaves the manager folded, a beat shown twice folds it
+  // back open, or the end leaves it folded.
+  it('foldedBeat_FoldsTheBossUntilSteppedBackOrEnded', async () => {
+    const { step, toggled } = startManagersStep({ b1: ['w1'] });
+    const stage = await step.enter({
+      scratchDir: '/scratch',
+      sessions: { boss: 'b1' },
+    });
+
+    await stage.beats[1].show();
+    await stage.beats[1].show();
+    const folded = [...toggled];
+    await stage.beats[0].show();
+    const steppedBack = [...toggled];
+    await stage.beats[1].show();
+    stage.dispose();
+
+    expect({
+      names: stage.beats.map((beat) => beat.name),
+      folded,
+      steppedBack,
+      ended: toggled,
+    }).toEqual({
+      names: ['Managers and workers', 'A folded manager'],
+      folded: ['b1'],
+      steppedBack: ['b1', 'b1'],
+      ended: ['b1', 'b1', 'b1', 'b1'],
     });
   });
 

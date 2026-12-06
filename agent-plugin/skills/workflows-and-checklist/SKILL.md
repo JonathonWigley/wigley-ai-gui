@@ -44,17 +44,21 @@ the app sets.
   note, and `intake task reword <id> --text "…"` changes its text. `intake task show` prints the list.
 - **States.** An item is `pending`, `in progress`, `done` or `dropped`. The pane shows every item but the dropped ones,
   and draws only an `in progress` item as running.
-- **A new list.** A separate ask from the user is a new task: add its items. Loading a workflow skill (a claim) or a
-  `/clear` starts a new list: the done items leave the pane, the open items carry over and stay shown, and the edit
-  gate asks for the list again. Its denial lists the carried-over items: finish or drop each one that no longer
-  applies, and add the new task's items.
+- **A new list.** A separate ask from the user is a new task: add its items. A new run starts a new list: another
+  workflow's claim (a move-up included), the same workflow's claim after its run finished, or a `/clear`. At a new
+  run the app closes the earlier run's unticked items (dropped, noted `closed: <label> run started`), so the pane, the
+  reminder and the re-show hold only the new run's list, and the edit gate asks for the list again: write the new
+  run's items. Nothing carries over, with one exception: items written in the same turn as the first workflow
+  start after the session starts or after a `/clear` carry into that run. Loading the running workflow's skill again mid-run (a skill reload) keeps the
+  list. Run no `intake task run` yourself: the app writes the run switch.
 - **A plan run.** Once a plan is read, the plan's tasks are the session's one list: the side pane, the edit gate, the
   turn-end reminder and the compaction re-show read them, and the plan's runner ticks them in `plan.md`. Write no session
   items then; the pane does not show them.
 - **A manager session with a domain** keeps no task list of its own: its intake ledger's initiatives are its list
   (§ Intake in the manager rules the app pins on manager sessions, `agent-plugin/rules/manager.md`). A manager gets no
   turn-end reminder, and no edit gate or re-show after a compaction unless it runs a workflow such as Small; then that
-  run's list is gated and re-shown as in any session.
+  run's list is gated and re-shown as in any session. A manager's list never closes: no claim or `/clear` starts a new
+  run on a manager session.
 - **Only the main agent writes the list.** A subagent writes no session items: only the main agent runs `intake task`.
   A subagent's shell inherits the main agent's `WIGLEY_SESSION_ROW`, so the checklist hook denies a subagent's Bash
   call that writes with `intake task`; `intake task show` and `path` still pass.
@@ -64,12 +68,13 @@ the app sets.
   reachable.
 - **Turn end.** After a turn that did work and left the list as it was, while the list holds open items, the hook
   reminds the agent once: run `intake task done <id>` on each item that finished, or leave the list as it is when the
-  work waits on the user or a later turn. The reminder names the item in progress. A turn that only read a subagent's
-  or worker's result, ended on a form, or ended while its own subagents still run gets no reminder; the next turn that
-  does work gets it.
+  work waits on the user or a later turn. The reminder names every item in progress. Work is a call that ran or
+  changed something: reads, searches and skill loads are not work, and a shell call always is, `intake task show`
+  included. A turn that did no work, ended while a form is open, or ended while its own subagents still run gets no
+  reminder; the next turn that does work gets it. A turn that ends on a plain-text question still gets it.
 - **After a compaction**, the hook shows the last step and list again: the step when the session is on a stage
   `set_workflow_step` names, then each item as `- [<id> <state>] <text>` with its note on the next line (or the plan's
-  tasks). Report the step that matches the work in hand, and change the list with `intake task`, in the same message
+  tasks, a running one marked `(in progress)`). Report the step that matches the work in hand, and change the list with `intake task`, in the same message
   as the next call.
 
 The hook recognises an app session by the `WIGLEY_SESSION_ROW` environment variable the app sets. A terminal session
@@ -85,8 +90,9 @@ claims the session (Declared workflows).
 
 An agent plugin may declare workflows in its `auri.json` (the `writing-auri-json` skill). Each declared workflow
 names the skills that start it (`claims`) and its stages. When a session loads a claimed skill, the app moves the
-session onto that workflow, at the stage whose trigger names the skill, and starts a new list (The checklist).
-Loading the skill again re-enters that stage, so a new ask shows a fresh step and list rather than the last run's.
+session onto that workflow, at the stage whose trigger names the skill, and starts a new run with a new list (The
+checklist). Loading the skill again after its run finished starts a new run the same way, so a new ask shows a fresh
+step and list rather than the last run's. Loading it again mid-run may re-enter its stage and keeps the list.
 
 The user switches each declared workflow on or off in Settings. A switched-off workflow claims no session.
 

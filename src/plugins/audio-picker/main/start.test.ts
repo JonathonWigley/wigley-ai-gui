@@ -9,6 +9,7 @@ import {
 import {
   fakeChat,
   fakeEndedEvent,
+  fakeForms,
   fakeSessions,
   previewSessions,
   SUBMITTED,
@@ -60,10 +61,14 @@ vi.mock('./fixtures', async (importOriginal) => {
 function startWithSessions(options: {
   homeDir: string;
   isHeadless?: (sessionId: string) => boolean;
+  forms?: ReturnType<typeof fakeForms>;
 }) {
   return startMainPart(audioPickerMainPart, {
     parts: [sessionsMainPart],
-    dependencies: [fakeChat(options.isHeadless)],
+    dependencies: [
+      fakeChat(options.isHeadless),
+      (options.forms ?? fakeForms()).dependency,
+    ],
     drive: true,
     services: {
       homeDir: options.homeDir,
@@ -187,7 +192,7 @@ describe('audio-picker main part', () => {
   it('stops with nothing live and starts again', async () => {
     const harness = startMainPart(audioPickerMainPart, {
       parts: [sessionsMainPart],
-      dependencies: [fakeChat()],
+      dependencies: [fakeChat(), fakeForms().dependency],
       services: { homeDir },
     });
     expect(harness.counts().registrations).toBeGreaterThan(0);
@@ -203,7 +208,7 @@ describe('audio-picker main part', () => {
   it("openPicker opens the sample picker from the plugin's data folder, whose files exist", async () => {
     const sessions = recordingSessions();
     const harness = startMainPart(audioPickerMainPart, {
-      dependencies: [fakeChat(), sessions.dependency],
+      dependencies: [fakeChat(), sessions.dependency, fakeForms().dependency],
       drive: true,
       services: { homeDir },
     });
@@ -269,6 +274,26 @@ describe('audio-picker main part', () => {
     await harness.stop();
   });
 
+  // Breaks if the start registers no source with forms, or one that ignores
+  // the picker's session or still counts the picker once it is answered.
+  it('registersItsOpenPickersWithForms', async () => {
+    const forms = fakeForms();
+    const harness = startWithSessions({ homeDir, forms });
+    const shown = await openedPicker(harness);
+    const whileOpen = [
+      forms.hasOpenForm(shown.ownerSessionId),
+      forms.hasOpenForm('another session'),
+    ];
+
+    harness.invoke('finish', shown.formId, { kind: 'cancelled', body: {} });
+
+    expect({
+      whileOpen,
+      answered: forms.hasOpenForm(shown.ownerSessionId),
+    }).toEqual({ whileOpen: [true, false], answered: false });
+    await harness.stop();
+  });
+
   it.each([
     { name: 'added once it lands', stopsFirst: false, added: true },
     {
@@ -283,7 +308,7 @@ describe('audio-picker main part', () => {
       sampleWrite.gate = written.promise;
       const harness = startMainPart(audioPickerMainPart, {
         parts: [sessionsMainPart],
-        dependencies: [fakeChat()],
+        dependencies: [fakeChat(), fakeForms().dependency],
         drive: true,
         services: { homeDir },
       });
@@ -390,7 +415,7 @@ describe('audio-picker main part', () => {
       throw new Error('end refused');
     });
     const harness = startMainPart(audioPickerMainPart, {
-      dependencies: [fakeChat(), sessions.dependency],
+      dependencies: [fakeChat(), sessions.dependency, fakeForms().dependency],
       services: { homeDir },
     });
     harness.invoke('openPreview');
@@ -403,7 +428,7 @@ describe('audio-picker main part', () => {
   it("stop ends the open preview's session", async () => {
     const sessions = previewSessions();
     const harness = startMainPart(audioPickerMainPart, {
-      dependencies: [fakeChat(), sessions.dependency],
+      dependencies: [fakeChat(), sessions.dependency, fakeForms().dependency],
       services: { homeDir },
     });
     harness.invoke('openPreview');
@@ -416,7 +441,7 @@ describe('audio-picker main part', () => {
   it('contributes open_audio_picker with its offline answer and leaves collect_last_audio_picker out', async () => {
     const sessions = previewSessions();
     const harness = startMainPart(audioPickerMainPart, {
-      dependencies: [fakeChat(), sessions.dependency],
+      dependencies: [fakeChat(), sessions.dependency, fakeForms().dependency],
       services: { homeDir },
     });
 
@@ -460,7 +485,7 @@ describe('audio-picker main part', () => {
       ]),
     );
     const harness = startMainPart(audioPickerMainPart, {
-      dependencies: [fakeChat(), sessions.dependency],
+      dependencies: [fakeChat(), sessions.dependency, fakeForms().dependency],
       drive: true,
       services: {
         homeDir,

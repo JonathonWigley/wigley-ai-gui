@@ -770,8 +770,9 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
     `text`. It reads the endpoint file before any git call, so an absent app costs it no git reads, and its 3 s cover
     its git reads too.
   - the checklist hook (`scripts/checklist/hook.py edit|stop|compact`, hook `workflow.checklist` for all three, request
-    `{"mode": "<mode>"}`), which reads the reply `{ "reported": bool, "open": int, "items": [{ "text", "done",
-    "running"? }], "step": str | null }` (`step` is the stage's `set_workflow_step` name, null on the Checklist flow or a stage with none) and asks only for an app session's main agent (`WIGLEY_SESSION_ROW` set, no `agent_id`).
+    `{"mode": "<mode>"}`), which reads the reply `{ "reported": bool, "tracked": bool, "remind": bool, "plan": bool,
+    "open": int, "items": [{ "text", "done", "running"?, "id"?, "note"? }], "running": [{ "number", "text", "id"? }],
+    "step": str | null }` (`step` is the stage's `set_workflow_step` name, null on the Checklist flow or a stage with none) and asks only for an app session's main agent (`WIGLEY_SESSION_ROW` set, no `agent_id`).
     `docs/features/feature-contributions/design.md` § The Checklist flow gives the fields' meaning. Its `bash` mode
     asks no app: it denies a subagent's (`agent_id` set) Bash call that writes with `intake task`, since the
     subagent's shell inherits the main agent's `WIGLEY_SESSION_ROW`.

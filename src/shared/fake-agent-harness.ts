@@ -711,13 +711,18 @@ const compactionEndedEvent = (
   durationMs: clock.now() - compaction.startedAt,
 });
 
-const toolStartedEvent = (clock: Clock, call: ToolCall): AgentEvent => ({
+const toolStartedEvent = (
+  clock: Clock,
+  call: ToolCall,
+  readsOnly: boolean,
+): AgentEvent => ({
   type: 'toolStarted',
   at: clock.now(),
   agentId: call.agentId,
   toolUseId: call.toolUseId,
   tool: call.name,
   summary: call.summary,
+  ...(readsOnly ? { readsOnly: true as const } : {}),
 });
 
 const toolFinishedEvent = (
@@ -740,9 +745,10 @@ function startFakeTool(
   clock: Clock,
   call: ToolCall,
   tag: string,
+  readsOnly: boolean,
 ) {
   emitEntry({ ...call, result: null, raw: [{ fake: tag }] });
-  events.agentEvent(toolStartedEvent(clock, call));
+  events.agentEvent(toolStartedEvent(clock, call, readsOnly));
 }
 
 // Re-sends `call` with `result`, raw `[{ fake: tag }, { fake: tag-result }]`,
@@ -802,7 +808,7 @@ function emitToolTurn(
     input: { command: run.command },
     summary: toolSummary('Bash', { command: run.command }),
   };
-  startFakeTool(events, emitEntry, clock, tool, 'tool');
+  startFakeTool(events, emitEntry, clock, tool, 'tool', false);
   finishFakeTool(events, emitEntry, clock, tool, 'tool', run.result);
   const { reply } = run;
   emitEntry({
@@ -817,13 +823,30 @@ function emitToolTurn(
 }
 
 // The tools `FAKE_STEPS_TEXT`'s turn runs, in order, each with its result.
-const FAKE_STEP_TOOLS = [
-  { name: 'Read', input: { file_path: 'src/app.ts' }, summary: 'src/app.ts' },
-  { name: 'Read', input: { file_path: 'src/view.ts' }, summary: 'src/view.ts' },
+const FAKE_STEP_TOOLS: {
+  name: string;
+  input: Record<string, unknown>;
+  summary: string;
+  result?: { text: string; isError: boolean };
+  readsOnly?: true;
+}[] = [
+  {
+    name: 'Read',
+    input: { file_path: 'src/app.ts' },
+    summary: 'src/app.ts',
+    readsOnly: true,
+  },
+  {
+    name: 'Read',
+    input: { file_path: 'src/view.ts' },
+    summary: 'src/view.ts',
+    readsOnly: true,
+  },
   {
     name: 'Read',
     input: { file_path: 'src/state.ts' },
     summary: 'src/state.ts',
+    readsOnly: true,
   },
   {
     name: 'Bash',
@@ -856,7 +879,7 @@ function emitStepsTurn(
     };
     const result = tool.result ?? { text: 'ok', isError: false };
     emitEntry({ ...call, result, raw: [{ fake: 'step' }] });
-    events.agentEvent(toolStartedEvent(clock, call));
+    events.agentEvent(toolStartedEvent(clock, call, tool.readsOnly === true));
     events.agentEvent(toolFinishedEvent(clock, call, result));
   });
   const thought = 'Checking the test output.';
@@ -893,6 +916,7 @@ const FAKE_SUBAGENTS = [
       name: 'Read',
       input: { file_path: 'src/main/claude-code/stream-decoder.ts' },
       summary: 'src/main/claude-code/stream-decoder.ts',
+      readsOnly: true,
     },
   },
   {
@@ -913,6 +937,7 @@ const FAKE_SUBAGENTS = [
       name: 'Grep',
       input: { pattern: 'append' },
       summary: 'append',
+      readsOnly: true,
     },
   },
 ];
@@ -979,7 +1004,7 @@ function emitAgentsTurn(
       input: tool.input,
       summary: tool.summary,
     };
-    startFakeTool(events, emitEntry, clock, toolCall, 'tool');
+    startFakeTool(events, emitEntry, clock, toolCall, 'tool', tool.readsOnly);
     finishFakeTool(events, emitEntry, clock, toolCall, 'tool', {
       text: 'fake',
       isError: false,
@@ -1138,7 +1163,7 @@ function emitWorkflowSkill(
     input: { skill },
     summary: skill,
   });
-  startFakeTool(events, emitEntry, clock, call, 'workflow');
+  startFakeTool(events, emitEntry, clock, call, 'workflow', true);
   events.agentEvent({
     type: 'skillStarted',
     at: clock.now(),
@@ -1629,7 +1654,7 @@ export function createFakeAgentHarness(
     // send or the process's end came while the request waited.
     const runPermissionTurn = async (askedTurn: number) => {
       const call = permissionToolCall(askedTurn);
-      startFakeTool(events, emitEntry, clock, call, 'tool');
+      startFakeTool(events, emitEntry, clock, call, 'tool', false);
       const decision = await raisePermission({
         toolName: call.name,
         input: call.input,
@@ -1674,7 +1699,7 @@ export function createFakeAgentHarness(
       const call = workflowToolCall(turn, n, tool);
       const finish = (result: ToolResult) =>
         finishFakeTool(events, emitEntry, clock, call, 'workflow', result);
-      startFakeTool(events, emitEntry, clock, call, 'workflow');
+      startFakeTool(events, emitEntry, clock, call, 'workflow', false);
       try {
         await change();
       } catch (error) {

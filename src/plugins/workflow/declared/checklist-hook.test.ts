@@ -18,6 +18,7 @@ function flowWith(fields: Partial<SessionFlow>): SessionFlow {
 function trackingWorkflow(fields: Partial<MainWorkflow> = {}): MainWorkflow {
   return {
     id: 'tracking',
+    label: 'Tracking',
     order: 10,
     claims: () => false,
     firstStage: 'a',
@@ -71,6 +72,15 @@ const PLAN_RUNNING = samplePlan({
   ],
 });
 
+// Three tasks in one wave, the last two in progress.
+const PLAN_TWO_RUNNING = samplePlan({
+  tasks: [
+    taskLine('t1', true),
+    taskLine('t2', false, { status: 'in progress' }),
+    taskLine('t3', false, { status: 'in progress' }),
+  ],
+});
+
 const PLAN_NONE_RUNNING = samplePlan(
   { tasks: [taskLine('t1', true), taskLine('t2', false)] },
   { reported: false },
@@ -83,6 +93,7 @@ const DUE: ChecklistHookContext = {
   runFinished: false,
   planFormat: FORMAT,
   reminderDue: true,
+  formOpen: false,
   tasksReadable: true,
 };
 
@@ -94,7 +105,7 @@ const NOTHING_REPORTED: ChecklistHookReply = {
   tracked: true,
   remind: false,
   plan: false,
-  running: null,
+  running: [],
 };
 
 const CHECKLIST_REPLY: ChecklistHookReply = {
@@ -105,7 +116,7 @@ const CHECKLIST_REPLY: ChecklistHookReply = {
   tracked: true,
   remind: true,
   plan: false,
-  running: { id: 'T2', number: 2, text: 'b' },
+  running: [{ id: 'T2', number: 2, text: 'b' }],
 };
 
 describe('checklistHookReply', () => {
@@ -145,7 +156,52 @@ describe('checklistHookReply', () => {
           { text: 't3', done: false, running: false },
         ],
         plan: true,
-        running: { id: null, number: 2, text: 't2' },
+        running: [{ id: null, number: 2, text: 't2' }],
+      },
+    },
+    {
+      name: 'every running item',
+      flow: flowWith({
+        checklistReported: true,
+        checklist: [
+          { id: 'T1', text: 'a', done: false, running: false },
+          { id: 'T2', text: 'b', done: false, running: true },
+          { id: 'T3', text: 'c', done: false, running: false },
+          { id: 'T4', text: 'd', done: false, running: true },
+        ],
+      }),
+      context: DUE,
+      reply: {
+        ...CHECKLIST_REPLY,
+        open: 4,
+        items: [
+          { id: 'T1', text: 'a', done: false, running: false },
+          { id: 'T2', text: 'b', done: false, running: true },
+          { id: 'T3', text: 'c', done: false, running: false },
+          { id: 'T4', text: 'd', done: false, running: true },
+        ],
+        running: [
+          { id: 'T2', number: 2, text: 'b' },
+          { id: 'T4', number: 4, text: 'd' },
+        ],
+      },
+    },
+    {
+      name: 'every running plan task',
+      flow: flowWith({ plan: PLAN_TWO_RUNNING }),
+      context: DUE,
+      reply: {
+        ...CHECKLIST_REPLY,
+        items: [
+          { text: 't1', done: true, running: false },
+          { text: 't2', done: false, running: true },
+          { text: 't3', done: false, running: true },
+        ],
+        plan: true,
+        running: [
+          { id: null, number: 2, text: 't2' },
+          { id: null, number: 3, text: 't3' },
+        ],
       },
     },
     {
@@ -220,6 +276,18 @@ describe('checklistHookReply', () => {
       reply: { ...CHECKLIST_REPLY, remind: false },
     },
     {
+      name: 'a turn that ends with a form open',
+      flow: flowWith(REPORTED_CHECKLIST),
+      context: { ...DUE, formOpen: true },
+      reply: { ...CHECKLIST_REPLY, remind: false },
+    },
+    {
+      name: 'a turn that ends on a plain-text question',
+      flow: flowWith(REPORTED_CHECKLIST),
+      context: { ...DUE, formOpen: false },
+      reply: CHECKLIST_REPLY,
+    },
+    {
       name: 'a turn that ends while its subagents still run',
       flow: flowWith({ ...REPORTED_CHECKLIST, runningSubagents: ['a1'] }),
       context: DUE,
@@ -274,7 +342,7 @@ describe('checklistHookReply', () => {
         open: 0,
         items: [{ text: 'a', done: true }],
         remind: false,
-        running: null,
+        running: [],
       },
     },
   ])('$name', ({ flow, context, reply }) => {
@@ -298,6 +366,7 @@ describe('checklistHookHandler', () => {
       runFinished: () => false,
       planFormatOf: () => FORMAT,
       reminderDue: (sessionId) => sessionId === 's1',
+      formOpen: () => false,
       refreshTasks: async () => undefined,
       tasksReadable: () => true,
     });
@@ -417,6 +486,7 @@ describe('checklistHookHandler', () => {
         runFinished: () => false,
         planFormatOf: () => FORMAT,
         reminderDue: () => true,
+        formOpen: () => false,
         refreshTasks: async (sessionId) => {
           refreshed.push(sessionId);
           await Promise.resolve();
@@ -446,6 +516,7 @@ describe('checklistHookHandler', () => {
       runFinished: () => false,
       planFormatOf: () => FORMAT,
       reminderDue: () => true,
+      formOpen: () => false,
       refreshTasks: async () => {
         readable = false;
       },
@@ -457,5 +528,28 @@ describe('checklistHookHandler', () => {
     });
 
     expect(reply).toMatchObject({ reported: false, tracked: false });
+  });
+
+  it('Handler_ReadsTheSessionsOpenForm', async () => {
+    const handler = checklistHookHandler({
+      ready: Promise.resolve(),
+      flowOf: () => flowWith(REPORTED_CHECKLIST),
+      workflowOf: () => null,
+      trackingWorkflowOf: () => null,
+      baseWorkflowOf: () => null,
+      runFinished: () => false,
+      planFormatOf: () => FORMAT,
+      reminderDue: () => true,
+      formOpen: (sessionId) => sessionId === 's1',
+      refreshTasks: async () => undefined,
+      tasksReadable: () => true,
+    });
+    const ask = (id: string) =>
+      handler({ id } as Parameters<typeof handler>[0], { mode: 'stop' });
+
+    expect([await ask('s1'), await ask('s2')]).toMatchObject([
+      { remind: false },
+      { remind: true },
+    ]);
   });
 });

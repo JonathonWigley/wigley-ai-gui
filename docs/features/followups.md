@@ -499,6 +499,12 @@ Closed lists that become registrations, so a plugin adds what is hardcoded today
 
 User-facing features, those other work builds on first.
 
+- **A held or asking manager's Manager flow stage** — *needs a decision*: since I73 (Manager Card Rows) the side bar
+  card shows Needs you while a manager is held or one of its asks waits on the user, through a row tag, but managers
+  main sets the Manager flow stage Waiting on you only from the row's top activity, so the card can say Needs you while
+  the stage says Managing, and needs-you navigation and counts that read `sessions.activity` miss it. Decide whether a
+  hold and a waiting ask raise the stage too (`src/plugins/managers/main/`, `page/card-line.ts`).
+
 - **A manager control panel** — *needs a feature plan*: the manager side pane already shows Initiatives and a Worker
   chat (plan-managers-gaps). What remains: steering the workers from that one place (their state, forms waiting,
   rules), and showing the manager's own chat when a manager is selected (the user: "+ the chat when we select a
@@ -566,10 +572,6 @@ User-facing features, those other work builds on first.
   (`src/plugins/managers/page/initiatives-model.ts`) draws worker rows only for the manager's own workers whose title
   equals the item's owner; an item owned by another manager's worker shows no line. A dim owner line would say who has
   it. Raised in the initiatives-needs-you review; Work Harness #5545 sent it to follow-ups.
-- **A Headless mark on a manager row** — *needs a look call*: a manager's composer is the chat box alone (I68), so
-  the workflow strip's Headless chip no longer shows on a manager row, though `Space w h` still toggles headless
-  (`workflow-view.ts` logs `<name> headless on`). Where the manager row shows that it runs headless is open: the
-  card line, the hub header or the box.
 - **The manager's own messages in its Worker chat** — *needs a feature plan*: the Worker chat section of a manager's
   hub (`src/plugins/managers/page/hub-sections.ts`, `managers.workerChat`) shows only what reached the manager. The
   manager's messages to its workers belong in it too, as right-hand bubbles, once the mailbox plan (decision D36)
@@ -931,6 +933,14 @@ Duplication and drift with no user-visible defect.
 
 Defects with no path to the user today, checks waiting on a live window, and test cleanup. Test cleanup goes last
 because the earlier items rewrite many of these tests anyway.
+
+- **A list change to an earlier run's task during a run write still leaves the reminder due** — *needs a feature
+  plan*: while `intake task run` runs, the workflow watch drops live ledger reads (`run-writer.ts` `writing`), and the
+  write's re-read reports `listChanged` only from tasks in the new run (`lastUpdated`). An agent that marks done, notes
+  or drops an earlier-run task the switch does not carry, inside that window, is never counted as touching its list, so
+  the turn-end reminder fires. Rare (one `intake` call long). A repeat of the task-list-truth review's finding 2: the
+  window was patched once already, so it needs a design look — a ledger-wide latest `updated` from `show --json`, or a
+  dropped live read tested against the turn start once the write lands. Source: the task-list-truth re-review.
 
 - **An agent's `chat.send` run posts another session's box as the user's own message** — *needs a look call*:
   `chat.send` and `chat.sendNow` (`src/plugins/chat/manifest.ts`) are page commands with `targets: true` and no risk

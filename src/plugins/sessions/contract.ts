@@ -278,7 +278,8 @@ export interface OfflineAnswer {
   readonly replay: boolean;
 }
 
-// A main-agent call's role in its turn: `work`, bookkeeping that `reports`, or `waitsOnUser` until a later `work` call.
+// A main-agent call's role in its turn: `work`, bookkeeping that `reports`, or `waitsOnUser`, a form the user answers;
+// only `work` counts as work.
 export type TurnRole = 'work' | 'reports' | 'waitsOnUser';
 
 export interface ContributeToolsOptions {
@@ -662,12 +663,17 @@ export interface SessionsPlace {
 // with none drawing nothing there; `drawSlimParts` builds the same on another
 // plugin's surface. A brief row (`SidebarSection.briefTopRows`) builds no row
 // part's `build` or `slimBuild`; it builds each part's `briefBuild` in its
-// foot instead, under the same rules, a part with none drawing nothing there.
+// foot instead, with the row's `BriefRow`, under the same rules, a part with
+// none drawing nothing there.
 export interface SessionPart {
   id: string;
   build(parent: HTMLElement, sessionId: string): { dispose?(): void };
   slimBuild?(parent: HTMLElement, sessionId: string): { dispose?(): void };
-  briefBuild?(parent: HTMLElement, sessionId: string): { dispose?(): void };
+  briefBuild?(
+    parent: HTMLElement,
+    sessionId: string,
+    brief: BriefRow,
+  ): { dispose?(): void };
   tooltip?(sessionId: string): string | null;
 }
 
@@ -719,10 +725,21 @@ export interface RowActivity {
 }
 
 // A tag a plugin puts on a session row, drawn on its title line before the
-// activity label.
+// activity label. One with an `emphasis` draws as an activity's Tag with it
+// does: solid for `urgent`, and a status edge in its tone on the row; only the
+// status tones (running, success, warning, attention, error) have an edge, so
+// an emphasis on any other tone draws the plain tag.
 export interface RowTag {
   text: string;
   tone: TagTone;
+  emphasis?: RowEmphasis;
+}
+
+// What a brief row hands each part's `briefBuild`: `folded` the nested rows
+// its fold hides, in the side bar's order, empty while the row is open or has
+// none.
+export interface BriefRow {
+  folded: readonly string[];
 }
 
 // Something waiting on the user: the one copy every source sets.
@@ -798,9 +815,13 @@ export const NEEDS_YOU_ACTIVITY: RowActivity = {
 // registered gives an empty side bar.
 // `setRowTag` sets the tag `sourceId` holds on the session's row, null
 // removing it. A row draws its tags in the order each source first set a
-// non-null tag in this page's life; an equal tag draws nothing new. A tag set
-// before the session's row arrives shows once it does; a row leaving drops its
-// tags, and every page load starts with none.
+// non-null tag in this page's life, or as `orderRowTags` placed them; an equal
+// tag draws nothing new. A tag set before the session's row arrives shows once
+// it does; a row leaving drops its tags, and every page load starts with none.
+// `orderRowTags` places the sources' tags together on every row's title line,
+// in the given order, where the first of them already placed sits, else after
+// every other source; a plugin calls it before its first `setRowTag` to fix
+// the order of its own tags.
 // `rowInFocus` is the row the side bar's list cursor sits on while the list
 // holds the keys (null on a preview row or on no row), else the focused pane's
 // session as `shownSessionId` reads it.
@@ -844,6 +865,7 @@ export interface SessionsPageExports {
     activity: RowActivity | null,
   ): void;
   setRowTag(sessionId: string, sourceId: string, tag: RowTag | null): void;
+  orderRowTags(sourceIds: readonly string[]): void;
   rowInFocus(): string | null;
 }
 

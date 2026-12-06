@@ -1136,8 +1136,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // Once the load and chat's restore both settle, reminds each manager of the forms already held for it, drops what
     // names a row `sessions.rows` no longer holds, a manager's links with it, then reconciles every row chat holds. A
     // connected manager saved by an earlier run is dropped here: sessions clears its rows at app start, and a connected
-    // session joins with a new id.
-    void Promise.all([loaded, chat.restored()]).then(() => {
+    // session joins with a new id. Workflow folds no event before it, so a replayed claim never starts a run on a
+    // manager row whose base is not set yet.
+    const firstBasesSet = Promise.all([loaded, chat.restored()]).then(() => {
       if (!isStopped) {
         reminder.seed();
       }
@@ -1150,6 +1151,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         reconcile(true);
       });
     });
+    workflow.holdFoldsUntil(firstBasesSet);
 
     registerDemoSteps(services, {
       setDemoState(state) {

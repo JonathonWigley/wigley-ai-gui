@@ -1288,6 +1288,9 @@ export type CompletionRowDraw = (
 // set before the session's hub exists shows once it does. Chat forgets a
 // session's header tags when its row leaves `sessions.rows`, as sessions'
 // `setRowTag` drops a leaving row's tags, and every page load starts with none.
+// `rowProfileName` is the profile name chat's row profile part draws under the
+// session's row: the profile chat opened a session it holds under, else the
+// profile whose config folder the row's is; null for a row with neither.
 // `newSessionWithDraft` opens the new-session prompt as the `startNewSession`
 // command does, and once the session it starts has its Chat tab (its
 // `chat.session` key and its `sessions.rows` row both on the page), puts `text`
@@ -1316,6 +1319,7 @@ export interface ChatPageExports {
   addEntryPart<K extends AnyEntryKind>(part: ChatEntryPart<K>): Disposable;
   showHubForNow(sectionId: string): Disposable;
   setHeaderTag(sessionId: string, sourceId: string, tag: RowTag | null): void;
+  rowProfileName(sessionId: string): string | null;
 }
 
 // Draws entries of `kind`, a known kind or a harness's own

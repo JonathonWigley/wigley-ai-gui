@@ -12,6 +12,7 @@ import {
   contributionsMainKey,
   type Strategy,
 } from '../../contributions/contract';
+import { type FormsMainExports, formsMainKey } from '../../forms/contract';
 import {
   type SessionsMainExports,
   sessionsMainKey,
@@ -53,6 +54,12 @@ export const FAKE_CHAT = fakeDependency(
     }) as unknown as ChatMainExports,
 );
 
+// Forms for a harness's parts: no session holds an open form.
+export const FAKE_FORMS = fakeDependency(
+  formsMainKey,
+  () => ({ hasOpenForm: () => false }) as unknown as FormsMainExports,
+);
+
 // The real engine main part over the fakes, with the one profile `personal`
 // registered under harness `claude`, and its exports as the dependency a
 // workflow plugin's part under test takes.
@@ -67,7 +74,7 @@ export function startEngineMainPart(options: { drive?: boolean } = {}) {
   const engine = startMainPart(workflowMainPart, {
     drive: options.drive,
     state,
-    dependencies: [FAKE_SESSIONS, FAKE_CHAT, FAKE_CONTRIBUTIONS],
+    dependencies: [FAKE_SESSIONS, FAKE_CHAT, FAKE_CONTRIBUTIONS, FAKE_FORMS],
   });
   const dependency = fakeDependency(
     workflowMainKey,

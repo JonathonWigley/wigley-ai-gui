@@ -414,6 +414,8 @@ export type AgentEvent =
     }
   // `summary` is the tool call's one-line description, the tool ChatEntry's `summary`.
   // `appTool` is the bare name when the tool is one of the app's own MCP tools.
+  // `readsOnly` is set by the harness adapter when the tool only reads, so the call runs and changes nothing; left out
+  // otherwise.
   | {
       type: 'toolStarted';
       at: number;
@@ -422,6 +424,7 @@ export type AgentEvent =
       tool: string;
       summary: string;
       appTool?: string;
+      readsOnly?: true;
     }
   | {
       type: 'toolFinished';

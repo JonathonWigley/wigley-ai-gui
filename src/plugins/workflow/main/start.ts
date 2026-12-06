@@ -11,6 +11,7 @@ import { appEndpointDir } from '../../../shared/app-endpoint-dir';
 import { callEach } from '../../../shared/call-each';
 import { errorText } from '../../../shared/error-text';
 import { registeredProfiles } from '../../../shared/harness-profiles';
+import { startRun } from '../../../shared/intake/session-tasks';
 import layoutTypes from '../layouts/layout.d.ts?raw';
 import {
   type ChatMainEvents,
@@ -18,6 +19,7 @@ import {
   chatSessionSlot,
 } from '../../chat/contract';
 import { contributionsMainKey } from '../../contributions/contract';
+import { formsMainKey } from '../../forms/contract';
 import {
   type SessionsMainEvents,
   sessionsMainKey,
@@ -73,6 +75,7 @@ import { createFlowStore } from './flow-store';
 import { createHeadlessLines } from './headless-line';
 import { createRunLog } from './run-log';
 import { createRunMeter } from './run-meter';
+import { createRunWriter } from './run-writer';
 import { sampleLargeSelfTestScript } from './sample-large-selftest-script';
 import { sampleLevelSelfTestScripts } from './sample-selftest-scripts';
 import { SESSION_NOTE } from './session-note';
@@ -103,17 +106,22 @@ type WorkflowApi = MainApi<
 // workflow has a reportable stage, which lists every workflow's stages'
 // `reportedAs` and moves a flow only by its own workflow's, watches each open
 // flow's `intake` task ledger and folds each read that changed it as
-// `tasksChanged`, a live one touching the turn's list, hands chat the session
-// note naming `intake task` and the step tool, meters each session's active
-// time and spend and appends a line to `runs.jsonl` when a fold enters a stage
-// that finishes its workflow, writes each open session's flow to
-// `workflow.flows`, and offers a drive run a step report and a task list fold
-// as drive actions. A demo session (an ephemeral open, or a row on the demo
-// harness) opens no flow, so nothing of it reaches `flows.json`; registers the
-// main halves of the `workflow.engine` demo step and the four sample workflows'
-// steps. Exports `addWorkflow`, `signal`, `observe`, and `stageFinishes` for
-// whether a flow sits in a stage that finishes its run. Under the self-test,
-// hands the four sample workflows' scripts, each adding its sample declaration.
+// `tasksChanged`, a live one touching the turn's list, folds only the tasks an
+// unwritten run switch carries, hands each switch the fold decides to the run
+// writer and folds its re-read as `runWritten`, a task changed in the turn
+// touching the turn's list, writes a saved unwritten switch when its session
+// opens, folds no event before every `holdFoldsUntil` taken at start settles,
+// hands chat the session note naming `intake task` and the step tool, meters each
+// session's active time and spend and appends a line to `runs.jsonl` when a
+// fold enters a stage that finishes its workflow, writes each open session's
+// flow to `workflow.flows`, and offers a drive run a step report and a task
+// list fold as drive actions. A demo session (an ephemeral open, or a row on
+// the demo harness) opens no flow, so nothing of it reaches `flows.json`;
+// registers the main halves of the `workflow.engine` demo step and the four
+// sample workflows' steps. Exports `addWorkflow`, `signal`, `observe`, and
+// `stageFinishes` for whether a flow sits in a stage that finishes its run.
+// Under the self-test, hands the four sample workflows' scripts, each adding
+// its sample declaration.
 // Registers the `workflows` and `planFormat` readers with contributions, runs
 // the built-in Checklist and Manager flows and every declared workflow
 // `workflow.off` leaves on (published in `workflow.declared`), holds each
@@ -131,6 +139,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     const { log, clock } = services;
     const chat = api.dependency(chatMainKey);
     const sessions = api.dependency(sessionsMainKey);
+    const forms = api.dependency(formsMainKey);
     const rows = api.state.read(sessionsRowsSlot);
     const chatSessions = api.state.read(chatSessionSlot);
     const harnesses = api.state.read(coreAgentHarnessesSlot);
@@ -184,11 +193,14 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         );
       },
     );
-    // The flows loaded and the first enabled set registered, so no signal folds
-    // before the declared workflows can claim it.
-    const ready = Promise.all([flowsLoaded, declaredRead]).then(
-      () => undefined,
-    );
+    // Each `holdFoldsUntil` promise.
+    const holds: Promise<unknown>[] = [];
+    // The flows loaded, the first enabled set registered and the holds settled,
+    // so no signal folds before the declared workflows can claim it or before a
+    // manager row has its base.
+    const ready = Promise.all([flowsLoaded, declaredRead])
+      .then(() => Promise.allSettled(holds))
+      .then(() => undefined);
     // Runs `work` once the flows load, unless the part stopped by then;
     // resolves to its result, else to `onceStopped`.
     const whenReady = <T>(work: () => T, onceStopped: T): Promise<T> =>
@@ -272,6 +284,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         logFinishedRun(before, after);
       }
       tellFolded({ sessionId, before, after, signal, origin, whole: true });
+      runWriter.folded(sessionId, before, after, signal);
     }
 
     // A replayed event at or before the flow's last save is already in the flow,
@@ -346,7 +359,13 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       lines: headlessLines,
     });
 
-    // Folds a ledger read; a live one touches the turn's list unless a plan is it.
+    // Touches the turn's list unless a plan is it.
+    const touchListOf = (flow: SessionFlow) => {
+      if (!planIsList(flow)) {
+        turnWork.touchList(flow.sessionId);
+      }
+    };
+    // Folds a ledger read; a live one touches the turn's list.
     const foldTaskRead = (
       sessionId: string,
       items: readonly ChecklistItem[],
@@ -357,18 +376,44 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         return;
       }
       apply(sessionId, { type: 'tasksChanged', items, live }, 'observed');
-      if (live && !planIsList(flow)) {
-        turnWork.touchList(sessionId);
+      if (live) {
+        touchListOf(flow);
       }
     };
+    const intakeRun = intakeRunOf(services.processes);
     const taskLedger = createTaskLedgerWatch({
-      run: intakeRunOf(services.processes),
+      run: intakeRun,
       files: services.files,
       paths: services.paths,
       timers: services.timers,
       log,
       taskLedgerOf: (sessionId) => store.get(sessionId)?.taskLedger ?? null,
-      fold: foldTaskRead,
+      carrySinceOf: (sessionId) => {
+        const runStart = store.get(sessionId)?.runStart ?? null;
+        return runStart === null || runStart.written
+          ? null
+          : runStart.carrySince;
+      },
+      fold: (sessionId, items, live) => {
+        if (!runWriter.writing(sessionId)) {
+          foldTaskRead(sessionId, items, live);
+        }
+      },
+    });
+    const runWriter = createRunWriter({
+      flowOf: (sessionId) => store.get(sessionId),
+      startRun: (sessionId, label, carrySince) =>
+        startRun(intakeRun, sessionId, label, carrySince),
+      read: (sessionId) => taskLedger.read(sessionId),
+      written: (sessionId, seq, items, listChanged) => {
+        apply(sessionId, { type: 'runWritten', seq, items }, 'observed');
+        const flow = store.get(sessionId);
+        if (listChanged && flow !== null) {
+          touchListOf(flow);
+        }
+      },
+      log,
+      isStopped: () => isStopped,
     });
     // Each open flow's ledger watch, by session id.
     const ledgerWatches = new Map<string, Disposable>();
@@ -549,7 +594,12 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         runFinished: (flow) => stageFinishes(flow),
         planFormatOf,
         reminderDue: (sessionId) => turnWork.reminderDue(sessionId),
-        refreshTasks: (sessionId) => taskLedger.refresh(sessionId),
+        formOpen: (sessionId) => forms.hasOpenForm(sessionId),
+        // A check inside a run write reads the new run.
+        refreshTasks: async (sessionId) => {
+          await runWriter.settled(sessionId);
+          await taskLedger.refresh(sessionId);
+        },
         tasksReadable: (sessionId) => taskLedger.readable(sessionId),
       }),
     );
@@ -572,6 +622,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     ) => {
       const flow = store.open(sessionId, hostSessionId, projectDir);
       ledgerWatches.set(sessionId, taskLedger.watch(sessionId));
+      runWriter.write(sessionId);
       tellObservers((observer) => observer.opened(flow));
       const base = bases.get(sessionId);
       if (base !== undefined) {
@@ -646,7 +697,11 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     events.on('chat.sessionCleared', ({ sessionId }) => {
       void whenReady(() => {
         turnWork.forget(sessionId);
-        apply(sessionId, { type: 'conversationCleared' }, 'live');
+        apply(
+          sessionId,
+          { type: 'conversationCleared', at: clock.now() },
+          'live',
+        );
       }, undefined);
     });
     events.on('sessions.ended', ({ sessionId }) => {
@@ -796,6 +851,9 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         setBase,
         stageFinishes,
         ready,
+        holdFoldsUntil: (until) => {
+          holds.push(until);
+        },
         addWorkflow: (workflow) => consumer.track(addWorkflow(workflow)),
         observe: (observer) => consumer.track(observe(observer)),
         layoutTypes,

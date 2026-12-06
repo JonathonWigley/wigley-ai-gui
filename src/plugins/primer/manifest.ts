@@ -6,7 +6,7 @@ export const primerManifest = definePlugin({
   label: 'Primer',
   description:
     'Shows each feature primer an agent opens in a Primer tab, to answer it.',
-  dependsOn: { main: ['sessions', 'chat'], page: ['sessions'] },
+  dependsOn: { main: ['sessions', 'chat', 'forms'], page: ['sessions'] },
   reads: { main: [], page: [] },
   commands: {
     nextRow: { label: 'next row', group: 'rows', runsIn: 'page' },

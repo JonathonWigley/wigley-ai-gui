@@ -36,6 +36,8 @@ export interface ManagersPageDemoDeps {
   ): Disposable;
   // chat.showHubForNow
   showHubForNow(sectionId: string): Disposable;
+  // sessions.foldRowAt: folds the row, or unfolds a folded one.
+  toggleFold(rowId: string): void;
 }
 
 const INITIATIVES_SECTION = 'managers.initiatives';
@@ -228,7 +230,8 @@ function workerSample(
 // Step `managers.section`: shows the Managers section alone for the step's length, holding main's demo managers and
 // their workers, and expands the hub's Initiatives and Worker chat sections. The beat shows each worker's sample flow,
 // so its entry draws its workflow chip, and the first manager's sample initiatives and notifications, then that
-// manager. The samples and the holds end with the stage.
+// manager; the next folds that manager, so its card lists its workers as small cards, and stepping back unfolds it.
+// The samples, the fold and the holds end with the stage.
 export function registerDemoSteps(
   services: PageServices,
   deps: ManagersPageDemoDeps,
@@ -239,7 +242,7 @@ export function registerDemoSteps(
     order: 25,
     title: 'Managers',
     caption:
-      "Manager sessions hold their workers in the Managers section, each worker nested under its manager with its workflow chip, and a manager's hub lists the initiatives that need you, with the workers that have them, and its Worker chat: what its workers sent it, newest at the bottom.",
+      "Manager sessions hold their workers in the Managers section, each worker nested under its manager with its workflow chip; a manager's card is one row of its name, profile and Needs you, and folded it lists its workers as small cards. A manager's hub lists the initiatives that need you, with the workers that have them, and its Worker chat: what its workers sent it, newest at the bottom.",
     files: [
       'src/plugins/managers/page/start.ts',
       'src/plugins/managers/page/hub-sections.ts',
@@ -259,6 +262,13 @@ export function registerDemoSteps(
         deps.showHubForNow(INITIATIVES_SECTION),
         deps.showHubForNow(WORKER_CHAT_SECTION),
       ];
+      let isFolded = false;
+      const setFolded = (next: boolean) => {
+        if (isFolded !== next) {
+          isFolded = next;
+          deps.toggleFold(boss);
+        }
+      };
       let samples: Disposable[] = [];
       const disposeSamples = () => {
         const shown = samples;
@@ -290,14 +300,22 @@ export function registerDemoSteps(
           {
             name: 'Managers and workers',
             show() {
+              setFolded(false);
               showSamples();
               deps.activate(boss);
+            },
+          },
+          {
+            name: 'A folded manager',
+            show() {
+              setFolded(true);
             },
           },
         ],
         dispose() {
           callEach<() => void>(
             [
+              () => setFolded(false),
               disposeSamples,
               ...hubHolds.map((hubHold) => () => hubHold.dispose()),
               () => hold.dispose(),

@@ -202,7 +202,9 @@ export interface SessionPanes {
 // that left, their tags and their folds, and hands the rows' changes to
 // recency. `setRowTag` sets a source's tag on a session's row, as
 // `SessionsPageExports.setRowTag` says, drawing the side bar again only when
-// the row's tags changed. `redrawRows` draws the side
+// the row's tags changed; `orderRowTags` places sources as
+// `SessionsPageExports.orderRowTags` says, drawing it again when that moved
+// any. `redrawRows` draws the side
 // bar's rows again, for a changed title length. `orderedRows` lists main's rows
 // the side bar draws, in its order, the preview's sample never among them, and
 // the focused pane's session at its place in its section while a fold hides it.
@@ -247,6 +249,7 @@ export interface SessionsView {
     activity: RowActivity | null,
   ): void;
   setRowTag(sessionId: string, sourceId: string, tag: RowTag | null): void;
+  orderRowTags(sourceIds: readonly string[]): void;
   redrawRows(): void;
   dispose(): void;
   orderedRows(): SessionRow[];
@@ -762,6 +765,11 @@ export function mountSessionsView(deps: SessionsViewDeps): SessionsView {
     },
     setRowTag(sessionId, sourceId, tag) {
       if (rowTags.set(sessionId, sourceId, tag)) {
+        drawSidebar();
+      }
+    },
+    orderRowTags(sourceIds) {
+      if (rowTags.order(sourceIds)) {
         drawSidebar();
       }
     },

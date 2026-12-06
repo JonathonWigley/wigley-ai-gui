@@ -22,6 +22,7 @@ import { createAgentFormToolSession } from '../../../shared/agent-forms/tool-ses
 import { callEach } from '../../../shared/call-each';
 import { errorText } from '../../../shared/error-text';
 import { chatMainKey } from '../../chat/contract';
+import { formsMainKey } from '../../forms/contract';
 import {
   DRIVE_SESSION_DEFAULTS,
   editableTitle,
@@ -111,7 +112,8 @@ export function addDriveActions(
 // registers the picker layouts; opens the layout preview on the page's ask over
 // a service of its own whose store is in memory and whose pickers go through
 // the presenter's quiet view, which the `audio-picker.picker` demo step asks
-// through too; refuses a switch-off while an agent's picker is open. Outside a live run it writes the sample sounds into the plugin's data
+// through too; registers with forms whether a session has an agent's picker
+// open; refuses a switch-off while an agent's picker is open. Outside a live run it writes the sample sounds into the plugin's data
 // folder first; once written, the self-test gets its picker and a drive run
 // gets its drive actions.
 export const audioPickerMainPart: MainPart<typeof audioPickerManifest> = {
@@ -120,6 +122,7 @@ export const audioPickerMainPart: MainPart<typeof audioPickerManifest> = {
     const { services } = api;
     const sessions = api.dependency(sessionsMainKey);
     const chat = api.dependency(chatMainKey);
+    const forms = api.dependency(formsMainKey);
     const store = createFolderFormStore({
       files: services.files,
       dir: services.paths.join(services.homeDir, SAVED_PICKERS_FOLDER),
@@ -164,6 +167,7 @@ export const audioPickerMainPart: MainPart<typeof audioPickerManifest> = {
       autoAnswer: audioPickerAutoAnswer((id) => chat.isHeadless(id)),
     });
     const service = afterLoad(loaded, pickerForms);
+    forms.addOpenFormSource((sessionId) => pickerForms.hasOpenForm(sessionId));
     const soundsDir = sampleSoundsDir(api.dataFolder, services.paths);
     const writeSounds = () => writeSampleSounds(api.data);
     const previewService = createAgentFormService({

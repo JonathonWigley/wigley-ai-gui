@@ -463,6 +463,7 @@ export const chatPagePart: PagePart<typeof chatManifest> = {
       },
       setHeaderTag: (sessionId, sourceId, tag) =>
         sessionPart.setHeaderTag(sessionId, sourceId, tag),
+      rowProfileName: (sessionId) => rowProfile.nameOf(sessionId),
     });
     return {
       commands: {

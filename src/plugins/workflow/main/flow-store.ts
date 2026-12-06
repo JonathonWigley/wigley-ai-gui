@@ -8,6 +8,7 @@ import { isJsonObject, isStringArray } from '../../../shared/json';
 import {
   CHECKLIST_WORKFLOW_ID,
   type ChecklistItem,
+  type RunStart,
   type SessionFlow,
   type WorkflowId,
 } from '../contract';
@@ -19,9 +20,9 @@ export const FLOWS_FILE = 'flows.json';
 // host session id (a row id is fresh on each launch). `load` reads the file
 // once; a flow read from it runs no turn and no subagent, holds no task ledger
 // read (the file never holds one), takes the new flow's value for each field it
-// lacks, and sits on the Checklist flow, keeping only its checklist, settled
-// ids and running state, when it was saved with no workflow or on a retired
-// level id.
+// lacks, holds no `runStart` when the saved one is of another shape, and sits
+// on the Checklist flow, keeping only its checklist, its `runStart` and running
+// state, when it was saved with no workflow or on a retired level id.
 // A flow saved on any other workflow keeps it, registered or not. No flow's
 // base is saved: every flow opens with none, and its setter sets it again.
 // `put`, `putKeepingSavedAt`, `rekey`, `drop`, `open` and `forgetFlows` each
@@ -76,9 +77,11 @@ interface SavedFlow {
 }
 
 // A flow as `flows.json` holds it, with no base: a file written before the
-// Checklist flow saves a flow of no workflow as null.
-type FileFlow = Omit<SessionFlow, 'workflow' | 'base'> & {
+// Checklist flow saves a flow of no workflow as null, and `runStart` is checked
+// only as the flow loads.
+type FileFlow = Omit<SessionFlow, 'workflow' | 'base' | 'runStart'> & {
   workflow: WorkflowId | null;
+  runStart?: unknown;
 };
 
 // `savedAt` is left out of a file written before the field.
@@ -165,6 +168,7 @@ export function createFlowStore(deps: {
           flow: {
             ...loadedFlow(flow),
             turnRunning: false,
+            turnStartedAt: null,
             runningSubagents: [],
           },
           savedAt: savedAt ?? clock.now(),
@@ -243,19 +247,24 @@ function fileFlowOf(flow: SessionFlow): FileFlow {
 }
 
 // A saved flow with the new flow's value for each field a file written before
-// that field lacks, without the `state` and `missedLevel` fields a file written
-// before their removal holds or a `base` a file may carry, and a flow saved
-// with no workflow or on a retired level id on the Checklist flow.
+// that field lacks, without the `state`, `missedLevel` and `settledTaskIds`
+// fields a file written before their removal holds or a `base` a file may
+// carry, with a `runStart` of another shape as null (its switch is not
+// written), and a flow saved with no workflow or on a retired level id on the
+// Checklist flow.
 function loadedFlow(saved: FileFlow): SessionFlow {
   const {
     state: _removedState,
     missedLevel: _removedMissedLevel,
+    settledTaskIds: _removedSettledTaskIds,
     base: _base,
     workflow,
+    runStart,
     ...fields
   } = saved as FileFlow & {
     state?: unknown;
     missedLevel?: unknown;
+    settledTaskIds?: unknown;
     base?: unknown;
   };
   const flow: SessionFlow = {
@@ -263,6 +272,7 @@ function loadedFlow(saved: FileFlow): SessionFlow {
     ...fields,
     workflow: workflow ?? CHECKLIST_WORKFLOW_ID,
     taskLedger: null,
+    runStart: isRunStart(runStart) ? runStart : null,
   };
   return workflow === null || RETIRED_WORKFLOW_IDS.has(workflow)
     ? onChecklistFlow(flow)
@@ -280,12 +290,13 @@ const RETIRED_WORKFLOW_IDS: ReadonlySet<string> = new Set([
   'workflow-large',
 ]);
 
-// A new Checklist flow with `flow`'s checklist, settled ids and running state.
+// A new Checklist flow with `flow`'s checklist, `runStart` and running state:
+// an unwritten switch still needs writing.
 function onChecklistFlow(flow: SessionFlow): SessionFlow {
   return {
     ...newFlow(flow.sessionId, flow.projectDir),
     checklist: flow.checklist,
-    settledTaskIds: flow.settledTaskIds,
+    runStart: flow.runStart,
     checklistReported: flow.checklistReported,
     turnRunning: flow.turnRunning,
     runningSubagents: flow.runningSubagents,
@@ -332,7 +343,7 @@ function isFileFlow(value: unknown): value is FileFlow {
     typeof value.turnRunning === 'boolean' &&
     isStringArray(value.runningSubagents) &&
     isMissingOr(value.unclaimedWork, isBoolean) &&
-    isMissingOr(value.settledTaskIds, isStringArray) &&
+    isMissingOr(value.turnStartedAt, isNumberOrNull) &&
     isMissingOr(value.checklistReported, isBoolean) &&
     isMissingOr(value.plan, isObjectOrNull) &&
     isMissingOr(value.counters, isCounters) &&
@@ -358,6 +369,17 @@ function isObjectOrNull(value: unknown): boolean {
 
 function isNumberOrNull(value: unknown): boolean {
   return value === null || typeof value === 'number';
+}
+
+function isRunStart(value: unknown): value is RunStart {
+  return (
+    isJsonObject(value) &&
+    typeof value.seq === 'number' &&
+    typeof value.label === 'string' &&
+    (value.kind === 'clear' || value.kind === 'workflow') &&
+    typeof value.carrySince === 'number' &&
+    typeof value.written === 'boolean'
+  );
 }
 
 function isCounters(value: unknown): boolean {
