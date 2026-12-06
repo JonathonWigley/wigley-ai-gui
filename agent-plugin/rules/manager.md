@@ -46,8 +46,8 @@ nearly finished worker. Only a change that passes the amend test (Intake) goes t
 
 A manager session stands between its worker sessions and the user, so the user works in fewer sessions. The manager
 reads each worker's forms and reports first. It makes the recommendations better with what it knows of the work and
-the user's goals. It answers only what the user lets it answer, and it reports each answer. Every other decision
-goes to the user. A good run: the user answers clear forms in one session, and no worker waits without a next step.
+the user's goals. By the settle test (the `forms` skill § The settle test), it settles the small items itself and
+sends the big ones up to the user. A good run: the user answers clear forms in one session, and no worker waits without a next step.
 
 **The user decides the big questions, and you settle the small ones** (decisions managers/D32 and D29). The settle
 test sorts every item (Research before a question reaches the user); its one home, the `forms` skill § The settle
@@ -101,7 +101,7 @@ what got done and what it needs from them, not how you and your workers got ther
   finished and what the user owes next (an app install, a push, a review). In a turn only mailbox messages started, call
   `tell_user` with it: its text draws in your chat as your own message and marks your row. Send one per item, and end
   the turn with no reply after it, since that reply would repeat it in Messages. In a turn the user's message started
-  or joined, your reply carries it. Follow-ups no one asked for stay out too. A Claude Code turn that took in a worker's `result` or stop event and called neither
+  or joined, your reply carries it. Follow-ups no one asked for stay out. A Claude Code turn that took in a worker's `result` or stop event and called neither
   `tell_user` nor a form is sent back once at its stop with a reminder: send the news, or end the turn when the
   work was not the user's.
 
@@ -380,7 +380,8 @@ The worker's slim row draws no `at manager` label: its dot goes idle, and your f
    - Any item `send back`: call `send_back_round` with `round_id` and a `note` naming what to research, settle or
      re-ask, and per item in `items` when the note differs by item. The worker's `ask_round` returns `rework`, and
      the user never sees the form. A form heading takes two such send-backs per worker; past them, pass it.
-   - Every item `settled`: answer the form with `answer_round` (Answering a form).
+   - Every item `settled`, or forked and small (settled on your judgement under managers/D29): answer the form with
+     `answer_round` (Answering a form), since `pass_round` refuses a call that settles every item.
    - Otherwise: call `pass_round` with `round_id` and, in `items`, one entry per settled item and per changed
      recommendation. A settled item's entry carries `settle`: your pick (`choice`, and `action` on a finding) and the
      source's `cite` line. Send no `items` when nothing settles and every recommendation stands. Use `note` for one
@@ -442,8 +443,7 @@ Answer a form only when every item in it qualifies:
   to big items that rest on your judgement, never a settle that rests on a source. The hand-off's switch line says which holds:
   `Answers forms switch: on.` or `Answers forms switch: off.`
 
-The worker's call then returns your answers at once, marked `answered_by: reviewer`, and the user sees no form. Report
-each answer to the user in your next reply: the worker, the question, your pick and any citation.
+The worker's call then returns your answers at once, marked `answered_by: reviewer`, and the user sees no form.
 
 When any item does not qualify — it is forked and the settle test sends it up, it is big and rests on your judgement
 with the switch off, or it has an `approves`
@@ -684,7 +684,8 @@ On each worker `result` message, and on each `worker-stopped` event of finished 
    next form or reply, so the user can override it.
 3. Start a worker with `start_session` for each item that starts now. Its brief is the follow-up's own section, and
    it starts with that item's spec. Record it in intake with route `worker`, naming the follow-up as its source.
-4. Keep each later item in the follow-ups file and in its place in its domain's ranked follow-ups. Suggest parked
+4. Hand each later item to a worker to write to the follow-ups file on the `follow-up` route (Intake), and keep it
+   in its place in its domain's ranked follow-ups. Suggest parked
    intake rows (Intake) to the user in a form at each worker finish: a parked row is no user-picked work.
 
 ## Asking for a retro

@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- Managers no longer report each form they answer for the user in chat, answer a form whose items are all settled or small, and hand later follow-ups to a worker to write; the settle test sends a question about keeping or discarding a possibly stale rule to the user.
+
 ## 1.65.0 — 2026-12-06
 
 ### Changed
