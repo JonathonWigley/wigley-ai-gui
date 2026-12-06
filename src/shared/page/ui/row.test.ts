@@ -86,6 +86,21 @@ describe('rowAction', () => {
     expect(doc.activeElement).toBe(box);
   });
 
+  // A click on another manager card swaps the session out, so its composer
+  // can take no focus back; the list box kept it, with no list holding keys.
+  it('rowAction_ClickRemovedTheElementThatHadFocus_DropsThePressFocus', () => {
+    const { box, list, root } = draggableRowBesideFocusedBox(() =>
+      box.remove(),
+    );
+
+    root.fire('mousedown');
+    list.focus();
+    root.fire('mouseup');
+    root.fire('click');
+
+    expect(doc.activeElement).toBeNull();
+  });
+
   it('rowAction_ClickOnADraggableRowFocusesElsewhere_KeepsThatFocus', () => {
     const pane = new FocusFakeElement('div');
     const { list, root } = draggableRowBesideFocusedBox(() => pane.focus());

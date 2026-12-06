@@ -68,15 +68,24 @@ export function rowAction(root: HTMLElement, onClick: () => void): void {
     const pressed = focusAfterPress;
     focusBeforePress = undefined;
     focusAfterPress = null;
-    if (before === undefined || before === null || !before.isConnected) {
+    if (before === undefined) {
       return;
     }
     const active = document.activeElement;
     if (active === before) {
       return;
     }
-    if (active === null || active === document.body || active === pressed) {
+    if (active !== null && active !== document.body && active !== pressed) {
+      return;
+    }
+    if (before !== null && before.isConnected) {
       before.focus({ preventScroll: true });
+    }
+    // An element the click hid, such as the composer of a session another
+    // card replaced, takes no focus: drop the press's focus, as a row that
+    // takes none leaves it.
+    if (pressed !== null && document.activeElement === pressed) {
+      (pressed as HTMLElement).blur();
     }
   };
   root.addEventListener('mousedown', (event) => {
