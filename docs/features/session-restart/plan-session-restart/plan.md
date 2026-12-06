@@ -158,4 +158,5 @@ Review base: 1d02835cd056059d66468cd21be055eb1c56efd2
 - A compaction that does not start shows 'Restarted, but the compaction failed: … (not started)' then writes the queue's first row — plan named the notice, not the queue — none seen · group 01 · group 01
 - 02: a name already registered returns a no-op Disposable, so start.ts disposes restart and clear registrations unconditionally · group 02
 ### Review rounds
+- Review 1 (1d02835cd..ea95ee2f5): NEEDS FIXES — 5 Important, 2 Minor; lead-applied 835790175 (prose-only, None); repo takes every recommendation: open findings 2, 3, 4, 6 take their recommended picks; writeNextQueued seam → Follow-up
 ### Test gate
