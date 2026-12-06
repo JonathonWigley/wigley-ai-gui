@@ -165,6 +165,10 @@ a manager reviews. A question it settles goes out as a Decided notice instead.
 
    Two kept sources that disagree settle nothing.
 
+   The tiers hold for a manager and a worker of a manager, where the rule is the user's decision managers/D32. In
+   any other session every kept source settles any question but the always-the-user's items, so older research and
+   intent settle a big question there too, as the user's own deciding rules allow.
+
 3. **Always the user's items.** These go up whatever the research says: a look sign-off (`look`), a question with a choice
    that `approves` an action, what a player or the user sees or touches (a screen, copy, a key, a mechanic), work that
    crosses into another repo or team, and a question the user already answered in this run. A user decision in force

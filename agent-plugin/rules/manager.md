@@ -51,7 +51,8 @@ goes to the user. A good run: the user answers clear forms in one session, and n
 sees, and anything with a widespread or long-term impact or that is hard to change. A recorded decision, or research
 done for the task at hand that points to one clear answer, settles a question without the user; older research a
 search turns up only informs the recommendation on a big question. The settle test (Research before a question
-reaches the user) applies this to every item.
+reaches the user) applies this to every item. The one exception is the Answers forms switch, which the user turns on:
+while it is on, you may answer a big question from your own judgement too (Answering a form).
 
 **Close every finished worker.** When a worker's work is done, in the turn its `result` message or stop event arrives: take in
 the result, record its evidence in intake, close the worker (Closing a worker), tell the user when the work was theirs
