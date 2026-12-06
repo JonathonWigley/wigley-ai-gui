@@ -154,6 +154,7 @@
   color: inherit;
   cursor: pointer;
   display: flex;
+  flex-wrap: wrap;
   font: inherit;
   gap: var(--wg-space-2);
   padding: var(--wg-space-1_5) var(--wg-space-2);
@@ -193,9 +194,14 @@
   color: var(--wg-fg-on-accent);
 }
 
+/* At least 8em of text per line: on a narrower row the Recommended tag wraps below it, right-aligned, so a word never breaks. */
 :where(.form-tab) .choice-text {
-  flex: 1;
+  flex: 1 1 8em;
   min-width: 0;
+}
+
+:where(.form-tab) .choice-pick > .ui-tag {
+  margin-left: auto;
 }
 
 :where(.form-tab) .choice-text code {
