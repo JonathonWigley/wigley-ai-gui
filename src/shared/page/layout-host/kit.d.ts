@@ -187,8 +187,9 @@ export interface FindingOccurrence {
   isNew: boolean;
 }
 
-// `article.ui-memory-review-card`: one recorded rule up for review. Every text field is markdown, `summary` and each
-// evidence `text` inline; `replacement` null draws no Proposed wording block, `sources` null draws no Sources.
+// `article.ui-memory-review-card`: one recorded rule up for review. `name` and `record` are plain text; `summary`, each
+// evidence `lead` and `text` inline markdown; `intro`, `rule`, `ifDiscarded`, `replacement` and `sources` block
+// markdown. `replacement` null draws no Proposed wording block, `sources` null no Sources.
 export interface MemoryReviewCardInput {
   name: string;
   summary: string;
@@ -358,8 +359,8 @@ export interface BaseKit {
   // and its Sources folded shut.
   findingCard(parent: HTMLElement, input: FindingCardInput): HTMLElement;
   // `article.ui-memory-review-card`: one recorded rule up for review — its title, summary, intro, The rule, Why it looks
-  // stale (a row per evidence item), If discarded, Proposed wording when given, the record and its Sources folded shut.
-  // It draws no choices.
+  // stale (a bullet per evidence item), Proposed wording when given, If discarded beside the Record, and its Sources
+  // folded shut. It draws no choices.
   memoryReviewCard(
     parent: HTMLElement,
     input: MemoryReviewCardInput,

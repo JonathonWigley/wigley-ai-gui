@@ -4,10 +4,11 @@ import '../markdown.css';
 import { appended, element } from '../dom';
 import { tag } from './tag';
 
-// One recorded rule up for review. `summary` is inline markdown, each
-// evidence `text` a list item's inline markdown, the other text fields block
-// markdown; `replacement` null
-// draws no Proposed wording block, `sources` null no Sources.
+// One recorded rule up for review. `name` and `record` are plain text;
+// `summary`, each evidence `lead` and `text` are inline markdown; `intro`,
+// `rule`, `ifDiscarded`, `replacement` and `sources` are block markdown.
+// `replacement` null draws no Proposed wording block, `sources` null no
+// Sources.
 export interface MemoryReviewCardInput {
   name: string;
   summary: string;
@@ -35,7 +36,8 @@ type BlockClass =
 
 // `article.ui-memory-review-card`: the title, summary and intro, then The
 // rule, Why it looks stale, Proposed wording when given, a row of If
-// discarded beside the Record, and the Sources folded shut. It draws no choices.
+// discarded beside the Record, and the Sources folded shut. It draws no
+// choices.
 export function memoryReviewCard(
   input: MemoryReviewCardInput,
   deps: MemoryReviewCardDeps,
@@ -121,7 +123,11 @@ function evidenceBlock(
     'ui-finding-card-block--why',
     'Why it looks stale',
   );
-  const items = evidence.map((item) => `- **${item.lead}:** ${item.text}`);
+  // A multi-line `text` keeps its continuation lines inside its bullet.
+  const items = evidence.map(
+    (item) =>
+      `- **${item.lead.trim()}:** ${item.text.replace(/\n/g, '\n  ')}`,
+  );
   deps.markdown(section, items.join('\n')).classList.add('md');
 }
 

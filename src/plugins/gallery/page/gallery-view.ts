@@ -232,10 +232,10 @@ export function createGalleryView(
 }
 
 // Every primitive's block, in the order the sheet shows them. `kit` draws the
-// question card and Memory Review card samples, which need its markdown. `kept` holds the
-// split the split sample made last; `hScrollers` what the HScroller samples
-// log through and the scrollers they made last; `keptDragReorder` the drag the
-// DragReorder sample made last.
+// question card and Memory Review card samples, which need its markdown.
+// `kept` holds the split the split sample made last; `hScrollers` what the
+// HScroller samples log through and the scrollers they made last;
+// `keptDragReorder` the drag the DragReorder sample made last.
 function sectionSpecs(
   platform: OsName,
   kit: BaseKit,

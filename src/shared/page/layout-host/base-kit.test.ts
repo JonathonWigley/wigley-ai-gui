@@ -33,7 +33,12 @@ import {
   ownerBaseKitDeps,
 } from './base-kit';
 import { noLayoutState } from './fake-layout-state.test-support';
-import type { BaseKit, KitQuestionCardInput, KitToolCall } from './kit';
+import type {
+  BaseKit,
+  KitQuestionCardInput,
+  KitToolCall,
+  MemoryReviewCardInput,
+} from './kit';
 import { recordingAnchors } from './test-layouts';
 import type { MarkdownMount } from '../markdown-mount';
 import {
@@ -70,6 +75,18 @@ const QUESTION: KitQuestionCardInput = {
   actionReasons: null,
   choices: [{ label: 'Main', recommended: true, reason: null, action: null }],
   notices: [],
+};
+
+const MEMORY_REVIEW: MemoryReviewCardInput = {
+  name: 'Manager speaks for its workers',
+  summary: 'A manager answers for its workers.',
+  intro: 'Recorded when managers ran one worker each.',
+  rule: 'The manager relays every worker question.',
+  evidence: [{ lead: 'Built', text: 'Workers ask directly.' }],
+  ifDiscarded: 'Workers keep asking directly.',
+  replacement: null,
+  record: 'managers/D9',
+  sources: null,
 };
 
 const BOUND: Record<string, string> = {
@@ -617,29 +634,6 @@ describe('createBaseKit', () => {
     expect(node.className).toBe('ui-finding-card');
   });
 
-  it('memoryReviewCard_AppendsTheCardToItsParent', () => {
-    const { kit } = kitOver(null);
-    const parent = new FakeElement('div');
-
-    const node = asFake(
-      kit.memoryReviewCard(asHtml(parent), {
-        name: 'Manager speaks for its workers',
-        summary: 'A manager answers for its workers.',
-        intro: 'Recorded when managers ran one worker each.',
-        rule: 'The manager relays every worker question.',
-        evidence: [{ lead: 'Built', text: 'Workers ask directly.' }],
-        ifDiscarded: 'Workers keep asking directly.',
-        replacement: null,
-        record: 'managers/D9',
-        sources: null,
-      }),
-    );
-
-    expect(parent.childNodes).toEqual([node]);
-    expect(node.tagName).toBe('ARTICLE');
-    expect(node.className).toBe('ui-finding-card ui-memory-review-card');
-  });
-
   it.each<{
     member: string;
     draw(kit: BaseKit, parent: HTMLElement): HTMLElement;
@@ -669,6 +663,12 @@ describe('createBaseKit', () => {
       root: 'ui-question-card',
       inner: 'ui-question-card-choice',
     },
+    {
+      member: 'memoryReviewCard',
+      draw: (kit, parent) => kit.memoryReviewCard(parent, MEMORY_REVIEW),
+      root: 'ui-memory-review-card',
+      inner: 'ui-finding-card-block--why',
+    },
   ])('kitBuilder_AppendsToItsParent: $member', ({ draw, root, inner }) => {
     const { kit } = kitOver(null);
     const parent = new FakeElement('div');
@@ -691,7 +691,20 @@ describe('createBaseKit', () => {
     ]);
   });
 
-  it('questionCard_DrawsItsMarkdownThroughTheKitsMount', () => {
+  it.each<{
+    member: string;
+    draw(kit: BaseKit, parent: HTMLElement): HTMLElement;
+  }>([
+    {
+      member: 'questionCard',
+      draw: (kit, parent) =>
+        kit.questionCard(parent, { ...QUESTION, context: 'Two bases fit.' }),
+    },
+    {
+      member: 'memoryReviewCard',
+      draw: (kit, parent) => kit.memoryReviewCard(parent, MEMORY_REVIEW),
+    },
+  ])('kitCard_DrawsItsMarkdownThroughTheKitsMount: $member', ({ draw }) => {
     installMarkdownDom((name, value) => vi.stubGlobal(name, value));
     const fence = liveFence();
     const recorded: MarkdownMount[] = [];
@@ -701,10 +714,7 @@ describe('createBaseKit', () => {
       recordMount: (mount) => recorded.push(mount),
     });
 
-    kit.questionCard(asHtml(new FakeElement('div')), {
-      ...QUESTION,
-      context: 'Two bases fit.',
-    });
+    draw(kit, asHtml(new FakeElement('div')));
 
     expect(recorded).toHaveLength(1);
     expect(fence.mounts).toBe(0);

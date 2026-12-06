@@ -11,6 +11,7 @@ import {
   type MemoryReviewCardInput,
   memoryReviewCard,
 } from './memory-review-card';
+import { createMarkdownItRenderer } from '../../../renderer/markdown-it/markdown-it-renderer';
 
 // Markdown that appends its text unrendered, inline as `span.fake-inline` and
 // block as `div.fake-md`.
@@ -104,6 +105,7 @@ describe('memoryReviewCard', () => {
     {
       case: 'one item',
       evidence: [{ lead: 'Built', text: 'Workers ask directly.' }],
+      leads: ['Built'],
     },
     {
       case: 'three items',
@@ -112,17 +114,48 @@ describe('memoryReviewCard', () => {
         { lead: 'Seen', text: 'Three sessions skipped the relay.' },
         { lead: 'Decided', text: 'The user approved direct asks.' },
       ],
+      leads: ['Built', 'Seen', 'Decided'],
+    },
+    {
+      case: 'a padded lead',
+      evidence: [{ lead: ' Built ', text: 'Workers ask directly.' }],
+      leads: ['Built'],
+    },
+    {
+      case: 'a multi-line text',
+      evidence: [
+        { lead: 'Built', text: 'First line.\n\nSecond paragraph.' },
+        { lead: 'Seen', text: 'Next item.' },
+      ],
+      leads: ['Built', 'Seen'],
     },
   ])(
-    'memoryReviewCard_Evidence_DrawsARowPerItemWithItsBoldLead: $case',
-    ({ evidence }) => {
-      const root = drawn(cardInput({ evidence }));
+    'memoryReviewCard_Evidence_DrawsOneListItemPerItemOpeningOnItsBoldLead: $case',
+    ({ evidence, leads }) => {
+      const markdown = createMarkdownItRenderer(
+        { highlight: () => Promise.resolve(null) },
+        () => null,
+      );
+      const root = asFake(
+        memoryReviewCard(cardInput({ evidence }), {
+          inlineMarkdown: deps.inlineMarkdown,
+          markdown: (parent, text) =>
+            appendFake(parent, 'div', 'fake-md', markdown.block(text)),
+        }),
+      );
 
       const [why] = findAll(root, 'ui-finding-card-block--why');
-      const list = why.children[1];
-      expect(list.className).toBe('fake-md md');
-      expect(list.textContent).toBe(
-        evidence.map((item) => `- **${item.lead}:** ${item.text}`).join('\n'),
+      const html = why.children[1].textContent;
+      expect(html.match(/<li>/g)).toHaveLength(evidence.length);
+      expect(html.match(/<ul>/g)).toHaveLength(1);
+      expect(
+        [...html.matchAll(/<li>(?:<p>)?<strong>([^<]*)<\/strong>/g)].map(
+          (match) => match[1],
+        ),
+      ).toEqual(leads.map((lead) => `${lead}:`));
+      // Block content stays inside its bullet.
+      expect(html.indexOf('Second paragraph.')).toBeLessThan(
+        html.indexOf('</ul>'),
       );
     },
   );
