@@ -29,10 +29,12 @@ import {
   type MailboxMainExports,
   type MailMessage,
   mailboxViewsSlot,
+  type RowMail,
   type Receipt,
   type SendRequest,
   type SendResult,
 } from '../contract';
+import layoutTypes from '../layouts/layout.d.ts?raw';
 import { mailboxManifest } from '../manifest';
 import { startAppEvents } from './app-events';
 import { createChatTransport } from './chat-transport';
@@ -68,6 +70,24 @@ type MailboxApi = MainApi<
 // How often retention looks for old day files after the one at start.
 const RETENTION_INTERVAL_MS = 86_400_000;
 
+// The id of the newest message of `mail` that row `rowId` took in at `turn`,
+// null for none.
+function messageTakenInAt(
+  mail: readonly RowMail[],
+  rowId: string,
+  turn: number,
+): number | null {
+  const taken = mail.findLast(({ receipts }) =>
+    receipts.some(
+      (receipt) =>
+        receipt.rowId === rowId &&
+        receipt.state === 'delivered' &&
+        receipt.turn === turn,
+    ),
+  );
+  return taken?.message.id ?? null;
+}
+
 // One mailbox: its service and the delivery under it.
 interface Mailbox {
   service: MailboxCore;
@@ -85,10 +105,13 @@ interface Stage {
 // loaded mail again (dropping a closed row's, recording a `record` message
 // with no receipt) and tries every row; emits each receipt as
 // `mailbox.receipt`; publishes each live row's Messages section to
-// `mailbox.views`; holds and releases rows for the stop hold; sends
+// `mailbox.views`, with the row's reply in each turn mail alone started kept
+// on the newest message that turn took in, for the app run until the row
+// ends; holds and releases rows for the stop hold; sends
 // `question-unanswered` once a question's deadline passes; deletes old day
 // files at start and daily. A demo stage's rows send and show through a
-// memory mailbox while it is held. Contributes `send_message` and
+// memory mailbox while it is held. Registers the mailbox layouts' types.
+// Contributes `send_message` and
 // `read_messages`, adds the standing instruction, and offers the drive
 // actions and the self-test.
 export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
@@ -102,6 +125,7 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
     const chatSlot = api.state.read(chatSessionSlot);
     const entriesSlot = api.state.read(chatEntriesSlot);
     const managersSlot = api.state.read(managersStateSlot);
+    api.layouts.register({ layoutTypes });
     const viewsSlot = api.state.publish(mailboxViewsSlot);
     const store = createJsonlMailStore({ files: api.data, log });
     const sent = createListeners<MailMessage>();
@@ -110,6 +134,9 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
     let appEvents: Disposable | null = null;
     let retentionTimer: number | null = null;
     let isStopped = false;
+    // Each row's replies in turns mail alone started, by message id, for the
+    // app run.
+    const replies = new Map<string, Readonly<Record<string, string>>>();
 
     const titleOf = (rowId: string): string => {
       const titles = sessions.titles(rowId);
@@ -135,7 +162,10 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
         mailbox !== null &&
         mailbox.service.liveRows().includes(rowId);
       if (isShown) {
-        viewsSlot.set(rowId, mailbox.service.view(rowId));
+        viewsSlot.set(rowId, {
+          ...mailbox.service.view(rowId),
+          replies: replies.get(rowId) ?? {},
+        });
       }
     };
     const publishViews = (rowIds: readonly string[]): void =>
@@ -354,7 +384,30 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
       }),
     );
 
+    // A turn mail alone started that ended idle with a reply: the reply goes
+    // on the newest message the row took in at that turn.
+    api.events.on(
+      'chat.turnFinished',
+      ({ sessionId, how, turn, mailOnly, mailTurnReply }) => {
+        const reply = how === 'idle' && mailOnly ? mailTurnReply : null;
+        const mailbox = mailboxOf(sessionId);
+        if (reply === null || mailbox === null) {
+          return;
+        }
+        const mail = mailbox.service.view(sessionId).mail;
+        const id = messageTakenInAt(mail, sessionId, turn);
+        if (id !== null) {
+          replies.set(sessionId, {
+            ...replies.get(sessionId),
+            [String(id)]: reply,
+          });
+          publishView(sessionId);
+        }
+      },
+    );
+
     api.events.on('sessions.ended', ({ sessionId }) => {
+      replies.delete(sessionId);
       real?.delivery.drop(sessionId, 'closed');
       if (stage?.rows.has(sessionId)) {
         stage.mailbox.delivery.drop(sessionId, 'closed');

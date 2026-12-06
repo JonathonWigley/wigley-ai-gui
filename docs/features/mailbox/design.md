@@ -280,7 +280,8 @@ A demo stage uses an in-memory store, so nothing of a demo reaches the files.
   the earlier id.
 - An agent sends at most `mailbox.sendsPerMinute` messages a minute (10 by default).
 - A body longer than `mailbox.bodyCap` is refused.
-- Settings: `mailbox.bodyCap`, `mailbox.sendsPerMinute`, `mailbox.keepDays`.
+- Settings: `mailbox.bodyCap`, `mailbox.sendsPerMinute`, `mailbox.keepDays`, and `mailbox.layout` (the layout the
+  Messages section draws in).
 
 ## Seams for later
 

@@ -1,0 +1,194 @@
+/* The default mailbox look: the body of a session hub's Messages section, a conversation with received messages on the
+   left and the session's own sends on the right. */
+
+[data-layout-owner='mailbox'][data-layout='default'].mailbox-messages {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--wg-space-2);
+  padding: var(--wg-space-2) var(--wg-space-1) var(--wg-space-0_5)
+    var(--wg-space-1);
+  font-size: var(--wg-text-12);
+}
+
+[data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-earlier {
+  align-self: center;
+  font-size: var(--wg-text-11);
+  color: var(--wg-fg-link);
+  cursor: pointer;
+}
+
+[data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-day {
+  align-self: center;
+  font-size: calc(var(--wg-text-11) * 21 / 22);
+  color: var(--wg-fg-tertiary);
+}
+
+/* The `not taken in` divider: its words between two accent rules. */
+[data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-divider {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  gap: var(--wg-space-1_5);
+  font-size: calc(var(--wg-text-11) * 21 / 22);
+  color: var(--wg-accent);
+}
+
+[data-layout-owner='mailbox'][data-layout='default']
+  .mailbox-messages-divider::before,
+[data-layout-owner='mailbox'][data-layout='default']
+  .mailbox-messages-divider::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--wg-accent);
+}
+
+[data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-message {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-0_5);
+  align-self: stretch;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+[data-layout-owner='mailbox'][data-layout='default']
+  .mailbox-messages-message.is-own {
+  align-items: flex-end;
+}
+
+/* A message's head: the sender, its kind, and the time at its end; reversed for the session's own sends. */
+[data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-head {
+  display: flex;
+  align-self: stretch;
+  align-items: baseline;
+  gap: var(--wg-space-1_5);
+  font-size: var(--wg-text-11);
+}
+
+[data-layout-owner='mailbox'][data-layout='default']
+  .mailbox-messages-message.is-own
+  .mailbox-messages-head {
+  flex-direction: row-reverse;
+}
+
+[data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-from {
+  min-width: 0;
+  font-weight: var(--wg-weight-semibold);
+  color: var(--wg-fg-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-layout-owner='mailbox'][data-layout='default']
+  .mailbox-messages-from.is-link {
+  cursor: pointer;
+}
+
+[data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-kind {
+  font-size: calc(var(--wg-text-11) - 1px);
+  color: var(--wg-fg-tertiary);
+}
+
+[data-layout-owner='mailbox'][data-layout='default']
+  .mailbox-messages-kind.is-warn {
+  color: var(--wg-status-warning);
+}
+
+[data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-time {
+  margin-left: auto;
+  font-size: calc(var(--wg-text-11) * 21 / 22);
+  color: var(--wg-fg-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+[data-layout-owner='mailbox'][data-layout='default']
+  .mailbox-messages-message.is-own
+  .mailbox-messages-time {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+[data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-bubble {
+  max-width: 88%;
+  padding: calc(var(--wg-space-1) + 1px) var(--wg-space-2);
+  border: 1px solid var(--wg-card-border);
+  border-radius: var(--wg-radius-md);
+  background: var(--wg-card-background);
+  font-size: var(--wg-text-12);
+  line-height: var(--wg-leading-ui);
+  color: var(--wg-fg-secondary);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+[data-layout-owner='mailbox'][data-layout='default']
+  .mailbox-messages-message.is-own
+  .mailbox-messages-bubble {
+  background: var(--wg-accent-tint);
+}
+
+/* A message the agent has not taken in: its text in full colour, an accent border. */
+[data-layout-owner='mailbox'][data-layout='default']
+  .mailbox-messages-message.is-new
+  .mailbox-messages-bubble {
+  border-color: var(--wg-accent);
+  color: var(--wg-fg);
+}
+
+/* An app event or a progress message: its sender and text in the tertiary colour. */
+[data-layout-owner='mailbox'][data-layout='default']
+  .mailbox-messages-message.is-dim
+  .mailbox-messages-bubble,
+[data-layout-owner='mailbox'][data-layout='default']
+  .mailbox-messages-message.is-dim
+  .mailbox-messages-from {
+  font-weight: var(--wg-weight-regular);
+  color: var(--wg-fg-tertiary);
+}
+
+/* An opened bubble: its body under a rule, then its tags. */
+[data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-body {
+  margin-top: var(--wg-space-1_5);
+  padding-top: var(--wg-space-1_5);
+  border-top: 1px solid var(--wg-card-border);
+}
+
+[data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--wg-space-1);
+  margin-top: var(--wg-space-1);
+}
+
+/* The session's reply in a turn mail alone started: under its message, set in from the left, three lines at most. */
+[data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-reply {
+  display: flex;
+  align-self: flex-start;
+  gap: var(--wg-space-1);
+  max-width: 88%;
+  min-width: 0;
+  margin-left: var(--wg-space-3);
+  font-size: var(--wg-text-12);
+  line-height: var(--wg-leading-ui);
+  color: var(--wg-fg-secondary);
+}
+
+[data-layout-owner='mailbox'][data-layout='default']
+  .mailbox-messages-reply-label {
+  flex: none;
+  font-size: calc(var(--wg-text-11) - 1px);
+  color: var(--wg-fg-tertiary);
+}
+
+[data-layout-owner='mailbox'][data-layout='default']
+  .mailbox-messages-reply-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
