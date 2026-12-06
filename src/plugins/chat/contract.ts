@@ -301,14 +301,14 @@ export type SendGate = (input: SendGateInput) => SendGateVerdict | null;
 
 // Text a plugin owes a row's next turn, which leads the message that starts
 // it; a prefix whose `text` is '' counts as none. With `mail`, `text` holds the
-// envelope lines and bodies the mailbox wrote, and its ids join the message's
-// in `mailTakenIn` and `mailReturned`. Chat calls exactly one of `delivered`,
-// once the agent took in the message it led, and `returned`, once that message
-// left chat untaken or its write failed.
+// envelope lines and bodies the mailbox wrote. Chat calls exactly one of
+// `delivered`, with the number of the turn that took in the message it led
+// (`turnStarted`'s), and `returned`, once that message left chat untaken or
+// its write failed.
 export interface SendPrefix {
   text: string;
   mail?: readonly MailNote[];
-  delivered(): void;
+  delivered(turn: number): void;
   returned?(): void;
 }
 
@@ -577,8 +577,8 @@ export interface ChatChannel extends ChannelShape {
     cancelLogIn(id: number): void;
     logOut(profile: string): Promise<void>;
     // Takes every queued message not sent now out of the queue, into
-    // `chat.returned` unless it carries `mail` (`mailReturned`), then
-    // interrupts the running turn; messages sent now stay queued. Neither the
+    // `chat.returned` unless it carries `mail` or a `sendForReview` call
+    // follows it, whose call resolves null, then interrupts the running turn; messages sent now stay queued. Neither the
     // idle the interrupt causes nor a compaction's end writes a message queued
     // after: it goes out with the next send, or at the idle ending a later
     // stretch in which the agent ran a turn (one that ran only an app
@@ -760,17 +760,6 @@ export type HistoryLoad =
 // `activity` and a current `activeTime`. `turnFinished`'s `stopped` is true
 // when the user's interrupt stopped the running turn that ended idle; false for
 // every other end, `rested` included.
-// `mailTakenIn`: once per message carrying `mail`, or led by a send prefix
-// with `mail`, with every id of both, once its process received it. `turn` is
-// the one `sendForReview` resolves with: the running turn's when its entry
-// arrives `received` or `sendIntoTurn` resolves true, else the next turn to
-// start.
-// `mailReturned`: once per such message chat accepted (queued, written, or led
-// by a prefix) that then left chat untaken: the agent dropped it or never sent
-// it to the model, its process ended, the row cleared or closed, an interrupt
-// took it out of the queue, or a prefix's `returned` ran. Chat then holds it
-// nowhere, neither queue nor box. A `sendIntoTurn` that resolved false, or a
-// `send` that rejected, fires neither.
 export interface ChatMainEvents extends EventShape {
   agentEvent: ChatAgentEvent;
   planUsage: { profileDir: string | null; update: PlanRowUpdate };
@@ -825,8 +814,6 @@ export interface ChatMainEvents extends EventShape {
     mailOnly: boolean;
     mailTurnReply: string | null;
   };
-  mailTakenIn: { sessionId: string; ids: readonly number[]; turn: number };
-  mailReturned: { sessionId: string; ids: readonly number[] };
 }
 
 // The main part's exports.
@@ -928,7 +915,7 @@ export interface ChatMainExports {
   loadHistory(sessionId: string): Promise<HistoryLoad>;
   // Sends as the composer does: queued while the session's turn or compaction
   // runs, and an idle send can be held by a send gate. A message with `mail`
-  // is written as is, and reported in `mailTakenIn` or `mailReturned`.
+  // is written as is and never returns to the box.
   // Rejects for a session chat does not hold, the layout preview included.
   send(sessionId: string, message: UserMessage): Promise<void>;
   // While the session's turn runs, writes `message` to the agent at once, so
@@ -937,8 +924,7 @@ export interface ChatMainExports {
   // Resolves true once the agent confirms it queued the message or its entry
   // arrives `received`, false once its entry arrives `notReceived`, the agent
   // drops it, its process ends, or its harness reports no lifecycle to confirm
-  // it; an entry `sent` settles nothing. A message with `mail` that resolves
-  // true fires `mailTakenIn`. With no turn running, while a compaction runs or
+  // it; an entry `sent` settles nothing. With no turn running, while a compaction runs or
   // a hold is up, or when the write fails (logged), it writes and queues
   // nothing and resolves false: chat never writes the message late. A line the
   // agent already holds may still fold into the turn after a caller's timeout,
@@ -954,12 +940,10 @@ export interface ChatMainExports {
   // to the model (its entry arrives `notReceived`), its process ends first,
   // it leaves the queue unsent, its row closes or clears, or its write into
   // the turn fails. A message that resolved null as the agent dropped it, its
-  // process ended or its row cleared comes back nowhere, neither queue nor
-  // box: the user holds the round. `send`'s refusals reject, and so does a
-  // session chat does not hold at the call; one that closes while the call
-  // waits on its attach resolves null. A message with `mail` fires
-  // `mailTakenIn` with the turn it resolves with, or `mailReturned` when it
-  // resolves null after chat accepted it.
+  // process ended, its row cleared or an interrupt took it out of the queue
+  // comes back nowhere, neither queue nor box: the caller holds it. `send`'s
+  // refusals reject, and so does a session chat does not hold at the call; one
+  // that closes while the call waits on its attach resolves null.
   sendForReview(
     sessionId: string,
     message: UserMessage,

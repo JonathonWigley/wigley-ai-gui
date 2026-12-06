@@ -60,21 +60,18 @@ function hasInterrupt(owed: readonly OwedMail[]): boolean {
   );
 }
 
-// How a batch goes out to a row in `state`; null when nothing goes now.
-function modeFor(
+// Whether `owed` goes out to a row in `state` now: interrupt mail reaches a
+// row in a turn, idle or resting, never one the user stopped.
+function isSendable(
   state: RecipientState | null,
   owed: readonly OwedMail[],
-): 'into-turn' | 'start-turn' | null {
-  if (!hasInterrupt(owed)) {
-    return null;
-  }
-  if (state === 'in-turn') {
-    return 'into-turn';
-  }
-  return state === 'idle' || state === 'resting' ? 'start-turn' : null;
+): boolean {
+  const isReachable =
+    state === 'in-turn' || state === 'idle' || state === 'resting';
+  return isReachable && hasInterrupt(owed);
 }
 
-// Whether a turn-starting write to a row in `state` starts a new process.
+// Whether a write to a row in `state` starts a new process.
 function startsProcess(state: RecipientState | null): boolean {
   return state === 'resting' || state === 'user-stopped';
 }
@@ -167,10 +164,9 @@ export function createDeliveryQueue(
   const deliverBatch = async (
     rowId: string,
     batch: readonly OwedMail[],
-    mode: 'into-turn' | 'start-turn',
   ): Promise<TransportOutcome> => {
     try {
-      return await transport.deliver(rowId, batch, mode);
+      return await transport.deliver(rowId, batch);
     } catch (error) {
       log(`mail not delivered to ${rowId}: ${errorText(error)}`);
       return { taken: false };
@@ -188,29 +184,16 @@ export function createDeliveryQueue(
       return;
     }
     const state = transport.stateOf(rowId);
-    const isProcessStart =
-      startsProcess(state) && modeFor(state, row.owed) !== null;
-    if (isProcessStart) {
-      dropProcessScoped(rowId, row);
-    }
-    const mode = modeFor(state, row.owed);
-    if (mode === null) {
+    if (!isSendable(state, row.owed)) {
       return;
+    }
+    if (startsProcess(state)) {
+      dropProcessScoped(rowId, row);
     }
     const batch = row.owed;
     row.owed = [];
     row.inFlight = batch;
-    let outcome = await deliverBatch(rowId, batch, mode);
-    const isIdleAfterMissedTurn =
-      !outcome.taken &&
-      mode === 'into-turn' &&
-      !isDisposed &&
-      !row.isDropped &&
-      transport.stateOf(rowId) === 'idle';
-    if (isIdleAfterMissedTurn) {
-      outcome = await deliverBatch(rowId, batch, 'start-turn');
-    }
-    settle(rowId, row, batch, outcome);
+    settle(rowId, row, batch, await deliverBatch(rowId, batch));
   };
 
   // Tries the row once the current task's owes are in, so one write carries
@@ -267,10 +250,10 @@ export function createDeliveryQueue(
 
   const registrations: Disposable[] = [
     transport.addLead(leadFor),
-    transport.onTurnEnd((rowId, how) => {
-      if (how === 'idle') {
-        trigger(rowId);
-      }
+    // A rested end tries too, so interrupt mail restarts a process that ended
+    // on its own; a row the user stopped is not sendable.
+    transport.onTurnEnd((rowId) => {
+      trigger(rowId);
     }),
     // A start no mailbox write made: a clear, a restart, a user's own send.
     // Chat reads the start's lead after this. A batch the mailbox's own

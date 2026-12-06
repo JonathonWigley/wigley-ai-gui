@@ -97,7 +97,6 @@ function startMailbox(options: {
             profileOf: () => 'work',
             restored: () => options.restored ?? Promise.resolve(),
             sendForReview: options.sendForReview ?? (async () => 3),
-            sendIntoTurn: async () => true,
             addSendPrefix: () => ({ dispose() {} }),
             addInstructions: () => ({ dispose() {} }),
           }) as unknown as ChatMainExports,

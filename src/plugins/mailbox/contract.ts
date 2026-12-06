@@ -222,19 +222,16 @@ export interface LeadBatch {
 }
 
 // How text reaches a session's agent. `stateOf` is null for a row the
-// transport does not carry; `onProcessStart` hears a row's new process start,
+// transport does not carry. `deliver` writes into the running turn when one
+// takes the batch in, else sends it to start a turn, starting a resting row's
+// process, and resolves with the turn that took it in. `onTurnEnd` hears a
+// row's turn end, idle or resting; `onProcessStart` its new process start,
 // whatever started it.
 export interface Transport {
   stateOf(rowId: string): RecipientState | null;
-  deliver(
-    rowId: string,
-    batch: readonly OwedMail[],
-    mode: 'into-turn' | 'start-turn',
-  ): Promise<TransportOutcome>;
+  deliver(rowId: string, batch: readonly OwedMail[]): Promise<TransportOutcome>;
   addLead(read: (rowId: string) => LeadBatch | null): Disposable;
-  onTurnEnd(
-    listener: (rowId: string, how: 'idle' | 'rested') => void,
-  ): Disposable;
+  onTurnEnd(listener: (rowId: string) => void): Disposable;
   onProcessStart(listener: (rowId: string) => void): Disposable;
 }
 

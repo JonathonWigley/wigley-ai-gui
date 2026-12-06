@@ -8123,25 +8123,19 @@ describe('createChatSessions attaching', () => {
     },
   );
 
-  // Breaks if mail reaches the box from a drop chat holds no record of, or
-  // leaves with no `mailReturned`.
+  // Breaks if mail reaches the box from a drop chat holds no record of, or the
+  // rest of the message does not.
   it.each([
-    { given: 'plain text', text: 'run it', box: ['run it'], mail: [] },
+    { given: 'plain text', text: 'run it', box: ['run it'] },
     {
       given: "mail before the user's text",
       text: `${MAIL_FROM_PLANNER}\n\n${MAIL_END_LINE}\n\nrun it`,
       box: ['run it'],
-      mail: [[3]],
     },
-    {
-      given: 'only mail',
-      text: MAIL_FROM_PLANNER,
-      box: [],
-      mail: [[3]],
-    },
+    { given: 'only mail', text: MAIL_FROM_PLANNER, box: [] },
   ])(
-    'attach_DroppedMessageWithNoRecord_MailReturnedAndTheRestBoxed: $given',
-    async ({ text, box, mail }) => {
+    'attach_DroppedMessageWithNoRecord_MailLeftOutAndTheRestBoxed: $given',
+    async ({ text, box }) => {
       const test = setUp();
       test.harness.scriptAttach('p1', {
         outcome: 'process',
@@ -8157,8 +8151,7 @@ describe('createChatSessions attaching', () => {
       expect({
         box: session.returned.map((held) => held.text),
         queued: session.queued,
-        mail: emittedOf(test, 'mailReturned').map(({ ids }) => ids),
-      }).toEqual({ box, queued: [], mail });
+      }).toEqual({ box, queued: [] });
     },
   );
 
@@ -9594,12 +9587,11 @@ describe('createChatSessions send gate and hold', () => {
       turn: null,
     },
     {
-      given: 'its queued row returns to the box',
+      given: 'an interrupt takes its queued row out, back to its caller alone',
       before: compactTurnOne,
       after: (test) => test.chat.interrupt(ROW_ID),
       queues: true,
       turn: null,
-      boxed: true,
     },
     {
       given: 'its queued row is removed by the user',
@@ -10585,7 +10577,8 @@ describe('createChatSessions mail', () => {
   });
 
   // A reader owing a mail prefix of message `id` to every row until it hears
-  // `delivered`, pushing `prefix delivered <id>` or `prefix returned <id>`.
+  // `delivered`, pushing `prefix delivered <id> t<turn>` or
+  // `prefix returned <id>`.
   const mailPrefix = (id: number, steps: string[] = []) => {
     let isOwed = true;
     return (): SendPrefix | null =>
@@ -10593,8 +10586,8 @@ describe('createChatSessions mail', () => {
         ? {
             text: mailText(id),
             mail: [mailNote(id)],
-            delivered: () => {
-              steps.push(`prefix delivered ${id}`);
+            delivered: (turn) => {
+              steps.push(`prefix delivered ${id} t${turn}`);
               isOwed = false;
             },
             returned: () => {
@@ -10604,17 +10597,11 @@ describe('createChatSessions mail', () => {
         : null;
   };
 
-  // Each mail event as `takenIn <ids> t<turn>` or `returned <ids>`.
-  const logMailEvents = (test: Silent, steps: string[]) => {
-    test.setOnEmit((emitted) => {
-      if (emitted.event === 'mailTakenIn') {
-        steps.push(
-          `takenIn ${emitted.data.ids.join(',')} t${emitted.data.turn}`,
-        );
-      }
-      if (emitted.event === 'mailReturned') {
-        steps.push(`returned ${emitted.data.ids.join(',')}`);
-      }
+  // Sends mail message `id` by `sendForReview`, pushing `review t<turn>` or
+  // `review null` when it settles.
+  const reviewMail = (test: Silent, steps: string[], id: number) => {
+    void test.chat.sendForReview(ROW_ID, mailMessage(id)).then((turn) => {
+      steps.push(`review ${turn === null ? 'null' : `t${turn}`}`);
     });
   };
 
@@ -10626,7 +10613,7 @@ describe('createChatSessions mail', () => {
     );
   };
 
-  // Breaks if mail taken in fires no event, fires it twice, names the wrong
+  // Breaks if mail taken in reports no turn, reports it twice, names the wrong
   // turn, or a prefix hears `delivered` before its write is taken in.
   it.each<{
     route: string;
@@ -10634,31 +10621,13 @@ describe('createChatSessions mail', () => {
     expected: string[];
   }>([
     {
-      route: 'into a running turn',
-      act: async (test) => {
-        test.processes[0].events.activity('working');
-        void test.chat.sendIntoTurn(ROW_ID, mailMessage(7));
-        await flush();
-        test.processes[0].events.messageQueued('user-1');
-      },
-      expected: ['takenIn 7 t1'],
-    },
-    {
-      route: 'a turn-starting send',
-      act: async (test) => {
-        await test.chat.send(ROW_ID, mailMessage(7));
-        takeInWrite(test, 0);
-      },
-      expected: ['takenIn 7 t1'],
-    },
-    {
       route: 'a sendForReview call',
-      act: async (test) => {
-        void test.chat.sendForReview(ROW_ID, mailMessage(7));
+      act: async (test, steps) => {
+        reviewMail(test, steps, 7);
         await flush();
         takeInWrite(test, 0);
       },
-      expected: ['takenIn 7 t1'],
+      expected: ['review t1'],
     },
     {
       route: 'a send prefix',
@@ -10668,7 +10637,7 @@ describe('createChatSessions mail', () => {
         steps.push('written');
         takeInWrite(test, 0);
       },
-      expected: ['written', 'takenIn 7 t1', 'prefix delivered 7'],
+      expected: ['written', 'prefix delivered 7 t1'],
     },
     {
       route: 'a send prefix into a turn the agent began',
@@ -10678,12 +10647,11 @@ describe('createChatSessions mail', () => {
         await flush();
         test.processes[0].events.messageQueued('user-1');
       },
-      expected: ['takenIn 7 t1', 'prefix delivered 7'],
+      expected: ['prefix delivered 7 t1'],
     },
   ])('mail_TakenIn: $route', async (row) => {
     const test = await startedSilent();
     const steps: string[] = [];
-    logMailEvents(test, steps);
 
     await row.act(test, steps);
     await flush();
@@ -10691,9 +10659,9 @@ describe('createChatSessions mail', () => {
     expect(steps).toEqual(row.expected);
   });
 
-  // Breaks if mail that leaves chat untaken fires no `mailReturned`, its
-  // prefix hears nothing (the mailbox's lead batch hangs), or the mail lands
-  // in the box or the queue.
+  // Breaks if mail that leaves chat untaken settles no review null, its prefix
+  // hears nothing (the mailbox's lead batch hangs), or the mail lands in the
+  // box or the queue.
   it.each<{
     route: string;
     act(test: Silent, steps: string[]): Promise<void>;
@@ -10707,23 +10675,25 @@ describe('createChatSessions mail', () => {
         await test.chat.send(ROW_ID, mailMessage(7));
         test.chat.interrupt(ROW_ID);
       },
-      expected: ['returned 7'],
+      expected: [],
     },
     {
       route: 'the process ending',
-      act: async (test) => {
-        await test.chat.send(ROW_ID, mailMessage(7));
+      act: async (test, steps) => {
+        reviewMail(test, steps, 7);
+        await flush();
         test.processes[0].events.ended({ code: 0, error: null });
       },
-      expected: ['returned 7'],
+      expected: ['review null'],
     },
     {
       route: 'a clear',
-      act: async (test) => {
-        await test.chat.send(ROW_ID, mailMessage(7));
+      act: async (test, steps) => {
+        reviewMail(test, steps, 7);
+        await flush();
         await test.chat.clear(ROW_ID);
       },
-      expected: ['returned 7'],
+      expected: ['review null'],
     },
     {
       route: 'a drop',
@@ -10731,16 +10701,16 @@ describe('createChatSessions mail', () => {
         await test.chat.send(ROW_ID, mailMessage(7));
         test.processes[0].events.messageDropped('user-1', test.written[0]);
       },
-      expected: ['returned 7'],
+      expected: [],
     },
     {
       route: 'a sendForReview call dropped',
-      act: async (test) => {
-        void test.chat.sendForReview(ROW_ID, mailMessage(7));
+      act: async (test, steps) => {
+        reviewMail(test, steps, 7);
         await flush();
         test.processes[0].events.messageDropped('user-1', test.written[0]);
       },
-      expected: ['returned 7'],
+      expected: ['review null'],
     },
     {
       route: 'a prefix whose message is dropped',
@@ -10749,7 +10719,7 @@ describe('createChatSessions mail', () => {
         await test.chat.send(ROW_ID, { text: 'hi', images: [] });
         test.processes[0].events.messageDropped('user-1', test.written[0]);
       },
-      expected: ['returned 7', 'prefix returned 7'],
+      expected: ['prefix returned 7'],
       box: ['hi'],
     },
     {
@@ -10761,7 +10731,7 @@ describe('createChatSessions mail', () => {
           .send(ROW_ID, { text: 'hi', images: [] })
           .catch(() => undefined);
       },
-      expected: ['returned 7', 'prefix returned 7'],
+      expected: ['prefix returned 7'],
     },
     {
       route: 'a dropped message chat holds no record of',
@@ -10771,13 +10741,14 @@ describe('createChatSessions mail', () => {
           images: [],
         });
       },
-      expected: ['returned 9'],
+      expected: [],
       box: ['run it'],
     },
     {
       route: 'its entry arriving sent, then not received',
-      act: async (test) => {
-        await test.chat.send(ROW_ID, mailMessage(7));
+      act: async (test, steps) => {
+        reviewMail(test, steps, 7);
+        await flush();
         test.processes[0].events.activity('working');
         test.processes[0].events.entry(
           userEntry('user-1', test.written[0].text, 'sent'),
@@ -10786,22 +10757,24 @@ describe('createChatSessions mail', () => {
           userEntry('user-1', test.written[0].text, 'notReceived'),
         );
       },
-      expected: ['returned 7'],
+      expected: ['review null'],
     },
     {
       route: 'a let-go a replay can undo, with mail written and queued',
-      act: async (test) => {
-        await test.chat.send(ROW_ID, mailMessage(8));
+      act: async (test, steps) => {
+        reviewMail(test, steps, 8);
+        await flush();
         test.processes[0].events.activity('working');
         await test.chat.send(ROW_ID, mailMessage(7));
         test.leave(FAKE_HARNESS_ID);
       },
-      expected: ['returned 8', 'returned 7'],
+      expected: ['review null'],
     },
     {
       route: 'the replay of that let-go dropping the written mail',
-      act: async (test) => {
-        await test.chat.send(ROW_ID, mailMessage(8));
+      act: async (test, steps) => {
+        reviewMail(test, steps, 8);
+        await flush();
         const { processId } = test.processes[0].request;
         test.leave(FAKE_HARNESS_ID);
         test.sessionHost.setList([
@@ -10814,12 +10787,11 @@ describe('createChatSessions mail', () => {
         test.register(test.silentHarness);
         await test.chat.harnessReturned(FAKE_HARNESS_ID);
       },
-      expected: ['returned 8'],
+      expected: ['review null'],
     },
   ])('mail_Returned: $route', async (row) => {
     const test = await startedSilent();
     const steps: string[] = [];
-    logMailEvents(test, steps);
 
     await row.act(test, steps);
     await flush();

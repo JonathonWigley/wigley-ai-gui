@@ -148,10 +148,14 @@ worker also starts a resting manager.
 
 ### The recipient's state
 
-- **In a turn**: an `interrupt` message goes into the running turn. A `next-turn` message waits for the next turn.
+- **In a turn**: an `interrupt` message goes into the running turn; one the turn cannot take now (a compaction runs)
+  queues in chat and starts the next turn. A `next-turn` message waits for the next turn, which it leads even when the
+  agent began that turn on its own.
 - **Idle**: an `interrupt` message is sent and starts a turn. A `next-turn` message waits.
 - **Resting** (no process): an `interrupt` message starts the process with the message as its next prompt. This holds
-  for a row restored at app start that has not started yet.
+  for a row restored at app start that has not started yet, and for one whose process ended on its own: the mailbox
+  tries every turn end, a resting one included, so `interrupt` mail a turn handed back as its process ended starts
+  the process again.
 - **Stopped by the user in this app run**: nothing starts its process; messages wait until the user starts it, then
   lead its first turn.
 - **Held** (The stop hold): every message waits, in order.
@@ -181,9 +185,12 @@ ever counts as the user's word, and a message never approves a gate (R15 § Reco
 
 The mailbox owns when and to whom; a **transport** owns how text reaches a session's agent. One transport ships: chat
 sessions, through chat main's writes into a running turn, sends at idle, process starts and the lead-in text of a turn.
-Chat reports back, per message, that a turn took it in (with the turn number), or that it came back unread (an
-interrupt, a process end, a clear, a drop); a message that comes back goes to the front of the mailbox queue. Chat
-draws the envelope and knows nothing else of mail.
+Every write goes by chat's `sendForReview`, which writes into the running turn when one takes it in and otherwise
+sends it as a turn-starting message. Chat reports back on each write: the call resolves with the number of the turn
+that took it in, and a lead hears `delivered` with that number, or the message came back unread (an interrupt, a
+process end, a clear, a drop): the call resolves null, or the lead hears `returned`. The transport counts no turns of
+its own. A message that comes back goes to the front of the mailbox queue. Chat draws the envelope and knows nothing
+else of mail.
 
 A row with no transport keeps its messages until `read_messages` takes them. An ACP transport, carrying a message as
 an ACP session message rather than a user prompt, is named for later (R15.21; R22.8: ACP v1 has no steering).
@@ -210,7 +217,8 @@ Every message the app sends a session on its own behalf goes through the mailbox
   `managers`; only the send moves); `role-changed` and `link-changed` when a row is tagged or its link or worker rules
   change mid-life; `review-reminder` at a manager's turn end with held worker forms.
 - `forms`: `form-handoff` to a manager reviewing a worker's form. The forms review hold reads the `delivered` receipt's
-  turn number.
+  turn number, and keeps the hold on a `read` receipt too (a manager that took it with `read_messages`), taking the
+  manager's latest turn from chat's `turnStarted`.
 - `builds`: `build-finished` to the session that queued the build.
 - `board`: `claim-conflict` to the manager of two overlapping workers; the board sends it and folds repeats.
 - `mailbox` itself: `question-unanswered`.

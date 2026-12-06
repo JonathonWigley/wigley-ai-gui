@@ -139,13 +139,9 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
     const transport = createChatTransport({
       chat,
       chatState: (rowId) => chatSlot.get(rowId),
-      onTurnStarted: (listener) =>
-        api.events.on('chat.turnStarted', ({ sessionId, turn }) =>
-          listener(sessionId, turn),
-        ),
       onTurnFinished: (listener) =>
-        api.events.on('chat.turnFinished', ({ sessionId, how }) =>
-          listener(sessionId, how),
+        api.events.on('chat.turnFinished', ({ sessionId }) =>
+          listener(sessionId),
         ),
       onProcessStarted: (listener) =>
         api.events.on('chat.processStarted', ({ sessionId }) =>
@@ -404,7 +400,6 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
         retention?.dispose();
         stage?.mailbox.delivery.dispose();
         real?.delivery.dispose();
-        transport.dispose();
         await store.settled();
       },
     };

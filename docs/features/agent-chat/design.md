@@ -347,7 +347,7 @@ interview on 2026-10-23; this file is the record of both.
     that comes live after it, and one the replay left held when the process closes. The saved record keeps the ids
     returned for its process, so a replay of a drop already returned logs `dropped message <id> already returned` and
     returns nothing. A sent-now row the agent drops returns as the row holds it, its mail included: a row carrying mail
-    goes back to the mailbox (`mailReturned`, § Mail), never to the box. A drop of a message written before a relaunch or
+    goes back to the mailbox (§ Mail), never to the box. A drop of a message written before a relaunch or
     a re-attach, which chat holds no record of, returns as the harness's text with its mail messages taken out, since
     the mailbox still owes them (it rebuilds its queue from its receipts at start); a text that holds only mail returns
     nowhere, logged `sent message <id> dropped: it held only mail`.
@@ -373,7 +373,7 @@ interview on 2026-10-23; this file is the record of both.
     message's entry arrives `received`; an entry still `sent` settles nothing, and the call waits for its next
     delivery. When the row shows `idle` at that moment, or the entry comes with no delivery (a CLI with no lifecycle
     gives it at the write), it resolves with the number of the next turn that starts. It resolves null when the agent drops the message or the model never gets it (its entry arrives with delivery `notReceived`), its process ends before the message is taken in, the
-    row closes or clears, its write into the turn throws, or its queued row leaves the queue unsent (returned to the box or removed). The call rejects for a session chat does not hold at the call (`send`'s refusals), and resolves null when the row closes while the call waits on its attach. A message whose call resolved null because the agent dropped it, its process ended or its row cleared comes back nowhere, neither queue nor box: the caller handles it (a drop logs `sent message <id> dropped: its review went to the user`); an interrupt or pull-back of a review row with no mail returns it to the box. A message the CLI takes
+    row closes or clears, its write into the turn throws, or its queued row leaves the queue unsent (returned to the box or removed). The call rejects for a session chat does not hold at the call (`send`'s refusals), and resolves null when the row closes while the call waits on its attach. A message whose call resolved null because the agent dropped it, its process ended, its row cleared or an interrupt took its queued row out comes back nowhere, neither queue nor box: the caller handles it (a drop logs `sent message <id> dropped: its review went to the user`); the user's pull-back of a review row with no mail returns it to the box. A message the CLI takes
     in at a turn's tail and runs as a turn of its own keeps the same number: the row shows working while any message
     it wrote is still open (claude-stream.md § Message lifecycle), so no `idle` crossing comes between the two.
   - **The user's own**: a message marked as the user's own (`UserMessage.byUser`: the page's sends, a form's
@@ -387,7 +387,7 @@ interview on 2026-10-23; this file is the record of both.
     held row's release after a compaction — chat asks every reader for the row's `SendPrefix`, in registration order,
     and writes their texts joined by a blank line, then a blank line, then the message's text. Slash text takes no prefix, and the
     texts stay owed for the next write. Writes into a running turn (send now, `sendIntoTurn`) and a launch's first
-    message ask no reader. Once the write returns, chat calls each text's `delivered`; a write that throws calls none.
+    message ask no reader. Once the agent takes the message in, chat calls each text's `delivered` with the number of the turn that took it in (Turn numbers, below); a write that throws calls each text's `returned`.
     Chat keeps the message as sent without the prefix: the first-message title comes from it (a write into a running turn, `sendIntoTurn` or a prefix-only write into a turn the agent began, registers none), and a return to the box
     (an interrupt, a process end, a clear, a drop) puts it back without the prefix and calls each text's `returned`. A
     drop that a re-attach's replay finds has no record of its prefix and returns as written. A reader that throws
@@ -420,14 +420,16 @@ interview on 2026-10-23; this file is the record of both.
       answer as `ChatSessionInfo.chatOnly`, true when any reader says so; the same flag draws the row's composer as
       the box alone (`docs/features/chat-bar/design.md` § The composer). Chat asks again at the row's open, at a
       registration or its disposal, and at a handle's `changed()`.
-    - **Taken in.** Chat emits `mailTakenIn { sessionId, ids, turn }` when the agent took mail in, once per row and
-      message id: a write that starts a turn returned, a write into a running turn was confirmed (the moment
-      `sendIntoTurn` resolves true), or a send prefix holding it was delivered (its `delivered`). `turn` is the
-      number of the turn that took it in (Turn numbers, below). A message chat queues takes its mail in only when chat
-      writes it. The saved queue never keeps mail: the mailbox owes undelivered mail again at app start from its own logs.
-    - **Returned.** A message carrying mail that comes back unread — a drop, a process end, a clear — never goes to
-      the box: it is the app's text, not the user's. Chat drops it and emits `mailReturned { sessionId, ids }`, and the
-      mailbox puts those messages at the front of its queue. An interrupt hands queued mail back the same way at once (the mailbox owns requeueing, so chat holds no mail across it) and returns the rest of each message to the box.
+    - **Taken in.** Chat names the turn that took mail in on the call that carried it, the one channel the mailbox
+      reads: its `sendForReview` call resolves with the turn's number, and a send prefix holding mail hears
+      `delivered` with it (Turn numbers, below). Chat emits no mail event of its own. A message chat queues takes its
+      mail in only when chat writes it. The saved queue never keeps mail: the mailbox owes undelivered mail again at
+      app start from its own logs.
+    - **Returned.** A message carrying mail that comes back unread — a drop, a process end, a clear, an interrupt
+      taking it out of the queue — never goes to the box: it is the app's text, not the user's. Chat drops it, its
+      `sendForReview` call resolves null or its prefix hears `returned`, and the mailbox puts those messages at the
+      front of its queue (the mailbox owns requeueing, so chat holds no mail across an interrupt). A drop chat holds
+      no record of returns the rest of the message to the box and leaves the mail to the mailbox's own logs.
   - **Returned messages**: every return (a pull-back, an interrupt, a clear, a process end, a drop) stays with the row
     until the page puts it in the box, since no page or tab may be there to take it, as during a re-attach's replay
     at startup. Main holds each message in the `chat.returned` slot, keyed by session (each with an id of its own),
@@ -446,7 +448,7 @@ interview on 2026-10-23; this file is the record of both.
     already holds, does nothing and logs `queued message <id> already sent`. A row carrying mail (a message main keeps queued) does not pull back by any route: it draws no pointer, and `pullBackQueued` is the one gate: a click, Enter and the `chat.pullBackMessage` command all log `pending mail stays queued in <session>` and pull nothing, and `<Leader>cp` skips it for the newest unsent row without mail. A `chat.returned` change for a session with no tab
     changes nothing, and the tab reads the slot when it mounts. The key log lines are `focused pending message` for `j` / `k` onto a pending row and
     `following the latest entry` for `G`.
-  - **Interrupt and exit**: Ctrl+C returns every unsent queued message with no mail, oldest first, then interrupts the running
+  - **Interrupt and exit**: Ctrl+C returns every unsent queued message with no mail and no `sendForReview` call following it (that call resolves null), oldest first, then interrupts the running
     turn; the oldest ends at the top of the box. A sent row stays: Claude's interrupt cancels nothing it holds, so the
     message runs as its own turn straight after (claude-stream.md § Queued messages, B). A process that exits, and Clear,
     return every queued message, sent rows included, and every written message not yet taken in, in the order written

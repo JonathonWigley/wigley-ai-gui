@@ -57,7 +57,7 @@ function owed(
 }
 
 // The transport over a fake of chat's exports: `ROW` has profile `work` and
-// `state`; `turnStarted` and `turnFinished` are fired by the test.
+// `state`, and `sendForReview` resolves turn 9.
 function startTransport(state: ChatState = IDLE) {
   const fake = {
     state: state as ChatState | undefined,
@@ -65,18 +65,13 @@ function startTransport(state: ChatState = IDLE) {
     prefixReader: null as
       | ((row: { rowId: string }) => SendPrefix | null)
       | null,
-    turnStarted: (_rowId: string, _turn: number): void => undefined,
   };
-  const sendIntoTurn = vi.fn(
-    async (_rowId: string, _message: UserMessage) => true,
-  );
   const sendForReview = vi.fn(
     async (_rowId: string, _message: UserMessage): Promise<number | null> => 9,
   );
   const transport = createChatTransport({
     chat: {
       profileOf: () => fake.profile,
-      sendIntoTurn,
       sendForReview,
       addSendPrefix: (read) => {
         fake.prefixReader = read;
@@ -84,21 +79,17 @@ function startTransport(state: ChatState = IDLE) {
       },
     },
     chatState: () => fake.state,
-    onTurnStarted: (listener) => {
-      fake.turnStarted = listener;
-      return { dispose() {} };
-    },
     onTurnFinished: () => ({ dispose() {} }),
     onProcessStarted: () => ({ dispose() {} }),
   });
-  return { fake, transport, sendIntoTurn, sendForReview };
+  return { fake, transport, sendForReview };
 }
 
 // The message of the one write `deliver` makes for `batch`.
 async function writtenFor(batch: readonly OwedMail[]): Promise<UserMessage> {
-  const { transport, sendIntoTurn } = startTransport();
-  await transport.deliver(ROW, batch, 'into-turn');
-  return sendIntoTurn.mock.calls[0][1];
+  const { transport, sendForReview } = startTransport();
+  await transport.deliver(ROW, batch);
+  return sendForReview.mock.calls[0][1];
 }
 
 function leadBatch(mail: readonly OwedMail[]) {
@@ -161,76 +152,43 @@ describe('createChatTransport', () => {
     expect(transport.stateOf(ROW)).toBe(expected);
   });
 
-  it.each<{
-    mode: 'into-turn' | 'start-turn';
-    intoTurn: boolean;
-    review: number | null;
-    expected: unknown;
-  }>([
-    {
-      mode: 'into-turn',
-      intoTurn: true,
-      review: 9,
-      expected: { taken: true, turn: 4 },
-    },
-    {
-      mode: 'into-turn',
-      intoTurn: false,
-      review: 9,
-      expected: { taken: false },
-    },
-    {
-      mode: 'start-turn',
-      intoTurn: true,
-      review: 9,
-      expected: { taken: true, turn: 9 },
-    },
-    {
-      mode: 'start-turn',
-      intoTurn: true,
-      review: null,
-      expected: { taken: false },
-    },
+  // Breaks if the outcome's turn is not the one chat resolved with.
+  it.each<{ review: number | null; expected: unknown }>([
+    { review: 9, expected: { taken: true, turn: 9 } },
+    { review: null, expected: { taken: false } },
   ])(
-    'delivers $mode through its chat call (into turn $intoTurn, review $review)',
-    async ({ mode, intoTurn, review, expected }) => {
-      const { fake, transport, sendIntoTurn, sendForReview } = startTransport();
-      sendIntoTurn.mockResolvedValue(intoTurn);
+    'delivers through sendForReview, which resolves $review',
+    async ({ review, expected }) => {
+      const { transport, sendForReview } = startTransport();
       sendForReview.mockResolvedValue(review);
-      fake.turnStarted(ROW, 3);
-      fake.turnStarted(ROW, 4);
 
-      const outcome = await transport.deliver(ROW, [owed(1)], mode);
+      const outcome = await transport.deliver(ROW, [owed(1)]);
 
-      const called = mode === 'into-turn' ? sendIntoTurn : sendForReview;
       expect(outcome).toEqual(expected);
-      expect(called).toHaveBeenCalledWith(
+      expect(sendForReview).toHaveBeenCalledWith(
         ROW,
         expect.objectContaining({ mail: [expect.objectContaining({ id: 1 })] }),
       );
     },
   );
 
-  it.each<{ name: string; startedBeforeDelivered: boolean }>([
-    { name: 'before', startedBeforeDelivered: true },
-    { name: 'after', startedBeforeDelivered: false },
+  // Breaks if a lead batch is taken with a turn chat did not name, or a row in
+  // a turn (a turn the agent began itself) reads no lead.
+  it.each<{ name: string; state: ChatState }>([
+    { name: 'an idle row', state: IDLE },
+    {
+      name: 'a row in a turn',
+      state: { activity: 'working', running: true, userStopped: false },
+    },
   ])(
-    'takes a lead with the turn that starts after the read when delivered comes $name it',
-    ({ startedBeforeDelivered }) => {
-      const { fake, transport } = startTransport();
+    'takes a lead with the turn chat delivered it in, for $name',
+    ({ state }) => {
+      const { fake, transport } = startTransport(state);
       const batch = leadBatch([owed(1)]);
       transport.addLead(() => batch);
-      fake.turnStarted(ROW, 3);
 
       const prefix = fake.prefixReader?.({ rowId: ROW });
-      if (startedBeforeDelivered) {
-        fake.turnStarted(ROW, 4);
-        prefix?.delivered();
-      } else {
-        prefix?.delivered();
-        fake.turnStarted(ROW, 4);
-      }
-      fake.turnStarted(ROW, 5);
+      prefix?.delivered(4);
 
       expect(prefix?.mail?.map(({ id }) => id)).toEqual([1]);
       expect(prefix?.text).toContain('subject 1');
@@ -239,17 +197,15 @@ describe('createChatTransport', () => {
     },
   );
 
-  it('reads no lead for a row in a turn', () => {
-    const { fake, transport } = startTransport({
-      activity: 'working',
-      running: true,
-      userStopped: false,
-    });
-    const read = vi.fn(() => leadBatch([owed(1)]));
-    transport.addLead(read);
+  it('returns a lead whose write came back', () => {
+    const { fake, transport } = startTransport();
+    const batch = leadBatch([owed(1)]);
+    transport.addLead(() => batch);
 
-    expect(fake.prefixReader?.({ rowId: ROW })).toBeNull();
-    expect(read).not.toHaveBeenCalled();
+    fake.prefixReader?.({ rowId: ROW })?.returned?.();
+
+    expect(batch.returned).toHaveBeenCalledOnce();
+    expect(batch.taken).not.toHaveBeenCalled();
   });
 
   // Breaks if a note's sender, kind, copy or event is mapped wrongly, or items are merged or reordered.

@@ -15,30 +15,15 @@ import type {
 import { deliveredText } from './delivered-text';
 
 // `chatState` reads the row's `chat.session` value, undefined before it has
-// one; `onTurnStarted` hears chat's `turnStarted`, `onTurnFinished` its
-// `turnFinished`, `onProcessStarted` its `processStarted`.
+// one; `onTurnFinished` hears chat's `turnFinished`, `onProcessStarted` its
+// `processStarted`.
 export interface ChatTransportDeps {
-  chat: Pick<
-    ChatMainExports,
-    'profileOf' | 'sendIntoTurn' | 'sendForReview' | 'addSendPrefix'
-  >;
+  chat: Pick<ChatMainExports, 'profileOf' | 'sendForReview' | 'addSendPrefix'>;
   chatState(
     rowId: string,
   ): Pick<ChatSessionInfo, 'activity' | 'running' | 'userStopped'> | undefined;
-  onTurnStarted(listener: (rowId: string, turn: number) => void): Disposable;
-  onTurnFinished(
-    listener: (rowId: string, how: 'idle' | 'rested') => void,
-  ): Disposable;
+  onTurnFinished(listener: (rowId: string) => void): Disposable;
   onProcessStarted(listener: (rowId: string) => void): Disposable;
-}
-
-// A lead batch chat has read: `turn` is the first `turnStarted` heard for the
-// row after the read, null until one is; `isDelivered` once chat's write
-// carrying it returned.
-interface LeadWatch {
-  readonly batch: LeadBatch;
-  turn: number | null;
-  isDelivered: boolean;
 }
 
 function batchMail(batch: readonly OwedMail[]): MailNote[] {
@@ -60,13 +45,19 @@ function batchMessage(batch: readonly OwedMail[]): UserMessage {
   return { text: batchText(batch), images: [], mail: batchMail(batch) };
 }
 
-// The mailbox's transport into the sessions chat owns.
-export function createChatTransport(
-  deps: ChatTransportDeps,
-): Transport & Disposable {
+function prefixOf(batch: LeadBatch): SendPrefix {
+  return {
+    text: batchText(batch.mail),
+    mail: batchMail(batch.mail),
+    delivered: (turn) => batch.taken(turn),
+    returned: () => batch.returned(),
+  };
+}
+
+// The mailbox's transport into the sessions chat owns. Chat names the turn
+// that took each write in, so the transport counts no turns of its own.
+export function createChatTransport(deps: ChatTransportDeps): Transport {
   const { chat } = deps;
-  const latestTurns = new Map<string, number>();
-  const watches = new Map<string, Set<LeadWatch>>();
 
   const stateOf = (rowId: string): RecipientState | null => {
     const info = deps.chatState(rowId);
@@ -79,70 +70,18 @@ export function createChatTransport(
     return info.activity === 'idle' ? 'idle' : 'in-turn';
   };
 
-  const endWatch = (rowId: string, watch: LeadWatch): void => {
-    const rowWatches = watches.get(rowId);
-    rowWatches?.delete(watch);
-    if (rowWatches?.size === 0) {
-      watches.delete(rowId);
-    }
-  };
-
-  const takeIfReady = (rowId: string, watch: LeadWatch): void => {
-    if (watch.isDelivered && watch.turn !== null) {
-      endWatch(rowId, watch);
-      watch.batch.taken(watch.turn);
-    }
-  };
-
-  const prefixOf = (rowId: string, batch: LeadBatch): SendPrefix => {
-    const watch: LeadWatch = { batch, turn: null, isDelivered: false };
-    const rowWatches = watches.get(rowId) ?? new Set<LeadWatch>();
-    rowWatches.add(watch);
-    watches.set(rowId, rowWatches);
-    return {
-      text: batchText(batch.mail),
-      mail: batchMail(batch.mail),
-      delivered: () => {
-        watch.isDelivered = true;
-        takeIfReady(rowId, watch);
-      },
-      returned: () => {
-        endWatch(rowId, watch);
-        batch.returned();
-      },
-    };
-  };
-
-  const registrations: Disposable[] = [
-    deps.onTurnStarted((rowId, turn) => {
-      latestTurns.set(rowId, turn);
-      for (const watch of watches.get(rowId) ?? []) {
-        watch.turn ??= turn;
-        takeIfReady(rowId, watch);
-      }
-    }),
-  ];
-
   return {
     stateOf,
-    async deliver(rowId, batch, mode) {
-      const message = batchMessage(batch);
-      if (mode === 'into-turn') {
-        const isTaken = await chat.sendIntoTurn(rowId, message);
-        return isTaken
-          ? { taken: true, turn: latestTurns.get(rowId) ?? 0 }
-          : { taken: false };
-      }
-      const turn = await chat.sendForReview(rowId, message);
+    async deliver(rowId, batch) {
+      const turn = await chat.sendForReview(rowId, batchMessage(batch));
       return turn === null ? { taken: false } : { taken: true, turn };
     },
+    // Chat asks only at a write that starts a turn, or at the start of a turn
+    // the agent began itself, so the row's state rules out none.
     addLead(read) {
       return chat.addSendPrefix(({ rowId }) => {
-        if (stateOf(rowId) === 'in-turn') {
-          return null;
-        }
         const batch = read(rowId);
-        return batch === null ? null : prefixOf(rowId, batch);
+        return batch === null ? null : prefixOf(batch);
       });
     },
     onTurnEnd(listener) {
@@ -150,12 +89,6 @@ export function createChatTransport(
     },
     onProcessStart(listener) {
       return deps.onProcessStarted(listener);
-    },
-    dispose() {
-      for (const registration of registrations) {
-        registration.dispose();
-      }
-      watches.clear();
     },
   };
 }

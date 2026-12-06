@@ -25,7 +25,6 @@ const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 interface DeliverCall {
   ids: number[];
-  mode: 'into-turn' | 'start-turn';
 }
 
 // A transport whose row state and deliver outcome the test sets: `ROW` is
@@ -39,13 +38,13 @@ function fakeTransport() {
     }),
     calls: [] as DeliverCall[],
     lead: null as ((rowId: string) => LeadBatch | null) | null,
-    turnEnd: null as ((rowId: string, how: 'idle' | 'rested') => void) | null,
+    turnEnd: null as ((rowId: string) => void) | null,
     processStart: null as ((rowId: string) => void) | null,
   };
   const transport: Transport = {
     stateOf: () => fake.state,
-    deliver(_rowId, batch, mode) {
-      const call = { ids: batch.map(({ message }) => message.id), mode };
+    deliver(_rowId, batch) {
+      const call = { ids: batch.map(({ message }) => message.id) };
       fake.calls.push(call);
       return fake.outcome(call);
     },
@@ -110,21 +109,21 @@ describe('createDeliveryQueue', () => {
       state: 'in-turn',
       held: false,
       kind: 'question',
-      calls: [{ ids: [1], mode: 'into-turn' }],
+      calls: [{ ids: [1] }],
       written: [`1 delivered ${TURN}`],
     },
     {
       state: 'idle',
       held: false,
       kind: 'question',
-      calls: [{ ids: [1], mode: 'start-turn' }],
+      calls: [{ ids: [1] }],
       written: [`1 delivered ${TURN}`],
     },
     {
       state: 'resting',
       held: false,
       kind: 'question',
-      calls: [{ ids: [1], mode: 'start-turn' }],
+      calls: [{ ids: [1] }],
       written: [`1 delivered ${TURN}`],
     },
     {
@@ -161,27 +160,6 @@ describe('createDeliveryQueue', () => {
       expect(delivery.written()).toEqual(written);
     },
   );
-
-  it('starts a turn at once when an into-turn write is not taken and the row turned idle', async () => {
-    const delivery = startQueue();
-    delivery.fake.state = 'in-turn';
-    delivery.fake.outcome = async (call) => {
-      if (call.mode === 'start-turn') {
-        return { taken: true, turn: TURN + 1 };
-      }
-      delivery.fake.state = 'idle';
-      return { taken: false };
-    };
-
-    delivery.queue.owe(ROW, owed(1));
-    await settle();
-
-    expect(delivery.fake.calls).toEqual([
-      { ids: [1], mode: 'into-turn' },
-      { ids: [1], mode: 'start-turn' },
-    ]);
-    expect(delivery.written()).toEqual([`1 delivered ${TURN + 1}`]);
-  });
 
   it('puts a returned batch ahead of the mail owed since', async () => {
     const delivery = startQueue();
@@ -287,9 +265,7 @@ describe('createDeliveryQueue', () => {
     expect(waiting).toBe(3);
     expect(delivery.queue.heldCount(ROW)).toBeNull();
     expect(delivery.writtenHolds).toEqual([[ROW], []]);
-    expect(delivery.fake.calls).toEqual([
-      { ids: [1, 2, 3], mode: 'start-turn' },
-    ]);
+    expect(delivery.fake.calls).toEqual([{ ids: [1, 2, 3] }]);
     expect(delivery.written()).toEqual([
       '1 held',
       '2 held',
@@ -305,30 +281,31 @@ describe('createDeliveryQueue', () => {
     expect(await queue.release(ROW)).toBeNull();
   });
 
-  it('starts nothing at a rested turn end and delivers at an idle one', async () => {
-    const delivery = startQueue();
-    delivery.fake.state = 'in-turn';
-    delivery.fake.outcome = async (call) =>
-      call.mode === 'into-turn'
-        ? { taken: false }
-        : { taken: true, turn: TURN };
-    delivery.queue.owe(ROW, owed(1));
-    await settle();
+  // Breaks if interrupt mail returned by a turn that then rested waits for
+  // another send, or a row the user stopped is started.
+  it.each<{ endState: RecipientState; calls: number[][] }>([
+    { endState: 'resting', calls: [[1], [1]] },
+    { endState: 'idle', calls: [[1], [1]] },
+    { endState: 'user-stopped', calls: [[1]] },
+  ])(
+    'tries returned mail again at a turn end leaving the row $endState',
+    async ({ endState, calls }) => {
+      const delivery = startQueue();
+      delivery.fake.state = 'in-turn';
+      delivery.fake.outcome = async () =>
+        delivery.fake.calls.length === 1
+          ? { taken: false }
+          : { taken: true, turn: TURN };
+      delivery.queue.owe(ROW, owed(1));
+      await settle();
 
-    delivery.fake.state = 'resting';
-    delivery.fake.turnEnd?.(ROW, 'rested');
-    await settle();
-    const callsAfterRested = delivery.fake.calls.length;
-    delivery.fake.state = 'idle';
-    delivery.fake.turnEnd?.(ROW, 'idle');
-    await settle();
+      delivery.fake.state = endState;
+      delivery.fake.turnEnd?.(ROW);
+      await settle();
 
-    expect(callsAfterRested).toBe(1);
-    expect(delivery.fake.calls.map(({ mode }) => mode)).toEqual([
-      'into-turn',
-      'start-turn',
-    ]);
-  });
+      expect(delivery.fake.calls.map(({ ids }) => ids)).toEqual(calls);
+    },
+  );
 
   it('leads the next turn-starting write with next-turn mail', async () => {
     const delivery = startQueue();
