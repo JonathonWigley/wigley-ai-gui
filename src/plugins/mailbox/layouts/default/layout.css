@@ -228,7 +228,9 @@
 
 [data-layout-owner='mailbox'][data-layout='default']
   .mailbox-messages-tag-tail {
-  flex: 0 1 auto;
+  flex: none;
+  min-width: auto;
+  text-overflow: clip;
 }
 
 [data-layout-owner='mailbox'][data-layout='default'] .mailbox-messages-tags {
