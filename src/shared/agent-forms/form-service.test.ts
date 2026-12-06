@@ -3039,6 +3039,46 @@ describe('routing', () => {
       },
     );
 
+    // Breaks if a file a reviewer returned reopens without its newest return
+    // applied after its settles, reads an older return's callouts, or fails
+    // to open when the type's returnedForm throws.
+    it.each([
+      {
+        case: 'the newest return applied',
+        returnedForm: (form: TestForm, saved: unknown, callouts: unknown) => ({
+          ...form,
+          heading: `${form.heading} returned ${JSON.stringify(callouts)} from ${(saved as TestBody).note}`,
+        }),
+        heading: 'Naming decisions (1 settled) returned ["second"] from b',
+      },
+      {
+        case: 'a returnedForm that throws, the settled form kept',
+        returnedForm: () => {
+          throw new Error('bad callouts');
+        },
+        heading: 'Naming decisions (1 settled)',
+      },
+    ])(
+      'a file left open that a reviewer returned reopens through returnedForm: $case',
+      async ({ returnedForm, heading }) => {
+        const record = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
+        store.reviewed(record, SETTLE_REVIEW);
+        store.sentBack(record, body('a'), ['first']);
+        store.sentBack(record, body('b'), ['second']);
+        const session = sessionOf({
+          type: { ...BODY_HOOKS_TYPE, returnedForm },
+        });
+
+        void session.collect(true, record.id, live());
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(presenter.latest()).toMatchObject({
+          formId: record.id,
+          form: { heading },
+        });
+      },
+    );
+
     // Breaks if a file left open reopens without the settles its review
     // holds, or with its body read without shownBody.
     it.each([

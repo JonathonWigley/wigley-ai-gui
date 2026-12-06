@@ -67,8 +67,10 @@ import {
   itemTitleOf,
   readFormBody,
   type ReviewedItem,
+  returnedRound,
   reviewedRound,
   settledRound,
+  wholeOf,
 } from './round';
 
 const PASS_ARGS_TEXT =
@@ -746,8 +748,9 @@ function sentAnswerableCount(
 // else a form send-back with the reviewer's note, at most `MAX_SEND_BACKS` per
 // owner and heading as `formSendBacks` counts them; and on the user's answers
 // held for it: `release_round` sends them to the owner's waiting call
-// unchanged, and `return_round` shows the round to the user again with them as
-// its draft and a callout on each item the reviewer questions. A round holding
+// unchanged, and `return_round` shows the user only the items the reviewer
+// questions, each with its callout and the user's answer as its draft, the
+// rest held back with their answers (returnedRound). A round holding
 // a look question takes the critic's verdicts in `looks`: pass_round refuses a
 // fail with send-backs left and shows each verdict under its question's
 // rationale, answer_round refuses the round, and both pass_round and
@@ -1230,21 +1233,23 @@ export function createReviewTools(deps: {
       return reached.refusal;
     }
     const kinds = deps.kinds();
-    const round = reached.answers.form;
+    const whole = wholeOf(kinds, reached.answers.form, reached.answers.body);
     let trimmed: RoundCallout[];
     try {
-      trimmed = trimmedCallouts(kinds, round, callouts);
+      trimmed = trimmedCallouts(kinds, whole.round, callouts);
     } catch (error) {
       return roundRefusal(kinds, error);
     }
-    const shown: Round = { ...round, callouts: trimmed };
+    const shown = returnedRound(kinds, whole.round, whole.body, trimmed);
     if (service.returnAnswers(roundId, shown, trimmed) === 'not-held') {
       return errorResult(noAnswersText(roundId));
     }
+    const kept = sentAnswerableCount(kinds, whole.round) - trimmed.length;
     return textResult(
-      `Round ${roundId} is back with the user in this session with your ` +
-        `${countOf(trimmed.length, 'callout')}; the user's new answers come back to you ` +
-        'for review.',
+      `Round ${roundId} is back with the user in this session, showing only ` +
+        `the ${countOf(trimmed.length, 'item')} you called out; the other ` +
+        `${countOf(kept, 'answer')} ${kept === 1 ? 'is' : 'are'} held back as the user gave ` +
+        'them. The whole answer set comes back to you for review.',
     );
   };
 

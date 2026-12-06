@@ -50,6 +50,7 @@ import {
   requireKnownLayouts,
   reworkResult,
   savedBodyOf,
+  savedReturnedRound,
   sentItemIndex,
   settledRound,
   shownBodyOf,
@@ -110,6 +111,8 @@ export function createRoundType(
     savedBody: (round, body) => savedBodyOf(kinds(), round, body),
     shownBody: (round, saved) => shownBodyOf(kinds(), round, saved),
     settledForm: (round, items) => settledRound(kinds(), round, items),
+    returnedForm: (round, saved, callouts) =>
+      savedReturnedRound(kinds(), round, saved, callouts),
     prefill: (_round, saved, finished) =>
       prefillDraft(kinds(), saved, finished),
     payload: (round, outcome, body, messagePosted, answeredBy, context) =>

@@ -2376,9 +2376,10 @@ describe('presenter route', () => {
     },
   );
 
-  // Breaks if return_round shows the round without the callouts or the
-  // user's answers, keeps untrimmed text, or takes a callout on an item
-  // missing from the round, on a notice, or with no text.
+  // Breaks if return_round shows an item it does not call out, a notice, or
+  // the shown item without its callout renumbered to the shown round, keeps
+  // untrimmed text, or takes a callout on an item missing from the round, on
+  // a notice, or with no text.
   it.each([
     {
       case: 'one callout',
@@ -2434,25 +2435,79 @@ describe('presenter route', () => {
     } else {
       expect(result).toEqual(
         textResult(
-          `Round ${roundId} is back with the user in this session with your 1 callout; the user's new answers come back to you for review.`,
+          `Round ${roundId} is back with the user in this session, showing only the 1 item you called out; the other 1 answer is held back as the user gave them. The whole answer set comes back to you for review.`,
         ),
       );
       expect(shownAgain).toEqual([
-        expect.objectContaining({
-          formId: roundId,
-          sessionId: PRESENTER,
-          draft: expect.objectContaining({
-            answers: expect.arrayContaining([
-              expect.objectContaining({ index: 1, choice: 2 }),
-            ]),
-          }),
-        }),
+        expect.objectContaining({ formId: roundId, sessionId: PRESENTER }),
       ]);
-      expect(shownAgain[0]?.form.callouts).toEqual([
-        { kind: 'question', index: 2, text: 'Why skip it?' },
+      const shown = shownAgain[0]?.form;
+      expect(
+        shown?.items.question?.map((each) => (each as Question).title),
+      ).toEqual(['Folder']);
+      expect(shown?.items.notice).toEqual([]);
+      expect(shown?.callouts).toEqual([
+        { kind: 'question', index: 1, text: 'Why skip it?' },
       ]);
+      expect(shown?.overview).toBe(
+        'The file needs a name. **Returned:** 1 item needs another look; your answers to the other 1 item are kept as you gave them.',
+      );
       expect(routed.held.get(WORKER)).toBeUndefined();
     }
+    await routed.harness.stop();
+  });
+
+  // Breaks if a returned round drops a held-back answer, loses the user's
+  // earlier answer on the item it shows, answers out of the sent order, or
+  // hands the reviewer only the items it showed.
+  it('returnRound_ResubmitAndRelease_RejoinsTheHeldBackAnswers', async () => {
+    const routed = startRouted();
+    const { asked, roundId } = await submitHeldAnswers(
+      routed,
+      {
+        ...TWO_QUESTIONS_ARGS,
+        notices: [NOTICE_ARGS],
+      },
+      undefined,
+      WORKER,
+    );
+    // The user's first answers (DENY_BODY): question 1 → 2, question 2 left
+    // blank, which the return calls out.
+    await callTool(routed.presenter, 'return_round', {
+      round_id: roundId,
+      callouts: [{ kind: 'question', index: 2, text: 'Pick one.' }],
+    });
+    await flush();
+    const returned = shownRounds(routed.harness.sent).at(-1);
+    const sentBefore = routed.sent.length;
+
+    routed.harness.invoke('finish', returned?.formId, {
+      kind: 'submitted',
+      body: {
+        ...DENY_BODY,
+        note: 'second pass',
+        answers: [{ ...DENY_BODY.answers[0], index: 1, choice: 1 }],
+      },
+    });
+    await flush();
+    const handOff = routed.sent.slice(sentBefore)[0]?.text ?? '';
+    await callTool(routed.presenter, 'release_round', { round_id: roundId });
+    await flush();
+
+    expect(handOff).toContain('- question 1 → 2');
+    expect(handOff).toContain('- question 2 → 1');
+    expect(handOff).toContain(
+      'Returned to the user and answered again: question 2; every other answer is the one the user gave before.',
+    );
+    const payload = payloadOf(await asked.result);
+    expect(payload).toMatchObject({
+      outcome: 'submitted',
+      note: 'second pass',
+      answers: [
+        expect.objectContaining({ index: 1, choice: 2 }),
+        expect.objectContaining({ index: 2, choice: 1 }),
+      ],
+    });
     await routed.harness.stop();
   });
 
