@@ -890,6 +890,11 @@ Duplication and drift with no user-visible defect.
   user's. Once no transcript older than that install is digested (`ledger.STALE_DAYS` after the install), remove both
   patterns, their `legacy` branch in `mail_prompt` and their rows in `tests/test_transcript.py` and `test_digest.py`.
   Source: the messaging-rebuild plan's seam check.
+- **Chat's mail waiters get a module of their own** — *needs a feature plan*: the calls waiting to hear whether a
+  process took a message in (`sendForReview`, `sendIntoTurn`, send prefixes) settle by rules spread over
+  `forgetWritten`, `letGoOfProcess`, `takeIn` and the replay path in `src/plugins/chat/main/chat-sessions.ts`, each
+  carrying a long comment to explain them. Move waiter settling into one module with its own table tests, so one place
+  owns when each waiter settles. Source: the messaging rebuild re-review (manager's pick: follow-up).
 
 ## Latent defects and tests
 
@@ -1362,3 +1367,8 @@ because the earlier items rewrite many of these tests anyway.
   prints nothing, kept so a live session whose `hooks.json` named it before the messaging rebuild keeps working from the
   new plugin root; `scripts/board/hook.py` replaced it. A release after the rebuild ships, delete the file and its
   folder; no `hooks.json` row or test names it. Source: the messaging rebuild review.
+- **The board matches a commit's glob pathspec by claim rules, not git's** — *agent-ready*: a commit given a quoted
+  glob such as `src/*.md` stages `src/sub/x.md` too (git's pathspec `*` crosses `/`), but the board's commit check
+  matches the glob with the claim rule (`claimCoversPath`, where `*` stops at `/`), so a claim on `src/sub/x.md` is
+  not warned of. Match commit pathspecs with git's own glob rules (or ask git: `git ls-files -- <pathspec>`), with a
+  row in `src/plugins/board/main/hook-handlers.test.ts`. Source: the messaging rebuild re-review 2 (user: follow-up).
