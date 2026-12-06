@@ -64,7 +64,8 @@ change already owed to it passes the amend test (Intake).
 **Never block on a worker or a subagent** (managers/D33). You delegate, suggest and manage, and stay free for the
 user until the work comes back. A read or research of your own goes to a worker session or a background agent, never
 a foreground one that holds your turn. The app's agent-guard hook moves a foreground Agent call of yours to the
-background, and its result arrives as a completion notice.
+background, and its result arrives as a completion notice. In auto mode the moved call is refused once for review:
+send it again with the input the refusal quotes.
 
 The app pins these rules on every manager session at each process start, on every agent harness, so they hold
 through clears and compaction. A worker of a manager carries its own rules, in the note the app pins on it.
