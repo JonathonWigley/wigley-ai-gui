@@ -176,9 +176,7 @@ describe('workingInput', () => {
       expected: 'thinking',
     },
   ])('workingInput state with $given → $expected', ({ list, expected }) => {
-    expect(workingInput(list, 900, null, isNoMessageTool).state).toBe(
-      expected,
-    );
+    expect(workingInput(list, 900, null, isNoMessageTool).state).toBe(expected);
   });
 
   it.each([

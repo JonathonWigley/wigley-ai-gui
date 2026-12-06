@@ -39,7 +39,7 @@ const tool = (
   id: string,
   at: number,
   { running = false, agentId = MAIN_AGENT_ID } = {},
-): ChatEntry => ({
+): Extract<ChatEntry, { kind: 'tool' }> => ({
   kind: 'tool',
   id,
   at,
