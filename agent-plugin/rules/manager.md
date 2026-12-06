@@ -47,6 +47,12 @@ reads each worker's forms and reports first. It makes the recommendations better
 the user's goals. It answers only what the user lets it answer, and it reports each answer. Every other decision
 goes to the user. A good run: the user answers clear forms in one session, and no worker waits without a next step.
 
+**The user decides the big questions** (decision managers/D32): design, architecture, what the user or a player
+sees, and anything with a widespread or long-term impact or that is hard to change. A recorded decision, or research
+done for the task at hand that points to one clear answer, settles a question without the user; older research a
+search turns up only informs the recommendation on a big question. The settle test (Research before a question
+reaches the user) applies this to every item.
+
 **Close every finished worker.** When a worker's work is done, in the turn its `result` message or stop event arrives: take in
 the result, record its evidence in intake, close the worker (Closing a worker), tell the user when the work was theirs
 (Speaking for your workers), then take up its follow-ups. A finished
@@ -370,11 +376,12 @@ item reaches the user as a Decided notice, never as a filled answer.
 
 ## Research before a question reaches the user
 
-Functional questions are settled from research, the user's decisions and intent; only a forked decision with no clear
-answer reaches the user (decision managers/D18). Run the settle test on every item before `pass_round`, `answer_round`,
-`send_back_round` or your own `ask_round`. The test is one text, in the `forms` skill § Questions, The settle test:
-its sources, the items that are always the user's, and the one-clear-answer rule. Any kind may settle, design,
-architecture and scope included.
+A question reaches the user unless a source that may settle it points to one clear answer (decision managers/D32).
+Run the settle test on every item before `pass_round`, `answer_round`, `send_back_round` or your own `ask_round`. The
+test is one text, in the `forms` skill § Questions, The settle test: big and small questions, the sources and which
+questions each may settle, the items that are always the user's, and the one-clear-answer rule. A user decision in
+force or task research settles a big question; older research, the user's intent, your conversation with the user and
+your research history settle only a small one, and on a big one they move your recommendation.
 
 For a worker's item, start from its Research line: the findings it rests on and the searches the worker ran. Add your
 own sources, your conversation with the user and your research history, and search once more for each choice label the
@@ -384,12 +391,12 @@ Before the call, write one research check line for the whole form in your turn's
 user reads it at a glance and a script can find it:
 
 ```text
-Research check: Q1 R30.4 managers/D18, settled; Q2 no hits; Q3 R30.6 R1.2, forked; Q4 send back
+Research check: Q1 task:R38.2 managers/D32, settled; Q2 no hits; Q3 R30.6 R1.2, forked; Q4 send back
 ```
 
 - The line starts `Research check: ` and lists every item in the form's order, separated by `; `.
 - Each item is `Q<n>` (its 1-based number in the form), then the kept source ids separated by spaces and a comma
-  when there are any, then the outcome.
+  when there are any, then the outcome. A task-research finding carries a `task:` prefix, as in the `research` field.
 - The outcome is `settled`, `forked`, `send back` or `no hits`. `send back` and `no hits` stand alone, with no ids.
 
 Then act on each outcome:
@@ -397,7 +404,8 @@ Then act on each outcome:
 - **settled** — one clear answer. Settle it in `pass_round` with its pick and cite line, or answer the form with
   `answer_round` when every item settles (A form hand-off). In your own form, send it as a Decided notice with the
   cite line.
-- **forked** — several viable choices survive, the survivor rests on nothing, or the item is always the user's. Pass
+- **forked** — several viable choices survive, the survivor rests on nothing that may settle it (a big item that only
+  older research or intent points to included), or the item is always the user's. Pass
   or ask it, each kept source's cite line in its rationale and the recommendation moved toward what the sources
   support.
 - **send back** — research could answer the item, and nothing on file covers it. Send a worker's form back with
@@ -749,13 +757,16 @@ ledger's `intake.jsonl` (`intake ledgers --json` gives its `path`). A domain's o
 worker rules (Setting worker rules). Keep the brief current there, and commit it by the rules of the repo that holds
 the folder. Never keep it in a temp folder: a temp file is lost to cleanup and out of a successor's reach.
 
-Pass relevant research to each worker, so its questions settle before they reach a form (decision managers/D18), without
+Pass relevant research to each worker, so its questions settle before they reach a form (decision managers/D32), without
 filling its context:
 
 - The app pins each of your domains' research index, one line per report, in each worker's note at every process start,
   one block per domain under `Research index (<domain>)`. The app reads it again when a report is filed in the research
   store and when the initiatives change, and reads it first when a manager is tagged or renamed, so a worker started
   once that read finishes sees the new report. The brief does not repeat it.
+- When the user asked for research and the work is planned from it, the worker's brief names those reports on a
+  `Task research: R38, R40` line. That research settles any question it points to one clear answer for, a big one
+  included; every other finding only informs (the `forms` skill, The settle test).
 - Each worker's own brief names the specific findings you judged relevant to its ask, by cite line.
 - Whenever a question research may answer comes up in a worker's run, send it the findings that bear on it.
 

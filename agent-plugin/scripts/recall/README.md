@@ -8,8 +8,10 @@
 - **What it reads from `research`** — the command line and the JSON fields the hook depends on.
 
 The user researches so that a question the research already answers is not asked again. This hook puts the findings
-that bear on a form's questions in front of the asking agent before the form opens, so the agent can settle a fact
-the research answers, or cite the findings and move its recommendation, before the user or a manager sees the form.
+that bear on a form's questions in front of the asking agent before the form opens, so the agent can cite the
+findings and move its recommendation, or settle a small question they answer, before the user or a manager sees the
+form. A finding it shows is older research unless the task's brief or plan names its report as task research, so on
+a big question it informs and does not settle (the forms skill § Questions, The settle test).
 
 ## What it does
 

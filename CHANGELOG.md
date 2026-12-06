@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- Agents ask the user every big question (design, architecture, user-facing, widespread, long-term or hard to change) unless a recorded decision or research done for the task points to one clear answer; older research found by search now only shapes the recommendation.
+
 ### Fixed
 
 - `npm run lint` passes again: one managers test file is formatted as `oxfmt` expects.
