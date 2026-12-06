@@ -243,7 +243,7 @@ Critical path: 04 → 05 → 06 → 10 → 09 → 12 → 16 → 17
 - [x] [Retro digest shows messages](18-retro-digest-messages.md) — after 13, 14
 
 ### Wave 5
-- [ ] [Messages side-pane section](09-messages-section.md) — after 05, 21, 10
+- [x] [Messages side-pane section](09-messages-section.md) — after 05, 21, 10
 
 ### Wave 6
 - [ ] [Delete the chatroom](12-delete-chatroom.md) — after 10, 11, 13, 09, 06, 19, 20, 21, 14
@@ -274,6 +274,7 @@ Review base: 6ba6c1edb (was c49b792d1 before the second 2026-12-05 rebase, onto 
 - 21 · standard · 65ec5404d · diff read; wave-4 typecheck and lint clean (e509dede4 fixed the manifest's doubled word) · concerns: a comment in managers page/start.ts wraps oddly
 - 19 · hard · 03550827f · diff read; wave-4 typecheck and lint clean (oxfmt in e509dede4) · concerns: an edit in another clone records no touch or uncommitted warning (feed API taking the root proposed as a 03 contract change); multi-line doc comments; no-project claim refusal wording; start.test fakes the mailbox inline
 - 10 · deep · 4fac3ce18 · diff read of contracts, mail-turns, sender-name and tools; wave-4 typecheck and lint clean after the layout test's fixtures moved to module scope (in 4fac3ce18) · concerns: chat and mailbox run fails 2: chat-sessions mail_Queued_LeftOutOfTheSaveAndNotPulledBack (saved undefined) and chat-transport 'maps a row with no chat state to null' (stateOf returns idle) — for the test gate; forgetWritten then a replayed no-record drop can fire mailReturned twice; chat-state.test has no canPullBack row; clear()'s contract comment on mail reads garbled; odd comment wraps
+- 09 · deep · 546734b23 · diff read of model, reply keeper, manifest, page.ts, dayText; wave-5 typecheck clean, lint clean after oxfmt on 5 files · concerns: mailbox.traffic main step runs for the first time (unproven live); every row change re-runs the model for every built section; app AGENTS.md mailbox entry left for 16; look unsigned until 17
 ### Contract changes
 - createMailboxService: returns MailboxService → MailboxCore (MailboxService plus writeReceipt, restore, openDeadlines, owedDays) · why: start.ts wires receipts, restart rebuild, app events and retention through them · consumers: 20 (takes MailboxService, unaffected) · group 05
 - 20: MailboxToolsDeps takes mailbox(rowId): Promise<MailboxService>, project and toolCaller; consumers 19, 21
@@ -308,5 +309,8 @@ Review base: 6ba6c1edb (was c49b792d1 before the second 2026-12-05 rebase, onto 
 - 10 contract change: SendPrefix delivered fires once the agent takes in the led message (not at the write); returned when it leaves untaken or the write throws — exactly one per prefix, fixing 05's lead-batch hang · group 10
 - 10: interrupted queued mail returns through mailReturned and is dropped from the box; nothing requeues mail · group 10
 - ai branch rebased onto ai main before wave 5: 863b9a4a7 → eda15351a (sweep), 8bd4c15a8 → 4718a97de (14), db22055a7 → 5fa99a119 (18); retro suite 388 OK, 1 skipped
+- 09 contract change: the demo step is the page half of 05's mailbox.traffic main step, not a new mailbox.messages step (a page step gets sessions only from a main step of the same id) · group 09
+- 09 contract change: messagesModel input drops rowIdOfTitle; the sender's row id comes with the message · group 09
+- 09: a sender click runs sessions.selectRow with no target (the command is not declared targets) · group 09
 ### Review rounds
 ### Test gate

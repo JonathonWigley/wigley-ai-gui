@@ -1,6 +1,6 @@
 # 15 — Retire the chatroom-era learning candidates
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: hard · ledger edits through the ledger's own `reject` command and frontmatter wording, no code, but the re-sweep's unlisted hits are judged by the rules below
 Wave: 6 · Depends on: none (it runs last so no retro run during the build adds occurrences to these candidates after they are retired)

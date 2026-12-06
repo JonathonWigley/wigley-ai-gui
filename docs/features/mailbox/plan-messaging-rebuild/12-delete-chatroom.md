@@ -1,6 +1,6 @@
 # 12 — Delete the chatroom
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · a removal across keymap, registration, layer rules and a count pin three other tasks move, with a per-run data-destruction ask; no earlier plugin removal to copy (registration lines in `src/plugins/main.ts`, `page.ts`, `manifests.ts` undone in reverse)
 Wave: 6 · Depends on: 10 (both edit `src/plugins/chat/main/start.test.ts`), 11 (its grep expects 11's chatroom hook stub and its removal of `chatroom.pre`/`chatroom.post` from `agent-plugin/`), 13 (auto-retro's `dependsOn.main` and `messagesOf` read the chatroom until 13 moves them to the mailbox), 06 (its grep expects 06's rewrite of the managers' worker note, move-on tool text and `start.test.ts` fixture, which name the chatroom), 21 (its grep expects 21's rewrite of `src/plugins/managers/page/demo-steps.ts` and `hub-sections.test.ts`, which name the chatroom), 09 (the Messages section is the chatroom's replacement on the page; 12 deletes the chatroom after it), 19 (the board's tools replace `chatroom_board`, `chatroom_claim` and `chatroom_release`, and 19 reads `chatroom-tools.ts` as its pattern), 20 (the mailbox's tools replace `chatroom_post` and `chatroom_read`, and 20 reads `chatroom-tools.ts` and `roster.ts` as its pattern)

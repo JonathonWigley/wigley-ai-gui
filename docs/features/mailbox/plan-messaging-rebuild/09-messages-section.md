@@ -1,6 +1,6 @@
 # 09 — Messages side-pane section
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · rests on low-confidence claims (the reply keeper against chat's `turnFinished`, redraws on receipts mid-turn) and a per-row in-memory lifecycle; adds the mailbox's page half, a new layout contract and a look the user signs off
 Wave: 5 · Depends on: 05, 21 (the Worker chat it replaces goes there first), 10, 20 (both edit `src/plugins/mailbox/main/start.ts`)
@@ -201,3 +201,4 @@ Live checks, deferred to [17-final-verification.md](17-final-verification.md):
 
 ## Proof
 
+Commit 546734b23 · proof: diff read of model, reply keeper, manifest, page.ts, dayText; wave-5 typecheck clean, lint clean after oxfmt on 5 files · concerns: mailbox.traffic main step runs for the first time (unproven live); every row change re-runs the model for every built section; app AGENTS.md mailbox entry left for 16; look unsigned until 17
