@@ -1,8 +1,12 @@
 import type { EndedManager, ManagersState } from '../contract';
 
-// Why a change was refused: the row names itself as its manager, the row is a manager and so cannot be a worker, or
-// the named manager is not one.
-export type ManagersRefusal = 'self' | 'is-a-manager' | 'not-a-manager';
+// Why a change was refused: the row names itself as its manager, the row is a manager and so cannot be a worker, the
+// named manager is not one, or the named manager has no domain yet.
+export type ManagersRefusal =
+  | 'self'
+  | 'is-a-manager'
+  | 'not-a-manager'
+  | 'domain-pending';
 
 // `released` names a manager that ended in the change, with how many workers it let go.
 export type ManagersOutcome =
@@ -148,11 +152,13 @@ function tagged(state: ManagersState, rowId: string): ManagersOutcome {
   });
 }
 
-// Links the row to `managerId`, or detaches it for null.
+// Links the row to `managerId`, or detaches it for null; a manager `isDomainPending` names takes no new worker, and a
+// detach is never refused for it.
 export function attach(
   state: ManagersState,
   rowId: string,
   managerId: string | null,
+  isDomainPending: (rowId: string) => boolean,
 ): ManagersOutcome {
   if (rowId === managerId) {
     return refused('self');
@@ -165,6 +171,9 @@ export function attach(
   }
   if (!isManager(state, managerId)) {
     return refused('not-a-manager');
+  }
+  if (isDomainPending(managerId)) {
+    return refused('domain-pending');
   }
   return linked(state, rowId, managerId);
 }

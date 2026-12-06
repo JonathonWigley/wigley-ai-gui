@@ -69,3 +69,14 @@ export function domainPendingNote(title: string): string {
     'names this title, the app starts and attaches no workers for it.'
   );
 }
+
+// What `start_session` returns to a manager with no domain that starts a session other than a manager.
+export const LAUNCH_REFUSAL =
+  "This session is a manager with no domain, so it starts no workers yet. Set up its domain first, as the manager rules' " +
+  "§ Setting up a domain says. If it was just bound, wait until the app's managers.domainPending state no longer lists " +
+  'this session, then try again.';
+
+// Why the page cannot attach a worker to a manager with no domain.
+export function attachRefusal(managerTitle: string): string {
+  return `${managerTitle} has no domain yet: it takes workers once its domain is set up and the app has read it`;
+}

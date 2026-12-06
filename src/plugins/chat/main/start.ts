@@ -77,6 +77,7 @@ import {
 } from './set-headless-tool';
 import { callerGuard, createToolCallers } from './tool-callers';
 import {
+  createLaunchChecks,
   START_SESSION_TOOL,
   startSessionToolSession,
 } from './start-session-tool';
@@ -356,7 +357,7 @@ export function createHarnessFollower(
 // that made a tool call in one of them, a close of every session in a folder or
 // of one session, a registration of
 // instructions every later session start carries, a registration of send gates,
-// one of the idle compaction threshold a start passes, one of the resume
+// one of launch checks `start_session` asks before it launches, one of the idle compaction threshold a start passes, one of the resume
 // sections the start prompt lists, and one of the pool provider a pool
 // project's clones come from. It names each row's project from the `projects`
 // setting for the side bar, and lists the projects and a project's saved
@@ -629,6 +630,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
     const defaultProfile = (sessionId: string | null) =>
       (sessionId === null ? null : profileOf(sessionId)) ??
       defaultHarnessProfile();
+    const launchChecks = createLaunchChecks(services.log);
     sessions.contributeTools(
       [START_SESSION_TOOL],
       startSessionToolSession({
@@ -643,6 +645,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         projects: () => projects,
         isAbsolute: (folder) => services.paths.isAbsolute(folder),
         stat: (folder) => services.files.stat(folder),
+        launchRefusal: (input) => launchChecks.refusal(input),
         log: services.log,
       }),
     );
@@ -826,6 +829,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       roleRules: (role) => chat.roleRules(role),
       onRoleChanged: (listener) => consumer.track(chat.onRoleChanged(listener)),
       addSendGate: (gate) => consumer.track(chat.addSendGate(gate)),
+      addLaunchCheck: (check) => consumer.track(launchChecks.add(check)),
       addSendPrefix: (read) => consumer.track(chat.addSendPrefix(read)),
       addChatOnly: (read) => consumer.track(chat.addChatOnly(read)),
       addIdleCompactThreshold: (read) =>

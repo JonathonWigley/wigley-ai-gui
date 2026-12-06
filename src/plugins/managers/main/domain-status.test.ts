@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  attachRefusal,
   type DomainStatus,
   type DomainStatusStep,
   domainPendingNote,
+  LAUNCH_REFUSAL,
   NO_DOMAIN_STATUS,
   nextDomainStatus,
 } from './domain-status';
@@ -143,14 +145,14 @@ describe('nextDomainStatus', () => {
       tell: [],
       ended: [],
     },
-  ])('nextDomainStatus_PendingAndWhoIsTold ($case)', ({ steps, ...wanted }) => {
-    const last = runSteps(steps);
+  ])('nextDomainStatus_PendingAndWhoIsTold ($case)', (test) => {
+    const last = runSteps(test.steps);
 
     expect({
       pending: last.status.pending,
       tell: last.tell,
       ended: last.ended,
-    }).toEqual(wanted);
+    }).toEqual({ pending: test.pending, tell: test.tell, ended: test.ended });
   });
 });
 
@@ -160,5 +162,18 @@ describe('domainPendingNote', () => {
     expect(domainPendingNote('Docs')).toBe(
       'This session is a manager with no domain: no domain charter names its title, "Docs". Set up its domain with the user before any other work, as the manager rules\' § Setting up a domain says. Until a domain charter names this title, the app starts and attaches no workers for it.',
     );
+  });
+
+  // Breaks if a refusal text drifts from the one task 04's manager rules and the plan name.
+  it('refusalTexts_Pinned', () => {
+    expect({
+      launch: LAUNCH_REFUSAL,
+      attach: attachRefusal('Docs'),
+    }).toEqual({
+      launch:
+        "This session is a manager with no domain, so it starts no workers yet. Set up its domain first, as the manager rules' § Setting up a domain says. If it was just bound, wait until the app's managers.domainPending state no longer lists this session, then try again.",
+      attach:
+        'Docs has no domain yet: it takes workers once its domain is set up and the app has read it',
+    });
   });
 });

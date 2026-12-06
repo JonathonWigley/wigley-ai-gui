@@ -299,6 +299,18 @@ export interface SendGateVerdict {
 // the write go on.
 export type SendGate = (input: SendGateInput) => SendGateVerdict | null;
 
+// What a launch check reads about a `start_session` call whose arguments are
+// valid: `callerRowId` is the calling session's row, and `role` the role the
+// call named, null when it named none and the default role applies.
+export interface LaunchCheckInput {
+  callerRowId: string;
+  role: string | null;
+}
+
+// A rule run before `start_session` launches: a text refuses the launch, the
+// call returning it as its error; null lets the launch go on.
+export type LaunchCheck = (input: LaunchCheckInput) => string | null;
+
 // Text a plugin owes a row's next turn, which leads the message that starts
 // it; a prefix whose `text` is '' counts as none. With `mail`, `text` holds the
 // envelope lines and bodies the mailbox wrote. Chat calls exactly one of
@@ -1034,6 +1046,11 @@ export interface ChatMainExports {
   // that throws is logged and counts as null. Disposing the handle removes the
   // gate.
   addSendGate(gate: SendGate): Disposable;
+  // Checks are asked in registration order before a `start_session` call with
+  // valid arguments launches; the first text refuses the launch, and no later
+  // check is asked. A check that throws is logged and counts as null. `launch`
+  // asks none. Disposing the handle removes the check.
+  addLaunchCheck(check: LaunchCheck): Disposable;
   // Asked in registration order at each write that starts a row's turn: an idle
   // send once its gates let it through, the next queued message at a turn's
   // end, a held row's release. The kept prefixes lead the message, a blank line

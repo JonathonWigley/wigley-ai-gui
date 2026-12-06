@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { FileStat } from '../../../contracts/files';
-import type { ChatProject, LaunchRequest, RoleEntry } from '../contract';
+import type {
+  ChatProject,
+  LaunchCheck,
+  LaunchCheckInput,
+  LaunchRequest,
+  RoleEntry,
+} from '../contract';
 import {
+  createLaunchChecks,
   START_SESSION_TOOL,
   startSessionToolSession,
 } from './start-session-tool';
@@ -26,6 +33,12 @@ interface Row {
   // What `roles` answers, or the error it rejects with; none when absent.
   roles?: string[] | Error;
   rolesCalled?: boolean;
+  // What `launchRefusal` answers; null when absent.
+  refusal?: string | null;
+  // What `launchRefusal` was asked with; when given, the call must ask it once.
+  checked?: LaunchCheckInput;
+  // Whether `launchRefusal` was asked; not checked when absent.
+  checkCalled?: boolean;
   launchError?: string;
   launched?: LaunchRequest;
   success?: string;
@@ -356,6 +369,43 @@ const ROWS: Row[] = [
     errors: ['Roles not read: disk gone'],
     logged: ['disk gone'],
   },
+  {
+    name: 'a launch check’s refusal starts nothing',
+    args: { prompt: 'go' },
+    refusal: 'no workers',
+    errors: ['no workers'],
+  },
+  {
+    name: 'the check reads the caller and the named role',
+    args: { prompt: 'go', role: 'manager' },
+    roles: ['worker', 'manager'],
+    checked: { callerRowId: 'caller', role: 'manager' },
+    launched: {
+      projectDir: '/caller',
+      profile: 'home',
+      role: 'manager',
+      message: message('go'),
+      headless: false,
+      startedBy: 'caller',
+    },
+    success:
+      'Launched session row-7 in /caller under profile home. A failure to start shows on its row.',
+  },
+  {
+    name: 'a bad argument is reported before the check',
+    args: { prompt: 'go', role: '' },
+    refusal: 'no workers',
+    errors: ['role must be a non-empty string.'],
+    checkCalled: false,
+  },
+  {
+    name: 'a missing folder is reported before the check',
+    args: { prompt: 'go', folder: '/gone' },
+    stat: null,
+    refusal: 'no workers',
+    errors: ['/gone'],
+    checkCalled: false,
+  },
 ];
 
 function toolSession(row: Row) {
@@ -377,6 +427,9 @@ function toolSession(row: Row) {
       : Promise.resolve(answer);
   });
   const log = vi.fn<(line: string) => void>();
+  const launchRefusal = vi.fn<(input: LaunchCheckInput) => string | null>(
+    () => row.refusal ?? null,
+  );
   const session = startSessionToolSession({
     launch,
     roles,
@@ -390,6 +443,7 @@ function toolSession(row: Row) {
     projects: () => row.projects ?? [AI_DEV_TOOL, NEW_GAMES_TOOL],
     isAbsolute: (path) => path.startsWith('/'),
     stat,
+    launchRefusal,
     log,
   })({
     id: 'caller',
@@ -400,12 +454,13 @@ function toolSession(row: Row) {
       rowId: null,
     },
   });
-  return { launch, roles, stat, log, session };
+  return { launch, roles, stat, launchRefusal, log, session };
 }
 
 describe('start_session', () => {
   it.each(ROWS)('$name', async (row) => {
-    const { launch, roles, stat, log, session } = toolSession(row);
+    const { launch, roles, stat, launchRefusal, log, session } =
+      toolSession(row);
 
     const result = await session.call(
       START_SESSION_TOOL.name,
@@ -416,6 +471,12 @@ describe('start_session', () => {
     const text = result.content[0]?.text;
     if (row.rolesCalled === false) {
       expect(roles).not.toHaveBeenCalled();
+    }
+    if (row.checked !== undefined) {
+      expect(launchRefusal).toHaveBeenCalledExactlyOnceWith(row.checked);
+    }
+    if (row.checkCalled === false) {
+      expect(launchRefusal).not.toHaveBeenCalled();
     }
     if (row.statCalled === false) {
       expect(stat).not.toHaveBeenCalled();
@@ -444,6 +505,85 @@ describe('start_session', () => {
     const { session } = toolSession({ name: 'other', args: {} });
 
     await expect(session.call('other', {}, CONTEXT)).rejects.toThrow('other');
+  });
+
+  // Breaks if the checks are asked out of order, a later check is asked after a refusal, a throw stops the rest, or a
+  // disposed check is still asked.
+  it.each<{
+    given: string;
+    // Each check's answer, or the error it throws.
+    answers: (string | null | Error)[];
+    // The checks disposed before the call, by index.
+    disposed?: number[];
+    expected: string | null;
+    asked: number[];
+    logged: string[];
+  }>([
+    {
+      given: 'none registered',
+      answers: [],
+      expected: null,
+      asked: [],
+      logged: [],
+    },
+    {
+      given: 'a null then a refusal',
+      answers: [null, 'b'],
+      expected: 'b',
+      asked: [0, 1],
+      logged: [],
+    },
+    {
+      given: 'two refusals',
+      answers: ['a', 'b'],
+      expected: 'a',
+      asked: [0],
+      logged: [],
+    },
+    {
+      given: 'a throwing first check',
+      answers: [new Error('boom'), 'b'],
+      expected: 'b',
+      asked: [0, 1],
+      logged: ['launch check threw: boom'],
+    },
+    {
+      given: 'a disposed refusal',
+      answers: ['a', null],
+      disposed: [0],
+      expected: null,
+      asked: [1],
+      logged: [],
+    },
+  ])('createLaunchChecks_FirstRefusalWins: $given', (test) => {
+    const log = vi.fn<(line: string) => void>();
+    const checks = createLaunchChecks(log);
+    const asked: number[] = [];
+    const handles = test.answers.map((answer, index) => {
+      const check: LaunchCheck = () => {
+        asked.push(index);
+        if (answer instanceof Error) {
+          throw answer;
+        }
+        return answer;
+      };
+      return checks.add(check);
+    });
+    for (const index of test.disposed ?? []) {
+      handles[index].dispose();
+    }
+
+    const refusal = checks.refusal({ callerRowId: 'caller', role: null });
+
+    expect({
+      refusal,
+      asked,
+      logged: log.mock.calls.map(([line]) => line),
+    }).toEqual({
+      refusal: test.expected,
+      asked: test.asked,
+      logged: test.logged,
+    });
   });
 
   it('startSessionTool_Description_NamesNoHarness', () => {

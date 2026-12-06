@@ -57,8 +57,10 @@ import {
 import { registerDemoSteps } from './demo-steps';
 import { createDomainBlocks, type DomainBlocks } from './domain-blocks';
 import {
+  attachRefusal,
   type DomainStatus,
   domainPendingNote,
+  LAUNCH_REFUSAL,
   NO_DOMAIN_STATUS,
   nextDomainStatus,
 } from './domain-status';
@@ -452,6 +454,18 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // Every real manager's row is chat-only; `publish` re-asks each row.
     const chatOnlyRows = chat.addChatOnly(({ rowId }) => isRealManager(rowId));
 
+    // A manager with no domain starts no worker with `start_session`; a session with the managers role, such as a
+    // hand-over's successor, is never its worker, so it still starts.
+    const launchCheck = chat.addLaunchCheck(({ callerRowId, role }) => {
+      const isManagerLaunch =
+        (role ?? chat.defaultRole()) === api.settings().role;
+      if (!isDomainPending(callerRowId) || isManagerLaunch) {
+        return null;
+      }
+      log(`start_session refused: ${titleOf(callerRowId)} has no domain`);
+      return LAUNCH_REFUSAL;
+    });
+
     const processRuns = (rowId: string): boolean =>
       chatSessions.get(rowId)?.running === true;
 
@@ -823,6 +837,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           return `${titleOf(rowId)} is a manager, and a manager cannot be a worker`;
         case 'not-a-manager':
           return `${titleOf(managerId)} is not a manager`;
+        case 'domain-pending':
+          return attachRefusal(titleOf(managerId));
       }
     };
 
@@ -977,7 +993,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         'attach',
         rowId,
         managerId ?? rowId,
-        (state) => attach(state, rowId, managerId),
+        (state) => attach(state, rowId, managerId, isDomainPending),
         () => [
           managerId === null
             ? `worker detached: ${titleOf(rowId)}`
@@ -1397,6 +1413,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         rowInstructions.dispose();
         managerRulesInstructions.dispose();
         chatOnlyRows.dispose();
+        launchCheck.dispose();
         roleChanges.dispose();
         reminder.dispose();
         await changes.settled();

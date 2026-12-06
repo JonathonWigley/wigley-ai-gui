@@ -29,6 +29,8 @@ import {
   chatEntriesSlot,
   chatMainKey,
   chatSessionSlot,
+  type LaunchCheck,
+  type LaunchCheckInput,
 } from '../../chat/contract';
 import {
   type FormsMainExports,
@@ -77,7 +79,11 @@ import {
 } from '../contract';
 import { intakeOpen } from '../contract.test-support';
 import { COMPLETION_CHECK_HOOK } from './completion-check';
-import { domainPendingNote } from './domain-status';
+import {
+  attachRefusal,
+  domainPendingNote,
+  LAUNCH_REFUSAL,
+} from './domain-status';
 import { MANAGERS_FILE } from './managers-store';
 import { taggedNote, UNTAGGED_NOTE } from './role-notes';
 import { standingChangedNote, standingRereadNote } from './standing-notes';
@@ -323,7 +329,8 @@ const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
 // `presenterOf` from the last route and records each tool contribution for `callTool`, and a fake chat whose
 // `restored()` settles at `restored.resolve()`, whose `sendIntoTurn` records each message and joins the turn, whose
 // `userTyped` gives `m` the one message `yes, push it to origin`, whose `pickControl` records each call in `picks`,
-// whose row readers `rowNote` asks, whose chat-only readers `isChatOnly` asks, counting each `changed()` in
+// whose row readers `rowNote` asks, whose launch checks `launchChecks` holds until their dispose and `launchRefusal`
+// asks, whose chat-only readers `isChatOnly` asks, counting each `changed()` in
 // `chatOnlyChanges`, and a fake mailbox that records each `send`, `hold` and `release` in `mailbox`, in call order,
 // each send taken and each release resolving 2, and a fake agent-commands that holds each exemption added until
 // its registration's dispose, and a fake workflow that records each `setBase` call in `baseCalls`, and a fake forms
@@ -367,6 +374,7 @@ async function startPart(options: PartOptions = {}) {
   const exemptions: RiskyExemption[] = [];
   const readers: RowReader[] = [];
   const chatOnlyReaders: ChatOnlyReader[] = [];
+  const launchChecks: LaunchCheck[] = [];
   let chatOnlyChanges = 0;
   const roles = new Map<string, string | null>(
     Object.entries(options.roles ?? {}),
@@ -495,6 +503,14 @@ async function startPart(options: PartOptions = {}) {
             userTyped: (sessionId: string) =>
               sessionId === 'm' ? ['yes, push it to origin'] : [],
             isMailOnlyTurn: () => true,
+            addLaunchCheck(check: LaunchCheck) {
+              launchChecks.push(check);
+              return consumer.track({
+                dispose: () => {
+                  launchChecks.splice(launchChecks.indexOf(check), 1);
+                },
+              });
+            },
             addChatOnly(read: ChatOnlyReader) {
               chatOnlyReaders.push(read);
               return consumer.track({
@@ -718,6 +734,17 @@ async function startPart(options: PartOptions = {}) {
     isChatOnly: (rowId: string) =>
       chatOnlyReaders.some((read) => read({ rowId })),
     chatOnlyChanges: () => chatOnlyChanges,
+    launchChecks,
+    // The first text the live launch checks give, in registration order, as chat asks them; null when none gives one.
+    launchRefusal: (input: LaunchCheckInput): string | null => {
+      for (const check of launchChecks) {
+        const text = check(input);
+        if (text !== null) {
+          return text;
+        }
+      }
+      return null;
+    },
     // Every live row reader's text for the row, joined as chat joins them; null when none gives one. A process start
     // then fires `chat.processStarted`, as chat does once the instructions are built; an attach to a process already
     // running (`attached`) fires none.
@@ -1140,7 +1167,10 @@ describe('managersMainPart', () => {
 
     await part.harness.stop();
 
-    expect(part.harness.counts()).toEqual(noCounts);
+    expect({
+      counts: part.harness.counts(),
+      launchChecks: part.launchChecks.length,
+    }).toEqual({ counts: noCounts, launchChecks: 0 });
   });
 
   it.each([
@@ -3601,6 +3631,116 @@ describe('managersMainPart', () => {
       domains: { m: ['docs'] },
       lines: ['domain pending: Docs', 'domain set: Docs'],
     });
+  });
+
+  // Breaks if a pending manager's worker launch goes on, a launch with the managers role or any launch of a bound
+  // manager, a worker or an unread intake is refused, or the refusal is not logged.
+  it.each<{
+    given: string;
+    // The domain ledger's manager session; no ledger read when null.
+    ledgerManager: string | null;
+    caller: string;
+    role: string | null;
+    expected: string | null;
+  }>([
+    {
+      given: 'a pending manager with no role',
+      ledgerManager: 'Other',
+      caller: 'm',
+      role: null,
+      expected: LAUNCH_REFUSAL,
+    },
+    {
+      given: 'a pending manager with the managers role',
+      ledgerManager: 'Other',
+      caller: 'm',
+      role: 'manager',
+      expected: null,
+    },
+    {
+      given: 'a worker of a pending manager',
+      ledgerManager: 'Other',
+      caller: 'w',
+      role: null,
+      expected: null,
+    },
+    {
+      given: 'a bound manager',
+      ledgerManager: 'Docs',
+      caller: 'm',
+      role: null,
+      expected: null,
+    },
+    {
+      given: 'intake unread',
+      ledgerManager: null,
+      caller: 'm',
+      role: null,
+      expected: null,
+    },
+  ])('launchCheck_PendingManagerStartsNoWorker: $given', async (test) => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    if (test.ledgerManager !== null) {
+      await scriptLedger(part, 'docs', test.ledgerManager, []);
+    }
+
+    const refusal = part.launchRefusal({
+      callerRowId: test.caller,
+      role: test.role,
+    });
+
+    expect({
+      refusal,
+      lines: part
+        .lines()
+        .filter((line) => line.startsWith('start_session refused')),
+    }).toEqual({
+      refusal: test.expected,
+      lines:
+        test.expected === null
+          ? []
+          : ['start_session refused: Docs has no domain'],
+    });
+  });
+
+  // Breaks if the page links a worker to a manager with no domain, or refuses it with no text or log line.
+  it('attach_ToPendingManager_RefusedWithText', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    await scriptLedger(part, 'docs', 'Other', []);
+
+    await expect(part.call('attach', 'p', 'm')).rejects.toThrow(
+      attachRefusal('Docs'),
+    );
+
+    expect({ slot: part.slot(), lastLine: part.lines().at(-1) }).toEqual({
+      slot: LINKED,
+      lastLine: `attach refused: ${attachRefusal('Docs')}`,
+    });
+  });
+
+  // Breaks if a manager with no domain holds on to a worker the page detaches.
+  it('detach_FromPendingManager_Detaches', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    await scriptLedger(part, 'docs', 'Other', []);
+
+    await part.call('attach', 'w', null);
+
+    expect(part.slot()).toEqual({ ...LINKED, workers: {} });
   });
 
   // Breaks if a resting manager is sent no note, whose next process start would then be its only word.

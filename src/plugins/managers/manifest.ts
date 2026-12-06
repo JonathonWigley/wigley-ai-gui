@@ -46,7 +46,8 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // (`setTitle`), and `chat` for the launch, close, clear and turn-end events, a row's process start, its running
 // process, its own running subagents and tasks and its process end in `chat.session`, the end of chat's restore, a
 // worker's replies, a manager's controls and their pick, the row instructions that carry a worker's note and a
-// manager's rules and standing instructions, the agent that called `move_on`, the chat-only manager rows, a row's role,
+// manager's rules and standing instructions, the agent that called `move_on`, the chat-only manager rows, the launch check that refuses a domain-pending
+// manager's `start_session` of a non-manager (`addLaunchCheck`), a row's role,
 // its change and its rules, and the messages the user typed in a manager's chat (`userTyped`), the send of a forwarded
 // approval (`sendIntoTurn`, else `send`), the close of the manager a takeover ends (`close`), and the profile a
 // hand-off launches its successor on and a manager's close records (`launch`, `profileOf`). Main names `mailbox` for
