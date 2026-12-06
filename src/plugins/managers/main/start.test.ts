@@ -3581,6 +3581,34 @@ describe('managersMainPart', () => {
     });
   });
 
+  // Breaks if a good list naming no domain ledger after one that bound a manager leaves it bound, as if it were a failed
+  // list, so it is never pending or told.
+  it('domainPending_GoodListNamesNoLedger_BoundManagerPending', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    await scriptDocsLedger(part, []);
+
+    part.harness.processes.script(
+      'intake',
+      ['ledgers', '--json'],
+      exitedZero(JSON.stringify({ version: 1, ledgers: [] })),
+    );
+    await part.harness.files.write('/domains/docs/domain.json', '{}\n');
+    await settleRuns();
+
+    expect(domainView(part)).toEqual({
+      pending: ['m'],
+      notes: [['m', domainPendingNote('Docs')]],
+      data: [['m', { kind: 'domain-pending', title: 'Docs' }]],
+      lines: ['domain pending: Docs'],
+      domains: { m: [] },
+    });
+  });
+
   // Breaks if a failed list after a good one clears a pending row, or a list that returns tells a row already told this
   // spell again.
   it('domainPending_ListFailsThenReturns_StaysPendingWithNoSecondNote', async () => {

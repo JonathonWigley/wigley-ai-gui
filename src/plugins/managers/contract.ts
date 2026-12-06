@@ -117,8 +117,8 @@ export const managersDomainsSlot: KeyedSlotKey<
 };
 
 // The domain pending manager rows: each tagged manager whose title no domain charter in the last good `intake ledgers`
-// list names; `[]` before the first good list, so while `intake` is missing from the start; a failed list keeps the last
-// good list's rows. The demo step's pending rows stand in for them while it runs. Set only when it changed.
+// list names; `[]` before the first good list, so while `intake` is missing from the start; a failed list keeps the
+// last good list's rows. The demo step's pending rows stand in for them while it runs. Set only when it changed.
 export const managersDomainPendingSlot: SlotKey<
   readonly string[],
   'main',

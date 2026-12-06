@@ -1,8 +1,7 @@
-// Which managers have no domain, and who was told: `pending`, the manager rows no domain charter names, in the
-// managers' order; `told`, the rows already sent the domain note in their current spell.
+// Which managers have no domain: `pending`, the manager rows no domain charter names, in the managers' order. Each
+// pending row has been sent the domain note in its current spell.
 export interface DomainStatus {
   pending: readonly string[];
-  told: readonly string[];
 }
 
 // One step's status, with `tell`, the rows whose spell starts now and get the note, and `ended`, the rows whose spell
@@ -13,11 +12,11 @@ export interface DomainStatusStep {
   ended: readonly string[];
 }
 
-export const NO_DOMAIN_STATUS: DomainStatus = { pending: [], told: [] };
+export const NO_DOMAIN_STATUS: DomainStatus = { pending: [] };
 
 // The status after `last`, from each manager row's domains in the last good `intake ledgers` list (`domainsByRow`: its
 // keys are the managers, in their order, `[]` for one with no domain) and whether a good list has gone through
-// (`isListed`); before one, no row is pending. A row leaving pending, or no longer a manager, leaves `told`, so its
+// (`isListed`); before one, no row is pending. A row leaving pending, or no longer a manager, ends its spell, so its
 // next spell is told again.
 export function nextDomainStatus(
   last: DomainStatus,
@@ -30,9 +29,9 @@ export function nextDomainStatus(
       )
     : [];
   return {
-    status: { pending, told: pending },
-    tell: pending.filter((rowId) => !last.told.includes(rowId)),
-    ended: last.told.filter(
+    status: { pending },
+    tell: pending.filter((rowId) => !last.pending.includes(rowId)),
+    ended: last.pending.filter(
       (rowId) => Object.hasOwn(domainsByRow, rowId) && !pending.includes(rowId),
     ),
   };

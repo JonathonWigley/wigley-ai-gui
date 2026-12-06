@@ -350,7 +350,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     };
     // The last good list's snapshot, which domains and nodes read from, so a failed list never says they are gone.
     let listedInitiatives = initiatives;
-    // Which real managers no domain charter names, and which were told so (`followDomainStatus`).
+    // Which real managers no domain charter names, (`followDomainStatus`).
     let domainStatus: DomainStatus = NO_DOMAIN_STATUS;
 
     const isDomainPending = (rowId: string): boolean =>
@@ -703,13 +703,17 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
       changed: (snapshot) => {
         initiatives = snapshot;
+        // A good list becomes the listed one before anything is published, so the domains slot and the bases follow
+        // it; a failed list leaves every manager's domains, blocks, notes and domain status as the last good list left
+        // them.
+        if (snapshot.listed) {
+          listedInitiatives = snapshot;
+        }
         publishInitiatives();
         setBases();
-        // A failed list leaves every manager's domains, blocks, notes and domain status as the last good list left them.
         if (!snapshot.listed) {
           return;
         }
-        listedInitiatives = snapshot;
         // Any change under a domain folder, its `decisions.jsonl` and `worker-rules.md` included, reads every node's
         // again; a manager's chain may change with no block changing, so its workers' rules are checked here too.
         const nodes = realManagerNodes();

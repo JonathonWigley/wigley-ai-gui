@@ -151,9 +151,10 @@ domain charter that names this session's title, chosen by the user, with the app
    - An existing domain whose manager ended: when `read_state` `managers.state` has an `ended` record whose `title` is
      the domain's manager title, and that manager owned only this domain (`decision domain --session "<ended
      title>"` prints only it), first run `run_command` with command `managers.takeOver` and `arg` `{ "from": "<the
-     record's key under ended>", "title": "<this session's current title>" }`, so the ended manager's former workers come along:
-     it links each one that is still open, not a manager and linked to no manager, copies the record's Answers forms
-     switch and drops the record. Pass your own title, never `""`, which would take the ended title. Then run
+     record's key under ended>", "title": "<this session's current title>" }`, so the ended manager's former
+     workers come along: it links each one that is still open, not a manager and linked to no manager, copies the
+     record's Answers forms switch and drops the record. Pass your own title, never `""`, which would take the
+     ended title. Then run
      `decision rebind <domain> --manager "<this session's title>"`. Check `managers.state` for the workers now under
      you, and name each skipped former worker that is still open in your first form after binding.
    - Any other existing domain that is not in use: `decision rebind <domain> --manager "<this session's title>"`. When

@@ -182,7 +182,7 @@ step, `start_session`'s `role`, `managers.toggleManager`) and whether it was tag
   `intake ledgers` list (`ledgerByRow`, `[]` for a row no charter names), as everything else that reads domains does
   (Reading). Binding reads the list alone, never a ledger's `show`. Before the first good list no row is pending, so
   the gate is off where the domain tools are missing. A failed list after a good one keeps the status as the last good
-  list left it: the pending rows, who was told and the gate all stay, so a transient failure never flips it. A row is
+  list left it: the pending rows and the gate stay, so a transient failure never flips it. A row is
   bound as soon as `intake ledgers` lists a ledger that names its title, so pending clears seconds
   after a `decision create` or `decision rebind`; renaming a manager whose charters name its old title makes it
   pending.
@@ -204,8 +204,8 @@ step, `start_session`'s `role`, `managers.toggleManager`) and whether it was tag
   it moves only when that manager hands it to a new manager (`auri:manager-handoff` § Handing over one domain). A
   domain whose manager ended and owned only it is taken with `managers.takeOver` from the ended record, the pending
   session's own title passed, before the rebind, so the former workers come along; for any other ended manager the
-  user picks which still-open former workers to attach once the row is no longer pending. A session taking over from another manager rebinds in the skill's own steps, ahead
-  of starting workers.
+  user picks which still-open former workers to attach once the row is no longer pending. A session taking over from
+  another manager rebinds in the skill's own steps, ahead of starting workers.
 - **Not saved**: the told set is per app run, so a pending manager is told again after an app restart.
 
 ## The Manager flow

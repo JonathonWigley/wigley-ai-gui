@@ -30,8 +30,9 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // an ancestor it does not, read only, rerun at each change the ledgers' watch hears), tells a running manager of a
 // changed block, a node's first read included, as a `standing-changed` event through the mailbox that leads its next
 // turn, publishes each manager's domains (`managers.domains`) and, once a good list has gone through, the managers no
-// domain charter names (`managers.domainPending`), both from the last good list, telling each once per pending spell, running or resting, as a
-// `domain-pending` event through the mailbox that leads its next turn, and pinning that note at each of its process
+// domain charter names (`managers.domainPending`), both from the last good list, telling each once per pending spell,
+// running or resting, as a `domain-pending` event through the mailbox that leads its next turn, and pinning that note
+// at each of its process
 // starts while it is pending, puts each manager row on workflow's Manager flow, its stage Waiting on you while the
 // row's top activity in `sessions.activity` is Needs you, else Reviewing while it holds a worker's form, else Managing,
 // with its initiatives that need the user counted, and offers a drive run the `managers.seed` fixture. Its page part
