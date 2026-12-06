@@ -191,8 +191,8 @@ export interface ChatSessions {
   // moved to host <host id>: <error>` when the reported id is one another
   // session holds, for a call waiting then and every later call until a
   // reported id moves the row or a new process starts, and `session <id> not
-  // settled: chat is
-  // stopping` at `detachAll` and for a call after it that would wait.
+  // settled: chat is stopping` at `detachAll` and for a call after it that
+  // would wait.
   hostSessionIdSettled(sessionId: string): Promise<string>;
   // The held session's active-time clock; null for a row chat does not hold.
   activeTimeOf(sessionId: string): ActiveTime | null;
