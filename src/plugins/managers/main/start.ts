@@ -324,7 +324,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       source: WORKER_RULES,
       changed: () => linkNotes.checkRules(),
     });
-    let initiatives: InitiativesSnapshot = { ledgers: [], parents: {} };
+    let initiatives: InitiativesSnapshot = {
+      ledgers: [],
+      parents: {},
+      managerSessions: {},
+    };
 
     // The blocks a node's standing instructions are read through.
     const blocksOf = (node: RowNode): DomainBlocks =>
@@ -444,7 +448,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       processRuns,
       title: titleOf,
       pinnedRules: () => pinned.workerOfManager,
-      rulesOf: (managerId) => composedRulesOf(real, managerId),
+      rulesOf: composedRulesOf,
       researchIndex: researchIndexOf,
       log,
     });
@@ -564,8 +568,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }
     };
 
-    // Over every real manager: `owned`, each domain one owns; `passedDown`, each node on a manager's chains that it does
-    // not own. A node owned by one manager and an ancestor of another's domain is in both.
+    // Over every real manager: `owned`, each domain one owns; `passedDown`, each node on a manager's chains that it
+    // does not own. A node owned by one manager and an ancestor of another's domain is in both.
     const realManagerNodes = (): { owned: string[]; passedDown: string[] } => {
       const owned = new Set<string>();
       const passed = new Set<string>();
@@ -623,11 +627,19 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
       changed: () => researchIndex.refresh(realManagerNodes().owned),
     });
+    // Reads each real manager's unread nodes, then tells each running manager and worker what its nodes now hold: a
+    // change of the nodes a manager holds may add no read, so no `changed` callback would run.
+    const readManagerNodes = (): void => {
+      ensureManagerNodes();
+      standingNotes.check();
+      linkNotes.checkRules();
+    };
+
     // A renamed manager may have a domain now: it is read without waiting for a file change.
     rows.on(() => {
       publishInitiatives();
       setBases();
-      ensureManagerNodes();
+      readManagerNodes();
     });
     held.on(setBases);
     activities.on(setBases);
@@ -651,12 +663,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     };
 
     // Sets the real state, its stale ended managers pruned, and brings every reader in line; a row tagged a manager
-    // mid-run, a takeover's successor included, has its domain read before its next start.
+    // mid-run, a takeover's successor included, has every node on its domains' chains read before its next start.
     const setReal = (state: ManagersState): void => {
       real = withoutStaleEnded(state, services.clock.now());
       publish();
       route.changed();
-      ensureManagerNodes();
+      readManagerNodes();
     };
 
     const commit = (state: ManagersState): void => {
@@ -969,9 +981,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     // A user close, a connected row's included, chat's own closes and a session's end, which is how a connected
     // session's row goes; the second event of one close finds nothing.
-    // The closed row hears no link, role or standing note, and what it was told is forgotten. A worker's close is told before its
-    // link is dropped, so a listener reading `managers.state` still finds the link. A manager's close records it as
-    // ended, unless a takeover is closing it.
+    // The closed row hears no link, role or standing note, and what it was told is forgotten. A worker's close is told
+    // before its link is dropped, so a listener reading `managers.state` still finds the link. A manager's close
+    // records it as ended, unless a takeover is closing it.
     const closed = ({ sessionId }: { sessionId: string }): void => {
       void queued(() => {
         linkNotes.forget(sessionId);
@@ -1011,10 +1023,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // A row whose process ended rests, and its next process start carries its current note, role and standing
     // instructions: the mailbox drops the `link-changed`, `role-changed` and `standing-changed` mail it still owes the
     // row at that start, and here what the row was told of its link and its standing instructions is forgotten and a
-    // tag's note still reading its rules is dropped. Heard as the row's `chat.session`
-    // turning from running, which chat writes at every process end, one with no host session id included and a clear's
-    // old process too. A clear's fresh process hears what changes after it starts, so `chat.sessionCleared` forgets
-    // nothing.
+    // tag's note still reading its rules is dropped. Heard as the row's `chat.session` turning from running, which chat
+    // writes at every process end, one with no host session id included and a clear's old process too. A clear's fresh
+    // process hears what changes after it starts, so `chat.sessionCleared` forgets nothing.
     const runningRows = new Set<string>();
     for (const [rowId, session] of chatSessions.all()) {
       if (session.running) {

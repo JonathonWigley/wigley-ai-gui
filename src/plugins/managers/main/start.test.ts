@@ -2847,6 +2847,34 @@ describe('managersMainPart', () => {
     ]);
   });
 
+  // Breaks if a rename that gives a running manager a node already read for another manager waits for a ledger change
+  // before the manager hears that node's block.
+  it('standingNotes_RenameOntoAReadNode_ManagerHearsItAtOnce', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager', p: 'manager' },
+      file: JSON.stringify(TWO_MANAGERS),
+    });
+    await flush();
+    scriptTreeDecisions(part);
+    await scriptTree(part, TIKI_TREE);
+    part.chatSessions.set('m', { running: true } as ChatSessionInfo);
+    part.rowNote({ rowId: 'm', startedBy: null });
+
+    part.rows.set('m', sessionRow('m', 'Plain'));
+    await flush();
+
+    expect(standingNotesMailed(part)).toEqual([
+      [
+        'm',
+        standingChangedNote(
+          'ng-framework',
+          `Standing instructions (ng-framework)\n${OWN_NG}`,
+        ),
+      ],
+    ]);
+  });
+
   // Breaks if a manager whose process started before its node's first read never hears the block, or one started
   // after the read, whose pin carried it, hears it again.
   it('standingNotes_FirstReadAfterStart_ManagerHearsIt', async () => {

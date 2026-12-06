@@ -33,22 +33,24 @@ export interface LedgerInitiatives {
   initiatives: readonly Initiative[];
 }
 
-// Every domain ledger with a good read, in `intake ledgers`' order, and the parent of every domain ledger
-// `intake ledgers` lists, by ledger name, whether its `show` read or not.
+// Every domain ledger with a good read, in `intake ledgers`' order, and the parent and the manager session of every
+// domain ledger `intake ledgers` lists, by ledger name, whether its `show` read or not.
 export interface InitiativesSnapshot {
   ledgers: readonly LedgerInitiatives[];
   parents: Readonly<Record<string, string | null>>;
+  managerSessions: Readonly<Record<string, string | null>>;
 }
 
-// Holds the items of every domain ledger the `intake` tool lists, from `intake ledgers --json` and one
-// `intake show <ledger> --json` per ledger, and calls `changed` with the new snapshot after each change. Only runs the
-// two commands: it never writes a ledger and never reads its files. It watches each folder holding the ledgers'
-// folders: a change under a ledger's folder shows that ledger again, the folder itself or its `domain.json` changing,
-// or a change naming a folder no ledger has, lists the ledgers again, a watch error rescans, and missed changes list and
-// show every ledger again. A list that changes a domain's parent publishes a snapshot. One `show` runs per ledger at a time, and a change during it runs one more after it. A ledger whose `show`
-// exits 2 or answers an unknown version shows nothing; any other failed `show` keeps the ledger's last good read. No
-// `intake` program, a failed `ledgers` run or no ledger to watch shows nothing and scans again a minute later. Each
-// line is logged once. Every run is killed at `dispose`, and `rescan` after it does nothing.
+// Holds the items of every domain ledger the `intake` tool lists, from `intake ledgers --json` and one `intake show
+// <ledger> --json` per ledger, and calls `changed` with the new snapshot after each change. Only runs the two commands:
+// it never writes a ledger and never reads its files. It watches each folder holding the ledgers' folders: a change
+// under a ledger's folder shows that ledger again, the folder itself or its `domain.json` changing, or a change naming
+// a folder no ledger has, lists the ledgers again, a watch error rescans, and missed changes list and show every ledger
+// again. A list that changes a domain's parent or manager session publishes a snapshot. One `show` runs per ledger at a
+// time, and a change during it runs one more after it. A ledger whose `show` exits 2 or answers an unknown version
+// shows nothing; any other failed `show` keeps the ledger's last good read. No `intake` program, a failed `ledgers` run
+// or no ledger to watch shows nothing and scans again a minute later. Each line is logged once. Every run is killed at
+// `dispose`, and `rescan` after it does nothing.
 export interface InitiativesWatch {
   snapshot(): InitiativesSnapshot;
   rescan(): void;
@@ -115,6 +117,11 @@ export function createInitiativesWatch(deps: {
     parents: Object.fromEntries(
       ledgers.filter(isDomain).map((entry) => [entry.ledger, entry.parent]),
     ),
+    managerSessions: Object.fromEntries(
+      ledgers
+        .filter(isDomain)
+        .map((entry) => [entry.ledger, entry.managerSession]),
+    ),
   });
 
   const publish = () => {
@@ -140,9 +147,10 @@ export function createInitiativesWatch(deps: {
   // Logs `reason`, shows nothing, and scans again a minute later.
   const showNothingAndRetry = (reason: string) => {
     logOnce(`${reason}; trying again in a minute`);
+    const before = snapshot();
     ledgers = [];
-    if (shown.size > 0) {
-      shown.clear();
+    shown.clear();
+    if (!isSameJson(before, snapshot())) {
       publish();
     }
     retryTimer ??= timers.set(rescan, RETRY_MS);
@@ -173,9 +181,9 @@ export function createInitiativesWatch(deps: {
   };
 
   // Takes the new list, forgetting the read of each ledger it no longer lists, and publishes when that dropped a read
-  // or a domain's parent changed.
+  // or a domain's parent or manager session changed.
   const takeLedgers = (read: readonly IntakeLedger[]) => {
-    const parentsBefore = snapshot().parents;
+    const { parents, managerSessions } = snapshot();
     ledgers = read;
     let dropped = false;
     for (const ledger of [...shown.keys()]) {
@@ -184,7 +192,12 @@ export function createInitiativesWatch(deps: {
         dropped = true;
       }
     }
-    if (dropped || !isSameJson(parentsBefore, snapshot().parents)) {
+    const after = snapshot();
+    if (
+      dropped ||
+      !isSameJson(parents, after.parents) ||
+      !isSameJson(managerSessions, after.managerSessions)
+    ) {
       publish();
     }
   };
@@ -477,11 +490,12 @@ export function initiativesByRow(
   return byRow;
 }
 
-// The name of every domain ledger whose manager session is `title`, in the snapshot's order.
+// The name of every listed domain ledger whose manager session is `title`, in the list's order, whether its `show` read
+// or not.
 function ledgersOf(snapshot: InitiativesSnapshot, title: string): string[] {
-  return snapshot.ledgers
-    .filter((each) => isDomain(each) && each.managerSession === title)
-    .map((each) => each.ledger);
+  return Object.entries(snapshot.managerSessions)
+    .filter(([, managerSession]) => managerSession === title)
+    .map(([ledger]) => ledger);
 }
 
 // Writes `byRow` to the slot: deletes each key it no longer holds and sets each one whose value changed.

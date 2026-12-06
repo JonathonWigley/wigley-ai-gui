@@ -98,6 +98,8 @@ function linkNotesOver(options: {
   refuses?: boolean;
   researchIndex?: (managerId: string) => string | null;
   rules?: () => Readonly<Record<string, Rules>>;
+  // Rules that depend on the state they are composed over; wins over `rules`.
+  rulesOver?: (state: ManagersState, managerId: string) => Rules;
   state?: () => ManagersState;
 }) {
   const sent: Note[] = [];
@@ -123,7 +125,8 @@ function linkNotesOver(options: {
     processRuns: (rowId) => !options.resting().includes(rowId),
     title: (rowId) => TITLES[rowId],
     pinnedRules: () => PINNED,
-    rulesOf: (managerId) =>
+    rulesOf: (state, managerId) =>
+      options.rulesOver?.(state, managerId) ??
       options.rules?.()[managerId] ?? { text: '', settled: true },
     researchIndex: options.researchIndex ?? (() => null),
     log: (line) => {
@@ -343,6 +346,24 @@ describe('createLinkNotes', () => {
       rules: () => ({
         m: { text: RULES, settled: true },
         n: { text: NEW_RULES, settled: true },
+      }),
+    });
+    notes.pinned('w', 'm', RULES);
+
+    notes.changed(ATTACHED, MOVED, null);
+    await settle();
+
+    expect(sent).toEqual([['w', noteWith('n', NEW_RULES), 'n', 'New work']]);
+  });
+
+  // Breaks if a note's rules are composed over the state before the change, or the real state, instead of the state
+  // the worker is told about.
+  it('changed_LinkMove_ComposesRulesOverTheNewState', async () => {
+    const { notes, sent } = linkNotesOver({
+      resting: () => [],
+      rulesOver: (state, managerId) => ({
+        text: state === MOVED && managerId === 'n' ? NEW_RULES : RULES,
+        settled: true,
       }),
     });
     notes.pinned('w', 'm', RULES);

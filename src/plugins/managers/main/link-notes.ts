@@ -14,10 +14,13 @@ export interface LinkNotesDeps {
   title(rowId: string): string;
   // The app's pinned worker rules as last read, null when unread; the note carries them.
   pinnedRules(): string | null;
-  // The manager's worker rules as composed now, and whether every node they are read from has been read; the note
-  // carries the text.
-  rulesOf(managerId: string): { text: string; settled: boolean };
-  // The research index block of the manager's domain as last read, null for none; the note carries it.
+  // The manager's worker rules as composed over `state`, and whether every node they are read from has been read; the
+  // note carries the text.
+  rulesOf(
+    state: ManagersState,
+    managerId: string,
+  ): { text: string; settled: boolean };
+  // The research index blocks of the manager's domains as last read, root first, null for none; the note carries it.
   researchIndex(managerId: string): string | null;
   log: PluginLog;
 }
@@ -37,7 +40,8 @@ interface LinkNote {
 }
 
 // What a worker knows of its link (`told` null for no link): `known`, from the newest note the mailbox took, else from
-// before its first note or its process start, and `pending`, each note sent and not yet taken or refused, by send order.
+// before its first note or its process start, and `pending`, each note sent and not yet taken or refused, by send
+// order.
 interface WorkerRecord {
   known: { seq: number; told: Told | null };
   pending: Map<number, Told | null>;
@@ -96,7 +100,7 @@ export function createLinkNotes(deps: LinkNotesDeps): {
     if (managerId === null) {
       return null;
     }
-    const rules = deps.rulesOf(managerId);
+    const rules = deps.rulesOf(state, managerId);
     return {
       told: { managerId, title: deps.title(managerId), rules: rules.text },
       settled: rules.settled,

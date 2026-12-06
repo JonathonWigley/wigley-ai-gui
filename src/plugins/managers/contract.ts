@@ -15,9 +15,9 @@ export interface EndedManager {
 }
 
 // Every manager and every link, by app row id. `managers` holds each manager row with its answers switch; `workers`
-// maps a worker row to its manager's row. A manager is never a worker, and every `workers` value is a key of `managers`. `ended` holds each manager whose row
-// closed in the last 30 days, by that row's id, until a takeover consumes it; an untag or a takeover's close of an
-// open manager records none.
+// maps a worker row to its manager's row. A manager is never a worker, and every `workers` value is a key of
+// `managers`. `ended` holds each manager whose row closed in the last 30 days, by that row's id, until a takeover
+// consumes it; an untag or a takeover's close of an open manager records none.
 export interface ManagersState {
   managers: Record<string, { answersForms: boolean }>;
   workers: Record<string, string>;

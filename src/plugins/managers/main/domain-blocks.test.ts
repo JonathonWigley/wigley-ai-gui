@@ -6,6 +6,7 @@ import { programNotFoundMessage } from '../../../shared/program-lookup';
 import { createDomainBlocks, type DomainBlockSource } from './domain-blocks';
 import { RESEARCH_INDEX, researchIndexBlock } from './research-index';
 import { STANDING_INSTRUCTIONS } from './standing-instructions';
+import { WORKER_RULES } from './worker-rules';
 
 const settled = () => new Promise((settle) => setImmediate(settle));
 
@@ -171,6 +172,19 @@ describe('createDomainBlocks', () => {
       logs: [
         'research index harness: 2 reports',
         'research cards harness exited 2: usage: research cards',
+      ],
+    },
+    {
+      case: 'worker rules: exit 2 after a good read drops it',
+      source: WORKER_RULES,
+      reads: [
+        ok('1. Send every form with ask_round.\n'),
+        exited(2, "decision: unknown domain 'harness'\n"),
+      ],
+      text: null,
+      logs: [
+        'worker rules harness: 1 lines',
+        "decision worker-rules harness exited 2: decision: unknown domain 'harness'",
       ],
     },
     {

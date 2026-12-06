@@ -437,7 +437,7 @@ describe('createInitiativesWatch', () => {
     },
   );
 
-  // Breaks if the chain loses a node whose intake read failed, or a non-domain ledger joins the tree.
+  // Breaks if the chain or the owner loses a node whose intake read failed, or a non-domain ledger joins the tree.
   it('snapshot_ParentsListEveryDomainLedger', async () => {
     const processes = new FakeProcesses();
     processes.script(
@@ -466,10 +466,45 @@ describe('createInitiativesWatch', () => {
     expect({
       shown: textsOf(watch.snapshot()),
       parents: watch.snapshot().parents,
+      managerSessions: watch.snapshot().managerSessions,
     }).toEqual({
       shown: { harness: ['Request H1'] },
       parents: { harness: 'managers', managers: null },
+      managerSessions: {
+        harness: 'harness manager',
+        managers: 'managers manager',
+      },
     });
+  });
+
+  // Breaks if a failed `ledgers` run, after every show failed, leaves the published parents and owners behind the
+  // empty snapshot the watch holds.
+  it('snapshot_LedgersFailAfterNoShowRead_PublishesEmpty', async () => {
+    const processes = scriptedProcesses();
+    const failed = {
+      code: 1,
+      stdout: '',
+      stderr: 'ValueError: bad line\n',
+      timedOut: false,
+    };
+    processes.script('intake', showArgs('harness'), failed);
+    processes.script('intake', showArgs('factory'), failed);
+    const started = startWatch(processes);
+    await settled();
+    const listed = started.published.at(-1);
+    processes.script('intake', LEDGERS, failed);
+
+    started.change('art');
+    await settled();
+
+    expect({
+      listed: listed?.managerSessions,
+      published: started.published.at(-1),
+    }).toEqual({
+      listed: { harness: 'harness manager', factory: 'factory manager' },
+      published: { ledgers: [], parents: {}, managerSessions: {} },
+    });
+    expect(started.published.at(-1)).toEqual(started.watch.snapshot());
   });
 
   // Breaks if a reparent in a known ledger's charter waits for an unrelated relist, or for a show that keeps its last
@@ -547,6 +582,7 @@ const SNAPSHOT: InitiativesSnapshot = {
     },
   ],
   parents: { harness: null, docs: null },
+  managerSessions: { harness: 'Harness', docs: 'label d' },
 };
 
 function domainLedger(
@@ -575,6 +611,11 @@ const TREE: InitiativesSnapshot = {
     managers: null,
     'tiki-smash': 'managers',
   },
+  managerSessions: {
+    'auri-engine': 'Work Harness',
+    managers: 'Work Harness',
+    'tiki-smash': 'Tiki Smash',
+  },
 };
 
 // Two roots of one title, listed out of name order.
@@ -584,6 +625,14 @@ const ROOTS: InitiativesSnapshot = {
     domainLedger('a-root', 'Roots', 'R1'),
   ],
   parents: { 'b-root': null, 'a-root': null },
+  managerSessions: { 'b-root': 'Roots', 'a-root': 'Roots' },
+};
+
+// `Harness` has the ledger `harness` read and the ledger `hidden` listed with no good read of its show.
+const UNREAD: InitiativesSnapshot = {
+  ledgers: [domainLedger('harness', 'Harness', 'H1')],
+  parents: { harness: null, hidden: null },
+  managerSessions: { harness: 'Harness', hidden: 'Harness' },
 };
 
 function managersOf(...rowIds: string[]): ManagersState {
@@ -665,6 +714,14 @@ describe('initiativesByRow and ledgerByRow', () => {
       rows: [row('m', 'Roots')],
       byRow: { m: ['R1', 'B1'] },
       ledgers: { m: ['a-root', 'b-root'] },
+    },
+    {
+      case: 'a listed ledger whose show has no read is still the manager\'s',
+      snapshot: UNREAD,
+      managers: managersOf('m'),
+      rows: [row('m', 'Harness')],
+      byRow: { m: ['H1'] },
+      ledgers: { m: ['harness', 'hidden'] },
     },
     {
       case: 'two managers share the title: the first takes every ledger',
