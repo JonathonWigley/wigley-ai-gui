@@ -185,10 +185,13 @@ manager row's title (its user, agent or first-message title; a row showing only 
 when it changes runs `decision rebind <domain> --manager "<new title>"` for every domain the last good list names
 under the old title, one run at a time across rows. From the rename until the good list names the new title, the row
 keeps those domains (`ledgerByRow`'s `movingDomains`), so it never turns domain pending in between and its blocks and
-notes do not change. A second rename mid-move carries the same domains on to the newest title. Nothing moves before
-the first good list, for a title with no domain, or onto a title another real manager row shows (each logged); a run
-that fails logs why and drops the move, and the manager turns pending as the list says. An untag or a close drops
-the row's move and its remembered title. The take-over (Taking over) needs no change: it rebinds the old manager's
+notes do not change; a finished move the second good list after its run still does not name under the title ends
+anyway, logged, so a domain moved elsewhere since never stays on the row. A second rename mid-move carries the same
+domains on to the newest title, unless another real manager row shows it: then the move ends, logged, and the domains
+stay where the last run left them. Nothing moves for a title with no domain, before the first good list (logged), or
+onto a title another real manager row shows (logged); a run that fails logs why and drops the move, and the manager
+turns pending as the list says. A run is never aborted, a quit or plugin stop included, since it commits and pushes:
+its result is ignored once the part stopped. An untag or a close drops the row's move and its remembered title. The take-over (Taking over) needs no change: it rebinds the old manager's
 domains itself before it retitles the caller, whose own earlier title then moves only the domains it held.
 
 ## Domain pending

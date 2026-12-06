@@ -66,9 +66,10 @@ session's UI shown or focused. Only such a command reads the target; `runFor` an
 any other. The set:
 
 - **chat** — `send`, `sendNow`, `interrupt`, `allowOrCopy`: the target's chat session, whichever tab shows.
-- **sessions** — `closeSession`, `renameSession` and `setTitle`: the target's row. A target passes the Sessions-mode-shown guard;
-  `renameSession` shows Sessions mode, since its dialog waits on the user's typing; `setTitle` runs in main and
-  sets the target's user title with no dialog, the caller's own row when it names no target. A targeted `closeSession` skips the
+- **sessions** — `closeSession`, `renameSession` and `setTitle`: the target's row. A target passes the
+  Sessions-mode-shown guard; `renameSession` shows Sessions mode, since its dialog waits on the user's typing;
+  `setTitle` runs in main and sets the target's user title with no dialog, the caller's own row when it names no
+  target. A targeted `closeSession` skips the
   session's end-session confirm, since the agent's run already asked the user, but main still refuses a session an
   open form holds.
 - **workflow** — `mainAction`, `toggleHeadless`, `cancelCountdown`, and each declared action, registered as

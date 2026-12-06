@@ -3560,8 +3560,9 @@ describe('managersMainPart', () => {
     });
   });
 
-  // Breaks if a manager renamed off its domain's title waits for a file change before it is pending and told.
-  it('domainPending_Rename_EntersPending', async () => {
+  // Breaks if a rename does not move the manager's domain to its new title, or the row turns pending or loses the
+  // domain before the list names the new title.
+  it('domainRebind_Rename_MovesTheDomainAndStaysBound', async () => {
     const part = await startPart({
       rows: ROWS,
       roles: { m: 'manager' },
@@ -3569,9 +3570,56 @@ describe('managersMainPart', () => {
     });
     await flush();
     await scriptDocsLedger(part, []);
+    part.harness.processes.script(
+      'decision',
+      ['rebind', 'docs', '--manager', 'Renamed'],
+      exitedZero(''),
+    );
 
     part.rows.set('m', sessionRow('m', 'Renamed'));
+    await settleRuns();
+    const moved = domainView(part);
+    await rescriptDocsLedger(part, 'Renamed');
+
+    const bound = {
+      pending: [],
+      notes: [],
+      data: [],
+      domains: { m: ['docs'] },
+      lines: [],
+    };
+    expect({
+      rebinds: part.harness.processes.runs
+        .filter(
+          ({ command, args }) => command === 'decision' && args[0] === 'rebind',
+        )
+        .map(({ args }) => args.join(' ')),
+      moved,
+      listed: domainView(part),
+    }).toEqual({
+      rebinds: ['rebind docs --manager Renamed'],
+      moved: bound,
+      listed: bound,
+    });
+  });
+
+  // Breaks if a manager whose domain move is refused stays bound to a domain no charter gives it, or is not told.
+  it('domainPending_RenameRebindRefused_EntersPending', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
     await flush();
+    await scriptDocsLedger(part, []);
+    part.harness.processes.script(
+      'decision',
+      ['rebind', 'docs', '--manager', 'Renamed'],
+      { code: 1, stdout: '', stderr: 'busy\n', timedOut: false },
+    );
+
+    part.rows.set('m', sessionRow('m', 'Renamed'));
+    await settleRuns();
 
     expect(domainView(part)).toEqual({
       pending: ['m'],

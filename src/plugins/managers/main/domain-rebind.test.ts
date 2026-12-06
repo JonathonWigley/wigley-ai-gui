@@ -202,6 +202,67 @@ describe('createDomainRebind', () => {
     expect(started.rebind.movingDomains('row-1')).toEqual(['managers', 'auri']);
   });
 
+  // Breaks if a moved domain the lists never name under the new title (moved elsewhere since) stays on the row for good.
+  it('lets a finished move go when the second list since its run still does not name it', async () => {
+    const started = startRebind();
+    started.processes.script(
+      'decision',
+      rebindArgs('managers', 'Managers 2'),
+      OK,
+    );
+    started.processes.script('decision', rebindArgs('auri', 'Managers 2'), OK);
+
+    started.rebind.titleSeen('row-1', 'Managers');
+    started.rebind.titleSeen('row-1', 'Managers 2');
+    await settledRuns();
+    started.list.charters = { managers: 'Games', auri: 'Games' };
+    started.rebind.listed();
+    const afterOne = started.rebind.movingDomains('row-1');
+    started.rebind.listed();
+
+    expect({
+      afterOne,
+      afterTwo: started.rebind.movingDomains('row-1'),
+      lastLog: started.logs.at(-1),
+    }).toEqual({
+      afterOne: ['managers', 'auri'],
+      afterTwo: null,
+      lastLog:
+        'domains managers, auri not listed under "Managers 2" after the move: row row-1 lets them go',
+    });
+  });
+
+  // Breaks if a second rename mid-move carries the domains onto a title another manager shows.
+  it('ends a move renamed mid-run onto a title another manager shows', async () => {
+    const started = startRebind(undefined, ['Games']);
+    const first = deferred<ProcessResult>();
+    started.processes.script(
+      'decision',
+      rebindArgs('managers', 'Managers 2'),
+      first.promise,
+    );
+    started.processes.script('decision', rebindArgs('auri', 'Managers 2'), OK);
+
+    started.rebind.titleSeen('row-1', 'Managers');
+    started.rebind.titleSeen('row-1', 'Managers 2');
+    await settledRuns();
+    started.rebind.titleSeen('row-1', 'Games');
+    first.resolve(OK);
+    await settledRuns();
+
+    expect({
+      runs: started.runs().filter((run) => run.endsWith('Games')),
+      moving: started.rebind.movingDomains('row-1'),
+      logs: started.logs,
+    }).toEqual({
+      runs: [],
+      moving: null,
+      logs: [
+        'domains managers, auri left on "Managers 2": another manager shows "Games"',
+      ],
+    });
+  });
+
   // Breaks if a row untagged or closed mid-move keeps its domains, or a later first title is read as a rename.
   it('forgets a row: its move and its last title', async () => {
     const started = startRebind();

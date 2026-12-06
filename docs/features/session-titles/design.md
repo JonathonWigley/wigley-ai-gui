@@ -88,8 +88,10 @@ writes the `user` title the dialog writes, for the run's target, else the callin
 row shows it at once and no dialog waits on the user's typing. An empty title clears the user's
 title; a title past the limit, a run naming no session and an ended session are refused, the
 problem in the tool's error. Nothing gates the command: the user asked for the rename to need no
-prompt, and a wrong rename is undone by another. Its description and the title rules tell agents to
-run it only on the user's word, and to name their own topic with `set_session_title`.
+prompt, and a wrong rename is undone by another. Its label ("replace the session's title, on the
+user's word", which `list_commands` shows), the title rules and `set_session_title`'s reply over a
+user title tell agents to run it only on the user's word, and to name their own topic with
+`set_session_title`.
 
 Renaming a manager row moves its domains to the new title: Manager domains follow a rename in
 `docs/features/managers/design.md`.

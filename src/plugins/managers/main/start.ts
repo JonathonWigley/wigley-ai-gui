@@ -367,6 +367,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           );
         }),
       settled: () => {
+        if (isStopped) {
+          return;
+        }
         publishInitiatives();
         setBases();
         readManagerNodes();
@@ -782,7 +785,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     // A renamed manager's domains move to its new title (`domain-rebind.ts`); one with no move may have a domain now,
     // or have lost it: it is read without waiting for a file change.
-    rows.on((rowId, row) => {
+    const renamesHeard = rows.on((rowId, row) => {
       if (row === undefined) {
         domainRebind.forget(rowId);
       } else if (isRealManager(rowId)) {
@@ -1295,7 +1298,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       managerControls.controlsChanged(rowId),
     );
 
-    rows.on((rowId, row) => {
+    const rowHostsHeard = rows.on((rowId, row) => {
       if (row !== undefined && isHeld(published, rowId)) {
         titles.set(rowId, rowTitle(row));
       }
@@ -1468,6 +1471,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         researchIndex.dispose();
         workerRulesBlocks.dispose();
         controlsHeard.dispose();
+        renamesHeard.dispose();
+        rowHostsHeard.dispose();
         processesHeard.dispose();
         rowInstructions.dispose();
         managerRulesInstructions.dispose();

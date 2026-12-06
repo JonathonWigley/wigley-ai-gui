@@ -667,12 +667,13 @@ function managersOf(...rowIds: string[]): ManagersState {
 describe('initiativesByRow and ledgerByRow', () => {
   // Breaks if a worker row with the manager's title takes the ledger, the order is not the rows', the two pick
   // different ledgers for one row, a second ledger of one title is lost, ordered by `intake`'s list, or handed to the
-  // second row.
+  // second row, or a row a rename is moving loses the moved domains before the list names its new title.
   it.each<{
     case: string;
     snapshot?: InitiativesSnapshot;
     managers: ManagersState;
     rows: SessionRow[];
+    moving?: Record<string, string[]>;
     byRow: Record<string, string[]>;
     ledgers: Record<string, string[]>;
   }>([
@@ -750,18 +751,28 @@ describe('initiativesByRow and ledgerByRow', () => {
       byRow: { m2: ['M1', 'A1', 'A2'], m1: [] },
       ledgers: { m2: ['managers', 'auri-engine'], m1: [] },
     },
+    {
+      case: 'a moving row keeps its moved domains, root first, whatever its title',
+      snapshot: TREE,
+      managers: managersOf('m', 't'),
+      rows: [row('m', 'Renamed'), row('t', 'Tiki Smash')],
+      moving: { m: ['auri-engine', 'managers'] },
+      byRow: { m: ['M1', 'A1', 'A2'], t: ['T1'] },
+      ledgers: { m: ['managers', 'auri-engine'], t: ['tiki-smash'] },
+    },
   ])(
     'initiativesByRow and ledgerByRow ($case)',
-    ({ snapshot = SNAPSHOT, managers, rows, byRow, ledgers }) => {
+    ({ snapshot = SNAPSHOT, managers, rows, moving = {}, byRow, ledgers }) => {
+      const movingDomains = (rowId: string) => moving[rowId] ?? null;
       const ids = Object.fromEntries(
-        Object.entries(initiativesByRow(snapshot, managers, rows)).map(
-          ([rowId, list]) => [rowId, list.map(({ id }) => id)],
-        ),
+        Object.entries(
+          initiativesByRow(snapshot, managers, rows, movingDomains),
+        ).map(([rowId, list]) => [rowId, list.map(({ id }) => id)]),
       );
 
       expect({
         initiatives: ids,
-        ledgers: ledgerByRow(snapshot, managers, rows),
+        ledgers: ledgerByRow(snapshot, managers, rows, movingDomains),
       }).toEqual({ initiatives: byRow, ledgers });
     },
   );

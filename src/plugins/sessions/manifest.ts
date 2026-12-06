@@ -58,7 +58,7 @@ export const sessionsManifest = definePlugin({
       targets: true,
     },
     setTitle: {
-      label: "set the session's title",
+      label: "replace the session's title, on the user's word",
       group: 'sessions',
       runsIn: 'main',
       arg: 'string',

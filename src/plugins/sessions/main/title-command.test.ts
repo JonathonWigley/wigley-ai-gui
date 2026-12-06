@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionTitles } from '../contract';
-import { titleProblem } from '../session-title';
 import { runSetTitle } from './title-command';
 
-const LIMIT = 10;
+// The title the fake store refuses, standing in for any rule the session list checks.
+const REFUSED = 'Refused';
 
 interface Row {
   name: string;
@@ -36,17 +36,10 @@ const ROWS: Row[] = [
     user: { caller: 'Mine', worker: 'Renamed' },
   },
   {
-    name: "an empty title clears the user's title",
-    run: { arg: '', callerSessionId: 'caller' },
+    name: "the store's refusal is reported under the command's name",
+    run: { arg: REFUSED, callerSessionId: 'caller' },
     open: ['caller', 'worker'],
-    error: null,
-    user: { caller: null, worker: 'Worker' },
-  },
-  {
-    name: 'a title past the limit is refused naming it',
-    run: { arg: 'x'.repeat(11), callerSessionId: 'caller' },
-    open: ['caller', 'worker'],
-    error: 'sessions.setTitle: The title is 11 characters; the limit is 10.',
+    error: 'sessions.setTitle: the store refused it',
     user: { caller: 'Mine', worker: 'Worker' },
   },
   {
@@ -76,12 +69,10 @@ describe('sessions.setTitle', () => {
       runSetTitle(
         {
           setUserTitle: (sessionId, title) => {
-            const problem =
-              title.trim() === '' ? null : titleProblem(title, LIMIT);
-            if (problem !== null) {
-              throw new Error(problem);
+            if (title === REFUSED) {
+              throw new Error('the store refused it');
             }
-            titles[sessionId].user = title.trim() === '' ? null : title;
+            titles[sessionId].user = title;
           },
           titles: (sessionId) =>
             row.open.includes(sessionId) ? { ...titles[sessionId] } : null,

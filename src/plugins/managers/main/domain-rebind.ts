@@ -23,12 +23,14 @@ export interface DomainRebindDeps {
 // "<new title>"` for every domain its last title held, one run at a time across rows.
 export interface DomainRebind {
   // A real manager row's shown title. The first one heard for a row is remembered; another moves the domains the
-  // last one held. A row whose move is still running moves the same domains on to the newest title.
+  // last one held. A row whose move is still open moves the same domains on to the newest title, unless another
+  // manager shows it: then the move ends, logged, and the domains stay where the last run left them.
   titleSeen(rowId: string, title: string): void;
   // The domains a row's move carries, which the row keeps from its rename until the good list names its new title,
   // so it is never domain pending in between; null for a row with no move.
   movingDomains(rowId: string): readonly string[] | null;
-  // A new good list: ends each finished move whose every domain the list names under the row's title.
+  // A new good list: ends each finished move whose every domain the list names under the row's title, and, logged,
+  // each finished move the second good list since its run still does not name so.
   listed(): void;
   // The row is no longer a real manager: its title and any move are dropped.
   forget(rowId: string): void;
@@ -41,17 +43,23 @@ interface Move {
   title: string;
   // The title the last finished run bound them to; null before one finished.
   boundTo: string | null;
+  // The good lists read since that run finished.
+  listsSinceBound: number;
 }
+
+// The good lists after a finished run that may still not name its title: the first may have been read before the run
+// wrote. A move still unnamed past them ends anyway, so a domain moved elsewhere since never stays on the row.
+const LISTS_TO_NAME_A_MOVE = 2;
 
 export function createDomainRebind(deps: DomainRebindDeps): DomainRebind {
   const { processes, log } = deps;
-  const stopRuns = new AbortController();
   const lastTitles = new Map<string, string>();
   const moves = new Map<string, Move>();
   let queue: Promise<void> = Promise.resolve();
   let disposed = false;
 
-  // The first failure of a domain's run, as a log line; null when every domain moved.
+  // The first failure of a domain's run, as a log line; null when every domain moved. A run is never aborted, a
+  // dispose included: it commits and pushes, and a kill partway would leave the domains split between two titles.
   const rebind = async (
     domains: readonly string[],
     title: string,
@@ -66,7 +74,7 @@ export function createDomainRebind(deps: DomainRebindDeps): DomainRebind {
         const result = await processes.run(
           program.command,
           [...program.args, 'rebind', domain, '--manager', title],
-          { timeoutMs: RUN_TIMEOUT_MS, signal: stopRuns.signal },
+          { timeoutMs: RUN_TIMEOUT_MS },
         );
         if (result.code !== 0 || result.timedOut) {
           return `${name} ${exitText(result)}`;
@@ -104,6 +112,7 @@ export function createDomainRebind(deps: DomainRebindDeps): DomainRebind {
     }
     log(`domains moved: ${move.domains.join(', ')} → "${title}"`);
     move.boundTo = title;
+    move.listsSinceBound = 0;
     if (move.title === title && isNamedUnder(move)) {
       moves.delete(rowId);
     }
@@ -127,6 +136,13 @@ export function createDomainRebind(deps: DomainRebindDeps): DomainRebind {
       }
       const move = moves.get(rowId);
       if (move !== undefined) {
+        if (deps.isShownByOther(rowId, title)) {
+          log(
+            `domains ${move.domains.join(', ')} left on "${move.boundTo ?? last}": another manager shows "${title}"`,
+          );
+          moves.delete(rowId);
+          return;
+        }
         move.title = title;
         enqueue(rowId);
         return;
@@ -145,13 +161,22 @@ export function createDomainRebind(deps: DomainRebindDeps): DomainRebind {
         log(`domains of "${last}" not moved: another manager shows "${title}"`);
         return;
       }
-      moves.set(rowId, { domains, title, boundTo: null });
+      moves.set(rowId, { domains, title, boundTo: null, listsSinceBound: 0 });
       enqueue(rowId);
     },
     movingDomains: (rowId) => moves.get(rowId)?.domains ?? null,
     listed() {
       for (const [rowId, move] of [...moves]) {
-        if (move.boundTo === move.title && isNamedUnder(move)) {
+        if (move.boundTo !== move.title) {
+          continue;
+        }
+        move.listsSinceBound += 1;
+        if (isNamedUnder(move)) {
+          moves.delete(rowId);
+        } else if (move.listsSinceBound >= LISTS_TO_NAME_A_MOVE) {
+          log(
+            `domains ${move.domains.join(', ')} not listed under "${move.title}" after the move: row ${rowId} lets them go`,
+          );
           moves.delete(rowId);
         }
       }
@@ -162,7 +187,6 @@ export function createDomainRebind(deps: DomainRebindDeps): DomainRebind {
     },
     dispose() {
       disposed = true;
-      stopRuns.abort();
     },
   };
 }
