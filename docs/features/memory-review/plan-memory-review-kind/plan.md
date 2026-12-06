@@ -248,7 +248,7 @@ Critical path: 01 → 05 → 07 → 08 → 10
 - [x] [Forms page kind and default card](05-forms-page-kind.md) — after 01, 02
 
 ### Wave 3
-- [ ] [Look sign-off on the first real render](07-look-sign-off.md) — after 05
+- [x] [Look sign-off on the first real render](07-look-sign-off.md) — after 05
 
 ### Wave 4
 - [ ] [Factory tab Memory Review card](08-factory-tab.md) — after 01, 03, 07
@@ -269,6 +269,7 @@ Review base: d7ab3bce2
 - 01 · hard · a7dcfddf2 · diff read: memoryReviewCard(input, deps) in src/shared/page/ui/memory-review-card.ts, kit.memoryReviewCard and MemoryReviewCardInput in kit.d.ts; wave 1 typecheck passed · concerns: no base-kit test of markdown through the kit's one mount; AGENTS.md § Architecture and DESIGN.md § Primitives wait for task 10; test-d line 84 chars may need oxfmt
 - 02 · hard · 141f87a5c · diff read: MEMORY_REVIEW_KIND_SPEC in src/plugins/forms/memory-review.ts with the pinned keys, memoryReviewKind registered between finding and question; wave 1 typecheck passed · concerns: golden regen ran the whole suite (8 failures in 2 files, mostly fixed, rerun denied): round.test.ts and memory-review-format.test.ts to watch at the gate; page fixtures lack memory_review_answers; docs say research is question-only (task 10)
 - 05 · hard · 0950059a1 · diff read: memoryReviewPageKind, MemoryReviewItemCard in layout.d.ts, BUILT_IN_PAGE_KINDS holds it, cards.kinds.memory_review in default layout.js; wave 2 typecheck passed · concerns: pollPageKind test fixture shares railOrder 15; test-rounds BUILT_IN_BODY_KEYS excludes memory_review (tests pass bodyKeys themselves); main/demo-steps.test.ts edited outside the file list
+- 07 · main agent (live look loop) · 3a2a19d59 · user signed off both cards (D13, D14) in round 1796583450-d887b7bc, attempt 6; fixes 576f48bf7, 70452d2e7, 3a2a19d59 · concerns: card markdown dep must render lists (check in 08); look rule 2292x1329 read as pixels at first, means points
 ### Contract changes
 ### Rulings
 - Two repos, two review bases: app d7ab3bce2, ai repo d8ee3a83d (worktree branch memory-review-kind in each) — the plan spans both repos — a single base would miss the ai range · main agent
@@ -282,5 +283,6 @@ Review base: d7ab3bce2
 - 07: attempt 3 sent back (Recommended tag had dropped below the label; reference keeps it on the first line); fixed 70452d2e7 (label shrinks only to its longest word, no row wrap); attempt 4 sent as round 1796582708-2409c206
 - 07: attempt 4 answered untouched with the user's note that captures were too narrow (window was 1146x665 pt, half the live size); recaptured at 2292x1329 pt in real 2x (drive window 4584x2658, zoom 2), whole card plus whole window; attempt 5 sent as round 1796582977-301e7c34
 - 07: attempt 5 answered untouched (user: no full window, no narrow bars; render fresh or crop from a 16:9 window). Reference re-drawn by the trial layout memory-review-factory with the same D13/D14 content in drive run mr-ref; full width showed two real gaps (If discarded beside Record; markdown evidence list), fixed 3a2a19d59; attempt 6 sent as round 1796583450-d887b7bc with card crops only
+- 07: look signed off in round 1796583450-d887b7bc after 6 attempts; Proposed wording moved above the If discarded / Record pair row to match the trial · group 07
 ### Review rounds
 ### Test gate

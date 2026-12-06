@@ -1,6 +1,6 @@
 # 07 — Look sign-off on the first real render
 
-Status: in progress
+Status: done
 Type: Task
 Wave: 3 · Depends on: 05
 Plan: [plan.md](plan.md)
@@ -40,3 +40,5 @@ Done when: the user picked the sign-off choice for both cards; the Run log names
 Commit:    no commit unless a fix is made; a fix commits as "Memory Review card: look fixes from sign-off"
 
 ## Proof
+
+Commit 3a2a19d59 · proof: user signed off both cards (D13, D14) in round 1796583450-d887b7bc, attempt 6; fixes 576f48bf7, 70452d2e7, 3a2a19d59 · concerns: card markdown dep must render lists (check in 08); look rule 2292x1329 read as pixels at first, means points
