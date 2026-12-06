@@ -801,10 +801,9 @@ Duplication and drift with no user-visible defect.
   `publish`, prune, `titleOf`) into `main/managers-model.ts`, and let `start.ts` compose collaborators over it. It grew
   about 330 lines in the managers-gaps plan, so also lift the bases (`wantedBases`, `setBases` and the `sessions.activity`
   read behind the Waiting on you stage) into `main/manager-bases.ts`.
-- **Chat write-shaping as a pure module** — *agent-ready*: `withSendPrefix`, `writtenMessageOf`, `sendPrefixTextOf`
+- **Chat write-shaping as a pure module** — *agent-ready*: `writtenMessageOf`, `prefixMailIdsOf`
   and `tellPrefixes` in `src/plugins/chat/main/chat-sessions.ts` shape what a write carries and read no session state.
-  A pure module with a table test would hold them, and shrink the 5,800-line file. Re-check the four names against
-  the file first: the messaging rebuild's chat transport changed what a write carries.
+  A pure module with a table test would hold them, and shrink the 6,200-line file.
 - **Windows candidates for the `intake` program** — *agent-ready*: `INTAKE_CANDIDATES` in `src/shared/platform.ts`
   lists the same two names on every OS and no `.exe` or `.cmd` candidate. Check that Windows finds an installed
   `intake` through the PATH × PATHEXT lookup (unchecked), else a manager's Initiatives show none there; add candidates
@@ -822,12 +821,10 @@ Duplication and drift with no user-visible defect.
   when it needs it.
 - **Page pull-back routes match main's refusals** — *agent-ready*: a sent row still pulls back by click and Enter on
   the page though main refuses it with a log (`already sent`). Every route already goes through `pullBackQueued`, whose
-  gate `canPullBack` (`chat-state.ts`) tests only a row carrying mail (a `notice` before the messaging rebuild;
-  re-check the field name). `<Leader>cp` already skips sent rows. Refusing
+  gate `canPullBack` (`chat-state.ts`) tests only a row carrying mail (`message.mail`). `<Leader>cp` already skips sent rows. Refusing
   sent rows takes `canPullBack` also testing `sentEntryId`, which also moves `pullsBack` and `is-kept` for sent rows.
 - **Managers layout font nudges** — *agent-ready*: `layout.css` in `src/plugins/managers/layouts/default/` keeps
-  `± 1px` size and spacing nudges; re-find their lines, since the Worker chat's rules left the file with the messaging
-  rebuild. Check each against the signed-off look in `docs/features/managers/mock.md`.
+  `± 1px` size and spacing nudges; re-find their lines. Check each against the signed-off look in `docs/features/managers/mock.md`.
 - **One token-count formatter for layouts** — *agent-ready*: `tokenCount` in
   `src/plugins/managers/page/worker-line.ts` copies the agent box layout's formatter
   (`src/plugins/agent-strip/layouts/default/layout.js`). A `kit.tokenCount(tokens)` beside `BaseKit.duration` in
@@ -938,9 +935,9 @@ because the earlier items rewrite many of these tests anyway.
 - **Auto-retro's queue emptied on a drive restart with kept sessions** — *agent-ready*: in a drive run under the fake
   harness, a `restart` that kept sessions emptied `plugin-data/auto-retro/queue.json` about 3 s into the start, with no
   log line and no launched row, for items in both the old and the new shape; `core.restartPlugin` on the same file
-  loaded and launched them. Unproven theory: the fake harness numbers host ids from `fake-session-1` again on each
-  start, so they collide with the kept sessions' ids. Reproduce, and either prove the collision (fake-only) or find the
-  path that drops queued items. Main-process log lines from before the page connects are lost too, which hid it.
+  loaded and launched them. The suspected cause, the fake harness numbering host ids from `fake-session-1` again on each
+  start, is gone: the composition root gives the fake a run tag (`fake-session-<tag>-<n>`). Reproduce the restart: if
+  the queue still empties, find the path that drops queued items; if not, remove this item. Main-process log lines from before the page connects are lost too, which hid it.
 - **A retro row closed by hand during its settle wait logs "closed before done"** — *agent-ready*: closing a retro row
   that already read done, while `auto-retro.settleSeconds` held it, logs `retro <id> closed before done; … not
   analyzed` every time (`isSettling` in `src/plugins/auto-retro/main/start.ts`); the request file is still removed.

@@ -32,7 +32,7 @@ checks what it relies on (R6.6).
 ## The board
 
 One row per live session, in attention order: sessions that need the user first (the side bar's own needs-you
-rule), then sessions chat shows waiting, then working, then idle, then done. A wait on a peer shows in the mailbox
+rule), then waiting, working, idle, connected, done and gone, each state's sessions by project, then title. A wait on a peer shows in the mailbox
 (an unanswered question), not on the board, which does not read the mailbox (R15.5: Claude Code's agent view sorts by what needs the user). Each row:
 
 - title, project, state (`needs you`, `waiting`, `working`, `idle`, `done`, `connected`, `gone`), and the workflow step
@@ -68,7 +68,7 @@ warning lines to the agent's context. It never blocks. After an edit, `board.pos
 session. When a claim overlaps another session's live claim, or a warning names another session's claim or
 uncommitted files, and the two sessions are workers of one manager, the board sends that manager a `claim-conflict`
 event through the mailbox's `send`, from `app:board`, with `{ rowIds, target }` as its data. The board sends it, not
-the mailbox, because the board knows when a claim or touch ends: it sends once per pair of workers and target until
+the mailbox, because the board knows when a claim or touch ends: it sends once per pair of workers and claim or file until
 the claim or touch behind it ends (`docs/features/mailbox/design.md` § Copies to the manager). The board depends on
 the mailbox only for this send; the mailbox never reads the board. The hook reaches Claude Code sessions only; an ACP session gets no hooks (`docs/features/acp-adapter/design.md`).
 

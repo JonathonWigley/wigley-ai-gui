@@ -584,7 +584,7 @@ Every worker of the old manager is handed off too, in progress or not. The succe
 `handoff worker --from <host session id> [--tree <path>]...` (its original brief, messages and form answers, open
 forms, each tree's branch, ahead and behind counts, uncommitted files and unpushed commits, plan folders with their
 box counts, and last reply) and picks: **revive** keeps the worker's session, which `managers.takeOver` re-links and
-a `chat.sendTo` resumes, when its profile still runs and the handoff is a same-profile restart; **new** starts a
+a `send_message` (a `handoff`) resumes, when its profile still runs and the handoff is a same-profile restart; **new** starts a
 worker on the successor's profile from the capture, naming the tree, branch, plan folder and step to resume, then
 closes the old row with `sessions.closeSession`, which needs no tokens on the old profile and cancels its open forms
 for the new worker to re-ask. The app needs nothing new for either: re-linking is the takeover's, and the close is

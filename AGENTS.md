@@ -685,20 +685,21 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  `unity-pool hold|release|open` for the panel, gives chat its pools' clone folders, hands its self-test script, shows the sample pool `DEMO_POOL` while the demo step is entered), page/ (the clone badge under
                  each session row through sessions' `addRowPart`, the right-bar panel), layouts/ (the unity-pool
                  Layout contract and the built-in `default` layout); `docs/features/unity-pool/design.md`
-  mailbox/       manifest.ts (the `bodyCap`, `sendsPerMinute` and `keepDays` settings), contract.ts (`MailMessage`, the
+  mailbox/       manifest.ts (the `bodyCap`, `sendsPerMinute`, `keepDays` and `layout` settings, and the page commands `mailbox.toggleMessage` and `mailbox.showAllMessages`), contract.ts (`MailMessage`, the
                  agent and event kinds with each event's typed `data`, `Delivery`, `Receipt`, `SendRequest`, `Transport`,
                  `MailboxMainExports` and `mailboxMainKey`, the `mailbox.receipt` event and the `mailbox.views` slot), main/
                  (the store: `messages/` and `receipts/` day files, `sequence.json` and `holds.json` in its plugin data, a memory
                  store for a demo stage, the queue rebuilt from the logs at start, day files past `keepDays` deleted at start and
                  daily; `policy.ts`: `deliveryOf`, each kind's `interrupt`, `next-turn` or `record` for its recipient;
                  `reporting-lines.ts`: `refusalOf` and `managerCopiesOf`, read from `managers.state` as a slot, so mailbox never
-                 depends on managers; `envelope.ts`: the `[#<id> <kind> from "<title>" at HH:MM]` line; delivery through the
+                 depends on managers; `delivered-text.ts`: the text a delivery hands chat, each message under the `[#<id> <kind> from "<title>" at HH:MM]` line that `src/shared/mail-envelope.ts` writes and chat's page and retro read back; delivery through the
                  `Transport` seam, whose one transport is chat's (into a running turn, a send at idle, a process start with the
                  message as its next prompt, the lead-in of the next turn), batching what waits for one row; the stop hold
                  (`hold`, `release`, `heldCount`); the `send_message` and `read_messages` tools through sessions'
                  `contributeTools`; the guards; the main exports `send` for app senders and `messagesOf` for auto-retro),
                  page/ (the Messages section in every session's hub through chat's `addSidePart`: the session's own messages,
-                 and on a manager's session every message to or from its workers); `docs/features/mailbox/design.md`
+                 and on a manager's session every message to or from its workers, drawn by the `layout` setting's mailbox layout), layouts/ (its
+                 Layout contract and `default` layout); `docs/features/mailbox/design.md`
   board/         manifest.ts (the `claimMinutes` setting), contract.ts (`BoardRow`, `Claim`, `boardMainKey`,
                  `BoardHookRequest`), main/ (the board fed from chat's session state, sessions' activity, workflow flows,
                  `unity-pool.snapshot`, `managers.state` and git through `services.git`, read on change at most once per two
@@ -732,7 +733,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  connected workers attached; `managers.setRules`, a manager's worker rules set as `set_worker_rules` does), page/ (the Managers section at the top of the side bar, each worker nested
                  under its manager on a slim row with its worker line (`worker-line.ts`), each manager row drawn brief
                  (`briefTopRows`: a high-level card) with its card line part `managers.cardLine` (`card-line.ts`: its
-                 state, `compacting` included, a held manager's waiting count and Move on, and need-you count), a manager session's hub sections through chat's `addSidePart`
+                 state, `compacting` included, and the `Needs you` tag while the mailbox view holds the manager or an initiative needs the user), a manager session's hub sections through chat's `addSidePart`
                  (`hub-sections.ts`: Initiatives, the asks that need the user grouped by what they wait on, each with its workers, and a Parked fold, from `initiatives-model.ts`), the `Answers forms` tag in the hub header through chat's `setHeaderTag`, the `at manager` row activity, the
                  commands and the manager picker, the toast of a manager's end, the demo step), layouts/ (its Layout
                  contract and `default` layout); `docs/features/managers/design.md`

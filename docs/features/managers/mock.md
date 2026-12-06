@@ -29,7 +29,7 @@ Wigley AI Dev 1
   then `Headless` (accent) on a headless manager, its profile's name (neutral), `Error` while an activity is an error,
   and a solid Needs you Tag with the attention edge while its turn or form waits, it is held, or an ask waits on the
   user. No state words, need-you count, Move on button or anything else clickable: the user acts in the manager's
-  chat. Its initiatives and worker chat show in the manager session's own side pane (design.md § The manager's side
+  chat. Its initiatives and the mailbox's Messages section show in the manager session's own side pane (design.md § The manager's side
   pane).
 - Workers draw slim, indented under the manager behind a vertical rule, newest first: no card, a status dot in the
   worker's state, its title in regular weight, its compact workflow chip (size badge and stage) and a solid Needs you
@@ -92,6 +92,8 @@ The manager session's hub (design.md § The manager's side pane). Cards under gr
 - Fold (`▸` closed or `▾` open, then `Parked · <n>`; the foot row holds the Parked fold alone): a foot row, gap `var(--wg-space-4)`, margin-top `var(--wg-space-2)`, `var(--wg-text-12)`, colour `var(--wg-fg-tertiary)`; each fold a row, gap `var(--wg-space-1)`, pointer cursor. An open fold lists its initiatives' titles beneath the foot in the same dim colour, one line each, ellipsis.
 
 ## Worker chat section
+
+The mailbox's Messages section replaced this section and keeps its look (`docs/features/mailbox/design.md` § What the user sees); the values below are the look it draws, now for every session and both directions.
 
 The manager session's hub (design.md § The manager's side pane), after Initiatives in the same frame. Approved by the user on 2026-12-02 (Harness #400): the open variant without the right-hand bubbles, and the folded variant. Only inbound messages show; the manager's own messages come with the mailbox plan (D36). Every value is an app theme variable; the section frame, its chevron and its summary are chat's hub section, so these rules draw only the body.
 

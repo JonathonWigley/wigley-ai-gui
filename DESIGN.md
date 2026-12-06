@@ -534,7 +534,7 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   subject under it in `fg-tertiary`, then Queue and a `ghost` Dismiss; while its keys hold the cursor it takes
   `focus-border`. Empty states are one line each.
 - **Messages:** a section of every session's hub, titled `Messages`, its summary the count of messages the agent has
-  not taken in, in `accent`, empty at 0; it starts folded. It keeps Worker chat's conversation look: oldest at the
+  not taken in, in `accent`, empty at 0; it starts folded. It draws as a conversation: oldest at the
   top, the newest five with a `Show <n> earlier` link above them, a day line (`Today`, `Yesterday`, else `Dec 1`)
   above each day's first message, and a `not taken in` divider above the oldest one not taken in. Each message is a
   head line (the sender, or `<sender> → <recipient>` for a copy of a workers' exchange; the kind word, `question` and

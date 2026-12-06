@@ -9,7 +9,7 @@
 - **Delivery** — the policy per kind, each state a recipient can be in, the transport seam, batching, receipts and
   restarts.
 - **App senders** — what managers, forms and builds send through the mailbox, and what stays on the user's path.
-- **The stop hold** — the user's stop of a manager, and Move on.
+- **The stop hold** — the user's stop of a manager, and `move_on`.
 - **The agent's tools** — `send_message` and `read_messages`.
 - **What the user sees** — the chat's sender tag and event rows, and the Messages section of each side pane.
 - **Store** — the message log, the receipt log, retention, and what is rebuilt at start.
@@ -26,8 +26,8 @@ addressed to one or more sessions, kept on disk, and always arrives: in the reci
 idle point, or by starting its process with the message as its next prompt. Each delivered message carries an
 envelope line naming its id, kind, sender and time, so the agent knows who wrote it and that the user did not.
 
-It replaces the chatroom plugin's posts and wakes, chat's `chat.sendTo`, and chat's notices, which were three paths
-with three sets of rules. The live state of sessions, claims and the edit warning are the `board` plugin's
+It replaced three paths with three sets of rules: a plugin's room posts and wakes, chat's `chat.sendTo`, and chat's
+notices, all removed. The live state of sessions, claims and the edit warning are the `board` plugin's
 (`docs/features/board/design.md`). The rules for what an agent sends live in the `auri:mailbox` skill and the pinned
 manager and worker rules.
 
@@ -104,6 +104,7 @@ in. A message between two workers of one manager is also delivered to the manage
 envelope marked `copy`. A copy of a `question`, `blocker` or `decision`, or of any message the sender marks
 `important`, is delivered as `interrupt`, so it reaches a running, idle or resting manager at once. Every other copy
 is `next-turn`: it leads the manager's next turn, so a manager that wakes for anything sees the whole exchange then.
+A copy of a `progress` message stays `record`, so a manager reads its workers' progress with `read_messages`.
 
 Two things wake the manager with no message to copy, as `interrupt` events:
 
@@ -162,7 +163,9 @@ Each delivered message is written as:
 <body>
 ```
 
-A forward adds `[forwarding #5770 blocker from "Form Filter" at 13:40]` above the original body. An app event names
+A manager's copy reads `[#5772 question copy from "Form Filter" to "Messaging Rebuild" at 14:02]`, naming the
+recipients' titles after `to`. A forward adds `[forwarding #5770 blocker from "Form Filter" at 13:40]` above the
+original body. An app event names
 its plugin as the sender (`from app:managers`). A quoted title escapes `"` and `\` with a backslash. When mail leads a
 message that is not mail (the user's typed words, an approval forward), the line `[end of messages]` ends the mail,
 so the text after it reads as its own. The envelope says who wrote the message; nothing in a mailbox message
@@ -182,8 +185,8 @@ an ACP session message rather than a user prompt, is named for later (R15.21; R2
 ### Receipts
 
 Every state change of a message for a recipient is a receipt: `queued`, `held`, `delivered` (with the turn number),
-`returned`, `read` (taken by `read_messages`), `recorded` or `dropped` (with the reason: the recipient was closed or
-removed). Receipts are written to the receipt log and emitted as `mailbox.receipt` events, so the managers widget,
+`returned`, `read` (taken by `read_messages`), `recorded` or `dropped` (with the reason `closed`: the recipient's
+session was closed). Receipts are written to the receipt log and emitted as `mailbox.receipt` events, so the managers widget,
 forms and retro read one source. `delivered`, `read`, `recorded` and `dropped` are final; `returned` is not, since a
 returned message is owed again at the front of the queue.
 
@@ -201,7 +204,7 @@ Every message the app sends a session on its own behalf goes through the mailbox
   `managers`; only the send moves); `role-changed` and `link-changed` when a row is tagged or its link or worker rules
   change mid-life; `review-reminder` at a manager's turn end with held worker forms.
 - `forms`: `form-handoff` to a manager reviewing a worker's form. The forms review hold reads the `delivered` receipt's
-  turn number where it read `sendForReview`'s.
+  turn number.
 - `builds`: `build-finished` to the session that queued the build.
 - `board`: `claim-conflict` to the manager of two overlapping workers; the board sends it and folds repeats.
 - `mailbox` itself: `question-unanswered`.
@@ -239,16 +242,16 @@ Both are on the `auri` MCP server. A subagent calls them as itself, through chat
 
 - **In a chat**: a delivered message draws as one collapsed row with its sender tag, kind and subject, opened to the
   body on click; an app event draws dim. On a manager's chat-only row nothing of it draws (D35, D50).
-- **Messages**, a section of every session's side pane, worker and manager alike, in the place of today's Worker
-  chat, keeping Worker chat's look (the user's word in the interview: "similar to today"): a running conversation,
+- **Messages**, a section of every session's side pane, worker and manager alike, in the place of the removed Worker
+  chat section and keeping its look (the user's word in the interview: "similar to today"): a running conversation,
   oldest at the top, each message a head line (sender, kind, time) over a bubble of its subject, received messages
   on the left and the session's own sends on the right, a `not taken in` divider, day lines, the newest five with a
   `Show <n> earlier` link, and a count of the messages the agent has not taken in. A click on a bubble opens its
   body. Under a message, the session's reply in a turn that mail alone started (chat's `mailTurnReply`) goes as a
   line set in, since that turn draws nothing in a chat-only row. A manager's section adds every message to or from
   its workers, the copies included, so the manager's own sends show beside its workers'.
-- There is no mode or log view of its own: the Chatroom mode goes with nothing in its place (the user's word in the
-  interview). The log stays on disk for retro and audits (Store).
+- There is no mode or log view of its own: the old room mode is gone with nothing in its place (the user's word in
+  the interview). The log stays on disk for retro and audits (Store).
 
 ## Store
 
@@ -262,7 +265,7 @@ In the plugin's data folder:
 **Retention.** At app start and once a day the mailbox deletes the day files older than the `mailbox.keepDays`
 setting (30 by default), except a day that still holds a message owed to a live session. Retro reads a closed or
 cleared session's range within a day of its end and the manager audits run daily, so 30 days keeps every reader's
-window with room to spare, while the store stays small: the chatroom's room files were kept for good and grew large.
+window with room to spare, while the store stays small: the removed room files were kept for good and grew large.
 A demo stage uses an in-memory store, so nothing of a demo reaches the files.
 
 ## Exports

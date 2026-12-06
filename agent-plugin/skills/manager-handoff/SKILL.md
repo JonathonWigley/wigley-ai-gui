@@ -170,7 +170,7 @@ already did changes nothing.
    with ticked and total boxes, and its last reply. Its resume note is the `--note` on its intake item. Then pick, for
    each worker:
    - **Revive** when the worker's profile can still run and your profile is the old manager's (a restart). Keep its
-     session: step 6 re-links it, and a `chat.sendTo` after that resumes it from its note.
+     session: step 6 re-links it, and a `send_message` after that resumes it from its note.
    - **New** when your profile differs from the old manager's, or the worker's profile cannot run (the user said so,
      or a nudge fails with a sign-in or usage-limit error). Call `start_session` on your own profile, in the worker's
      folder, with a prompt built from the capture: its original brief, then `You take over from worker "<title>" (row
@@ -202,7 +202,7 @@ already did changes nothing.
      answered forms; on yes, run `run_command` command `managers.toggleAnswers` with no `session`.
 7. **First form.** Re-ask, in one form, every question of the old manager's open forms the brief lists, with its
    recommendation, and every approval the old manager owed a worker. Add each worker's revive or new pick from
-   step 5 as a Decided notice. Then send each revived worker its `chat.sendTo` to resume. Approvals given in the old
+   step 5 as a Decided notice. Then send each revived worker a `send_message` (a `handoff`) to resume. Approvals given in the old
    manager's forms cannot be forwarded from your session, so ask for each again with an `approves` choice.
 8. **Duties.** Run `intake due <ledger>` and do each duty that is due.
 

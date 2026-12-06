@@ -40,7 +40,8 @@ Each delivered message opens with an **envelope line** the app writes, then the 
 - A copy to a manager reads `[#<id> <kind> copy from "<sender>" to "<recipient>" at HH:MM]` (Reporting lines).
 - A forward adds `[forwarding #<id> <kind> from "<title>" at HH:MM]` above the original body, after the forwarder's
   own words.
-- An app event names its plugin as the sender: `from app:managers`, `from app:forms`, `from app:builds`.
+- An app event names its plugin as the sender: `from app:managers`, `from app:forms`, `from app:builds`,
+  `from app:board`, `from app:mailbox`.
 
 How a message arrives depends on its kind:
 
