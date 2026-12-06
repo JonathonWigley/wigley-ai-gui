@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.60.0 — 2026-12-06
+
 ### Changed
 
 - Managers and their workers ask the user every big question (design, architecture, user-facing, widespread, long-term or hard to change) unless a recorded decision or research done for the task points to one clear answer; older research found by search now only shapes the recommendation there. With the Answers forms switch on, a manager may still answer big questions itself.
