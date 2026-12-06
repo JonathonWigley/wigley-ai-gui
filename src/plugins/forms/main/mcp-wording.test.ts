@@ -154,7 +154,8 @@ const ERROR_ROWS: ErrorRow[] = [
     args: 'not a dict',
     expected:
       "ask_round takes an object with 'heading', 'overview', 'layout', " +
-      "'notices', 'findings', and 'questions'. Each list is optional, but " +
+      "'notices', 'findings', 'memory_reviews', and 'questions'. Each list " +
+      'is optional, but ' +
       'the form needs at least one item.',
   },
   {
@@ -162,8 +163,8 @@ const ERROR_ROWS: ErrorRow[] = [
     args: { heading: 'H', questions: [question()], extra: 1 },
     expected:
       'ask_round got unknown field(s): extra. It takes ' +
-      "'heading', 'overview', 'layout', 'notices', 'findings', and " +
-      "'questions'.",
+      "'heading', 'overview', 'layout', 'notices', 'findings', " +
+      "'memory_reviews', and 'questions'.",
   },
   {
     name: 'an overview that is not a string',
@@ -173,7 +174,8 @@ const ERROR_ROWS: ErrorRow[] = [
   {
     name: 'a round with no items',
     args: { heading: 'H' },
-    expected: 'ask_round needs at least one notice, finding or question.',
+    expected:
+      'ask_round needs at least one notice, finding, memory review or question.',
   },
   {
     name: 'an unknown round layout',
@@ -647,6 +649,7 @@ const ANSWERED_LISTS = {
       notes: 'later',
     },
   ],
+  memory_reviews: [],
   findings: [
     {
       index: 1,
@@ -670,6 +673,7 @@ const ANSWERED_SUMMARY =
 
 const DRAFT_LISTS = {
   answers: UNTOUCHED_QUESTIONS,
+  memory_reviews: [],
   findings: UNTOUCHED_FINDINGS,
   notices: [NOTICE_RESULT],
 };
@@ -875,6 +879,7 @@ const PAYLOAD_ROWS: PayloadRow[] = [
         'cancels, the app wakes this session with the round_id; then call ' +
         'collect_last_round with that round_id.',
       answers: [],
+      memory_reviews: [],
       findings: [],
       notices: [],
     },
@@ -946,6 +951,7 @@ const PAYLOAD_ROWS: PayloadRow[] = [
         "user's saved answers fill in. Do not move the questions into the " +
         'reply.',
       answers: [],
+      memory_reviews: [],
       findings: [],
       notices: [],
     },
@@ -1015,6 +1021,7 @@ const PAYLOAD_ROWS: PayloadRow[] = [
           took_recommendation: true,
         },
       ],
+      memory_reviews: [],
       findings: [
         {
           index: 1,
@@ -1047,6 +1054,7 @@ const PAYLOAD_ROWS: PayloadRow[] = [
       summary: '0 questions: 0 answered, 0 not applicable, 0 untouched.',
       next: '',
       answers: [],
+      memory_reviews: [],
       findings: [],
       notices: [NOTICE_RESULT],
     },
@@ -1067,6 +1075,7 @@ const PAYLOAD_ROWS: PayloadRow[] = [
         'The reviewer sent this form back unanswered; the user saw none of it.',
       next: REWORK_NEXT,
       answers: [],
+      memory_reviews: [],
       findings: [],
       notices: [],
       rework: REWORK,
@@ -1092,6 +1101,7 @@ const PAYLOAD_ROWS: PayloadRow[] = [
         'ask_round. If this came back from ask_round for a form you had just ' +
         'sent, that form was not opened: send it again too.',
       answers: [],
+      memory_reviews: [],
       findings: [],
       notices: [],
       rework: FORM_REWORK,
@@ -1115,6 +1125,7 @@ const PAYLOAD_ROWS: PayloadRow[] = [
         'it names by the settle test in the auri:forms skill, then send the ' +
         'form again.',
       answers: [],
+      memory_reviews: [],
       findings: [],
       notices: [],
       rework: MIXED_REWORK,
@@ -1138,6 +1149,7 @@ const PAYLOAD_ROWS: PayloadRow[] = [
         `${SETTLED_NEXT} 1 more finished form waits: call ` +
         'collect_last_round again.',
       answers: [SETTLED_ANSWER],
+      memory_reviews: [],
       findings: [],
       notices: [],
     },
@@ -1160,6 +1172,7 @@ const PAYLOAD_ROWS: PayloadRow[] = [
         'The user has not submitted yet. Call collect_last_round with this ' +
         `round_id to keep waiting. Do not re-ask these questions. ${SETTLED_NEXT}`,
       answers: [SETTLED_ANSWER],
+      memory_reviews: [],
       findings: [],
       notices: [],
     },

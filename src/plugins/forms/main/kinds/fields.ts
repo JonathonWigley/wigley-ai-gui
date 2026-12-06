@@ -27,7 +27,7 @@ const ITEM_LAYOUT_DESCRIPTION =
   "The layout that draws this item's card, over the form's layout: a " +
   "folder name in the app's forms layouts folder.";
 
-// The optional `layout` of a question, notice or finding in the tool schema.
+// The optional `layout` of an item in the tool schema.
 export const ITEM_LAYOUT_SCHEMA: Record<string, unknown> = {
   type: 'string',
   description: ITEM_LAYOUT_DESCRIPTION,
@@ -70,6 +70,11 @@ export function quotedList(names: readonly string[]): string {
     return quoted.join(' and ');
   }
   return `${quoted.slice(0, -1).join(', ')}, and ${quoted.at(-1)}`;
+}
+
+// a, b or c
+export function eitherList(names: readonly string[]): string {
+  return `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`;
 }
 
 // Python's type names, so messages read as they did from the Python server.

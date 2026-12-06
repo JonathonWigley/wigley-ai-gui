@@ -64,6 +64,7 @@ function payload(
         ...answer,
       },
     ],
+    memory_reviews: [],
     findings: [],
     notices: [],
     ...fields,

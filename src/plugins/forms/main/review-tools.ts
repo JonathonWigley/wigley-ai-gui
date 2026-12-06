@@ -84,7 +84,7 @@ const SEND_BACK_ARGS_TEXT =
   'with a look question), optional items (a list of {kind, index, note}) ' +
   'and note (string).';
 const SETTLES_EVERY_ITEM_TEXT =
-  'Every question and finding would be settled: answer the form with ' +
+  'Every answerable item would be settled: answer the form with ' +
   `${ROUND_ANSWER_TOOL}, each answer's notes holding its cite line.`;
 const FORM_NOTE_TEXT =
   'A form send-back needs a note naming what to research, settle or ' +
@@ -451,7 +451,7 @@ function noAnswersText(roundId: string): string {
 // it is sure of reach the user as recommendations through pass_round.
 function partialAnswerText(left: number): string {
   return (
-    `${ROUND_ANSWER_TOOL} answers every question and finding or none, and ` +
+    `${ROUND_ANSWER_TOOL} answers every answerable item or none, and ` +
     `${countOf(left, 'item')} ${left === 1 ? 'is' : 'are'} left. To leave ` +
     `items to the user, call ${ROUND_PASS_TOOL} instead and send your pick ` +
     'for each item you are sure of as its recommend, with your reason in its ' +
@@ -741,7 +741,7 @@ function sentAnswerableCount(
 // The review tools a presenting session calls on a round held for it:
 // `pass_round` shows the round to the user in that session with its changed
 // recommendations and the items it settles as Decided notices, refusing a
-// call that would settle every question and finding, `answer_round` answers
+// call that would settle every answerable item, `answer_round` answers
 // every item in the user's place and finishes the round, refusing a call that
 // leaves any item open, so no reviewer's pick ever shows in the user's form as
 // an answer, and `send_back_round` ends the round unanswered with a rework for

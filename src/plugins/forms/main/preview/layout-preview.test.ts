@@ -71,6 +71,7 @@ function payload(outcome: Outcome): AnswersPayload {
     summary: '',
     next: '',
     answers: [],
+    memory_reviews: [],
     findings: [],
     notices: [],
   };

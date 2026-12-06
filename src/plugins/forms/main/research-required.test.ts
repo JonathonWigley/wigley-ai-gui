@@ -9,8 +9,10 @@ import {
 } from '../contract';
 import { useBuiltInFindingOrigins } from '../finding-origins.test-support';
 import { BUILT_IN_KINDS } from './kinds/formats';
+import { memoryReview } from './kinds/memory-review/memory-review.test-support';
 import {
-  questionsMissingResearch,
+  itemsMissingResearch,
+  type MissingResearch,
   withResearchRequired,
 } from './research-required';
 import { parseRound } from './round';
@@ -55,14 +57,15 @@ function roundOf(
   });
 }
 
-describe('questionsMissingResearch', () => {
-  // Breaks if a question with research is listed, a look or approves question
-  // is not exempt, a finding or notice is listed, or the index is 0-based or
-  // counts another kind's items.
+describe('itemsMissingResearch', () => {
+  // Breaks if an item with research is listed, a look or approves question
+  // is not exempt, a memory review is skipped, a finding or notice is listed,
+  // the kinds leave registration order, the noun is another kind's, or the
+  // index is 0-based or counts another kind's items.
   it.each<{
     case: string;
     round: () => Round;
-    missing: { index: number; title: string }[];
+    missing: MissingResearch[];
   }>([
     {
       case: 'one of three missing',
@@ -77,7 +80,7 @@ describe('questionsMissingResearch', () => {
           },
           [1, 3],
         ),
-      missing: [{ index: 2, title: 'Cache key' }],
+      missing: [{ noun: 'question', index: 2, title: 'Cache key' }],
     },
     {
       case: 'all complete',
@@ -107,7 +110,7 @@ describe('questionsMissingResearch', () => {
             question({ title: 'Cache key' }),
           ],
         }),
-      missing: [{ index: 2, title: 'Cache key' }],
+      missing: [{ noun: 'question', index: 2, title: 'Cache key' }],
     },
     {
       case: 'an approves question exempt',
@@ -121,7 +124,36 @@ describe('questionsMissingResearch', () => {
             question({ title: 'Cache key' }),
           ],
         }),
-      missing: [{ index: 2, title: 'Cache key' }],
+      missing: [{ noun: 'question', index: 2, title: 'Cache key' }],
+    },
+    {
+      case: 'a memory review missing research',
+      round: () =>
+        roundOf({
+          memory_reviews: [
+            memoryReview({ title: 'Ask first', research: RESEARCH }),
+            memoryReview({ title: 'Log every push' }),
+          ],
+        }),
+      missing: [{ noun: 'memory review', index: 2, title: 'Log every push' }],
+    },
+    {
+      case: 'a memory review with research',
+      round: () =>
+        roundOf({ memory_reviews: [memoryReview({ research: RESEARCH })] }),
+      missing: [],
+    },
+    {
+      case: 'a memory review and a question both missing',
+      round: () =>
+        roundOf({
+          questions: [question({ title: 'Cache key' })],
+          memory_reviews: [memoryReview({ title: 'Log every push' })],
+        }),
+      missing: [
+        { noun: 'memory review', index: 1, title: 'Log every push' },
+        { noun: 'question', index: 1, title: 'Cache key' },
+      ],
     },
     {
       case: 'a finding and a notice ignored',
@@ -149,10 +181,10 @@ describe('questionsMissingResearch', () => {
           },
           [1],
         ),
-      missing: [{ index: 2, title: 'Pick a name' }],
+      missing: [{ noun: 'question', index: 2, title: 'Pick a name' }],
     },
-  ])('questionsMissingResearch_ $case', ({ round, missing }) => {
-    expect(questionsMissingResearch(BUILT_IN_KINDS, round())).toEqual(missing);
+  ])('itemsMissingResearch_ $case', ({ round, missing }) => {
+    expect(itemsMissingResearch(BUILT_IN_KINDS, round())).toEqual(missing);
   });
 });
 
@@ -211,6 +243,16 @@ describe('withResearchRequired', () => {
       },
       problem:
         'needs research on question 1 "Pick a name", question 2 "Cache key", since a reviewer reads this form first.',
+    },
+    {
+      case: 'reviewed, a memory review missing',
+      ownerId: REVIEWED_OWNER,
+      args: {
+        heading: 'Pick',
+        memory_reviews: [memoryReview({ title: 'X' })],
+      },
+      problem:
+        'needs research on memory review 1 "X", since a reviewer reads this form first.',
     },
     {
       case: 'not reviewed',

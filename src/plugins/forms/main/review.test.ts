@@ -29,6 +29,7 @@ import type {
 import { useBuiltInFindingOrigins } from '../finding-origins.test-support';
 import { markdownImages } from './images';
 import { BUILT_IN_KINDS } from './kinds/formats';
+import { memoryReview } from './kinds/memory-review/memory-review.test-support';
 import {
   answerCopyText,
   answerPartsOrNull,
@@ -323,6 +324,41 @@ describe('handOffText', () => {
         'Images:',
         '- question 1 "Name": render /r/name.png',
         HOOK_LINE,
+        NEXT_LINE,
+      ],
+    },
+    {
+      case: 'a memory review with research',
+      round: () =>
+        roundOf({
+          memory_reviews: [memoryReview({ research: CACHE_RESEARCH })],
+        }),
+      hookLines: [],
+      lines: [
+        HAND_OFF_FIRST_LINE,
+        'Items:',
+        '- memory review 1: "Ask before every push" (managers/D7) — choices: 1) Keep 2) Discard; recommended 2: The guard covers the rule.',
+        'Research:',
+        '- memory review 1 "Ask before every push": findings R30.4 · searches "cache key per profile" · forked: two viable choices',
+        NEXT_LINE,
+      ],
+    },
+    {
+      case: 'a memory review and a question, both with research',
+      round: () =>
+        roundOf({
+          questions: [question({ research: CACHE_RESEARCH })],
+          memory_reviews: [memoryReview({ research: CACHE_RESEARCH })],
+        }),
+      hookLines: [],
+      lines: [
+        HAND_OFF_FIRST_LINE,
+        'Items:',
+        '- memory review 1: "Ask before every push" (managers/D7) — choices: 1) Keep 2) Discard; recommended 2: The guard covers the rule.',
+        questionLine(1, 'Name'),
+        'Research:',
+        '- memory review 1 "Ask before every push": findings R30.4 · searches "cache key per profile" · forked: two viable choices',
+        '- question 1 "Name": findings R30.4 · searches "cache key per profile" · forked: two viable choices',
         NEXT_LINE,
       ],
     },

@@ -3,7 +3,7 @@ import { isAnswered } from '../../item-response';
 import { textOrEmpty } from './fields';
 import type { AnswerSubject } from './item-format';
 
-// The answer rules the question and finding kinds share: reading a saved
+// The answer rules the question, memory review and finding kinds share: reading a saved
 // answer entry, the recommended entry, a finished copy's entry, and the
 // result's status, notes and Don't ask press.
 

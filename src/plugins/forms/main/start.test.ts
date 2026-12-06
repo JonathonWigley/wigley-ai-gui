@@ -1792,7 +1792,7 @@ const PASS_ARGS_REFUSAL =
   'pass_round takes round_id (string), and optional items (list of {kind, index, recommend?, rationale?, recommend_action?, settle?}), note (string) and looks (list of {index, verdict, regions, checklist}).';
 
 const SETTLES_EVERY_ITEM_REFUSAL =
-  "Every question and finding would be settled: answer the form with answer_round, each answer's notes holding its cite line.";
+  "Every answerable item would be settled: answer the form with answer_round, each answer's notes holding its cite line.";
 
 // A reviewer's settle of a question to its second choice.
 const SETTLE_D58 = { choice: 2, cite: 'D58' };
@@ -1932,7 +1932,7 @@ describe('presenter route', () => {
 
   // Breaks if pass_round shows a round held for another session, takes a bad
   // index or a malformed settle, drops the changed recommend, shows a form
-  // whose every question and finding it settles, counts the app's repeat
+  // whose every answerable item it settles, counts the app's repeat
   // question among them, or lets that refusal win over an item's own settle
   // refusal.
   it.each<{
@@ -2647,7 +2647,7 @@ describe('presenter route', () => {
       args: TWO_QUESTIONS_ARGS,
       expected: () =>
         errorResult(
-          "answer_round answers every question and finding or none, and 1 item is left. To leave items to the user, call pass_round instead and send your pick for each item you are sure of as its recommend, with your reason in its rationale: an answer filled in the user's form is only ever the user's own.",
+          "answer_round answers every answerable item or none, and 1 item is left. To leave items to the user, call pass_round instead and send your pick for each item you are sure of as its recommend, with your reason in its rationale: an answer filled in the user's form is only ever the user's own.",
         ),
       finishes: false,
     },
@@ -2815,7 +2815,7 @@ describe('presenter route', () => {
 
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toContain(
-      'answer_round answers every question and finding or none, and 2 items are left.',
+      'answer_round answers every answerable item or none, and 2 items are left.',
     );
     expect(asked.settled()).toBe(false);
     expect(shownIn(routed)).toEqual([]);

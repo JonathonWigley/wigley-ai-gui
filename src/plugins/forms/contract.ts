@@ -552,6 +552,8 @@ export interface AnswersPayload {
   summary: string;
   next: string;
   answers: AnswerResult[];
+  // Each also carries its `record`, and its `verdict` when answered.
+  memory_reviews: AnswerResult[];
   findings: FindingResult[];
   notices: NoticeResult[];
   note?: string;

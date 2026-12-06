@@ -8,7 +8,6 @@ import {
   type QuestionKind,
   QUESTION_KINDS,
   type QuestionLook,
-  type QuestionResearch,
   RoundError,
   type RoundItemPath,
 } from '../../../contract';
@@ -31,6 +30,11 @@ import {
   requireText,
 } from '../fields';
 import type { AnswerSubject } from '../item-format';
+import {
+  parseResearch,
+  RESEARCH_FIELD,
+  researchSchema,
+} from '../research-field';
 import { cutToCodePoints } from '../../../../../shared/cut-to-code-points';
 import { REVIEW_CHOICE_MAX, REVIEW_RATIONALE_MAX } from '../../mcp-wording';
 import { isJsonObject } from '../../../../../shared/json';
@@ -53,8 +57,6 @@ const SETTLE_AUDIT_FIELD = 'settle_audit';
 const SETTLE_AUDIT_FIELDS = ['would_pick', 'rule'];
 const LOOK_FIELD = 'look';
 const LOOK_FIELDS = ['sign_off'];
-const RESEARCH_FIELD = 'research';
-const RESEARCH_FIELDS = ['findings', 'searches', 'forked'];
 const QUESTION_KNOWN_FIELDS = [
   ...QUESTION_FIELDS,
   LEGACY_SUMMARY_FIELD,
@@ -371,48 +373,6 @@ function parseLook(
   return { sign_off: signOff };
 }
 
-function parseResearchList(
-  raw: unknown,
-  field: string,
-  at: RoundItemPath,
-): string[] {
-  const isTextList =
-    Array.isArray(raw) &&
-    raw.every((entry) => typeof entry === 'string' && entry.trim() !== '');
-  if (!isTextList) {
-    throw new RoundError({
-      path: at,
-      problem: `${RESEARCH_FIELD}.${field} must be a list of non-blank strings.`,
-    });
-  }
-  return raw as string[];
-}
-
-function parseResearch(raw: unknown, at: RoundItemPath): QuestionResearch {
-  const hasExactlyItsFields =
-    isJsonObject(raw) &&
-    fieldsMissing(raw, RESEARCH_FIELDS).length === 0 &&
-    fieldsOutside(raw, RESEARCH_FIELDS).length === 0;
-  if (!hasExactlyItsFields) {
-    throw new RoundError({
-      path: at,
-      problem: `${RESEARCH_FIELD} takes exactly findings, searches and forked.`,
-    });
-  }
-  const findings = parseResearchList(raw.findings, 'findings', at);
-  const searches = parseResearchList(raw.searches, 'searches', at);
-  const forked = requireText(raw.forked, `${RESEARCH_FIELD}.forked`, at);
-  if (findings.length === 0 && searches.length === 0) {
-    throw new RoundError({
-      path: at,
-      problem:
-        `${RESEARCH_FIELD}.searches needs at least one search when ` +
-        `${RESEARCH_FIELD}.findings is empty.`,
-    });
-  }
-  return { findings, searches, forked };
-}
-
 function parseChoices(raw: unknown, at: RoundItemPath): string[] {
   if (!Array.isArray(raw)) {
     throw new RoundError({
@@ -698,17 +658,7 @@ export const questionKind: MainItemKind<Question, AnswerEntry, AnswerResult> = {
           },
           description: LOOK_DESCRIPTION,
         },
-        research: {
-          type: 'object',
-          additionalProperties: false,
-          required: [...RESEARCH_FIELDS],
-          properties: {
-            findings: { type: 'array', items: { type: 'string' } },
-            searches: { type: 'array', items: { type: 'string' } },
-            forked: { type: 'string' },
-          },
-          description: RESEARCH_DESCRIPTION,
-        },
+        research: researchSchema(RESEARCH_DESCRIPTION),
         layout: ITEM_LAYOUT_SCHEMA,
       },
     },

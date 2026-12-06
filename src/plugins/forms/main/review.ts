@@ -32,16 +32,12 @@ import type {
   FormBody,
   HeldRound,
   MainItemKind,
-  Question,
   Round,
   RoundCallout,
   SettledItem,
 } from '../contract';
-import {
-  lookOf,
-  lookQuestions,
-  questionKindOf,
-} from './kinds/question/question-look';
+import { lookOf, lookQuestions } from './kinds/question/question-look';
+import { researchKindsOf, type ResearchItem } from './kinds/research-field';
 import { MAX_SEND_BACKS } from './look-verdicts';
 import {
   oneLine,
@@ -127,39 +123,39 @@ function imageLinesOf(
   );
 }
 
-// One `Research:` line per question that carries research, in question order,
-// each finding and search on one line.
+// One `Research:` line per item that carries research, in kind registration
+// order then item order, each finding and search on one line.
 function researchLinesOf(
   kinds: readonly MainItemKind[],
   round: Round,
 ): string[] {
-  const kind = questionKindOf(kinds);
-  if (kind === undefined) {
-    return [];
-  }
-  return itemsOf(round, kind).flatMap((item, i) => {
-    const { title, research } = item as Question;
-    if (research === undefined) {
-      return [];
-    }
-    const findings =
-      research.findings.length === 0
-        ? 'none'
-        : research.findings.map(oneLine).join(', ');
-    const searches =
-      research.searches.length === 0
-        ? 'none'
-        : research.searches.map((search) => `"${oneLine(search)}"`).join('; ');
-    return [
-      `- ${kind.noun} ${i + 1} "${title}": findings ${findings} · ` +
-        `searches ${searches} · forked: ${oneLine(research.forked)}`,
-    ];
-  });
+  return researchKindsOf(kinds).flatMap((kind) =>
+    itemsOf(round, kind).flatMap((item, i) => {
+      const { title, research } = item as ResearchItem;
+      if (research === undefined) {
+        return [];
+      }
+      const findings =
+        research.findings.length === 0
+          ? 'none'
+          : research.findings.map(oneLine).join(', ');
+      const searches =
+        research.searches.length === 0
+          ? 'none'
+          : research.searches
+              .map((search) => `"${oneLine(search)}"`)
+              .join('; ');
+      return [
+        `- ${kind.noun} ${i + 1} "${title}": findings ${findings} · ` +
+          `searches ${searches} · forked: ${oneLine(research.forked)}`,
+      ];
+    }),
+  );
 }
 
 // The message a reviewing session gets when the owner's round is held for it,
 // the `before-user` hand-off: the round, its items through each kind's
-// `reviewText`, each question's research, the items' images by path, each
+// `reviewText`, each item's research, the items' images by path, each
 // look question's sign-off and send-backs used, the route's `before-user` hook
 // lines and the tools to call next.
 export function handOffText(

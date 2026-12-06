@@ -3,7 +3,12 @@ import { type MainItemKind, RoundError } from '../contract';
 import { BUILT_IN_KINDS } from './kinds/formats';
 import { POLL_SCHEMA, pollKind } from './kinds/poll-kind.test-support';
 import { parseRound } from './round';
-import { formsTools, reviewToolDefinitions } from './tool-definitions';
+import { memoryReview } from './kinds/memory-review/memory-review.test-support';
+import {
+  askRoundDescription,
+  formsTools,
+  reviewToolDefinitions,
+} from './tool-definitions';
 import { findingOrigins } from '../finding-origins';
 import {
   SECURITY_ORIGIN,
@@ -134,6 +139,15 @@ describe('formsTools ask_round schema', () => {
         rationale: 'module_b is referenced elsewhere.',
       },
     },
+    { argsKey: 'memory_reviews', item: memoryReview() },
+    {
+      argsKey: 'memory_reviews',
+      item: memoryReview({
+        replacement: 'Ask before a push past PR protection.',
+        sources: '`managers/D7`',
+        recommend: 3,
+      }),
+    },
   ])(
     'publishes the $argsKey required fields that parseRound enforces, and no item cap',
     ({ argsKey, item }) => {
@@ -176,5 +190,18 @@ describe('formsTools ask_round schema', () => {
 
     expect(Object.keys(properties).slice(-2)).toEqual(['questions', 'polls']);
     expect(properties.polls).toEqual(POLL_SCHEMA);
+  });
+});
+
+describe('askRoundDescription', () => {
+  // Breaks if a registered kind is left out of the item list or the answer
+  // lists, or the kinds leave registration order.
+  it('askRoundDescription_NamesEachRegisteredKind', () => {
+    const description = askRoundDescription([...BUILT_IN_KINDS, pollKind]);
+
+    expect(description).toContain(
+      'notice, finding, memory review, question or poll',
+    );
+    expect(description).toContain("polls in 'polls'");
   });
 });

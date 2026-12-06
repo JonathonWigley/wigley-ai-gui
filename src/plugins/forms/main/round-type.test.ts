@@ -350,6 +350,7 @@ describe('roundType', () => {
       outcome: 'open',
       round_id: 'round-1',
       answers: [],
+      memory_reviews: [],
       findings: [],
       notices: [],
     });

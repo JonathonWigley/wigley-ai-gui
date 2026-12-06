@@ -1,7 +1,7 @@
 [
   {
     "name": "ask_round",
-    "description": "Ask the user interview questions and review findings as one form in the wigley-ai-gui app. The call waits for the answers by default; with 'wait' false, or in a session the app makes send at once, it returns at once with outcome 'open' and the form's 'round_id'. Send every item whose prerequisites are already settled in one call. How each item's text is worded: the auri:forms skill. The app draws the not-applicable control, the Notes box, the form note and the Don't ask me this control by itself — do not describe them as questions or choices. Use 'findings' for review findings that need the user's decision: a finding's origin sets its card — a Defect (caused or pre_existing; actions Fix now, Follow-up, Leave it), a Decision (design; actions Decide now, Plan it, Drop it) or a Nit (nit; actions Fix anyway, Leave it). A card opens on a verdict: the origin and severity and the impact; then it shows the finding, and a Nit also its proof. Under it the card's actions show in order, each with its choices and their reasons under it; an action with no choices shows as a header the user picks alone, with its action_reasons entry when you sent one. One pick sets the choice and its action. Each choice and header takes a number key, so a finding holds at most 9 of them together and a question at most 9 choices; more fails the call. The recommended choice, or the recommended action's header when it has no choices, is badged; the user takes it with Accept or picks any other entry. A choice never opens with an action's label. Use 'questions' for any other open decision. When a choice approves an action auto mode gates (a push past PR protection, an edit to your own settings or hooks, start_session in another project), tag it in that question's 'approves' with the exact action in plain words: on submit with that choice picked, the app posts \"Approved in form: <action>\" as the user's own message: into the session's running turn before a waiting call returns the answers, or in the wake when no call waits. The answer carries 'approval_posted'. When it is true, ask for no separate chat yes. When it is false (a form in a headless session, a session the app did not start, a compaction, or a message the turn could not take in), nothing was posted: ask for the yes in a one-line chat message before the gated call. Pass 'notices' for anything already fixed, dispatched, decided by you alone, or otherwise settled before this form opened: each one draws as one line on the form's notices page, after every other item, badged 'Applied', 'Dispatched' or 'Decided', and opens to its context and one comment box — no choices and nothing to decide. Never bundle a decided fix into a question or a finding. A form and each item may name a layout in 'layout', a folder in the app's forms layouts folder: an item's layout draws its card, the form's draws the rest, and the user's own layout draws what neither names. A name the folder lacks fails the call with the names it holds. For a look no layout has, write a new layout folder, name it in the form, and list each layout file you wrote or changed in a notice on that form. A form needs at least one question, finding or notice, and may carry any mix of the three. Re-sending a form is safe (leave out a layout the folder no longer holds): the same questions, findings and notices re-attach to the form still open, return the answers of the form just submitted, or open pre-filled with the user's saved answers. When the result carries 'earlier_heading', those answers belong to an earlier form you never received; read them, then send your form again. Answers to questions come back in 'answers' and answers to findings in 'findings'. A finding answer's 'action' is the picked action and its 'choice' the picked choice's 1-based number in 'choices', 0 when the user picked an action with no choices. An answer may carry 'notes', the user's own answer or reasoning, and 'dont_ask' (true), with 'dont_ask_reason' when the user gave one: the user pressed Don't ask me this, so settle that kind of item yourself for the rest of the session and show each such decision as a 'Decided' notice. The choice on that answer still counts. Outcome 'needs_manual_open' means the relay could not start the app and no form exists: send the same form again with ask_round once, which tries the start again; if it comes back a second time, tell the user the reason in its 'summary' and ask the form's questions and findings in your reply. collect_last_round is never the answer to it. While the user is still answering another form of this session, an ask_round that waits, for a different form, waits until the user submits or cancels that form in the app; if its deadline passes first, it returns a 'draft' whose 'next' says the form was not opened: send it again with ask_round, not collect_last_round. A send that returns at once opens beside the open forms, as another tab of the popup, and never comes back with an earlier form's answers. When the user submits or cancels a form sent at once, the app wakes this session with a message that names its 'round_id'; then call collect_last_round with that round_id. Outcome 'auto_answered' means the session is headless: the app showed no form and answered every question and finding with its recommendation; follow its 'next'. A new form never closes an unfinished one: the user cancels a form you abandon.",
+    "description": "Ask the user interview questions and review findings as one form in the wigley-ai-gui app. The call waits for the answers by default; with 'wait' false, or in a session the app makes send at once, it returns at once with outcome 'open' and the form's 'round_id'. Send every item whose prerequisites are already settled in one call. How each item's text is worded: the auri:forms skill. The app draws the not-applicable control, the Notes box, the form note and the Don't ask me this control by itself — do not describe them as questions or choices. Use 'findings' for review findings that need the user's decision: a finding's origin sets its card — a Defect (caused or pre_existing; actions Fix now, Follow-up, Leave it), a Decision (design; actions Decide now, Plan it, Drop it) or a Nit (nit; actions Fix anyway, Leave it). A card opens on a verdict: the origin and severity and the impact; then it shows the finding, and a Nit also its proof. Under it the card's actions show in order, each with its choices and their reasons under it; an action with no choices shows as a header the user picks alone, with its action_reasons entry when you sent one. One pick sets the choice and its action. Each choice and header takes a number key, so a finding holds at most 9 of them together and a question at most 9 choices; more fails the call. The recommended choice, or the recommended action's header when it has no choices, is badged; the user takes it with Accept or picks any other entry. A choice never opens with an action's label. Use 'questions' for any other open decision. When a choice approves an action auto mode gates (a push past PR protection, an edit to your own settings or hooks, start_session in another project), tag it in that question's 'approves' with the exact action in plain words: on submit with that choice picked, the app posts \"Approved in form: <action>\" as the user's own message: into the session's running turn before a waiting call returns the answers, or in the wake when no call waits. The answer carries 'approval_posted'. When it is true, ask for no separate chat yes. When it is false (a form in a headless session, a session the app did not start, a compaction, or a message the turn could not take in), nothing was posted: ask for the yes in a one-line chat message before the gated call. Pass 'notices' for anything already fixed, dispatched, decided by you alone, or otherwise settled before this form opened: each one draws as one line on the form's notices page, after every other item, badged 'Applied', 'Dispatched' or 'Decided', and opens to its context and one comment box — no choices and nothing to decide. Never bundle a decided fix into a question or a finding. A form and each item may name a layout in 'layout', a folder in the app's forms layouts folder: an item's layout draws its card, the form's draws the rest, and the user's own layout draws what neither names. A name the folder lacks fails the call with the names it holds. For a look no layout has, write a new layout folder, name it in the form, and list each layout file you wrote or changed in a notice on that form. A form needs at least one notice, finding, memory review or question, and may carry any mix of them. Re-sending a form is safe (leave out a layout the folder no longer holds): the same items re-attach to the form still open, return the answers of the form just submitted, or open pre-filled with the user's saved answers. When the result carries 'earlier_heading', those answers belong to an earlier form you never received; read them, then send your form again. Answers come back in one list per kind: findings in 'findings', memory reviews in 'memory_reviews', questions in 'answers'. A finding answer's 'action' is the picked action and its 'choice' the picked choice's 1-based number in 'choices', 0 when the user picked an action with no choices. An answer may carry 'notes', the user's own answer or reasoning, and 'dont_ask' (true), with 'dont_ask_reason' when the user gave one: the user pressed Don't ask me this, so settle that kind of item yourself for the rest of the session and show each such decision as a 'Decided' notice. The choice on that answer still counts. Outcome 'needs_manual_open' means the relay could not start the app and no form exists: send the same form again with ask_round once, which tries the start again; if it comes back a second time, tell the user the reason in its 'summary' and ask the form's items in your reply. collect_last_round is never the answer to it. While the user is still answering another form of this session, an ask_round that waits, for a different form, waits until the user submits or cancels that form in the app; if its deadline passes first, it returns a 'draft' whose 'next' says the form was not opened: send it again with ask_round, not collect_last_round. A send that returns at once opens beside the open forms, as another tab of the popup, and never comes back with an earlier form's answers. When the user submits or cancels a form sent at once, the app wakes this session with a message that names its 'round_id'; then call collect_last_round with that round_id. Outcome 'auto_answered' means the session is headless: the app showed no form and answered every item with its recommendation; follow its 'next'. A new form never closes an unfinished one: the user cancels a form you abandon.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -182,6 +182,125 @@
             }
           },
           "description": "Review findings and deferred items that need the user's decision — one object per finding. Each draws as its own card before the questions; its origin sets the card and the fields it takes. A finding missing a field its origin requires, or carrying one its origin forbids, fails the call with an error naming each. A finding already fixed or decided goes in notices instead; an open decision that is not a review finding goes in questions."
+        },
+        "memory_reviews": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "title",
+              "summary",
+              "intro",
+              "rule",
+              "evidence",
+              "if_discarded",
+              "record",
+              "recommend",
+              "rationale"
+            ],
+            "properties": {
+              "title": {
+                "type": "string",
+                "description": "The rule's short name. The card heads it Memory Review: <title>, and the rail names the item by it."
+              },
+              "summary": {
+                "type": "string",
+                "description": "One or two plain sentences: what the user is asked to decide about the rule. Inline markdown."
+              },
+              "intro": {
+                "type": "string",
+                "description": "What the rule is about and where the user meets it, in a few short sentences. Markdown."
+              },
+              "rule": {
+                "type": "string",
+                "description": "The rule in the user's own words, as the decision record holds them. Markdown."
+              },
+              "evidence": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 9,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "lead",
+                    "text"
+                  ],
+                  "properties": {
+                    "lead": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "description": "1 to 9 items, each one fact that makes the rule look stale: lead, a bold label of 1 to 32 characters (such as Built or Gone); text, the fact in inline markdown."
+              },
+              "if_discarded": {
+                "type": "string",
+                "description": "What changes for the user when the record goes. Markdown."
+              },
+              "record": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*\\/D[1-9][0-9]*$",
+                "description": "The decision id the card reviews, such as managers/D7."
+              },
+              "replacement": {
+                "type": "string",
+                "description": "Optional. Proposed new wording for the rule. When sent, the card offers Replace as choice 3. Markdown."
+              },
+              "sources": {
+                "type": "string",
+                "description": "Optional. Where the evidence comes from. The card draws it folded. Markdown."
+              },
+              "recommend": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3,
+                "description": "The 1-based number of the recommended choice. 1 Keep, 2 Discard, 3 Replace (only with replacement)."
+              },
+              "rationale": {
+                "type": "string",
+                "description": "Why the recommended choice, in a sentence or two. It draws under that choice with no label, so it reads on from the choice and does not repeat it."
+              },
+              "research": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "findings",
+                  "searches",
+                  "forked"
+                ],
+                "properties": {
+                  "findings": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "searches": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "forked": {
+                    "type": "string"
+                  }
+                },
+                "description": "Required when a reviewer reads the form first; optional otherwise. The same shape as a question's research. The user never sees it. The auri:forms skill § Questions."
+              },
+              "layout": {
+                "type": "string",
+                "description": "The layout that draws this item's card, over the form's layout: a folder name in the app's forms layouts folder."
+              }
+            }
+          },
+          "description": "Stale recorded rules for the user to keep, discard or replace, one object per decision record. Each draws as a Memory Review card after the findings and before the questions: Memory Review: <title>, the summary, the intro, the rule, the evidence, If discarded, the proposed wording and the sources. The card offers Keep, Discard and, when replacement is sent, Replace; send no choices. Wording: the auri:forms skill."
         },
         "questions": {
           "type": "array",
@@ -367,7 +486,7 @@
   },
   {
     "name": "pass_round",
-    "description": "Pass a form another session's agent asked, which the app holds for your review, to the user in this session. The app sends you a message naming each held form's round id, items and recommendations; name the round in round_id. In items, change a recommendation where you know better: kind and index (1-based within that kind) name the item; recommend sets the recommended choice of a question or a finding, rationale a question's rationale, and recommend_action a finding's recommended action (send recommend too when that action has choices). Or settle an item in the user's place with settle, alone on its entry: your pick and the cite line of the source it rests on, by the settle test in the auri:forms skill. The settled item leaves the user's form and shows on it as a Decided notice; the asking agent's call gets it answered with your pick, marked settled_by. A look item, an item with a choice that approves an action and the app's repeat question are refused, and so is a call that would settle every question and finding: answer that form with answer_round. Items you leave out keep the asking agent's recommendation. A recommendation shows as the item's Recommended badge, never as a picked answer: the user's form holds only the user's own answers. note draws under the form's overview. The form shows in this session headed 'Form from <session>', and the user's answers come back to you for review before the asking agent gets them (release_round or return_round). Only the session the round is held for may pass it. A form holding a question with a look field needs looks, one entry per look question with the look critic's verdict. A fail is refused while that look has send-backs left: send the form back with send_back_round instead. Once a look has used its 2 send-backs, a fail passes, and the critic's verdict and checklist show under the item's rationale for the user to judge.",
+    "description": "Pass a form another session's agent asked, which the app holds for your review, to the user in this session. The app sends you a message naming each held form's round id, items and recommendations; name the round in round_id. In items, change a recommendation where you know better: kind and index (1-based within that kind) name the item; recommend sets the recommended choice of a question, a finding or a memory review, rationale the rationale of a question or a memory review, and recommend_action a finding's recommended action (send recommend too when that action has choices). Or settle an item in the user's place with settle, alone on its entry: your pick and the cite line of the source it rests on, by the settle test in the auri:forms skill. The settled item leaves the user's form and shows on it as a Decided notice; the asking agent's call gets it answered with your pick, marked settled_by. A look item, an item with a choice that approves an action and the app's repeat question are refused, and so is a call that would settle every answerable item: answer that form with answer_round. Items you leave out keep the asking agent's recommendation. A recommendation shows as the item's Recommended badge, never as a picked answer: the user's form holds only the user's own answers. note draws under the form's overview. The form shows in this session headed 'Form from <session>', and the user's answers come back to you for review before the asking agent gets them (release_round or return_round). Only the session the round is held for may pass it. A form holding a question with a look field needs looks, one entry per look question with the look critic's verdict. A fail is refused while that look has send-backs left: send the form back with send_back_round instead. Once a look has used its 2 send-backs, a fail passes, and the critic's verdict and checklist show under the item's rationale for the user to judge.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -391,7 +510,7 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "description": "The item's kind: questions are question, findings finding."
+                "description": "The item's kind id: the singular of the ask_round list it came in, such as question for questions and memory_review for memory_reviews."
               },
               "index": {
                 "type": "integer",
@@ -436,7 +555,7 @@
                       "follow_up",
                       "leave_it"
                     ],
-                    "description": "Required on a finding, refused on a question."
+                    "description": "Required on a finding, refused on every other kind."
                   },
                   "cite": {
                     "type": "string",
@@ -497,7 +616,7 @@
   },
   {
     "name": "answer_round",
-    "description": "Answer a form held for your review yourself, in place of the user. In answers, send one entry for every question and finding but the app's repeat question, which only the user answers and which stays unanswered: kind and index (1-based within that kind) name the item, and entry is its answer as the form's saved body holds it — a question {choice, notes?}, a finding {choice, action, notes?} with choice 0 for an action picked alone, or {not_applicable: true}. The asking agent's call returns your answers at once, marked answered_by: reviewer, and the user sees no form. A call that leaves any item unanswered is refused, and so is a form with an item whose choice approves an action, which is the user's alone: never fill an answer in the user's form. To leave items to the user, pass the form with pass_round and send your pick for each item you are sure of as its recommendation. The review message says which questions you may answer. A form holding a question with a look field is refused too: run the look critic, then call pass_round or send_back_round.",
+    "description": "Answer a form held for your review yourself, in place of the user. In answers, send one entry for every item the user answers but the app's repeat question, which only the user answers and which stays unanswered: kind and index (1-based within that kind) name the item, and entry is its answer as the form's saved body holds it — a question or memory review {choice, notes?}, a finding {choice, action, notes?} with choice 0 for an action picked alone, or {not_applicable: true}. The asking agent's call returns your answers at once, marked answered_by: reviewer, and the user sees no form. A call that leaves any item unanswered is refused, and so is a form with an item whose choice approves an action, which is the user's alone: never fill an answer in the user's form. To leave items to the user, pass the form with pass_round and send your pick for each item you are sure of as its recommendation. The review message says which questions you may answer. A form holding a question with a look field is refused too: run the look critic, then call pass_round or send_back_round.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -523,7 +642,7 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "description": "The item's kind: questions are question, findings finding."
+                "description": "The item's kind id: the singular of the ask_round list it came in, such as question for questions and memory_review for memory_reviews."
               },
               "index": {
                 "type": "integer",
@@ -536,7 +655,7 @@
               }
             }
           },
-          "description": "Your answers, one per question and finding."
+          "description": "Your answers, one per answerable item."
         }
       }
     }
@@ -587,7 +706,7 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "description": "The item's kind: questions are question, findings finding."
+                "description": "The item's kind id: the singular of the ask_round list it came in, such as question for questions and memory_review for memory_reviews."
               },
               "index": {
                 "type": "integer",
@@ -607,7 +726,7 @@
   },
   {
     "name": "send_back_round",
-    "description": "Send a form held for your review back to the asking agent unanswered; the user sees nothing. On a form with a look item, looks is required: one entry per question with a look field with the critic's verdict. A look send-back holds at least one fail with its checklist: the asking agent's call returns each failing look's checklist, its reference image paths and your note, and it renders again. A look is sent back at most 2 times per asking session and look title; once a failing look's send-backs are spent, pass the form with pass_round and its fail verdict, and the user judges the look. A form send-back holds no fail: it sends the form back for research, with note required and, in items, a note for each question or finding to research, settle or re-ask, never a look item. A form is sent back at most 2 times per asking session and form heading; past them, pass the form with pass_round. Either way the asking agent's call returns outcome 'rework', and its new form comes back to you for review.",
+    "description": "Send a form held for your review back to the asking agent unanswered; the user sees nothing. On a form with a look item, looks is required: one entry per question with a look field with the critic's verdict. A look send-back holds at least one fail with its checklist: the asking agent's call returns each failing look's checklist, its reference image paths and your note, and it renders again. A look is sent back at most 2 times per asking session and look title; once a failing look's send-backs are spent, pass the form with pass_round and its fail verdict, and the user judges the look. A form send-back holds no fail: it sends the form back for research, with note required and, in items, a note for each answerable item to research, settle or re-ask, never a look item. A form is sent back at most 2 times per asking session and form heading; past them, pass the form with pass_round. Either way the asking agent's call returns outcome 'rework', and its new form comes back to you for review.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -675,7 +794,7 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "description": "The item's kind: questions are question, findings finding."
+                "description": "The item's kind id: the singular of the ask_round list it came in, such as question for questions and memory_review for memory_reviews."
               },
               "index": {
                 "type": "integer",
@@ -688,7 +807,7 @@
               }
             }
           },
-          "description": "The questions and findings sent back, one per item; never a look item, whose send-back is its looks entry."
+          "description": "The answerable items sent back, one per item; never a look item, whose send-back is its looks entry."
         }
       }
     }

@@ -19,7 +19,9 @@ import {
   SECURITY_ORIGIN,
   useBuiltInFindingOrigins,
 } from '../finding-origins.test-support';
+import type { MemoryReview } from '../memory-review';
 import { BUILT_IN_KINDS } from './kinds/formats';
+import { memoryReview } from './kinds/memory-review/memory-review.test-support';
 import { POLL, pollKind } from './kinds/poll-kind.test-support';
 import { createKindRegistry } from './kinds/registry';
 import { roundErrorText, roundPayload } from './mcp-wording';
@@ -277,7 +279,8 @@ describe('parseRound', () => {
       const message = roundError(args);
 
       expect(message).toContain(
-        "'heading', 'overview', 'layout', 'notices', 'findings', and 'questions'",
+        "'heading', 'overview', 'layout', 'notices', 'findings', " +
+          "'memory_reviews', and 'questions'",
       );
     },
   );
@@ -795,6 +798,7 @@ describe('readFormBody', () => {
     const text =
       '{"note":"n","answers":[{"index":1,"choice":2,"not_applicable":false,' +
       '"notes":"","dont_ask":false,"dont_ask_reason":""}],' +
+      '"memory_review_answers":[],' +
       '"finding_answers":[{"index":1,"choice":1,"not_applicable":false,' +
       '"notes":"","dont_ask":false,"dont_ask_reason":"","action":"fix_now",' +
       '"action_label":"Fix now","recommend_action_label":"Fix now"}],' +
@@ -970,6 +974,7 @@ describe('roundType.payload', () => {
           took_recommendation: false,
         },
       ],
+      memory_reviews: [],
       findings: [],
       notices: [],
     });
@@ -2909,9 +2914,12 @@ describe('reviewedRound', () => {
         }),
       ],
       notices: [notice()],
+      memory_reviews: [memoryReview()],
     });
   const shownQuestion = (round: Round) =>
     (round.items.question ?? [])[0] as Question;
+  const shownMemoryReview = (round: Round) =>
+    (round.items.memory_review ?? [])[0] as MemoryReview;
   const shownFinding = (round: Round) =>
     (round.items.finding ?? [])[0] as Finding;
 
@@ -2957,6 +2965,23 @@ describe('reviewedRound', () => {
         recommend_action: 'leave_it',
       }),
     },
+    {
+      case: "a memory review's recommend and rationale",
+      items: [
+        {
+          kind: 'memory_review',
+          index: 1,
+          recommend: 1,
+          rationale: 'The guard can be turned off.',
+        },
+      ],
+      kind: 'memory_review',
+      item: (round: Round) => ({
+        ...shownMemoryReview(round),
+        recommend: 1,
+        rationale: 'The guard can be turned off.',
+      }),
+    },
   ])(
     'reviewedRound_Overrides_ChangesTheItem: $case',
     ({ items, kind, item }) => {
@@ -2985,6 +3010,16 @@ describe('reviewedRound', () => {
       case: "a notice's recommend",
       items: [{ kind: 'notice', index: 1, recommend: 1 }],
       text: 'Notice 1: unknown field(s) recommend.',
+    },
+    {
+      case: 'a memory review recommend 3 with no replacement',
+      items: [{ kind: 'memory_review', index: 1, recommend: 3 }],
+      text: "Memory review 1: 'Ask before every push' has 2 choices; recommend was 3.",
+    },
+    {
+      case: 'a memory review recommend_action',
+      items: [{ kind: 'memory_review', index: 1, recommend_action: 'fix_now' }],
+      text: 'Memory review 1: unknown field(s) recommend_action.',
     },
     {
       case: 'an index past the kind',
@@ -3075,6 +3110,17 @@ describe('fingerprintContent', () => {
       },
     ],
     notice: [{ name: 'notice', args: notice({ badge: 'Decided' }) }],
+    memory_review: [
+      { name: 'memory review', args: memoryReview() },
+      {
+        name: 'memory review with every optional field',
+        args: memoryReview({
+          replacement: 'Ask before a push past PR protection.',
+          sources: '`managers/D7`',
+          research: { findings: ['R30.4'], searches: [], forked: 'both hold' },
+        }),
+      },
+    ],
   };
   const rows = BUILT_IN_KINDS.flatMap((kind) => {
     const named: { name: string; args: object | null }[] = fixtures[
@@ -3124,6 +3170,12 @@ describe('approvesAnyChoice', () => {
     },
     { case: 'a finding', id: 'finding', args: finding(), approves: false },
     { case: 'a notice', id: 'notice', args: notice(), approves: false },
+    {
+      case: 'a memory review',
+      id: 'memory_review',
+      args: memoryReview(),
+      approves: false,
+    },
   ])('approvesAnyChoice_ $case', ({ id, args, approves }) => {
     const kind = builtInKind(id);
     const item = kind.parse(args, { at: 'item', kind: id, number: 1 });
@@ -3148,6 +3200,14 @@ describe('settledRound', () => {
         order: [2, 1],
       },
     };
+  }
+
+  // A round holding one memory review with no replacement.
+  function memoryReviewRound(): Round {
+    return parseRound(BUILT_IN_KINDS, {
+      heading: 'H',
+      memory_reviews: [memoryReview()],
+    });
   }
 
   // Breaks if any one refusal is dropped, so a settle the user alone may
@@ -3226,6 +3286,28 @@ describe('settledRound', () => {
       },
       kind: 'question',
       problem: 'takes no action in its settle: send choice and cite.',
+    },
+    {
+      case: 'a memory review settle with an action',
+      round: memoryReviewRound,
+      item: {
+        kind: 'memory_review',
+        index: 1,
+        settle: { choice: 2, action: 'fix_now', cite: 'R1' },
+      },
+      kind: 'memory_review',
+      problem: 'takes no action in its settle: send choice and cite.',
+    },
+    {
+      case: 'a memory review Replace with no replacement',
+      round: memoryReviewRound,
+      item: {
+        kind: 'memory_review',
+        index: 1,
+        settle: { choice: 3, cite: 'R1' },
+      },
+      kind: 'memory_review',
+      problem: 'has a settle that answers nothing: pick a choice the item has.',
     },
     {
       case: 'a finding settle with no action',
@@ -3433,6 +3515,42 @@ describe('settledRound', () => {
     },
   );
 
+  // Breaks if a memory review settle is refused, keeps the item on the form,
+  // drops settled_by or the verdict, or titles its notice by anything but the
+  // item's title and the picked label.
+  it('settledRound_MemoryReview_AnswersAndAddsADecidedNotice', () => {
+    const shown = settledRound(BUILT_IN_KINDS, memoryReviewRound(), [
+      { kind: 'memory_review', index: 1, settle: { choice: 2, cite: 'R7' } },
+    ]);
+
+    const { results } = answersResult(
+      BUILT_IN_KINDS,
+      shown,
+      'submitted',
+      body([]),
+      false,
+      'user',
+    );
+
+    expect(shown.items.memory_review).toEqual([]);
+    expect(shown.items.notice).toEqual([
+      {
+        title: 'Ask before every push: Discard',
+        context: 'Settled in review: Discard. Source: R7',
+        badge: 'Decided',
+        layout: null,
+      },
+    ]);
+    expect(results.memory_review?.[0]).toMatchObject({
+      status: 'answered',
+      choice: 2,
+      choice_text: 'Discard',
+      record: 'managers/D7',
+      verdict: 'discard',
+      settled_by: 'reviewer',
+    });
+  });
+
   it('settledRound_NoSettle_ReturnsTheRound', () => {
     const held = heldRound();
 
@@ -3469,14 +3587,14 @@ describe('a registered kind', () => {
   it('lists its argsKey after questions in the unknown-field error', () => {
     expect(errorUnder(kinds, { ...args, extra: 1 })).toBe(
       "ask_round got unknown field(s): extra. It takes 'heading', " +
-        "'overview', 'layout', 'notices', 'findings', 'questions', and " +
-        "'polls'.",
+        "'overview', 'layout', 'notices', 'findings', 'memory_reviews', " +
+        "'questions', and 'polls'.",
     );
   });
 
   it('names its noun last in the empty-round error', () => {
     expect(errorUnder(kinds, { heading: 'H' })).toBe(
-      'ask_round needs at least one notice, finding, question or poll.',
+      'ask_round needs at least one notice, finding, memory review, question or poll.',
     );
   });
 
@@ -3493,6 +3611,7 @@ describe('a registered kind', () => {
       'note',
       'poll_answers',
       'answers',
+      'memory_review_answers',
       'finding_answers',
       'notice_comments',
     ]);
@@ -3520,6 +3639,7 @@ describe('a registered kind', () => {
       'next',
       'polls',
       'answers',
+      'memory_reviews',
       'findings',
       'notices',
     ]);
@@ -3576,6 +3696,7 @@ describe('a registered kind', () => {
     expect(noRoundResult(kinds).results).toEqual({
       notice: [],
       finding: [],
+      memory_review: [],
       question: [],
       poll: [],
     });

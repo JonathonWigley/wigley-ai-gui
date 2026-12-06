@@ -64,7 +64,12 @@ describe('createKindRegistry', () => {
     expect(() => registry.register(kind)).toThrow(
       new RegExp(`^Item kind "${kind.spec.id}": `),
     );
-    expect(ids(registry.kinds())).toEqual(['notice', 'finding', 'question']);
+    expect(ids(registry.kinds())).toEqual([
+      'notice',
+      'finding',
+      'memory_review',
+      'question',
+    ]);
     expect(changes).toBe(0);
   });
 
@@ -75,7 +80,12 @@ describe('createKindRegistry', () => {
     });
 
     expect(() => registry.register(pollKind)).toThrow('listener broke');
-    expect(ids(registry.kinds())).toEqual(['notice', 'finding', 'question']);
+    expect(ids(registry.kinds())).toEqual([
+      'notice',
+      'finding',
+      'memory_review',
+      'question',
+    ]);
   });
 
   it('lists the kinds in registration order', () => {
@@ -86,9 +96,27 @@ describe('createKindRegistry', () => {
     expect(ids(registry.kinds())).toEqual([
       'notice',
       'finding',
+      'memory_review',
       'question',
       'poll',
     ]);
+  });
+
+  it('registers memory_review beside the built-ins with its pinned spec', () => {
+    const registry = builtInRegistry();
+
+    const memoryReview = registry
+      .kinds()
+      .find((kind) => kind.spec.id === 'memory_review');
+
+    expect(memoryReview?.spec).toEqual({
+      id: 'memory_review',
+      argsKey: 'memory_reviews',
+      bodyKey: 'memory_review_answers',
+      resultKey: 'memory_reviews',
+      fingerprintJoinsWhenEmpty: false,
+      answerable: true,
+    });
   });
 
   it('removes a kind on its first dispose, and a second does nothing', () => {
@@ -100,7 +128,12 @@ describe('createKindRegistry', () => {
     handle.dispose();
     handle.dispose();
 
-    expect(ids(registry.kinds())).toEqual(['notice', 'finding', 'question']);
+    expect(ids(registry.kinds())).toEqual([
+      'notice',
+      'finding',
+      'memory_review',
+      'question',
+    ]);
     expect(changes).toBe(2);
   });
 

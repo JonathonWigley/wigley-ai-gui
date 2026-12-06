@@ -27,6 +27,7 @@ import {
 } from '../contract';
 import { BUILT_IN_KIND_SPECS } from '../item-kinds';
 import {
+  eitherList,
   fieldsOutside,
   parseLayoutField,
   quotedList,
@@ -75,11 +76,6 @@ const REASON_OF_OUTCOME: Record<RoundOutcome, RoundReason> = {
   draft: { kind: 'stillOpen' },
   auto_answered: { kind: 'autoAnswered' },
 };
-
-// a, b or c
-function eitherList(names: string[]): string {
-  return `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`;
-}
 
 function roundFields(kinds: readonly MainItemKind[]): string[] {
   return [...ROUND_OWN_FIELDS, ...kinds.map((kind) => kind.spec.argsKey)];
@@ -1184,7 +1180,6 @@ function settleEntryOf(
         'send the settle alone.',
     );
   }
-  const isQuestion = kind.spec.id === BUILT_IN_KIND_SPECS.question.id;
   if (isRepeatQuestion(round, kind, index)) {
     throw refusal("is the app's repeat question, which only the user answers.");
   }
@@ -1202,10 +1197,10 @@ function settleEntryOf(
   if (settle.cite.trim() === '') {
     throw refusal('has a settle with no cite: name the source it rests on.');
   }
-  if (isQuestion && settle.action !== undefined) {
+  const isFinding = kind.spec.id === BUILT_IN_KIND_SPECS.finding.id;
+  if (!isFinding && settle.action !== undefined) {
     throw refusal('takes no action in its settle: send choice and cite.');
   }
-  const isFinding = kind.spec.id === BUILT_IN_KIND_SPECS.finding.id;
   if (isFinding && settle.action === undefined) {
     throw refusal('needs an action in its settle.');
   }

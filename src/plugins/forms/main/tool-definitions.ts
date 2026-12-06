@@ -21,6 +21,7 @@ import {
   ROUND_SEND_BACK_TOOL,
 } from './mcp-wording';
 import { MAX_SEND_BACKS } from './look-verdicts';
+import { eitherList } from './kinds/fields';
 
 // The card sentence's proof clause: the cards whose origin requires proof
 // also show it; '' when no registered origin requires proof.
@@ -31,8 +32,14 @@ function proofClause(): string {
     : `, and ${cardKindsText(specs)} also its proof`;
 }
 
-// Built on each call, since the card list follows the registered origins.
-function askRoundDescription(): string {
+// Built on each call, since the card list follows the registered origins and
+// the kind sentences the registered kinds, in registration order.
+export function askRoundDescription(kinds: readonly MainItemKind[]): string {
+  const nouns = kinds.map((kind) => kind.noun);
+  const answerLists = kinds
+    .filter((kind) => kind.spec.answerable)
+    .map((kind) => `${kind.noun}s in '${kind.spec.resultKey}'`)
+    .join(', ');
   return (
     'Ask the user interview questions and review findings as one form in ' +
     'the wigley-ai-gui app. The call waits for the answers by default; with ' +
@@ -82,16 +89,16 @@ function askRoundDescription(): string {
     "user's own layout draws what neither names. A name the folder lacks " +
     'fails the call with the names it holds. For a look no layout has, write ' +
     'a new layout folder, name it in the form, and list each layout file you ' +
-    'wrote or changed in a notice on that form. A form needs at least one ' +
-    'question, finding or notice, and may carry any mix of the three. ' +
-    'Re-sending a form is safe (leave out a layout the folder no longer ' +
-    'holds): the same questions, findings and notices re-attach ' +
+    'wrote or changed in a notice on that form. ' +
+    `A form needs at least one ${eitherList(nouns)}, and may carry any mix ` +
+    'of them. Re-sending a form is safe (leave out a layout the folder no ' +
+    'longer holds): the same items re-attach ' +
     'to the form still open, return the answers of the form just ' +
     "submitted, or open pre-filled with the user's saved answers. When the " +
     "result carries 'earlier_heading', those answers belong to an earlier " +
     'form you never received; read them, then send your form again. ' +
-    "Answers to questions come back in 'answers' " +
-    "and answers to findings in 'findings'. A finding answer's 'action' is " +
+    `Answers come back in one list per kind: ${answerLists}. ` +
+    "A finding answer's 'action' is " +
     "the picked action and its 'choice' the picked choice's 1-based number in " +
     "'choices', 0 when the user picked an action with no choices. An answer " +
     "may carry 'notes', the " +
@@ -103,7 +110,7 @@ function askRoundDescription(): string {
     'could not start the app and no form exists: send the same form again ' +
     'with ask_round once, which tries the start again; if it comes back a ' +
     "second time, tell the user the reason in its 'summary' and ask the " +
-    "form's questions and findings in your reply. collect_last_round is " +
+    "form's items in your reply. collect_last_round is " +
     'never the answer to it. While the user is still answering another ' +
     'form of this session, ' +
     'an ask_round that waits, for a different form, waits until the user ' +
@@ -115,8 +122,8 @@ function askRoundDescription(): string {
     'cancels a form sent at once, the app wakes this session with a message ' +
     "that names its 'round_id'; then call collect_last_round with that " +
     "round_id. Outcome 'auto_answered' means the " +
-    'session is headless: the app showed no form and answered every question ' +
-    "and finding with its recommendation; follow its 'next'. A new form " +
+    'session is headless: the app showed no form and answered every item ' +
+    "with its recommendation; follow its 'next'. A new form " +
     'never closes an unfinished one: the user cancels a form you abandon.'
   );
 }
@@ -148,8 +155,9 @@ const PASS_ROUND_DESCRIPTION =
   "each held form's round id, items and recommendations; name the round in " +
   'round_id. In items, change a recommendation where you know better: kind ' +
   'and index (1-based within that kind) name the item; recommend sets the ' +
-  "recommended choice of a question or a finding, rationale a question's " +
-  "rationale, and recommend_action a finding's recommended action (send " +
+  'recommended choice of a question, a finding or a memory review, ' +
+  'rationale the rationale of a question or a memory review, and ' +
+  "recommend_action a finding's recommended action (send " +
   'recommend too when that action has choices). Or settle an item in the ' +
   "user's place with settle, alone on its entry: your pick and the cite " +
   'line of the source it rests on, by the settle test in the auri:forms ' +
@@ -157,7 +165,7 @@ const PASS_ROUND_DESCRIPTION =
   "Decided notice; the asking agent's call gets it answered with your pick, " +
   'marked settled_by. A look item, an item with a choice that approves an ' +
   "action and the app's repeat question are refused, and so is a call that " +
-  'would settle every question and finding: answer that form with ' +
+  'would settle every answerable item: answer that form with ' +
   `${ROUND_ANSWER_TOOL}. Items you leave out keep the asking agent's ` +
   "recommendation. A recommendation shows as the item's " +
   "Recommended badge, never as a picked answer: the user's form holds only " +
@@ -174,11 +182,12 @@ const PASS_ROUND_DESCRIPTION =
 
 const ANSWER_ROUND_DESCRIPTION =
   'Answer a form held for your review yourself, in place of the user. In ' +
-  "answers, send one entry for every question and finding but the app's " +
+  "answers, send one entry for every item the user answers but the app's " +
   'repeat question, which only the user answers and which stays ' +
   'unanswered: kind and index (1-based within that kind) name the item, ' +
   "and entry is its answer as the form's saved body holds it — a question " +
-  '{choice, notes?}, a finding {choice, action, notes?} with choice 0 for ' +
+  'or memory review {choice, notes?}, a finding {choice, action, notes?} ' +
+  'with choice 0 for ' +
   "an action picked alone, or {not_applicable: true}. The asking agent's " +
   'call returns your answers at ' +
   'once, marked answered_by: reviewer, and the user sees no form. A call ' +
@@ -202,7 +211,7 @@ const SEND_BACK_ROUND_DESCRIPTION =
   `failing look's send-backs are spent, pass the form with ${ROUND_PASS_TOOL} ` +
   'and its fail verdict, and the user judges the look. A form send-back ' +
   'holds no fail: it sends the form back for research, with note required ' +
-  'and, in items, a note for each question or finding to research, settle ' +
+  'and, in items, a note for each answerable item to research, settle ' +
   'or re-ask, never a look item. A form is sent back at most ' +
   `${MAX_SEND_BACKS} times per asking session and form heading; past them, ` +
   `pass the form with ${ROUND_PASS_TOOL}. Either way the asking agent's ` +
@@ -243,7 +252,9 @@ const REVIEW_NOTE_SCHEMA = {
 
 const REVIEW_KIND_SCHEMA = {
   type: 'string',
-  description: "The item's kind: questions are question, findings finding.",
+  description:
+    "The item's kind id: the singular of the ask_round list it came in, such " +
+    'as question for questions and memory_review for memory_reviews.',
 };
 
 const REVIEW_INDEX_SCHEMA = {
@@ -328,7 +339,8 @@ function reviewItemsSchema(): Record<string, unknown> {
             action: {
               type: 'string',
               enum: [...FINDING_ACTIONS],
-              description: 'Required on a finding, refused on a question.',
+              description:
+                'Required on a finding, refused on every other kind.',
             },
             cite: {
               type: 'string',
@@ -357,7 +369,7 @@ export function formsTools(kinds: readonly MainItemKind[]): ToolDefinition[] {
   return [
     {
       name: ROUND_OPEN_TOOL,
-      description: askRoundDescription(),
+      description: askRoundDescription(kinds),
       inputSchema: {
         type: 'object',
         additionalProperties: false,
@@ -458,7 +470,7 @@ export function reviewToolDefinitions(): ToolDefinition[] {
                 },
               },
             },
-            description: 'Your answers, one per question and finding.',
+            description: 'Your answers, one per answerable item.',
           },
         },
       },
@@ -538,7 +550,7 @@ export function reviewToolDefinitions(): ToolDefinition[] {
               },
             },
             description:
-              'The questions and findings sent back, one per item; never a look item, whose send-back is its looks entry.',
+              'The answerable items sent back, one per item; never a look item, whose send-back is its looks entry.',
           },
         },
       },

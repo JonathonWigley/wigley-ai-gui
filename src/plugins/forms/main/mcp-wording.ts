@@ -279,9 +279,9 @@ function reasonNextOf(reason: RoundReason): string {
 
 // The tool result for a round result. Its keys keep this order, since the
 // tool text is the payload's JSON: `round_id` only when `context` names the
-// saved form; each registered kind's results at its resultKey in reverse
-// registration order, so a payload of the built-ins alone reads `answers,
-// findings, notices`; `note` only when the user wrote one, `answered_by` only
+// saved form; each registered kind's results at its resultKey, [] when the
+// round has none of its items, in reverse registration order, so a payload of
+// the built-ins alone reads `answers, memory_reviews, findings, notices`; `note` only when the user wrote one, `answered_by` only
 // on the reviewing session's answers, `earlier_heading` only on an earlier
 // round's answers, `rework` only on a round sent back, as send_back_round
 // built it. The one place main builds an AnswersPayload.
