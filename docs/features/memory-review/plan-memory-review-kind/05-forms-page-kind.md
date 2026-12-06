@@ -1,6 +1,6 @@
 # 05 — Forms page kind and default card
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · the default layout's first `cards.kinds` builder draws its own choices; no instance of that pattern exists yet
 Wave: 2 · Depends on: 01, 02
@@ -158,3 +158,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit 0950059a1 · proof: diff read: memoryReviewPageKind, MemoryReviewItemCard in layout.d.ts, BUILT_IN_PAGE_KINDS holds it, cards.kinds.memory_review in default layout.js; wave 2 typecheck passed · concerns: pollPageKind test fixture shares railOrder 15; test-rounds BUILT_IN_BODY_KEYS excludes memory_review (tests pass bodyKeys themselves); main/demo-steps.test.ts edited outside the file list

@@ -245,7 +245,7 @@ Critical path: 01 → 05 → 07 → 08 → 10
 - [x] [Retro readers in the ai repo](06-retro-readers.md)
 
 ### Wave 2
-- [ ] [Forms page kind and default card](05-forms-page-kind.md) — after 01, 02
+- [x] [Forms page kind and default card](05-forms-page-kind.md) — after 01, 02
 
 ### Wave 3
 - [ ] [Look sign-off on the first real render](07-look-sign-off.md) — after 05
@@ -268,6 +268,7 @@ Review base: d7ab3bce2
 - 03 · hard · 52225a072 · diff read: CARD_KEYS gain rule_name, intro, evidence, if_discarded; report memory_review field, decision_records, supersede_wording; prompt.md On approve mapping present; Python, no compile; tests wait for the gate · concerns: rule may be null on a malformed record (task 08 may block); failures cached per report; card.md § Fields does not list the new keys; decision_records PATH test relies on /bin/sh shebang scripts
 - 01 · hard · a7dcfddf2 · diff read: memoryReviewCard(input, deps) in src/shared/page/ui/memory-review-card.ts, kit.memoryReviewCard and MemoryReviewCardInput in kit.d.ts; wave 1 typecheck passed · concerns: no base-kit test of markdown through the kit's one mount; AGENTS.md § Architecture and DESIGN.md § Primitives wait for task 10; test-d line 84 chars may need oxfmt
 - 02 · hard · 141f87a5c · diff read: MEMORY_REVIEW_KIND_SPEC in src/plugins/forms/memory-review.ts with the pinned keys, memoryReviewKind registered between finding and question; wave 1 typecheck passed · concerns: golden regen ran the whole suite (8 failures in 2 files, mostly fixed, rerun denied): round.test.ts and memory-review-format.test.ts to watch at the gate; page fixtures lack memory_review_answers; docs say research is question-only (task 10)
+- 05 · hard · 0950059a1 · diff read: memoryReviewPageKind, MemoryReviewItemCard in layout.d.ts, BUILT_IN_PAGE_KINDS holds it, cards.kinds.memory_review in default layout.js; wave 2 typecheck passed · concerns: pollPageKind test fixture shares railOrder 15; test-rounds BUILT_IN_BODY_KEYS excludes memory_review (tests pass bodyKeys themselves); main/demo-steps.test.ts edited outside the file list
 ### Contract changes
 ### Rulings
 - Two repos, two review bases: app d7ab3bce2, ai repo d8ee3a83d (worktree branch memory-review-kind in each) — the plan spans both repos — a single base would miss the ai range · main agent
