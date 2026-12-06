@@ -279,5 +279,6 @@ Review base: d7ab3bce2
 - Task 07 look sign-off sent as round 1796582135-86238224 (attempt 1, held for the manager): renders .drive/mr-look/screenshots/memory-review-d13.png and memory-review-d14.png beside look-target/style2-factory-d4.png; drive run mr-look at 2292 wide with page zoom 2 (the live 1146-pt layout in real 2x), window made taller to fit each card · main agent
 - Task 07 round 1796582135-86238224 came back unanswered (user note: tall narrow cards unreadable); attempt 2 sent as round 1796582337-4cd84f96 with section crops (d13-1..3, d14-1..4 beside ref-1..4 crops of style2-factory-d4.png) at 2292x1329, zoom 2, plus a pre_existing finding: choice text breaks mid-word (overflow-wrap anywhere) · main agent
 - 07: sign-off attempt 2 sent back (choice label broke mid-word in the live-size card); fixed in forms.css 576f48bf7 (label keeps 8em per line, Recommended tag wraps below right-aligned); attempt 3 sent as round 1796582557-1b6ccb9b
+- 07: attempt 3 sent back (Recommended tag had dropped below the label; reference keeps it on the first line); fixed 70452d2e7 (label shrinks only to its longest word, no row wrap); attempt 4 sent as round 1796582708-2409c206
 ### Review rounds
 ### Test gate
