@@ -1,6 +1,6 @@
 # 09 — Remove the trial layouts
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · no code; copies five named folders to the plan folder, then deletes them after a grep check
 Wave: 5 · Depends on: 05 (the built card must draw before the trial layouts go), 07 (the look must be signed off first)
@@ -31,3 +31,5 @@ Done when: `ls /Users/jonathonwigley/.config/wigley-ai-gui/layouts/forms/` lists
 Commit:    the copy in `look-target/trial-layouts/`, as "Memory Review plan: keep the trial layouts before removing them" (git history keeps them after the plan folder closes)
 
 ## Proof
+
+Commit 4ec4f6df1 · proof: forms layouts folder holds only layout.d.ts; five folders copied to look-target/trial-layouts (diff -r identical); greps empty; pickLayout skips a missing name (pick.ts:17-26) · concerns: none

@@ -254,7 +254,7 @@ Critical path: 01 → 05 → 07 → 08 → 10
 - [ ] [Factory tab Memory Review card](08-factory-tab.md) — after 01, 03, 07
 
 ### Wave 5
-- [ ] [Remove the trial layouts](09-remove-trial-layouts.md) — after 05, 07
+- [x] [Remove the trial layouts](09-remove-trial-layouts.md) — after 05, 07
 - [ ] [Docs and doc re-read](10-docs.md) — after every code task
 - [ ] [Final verification](11-final-verification.md)
 
@@ -270,6 +270,7 @@ Review base: d7ab3bce2
 - 02 · hard · 141f87a5c · diff read: MEMORY_REVIEW_KIND_SPEC in src/plugins/forms/memory-review.ts with the pinned keys, memoryReviewKind registered between finding and question; wave 1 typecheck passed · concerns: golden regen ran the whole suite (8 failures in 2 files, mostly fixed, rerun denied): round.test.ts and memory-review-format.test.ts to watch at the gate; page fixtures lack memory_review_answers; docs say research is question-only (task 10)
 - 05 · hard · 0950059a1 · diff read: memoryReviewPageKind, MemoryReviewItemCard in layout.d.ts, BUILT_IN_PAGE_KINDS holds it, cards.kinds.memory_review in default layout.js; wave 2 typecheck passed · concerns: pollPageKind test fixture shares railOrder 15; test-rounds BUILT_IN_BODY_KEYS excludes memory_review (tests pass bodyKeys themselves); main/demo-steps.test.ts edited outside the file list
 - 07 · main agent (live look loop) · 3a2a19d59 · user signed off both cards (D13, D14) in round 1796583450-d887b7bc, attempt 6; fixes 576f48bf7, 70452d2e7, 3a2a19d59 · concerns: card markdown dep must render lists (check in 08); look rule 2292x1329 read as pixels at first, means points
+- 09 · standard · 4ec4f6df1 · forms layouts folder holds only layout.d.ts; five folders copied to look-target/trial-layouts (diff -r identical); greps empty; pickLayout skips a missing name (pick.ts:17-26) · concerns: none
 ### Contract changes
 ### Rulings
 - Two repos, two review bases: app d7ab3bce2, ai repo d8ee3a83d (worktree branch memory-review-kind in each) — the plan spans both repos — a single base would miss the ai range · main agent
@@ -284,5 +285,6 @@ Review base: d7ab3bce2
 - 07: attempt 4 answered untouched with the user's note that captures were too narrow (window was 1146x665 pt, half the live size); recaptured at 2292x1329 pt in real 2x (drive window 4584x2658, zoom 2), whole card plus whole window; attempt 5 sent as round 1796582977-301e7c34
 - 07: attempt 5 answered untouched (user: no full window, no narrow bars; render fresh or crop from a 16:9 window). Reference re-drawn by the trial layout memory-review-factory with the same D13/D14 content in drive run mr-ref; full width showed two real gaps (If discarded beside Record; markdown evidence list), fixed 3a2a19d59; attempt 6 sent as round 1796583450-d887b7bc with card crops only
 - 07: look signed off in round 1796583450-d887b7bc after 6 attempts; Proposed wording moved above the If discarded / Record pair row to match the trial · group 07
+- 09: ten saved rounds name memory-review-* (mostly screenshot paths); a missing layout draws default, pick.ts pickLayout · group 09
 ### Review rounds
 ### Test gate
