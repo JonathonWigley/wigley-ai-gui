@@ -162,4 +162,6 @@ Review base: 1d02835cd056059d66468cd21be055eb1c56efd2
 - Fix range ee89c8291 — tier High: process-lifecycle and event changes (processEnded/sessionEnded, busy waits, interrupt hold) → re-review, correctness lane
 - Re-review 1 (ee89c8291): NEEDS FIXES — 3 Important (#1 not-started write ignores interrupt hold, #2 background wait stalls the queue, #3 failed attach keeps a waiting restart), 4 Minor, 1 pre-existing doc; #1–#5 and #6 are repeats of R1 mechanisms (interrupt hold, busy-for-restart, drop on rest, close mid-swap) → step 7 list; picks: #2 option (a) with a background-wait notice, #5 notice by cause
 - Fix range 2dda61cf4 — tier High: queue-flow and restart-timing changes → re-review 2 (last cycle), correctness lane
+- Re-review 2 (2dda61cf4): NEEDS FIXES — 1 Important (open, repeat: a background-only wait runs only at a later harness idle), 3 Minor, 1 pre-existing open. Cycles spent: repo takes every recommendation, no form. Picks: #1 accept the delay, document it, Follow-up (step back on where a waiting restart runs, with the writeNextQueued seam); #2 #4 fix now; #3 fix now: work notice whenever outside work runs; #5 Follow-up
+- Last fix pass 07ca332cd — tier Medium: queue-release order at idle points; no re-review per step 8.1, covered by the test gate and live session
 ### Test gate
