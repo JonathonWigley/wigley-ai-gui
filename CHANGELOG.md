@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.63.0 — 2026-12-06
+
 ### Added
 
 - Managers in the side bar reorder by dragging a manager's card, its workers moving with it; the order survives restarts, and a new manager joins at the bottom. A grip shows at the card's end on hover.
