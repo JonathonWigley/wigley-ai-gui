@@ -1,6 +1,6 @@
 # 16 — Doc re-read
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · a doc-only task: prose checked against settled code
 Wave: 7 · Depends on: 12 (it reads the code left after the chatroom is gone), 15 (it greps the candidates 15 retires), 18 (it reads the finished retro scripts)
