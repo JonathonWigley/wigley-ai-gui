@@ -2766,6 +2766,7 @@ describe('managersMainPart', () => {
       file: JSON.stringify(LINKED),
       labels: row.labels,
     });
+    await flush();
 
     await part.callTool('m', 'tell_user', { text: 'Done' });
 
