@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.65.0 — 2026-12-06
+
 ### Changed
 
 - Managers settle small, functional form questions themselves as Decided notices, search the research store before they draft a recommendation for another agent, leave every repo change, commit and push to their workers, and say in chat only what the user would act on.
