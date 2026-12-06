@@ -44,7 +44,13 @@ const MARKED_ROW_ACTIVITY = {
 };
 
 // The tones with a status edge colour (`session-row-edge--<tone>`).
-const EDGE_TONES = new Set(['running', 'success', 'warning', 'attention', 'error']);
+const EDGE_TONES = new Set([
+  'running',
+  'success',
+  'warning',
+  'attention',
+  'error',
+]);
 
 // The row's tags on its title line, in order: a tag with an emphasis in a
 // tone with an edge solid when urgent, giving the row a status edge in its

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { chatRow } from '../../agent-form-fakes.test-support';
 import {
   NEEDS_YOU_ACTIVITY,
   type RowActivity,
@@ -22,7 +21,7 @@ function sources(...activities: RowActivity[]): RowActivitySource[] {
   }));
 }
 
-const SESSION = chatRow('m1', false);
+const SESSION = { headless: false };
 const QUIET: ManagerCardFacts = {
   activities: [],
   marked: false,

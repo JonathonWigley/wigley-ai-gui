@@ -54,7 +54,8 @@ export function managerCardTags(facts: ManagerCardFacts): ManagerCardTags {
   );
   return {
     headless: session?.headless === true ? HEADLESS_TAG : null,
-    profile: facts.profile === null ? null : { text: facts.profile, tone: 'neutral' },
+    profile:
+      facts.profile === null ? null : { text: facts.profile, tone: 'neutral' },
     error: isError ? ERROR_TAG : null,
     needsYou: isWaiting && !showsNeedsYou ? NEEDS_YOU_TAG : null,
   };

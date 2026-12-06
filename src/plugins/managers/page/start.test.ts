@@ -378,7 +378,10 @@ describe('managersPagePart', () => {
     ]);
     seen.ownLabel = tagsOf('m1');
     test.activitySlot.set('m1', [
-      { sourceId: 'chat', activity: { word: 'error', tone: 'error', rank: 30 } },
+      {
+        sourceId: 'chat',
+        activity: { word: 'error', tone: 'error', rank: 30 },
+      },
     ]);
     seen.error = tagsOf('m1');
     seen.worker = tagsOf('w1');

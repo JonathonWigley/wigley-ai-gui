@@ -35,7 +35,7 @@
   background: var(--wg-block-background);
   color: var(--wg-fg-secondary);
   font-size: var(--wg-text-12);
-  line-height: 20px;
+  line-height: calc(var(--wg-space-4) + var(--wg-space-1));
 }
 
 [data-layout-owner='managers'][data-layout='default']

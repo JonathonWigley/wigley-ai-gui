@@ -217,9 +217,10 @@ The worker note pinned at each process start stays a row instruction, not a mess
 ## The stop hold
 
 When the user stops a manager's turn, the mailbox holds every message to that manager (D51). The user's own messages
-and form answers still reach it, on chat's path. The manager's `move_on` tool, or Move on on its card, releases the
-hold, and the waiting messages arrive oldest first from the end of the current turn. The hold survives an app quit
-and a process end, and ends when the manager is closed. The card reads `held · N waiting` from the mailbox's count.
+and form answers still reach it, on chat's path. The manager's `move_on` tool, or the `managers.moveOn` command,
+releases the hold, and the waiting messages arrive oldest first from the end of the current turn. The hold survives
+an app quit and a process end, and ends when the manager is closed. The manager's card shows Needs you while
+`mailbox.views` reads the row `held`.
 
 ## The agent's tools
 
