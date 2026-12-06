@@ -255,7 +255,7 @@ Critical path: 04 → 05 → 06 → 10 → 09 → 12 → 16 → 17
 
 ## Run log
 
-Review base: 301f736c1 (was 6ba6c1edb before the third 2026-12-05 rebase, onto auri 1.51.0; c49b792d1 before the second 2026-12-05 rebase, onto auri 1.50.0; 1b1040461 before the first)
+Review base: 1733e032a (was 301f736c1 before the fourth 2026-12-05 rebase, onto auri 1.52.0; 6ba6c1edb before the third 2026-12-05 rebase, onto auri 1.51.0; c49b792d1 before the second 2026-12-05 rebase, onto auri 1.50.0; 1b1040461 before the first)
 
 ### Groups
 - 01 · deep · da7dbd5c9 · diff read: Produces present; wave 1 typecheck and lint pass (after cd31f953f, a46d8c079 oxfmt) · concerns: fake sends now confirm (sent then received), so other suites building the fake may change outcome at the gate; a refused host-id move leaves later hostSessionIdSettled calls waiting until close; followups.md auto-retro queue entry names the id collision this fixes
@@ -322,5 +322,6 @@ Review base: 301f736c1 (was 6ba6c1edb before the third 2026-12-05 rebase, onto a
 - Rebase ruling: 1e3b1870e also fixes two lint failures main itself carries (card-line.test importing agent-form-fakes across layers; a raw 20px line-height)
 - 12 data-folder ask (round 1796515891-4b88763e): user chose leave in place; nothing deleted; Work Harness asked (#6256) to track 'safe to delete after the messaging-rebuild install' as an initiative, per the user's note
 - Known failing test carried to the gate: managers/main/start.test.ts restore_ReconcilesEachRowWithItsRole gets one extra link-changed mail (failed before the rebase too)
+- Fourth rebase 2026-12-05: app onto origin/main 92bc190bb (auri 1.52.0, task-list-truth) — review base 301f736c1 is now 1733e032a; commits 01 d6dd9d903, 02 d123545d2, 04 23633ded8+f777f9cd3+8f45d8ab1, 11 39e0374e2, 05 d64b20cab+c8beb9c6d, 20 45ed71599, 07 7eb15f941, 13 ff854c74f, 08 516e495b9, 03 0ad788f3c, 06 92533b981, 21 f8bfbd77c, 19 01974448f, 10 00eb79867, 09 82f8aa5bb, 12 839e4e27c+b0b86e8ab, wave fixes 49dba5239/80025f610/c2b27d6f1, reconcile 8d5aba2a4, 16 a1bfdf48e; new reconcile 29d4db18c carries main's board-row fixture change (runStart, turnStartedAt) into board-rows.test.ts and lets agent-form-fakes import the forms and mailbox contracts; workflow design's turn-end reminder names the mailbox and board tools. ai onto origin/main 2f7834bb8: 05d869002 sweep, 18af2f33b (14), 7187d2c27 (18), 680d7fc81 (15), f9137d7f7 (16); a rejected candidate keeps main's added occurrence lines. Typecheck, lint, oxfmt, 8380 vitest (only the 3 known failures) and the retro suite pass — keeps both branches on main — none · main agent
 ### Review rounds
 ### Test gate
