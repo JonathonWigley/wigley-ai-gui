@@ -196,7 +196,7 @@ Critical path: 01 → 04 → 05 → 06
 - [x] [Run switch closes the earlier run](04-run-switch.md) — after 01, 03
 
 ### Wave 3
-- [ ] [Doc re-read](05-doc-re-read.md)
+- [x] [Doc re-read](05-doc-re-read.md)
 - [ ] [Final verification](06-final-verification.md)
 
 ## Run log
@@ -208,7 +208,9 @@ Review base: 97e7a7414
 - 02 · standard (compile fix on standard) · 5f5645590, 196381a2f · diff read; wave typecheck+lint clean after compile fix · concerns: other tests asserting exact toolStarted on Read/Grep/Skill not checked
 - 03 · deep (layer fix on deep) · 841ef5102, e632cd728, b4e586d7d fmt · diff read; wave typecheck+lint clean after layer fix and oxfmt · concerns: workflow, primer, audio-picker now depend on forms (forms off takes them down); engine-fakes startEngineMainPart passes no forms fake; hasOpenForm still counts after detach
 - 04 · deep · 9db0797f8 · diff read (Produces present: RunStart, runStart/turnStartedAt, at on signals, runWritten, MainWorkflow.label, SessionTask.run, startRun, TaskLedgerWatch.read); wave typecheck+lint clean after oxfmt · concerns: Done-when grep for settledTaskIds hits flow-store's load strip and its test (Decisions keep it); tests that claim without scripting a run now log a rejected intake run; sample self-test checklists after a run switch untested
+- 05 · standard · f4bcad711 (app), 9d485e059 (ai) · diff read: every listed doc checked against code at d3ef1869e/d40366025; task grep hits left are unrelated or deliberate · concerns: design.md carrySince column now holds the deciding signal's time for non-first claims and clears
 ### Contract changes
+- RunStart: carrySince number|null + decidedAt -> kind ('clear'|'workflow') + carrySince number (review 12, 13). SessionTask gains required added; run required (review 3, 11). intake task show --json prints added. TaskLedgerWatch.read resolves {items, lastUpdated}. WorkflowMainExports.holdFoldsUntil. MainWorkflow.claims takes SkillStartedSignal.
 ### Rulings
 - Two repos: app review base 97e7a7414 (above), ai review base e0a6a0abf (branch task-list-truth rebased on origin/main) — the plan targets both — main agent
 - load_items split: domain fold vs load_tasks/TaskLedger with runs; run event leaves a carried task's updated unchanged; reopen joins current run on any closed->open state move · group 01 · group 01
@@ -216,5 +218,8 @@ Review base: 97e7a7414
 - oxfmt --write run by the main agent on three wave-1 files (formatting only, tooling carve-out) · main agent
 - applyClaim answers only skillStarted (the only signal with at); conversationCleared.at is clock.now() in main; TaskLedgerWatch.read clears a pending debounce · group 04 · group 04
 - settledTaskIds stays only in flow-store's loader strip of old files and its test; the Done-when grep is read as 'no live use' · main agent
+- Review finding 2 fix departs from the finding: the run writer's re-read reports listChanged when a task's updated is at/after the turn start (floored to the second), since recording dropped reads would count the app's own task run as the agent's touch.
+- Review finding 14: workflow exports holdFoldsUntil; managers holds every fold until managers.json and chat's restore have set its first bases.
 ### Review rounds
+- Round 1 (pinned app 1d1ebf0f0, ai 1fe32b725): 5 lanes, NEEDS FIXES — 4 Important, 10 Minor, 1 pre-existing (left: cannot happen). Report: scratchpad review-1d1ebf0f0c8763423b9d05f5a92967674ff82c7b.md. Lead-applied 5ae645e98 (findings 1,5,6,7). Fix range app e8ba1f5ab, 41e67e57f, d3ef1869e + ai d40366025 (findings 2,3,4,8-14, BashOutput). Tier: High — run-write concurrency, startup fold ordering across plugins, ledger parse; re-review (correctness) runs.
 ### Test gate

@@ -1,6 +1,6 @@
 # 05 — Doc re-read
 
-Status: not started
+Status: done
 Type: Batch
 Rung: standard · doc-only: prose checked against committed code
 Wave: 3 · Depends on: 01 (reads its code), 02 (reads its code), 03 (reads its code), 04 (reads its code)
@@ -25,3 +25,7 @@ Also grep the app repo for prose that still states the old behaviour and fix eac
 Tests:     none — a doc change picks no test
 Done when: every line checked; each fix committed
 Commit:    one commit per repo for the group
+
+## Proof
+
+Commit f4bcad711 (app), 9d485e059 (ai) · proof: diff read: every listed doc checked against code at d3ef1869e/d40366025; task grep hits left are unrelated or deliberate · concerns: design.md carrySince column now holds the deciding signal's time for non-first claims and clears
