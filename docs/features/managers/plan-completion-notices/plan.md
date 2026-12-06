@@ -153,7 +153,7 @@ Critical path: 01 → 03 → 04 → 07
 - [x] [Completion-check handler](03-completion-check-handler.md) — after 02 (start.ts), 01 (chat/contract.ts)
 
 ### Wave 3
-- [ ] [Managers page registration](04-managers-page.md) — after 01, 02, 03 (chat/main/start.ts)
+- [x] [Managers page registration](04-managers-page.md) — after 01, 02, 03 (chat/main/start.ts)
 
 ### Wave 4
 - [ ] [Doc re-read](07-doc-re-read.md)
@@ -168,6 +168,7 @@ Review base: 5569b22b9
 - 02 · standard · 07042293f · diff read: TELL_USER in managers contract, createTellUserTool contributed mainAgentOnly with turnRoles reports; wave typecheck passed · concerns: start.test.ts fake sessions gained mark/label stubs; nothing run by the worker
 - 05 · standard · 82d645444 · diff read: hook.py stop gate, block on remind+text, second Stop command in hooks.json, HOOK_ROWS row, relay README entry; wave lint passed · concerns: nothing run by the worker
 - 03 · deep · a37ea7a8f · diff read: COMPLETION_CHECK_HOOK, createCompletionCheck with the four pinned deps, isMailOnlyTurn on ChatMainExports; wave typecheck and lint passed · concerns: managers start.test.ts changed outside Files (fakes needed addHookHandler); 'ask_round' literal where AGENTS.md prefers turnRoleOf (forms constant not importable from managers); rejected messagesOf logs nothing (deps carry no log); assumes the Stop hook is answered before chat's turnFinished clears the turn — unproved until the live session; AGENTS.md chat main exports list lacks isMailOnlyTurn (task 07)
+- 04 · standard · 8f4461de8 · diff read: managers page registers addMessageTool(mcp__plugin_auri_auri__tell_user), fake harness FAKE_TELL_TEXT turn; wave typecheck and lint passed · concerns: fake harness comment above FAKE_TELL_TEXT says it tells the manager (handed to 07); tell entry summary 'Done' assumes toolSummary's first-string fallback; drawn message proved only by 08
 ### Contract changes
 ### Rulings
 - Preflight: rebased completion-notices onto messaging-rebuild 8af20d12c (task 10 and mailbox.send present); Stop hook contract re-read and confirmed as planned; task 06 waits (rebuild task 14 not yet on ai main) — plan Preconditions — 06 lands later or the user decides · main agent
@@ -176,5 +177,7 @@ Review base: 5569b22b9
 - 01: EntryListDeps.isMessageTool written as a method, type-compatible with the plan's property · group 01
 - 05: test table split into three methods (reply rows, no-ask stops, exit-zero) · group 05
 - 03: reportsForget renamed forgetTurns, forgetting both trackers · group 03
+- 04: fake harness spells the tool name with a 'tell_user' literal (src/shared may not import plugins) · group 04
+- 04: emitToolTurn generalised from Bash-only to any tool · group 04
 ### Review rounds
 ### Test gate

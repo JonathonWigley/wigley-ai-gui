@@ -1,6 +1,6 @@
 # 04 — Managers page registration
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · one registration call following the page's other `chat` registrations
 Wave: 3 · Depends on: 01, 02, 03 (both list `src/plugins/chat/main/start.ts`)
@@ -26,3 +26,5 @@ Done when: `npm test -- src/plugins/managers src/shared/fake-agent-harness` pass
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 8f4461de8 · proof: diff read: managers page registers addMessageTool(mcp__plugin_auri_auri__tell_user), fake harness FAKE_TELL_TEXT turn; wave typecheck and lint passed · concerns: fake harness comment above FAKE_TELL_TEXT says it tells the manager (handed to 07); tell entry summary 'Done' assumes toolSummary's first-string fallback; drawn message proved only by 08
