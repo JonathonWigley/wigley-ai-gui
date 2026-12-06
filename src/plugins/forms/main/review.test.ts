@@ -947,6 +947,7 @@ function reviewHoldOf(
             .then((receipt) => (receipt === null ? [] : [receipt]));
     return { ok: true, id: requests.length, receipts };
   };
+  const presenter = options.presenter ?? { routed: true, running: false };
   const copies: { sessionId: string; text: string }[] = [];
   const logs: string[] = [];
   let route: PresenterRoute = {
