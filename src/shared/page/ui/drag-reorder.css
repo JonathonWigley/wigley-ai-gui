@@ -6,25 +6,30 @@
   opacity: 0.5;
 }
 
-/* The drop line sits on the item's edge, over its content, taking no space. */
-.ui-drag-reorder-item.is-drop-before::before,
-.ui-drag-reorder-item.is-drop-after::after {
-  content: '';
+/* The drop line: its own element, so it never meets an item's `::before` or
+   `::after` (a session row draws its status edge and nested rule there). A
+   drag draws it in the zone across the marked item, on the item's top edge for
+   a drop before it and on its last follower's bottom edge for a drop after,
+   over the content and taking no space. Drawn inside an item with no insets
+   set, it sits on that item's own top or bottom edge. */
+.ui-drag-reorder-zone {
+  position: relative;
+}
+
+.ui-drag-reorder-line {
   position: absolute;
-  left: 0;
-  right: 0;
+  top: var(--ui-drag-reorder-line-top, 0);
+  left: var(--ui-drag-reorder-line-start, 0);
+  right: var(--ui-drag-reorder-line-end, 0);
   z-index: 1;
   height: var(--wg-indicator-width);
   background: var(--wg-accent);
   pointer-events: none;
 }
 
-.ui-drag-reorder-item.is-drop-before::before {
-  top: 0;
-}
-
-.ui-drag-reorder-item.is-drop-after::after {
-  bottom: 0;
+.ui-drag-reorder-line.is-after {
+  top: auto;
+  bottom: var(--ui-drag-reorder-line-bottom, 0);
 }
 
 .ui-drag-reorder-zone.is-drop-target {

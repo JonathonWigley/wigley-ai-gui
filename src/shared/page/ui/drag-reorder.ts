@@ -8,6 +8,9 @@ const REORDER_TYPE = 'application/x-wigley-reorder';
 // its own press came before `dragstart`.
 const LOST_DRAG_END_EVENTS = ['pointerdown', 'keydown'] as const;
 
+// The class of the one drop line a mark draws in its zone.
+const LINE_CLASS = 'ui-drag-reorder-line';
+
 // A finished drop: the dragged item's key, the zone it landed on, and where it
 // lands among that zone's items other than the dragged one; 0 in an unordered
 // zone.
@@ -30,7 +33,10 @@ export interface DragReorderEvents {
 
 // A view registers what it drew and hears what a drop means; the order is the
 // view's to change. Each item lies inside its zone's element and items are
-// registered in drawn order, top to bottom; zones do not nest. `clear` undoes
+// registered in drawn order, top to bottom; zones do not nest. An item's
+// `followers` are elements drawn under it that move with it, such as its nested
+// rows: they fade with it while it drags, its midpoint spans them, and a drop
+// after it lines up under the last of them. `clear` undoes
 // every registration and ends a running drag, so a view calls it before it
 // redraws; `dispose` does the same when the view drops the primitive. A drag
 // whose `dragend` never comes ends at the next press or key press in the window,
@@ -47,6 +53,7 @@ export interface DragReorder {
     source: HTMLElement,
     key: string,
     zoneId: string,
+    followers?: readonly HTMLElement[],
   ): void;
   isDragging(): boolean;
   clear(): void;
@@ -61,14 +68,18 @@ interface Zone {
 
 interface Item {
   element: HTMLElement;
+  followers: readonly HTMLElement[];
   key: string;
   zoneId: string;
 }
 
-// The one drop mark on screen, so marks live in one zone at a time.
+// The one drop mark on screen, so marks live in one zone at a time: the state
+// class on `element`, and for a line the item it marks and the zone it draws in.
 interface DropMark {
   element: HTMLElement;
   state: 'is-drop-before' | 'is-drop-after' | 'is-drop-target';
+  item: Item | null;
+  zone: HTMLElement;
 }
 
 // Where a pointer at `pointerY` lands, counted without the dragged item:
@@ -88,9 +99,43 @@ export function dropIndex(
   return index;
 }
 
-function midpointOf(element: HTMLElement): number {
-  const { top, height } = element.getBoundingClientRect();
-  return top + height / 2;
+// The last element an item draws: its last follower, else itself.
+function tailOf(item: Item): HTMLElement {
+  return item.followers.at(-1) ?? item.element;
+}
+
+function midpointOf(item: Item): number {
+  const { top } = item.element.getBoundingClientRect();
+  const { top: tailTop, height } = tailOf(item).getBoundingClientRect();
+  return (top + tailTop + height) / 2;
+}
+
+// Draws `mark`'s line in its zone, across its item's head, on the head's top
+// edge for a drop before it and on its tail's bottom edge for a drop after.
+// Returns the line, or null for a zone mark, which draws none.
+function drawLine(mark: DropMark): HTMLElement | null {
+  if (mark.item === null) {
+    return null;
+  }
+  const zone = mark.zone.getBoundingClientRect();
+  const head = mark.item.element.getBoundingClientRect();
+  const line = document.createElement('div');
+  line.className = LINE_CLASS;
+  const isAfter = mark.state === 'is-drop-after';
+  line.classList.toggle('is-after', isAfter);
+  const startInset = head.left - zone.left;
+  const endInset = zone.left + zone.width - (head.left + head.width);
+  line.style.setProperty('--ui-drag-reorder-line-start', `${startInset}px`);
+  line.style.setProperty('--ui-drag-reorder-line-end', `${endInset}px`);
+  if (isAfter) {
+    const tail = tailOf(mark.item).getBoundingClientRect();
+    const bottomInset = zone.top + zone.height - (tail.top + tail.height);
+    line.style.setProperty('--ui-drag-reorder-line-bottom', `${bottomInset}px`);
+  } else {
+    line.style.setProperty('--ui-drag-reorder-line-top', `${head.top - zone.top}px`);
+  }
+  mark.zone.append(line);
+  return line;
 }
 
 function dropIndexIn(
@@ -104,7 +149,7 @@ function dropIndexIn(
   }
   const draggedIndex = zoneItems.indexOf(dragged);
   return dropIndex(
-    zoneItems.map((item) => midpointOf(item.element)),
+    zoneItems.map(midpointOf),
     pointerY,
     draggedIndex === -1 ? null : draggedIndex,
   );
@@ -121,12 +166,21 @@ function dropMarkIn(
   const others = zoneItems.filter((item) => item !== dragged);
   const last = others.at(-1);
   if (!zone.isOrdered || last === undefined) {
-    return { element: zone.element, state: 'is-drop-target' };
+    return {
+      element: zone.element,
+      state: 'is-drop-target',
+      item: null,
+      zone: zone.element,
+    };
   }
   const index = dropIndexIn(zone, zoneItems, dragged, pointerY);
-  return index < others.length
-    ? { element: others[index].element, state: 'is-drop-before' }
-    : { element: last.element, state: 'is-drop-after' };
+  const item = index < others.length ? others[index] : last;
+  return {
+    element: item.element,
+    state: index < others.length ? 'is-drop-before' : 'is-drop-after',
+    item,
+    zone: zone.element,
+  };
 }
 
 // HTML5 drag to reorder over drop zones. It acts only on a drag it started, so
@@ -137,6 +191,7 @@ export function createDragReorder(events: DragReorderEvents): DragReorder {
   let undos: (() => void)[] = [];
   let dragged: Item | null = null;
   let mark: DropMark | null = null;
+  let line: HTMLElement | null = null;
 
   const itemsOf = (zone: Zone) =>
     items.filter((item) => item.zoneId === zone.id);
@@ -153,8 +208,13 @@ export function createDragReorder(events: DragReorderEvents): DragReorder {
       return;
     }
     mark?.element.classList.remove(mark.state);
+    line?.remove();
+    line = null;
     next?.element.classList.add(next.state);
     mark = next;
+    if (next !== null) {
+      line = drawLine(next);
+    }
   };
 
   const endDrag = () => {
@@ -164,7 +224,9 @@ export function createDragReorder(events: DragReorderEvents): DragReorder {
     for (const type of LOST_DRAG_END_EVENTS) {
       window.removeEventListener(type, endDrag, true);
     }
-    dragged.element.classList.remove('is-dragging');
+    for (const element of [dragged.element, ...dragged.followers]) {
+      element.classList.remove('is-dragging');
+    }
     dragged = null;
     showMark(null);
     events.ended();
@@ -183,7 +245,9 @@ export function createDragReorder(events: DragReorderEvents): DragReorder {
     const transfer = event.dataTransfer!;
     transfer.setData(REORDER_TYPE, item.key);
     transfer.effectAllowed = 'move';
-    item.element.classList.add('is-dragging');
+    for (const element of [item.element, ...item.followers]) {
+      element.classList.add('is-dragging');
+    }
     dragged = item;
     for (const type of LOST_DRAG_END_EVENTS) {
       window.addEventListener(type, endDrag, true);
@@ -262,8 +326,8 @@ export function createDragReorder(events: DragReorderEvents): DragReorder {
       listen(element, 'dragleave', (event) => leave(zone, event));
       listen(element, 'drop', (event) => drop(zone, event));
     },
-    item(element, source, key, zoneId) {
-      const item: Item = { element, key, zoneId };
+    item(element, source, key, zoneId, followers = []) {
+      const item: Item = { element, followers, key, zoneId };
       items.push(item);
       element.classList.add('ui-drag-reorder-item');
       source.draggable = true;

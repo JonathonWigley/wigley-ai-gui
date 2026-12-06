@@ -407,7 +407,10 @@ The primitives, each a builder in `src/shared/page/ui/`:
 - **DragReorder** (`createDragReorder`): drag to reorder over one or more drop zones, each a list of keyed items
   (`ui-drag-reorder-item`, dragged by a source element inside it); the item where the drop would land carries
   `is-drop-before` or `is-drop-after`, an unordered zone (`ui-drag-reorder-zone`), or an ordered one holding no other
-  item, carries `is-drop-target`, and the dragged item `is-dragging`. A drop reports the item's key, the zone and the index it lands at among the zone's
+  item, carries `is-drop-target`, and the dragged item `is-dragging`. A before or after mark also draws the drop line,
+  its own element (`ui-drag-reorder-line`) in the zone across the marked item, so an item's own `::before` and
+  `::after` stay free. An item may carry followers drawn under it (a row's nested rows): they fade with it, and a drop
+  after it lines up under the last of them. A drop reports the item's key, the zone and the index it lands at among the zone's
   other items (0 in an unordered zone), so the view, not the primitive, changes the order. It acts only on drags it started, so file drops
   pass by. A view that drops it calls its `dispose`.
 
