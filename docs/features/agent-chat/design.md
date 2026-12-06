@@ -605,6 +605,29 @@ interview on 2026-10-23; this file is the record of both.
   `clear for session <id> ignored: chat is stopping` and does nothing. The app clears rather than passing `/clear` to
   Claude: Claude's own clear (measured on 2.1.314) keeps the same process, so its plugins and settings stay as loaded,
   and it moves the conversation to a new session id the row would not follow.
+- **Restart**: `/restart` (registered by the page's `restart-command.ts`, calling chat's `restart` channel call) starts
+  the row's process again on the same conversation and then compacts it, so the session loads the current pinned
+  rules (`addRowInstructions`), role settings, plugins, skills, MCP servers and settings. A resume alone keeps the
+  system prompt of the conversation's first start, from the `prompt_snapshot` Claude Code stores in the transcript;
+  a compaction on the resumed process takes the new text (R36.1, R36.2). Only the user runs it: it has no command,
+  menu item or agent tool. It works on every row, a manager's or a worker's.
+  - **When**: typed while a turn, a compaction or an attach runs, it waits, with the info notice `Restart waits for
+    the turn to end`, and runs when the row goes idle, before any queued message. A second `/restart` while one
+    waits or runs adds nothing. A resting row with a host id starts its process the same way; a row with no host id
+    has no conversation to reload and shows `Nothing to restart: this session's next start loads the current rules`.
+  - **Steps**: the old process is ended and its end awaited, so two processes never write one transcript; the roles
+    are read again; the process starts with the row's host id as a resume, with the row's mode and the model and
+    effort the user picked; then chat starts an app compaction with the reason `Restart: loading current rules`.
+    When the compaction ends, the row shows the info notice `Session restarted: current rules loaded`.
+  - **One continuous process**: the row's `running` stays true across the swap, the old process's exit fires no
+    `processEnded`, shows no exit notice and raises no turn-finished mark, and its later events are no longer live.
+    So the forms review hold keeps a manager's held forms and held answers (R36.3), the delivery hold, the queue and
+    the row's owner, role and headless flag stay as they were, and the job runner, auto-retro and factory, which act
+    on a process end, see none. The entries stay; the compaction draws as any app compaction does.
+  - **Failure**: a start that throws leaves the row resting with the error notice `Restart failed: <reason>`; a
+    compaction refused or ended other than done shows `Restarted, but the compaction failed: the old rules are still
+    loaded (<reason>)`.
+  - Planned in `session-restart/plan-session-restart/`, not built yet.
 - **Sign-in identity**: main runs one sign-in at a time. The page names each sign-in by an id it picks, since the
   sign-in's link can reach the page before `logIn` answers; the link, the end, the code and the cancel all carry it,
   and the dialog ignores a message for any other id. A cancel stops the sign-in at once, so another may start, and

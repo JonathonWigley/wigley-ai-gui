@@ -1,6 +1,6 @@
 ---
 name: manager-handoff
-description: 'Handing a manager session''s domain and workers to a new manager session, on another profile or as a fresh restart on the same one, so nothing is lost and nothing is re-asked of the user. Use when a session starts with `Take over as manager from …`; when the user tells a manager to hand off its work to a new manager it starts ("handoff your work to a new manager that you start"), move to another profile, restart or reload; or when the user tells a session to take over another manager''s work or domain ("handoff that other manager''s work to yourself, you are the new manager of that domain").'
+description: 'Handing a manager session''s domain and workers to a new manager session, on another profile or as a fresh restart on the same one, so nothing is lost and nothing is re-asked of the user. Use when a session starts with `Take over as manager from …`; when the user tells a manager to hand off its work to a new manager it starts ("handoff your work to a new manager that you start"), move to another profile, or start fresh in a new session, and when the user asks a manager to restart or reload (the app''s `/restart` may be all that is needed); or when the user tells a session to take over another manager''s work or domain ("handoff that other manager''s work to yourself, you are the new manager of that domain").'
 ---
 
 **Contents**
@@ -28,7 +28,10 @@ A reset on the same profile is the same handoff: the successor is a new session 
 The user starts a handoff in plain words; no key or button is involved. There are two routes:
 
 - **To the old manager**: "handoff your work to a new manager that you start", or any ask to hand off, move to
-  another profile, restart or reload. Run § Handing over. Its last step starts the successor with the takeover
+  another profile, or start fresh in a new session. Run § Handing over. When the user asks only to restart or reload
+  so the manager picks up new rules, plugins or skills, the app's `/restart` does that in place, keeping the session
+  and its workers: tell the user to type `/restart` in this chat, and hand off only when the user still wants a new
+  session. Its last step starts the successor with the takeover
   prompt, and the successor runs § Taking over.
 - **To a new session the user started**: "handoff that other manager's work to yourself, you are the new manager of
   that domain", naming the domain or the old manager's title. Run § Taking over from step 1, which finds the old

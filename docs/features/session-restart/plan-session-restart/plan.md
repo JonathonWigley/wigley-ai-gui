@@ -1,0 +1,148 @@
+# Session restart — plan
+
+Feature: session restart (`/restart`) · Implements: none · Ticket: none (intake I86, harness domain)
+Target: `main` of wigley-ai-gui · Written: 2026-12-05
+
+REQUIRED SUB-SKILL: Use wigley:make to implement this plan
+
+## Goal
+
+The user types `/restart` in any session's chat, a manager's or a worker's, and the session loads the current
+pinned rules (`addRowInstructions`: manager rules, standing instructions, role settings), plugins, skills and
+settings. The row, its conversation and its worker links stay. Afterwards the session carries on from a compaction
+summary, and nothing else in the app sees the restart: held forms stay held, queued deliveries wait, and no process
+end fires. Only the user runs it. It has no palette command, menu item or agent tool, and no all-managers form: the
+user types it in each session (user's answers, round 1796533339-855445fc).
+
+## Architecture
+
+Chat main gets one deep call, `restart(sessionId)`, next to `clear` in `src/plugins/chat/main/chat-sessions.ts`. It
+waits for idle, ends the old process and awaits that end, reads the roles again, starts the process as a resume of
+the same host id, then starts an app compaction. A resume alone keeps the conversation's first-start system prompt
+(R36.1). The compaction on the resumed process takes the new one (R36.2), and over the app's stream-json input the
+same process follows the new pin from then on (R36.4, measured at plan time). The swap is hidden inside chat. `running`
+stays true, `processEnded` does not fire, and the old process's events stop being live. Every listener on process
+state therefore stays as it is, including the forms review hold (R36.3), the job runner, auto-retro and factory. No
+listener gains a "restarting" flag to honour.
+
+The page registers `/restart` as an app slash command beside `/clear` (`src/plugins/chat/page/clear-commands.ts`
+is the pattern), calling a new `restart` channel call. Agents cannot reach it, because the call is on the page
+channel only and stays off `ChatMainExports`.
+
+```
+user types /restart ──> page restart-command.ts ──channel 'restart'──> chat main restart(sessionId)
+                                                                         │ busy? notice, wait for idle
+                                                                         │ end old process (await), running stays true
+                                                                         │ roles refresh → start(resume = host id)
+                                                                         │   └─ addRowInstructions asked (current pin)
+                                                                         │ app compaction 'Restart: loading current rules'
+                                                                         └ compactionEnded done → notice 'Session restarted: …'
+```
+
+## Preconditions
+
+`wigley:make` re-runs each check before the first subagent starts:
+
+- The base is current: `git -C <worktree> fetch origin && git -C <worktree> rebase origin/main` (or a merge when
+  the branch is shared). Two peer plans touch `src/plugins/chat/contract.ts` and may land first: Messaging Rebuild
+  (`plan-messaging-rebuild`, also changes how chat delivers messages) and Completion Notices
+  (`plan-completion-notices`, adds `ChatMainExports.isMailOnlyTurn`). After the rebase, re-read
+  `ChatChannel` in `src/plugins/chat/contract.ts` and the forms review hold's listener
+  (`grep -n "running" src/plugins/forms/main/review.ts`). Confirm the hold still releases only on a `running` flip,
+  and fix any name tasks 01–02 use.
+- Instruction Scopes (`plan-instruction-scopes`, task 06) adds next-turn notes of changed standing blocks. It
+  resets each row's baseline at every process start that reads the pin, so a restart needs no hook (their answer,
+  chatroom 6416). If it has landed, check that `grep -rn "ledgerByRow" src/plugins/managers` shows the reset in the
+  start path. If it has not landed, there is nothing to do.
+- `grep -n "async function clear\|function endForClear\|function restingStartOf\|function compact(" src/plugins/chat/main/chat-sessions.ts`
+  finds all four (measured at plan time at 5848, 5829, 4298, 4527; re-verify).
+- `grep -n "compact(): void" src/contracts/agent.ts` holds. `AgentProcess.compact()` throws while not idle and is
+  always followed by a `compactionStarted` and `compactionEnded` pair.
+
+## Docs written ahead
+
+Committed with this plan; task 03 re-reads them against the code and drops each "planned … not built yet" mark:
+
+- `docs/features/agent-chat/design.md` § Restart: the whole behaviour (when, steps, one continuous process, failure,
+  notice texts)
+- `agent-plugin/rules/manager.md` § Standing instructions: what `/restart` does for a manager
+- `agent-plugin/skills/manager-handoff/SKILL.md`: the description and § How a handoff starts send a plain "restart"
+  or "reload" ask to `/restart` first
+
+## Mandatory Reads
+
+- `docs/features/agent-chat/design.md` § Clear and § Restart (the bullets after **Sign-in** and before
+  **Sign-in identity**)
+- R36, `~/wigley-agents/research/reports/2026-12-06-manager-restart-resume/report.md` (three findings)
+- `AGENTS.md` § Intent, the chat plugin's entry in § Architecture (`grep -n "app slash commands" AGENTS.md`), and §
+  README, changelog and boundary
+- skills `wigley:writing-code`, `wigley:writing-tests`
+
+## Design Overview
+
+- **Name**: Restart, `/restart` (the user's word). No alias, no palette command (`/clear` has none either).
+- **Waiting**: during a turn, a compaction or an attach, the restart is pending. It shows the info notice
+  `Restart waits for the turn to end` and runs at the row's next idle, before any queued row is written. While a
+  restart is pending or running, `/restart` adds nothing.
+- **Rows with nothing to reload**: a row with no host id shows `Nothing to restart: this session's next start loads
+  the current rules` and does nothing. A resting row with a host id starts as below, with no process to end.
+- **Swap**: `await process.end()` comes before the start, so two processes never write one transcript. That is
+  unlike `clear`, whose end is fire-and-forget because its fresh process uses a new transcript. `running` is not
+  set false. The old process's `ended` is not live, so it raises no `processEnded`, exit notice or turn-finished
+  mark. `pid` takes the new process's value.
+- **Start**: the same roles refresh and start that `startResting` runs, with `resume` true (`session.sent`), so
+  `addRowInstructions` is asked as at any start. Mode, model and effort come from the row as at a relaunch.
+- **Compaction**: once the new process is idle, chat main's own app compaction runs with the reason
+  `Restart: loading current rules`. Its `compactionEnded` outcome `done` adds `Session restarted: current rules
+  loaded`. Any other outcome, or a refused start, adds the error notice `Restarted, but the compaction failed: the
+  old rules are still loaded (<reason>)`. Messages queued meanwhile go out after the compaction, as for any app
+  compaction.
+- **Kept**: entries, queue, delivery hold, review holds, owner, role, headless flag, active time and controls.
+- **Failure**: a start that throws rests the row with `Restart failed: <reason>` and rejects the channel call. The
+  page toasts it as with any slash command failure.
+- **Out of scope** (Decided): every relaunch still resumes with the first-start rules (R36.1), and the user asked
+  for a command, not an automatic compaction. No managers-plugin change.
+
+## File Structure
+
+- modify `src/plugins/chat/main/chat-sessions.ts`: `ChatSessions.restart(sessionId): Promise<void>` and its helpers
+  (01)
+- modify `src/plugins/chat/contract.ts`: `ChatChannel` gains `restart(sessionId: string): Promise<void>` beside
+  `clear` (01)
+- modify `src/plugins/chat/main/start.ts`: `api.channel.handle('restart', …)` with `ignoredInPreview`, as `clear`
+  (01)
+- test `src/plugins/chat/main/chat-sessions.test.ts` (01)
+- create `src/plugins/chat/page/restart-command.ts`: `addRestartCommand(deps): Disposable` (02)
+- test `src/plugins/chat/page/restart-command.test.ts` (02)
+- modify `src/plugins/chat/page/start.ts`: registers it after `addClearCommands` (02)
+- modify `CHANGELOG.md`: one `### Added` line under `## Unreleased` (02)
+- modify the three docs above (03)
+
+## Tasks
+
+> `wigley:make` ticks a box once its group is committed and proved, and sets `Status: done` in the
+> task document in the same change. The run is done when every box is ticked.
+
+Critical path: 01 → 02 → 03 → 04
+
+### Wave 1
+- [ ] [Chat main restart](01-chat-main-restart.md)
+
+### Wave 2
+- [ ] [The /restart command](02-restart-command.md) — after 01
+
+### Wave 3
+- [ ] [Doc re-read](03-doc-re-read.md) — after 01, 02
+
+### Wave 4
+- [ ] [Final verification](04-final-verification.md) — after 03
+
+## Run log
+
+Review base: <sha, written by wigley:make at preflight>
+
+### Groups
+### Contract changes
+### Rulings
+### Review rounds
+### Test gate

@@ -655,7 +655,10 @@ A standing instruction is a rule the user sets for how you work from now on: "al
   weekly decisions review in the Factory tab.
 - The app pins the domain's `process` decisions on every manager session of the domain at each start, under
   `Standing instructions (<domain>)`. A resumed conversation keeps the instructions of its first start, so read
-  `decision show <domain> --kind process` after a compaction too.
+  `decision show <domain> --kind process` after a compaction too. The user's `/restart` in your chat starts your
+  process again and compacts it, which loads the current pin: you carry on from the compaction's summary with the
+  re-reads above, and nothing else changes. `/restart` is planned in `session-restart/plan-session-restart/`, not
+  built yet.
 - With no domain, only this session's conversation holds them, and a successor cannot read them: say so to the user
   when one is given.
 

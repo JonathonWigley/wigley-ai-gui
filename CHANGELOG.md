@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- A manager asked in plain words to restart or reload points the user to `/restart` first, and hands off to a new session only when the user still wants one.
+
 ## 1.54.0 — 2026-12-05
 
 ### Changed
