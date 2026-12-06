@@ -66,7 +66,7 @@ const ROWS: Row[] = [
     ended: false,
     limits: [40],
     isError: false,
-    text: 'Saved "Theirs" as the agent title; the user\'s own title "Mine" shows until they clear it.',
+    text: 'Saved "Theirs" as the agent title; the user\'s own title "Mine" shows until they clear it. Only when the user asked you to rename this session, replace their title with run_command "sessions.setTitle" and the title as its argument.',
     stored: 'Theirs',
   },
   {

@@ -543,6 +543,78 @@ describe('sessions view side bar', () => {
     expect(headerOf(setup, 'beta').title).toBe('beta');
   });
 
+  // Breaks on a section row's drop not saved, saved under the wrong section,
+  // drawn without its nested rows after it, or marking the Favorites drop
+  // boxes.
+  it('sectionDrag_DroppedTopRow_SavesAndDrawsTheSectionOrder', () => {
+    const uiState = fakeUiState([]);
+    const setup = sessionsViewSetup(undefined, undefined, undefined, {
+      uiState,
+    });
+    setup.sections.add({
+      ...nestingSection(),
+      claims: (row) => ['p1', 'c1', 'p2'].includes(row.sessionId),
+      reorderTopRows: true,
+    });
+    setup.view.render(stateWith([...NESTING_ROWS, rowIn('p2', 'alpha')]));
+    const [list] = findAll(setup.sideBar, 'session-sidebar');
+    const dropRow = (id: string, clientY: number) => {
+      const [zone] = findAll(setup.sideBar, 'session-section-groups');
+      const dataTransfer = fakeTransfer();
+      const row = drawnRowOf(setup, id);
+      row.fire('dragstart', { dataTransfer });
+      expect(list.classList.contains('is-reordering')).toBe(false);
+      zone.fire('drop', { dataTransfer, clientY });
+      row.fire('dragend', { dataTransfer });
+    };
+
+    dropRow('p1', 1);
+    const sectionRows = () =>
+      drawnRows(setup.sideBar)
+        .map(drawnId)
+        .filter((id) => ['p1', 'c1', 'p2'].includes(id));
+    expect(sectionRows()).toEqual(['p2', 'p1', 'c1']);
+    expect(uiState.get('section-orders')).toEqual({ 'plugin-a': ['p2', 'p1'] });
+
+    dropRow('p1', -1);
+    expect(sectionRows()).toEqual(['p1', 'c1', 'p2']);
+    expect(uiState.get('section-orders')).toEqual({ 'plugin-a': ['p1', 'p2'] });
+
+    // Neither drag lands in the other's zone.
+    const drawnBefore = drawnRows(setup.sideBar).map(drawnId);
+    const crossDrop = (source: FakeElement, zoneIndex: number) => {
+      const dataTransfer = fakeTransfer();
+      source.fire('dragstart', { dataTransfer });
+      findAll(setup.sideBar, 'session-section-groups')[zoneIndex].fire('drop', {
+        dataTransfer,
+        clientY: -1,
+      });
+      source.fire('dragend', { dataTransfer });
+    };
+    crossDrop(drawnRowOf(setup, 'p2'), 1);
+    crossDrop(headerOf(setup, 'gamma'), 0);
+    expect(drawnRows(setup.sideBar).map(drawnId)).toEqual(drawnBefore);
+    expect(uiState.get('section-orders')).toEqual({ 'plugin-a': ['p1', 'p2'] });
+  });
+
+  // Breaks if a render during a section row's drag draws the rows away under
+  // it, or the held draw never lands once the drag ends.
+  it('sectionDrag_RenderMidDrag_HoldsTheDrawUntilTheDragEnds', () => {
+    const setup = sessionsViewSetup();
+    setup.sections.add({ ...nestingSection(), reorderTopRows: true });
+    setup.view.render(stateWith(NESTING_ROWS));
+    const row = drawnRowOf(setup, 'p1');
+    const dataTransfer = fakeTransfer();
+
+    row.fire('dragstart', { dataTransfer });
+    setup.view.render(stateWith([...NESTING_ROWS, rowIn('x2', 'beta')]));
+    expect(drawnRowOf(setup, 'p1')).toBe(row);
+    expect(drawnRows(setup.sideBar).map(drawnId)).not.toContain('x2');
+
+    row.fire('dragend', { dataTransfer });
+    expect(drawnRows(setup.sideBar).map(drawnId)).toContain('x2');
+  });
+
   it('sidebarDrag_HoldsRedrawsAndMarksReorderingOnTheNextTick', () => {
     let tick: (() => void) | null = null;
     const setup = sessionsViewSetup(undefined, undefined, undefined, {

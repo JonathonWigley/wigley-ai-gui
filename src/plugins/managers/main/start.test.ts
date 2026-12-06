@@ -29,6 +29,8 @@ import {
   chatEntriesSlot,
   chatMainKey,
   chatSessionSlot,
+  type LaunchCheck,
+  type LaunchCheckInput,
 } from '../../chat/contract';
 import {
   type FormsMainExports,
@@ -70,11 +72,19 @@ import {
   EMPTY_MANAGERS_STATE,
   type Initiative,
   type ManagersState,
+  managersDomainPendingSlot,
+  managersDomainsSlot,
   managersInitiativesSlot,
   managersStateSlot,
 } from '../contract';
 import { intakeOpen } from '../contract.test-support';
+import { AGENT_GUARD_HOOK } from './agent-guard';
 import { COMPLETION_CHECK_HOOK } from './completion-check';
+import {
+  attachRefusal,
+  domainPendingNote,
+  LAUNCH_REFUSAL,
+} from './domain-status';
 import { MANAGERS_FILE } from './managers-store';
 import { taggedNote, UNTAGGED_NOTE } from './role-notes';
 import { standingChangedNote, standingRereadNote } from './standing-notes';
@@ -320,7 +330,8 @@ const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
 // `presenterOf` from the last route and records each tool contribution for `callTool`, and a fake chat whose
 // `restored()` settles at `restored.resolve()`, whose `sendIntoTurn` records each message and joins the turn, whose
 // `userTyped` gives `m` the one message `yes, push it to origin`, whose `pickControl` records each call in `picks`,
-// whose row readers `rowNote` asks, whose chat-only readers `isChatOnly` asks, counting each `changed()` in
+// whose row readers `rowNote` asks, whose launch checks `launchChecks` holds until their dispose and `launchRefusal`
+// asks, whose chat-only readers `isChatOnly` asks, counting each `changed()` in
 // `chatOnlyChanges`, and a fake mailbox that records each `send`, `hold` and `release` in `mailbox`, in call order,
 // each send taken and each release resolving 2, and a fake agent-commands that holds each exemption added until
 // its registration's dispose, and a fake workflow that records each `setBase` call in `baseCalls`, and a fake forms
@@ -332,7 +343,8 @@ const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
 // fake chat's `launch` resolves `launched`, its `close` records each call in `closes`, and its `profileOf` reads the
 // row's `chat.session`; the fake sessions' `setTitle` records each call in `titlesSet` and sets the row's user title.
 // The fake sessions keeps each hook handler for `askHook`, the fake chat's `isMailOnlyTurn` is true for every row, and
-// the fake mailbox's `messagesOf` lists one `result` message, `RESULT_MAIL_ID`, for every row.
+// the fake mailbox's `messagesOf` lists one `result` message, `RESULT_MAIL_ID`, for every row, and records each send's
+// `data` by its row in `sentData`.
 // `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, …. `lines` leaves out the
 // initiatives watch's `intake` lines, which a start with no `intake` run scripted logs, the standing instructions'
 // `decision` lines, which a manager whose ledger is scripted with no `decision` run logs, the research index's
@@ -357,10 +369,13 @@ async function startPart(options: PartOptions = {}) {
   // Each `sendIntoTurn` call, as [session id, text].
   const intoTurn: [string, string][] = [];
   const mailbox: MailboxCall[] = [];
+  // Each send's `data`, as [to, data].
+  const sentData: [string, unknown][] = [];
   const picks: PickCall[] = [];
   const exemptions: RiskyExemption[] = [];
   const readers: RowReader[] = [];
   const chatOnlyReaders: ChatOnlyReader[] = [];
+  const launchChecks: LaunchCheck[] = [];
   let chatOnlyChanges = 0;
   const roles = new Map<string, string | null>(
     Object.entries(options.roles ?? {}),
@@ -489,6 +504,15 @@ async function startPart(options: PartOptions = {}) {
             userTyped: (sessionId: string) =>
               sessionId === 'm' ? ['yes, push it to origin'] : [],
             isMailOnlyTurn: () => true,
+            addLaunchCheck(check: LaunchCheck) {
+              launchChecks.push(check);
+              // Untracked, so only the part's own dispose removes the check, not the harness's stop.
+              return {
+                dispose: () => {
+                  launchChecks.splice(launchChecks.indexOf(check), 1);
+                },
+              };
+            },
             addChatOnly(read: ChatOnlyReader) {
               chatOnlyReaders.push(read);
               return consumer.track({
@@ -579,6 +603,7 @@ async function startPart(options: PartOptions = {}) {
           ({
             send: async (request: SendRequest) => {
               mailbox.push(['send', request.to[0], request.kind, request.body]);
+              sentData.push([request.to[0], request.data]);
               return {
                 ok: true,
                 id: mailbox.length,
@@ -660,6 +685,7 @@ async function startPart(options: PartOptions = {}) {
     restored,
     intoTurn,
     mailbox,
+    sentData,
     // Each mailbox send, as [to, kind, body].
     mailed: () =>
       mailbox.flatMap((call) =>
@@ -710,6 +736,17 @@ async function startPart(options: PartOptions = {}) {
     isChatOnly: (rowId: string) =>
       chatOnlyReaders.some((read) => read({ rowId })),
     chatOnlyChanges: () => chatOnlyChanges,
+    launchChecks,
+    // The first text the live launch checks give, in registration order, as chat asks them; null when none gives one.
+    launchRefusal: (input: LaunchCheckInput): string | null => {
+      for (const check of launchChecks) {
+        const text = check(input);
+        if (text !== null) {
+          return text;
+        }
+      }
+      return null;
+    },
     // Every live row reader's text for the row, joined as chat joins them; null when none gives one. A process start
     // then fires `chat.processStarted`, as chat does once the instructions are built; an attach to a process already
     // running (`attached`) fires none.
@@ -1044,6 +1081,63 @@ function standingNotesMailed(part: Part): [string, string][] {
       kind === 'standing-changed' ? [[to, body] as [string, string]] : [],
     );
 }
+// What the part tells the domain's watchers: `managers.domainPending`, each `domain-pending` event as [to, body] with
+// each one's data as [to, data], each manager row's `managers.domains`, and each `domain ` line logged.
+function domainView(part: Part) {
+  const { state } = part.harness;
+  return {
+    pending: state.read(managersDomainPendingSlot, 'test').get(),
+    notes: part
+      .mailed()
+      .flatMap(([to, kind, body]) =>
+        kind === 'domain-pending' ? [[to, body]] : [],
+      ),
+    data: part.sentData.filter(
+      ([, data]) =>
+        (data as { kind?: string } | null)?.kind === 'domain-pending',
+    ),
+    domains: Object.fromEntries(state.read(managersDomainsSlot, 'test').all()),
+    lines: part.lines().filter((line) => line.startsWith('domain ')),
+  };
+}
+
+// Scripts `intake` to list the one domain ledger `docs`, whose manager session is `managerSession`, holding no item,
+// and writes its charter so the watch lists and shows it again.
+async function rescriptDocsLedger(part: Part, managerSession: string) {
+  const { processes } = part.harness;
+  processes.script(
+    'intake',
+    ['ledgers', '--json'],
+    exitedZero(
+      JSON.stringify({
+        version: 1,
+        ledgers: [
+          {
+            ledger: 'docs',
+            kind: 'domain',
+            manager_session: managerSession,
+            path: '/domains/docs/intake.jsonl',
+          },
+        ],
+      }),
+    ),
+  );
+  processes.script(
+    'intake',
+    ['show', 'docs', '--json'],
+    exitedZero(
+      JSON.stringify({
+        version: 1,
+        ledger: 'docs',
+        manager_session: managerSession,
+        items: [],
+      }),
+    ),
+  );
+  await part.harness.files.write('/domains/docs/domain.json', '{}\n');
+  await settleRuns();
+}
+
 const STANDING_LINES =
   'D32 [push] Push only when the user asks — why: pushes reach the team — user 2026-12-01\n' +
   'D33 [merge] Merge with --no-ff — why: keeps the history — user 2026-12-02 (until 2026-12-31)';
@@ -1075,7 +1169,10 @@ describe('managersMainPart', () => {
 
     await part.harness.stop();
 
-    expect(part.harness.counts()).toEqual(noCounts);
+    expect({
+      counts: part.harness.counts(),
+      launchChecks: part.launchChecks.length,
+    }).toEqual({ counts: noCounts, launchChecks: 0 });
   });
 
   it.each([
@@ -1577,9 +1674,12 @@ describe('managersMainPart', () => {
       file: JSON.stringify(LINKED),
     });
     await flush();
+    await scriptLedger(part, 'docs', 'Other', []);
+    const pending = part.harness.state.read(managersDomainPendingSlot, 'test');
 
     const stage = await part.enterDemo();
     const withDemo = part.slot();
+    const pendingWithDemo = pending.get();
     await expect(part.call('toggleManager', 'd1')).rejects.toThrow(
       'Auri Build Master is a demo session',
     );
@@ -1590,6 +1690,7 @@ describe('managersMainPart', () => {
     const afterClose = { slot: part.slot(), released: part.released() };
     stage.dispose();
     const afterDispose = part.slot();
+    const pendingAfterDispose = pending.get();
 
     const demoLinked: ManagersState = {
       managers: {
@@ -1602,16 +1703,20 @@ describe('managersMainPart', () => {
     expect({
       stage: stage.sessions,
       withDemo,
+      pendingWithDemo,
       afterClose,
       afterDispose,
+      pendingAfterDispose,
     }).toEqual({
       stage: { boss: 'd1', audit: 'd5' },
       withDemo: demoLinked,
+      pendingWithDemo: ['d5'],
       afterClose: {
         slot: demoLinked,
         released: { events: [], messages: [] },
       },
       afterDispose: LINKED,
+      pendingAfterDispose: ['m'],
     });
     expect(savedState(await part.fileAfterStop())).toEqual(LINKED);
   });
@@ -3372,6 +3477,483 @@ describe('managersMainPart', () => {
     ).toEqual([STANDING_ARGS, workerRulesArgs('harness')]);
   });
 
+  // Breaks if a manager no charter names is not told, told twice in one spell, or missing from the slot.
+  it('domainPending_UnboundManager_OneNoteAndTheSlot', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    await scriptLedger(part, 'docs', 'Other', []);
+    const first = domainView(part);
+
+    await rescriptDocsLedger(part, 'Other');
+
+    const told = {
+      pending: ['m'],
+      notes: [['m', domainPendingNote('Docs')]],
+      data: [['m', { kind: 'domain-pending', title: 'Docs' }]],
+      domains: { m: [] },
+      lines: ['domain pending: Docs'],
+    };
+    expect({ first, afterReread: domainView(part) }).toEqual({
+      first: told,
+      afterReread: told,
+    });
+  });
+
+  // Breaks if a manager a charter names is told it has no domain, or the slot misses its domain.
+  it('domainPending_BoundManager_NoneSent', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+
+    await scriptDocsLedger(part, []);
+
+    expect(domainView(part)).toEqual({
+      pending: [],
+      notes: [],
+      data: [],
+      domains: { m: ['docs'] },
+      lines: [],
+    });
+  });
+
+  // Breaks if a missing or failing `intake` marks a manager pending.
+  it.each<{ given: string; setup: (part: Part) => void }>([
+    {
+      given: 'no intake program',
+      setup: (part) => part.harness.processes.scriptProgram('intake', null),
+    },
+    {
+      given: 'a failed ledgers run',
+      setup: (part) =>
+        part.harness.processes.script('intake', ['ledgers', '--json'], {
+          code: 1,
+          stdout: '',
+          stderr: 'boom\n',
+          timedOut: false,
+        }),
+    },
+  ])('domainPending_IntakeUnread_NoRowPending: $given', async (test) => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    test.setup(part);
+
+    part.harness.advance(60_000);
+    await settleRuns();
+
+    expect(domainView(part)).toEqual({
+      pending: [],
+      notes: [],
+      data: [],
+      domains: { m: [] },
+      lines: [],
+    });
+  });
+
+  // Breaks if a rename does not move the manager's domain to its new title, or the row turns pending or loses the
+  // domain before the list names the new title.
+  it('domainRebind_Rename_MovesTheDomainAndStaysBound', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    await scriptDocsLedger(part, []);
+    part.harness.processes.script(
+      'decision',
+      ['rebind', 'docs', '--manager', 'Renamed'],
+      exitedZero(''),
+    );
+
+    part.rows.set('m', sessionRow('m', 'Renamed'));
+    await settleRuns();
+    const moved = domainView(part);
+    await rescriptDocsLedger(part, 'Renamed');
+
+    const bound = {
+      pending: [],
+      notes: [],
+      data: [],
+      domains: { m: ['docs'] },
+      lines: [],
+    };
+    expect({
+      rebinds: part.harness.processes.runs
+        .filter(
+          ({ command, args }) => command === 'decision' && args[0] === 'rebind',
+        )
+        .map(({ args }) => args.join(' ')),
+      moved,
+      listed: domainView(part),
+    }).toEqual({
+      rebinds: ['rebind docs --manager Renamed'],
+      moved: bound,
+      listed: bound,
+    });
+  });
+
+  // Breaks if a manager untagged mid-move keeps the moved domain once tagged again, though no charter names its title.
+  it('domainRebind_UntaggedMidMove_ForgetsTheMove', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    await scriptDocsLedger(part, []);
+    const run = deferred<ProcessResult>();
+    part.harness.processes.script(
+      'decision',
+      ['rebind', 'docs', '--manager', 'Renamed'],
+      run.promise,
+    );
+
+    part.rows.set('m', sessionRow('m', 'Renamed'));
+    await flush();
+    await part.changeRole('m', 'reviewer');
+    await part.changeRole('m', 'manager');
+    run.resolve(exitedZero(''));
+    await settleRuns();
+
+    expect(domainView(part).domains).toEqual({ m: [] });
+  });
+
+  // Breaks if a manager whose domain move is refused stays bound to a domain no charter gives it, or is not told.
+  it('domainPending_RenameRebindRefused_EntersPending', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    await scriptDocsLedger(part, []);
+    part.harness.processes.script(
+      'decision',
+      ['rebind', 'docs', '--manager', 'Renamed'],
+      { code: 1, stdout: '', stderr: 'busy\n', timedOut: false },
+    );
+
+    part.rows.set('m', sessionRow('m', 'Renamed'));
+    await settleRuns();
+
+    expect(domainView(part)).toEqual({
+      pending: ['m'],
+      notes: [['m', domainPendingNote('Renamed')]],
+      data: [['m', { kind: 'domain-pending', title: 'Renamed' }]],
+      domains: { m: [] },
+      lines: ['domain pending: Renamed'],
+    });
+  });
+
+  // Breaks if a failed list after a good one clears a pending row, or a list that returns tells a row already told this
+  // spell again.
+  it('domainPending_ListFailsThenReturns_StaysPendingWithNoSecondNote', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    await scriptLedger(part, 'docs', 'Other', []);
+    const pending = part.harness.state.read(managersDomainPendingSlot, 'test');
+    const first = pending.get();
+
+    part.harness.processes.script('intake', ['ledgers', '--json'], {
+      code: 1,
+      stdout: '',
+      stderr: 'boom\n',
+      timedOut: false,
+    });
+    await part.harness.files.write('/domains/docs/domain.json', '{}\n');
+    await settleRuns();
+    const whileFailed = pending.get();
+    await scriptLedger(part, 'docs', 'Other', []);
+    await settleRuns();
+
+    expect({
+      first,
+      whileFailed,
+      after: pending.get(),
+      notes: domainView(part).notes.length,
+    }).toEqual({ first: ['m'], whileFailed: ['m'], after: ['m'], notes: 1 });
+  });
+
+  // Breaks if the domain status waits on a ledger's `show`, so a first `show` that fails holds every manager out of
+  // pending.
+  it('domainPending_ShowFails_PendingFromTheList', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    const { processes } = part.harness;
+    processes.script(
+      'intake',
+      ['ledgers', '--json'],
+      exitedZero(
+        JSON.stringify({
+          version: 1,
+          ledgers: [
+            {
+              ledger: 'docs',
+              kind: 'domain',
+              manager_session: 'Other',
+              path: '/domains/docs/intake.jsonl',
+            },
+          ],
+        }),
+      ),
+    );
+    processes.script('intake', ['show', 'docs', '--json'], {
+      code: 1,
+      stdout: '',
+      stderr: 'ValueError: bad line\n',
+      timedOut: false,
+    });
+
+    part.harness.advance(60_000);
+    await settleRuns();
+
+    expect(domainView(part).pending).toEqual(['m']);
+  });
+
+  // Breaks if a failed list, or one naming no domain ledger, after a good one empties a bound manager's
+  // `managers.domains` or makes it pending and tells it, so its hub header loses its domain while the domains stand.
+  it.each<{ given: string; list: ProcessResult; logged: string }>([
+    {
+      given: 'a failed ledgers run',
+      list: { code: 1, stdout: '', stderr: 'boom\n', timedOut: false },
+      logged: 'intake ledgers exited 1',
+    },
+    {
+      given: 'a list naming no domain ledger',
+      list: exitedZero(JSON.stringify({ version: 1, ledgers: [] })),
+      logged: 'intake lists no domain ledger to watch',
+    },
+  ])(
+    'domains_ListUnreadAfterGoodRead_KeepsTheDomains: $given',
+    async (test) => {
+      const part = await startPart({
+        rows: ROWS,
+        roles: { m: 'manager' },
+        file: JSON.stringify(LINKED),
+      });
+      await flush();
+      await scriptDocsLedger(part, []);
+
+      part.harness.processes.script('intake', ['ledgers', '--json'], test.list);
+      await part.harness.files.write('/domains/docs/domain.json', '{}\n');
+      await settleRuns();
+      const logged = part.harness.logs.some(({ message }) =>
+        message.startsWith(test.logged),
+      );
+
+      const { pending, notes, domains } = domainView(part);
+      expect({ logged, pending, notes, domains }).toEqual({
+        logged: true,
+        pending: [],
+        notes: [],
+        domains: { m: ['docs'] },
+      });
+    },
+  );
+
+  // Breaks if a charter naming a pending manager leaves it pending, or its spell's end is not logged.
+  it('domainPending_Bound_ClearsAndLogs', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    await scriptLedger(part, 'docs', 'Other', []);
+
+    await rescriptDocsLedger(part, 'Docs');
+
+    expect(domainView(part)).toEqual({
+      pending: [],
+      notes: [['m', domainPendingNote('Docs')]],
+      data: [['m', { kind: 'domain-pending', title: 'Docs' }]],
+      domains: { m: ['docs'] },
+      lines: ['domain pending: Docs', 'domain set: Docs'],
+    });
+  });
+
+  // Breaks if a pending manager's worker launch goes on, a launch with the managers role or any launch of a bound
+  // manager, a worker or an unread intake is refused, or the refusal is not logged.
+  it.each<{
+    given: string;
+    // The domain ledger's manager session; no ledger read when null.
+    ledgerManager: string | null;
+    caller: string;
+    role: string | null;
+    // Chat's default role, which a launch with no role takes; `worker` when not given.
+    defaultRole?: string;
+    expected: string | null;
+  }>([
+    {
+      given: 'a pending manager with no role',
+      ledgerManager: 'Other',
+      caller: 'm',
+      role: null,
+      expected: LAUNCH_REFUSAL,
+    },
+    {
+      given: 'a pending manager with the managers role',
+      ledgerManager: 'Other',
+      caller: 'm',
+      role: 'manager',
+      expected: null,
+    },
+    {
+      given: 'a pending manager with no role while chat defaults to managers',
+      ledgerManager: 'Other',
+      caller: 'm',
+      role: null,
+      defaultRole: 'manager',
+      expected: null,
+    },
+    {
+      given: 'a worker of a pending manager',
+      ledgerManager: 'Other',
+      caller: 'w',
+      role: null,
+      expected: null,
+    },
+    {
+      given: 'a bound manager',
+      ledgerManager: 'Docs',
+      caller: 'm',
+      role: null,
+      expected: null,
+    },
+    {
+      given: 'intake unread',
+      ledgerManager: null,
+      caller: 'm',
+      role: null,
+      expected: null,
+    },
+  ])('launchCheck_PendingManagerStartsNoWorker: $given', async (test) => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+      defaultRole: test.defaultRole,
+    });
+    await flush();
+    if (test.ledgerManager !== null) {
+      await scriptLedger(part, 'docs', test.ledgerManager, []);
+    }
+
+    const refusal = part.launchRefusal({
+      callerRowId: test.caller,
+      role: test.role,
+    });
+
+    expect({
+      refusal,
+      lines: part
+        .lines()
+        .filter((line) => line.startsWith('start_session refused')),
+    }).toEqual({
+      refusal: test.expected,
+      lines:
+        test.expected === null
+          ? []
+          : ['start_session refused: Docs has no domain'],
+    });
+  });
+
+  // Breaks if the page links a worker to a manager with no domain, or refuses it with no text or log line.
+  it('attach_ToPendingManager_RefusedWithText', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    await scriptLedger(part, 'docs', 'Other', []);
+
+    await expect(part.call('attach', 'p', 'm')).rejects.toThrow(
+      attachRefusal('Docs'),
+    );
+
+    expect({ slot: part.slot(), lastLine: part.lines().at(-1) }).toEqual({
+      slot: LINKED,
+      lastLine: `attach refused: ${attachRefusal('Docs')}`,
+    });
+  });
+
+  // Breaks if a manager with no domain holds on to a worker the page detaches.
+  it('detach_FromPendingManager_Detaches', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    await scriptLedger(part, 'docs', 'Other', []);
+
+    await part.call('attach', 'w', null);
+
+    expect(part.slot()).toEqual({ ...LINKED, workers: {} });
+  });
+
+  // Breaks if a resting manager is sent no note, whose next process start would then be its only word.
+  it.each<{ given: string; running: readonly string[] }>([
+    { given: 'resting', running: [] },
+    { given: 'running', running: ['m'] },
+  ])('domainPending_RestingManager_StillSent: $given', async (test) => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+      running: test.running,
+    });
+    await flush();
+
+    await scriptLedger(part, 'docs', 'Other', []);
+
+    expect(domainView(part).notes).toEqual([['m', domainPendingNote('Docs')]]);
+  });
+
+  // Breaks if a pending manager's process start misses the note, puts it before the rules, or a bound one gets it.
+  it.each<{ given: string; managerSession: string; text: string }>([
+    {
+      given: 'pending',
+      managerSession: 'Other',
+      text: `${PINNED_MANAGER_READ}\n\n${domainPendingNote('Docs')}`,
+    },
+    { given: 'bound', managerSession: 'Docs', text: PINNED_MANAGER_READ },
+  ])('domainPending_ProcessStart_PinsTheNote: $given', async (test) => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+      pinnedRules: true,
+    });
+    await flush();
+    part.harness.processes.script('decision', ownArgs('docs'), exitedZero(''));
+
+    await scriptLedger(part, 'docs', test.managerSession, []);
+    await flush();
+
+    expect(part.rowNote({ rowId: 'm', startedBy: null })).toBe(test.text);
+  });
+
   // Breaks if a tool loses its reporting mark, so a call counts as the turn's own work, its main-agent-only mark, or
   // tell_user its mark as reaching the user.
   it.each<{ name: string; reachesUser?: string[] }>([
@@ -3465,6 +4047,51 @@ describe('managersMainPart', () => {
     });
 
     expect(reply.remind).toBe(row.remind);
+  });
+
+  // Breaks if a real manager's foreground Agent call is not moved to the background, or a worker's, a demo manager's,
+  // an unlinked session's or another request's is.
+  it.each<{
+    given: string;
+    sessionId: string;
+    mode: string;
+    background: boolean;
+  }>([
+    {
+      given: 'a real manager',
+      sessionId: 'm',
+      mode: 'agent',
+      background: true,
+    },
+    { given: 'its worker', sessionId: 'w', mode: 'agent', background: false },
+    {
+      given: 'a demo manager',
+      sessionId: 'd1',
+      mode: 'agent',
+      background: false,
+    },
+    {
+      given: 'an unlinked session',
+      sessionId: 'n',
+      mode: 'agent',
+      background: false,
+    },
+    {
+      given: 'another request',
+      sessionId: 'm',
+      mode: 'stop',
+      background: false,
+    },
+  ])('agentGuard_MovesOnlyManagers: $given', async (row) => {
+    const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
+    await flush();
+    await part.enterDemo();
+
+    const reply = await part.askHook(AGENT_GUARD_HOOK, row.sessionId, {
+      mode: row.mode,
+    });
+
+    expect(reply.background).toBe(row.background);
   });
 
   // Breaks if a user's stop of a real manager does not hold it, or a stop of a worker or a demo manager, or a turn

@@ -26,8 +26,27 @@ export function electronDrivenWindow(window: BrowserWindow): DrivenWindow {
     hasPainted = false;
     navigations += 1;
     pendingRuns.rejectAll();
+    // A drag the old page held went with it.
+    heldDragData = null;
   });
   webContents.on('render-process-gone', () => pendingRuns.rejectAll());
+  // DevTools detaches the debugger when it opens, so each call attaches it
+  // again when needed.
+  const attachDebugger = () => {
+    if (!webContents.debugger.isAttached()) {
+      webContents.debugger.attach();
+    }
+  };
+  // The data of the drag `Input.setInterceptDrags` holds, null while none is.
+  let heldDragData: unknown = null;
+  webContents.debugger.on('message', (_event, method, params) => {
+    if (method === 'Input.dragIntercepted') {
+      heldDragData = (params as { data: unknown }).data;
+    }
+  });
+  webContents.debugger.on('detach', () => {
+    heldDragData = null;
+  });
   webContents.on('paint', () => {
     hasPainted = true;
   });
@@ -53,12 +72,8 @@ export function electronDrivenWindow(window: BrowserWindow): DrivenWindow {
     },
     setSize: (width, height) => window.setContentSize(width, height),
     focus: () => webContents.focus(),
-    // DevTools detaches the debugger when it opens, so each call attaches it
-    // again when needed.
     async emulateFocus() {
-      if (!webContents.debugger.isAttached()) {
-        webContents.debugger.attach();
-      }
+      attachDebugger();
       await webContents.debugger.sendCommand(
         'Emulation.setFocusEmulationEnabled',
         { enabled: true },
@@ -88,6 +103,29 @@ export function electronDrivenWindow(window: BrowserWindow): DrivenWindow {
       };
       webContents.on('console-message', onMessage);
       return { dispose: () => webContents.off('console-message', onMessage) };
+    },
+    async holdDrags(enabled) {
+      attachDebugger();
+      heldDragData = null;
+      await webContents.debugger.sendCommand('Input.setInterceptDrags', {
+        enabled,
+      });
+    },
+    hasHeldDrag: () => heldDragData !== null,
+    async sendDrag(step, at) {
+      if (heldDragData === null) {
+        throw new Error('No drag is held to carry');
+      }
+      const data = heldDragData;
+      if (step === 'drop') {
+        heldDragData = null;
+      }
+      await webContents.debugger.sendCommand('Input.dispatchDragEvent', {
+        type: step,
+        x: at.x,
+        y: at.y,
+        data,
+      });
     },
   };
 }

@@ -77,6 +77,7 @@ import {
 } from './set-headless-tool';
 import { callerGuard, createToolCallers } from './tool-callers';
 import {
+  createLaunchChecks,
   START_SESSION_TOOL,
   startSessionToolSession,
 } from './start-session-tool';
@@ -336,31 +337,30 @@ export function createHarnessFollower(
 // reading profiles as the registry publishes them in `core.agentHarnesses`;
 // keeps the open ones saved with their titles and queued messages, and on start
 // restores them, re-attaching each to its process the session host still runs,
-// holding relay connects until the rows are open, and on a restart keeps
-// their rows for the restarted part's restore to adopt; lets a harness's
-// sessions wait, detached, while it is gone from `core.agentHarnesses` (ending
-// a process with no settled host id, which it cannot find again) and
-// re-attaches them when it is back; stops every process on
-// request, leaves them running on quit, tells the host how long to keep idle
-// ones, asks every session it starts to name its row, lists and archives
-// the saved ones, shows their processes' permission requests and hands the
-// user's answers back, starts a session for any agent that calls the
-// `start_session` tool, sets a session's headless flag for its main agent's
-// `set_headless` call, keeps the recent project folders and serves them
-// merged with the harness's, signs profiles in and out (cancelling a running
-// sign-in when the page loads again or the part is disposed), registers its
-// chat layouts, opens the layout preview's sample session (held apart from
-// chat's sessions, with no process), offers a drive run its fixtures,
-// and exports to other plugins a background launch, a send, clear, active time,
-// headless, unattended and sender-name reads on the sessions it holds, the agent
-// that made a tool call in one of them, a close of every session in a folder or
-// of one session, a registration of
-// instructions every later session start carries, a registration of send gates,
-// one of the idle compaction threshold a start passes, one of the resume
-// sections the start prompt lists, and one of the pool provider a pool
-// project's clones come from. It names each row's project from the `projects`
-// setting for the side bar, and lists the projects and a project's saved
-// sessions for the start prompt.
+// holding relay connects until the rows are open, and on a restart keeps their
+// rows for the restarted part's restore to adopt; lets a harness's sessions
+// wait, detached, while it is gone from `core.agentHarnesses` (ending a process
+// with no settled host id, which it cannot find again) and re-attaches them
+// when it is back; stops every process on request, leaves them running on quit,
+// tells the host how long to keep idle ones, asks every session it starts to
+// name its row, lists and archives the saved ones, shows their processes'
+// permission requests and hands the user's answers back, starts a session for
+// any agent that calls the `start_session` tool, sets a session's headless flag
+// for its main agent's `set_headless` call, keeps the recent project folders
+// and serves them merged with the harness's, signs profiles in and out
+// (cancelling a running sign-in when the page loads again or the part is
+// disposed), registers its chat layouts, opens the layout preview's sample
+// session (held apart from chat's sessions, with no process), offers a drive
+// run its fixtures, and exports to other plugins a background launch, a send,
+// clear, active time, headless, unattended and sender-name reads on the
+// sessions it holds, the agent that made a tool call in one of them, a close of
+// every session in a folder or of one session, a registration of instructions
+// every later session start carries, a registration of send gates, one of the
+// launch checks `start_session` asks before it launches, one of the idle
+// compaction threshold a start passes, one of the resume sections the start
+// prompt lists, and one of the pool provider a pool project's clones come from.
+// It names each row's project from the `projects` setting for the side bar, and
+// lists the projects and a project's saved sessions for the start prompt.
 export const chatMainPart: MainPart<typeof chatManifest> = {
   manifest: chatManifest,
   start(api: ChatApi) {
@@ -629,6 +629,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
     const defaultProfile = (sessionId: string | null) =>
       (sessionId === null ? null : profileOf(sessionId)) ??
       defaultHarnessProfile();
+    const launchChecks = createLaunchChecks(services.log);
     sessions.contributeTools(
       [START_SESSION_TOOL],
       startSessionToolSession({
@@ -643,6 +644,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         projects: () => projects,
         isAbsolute: (folder) => services.paths.isAbsolute(folder),
         stat: (folder) => services.files.stat(folder),
+        launchRefusal: (input) => launchChecks.refusal(input),
         log: services.log,
       }),
     );
@@ -826,6 +828,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       roleRules: (role) => chat.roleRules(role),
       onRoleChanged: (listener) => consumer.track(chat.onRoleChanged(listener)),
       addSendGate: (gate) => consumer.track(chat.addSendGate(gate)),
+      addLaunchCheck: (check) => consumer.track(launchChecks.add(check)),
       addSendPrefix: (read) => consumer.track(chat.addSendPrefix(read)),
       addChatOnly: (read) => consumer.track(chat.addChatOnly(read)),
       addIdleCompactThreshold: (read) =>

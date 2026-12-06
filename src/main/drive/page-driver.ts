@@ -164,10 +164,27 @@ export async function click(
 // The pointer fields every input of a left-button drag carries.
 const DRAG_POINTER = { button: 'left' as const, clickCount: 1 };
 
+// Holds the HTML5 drags the page starts, so a drag carries them; a window that
+// cannot hold one still drags, as a plain press and moves.
+async function tryHoldDrags(
+  window: DrivenWindow,
+  enabled: boolean,
+): Promise<void> {
+  try {
+    await window.holdDrags(enabled);
+  } catch {
+    // The drag still presses and moves; only an HTML5 drop is lost.
+  }
+}
+
 // Presses the left button at the centre of the first element `selector`
 // matches and moves by `(dx, dy)` in ten even steps a key gap apart with the
 // button held, leaving it held; resolves to the end point, where `release`
-// lifts it. Throws as `pressPointOf` does before sending anything.
+// lifts it. An HTML5 drag the press starts moves with the pointer, its
+// `dragenter` and `dragover` at each move after it began, as an OS drag
+// session would send them; one that begins on the last move enters at the end
+// point. Throws as `pressPointOf` does before sending anything; a later throw
+// lifts the button first.
 export async function dragAndHold(
   window: DrivenWindow,
   selector: string,
@@ -175,6 +192,8 @@ export async function dragAndHold(
   dy: number,
 ): Promise<{ x: number; y: number }> {
   const start = await pressPointOf(window, selector);
+  const end = { x: start.x + dx, y: start.y + dy };
+  await tryHoldDrags(window, true);
   const held: HeldButton[] = [HELD_BUTTONS.left];
   window.sendInput({
     type: 'mouseDown',
@@ -182,27 +201,68 @@ export async function dragAndHold(
     ...DRAG_POINTER,
     modifiers: held,
   });
-  for (let move = 1; move <= DRAG_MOVES; move++) {
+  let hasEntered = false;
+  // Moves a held drag to `at`, entering the page first.
+  const carryTo = async (at: { x: number; y: number }) => {
+    if (!hasEntered) {
+      await window.sendDrag('dragEnter', at);
+      hasEntered = true;
+    }
+    await window.sendDrag('dragOver', at);
+  };
+  let lastAt = start;
+  try {
+    for (let move = 1; move <= DRAG_MOVES; move++) {
+      await wait(KEY_GAP_MS);
+      lastAt = {
+        x: start.x + (dx * move) / DRAG_MOVES,
+        y: start.y + (dy * move) / DRAG_MOVES,
+      };
+      if (window.hasHeldDrag()) {
+        await carryTo(lastAt);
+      } else {
+        window.sendInput({
+          type: 'mouseMove',
+          ...lastAt,
+          ...DRAG_POINTER,
+          modifiers: held,
+        });
+      }
+    }
+    // The page hears of a drag the last move started only after it.
     await wait(KEY_GAP_MS);
-    const x = start.x + (dx * move) / DRAG_MOVES;
-    const y = start.y + (dy * move) / DRAG_MOVES;
-    window.sendInput({
-      type: 'mouseMove',
-      x,
-      y,
-      ...DRAG_POINTER,
-      modifiers: held,
-    });
+    if (window.hasHeldDrag() && !hasEntered) {
+      await carryTo(end);
+    }
+  } catch (error) {
+    await liftButton(window, lastAt);
+    throw error;
   }
-  return { x: start.x + dx, y: start.y + dy };
+  return end;
 }
 
-// Lifts the left button a `dragAndHold` left held, at `at`.
-export function release(
+// Lifts the left button and stops holding drags.
+async function liftButton(
   window: DrivenWindow,
   at: { x: number; y: number },
-): void {
+): Promise<void> {
   window.sendInput({ type: 'mouseUp', ...at, ...DRAG_POINTER, modifiers: [] });
+  await tryHoldDrags(window, false);
+}
+
+// Lifts the left button a `dragAndHold` left held, at `at`, dropping there the
+// HTML5 drag it carried; the button lifts even when the drop throws.
+export async function release(
+  window: DrivenWindow,
+  at: { x: number; y: number },
+): Promise<void> {
+  try {
+    if (window.hasHeldDrag()) {
+      await window.sendDrag('drop', at);
+    }
+  } finally {
+    await liftButton(window, at);
+  }
 }
 
 // Drags as `dragAndHold` does and releases the button at the end point.
@@ -212,7 +272,7 @@ export async function drag(
   dx: number,
   dy: number,
 ): Promise<void> {
-  release(window, await dragAndHold(window, selector, dx, dy));
+  await release(window, await dragAndHold(window, selector, dx, dy));
 }
 
 // The bounding box of the first element `selector` matches, or null when

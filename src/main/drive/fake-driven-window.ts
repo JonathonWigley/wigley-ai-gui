@@ -1,5 +1,6 @@
 import {
   type ConsoleMessage,
+  type DragStep,
   type DrivenInput,
   createPendingRuns,
   type DrivenWindow,
@@ -15,7 +16,8 @@ export type FakeAnswer = [fragment: string, answer: () => unknown];
 // when none does), keeps the content size `setContentWidth` and `setSize` set
 // (800 x 600 at start) for `contentSize` to return, resolves `capture` to
 // `screen.captured`, counts the navigations a test makes with `navigate`, and
-// lets a test paint frames and write console messages to its listeners. As the
+// lets a test paint frames and write console messages to its listeners, and
+// records the HTML5 drags it holds and carries in `dragging`. As the
 // Electron adapter does, `navigate` rejects every `run` still pending with
 // `PageNavigatedError`; an answer that returns a promise which never settles
 // models a lost call.
@@ -29,6 +31,13 @@ export function fakeDrivenWindow(answers: FakeAnswer[] = []) {
     failure: null,
   };
   const screen: { captured: Uint8Array | null } = { captured: null };
+  // Whether drags are held, whether one is (a test sets `isHeld` as the page
+  // starting one), and each step `sendDrag` carried it through.
+  const dragging: {
+    holding: boolean;
+    isHeld: boolean;
+    steps: ({ step: DragStep } & { x: number; y: number })[];
+  } = { holding: false, isHeld: false, steps: [] };
   const size = { width: 800, height: 600 };
   let navigations = 0;
   const pendingRuns = createPendingRuns();
@@ -73,6 +82,20 @@ export function fakeDrivenWindow(answers: FakeAnswer[] = []) {
       consoleListeners.add(listener);
       return { dispose: () => consoleListeners.delete(listener) };
     },
+    holdDrags: async (enabled) => {
+      dragging.holding = enabled;
+      dragging.isHeld = false;
+    },
+    hasHeldDrag: () => dragging.isHeld,
+    sendDrag: async (step, at) => {
+      if (!dragging.isHeld) {
+        throw new Error('No drag is held to carry');
+      }
+      dragging.steps.push({ step, ...at });
+      if (step === 'drop') {
+        dragging.isHeld = false;
+      }
+    },
   };
   const paint = (png: Uint8Array, at: number) => {
     for (const listener of frameListeners) {
@@ -88,5 +111,14 @@ export function fakeDrivenWindow(answers: FakeAnswer[] = []) {
     navigations += 1;
     pendingRuns.rejectAll();
   };
-  return { window, inputs, focused, screen, navigate, paint, writeConsole };
+  return {
+    window,
+    inputs,
+    focused,
+    screen,
+    dragging,
+    navigate,
+    paint,
+    writeConsole,
+  };
 }

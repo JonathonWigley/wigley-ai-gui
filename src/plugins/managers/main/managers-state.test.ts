@@ -164,7 +164,14 @@ describe('managers state', () => {
     expect(reconciled(STATE, rowId, role, 'manager').kind).toBe(expected);
   });
 
-  it.each([
+  it.each<{
+    given: string;
+    rowId: string;
+    managerId: string | null;
+    // The managers `isDomainPending` names; none when absent.
+    pending?: string[];
+    expected: ReturnType<typeof attach>;
+  }>([
     {
       given: 'a manager naming itself is refused as self before is-a-manager',
       rowId: 'm',
@@ -225,9 +232,34 @@ describe('managers state', () => {
       managerId: null,
       expected: { kind: 'same' },
     },
-  ])('attach_RefusesOrLinks: $given', ({ rowId, managerId, expected }) => {
-    expect(attach(STATE, rowId, managerId)).toEqual(expected);
-  });
+    {
+      given: 'a worker to a domain-pending manager is refused',
+      rowId: 'p',
+      managerId: 'm',
+      pending: ['m'],
+      expected: { kind: 'refused', refusal: 'domain-pending' },
+    },
+    {
+      given: 'a detach from a domain-pending manager detaches',
+      rowId: 'w1',
+      managerId: null,
+      pending: ['m'],
+      expected: {
+        kind: 'changed',
+        state: { ...STATE, workers: { w2: 'm' } },
+        released: null,
+      },
+    },
+  ])(
+    'attach_RefusesOrLinks: $given',
+    ({ rowId, managerId, pending, expected }) => {
+      const isDomainPending = (id: string) => (pending ?? []).includes(id);
+
+      expect(attach(STATE, rowId, managerId, isDomainPending)).toEqual(
+        expected,
+      );
+    },
+  );
 
   it.each([
     {
@@ -606,8 +638,8 @@ describe('managers state', () => {
     roleApplied(withEnded, 'm', null, 'manager');
     roleApplied(withEnded, 'w1', 'manager', 'manager');
     reconciled(withEnded, 'm', 'worker', 'manager');
-    attach(withEnded, 'p', 'm');
-    attach(withEnded, 'w1', null);
+    attach(withEnded, 'p', 'm', () => false);
+    attach(withEnded, 'w1', null, () => false);
     toggleAnswers(withEnded, 'm');
     tookOver(withEnded, 'n', 'm', everyRowOpen);
     tookOver(withEnded, 'n', 'e', everyRowOpen);

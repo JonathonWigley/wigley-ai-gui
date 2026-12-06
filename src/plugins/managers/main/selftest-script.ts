@@ -8,6 +8,7 @@ import {
   type SessionsMainExports,
   stepToSessionRow,
 } from '../../sessions/contract';
+import { MANAGERS_FIXTURE_DOMAIN } from './selftest-fixture';
 
 // The self-test's project folders, one session each, made under the self-test's home. Each folder's name is its
 // row's side bar label.
@@ -17,7 +18,7 @@ const BOSS_FOLDER = 'managers-selftest-boss';
 const CONNECTED_FOLDER = 'managers-selftest-connected';
 // The first messages, and so each row's title.
 const WORKER_TITLE = 'managers self-test worker';
-const BOSS_TITLE = 'managers self-test boss';
+export const BOSS_TITLE = 'managers self-test boss';
 // The profile the boss launches under, and so its card's profile tag.
 const BOSS_PROFILE = 'work';
 
@@ -89,13 +90,15 @@ const GROUPS: SelfTestGroup[] = [
       {
         keys: ['l'],
         expect: `[sessions] activated ${BOSS_FOLDER}`,
-        why: 'The hub header carries the Answers forms tag.',
+        why: "The hub header carries the Answers forms tag beside the fixture's Domain tag.",
       },
       {
         keys: [' ', 'b', 'f'],
         expect: `[managers] answers forms on: ${BOSS_TITLE}`,
         alsoExpect: [
-          new RegExp(`^\\[managers\\] tags ${BOSS_TITLE}: Answers forms$`),
+          new RegExp(
+            `^\\[managers\\] tags ${BOSS_TITLE}: Answers forms, Domain: ${MANAGERS_FIXTURE_DOMAIN}$`,
+          ),
         ],
         screenshot: 'answers-tag',
       },

@@ -705,6 +705,12 @@ export interface SidebarSection {
   // user, over a foot holding only the row parts' `briefBuild`s. Left out,
   // top rows draw as every other row; nested rows are never brief.
   briefTopRows?: true;
+  // Set, the user orders the section's top rows by dragging them, each with
+  // its nested rows: the order is saved in the page's `uiState` under
+  // `section-orders`, a reload keeps it, and a top row it holds no place for
+  // draws after the placed ones, newest first. Left out, top rows draw newest
+  // first.
+  reorderTopRows?: true;
 }
 
 // What a section draws at its header's end: `build` draws into `parent`, its
@@ -797,7 +803,8 @@ export const NEEDS_YOU_ACTIVITY: RowActivity = {
 // `parentOf` names when the section claims that parent and the parent is a
 // top row of the section; every other claimed row is a top row, so a chain
 // draws one level deep and a cycle draws both as top rows. A section draws its
-// top rows newest first, each followed by its nested rows, newest first; a
+// top rows newest first, or in the user's order with `reorderTopRows`, each
+// followed by its nested rows, newest first; a
 // `parentOf` that throws counts as null and is logged. A row with nested rows
 // folds and unfolds by `za` in the Sessions list or a click on its chevron;
 // the folded row ids live in the page's `uiState` under `folded`, a reload

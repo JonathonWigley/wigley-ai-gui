@@ -2062,6 +2062,32 @@ describe('chat main part', () => {
       expected: [[{ text: 'hi', images: [] }]],
     },
     {
+      contribution: 'a launch check',
+      contribute: (view: ChatMainExports) => view.addLaunchCheck(() => 'no'),
+      observe: async (chat: ReturnType<typeof startChatPart>) => {
+        const contribution = chat.contributions.find(({ tools }) =>
+          tools.some((tool) => tool.name === 'start_session'),
+        );
+        const result = await contribution
+          ?.start({
+            id: 'relay-row',
+            info: {
+              sessionId: 'host-relay',
+              projectDir: '/p',
+              harness: 'claude',
+              rowId: null,
+            },
+          })
+          .call(
+            'start_session',
+            { prompt: 'hi' },
+            { toolUseId: null, signal: new AbortController().signal },
+          );
+        return result?.content[0]?.text.startsWith('Launched session') ?? false;
+      },
+      expected: true,
+    },
+    {
       contribution: 'a send prefix',
       contribute: (view: ChatMainExports) =>
         view.addSendPrefix(() => ({ text: 'NOTE', delivered: () => {} })),

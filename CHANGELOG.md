@@ -10,6 +10,78 @@ changes for the user.
 
 - Stale-rule reviews arrive as Memory Review cards, in forms and in the Factory tab, with Keep, Discard and Replace.
 
+## 1.67.1 — 2026-12-06
+
+### Fixed
+
+- Manager cards in the side bar, and cards on the Board, drag again: pressing and dragging one moves it to where it is dropped, where before the press showed the grab cursor and nothing moved.
+- The drive's `drag` carries an HTML5 drag the press starts and drops it at the end point, so a drive run can check a drag-to-reorder end to end.
+
+## 1.67.0 — 2026-12-06
+
+### Changed
+
+- A manager's worker reports a wait on a lock, clone or tree another session holds, past one minute or at once when a tool refuses on it, as a `blocker` naming the holder, and the manager forwards it in the same turn to the holder's manager, or to the holder when it has none, to release it or coordinate.
+
+## 1.66.0 — 2026-12-06
+
+### Changed
+
+- Managers no longer report each form they answer for the user in chat, answer a form whose items are all settled or small, and hand later follow-ups to a worker to write; the settle test sends a question about keeping or discarding a possibly stale rule to the user.
+
+## 1.65.0 — 2026-12-06
+
+### Changed
+
+- Managers settle small, functional form questions themselves as Decided notices, search the research store before they draft a recommendation for another agent, leave every repo change, commit and push to their workers, and say in chat only what the user would act on.
+- The settle test in the `auri:forms` skill sends a forked question to the user only when it is big or always the user's; a forked small question is settled on the agent's judgement as a Decided notice.
+- The turn-end task list and plan reminders tell an agent whose work waits to leave the list out of its reply and say only what the work waits on.
+
+## 1.64.1 — 2026-12-06
+
+### Fixed
+
+- The managers self-test attaches workers again: under the self-test, `intake` is a stand-in whose one domain names the self-test's manager, so the domain-pending gate no longer refuses its attaches, and the self-test no longer reads the user's own ledgers.
+
+## 1.64.0 — 2026-12-06
+
+### Added
+
+- An agent can rename its own session when the user asks, even over a title the user set: the `sessions.setTitle` command, run through `run_command`, writes the title the rename box writes, with no box to type in. `set_session_title`'s reply over a user title now says so.
+
+### Changed
+
+- Renaming a manager, by hand or by an agent, moves its domains to the new title, so it keeps its domain, standing instructions and worker rules instead of turning domain pending.
+
+## 1.63.0 — 2026-12-06
+
+### Added
+
+- Managers in the side bar reorder by dragging a manager's card, its workers moving with it; the order survives restarts, and a new manager joins at the bottom. A grip shows at the card's end on hover.
+- Sessions lets a side bar section opt in to letting the user drag its top rows into their own order (`reorderTopRows`).
+
+### Changed
+
+- A drag to reorder draws its drop line as its own element, so it no longer fights a row's status edge or nested rule.
+
+## 1.62.0 — 2026-12-06
+
+### Added
+
+- A manager's Agent call that would run in the foreground runs in the background instead, so a subagent never holds the manager's turn and you can reach it while the subagent works (the `agent-guard` PreToolUse hook).
+
+## 1.61.0 — 2026-12-06
+
+### Added
+
+- A manager no domain charter names is domain pending: it is told once, in its next turn, to set up its domain with the user, its hub header shows `Domain: none yet`, and the app starts and attaches no workers for it until a domain is bound.
+- A manager's hub header shows its domain (`Domain: <names>`).
+- The chat plugin lets another plugin register a launch check that refuses a `start_session` call.
+
+### Changed
+
+- Manager rules: every manager owns a domain, and a new section, Setting up a domain, says how a domain pending manager asks the user and binds one; the hand-over skill's take-over sets one up before it starts workers.
+
 ## 1.60.0 — 2026-12-06
 
 ### Changed

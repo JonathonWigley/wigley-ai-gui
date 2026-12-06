@@ -1,3 +1,4 @@
+import type { Disposable } from '../../../contracts/disposable';
 import type { FileStat } from '../../../contracts/files';
 import { errorText } from '../../../shared/error-text';
 import {
@@ -8,7 +9,13 @@ import {
   type ToolResult,
   type ToolSession,
 } from '../../sessions/contract';
-import type { ChatProject, LaunchRequest, RoleEntry } from '../contract';
+import type {
+  ChatProject,
+  LaunchCheck,
+  LaunchCheckInput,
+  LaunchRequest,
+  RoleEntry,
+} from '../contract';
 
 export const START_SESSION_TOOL: ToolDefinition = {
   name: 'start_session',
@@ -63,7 +70,44 @@ export interface StartSessionToolDeps {
   roles(): Promise<RoleEntry[]>;
   isAbsolute(path: string): boolean;
   stat(path: string): Promise<FileStat | null>;
+  // The text that refuses a launch with valid arguments, null to let it go on.
+  launchRefusal(input: LaunchCheckInput): string | null;
   log(line: string): void;
+}
+
+// The launch checks `start_session` asks (`ChatMainExports.addLaunchCheck`):
+// `refusal` asks them in registration order and returns the first text, asking
+// no later check; a check that throws is logged and counts as null.
+export function createLaunchChecks(log: (line: string) => void): {
+  add(check: LaunchCheck): Disposable;
+  refusal(input: LaunchCheckInput): string | null;
+} {
+  // One object per `add` call, in registration order.
+  const registrations = new Set<{ check: LaunchCheck }>();
+  return {
+    add(check) {
+      const registration = { check };
+      registrations.add(registration);
+      return {
+        dispose() {
+          registrations.delete(registration);
+        },
+      };
+    },
+    refusal(input) {
+      for (const { check } of registrations) {
+        try {
+          const text = check(input);
+          if (text !== null) {
+            return text;
+          }
+        } catch (error) {
+          log(`launch check threw: ${errorText(error)}`);
+        }
+      }
+      return null;
+    },
+  };
 }
 
 interface StartSessionArgs {
@@ -184,8 +228,9 @@ async function chooseFolder(
   return { value: folder };
 }
 
-// Starts a session from valid args; a bad argument or a failed launch is an
-// error result, and a bad argument starts nothing. A failed launch or a rejected
+// Starts a session from valid args that no launch check refuses; a bad
+// argument, a check's refusal or a failed launch is an error result, and a bad
+// argument or a refusal starts nothing. A failed launch or a rejected
 // stat also writes a log line. A call naming a project stats no folder. The
 // request names the caller's row as its `startedBy`.
 async function startSession(
@@ -231,6 +276,13 @@ async function startSession(
     request = { projectDir: folder.value, ...fields };
     launchedText = (id) =>
       `Launched session ${id} in ${folder.value} under profile ${profile.value}. A failure to start shows on its row.`;
+  }
+  const refusal = deps.launchRefusal({
+    callerRowId: session.id,
+    role: role.role,
+  });
+  if (refusal !== null) {
+    return errorResult(refusal);
   }
   let id: string;
   try {

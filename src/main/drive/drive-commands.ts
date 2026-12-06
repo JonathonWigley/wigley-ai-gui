@@ -192,7 +192,7 @@ export function createDriveCommands(deps: DriveCommandsDeps): DriveCommands {
     drag: {
       args: '{ selector: string, dx: number, dy: number, hold?: boolean }',
       description:
-        "drags with the left button from the centre of the selector's first match, leaving the button down until `release` with `hold`; rejects, naming the cover, when another element covers that point, and while a drag is held",
+        "drags with the left button from the centre of the selector's first match, leaving the button down until `release` with `hold`; an HTML5 drag the press starts moves and drops with the pointer, as an OS drag session would carry it; rejects, naming the cover, when another element covers that point, and while a drag is held",
       run: async (args) => {
         requireNothingHeld();
         const selector = requiredString(args, 'selector');
@@ -215,15 +215,15 @@ export function createDriveCommands(deps: DriveCommandsDeps): DriveCommands {
     release: {
       args: '{}',
       description:
-        'lifts the button a `drag` with `hold` left down, at its end point; rejects when no drag is held',
+        'lifts the button a `drag` with `hold` left down, at its end point, dropping there the HTML5 drag it carried; rejects when no drag is held',
       run: async () => {
         const { at } = held ?? {};
         if (at === undefined) {
           throw new Error('No drag is held; drag --hold first');
         }
         return linesCausedBy(async () => {
-          release(window, at);
           held = null;
+          await release(window, at);
         });
       },
     },

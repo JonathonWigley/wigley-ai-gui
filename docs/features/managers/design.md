@@ -114,14 +114,20 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
   line holds the title, its tags and a Tag only for an activity that needs the user, over a foot of the row parts with
   a `briefBuild`: managers' card line (`managers.cardLine`) alone, since usage's context meter and cache mark draw on
   no brief row.
+- **The user orders the managers** by dragging a manager's card with the mouse, no keys needed: its workers move with
+  it, a grip shows at the card's title line end on hover, and a card drops only among the other managers. The section
+  sets sessions' `reorderTopRows` (`docs/features/session-groups/design.md`), so the order survives restarts in the
+  sessions page's `uiState`, apart for stable and dev, and a manager not yet placed joins below the placed ones, newest
+  first. A click on a card still opens the manager.
 - **A folded manager card lists its workers**: the card line draws only while the card is folded, one small dark card
   (`block-background`, `card-border`, `radius-md`) per worker the fold hides, in the side bar's order, newest first,
   every worker listed: its title, ellipsized, then its compact workflow chip (the row parts' `slimBuild`s), its title
   alone with no workflow. No status dot, run time or Needs you there. Sessions hands the brief build the rows the fold
   hides (`BriefRow.folded`), so the list matches the rows the fold took away. An open card has no card line; its
   workers draw as slim rows under it. `Answers forms`
-  (outlined accent, while the switch is on) draws in the manager session's hub header beside its other tags, through
-  chat's `setHeaderTag`. The detail lives in the manager's own session (The manager's side pane).
+  (outlined accent, while the switch is on) and the manager's domain (`Domain: <names>`, its domains' names root first,
+  or `Domain: none yet` in the `warning` tone while the manager is domain pending, Domain pending) draw in the manager
+  session's hub header beside its other tags, through chat's `setHeaderTag`; the card carries no domain tag. The detail lives in the manager's own session (The manager's side pane).
 - **Worker rows**: a worker's row draws slim, as its section's nested line (`SidebarSection.nestedLine`): no
   card, a status dot, its title in regular weight and a Needs you Tag when one applies, over one faint line holding
   its running time or `idle`, context tokens, model and effort (`12m 04s · 126k · Opus · High`; spend is left to a
@@ -152,9 +158,9 @@ you**.
   it finds `claude` (on PATH, else in `~/.local/bin`), runs `intake ledgers --json` at start, and runs
   `intake show <ledger> --json` for each ledger, taking that ledger's items whole. It watches the folder that holds the
   ledger folders: a change to a ledger's file runs `show` for it again, a ledger folder added or removed runs
-  `ledgers` again, and a watch error or missed events read everything again. A failed `ledgers` run (an exit other
-  than 0, a timeout, output it cannot read) or no `intake` program shows no initiatives and tries again a minute
-  later, but each manager's domains, blocks and notes stay as the last good list left them, so an outage tells no
+  `ledgers` again, and a watch error or missed events read everything again. A good list names at least one domain
+  ledger. A failed `ledgers` run (an exit other than 0, a timeout, output it cannot read), a list that names no domain
+  ledger, or no `intake` program shows no initiatives and tries again a minute later, but each manager's domains, blocks and notes stay as the last good list left them, so an outage tells no
   manager or worker its domains are gone. The tool works out each item's state; the app never reads the ledger's event
   lines, never writes it, and keeps no copy.
 - **Which manager**: a ledger belongs to the manager row whose session title equals its `manager_session`; when two
@@ -164,12 +170,69 @@ you**.
   `managers.initiatives` holds each such row's initiatives concatenated, root first and in each ledger's order; a row
   that is no manager gets none, and a ledger no manager row takes shows nowhere.
 - **Failures show nothing and log**: an unknown `version` shows nothing for that ledger and logs once; exit code 2
-  from `show` shows nothing for that ledger; no `intake` program, or a `ledgers` run that fails, shows nothing and is
-  tried again once a minute.
+  from `show` shows nothing for that ledger; no `intake` program, a `ledgers` run that fails, or a list that names no
+  domain ledger shows nothing, logs once, and is tried again once a minute.
 - **Where they show**: the needs-you count on the manager's Manager flow tag, the Needs you Tag on its side bar card, the initiatives that
   need you in the Initiatives section of the manager session's hub, and the parked ones as a count there (The
   manager's side pane); done ones are not shown, since the side bar shows current work, not a log. An open initiative that waits on nothing shows nowhere. The sessions side bar shows none.
 - **What counts as one** is the manager's rule, in the pinned manager rules § Intake (`agent-plugin/rules/manager.md`).
+
+## Manager domains follow a rename
+
+A manager's domains bind to the title its row shows, so a rename, by the user's dialog or an agent's
+`sessions.setTitle`, would leave them on the old title. `domain-rebind.ts` moves them: managers main hears each real
+manager row's title (its user, agent or first-message title; a row showing only its folder label tells nothing), and
+when it changes runs `decision rebind <domain> --manager "<new title>"` for every domain the last good list names
+under the old title, one run at a time across rows. From the rename until the good list names the new title, the row
+keeps those domains (`ledgerByRow`'s `movingDomains`), so it never turns domain pending in between and its blocks and
+notes do not change; a finished move the second good list after its run still does not name under the title ends
+anyway, logged, so a domain moved elsewhere since never stays on the row. A second rename mid-move carries the same
+domains on to the newest title, unless another real manager row shows it: then the move ends, logged, the domains
+stay where the run in flight leaves them, and the row's next title is only remembered. Nothing moves for a title with
+no domain, before the first good list (logged), or onto a title another real manager row shows (logged; the old title
+stays the row's last, so its next rename moves its own domains and never the other manager's); a run that fails logs
+why and drops the move, and the manager turns pending as the list says. The plugin host stops a stopping plugin's
+processes, so a quit or plugin stop mid-move can kill a run partway and leave the domains split between the two
+titles; the user judged this too unlikely to guard (2026-12-06), and the manager rule's check of
+`decision domain --session` catches it. No move starts once the part is stopping. An untag or a close drops the
+row's move and its remembered title. The take-over (Taking over) needs no change: it rebinds the old manager's
+domains itself before it retitles the caller, whose own earlier title then moves only the domains it held.
+
+## Domain pending
+
+Every manager owns at least one domain: a session with no domain is not really a manager (intake I87). A manager row
+whose title no domain charter names is **domain pending**, whichever route made it a manager (the start prompt's Role
+step, `start_session`'s `role`, `managers.toggleManager`) and whether it was tagged before the rule or after.
+
+- **Which rows**: `domain-status.ts` (`nextDomainStatus`) steps over each real manager row's domains in the last good
+  `intake ledgers` list (`ledgerByRow`, `[]` for a row no charter names), as everything else that reads domains does
+  (Reading). Binding reads the list alone, never a ledger's `show`. Before the first good list no row is pending, so
+  the gate is off where the domain tools are missing. A failed list after a good one, a list naming no domain ledger
+  included, keeps the status as the last good list left it: the pending rows and the gate stay, so a transient
+  failure never flips it. A row is bound as soon as `intake ledgers` lists a ledger that names its title, so pending clears seconds
+  after a `decision create` or `decision rebind`. A rename moves the domains with it (Manager domains follow a
+  rename), so it makes the manager pending only when that move fails.
+- **What the app publishes**: the keyed slot `managers.domains` (each manager's ledger names) and the slot
+  `managers.domainPending` (the pending rows; the demo step's stand in while it runs). The page draws the hub header
+  tag from them (The side bar).
+- **What the manager is told**: one `domain-pending` event through the mailbox (`next-turn`: it leads the manager's
+  next turn and never starts one), once per pending spell and per app run, to a running or a resting manager. Its body
+  is `domainPendingNote(title)`, which points to the manager rules' § Setting up a domain. The same note is pinned at
+  each of the manager's process starts while it is pending, so a cleared or restarted session knows it.
+- **What it blocks**: the chat plugin's `addLaunchCheck` seam lets managers refuse `start_session` from a pending
+  manager (`LAUNCH_REFUSAL`) unless the new session has the manager role, so a pending manager may still start a
+  hand-over's successor. The page's `managers.attach` of a worker to a pending manager is refused with
+  `attachRefusal(title)`, which the page toasts. `LAUNCH_REFUSAL` tells the manager to set up its domain and, when it
+  was just bound, to wait until `managers.domainPending` no longer lists its row; `attachRefusal` says only that the
+  manager takes workers once its domain is set up and the app has read it.
+- **What the manager does**: asks the user in a form to pick an existing domain no open manager holds or name a new
+  one, then binds it with `decision rebind` or `decision create`. A domain another open manager holds is not offered:
+  it moves only when that manager hands it to a new manager (`auri:manager-handoff` § Handing over one domain). A
+  domain whose manager ended and owned only it is taken with `managers.takeOver` from the ended record, the pending
+  session's own title passed, before the rebind, so the former workers come along; for any other ended manager the
+  user picks which still-open former workers to attach once the row is no longer pending. A session taking over from
+  another manager rebinds in the skill's own steps, ahead of starting workers.
+- **Not saved**: the told set is per app run, so a pending manager is told again after an app restart.
 
 ## The Manager flow
 
@@ -482,6 +545,13 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   (`tell_user`, a form, a primer or an audio picker: a tool its contribution marks `reachesUser`, read through
   `sessions.reachesUser`) that finished ok, the hook blocks the stop once with a reminder; a stop already continued by a hook
   passes. The retro's manager check M55 reports the misses that got through.
+- **The agent guard**: a PreToolUse hook on `Agent` (`agent-plugin/scripts/agent-guard/hook.py`, Claude Code only)
+  asks the `managers` handler `managers.agentGuard` before a main agent's Agent call that would run in the foreground.
+  For a real manager the handler answers `background: true`, and the hook rewrites the call to
+  `run_in_background: true`, so no subagent holds the manager's turn (managers/D33). A worker, a demo manager and an
+  unlinked session run the call as asked, and a call passes unchanged when the app does not answer. The hook sets no
+  permission decision, so auto mode refuses the moved call once and the manager re-sends it with the quoted input,
+  which then runs in the background: the user chose to keep auto mode's review of the launch over saving that retry.
 - **Chat knows no manager**: chat draws the envelope and hides by the chat-only reader; the mailbox keeps the log and
   the receipts; managers sends events and keeps no copy of any message.
 

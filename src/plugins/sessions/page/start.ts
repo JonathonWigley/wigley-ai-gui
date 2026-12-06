@@ -58,6 +58,7 @@ import { previewToggle } from './preview';
 import { createProjectFavorites } from './project-favorites';
 import { createRenameDialog } from './rename-dialog';
 import { createRowFolds } from './row-folds';
+import { createSectionOrders } from './section-order';
 import { nestingSelfTestSection } from './selftest-nesting';
 import { createSessionRecency } from './session-recency';
 import { createSessionsPageModel } from './sessions-page-model';
@@ -240,7 +241,8 @@ function createExports(
 // at each start, for main's post-close selection to skip. A section's row nests
 // under the parent row its `parentOf` names; `za` in the list and a click on a
 // parent's chevron fold and unfold its nested rows, the folds kept in uiState
-// `folded` and pruned with the places once the restore window settles, and a
+// `folded` and pruned with the places once the restore window settles, as is
+// the user's order of a reordering section's top rows (`section-orders`), and a
 // folded parent's rows leave the drawn order. Other plugins tag rows
 // (`setRowTag`), and `rowInFocus` reads the list cursor's row while the list
 // holds the keys, else the focused pane's session. In a self-test run the page
@@ -282,9 +284,11 @@ export const sessionsPagePart: PagePart<typeof sessionsManifest> = {
     const claimed = api.state.publish(sessionsClaimedSlot);
     claimed.set([]);
     const folds = createRowFolds(uiState);
+    const sectionOrders = createSectionOrders(uiState);
     api.restores.onSettled(() => {
       pruneKeys(places, (sessionId) => rows.all().has(sessionId));
       folds.keepOnly((sessionId) => rows.all().has(sessionId));
+      sectionOrders.keepOnly((sessionId) => rows.all().has(sessionId));
     });
 
     // Hands the keys to the focused pane as a key move does: the focused
@@ -311,6 +315,7 @@ export const sessionsPagePart: PagePart<typeof sessionsManifest> = {
       runFoldRowAt: (sessionId) =>
         void api.commands.run(sessionsFoldRowAtCommand, sessionId),
       folds,
+      sectionOrders,
       selectTab: (sessionId, tab) =>
         void api.commands.run(sessionsSelectTabCommand, { sessionId, tab }),
       isModeShown: () => model.isModeShown(),

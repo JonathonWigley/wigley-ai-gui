@@ -1306,12 +1306,22 @@ function dragReorderCells(kept: KeptDragReorder): SampleCell[][] {
   });
   kept.reorder = reorder;
   draw();
-  const stateRow = (state: string) =>
-    withClass(
+  // A drop mark's line draws inside the item here, on its own edge, as a
+  // drag draws it in the zone across the item.
+  const stateRow = (state: string) => {
+    const item = withClass(
       row({ density: 'list', label: 'Item' }),
       'ui-drag-reorder-item',
       state,
     );
+    if (state === 'is-drop-before' || state === 'is-drop-after') {
+      const line = document.createElement('div');
+      line.className = 'ui-drag-reorder-line';
+      line.classList.toggle('is-after', state === 'is-drop-after');
+      item.append(line);
+    }
+    return item;
+  };
   return [
     zones.map((zone) => cell(zone.element, `${zone.id}, live`, true)),
     [

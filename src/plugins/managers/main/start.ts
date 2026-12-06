@@ -41,6 +41,8 @@ import {
   type ManagersReleased,
   type ManagersState,
   type ManagersWorkerClosed,
+  managersDomainPendingSlot,
+  managersDomainsSlot,
   managersInitiativesSlot,
   managersStateSlot,
   reviewsHeldRound,
@@ -48,12 +50,22 @@ import {
 } from '../contract';
 import layoutTypes from '../layouts/layout.d.ts?raw';
 import { managersManifest } from '../manifest';
+import { AGENT_GUARD_HOOK, createAgentGuard } from './agent-guard';
 import {
   COMPLETION_CHECK_HOOK,
   createCompletionCheck,
 } from './completion-check';
 import { registerDemoSteps } from './demo-steps';
 import { createDomainBlocks, type DomainBlocks } from './domain-blocks';
+import {
+  attachRefusal,
+  type DomainStatus,
+  domainPendingNote,
+  LAUNCH_REFUSAL,
+  NO_DOMAIN_STATUS,
+  nextDomainStatus,
+} from './domain-status';
+import { createDomainRebind } from './domain-rebind';
 import { nodesOfDomains, type RowNode } from './domain-tree';
 import { addDriveActions } from './drive-actions';
 import { createManagerHooks } from './hooks';
@@ -62,7 +74,8 @@ import {
   type InitiativesSnapshot,
   initiativesByRow,
   ledgerByRow,
-  writeInitiatives,
+  ledgersOf,
+  writeByRow,
 } from './initiatives-watch';
 import { createLinkNotes } from './link-notes';
 import { forwardApproval } from './forward-approval';
@@ -91,7 +104,9 @@ import { createResearchLedgerWatch } from './research-watch';
 import { createReviewReminder } from './review-reminder';
 import { createRoleNotes } from './role-notes';
 import { createSeedStore } from './seed-store';
-import { managersSelfTestScript } from './selftest-script';
+import { withStandInIntake, writeManagersFixture } from './selftest-fixture';
+import { BOSS_TITLE, managersSelfTestScript } from './selftest-script';
+import { sendEvent } from './send-event';
 import {
   PASSED_DOWN_INSTRUCTIONS,
   STANDING_INSTRUCTIONS,
@@ -152,6 +167,15 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
   start(api: ManagersApi) {
     const { services } = api;
     const { log } = services;
+    // Under the self-test, `intake` is the fixture's stand-in, whose one domain names the self-test's manager, so its
+    // script attaches workers with the domain-pending gate in force and never reads the user's ledgers.
+    const processes =
+      services.selfTest === null
+        ? services.processes
+        : withStandInIntake(
+            services.processes,
+            writeManagersFixture(services, services.homeDir, BOSS_TITLE),
+          );
     api.layouts.register({ layoutTypes });
     const chat = api.dependency(chatMainKey);
     const mailbox = api.dependency(mailboxMainKey);
@@ -308,24 +332,24 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // Each node's worker rules as last read, owned or not, whose change reaches each running worker through
     // `linkNotes`.
     const standing = createDomainBlocks({
-      processes: services.processes,
+      processes,
       log,
       source: STANDING_INSTRUCTIONS,
       changed: () => standingNotes.check(),
     });
     const passedDown = createDomainBlocks({
-      processes: services.processes,
+      processes,
       log,
       source: PASSED_DOWN_INSTRUCTIONS,
       changed: () => standingNotes.check(),
     });
     const researchIndex = createDomainBlocks({
-      processes: services.processes,
+      processes,
       log,
       source: RESEARCH_INDEX,
     });
     const workerRulesBlocks = createDomainBlocks({
-      processes: services.processes,
+      processes,
       log,
       source: WORKER_RULES,
       changed: () => linkNotes.checkRules(),
@@ -339,6 +363,44 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     };
     // The last good list's snapshot, which domains and nodes read from, so a failed list never says they are gone.
     let listedInitiatives = initiatives;
+    // Moves a renamed manager's domains to its new title; the row keeps them while they move.
+    const domainRebind = createDomainRebind({
+      processes,
+      log,
+      domainsNamedBy: (title) =>
+        listedInitiatives.listed ? ledgersOf(listedInitiatives, title) : null,
+      isShownByOther: (rowId, title) =>
+        Object.keys(real.managers).some((managerId) => {
+          const row = rows.get(managerId);
+          return (
+            managerId !== rowId && row !== undefined && rowTitle(row) === title
+          );
+        }),
+      settled: () => {
+        if (isStopped) {
+          return;
+        }
+        publishInitiatives();
+        setBases();
+        readManagerNodes();
+        followDomainStatus();
+      },
+    });
+    const moving = (rowId: string): readonly string[] | null =>
+      domainRebind.movingDomains(rowId);
+    // Tells the domain rebind a real manager row's title. A row showing no title, only its folder label, tells nothing,
+    // so a row that loses its titles for a moment moves no domain to its label.
+    const seeTitle = (row: SessionRow): void => {
+      const title = editableTitle(row.titles);
+      if (title !== '') {
+        domainRebind.titleSeen(row.sessionId, title);
+      }
+    };
+    // Which real managers no domain charter names, (`followDomainStatus`).
+    let domainStatus: DomainStatus = NO_DOMAIN_STATUS;
+
+    const isDomainPending = (rowId: string): boolean =>
+      domainStatus.pending.includes(rowId);
 
     // The blocks a node's standing instructions are read through.
     const blocksOf = (node: RowNode): DomainBlocks =>
@@ -350,8 +412,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       state: ManagersState,
       rowId: string,
     ): readonly string[] =>
-      ledgerByRow(listedInitiatives, state, [...rows.all().values()])[rowId] ??
-      [];
+      ledgerByRow(listedInitiatives, state, [...rows.all().values()], moving)[
+        rowId
+      ] ?? [];
 
     const publishedDomainsOf = (rowId: string): readonly string[] =>
       domainsOf(published, rowId);
@@ -412,7 +475,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     // A manager row carries the app's manager rules at each process start, after its role's own rules, then the
     // standing instructions of each node on its domains' chains, root first, which `standingNotes` records as what the
-    // row was given; a row the published state does not hold yet has no domain.
+    // row was given, then the domain pending note while no domain charter names it; a row the published state does not
+    // hold yet has no domain.
     const managerRulesInstructions = chat.addRowInstructions(({ rowId }) => {
       if (!isManagerRole(rowId)) {
         return null;
@@ -425,14 +489,28 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         text: blocksOf(node).textOf(node.node),
       }));
       standingNotes.pinned(rowId, nodes);
-      const texts = [pinned.manager, ...nodes.map(({ text }) => text)].filter(
-        (text) => text !== null,
-      );
+      const texts = [
+        pinned.manager,
+        ...nodes.map(({ text }) => text),
+        isDomainPending(rowId) ? domainPendingNote(titleOf(rowId)) : null,
+      ].filter((text) => text !== null);
       return texts.length === 0 ? null : texts.join('\n\n');
     });
 
     // Every real manager's row is chat-only; `publish` re-asks each row.
     const chatOnlyRows = chat.addChatOnly(({ rowId }) => isRealManager(rowId));
+
+    // A manager with no domain starts no worker with `start_session`; a session with the managers role, such as a
+    // hand-over's successor, is never its worker, so it still starts.
+    const launchCheck = chat.addLaunchCheck(({ callerRowId, role }) => {
+      const isManagerLaunch =
+        (role ?? chat.defaultRole()) === api.settings().role;
+      if (!isDomainPending(callerRowId) || isManagerLaunch) {
+        return null;
+      }
+      log(`start_session refused: ${titleOf(callerRowId)} has no domain`);
+      return LAUNCH_REFUSAL;
+    });
 
     const processRuns = (rowId: string): boolean =>
       chatSessions.get(rowId)?.running === true;
@@ -524,11 +602,56 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     };
 
     const initiativesSlot = api.state.publish(managersInitiativesSlot);
+    const domainsSlot = api.state.publish(managersDomainsSlot);
+    // Writes each published manager row's initiatives, and its domains from the last good list.
     const publishInitiatives = (): void => {
-      writeInitiatives(
+      const rowList = [...rows.all().values()];
+      writeByRow(
         initiativesSlot,
-        initiativesByRow(initiatives, published, [...rows.all().values()]),
+        initiativesByRow(initiatives, published, rowList, moving),
       );
+      writeByRow(
+        domainsSlot,
+        ledgerByRow(listedInitiatives, published, rowList, moving),
+      );
+    };
+
+    // The demo step's domain pending rows, published in place of the real ones while not null, and never told.
+    let demoPending: readonly string[] | null = null;
+    const domainPendingSlot = api.state.publish(managersDomainPendingSlot);
+    domainPendingSlot.set([]);
+
+    // Steps the real managers' domain status (`nextDomainStatus`) over the last good list: sends each manager whose
+    // pending spell starts the domain note, whether its process runs or rests, logs each whose spell ended, and
+    // publishes the pending rows, the demo's in their place while it runs.
+    const followDomainStatus = (): void => {
+      if (isStopped) {
+        return;
+      }
+      const step = nextDomainStatus(
+        domainStatus,
+        ledgerByRow(listedInitiatives, real, [...rows.all().values()], moving),
+        listedInitiatives.listed,
+      );
+      domainStatus = step.status;
+      for (const rowId of step.tell) {
+        const title = titleOf(rowId);
+        log(`domain pending: ${title}`);
+        sendEvent(
+          mailbox,
+          rowId,
+          domainPendingNote(title),
+          { kind: 'domain-pending', title },
+          (reason) => log(`domain note not sent to ${title}: ${reason}`),
+        );
+      }
+      for (const rowId of step.ended) {
+        log(`domain set: ${titleOf(rowId)}`);
+      }
+      const pending = demoPending ?? domainStatus.pending;
+      if (!isSameJson(domainPendingSlot.get(), pending)) {
+        domainPendingSlot.set(pending);
+      }
     };
 
     const reviews = (rowId: string): boolean =>
@@ -542,9 +665,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // Each real manager's base, its initiatives read over the real state so a demo leaves them be, then each demo
     // manager's, which has no ledger.
     const wantedBases = (): Map<string, FlowBase> => {
-      const realInitiatives = initiativesByRow(initiatives, real, [
-        ...rows.all().values(),
-      ]);
+      const realInitiatives = initiativesByRow(
+        initiatives,
+        real,
+        [...rows.all().values()],
+        moving,
+      );
       const wanted = new Map<string, FlowBase>();
       const add = (
         rowId: string,
@@ -595,7 +721,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       const owned = new Set<string>();
       const passed = new Set<string>();
       for (const domains of Object.values(
-        ledgerByRow(listedInitiatives, real, [...rows.all().values()]),
+        ledgerByRow(listedInitiatives, real, [...rows.all().values()], moving),
       )) {
         for (const node of nodesOfDomains(listedInitiatives.parents, domains)) {
           (node.owned ? owned : passed).add(node.node);
@@ -620,20 +746,25 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     };
 
     const initiativesWatch = createInitiativesWatch({
-      processes: services.processes,
+      processes,
       files: services.files,
       paths: services.paths,
       timers: services.timers,
       log,
       changed: (snapshot) => {
         initiatives = snapshot;
+        // A good list becomes the listed one before anything is published, so the domains slot and the bases follow
+        // it; a failed list, or one naming no domain ledger, leaves every manager's domains, blocks, notes and domain
+        // status as the last good list left them.
+        if (snapshot.listed) {
+          listedInitiatives = snapshot;
+          domainRebind.listed();
+        }
         publishInitiatives();
         setBases();
-        // A failed list leaves every manager's domains, blocks and notes as the last good list left them.
         if (!snapshot.listed) {
           return;
         }
-        listedInitiatives = snapshot;
         // Any change under a domain folder, its `decisions.jsonl` and `worker-rules.md` included, reads every node's
         // again; a manager's chain may change with no block changing, so its workers' rules are checked here too.
         const nodes = realManagerNodes();
@@ -643,11 +774,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         workerRulesBlocks.refresh(allNodesOf(nodes));
         standingNotes.check();
         linkNotes.checkRules();
+        followDomainStatus();
       },
     });
     // A report filed in the research store reads every domain's research index again.
     const researchWatch = createResearchLedgerWatch({
-      processes: services.processes,
+      processes,
       files: services.files,
       timers: services.timers,
       log,
@@ -661,19 +793,42 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       linkNotes.checkRules();
     };
 
-    // A renamed manager may have a domain now: it is read without waiting for a file change.
-    rows.on(() => {
+    // A renamed manager's domains move to its new title (`domain-rebind.ts`); one with no move may have a domain now,
+    // or have lost it: it is read without waiting for a file change.
+    const renamesHeard = rows.on((rowId, row) => {
+      if (isStopped) {
+        return;
+      }
+      if (row === undefined) {
+        domainRebind.forget(rowId);
+      } else if (isRealManager(rowId)) {
+        seeTitle(row);
+      }
       publishInitiatives();
       setBases();
       readManagerNodes();
+      followDomainStatus();
     });
-    held.on(setBases);
-    activities.on(setBases);
+    const heldHeard = held.on(setBases);
+    const activitiesHeard = activities.on(setBases);
+
+    // Tells the domain rebind each real manager's shown title, its first for a newly tagged one, and forgets each row
+    // no longer a real manager.
+    const followManagerTitles = (): void => {
+      for (const row of rows.all().values()) {
+        if (isRealManager(row.sessionId)) {
+          seeTitle(row);
+        } else {
+          domainRebind.forget(row.sessionId);
+        }
+      }
+    };
 
     const publish = (): void => {
       published = publishedState(real, demo);
       stateSlot.set(published);
       rememberTitles();
+      followManagerTitles();
       publishInitiatives();
       setBases();
       chatOnlyRows.changed();
@@ -695,6 +850,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       publish();
       route.changed();
       readManagerNodes();
+      followDomainStatus();
     };
 
     const commit = (state: ManagersState): void => {
@@ -754,6 +910,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           return `${titleOf(rowId)} is a manager, and a manager cannot be a worker`;
         case 'not-a-manager':
           return `${titleOf(managerId)} is not a manager`;
+        case 'domain-pending':
+          return attachRefusal(titleOf(managerId));
       }
     };
 
@@ -908,7 +1066,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         'attach',
         rowId,
         managerId ?? rowId,
-        (state) => attach(state, rowId, managerId),
+        (state) => attach(state, rowId, managerId, isDomainPending),
         () => [
           managerId === null
             ? `worker detached: ${titleOf(rowId)}`
@@ -1119,6 +1277,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
     });
     sessions.addHookHandler(COMPLETION_CHECK_HOOK, completionCheck.handler);
+    sessions.addHookHandler(AGENT_GUARD_HOOK, createAgentGuard(isRealManager));
     api.events.on('chat.turnStarted', ({ sessionId, turn }) => {
       completionCheck.note(sessionId, { type: 'turnStarted', turn });
     });
@@ -1152,7 +1311,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       managerControls.controlsChanged(rowId),
     );
 
-    rows.on((rowId, row) => {
+    const rowHostsHeard = rows.on((rowId, row) => {
       if (row !== undefined && isHeld(published, rowId)) {
         titles.set(rowId, rowTitle(row));
       }
@@ -1211,6 +1370,13 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         demo = state;
         publish();
         route.changed();
+      },
+      setDemoDomainPending(pending) {
+        if (isStopped) {
+          return;
+        }
+        demoPending = pending;
+        followDomainStatus();
       },
     });
 
@@ -1309,6 +1475,13 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           fail(new Error('managers stopped'));
         }
         driveActions?.dispose();
+        // Row and slot listeners go before the first await: one heard while seeds settle would publish or start a move
+        // after the stop.
+        domainRebind.dispose();
+        renamesHeard.dispose();
+        rowHostsHeard.dispose();
+        heldHeard.dispose();
+        activitiesHeard.dispose();
         await seeds.settled();
         initiativesWatch.dispose();
         researchWatch.dispose();
@@ -1321,6 +1494,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         rowInstructions.dispose();
         managerRulesInstructions.dispose();
         chatOnlyRows.dispose();
+        launchCheck.dispose();
         roleChanges.dispose();
         reminder.dispose();
         await changes.settled();

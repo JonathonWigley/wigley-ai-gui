@@ -28,6 +28,10 @@ export type Modifier = 'control' | 'alt' | 'shift' | 'meta';
 // Electron's spelling of a mouse button held down.
 export type HeldButton = 'leftbuttondown' | 'rightbuttondown';
 
+// What a held HTML5 drag does at a point: enters the page, moves over it, or
+// drops there.
+export type DragStep = 'dragEnter' | 'dragOver' | 'drop';
+
 // A message the page wrote to its console.
 export interface ConsoleMessage {
   level: string;
@@ -111,4 +115,14 @@ export interface DrivenWindow {
   // time it arrived in milliseconds since the epoch.
   onFrame(listener: (png: () => Uint8Array, at: number) => void): Disposable;
   onConsole(listener: (message: ConsoleMessage) => void): Disposable;
+  // An offscreen window hands an HTML5 drag the page starts to no OS drag
+  // session, so it never moves or drops. From `holdDrags(true)` on, such a
+  // drag is held instead, `hasHeldDrag` reads true, and `sendDrag` carries it
+  // to a point: the page's `dragenter`, `dragover`, or `drop` and `dragend`,
+  // which ends the hold. Rejects when it cannot, such as while another
+  // debugger holds the page.
+  holdDrags(enabled: boolean): Promise<void>;
+  hasHeldDrag(): boolean;
+  // Rejects while no drag is held.
+  sendDrag(step: DragStep, at: { x: number; y: number }): Promise<void>;
 }

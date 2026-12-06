@@ -1,5 +1,5 @@
 {
-  "description": "Auri hooks: the board's edit and commit warnings, the task-list edit gate, its refusal of a subagent's task-list writes, its turn-end and compaction reminders, a manager's reminder to tell the user, AskUserQuestion sent to a form, look checks on a form's images, and steering for what a compaction summary keeps",
+  "description": "Auri hooks: the board's edit and commit warnings, the task-list edit gate, its refusal of a subagent's task-list writes, its turn-end and compaction reminders, a manager's reminder to tell the user, a manager's Agent calls moved to the background, AskUserQuestion sent to a form, look checks on a form's images, and steering for what a compaction summary keeps",
   "hooks": {
     "PreToolUse": [
       {
@@ -38,6 +38,16 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/look-checks/hook.py\" || true",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/agent-guard/hook.py\" || true",
             "timeout": 5
           }
         ]

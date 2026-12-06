@@ -102,6 +102,33 @@ export const managersInitiativesSlot: KeyedSlotKey<
   kind: 'keyed',
 };
 
+// Each tagged manager row's domains: the name of every `domain` ledger whose manager session is the row's title, root
+// first, taken by the first manager row in row order that has the title, as `managers.initiatives` takes their items;
+// `[]` when none matches. Read from the last good `intake ledgers` list, so a failed list leaves it as it was. A row
+// that is no manager has no key. Main republishes a row's key only when its value changed.
+export const managersDomainsSlot: KeyedSlotKey<
+  readonly string[],
+  'main',
+  'managers'
+> = {
+  id: 'managers.domains',
+  process: 'main',
+  kind: 'keyed',
+};
+
+// The domain pending manager rows: each tagged manager whose title no domain charter in the last good `intake ledgers`
+// list names; `[]` before the first good list, so while `intake` is missing from the start; a failed list keeps the
+// last good list's rows. The demo step's pending rows stand in for them while it runs. Set only when it changed.
+export const managersDomainPendingSlot: SlotKey<
+  readonly string[],
+  'main',
+  'managers'
+> = {
+  id: 'managers.domainPending',
+  process: 'main',
+  kind: 'value',
+};
+
 // A manager that ended, by the user's untag or the close of its row, with the title its row last had and how many
 // workers it let go.
 export interface ManagersReleased {

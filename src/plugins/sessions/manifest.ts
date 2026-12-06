@@ -57,6 +57,13 @@ export const sessionsManifest = definePlugin({
       runsIn: 'page',
       targets: true,
     },
+    setTitle: {
+      label: "replace the session's title, on the user's word",
+      group: 'sessions',
+      runsIn: 'main',
+      arg: 'string',
+      targets: true,
+    },
     togglePopup: {
       label: "hide or show the session's popup",
       group: 'sessions',

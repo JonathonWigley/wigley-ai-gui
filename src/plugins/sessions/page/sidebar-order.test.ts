@@ -34,10 +34,12 @@ function drawnNests(
   });
 }
 
-// A section entry's placement and the parent each of its rows names.
+// A section entry's placement, the parent each of its rows names, and
+// whether the user orders its top rows.
 interface SectionShape {
   placement?: 'top' | 'end';
   parents?: Record<string, string>;
+  reorder?: true;
 }
 
 // Rows p1 p2 c1 c2 c3, c1 and c2 naming p1 and c3 naming p2, all claimed by
@@ -79,6 +81,7 @@ describe('sidebarSections', () => {
       shape?: SectionShape,
     ][];
     folded?: string[];
+    orders?: Record<string, string[]>;
     expectedTop?: string[];
     expectedFavorites: string[];
     expectedRecent: string[];
@@ -409,6 +412,46 @@ describe('sidebarSections', () => {
       expectedRecent: [],
       expectedDrawn: ['a1', 'c1', 'b1'],
     },
+    {
+      case: 'a reordered section draws its placed top rows in order, each with its nested rows, then the rest newest first',
+      rows: [
+        ['p1', 'alpha'],
+        ['p2', 'alpha'],
+        ['p3', 'alpha'],
+        ['p4', 'alpha'],
+        ['c1', 'alpha'],
+      ],
+      favorites: [],
+      stamps: { p1: 1, p2: 2, p3: 3, p4: 4, c1: 5 },
+      sections: [
+        [
+          'mgr',
+          0,
+          ['p1', 'p2', 'p3', 'p4', 'c1'],
+          { placement: 'top', parents: { c1: 'p1' }, reorder: true },
+        ],
+      ],
+      orders: { mgr: ['p2', 'gone', 'p1', 'c1'], other: ['p3'] },
+      expectedTop: ['mgr: p2 p1 c1 p4 p3'],
+      expectedFavorites: [],
+      expectedRecent: [],
+      expectedDrawn: ['p2', 'p1', 'c1', 'p4', 'p3'],
+    },
+    {
+      case: 'a section that does not reorder draws newest first over a saved order',
+      rows: [
+        ['p1', 'alpha'],
+        ['p2', 'alpha'],
+      ],
+      favorites: [],
+      stamps: { p1: 1, p2: 2 },
+      sections: [['mgr', 0, ['p1', 'p2'], { placement: 'top' }]],
+      orders: { mgr: ['p1', 'p2'] },
+      expectedTop: ['mgr: p2 p1'],
+      expectedFavorites: [],
+      expectedRecent: [],
+      expectedDrawn: ['p2', 'p1'],
+    },
   ])(
     'sidebarSections_ordersSectionsGroupsAndRows: $case',
     ({
@@ -418,6 +461,7 @@ describe('sidebarSections', () => {
       projectStamps = {},
       sections: claims = [],
       folded = [],
+      orders = {},
       expectedTop = [],
       expectedFavorites,
       expectedRecent,
@@ -435,16 +479,18 @@ describe('sidebarSections', () => {
             id,
             order,
             ids,
-            { placement, parents = {} } = {},
+            { placement, parents = {}, reorder } = {},
           ]): RowClaim<OrderedRow> => ({
             id,
             order,
             placement,
             claims: (row) => ids.includes(row.sessionId),
             parentOf: (row) => parents[row.sessionId] ?? null,
+            reorderTopRows: reorder,
           }),
         ),
         new Set(folded),
+        (sectionId) => orders[sectionId] ?? [],
       );
       expect(sections.top.map(drawnSection)).toEqual(expectedTop);
       expect(sections.favorites.map(drawnGroup)).toEqual(expectedFavorites);

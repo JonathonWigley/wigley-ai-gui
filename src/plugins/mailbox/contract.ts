@@ -25,6 +25,7 @@ export const EVENT_KINDS = [
   'role-changed',
   'link-changed',
   'standing-changed',
+  'domain-pending',
   'build-finished',
   'question-unanswered',
   'claim-conflict',
@@ -106,6 +107,7 @@ export type EventData =
   | { kind: 'role-changed'; role: string | null; isManager: boolean }
   | { kind: 'link-changed'; managerRowId: string | null; managerTitle: string }
   | { kind: 'standing-changed'; nodes: readonly string[] }
+  | { kind: 'domain-pending'; title: string }
   | {
       kind: 'build-finished';
       stage: 'failing' | 'ended' | 'set-ended';

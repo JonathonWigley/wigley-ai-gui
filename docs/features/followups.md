@@ -490,10 +490,18 @@ User-facing features, those other work builds on first.
   the stage says Managing, and needs-you navigation and counts that read `sessions.activity` miss it. Decide whether a
   hold and a waiting ask raise the stage too (`src/plugins/managers/main/`, `page/card-line.ts`).
 
-- **A manager control panel** — *needs a feature plan*: the manager side pane shows Initiatives and the mailbox's
-  Messages section, its workers' traffic included (`docs/features/mailbox/design.md` § What the user sees). What
-  remains: steering the workers from that one place (their state, forms waiting, rules), and showing the manager's own
-  chat when a manager is selected (the user: "+ the chat when we select a manager").
+- **An existing manager takes over one domain from another open manager** — *needs a feature plan*: today a domain
+  an open manager holds moves only when that manager starts the hand-over (`auri:manager-handoff` § Handing over one
+  domain), which starts a new manager session. A domain pending manager, or any running manager, has no route to take
+  one domain, and its workers, from another open manager itself, so the manager rules' § Setting up a domain
+  (`agent-plugin/rules/manager.md`) leaves a domain in use out of the choices. Add a route the receiving manager can
+  run: the domain's rebind, its workers' links and its open forms moved from the holder. Source: the
+  manager-domain-mandate review.
+- **Two open managers sharing one title split its domains** — *needs a feature plan*: a domain charter names its
+  manager by session title, and `ledgerByRow` (`src/plugins/managers/main/initiatives-watch.ts`) gives a title's
+  domains to the first manager row in row order that has it, so a second open manager with the same title stays domain
+  pending, is sent the domain pending note saying no charter names its title (untrue), and has its workers refused.
+  Bind managers by row id rather than title. Source: the manager-domain-mandate review.
 - **Chat holds a scrolled-up position and shows a "new messages" bubble** — *needs a feature plan*: the transcript
   jumps to the bottom only while the user is already there. Scrolled up, the user's position holds through every
   new entry, streaming text and resize, and a "new messages" bubble floats at the bottom of the transcript, above
@@ -550,6 +558,50 @@ User-facing features, those other work builds on first.
   returns the form. Research R30 gap G1, app half; the hook half (a `PreToolUse` hook on `ask_round`,
   `agent-plugin/scripts/recall/`) is in the tree but not wired, because search on a form's text did not separate
   answered forms from unrelated ones. Reuse the retrieval that follow-up settles rather than a second copy.
+- **Per-item research entries on pass_round and answer_round** — *needs a feature plan, approved 2026-12-06, untested*:
+  a manager writes its settle-test result as a hand-written `Research check:` line in its turn text before
+  `pass_round` or `answer_round`, and no tool reads or checks it. Give both tools a per-item `research` entry (the
+  searches run, the source ids kept, the outcome) in place of that line, and refuse a call whose item lacks one. The
+  app also runs `research search` on each held item's title and choice labels and puts the hits in the
+  `form-handoff` message: build that half as **Research hits in a worker's form hand-off** (above), not as a second
+  copy. Approved by the user on 2026-12-06 (retro review queue batch 1, candidate
+  manager-checks-research-before-forms); untested. Last step: delete the text it replaces, in
+  `agent-plugin/rules/manager.md`: the `Research check:` line format in § Research before a question reaches the user
+  (the paragraph opening "Before the call, write one research check line", its example and its three bullets) and
+  § A form hand-off step 2's "and write its check line".
+- **ask_round sends back a determined fix asked as a finding** — *agent-ready, approved 2026-12-06, untested*: agents
+  still put review findings that have a determined fix in a form, though the user's rules apply such a fix and show
+  it as a notice. Have `ask_round` send back once a Defect finding (origin `caused` or `pre_existing`) shaped like a
+  determined fix — one fix choice, recommended `Fix now` — with a reason naming notices. The agent may resend it
+  unchanged when the resend names the `deciding.md` line the finding falls under. Approved by the user on 2026-12-06
+  (retro review queue batch 1, candidate determined-review-fixes-still-in-forms); untested. Last step, once the check
+  holds: delete the text it replaces, the determined-finding re-judge in the `wigley:review` skill's `triage.md`
+  § Building a form (the sentence opening "A lane's `open` mark is re-judged first").
+- **agent-guard refuses a manager's repo work** — *agent-ready, approved 2026-12-06, untested*: the manager rules say
+  a manager does no repo work, but nothing stops it. Have the agent-guard hook (`managers.agentGuard`) refuse, for a
+  manager session's main agent, `git commit`, `push`, `merge` and `rebase`, `wigley-push` and `transport` runs, and
+  Edit or Write outside its domains' ledger folders, each refusal naming the worker route. Approved by the user on
+  2026-12-06 (retro review queue batch 1, candidate manager-delegates-repo-work); untested. Last step: delete the text
+  it replaces, in `agent-plugin/rules/manager.md` § Intent: the "and do no repo work" paragraph's sentences from
+  "Workers do the repo work" through "resolves any conflict itself", keeping the approval forward as a pointer to
+  § Forwarding an approval.
+- **ask_round sends back an approval question with no approves tag** — *agent-ready, approved 2026-12-06, untested*:
+  a question that asks for a gated action but tags no choice with `approves` posts nothing on submit, so the gated
+  call stays blocked and the user approves twice. Have `ask_round` send back once a question tagged `kind: approval`,
+  or whose choice text names a gated action (push, install, deploy, paid run, schedule, settings), that has no
+  `approves` entry; a resend unchanged goes through. Approved by the user on 2026-12-06 (retro review queue batch 1,
+  candidate forms-approves-tag-on-gated-push-choice); untested. Last step: delete the text it replaces, beyond what
+  the tool's own schema says: the "every choice that approves the action carries `approves`" clause in
+  `~/wigley-agents/ClaudeCode.md` § Harness, and the tagging instruction in the `auri:forms` skill's `approves`
+  bullet (`agent-plugin/skills/forms/SKILL.md` § Questions).
+- **Stop hook sends back a classifier-denied turn that ends with no form** — *agent-ready, approved 2026-12-06,
+  untested*: a turn whose gated call the auto-mode classifier denied often ends on a chat line asking for the
+  approval, which the user must answer in chat. Have the Stop hook send such a turn back once when a call in it was
+  denied by the classifier and the turn ends with no form open, reminding it to end on a form whose approving choice
+  carries `approves`. Check first that the hook's input shows a classifier denial apart from other denials. Approved
+  by the user on 2026-12-06 (retro review queue batch 1, candidate gated-yes-wait-ends-on-round); untested. Last
+  step: delete the text it replaces, the `~/wigley-agents/ClaudeCode.md` § Harness sentence "In a session the app
+  started, a turn that stops for such an approval ends on a form, never a chat line".
 - **Recent topics pushed at manager start** — *needs a feature plan*: a manager recalls past conversations only by
   pulling them (`transcript-search`). Keep one dated topic line per session (its title, plus the research ids and
   decisions it touched), and push a short recent-topics list into a manager at start and after compaction, beside

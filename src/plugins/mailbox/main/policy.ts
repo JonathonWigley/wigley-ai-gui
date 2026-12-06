@@ -17,6 +17,7 @@ const DIRECT_DELIVERY: Readonly<Record<MailKind, Delivery>> = {
   'role-changed': 'next-turn',
   'link-changed': 'next-turn',
   'standing-changed': 'next-turn',
+  'domain-pending': 'next-turn',
   'build-finished': 'interrupt',
   'question-unanswered': 'interrupt',
   'claim-conflict': 'interrupt',

@@ -18,7 +18,7 @@ import {
   type InitiativesSnapshot,
   initiativesByRow,
   ledgerByRow,
-  writeInitiatives,
+  writeByRow,
 } from './initiatives-watch';
 
 const settled = () => new Promise((settle) => setImmediate(settle));
@@ -169,8 +169,6 @@ describe('createInitiativesWatch', () => {
     watched?: string[];
     closed?: number;
     aborted?: boolean;
-    // `listed` of the first snapshot published, for a row whose first list is good.
-    firstListed?: boolean;
   }>([
     { case: 'start reads every ledger', runs: START_RUNS },
     {
@@ -320,7 +318,6 @@ describe('createInitiativesWatch', () => {
         'intake lists no domain ledger to watch; trying again in a minute',
       ],
       watched: ['/d recursive'],
-      firstListed: true,
     },
     {
       case: 'a transient failure keeps the last good items: exit 1',
@@ -419,17 +416,7 @@ describe('createInitiativesWatch', () => {
     },
   ])(
     'initiativesWatch ($case)',
-    async ({
-      setup,
-      act,
-      runs,
-      shown,
-      logs,
-      watched,
-      closed,
-      aborted,
-      firstListed,
-    }) => {
+    async ({ setup, act, runs, shown, logs, watched, closed, aborted }) => {
       const processes = scriptedProcesses();
       setup?.(processes);
       const started = startWatch(processes);
@@ -447,9 +434,6 @@ describe('createInitiativesWatch', () => {
         aborted: aborted ?? false,
         timeouts: runs.length === 0 ? [] : [30_000],
       });
-      if (firstListed !== undefined) {
-        expect(started.published[0]?.listed).toBe(firstListed);
-      }
     },
   );
 
@@ -493,43 +477,50 @@ describe('createInitiativesWatch', () => {
     });
   });
 
-  // Breaks if a failed `ledgers` run, after every show failed, leaves the published parents and owners behind the
-  // empty snapshot the watch holds, or publishes it as a good list.
-  it('snapshot_LedgersFailAfterNoShowRead_PublishesEmpty', async () => {
-    const processes = scriptedProcesses();
-    const failed = {
-      code: 1,
-      stdout: '',
-      stderr: 'ValueError: bad line\n',
-      timedOut: false,
-    };
-    processes.script('intake', showArgs('harness'), failed);
-    processes.script('intake', showArgs('factory'), failed);
-    const started = startWatch(processes);
-    await settled();
-    const listed = started.published.at(-1);
-    processes.script('intake', LEDGERS, failed);
+  const FAILED_RUN: ProcessResult = {
+    code: 1,
+    stdout: '',
+    stderr: 'ValueError: bad line\n',
+    timedOut: false,
+  };
 
-    started.change('art');
-    await settled();
+  // Breaks if a failed `ledgers` run or a list naming no domain ledger, after every show failed, leaves the published
+  // parents and owners behind the empty snapshot the watch holds, or publishes it as a good list.
+  it.each<{ given: string; list: ProcessResult }>([
+    { given: 'a failed ledgers run', list: FAILED_RUN },
+    { given: 'a list naming no domain ledger', list: ledgersResult() },
+  ])(
+    'snapshot_ListUnreadAfterNoShowRead_PublishesEmpty: $given',
+    async (test) => {
+      const processes = scriptedProcesses();
+      processes.script('intake', showArgs('harness'), FAILED_RUN);
+      processes.script('intake', showArgs('factory'), FAILED_RUN);
+      const started = startWatch(processes);
+      await settled();
+      const listed = started.published.at(-1);
+      processes.script('intake', LEDGERS, test.list);
 
-    expect({
-      listed: { owners: listed?.managerSessions, listed: listed?.listed },
-      published: started.published.at(-1),
-    }).toEqual({
-      listed: {
-        owners: { harness: 'harness manager', factory: 'factory manager' },
-        listed: true,
-      },
-      published: {
-        ledgers: [],
-        parents: {},
-        managerSessions: {},
-        listed: false,
-      },
-    });
-    expect(started.published.at(-1)).toEqual(started.watch.snapshot());
-  });
+      started.change('art');
+      await settled();
+
+      expect({
+        listed: { owners: listed?.managerSessions, listed: listed?.listed },
+        published: started.published.at(-1),
+      }).toEqual({
+        listed: {
+          owners: { harness: 'harness manager', factory: 'factory manager' },
+          listed: true,
+        },
+        published: {
+          ledgers: [],
+          parents: {},
+          managerSessions: {},
+          listed: false,
+        },
+      });
+      expect(started.published.at(-1)).toEqual(started.watch.snapshot());
+    },
+  );
 
   // Breaks if a reparent in a known ledger's charter waits for an unrelated relist, or for a show that keeps its last
   // read, before the new parent is published.
@@ -676,12 +667,13 @@ function managersOf(...rowIds: string[]): ManagersState {
 describe('initiativesByRow and ledgerByRow', () => {
   // Breaks if a worker row with the manager's title takes the ledger, the order is not the rows', the two pick
   // different ledgers for one row, a second ledger of one title is lost, ordered by `intake`'s list, or handed to the
-  // second row.
+  // second row, or a row a rename is moving loses the moved domains before the list names its new title.
   it.each<{
     case: string;
     snapshot?: InitiativesSnapshot;
     managers: ManagersState;
     rows: SessionRow[];
+    moving?: Record<string, string[]>;
     byRow: Record<string, string[]>;
     ledgers: Record<string, string[]>;
   }>([
@@ -759,27 +751,37 @@ describe('initiativesByRow and ledgerByRow', () => {
       byRow: { m2: ['M1', 'A1', 'A2'], m1: [] },
       ledgers: { m2: ['managers', 'auri-engine'], m1: [] },
     },
+    {
+      case: 'a moving row keeps its moved domains, root first, whatever its title',
+      snapshot: TREE,
+      managers: managersOf('m', 't'),
+      rows: [row('m', 'Renamed'), row('t', 'Tiki Smash')],
+      moving: { m: ['auri-engine', 'managers'] },
+      byRow: { m: ['M1', 'A1', 'A2'], t: ['T1'] },
+      ledgers: { m: ['managers', 'auri-engine'], t: ['tiki-smash'] },
+    },
   ])(
     'initiativesByRow and ledgerByRow ($case)',
-    ({ snapshot = SNAPSHOT, managers, rows, byRow, ledgers }) => {
+    ({ snapshot = SNAPSHOT, managers, rows, moving = {}, byRow, ledgers }) => {
+      const movingDomains = (rowId: string) => moving[rowId] ?? null;
       const ids = Object.fromEntries(
-        Object.entries(initiativesByRow(snapshot, managers, rows)).map(
-          ([rowId, list]) => [rowId, list.map(({ id }) => id)],
-        ),
+        Object.entries(
+          initiativesByRow(snapshot, managers, rows, movingDomains),
+        ).map(([rowId, list]) => [rowId, list.map(({ id }) => id)]),
       );
 
       expect({
         initiatives: ids,
-        ledgers: ledgerByRow(snapshot, managers, rows),
+        ledgers: ledgerByRow(snapshot, managers, rows, movingDomains),
       }).toEqual({ initiatives: byRow, ledgers });
     },
   );
 });
 
-describe('writeInitiatives', () => {
+describe('writeByRow', () => {
   // Breaks if an equal value is written again, a changed one is missed, or a
   // row gone keeps its key.
-  it('writeInitiatives_SetsChangedKeysAndDropsGoneOnes', () => {
+  it('writeByRow_SetsChangedKeysAndDropsGoneOnes', () => {
     const slot = createSlotStore(() => undefined).publish(
       managersInitiativesSlot,
     );
@@ -797,14 +799,14 @@ describe('writeInitiatives', () => {
       },
       dispose: () => slot.dispose(),
     };
-    writeInitiatives(recorded, {
+    writeByRow(recorded, {
       kept: [initiative('K1')],
       changed: [initiative('C1')],
       gone: [],
     });
     writes.length = 0;
 
-    writeInitiatives(recorded, {
+    writeByRow(recorded, {
       kept: [initiative('K1')],
       changed: [initiative('C2')],
     });

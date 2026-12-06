@@ -816,6 +816,10 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
     non-blank `text`, prints `{"decision": "block", "reason": <text>}` so the manager's turn continues once. It asks
     only for an app session's main agent (`WIGLEY_SESSION_ROW` set, no `agent_id`) on a stop that is not already the
     continuation of a block (`stop_hook_active` not true).
+  - the agent-guard hook (`scripts/agent-guard/hook.py`, hook `managers.agentGuard`, request `{ "mode": "agent" }`),
+    which reads the reply `{ "background": bool }` and, for `background: true`, prints a PreToolUse `updatedInput`
+    holding the call's input with `run_in_background: true`. It asks only for an app session's main agent
+    (`WIGLEY_SESSION_ROW` set, no `agent_id`) on an Agent call whose `run_in_background` is not already true.
   - any later hook, through the same three calls.
 - **Starting the app.** On a tool call with no app reachable and no channel dropped in the
   last 30 s (a call inside those 30 s waits, under App gone mid-call), the relay runs

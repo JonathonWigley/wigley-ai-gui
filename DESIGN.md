@@ -419,7 +419,11 @@ The primitives, each a builder in `src/shared/page/ui/`:
 - **DragReorder** (`createDragReorder`): drag to reorder over one or more drop zones, each a list of keyed items
   (`ui-drag-reorder-item`, dragged by a source element inside it); the item where the drop would land carries
   `is-drop-before` or `is-drop-after`, an unordered zone (`ui-drag-reorder-zone`), or an ordered one holding no other
-  item, carries `is-drop-target`, and the dragged item `is-dragging`. A drop reports the item's key, the zone and the index it lands at among the zone's
+  item, carries `is-drop-target`, and the dragged item `is-dragging`; an ordered zone whose only item is the dragged
+  one takes no mark, since a drop there moves nothing. A before or after mark also draws the drop line,
+  its own element (`ui-drag-reorder-line`) in the zone across the marked item, so an item's own `::before` and
+  `::after` stay free. An item may carry followers drawn under it (a row's nested rows): they fade with it, and a drop
+  after it lines up under the last of them. A drop reports the item's key, the zone and the index it lands at among the zone's
   other items (0 in an unordered zone), so the view, not the primitive, changes the order. It acts only on drags it started, so file drops
   pass by. A view that drops it calls its `dispose`.
 
@@ -602,7 +606,7 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   `border-subtle` line parts the sections. The hub opens on the Session header, which has no title or chevron: the
   repo in `text-14` semibold with the branch beside it (a `git-branch` icon, the name in `text-11` mono, `fg-secondary`),
   the folder under them in `text-11` mono `fg-tertiary`, then Tags for each worktree (`accent`), the harness and the
-  model · effort (neutral), then the Tags other plugins set (the manager's `Answers forms`), each ellipsized at the hub's width. Main agent holds the dock, Live the Game View the agent streams (its video at the hub's width, shrinking last, with a `text-12` `fg-secondary` line above it when something needs saying), Plan the workflow side pane,
+  model · effort (neutral), then the Tags other plugins set (the manager's `Answers forms` and `Domain: <names>`, which reads `Domain: none yet` in the `warning` tone while the manager has no domain), each ellipsized at the hub's width. Main agent holds the dock, Live the Game View the agent streams (its video at the hub's width, shrinking last, with a `text-12` `fg-secondary` line above it when something needs saying), Plan the workflow side pane,
   Skills a chip per skill (the name in `text-11` mono on `card-background` under a `border-subtle` hairline, `radius-sm`)
   grouped under each namespace in `text-11` `fg-tertiary`, and Context the breakdown, its rows the largest five until
   its `fg-link` `+ 3 more` line shows them all. While the hub is not visible, the composer's **activity line** shows the dock's header on one line,

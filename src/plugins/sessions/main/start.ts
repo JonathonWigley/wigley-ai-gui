@@ -56,6 +56,7 @@ import {
   SET_SESSION_TITLE_TOOL,
   startTitleTool,
 } from './title-tool';
+import { runSetTitle } from './title-command';
 
 type SessionsApi = MainApi<
   typeof sessionsManifest,
@@ -410,7 +411,21 @@ export const sessionsMainPart: MainPart<typeof sessionsManifest> = {
     );
     api.services.selfTest?.run(sessionsNestingSelfTestScript(exports));
     return {
-      commands: {},
+      commands: {
+        setTitle: (run) =>
+          runSetTitle(
+            {
+              setUserTitle: (sessionId, title) =>
+                list.setUserTitle(
+                  sessionId,
+                  title,
+                  titleLimit(api.settings().titleMaxLength),
+                ),
+              titles: exports.titles,
+            },
+            run,
+          ),
+      },
       exports: (consumer) => sessionsMainView(exports, consumer),
       dispose: async () => {
         list.stop();

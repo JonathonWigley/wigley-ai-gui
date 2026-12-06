@@ -511,6 +511,48 @@ describe('createDriveCommands', () => {
     expect(fake.inputs).toHaveLength(sentBefore);
   });
 
+  it('release_AfterAHeldHtml5Drag_DropsItAtTheEndPointThenLiftsTheButton', async () => {
+    const { fake, commands } = setUp(() => [], [TARGET_AT_60X40]);
+    const send = fake.window.sendInput;
+    fake.window.sendInput = (input) => {
+      send(input);
+      if (input.type === 'mouseMove' && fake.dragging.holding) {
+        fake.dragging.isHeld = true;
+      }
+    };
+    await commands.run('drag', {
+      selector: '.handle',
+      dx: 40,
+      dy: 0,
+      hold: true,
+    });
+    expect(fake.dragging.steps.map(({ step }) => step)).not.toContain('drop');
+
+    await commands.run('release', {});
+
+    expect(fake.dragging.steps.at(-1)).toEqual({ step: 'drop', x: 100, y: 40 });
+    expect(fake.inputs.at(-1)).toMatchObject({ type: 'mouseUp', x: 100 });
+    expect(fake.dragging.holding).toBe(false);
+  });
+
+  // A drop that threw left the button down and the drive holding drags.
+  it('release_DropThrows_StillLiftsTheButtonAndStopsHoldingDrags', async () => {
+    const { fake, commands } = setUp(() => [], [TARGET_AT_60X40]);
+    await commands.run('drag', {
+      selector: '.handle',
+      dx: 40,
+      dy: 0,
+      hold: true,
+    });
+    fake.dragging.isHeld = true;
+    fake.window.sendDrag = () => Promise.reject(new Error('drop failed'));
+
+    await expect(commands.run('release', {})).rejects.toThrow('drop failed');
+
+    expect(fake.inputs.at(-1)).toMatchObject({ type: 'mouseUp', x: 100 });
+    expect(fake.dragging.holding).toBe(false);
+  });
+
   it('release_NoDragHeld_RejectsSayingToDragWithHoldFirst', async () => {
     const { fake, commands } = setUp(() => []);
 
