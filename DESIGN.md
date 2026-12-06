@@ -712,12 +712,13 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
     FindingCard, under the kind line alone: no finding title, the card draws its own `Memory Review: <name>` heading; its decision area holds `Keep`, `Discard`, `Replace` (only with
     proposed wording) and `Later`, with `a`, `x`, `r` and `w` hints, and its mini-list marks are `✓` kept in
     `status-success`, `✕` discarded in `status-error` and `✎` replaced in `status-success`.
-  - **Summary:** the walk header with `<n> of <n> decided`, one line counting each decision, and a `secondary`
+  - **Summary:** the walk header with `<n> of <n> decided`, one line counting each decision (a Memory Review's `Later`
+    counted as `later`, apart from `kept watching`), and a `secondary`
     `Next task ›` Button with its Enter hint.
 
-  Apply moves through three sheets in turn: the confirm sheet (`Apply <N> decisions?`, one group per effect, each
-  listing `<factory> · <title>` and the reason in `fg-tertiary`, then `Keep editing` and `Apply <N> decisions`), the
-  running sheet (`Applying <N> decisions`, a row per decision with a StatusDot, its decision as a neutral Tag and its
+  Apply moves through three sheets in turn: the confirm sheet (`Apply <N> decisions?`, one group per effect, a Memory
+  Review's `Later` in its own `Later` group rather than `Keep watching`, each listing `<factory> · <title>` and the
+  reason in `fg-tertiary`, then `Keep editing` and `Apply <N> decisions`), the running sheet (`Applying <N> decisions`, a row per decision with a StatusDot, its decision as a neutral Tag and its
   detail in `fg-tertiary`, a failed detail in `status-error`, and a `ghost` `Open session` Button), and the done sheet
   (`Applied <d> of <N> decisions`, the same rows, and a `primary` `Done` Button).
 

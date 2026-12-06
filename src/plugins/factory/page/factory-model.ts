@@ -328,6 +328,7 @@ export function summaryLine(
     'rule kept': 0,
     discarded: 0,
     replaced: 0,
+    later: 0,
     'kept watching': 0,
     seen: 0,
     reverted: 0,
@@ -351,6 +352,7 @@ function summaryPart(
   | 'rule kept'
   | 'discarded'
   | 'replaced'
+  | 'later'
   | 'kept watching'
   | 'seen'
   | 'reverted'
@@ -367,7 +369,11 @@ function summaryPart(
     case 'rule_replace':
       return 'replaced';
     case 'keep':
-      return finding.candidate.queue === 'notice' ? 'seen' : 'kept watching';
+      return finding.candidate.queue === 'notice'
+        ? 'seen'
+        : memoryReviewOf(finding.candidate) === null
+          ? 'kept watching'
+          : 'later';
     case 'revert':
       return 'reverted';
     case null:
@@ -415,6 +421,7 @@ const CONFIRM_GROUPS = [
   'ruleKeep',
   'ruleDiscard',
   'ruleReplace',
+  'later',
   'keepWatching',
   'seen',
   'revert',
@@ -428,18 +435,23 @@ const CONFIRM_HEADINGS: Record<ConfirmGroupKind, string> = {
   ruleKeep: 'Keep · the rule is recorded as reviewed',
   ruleDiscard: 'Discard · the rule is withdrawn',
   ruleReplace: 'Replace · the proposed wording supersedes the rule',
+  later: 'Later · it stays in the queue',
   keepWatching: 'Keep watching · it stays in the queue',
   seen: 'Seen · it stays applied',
   revert: 'Revert · the commit is reverted',
 };
 
 function confirmGroupOf(
-  queue: FactoryCandidate['queue'],
+  candidate: FactoryCandidate,
   decision: FactoryDecision,
 ): ConfirmGroupKind {
   switch (decision) {
     case 'keep':
-      return queue === 'notice' ? 'seen' : 'keepWatching';
+      return candidate.queue === 'notice'
+        ? 'seen'
+        : memoryReviewOf(candidate) === null
+          ? 'keepWatching'
+          : 'later';
     case 'rule_keep':
       return 'ruleKeep';
     case 'rule_discard':
@@ -464,7 +476,7 @@ export function confirmSheetOf(data: FactoryState): ConfirmSheetInput {
     if (held === undefined) {
       continue;
     }
-    const kind = confirmGroupOf(finding.candidate.queue, held.decision);
+    const kind = confirmGroupOf(finding.candidate, held.decision);
     const items = grouped.get(kind) ?? [];
     items.push({
       name: `${finding.factory} · ${finding.candidate.title}`,

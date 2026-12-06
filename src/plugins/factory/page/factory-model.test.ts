@@ -430,10 +430,16 @@ describe('summaryLine', () => {
     );
   });
 
-  it('counts the memory review parts after rejected, and Later as kept watching', () => {
-    const findings = ['f', 'e', 'd', 'c', 'b', 'a'].map((slug) =>
-      finding(slug),
-    );
+  it('counts the memory review parts after rejected, Later apart from kept watching', () => {
+    const findings = [
+      finding('g'),
+      {
+        key: 'retro/f',
+        factory: 'retro',
+        candidate: candidate('f', { memory_review: memoryReview() }),
+      },
+      ...['e', 'd', 'c', 'b', 'a'].map((slug) => finding(slug)),
+    ];
     const data = factoryState({
       decisions: {
         'retro/a': { decision: 'approve', reason: null },
@@ -442,10 +448,11 @@ describe('summaryLine', () => {
         'retro/d': { decision: 'rule_discard', reason: null },
         'retro/e': { decision: 'rule_replace', reason: null },
         'retro/f': { decision: 'keep', reason: null },
+        'retro/g': { decision: 'keep', reason: null },
       },
     });
     expect(summaryLine('Decisions review', findings, data)).toBe(
-      'Decisions review: 1 approved, 1 rejected, 1 rule kept, 1 discarded, 1 replaced, 1 kept watching',
+      'Decisions review: 1 approved, 1 rejected, 1 rule kept, 1 discarded, 1 replaced, 1 later, 1 kept watching',
     );
   });
 });
@@ -498,7 +505,7 @@ describe('confirmSheetOf', () => {
     ]);
   });
 
-  it('groups the memory review decisions after reject and before keep watching', () => {
+  it('groups the memory review decisions, Later its own group, after reject and before keep watching', () => {
     const reviewed = (slug: string) =>
       candidate(slug, {
         memory_review: memoryReview({ replacement: 'New words.' }),
@@ -519,6 +526,7 @@ describe('confirmSheetOf', () => {
               reviewed('discard'),
               reviewed('keep'),
               candidate('a'),
+              candidate('w'),
             ],
           ),
         ],
@@ -529,6 +537,7 @@ describe('confirmSheetOf', () => {
         'retro/discard': { decision: 'rule_discard', reason: 'stale' },
         'retro/keep': { decision: 'rule_keep', reason: null },
         'retro/a': { decision: 'reject', reason: null },
+        'retro/w': { decision: 'keep', reason: null },
       },
     });
     expect(confirmSheetOf(data).groups).toEqual([
@@ -549,8 +558,12 @@ describe('confirmSheetOf', () => {
         items: [{ name: 'retro · replace title', reason: null }],
       },
       {
-        heading: 'Keep watching · it stays in the queue',
+        heading: 'Later · it stays in the queue',
         items: [{ name: 'retro · later title', reason: null }],
+      },
+      {
+        heading: 'Keep watching · it stays in the queue',
+        items: [{ name: 'retro · w title', reason: null }],
       },
     ]);
   });
