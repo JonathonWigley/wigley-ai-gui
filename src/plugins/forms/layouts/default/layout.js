@@ -91,8 +91,9 @@ const layout = {
       // The recorded rule, then its fixed choices drawn as the question
       // card's, the rationale under the recommended one.
       memory_review(parent, cardInput, kit) {
-        const input =
-          /** @type {import('../layout').MemoryReviewItemCard} */ (cardInput);
+        const input = /** @type {import('../layout').MemoryReviewItemCard} */ (
+          cardInput
+        );
         const card = kit.card(parent, 'item memory-review');
         kit.itemHead(card, 'Memory Review');
         kit.memoryReviewCard(card, input.card);

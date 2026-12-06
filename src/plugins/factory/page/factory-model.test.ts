@@ -483,10 +483,7 @@ describe('applySheetOf', () => {
         factories: [
           factory(
             [],
-            [
-              candidate('r', { memory_review: memoryReview() }),
-              candidate('f'),
-            ],
+            [candidate('r', { memory_review: memoryReview() }), candidate('f')],
           ),
         ],
       },
@@ -854,17 +851,17 @@ describe('cardOf', () => {
       overrides: { queue: 'notice', memory_review: memoryReview() },
       expected: { kind: 'findings' },
     },
-  ])('reads a memory review into the memory review card: $case', ({
-    overrides,
-    expected,
-  }) => {
-    const input = cardOf(candidate('c', overrides));
-    expect(
-      input.kind === 'memoryReview'
-        ? { kind: input.kind, card: input.card }
-        : { kind: input.kind },
-    ).toStrictEqual(expected);
-  });
+  ])(
+    'reads a memory review into the memory review card: $case',
+    ({ overrides, expected }) => {
+      const input = cardOf(candidate('c', overrides));
+      expect(
+        input.kind === 'memoryReview'
+          ? { kind: input.kind, card: input.card }
+          : { kind: input.kind },
+      ).toStrictEqual(expected);
+    },
+  );
 
   it('reads the kind line from the kind and the session count', () => {
     const input = cardOf(

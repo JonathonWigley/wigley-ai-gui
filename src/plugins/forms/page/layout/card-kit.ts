@@ -651,7 +651,11 @@ function appendChoiceList(
     list,
     choices,
     recommended,
-    choosePick(card, kit, choices.map((choice) => choice.number)),
+    choosePick(
+      card,
+      kit,
+      choices.map((choice) => choice.number),
+    ),
     { markdown: card.deps.markdown, mount: card.mount, anchor: card.anchor },
   );
   const { entries } = choiceList;

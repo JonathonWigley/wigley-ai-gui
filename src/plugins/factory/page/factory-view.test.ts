@@ -499,9 +499,9 @@ describe('factory view card', () => {
         ...(pane?.querySelectorAll('.ui-memory-review-card') ?? []),
       ];
       expect(reviews.map((card) => card.tagName)).toEqual(['ARTICLE']);
-      expect(
-        pane?.querySelectorAll('.ui-finding-card-headline').length,
-      ).toBe(reviews[0]?.querySelectorAll('.ui-finding-card-headline').length);
+      expect(pane?.querySelectorAll('.ui-finding-card-headline').length).toBe(
+        reviews[0]?.querySelectorAll('.ui-finding-card-headline').length,
+      );
       const buttons = sheet.querySelector('.factory-decision-buttons');
       expect(
         [...(buttons?.querySelectorAll('.ui-button-label') ?? [])].map(

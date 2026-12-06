@@ -109,7 +109,12 @@ export interface FindingItemInput {
 // `kit.findingCard(parent, card)`. `memoryReview`: `kindLine` and `card`, drawn with
 // `kit.memoryReviewCard(parent, card)`, which draws its own `Memory Review: <name>` title.
 export type CardInput =
-  | { kind: 'findings'; title: string; kindLine: string; card: FindingCardInput }
+  | {
+      kind: 'findings';
+      title: string;
+      kindLine: string;
+      card: FindingCardInput;
+    }
   | { kind: 'memoryReview'; kindLine: string; card: MemoryReviewCardInput };
 // The decision area. `queue`: a card draws Approve, Reject and Keep watching; a notice draws Revert this change and
 // Leave it applied. `memoryReview`: set on a Memory Review card, which draws Keep, Discard, Replace (only with

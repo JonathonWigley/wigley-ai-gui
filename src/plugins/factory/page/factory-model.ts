@@ -618,7 +618,9 @@ function findingCardOf(card: FactoryCard): FindingCardInput {
   };
 }
 
-function memoryReviewCardOf(review: FactoryMemoryReview): MemoryReviewCardInput {
+function memoryReviewCardOf(
+  review: FactoryMemoryReview,
+): MemoryReviewCardInput {
   return {
     name: review.title,
     summary: review.summary,

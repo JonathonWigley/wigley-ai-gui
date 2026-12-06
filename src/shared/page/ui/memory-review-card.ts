@@ -125,8 +125,7 @@ function evidenceBlock(
   );
   // A multi-line `text` keeps its continuation lines inside its bullet.
   const items = evidence.map(
-    (item) =>
-      `- **${item.lead.trim()}:** ${item.text.replace(/\n/g, '\n  ')}`,
+    (item) => `- **${item.lead.trim()}:** ${item.text.replace(/\n/g, '\n  ')}`,
   );
   deps.markdown(section, items.join('\n')).classList.add('md');
 }

@@ -55,9 +55,12 @@ describe('memoryReviewPageKind pick', () => {
     { choice: 1, text: 'Keep' },
     { choice: 2, text: 'Discard' },
     { choice: 3, text: 'Replace' },
-  ])('memoryReviewPick_ChoiceText_IsTheBareLabel ($text)', ({ choice, text }) => {
-    expect(pickOf().choiceText(WITH_REPLACEMENT, choice)).toBe(text);
-  });
+  ])(
+    'memoryReviewPick_ChoiceText_IsTheBareLabel ($text)',
+    ({ choice, text }) => {
+      expect(pickOf().choiceText(WITH_REPLACEMENT, choice)).toBe(text);
+    },
+  );
 
   it('memoryReviewPick_RecommendedAndIsRecommended', () => {
     const pick = pickOf();

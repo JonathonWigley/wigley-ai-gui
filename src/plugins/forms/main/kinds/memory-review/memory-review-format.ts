@@ -382,9 +382,7 @@ export const memoryReviewKind: MainItemKind<
     record: review.record,
     recommend: review.recommend,
     rationale: review.rationale,
-    ...(review.replacement === null
-      ? {}
-      : { replacement: review.replacement }),
+    ...(review.replacement === null ? {} : { replacement: review.replacement }),
     ...(review.sources === null ? {} : { sources: review.sources }),
     ...(review.research === undefined
       ? {}

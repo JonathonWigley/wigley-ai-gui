@@ -943,9 +943,7 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
     const review = memoryReviewOf(candidate);
     if (review !== null) {
       if (pressed === 'replace' && review.replacement === null) {
-        deps.log(
-          `replace ignored: ${candidate.slug} has no proposed wording`,
-        );
+        deps.log(`replace ignored: ${candidate.slug} has no proposed wording`);
         return;
       }
       saveOrClear(state, finding, MEMORY_REVIEW_DECISIONS[pressed]);
