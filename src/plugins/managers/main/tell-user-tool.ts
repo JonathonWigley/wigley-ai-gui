@@ -18,7 +18,7 @@ export const TELL_USER_TOOLS: ToolDefinition[] = [
     description:
       'Tells the user, in your own chat, that work they asked for is finished or took a major turn (failed, stopped for ' +
       'good, scope changed), with what they owe next. The text draws as your own message even in a turn only worker ' +
-      'messages started, and marks your row. Send one per item; no status or start notices. Only a manager session\'s ' +
+      "messages started, and marks your row. Send one per item; no status or start notices. Only a manager session's " +
       'main agent may call it.',
     inputSchema: {
       type: 'object',

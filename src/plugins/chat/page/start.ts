@@ -467,12 +467,8 @@ export const chatPagePart: PagePart<typeof chatManifest> = {
       },
       setHeaderTag: (sessionId, sourceId, tag) =>
         sessionPart.setHeaderTag(sessionId, sourceId, tag),
-<<<<<<< HEAD
       rowProfileName: (sessionId) => rowProfile.nameOf(sessionId),
-=======
-      addMessageTool: (toolName) =>
-        consumer.track(messageTools.add(toolName)),
->>>>>>> 83bf34248 (Chat message tools: a tool call that draws as the agent's message (plan task 01))
+      addMessageTool: (toolName) => consumer.track(messageTools.add(toolName)),
     });
     return {
       commands: {

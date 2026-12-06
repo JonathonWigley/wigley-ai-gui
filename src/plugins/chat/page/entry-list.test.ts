@@ -3968,7 +3968,9 @@ describe('mail', () => {
       if (slot === undefined) {
         return 'none';
       }
-      return slot.querySelector('.chat-assistant') === null ? 'step' : 'message';
+      return slot.querySelector('.chat-assistant') === null
+        ? 'step'
+        : 'message';
     };
     const drawn = [drawnAs()];
 

@@ -1291,11 +1291,8 @@ export interface ChatPageExports {
   addEntryPart<K extends AnyEntryKind>(part: ChatEntryPart<K>): Disposable;
   showHubForNow(sectionId: string): Disposable;
   setHeaderTag(sessionId: string, sourceId: string, tag: RowTag | null): void;
-<<<<<<< HEAD
   rowProfileName(sessionId: string): string | null;
-=======
   addMessageTool(toolName: string): Disposable;
->>>>>>> 83bf34248 (Chat message tools: a tool call that draws as the agent's message (plan task 01))
 }
 
 // Draws entries of `kind`, a known kind or a harness's own
