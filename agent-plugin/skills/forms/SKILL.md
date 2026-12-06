@@ -129,8 +129,8 @@ on the card. Each field reads naturally after the one above it.
 - **`research`** — the evidence behind a question that stays open after the settle test (below). The manager reads
   it to judge whether the question had to reach the user; the user's card does not draw it, so cite lines still go in
   the `context` and `rationale`.
-  - `findings` — the ids of the research findings and user decisions the question rests on (`R30.4`, `managers/D18`).
-    May be empty.
+  - `findings` — the ids of the research findings and user decisions the question rests on (`R30.4`, `managers/D32`),
+    a task-research finding written with a `task:` prefix (`task:R38.2`; The settle test, step 2). May be empty.
   - `searches` — each search run for the question, as its query. At least one when `findings` is empty. With no
     `research` command on PATH, name the other lookups run instead (a `decision` query, the user's intent file).
   - `forked` — one line: why the question stays open ("two viable choices: R30.4 supports both").
@@ -143,31 +143,44 @@ Every question is as brief as the decision allows.
 
 ### The settle test
 
-The user researches and records decisions so that a question already answered is not asked again: only a forked decision
-with no clear answer reaches the user (decision managers/D18). Run this test on every question before a form goes out,
-and on every item a manager reviews. A question it settles goes out as a Decided notice instead.
+The user decides the big questions and wants every other one answered without asking (decision managers/D32). A
+recorded decision, or research done for the task at hand, already answers a question it points to one clear answer
+for, so that question is not asked again. Older research found by search was gathered for some other case, so on a big
+question it only informs the recommendation. Run this test on every question before a form goes out, and on every item
+a manager reviews. A question it settles goes out as a Decided notice instead.
 
-1. **Sources.** A settle rests only on a kept source:
-   - a `current` research finding: when the `research` command is on PATH, run `research search "<the question's
-     title and summary>"`, then once for each choice label that names something the first search did not
-   - a user decision in force (the `decision` tool's records)
-   - a line of the user's intent
-   - for a manager, also its own conversation with the user and its research history
+1. **Size.** A question is **big** when it is design, architecture or user-facing, or when its answer has a widespread
+   or long-term impact or is hard to change. Every other question is **small**: a functional, low-level choice.
+2. **Sources.** Gather what bears on the question. When the `research` command is on PATH, run `research search
+   "<the question's title and summary>"`, then once for each choice label that names something the first search did
+   not. Keep only sources in scope: the same product, version and case as the question. Each kept source settles
+   only the questions its tier names:
+   - **A user decision** in force (the `decision` tool's records): settles any question.
+   - **Task research**: a `current` finding from a report done for this task, either one the user asked for and the
+     work is planned from (a manager's brief names it on its `Task research` line; otherwise the user's ask or the plan
+     names it), or one this run filed for one of its own questions (step 5). Settles any question.
+   - **Other sources**: a finding from older research that a search turns up, a line of the user's intent, and for a
+     manager its own conversation with the user and its research history. Settle a small question; on a big
+     question they move the recommendation and settle nothing.
 
-   Keep only sources in scope: the same product, version and case as the question. Two kept sources that disagree
-   settle nothing.
+   Two kept sources that disagree settle nothing.
 
-2. **Always the user's.** These go up whatever the sources say: a look sign-off (`look`), a question with a choice
+   The tiers hold for a manager and a worker of a manager, where the rule is the user's decision managers/D32. In
+   any other session every kept source settles any question but the always-the-user's items, so older research and
+   intent settle a big question there too, as the user's own deciding rules allow.
+
+3. **Always the user's items.** These go up whatever the research says: a look sign-off (`look`), a question with a choice
    that `approves` an action, what a player or the user sees or touches (a screen, copy, a key, a mechanic), work that
-   crosses into another repo or team, and a question the user already answered in this run. Every other question may
-   settle, whatever its kind: design, architecture and scope included.
-3. **Eliminate.** Strike a choice only where a kept source rules it out in so many words. The question has **one
-   clear answer** when exactly one choice survives, the survivor rests on at least one kept source, and nothing kept
-   contradicts it. Several viable choices surviving, or a survivor resting on nothing, is **forked**: the question
-   goes up, to the manager first for a worker of a manager, then to the user. When unsure which, it is forked.
-4. **Nothing filed.** When nothing on file bears on a question research could answer, research it, file the report
-   in the research store, and run the test again.
-5. **Act.** A question with one clear answer goes out as a Decided notice: its title is the decision, its context
+   crosses into another repo or team, and a question the user already answered in this run. A user decision in force
+   that names the case still settles one, except a look sign-off and an `approves` question.
+4. **Eliminate.** Strike a choice only where a source that may settle this question rules it out in so many words.
+   The question has **one clear answer** when exactly one choice survives, the survivor rests on at least one such
+   source, and nothing kept contradicts it. Several viable choices surviving, or a survivor resting on nothing that may
+   settle it, is **forked**: the question goes up, to the manager first for a worker of a manager, then to the user.
+   When unsure which, it is forked.
+5. **Nothing filed.** When nothing on file bears on a question research could answer, research it, file the report
+   in the research store, and run the test again: that report is task research.
+6. **Act.** A question with one clear answer goes out as a Decided notice: its title is the decision, its context
    names the source's cite line. A manager settles a worker's item with `pass_round` instead, and the app draws the
    notice (the manager rules, A form hand-off). A forked question goes in the form with its `research` field, each
    kept source's cite line in its rationale, and its recommendation moved toward what the sources support.

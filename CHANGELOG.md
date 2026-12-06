@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.61.0 — 2026-12-06
+
 ### Added
 
 - A manager no domain charter names is domain pending: it is told once, in its next turn, to set up its domain with the user, its hub header shows `Domain: none yet`, and the app starts and attaches no workers for it until a domain is bound.
@@ -15,6 +17,12 @@ changes for the user.
 ### Changed
 
 - Manager rules: every manager owns a domain, and a new section, Setting up a domain, says how a domain pending manager asks the user and binds one; the hand-over skill's take-over sets one up before it starts workers.
+
+## 1.60.0 — 2026-12-06
+
+### Changed
+
+- Managers and their workers ask the user every big question (design, architecture, user-facing, widespread, long-term or hard to change) unless a recorded decision or research done for the task points to one clear answer; older research found by search now only shapes the recommendation there. With the Answers forms switch on, a manager may still answer big questions itself.
 
 ### Fixed
 

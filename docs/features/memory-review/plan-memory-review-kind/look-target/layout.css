@@ -1,0 +1,32 @@
+/* Style 2, Factory card. */
+.mrx-title {
+  font-size: var(--wg-text-16);
+  font-weight: var(--wg-weight-semibold);
+  margin: 0 0 var(--wg-space-2);
+}
+
+.mrx .ui-finding-card-block--risk {
+  border-left: var(--wg-indicator-width) solid var(--wg-status-attention);
+}
+
+.mrx .ui-finding-card .md > :first-child {
+  margin-top: 0;
+}
+
+.mrx .ui-finding-card .md > :last-child {
+  margin-bottom: 0;
+}
+
+.mrx-intro {
+  color: var(--wg-fg-secondary);
+}
+
+.mrx-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--wg-space-1_5);
+}
+
+.mrx-sources {
+  margin-top: var(--wg-space-2);
+}
