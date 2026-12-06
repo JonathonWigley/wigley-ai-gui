@@ -150,7 +150,7 @@ Critical path: 01 → 03 → 04 → 07
 - [ ] [Retro check M54](06-retro-check.md)
 
 ### Wave 2
-- [ ] [Completion-check handler](03-completion-check-handler.md) — after 02 (start.ts), 01 (chat/contract.ts)
+- [x] [Completion-check handler](03-completion-check-handler.md) — after 02 (start.ts), 01 (chat/contract.ts)
 
 ### Wave 3
 - [ ] [Managers page registration](04-managers-page.md) — after 01, 02, 03 (chat/main/start.ts)
@@ -167,6 +167,7 @@ Review base: 5569b22b9
 - 01 · hard · 83bf34248 · diff read: addMessageTool on ChatPageExports, mailTurnEntryIds shownAnyway, EntryListDeps.isMessageTool present; wave typecheck passed, lint clean after oxfmt (e8e03f147) · concerns: chat-view.test.ts changed outside Files (deps fake needs messageTools); a converted tell_user no longer counts in a result entry's step count; nothing run by the worker
 - 02 · standard · 07042293f · diff read: TELL_USER in managers contract, createTellUserTool contributed mainAgentOnly with turnRoles reports; wave typecheck passed · concerns: start.test.ts fake sessions gained mark/label stubs; nothing run by the worker
 - 05 · standard · 82d645444 · diff read: hook.py stop gate, block on remind+text, second Stop command in hooks.json, HOOK_ROWS row, relay README entry; wave lint passed · concerns: nothing run by the worker
+- 03 · deep · a37ea7a8f · diff read: COMPLETION_CHECK_HOOK, createCompletionCheck with the four pinned deps, isMailOnlyTurn on ChatMainExports; wave typecheck and lint passed · concerns: managers start.test.ts changed outside Files (fakes needed addHookHandler); 'ask_round' literal where AGENTS.md prefers turnRoleOf (forms constant not importable from managers); rejected messagesOf logs nothing (deps carry no log); assumes the Stop hook is answered before chat's turnFinished clears the turn — unproved until the live session; AGENTS.md chat main exports list lacks isMailOnlyTurn (task 07)
 ### Contract changes
 ### Rulings
 - Preflight: rebased completion-notices onto messaging-rebuild 8af20d12c (task 10 and mailbox.send present); Stop hook contract re-read and confirmed as planned; task 06 waits (rebuild task 14 not yet on ai main) — plan Preconditions — 06 lands later or the user decides · main agent
@@ -174,5 +175,6 @@ Review base: 5569b22b9
 - 01: put() rebuilds when a held entry flips between step and message · group 01
 - 01: EntryListDeps.isMessageTool written as a method, type-compatible with the plan's property · group 01
 - 05: test table split into three methods (reply rows, no-ask stops, exit-zero) · group 05
+- 03: reportsForget renamed forgetTurns, forgetting both trackers · group 03
 ### Review rounds
 ### Test gate

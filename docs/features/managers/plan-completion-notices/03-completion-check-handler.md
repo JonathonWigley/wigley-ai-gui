@@ -1,6 +1,6 @@
 # 03 — Completion-check handler
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses chat turn lifecycle, mailbox receipts and the hook relay
 Wave: 2 · Depends on: 01 (both list `src/plugins/chat/contract.ts`), 02
@@ -47,3 +47,5 @@ Done when: `npm test -- src/plugins/managers src/plugins/chat` passes; `npm run 
 Commit:    one commit for the group
 
 ## Proof
+
+Commit a37ea7a8f · proof: diff read: COMPLETION_CHECK_HOOK, createCompletionCheck with the four pinned deps, isMailOnlyTurn on ChatMainExports; wave typecheck and lint passed · concerns: managers start.test.ts changed outside Files (fakes needed addHookHandler); 'ask_round' literal where AGENTS.md prefers turnRoleOf (forms constant not importable from managers); rejected messagesOf logs nothing (deps carry no log); assumes the Stop hook is answered before chat's turnFinished clears the turn — unproved until the live session; AGENTS.md chat main exports list lacks isMailOnlyTurn (task 07)

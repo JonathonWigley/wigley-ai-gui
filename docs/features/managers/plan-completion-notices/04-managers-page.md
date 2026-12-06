@@ -1,6 +1,6 @@
 # 04 — Managers page registration
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · one registration call following the page's other `chat` registrations
 Wave: 3 · Depends on: 01, 02, 03 (both list `src/plugins/chat/main/start.ts`)
