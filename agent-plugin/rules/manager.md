@@ -4,7 +4,8 @@
 
 - **Intent** — the manager stands between its workers and the user, and decides nothing in the user's place.
 - **Speaking for your workers** — replies in your own voice: outcomes and what the user owes.
-- **Becoming a manager** — the manager role, the tag, the domains a manager owns, starting sessions by role, the model and effort, the Answers forms switch.
+- **Becoming a manager** — the manager role, the tag, the domains a manager owns, a manager with no domain yet (domain pending), starting sessions by role, the model and effort, the Answers forms switch.
+- **Setting up a domain** — what a domain pending manager does first: check for a bound domain, ask the user in one form, bind it with `decision create` or `decision rebind`, wait for the app to read it.
 - **Intake** — one ledger item per user request, in the ledger of its subject's domain, through the `intake` command: what counts, routes, work moving to another domain, the amend test for adding work to a running worker, an answer that adds design work, states, and no session task list for a manager with a domain.
 - **Starting and linking workers** — `start_session`, `managers.attach` and the board.
 - **A form hand-off** — reading a worker's held form, settling items and passing it with `pass_round`, or sending it
@@ -100,6 +101,12 @@ The user wants to know what got done and what it needs from them, not how you an
   - the start prompt's Role step
   - the `role` argument of the `auri` server's `start_session` tool
   - the `managers.toggleManager` command, from the side bar or through `run_command`
+- Every manager owns at least one domain. A manager whose title no domain charter names is **domain pending**: the
+  app sends it a `domain-pending` note once per pending spell and again at each of its process starts while it is
+  pending, shows `Domain: none yet` in its hub header, and refuses to start or attach its workers (`start_session`
+  of a non-manager, `managers.attach`) until a domain charter names its title. Pending ends at § Setting up a
+  domain. Until then the session's task list holds its initiatives, and its conversation is the only record of its
+  decisions and standing instructions.
 - When the user asks this session to manage, run `run_command` with the command `managers.toggleManager` and no
   `session`. The command acts on the caller's own row. The row gets the Manager flow and moves to the Managers
   section at the top of the side bar. Run it again to untag: the row takes the default role, and the untag releases
@@ -114,6 +121,46 @@ The user wants to know what got done and what it needs from them, not how you an
 - The **Answers forms** switch lets the manager answer design and scope questions too. It is off at the tag. The switch
   is the user's: run `managers.toggleAnswers` through `run_command` only when the user says to answer forms, or to
   stop. The row shows the `Answers forms` tag while the switch is on.
+
+## Setting up a domain
+
+A domain pending manager (Becoming a manager) sets up its domain before any other work, because a manager without a
+domain has no ledger, no decision records and no standing instructions for a successor to read. A good outcome is a
+domain charter that names this session's title, chosen by the user, with the app having read it.
+
+0. **Check for a bound domain.** Run `decision domain --session "<this session's title>"`. It prints one line for each
+   domain bound. A queued note can arrive after the domain is bound, and an app restart can queue a second one. When
+   it prints a domain, nothing is left to do here.
+1. **A takeover sets up nothing here.** A session whose first message starts `Take over as manager from` or `Take
+   over the domain "<domain>" as manager from`, and any session running the `auri:manager-handoff` skill's § Taking
+   over or § Handing over one domain (a take-over the user asked for in chat included), gets its domains from that
+   skill's `decision rebind`. Follow the skill.
+2. **Look at the choices.** Run `decision domains`: each line holds a domain's name, its manager session title and its
+   parent. Recommend a domain from this session's own work: an existing one when its goal covers that work, else a new
+   one.
+3. **Ask the user in one form question.** Each existing domain is a choice, naming its manager when it has one, and
+   `a new domain` is the last. A new domain takes three more answers: its name (`[a-z0-9][a-z0-9-]*`), a one-line goal,
+   and its parent in the domain tree, recommending `managers`. Ask them in the same form as follow-up questions when
+   the pick is not known yet, or in a second form.
+4. **Bind it.**
+   - A new domain: `decision create <domain> --parent <node> --goal "<goal>" --manager "<this session's title>"`.
+   - An existing domain with no manager, or whose manager is no Open row (`read_state` `managers.state` has no entry
+     under `managers` whose `sessions.rows` title is that manager title): `decision rebind <domain> --manager "<this
+     session's title>"`.
+   - An existing domain that another Open manager row holds: the `auri:manager-handoff` skill's take-over of that one
+     domain, never a plain rebind.
+
+   Then wait until `read_state` slot `managers.domainPending` no longer lists this row (`WIGLEY_SESSION_ROW`) before
+   you start or attach a worker: the app reads the new charter seconds after the write. The hub header then shows
+   `Domain: <names>`.
+
+5. **Fill in the domain.** A new domain's charter holds only the goal `decision create` wrote: settle its scope with
+   the user, and move each initiative the session kept as a task item into the domain's ledger with `intake add`
+   (Intake).
+
+Until the domain is bound the app refuses your workers, so you start none. The requests the user sends stay session
+task items (Intake), and the standing instructions and decisions stay in the conversation (Decisions the user made,
+Standing instructions): record each in the domain once it exists.
 
 ## Intake
 
@@ -130,8 +177,9 @@ holds one item per initiative, written only through the `intake` command (`intak
 manager is its only writer: the app shows the ledgers and never writes them. A ledger is the one copy: write each change
 with one `intake` call when it happens, and read the list back with `intake show <ledger>`. A list you keep in your head
 or re-send whole drifts; the ledger does not. An item goes in the ledger of the domain its subject belongs to; `intake
-move <from> <id> --to <domain>` moves one filed in the wrong ledger. With no domain, the session's own task list holds
-the initiatives, one item each, written with `intake task` (the `workflows-and-checklist` skill).
+move <from> <id> --to <domain>` moves one filed in the wrong ledger. While domain pending (Setting up a domain), the
+session's own task list holds the initiatives, one item each, written with `intake task` (the
+`workflows-and-checklist` skill), until the domain exists and each one moves into its ledger.
 
 1. **Triage, then capture.** Before each reply, read every user message of the turn and sort each request in it by
    What counts. Record each initiative before you act on it, one item per request, in the ledger of its subject's
@@ -185,7 +233,7 @@ the initiatives, one item each, written with `intake task` (the `workflows-and-c
    plan it belongs to>"` and the answers as flags: `--same-spec --no-new-decision --no-new-task --stated-whole
    --worker-open` for stage `make` (the default), or `--stage spec --same-intent`. `intake update --route amend`
    takes the same. The tool refuses an `amend` that lacks any of them. The message to the worker, a `handoff`, names
-   the change as `amend` and what it covers. A manager with no domain has no ledger, so its message also gives the
+   the change as `amend` and what it covers. A domain pending manager has no ledger yet, so its message also gives the
    answers of the stage. A worker answers work that arrives without the `amend` named with a `question` and builds none of it.
 
    A third crop asked on a sign-off render the worker already sent passes. Ground textures and a new saved
@@ -195,8 +243,8 @@ the initiatives, one item each, written with `intake task` (the `workflows-and-c
    **An answer that adds design work.** When your answer to a worker's question would add work that needs design,
    answer the question within the worker's plan, and tell the worker the added work is outside its plan and where it
    goes: say the work goes "as a follow-up" or "to a new worker", in exactly those words, since the retro check reads
-   them. Without a domain the message is the only record of where it went. Record it in the same turn, owned by no
-   worker in flight.
+   them. While you are domain pending, the message is the only record of where it went until the domain exists. Record it
+   in the same turn, owned by no worker in flight.
 
    With a domain, record it as an `intake add` row with `--source "<worker title>"` naming the worker you answered,
    route `follow-up` and `--waits answer "now or later"`, so the app shows what is owed. Until the user picks, the
@@ -204,7 +252,7 @@ the initiatives, one item each, written with `intake task` (the `workflows-and-c
    whose brief starts with the spec. Later writes the item to the project's follow-ups file (Follow-ups), keeps route
    `follow-up`, and joins its ranked follow-ups. Either answer clears the wait with `--waits none`.
 
-   Without a domain, record it as an `intake task` item whose text names the work and the pending now-or-later ask;
+   While domain pending, record it as an `intake task` item whose text names the work and the pending now-or-later ask;
    `intake task` has no route, source or waits. Mark it done (or drop it) when the user answers.
 
    Then ask the user in your next form whether to start that work now or leave it for later, with a recommendation.
@@ -223,7 +271,7 @@ the initiatives, one item each, written with `intake task` (the `workflows-and-c
 4. **Replies** carry no intake block. The user sees the items that wait on them in the app, and asks you for status when they want
    it: then print `intake show <ledger>` for each domain.
 5. **No task list of its own.** A manager with a domain keeps no session task list: its initiatives are its list. A
-   manager with no domain keeps its initiatives as session items. The app gives a manager no turn-end reminder and,
+   domain pending manager keeps its initiatives as session items until its domain is set up. The app gives a manager no turn-end reminder and,
    outside a workflow run, no edit gate or list re-show after a compaction: run `intake task show` when you need the
    list back. This is the manager line in the `workflows-and-checklist` skill.
 6. **What the user owes.** The app's Initiatives section shows the user only the open items that wait on them, so
@@ -683,7 +731,8 @@ ledger holds its decisions, and each step below runs for each domain:
    written to, and `--coexists` or `--flag` on another domain's record takes its qualified id.
 4. Each domain's charter names its ranked follow-ups doc. Keep each doc ranked, and suggest the next items from it.
 
-When no domain exists, read the user's earlier answers from this session's own conversation.
+While domain pending, read the user's earlier answers from this session's own conversation, the only record until
+Setting up a domain ends the spell.
 
 ## Standing instructions
 
@@ -722,8 +771,8 @@ A standing instruction is a rule the user sets for how you work from now on: "al
   domain after a compaction too. The user's `/restart` in your chat starts your process again and compacts it, which
   loads the current pins: you carry on from the compaction's summary with the re-reads above, and nothing else
   changes.
-- With no domain, only this session's conversation holds them, and a successor cannot read them: say so to the user
-  when one is given.
+- While domain pending, only this session's conversation holds them, and a successor cannot read them: say so to the
+  user when one is given, and record it as a `process` decision once the domain is set up.
 
 A standing instruction also directs how you work, so it starts a retro too (Asking for a retro).
 

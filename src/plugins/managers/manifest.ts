@@ -68,7 +68,8 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // `arg.from`: from a manager it moves every worker to the caller with the answers switch and closes `arg.from` as the
 // user's close; from an ended manager it re-links each former worker still open, linked to no manager and no manager
 // itself, copies the switch, and drops the ended record. Either way it then sets the caller's title to `arg.title`,
-// `''` keeping `arg.from`'s, as `attach`'s `''` stands in for a left-out argument. Each page command but
+// `''` keeping `arg.from`'s, as `attach`'s `''` stands in for a left-out argument. The attach of a worker to a domain
+// pending manager is refused through main with `attachRefusal`'s text, which the page toasts. Each page command but
 // `toggleHubFold` acts on its run's target, else its caller's session, else the row in focus; `toggleHubFold` acts on
 // its run's target, else the focused pane's session, and flips that manager session's `parked` fold for the app run.
 // `attach` always takes a string, since a `'string'` argument cannot be left out: `''` opens the manager picker,

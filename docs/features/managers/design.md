@@ -120,8 +120,9 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
   alone with no workflow. No status dot, run time or Needs you there. Sessions hands the brief build the rows the fold
   hides (`BriefRow.folded`), so the list matches the rows the fold took away. An open card has no card line; its
   workers draw as slim rows under it. `Answers forms`
-  (outlined accent, while the switch is on) draws in the manager session's hub header beside its other tags, through
-  chat's `setHeaderTag`. The detail lives in the manager's own session (The manager's side pane).
+  (outlined accent, while the switch is on) and the manager's domain (`Domain: <names>`, its domains' names root first,
+  or `Domain: none yet` in the `warning` tone while the manager is domain pending, Domain pending) draw in the manager
+  session's hub header beside its other tags, through chat's `setHeaderTag`; the card carries no domain tag. The detail lives in the manager's own session (The manager's side pane).
 - **Worker rows**: a worker's row draws slim, as its section's nested line (`SidebarSection.nestedLine`): no
   card, a status dot, its title in regular weight and a Needs you Tag when one applies, over one faint line holding
   its running time or `idle`, context tokens, model and effort (`12m 04s · 126k · Opus · High`; spend is left to a
@@ -170,6 +171,37 @@ you**.
   need you in the Initiatives section of the manager session's hub, and the parked ones as a count there (The
   manager's side pane); done ones are not shown, since the side bar shows current work, not a log. An open initiative that waits on nothing shows nowhere. The sessions side bar shows none.
 - **What counts as one** is the manager's rule, in the pinned manager rules § Intake (`agent-plugin/rules/manager.md`).
+
+## Domain pending
+
+Every manager owns at least one domain: a session with no domain is not really a manager (intake I87). A manager row
+whose title no domain charter names is **domain pending**, whichever route made it a manager (the start prompt's Role
+step, `start_session`'s `role`, `managers.toggleManager`) and whether it was tagged before the rule or after.
+
+- **Which rows**: `domain-status.ts` (`nextDomainStatus`) steps over each real manager row's domains (`ledgerByRow`,
+  `[]` for a row no charter names) and how far the initiatives watch read the ledgers (`ledgersRead`). A finished read
+  marks a row pending. A read in flight keeps the rows already pending that are still unbound and clears a row the
+  snapshot finds bound. A failed or absent `intake`, or one whose version the app does not know, marks none: the gate
+  is off where the domain tools are missing and never flips on a transient failure. A row is bound as soon as
+  `intake ledgers` lists a ledger that names its title, so pending clears seconds after a `decision create` or
+  `decision rebind`; renaming a manager whose charters name its old title makes it pending.
+- **What the app publishes**: the keyed slot `managers.domains` (each manager's ledger names) and the slot
+  `managers.domainPending` (the pending rows; the demo step's stand in while it runs). The page draws the hub header
+  tag from them (The side bar).
+- **What the manager is told**: one `domain-pending` event through the mailbox (`next-turn`: it leads the manager's
+  next turn and never starts one), once per pending spell and per app run, to a running or a resting manager. Its body
+  is `domainPendingNote(title)`, which points to the manager rules' § Setting up a domain. The same note is pinned at
+  each of the manager's process starts while it is pending, so a cleared or restarted session knows it.
+- **What it blocks**: the chat plugin's `addLaunchCheck` seam lets managers refuse `start_session` from a pending
+  manager (`LAUNCH_REFUSAL`) unless the new session has the manager role, so a pending manager may still start a
+  hand-over's successor. The page's `managers.attach` of a worker to a pending manager is refused with
+  `attachRefusal(title)`, which the page toasts. Both texts tell the manager to set up its domain and, when it was just
+  bound, to wait until `managers.domainPending` no longer lists its row.
+- **What the manager does**: asks the user in a form to pick an existing domain or name a new one, then binds it with
+  `decision rebind` or `decision create`. A domain another open manager holds moves only through the
+  `auri:manager-handoff` take-over. A session taking over from another manager rebinds in the skill's own steps, ahead
+  of starting workers.
+- **Not saved**: the told set is per app run, so a pending manager is told again after an app restart.
 
 ## The Manager flow
 

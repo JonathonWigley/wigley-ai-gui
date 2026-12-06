@@ -11,7 +11,12 @@ description: 'Handing a manager session''s domains and workers to a new manager 
 - **Handing over** — the old manager's steps, ending in it starting its successor.
 - **Taking over** — the successor's steps, from finding the old manager to the first form.
 - **Handing over one domain** — moving one of a manager's domains to a new manager, which takes that domain's workers only.
-- **A manager with no domain** — what changes in both sections when the old manager has no domain.
+- **A manager still domain pending** — a manager with no domain sets one up before it hands over, and a successor taking over from one sets up its own first.
+
+Every manager owns a domain; a manager whose title no domain charter names is domain pending (the manager rules,
+Becoming a manager), and the app refuses to start or attach its workers until its domain is bound and read. A
+successor is pending from its start until its `decision rebind` is read, so each place below that starts or attaches
+a worker waits for that.
 
 A manager may own several domains (`decision domain --session` prints one line each). Every step below that runs
 `decision domain --session`, `decision show`, `handoff brief`, `decision rebind` or reads a ledger runs it for each of
@@ -104,6 +109,8 @@ back: check `managers.state` before you run it again.
 Run these when the user asks this manager to hand off or restart, while this session can still run. Do each step in
 order; each one writes a store the successor reads.
 
+0. **Domain first.** When `decision domain --session "<your title>"` prints nothing, you are domain pending: set up
+   a domain with the user first (§ A manager still domain pending), so steps 1 to 4 have stores to write.
 1. **Standing instructions.** Find every standing instruction the user gave this session that has no `process`
    record: a rule for how you work from now on, in a message or a form note. `decision show <domain> --kind process`
    lists the recorded ones. Record each missing one at the level its subject names (the manager rules, Standing
@@ -123,8 +130,7 @@ order; each one writes a store the successor reads.
    profile is the one the user named, matched to a profile `name` in `read_state` `core.agentHarnesses` (each
    harness's `profiles`); with none named, it is your own profile, a restart. Call `start_session` with `role`
    `manager` (the managers plugin's Role setting, `manager` unless the user changed it), `profile` that profile,
-   `folder` your folder, and `prompt` exactly this, with a `Notes:` block after it only when you have no domain
-   (§ A manager with no domain):
+   `folder` your folder, and `prompt` exactly this:
 
    ```text
    Take over as manager from "<your title>" (row <your row id>, session <your host session id>, profile <your profile>). Run the auri:manager-handoff skill, § Taking over.
@@ -134,8 +140,6 @@ order; each one writes a store the successor reads.
 
 6. Tell the user the successor started and on which profile, and stop work. The successor closes this row when it
    takes over.
-
-With no domain, steps 1 to 4 have no stores to write: § A manager with no domain says what carries them instead.
 
 When this session cannot run, the user tells a new session to take over instead (How a handoff starts), and the
 successor's audit (Taking over, step 4) finds what steps 1 to 4 would have written.
@@ -148,12 +152,12 @@ already did changes nothing.
 1. **Find the old manager.** You need its title, domains, row id, host session id and profile.
    - When your first prompt is `Take over as manager from …`, it names the title, row id, host session id and
      profile. Find the domains with `decision domain --session "<old title>"`, which prints one line per domain: the
-     old manager's domains are every line. When it prints nothing, the old manager has no domain (§ A manager with no
-     domain).
+     old manager's domains are every line. When it prints nothing, the old manager is domain pending (§ A manager still
+     domain pending).
    - Otherwise the user named a domain or the old manager's title. `decision domains` prints one line per domain:
      its name, then its manager session title. Take the line whose name or title the user gave; its title is the old
      title, and every line with that title is one of the old manager's domains. A title the user gave that no line
-     holds belongs to a manager with no domain. Then look in `read_state`
+     holds belongs to a domain pending manager. Then look in `read_state`
      `managers.state`:
      - **Open row**: an entry under `managers` whose row shows the old title in `read_state` `sessions.rows` (its
        `titles.user`, else `titles.agent`, else `titles.firstMessage`). Its key is the row id, its `hostSessionId`
@@ -170,7 +174,9 @@ already did changes nothing.
    entry for it under `managers`, run `run_command` with command `managers.toggleManager` and no `session`: it tags
    your own row. The app then sends you the manager rules as a note, in this turn or your next; follow them from
    there. A connected session has no role and is refused: tell the user to start the session from the app. A session
-   the takeover prompt started is a manager already.
+   the takeover prompt started is a manager already. Either way you are domain pending until step 6's `decision
+   rebind` is read; the manager rules' domain-pending note and § Setting up a domain send you here instead of to a
+   form. Pending refuses `start_session` of a worker, so step 5 starts a New worker only after step 6.
 3. **Read the brief.** Run `handoff brief <domain>… --from <old host session id>`, naming every domain of step 1, and
    keep its output, one set of sections per domain: the charter, standing instructions, decisions in force, duties,
    relays, open items with owners and notes, the worker brief's path, research cards, the old manager's user messages
@@ -194,8 +200,8 @@ already did changes nothing.
    - **Revive** when the worker's profile can still run and your profile is the old manager's (a restart). Keep its
      session: step 6 re-links it, and a `send_message` of kind `handoff` after that resumes it from its note.
    - **New** when your profile differs from the old manager's, or the worker's profile cannot run (the user said so,
-     or a nudge fails with a sign-in or usage-limit error). Call `start_session` on your own profile, in the worker's
-     folder, with a prompt built from the capture: its original brief, then `You take over from worker "<title>" (row
+     or a nudge fails with a sign-in or usage-limit error). After step 6 binds your domains and the app has read them,
+     call `start_session` on your own profile, in the worker's folder, with a prompt built from the capture: its original brief, then `You take over from worker "<title>" (row
      <row id>, session <host session id>).`, then the tree, branch and plan folder to continue in, and the step to
      resume:
      - in its interview: re-ask its open forms
@@ -223,6 +229,11 @@ already did changes nothing.
      `set_session_title` tool names, the old title when it fits, with that tool, then run `decision rebind <domain>
      --manager "<that title>"` for each domain. In your first form, ask the user whether the old manager answered
      forms; on yes, run `run_command` command `managers.toggleAnswers` with no `session`.
+
+   Once your row's title is the one the charters name, the app reads them within seconds. Wait until `read_state` slot
+   `managers.domainPending` no longer lists your row, then start each New worker of step 5: the launch gate refuses
+   a pending manager's workers.
+
 7. **First form.** Re-ask, in one form, every question of the old manager's open forms the brief lists, with its
    recommendation, and every approval the old manager owed a worker. Add each worker's revive or new pick from
    step 5 as a Decided notice. Then send each revived worker a `send_message` (a `handoff`) to resume. Approvals given
@@ -260,23 +271,29 @@ Take over the domain "<domain>" as manager from "<your title>" (row <your row id
 5. **Each worker.** Capture and pick (revive or new) only the workers whose intake items sit in this domain's
    ledger, each worker linked in step 6.
 6. **Take over the app state.** Set your own title first, then run `decision rebind <domain> --manager "<your
-   title>"`, then `managers.attach` for each worker of step 5 (`run_command`, `session` the worker's row id, `arg`
-   your row id). Never run `managers.takeOver`: it moves every worker and closes the old row. The Answers forms
+   title>"`, then wait until `read_state` slot `managers.domainPending` no longer lists your row, then
+   `managers.attach` for each worker of step 5 (`run_command`, `session` the worker's row id, `arg` your row id).
+   Start a New worker of step 5 only after that wait. A pending successor's attach is refused. Never run `managers.takeOver`: it moves every worker and closes the old row. The Answers forms
    switch is not copied: the first form asks the user whether this manager answers forms, recommending the old
    manager's setting (`answersForms` in `managers.state`).
 7. **First form.** Re-ask only the open forms of the workers you took, and the approvals owed to those workers.
 8. **Duties.** Run `intake due <domain>` and do each duty that is due.
 
-## A manager with no domain
+## A manager still domain pending
 
-A manager may run with no domain. It then has no ledger, no `process` records and no domain folder, so the stores in
-What moves and how do not exist, and its chat holds what they would.
+A manager owns a domain (the manager rules, Becoming a manager), so both sections start from one. A manager that has
+none yet is domain pending and sets one up first, as the manager rules' § Setting up a domain says.
 
-- **Handing over**: skip steps 1 to 4. In step 5, after the takeover line of the successor's prompt, add a `Notes:`
-  block holding your standing instructions in the user's words, your duties and relays, and each worker's resume
-  note (its tree, plan folder and next step). Tell the user that a domain would keep these in stores.
-- **Taking over** (`decision domain --session "<old title>"` prints nothing): skip steps 3 and 4. Read the old
-  manager's asks with `transcript-recall <old host session id> --all --kind prompts --kind forms`, and re-ask each
-  open one in your first form. The workers come from the takeover in steps 5 and 6, and the prompt's `Notes:` block,
-  when there is one, gives their resume notes in place of intake. Skip `decision rebind`, step 8 and the intake
-  marks.
+- **Handing over**: a manager that is domain pending sets up its domain with the user before step 1 (Handing over,
+  step 0), so the hand-over always moves stores and the successor's prompt carries no notes.
+- **Taking over** from an old manager that had no domain (`decision domain --session "<old title>"` prints nothing:
+  it handed over before the domain rule, or cannot run): you are pending too, and this skill is no exemption. Before
+  step 3, set up a domain per the manager rules' § Setting up a domain, with the user in your first form, and wait
+  until `managers.domainPending` no longer lists your row. Then skip step 3, and read the old manager's asks with
+  `transcript-recall <old host session id> --all --kind prompts --kind forms`. Audit them as step 4 does, against
+  your new ledger: add each ask no item tracks, re-ask each open one in your first form, and record each standing
+  instruction the old chat holds with `decision decide <level> --kind process --decider user --words "<the user's
+  words, verbatim>" --source "<where they said it>"` and the other required flags. Your title is the one your domain
+  names, so run `managers.takeOver` in step 6 with `title` your own current title, not `""`: an empty title would
+  give you the old manager's title, which no charter names. Workers come from the takeover in steps 5 and 6, and
+  their resume points from `handoff worker`.

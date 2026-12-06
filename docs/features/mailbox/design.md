@@ -63,7 +63,7 @@ mailbox's own terms.
   never words in its body.
 - **Kinds.** An agent sends one of: `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `progress`,
   `note`. The app sends typed events: `worker-stopped`, `worker-ended`, `worker-stalled`, `form-handoff`,
-  `review-reminder`, `role-changed`, `link-changed`, `standing-changed`, `build-finished`, `question-unanswered`, `claim-conflict`. Each event kind has a typed `data` record
+  `review-reminder`, `role-changed`, `link-changed`, `standing-changed`, `domain-pending`, `build-finished`, `question-unanswered`, `claim-conflict`. Each event kind has a typed `data` record
   (the worker's row and stage for a stop, the round id for a hand-off, the build and outcome for a build), so a check
   joins events by field rather than by reading text.
 - **Message.** `{ id, at, from, to, kind, subject, body, refs, important, replyTo?, forwardOf?, answerBy?, onNoAnswer?, key?, data? }`.
@@ -221,8 +221,8 @@ Every message the app sends a session on its own behalf goes through the mailbox
 
 - `managers`: `worker-stopped`, `worker-ended` and `worker-stalled` events (its stop and stall detection stays in
   `managers`; only the send moves); `role-changed`, `link-changed` and `standing-changed` when a row is tagged or its
-  link, worker rules or standing instructions change mid-life; `review-reminder` at a manager's turn end with held
-  worker forms.
+  link, worker rules or standing instructions change mid-life; `domain-pending` once per pending spell to a manager no
+  domain charter names (next turn; a new process start does not drop it); `review-reminder` at a manager's turn end with held worker forms.
 - `forms`: `form-handoff` to a manager reviewing a worker's form. The forms review hold reads the `delivered` receipt's
   turn number, and keeps the hold on a `read` receipt too (a manager that took it with `read_messages`), taking the
   manager's latest turn from chat's `turnStarted`.

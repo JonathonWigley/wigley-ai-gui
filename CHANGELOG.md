@@ -6,6 +6,16 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- A manager no domain charter names is domain pending: it is told once, in its next turn, to set up its domain with the user, its hub header shows `Domain: none yet`, and the app starts and attaches no workers for it until a domain is bound.
+- The chat plugin lets another plugin register a launch check that refuses a `start_session` call.
+
+### Changed
+
+- Manager rules: every manager owns a domain, and a new section, Setting up a domain, says how a domain pending manager asks the user and binds one; the hand-over skill's take-over sets one up before it starts workers.
+- A manager's hub header shows its domain (`Domain: <names>`).
+
 ### Fixed
 
 - `npm run lint` passes again: one managers test file is formatted as `oxfmt` expects.
