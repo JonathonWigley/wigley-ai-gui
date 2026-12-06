@@ -1281,9 +1281,10 @@ function dragReorderCells(kept: KeptDragReorder): SampleCell[][] {
       state,
     );
     if (state === 'is-drop-before' || state === 'is-drop-after') {
-      const line = item.appendChild(document.createElement('div'));
+      const line = document.createElement('div');
       line.className = 'ui-drag-reorder-line';
       line.classList.toggle('is-after', state === 'is-drop-after');
+      item.append(line);
     }
     return item;
   };
