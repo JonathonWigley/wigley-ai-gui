@@ -1415,7 +1415,8 @@ describe('managersMainPart', () => {
       holdsRead: true,
     });
     const stateOfHold = async () => {
-      const hold = part.foldHolds()[0];
+      // startPart starts the part, then restarts it to read the file: the last hold is the live start's.
+      const hold = part.foldHolds().at(-1);
       if (hold === undefined) {
         return 'not held';
       }
@@ -1439,7 +1440,7 @@ describe('managersMainPart', () => {
       restoredOnly,
       both,
     }).toEqual({
-      holds: 1,
+      holds: 2,
       beforeEither: 'pending',
       restoredOnly: 'pending',
       both: 'settled',
