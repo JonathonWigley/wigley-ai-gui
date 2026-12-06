@@ -159,4 +159,7 @@ Review base: 1d02835cd056059d66468cd21be055eb1c56efd2
 - 02: a name already registered returns a no-op Disposable, so start.ts disposes restart and clear registrations unconditionally · group 02
 ### Review rounds
 - Review 1 (1d02835cd..ea95ee2f5): NEEDS FIXES — 5 Important, 2 Minor; lead-applied 835790175 (prose-only, None); repo takes every recommendation: open findings 2, 3, 4, 6 take their recommended picks; writeNextQueued seam → Follow-up
+- Fix range ee89c8291 — tier High: process-lifecycle and event changes (processEnded/sessionEnded, busy waits, interrupt hold) → re-review, correctness lane
+- Re-review 1 (ee89c8291): NEEDS FIXES — 3 Important (#1 not-started write ignores interrupt hold, #2 background wait stalls the queue, #3 failed attach keeps a waiting restart), 4 Minor, 1 pre-existing doc; #1–#5 and #6 are repeats of R1 mechanisms (interrupt hold, busy-for-restart, drop on rest, close mid-swap) → step 7 list; picks: #2 option (a) with a background-wait notice, #5 notice by cause
+- Fix range 2dda61cf4 — tier High: queue-flow and restart-timing changes → re-review 2 (last cycle), correctness lane
 ### Test gate
