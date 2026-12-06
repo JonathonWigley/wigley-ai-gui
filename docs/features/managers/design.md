@@ -476,7 +476,7 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   `result` message or a `worker-stopped` event, and called no tool that puts something in front of the user
   (`tell_user`, a form, a primer or an audio picker: a tool its contribution marks `reachesUser`, read through
   `sessions.reachesUser`) that finished ok, the hook blocks the stop once with a reminder; a stop already continued by a hook
-  passes. The retro's manager check M54 reports the misses that got through.
+  passes. The retro's manager check M55 reports the misses that got through.
 - **Chat knows no manager**: chat draws the envelope and hides by the chat-only reader; the mailbox keeps the log and
   the receipts; managers sends events and keeps no copy of any message.
 
@@ -682,7 +682,7 @@ rows are its workers (`docs/features/board/design.md` § The board).
   worker's `progress` is only recorded and its `note` waits for the manager's next turn; an `interrupt` kind, such as
   a `question`, `blocker`, `handoff` or `result`, reaches it at once and starts it while it rests, since a resting
   manager gets no stop event.
-- **A manager tells the user in its chat** (D59): work the user asked for that finishes or takes a major turn reaches the user in the manager's own chat through `tell_user`, even in a turn worker messages alone started, since that turn draws nothing else there. A Stop hook reminds once, and the retro's M54 reports the misses.
+- **A manager tells the user in its chat** (D59): work the user asked for that finishes or takes a major turn reaches the user in the manager's own chat through `tell_user`, even in a turn worker messages alone started, since that turn draws nothing else there. A Stop hook reminds once, and the retro's M55 reports the misses.
 - **Every app message goes through the mailbox, the user's word does not**: stop events, role and link notes,
   hand-offs and the reminder share one log and one delivery (D55); approval forwards, the form-submit wake and the
   answer copy carry the user's word, so they stay on chat's user path.
