@@ -14,6 +14,7 @@ import type {
 } from '../../contracts/plugin';
 import type { KeyedSlotKey } from '../../contracts/state';
 import { NUMBER_KEY_COUNT } from './manifest';
+import type { MemoryReviewResult } from './memory-review';
 
 export type NoticeBadge = 'Applied' | 'Dispatched' | 'Decided';
 
@@ -72,6 +73,12 @@ export interface QuestionResearch {
   findings: string[];
   searches: string[];
   forked: string;
+}
+
+// What the research readers read of an item whose kind carries research.
+export interface ResearchItem {
+  title: string;
+  research?: QuestionResearch;
 }
 
 // A look question's sign-off: a render judged against its reference.
@@ -552,8 +559,7 @@ export interface AnswersPayload {
   summary: string;
   next: string;
   answers: AnswerResult[];
-  // Each also carries its `record`, and its `verdict` when answered.
-  memory_reviews: AnswerResult[];
+  memory_reviews: MemoryReviewResult[];
   findings: FindingResult[];
   notices: NoticeResult[];
   note?: string;
@@ -725,6 +731,10 @@ export interface MainItemKind<
   // One line of the item for the review hand-off message, after its
   // `<noun> <n>` prefix; absent writes the prefix alone.
   reviewText?(item: Item): string;
+  // Present exactly for a kind whose items carry `research`: the item's
+  // title and research, which the research gate and the review hand-off
+  // read.
+  research?(item: Item): ResearchItem;
   // The images the item's markdown shows, in field order then text order,
   // `~` expanded against `homeDir`; absent for a kind that shows none.
   images?(item: Item, homeDir: string | null): readonly MarkdownImage[];

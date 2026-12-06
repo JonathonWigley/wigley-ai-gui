@@ -207,7 +207,7 @@ const PREVIEW_ROUND_STEPS: SelfTestStep[] = [
     expect: '[page] j ran forms.nextLine',
     checksFit: true,
     screenshot: 'preview-memory-review',
-    why: 'The memory review card draws the recorded rule, its evidence, If discarded and the proposed wording, then Keep, Discard and Replace with the rationale under the recommended Replace.',
+    why: 'The memory review card draws the recorded rule, its evidence, the proposed wording, If discarded beside the Record and the folded Sources, then Keep, Discard and Replace with the rationale under the recommended Replace.',
   },
   {
     keys: ['j'],

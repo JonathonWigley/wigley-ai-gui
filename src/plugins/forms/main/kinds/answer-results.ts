@@ -3,9 +3,9 @@ import { isAnswered } from '../../item-response';
 import { textOrEmpty } from './fields';
 import type { AnswerSubject } from './item-format';
 
-// The answer rules the question, memory review and finding kinds share: reading a saved
-// answer entry, the recommended entry, a finished copy's entry, and the
-// result's status, notes and Don't ask press.
+// The answer rules the question, memory review and finding kinds share:
+// reading a saved answer entry, the recommended entry, a finished copy's
+// entry, and the result's status, notes and Don't ask press.
 
 // A file written before the Notes box held its text in 'what' and 'why'.
 function oldFileNotes(saved: Readonly<Record<string, unknown>>): string {

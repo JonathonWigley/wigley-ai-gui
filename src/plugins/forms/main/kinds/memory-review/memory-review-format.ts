@@ -1,6 +1,5 @@
 import {
   type AnswerEntry,
-  type AnswerResult,
   type MainItemKind,
   RoundError,
   type RoundItemPath,
@@ -10,7 +9,7 @@ import {
   MEMORY_REVIEW_KIND_SPEC,
   type MemoryReview,
   type MemoryReviewEvidence,
-  type MemoryReviewVerdict,
+  type MemoryReviewResult,
   memoryReviewChoices,
 } from '../../../memory-review';
 import { markdownImages } from '../../images';
@@ -42,12 +41,6 @@ import { cutToCodePoints } from '../../../../../shared/cut-to-code-points';
 import { REVIEW_RATIONALE_MAX } from '../../mcp-wording';
 import { isJsonObject } from '../../../../../shared/json';
 
-export interface MemoryReviewResult extends AnswerResult {
-  record: string;
-  // Only on an answered item: the picked choice's verdict.
-  verdict?: MemoryReviewVerdict;
-}
-
 const MEMORY_REVIEW_FIELDS = [
   'title',
   'summary',
@@ -78,9 +71,10 @@ const MEMORY_REVIEWS_DESCRIPTION =
   'Stale recorded rules for the user to keep, discard or replace, one ' +
   'object per decision record. Each draws as a Memory Review card after the ' +
   'findings and before the questions: Memory Review: <title>, the summary, ' +
-  'the intro, the rule, the evidence, If discarded, the proposed wording ' +
-  'and the sources. The card offers Keep, Discard and, when replacement is ' +
-  'sent, Replace; send no choices. Wording: the auri:forms skill.';
+  'the intro, the rule, the evidence, the proposed wording when sent, If ' +
+  'discarded beside the record, and the sources. The card offers Keep, ' +
+  'Discard and, when replacement is sent, Replace; send no choices. ' +
+  'Wording: the auri:forms skill.';
 
 const RESEARCH_DESCRIPTION =
   'Required when a reviewer reads the form first; optional otherwise. The ' +
@@ -116,7 +110,7 @@ function parseEvidenceItem(
     });
   }
   const text = requireText(raw.text, `${name}.text`, at);
-  return { lead, text };
+  return { lead: lead.trim(), text };
 }
 
 function parseEvidence(
@@ -408,6 +402,7 @@ export const memoryReviewKind: MainItemKind<
   result: memoryReviewResult,
   status: (result) => result.status,
   reviewText: memoryReviewText,
+  research: ({ title, research }) => ({ title, research }),
   images: (review, homeDir) =>
     markdownTextsOf(review).flatMap((text) => markdownImages(text, homeDir)),
 };

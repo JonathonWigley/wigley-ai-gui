@@ -5,7 +5,7 @@ import {
   RoundError,
 } from '../contract';
 import { lookOf } from './kinds/question/question-look';
-import { researchKindsOf, type ResearchItem } from './kinds/research-field';
+import { researchKindsOf } from './kinds/research-field';
 import { approvesAnyChoice, itemsOf, parseRound } from './round';
 
 // One item that lacks research; `index` is 1-based among its kind's items.
@@ -27,7 +27,7 @@ export function itemsMissingResearch(
       const index = i + 1;
       const isExempt =
         lookOf(kind, item) !== null || approvesAnyChoice(kind, item, index);
-      const { title, research } = item as ResearchItem;
+      const { title, research } = kind.research(item);
       return isExempt || research !== undefined
         ? []
         : [{ noun: kind.noun, index, title }];

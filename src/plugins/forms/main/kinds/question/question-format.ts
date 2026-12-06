@@ -718,6 +718,7 @@ export const questionKind: MainItemKind<Question, AnswerEntry, AnswerResult> = {
   status: (result) => result.status,
   approvedActions: questionApprovedActions,
   reviewText: questionReviewText,
+  research: ({ title, research }) => ({ title, research }),
   images: (question, homeDir) => [
     ...markdownImages(question.summary, homeDir),
     ...markdownImages(question.context, homeDir),

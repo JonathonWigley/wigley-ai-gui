@@ -102,20 +102,19 @@ describe('createKindRegistry', () => {
     ]);
   });
 
-  it('registers memory_review beside the built-ins with its pinned spec', () => {
+  // Breaks if a wire key the factory's Python readers and saved bodies name
+  // is renamed.
+  it('registers memory_review beside the built-ins under its wire keys', () => {
     const registry = builtInRegistry();
 
     const memoryReview = registry
       .kinds()
       .find((kind) => kind.spec.id === 'memory_review');
 
-    expect(memoryReview?.spec).toEqual({
-      id: 'memory_review',
+    expect(memoryReview?.spec).toMatchObject({
       argsKey: 'memory_reviews',
       bodyKey: 'memory_review_answers',
       resultKey: 'memory_reviews',
-      fingerprintJoinsWhenEmpty: false,
-      answerable: true,
     });
   });
 

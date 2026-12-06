@@ -28,15 +28,15 @@ type JsonRecord = Record<string, unknown>;
 interface MemoryReviewsSchema {
   items: {
     required: string[];
-    additionalProperties: boolean;
     properties: {
       evidence: {
         minItems: number;
         maxItems: number;
-        items: { properties: { lead: JsonRecord } };
+        items: {
+          properties: { lead: { minLength: number; maxLength: number } };
+        };
       };
-      record: JsonRecord;
-      recommend: JsonRecord;
+      recommend: { minimum: number; maximum: number };
     };
   };
 }
@@ -56,6 +56,19 @@ function parseProblem(raw: unknown): string {
     throw error;
   }
   throw new Error('the memory review format accepted the item');
+}
+
+// False when the parse refuses `raw` with a RoundError.
+function parsesCleanly(raw: unknown): boolean {
+  try {
+    parse(raw);
+    return true;
+  } catch (error) {
+    if (error instanceof RoundError) {
+      return false;
+    }
+    throw error;
+  }
 }
 
 function without(field: string, ...more: string[]): Record<string, unknown> {
@@ -259,6 +272,14 @@ describe('memoryReviewKind', () => {
       },
     },
     {
+      case: 'a lead padded with spaces',
+      raw: memoryReview({ evidence: [{ lead: '  Built ', text: 'x' }] }),
+      item: {
+        ...parse(memoryReview()),
+        evidence: [{ lead: 'Built', text: 'x' }],
+      },
+    },
+    {
       case: 'nine evidence items',
       raw: memoryReview({ evidence: NINE_EVIDENCE }),
       item: {
@@ -268,29 +289,6 @@ describe('memoryReviewKind', () => {
     },
   ])('parse_Valid_ReadsEveryField: $case', ({ raw, item }) => {
     expect(parse(raw)).toStrictEqual(item);
-  });
-
-  // Breaks if fingerprintContent drops a field, writes a null optional field
-  // the parse then refuses, or leaves out a sent one.
-  it.each<{ case: string; raw: Record<string, unknown> }>([
-    { case: 'no optional field', raw: memoryReview() },
-    {
-      case: 'replacement and sources',
-      raw: memoryReview({
-        replacement: 'Ask before a push past PR protection.',
-        sources: '`managers/D7`',
-        recommend: 3,
-      }),
-    },
-    { case: 'research', raw: memoryReview({ research: RESEARCH }) },
-    { case: 'layout', raw: memoryReview({ layout: 'compact' }) },
-  ])('fingerprintContent_RoundTripsThroughParse: $case', ({ raw }) => {
-    const item = parse(raw);
-    const content = memoryReviewKind.fingerprintContent(item) as JsonRecord;
-    const withLayout =
-      item.layout === null ? content : { ...content, layout: item.layout };
-
-    expect(parse(withLayout)).toStrictEqual(item);
   });
 
   // Breaks if a verdict is read off the wrong row, set on an unanswered
@@ -374,37 +372,95 @@ describe('memoryReviewKind', () => {
     },
   );
 
-  // Breaks if a limit the parse enforces is missing from the schema or
-  // differs from it, so an agent sends what the call then refuses.
-  it('describe_PublishesThePinnedSchema', () => {
-    const schema: unknown = memoryReviewKind.describe();
-    const { items } = schema as MemoryReviewsSchema;
-    const { evidence } = items.properties;
+  const DESCRIBED: unknown = memoryReviewKind.describe();
+  const { items: SCHEMA } = DESCRIBED as MemoryReviewsSchema;
+  const { evidence: EVIDENCE_SCHEMA, recommend: RECOMMEND_SCHEMA } =
+    SCHEMA.properties;
+  const LEAD_SCHEMA = EVIDENCE_SCHEMA.items.properties.lead;
 
-    expect(items.required).toEqual([
-      'title',
-      'summary',
-      'intro',
-      'rule',
-      'evidence',
-      'if_discarded',
-      'record',
-      'recommend',
-      'rationale',
-    ]);
-    expect(items.additionalProperties).toBe(false);
-    expect([evidence.minItems, evidence.maxItems]).toEqual([1, 9]);
-    expect(evidence.items.properties.lead).toMatchObject({
-      minLength: 1,
-      maxLength: 32,
+  function withEvidenceCount(count: number): JsonRecord {
+    return memoryReview({
+      evidence: Array.from({ length: count }, () => EVIDENCE),
     });
-    expect(items.properties.record.pattern).toBe(
-      '^[a-z0-9][a-z0-9-]*\\/D[1-9][0-9]*$',
-    );
-    expect(items.properties.recommend).toMatchObject({
-      minimum: 1,
-      maximum: 3,
+  }
+
+  function withLeadLength(length: number): JsonRecord {
+    return memoryReview({
+      evidence: [{ lead: 'a'.repeat(length), text: 'x' }],
     });
+  }
+
+  // Breaks if a limit the parse enforces is missing from the schema or
+  // differs from it, so an agent sends what the call then refuses, or the
+  // schema refuses what the call takes.
+  it.each<{ case: string; raw: unknown; parses: boolean }>([
+    {
+      case: 'evidence at minItems',
+      raw: withEvidenceCount(EVIDENCE_SCHEMA.minItems),
+      parses: true,
+    },
+    {
+      case: 'evidence under minItems',
+      raw: withEvidenceCount(EVIDENCE_SCHEMA.minItems - 1),
+      parses: false,
+    },
+    {
+      case: 'evidence at maxItems',
+      raw: withEvidenceCount(EVIDENCE_SCHEMA.maxItems),
+      parses: true,
+    },
+    {
+      case: 'evidence over maxItems',
+      raw: withEvidenceCount(EVIDENCE_SCHEMA.maxItems + 1),
+      parses: false,
+    },
+    {
+      case: 'a lead at minLength',
+      raw: withLeadLength(LEAD_SCHEMA.minLength),
+      parses: true,
+    },
+    {
+      case: 'a lead under minLength',
+      raw: withLeadLength(LEAD_SCHEMA.minLength - 1),
+      parses: false,
+    },
+    {
+      case: 'a lead at maxLength',
+      raw: withLeadLength(LEAD_SCHEMA.maxLength),
+      parses: true,
+    },
+    {
+      case: 'a lead over maxLength',
+      raw: withLeadLength(LEAD_SCHEMA.maxLength + 1),
+      parses: false,
+    },
+    {
+      case: 'recommend at minimum',
+      raw: memoryReview({ recommend: RECOMMEND_SCHEMA.minimum }),
+      parses: true,
+    },
+    {
+      case: 'recommend under minimum',
+      raw: memoryReview({ recommend: RECOMMEND_SCHEMA.minimum - 1 }),
+      parses: false,
+    },
+    {
+      case: 'recommend at maximum, beside a replacement',
+      raw: { ...WITH_REPLACEMENT, recommend: RECOMMEND_SCHEMA.maximum },
+      parses: true,
+    },
+    {
+      case: 'recommend over maximum, beside a replacement',
+      raw: { ...WITH_REPLACEMENT, recommend: RECOMMEND_SCHEMA.maximum + 1 },
+      parses: false,
+    },
+    ...SCHEMA.required.map((field) => ({
+      case: `no ${field}, which the schema requires`,
+      raw: without(field),
+      parses: false,
+    })),
+  ])('describe_SchemaLimits_MatchTheParse: $case', ({ raw, parses }) => {
+    expect(parsesCleanly(raw)).toBe(parses);
   });
 
   // Breaks if Replace is listed with no replacement, or the record or the

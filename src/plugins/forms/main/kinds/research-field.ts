@@ -4,33 +4,24 @@ import {
   RoundError,
   type RoundItemPath,
 } from '../../contract';
-import { BUILT_IN_KIND_SPECS } from '../../item-kinds';
-import { MEMORY_REVIEW_KIND_SPEC } from '../../memory-review';
 import { isJsonObject } from '../../../../shared/json';
 import { fieldsMissing, fieldsOutside, requireText } from './fields';
 
 // The optional `research` field the question and memory review kinds share:
-// its parse, its schema, and which registered kinds carry it.
+// its parse, its schema, and the registered kinds that read it out.
 
 export const RESEARCH_FIELD = 'research';
 const RESEARCH_FIELDS = ['findings', 'searches', 'forked'];
 
-// What the research readers read of an item whose kind carries research.
-export interface ResearchItem {
-  title: string;
-  research?: QuestionResearch;
-}
-
-const RESEARCH_KIND_IDS: readonly string[] = [
-  BUILT_IN_KIND_SPECS.question.id,
-  MEMORY_REVIEW_KIND_SPEC.id,
-];
+type ResearchKind = MainItemKind & Required<Pick<MainItemKind, 'research'>>;
 
 // The registered kinds whose items carry `research`, in registration order.
 export function researchKindsOf(
   kinds: readonly MainItemKind[],
-): MainItemKind[] {
-  return kinds.filter((kind) => RESEARCH_KIND_IDS.includes(kind.spec.id));
+): ResearchKind[] {
+  return kinds.filter(
+    (kind): kind is ResearchKind => kind.research !== undefined,
+  );
 }
 
 function parseResearchList(

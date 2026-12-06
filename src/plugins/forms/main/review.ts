@@ -37,7 +37,7 @@ import type {
   SettledItem,
 } from '../contract';
 import { lookOf, lookQuestions } from './kinds/question/question-look';
-import { researchKindsOf, type ResearchItem } from './kinds/research-field';
+import { researchKindsOf } from './kinds/research-field';
 import { MAX_SEND_BACKS } from './look-verdicts';
 import {
   oneLine,
@@ -131,7 +131,7 @@ function researchLinesOf(
 ): string[] {
   return researchKindsOf(kinds).flatMap((kind) =>
     itemsOf(round, kind).flatMap((item, i) => {
-      const { title, research } = item as ResearchItem;
+      const { title, research } = kind.research(item);
       if (research === undefined) {
         return [];
       }

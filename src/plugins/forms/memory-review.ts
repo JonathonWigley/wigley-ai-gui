@@ -1,7 +1,7 @@
-import type { ItemKindSpec, QuestionResearch } from './contract';
+import type { AnswerResult, ItemKindSpec, QuestionResearch } from './contract';
 
-// The memory review kind's spec, item and fixed choices, which main's and the
-// page's memory review kinds both read.
+// The memory review kind's spec, item, result and fixed choices, which main's
+// and the page's memory review kinds and the tool payload's type read.
 
 export const MEMORY_REVIEW_KIND_SPEC: ItemKindSpec = {
   id: 'memory_review',
@@ -38,6 +38,13 @@ export interface MemoryReview {
   // Left off the object when the agent did not send it.
   research?: QuestionResearch;
   layout: string | null;
+}
+
+// One memory review's result in the tool payload's `memory_reviews`.
+export interface MemoryReviewResult extends AnswerResult {
+  record: string;
+  // Only on an answered item: the picked choice's verdict.
+  verdict?: MemoryReviewVerdict;
 }
 
 export interface MemoryReviewChoice {
