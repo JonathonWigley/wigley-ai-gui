@@ -16,7 +16,6 @@ import { buildsMainPart } from './builds/main/start';
 import { buildsLocalMainPart } from './builds-local/main/start';
 import { buildsTeamcityMainPart } from './builds-teamcity/main/start';
 import { chatMainPart } from './chat/main/start';
-import { chatroomMainPart } from './chatroom/main/start';
 import { claudeCodeMainPart } from './claude-code/main/start';
 import { demoMainPart } from './demo/main/start';
 import { docsMainPart } from './docs/main/start';
@@ -76,7 +75,6 @@ export const mainParts: readonly MainPart[] = [
   contextSourcesMainPart,
   permissionReviewMainPart,
   liveViewMainPart,
-  chatroomMainPart,
   mailboxMainPart,
   boardMainPart,
   docsMainPart,

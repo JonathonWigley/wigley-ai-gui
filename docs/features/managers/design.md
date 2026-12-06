@@ -557,7 +557,7 @@ The app does three things:
   queues); then sets the caller's user title to `title`, or to `from`'s title when `title` is empty; and only then tells
   each moved worker of its new link, so the note names the final title. The order is the point: the links leave `from`
   before the close, so the close releases no worker, and the title changes only once `from` is gone, so no two live rows
-  share it in the chatroom or in the Initiatives match. The close is marked as a takeover's first, so it records no
+  share it as a mail address or in the Initiatives match. The close is marked as a takeover's first, so it records no
   ended manager. A demo row, a caller that is no real manager, a `from` that is neither a real manager nor an `ended`
   key (`"<title>" is not a manager`), and `from` equal to the caller are refused with the reason. The successor keeps
   `from`'s title by default, so the domain's ledger and initiatives follow it; a new title needs the domain's charter

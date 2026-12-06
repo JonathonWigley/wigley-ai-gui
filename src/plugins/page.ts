@@ -15,7 +15,6 @@ import { autoRetroPagePart } from './auto-retro/page/start';
 import { backlogPagePart } from './backlog/page/start';
 import { buildsPagePart } from './builds/page/start';
 import { chatPagePart } from './chat/page/start';
-import { chatroomPagePart } from './chatroom/page/start';
 import { demoPagePart } from './demo/page/start';
 import { docsPagePart } from './docs/page/start';
 import { docsSessionTabPagePart } from './docs-session-tab/page/start';
@@ -92,7 +91,6 @@ export const pageParts: readonly PagePart[] = [
   workBoardPagePart,
   practicePagePart,
   schedulingPagePart,
-  chatroomPagePart,
   notesPagePart,
   usagePagePart,
   usageTabLinePagePart,

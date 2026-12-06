@@ -55,7 +55,7 @@ function factoryGroups(): SelfTestGroup[] {
       keys: ['a'],
       expect: '[factory] decided plan-reader-renames approve',
       alsoExpect: [
-        /^\[factory\] finding 2 of 3 The chatroom carries agent traffic only$/,
+        /^\[factory\] finding 2 of 3 The notes log carries agent traffic only$/,
       ],
       screenshot: 'walk',
       why: "Deciding opens the next undecided finding; the screenshot shows its findings card: the Performance table and the last apply's failure.",
@@ -75,12 +75,12 @@ function factoryGroups(): SelfTestGroup[] {
     { keys: ['h'], expect: '[factory] list focused' },
     {
       keys: ['i', ...'not now', 'Enter'],
-      expect: '[factory] reason saved chatroom-agent-only',
+      expect: '[factory] reason saved notes-agent-only',
       why: "The reason box takes the letters, so none reaches the walk's keys.",
     },
     {
       keys: ['x'],
-      expect: '[factory] decided chatroom-agent-only reject',
+      expect: '[factory] decided notes-agent-only reject',
       alsoExpect: [
         /^\[factory\] finding 3 of 3 Retro and debug point to AGENTS\.md § Tools$/,
       ],

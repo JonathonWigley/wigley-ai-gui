@@ -831,7 +831,7 @@ describe('chat main part', () => {
       at: 0,
       agentId,
       toolUseId: 't1',
-      tool: 'mcp__plugin_auri_auri__chatroom_post',
+      tool: 'mcp__plugin_auri_auri__send_message',
       summary: '',
     });
 

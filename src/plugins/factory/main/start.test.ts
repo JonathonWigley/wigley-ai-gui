@@ -409,7 +409,7 @@ async function startPart(
 // The sample week's four decisions, one per finding, in report order.
 const SAMPLE_DECISIONS = [
   ['retro/plan-reader-renames', 'approve'],
-  ['retro/chatroom-agent-only', 'reject'],
+  ['retro/notes-agent-only', 'reject'],
   ['retro/retro-tools-pointer', 'revert'],
   ['harness/escape-hidden-chars', 'keep'],
 ] as const;
