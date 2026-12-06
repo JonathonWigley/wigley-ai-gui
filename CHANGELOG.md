@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.67.1 — 2026-12-06
+
 ### Fixed
 
 - Manager cards in the side bar, and cards on the Board, drag again: pressing and dragging one moves it to where it is dropped, where before the press showed the grab cursor and nothing moved.
