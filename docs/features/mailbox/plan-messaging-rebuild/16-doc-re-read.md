@@ -1,6 +1,6 @@
 # 16 — Doc re-read
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · a doc-only task: prose checked against settled code
 Wave: 7 · Depends on: 12 (it reads the code left after the chatroom is gone), 15 (it greps the candidates 15 retires), 18 (it reads the finished retro scripts)
@@ -50,3 +50,4 @@ Commit:    one commit per repo for the group, named "Messaging rebuild: docs mat
 
 ## Proof
 
+Commit 559b777bb (app) + 2c09b34d5 (ai) · proof: diff read of 13 docs against the code (moveOn command, canPullBack, chat-sessions write shapers, delivered-text.ts, receipt reason); Done-when greps: chatroom left only in history (mailbox design Why/Rejected, CHANGELOG, followups.md:890, messages-section-mock look-target comment), no chatroom_ names, no not-built-yet marks · concerns: relay README has no line for the chatroom hook stub; doc-trial claude.md Plugin hooks list stale against hooks.json (not messaging); manager-facts.md:28 unchecked; manager.md terminal-session no-push claim unchecked; form-turn-cases folder gone so 01/11 had no doc there

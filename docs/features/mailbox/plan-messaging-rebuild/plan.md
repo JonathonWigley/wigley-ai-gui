@@ -250,7 +250,7 @@ Critical path: 04 → 05 → 06 → 10 → 09 → 12 → 16 → 17
 - [x] [Retire chatroom-era learning candidates](15-retire-chatroom-candidates.md) — last before 16 and 17, so no retro run of this plan's waves clashes with it on the candidates
 
 ### Wave 7
-- [ ] [Doc re-read](16-doc-re-read.md) — after every task above
+- [x] [Doc re-read](16-doc-re-read.md) — after every task above
 - [ ] [Final verification](17-final-verification.md) — after 16
 
 ## Run log
@@ -277,6 +277,7 @@ Review base: 301f736c1 (was 6ba6c1edb before the third 2026-12-05 rebase, onto a
 - 09 · deep · 546734b23 · diff read of model, reply keeper, manifest, page.ts, dayText; wave-5 typecheck clean, lint clean after oxfmt on 5 files · concerns: mailbox.traffic main step runs for the first time (unproven live); every row change re-runs the model for every built section; app AGENTS.md mailbox entry left for 16; look unsigned until 17
 - 12 · hard · ee45f3f74 82d9dd7bd · diff read (removal, registration, keymap, TOOL_COUNT 42, test samples); wave-6 typecheck and lint clean; source grep clean after 82d9dd7bd fixed manager-handoff SKILL.md's two chatroom_board lines · concerns: task doc expected the hook.py stub and relay README to print in grep 1, neither names the chatroom; data-folder ask open as form 1796515891-4b88763e
 - 15 · hard · ai 474a407a3 · 13 candidates rejected via reject --tier notice; 7 kept reworded; INDEX.md rebuilt: 0 malformed, none of the 13 under Open or Carded · concerns: the 13 sit under ## Held as rejected until the next retro archive; three kept candidates' drafts quote chatroom-era manager.md wording; two kept candidates name the removed managing-workers skill in home
+- 16 · standard · 559b777bb (app) + 2c09b34d5 (ai) · diff read of 13 docs against the code (moveOn command, canPullBack, chat-sessions write shapers, delivered-text.ts, receipt reason); Done-when greps: chatroom left only in history (mailbox design Why/Rejected, CHANGELOG, followups.md:890, messages-section-mock look-target comment), no chatroom_ names, no not-built-yet marks · concerns: relay README has no line for the chatroom hook stub; doc-trial claude.md Plugin hooks list stale against hooks.json (not messaging); manager-facts.md:28 unchecked; manager.md terminal-session no-push claim unchecked; form-turn-cases folder gone so 01/11 had no doc there
 ### Contract changes
 - createMailboxService: returns MailboxService → MailboxCore (MailboxService plus writeReceipt, restore, openDeadlines, owedDays) · why: start.ts wires receipts, restart rebuild, app events and retention through them · consumers: 20 (takes MailboxService, unaffected) · group 05
 - 20: MailboxToolsDeps takes mailbox(rowId): Promise<MailboxService>, project and toolCaller; consumers 19, 21
