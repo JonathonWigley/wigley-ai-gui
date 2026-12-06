@@ -85,6 +85,7 @@ function fakeExports() {
       activities.push([sessionId, sourceId, activity]),
     setRowTag: (sessionId, sourceId, tag) =>
       tags.push([sessionId, sourceId, tag]),
+    orderRowTags: () => undefined,
     rowInFocus: () => null,
   };
   return { exports, activities, tags, disposes, removed };

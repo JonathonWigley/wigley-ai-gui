@@ -43,6 +43,28 @@ const MARKED_ROW_ACTIVITY = {
   emphasis: 'urgent',
 };
 
+// The tones with a status edge colour (`session-row-edge--<tone>`).
+const EDGE_TONES = new Set(['running', 'success', 'warning', 'attention', 'error']);
+
+// The row's tags on its title line, in order: a tag with an emphasis in a
+// tone with an edge solid when urgent, giving the row a status edge in its
+// tone; any other draws plain.
+/**
+ * @param {HTMLElement} element
+ * @param {HTMLElement} trailing
+ * @param {readonly import('../layout').RowTag[]} tags
+ * @param {Parameters<import('../layout').CompleteLayout['row']>[2]} kit
+ */
+function drawTags(element, trailing, tags, kit) {
+  for (const { text, tone, emphasis } of tags) {
+    const tag = kit.tag(trailing, text, tone);
+    if (emphasis !== undefined && EDGE_TONES.has(tone)) {
+      tag.classList.toggle('session-row-tag--solid', emphasis === 'urgent');
+      element.classList.add(`session-row-edge--${tone}`);
+    }
+  }
+}
+
 // A state the user should act on, or one with an emphasis, takes a Tag, solid
 // when urgent; a success Tag opens on a check. Any other is plain text.
 /**
@@ -86,9 +108,7 @@ function drawCardRow(element, tags, activity, kit) {
   const drawsActivity = activity !== null && activity.tone !== 'running';
   if (tags.length > 0 || drawsActivity) {
     const trailing = kit.rowTrailing(element);
-    for (const tag of tags) {
-      kit.tag(trailing, tag.text, tag.tone);
-    }
+    drawTags(element, trailing, tags, kit);
     if (activity !== null && drawsActivity) {
       drawActivityLabel(trailing, activity, kit);
       if (activity.emphasis !== null) {
@@ -113,9 +133,7 @@ function drawCardRow(element, tags, activity, kit) {
 function drawBriefRow(element, tags, activity, needsYou, kit) {
   element.classList.add('session-row--brief');
   const trailing = kit.rowTrailing(element);
-  for (const tag of tags) {
-    kit.tag(trailing, tag.text, tag.tone);
-  }
+  drawTags(element, trailing, tags, kit);
   if (activity !== null && needsYou) {
     drawActivityLabel(trailing, activity, kit);
     element.classList.add(`session-row-edge--${activity.tone}`);
@@ -139,9 +157,7 @@ function drawSlimRow(element, tags, activity, needsYou, kit) {
   element.classList.add('session-row--slim');
   element.prepend(kit.statusDot(element, activity?.tone ?? 'idle'));
   const trailing = kit.rowTrailing(element);
-  for (const tag of tags) {
-    kit.tag(trailing, tag.text, tag.tone);
-  }
+  drawTags(element, trailing, tags, kit);
   kit.slimParts(trailing);
   if (activity !== null && needsYou) {
     drawActivityLabel(trailing, activity, kit);

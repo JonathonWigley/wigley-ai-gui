@@ -31,8 +31,8 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // watch hears), puts each manager row on workflow's Manager flow, its stage Waiting on you while the row's top activity
 // in `sessions.activity` is Needs you, else Reviewing while it holds a worker's form, else Managing, with its
 // initiatives that need the user counted, and offers a drive run the `managers.seed` and `managers.setRules` fixtures.
-// Its page part draws the Managers section at the top of the side bar, each manager drawn as a brief card with its card
-// line (its state, `compacting` included, a held manager's waiting count and Move on, and its need-you count) and each
+// Its page part draws the Managers section at the top of the side bar, each manager drawn as a brief card of one row
+// (its title with Headless, its profile, Error and Needs you as row tags; folded, its workers as small cards) and each
 // worker nested under its manager with its slim line (its running time or idle, context, model and effort), sets
 // `Answers forms` on a manager's hub header, draws a tagged manager session's hub sections Initiatives (the initiatives
 // that need the user, grouped by what they wait on, with the workers that have them, and its Parked fold) and Worker

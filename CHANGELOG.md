@@ -14,6 +14,16 @@ changes for the user.
 - The edit gate's denial no longer lists open items carried over from before.
 - When a new workflow run starts (another workflow, the same workflow after its run finished, the session's first workflow, or a /clear), the app closes the earlier run's unticked tasks in the session's task ledger, and the side pane, the turn-end reminder and the compaction re-show list only the new run's tasks; tasks added in the turn that started the session's first workflow carry into it.
 
+## 1.51.0 — 2026-12-05
+
+### Changed
+
+- The manager card in the side bar keeps one height in every state: one thin row of the manager's name, a Headless
+  tag on a headless manager, its profile (work or personal), a red Error tag on an error, and Needs you, which now
+  also shows while the manager is held or any of its asks waits on you. The state words, the need-you count and the
+  Move on button are gone; nothing on the card is clickable. A folded manager card lists every worker under it as a
+  small dark card with its name and workflow stage.
+
 ## 1.50.0 — 2026-12-05
 
 ### Changed

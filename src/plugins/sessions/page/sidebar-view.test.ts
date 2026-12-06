@@ -288,4 +288,72 @@ describe('sidebar view', () => {
       r1: false,
     });
   });
+
+  // Breaks if a folded row's brief builds miss a nested row it hides or get them out of order, or an open row hands
+  // any.
+  it.each<{ fold: 'open' | 'folded'; handed: string[] }>([
+    { fold: 'folded', handed: ['w2', 'w1'] },
+    { fold: 'open', handed: [] },
+  ])('render_BriefRow_HandsTheRowsItsFoldHides ($fold)', ({ fold, handed }) => {
+    const { parts } = sessionsPartsSetup();
+    const folded = new Map<string, readonly string[]>();
+    const view = mountSidebarView(
+      {
+        activate: () => undefined,
+        toggleFavorite: () => undefined,
+        toggleFold: () => undefined,
+        dropped: () => undefined,
+      },
+      {
+        ...parts,
+        row(parent, input, line, rows) {
+          folded.set(input.sessionId, rows ?? []);
+          return parts.row(parent, input, line, rows);
+        },
+      },
+      { set: () => 0, clear: () => undefined },
+      () => new Map(),
+    );
+    const boss = sessionRow('m1', { project: 'alpha' });
+    const newer = sessionRow('w2', { project: 'alpha' });
+    const older = sessionRow('w1', { project: 'alpha' });
+
+    view.render(
+      { rows: [boss, newer, older], selectedSessionId: null },
+      {
+        top: [
+          {
+            section: {
+              id: 'nest',
+              label: 'Nest',
+              order: 0,
+              placement: 'top',
+              claims: () => true,
+              briefTopRows: true,
+            },
+            rows: [boss, newer, older],
+            nests: new Map<string, RowNest>([
+              ['m1', { depth: 0, parentId: null, fold }],
+              ['w2', { depth: 1, parentId: 'm1', fold: null }],
+              ['w1', { depth: 1, parentId: 'm1', fold: null }],
+            ]),
+          },
+        ],
+        favorites: [],
+        recent: [],
+        plugins: [],
+      },
+      () => ({
+        title: null,
+        activity: null,
+        tags: [],
+        partTooltips: () => [],
+        onScreen: false,
+      }),
+      new Set(),
+      { sessionId: null, hasKeys: false },
+    );
+
+    expect(folded.get('m1')).toEqual(handed);
+  });
 });

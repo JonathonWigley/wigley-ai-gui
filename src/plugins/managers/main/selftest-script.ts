@@ -18,6 +18,8 @@ const CONNECTED_FOLDER = 'managers-selftest-connected';
 // The first messages, and so each row's title.
 const WORKER_TITLE = 'managers self-test worker';
 const BOSS_TITLE = 'managers self-test boss';
+// The profile the boss launches under, and so its card's profile tag.
+const BOSS_PROFILE = 'work';
 
 // The most presses a step to a row takes: past this script's other rows and the rows earlier scripts left open, once
 // round the list.
@@ -33,9 +35,10 @@ const GROUPS: SelfTestGroup[] = [
         expect: `[managers] manager tagged: ${BOSS_TITLE}`,
         alsoExpect: [
           /^\[managers\] section: managers 1, workers 0$/,
-          new RegExp(`^\\[managers\\] card ${BOSS_TITLE}: (idle|working)$`),
+          new RegExp(`^\\[managers\\] card ${BOSS_TITLE}: open$`),
+          new RegExp(`^\\[managers\\] card tags ${BOSS_TITLE}: ${BOSS_PROFILE}$`),
         ],
-        why: 'The manager draws as a brief card whose line under its title says what it is doing; it has no ledger, so no need-you count.',
+        why: 'The manager draws as a brief card of one row: its title and its profile tag. It has no ledger, no hold and no workers, so no Needs you and no folded workers.',
       },
       stepToSessionRow(
         '<A-S-o>',
@@ -193,7 +196,7 @@ export function managersSelfTestScript(
         });
         const bossId = await chat.launch({
           projectDir: bossDir,
-          profile: 'work',
+          profile: BOSS_PROFILE,
           message: { text: BOSS_TITLE, images: [] },
         });
         connected?.end();

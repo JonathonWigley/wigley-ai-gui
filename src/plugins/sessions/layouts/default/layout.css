@@ -305,6 +305,13 @@
   height: var(--wg-space-2);
 }
 
+/* A brief card's title line takes the fold chevron's height, chevron or none,
+   so every card in a section is as tall as the next. */
+.session-row--brief > .ui-row-label {
+  min-height: var(--wg-icon-button-sm);
+  line-height: var(--wg-icon-button-sm);
+}
+
 .ui-row.session-row:not(.is-selected) {
   background: var(--wg-card-background);
 }

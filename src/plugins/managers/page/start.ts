@@ -1,4 +1,5 @@
 import type { CommandSessions } from '../../../contracts/commands';
+import { coreAgentHarnessesSlot } from '../../../contracts/core-state';
 import type { Disposable } from '../../../contracts/disposable';
 import type { PageApi, PagePart } from '../../../contracts/plugin';
 import { callEach } from '../../../shared/call-each';
@@ -18,7 +19,6 @@ import type {
 import { createLayoutParts } from '../../../shared/page/layout-host/layout-parts';
 import { listPickerCommands } from '../../../shared/page/list-picker';
 import { createPendingTick } from '../../../shared/pending-tick';
-import { qualify } from '../../../shared/plugin-manifests';
 import {
   chatControlsSlot,
   chatPageKey,
@@ -26,6 +26,7 @@ import {
 } from '../../chat/contract';
 import { formsHeldSlot, type HeldRound } from '../../forms/contract';
 import {
+  type BriefRow,
   editableTitle,
   type RowActivity,
   type RowTag,
@@ -33,6 +34,7 @@ import {
   type SessionRow,
   sessionsActiveSlot,
   sessionsActivitySlot,
+  sessionsFoldRowAtCommand,
   sessionsPageKey,
   sessionsRowsSlot,
   topActivity,
@@ -50,13 +52,16 @@ import {
   managersNotificationsSlot,
   managersStateSlot,
   needYouCount,
-  reviewsHeldRound,
 } from '../contract';
 import defaultLayout from '../layouts/default/layout.js';
 import defaultStylesheet from '../layouts/default/layout.css?url';
 import type { CompleteLayout, Layout, ManagersPart } from '../layouts/layout';
 import { managersManifest } from '../manifest';
-import { managerCardLine } from './card-line';
+import {
+  cardTagsText,
+  type ManagerCardTags,
+  managerCardTags,
+} from './card-line';
 import { registerDemoSteps } from './demo-steps';
 import { createHubSections, type HubFoldId } from './hub-sections';
 import { readManagersLayout } from './layout/read-managers-layout';
@@ -83,7 +88,19 @@ const LINE_TICK_MS = 1000;
 const DETACH_ARG = 'none';
 const PICKER_TITLE = 'Pick a manager';
 const NO_MANAGER_LABEL = 'No manager';
-const MOVE_ON_COMMAND = qualify(managersManifest.id, 'moveOn');
+// The row tag source of each of a manager card's title tags, in the order they draw (`orderRowTags`).
+const CARD_TAG_SOURCES: Record<keyof ManagerCardTags, string> = {
+  headless: 'managers.headless',
+  profile: 'managers.profile',
+  error: 'managers.error',
+  needsYou: 'managers.needsYou',
+};
+const NO_CARD_TAGS: ManagerCardTags = {
+  headless: null,
+  profile: null,
+  error: null,
+  needsYou: null,
+};
 
 // What the section's `claims` and `parentOf` answer from: the managers, the links, and which of those rows
 // `sessions.rows` holds. A change of it adds the section again.
@@ -105,6 +122,11 @@ interface PickerChoice {
 interface HeldWrapper {
   wrapper: HTMLElement;
   drawn: DrawnPart<ManagersPart> | null;
+}
+
+// A card line's wrapper, with the worker rows its card's fold hides at that draw.
+interface HeldCard extends HeldWrapper {
+  folded: readonly string[];
 }
 
 function isHubFoldId(arg: string): arg is HubFoldId {
@@ -154,11 +176,12 @@ function workersText(count: number): string {
 // Draws the Managers section at the top of the side bar: each manager, with its workers nested under it, from the
 // `managers.state` main slot and `sessions.rows`, adding the section again whenever the managers, the links or which of
 // their rows exist change; the section draws each manager's row brief (`briefTopRows`), so sessions keeps its card high
-// level, and draws each manager card's line under its title as the brief build of the row part `managers.cardLine`
-// (what the manager is doing, `compacting` first even while its row shows Needs you, else left out while it does, and
-// how many of its initiatives need the user; nothing while both are left out), redrawn on each change of the managers,
-// the rows, their activities, the held rounds, chat's sessions, `managers.initiatives` and the layouts. Tags a manager
-// session's hub header `Answers forms` while its switch is on (chat's `setHeaderTag`); marks a worker whose round
+// level. Tags each manager card's title line through sessions' row tags (`managerCardTags`: Headless, its profile,
+// Error, and Needs you while it is held or an initiative needs the user), on each change of the managers, the rows,
+// their activities, chat's sessions and `managers.initiatives`; and while a card is folded, draws the workers its fold
+// hides under its title as the brief build of the row part `managers.cardLine`, each a small card of its title and
+// chip, redrawn on each change of the managers, the rows and the layouts. Nothing on the card is clickable. Tags a
+// manager session's hub header `Answers forms` while its switch is on (chat's `setHeaderTag`); marks a worker whose round
 // `forms.held` holds for review `at manager`; and draws a worker's line under its slim row as the section's nested line
 // (its model and effort from `chat.controls`, context and spend from `usage.snapshot`, and running time from
 // `chat.session`, ticking each second while it runs), through the `managers.layout` layout. The commands act on the
@@ -168,7 +191,7 @@ function workersText(count: number): string {
 // change of the managers, `managers.initiatives`, `managers.notifications`, the rows, their activities and the layouts;
 // `toggleHubFold` and `showAllWorkerChat` act on their run's target, else the focused pane's session
 // (`sessions.active`). Logs the section's counts, each manager's tags, each `at manager` mark and each worker line when
-// they change, the tick's draws aside, and each card line's text when it changes. Registers the demo step, whose
+// they change, the tick's draws aside, and each card's tags and folded workers when they change. Registers the demo step, whose
 // managers main shows, whose workers show workflow's sample flows, and whose first manager's hub shows sample
 // initiatives and notifications. Stop clears every tag and activity it set.
 export const managersPagePart: PagePart<typeof managersManifest> = {
@@ -210,6 +233,9 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     const initiatives = api.state.read(managersInitiativesSlot);
     const notifications = api.state.read(managersNotificationsSlot);
     const activeSession = api.state.read(sessionsActiveSlot);
+    // The harnesses' profiles, which name a row's profile by its config folder (`rowProfileName`).
+    const harnesses = api.state.read(coreAgentHarnessesSlot);
+    sessions.orderRowTags(Object.values(CARD_TAG_SOURCES));
     // The demo step's sample initiatives and notifications, by its manager's row, shown in place of the slots'.
     const sampleInitiatives = new Map<string, readonly Initiative[]>();
     const sampleNotifications = new Map<
@@ -224,9 +250,11 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     const lines = new Map<string, HeldWrapper>();
     // Each worker's line text last logged.
     const loggedLines = new Map<string, string>();
-    const cards = new Map<string, HeldWrapper>();
+    const cards = new Map<string, HeldCard>();
     // Each manager's card line text last logged.
     const loggedCards = new Map<string, string>();
+    // Each manager row the part keeps card tags on, by the tags text last logged for it.
+    const cardTagged = new Map<string, string>();
     let isDisposed = false;
 
     const titleOf = (rowId: string): string => {
@@ -370,8 +398,9 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     const initiativesOf = (managerId: string): readonly Initiative[] =>
       sampleInitiatives.get(managerId) ?? initiatives.get(managerId) ?? [];
 
-    // Draws the manager's card line, nothing while its text is empty; logs its text when it changed.
-    const drawCard = (sessionId: string, holder: HeldWrapper) => {
+    // Draws the manager's card line: the workers its fold hides, nothing while it hides none; logs them when they
+    // changed.
+    const drawCard = (sessionId: string, holder: HeldCard) => {
       clearWrapper(holder);
       if (
         rows.get(sessionId) === undefined ||
@@ -380,46 +409,82 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         loggedCards.delete(sessionId);
         return;
       }
-      const held = chatSessions.get(sessionId)?.held ?? null;
-      const input = managerCardLine({
-        activities: activities.get(sessionId) ?? [],
-        marked: rows.get(sessionId)?.marked ?? false,
-        held: held?.map(({ summary }) => summary) ?? null,
-        reviewing: reviewsHeldRound(heldRounds.all().values(), sessionId),
-        working: isWorkingRow(sessionId),
-        compacting: (chatSessions.get(sessionId)?.compaction ?? null) !== null,
-        needYou: needYouCount(initiativesOf(sessionId)),
-      });
-      if (input.text !== '') {
+      const workers = holder.folded
+        .filter((rowId) => rows.get(rowId) !== undefined)
+        .map((rowId) => ({ rowId, title: titleOf(rowId) }));
+      if (workers.length > 0) {
         holder.drawn = layoutParts.draw(
           'cardLine',
           holder.wrapper,
-          (part, slot, rollback) =>
-            part(slot, input, {
-              ...kitFor(rollback),
-              moveOn(element) {
-                element.addEventListener('mousedown', (event) =>
-                  event.preventDefault(),
-                );
-                element.addEventListener('click', (event) => {
-                  event.stopPropagation();
-                  api.commands
-                    .runFor(MOVE_ON_COMMAND, undefined, {
-                      targetSessionId: sessionId,
-                    })
-                    .catch((error: unknown) => {
-                      log(
-                        `command ${MOVE_ON_COMMAND} failed: ${errorText(error)}`,
-                      );
-                    });
-                });
+          (part, slot, rollback) => {
+            const kit = kitFor(rollback);
+            return part(
+              slot,
+              { workers },
+              {
+                ...kit,
+                workerChip(chipParent, rowId) {
+                  const chip = kit.el(
+                    chipParent,
+                    'span',
+                    'managers-worker-chip',
+                  );
+                  rollback.recordAnchor(sessions.drawSlimParts(chip, rowId));
+                  return chip;
+                },
               },
-            }),
+            );
+          },
         );
       }
-      if (loggedCards.get(sessionId) !== input.text) {
-        loggedCards.set(sessionId, input.text);
-        log(`card ${titleOf(sessionId)}: ${input.text || 'nothing'}`);
+      const text =
+        workers.length === 0
+          ? 'open'
+          : `folded ${workers.map(({ title }) => title).join(', ')}`;
+      if (loggedCards.get(sessionId) !== text) {
+        loggedCards.set(sessionId, text);
+        log(`card ${titleOf(sessionId)}: ${text}`);
+      }
+    };
+
+    const setCardTags = (rowId: string, tags: ManagerCardTags) => {
+      for (const [key, sourceId] of Object.entries(CARD_TAG_SOURCES)) {
+        sessions.setRowTag(rowId, sourceId, tags[key as keyof ManagerCardTags]);
+      }
+    };
+
+    // Sets each manager card's title tags, takes them off each row that is no manager now, and logs a row's tags when
+    // they changed.
+    const followCardTags = () => {
+      if (isDisposed) {
+        return;
+      }
+      const { managers } = state();
+      for (const rowId of [...cardTagged.keys()]) {
+        if (!Object.hasOwn(managers, rowId)) {
+          cardTagged.delete(rowId);
+          setCardTags(rowId, NO_CARD_TAGS);
+        }
+      }
+      for (const rowId of Object.keys(managers)) {
+        const row = rows.get(rowId);
+        if (row === undefined) {
+          continue;
+        }
+        const tags = managerCardTags({
+          activities: activities.get(rowId) ?? [],
+          marked: row.marked,
+          selected: activeSession.get() === rowId,
+          session: chatSessions.get(rowId) ?? null,
+          profile: chat.rowProfileName(rowId),
+          needYou: needYouCount(initiativesOf(rowId)),
+        });
+        setCardTags(rowId, tags);
+        const text = cardTagsText(tags);
+        if (cardTagged.get(rowId) !== text) {
+          cardTagged.set(rowId, text);
+          log(`card tags ${titleOf(rowId)}: ${text}`);
+        }
       }
     };
 
@@ -439,8 +504,8 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     const cardLinePart: SessionPart = {
       id: 'managers.cardLine',
       build: () => ({}),
-      briefBuild(wrapper, sessionId) {
-        const holder: HeldWrapper = { wrapper, drawn: null };
+      briefBuild(wrapper, sessionId, { folded }: BriefRow) {
+        const holder: HeldCard = { wrapper, drawn: null, folded };
         cards.set(sessionId, holder);
         drawCard(sessionId, holder);
         return {
@@ -570,19 +635,20 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     ): Disposable => {
       byManager.set(managerId, samples);
       hub.changed();
-      redrawCards();
+      followCardTags();
       return {
         dispose() {
           if (byManager.get(managerId) === samples) {
             byManager.delete(managerId);
             hub.changed();
-            redrawCards();
+            followCardTags();
           }
         },
       };
     };
 
     followTags();
+    followCardTags();
     for (const [ownerId, rounds] of heldRounds.all()) {
       followHeld(ownerId, rounds);
     }
@@ -590,35 +656,36 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     stateSlot.on(() => {
       followShape();
       followTags();
+      followCardTags();
       redrawAllLines();
       redrawCards();
       hub.changed();
     });
     rows.on(() => {
       followShape();
+      followCardTags();
       redrawAllLines();
       redrawCards();
       hub.changed();
     });
     activities.on(() => {
-      redrawCards();
+      followCardTags();
       hub.changed();
     });
     initiatives.on(() => {
-      redrawCards();
+      followCardTags();
       hub.changed();
     });
     notifications.on(() => hub.changed());
+    activeSession.on(() => followCardTags());
+    harnesses.on(() => followCardTags());
     chatSessions.on((sessionId) => {
       redrawLines([sessionId]);
-      redrawCards([sessionId]);
+      followCardTags();
     });
     controls.on((sessionId) => redrawLines([sessionId]));
     usage.on(redrawAllLines);
-    heldRounds.on((ownerId, rounds) => {
-      followHeld(ownerId, rounds);
-      redrawCards();
-    });
+    heldRounds.on((ownerId, rounds) => followHeld(ownerId, rounds));
 
     api.layouts.show<Layout>({
       defaultLayout,
@@ -712,6 +779,15 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       showNotifications: (managerId, samples) =>
         showSamples(sampleNotifications, managerId, samples),
       showHubForNow: (sectionId) => chat.showHubForNow(sectionId),
+      toggleFold: (rowId) => {
+        api.commands
+          .run(sessionsFoldRowAtCommand, rowId)
+          .catch((error: unknown) => {
+            log(
+              `command ${sessionsFoldRowAtCommand.id} failed: ${errorText(error)}`,
+            );
+          });
+      },
     });
 
     // The session a hub command acts on: its run's target, else the focused pane's session.
@@ -778,12 +854,15 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         sampleInitiatives.clear();
         sampleNotifications.clear();
         const taggedRows = [...tagged.keys()];
+        const cardRows = [...cardTagged.keys()];
         const markedRows = [...atManager];
         tagged.clear();
+        cardTagged.clear();
         atManager.clear();
         callEach<() => void>(
           [
             ...taggedRows.map((rowId) => () => setAnswersTag(rowId, null)),
+            ...cardRows.map((rowId) => () => setCardTags(rowId, NO_CARD_TAGS)),
             ...markedRows.map(
               (rowId) => () =>
                 sessions.setActivity(rowId, ACTIVITY_SOURCE, null),
