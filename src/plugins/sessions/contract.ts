@@ -288,7 +288,7 @@ export interface ContributeToolsOptions {
   readonly offline?: Readonly<Record<string, OfflineAnswer>>;
   // Each listed tool's turn role, by tool name. A tool left out is `work`.
   readonly turnRoles?: Readonly<Record<string, Exclude<TurnRole, 'work'>>>;
-  // The listed tools whose call puts something in front of the user, such as a message or a form.
+  // The listed tools whose call tells or asks the user (a message, a form, a picker), not one that only shows something, such as a live view.
   readonly reachesUser?: readonly string[];
 }
 

@@ -247,6 +247,23 @@ describe('primer main part', () => {
     expect(sessions.end).toHaveBeenCalledTimes(1);
   });
 
+  // Breaks if the primer contribution marks the collect tool as reaching the
+  // user, or drops the open tool's mark.
+  it('contributes only open_primer as reaching the user', async () => {
+    const sessions = previewSessions();
+    const harness = startMainPart(primerMainPart, {
+      dependencies: [fakeChat(), sessions.dependency],
+      services: { homeDir: '/home/user' },
+    });
+
+    const contribution = sessions.contributions.find(({ tools }) =>
+      tools.some((tool) => tool.name === 'open_primer'),
+    );
+
+    expect(contribution?.options?.reachesUser).toEqual(['open_primer']);
+    await harness.stop();
+  });
+
   // Breaks if the primer's service loses its routing, or a reviewing route
   // holds a primer.
   it('routedOwner_PrimerShowsInPresenter', async () => {
