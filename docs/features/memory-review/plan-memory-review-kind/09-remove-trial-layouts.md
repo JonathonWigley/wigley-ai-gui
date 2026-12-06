@@ -1,6 +1,6 @@
 # 09 — Remove the trial layouts
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · no code; copies five named folders to the plan folder, then deletes them after a grep check
 Wave: 5 · Depends on: 05 (the built card must draw before the trial layouts go), 07 (the look must be signed off first)
