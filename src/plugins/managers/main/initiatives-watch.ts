@@ -37,7 +37,7 @@ export interface LedgerInitiatives {
 // while any listed ledger's `show` answers an unknown version; `settling` while some listed domain ledger has had no
 // `show` settle since it was listed; `read` once every listed domain ledger's `show` settled at least once, a good read
 // or an exit 2.
-export type LedgersRead = 'unread' | 'settling' | 'read';
+export type LedgersReadState = 'unread' | 'settling' | 'read';
 
 // Every domain ledger with a good read, in `intake ledgers`' order, the parent and the manager session of every
 // domain ledger `intake ledgers` lists, by ledger name, whether its `show` read or not, and how far the ledgers were
@@ -48,7 +48,7 @@ export interface InitiativesSnapshot {
   managerSessions: Readonly<Record<string, string | null>>;
   // False before the first good `intake ledgers` list and after a failed run: an empty snapshot then says nothing.
   listed: boolean;
-  ledgersRead: LedgersRead;
+  ledgersRead: LedgersReadState;
 }
 
 // Holds the items of every domain ledger the `intake` tool lists, from `intake ledgers --json` and one `intake show
@@ -115,7 +115,7 @@ export function createInitiativesWatch(deps: {
   // Each listed domain ledger whose last `show` answered an unknown version.
   const unfit = new Set<string>();
   // The `ledgersRead` the last snapshot published.
-  let publishedRead: LedgersRead = 'unread';
+  let publishedRead: LedgersReadState = 'unread';
   const logged = new Set<string>();
   let watches: FileWatch[] = [];
   let watchedRoots: readonly string[] = [];
@@ -125,7 +125,7 @@ export function createInitiativesWatch(deps: {
   let scan: Scan | null = null;
   let disposed = false;
 
-  const ledgersRead = (): LedgersRead => {
+  const ledgersRead = (): LedgersReadState => {
     const domains = ledgers.filter(isDomain);
     if (
       domains.length === 0 ||

@@ -505,11 +505,12 @@ async function startPart(options: PartOptions = {}) {
             isMailOnlyTurn: () => true,
             addLaunchCheck(check: LaunchCheck) {
               launchChecks.push(check);
-              return consumer.track({
+              // Untracked, so only the part's own dispose removes the check, not the harness's stop.
+              return {
                 dispose: () => {
                   launchChecks.splice(launchChecks.indexOf(check), 1);
                 },
-              });
+              };
             },
             addChatOnly(read: ChatOnlyReader) {
               chatOnlyReaders.push(read);
@@ -3641,6 +3642,8 @@ describe('managersMainPart', () => {
     ledgerManager: string | null;
     caller: string;
     role: string | null;
+    // Chat's default role, which a launch with no role takes; `worker` when not given.
+    defaultRole?: string;
     expected: string | null;
   }>([
     {
@@ -3655,6 +3658,14 @@ describe('managersMainPart', () => {
       ledgerManager: 'Other',
       caller: 'm',
       role: 'manager',
+      expected: null,
+    },
+    {
+      given: 'a pending manager with no role while chat defaults to managers',
+      ledgerManager: 'Other',
+      caller: 'm',
+      role: null,
+      defaultRole: 'manager',
       expected: null,
     },
     {
@@ -3683,6 +3694,7 @@ describe('managersMainPart', () => {
       rows: ROWS,
       roles: { m: 'manager' },
       file: JSON.stringify(LINKED),
+      defaultRole: test.defaultRole,
     });
     await flush();
     if (test.ledgerManager !== null) {

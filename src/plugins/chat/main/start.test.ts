@@ -2083,9 +2083,9 @@ describe('chat main part', () => {
             { prompt: 'hi' },
             { toolUseId: null, signal: new AbortController().signal },
           );
-        return result?.isError ?? false;
+        return result?.content[0]?.text.startsWith('Launched session') ?? false;
       },
-      expected: false,
+      expected: true,
     },
     {
       contribution: 'a send prefix',

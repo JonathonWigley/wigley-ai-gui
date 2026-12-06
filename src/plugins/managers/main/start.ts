@@ -704,7 +704,19 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       timers: services.timers,
       log,
       changed: (snapshot) => {
+        // A move of `ledgersRead` alone changes no node or ledger, so only the domain status follows it.
+        const isReadOnlyMove =
+          listedInitiatives.listed &&
+          snapshot.ledgersRead !== initiatives.ledgersRead &&
+          JSON.stringify({ ...snapshot, ledgersRead: null }) ===
+            JSON.stringify({ ...initiatives, ledgersRead: null });
         initiatives = snapshot;
+        if (isReadOnlyMove) {
+          // Only a good list's ledgers settle, so the move is of a listed snapshot.
+          listedInitiatives = snapshot;
+          followDomainStatus();
+          return;
+        }
         publishInitiatives();
         setBases();
         // A failed list leaves every manager's domains, blocks and notes as the last good list left them; only the

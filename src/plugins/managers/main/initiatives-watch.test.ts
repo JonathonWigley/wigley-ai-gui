@@ -17,7 +17,7 @@ import {
   createInitiativesWatch,
   type InitiativesSnapshot,
   initiativesByRow,
-  type LedgersRead,
+  type LedgersReadState,
   ledgerByRow,
   writeByRow,
 } from './initiatives-watch';
@@ -568,8 +568,8 @@ describe('createInitiativesWatch', () => {
     case: string;
     setup?: (processes: FakeProcesses) => void;
     act?: (started: Started) => Promise<void> | void;
-    reads: LedgersRead[];
-    now: LedgersRead;
+    reads: LedgersReadState[];
+    now: LedgersReadState;
     runs?: string[];
   }>([
     {

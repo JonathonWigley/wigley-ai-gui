@@ -1,4 +1,4 @@
-import type { LedgersRead } from './initiatives-watch';
+import type { LedgersReadState } from './initiatives-watch';
 
 // Which managers have no domain, and who was told: `pending`, the manager rows no domain charter names, in the
 // managers' order; `told`, the rows already sent the domain note in their current spell.
@@ -25,7 +25,7 @@ export const NO_DOMAIN_STATUS: DomainStatus = { pending: [], told: [] };
 export function nextDomainStatus(
   last: DomainStatus,
   domainsByRow: Readonly<Record<string, readonly string[]>>,
-  ledgersRead: LedgersRead,
+  ledgersRead: LedgersReadState,
 ): DomainStatusStep {
   const isManager = (rowId: string): boolean =>
     Object.hasOwn(domainsByRow, rowId);

@@ -8,10 +8,10 @@ import {
   NO_DOMAIN_STATUS,
   nextDomainStatus,
 } from './domain-status';
-import type { LedgersRead } from './initiatives-watch';
+import type { LedgersReadState } from './initiatives-watch';
 
 // One step: how far the ledgers were read, and each manager row's domains.
-type Step = [LedgersRead, Record<string, readonly string[]>];
+type Step = [LedgersReadState, Record<string, readonly string[]>];
 
 // Runs `steps` from `NO_DOMAIN_STATUS`, each from the status the one before left; the last step's result.
 function runSteps(steps: readonly Step[]): DomainStatusStep {
