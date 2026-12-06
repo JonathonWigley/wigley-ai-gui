@@ -157,7 +157,7 @@ Critical path: 01 → 03 → 04 → 07
 
 ### Wave 4
 - [x] [Doc re-read](07-doc-re-read.md)
-- [ ] [Final verification](08-final-verification.md)
+- [x] [Final verification](08-final-verification.md)
 
 ## Run log
 
@@ -171,6 +171,7 @@ Review base: 5569b22b9
 - 04 · standard · 8f4461de8 · diff read: managers page registers addMessageTool(mcp__plugin_auri_auri__tell_user), fake harness FAKE_TELL_TEXT turn; wave typecheck and lint passed · concerns: fake harness comment above FAKE_TELL_TEXT says it tells the manager (handed to 07); tell entry summary 'Done' assumes toolSummary's first-string fallback; drawn message proved only by 08
 - 07 · standard · 26a6bf6d3 · diff read: each written-ahead doc checked against 01-05's code; lint passed; readme-coverage runs at the test gate · concerns: M54 checked against plan.md only (06 not landed)
 - 06 · standard · ai dfec42d80 · diff read: check_unannounced_results and M54 in replies.py, CHECKS appended, docstrings, manifests bumped; py_compile passed · concerns: branch already held messaging-rebuild's unpushed 3.22.0, bumped to 3.23.0; lands after messaging-rebuild
+- 08 · opus-medium · 93e3f6335 · selftest --plugin demo --plugin managers: 42 PASS, 0 FAIL. Drive run (fake harness): worker result 'fake: tell' to the manager drew only 'Done' as a plain assistant message; tool card, mail entry, turn reply and tool result absent from .chat-entries; screenshot read against DESIGN.md. · concerns: none
 ### Contract changes
 ### Rulings
 - Preflight: rebased completion-notices onto messaging-rebuild 8af20d12c (task 10 and mailbox.send present); Stop hook contract re-read and confirmed as planned; task 06 waits (rebuild task 14 not yet on ai main) — plan Preconditions — 06 lands later or the user decides · main agent

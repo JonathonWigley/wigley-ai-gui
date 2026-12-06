@@ -1,6 +1,6 @@
 # 08 — Final verification
 
-Status: in progress
+Status: done
 Type: Task
 Wave: 4 · Depends on: 07 (runs after the test gate)
 Plan: [plan.md](plan.md)
@@ -20,3 +20,7 @@ calls no app tool, so the mark does not fire in the drive run); the hook's block
 table, and its contract confirmed at preflight.
 
 Not checked (user): the whole flow in the installed app with a real worker — it needs an app install.
+
+## Proof
+
+Commit 93e3f6335 · proof: selftest --plugin demo --plugin managers: 42 PASS, 0 FAIL. Drive run (fake harness): worker result 'fake: tell' to the manager drew only 'Done' as a plain assistant message; tool card, mail entry, turn reply and tool result absent from .chat-entries; screenshot read against DESIGN.md. · concerns: none
