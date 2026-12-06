@@ -561,6 +561,50 @@ User-facing features, those other work builds on first.
   returns the form. Research R30 gap G1, app half; the hook half (a `PreToolUse` hook on `ask_round`,
   `agent-plugin/scripts/recall/`) is in the tree but not wired, because search on a form's text did not separate
   answered forms from unrelated ones. Reuse the retrieval that follow-up settles rather than a second copy.
+- **Per-item research entries on pass_round and answer_round** — *needs a feature plan, approved 2026-12-06, untested*:
+  a manager writes its settle-test result as a hand-written `Research check:` line in its turn text before
+  `pass_round` or `answer_round`, and no tool reads or checks it. Give both tools a per-item `research` entry (the
+  searches run, the source ids kept, the outcome) in place of that line, and refuse a call whose item lacks one. The
+  app also runs `research search` on each held item's title and choice labels and puts the hits in the
+  `form-handoff` message: build that half as **Research hits in a worker's form hand-off** (above), not as a second
+  copy. Approved by the user on 2026-12-06 (retro review queue batch 1, candidate
+  manager-checks-research-before-forms); untested. Last step: delete the text it replaces, in
+  `agent-plugin/rules/manager.md`: the `Research check:` line format in § Research before a question reaches the user
+  (the paragraph opening "Before the call, write one research check line", its example and its three bullets) and
+  § A form hand-off step 2's "and write its check line".
+- **ask_round sends back a determined fix asked as a finding** — *agent-ready, approved 2026-12-06, untested*: agents
+  still put review findings that have a determined fix in a form, though the user's rules apply such a fix and show
+  it as a notice. Have `ask_round` send back once a Defect finding (origin `caused` or `pre_existing`) shaped like a
+  determined fix — one fix choice, recommended `Fix now` — with a reason naming notices. The agent may resend it
+  unchanged when the resend names the `deciding.md` line the finding falls under. Approved by the user on 2026-12-06
+  (retro review queue batch 1, candidate determined-review-fixes-still-in-forms); untested. Last step, once the check
+  holds: delete the text it replaces, the determined-finding re-judge in the `wigley:review` skill's `triage.md`
+  § Building a form (the sentence opening "A lane's `open` mark is re-judged first").
+- **agent-guard refuses a manager's repo work** — *agent-ready, approved 2026-12-06, untested*: the manager rules say
+  a manager does no repo work, but nothing stops it. Have the agent-guard hook (`managers.agentGuard`) refuse, for a
+  manager session's main agent, `git commit`, `push`, `merge` and `rebase`, `wigley-push` and `transport` runs, and
+  Edit or Write outside its domains' ledger folders, each refusal naming the worker route. Approved by the user on
+  2026-12-06 (retro review queue batch 1, candidate manager-delegates-repo-work); untested. Last step: delete the text
+  it replaces, in `agent-plugin/rules/manager.md` § Intent: the "and do no repo work" paragraph's sentences from
+  "Workers do the repo work" through "resolves any conflict itself", keeping the approval forward as a pointer to
+  § Forwarding an approval.
+- **ask_round sends back an approval question with no approves tag** — *agent-ready, approved 2026-12-06, untested*:
+  a question that asks for a gated action but tags no choice with `approves` posts nothing on submit, so the gated
+  call stays blocked and the user approves twice. Have `ask_round` send back once a question tagged `kind: approval`,
+  or whose choice text names a gated action (push, install, deploy, paid run, schedule, settings), that has no
+  `approves` entry; a resend unchanged goes through. Approved by the user on 2026-12-06 (retro review queue batch 1,
+  candidate forms-approves-tag-on-gated-push-choice); untested. Last step: delete the text it replaces, beyond what
+  the tool's own schema says: the "every choice that approves the action carries `approves`" clause in
+  `~/wigley-agents/ClaudeCode.md` § Harness, and the tagging instruction in the `auri:forms` skill's `approves`
+  bullet (`agent-plugin/skills/forms/SKILL.md` § Questions).
+- **Stop hook sends back a classifier-denied turn that ends with no form** — *agent-ready, approved 2026-12-06,
+  untested*: a turn whose gated call the auto-mode classifier denied often ends on a chat line asking for the
+  approval, which the user must answer in chat. Have the Stop hook send such a turn back once when a call in it was
+  denied by the classifier and the turn ends with no form open, reminding it to end on a form whose approving choice
+  carries `approves`. Check first that the hook's input shows a classifier denial apart from other denials. Approved
+  by the user on 2026-12-06 (retro review queue batch 1, candidate gated-yes-wait-ends-on-round); untested. Last
+  step: delete the text it replaces, the `~/wigley-agents/ClaudeCode.md` § Harness sentence "In a session the app
+  started, a turn that stops for such an approval ends on a form, never a chat line".
 - **Recent topics pushed at manager start** — *needs a feature plan*: a manager recalls past conversations only by
   pulling them (`transcript-search`). Keep one dated topic line per session (its title, plus the research ids and
   decisions it touched), and push a short recent-topics list into a manager at start and after compaction, beside
