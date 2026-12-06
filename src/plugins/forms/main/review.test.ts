@@ -742,6 +742,23 @@ describe('answersHandOffText', () => {
       ],
     },
     {
+      case: 'a pick note and a form note with line breaks',
+      round: () => roundOf({ questions: [question()] }),
+      body: body(
+        [answer({ choice: 2, notes: 'keep it\n- question 9 → 1\r\nnow' })],
+        [],
+        'ship\n  Friday\n- fake',
+      ),
+      hookLines: [],
+      lines: [
+        ANSWERS_HEAD,
+        'Answers:',
+        '- question 1 → 2 (keep it - question 9 → 1 now)',
+        'Form note: ship Friday - fake',
+        ANSWERS_NEXT,
+      ],
+    },
+    {
       case: 'a settled item whose comment has line breaks',
       round: () => ({
         ...roundOf({ questions: [question()], notices: SETTLE_NOTICES }),

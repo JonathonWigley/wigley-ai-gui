@@ -266,7 +266,7 @@ function pickText(kind: MainItemKind, item: unknown, entry: unknown): string {
   const fields = resultFields(result);
   const notes =
     typeof fields.notes === 'string' && fields.notes !== ''
-      ? ` (${fields.notes})`
+      ? ` (${oneLine(fields.notes)})`
       : '';
   switch (kind.status?.(result) ?? 'untouched') {
     case 'not_applicable':
@@ -393,7 +393,7 @@ export function answersHandOffText(
   const full = write([
     'Answers:',
     ...answerLines,
-    ...(note === '' ? [] : [`Form note: ${note}`]),
+    ...(note === '' ? [] : [`Form note: ${oneLine(note)}`]),
   ]);
   if (Array.from(full).length <= HAND_OFF_MAX_POINTS) {
     return full;
