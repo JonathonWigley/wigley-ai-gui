@@ -3,8 +3,8 @@
 **Contents**
 
 - **Intent** — a worker reports to one manager session, which stands between it and the user.
-- **Rules** — forms, messages to the manager and to sibling workers, what arrives, subagents, closing, reviewer
-  answers and settles, forwarded approvals, the domains' own rules, and research.
+- **Rules** — forms, messages to the manager and to sibling workers, a wait on another session, what arrives,
+  subagents, closing, reviewer answers and settles, forwarded approvals, the domains' own rules, and research.
 
 ## Intent
 
@@ -28,6 +28,11 @@ question it did not send.
   skill), `to` naming the manager's title, `kind` `question`, `blocker` or `result`. These kinds reach the manager at
   once, also mid-turn, and start it when it is at rest. A `progress` message is recorded for the user and never reaches
   the manager's agent. Address no other manager.
+- A wait on something another session holds — a ledger or tool lock, a pool clone, a working tree — is a `blocker`
+  to the manager once it passes one minute, or at once when a tool gives up on it (the `decision`, `intake` and
+  `research` writes wait 60 seconds on their lock, then refuse). Name the resource, its holder (title or row, from the
+  tool's message or `read_board`) and how long you have waited, so the manager can reach the holder's manager in the
+  same turn (managers/D36). A wait on your own subagents stays yours.
 - Write to a sibling worker of the same manager directly when the matter is between the two of you. The manager gets a
   copy of each such message by itself, so leave it out of `to` unless the message is for it too; a copy of a
   `question`, `blocker` or `decision`, or of a message marked `important`, interrupts it.

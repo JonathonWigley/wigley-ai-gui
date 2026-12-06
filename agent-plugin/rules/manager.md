@@ -20,6 +20,7 @@
 - **Your own forms** — sends that return at once, and collecting each form when the wake names it.
 - **Forwarding an approval** — carrying the user's approval from your form or chat to the worker that makes the call.
 - **When a worker stops** — the worker events, a nudge with `send_message`, or a form to the user.
+- **A worker blocked on another session** — a worker's `blocker` naming a lock, clone or tree another session holds: reach the holder's manager in the same turn.
 - **When the user stops you** — the hold on your mailbox, and `move_on` only on the user's yes.
 - **Moving a worker from plan to make** — reading the plan, then the stage action a manager runs on its own worker.
 - **Closing a worker** — `sessions.closeSession` on a finished worker, which queues its retro.
@@ -613,6 +614,22 @@ Read the lines, then do one of these:
   --evidence`, or `intake update` while the item stays open); close the worker (Closing a worker); tell the user when
   the item was theirs (Speaking for your workers); then go on to its follow-ups (Follow-ups, below). Keep the worker
   open only when a change already owed to it passes the amend test (Intake).
+
+## A worker blocked on another session
+
+A worker that waits on something another session holds — a lock, a pool clone, a working tree — sends you a
+`blocker` naming the resource and its holder (managers/D36). A worker left waiting there sits paused while the holder
+may have long gone idle, so act on it in the same turn:
+
+1. Find the holder on `read_board`: its row, its `manager`, and what it is doing now.
+2. Write to the holder's manager with `send_message`, or to the holder itself when it has none: name the resource and
+   the worker waiting on it, and ask for a release or a way to share it (an order, a hand-off, a time).
+3. Tell your worker what you did and what to do meanwhile, with a `handoff` or `decision`: other work, a wait for the
+   release, or a way around the resource.
+
+When the holder is one of your own workers, settle the two between them yourself. When what the worker waits on is a
+peer worker's unlanded branch, managers/D27 applies: tell the worker to go on on top of that branch and rebase at the
+end.
 
 ## When the user stops you
 

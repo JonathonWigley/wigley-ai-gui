@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- A manager's worker reports a wait past one minute on a lock, clone or tree another session holds as a `blocker` naming the holder, and the manager reaches the holder's manager in the same turn to release it or coordinate.
+
 ## 1.66.0 — 2026-12-06
 
 ### Changed
