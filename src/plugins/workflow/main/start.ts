@@ -918,16 +918,22 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       }
     };
 
+    // The wait-limit timers still pending, which a stop clears so none logs after it.
+    const planReadLimits = new Set<ReturnType<typeof services.timers.set>>();
+
     // Resolves once `planRead` settles, or after `PLAN_READ_WAIT_MS`, logged.
     const planReadOrWaitLimit = (sessionId: string, planRead: Promise<void>) =>
       new Promise<void>((resolve) => {
         const limit = services.timers.set(() => {
+          planReadLimits.delete(limit);
           log(
             `plan read for ${titleOf(sessionId)} still running after ${PLAN_READ_WAIT_MS / 1000}s: turn end folds without it`,
           );
           resolve();
         }, PLAN_READ_WAIT_MS);
+        planReadLimits.add(limit);
         void planRead.then(() => {
+          planReadLimits.delete(limit);
           services.timers.clear(limit);
           resolve();
         });
@@ -1104,6 +1110,10 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       },
       dispose: () => {
         isStopped = true;
+        for (const limit of planReadLimits) {
+          services.timers.clear(limit);
+        }
+        planReadLimits.clear();
         autoStart.stop();
         planCapability?.dispose();
         for (const sessionId of [...ledgerWatches.keys()]) {

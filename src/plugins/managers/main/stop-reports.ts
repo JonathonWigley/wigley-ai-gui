@@ -25,8 +25,8 @@ const STOP_REPORT_LINE_MAX = 200;
 
 const MS_PER_MINUTE = 60_000;
 
-// The longest a finished turn's report waits for the worker's flow to fold the turn's end.
-export const STOP_REPORT_SETTLE_MS = 2_000;
+// The longest a finished turn's report waits for the worker's flow to fold the turn's end; it must stay above workflow's plan-read wait limit.
+export const STOP_REPORT_SETTLE_MS = 6_000;
 
 type AssistantEntry = Extract<ChatEntry, { kind: 'assistant' }>;
 

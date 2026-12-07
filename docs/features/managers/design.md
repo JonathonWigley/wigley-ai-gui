@@ -516,7 +516,7 @@ each event is delivered (§ Delivery there).
   gave the manager a `stage-held` event, so its stop sends no `worker-stopped`. The turn-end fold that holds the flow
   can land after chat's `turnFinished`, so the stop report waits for it: a worker whose flow is missing or shows
   `turnRunning: false` reports at once; one still showing `turnRunning: true` is decided when the flow settles, or after
-  2 s (`STOP_REPORT_SETTLE_MS`) on the flow as it stands. A held flow logs `stop report skipped: <worker title> held for
+  6 s (`STOP_REPORT_SETTLE_MS`, above workflow's plan-read wait) on the flow as it stands. A held flow logs `stop report skipped: <worker title> held for
   review`, clears the worker's stall timer and records the stop as the last report, so the same stop is not reported
   once the hold ends. A process end (`rested`) reports at once.
 - **Needs the manager or not**: a `worker-stopped` needs the manager when the worker ended its turn idle with nothing
