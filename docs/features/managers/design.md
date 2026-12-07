@@ -504,7 +504,8 @@ each event is delivered (§ Delivery there).
   (check states, diff, deleted and skipped tests, commits since the last event that needed the manager), waited on
   for 5 s and null when the read timed out; `gate`, the stop gate's outcome since that event; and `flagged`, this
   worker's flagged events in a row that needed the manager, which an event that needs none carries unchanged. The body
-  adds a line each after the hook lines, ending on `Flagged stops in a row: <n>.`; `worker-ended` and
+  adds a line each after the hook lines, ending on `Flagged stops in a row: <n>.` only when `flagged` is past 0;
+  `worker-ended` and
   `worker-stalled` carry null, null and 0. The rules, wording and flags are in
   `docs/features/worker-stop-gates/design.md` § Worker facts.
 - **The nudge**: the manager answers a stop with `send_message` to the worker, an `answer` whose `replyTo` is the stop

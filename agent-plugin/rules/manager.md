@@ -604,13 +604,14 @@ A `worker-stopped` event also carries the worker's facts, which the app read fro
 runs, never from its words (`docs/features/worker-stop-gates/design.md`): a `Checks:` line (each check kind the
 change needs, `passed`, `failed`, `stale` or `none`), the diff since the branch's base, deleted or skipped tests,
 the commits since its last event with whether each is pushed, and a `Stop gate:` line when the gate blocked the
-worker or let it through. The event is **flagged** when a check is not `passed`, a test was deleted or skipped that
-your last such event did not name, or the gate let the stop through after its two nudges. Before anything below, act
+worker or let it through. The event is **flagged** when a check is not `passed`, a test is deleted or skipped (the
+event flags while the test stays so, whether or not an earlier event named it), or the gate let the stop through
+after its two nudges. Unpushed commits flag nowhere: judge their push state yourself. Before anything below, act
 on a flag:
 
 - **Flagged, and `Flagged stops in a row` is 1 or 2**: send the worker a `handoff` naming each flag and what clears
   it (run the check, restore the test, report the result), unless the worker's own message accounts for that flag in
-  so many words, such as a test its plan deletes or a check the user waived.
+  so many words, such as a test its plan deletes on purpose or a check the user waived.
 - **`Flagged stops in a row` is 3 or more**: both send-backs are spent. Ask the user in your own form, with the flags and what
   the worker said about them.
 

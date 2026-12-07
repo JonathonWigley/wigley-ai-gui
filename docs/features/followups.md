@@ -827,6 +827,18 @@ User-facing features, those other work builds on first.
   `src/plugins/labels/layouts/default/layout.js:7`) and below it the contributions problem line (`No installed plugin
   binds Labels.`, `src/plugins/contributions/contract.ts:126`). Show one: the layout's line, which says what to do,
   with the problem line left out while unbound. Seen in the grader-labels live check.
+- **A check run's root ignores a `cd` carried across Bash calls** — *agent-ready*: the root of a check run comes from
+  the line's own `cd`, else the session's folder. Claude Code keeps a `cd` between Bash calls, so a bare `npm test`
+  after an earlier `cd /other` is booked to the session's clone (`src/plugins/checks/main/check-runs.ts`). Read the
+  call's real working folder when the tool entry carries one. Source: `docs/features/worker-stop-gates/design.md`
+  § Check runs.
+- **A submodule's uncommitted edits do not change the clone's content id** — *agent-ready*: `worktreeContentId`
+  (`src/contracts/git.ts`) writes the parent clone's tree, which holds a submodule only as its checked-out commit, so
+  an edit inside `_NewGamesCommon` leaves a check run fresh and shows in no diff. Fold each submodule's own content id
+  into the parent's. Source: `docs/features/worker-stop-gates/design.md` § Worker facts.
+- **Check entries for other repos' `auri.json`** — *needs a look call*: a `checks` section binds a gate to one repo's
+  commands. Add entries for new-games-prototypes (its Unity tests) and for the ai repo's Python tests beyond the wigley plugin, once the
+  commands and the paths that need each are chosen. Source: `docs/features/worker-stop-gates/design.md` § Check runs.
 
 ## Code cleanup
 

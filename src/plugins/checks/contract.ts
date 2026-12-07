@@ -17,7 +17,9 @@ export interface CheckState {
 
 // What git says of one root a session may change, from its `base` to the
 // working tree. `unknown` says why the root could not be read; its other facts
-// are then null or [].
+// are then null or []. `base` is null only for an unknown root; a known root
+// always has one: the merge base, else the first HEAD the session saw, else the
+// empty tree's sha for an unborn HEAD.
 export interface RootFacts {
   root: string;
   branch: string | null;

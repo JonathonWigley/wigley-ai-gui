@@ -70,7 +70,10 @@ every installed plugin's `auri.json` (merged, like `liveView`; the `writing-auri
 A **check run** is a main-agent or subagent Bash call of a session whose command matches a `commands` entry, read
 from the chat's tool entry when its result arrives: its kind, the command, `passed` (the result is not an error, which
 Claude Code sets on a non-zero exit), the time, and the **root**, the clone the command ran in (the folder its line
-`cd`s into, else the session's folder, taken to its git top folder). When the run finishes the plugin records the
+`cd`s into, else the session's folder, taken to its git top folder; a line whose `cd` the matcher cannot read, such
+as `cd "$X"`, records no run, since the root is unknown). Brackets end a segment: a `cd` inside `( … )` does not
+reach the segments after the `)`, a `cd` inside `{ … }` does, and an unquoted `#` at a word's start comments out the
+rest of the line. A `cd` carried across Bash calls is not read (a follow-up). When the run finishes the plugin records the
 root's **content id**: the tree id of the working tree, untracked files included and ignored files left out, written
 through a temporary index so the clone's own index is untouched.
 
@@ -98,8 +101,13 @@ take over 2 s to read.
 A stop is **blocked** when either holds:
 
 Both rules judge the work since the worker's last stop that went through, its **window**: a blocked stop's
-continuation is the same piece of work, and a let-through or a clean stop closes it. The gate reads each root's
-HEAD and content id when the window's first turn starts, so a change made by a Bash call alone counts.
+continuation is the same piece of work, and a let-through or a clean stop closes it. The gate compares each root's
+HEAD and content id with a **baseline**. A baseline is read at a window's start only for the worker's first window or
+after a forget; after that it carries from the last stop that went through, judged or not, so a change made by a Bash
+call alone counts. Two limits follow, both as built: a change another session makes to the clone between windows
+counts against the worker, and a Bash edit in a root the gate first sees, made before its first baseline read
+settles, is in that baseline and so missed. A stop whose read spans a forget or a
+finished turn answers no block and records nothing.
 
 - **Unreported change.** The work changed a root — an agent wrote a file in it, or the root's HEAD or content moved
   off the window's baseline — and ends with none of: a message to the manager from the worker's main agent since the
@@ -121,9 +129,16 @@ worker stop gate.` `<root>` is the clone's folder name:
 
 **Two nudges.** The handler counts the blocks of one worker since its last stop that went through. The first two
 stops with something missing are blocked; the third goes through, and the gate's outcome (`letThrough`, with what
-was still missing) rides on the manager's event. A blocked stop's outcome rides there too, until an event that needs
-the manager is sent. A stop with nothing missing goes through and resets the count. Claude
-Code's own block cap (8 in a row, R44.10) is never reached.
+was still missing) rides on the manager's event. A blocked stop's outcome rides there too. The gate keeps an outcome
+until an event carrying that same outcome is sent: a deduped repeat clears nothing, and an outcome set while an
+earlier event's facts were being read waits for the next event. A stop with nothing missing goes through and resets
+the count. Claude Code's own block cap (8 in a row, R44.10) is never reached.
+
+**Unjudged stops.** A finished turn (`chat.turnFinished`) reaches the gate before the stop reports do, and tells it
+that the turn's stop went through even when no verdict came back: the hook gave up, the user interrupted, a facts read
+timed out or failed, or the process ended. The gate closes the open window and re-reads every root's baseline, and
+the next window's stops wait on that read. A block still standing becomes a let-through, flagged, naming what was
+missing, and the next turn's stop counts from `Stop blocked 1 of 2 by the worker stop gate.`
 
 ## Worker facts
 
@@ -131,29 +146,41 @@ Each `worker-stopped` event's `data.worker` carries the worker's facts (`facts`,
 event is built and waited on for 5 s (past that: `Facts not read: timed out.`), for each root:
 
 - `branch` and `base`: the merge base of HEAD with the clone's default remote branch (`origin/HEAD`, else
-  `origin/main`); with no remote, the first commit the session saw.
+  `origin/main`); with no such branch or no common ancestor (an unrelated or shallow history), the first HEAD the
+  session saw; with an unborn HEAD, the empty tree. `base` is never null for a root that reads.
 - `diff`: files changed, lines added and removed, from `base` to the working tree, untracked files included.
-- `deletedTests`: test files (`testFiles.files`) deleted since `base`.
+  Uncommitted edits inside a submodule do not change the clone's content id, so they show in neither the diff nor
+  the freshness of a check run (a follow-up folds each submodule's id in).
+- `deletedTests`: test files (`testFiles.files`) deleted since `base`, and test files renamed to a path no
+  `testFiles.files` glob matches, by their old path.
 - `skippedTests`: lines added since `base` in test files that hold a `skipMarkers` text, as `path:line`.
 - `commits`: the commits since the HEAD of the worker's last event that needed the manager (since `base` on the
   first), newest first, each with its subject and `pushed`, true when a remote branch holds it.
 
 and for the worker: `checks`, each required kind's state per root with its last command, time and the changed paths
 that require it; `gate`, the outcome (`nudges`, `letThrough`, `missing`) of the stop the gate last blocked or let
-through, or null when none is pending; and `flagged`, how many of this worker's events that needed the manager, in a
-row, carried a flag. An event is **flagged** when a check is not `passed`, a test was deleted or skipped that the
-last such event did not name, or the gate let the stop through. An event that needs no manager (the worker waits on
-its own form or work) carries the facts but leaves the streak, the commit heads and the named tests as they were.
+through, or null when the gate has blocked nothing since the last event sent that needed the manager; and `flagged`,
+how many of this worker's events that needed the manager, in a row, carried a flag. `facts` is null when the read
+timed out or failed. An event is **flagged** when a check is not `passed`, a test is deleted or skipped, or the gate
+let the stop through. A deleted or skipped test flags every such event while it lasts, like a check that does not
+pass; nothing remembers which tests an earlier event reported. Unpushed commits flag nowhere, by decision: the event shows each commit's
+push state and the manager judges it. An event that needs no manager (the worker waits on its own form
+or work) carries the facts but leaves the streak and the commit heads as they were, and so does an event whose facts
+read timed out (it does not advance the streak). A held event carries the earlier streak without counting itself.
 
-The event's body adds, after the worker's last reply, one line per kind and root, prefixed with the clone's name when
+The event's body adds, after the worker's last reply, one line per fact and root, prefixed with the clone's name when
 there are several roots: `Checks: tests passed 14:02 · live stale (14:05).`, `Diff since <sha> on <branch>: <n>
 files, +<added> −<removed>.`, `Deleted tests: …`, `Skipped tests: …` and `Commits since the last report: <n> (<m>
-pushed): …` (each list shows five entries, then `and <n> more`). Then one gate line (`Stop gate: blocked <n> times,
-cleared.` or `Stop gate: let through after 2 nudges; missing: …`) and `Flagged stops in a row: <n>.` when `flagged`
+pushed): …` (each list shows five entries, then `and <n> more`; the kinds share one `Checks:` line, joined by ` · `).
+Then one gate line (`Stop gate: blocked 1 time, cleared.`, `Stop gate: blocked <n> times, cleared.` or `Stop gate:
+let through after <n> nudge|nudges; missing: <first line>`, with ` (and <k> more)` when more than one line was missing)
+and `Flagged stops in a row: <n>.` when `flagged`
 is past 0.
 
 A root that fails to read (git missing, a root deleted) shows as `Facts unknown for <root>: <reason>.` and never holds
-back the event.
+back the event. A failed read of one fact is narrower: a check run whose tree git can no longer read is `stale`, and a
+`since` commit git no longer holds falls back to `base`. When facts are null the log carries `stop report: facts of
+<title> not read: <error>`.
 
 ## The manager's send-back
 
