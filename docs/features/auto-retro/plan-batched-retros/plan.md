@@ -102,7 +102,7 @@ and `schedule.ts`, as factory's `schedule-join.ts` does.
 
 - modify `scripts/retro/digest.py` — the `batches` command; test `scripts/retro/tests/test_digest.py`
 - modify `skills/retro/SKILL.md` — `auto` steps 1–3 and 7
-- modify `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json` — MINOR bump
+- modify `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json` — MINOR bump (in 05's `ai` commit, the series' last change to the plugin)
 
 ## Tasks
 

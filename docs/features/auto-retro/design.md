@@ -111,18 +111,18 @@ the daily run finds every closed session already analyzed.
   a close or clear item, which waits for the batch.
 - **The scheduled retro** is the scheduled task (`scheduling.state`) whose prompt, trimmed, is the picked strategy's
   command up to its first space (`/wigley:retro` for `/wigley:retro auto {sessions} --request {request}`). Of several, an
-  active one wins over a paused one, then the soonest next occurrence.
+  active one wins over a paused one, then the soonest next run, then the lowest id.
 - **Held.** With no such task, or with it paused, the batch is held: every non-asked item stays queued, and
   `retro batch held: <reason>` is logged once per reason. Pausing the scheduled retro pauses the batch; once it is
   resumed, the held items run at once, since their batch time has passed. A retro row that never comes is never
   lost: the queue survives restarts, and the daily run's backfill catches any session the batch never ran.
-- **Due.** The batch serves one occurrence of the scheduled retro at a time. `queue.json` keeps `served`, the occurrence
-  the last batch served. The first time the queue finds the scheduled retro, held or not, `served` starts at the
-  task's latest occurrence whose batch time has passed (none within 31 days: now). The next occurrence `O` is the
-  task's first occurrence after `served`, and the batch is due from `O − batchLeadMinutes` (the setting,
-  60 by default). While it is due, the queue launches every queued item as batches, then marks `O` served once none is
-  left; an item queued after that waits for the next occurrence. A due batch with nothing queued marks `O` served at
-  once. A batch time passed while the app was closed is due at the next start; one passed while the task was paused
+- **Due.** `queue.json` keeps `served`, the occurrence of the scheduled retro the last batch served. An occurrence's
+  batch time is `batchLeadMinutes` before it (the setting, 60 by default). The first time the queue finds the scheduled
+  retro, held or not, `served` starts at the task's latest occurrence whose batch time has passed (none within 31
+  days: now). The batch is due when an occurrence after `served` has a batch time that has passed, and it then serves
+  the latest such occurrence `O`, so missed occurrences collapse into one batch. While it is due, the queue launches
+  every queued item as batches, then marks `O` served once none is left; an item queued after that waits for the next
+  occurrence's batch time. A due batch with nothing queued marks `O` served at once. A batch time passed while the app was closed is due at the next start; one passed while the task was paused
   is due once it is resumed. A timer wakes the queue at the next batch time, and every change of `scheduling.state` or
   of the settings checks again.
 - **One run per profile.** A batch is every queued non-asked item of the head item's profile, oldest first: the run
