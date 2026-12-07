@@ -1,6 +1,6 @@
 # 01 — Declaration, shapes, saving and mailbox kinds
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: deep · changes the save data format (`flows.json` gains `review` and `reviewSendBacks`, checked by `isFileFlow` at load) and the mailbox's stored event data, and adds the shared shapes 02, 03, 04 and 05 consume
 Wave: 1 · Depends on: none
@@ -292,3 +292,7 @@ one yet.
 ## Commit
 
 One commit for the group: "Workflow: declare a stage review, and the review record's shapes, saving and mail kinds".
+
+## Proof
+
+Commit 6f101e9d3 · proof: diff read: every Produces signature present; npm run typecheck clean · concerns: lint:changelog fails until 06 adds the entry; foldFlow's claim does not clear review/reviewSendBacks (handed to 02); old stored review-reminder messages lack stages (readers use stages ?? [], 04); formatting by hand, lint:fix may reflow

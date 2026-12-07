@@ -1,6 +1,6 @@
 # 03 — Held look: row tag, strip, preview
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: hard · many parts that read one record: the row tag and its log line, the strip's step word, the countdown, the caller threaded through the page's command path, the preview and demo samples, and a look sign-off that gates the rest
 Wave: 2 · Depends on: 01

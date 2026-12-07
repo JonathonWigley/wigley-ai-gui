@@ -6,6 +6,7 @@ import {
   CHECKLIST_WORKFLOW_ID,
   type SessionFlow,
   type SignalOrigin,
+  type StageReview,
   type WorkflowSignal,
 } from '../contract';
 import { newFlow } from '../flow';
@@ -114,10 +115,19 @@ const PLANNING: SessionFlow = {
   stage: 'plan',
   plan: samplePlan({ tasks: [taskLine('t1', false)] }),
 };
+const HELD: StageReview = {
+  stage: 'planReady',
+  state: 'held',
+  reviewer: 'm1',
+  subject: '/r/plan.md',
+  heldAt: 1,
+  handOff: null,
+};
 
 // The auto-start observer over one flow the test folds by hand: `fold` moves
 // the flow to `fields` and tells the observer, as the engine does after an
-// apply. `ran` holds each action run, and `logged` each log line.
+// apply, and `write` moves it with no fold. `ran` holds each action run, and
+// `logged` each log line. `waitsForReview` answers `setWaits`'s last value.
 function startAutoStart(
   options: { autoStart?: AutoStartSetting[]; runRejects?: boolean } = {},
 ) {
@@ -127,6 +137,7 @@ function startAutoStart(
   const logged: string[] = [];
   const stopped = { isStopped: false };
   let autoStart = options.autoStart ?? [{ workflow: LARGE.id, seconds: 3 }];
+  let waits = false;
   const observer = createAutoStart({
     clock: { now: () => NOW },
     timers: hand.timers,
@@ -149,6 +160,7 @@ function startAutoStart(
       return true;
     },
     sessionName: (flow) => flow.sessionId,
+    waitsForReview: () => waits,
     isStopped: () => stopped.isStopped,
   });
   const flow = () => flows.get('s1') ?? null;
@@ -174,6 +186,12 @@ function startAutoStart(
     observer,
     flow,
     fold,
+    write: (fields: Partial<SessionFlow>) => {
+      flows.set('s1', { ...(flows.get('s1') ?? PLANNING), ...fields });
+    },
+    setWaits: (next: boolean) => {
+      waits = next;
+    },
     ran,
     logged,
     stopped,
@@ -242,6 +260,11 @@ describe('createAutoStart', () => {
       start: (subject: ReturnType<typeof startAutoStart>) =>
         subject.fold({ stage: 'make' }),
     },
+    {
+      name: 'a fold into planReady with a review record',
+      start: (subject: ReturnType<typeof startAutoStart>) =>
+        subject.fold({ stage: 'planReady', review: HELD }),
+    },
   ])('$name starts no countdown', ({ start }) => {
     const subject = startAutoStart();
 
@@ -292,6 +315,58 @@ describe('createAutoStart', () => {
     end(subject);
 
     expect(subject.pending.size).toBe(0);
+  });
+
+  it.each([
+    {
+      name: 'a record written, then a cancel',
+      meanwhile: (subject: ReturnType<typeof startAutoStart>) => {
+        subject.write({ review: HELD });
+        subject.observer.cancel('s1');
+      },
+      countdownEndsAt: null,
+    },
+    {
+      name: 'a record written with no cancel',
+      meanwhile: (subject: ReturnType<typeof startAutoStart>) =>
+        subject.write({ review: HELD }),
+      countdownEndsAt: null,
+    },
+    {
+      name: 'waitsForReview holding',
+      meanwhile: (subject: ReturnType<typeof startAutoStart>) =>
+        subject.setWaits(true),
+      countdownEndsAt: NOW + 3000,
+    },
+  ])(
+    'fire_ReviewOrDemoWait_RunsNothing: $name',
+    async ({ meanwhile, countdownEndsAt }) => {
+      const subject = startAutoStart();
+      subject.fold({ stage: 'planReady' });
+
+      meanwhile(subject);
+      subject.fireAll();
+      await settle();
+
+      expect(subject.ran).toEqual([]);
+      expect(subject.flow()?.countdownEndsAt).toBe(countdownEndsAt);
+      expect(subject.pending.size).toBe(0);
+    },
+  );
+
+  it('resume_ArmsAWaitingCountdown', async () => {
+    const subject = startAutoStart();
+    subject.fold({ stage: 'planReady' });
+    subject.setWaits(true);
+    subject.fireAll();
+
+    subject.setWaits(false);
+    subject.observer.resume();
+
+    expect(pendingMs(subject.pending)).toEqual([3000]);
+    subject.fireAll();
+    await settle();
+    expect(subject.ran).toEqual([['s1', CLEAR_AND_MAKE]]);
   });
 
   it('OpenedWithASavedCountdown_StartsNone', () => {

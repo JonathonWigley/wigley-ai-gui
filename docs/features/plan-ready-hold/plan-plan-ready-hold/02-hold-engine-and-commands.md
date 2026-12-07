@@ -1,6 +1,6 @@
 # 02 — Workflow hold engine and manager commands
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses lifecycle (app restart, presenter-route changes, the demo run), async mail hand-offs and receipts, and races between a manager's command and the user's override
 Wave: 2 · Depends on: 01

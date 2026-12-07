@@ -35,7 +35,9 @@ import {
   HEADLESS_NOTE,
   HEADLESS_OFF_NOTE,
 } from '../../chat/contract';
+import { demoRunSlot } from '../../demo/contract';
 import { type FormsMainExports, formsMainKey } from '../../forms/contract';
+import type { MailboxMainEvents } from '../../mailbox/contract';
 import {
   type AgentSession,
   type ContributeToolsOptions,
@@ -61,6 +63,7 @@ import {
   type MainStage,
   type MainWorkflow,
   type SessionFlow,
+  type StageReview,
   startsSkill,
   workflowDeclaredSlot,
   workflowFlowsSlot,
@@ -71,7 +74,9 @@ import {
 import {
   SAMPLE_MEDIUM,
   SAMPLE_SMALL,
+  samplePlan,
   strategyOf,
+  taskLine,
 } from '../declared/sample-fixtures.test-support';
 import {
   SAMPLE_PLUGIN_NAME,
@@ -83,8 +88,10 @@ import { SET_WORKFLOW_PLAN_TOOL } from '../plan/plan-tool';
 import {
   FAKE_CHAT,
   FAKE_CONTRIBUTIONS,
+  FAKE_MAILBOX,
   FAKE_SESSIONS,
   fakeContributions,
+  fakeMailbox,
   startEngineMainPart,
 } from './engine-fakes.test-support';
 import { FLOWS_FILE } from './flow-store';
@@ -98,7 +105,8 @@ const START = 1_000_000;
 
 // The events workflow's main part hears.
 type WorkflowHeard = QualifiedEvents<'chat', ChatMainEvents> &
-  QualifiedEvents<'sessions', SessionsMainEvents>;
+  QualifiedEvents<'sessions', SessionsMainEvents> &
+  QualifiedEvents<'mailbox', MailboxMainEvents>;
 
 const FLOWS_PATH = `/data/workflow/${FLOWS_FILE}`;
 
@@ -225,7 +233,9 @@ function session(id: string, hostSessionId: string): AgentSession {
   };
 }
 
-// Starts workflow's main part over fakes, returning each fake and the hooks it took.
+// Starts workflow's main part over fakes, returning each fake and the hooks it
+// took. `presenters` maps an owner row to the row that presents and reviews
+// it; `changePresenter` changes one and tells the part.
 function startWorkflowPart(
   options: {
     data?: MemoryFiles;
@@ -252,6 +262,7 @@ function startWorkflowPart(
   const listeners = new Map<string, ((data: unknown) => void)[]>();
   const sent: SessionFlow[] = [];
   const store = createSlotStore(() => undefined);
+  const demoRun = store.publish(demoRunSlot);
   const slot = store.read(workflowFlowsSlot, 'test');
   slot.on((_sessionId, flow) => {
     if (flow !== undefined) {
@@ -300,10 +311,27 @@ function startWorkflowPart(
     start: (session: AgentSession) => ToolSession;
     options: ContributeToolsOptions | undefined;
   }[] = [];
+  const presenters = new Map<string, string>();
+  const presenterListeners: (() => void)[] = [];
   const sessions: Pick<
     SessionsMainExports,
-    'contributeTools' | 'addHookHandler' | 'label' | 'turnRoleOf'
+    | 'contributeTools'
+    | 'addHookHandler'
+    | 'label'
+    | 'turnRoleOf'
+    | 'presenterOf'
+    | 'onPresenterChanged'
   > = {
+    presenterOf: (ownerSessionId) => {
+      const presentIn = presenters.get(ownerSessionId);
+      return presentIn === undefined
+        ? null
+        : { presentIn, reviews: true, hooks: [] };
+    },
+    onPresenterChanged: (listener) => {
+      presenterListeners.push(listener);
+      return { dispose: () => undefined };
+    },
     turnRoleOf: (appTool) => options.turnRoles?.[appTool] ?? 'work',
     label: (sessionId) =>
       sessionId === 's1' ? (options.sessionLabel ?? null) : null,
@@ -326,11 +354,13 @@ function startWorkflowPart(
   const forms: Pick<FormsMainExports, 'hasOpenForm'> = {
     hasOpenForm: (sessionId) => openForms.has(sessionId),
   };
+  const mail = fakeMailbox();
   const dependencies: Record<string, unknown> = {
     chat,
     sessions,
     contributions: contributionsFake.exports,
     forms,
+    mailbox: mail.exports,
   };
   const api = {
     state: {
@@ -515,6 +545,26 @@ function startWorkflowPart(
     hooks,
     openForms,
     invokeHandlers,
+    commands: part.commands,
+    mail,
+    presenters,
+    changePresenter: async (ownerSessionId: string, presentIn: string) => {
+      presenters.set(ownerSessionId, presentIn);
+      for (const listener of presenterListeners) {
+        listener();
+      }
+      await settled();
+    },
+    setDemoRunning: async (running: boolean) => {
+      demoRun.set({
+        running,
+        stepId: null,
+        beat: 0,
+        autoplay: false,
+        realShown: false,
+      });
+      await settled();
+    },
     contributionsFake,
     pushSettings: async (next: typeof settings) => {
       settings = next;
@@ -2041,6 +2091,7 @@ describe('workflowMainPart', () => {
         FAKE_SESSIONS,
         FAKE_CHAT,
         FAKE_CONTRIBUTIONS,
+        FAKE_MAILBOX,
         fakeDependency(
           formsMainKey,
           () => ({ hasOpenForm: () => false }) as unknown as FormsMainExports,
@@ -2829,6 +2880,7 @@ describe('workflowMainPart › the sample Large', () => {
     await workflow.invokeHandlers.get('runAction')?.({
       sessionId: 's1',
       action: 'cancelCountdown',
+      callerSessionId: null,
     } as never);
     await settled();
 
@@ -2849,6 +2901,7 @@ describe('workflowMainPart › the sample Large', () => {
     await workflow.invokeHandlers.get('runAction')?.({
       sessionId: 's1',
       action: 'cancelCountdown',
+      callerSessionId: null,
     } as never);
     await settled();
 
@@ -2978,5 +3031,267 @@ describe('workflowMainPart › the sample Large', () => {
 
     expect(workflow.lastFlow()?.taskLedger).toHaveLength(1);
     expect(await workflow.remind()).toBe(true);
+  });
+});
+
+// The record of a hold for m1 on s1's plan, saved before the restart.
+const SAVED_HOLD: StageReview = {
+  stage: 'planReady',
+  state: 'held',
+  reviewer: 'm1',
+  subject: PLAN_FILE,
+  heldAt: SAVED_AT,
+  handOff: { messageId: 4, takenInTurn: 2 },
+};
+// A plan state following PLAN_DIR, as a saved flow holds it.
+const SAVED_PLAN = samplePlan(
+  { tasks: [taskLine('two', false)] },
+  { dir: PLAN_DIR },
+);
+const CLEAR_AND_MAKE = 'wigley-large-clearAndMake';
+const MADE = [
+  ['clear', 's1'],
+  ['send', 's1', `/wigley:make ${PLAN_DIR}`],
+];
+
+// Each mail the part sent, as its kind and recipients.
+const mailOf = (workflow: ReturnType<typeof startWorkflowPart>) =>
+  workflow.mail.sent.map((request) => [request.kind, request.to]);
+
+// The sample Large with s1 reviewed by `reviewer` (none for null), its
+// countdown at AUTO_START, run through a feature turn into planReady.
+async function startAtPlanReady(
+  reviewer: string | null,
+  options: { demo?: boolean } = {},
+) {
+  const workflow = startWithLarge({ autoStart: AUTO_START });
+  if (reviewer !== null) {
+    workflow.presenters.set('s1', reviewer);
+  }
+  if (options.demo === true) {
+    await workflow.setDemoRunning(true);
+  }
+  await runFeatureTurn(workflow);
+  return workflow;
+}
+
+describe('workflowMainPart › stage review', () => {
+  it.each([
+    {
+      name: 'ReviewStage_FoldIn_HoldsSendsStageHeldAndStartsNoCountdown',
+      reviewer: 'm1',
+      review: {
+        stage: 'planReady',
+        state: 'held',
+        reviewer: 'm1',
+        subject: PLAN_FILE,
+        heldAt: START,
+        handOff: { messageId: 1, takenInTurn: null },
+      },
+      countdownEndsAt: null,
+      mail: [['stage-held', ['m1']]],
+      chatCalls: [],
+    },
+    {
+      name: 'ReviewStage_NoReviewer_CountsDownAsBefore',
+      reviewer: null,
+      review: null,
+      countdownEndsAt: START + 10_000,
+      mail: [],
+      chatCalls: MADE,
+    },
+  ])(
+    '$name',
+    async ({ reviewer, review, countdownEndsAt, mail, chatCalls }) => {
+      const workflow = await startAtPlanReady(reviewer);
+      await settled();
+
+      expect(workflow.lastFlow()?.review).toEqual(review);
+      expect(workflow.lastFlow()?.countdownEndsAt).toBe(countdownEndsAt);
+      expect(mailOf(workflow)).toEqual(mail);
+      workflow.time.advance(10_000);
+      await settled();
+      expect(workflow.chatCalls).toEqual(chatCalls);
+    },
+  );
+
+  it('Restart_SavedHeldRecordWhoseReviewerWent_IsReleasedAtOpen', async () => {
+    const data = await savedFlowData({
+      workflow: LARGE_ID,
+      stage: 'planReady',
+      plan: SAVED_PLAN,
+      review: SAVED_HOLD,
+    });
+    const workflow = startWithLarge({ data });
+    await workflow.project.write(PLAN_FILE, PLAN);
+
+    await workflow.openS1();
+
+    expect(workflow.lastFlow()?.review).toEqual({
+      ...SAVED_HOLD,
+      state: 'released',
+      reviewer: null,
+      handOff: null,
+    });
+    expect(workflow.logged).toContain(
+      'review of s1 released: it has no reviewer',
+    );
+    expect(workflow.mail.sent).toEqual([]);
+  });
+
+  it.each([
+    {
+      name: 'a replayed turn end past the save enters planReady',
+      saved: { stage: 'plan', turnRunning: true },
+      at: AFTER_SAVE,
+    },
+    {
+      name: 'a flow saved idle on planReady is held by the open',
+      saved: { stage: 'planReady' },
+      at: SAVED_AT,
+    },
+  ])('Restart_TurnEndedWhileClosed_Holds: $name', async ({ saved, at }) => {
+    const data = await savedFlowData({
+      workflow: LARGE_ID,
+      plan: SAVED_PLAN,
+      ...saved,
+    });
+    const workflow = startWithLarge({ data, autoStart: AUTO_START });
+    workflow.presenters.set('s1', 'm1');
+    await workflow.project.write(PLAN_FILE, PLAN);
+    await workflow.openS1();
+
+    await workflow.replayBurst([{ type: 'turnEnded', at }]);
+    await settled();
+
+    expect(workflow.lastFlow()).toMatchObject({
+      stage: 'planReady',
+      countdownEndsAt: null,
+      review: {
+        stage: 'planReady',
+        state: 'held',
+        reviewer: 'm1',
+        subject: PLAN_FILE,
+      },
+    });
+    expect(mailOf(workflow)).toEqual([['stage-held', ['m1']]]);
+  });
+
+  it('PresenterAppears_IdleOnTheReviewedStage_Holds', async () => {
+    const workflow = await startAtPlanReady(null);
+    expect(workflow.lastFlow()?.countdownEndsAt).toBe(START + 10_000);
+
+    await workflow.changePresenter('s1', 'm1');
+
+    expect(workflow.lastFlow()).toMatchObject({
+      countdownEndsAt: null,
+      review: { state: 'held', reviewer: 'm1', subject: PLAN_FILE },
+    });
+    expect(mailOf(workflow)).toEqual([['stage-held', ['m1']]]);
+    workflow.time.advance(10_000);
+    await settled();
+    expect(workflow.chatCalls).toEqual([]);
+  });
+
+  it('PresenterChanged_WhileTheDemoRuns_LeavesTheRecord_ThenRechecksWhenItEnds', async () => {
+    const workflow = await startAtPlanReady('m1');
+    await workflow.setDemoRunning(true);
+
+    await workflow.changePresenter('s1', 'm2');
+
+    expect(workflow.lastFlow()?.review?.reviewer).toBe('m1');
+    await workflow.setDemoRunning(false);
+    expect(workflow.lastFlow()?.review).toMatchObject({
+      state: 'held',
+      reviewer: 'm2',
+    });
+    expect(mailOf(workflow)).toEqual([
+      ['stage-held', ['m1']],
+      ['stage-held', ['m2']],
+    ]);
+  });
+
+  it.each([
+    {
+      name: 'a reviewing route holds',
+      reviewer: 'm1',
+      review: { state: 'held', reviewer: 'm1' },
+      chatCalls: [],
+    },
+    {
+      name: 'no route runs clearAndMake',
+      reviewer: null,
+      review: null,
+      chatCalls: MADE,
+    },
+  ])(
+    'EntryWhileTheDemoRuns_CountdownWaits_ThenHoldsOrRunsWhenItEnds: $name',
+    async ({ reviewer, review, chatCalls }) => {
+      const workflow = await startAtPlanReady(reviewer, { demo: true });
+      expect(workflow.lastFlow()?.review).toBeNull();
+      workflow.time.advance(10_000);
+      await settled();
+      expect(workflow.chatCalls).toEqual([]);
+      expect(workflow.lastFlow()?.countdownEndsAt).toBe(START + 10_000);
+
+      await workflow.setDemoRunning(false);
+      workflow.time.advance(0);
+      await settled();
+
+      expect(workflow.lastFlow()?.countdownEndsAt).toBeNull();
+      if (review === null) {
+        expect(workflow.lastFlow()?.review).toBeNull();
+      } else {
+        expect(workflow.lastFlow()?.review).toMatchObject(review);
+      }
+      expect(workflow.chatCalls).toEqual(chatCalls);
+    },
+  );
+
+  it('ApproveReviewCommand_HeldForTheCaller_EndsTheHoldAndRunsClearAndMake', async () => {
+    const workflow = await startAtPlanReady('m1');
+
+    await workflow.commands.approveReview({
+      arg: '',
+      targetSessionId: 's1',
+      callerSessionId: 'm1',
+    });
+    await settled();
+
+    expect(workflow.lastFlow()?.review).toBeNull();
+    expect(workflow.chatCalls).toEqual(MADE);
+    expect(workflow.logged).toContain('Approved "s1": Clear & make runs.');
+  });
+
+  it('ApproveReviewCommand_NoTarget_Throws', async () => {
+    const workflow = await startAtPlanReady('m1');
+
+    await expect(
+      workflow.commands.approveReview({ arg: '', callerSessionId: 'm1' }),
+    ).rejects.toThrow(
+      "Name the worker: run workflow.approveReview with session set to the worker's row id.",
+    );
+    expect(workflow.lastFlow()?.review?.state).toBe('held');
+  });
+
+  it('RunAction_UsersClearAndMakeOnAHeldWorker_SendsStageReleased', async () => {
+    const workflow = await startAtPlanReady('m1');
+
+    await workflow.invokeHandlers.get('runAction')?.({
+      sessionId: 's1',
+      action: CLEAR_AND_MAKE,
+      callerSessionId: null,
+    } as never);
+    await settled();
+
+    expect(workflow.lastFlow()?.review).toBeNull();
+    expect(workflow.chatCalls).toEqual(MADE);
+    expect(mailOf(workflow)).toEqual([
+      ['stage-held', ['m1']],
+      ['stage-released', ['m1']],
+    ]);
+    expect(workflow.logged).toContain(
+      'review of s1 ended by the user: stage-released to m1',
+    );
   });
 });

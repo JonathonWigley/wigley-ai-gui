@@ -2,6 +2,12 @@
 // a live or observed fold enters the stage (a replayed one starts none) and
 // `workflow.autoStart` lists the workflow, held in the flow's
 // `countdownEndsAt`, and run through the stage's `auto` action when it fires.
+// No countdown runs while a stage review record exists:
+// - a fold that writes a record also clears `countdownEndsAt`, so none starts
+// - a record written outside a fold runs `cancel`
+// - `fire` runs nothing for a flow with a record
+// While `waitsForReview` holds (the demo runs on a reviewed stage), a timer
+// that fires leaves the countdown set and runs nothing; `resume` arms it again.
 
 import type { Clock, Timers } from '../../../contracts/ambient';
 import type { PluginLog } from '../../../contracts/log';
@@ -89,15 +95,21 @@ export interface AutoStartDeps {
   runAction(sessionId: string, action: string): Promise<boolean>;
   // The session's name for the log line.
   sessionName(flow: SessionFlow): string;
+  // True while the countdown of this flow must not run its action: the demo
+  // runs and the flow's stage declares review.
+  waitsForReview(flow: SessionFlow): boolean;
   isStopped(): boolean;
 }
 
 // The engine observer that runs every flow's countdown. `cancel` stops the
 // session's countdown; `settingsChanged` stops each one whose workflow
-// `autoStart` no longer lists; `stop` clears every timer.
+// `autoStart` no longer lists; `resume` arms every known flow whose
+// `countdownEndsAt` is set and that has no timer, one already past its end
+// firing at once; `stop` clears every timer.
 export interface AutoStart extends WorkflowObserver {
   cancel(sessionId: string): void;
   settingsChanged(): void;
+  resume(): void;
   stop(): void;
 }
 
@@ -151,13 +163,17 @@ export function createAutoStart(deps: AutoStartDeps): AutoStart {
 
   function fire(sessionId: string): void {
     const flow = deps.flowOf(sessionId);
-    if (flow === null || flow.countdownEndsAt === null) {
+    if (
+      flow === null ||
+      flow.countdownEndsAt === null ||
+      deps.waitsForReview(flow)
+    ) {
       return;
     }
     deps.setCountdownEndsAt(sessionId, null);
     sync(sessionId);
     const action = autoActionOf(flow);
-    if (action === null) {
+    if (action === null || flow.review !== null) {
       return;
     }
     const name = deps.sessionName(flow);
@@ -200,6 +216,7 @@ export function createAutoStart(deps: AutoStartDeps): AutoStart {
       after.stage !== before.stage &&
       autoActionOf(flow) !== null &&
       flow.countdownEndsAt === null &&
+      flow.review === null &&
       seconds !== null;
     if (startsCountdown) {
       deps.setCountdownEndsAt(sessionId, deps.clock.now() + seconds * 1000);
@@ -235,6 +252,11 @@ export function createAutoStart(deps: AutoStartDeps): AutoStart {
         if (flow.countdownEndsAt !== null && !isListed) {
           cancel(flow.sessionId);
         }
+      }
+    },
+    resume() {
+      for (const sessionId of sessionIds) {
+        sync(sessionId);
       }
     },
     stop() {

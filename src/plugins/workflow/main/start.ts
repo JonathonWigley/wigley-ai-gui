@@ -1,3 +1,4 @@
+import type { CommandSessions } from '../../../contracts/commands';
 import { coreAgentHarnessesSlot } from '../../../contracts/core-state';
 import { DEMO_HARNESS_ID } from '../../../contracts/demo';
 import type { Disposable } from '../../../contracts/disposable';
@@ -19,7 +20,12 @@ import {
   chatSessionSlot,
 } from '../../chat/contract';
 import { contributionsMainKey } from '../../contributions/contract';
+import { demoRunSlot } from '../../demo/contract';
 import { formsMainKey } from '../../forms/contract';
+import {
+  type MailboxMainEvents,
+  mailboxMainKey,
+} from '../../mailbox/contract';
 import {
   type SessionsMainEvents,
   sessionsMainKey,
@@ -83,6 +89,7 @@ import { createRunWriter } from './run-writer';
 import { sampleLargeSelfTestScript } from './sample-large-selftest-script';
 import { sampleLevelSelfTestScripts } from './sample-selftest-scripts';
 import { SESSION_NOTE } from './session-note';
+import { createStageReviews, type ReviewOutcome } from './stage-reviews';
 import {
   reportedSteps,
   SET_WORKFLOW_STEP_TOOL,
@@ -97,7 +104,8 @@ type WorkflowApi = MainApi<
   WorkflowChannel,
   Record<never, never>,
   QualifiedEvents<'chat', ChatMainEvents> &
-    QualifiedEvents<'sessions', SessionsMainEvents>
+    QualifiedEvents<'sessions', SessionsMainEvents> &
+    QualifiedEvents<'mailbox', MailboxMainEvents>
 >;
 
 // Folds each owned Chat-tab session's agent events and session events into its
@@ -136,6 +144,12 @@ type WorkflowApi = MainApi<
 // logs the `autoStart` setting on each settings change. Folds each declared
 // workflow's plan through the plan capability, and once flows load runs its
 // plan watch, `set_workflow_plan` and plan report files.
+// Holds a flow on a stage that declares `review` for the reviewer its
+// presenter route names (`stage-reviews.ts`): every full fold runs the review
+// step before it is saved, each open, presenter change and the demo's end
+// re-checks reviewers, every main-run action ends the record first, and the
+// `approveReview`, `sendBackReview` and `handReviewToUser` commands carry the
+// reviewer's decision.
 export const workflowMainPart: MainPart<typeof workflowManifest> = {
   manifest: workflowManifest,
   start(api: WorkflowApi) {
@@ -144,7 +158,10 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     const chat = api.dependency(chatMainKey);
     const sessions = api.dependency(sessionsMainKey);
     const forms = api.dependency(formsMainKey);
+    const mailbox = api.dependency(mailboxMainKey);
     const rows = api.state.read(sessionsRowsSlot);
+    const demoRun = api.state.read(demoRunSlot);
+    const isDemoRunning = () => demoRun.get()?.running === true;
     const chatSessions = api.state.read(chatSessionSlot);
     const harnesses = api.state.read(coreAgentHarnessesSlot);
     const workflows = createStageList<MainWorkflow>();
@@ -248,6 +265,11 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       workflowOf(flow)?.stages.find((held) => held.id === flow.stage)
         ?.finishes === true;
 
+    // The review of the flow's stage in its registered workflow; null for none.
+    const reviewSpecOf = (flow: SessionFlow) =>
+      workflowOf(flow)?.stages.find((held) => held.id === flow.stage)?.review ??
+      null;
+
     // Writes the run's line when the fold entered a stage that finishes its
     // workflow, and starts the meter's next run.
     const logFinishedRun = (before: SessionFlow, after: SessionFlow) => {
@@ -281,7 +303,11 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       if (before === null) {
         return;
       }
-      const after = foldFlow(before, signal, workflows.all());
+      const after = reviews.afterFold(
+        before,
+        foldFlow(before, signal, workflows.all()),
+        signal,
+      );
       if (after !== before) {
         putFlow(after, origin);
         if (!isClaimed(before) && isClaimed(after)) {
@@ -291,6 +317,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       }
       tellFolded({ sessionId, before, after, signal, origin, whole: true });
       runWriter.folded(sessionId, before, after, signal);
+      reviews.folded(before, after);
     }
 
     // A replayed event at or before the flow's last save is already in the flow,
@@ -551,9 +578,10 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       autoStart: () => api.settings().autoStart,
       setCountdownEndsAt: (sessionId, countdownEndsAt) =>
         setFlowFields(sessionId, { countdownEndsAt }),
-      runAction: (sessionId, action) => actions.run(sessionId, action),
+      runAction: (sessionId, action) => actions.run(sessionId, action, null),
       sessionName: (flow) =>
         sessions.label(flow.sessionId) ?? services.paths.base(flow.projectDir),
+      waitsForReview: (flow) => isDemoRunning() && reviewSpecOf(flow) !== null,
       isStopped: () => isStopped,
     });
     const actions = createDeclaredActions({
@@ -563,8 +591,91 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       flowOf: (sessionId) => store.get(sessionId),
       signal: (sessionId, signal) => apply(sessionId, signal, 'live'),
       cancelCountdown: (sessionId) => autoStart.cancel(sessionId),
+      reviewActed: (sessionId, callerSessionId) =>
+        reviews.acted(sessionId, callerSessionId),
       isStopped: () => isStopped,
     });
+    const reviews = createStageReviews({
+      log,
+      clock,
+      flowOf: (sessionId) => store.get(sessionId),
+      flows: () => store.all(),
+      setReview: (sessionId, patch) => setFlowFields(sessionId, patch),
+      cancelCountdown: (sessionId) => autoStart.cancel(sessionId),
+      specOf: reviewSpecOf,
+      declOf: (flow) => {
+        const workflow = enabled.workflowOf(flow);
+        const stage = workflow?.decl.stages.find(
+          (held) => held.id === flow.stage,
+        );
+        return workflow === null || stage === undefined
+          ? null
+          : { workflow, stage };
+      },
+      reviewerOf: (sessionId) => {
+        const route = sessions.presenterOf(sessionId);
+        return route !== null && route.reviews ? route.presentIn : null;
+      },
+      isDemoRunning,
+      title: (rowId) => sessions.label(rowId) ?? rowId,
+      mailbox,
+      onReceipt: (listener) => events.on('mailbox.receipt', listener),
+      onTurnStarted: (listener) =>
+        events.on('chat.turnStarted', ({ sessionId, turn }) =>
+          listener(sessionId, turn),
+        ),
+      runAction: (sessionId, shortId, callerSessionId) =>
+        actions.run(sessionId, shortId, callerSessionId),
+    });
+    sessions.onPresenterChanged(
+      () => void whenReady(() => reviews.reviewersChanged(), undefined),
+    );
+    // The demo's end re-checks every reviewer the demo left alone, then arms
+    // each countdown it held.
+    let wasDemoRunning = isDemoRunning();
+    demoRun.on((run) => {
+      const isRunning = run?.running === true;
+      const demoEnded = wasDemoRunning && !isRunning;
+      wasDemoRunning = isRunning;
+      if (demoEnded) {
+        void whenReady(() => {
+          reviews.reviewersChanged();
+          autoStart.resume();
+        }, undefined);
+      }
+    });
+    // Runs one of the reviewer's commands on its target, the worker, for its
+    // caller, the reviewer; a refusal throws for `run_command` to hand back.
+    const runReviewCommand = async (
+      command: string,
+      run: CommandSessions,
+      decide: (
+        callerId: string,
+        sessionId: string,
+      ) => ReviewOutcome | Promise<ReviewOutcome>,
+    ): Promise<void> => {
+      const qualified = `${workflowManifest.id}.${command}`;
+      const { targetSessionId, callerSessionId } = run;
+      if (targetSessionId === undefined) {
+        throw new Error(
+          `Name the worker: run ${qualified} with session set to the worker's row id.`,
+        );
+      }
+      if (callerSessionId === undefined) {
+        throw new Error(
+          `${qualified} runs from a manager's agent, through run_command.`,
+        );
+      }
+      await ready;
+      if (isStopped) {
+        return;
+      }
+      const outcome = await decide(callerSessionId, targetSessionId);
+      if (!outcome.ok) {
+        throw new Error(outcome.refusal);
+      }
+      log(outcome.text);
+    };
     observe(autoStart);
     // Started once flows load, so its follow of every held flow sees them.
     let planCapability: Disposable | null = null;
@@ -590,12 +701,12 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         workflowOf: (flow) => enabled.workflowOf(flow),
       });
     });
-    api.channel.handle('runAction', ({ sessionId, action }) =>
+    api.channel.handle('runAction', ({ sessionId, action, callerSessionId }) =>
       ready.then(async () => {
         if (isStopped) {
           return;
         }
-        await actions.run(sessionId, action);
+        await actions.run(sessionId, action, callerSessionId);
       }),
     );
     sessions.addHookHandler(
@@ -645,6 +756,10 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       const base = bases.get(sessionId);
       if (base !== undefined) {
         apply(sessionId, { type: 'baseSet', base }, 'observed');
+      }
+      const opened = store.get(sessionId);
+      if (opened !== null) {
+        reviews.opened(opened);
       }
     };
 
@@ -863,7 +978,24 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       }
     }
     return {
-      commands: {},
+      commands: {
+        approveReview: (run) =>
+          runReviewCommand('approveReview', run, (callerId, sessionId) =>
+            reviews.approve(
+              callerId,
+              sessionId,
+              run.arg === '' ? null : run.arg,
+            ),
+          ),
+        sendBackReview: (run) =>
+          runReviewCommand('sendBackReview', run, (callerId, sessionId) =>
+            reviews.sendBack(callerId, sessionId, run.arg),
+          ),
+        handReviewToUser: (run) =>
+          runReviewCommand('handReviewToUser', run, (callerId, sessionId) =>
+            reviews.handToUser(callerId, sessionId),
+          ),
+      },
       ready() {
         void whenReady(openRowsAlreadyOpen, undefined);
       },

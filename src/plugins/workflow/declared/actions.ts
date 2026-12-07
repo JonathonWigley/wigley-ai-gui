@@ -28,6 +28,13 @@ export interface DeclaredActionsDeps {
   // Folds a live signal into the session's flow.
   signal(sessionId: string, signal: WorkflowSignal): void;
   cancelCountdown(sessionId: string): void;
+  // Ends the session's stage review before an action runs, for the run of
+  // `callerSessionId` (null for the user); the returned settle takes whether
+  // the action ran.
+  reviewActed(
+    sessionId: string,
+    callerSessionId: string | null,
+  ): (ran: boolean) => void;
   // Whether the part that runs the actions has stopped.
   isStopped(): boolean;
 }
@@ -38,8 +45,14 @@ export interface DeclaredActions {
   // that rejects. Resolves true once the action ran; an action whose `enabled`
   // fails, or whose text needs a plan the flow lacks, is logged and resolves
   // false having done nothing. Nothing runs after a chat call that settles
-  // once the part stopped.
-  run(sessionId: string, action: string): Promise<boolean>;
+  // once the part stopped. An action that passes those checks ends the
+  // session's review first (`reviewActed`), `callerSessionId` naming the row
+  // whose command ran it, null for the user.
+  run(
+    sessionId: string,
+    action: string,
+    callerSessionId: string | null,
+  ): Promise<boolean>;
 }
 
 export function createDeclaredActions(
@@ -96,7 +109,7 @@ export function createDeclaredActions(
   };
 
   return {
-    async run(sessionId, shortId) {
+    async run(sessionId, shortId, callerSessionId) {
       const action =
         shortId === CANCEL_COUNTDOWN_ACTION
           ? null
@@ -123,7 +136,14 @@ export function createDeclaredActions(
         deps.log('no plan to make');
         return false;
       }
-      await runDeclared(sessionId, flow, action);
+      const settle = deps.reviewActed(sessionId, callerSessionId);
+      try {
+        await runDeclared(sessionId, flow, action);
+      } catch (error) {
+        settle(false);
+        throw error;
+      }
+      settle(true);
       return true;
     },
   };

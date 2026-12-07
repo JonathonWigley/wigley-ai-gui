@@ -1,6 +1,6 @@
 # 05 — wigley plugin declaration
 
-Status: not started
+Status: done
 Type: Task
 Rung: standard · one data field in an existing `auri.json` stage plus the marketplace's version bump, the pattern the fixture copy `src/plugins/workflow/declared/fixtures/sample-auri.json` (01) already follows
 Wave: 2 · Depends on: 01 (the app's reader must accept the field before this commit is pushed)
@@ -56,3 +56,5 @@ Plus the JSON parse above. That the running app reads the installed plugin's `re
 Commit: one commit in the `ai` repo on branch `plan-ready-hold`, in the worktree above. It carries the `auri.json` field and the version bump in both manifests. The message names the plan-ready hold's `review` declaration on `planReady`. Pushed only as § Decisions, Push order says.
 
 ## Proof
+
+Commit ai@73b4d4c32 · proof: diff read: review object matches the fixture key for key; json parse, check_manifests (both), check_roles, claude plugin validate pass; check_pointers fails on pre-existing ~/wigley-agents/learning/candidates pointers, not this change · concerns: worktree base 303af497f is behind origin/main; wigley-push's rebase may meet the manifest version lines (3.27.1 on origin): keep 3.28.0 or the next MINOR

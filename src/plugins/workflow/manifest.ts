@@ -13,16 +13,19 @@ import type { AutoStartSetting } from './contract';
 // session Sessions mode shows on or off, as the strip's Headless chip does. `stageAction` runs
 // a stage action for the session and action its arg names; every stage button,
 // fold, Headless chip and stage key runs it, and it has no key of its own.
+// `approveReview`, `sendBackReview` and `handReviewToUser` are a manager's
+// decision on a stage its worker is held at for review (plan-ready hold), run
+// through `run_command` with the worker as the session.
 export const workflowManifest = definePlugin({
   id: 'workflow',
   label: 'Workflow',
   description:
     "Shows each session's workflow on its row, above the composer and in a side pane.",
   dependsOn: {
-    main: ['chat', 'sessions', 'contributions', 'forms'],
+    main: ['chat', 'sessions', 'contributions', 'forms', 'mailbox'],
     page: ['chat', 'sessions', 'docs'],
   },
-  reads: { main: [], page: [] },
+  reads: { main: ['demo'], page: [] },
   commands: {
     mainAction: {
       label: "run the stage's next step",
@@ -64,6 +67,29 @@ export const workflowManifest = definePlugin({
       group: 'workflow',
       runsIn: 'page',
       targets: true,
+    },
+    approveReview: {
+      label: 'approve the stage a worker is held at for your review',
+      group: 'workflow',
+      runsIn: 'main',
+      arg: 'string',
+      targets: true,
+      risky: true,
+    },
+    sendBackReview: {
+      label: 'send the stage a worker is held at back with a note',
+      group: 'workflow',
+      runsIn: 'main',
+      arg: 'string',
+      targets: true,
+      risky: true,
+    },
+    handReviewToUser: {
+      label: 'hand the stage a worker is held at to the user',
+      group: 'workflow',
+      runsIn: 'main',
+      targets: true,
+      risky: true,
     },
   },
   scopes: {},

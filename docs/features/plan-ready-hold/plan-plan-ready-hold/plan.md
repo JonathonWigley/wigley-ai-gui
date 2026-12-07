@@ -320,13 +320,13 @@ The task that owns each file is in brackets.
 Critical path: 01 → 02 → 06
 
 ### Wave 1
-- [ ] [Declaration, shapes, saving and mailbox kinds](01-declaration-and-shapes.md)
+- [x] [Declaration, shapes, saving and mailbox kinds](01-declaration-and-shapes.md)
 
 ### Wave 2
 - [ ] [Workflow hold engine and manager commands](02-hold-engine-and-commands.md) — after 01
 - [ ] [Held look: row tag, strip, preview](03-held-look.md) — after 01
 - [ ] [Managers: stop report, reminder, Reviewing](04-managers-side.md) — after 01
-- [ ] [wigley plugin declaration](05-wigley-declaration.md) — after 01
+- [x] [wigley plugin declaration](05-wigley-declaration.md) — after 01
 
 ### Wave 3
 - [ ] [Doc re-read and changelog](06-doc-re-read.md) — after 02, 03, 04, 05
@@ -346,4 +346,10 @@ built from `main` knows the `review` field before the plugin update ships it (05
 
 ## Run log
 Review base: 300a50d16
+### Groups
+- 01 · deep · 6f101e9d3 · diff read: every Produces signature present; npm run typecheck clean · concerns: lint:changelog fails until 06 adds the entry; foldFlow's claim does not clear review/reviewSendBacks (handed to 02); old stored review-reminder messages lack stages (readers use stages ?? [], 04); formatting by hand, lint:fix may reflow
+- 05 · standard · ai@73b4d4c32 · diff read: review object matches the fixture key for key; json parse, check_manifests (both), check_roles, claude plugin validate pass; check_pointers fails on pre-existing ~/wigley-agents/learning/candidates pointers, not this change · concerns: worktree base 303af497f is behind origin/main; wigley-push's rebase may meet the manifest version lines (3.27.1 on origin): keep 3.28.0 or the next MINOR
+### Rulings
+- stageStatusText and shownRowActivity share one reviewActivity helper: held → heldActivity, revising → revisingWord tone idle; the strip word shows even while a turn runs · group 01
+- wigley plugin version 3.28.0, one MINOR above origin/main's 3.27.1 · group 05 · group 05
 

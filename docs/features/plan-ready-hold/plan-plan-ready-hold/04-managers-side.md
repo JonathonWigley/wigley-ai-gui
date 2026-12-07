@@ -1,6 +1,6 @@
 # 04 — Managers: stop report, reminder, Reviewing
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: deep · the stop report's wait crosses workflow's fold and chat's turn end with no fixed order (async, timers), and the reminder's seed crosses an app restart
 Wave: 2 · Depends on: 01
