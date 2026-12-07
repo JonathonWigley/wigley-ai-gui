@@ -6,6 +6,8 @@
 - **Flow** — from the user's close or `/clear` to the retro row closing itself.
 - **The queue** — which closes, clears, compactions and asks queue a retro, one run at a time, and what survives a
   restart.
+- **The batch** — when queued retros launch: asks at once, the rest together before the scheduled retro, held while
+  it is paused or missing.
 - **The request file** — the JSON each launch hands the strategy's command: each session's range, trigger, note and
   mailbox messages.
 - **The Retro section** — where a retro row shows and how it looks.
@@ -16,9 +18,10 @@
 ## Intent
 
 The `wigley:retro` skill's analysis — digest, analysts, ledger, drafts — is the slow part of a retro. The user wants it
-done before they ask, so a manual `/wigley:retro` only reports and asks. The `auto-retro` plugin starts a background
-retro for each conversation the user ends — by closing its row or by a `/clear` — shows it running where the user can
-see it, and closes it when it is done. A `/clear` ends a conversation as surely as a close, so its retro starts at the
+done before they ask, so a manual `/wigley:retro` only reports and asks. The `auto-retro` plugin queues a background
+retro for each conversation the user ends — by closing its row or by a `/clear` — and runs the queue as one batch an
+hour before the scheduled retro, shows it running where the user can see it, and closes it when it is done. One run
+per day, not one per session, pays the retro's start-up once (`The batch`). A `/clear` ends a conversation as surely as a close, so its retro starts at the
 clear, not when the row finally closes. The user never has to touch it. The skill's side of the split is its `auto <session ids>` mode
 (`plugins/wigley/skills/retro/SKILL.md` § Modes in wigley-ai-marketplace).
 
@@ -36,13 +39,16 @@ manager asks      ──► run_command auto-retro.retroNow { note }
                           │
                           ▼
               auto-retro queue (plugin data) ──► one run at a time
+                          │   asked: at once, alone
+                          │   the rest: one run per profile, once the batch is due
+                          │   (scheduling.state: the scheduled retro's next occurrence − batchLeadMinutes)
                           │
                           ▼
    request file <plugin data>/requests/<id>.json ◄── mailbox messagesOf
                           │
                           ▼
    chat.launch({ projectDir: <strategy folder>, profile, unattended: true,
-                 message: <strategy command, {sessions} = host ids, {request} = path> })
+                 message: <strategy command, {sessions} = every batched host id, {request} = path> })
                           │
                           ▼
      retro row in the Retro section ── turn ends, nothing running ──►
@@ -86,16 +92,49 @@ manager asks      ──► run_command auto-retro.retroNow { note }
   join in arrival order, and the trigger reads `asked` when either side was. A close or clear of that host turns the
   item into a close or clear item. Other items stay one per ended conversation, so a host can have several queued.
 - **One at a time.** The ledger and its commits in `~/wigley-agents` take one writer, and two Opus retros at once spend
-  the plan for nothing. The skill's ledger lock also keeps a manual run and a background run apart.
+  the plan for nothing. The skill's ledger lock also keeps a manual run and a background run apart; an `auto` run takes
+  it only around its ledger writes, after its analysis.
+- **When it launches** is The batch, below: an item waits in the queue until then.
 - **On disk.** The queue, the running retro and every retro the plugin launched live in `queue.json` in the plugin's
   data, each keyed by its host session id: a restored row comes back under a new row id when another session holds
   its saved one, and only the host id always survives a restart. A close just before a quit runs on the next start;
   a retro row restored at start is still known as one, so closing it queues nothing. A running row that is gone at
   start (its profile was removed) is dropped and the next item launches.
 
+## The batch
+
+The user wants the retros batched, not run at each close: the queue runs an hour before the scheduled retro session, so
+the daily run finds every closed session already analyzed.
+
+- **Asked retros run at once.** An `asked` item launches as soon as none runs, alone, ahead of the batch: the analyst
+  reads the user's correction while it is fresh. A compaction or ask merged into a queued close or clear item makes it
+  a close or clear item, which waits for the batch.
+- **The scheduled retro** is the scheduled task (`scheduling.state`) whose prompt, trimmed, is the picked strategy's
+  command up to its first space (`/wigley:retro` for `/wigley:retro auto {sessions} --request {request}`). Of several, an
+  active one wins over a paused one, then the soonest next occurrence.
+- **Held.** With no such task, or with it paused, the batch is held: every non-asked item stays queued, and
+  `retro batch held: <reason>` is logged once per reason. Pausing the scheduled retro pauses the batch; once it is
+  resumed, the held items run at once, since their batch time has passed. A retro row that never comes is never
+  lost: the queue survives restarts, and the daily run's backfill catches any session the batch never ran.
+- **Due.** The batch serves one occurrence of the scheduled retro at a time. `queue.json` keeps `served`, the occurrence
+  the last batch served. The first time the queue finds the scheduled retro, held or not, `served` starts at the
+  task's latest occurrence whose batch time has passed (none within 31 days: now). The next occurrence `O` is the
+  task's first occurrence after `served`, and the batch is due from `O − batchLeadMinutes` (the setting,
+  60 by default). While it is due, the queue launches every queued item as batches, then marks `O` served once none is
+  left; an item queued after that waits for the next occurrence. A due batch with nothing queued marks `O` served at
+  once. A batch time passed while the app was closed is due at the next start; one passed while the task was paused
+  is due once it is resumed. A timer wakes the queue at the next batch time, and every change of `scheduling.state` or
+  of the settings checks again.
+- **One run per profile.** A batch is every queued non-asked item of the head item's profile, oldest first: the run
+  reads its transcripts from that profile's config folder. Each profile's batch is its own run, one after another.
+- **The batch's row** is titled `Retro: <n> sessions`, or by its one session's title when it holds one. Its request
+  file holds one entry per item.
+- **The Retro header** still shows the queued count alone: the user chose not to show the batch time.
+
 ## The request file
 
-Each launch writes one JSON file, `<plugin data>/requests/<id>.json`, and
+Each launch writes one JSON file, `<plugin data>/requests/<id>.json`, named by its first session's host id, with one
+`sessions` entry per batched item, and
 the strategy's command names it through the `{request}` placeholder, beside `{sessions}`, which keeps plain host ids.
 The file is deleted on every path: when the retro run closes, when its launch fails, when its item is dropped, and by
 the sweep at start of every file no queued or running item keeps. The shape is the app's own:
@@ -235,4 +274,12 @@ sessions seen, so the next manual retro's backfill analyzes them and its report 
   compaction is the only point where a stretch of it ends. Every other session keeps close and clear, which now cover
   only what no earlier retro of it covered.
 - **An old `queue.json` still parses** The new item fields are optional, so a queue an
-  earlier build wrote is never dropped.
+  earlier build wrote is never dropped. A running entry an earlier build wrote with one `item` reads as a batch of
+  that item, and a missing `served` reads as null.
+- **Batched before the scheduled retro, not run at each close** R46.7 counted 342 auto-retros a week at a median
+  $1.71, most of it each run's start-up. One run per profile per day pays it once. Asked retros keep running at once,
+  since reading a correction while it is fresh is why the command exists.
+- **Held while the scheduled retro is paused** The user's word: pausing the scheduled retro pauses the retros it would
+  analyze, and they run once it is resumed.
+- **The batch's split is the strategy's** The app sends every batched host id in one launch; the `wigley` retro
+  strategy splits their digests into analyst batches by size, as its daily backfill does.
