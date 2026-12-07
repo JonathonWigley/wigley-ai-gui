@@ -803,6 +803,42 @@ describe('workMainPart', () => {
     },
   );
 
+  it('sweep — a sweep that fails to queue still arms the next one an interval later', async () => {
+    const every10 = { ...workManifest.settings, intervalMinutes: 10 };
+    const { harness } = await open({ runMode: 'live', settings: every10 });
+    const runner = lastRunner();
+    runner.answer = () => Promise.reject(new Error('x'));
+    harness.ready();
+    await settled();
+    expect(runner.enqueued).toEqual([{ kind: 'sweep' }]);
+    runner.answer = () => Promise.resolve();
+
+    harness.advance(10 * MINUTE_MS);
+    await settled();
+
+    expect(runner.enqueued).toEqual([{ kind: 'sweep' }, { kind: 'sweep' }]);
+    await harness.stop();
+  });
+
+  it('sweep — W while the timer is armed sweeps at once and drops the armed sweep', async () => {
+    const every10 = { ...workManifest.settings, intervalMinutes: 10 };
+    const { harness } = await open({ runMode: 'live', settings: every10 });
+    harness.ready();
+    await settled();
+    const runner = lastRunner();
+    runner.deps.ended({ kind: 'sweep' }, OK_SWEEP);
+    harness.advance(5 * MINUTE_MS);
+
+    await call(harness, 'sweep');
+    await settled();
+    expect(runner.enqueued).toEqual([{ kind: 'sweep' }, { kind: 'sweep' }]);
+    harness.advance(6 * MINUTE_MS);
+    await settled();
+
+    expect(runner.enqueued).toEqual([{ kind: 'sweep' }, { kind: 'sweep' }]);
+    await harness.stop();
+  });
+
   it('startSession — launched links the cards and resolves the toast; prompt resolves as it is', async () => {
     const { harness } = await open({
       settings: {

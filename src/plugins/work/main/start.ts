@@ -110,8 +110,8 @@ class PressRefused extends Error {}
 // and each refusal under `[work]`. Every sweep goes through the sweep timer: while `work.intervalMinutes` is above 0
 // it sweeps once chat's restore settles and every interval after a sweep's end; at 0, the default, it sweeps only on
 // the `sweep` command. It wakes snoozed items, sets the Dock badge to the unseen open Needs you items, and reopens the
-// last job's row. Outside a live run it seeds the self-test fixture: the self-test's script and reseed file, and the drive action
-// `work.seed`. A self-test run never starts the runner. Only the installed app's live run launches workers: a drive
+// last job's row. Outside a live run it seeds the self-test fixture: the self-test's script and reseed file, and the
+// drive action `work.seed`. A self-test run never starts the runner. Only the installed app's live run launches workers: a drive
 // run and the dev app queue jobs, the head waiting as queued, and log each job they do not launch. `dispose` stops
 // the watch and timers first, then waits for the runner, the job-row writes and the store.
 export const workMainPart: MainPart<typeof workManifest> = {
