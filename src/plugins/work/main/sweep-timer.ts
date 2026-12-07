@@ -12,17 +12,20 @@ export interface SweepTimerDeps {
   sweep(): void; // queues a sweep
 }
 
-// The automatic sweeps: every one the app starts without the user's `W`. An interval of 0 means none.
+// Every sweep goes through the timer, the user's `W` included, so it knows when one is in flight. The interval sets
+// the automatic ones; 0 means none.
+// - `sweep` queues a sweep now and marks one in flight until the next `sweepEnded`.
 // - `start`, once the runner has started: sweeps at once when the interval is above 0 (the start sweep); at 0 it
 //   sweeps nothing. A second `start` does nothing.
-// - `sweepEnded` records the end and arms one timer for the interval, replacing any armed one; nothing is armed
-//   before the first end. An interval of 0 arms nothing; one above 0 and below `MIN_SWEEP_MINUTES` counts as
-//   `MIN_SWEEP_MINUTES`. The timer's fire calls `sweep` and arms nothing.
-// - `reschedule`, after an `intervalMinutes` change: does nothing before `start`; clears the timer at 0; before the
-//   first end, sweeps at once unless this timer already asked for a sweep (its start sweep, still running); after
-//   it, sweeps at once when the last end plus the interval has passed, else arms for the time left.
+// - `sweepEnded` clears the in-flight mark, records the end and arms one timer for the interval, replacing any armed
+//   one; nothing is armed before the first end. An interval of 0 arms nothing; one above 0 and below
+//   `MIN_SWEEP_MINUTES` counts as `MIN_SWEEP_MINUTES`. The timer's fire sweeps and arms nothing.
+// - `reschedule`, after an `intervalMinutes` change: does nothing before `start`; clears the timer at 0; does nothing
+//   more while a sweep is in flight, whose end arms the next; sweeps at once when the interval was 0 before, or no
+//   sweep has ended yet, or the last end plus the interval has passed; else arms for the time left.
 // - `dispose` clears the timer, and every later call does nothing.
 export interface SweepTimer {
+  sweep(): void;
   start(): void;
   sweepEnded(): void;
   reschedule(): void;
@@ -34,7 +37,8 @@ export function createSweepTimer(deps: SweepTimerDeps): SweepTimer {
   let timer: number | null = null;
   let lastEndAt: number | null = null;
   let isStarted = false;
-  let hasAsked = false; // this timer has asked for a sweep: its start sweep, or one since
+  let isInFlight = false;
+  let wasOn = false; // the interval was above 0 at the last start, end or reschedule
   let isDisposed = false;
 
   // The interval in ms, null for never.
@@ -54,7 +58,11 @@ export function createSweepTimer(deps: SweepTimerDeps): SweepTimer {
   };
 
   const sweep = () => {
-    hasAsked = true;
+    if (isDisposed) {
+      return;
+    }
+    clearTimer();
+    isInFlight = true;
     deps.sweep();
   };
 
@@ -67,12 +75,14 @@ export function createSweepTimer(deps: SweepTimerDeps): SweepTimer {
   };
 
   return {
+    sweep,
     start() {
       if (isDisposed || isStarted) {
         return;
       }
       isStarted = true;
-      if (intervalMs() !== null) {
+      wasOn = intervalMs() !== null;
+      if (wasOn) {
         sweep();
       }
     },
@@ -80,8 +90,10 @@ export function createSweepTimer(deps: SweepTimerDeps): SweepTimer {
       if (isDisposed) {
         return;
       }
+      isInFlight = false;
       lastEndAt = deps.clock.now();
       const ms = intervalMs();
+      wasOn = ms !== null;
       if (ms === null) {
         clearTimer();
         return;
@@ -93,20 +105,22 @@ export function createSweepTimer(deps: SweepTimerDeps): SweepTimer {
         return;
       }
       const ms = intervalMs();
+      const isTurnedOn = !wasOn;
+      wasOn = ms !== null;
       if (ms === null) {
         clearTimer();
         return;
       }
-      if (lastEndAt === null) {
-        if (!hasAsked) {
-          sweep();
-        }
+      if (isInFlight) {
+        return;
+      }
+      if (isTurnedOn || lastEndAt === null) {
+        sweep();
         return;
       }
       const dueAt = lastEndAt + ms;
       const now = deps.clock.now();
       if (dueAt <= now) {
-        clearTimer();
         sweep();
         return;
       }

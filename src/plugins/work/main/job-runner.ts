@@ -802,7 +802,7 @@ export function createJobRunner(deps: JobRunnerDeps): JobRunner {
       if (isDisposed) {
         return Promise.resolve();
       }
-      started = serial(begin);
+      started = serial(begin).then(() => undefined);
       return started;
     },
     enqueue(job) {

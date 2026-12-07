@@ -172,12 +172,53 @@ describe('createSweepTimer', () => {
     },
   );
 
+  it('sweepTimer_TurnedOnAfterAnOffSweepEnded_SweepsAtOnce', () => {
+    const run = setup(0);
+    run.timer.start();
+    run.timer.sweep();
+    run.timer.sweepEnded();
+    run.clock.at += 2 * MINUTE_MS;
+
+    run.settings.intervalMinutes = 10;
+    run.timer.reschedule();
+
+    expect(run.sweeps()).toBe(2);
+    expect(run.armedMs()).toEqual([]);
+  });
+
+  it('sweepTimer_TurnedOnWhileASweepRuns_AddsNoneAndArmsAtItsEnd', () => {
+    const run = setup(0);
+    run.timer.start();
+    run.timer.sweep();
+
+    run.settings.intervalMinutes = 10;
+    run.timer.reschedule();
+    expect(run.sweeps()).toBe(1);
+    expect(run.armedMs()).toEqual([]);
+    run.timer.sweepEnded();
+
+    expect(run.sweeps()).toBe(1);
+    expect(run.armedMs()).toEqual([10 * MINUTE_MS]);
+  });
+
+  it('sweepTimer_SweepWhileArmed_ClearsTheTimer', () => {
+    const run = setup(10);
+    run.timer.start();
+    run.timer.sweepEnded();
+
+    run.timer.sweep();
+
+    expect(run.sweeps()).toBe(2);
+    expect(run.armedMs()).toEqual([]);
+  });
+
   it('sweepTimer_Dispose_ClearsAndLaterCallsDoNothing', () => {
     const run = setup(10);
     run.timer.sweepEnded();
 
     run.timer.dispose();
     run.timer.start();
+    run.timer.sweep();
     run.timer.sweepEnded();
     run.clock.at += 20 * MINUTE_MS;
     run.timer.reschedule();

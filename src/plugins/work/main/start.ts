@@ -107,9 +107,10 @@ class PressRefused extends Error {}
 // changed and deleting the ones the store dropped.
 // It runs the worker jobs (05) and gives the worker its tools (06), watches the work signals (07) and writes detection's
 // suggestions back to the store, and handles every `WorkChannel` method with 08's actions, logging each press's line
-// and each refusal under `[work]`. While `work.intervalMinutes` is above 0 it sweeps once chat's restore settles and
-// every interval after a sweep's end; at 0, the default, it sweeps only on the `sweep` command. It wakes snoozed items, sets the Dock badge to the unseen open Needs you items, and reopens the last job's
-// row. Outside a live run it seeds the self-test fixture: the self-test's script and reseed file, and the drive action
+// and each refusal under `[work]`. Every sweep goes through the sweep timer: while `work.intervalMinutes` is above 0
+// it sweeps once chat's restore settles and every interval after a sweep's end; at 0, the default, it sweeps only on
+// the `sweep` command. It wakes snoozed items, sets the Dock badge to the unseen open Needs you items, and reopens the
+// last job's row. Outside a live run it seeds the self-test fixture: the self-test's script and reseed file, and the drive action
 // `work.seed`. A self-test run never starts the runner. Only the installed app's live run launches workers: a drive
 // run and the dev app queue jobs, the head waiting as queued, and log each job they do not launch. `dispose` stops
 // the watch and timers first, then waits for the runner, the job-row writes and the store.
@@ -228,7 +229,7 @@ export const workMainPart: MainPart<typeof workManifest> = {
     });
 
     // Queues `job` without waiting: a self-test's runner never starts, so its enqueue never resolves. An enqueue whose
-    // step threw clears the press's mark with its error.
+    // step threw clears the press's mark with its error, and ends a sweep at the sweep timer so the next one arms.
     const enqueue = (job: WorkJob) => {
       runner.enqueue(job).catch((error: unknown) => {
         log(`job not queued: ${errorText(error)}`);
@@ -236,6 +237,9 @@ export const workMainPart: MainPart<typeof workManifest> = {
         void store.update((file) =>
           jobEnded(file, job, end, clock.now(), caps()),
         );
+        if (job.kind === 'sweep') {
+          sweepTimer.sweepEnded();
+        }
       });
     };
 
@@ -486,7 +490,7 @@ export const workMainPart: MainPart<typeof workManifest> = {
     });
 
     channel.handle('sweep', async () => {
-      queueSweep();
+      sweepTimer.sweep();
     });
     channel.handle('send', (arg) => press('send', (file) => send(file, arg)));
     channel.handle('dismiss', (itemId) =>

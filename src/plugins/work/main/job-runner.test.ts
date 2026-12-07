@@ -641,6 +641,35 @@ describe('createJobRunner', () => {
     ]);
   });
 
+  it.each<{ case: string; isStoreFailing: boolean; isDisposedFirst: boolean }>([
+    { case: 'Settles', isStoreFailing: false, isDisposedFirst: false },
+    { case: 'StepThrows', isStoreFailing: true, isDisposedFirst: false },
+    {
+      case: 'DisposedBeforeStart',
+      isStoreFailing: false,
+      isDisposedFirst: true,
+    },
+  ])(
+    'start_ResolvesAndASecondStartReturnsTheSamePromise_$case',
+    async ({ isStoreFailing, isDisposedFirst }) => {
+      const part = await runnerOver();
+      if (isStoreFailing) {
+        part.storeError = new Error('disk full');
+      }
+      if (isDisposedFirst) {
+        await part.runner.dispose();
+      }
+
+      const first = part.runner.start();
+      const second = part.runner.start();
+
+      await expect(first).resolves.toBeUndefined();
+      if (!isDisposedFirst) {
+        expect(second).toBe(first);
+      }
+    },
+  );
+
   it('enqueue_stepThrows_rejects', async () => {
     const part = await runnerOver();
     await part.start();

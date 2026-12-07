@@ -39,8 +39,8 @@ beyond focus, selection and their place slots (`work-inbox.place`, `work-board.p
 ## Flow
 
 ```
-timer (work.intervalMinutes) ─┐   (off by default:
-app start (one sweep)        ─┼──►  interval 0) job queue (pure reducer, plugin data) ──► one job at a time
+timer (work.intervalMinutes) ─┐
+app start (one sweep)        ─┼──► job queue (pure reducer, plugin data) ──► one job at a time
 W in Inbox or Board          ─┘                │
 card press (Send, Move,       ────────────────┘
   Accept, nudge Send)
@@ -92,8 +92,9 @@ Auri sessions (chat.session, sessions.rows) ─┘
   ends.
 - **When.** On `W` in the Inbox or the Board. Automatic sweeps are off by default (`work.intervalMinutes` 0), since
   each sweep runs a model session and most found nothing (R46.6: 562 of 676 in a week, about $670); an interval above
-  0 turns them on while the app runs: one sweep at start (or at once when the interval is turned on), then a one-shot
-  timer re-armed after each sweep's end.
+  0 turns them on while the app runs: one sweep at start (or at once when the interval is turned on, unless a sweep
+  is running), then a one-shot timer re-armed after each sweep's end. Every sweep, `W` included, goes through the
+  sweep timer, so a `W` sweep resets the countdown and turning the interval on during one adds none behind it.
 
 ## Inbox
 
