@@ -468,6 +468,15 @@ describe('createReviewReminder', () => {
     },
     {
       given:
+        'a stage with no hand-off held, no turn start recorded, turn 4 ends: nothing',
+      run: async ({ flows, finish }) => {
+        flows.set('w', heldFlow('w', { handOff: null }));
+        await finish('m', 4);
+      },
+      sent: [],
+    },
+    {
+      given:
         'turn 4 ended, then a fresh stage with no hand-off yet lands: nothing',
       run: async ({ flows, finish }) => {
         await finish('m', 4);

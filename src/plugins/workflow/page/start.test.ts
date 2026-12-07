@@ -482,6 +482,37 @@ describe('workflow page part', () => {
     },
   );
 
+  // Breaks: an agent's run with no target and no shown session that resolves
+  // silently, so a manager never learns nothing ran.
+  it.each<{ caller: string | null; rejects: boolean; logged: boolean }>([
+    { caller: null, rejects: false, logged: true },
+    { caller: 'm', rejects: true, logged: false },
+  ])(
+    'engineKeys_NoShownSession_CallerSeesWhy caller $caller',
+    async ({ caller, rejects, logged }) => {
+      const { harness, runs } = startWorkflow();
+
+      const run = harness.started().commands.mainAction({
+        arg: undefined,
+        callerSessionId: caller ?? undefined,
+      });
+      const outcome = Promise.resolve(run).then(
+        () => 'resolved',
+        (error: Error) => error.message,
+      );
+
+      expect(await outcome).toBe(
+        rejects ? 'no shown session for mainAction' : 'resolved',
+      );
+      expect(runs).toEqual([]);
+      expect(
+        harness.logs.some(
+          (line) => line.message === 'no shown session for mainAction',
+        ),
+      ).toBe(logged);
+    },
+  );
+
   // Breaks: a workflow key acting on a session the user cannot see, from
   // another mode.
   it.each([

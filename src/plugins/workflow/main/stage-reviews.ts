@@ -35,10 +35,11 @@ export type ReviewOutcome =
 // `afterFold` is the review step of every full fold, run before the fold is
 // saved; `folded` runs after the observers heard it. `opened` and
 // `reviewersChanged` re-check records against `reviewerOf` and send a held
-// record with no hand-off its `stage-held` (none while the demo runs). `acted` ends the record before a main-run action runs; the returned
-// settle takes whether the action ran. The three decisions refuse unless the
-// flow is held for `callerId`. Every record written back outside a fold is
-// re-checked at once.
+// record with no hand-off its `stage-held` (none while the demo runs). `acted`
+// ends the record before a main-run action runs; the returned settle takes
+// whether the action ran. The three decisions refuse unless the flow is held
+// for `callerId`. Every record written back outside a fold is re-checked at
+// once.
 export interface StageReviews {
   afterFold(
     before: SessionFlow,

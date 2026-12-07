@@ -126,8 +126,8 @@ export interface WorkflowViewDeps {
 // runs a stage action for a session, which `workflow.stageAction` runs, through
 // the flow's `runAction` with the row whose command ran it (`callerSessionId`,
 // null for the user); a failed run, or one with nothing to run, logs (and a
-// failure toasts) for the user and rejects for a caller, unlogged. Only
-// `toggleFinishedWaves` runs in the preview.
+// failure toasts) for the user and rejects for a caller, unlogged, as does a
+// preview session's run. Only `toggleFinishedWaves` runs in the preview.
 // `toggleHeadless` runs in any stage, with or without a workflow, and sets the
 // session's headless flag to the opposite of `isHeadless`. Each part's buttons
 // run `workflow.stageAction` for the session the part draws.
@@ -891,7 +891,11 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
         return;
       }
       if (deps.isPreview(sessionId)) {
-        log(`preview runs nothing for ${command}`);
+        const nothing = `preview runs nothing for ${command}`;
+        if (callerSessionId !== null) {
+          throw new Error(nothing);
+        }
+        log(nothing);
         return;
       }
       const flow = deps.flowOf(sessionId);

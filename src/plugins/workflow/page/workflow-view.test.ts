@@ -494,7 +494,7 @@ describe('workflow view over several workflows', () => {
   });
 
   it('RunFor_CallsTheFlowsRunAction', async () => {
-    const { view, workflows, put, logged, toasts } = setUp();
+    const { view, workflows, put, logged, toasts } = setUp(['s2']);
     const withAction = stageOf('build', 'Build', 10, {
       actions: [actionOf('b')],
     });
@@ -512,9 +512,11 @@ describe('workflow view over several workflows', () => {
     b.runAction.mockRejectedValueOnce(new Error('held'));
     const callerRun = view.runFor('s1', 'b', 'm');
     const nothingRun = view.runFor('s1', 'nope', 'm');
+    const previewRun = view.runFor('s2', 'b', 'm');
 
     await expect(callerRun).rejects.toThrow('held');
     await expect(nothingRun).rejects.toThrow('nothing to run for nope in proj');
+    await expect(previewRun).rejects.toThrow('preview runs nothing for b');
     expect(calls).toEqual({
       a: [],
       b: [

@@ -427,7 +427,8 @@ export const workflowPagePart: PagePart<typeof workflowManifest> = {
       ({ targetSessionId, callerSessionId }: PageCommandContext) =>
         runOnTarget(command, targetSessionId ?? null, callerSessionId ?? null);
     // Runs a stage action through the view's gate on the run's target, else
-    // on the session Sessions mode shows.
+    // on the session Sessions mode shows; with neither, the user's press logs
+    // and an agent's run rejects.
     async function runOnTarget(
       action: string,
       targetSessionId: string | null,
@@ -435,7 +436,11 @@ export const workflowPagePart: PagePart<typeof workflowManifest> = {
     ): Promise<void> {
       const sessionId = targetSessionId ?? sessions.shownSessionId();
       if (sessionId === null) {
-        log(`no shown session for ${action}`);
+        const nothing = `no shown session for ${action}`;
+        if (callerSessionId !== null) {
+          throw new Error(nothing);
+        }
+        log(nothing);
         return;
       }
       await runStageAction(sessionId, action, callerSessionId);
