@@ -330,7 +330,7 @@ Critical path: 01 → 02 → 06
 
 ### Wave 3
 - [x] [Doc re-read and changelog](06-doc-re-read.md) — after 02, 03, 04, 05
-- [ ] [Final verification](07-final-verification.md) — run last, after the test gate
+- [x] [Final verification](07-final-verification.md) — run last, after the test gate
 
 ## Close order
 
@@ -353,6 +353,7 @@ Review base: 300a50d16
 - 03 · hard · c8e77a502 · diff read: reviewWord, held/revising/released row tag and strip, preview; look signed off by the user (round 1796611128-b793230d); wave compile passed · concerns: a failure may log twice on the runFor path
 - 04 · deep · 96bb3604e · diff read: stop report settle and held skip, reminder stages, Reviewing in manager flow; wave compile passed after fixture typing 6b2bda8d0 · concerns: AGENTS.md managers entry and self-test group list (~l.1608) stale (for 06); self-test step i key unchecked; stall timers outlive dispose (pre-existing)
 - 06 · standard · db49387c4 · diff read: design.md Review hold matches stage-reviews.ts, AGENTS.md managers entry and self-test list, changelog line, follow-up removed; npm run lint passes after oxfmt commit · concerns: hand-off bodies and ok/failure texts not quote-checked in docs; workflow/design.md table says 'Make · ready' for released but 03 strip shows 'Make' (doc left as written); AGENTS.md lists no workflow commands or mailbox kinds, none added
+- 07 · deep · b3e773abc · live drive runs 20261206-214514-0f35 and 20261207-094033-9dcb: send-back, cap refusal, approve, hand to user, user's Clear & make, no-manager countdown pass; hold record unchanged (held, reviewer kept, no second stage-held) across drive restart · concerns: Managers-section tag and drive seed domain are follow-ups; Reviewing activity not observed
 ### Contract changes
 - mailbox/contract.ts exports takenInTurn (consumers: forms review hold, workflow stage reviews); PlanWatch.readNow and PlanCapability.readPlan added (consumer: workflow main); createReviewReminder adds started() (consumer: managers start.ts).
 ### Rulings
@@ -373,6 +374,8 @@ Review base: 300a50d16
 - Round 1 (pinned d7d33aae6): NEEDS FIXES. Fix range 2f92a6dd7..ce0baa11b (W3 page/declared, W3 follow-up, W2 managers, W1 engine, C1 plan read at turn end). Risk: High — changes hold-engine concurrency, agent-event fold order and manager-facing refusals; runs the correctness re-review.
 - Re-review 1 (pinned ce0baa11b, 2 correctness lanes): NEEDS FIXES, 1 important (plan-read wait unbounded) + 5 minor. Fix range 565ab4748..4f17b58ee: Medium (bounded wait, fold queue, read pass); cycle 2 of 2, no further re-review — remaining items close at the test gate. Last fix 3623749ee (settle fallback 6s above the 5s read limit, stop clears limit timers): Low, closed on commit and compile.
 - Follow-up: addSampleForDrive has no test (start.test runs drive: null; needs a drive fake).
+- Last fix pass (8.1): restart keeps the hold, b3e773abc, tier Medium; closed by the test gate re-run (9438 passed, typecheck and lint clean) and the live restart check
 ### Test gate
 - Pass on cde2e4968: typecheck; vitest filtered to workflow, managers, mailbox, forms, board, auto-compact, src/shared, readme-coverage 8068/8068 (first run 3 failures in the cycle-2 turn-end read tests: the tests counted file reads, not passes; fixed in cde2e4968); lint; oxfmt --check; selftest workflow, managers, mailbox each all passed.
+- Re-run after the last fix pass: workflow, managers, mailbox, forms, board, auto-compact, sessions, audio-picker, shared, readme-coverage: 9438 passed; typecheck clean; lint clean
 

@@ -1,6 +1,6 @@
 # 07 — Final verification
 
-Status: not started
+Status: done
 Type: Task
 Wave: 3 · listed last; `wigley:make` runs it after its test gate · Depends on: 02, 03, 04, 05, 06 (checks 1 and 4 read 03's look, the `plan-approval-tag` screenshot reads 04's group, and it runs after the doc re-read and 03's look sign-off)
 Plan: [plan.md](plan.md)
@@ -71,3 +71,5 @@ Done when every gate passes and checks 1–8 hold, with the captures' paths in t
 Commit: none unless a fix was needed; a fix commits under its owning task's files.
 
 ## Proof
+
+Commit b3e773abc · proof: live drive runs 20261206-214514-0f35 and 20261207-094033-9dcb: send-back, cap refusal, approve, hand to user, user's Clear & make, no-manager countdown pass; hold record unchanged (held, reviewer kept, no second stage-held) across drive restart · concerns: Managers-section tag and drive seed domain are follow-ups; Reviewing activity not observed
