@@ -198,13 +198,13 @@ checks depends on nothing of managers.
 Critical path: 02 → 04 → 05 → 06 → 08
 
 ### Wave 1
-- [ ] [Shared command matching](01-shared-command-match.md)
-- [ ] [Git reads for worker facts](02-git-reads.md)
-- [ ] [The checks section of auri.json](03-checks-section.md)
+- [x] [Shared command matching](01-shared-command-match.md)
+- [x] [Git reads for worker facts](02-git-reads.md)
+- [x] [The checks section of auri.json](03-checks-section.md)
 
 ### Wave 2
 - [ ] [The checks plugin: runs, roots and facts](04-checks-plugin.md) — after 01, 02, 03
-- [ ] [The wigley plugin's checks](07-wigley-checks.md) — after 03
+- [x] [The wigley plugin's checks](07-wigley-checks.md) — after 03
 
 ### Wave 3
 - [ ] [The stop gate](05-stop-gate.md) — after 04
@@ -218,10 +218,19 @@ Critical path: 02 → 04 → 05 → 06 → 08
 
 ## Run log
 
-Review base: <sha, written by wigley:make at preflight>
+Review base: 6ba57f609
 
 ### Groups
+- 01 · hard · 34ff54ff6 · diff read: CommandMatch, matchCommand, matchAllCommands present; wave typecheck passed · concerns: PWD and the projectPathVariable fallback now follow the chained cd folder (cd a && cd b gives a/b); AGENTS.md src/shared entry lacks command-match.ts (task 08)
+- 02 · hard · dd157c0ca · diff read: six Git members and three types present; wave typecheck passed · concerns: scripts/check-layers.mts changed (outside list) so process-git.test.ts may import src/main/files; added-lines test file name q "t".ts cannot exist on Windows; AGENTS.md git/ entry lacks the new members (task 08)
+- 03 · hard · 80a392ba4 · diff read: CheckCommand, TestFiles, ChecksContribution, checks key, checksReader, mergedChecks present; wave typecheck passed · concerns: program/words/valueFlags checks copied from liveView's private patternOf; docs/features/feature-contributions/design.md FeatureKey listing now stale
+- 07 · standard · ai c9782f572 · diff read: checks section parses and matches the reader's shape; plugin 3.28.0 in both manifests · concerns: none
 ### Contract changes
 ### Rulings
+- 01: exit is read per pipeline from the line's end; a trailing & makes the last segment hidden; relative cds chain without normalising · group 01
+- 02: diffStat peels refs to ^{tree} rather than ^{commit} so it diffs a commit against a content id (task 04 relies on it) · group 02
+- 02: addedLines puts --literal-pathspecs before diff and adds --no-ext-diff, --no-textconv and fixed a/ b/ prefixes; mergeBase runs with LC_ALL=C · group 02
+- 03: whole, repo and paths stay absent when absent (no whole: false fill); skipMarkers is required · group 03
+- 07: checks is { commands, testFiles } as the reader reads it, not a flat list · group 07
 ### Review rounds
 ### Test gate

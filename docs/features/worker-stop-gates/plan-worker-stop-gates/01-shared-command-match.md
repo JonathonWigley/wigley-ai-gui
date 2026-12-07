@@ -1,6 +1,6 @@
 # 01 — Shared command matching
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · moves live-view's command parser behind a new shared signature that 04 consumes
 Wave: 1 · Depends on: none
@@ -24,3 +24,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit 34ff54ff6 · proof: diff read: CommandMatch, matchCommand, matchAllCommands present; wave typecheck passed · concerns: PWD and the projectPathVariable fallback now follow the chained cd folder (cd a && cd b gives a/b); AGENTS.md src/shared entry lacks command-match.ts (task 08)

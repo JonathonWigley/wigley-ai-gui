@@ -1,6 +1,6 @@
 # 03 — The checks section of auri.json
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds the `ChecksContribution` type and reader that 04 and 07 consume
 Wave: 1 · Depends on: none
@@ -24,3 +24,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit 80a392ba4 · proof: diff read: CheckCommand, TestFiles, ChecksContribution, checks key, checksReader, mergedChecks present; wave typecheck passed · concerns: program/words/valueFlags checks copied from liveView's private patternOf; docs/features/feature-contributions/design.md FeatureKey listing now stale

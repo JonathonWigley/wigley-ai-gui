@@ -1,6 +1,6 @@
 # 02 — Git reads for worker facts
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds Git contract members that 04 consumes, and the content-id read must not touch the clone's index
 Wave: 1 · Depends on: none
@@ -25,3 +25,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit dd157c0ca · proof: diff read: six Git members and three types present; wave typecheck passed · concerns: scripts/check-layers.mts changed (outside list) so process-git.test.ts may import src/main/files; added-lines test file name q "t".ts cannot exist on Windows; AGENTS.md git/ entry lacks the new members (task 08)

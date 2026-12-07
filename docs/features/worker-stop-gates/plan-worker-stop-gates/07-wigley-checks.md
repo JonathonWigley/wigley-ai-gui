@@ -1,6 +1,6 @@
 # 07 — The wigley plugin's checks
 
-Status: not started
+Status: done
 Type: Task
 Rung: standard · data only, in the shape `writing-auri-json` § checks gives
 Wave: 2 · Depends on: 03
@@ -28,3 +28,4 @@ Commit:    one commit for the group, in the `ai` repo
 
 ## Proof
 
+Commit ai c9782f572 · proof: diff read: checks section parses and matches the reader's shape; plugin 3.28.0 in both manifests · concerns: none
