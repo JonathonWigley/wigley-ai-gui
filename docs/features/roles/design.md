@@ -82,10 +82,14 @@ Chat settings:
 
 ## Roles on this Mac
 
-`~/wigley-agents/roles/` (see its `README.md`) holds `worker` and `manager`; the app's `rolesFolder` names it.
+`~/wigley-agents/roles/` (see its `README.md`) holds `worker`, `manager` and `artifact-publisher`; the app's
+`rolesFolder` names it.
 
-- **worker** turns nothing off: every skill, the game skills included, and every connector.
-- **manager** starts without the Artifact tool (a page a manager is asked for is made by a worker), without the
+- **worker** turns off only the Artifact tool: every skill, the game skills included, and every connector stay. It is
+  the default role, so the user's own sessions, auto-retros and scheduled sweeps run as it too.
+- **artifact-publisher** keeps the Artifact tool and turns off the manager's connectors and machine skills. A session
+  asked for an artifact starts one with `start_session` to publish the page.
+- **manager** starts without the Artifact tool (a page a manager is asked for goes to an artifact-publisher), without the
   connectors managers never call (Figma, Google Drive, Meetings, Claude Docs, Claude Data, platform-mcp-remoteconfig,
   Gmail; Slack, Atlassian Rovo and pf-data-mcp stay), and with the five machine skills off. Its `rules.md` holds the
   user's own manager rules.
