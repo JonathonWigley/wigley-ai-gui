@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.69.0 — 2026-12-06
+
 ### Changed
 
 - A manager the user stopped always knows its held messages: each turn opens with a line naming how many wait, a reply that hides them is sent back once, and the manager moves on itself once it judges the matter closed, then asks whether the user wants anything more on it.
