@@ -251,6 +251,13 @@
           },
           "actions": ["clearAndMake", "makeInNewSession", "openPlan"],
           "auto": "clearAndMake",
+          "review": {
+            "heldActivity": { "word": "plan approval", "tone": "idle" },
+            "revisingWord": "revising",
+            "subject": "{plan.file}",
+            "approve": ["clearAndMake", "makeInNewSession"],
+            "sendBacks": 2
+          },
           "enter": [
             {
               "event": "turnEnded",

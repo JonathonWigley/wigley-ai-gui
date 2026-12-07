@@ -31,6 +31,8 @@ import {
 } from '../../sessions/contract';
 import {
   type FlowBase,
+  isHeldForReview,
+  type StageReview,
   workflowFlowsSlot,
   workflowMainKey,
 } from '../../workflow/contract';
@@ -667,8 +669,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }
     };
 
+    // Whether the row reviews a held worker form or a worker's stage held for its review.
     const reviews = (rowId: string): boolean =>
-      reviewsHeldRound(held.all().values(), rowId);
+      reviewsHeldRound(held.all().values(), rowId) ||
+      [...flows.all().values()].some(
+        (flow) => isHeldForReview(flow) && flow.review?.reviewer === rowId,
+      );
 
     // Whether the row's top activity in `sessions.activity` is Needs you.
     const needsYou = (rowId: string): boolean =>
@@ -824,6 +830,23 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     });
     const heldHeard = held.on(setBases);
     const activitiesHeard = activities.on(setBases);
+    // Each flow's last review record, by session id, so only a review's change sets the bases.
+    const flowReviews = new Map<string, StageReview | null>();
+    for (const [sessionId, flow] of flows.all()) {
+      flowReviews.set(sessionId, flow.review);
+    }
+    const flowReviewsHeard = flows.on((sessionId, flow) => {
+      const last = flowReviews.get(sessionId) ?? null;
+      const review = flow?.review ?? null;
+      if (flow === undefined) {
+        flowReviews.delete(sessionId);
+      } else {
+        flowReviews.set(sessionId, review);
+      }
+      if (!isSameJson(last, review)) {
+        setBases();
+      }
+    });
 
     // Tells the domain rebind each real manager's shown title, its first for a newly tagged one, and forgets each row
     // no longer a real manager.
@@ -1263,8 +1286,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const reminder = createReviewReminder({
       isManager: isRealManager,
       held,
+      flows,
       mailbox,
       title: titleOf,
+      now: () => services.clock.now(),
       log,
     });
     const completionCheck = createCompletionCheck({
@@ -1313,6 +1338,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     api.events.on('chat.turnStarted', ({ sessionId, turn }) => {
       completionCheck.note(sessionId, { type: 'turnStarted', turn });
       stopGate.note(sessionId, { type: 'turnStarted', turn });
+      reminder.started({ sessionId });
     });
     api.events.on('chat.agentEvent', ({ sessionId, event, replayed }) => {
       if (!replayed) {
@@ -1417,15 +1443,19 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       },
     });
 
-    services.selfTest?.run(
-      managersSelfTestScript({
-        homeDir: services.homeDir,
-        files: services.files,
-        paths: services.paths,
-        chat,
-        sessions,
-      }),
-    );
+    const workflowSelfTestHooks = workflow.selfTestHooks;
+    if (workflowSelfTestHooks !== null) {
+      services.selfTest?.run(
+        managersSelfTestScript({
+          homeDir: services.homeDir,
+          files: services.files,
+          paths: services.paths,
+          chat,
+          sessions,
+          hooks: workflowSelfTestHooks,
+        }),
+      );
+    }
 
     // Each pending `hostSessionIdOf` wait's failure, which the stop runs.
     const hostSessionIdWaits = new Set<(error: Error) => void>();
@@ -1519,6 +1549,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         rowHostsHeard.dispose();
         heldHeard.dispose();
         activitiesHeard.dispose();
+        flowReviewsHeard.dispose();
+        reports.dispose();
+        reminder.dispose();
         await seeds.settled();
         initiativesWatch.dispose();
         researchWatch.dispose();
@@ -1534,7 +1567,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         heldPrefix.dispose();
         launchCheck.dispose();
         roleChanges.dispose();
-        reminder.dispose();
         await changes.settled();
         await store.settled();
       },

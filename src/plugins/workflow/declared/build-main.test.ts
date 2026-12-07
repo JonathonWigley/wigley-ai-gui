@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { PredicateDecl } from '../../../contracts/contributions';
+import { posixPaths } from '../../../shared/paths/posix-paths';
 import type {
   DeclaredWorkflow,
+  MainStage,
+  MainWorkflow,
   PlanProgress,
   SessionFlow,
   WorkflowSignal,
 } from '../contract';
 import { foldFlow, newFlow } from '../flow';
+import { planFileName } from '../plan/read-plan';
 import { buildMainWorkflow } from './build-main';
 import { samplePlan, taskLine } from './sample-fixtures.test-support';
 import { sampleDeclared } from './sample-workflows';
@@ -22,6 +26,8 @@ const READS_PROGRESS: PlanFold = {
       ? { ...flow.plan, progress: signal.progress }
       : flow.plan,
 };
+
+const DEPS = { planFold: READS_PROGRESS, paths: posixPaths };
 
 const skill = (name: string, args = ''): WorkflowSignal => ({
   type: 'skillStarted',
@@ -50,7 +56,7 @@ function folds(
   flow: SessionFlow,
   signals: readonly WorkflowSignal[],
 ): SessionFlow {
-  const workflows = [buildMainWorkflow(workflow, READS_PROGRESS)];
+  const workflows = [buildMainWorkflow(workflow, DEPS)];
   return signals.reduce(
     (current, signal) => foldFlow(current, signal, workflows),
     flow,
@@ -258,9 +264,7 @@ describe('buildMainWorkflow › counters', () => {
 
     expect(twice.counters).toEqual({ fix: 2 });
     expect(renderTemplate(fixStage?.progress ?? '', twice)).toBe(' · cycle 2');
-    expect(buildMainWorkflow(medium, READS_PROGRESS).fixCycles?.(twice)).toBe(
-      2,
-    );
+    expect(buildMainWorkflow(medium, DEPS).fixCycles?.(twice)).toBe(2);
     expect(restarted).toMatchObject({
       stage: 'interview',
       counters: { fix: 0 },
@@ -276,9 +280,7 @@ describe('buildMainWorkflow › flagsUnclaimedWork', () => {
     const small = sampleDeclared('small');
     small.decl.flagsUnclaimedWork = flag;
 
-    expect(buildMainWorkflow(small, READS_PROGRESS).flagsUnclaimedWork).toBe(
-      flags,
-    );
+    expect(buildMainWorkflow(small, DEPS).flagsUnclaimedWork).toBe(flags);
   });
 });
 
@@ -288,7 +290,43 @@ describe('buildMainWorkflow › label', () => {
     const small = sampleDeclared('small');
     small.decl.label = 'Tiny';
 
-    expect(buildMainWorkflow(small, READS_PROGRESS).label).toBe('Tiny');
+    expect(buildMainWorkflow(small, DEPS).label).toBe('Tiny');
+  });
+});
+
+describe('buildMainWorkflow › review', () => {
+  const stageOf = (workflow: MainWorkflow, id: string): MainStage => {
+    const found = workflow.stages.find((each) => each.id === id);
+    if (found === undefined) {
+      throw new Error(`no stage ${id}`);
+    }
+    return found;
+  };
+
+  // Breaks: a subject rendered with no plan file, the folder alone, or a file
+  // joined when the flow has no plan folder.
+  it('Review_SubjectRendersThePlanFile_AndAStageWithoutReviewHasNone', () => {
+    const main = buildMainWorkflow(LARGE, DEPS);
+    const noSubject = sampleDeclared('large');
+    const declared = noSubject.decl.stages.find(
+      ({ id }) => id === 'planReady',
+    )?.review;
+    delete declared?.subject;
+    const withFolder = largeIn('planReady', {
+      plan: samplePlan(progress({}), { dir: '/r/plan-f' }),
+    });
+    const review = stageOf(main, 'planReady').review;
+
+    expect(review?.subject(withFolder)).toBe(
+      `/r/plan-f/${planFileName(LARGE.planFormat)}`,
+    );
+    expect(review?.subject(largeIn('planReady', { plan: null }))).toBe('');
+    expect(stageOf(main, 'make').review).toBeUndefined();
+    expect(
+      stageOf(buildMainWorkflow(noSubject, DEPS), 'planReady').review?.subject(
+        withFolder,
+      ),
+    ).toBe('');
   });
 });
 

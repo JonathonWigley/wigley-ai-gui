@@ -30,6 +30,9 @@ export const EVENT_KINDS = [
   'build-finished',
   'question-unanswered',
   'claim-conflict',
+  'stage-held',
+  'stage-sent-back',
+  'stage-released',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
@@ -123,6 +126,12 @@ export type EventData =
         workerRowId: string;
         heading: string;
       }[];
+      stages: readonly {
+        workerRowId: string;
+        // The stage id.
+        stage: string;
+        subject: string;
+      }[];
     }
   | { kind: 'role-changed'; role: string | null; isManager: boolean }
   | { kind: 'link-changed'; managerRowId: string | null; managerTitle: string }
@@ -148,6 +157,34 @@ export type EventData =
       kind: 'claim-conflict';
       rowIds: readonly [string, string];
       target: string;
+    }
+  | {
+      kind: 'stage-held';
+      workerRowId: string;
+      // The qualified workflow id.
+      workflow: string;
+      // The stage id.
+      stage: string;
+      word: string;
+      subject: string;
+      sendBacksLeft: number;
+    }
+  | {
+      kind: 'stage-sent-back';
+      reviewerRowId: string;
+      // The stage id.
+      stage: string;
+      word: string;
+      subject: string;
+      note: string;
+      sendBacksLeft: number;
+    }
+  | {
+      kind: 'stage-released';
+      workerRowId: string;
+      // The stage id.
+      stage: string;
+      by: 'user';
     };
 
 // One message as stored. `to` holds row ids and `toTitles` their titles at send
@@ -218,6 +255,24 @@ export interface Receipt {
   turn: number | null;
   copy: boolean;
   reason: string | null;
+}
+
+// Whether `receipt`'s row took its message into a turn, and which: a
+// `delivered` receipt's own turn, or `latestTurn`, the row's latest turn known,
+// for a `read` one; null when the receipt took nothing in.
+export function takenInTurn(
+  receipt: Receipt,
+  latestTurn: number | null,
+): { turn: number | null } | null {
+  switch (receipt.state) {
+    case 'delivered':
+      return receipt.turn === null ? null : { turn: receipt.turn };
+    case 'read':
+      // read_messages runs inside the reader's running turn.
+      return { turn: latestTurn };
+    default:
+      return null;
+  }
 }
 
 export interface RowMail {

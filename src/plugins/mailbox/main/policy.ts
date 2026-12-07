@@ -21,6 +21,9 @@ const DIRECT_DELIVERY: Readonly<Record<MailKind, Delivery>> = {
   'build-finished': 'interrupt',
   'question-unanswered': 'interrupt',
   'claim-conflict': 'interrupt',
+  'stage-held': 'interrupt',
+  'stage-sent-back': 'interrupt',
+  'stage-released': 'record',
 };
 
 const INTERRUPTING_COPY_KINDS: readonly MailKind[] = [

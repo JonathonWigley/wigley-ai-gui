@@ -19,12 +19,15 @@ import {
   type PlanTaskLine,
   qualifiedWorkflowId,
   type SessionFlow,
+  type StageReviewState,
   sampleChecklist,
   sampleFlow,
   type WorkflowDraw,
 } from '../contract';
 import type { PageBuildDeps } from '../declared/build-page';
 import { buildPageWorkflow } from '../declared/build-page';
+import { sampleStageReview } from '../declared/preview';
+import { renderReviewSubject } from '../declared/review-subject';
 import {
   type SampleWorkflowId,
   sampleDeclared,
@@ -151,24 +154,49 @@ function largePlan(
   };
 }
 
-function sampleSteps(paths: PageServices['paths']): readonly SampleStep[] {
+function sampleSteps(services: PageServices): readonly SampleStep[] {
+  const { paths, clock } = services;
+  const large = sampleDeclared('large');
   // A Large beat at `stage`, busy when `turnRunning`, with the plan as far as
-  // `reached`.
+  // `reached` and the stage's review in `review`, none for null.
   const largeBeat = (
     name: string,
     stage: string,
     turnRunning: boolean,
     reached: { checked: number; reviewRounds: number } | null,
+    review: StageReviewState | null = null,
   ): { name: string; flow: BeatFlow } => ({
     name,
-    flow: (workflowId, sessionId, context) =>
-      sampleFlow(sessionId, context.scratchDir, {
+    flow: (workflowId, sessionId, context) => {
+      const flow = sampleFlow(sessionId, context.scratchDir, {
         workflow: workflowId,
         stage,
         plan: largePlan(context, paths, reached),
         turnRunning,
-      }),
+      });
+      if (review === null) {
+        return flow;
+      }
+      const subject = renderReviewSubject(
+        large.decl.stages.find((each) => each.id === stage)?.review?.subject,
+        large,
+        flow,
+        paths,
+      );
+      return {
+        ...flow,
+        review: sampleStageReview(stage, review, subject, clock.now()),
+      };
+    },
   });
+  const planReadyBeat = (name: string, review: StageReviewState | null) =>
+    largeBeat(
+      name,
+      'planReady',
+      false,
+      { checked: 0, reviewRounds: 0 },
+      review,
+    );
   return [
     {
       id: 'small',
@@ -234,9 +262,13 @@ function sampleSteps(paths: PageServices['paths']): readonly SampleStep[] {
       order: 50,
       title: 'Large workflow',
       caption:
-        'Large workflow: a planned feature from primer to plan, then make, review and close',
+        "Large workflow: a planned feature from primer to plan, held for a manager's approval when one reviews it, then make, review and close",
       beats: [
         largeBeat('Interview', 'interview', true, null),
+        planReadyBeat('Ready to make', null),
+        planReadyBeat('Plan approval', 'held'),
+        planReadyBeat('Revising', 'revising'),
+        planReadyBeat('Handed to you', 'released'),
         largeBeat('Closed', 'closed', false, { checked: 7, reviewRounds: 1 }),
       ],
     },
@@ -257,7 +289,7 @@ export function registerSampleDemoSteps(
   services: PageServices,
   deps: SampleDemoDeps,
 ): Disposable {
-  const registered = sampleSteps(services.paths).map((step) =>
+  const registered = sampleSteps(services).map((step) =>
     services.demoSteps.register({
       id: `workflow.${step.id}`,
       section: 'workflows',

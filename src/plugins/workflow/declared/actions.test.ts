@@ -29,7 +29,8 @@ const large = (actionId: string) => actionCommandShortId(LARGE.id, actionId);
 // Declared actions of the Large example over a chat fake that records each
 // call in order; `clearFails` makes `clear` reject, and `stopsDuringLaunch`
 // stops the part while `launch` runs. The flow `flowOf` returns is `flow`, and
-// `headless` names the sessions chat reads as headless.
+// `headless` names the sessions chat reads as headless. `timeline` holds the
+// same calls with each `reviewActed` and its settle among them.
 function startActions(
   flow: SessionFlow | null,
   options: {
@@ -41,23 +42,28 @@ function startActions(
   } = {},
 ) {
   const calls: unknown[][] = [];
+  const timeline: unknown[][] = [];
+  const record = (call: unknown[]) => {
+    calls.push(call);
+    timeline.push(call);
+  };
   const signals: WorkflowSignal[] = [];
   const logs: string[] = [];
   const stopped = { isStopped: false };
   const actions = createDeclaredActions({
     chat: {
       send: async (sessionId, message) => {
-        calls.push(['send', sessionId, message]);
+        record(['send', sessionId, message]);
       },
       clear: async (sessionId) => {
-        calls.push(['clear', sessionId]);
+        record(['clear', sessionId]);
         stopped.isStopped = options.stopsDuringClear === true;
         if (options.clearFails === true) {
           throw new Error('fresh process did not start');
         }
       },
       launch: async (request: LaunchRequest) => {
-        calls.push(['launch', request]);
+        record(['launch', request]);
         stopped.isStopped = options.stopsDuringLaunch === true;
         return 's2';
       },
@@ -69,10 +75,14 @@ function startActions(
     workflows: () => [sampleDeclared('small'), LARGE],
     flowOf: () => flow,
     signal: (_sessionId, signal) => signals.push(signal),
-    cancelCountdown: (sessionId) => calls.push(['cancelCountdown', sessionId]),
+    cancelCountdown: (sessionId) => record(['cancelCountdown', sessionId]),
+    reviewActed: (sessionId, callerSessionId) => {
+      timeline.push(['reviewActed', sessionId, callerSessionId]);
+      return (ran) => timeline.push(['settled', ran]);
+    },
     isStopped: () => stopped.isStopped,
   });
-  return { actions, calls, signals, logs };
+  return { actions, calls, timeline, signals, logs };
 }
 
 describe('createDeclaredActions', () => {
@@ -128,7 +138,7 @@ describe('createDeclaredActions', () => {
   ])('$action', async ({ action, calls, signals }) => {
     const subject = startActions(PLANNED);
 
-    const ran = await subject.actions.run('s1', action);
+    const ran = await subject.actions.run('s1', action, null);
 
     expect(ran).toBe(true);
     expect(subject.calls).toEqual(calls);
@@ -160,7 +170,9 @@ describe('createDeclaredActions', () => {
   ])('$name rejects', async ({ action, flow, profile, message }) => {
     const subject = startActions(flow, { profile });
 
-    await expect(subject.actions.run('s1', action)).rejects.toThrow(message);
+    await expect(subject.actions.run('s1', action, null)).rejects.toThrow(
+      message,
+    );
     expect(subject.calls).toEqual([]);
     expect(subject.signals).toEqual([]);
   });
@@ -170,7 +182,7 @@ describe('createDeclaredActions', () => {
     async (actionId) => {
       const subject = startActions(NO_PLAN);
 
-      const ran = await subject.actions.run('s1', large(actionId));
+      const ran = await subject.actions.run('s1', large(actionId), null);
 
       expect(ran).toBe(false);
       expect(subject.calls).toEqual([]);
@@ -196,7 +208,7 @@ describe('createDeclaredActions', () => {
     async ({ actionId, flow }) => {
       const subject = startActions(flow);
 
-      const ran = await subject.actions.run('s1', large(actionId));
+      const ran = await subject.actions.run('s1', large(actionId), null);
 
       expect(ran).toBe(false);
       expect(subject.calls).toEqual([]);
@@ -214,7 +226,7 @@ describe('createDeclaredActions', () => {
     async ({ headless, expected }) => {
       const subject = startActions(PLANNED, { headless });
 
-      await subject.actions.run('s1', large('makeInNewSession'));
+      await subject.actions.run('s1', large('makeInNewSession'), null);
 
       expect(subject.calls).toEqual([
         [
@@ -234,10 +246,67 @@ describe('createDeclaredActions', () => {
     const subject = startActions(PLANNED, { clearFails: true });
 
     await expect(
-      subject.actions.run('s1', large('clearAndMake')),
+      subject.actions.run('s1', large('clearAndMake'), null),
     ).rejects.toThrow('fresh process did not start');
     expect(subject.calls).toEqual([['clear', 's1']]);
   });
+
+  it.each([
+    {
+      name: 'clearAndMake for m1',
+      flow: PLANNED,
+      action: large('clearAndMake'),
+      clearFails: false,
+      run: 'resolves',
+      timeline: [
+        ['reviewActed', 's1', 'm1'],
+        ['clear', 's1'],
+        ['send', 's1', SENT_MAKE],
+        ['settled', true],
+      ],
+    },
+    {
+      name: 'clearAndMake for m1 whose clear rejects',
+      flow: PLANNED,
+      action: large('clearAndMake'),
+      clearFails: true,
+      run: 'rejects',
+      timeline: [
+        ['reviewActed', 's1', 'm1'],
+        ['clear', 's1'],
+        ['settled', false],
+      ],
+    },
+    {
+      name: 'cancelCountdown',
+      flow: PLANNED,
+      action: CANCEL_COUNTDOWN_ACTION,
+      clearFails: false,
+      run: 'resolves',
+      timeline: [['cancelCountdown', 's1']],
+    },
+    {
+      name: 'a clearAndMake not enabled',
+      flow: { ...PLANNED, turnRunning: true },
+      action: large('clearAndMake'),
+      clearFails: false,
+      run: 'resolves',
+      timeline: [],
+    },
+  ])(
+    'Run_ReviewActedBeforeAMainRunAction_WithTheCaller: $name',
+    async ({ flow, action, clearFails, run, timeline }) => {
+      const subject = startActions(flow, { clearFails });
+
+      const settled = await subject.actions.run('s1', action, 'm1').then(
+        () => 'resolves',
+        () => 'rejects',
+      );
+
+      expect(settled).toBe(run);
+      expect(subject.timeline).toEqual(timeline);
+    },
+  );
 
   it.each([
     {
@@ -257,7 +326,7 @@ describe('createDeclaredActions', () => {
     async ({ action, options, calls }) => {
       const subject = startActions(PLANNED, options);
 
-      await subject.actions.run('s1', action);
+      await subject.actions.run('s1', action, null);
 
       expect(subject.calls).toHaveLength(calls);
       expect(subject.signals).toEqual([]);

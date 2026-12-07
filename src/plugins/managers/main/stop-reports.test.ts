@@ -4,7 +4,7 @@ import {
   MAIN_AGENT_ID,
   type ProcessActivity,
 } from '../../../contracts/agent';
-import type { KeyedSlotReader } from '../../../contracts/state';
+import { createSlotStore } from '../../../shared/state/slot-store';
 import type { ChatSessionInfo } from '../../chat/contract';
 import type {
   CheckState,
@@ -18,7 +18,12 @@ import type {
   SendRequest,
   SendResult,
 } from '../../mailbox/contract';
-import type { SessionFlow } from '../../workflow/contract';
+import {
+  type SessionFlow,
+  type StageReview,
+  sampleFlow,
+  workflowFlowsSlot,
+} from '../../workflow/contract';
 import { createManagerHooks } from './hooks';
 import {
   createStopReports,
@@ -50,14 +55,6 @@ function user(text: string): ChatEntry {
     images: [],
     delivery: null,
     raw: [],
-  };
-}
-
-function keyedReader<V>(values: Record<string, V>): KeyedSlotReader<V> {
-  return {
-    get: (key) => values[key],
-    all: () => new Map(Object.entries(values)),
-    on: () => ({ dispose: () => undefined }),
   };
 }
 
@@ -287,6 +284,32 @@ const HELD_ROUND: HeldRound = {
   handedOffTurn: null,
 };
 
+// The fields of the worker's flow the test sets; the rest take a new flow's.
+type FlowFields = Partial<Omit<SessionFlow, 'sessionId' | 'projectDir'>>;
+
+const PLAN_READY = { workflow: 'p:large', stage: 'planReady' } as const;
+
+const HELD_REVIEW: StageReview = {
+  stage: 'planReady',
+  state: 'held',
+  reviewer: 'row-m',
+  subject: '/p/docs/features/x/plan-x/plan.md',
+  heldAt: 1_700_000_000_000,
+  handOff: { messageId: 1, takenInTurn: null },
+};
+
+// The worker's flow once its turn's end folded into a hold for its manager's review.
+const HELD_FLOW: FlowFields = {
+  ...PLAN_READY,
+  turnRunning: false,
+  review: HELD_REVIEW,
+};
+
+// The worker's flow before its turn's end folded.
+const RUNNING_FLOW: FlowFields = { ...PLAN_READY, turnRunning: true };
+
+const SETTLED_FLOW: FlowFields = { ...PLAN_READY, turnRunning: false };
+
 interface FinishedRow {
   given: string;
   event: { sessionId: string; how: 'idle' | 'rested' };
@@ -294,7 +317,7 @@ interface FinishedRow {
   held?: readonly HeldRound[];
   // The worker's presenter route is gone.
   noRoute?: true;
-  flow?: Pick<SessionFlow, 'workflow' | 'stage'>;
+  flow?: FlowFields;
   result?: 'refused' | 'rejects';
   // The worker's running subagents and background tasks.
   background?: number;
@@ -325,6 +348,12 @@ const FLOW_REPORT = stopReportText({
 
 const RESTED_REPORT = stopReportText({ ...BASE_REPORT, how: 'rested' });
 
+const RESTED_FLOW_REPORT = stopReportText({
+  ...BASE_REPORT,
+  how: 'rested',
+  flow: PLAN_READY,
+});
+
 const OPEN_FORM_REPORT = stopReportText({
   ...BASE_REPORT,
   wait: { on: 'open-form' },
@@ -335,21 +364,38 @@ const OWN_WORK_REPORT = stopReportText({
   wait: { on: 'own-work', running: 2 },
 });
 
+const OWN_WORK_FLOW_REPORT = stopReportText({
+  ...BASE_REPORT,
+  wait: { on: 'own-work', running: 2 },
+  flow: PLAN_READY,
+});
+
 const WORKER_IDLE = { sessionId: 'row-w', how: 'idle' } as const;
 
 const SENT_LINE = 'stop report: Docs audit → Boss';
 
-// A stop reports module over fakes the test can change between calls: the worker's running subagents and tasks, its
-// held rounds, its entries, the stall minutes, and timers that run only when the test fires them.
+const HELD_LINE = 'stop report skipped: Docs audit held for review';
+
+// A stop reports module over fakes the test can change between calls: the worker's manager (null once unlinked), its
+// running subagents and tasks, its held rounds, its entries, its flow in a real `workflow.flows` slot, the stall
+// minutes, and timers that run only when the test fires them.
 function reportsFixture(
   options: {
     managerRunning?: boolean;
     held?: readonly HeldRound[];
     noRoute?: true;
-    flow?: Pick<SessionFlow, 'workflow' | 'stage'>;
+    flow?: FlowFields;
     result?: 'refused' | 'rejects';
   } = {},
 ) {
+  const store = createSlotStore(() => undefined);
+  const flows = store.publish(workflowFlowsSlot);
+  const setFlow = (fields: FlowFields): void => {
+    flows.set('row-w', sampleFlow('row-w', '/p', fields));
+  };
+  if (options.flow !== undefined) {
+    setFlow(options.flow);
+  }
   const requests: SendRequest[] = [];
   const log: string[] = [];
   const titles: Record<string, string> = {
@@ -358,8 +404,8 @@ function reportsFixture(
     'row-w': 'Docs audit',
   };
   const fake = {
-    // The worker's manager.
-    managerId: 'row-m',
+    // The worker's manager; null for a row that is no worker.
+    managerId: 'row-m' as string | null,
     now: NOW,
     background: 0,
     activity: 'idle' as ProcessActivity,
@@ -380,14 +426,18 @@ function reportsFixture(
   };
   let nextHandle = 1;
   const reports = createStopReports({
-    state: () => ({
-      managers: {
-        'row-m': { answersForms: false },
-        'row-n': { answersForms: false },
-      },
-      workers: { 'row-w': fake.managerId },
-      ended: {},
-    }),
+    state: () => {
+      const workers: Record<string, string> =
+        fake.managerId === null ? {} : { 'row-w': fake.managerId };
+      return {
+        managers: {
+          'row-m': { answersForms: false },
+          'row-n': { answersForms: false },
+        },
+        workers,
+        ended: {},
+      };
+    },
     mailbox: {
       send: async (request): Promise<SendResult> => {
         requests.push(request);
@@ -426,11 +476,7 @@ function reportsFixture(
       all: () => new Map([['row-w', fake.held]]),
       on: () => ({ dispose: () => undefined }),
     },
-    flows: keyedReader(
-      options.flow === undefined
-        ? {}
-        : { 'row-w': options.flow as SessionFlow },
-    ),
+    flows: store.read(workflowFlowsSlot, 'test'),
     sessions: {
       closeRefusal: () => null,
       project: () => 'wigley-agents',
@@ -480,7 +526,7 @@ function reportsFixture(
     }
   };
   const sends = (): SendCall[] => requests.map(callOf);
-  return { reports, requests, sends, log, fake, fireTimers };
+  return { reports, requests, sends, log, fake, fireTimers, setFlow };
 }
 
 const NOTHING_NEW_LINE =
@@ -578,6 +624,29 @@ describe('createStopReports', () => {
       noRoute: true,
       sends: [needsManager(UNROUTED_REPORT)],
       log: [SENT_LINE],
+    },
+    {
+      given: 'a stop held for review',
+      event: WORKER_IDLE,
+      flow: HELD_FLOW,
+      sends: [],
+      log: [HELD_LINE],
+    },
+    {
+      given: "a stop held for another manager's review",
+      event: WORKER_IDLE,
+      flow: { ...HELD_FLOW, review: { ...HELD_REVIEW, reviewer: 'row-n' } },
+      sends: [needsManager(FLOW_REPORT)],
+      log: [SENT_LINE],
+    },
+    {
+      given: 'a held stop of a worker whose wait is own-work',
+      event: WORKER_IDLE,
+      flow: HELD_FLOW,
+      background: 2,
+      sends: [],
+      log: [HELD_LINE],
+      timers: 0,
     },
   ])('finished_SendsTheStopEvent: $given', async (row) => {
     const { reports, sends, log, fake } = reportsFixture(row);
@@ -831,7 +900,8 @@ describe('createStopReports', () => {
   });
 
   // Breaks if the stall time sends the wrong event, or one after the worker's next turn started, it was forgotten, its
-  // process ended or it opened a form, or if a worker with an open form is watched past that mark.
+  // process ended, it opened a form or it was held for its manager's review, or if a worker with an open form or a hold
+  // is watched past that mark.
   it.each([
     {
       given: 'the worker still waits',
@@ -873,6 +943,13 @@ describe('createStopReports', () => {
       timers: 0,
     },
     {
+      given: "it is held for its manager's review",
+      backgroundAtStallTime: 1,
+      before: 'held',
+      sends: [] as SendCall[],
+      timers: 0,
+    },
+    {
       given: 'it was forgotten',
       backgroundAtStallTime: 1,
       before: 'forgotten',
@@ -887,11 +964,14 @@ describe('createStopReports', () => {
       timers: 0,
     },
   ])('stallTime_SendsWhatTheWaitCameTo: $given', async (row) => {
-    const { reports, sends, fake, fireTimers } = reportsFixture();
+    const { reports, sends, fake, fireTimers, setFlow } = reportsFixture();
     fake.background = 2;
     reports.finished(WORKER_IDLE);
     await flush();
     const sentAtTheHeldEnd = sends().length;
+    if (row.before === 'held') {
+      setFlow(HELD_FLOW);
+    }
     if (row.before === 'turn started') {
       fake.activity = 'working';
     }
@@ -1334,6 +1414,169 @@ describe('createStopReports', () => {
     }
 
     expect(fake.sinceReads).toEqual(row.since);
+  });
+
+  // Breaks if the decision runs before the turn-end fold lands, waits forever when it never lands, decides on a flow
+  // change that is not the fold, or leaves its timer armed.
+  it.each<{
+    given: string;
+    settle: (fixture: ReturnType<typeof reportsFixture>) => void;
+    sends: SendCall[];
+    log: string[];
+  }>([
+    {
+      given: 'the fold lands held',
+      settle: ({ setFlow }) => setFlow(HELD_FLOW),
+      sends: [],
+      log: [HELD_LINE],
+    },
+    {
+      given: 'the fold lands not held',
+      settle: ({ setFlow }) => setFlow(SETTLED_FLOW),
+      sends: [needsManager(FLOW_REPORT)],
+      log: [SENT_LINE],
+    },
+    {
+      given: 'the wait runs out while the flow still runs, held',
+      settle: ({ setFlow, fireTimers }) => {
+        setFlow({ ...RUNNING_FLOW, review: HELD_REVIEW });
+        fireTimers();
+      },
+      sends: [],
+      log: [HELD_LINE],
+    },
+    {
+      given: 'the wait runs out while the flow still runs, not held',
+      settle: ({ fireTimers }) => fireTimers(),
+      sends: [needsManager(FLOW_REPORT)],
+      log: [SENT_LINE],
+    },
+  ])('finished_WhileTheTurnRuns_WaitsForTheFold: $given', async (row) => {
+    const fixture = reportsFixture({ flow: RUNNING_FLOW });
+    const { reports, sends, log, fake } = fixture;
+
+    reports.finished(WORKER_IDLE);
+    await flush();
+    const whileRunning = { sends: sends().length, timers: fake.timers.size };
+    row.settle(fixture);
+    await flush();
+
+    expect({
+      whileRunning,
+      sends: sends(),
+      log,
+      timers: fake.timers.size,
+    }).toEqual({
+      whileRunning: { sends: 0, timers: 1 },
+      sends: row.sends,
+      log: row.log,
+      timers: 0,
+    });
+  });
+
+  // Breaks if a skipped held stop is not counted as reported, so the same stop is sent once the hold ends.
+  it('finished_HeldThenAgainUnheld_DropsTheRepeat', async () => {
+    const { reports, sends, log, setFlow } = reportsFixture({
+      flow: HELD_FLOW,
+    });
+
+    reports.finished(WORKER_IDLE);
+    setFlow(SETTLED_FLOW);
+    reports.finished(WORKER_IDLE);
+    await flush();
+
+    expect({ sends: sends(), log }).toEqual({
+      sends: [],
+      log: [HELD_LINE, NOTHING_NEW_LINE],
+    });
+  });
+
+  // Breaks if a forgotten, ended or disposed worker's wait still decides its stop when the flow settles, or leaves
+  // its settle or stall timer armed.
+  it.each<{
+    given: string;
+    // The worker's own running work at its turn end, which arms a stall timer on a settled flow.
+    background?: number;
+    drop: (reports: ReturnType<typeof reportsFixture>['reports']) => void;
+    sends: SendCall[];
+  }>([
+    {
+      given: 'forget',
+      drop: (reports) => reports.forget('row-w'),
+      sends: [],
+    },
+    {
+      given: 'a process end',
+      drop: (reports) =>
+        reports.finished({ sessionId: 'row-w', how: 'rested' }),
+      sends: [ended(RESTED_FLOW_REPORT)],
+    },
+    {
+      given: 'dispose',
+      drop: (reports) => reports.dispose(),
+      sends: [],
+    },
+    {
+      given: 'dispose while its own work runs',
+      background: 2,
+      drop: (reports) => reports.dispose(),
+      sends: [waitsOn(OWN_WORK_FLOW_REPORT, 'own-work')],
+    },
+  ])('forget_WhileWaiting_DropsTheWait: $given', async (row) => {
+    const { reports, sends, fake, setFlow } = reportsFixture({
+      flow: row.background === undefined ? RUNNING_FLOW : SETTLED_FLOW,
+    });
+    fake.background = row.background ?? 0;
+    reports.finished(WORKER_IDLE);
+
+    row.drop(reports);
+    setFlow(SETTLED_FLOW);
+    await flush();
+
+    expect({ sends: sends(), timers: fake.timers.size }).toEqual({
+      sends: row.sends,
+      timers: 0,
+    });
+  });
+
+  // Breaks if a second turn end while the first waits arms a second timer or decides the stop twice.
+  it('finished_TwiceWhileWaiting_WaitsOnce', async () => {
+    const { reports, sends, fake, setFlow } = reportsFixture({
+      flow: RUNNING_FLOW,
+    });
+    reports.finished(WORKER_IDLE);
+    reports.finished(WORKER_IDLE);
+    const timersWhileWaiting = fake.timers.size;
+
+    setFlow(SETTLED_FLOW);
+    await flush();
+
+    expect({
+      timersWhileWaiting,
+      sends: sends(),
+      timers: fake.timers.size,
+    }).toEqual({
+      timersWhileWaiting: 1,
+      sends: [needsManager(FLOW_REPORT)],
+      timers: 0,
+    });
+  });
+
+  // Breaks if the decision reports to the manager read at the turn end after the worker was unlinked.
+  it('finished_UnlinkedWhileWaiting_SendsNothing', async () => {
+    const { reports, sends, fake, setFlow } = reportsFixture({
+      flow: RUNNING_FLOW,
+    });
+    reports.finished(WORKER_IDLE);
+    fake.managerId = null;
+
+    setFlow(SETTLED_FLOW);
+    await flush();
+
+    expect({ sends: sends(), timers: fake.timers.size }).toEqual({
+      sends: [],
+      timers: 0,
+    });
   });
 });
 

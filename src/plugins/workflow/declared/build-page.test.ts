@@ -26,9 +26,10 @@ const PLAN_PANE_VIEW: ChecklistView = {
 } as unknown as ChecklistView;
 
 // The page half of `workflow` over fakes: `ran` holds each action run in
-// main, `opened` each path opened in Docs, `paneCalls` each plan pane read.
+// main with its caller, `opened` each path opened in Docs, `paneCalls` each
+// plan pane read.
 function buildPage(workflow: DeclaredWorkflow) {
-  const ran: [string, string][] = [];
+  const ran: [string, string, string | null][] = [];
   const opened: string[] = [];
   const paneCalls: unknown[] = [];
   const planPane: PlanPane = {
@@ -40,8 +41,8 @@ function buildPage(workflow: DeclaredWorkflow) {
   const page = buildPageWorkflow(workflow, {
     draw: {} as WorkflowDraw,
     planPane,
-    runAction: async (sessionId, action) => {
-      ran.push([sessionId, action]);
+    runAction: async (sessionId, action, _flow, callerSessionId) => {
+      ran.push([sessionId, action, callerSessionId]);
     },
     openDoc: (path) => opened.push(path),
     paths: { join: (folder, ...segments) => [folder, ...segments].join('/') },
@@ -156,6 +157,14 @@ describe('buildPageWorkflow › Large', () => {
       tone: 'attention',
       emphasis: 'raised',
       rank: STAGE_ACTIVITY_RANK,
+    });
+    expect(planReady.review).toEqual({
+      heldActivity: {
+        word: 'plan approval',
+        tone: 'idle',
+        rank: STAGE_ACTIVITY_RANK,
+      },
+      revisingWord: 'revising',
     });
   });
 
@@ -278,7 +287,7 @@ describe('buildPageWorkflow › runAction', () => {
   it('runAction_OpenPlan_OpensThePlanFile', async () => {
     const { page, opened, ran } = buildPage(LARGE);
 
-    await page.runAction?.('s1', 'wigley-large-openPlan', largeFlow());
+    await page.runAction?.('s1', 'wigley-large-openPlan', largeFlow(), null);
 
     expect(opened).toEqual([`${SAMPLE_PLAN_DIR}/plan.md`]);
     expect(ran).toEqual([]);
@@ -288,7 +297,7 @@ describe('buildPageWorkflow › runAction', () => {
     const workflow = { ...sampleDeclared('large'), planFormat: null };
     const { page, opened } = buildPage(workflow);
 
-    await page.runAction?.('s1', 'wigley-large-openPlan', largeFlow());
+    await page.runAction?.('s1', 'wigley-large-openPlan', largeFlow(), null);
 
     expect(opened).toEqual([`${SAMPLE_PLAN_DIR}/plan.md`]);
   });
@@ -301,6 +310,7 @@ describe('buildPageWorkflow › runAction', () => {
         's1',
         'wigley-large-openPlan',
         largeFlow({ plan: null }),
+        null,
       ),
     ).rejects.toThrow('the session has no plan');
     expect(opened).toEqual([]);
@@ -309,17 +319,42 @@ describe('buildPageWorkflow › runAction', () => {
   it('runAction_OtherCommand_RunsInMain', async () => {
     const { page, ran, opened } = buildPage(LARGE);
 
-    await page.runAction?.('s1', 'wigley-large-clearAndMake', largeFlow());
+    await page.runAction?.(
+      's1',
+      'wigley-large-clearAndMake',
+      largeFlow(),
+      null,
+    );
 
-    expect(ran).toEqual([['s1', 'wigley-large-clearAndMake']]);
+    expect(ran).toEqual([['s1', 'wigley-large-clearAndMake', null]]);
     expect(opened).toEqual([]);
+  });
+
+  // Breaks: a manager's approval that reaches main as the user's press.
+  it('runAction_DeclaredAction_PassesTheCaller', async () => {
+    const { page, ran } = buildPage(LARGE);
+
+    await page.runAction?.('s1', 'wigley-large-clearAndMake', largeFlow(), 'm');
+
+    expect(ran).toEqual([['s1', 'wigley-large-clearAndMake', 'm']]);
   });
 });
 
+// The stage ids of `workflow`, each id in `reviewed` followed by its held,
+// revising and released samples.
+function previewStages(
+  workflow: DeclaredWorkflow,
+  reviewed: readonly string[],
+): string[] {
+  return workflow.decl.stages.flatMap(({ id }) =>
+    reviewed.includes(id) ? [id, id, id, id] : [id],
+  );
+}
+
 describe('buildPageWorkflow › previews', () => {
   it.each([
-    { workflow: SMALL, stages: SMALL.decl.stages.map(({ id }) => id) },
-    { workflow: LARGE, stages: LARGE.decl.stages.map(({ id }) => id) },
+    { workflow: SMALL, stages: previewStages(SMALL, []) },
+    { workflow: LARGE, stages: previewStages(LARGE, ['planReady']) },
   ])('Previews_$workflow.id_OneSamplePerStage', ({ workflow, stages }) => {
     const flows = buildPage(workflow).page.previewFlows?.('p1', 1000) ?? [];
 
@@ -340,6 +375,35 @@ describe('buildPageWorkflow › previews', () => {
     expect(
       flows.find(({ stage }) => stage === 'planReady')?.countdownEndsAt,
     ).toBeGreaterThan(1000);
+  });
+
+  // Breaks: a review sample lost, out of order, running a countdown, naming
+  // its reviewer once released, or naming another file than the plan's.
+  it('Previews_ReviewedStage_SamplesHeldRevisingReleased', () => {
+    const flows = buildPage(LARGE).page.previewFlows?.('p1', 1000) ?? [];
+
+    const reviewed = flows.filter(({ review }) => review !== null);
+
+    expect(
+      reviewed.map(({ stage, countdownEndsAt, review }) => ({
+        stage,
+        countdownEndsAt,
+        review,
+      })),
+    ).toEqual(
+      (['held', 'revising', 'released'] as const).map((state) => ({
+        stage: 'planReady',
+        countdownEndsAt: null,
+        review: {
+          stage: 'planReady',
+          state,
+          reviewer: state === 'released' ? null : 'sample-manager',
+          subject: `${PREVIEW_PROJECT_DIR}/plan-sample/plan.md`,
+          heldAt: 1000,
+          handOff: null,
+        },
+      })),
+    );
   });
 
   it('Previews_PlanPane_SampleAPlanWithEveryNamedCounter', () => {

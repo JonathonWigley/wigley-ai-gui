@@ -77,6 +77,17 @@ const ACTION = record(
   ['kind', 'label'],
 );
 
+const REVIEW = record(
+  {
+    heldActivity: ref('activity'),
+    revisingWord: STRING,
+    subject: STRING,
+    approve: { ...STRINGS, minItems: 1 },
+    sendBacks: { type: 'integer', minimum: 0 },
+  },
+  ['heldActivity', 'revisingWord', 'approve', 'sendBacks'],
+);
+
 const STAGE = record(
   {
     id: STRING,
@@ -96,6 +107,7 @@ const STAGE = record(
     unseenActivity: ref('activity'),
     actions: STRINGS,
     auto: STRING,
+    review: REVIEW,
   },
   ['id', 'label', 'status', 'enter'],
 );

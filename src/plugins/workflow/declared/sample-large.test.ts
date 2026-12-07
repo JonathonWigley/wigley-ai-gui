@@ -2,6 +2,7 @@
 // engine's declared halves and the plan fold.
 
 import { describe, expect, it } from 'vitest';
+import { posixPaths } from '../../../shared/paths/posix-paths';
 import {
   CHECKLIST_WORKFLOW_ID,
   type PageStage,
@@ -21,7 +22,10 @@ import { buildPageWorkflow } from './build-page';
 import { sampleDeclared } from './sample-workflows';
 
 const LARGE = sampleDeclared('large');
-const MAIN = buildMainWorkflow(LARGE, createPlanFold());
+const MAIN = buildMainWorkflow(LARGE, {
+  planFold: createPlanFold(),
+  paths: posixPaths,
+});
 const PAGE = buildPageWorkflow(LARGE, {
   draw: {} as WorkflowDraw,
   planPane: { checklist: () => null },

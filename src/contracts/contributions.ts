@@ -117,6 +117,21 @@ export interface StageDecl {
   unseenActivity?: ActivityDecl;
   actions?: string[];
   auto?: string;
+  review?: ReviewDecl;
+}
+
+// A stage held for its session's reviewer while the session sits in it idle.
+export interface ReviewDecl {
+  // The row tag while held; its word is also the strip's.
+  heldActivity: ActivityDecl;
+  // The row tag and strip word while the reviewer has sent the session back.
+  revisingWord: string;
+  // A template of what is reviewed; `{plan.file}` and `{plan}` are allowed.
+  subject?: string;
+  // Action ids the reviewer may approve with, the default first.
+  approve: string[];
+  // How many times the reviewer may send one subject back.
+  sendBacks: number;
 }
 
 export type TriggerDecl =

@@ -1,3 +1,4 @@
+import type { CommandSessions } from '../../../contracts/commands';
 import { coreAgentHarnessesSlot } from '../../../contracts/core-state';
 import { DEMO_HARNESS_ID } from '../../../contracts/demo';
 import type { Disposable } from '../../../contracts/disposable';
@@ -19,7 +20,9 @@ import {
   chatSessionSlot,
 } from '../../chat/contract';
 import { contributionsMainKey } from '../../contributions/contract';
+import { demoRunSlot } from '../../demo/contract';
 import { formsMainKey } from '../../forms/contract';
+import { type MailboxMainEvents, mailboxMainKey } from '../../mailbox/contract';
 import {
   type SessionsMainEvents,
   sessionsMainKey,
@@ -58,12 +61,19 @@ import {
 import { createEnabledWorkflows } from '../declared/enabled-workflows';
 import { planFormatReader } from '../declared/plan-format-reader';
 import {
+  type SampleWorkflowId,
+  sampleDeclared,
+} from '../declared/sample-workflows';
+import {
   declaredWorkflows,
   workflowsReader,
 } from '../declared/workflows-reader';
 import { foldFlow, foldRunningState, markUnclaimedWork } from '../flow';
 import { workflowManifest } from '../manifest';
-import { startPlanCapability } from '../plan/plan-capability';
+import {
+  type PlanCapability,
+  startPlanCapability,
+} from '../plan/plan-capability';
 import { createPlanFold } from '../plan/plan-fold';
 import { PLAN_RUNS_FOLDER } from '../plan/plan-reports';
 import { planIsList, planTasksMoved } from '../running-items';
@@ -79,6 +89,7 @@ import { createRunWriter } from './run-writer';
 import { sampleLargeSelfTestScript } from './sample-large-selftest-script';
 import { sampleLevelSelfTestScripts } from './sample-selftest-scripts';
 import { SESSION_NOTE } from './session-note';
+import { createStageReviews, type ReviewOutcome } from './stage-reviews';
 import {
   reportedSteps,
   SET_WORKFLOW_STEP_TOOL,
@@ -93,8 +104,11 @@ type WorkflowApi = MainApi<
   WorkflowChannel,
   Record<never, never>,
   QualifiedEvents<'chat', ChatMainEvents> &
-    QualifiedEvents<'sessions', SessionsMainEvents>
+    QualifiedEvents<'sessions', SessionsMainEvents> &
+    QualifiedEvents<'mailbox', MailboxMainEvents>
 >;
+
+export const PLAN_READ_WAIT_MS = 5_000;
 
 // Folds each owned Chat-tab session's agent events and session events into its
 // flow through the registered workflows, keeps the flows in `flows.json` keyed
@@ -114,11 +128,11 @@ type WorkflowApi = MainApi<
 // hands chat the session note naming `intake task` and the step tool, meters each
 // session's active time and spend and appends a line to `runs.jsonl` when a
 // fold enters a stage that finishes its workflow, writes each open session's
-// flow to `workflow.flows`, and offers a drive run a step report and a task
-// list fold as drive actions. A demo session (an ephemeral open, or a row on
-// the demo harness) opens no flow, so nothing of it reaches `flows.json`;
-// registers the main halves of the `workflow.engine` demo step and the four
-// sample workflows' steps. Exports `addWorkflow`, `signal`, `observe`, and
+// flow to `workflow.flows`, and offers a drive run a step report, a task
+// list fold and a sample workflow's enable as drive actions. A demo session
+// (an ephemeral open, or a row on the demo harness) opens no flow, so nothing
+// of it reaches `flows.json`; registers the main halves of the
+// `workflow.engine` demo step and the four sample workflows' steps. Exports `addWorkflow`, `signal`, `observe`, and
 // `stageFinishes` for whether a flow sits in a stage that finishes its run.
 // Under the self-test, hands the four sample workflows' scripts, each adding
 // its sample declaration.
@@ -131,7 +145,17 @@ type WorkflowApi = MainApi<
 // hook, runs declared actions for the page and the auto-start countdown, and
 // logs the `autoStart` setting on each settings change. Folds each declared
 // workflow's plan through the plan capability, and once flows load runs its
-// plan watch, `set_workflow_plan` and plan report files.
+// plan watch, `set_workflow_plan` and plan report files. A live turn end of a
+// flow that follows a plan folds once the plan watch read the plan again, so
+// a plan written in the turn is in the flow the turn end folds into, or after
+// `PLAN_READ_WAIT_MS` without it, logged; the session's later agent events and
+// clears fold after it, in arrival order.
+// Holds a flow on a stage that declares `review` for the reviewer its
+// presenter route names (`stage-reviews.ts`): every full fold runs the review
+// step before it is saved, each open, presenter change and the demo's end
+// re-checks reviewers, every main-run action ends the record first, and the
+// `approveReview`, `sendBackReview` and `handReviewToUser` commands carry the
+// reviewer's decision.
 export const workflowMainPart: MainPart<typeof workflowManifest> = {
   manifest: workflowManifest,
   start(api: WorkflowApi) {
@@ -140,7 +164,10 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     const chat = api.dependency(chatMainKey);
     const sessions = api.dependency(sessionsMainKey);
     const forms = api.dependency(formsMainKey);
+    const mailbox = api.dependency(mailboxMainKey);
     const rows = api.state.read(sessionsRowsSlot);
+    const demoRun = api.state.read(demoRunSlot);
+    const isDemoRunning = () => demoRun.get()?.running === true;
     const chatSessions = api.state.read(chatSessionSlot);
     const harnesses = api.state.read(coreAgentHarnessesSlot);
     const workflows = createStageList<MainWorkflow>();
@@ -161,7 +188,9 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     // Every `addDeclared` entry, in call order.
     const addedDeclared: DeclaredWorkflow[] = [];
     const declaredRegistry = createDeclaredRegistry((entry) =>
-      addWorkflow(buildMainWorkflow(entry, planFold)),
+      addWorkflow(
+        buildMainWorkflow(entry, { planFold, paths: services.paths }),
+      ),
     );
     // The enabled set again: the contributed declarations `workflow.off`
     // leaves on, then each `addDeclared` one. Publishes it, hands it to
@@ -218,6 +247,8 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     });
     const observers: WorkflowObserver[] = [];
     const bases = new Map<string, FlowBase>();
+    const titleOf = (sessionId: string) =>
+      sessions.label(sessionId) ?? sessionId;
 
     const putFlow = (next: SessionFlow, origin: SignalOrigin) => {
       if (origin === 'live') {
@@ -241,6 +272,11 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     const stageFinishes = (flow: SessionFlow) =>
       workflowOf(flow)?.stages.find((held) => held.id === flow.stage)
         ?.finishes === true;
+
+    // The review of the flow's stage in its registered workflow; null for none.
+    const reviewSpecOf = (flow: SessionFlow) =>
+      workflowOf(flow)?.stages.find((held) => held.id === flow.stage)?.review ??
+      null;
 
     // Writes the run's line when the fold entered a stage that finishes its
     // workflow, and starts the meter's next run.
@@ -275,7 +311,11 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       if (before === null) {
         return;
       }
-      const after = foldFlow(before, signal, workflows.all());
+      const after = reviews.afterFold(
+        before,
+        foldFlow(before, signal, workflows.all()),
+        signal,
+      );
       if (after !== before) {
         putFlow(after, origin);
         if (!isClaimed(before) && isClaimed(after)) {
@@ -285,6 +325,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       }
       tellFolded({ sessionId, before, after, signal, origin, whole: true });
       runWriter.folded(sessionId, before, after, signal);
+      reviews.folded(before, after);
     }
 
     // A replayed event at or before the flow's last save is already in the flow,
@@ -431,7 +472,11 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         return true;
       }, false);
     if (api.drive !== null) {
-      addDriveActions(api.drive, { reportStep, foldTasks });
+      addDriveActions(api.drive, {
+        reportStep,
+        foldTasks,
+        addSample: addSampleForDrive,
+      });
     }
     chat.addInstructions(SESSION_NOTE);
     registerDemoSteps(services);
@@ -483,10 +528,18 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       };
     };
 
-    addWorkflow(buildMainWorkflow(CHECKLIST_DECLARED, planFold));
+    addWorkflow(
+      buildMainWorkflow(CHECKLIST_DECLARED, {
+        planFold,
+        paths: services.paths,
+      }),
+    );
     // A manager's list is its intake ledger: no edit gate, reminder or re-show.
     addWorkflow({
-      ...buildMainWorkflow(MANAGER_DECLARED, planFold),
+      ...buildMainWorkflow(MANAGER_DECLARED, {
+        planFold,
+        paths: services.paths,
+      }),
       tracksChecklist: false,
     });
     contributions.onChanged('workflows', syncDeclared);
@@ -533,9 +586,10 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       autoStart: () => api.settings().autoStart,
       setCountdownEndsAt: (sessionId, countdownEndsAt) =>
         setFlowFields(sessionId, { countdownEndsAt }),
-      runAction: (sessionId, action) => actions.run(sessionId, action),
+      runAction: (sessionId, action) => actions.run(sessionId, action, null),
       sessionName: (flow) =>
         sessions.label(flow.sessionId) ?? services.paths.base(flow.projectDir),
+      waitsForReview: (flow) => isDemoRunning() && reviewSpecOf(flow) !== null,
       isStopped: () => isStopped,
     });
     const actions = createDeclaredActions({
@@ -545,11 +599,98 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       flowOf: (sessionId) => store.get(sessionId),
       signal: (sessionId, signal) => apply(sessionId, signal, 'live'),
       cancelCountdown: (sessionId) => autoStart.cancel(sessionId),
+      reviewActed: (sessionId, callerSessionId) =>
+        reviews.acted(sessionId, callerSessionId),
       isStopped: () => isStopped,
     });
+    const reviews = createStageReviews({
+      log,
+      clock,
+      flowOf: (sessionId) => store.get(sessionId),
+      flows: () => store.all(),
+      setReview: (sessionId, patch) => setFlowFields(sessionId, patch),
+      cancelCountdown: (sessionId) => autoStart.cancel(sessionId),
+      specOf: reviewSpecOf,
+      declOf: (flow) => {
+        const workflow = enabled.workflowOf(flow);
+        const stage = workflow?.decl.stages.find(
+          (held) => held.id === flow.stage,
+        );
+        return workflow === null || stage === undefined
+          ? null
+          : { workflow, stage };
+      },
+      reviewerOf: (sessionId) => {
+        const route = sessions.presenterOf(sessionId);
+        return route !== null && route.reviews ? route.presentIn : null;
+      },
+      isDemoRunning,
+      title: titleOf,
+      mailbox,
+      onReceipt: (listener) => events.on('mailbox.receipt', listener),
+      onTurnStarted: (listener) =>
+        events.on('chat.turnStarted', ({ sessionId, turn }) =>
+          listener(sessionId, turn),
+        ),
+      runAction: (sessionId, shortId, callerSessionId) =>
+        actions.run(sessionId, shortId, callerSessionId),
+    });
+    // A route's removal is its plugin stopping (managers stops before workflow at quit), not an unlink: it changes
+    // no record, and the next open or route change re-checks it. A real unlink comes as a `changed()`.
+    sessions.onPresenterChanged(({ removed }) => {
+      if (!removed) {
+        void whenReady(() => reviews.reviewersChanged(), undefined);
+      }
+    });
+    // The demo's end re-checks every reviewer the demo left alone, then arms
+    // each countdown it held.
+    let wasDemoRunning = isDemoRunning();
+    demoRun.on((run) => {
+      const isRunning = run?.running === true;
+      const demoEnded = wasDemoRunning && !isRunning;
+      wasDemoRunning = isRunning;
+      if (demoEnded) {
+        void whenReady(() => {
+          reviews.reviewersChanged();
+          autoStart.resume();
+        }, undefined);
+      }
+    });
+    // Runs one of the reviewer's commands on its target, the worker, for its
+    // caller, the reviewer; a refusal throws for `run_command` to hand back.
+    const runReviewCommand = async (
+      command: string,
+      run: CommandSessions,
+      decide: (
+        callerId: string,
+        sessionId: string,
+      ) => ReviewOutcome | Promise<ReviewOutcome>,
+    ): Promise<void> => {
+      const qualified = `${workflowManifest.id}.${command}`;
+      const { targetSessionId, callerSessionId } = run;
+      if (targetSessionId === undefined) {
+        throw new Error(
+          `Name the worker: run ${qualified} with session set to the worker's row id.`,
+        );
+      }
+      if (callerSessionId === undefined) {
+        throw new Error(
+          `${qualified} runs from a manager's agent, through run_command.`,
+        );
+      }
+      await ready;
+      if (isStopped) {
+        throw new Error('The workflow plugin stopped: nothing was decided.');
+      }
+      const outcome = await decide(callerSessionId, targetSessionId);
+      if (!outcome.ok) {
+        throw new Error(outcome.refusal);
+      }
+      log(outcome.text);
+    };
     observe(autoStart);
     // Started once flows load, so its follow of every held flow sees them.
-    let planCapability: Disposable | null = null;
+    let planCapability: PlanCapability | null = null;
     void ready.then(() => {
       if (isStopped) {
         return;
@@ -572,12 +713,12 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         workflowOf: (flow) => enabled.workflowOf(flow),
       });
     });
-    api.channel.handle('runAction', ({ sessionId, action }) =>
+    api.channel.handle('runAction', ({ sessionId, action, callerSessionId }) =>
       ready.then(async () => {
         if (isStopped) {
           return;
         }
-        await actions.run(sessionId, action);
+        await actions.run(sessionId, action, callerSessionId);
       }),
     );
     sessions.addHookHandler(
@@ -627,6 +768,10 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       const base = bases.get(sessionId);
       if (base !== undefined) {
         apply(sessionId, { type: 'baseSet', base }, 'observed');
+      }
+      const opened = store.get(sessionId);
+      if (opened !== null) {
+        reviews.opened(opened);
       }
     };
 
@@ -682,27 +827,67 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         }, undefined);
       },
     );
+    // Per session, the folds behind a turn end still waiting on its plan read;
+    // a later agent event or clear of the session folds after them.
+    const foldsWaiting = new Map<string, Promise<void>>();
+    const waitBehind = (sessionId: string, folding: Promise<void>) => {
+      const folded = folding.catch((error: unknown) => {
+        log(`fold of ${sessionId} not applied: ${errorText(error)}`);
+      });
+      foldsWaiting.set(sessionId, folded);
+      void folded.then(() => {
+        if (foldsWaiting.get(sessionId) === folded) {
+          foldsWaiting.delete(sessionId);
+        }
+      });
+    };
+    // Runs `fold` once the session's waiting folds settle, at once with none,
+    // and not after a stop; a wait `fold` returns holds the session's later
+    // folds behind it.
+    const foldInOrder = (
+      sessionId: string,
+      fold: () => Promise<void> | null,
+    ) => {
+      const waiting = foldsWaiting.get(sessionId);
+      const folding =
+        waiting === undefined
+          ? fold()
+          : waiting.then(() => (isStopped ? undefined : (fold() ?? undefined)));
+      if (folding !== null) {
+        waitBehind(sessionId, folding);
+      }
+    };
     events.on('sessions.hostSessionChanged', ({ id, info }) => {
       const hostSessionId = info.sessionId;
-      void whenReady(() => {
-        if (hostSessionId !== null) {
-          store.rekey(id, hostSessionId);
-        }
-        turnWork.forget(id);
-        runMeter.cleared(id);
-        apply(id, { type: 'cleared' }, 'live');
-      }, undefined);
+      void whenReady(
+        () =>
+          foldInOrder(id, () => {
+            if (hostSessionId !== null) {
+              store.rekey(id, hostSessionId);
+            }
+            turnWork.forget(id);
+            runMeter.cleared(id);
+            apply(id, { type: 'cleared' }, 'live');
+            return null;
+          }),
+        undefined,
+      );
     });
     // Heard after `sessions.hostSessionChanged`; `sessionId` is the flow's key.
     events.on('chat.sessionCleared', ({ sessionId }) => {
-      void whenReady(() => {
-        turnWork.forget(sessionId);
-        apply(
-          sessionId,
-          { type: 'conversationCleared', at: clock.now() },
-          'live',
-        );
-      }, undefined);
+      void whenReady(
+        () =>
+          foldInOrder(sessionId, () => {
+            turnWork.forget(sessionId);
+            apply(
+              sessionId,
+              { type: 'conversationCleared', at: clock.now() },
+              'live',
+            );
+            return null;
+          }),
+        undefined,
+      );
     });
     events.on('sessions.ended', ({ sessionId }) => {
       void whenReady(() => {
@@ -714,44 +899,99 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         store.drop(sessionId);
       }, undefined);
     });
-    events.on(
-      'chat.agentEvent',
-      ({ sessionId, hostSessionId, event, replayed }) => {
-        void whenReady(() => {
-          const flow = store.get(sessionId);
-          if (flow === null) {
-            return;
-          }
-          runMeter.note(sessionId, event);
-          if (replayed) {
-            tellObservers((observer) => observer.replaying(sessionId));
-          } else {
-            turnWork.note(sessionId, event);
-          }
-          const fromCurrentHost = store.hostIdOf(sessionId) === hostSessionId;
-          for (const signal of signalOf(
-            event,
-            flow,
-            fromCurrentHost,
-            services.paths,
-          )) {
-            if (replayed) {
-              applyReplayed(sessionId, signal, event.at);
-            } else {
-              apply(sessionId, signal, 'live');
+    // Folds one signal of an agent event; a turn end also marks unclaimed work
+    // and tells the turn-end listeners.
+    const foldAgentSignal = (
+      sessionId: string,
+      signal: WorkflowSignal,
+      at: number,
+      replayed: boolean,
+    ) => {
+      if (replayed) {
+        applyReplayed(sessionId, signal, at);
+      } else {
+        apply(sessionId, signal, 'live');
+      }
+      if (signal.type === 'turnEnded') {
+        if (!replayed) {
+          applyUnclaimedWork(sessionId);
+        }
+        for (const listener of turnEndedListeners) {
+          listener(sessionId);
+        }
+      }
+    };
+
+    // The wait-limit timers still pending, which a stop clears so none logs after it.
+    const planReadLimits = new Set<ReturnType<typeof services.timers.set>>();
+
+    // Resolves once `planRead` settles, or after `PLAN_READ_WAIT_MS`, logged.
+    const planReadOrWaitLimit = (sessionId: string, planRead: Promise<void>) =>
+      new Promise<void>((resolve) => {
+        const limit = services.timers.set(() => {
+          planReadLimits.delete(limit);
+          log(
+            `plan read for ${titleOf(sessionId)} still running after ${PLAN_READ_WAIT_MS / 1000}s: turn end folds without it`,
+          );
+          resolve();
+        }, PLAN_READ_WAIT_MS);
+        planReadLimits.add(limit);
+        void planRead.then(() => {
+          planReadLimits.delete(limit);
+          services.timers.clear(limit);
+          resolve();
+        });
+      });
+
+    // Folds the agent event's signals in order. A live turn end waits for the
+    // plan watch's read of the plan its flow follows, within the wait limit,
+    // then folds with the signals after it: returns that wait, else null once
+    // all folded. A read that fails is logged by the plan watch, and the turn
+    // end still folds; a read past the limit signals its plan when it lands.
+    const foldAgentEvent = ({
+      sessionId,
+      hostSessionId,
+      event,
+      replayed,
+    }: ChatMainEvents['agentEvent']): Promise<void> | null => {
+      const flow = store.get(sessionId);
+      if (isStopped || flow === null) {
+        return null;
+      }
+      runMeter.note(sessionId, event);
+      if (replayed) {
+        tellObservers((observer) => observer.replaying(sessionId));
+      } else {
+        turnWork.note(sessionId, event);
+      }
+      const fromCurrentHost = store.hostIdOf(sessionId) === hostSessionId;
+      const signals = signalOf(event, flow, fromCurrentHost, services.paths);
+      for (const [index, signal] of signals.entries()) {
+        const planRead =
+          signal.type === 'turnEnded' && !replayed
+            ? (planCapability?.readPlanBeforeTurnEnd(sessionId) ?? null)
+            : null;
+        if (planRead !== null) {
+          return planReadOrWaitLimit(sessionId, planRead).then(() => {
+            if (isStopped || store.get(sessionId) === null) {
+              return;
             }
-            if (signal.type === 'turnEnded') {
-              if (!replayed) {
-                applyUnclaimedWork(sessionId);
-              }
-              for (const listener of turnEndedListeners) {
-                listener(sessionId);
-              }
+            for (const rest of signals.slice(index)) {
+              foldAgentSignal(sessionId, rest, event.at, replayed);
             }
-          }
-        }, undefined);
-      },
-    );
+          });
+        }
+        foldAgentSignal(sessionId, signal, event.at, replayed);
+      }
+      return null;
+    };
+
+    events.on('chat.agentEvent', (heard) => {
+      void whenReady(
+        () => foldInOrder(heard.sessionId, () => foldAgentEvent(heard)),
+        undefined,
+      );
+    });
 
     // The tool session a self-test call stands for, under the flow's host id.
     const selfTestToolSession = (sessionId: string) => ({
@@ -801,7 +1041,27 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
           },
         };
       },
+      addSample: (id) => selfTestHooks.addDeclared(sampleDeclared(id)),
     };
+    // Enables the sample `id` for the rest of the run, once however often it
+    // is called; `shadowed` when the enabled declaration of its id is a
+    // contributed one, not an added one.
+    function addSampleForDrive(id: SampleWorkflowId): {
+      workflow: string;
+      shadowed: boolean;
+    } {
+      const sample = sampleDeclared(id);
+      const isAdded = addedDeclared.some((entry) => entry.id === sample.id);
+      if (!isAdded) {
+        selfTestHooks.addDeclared(sample);
+      }
+      const shadowed = enabled
+        .enabledWorkflows()
+        .some(
+          (entry) => entry.id === sample.id && !addedDeclared.includes(entry),
+        );
+      return { workflow: sample.id, shadowed };
+    }
     if (services.selfTest !== null) {
       const selfTest = services.selfTest;
       const deps = {
@@ -831,12 +1091,33 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       }
     }
     return {
-      commands: {},
+      commands: {
+        approveReview: (run) =>
+          runReviewCommand('approveReview', run, (callerId, sessionId) =>
+            reviews.approve(
+              callerId,
+              sessionId,
+              run.arg === '' ? null : run.arg,
+            ),
+          ),
+        sendBackReview: (run) =>
+          runReviewCommand('sendBackReview', run, (callerId, sessionId) =>
+            reviews.sendBack(callerId, sessionId, run.arg),
+          ),
+        handReviewToUser: (run) =>
+          runReviewCommand('handReviewToUser', run, (callerId, sessionId) =>
+            reviews.handToUser(callerId, sessionId),
+          ),
+      },
       ready() {
         void whenReady(openRowsAlreadyOpen, undefined);
       },
       dispose: () => {
         isStopped = true;
+        for (const limit of planReadLimits) {
+          services.timers.clear(limit);
+        }
+        planReadLimits.clear();
         autoStart.stop();
         planCapability?.dispose();
         for (const sessionId of [...ledgerWatches.keys()]) {

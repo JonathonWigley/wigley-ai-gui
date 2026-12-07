@@ -2,14 +2,14 @@ import type { Disposable } from '../../../contracts/disposable';
 import type { PluginLog } from '../../../contracts/log';
 import type { PresenterRoute } from '../../../contracts/presenter-route';
 import { errorText } from '../../../shared/error-text';
-import type { PresenterRouteHandle } from '../contract';
+import type { PresenterChange, PresenterRouteHandle } from '../contract';
 
 type Route = (ownerSessionId: string) => PresenterRoute | null;
 
 export interface PresenterRoutes {
   add(route: Route): PresenterRouteHandle;
   presenterOf(ownerSessionId: string): PresenterRoute | null;
-  onChanged(listener: () => void): Disposable;
+  onChanged(listener: (change: PresenterChange) => void): Disposable;
 }
 
 // The presenter routes other plugins register, by the rules of
@@ -18,11 +18,13 @@ export interface PresenterRoutes {
 // registration, so one function added twice is two.
 export function createPresenterRoutes(log: PluginLog): PresenterRoutes {
   const routes: { route: Route }[] = [];
-  const listeners = new Set<{ listener: () => void }>();
-  const fireListeners = () => {
+  const listeners = new Set<{
+    listener: (change: PresenterChange) => void;
+  }>();
+  const fireListeners = (change: PresenterChange) => {
     for (const registration of [...listeners]) {
       try {
-        registration.listener();
+        registration.listener(change);
       } catch (error) {
         log(`presenter listener failed: ${errorText(error)}`);
       }
@@ -44,13 +46,13 @@ export function createPresenterRoutes(log: PluginLog): PresenterRoutes {
       return {
         changed: () => {
           if (isRegistered()) {
-            fireListeners();
+            fireListeners({ removed: false });
           }
         },
         dispose: () => {
           if (isRegistered()) {
             routes.splice(routes.indexOf(registration), 1);
-            fireListeners();
+            fireListeners({ removed: true });
           }
         },
       };

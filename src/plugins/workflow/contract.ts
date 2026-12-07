@@ -228,6 +228,25 @@ export interface RunStart {
   written: boolean;
 }
 
+// Where a stage review stands: held for the reviewer, sent back to the session,
+// or released to the stage's own state.
+export type StageReviewState = 'held' | 'revising' | 'released';
+
+// The review of the stage `stage`, which declares one. `handOff` is the
+// reviewer's `stage-held` message and the reviewer's turn that took it in,
+// null before it is sent.
+export interface StageReview {
+  stage: StageId;
+  state: StageReviewState;
+  // The reviewing row id; null once released.
+  reviewer: string | null;
+  // Rendered at hold time; '' for none.
+  subject: string;
+  // When the hold began, epoch ms.
+  heldAt: number;
+  handOff: { messageId: number; takenInTurn: number | null } | null;
+}
+
 export interface SessionFlow {
   sessionId: string;
   projectDir: string;
@@ -263,6 +282,10 @@ export interface SessionFlow {
   runningSubagents: readonly string[];
   // Moved only by a `baseSet`; never saved, so a loaded flow has none.
   base: FlowBase | null;
+  // The current stage's review; null while none was held.
+  review: StageReview | null;
+  // Send-backs used, by rendered review subject.
+  reviewSendBacks: Readonly<Record<string, number>>;
 }
 
 export type WorkflowSignal =
@@ -312,6 +335,16 @@ export type SkillStartedSignal = Extract<
   { type: 'skillStarted' }
 >;
 
+// A stage's review as main runs it.
+export interface MainStageReview {
+  // What is reviewed for `flow`; '' for none.
+  subject(flow: SessionFlow): string;
+  // Declared action ids, the default first.
+  approve: readonly string[];
+  // How many times the reviewer may send one subject back.
+  sendBacks: number;
+}
+
 export interface MainStage {
   id: StageId;
   // The stage's place in its workflow's `stages`, ascending.
@@ -325,6 +358,8 @@ export interface MainStage {
   reportedAs?: string;
   // True for a stage whose entry finishes the workflow's run.
   finishes?: boolean;
+  // Left out: the stage is never held for review.
+  review?: MainStageReview;
 }
 
 export interface MainWorkflow {
@@ -381,6 +416,8 @@ export function sampleFlow(
     turnStartedAt: null,
     runningSubagents: [],
     base: null,
+    review: null,
+    reviewSendBacks: {},
     ...fields,
   };
 }
@@ -480,10 +517,29 @@ export function statusText(label: string, status: StageStatus | null): string {
   return detailLine(label, status ?? '');
 }
 
+// Whether `flow` is held for its reviewer.
+export function isHeldForReview(flow: SessionFlow): boolean {
+  return flow.review?.state === 'held';
+}
+
+// The stage's label and status, the review's word in the status's place while
+// held or revising: 'Make · plan approval', 'Build · running'.
+export function stageStatusText(stage: PageStage, flow: SessionFlow): string {
+  const word = reviewWord(stage, flow);
+  return word === null
+    ? statusText(stage.label, stage.status(flow))
+    : detailLine(stage.label, word);
+}
+
+// The review's word `stage` shows for `flow` while held or revising, even
+// while a turn runs; null otherwise.
+export function reviewWord(stage: PageStage, flow: SessionFlow): string | null {
+  return reviewActivity(stage, flow)?.word ?? null;
+}
+
 // A stage's status text, then what its stage adds: 'Build · running 3/9'.
 export function statusLine(stage: PageStage, flow: SessionFlow): string {
-  const text = statusText(stage.label, stage.status(flow));
-  return text + (stage.statusProgress?.(flow) ?? '');
+  return stageStatusText(stage, flow) + (stage.statusProgress?.(flow) ?? '');
 }
 
 export interface StageActionSpec {
@@ -520,6 +576,8 @@ export interface PageStage {
   // The chip's input and the strip's input still carry it for a user layout.
   detail(flow: SessionFlow): string;
   // What the stage is doing for this flow; null for a stage with no status.
+  // A review held or revising in the stage reads in its place
+  // (`stageStatusText`).
   status(flow: SessionFlow): StageStatus | null;
   // What follows the status text in the status line and the label of the
   // stepper's current step, its separator included: ' 3/9', ' · round 2'. Left
@@ -536,6 +594,15 @@ export interface PageStage {
   // turn ends in the stage while another session is the active one, until the
   // user views the session or the flow is busy again. The chip keeps its tag.
   unseenActivity?: RowActivity;
+  // Left out: the stage is never held for review.
+  review?: PageStageReview;
+}
+
+// What a reviewed stage shows: `heldActivity` on the row while held, and
+// `revisingWord` while sent back.
+export interface PageStageReview {
+  heldActivity: RowActivity;
+  revisingWord: string;
 }
 
 // Above chat's done, below chat's working: the stage's word replaces a finished
@@ -543,12 +610,40 @@ export interface PageStage {
 export const STAGE_ACTIVITY_RANK = 15;
 
 // The row activity `stage` shows for `flow`, null for none: none while busy,
+// the review's `heldActivity` while held, its `revisingWord` while revising,
 // else the stage's own `rowActivity`.
 export function shownRowActivity(
   stage: PageStage,
   flow: SessionFlow,
 ): RowActivity | null {
-  return isBusy(flow) ? null : (stage.rowActivity ?? null);
+  if (isBusy(flow)) {
+    return null;
+  }
+  return reviewActivity(stage, flow) ?? stage.rowActivity ?? null;
+}
+
+// A record of another stage counts for nothing.
+function reviewActivity(
+  stage: PageStage,
+  flow: SessionFlow,
+): RowActivity | null {
+  const { review } = stage;
+  const record = flow.review;
+  if (review === undefined || record === null || record.stage !== stage.id) {
+    return null;
+  }
+  switch (record.state) {
+    case 'held':
+      return review.heldActivity;
+    case 'revising':
+      return {
+        word: review.revisingWord,
+        tone: 'idle',
+        rank: STAGE_ACTIVITY_RANK,
+      };
+    case 'released':
+      return null;
+  }
 }
 
 // Where a fold's signal came from. 'live' is a live event or a workflow's action;
@@ -585,13 +680,15 @@ export interface WorkflowObserver {
 // since the fake harness calls no MCP tool, and `foldTasks` folds `items` as a
 // live `tasksChanged` and touches the turn's list, since it runs no `intake`.
 // `addDeclared` enables a declared workflow beside the contributed ones,
-// whatever `workflow.off` lists, until the dispose.
+// whatever `workflow.off` lists, until the dispose. `addSample` enables the
+// sample declaration `id` as `addDeclared` does, until the dispose.
 export interface WorkflowSelfTestHooks {
   forgetFlows(projectDir: string): void;
   onMainTurnEnded(listener: (sessionId: string) => void): Disposable;
   callStepTool(sessionId: string, step: string): void;
   foldTasks(sessionId: string, items: readonly ChecklistItem[]): void;
   addDeclared(workflow: DeclaredWorkflow): Disposable;
+  addSample(id: 'small' | 'medium' | 'large' | 'spike'): Disposable;
 }
 
 // The relay hook the `auri` checklist gate asks. Any request line; the reply
@@ -610,8 +707,13 @@ export const workflowDeclaredSlot: KeyedSlotKey<
 export interface WorkflowChannel extends ChannelShape {
   invoke: {
     // Runs a declared action, by its short command id, or `cancelCountdown` on
-    // the session's flow; rejects with main's error text.
-    runAction(arg: { sessionId: string; action: string }): Promise<void>;
+    // the session's flow; rejects with main's error text. `callerSessionId` is
+    // the row whose command ran it, null for the user.
+    runAction(arg: {
+      sessionId: string;
+      action: string;
+      callerSessionId: string | null;
+    }): Promise<void>;
   };
   messages: Record<never, never>;
 }
@@ -735,10 +837,12 @@ export interface PageWorkflow {
   checklist?(flow: SessionFlow): ChecklistView | null;
   // Runs one of its stages' action commands for the session `workflow.stageAction`
   // names, after the engine's gate; a reject is logged and toasted.
+  // `callerSessionId` is the row whose command ran it, null for the user.
   runAction(
     sessionId: string,
     command: string,
     flow: SessionFlow,
+    callerSessionId: string | null,
   ): Promise<void>;
   // The countdown's text, null while none runs; the chip and strip tick while it
   // is not null.

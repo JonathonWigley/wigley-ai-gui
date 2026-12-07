@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { posixPaths } from '../../../shared/paths/posix-paths';
 import {
   actionCommandShortId,
   CHECKLIST_WORKFLOW_ID,
@@ -32,7 +33,10 @@ const SPIKE = sampleDeclared('spike');
 
 // The four samples' main halves, by `order` as the engine keeps them.
 const WORKFLOWS: readonly MainWorkflow[] = IDS.map((id) =>
-  buildMainWorkflow(sampleDeclared(id), NO_PLAN_FOLD),
+  buildMainWorkflow(sampleDeclared(id), {
+    planFold: NO_PLAN_FOLD,
+    paths: posixPaths,
+  }),
 ).sort((a, b) => a.order - b.order);
 
 const mainOf = (id: string): MainWorkflow => {

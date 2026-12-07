@@ -385,6 +385,10 @@ plugin features need.
   (`src/plugins/workflow/main/task-ledger-watch.ts`) builds the `IntakeRun` from the process runner, and the next
   reader of `intake` needs it too. Move it beside `IntakeRun` when the Managers Gaps Plan's reader lands. Source:
   Checklist Fix Plan review.
+- **Manager command ok texts never reach the manager** — *needs a feature plan*: `run_command` answers `Ran <id>.` for
+  a command that resolved, so the ok text of `workflow.approveReview` and `workflow.sendBackReview`
+  (`src/plugins/workflow/main/stage-reviews.ts`, which carries the send-backs left) is lost. Give `run_command` a
+  result channel for a command's text. Source: the plan-ready-hold review.
 
 ## Platform and packaging
 
@@ -606,11 +610,6 @@ User-facing features, those other work builds on first.
   pulling them (`transcript-search`). Keep one dated topic line per session (its title, plus the research ids and
   decisions it touched), and push a short recent-topics list into a manager at start and after compaction, beside
   `decision show` and `research cards`. Research R30 gap G11.
-- **A plan-ready hold for the manager's review** — *needs a feature plan*: a worker at its Large workflow's plan-ready
-  stage reaches its manager only as a `worker-stopped` event, and the manager runs clear-and-make by hand
-  (`agent-plugin/rules/manager.md` § Moving a worker from plan to make). Hold the worker at plan-ready for the manager's
-  review, as a form is held, so the review is a state the app tracks (R33 G9, app half). Source: research R33,
-  managers/D10.
 - **Reference images in the brief and beside the render** — *needs a feature plan*: a brief for work with a look names
   its reference in prose today. `start_session` takes reference image paths, so the reference
   travels with the worker as data, and the forms popup draws a look item's reference beside its render (R33 V4, app
@@ -845,6 +844,16 @@ User-facing features, those other work builds on first.
   tests:` and flags every event of this repo's checks work while it lasts. Skip a marker inside a string literal, or
   match it only at a call's start. Seen in the worker-stop-gates live check. Source:
   `docs/features/worker-stop-gates/design.md` § Worker facts.
+- **The Managers section shows no "plan approval" on a held worker** — *needs a decision*: a manager's workers sit in
+  the Managers section, whose worker line (`src/plugins/managers/page/worker-line.ts`) draws time, tokens, model and
+  effort, and an activity only as an emphasised tag. A worker held for its manager's plan review so shows only a
+  hollow dot there, while the plain session list reads "plan approval". To decide with the rest of the Managers
+  section's look: whether the worker line shows the plain activity word. Source: the plan-ready-hold live check (user:
+  design it later with the section's look).
+- **The drive's managers seed attaches no workers** — *agent-ready*: `managers.seed` refuses with "managers seed boss
+  has no domain yet" since a manager needs a domain charter to attach workers. Have the seed write a stand-in
+  `domain.json` (`manager_session` the seed manager) under the run home's `wigley-agents/domains/` and point
+  `DECISION_DOMAINS_ROOT` at it, as the plan-ready-hold live check did by hand. Source: the plan-ready-hold live check.
 
 ## Code cleanup
 
@@ -964,6 +973,14 @@ Duplication and drift with no user-visible defect.
   `forgetWritten`, `letGoOfProcess`, `takeIn` and the replay path in `src/plugins/chat/main/chat-sessions.ts`, each
   carrying a long comment to explain them. Move waiter settling into one module with its own table tests, so one place
   owns when each waiter settles. Source: the messaging rebuild re-review (manager's pick: follow-up).
+- **A `heldReviewerOf` helper shared by managers' stop reports and review reminder** — *needs a decision*: both
+  (`src/plugins/managers/main/stop-reports.ts`, `review-reminder.ts`) read a flow's reviewer when it is held for a
+  manager. A shared helper crosses the workflow and managers boundary, so where it lives is a boundary call. Source:
+  the plan-ready-hold review.
+- **`SampleWorkflowId` moves into `workflow/contract.ts`** — *agent-ready*: `addSample` in
+  `src/plugins/workflow/contract.ts` types its id as a literal union. Move `SampleWorkflowId` into `contract.ts`, so
+  `declared/`, `page/` and `main/` import it from there; the layer rules forbid `contract.ts` importing `declared/`.
+  Source: the plan-ready-hold review.
 
 ## Latent defects and tests
 
@@ -1459,3 +1476,22 @@ because the earlier items rewrite many of these tests anyway.
   matches the glob with the claim rule (`claimCoversPath`, where `*` stops at `/`), so a claim on `src/sub/x.md` is
   not warned of. Match commit pathspecs with git's own glob rules (or ask git: `git ls-files -- <pathspec>`), with a
   row in `src/plugins/board/main/hook-handlers.test.ts`. Source: the messaging rebuild re-review 2 (user: follow-up).
+- **A flow entering a reviewed stage while busy holds anyway** — *needs a decision*: `review-fold.ts` writes `held` on
+  entry even when a turn or subagent still runs. To decide: whether a busy entry waits for idle before it holds.
+  Source: the plan-ready-hold review.
+- **`reviewSendBacks` counts are never pruned** — *agent-ready*: `SessionFlow.reviewSendBacks` keeps one count per
+  rendered subject for the life of the flow, so old plan files stay in `flows.json`. Prune a subject that no record
+  or plan names any more. Source: the plan-ready-hold review.
+- **`addSampleForDrive` has no test** — *agent-ready*: `start.test.ts` runs the workflow main part with
+  `drive: null`, so the drive action's repeat-call and `shadowed` rules are unchecked. Give the harness a drive fake
+  and add the rows. Source: the plan-ready-hold review.
+- **A `read` receipt with no known latest turn leaves a hold named by nothing** — *needs a decision*: a
+  `stage-held` whose receipt is `read` while chat knows no latest turn of the reviewer writes no `takenInTurn`, so
+  neither the review reminder nor a resend names the hold. Unlikely in use. Source: the plan-ready-hold review.
+- **A `revising` record can still be released at quit** — *agent-ready*: if a worker's turn ends between the managers
+  plugin stopping and workflow stopping, `review-fold.ts` folds the turn end with no reviewer and releases the
+  record. The window is narrow. Treat a reviewer missing because its route was removed like the removal itself: leave
+  the record for the next open to re-check. Source: the plan-ready-hold restart fix.
+- **A late `addSample` triggers no review re-check** — *agent-ready*: a sample workflow added after a worker already
+  sits at its reviewed stage writes no hold until the next route change or open. Re-check the open sessions when a
+  sample is added. Source: the plan-ready-hold restart debugging.

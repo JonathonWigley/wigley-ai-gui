@@ -7,7 +7,8 @@ import { type Initiative, needYouCount } from '../contract';
 
 export interface ManagerBaseInput {
   initiatives: readonly Initiative[];
-  // `forms.held` holds a round this manager reviews, at either stop.
+  // `forms.held` holds a round this manager reviews, at either stop, or a worker's flow is held for its review
+  // (`isHeldForReview`, `review.reviewer` this row).
   reviewing: boolean;
   // The manager's row shows Needs you.
   waiting: boolean;

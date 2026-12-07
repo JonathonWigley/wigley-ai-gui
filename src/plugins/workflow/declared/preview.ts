@@ -1,6 +1,8 @@
 // A declared workflow's layout preview samples: one flow per stage, in stage
 // order, idle, with the sample checklist or plan its side pane reads and the
-// countdown running on an `auto` stage.
+// countdown running on an `auto` stage. A stage that declares `review` is
+// followed by three more samples of it, held, revising and released, with no
+// countdown.
 
 import type { Paths } from '../../../contracts/paths';
 import {
@@ -10,7 +12,11 @@ import {
   sampleChecklist,
   sampleFlow,
   type SessionFlow,
+  type StageId,
+  type StageReview,
+  type StageReviewState,
 } from '../contract';
+import { renderReviewSubject } from './review-subject';
 import { planCounterOf, templateVariables } from './templates';
 
 // The folder every sample flow names.
@@ -18,6 +24,15 @@ export const PREVIEW_PROJECT_DIR = 'Workflow preview';
 
 // How long a sample countdown has left.
 const SAMPLE_COUNTDOWN_MS = 10_000;
+
+// The reviewing row a sample review names while held or revising.
+const SAMPLE_REVIEWER = 'sample-manager';
+
+const REVIEW_SAMPLE_STATES: readonly StageReviewState[] = [
+  'held',
+  'revising',
+  'released',
+];
 
 const SAMPLE_CHECKLIST = ['Read the code', 'Make the change', 'Run the tests'];
 
@@ -41,17 +56,55 @@ export function previewFlows(
   const isPlanPane = decl.sidePane.kind === 'plan';
   const plan = isPlanPane ? samplePlan(workflow, paths) : null;
   const checklist = isPlanPane ? null : sampleChecklist(SAMPLE_CHECKLIST, 1);
-  return decl.stages.map((stage) =>
+  const sample = (stage: StageId, fields: Partial<SessionFlow>) =>
     sampleFlow(sessionId, PREVIEW_PROJECT_DIR, {
       workflow: workflow.id,
-      stage: stage.id,
+      stage,
       checklist,
       checklistReported: checklist !== null,
       plan,
+      ...fields,
+    });
+  return decl.stages.flatMap((stage) => {
+    const first = sample(stage.id, {
       countdownEndsAt:
         stage.auto === undefined ? null : now + SAMPLE_COUNTDOWN_MS,
-    }),
-  );
+    });
+    if (stage.review === undefined) {
+      return [first];
+    }
+    const subject = renderReviewSubject(
+      stage.review.subject,
+      workflow,
+      first,
+      paths,
+    );
+    const reviewed = REVIEW_SAMPLE_STATES.map((state) =>
+      sample(stage.id, {
+        countdownEndsAt: null,
+        review: sampleStageReview(stage.id, state, subject, now),
+      }),
+    );
+    return [first, ...reviewed];
+  });
+}
+
+// A sample review of `stage` in `state`, its hand-off not yet sent; a released
+// one names no reviewer.
+export function sampleStageReview(
+  stage: StageId,
+  state: StageReviewState,
+  subject: string,
+  heldAt: number,
+): StageReview {
+  return {
+    stage,
+    state,
+    reviewer: state === 'released' ? null : SAMPLE_REVIEWER,
+    subject,
+    heldAt,
+    handOff: null,
+  };
 }
 
 function samplePlan(

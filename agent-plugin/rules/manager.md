@@ -22,7 +22,8 @@
 - **When a worker stops** — the worker events, a nudge with `send_message`, or a form to the user.
 - **A worker blocked on another session** — a worker's `blocker` naming a lock, clone or tree another session holds: reach the holder's manager in the same turn.
 - **When the user stops you** — the hold on your mailbox, naming it while it lasts, and `move_on` once you judge the matter closed.
-- **Moving a worker from plan to make** — reading the plan, then the stage action a manager runs on its own worker.
+- **Moving a worker from plan to make** — a worker's plan held for you: the `stage-held` message, reading the plan,
+  then approve, send back or hand to the user, with the refusals, the reminder and the user's override.
 - **Closing a worker** — `sessions.closeSession` on a finished worker, which queues its retro.
 - **Follow-ups** — after each result, start each follow-up now or leave it for later: your call unless the user stated a timing.
 - **Asking for a retro** — `auto-retro.retroNow` when the user corrects the manager or sets a standing rule.
@@ -667,19 +668,65 @@ your turn leads with a `[Stop hold]` line naming how many messages wait.
 
 ## Moving a worker from plan to make
 
-When a `worker-stopped` event's workflow line names a Large workflow at its plan-ready stage, review the plan as you review a
-form, then run that workflow's clear-and-make action on the worker.
+When your worker's workflow reaches a stage that declares a manager review (the Large workflow's plan-ready stage), the
+app holds that stage for you. The worker's stop sends no `worker-stopped`; you get a `stage-held` message instead. It
+comes into your running turn like a stop and starts you when you are at rest. Its body names the worker, its row, the
+workflow and stage, and the plan file, then lists the three commands below with the worker's row. A worker with no
+manager is never held.
 
-1. Read the plan's `plan.md`, at the path the worker's `result` message or its plan report names.
+1. Read the plan file the message names.
 2. Check it against the user's ask and the user's decisions: each requirement has a task or a doc, and no task builds
    what the user ruled out. For work with a look, each look task names its reference, its layout mock when there is
    no artist layout, and the renders the user signs off.
-3. A gap goes back to the worker with `send_message`, naming what is missing. Run clear-and-make on the next
-   plan-ready `worker-stopped` event, after reading the fix.
+3. Run exactly one of these commands, each through `run_command` with `session` the worker's row id:
+   - **Approve**: `workflow.approveReview`, `arg` `''` for the default action (Clear & make) or an action id the
+     message lists, such as `makeInNewSession`. The worker moves on to make.
+   - **Send back**: `workflow.sendBackReview`, `arg` your note naming what is missing or wrong. The worker gets a
+     `stage-sent-back` message with your note and revises the plan; its next idle turn end holds the stage for you
+     again, and a new `stage-held` follows. A plan takes at most 2 send-backs, counted per plan file; the message
+     says how many are left. Read the fix before you approve.
+   - **Hand to the user**: `workflow.handReviewToUser` with no arg, for a plan that needs a decision only the user
+     can make. The hold ends and the worker reads ready to make for the user. Then tell the user why: put it in the
+     form you send the user now, or else send it with `tell_user`.
 
-To run clear-and-make, call `run_command` with the command `workflow.<workflow id>-clearAndMake`, each `:` in the
-workflow id written as `-` (`my-plugin:large` gives `workflow.my-plugin-large-clearAndMake`), and `session` the
-worker's row id. `list_commands` shows the exact id.
+The command refuses with its reason in the reply, and the worker's review stays as it was unless the refusal says it
+changed. A refusal reads:
+
+- `"<worker>" is not held for review: it has no review at its stage.`, `… it is being revised after a send-back.` or
+  `… it was handed to the user.`
+- `"<worker>" is held for another manager's review, not yours.`
+- `"<arg>" is not an action this review approves: use "" or one of <ids>.`
+- `"<worker>" is busy: approve once its turn ends.`
+- `"<worker>" is busy: send it back once its turn ends.`
+- `The note is empty: write what the worker should change.`
+- `2 of 2 used: approve it or hand it to the user`
+- `The note did not reach "<worker>": <reason>. It stays held for your review.` or, when the review changed
+  meanwhile, `The note did not reach "<worker>": <reason>. Its review changed meanwhile.`
+- an approval whose action did not run: `<action> did not run for "<worker>": the workflow log says why.`, or failed:
+  `<action> failed for "<worker>": <error>.`, followed by one ending: `It is still held for your review.` (run the
+  command again after reading the workflow log), `Its review changed meanwhile.` (read the worker's state before you
+  act), or `Its review ended: it left <stage> or started a turn.` (the hold is gone)
+- `The workflow plugin stopped: nothing was decided.` (the run fails: the app is shutting down, so nothing changed)
+
+A stage action you run on a worker through `run_command` fails with an error, rather than reading as run, when there
+is nothing to run: `nothing to run for <command> in <name>`, `no shown session for <action>` or `preview runs
+nothing for <command>`.
+
+A held plan waits for you with no countdown, and you never block on it (managers/D33): end your turn with other work in
+hand when you must. The hold outlasts your own stop and an app restart. When a turn of yours ends with a held plan
+you have not acted on, the app sends one `review-reminder`; its stages paragraph reads: `Worker stages wait for your
+review: <entry>; <entry>. Act on each with run_command, session set to the worker's row: workflow.approveReview (arg: an
+action id, or '' for the default), workflow.sendBackReview (arg: your note) or workflow.handReviewToUser (then tell the
+user why in your form or with tell_user). This reminder comes once per hold.` Each entry names the worker, its row, the stage and the plan file. The
+reminder also names a plan whose `stage-held` never reached you, at the end of a later turn, one that started after
+the hold. A plan held before an app restart is named only when you had already taken in its `stage-held`; any other
+gets a fresh or owed `stage-held` instead. Act on each in this turn or a later one.
+
+The user may act first: their own Clear & make or Make in new session on the worker ends the hold, and you get a
+`stage-released` message, recorded for you and starting nothing. Nothing waits on you then. A hold ends with no
+message too when the worker leaves the stage or is unlinked from you, and a takeover by another manager moves the hold
+to the new manager with a fresh `stage-held`. Your own run of the old `workflow.<workflow id>-clearAndMake` command on
+a held worker counts as an approval with that action. `list_commands` shows each exact id.
 
 Every `sessions.*` and `workflow.*` command runs with no Allow when this manager's main agent runs it, on any session.
 The reply reads `Ran <id> with no Allow: <reason>.` A risky command of any other plugin still asks the user.

@@ -21,6 +21,11 @@ question it did not send.
   the user.
 - A look sign-off carries `look: { sign_off: <choice number> }` and shows its reference beside each render (the
   `forms` skill, Questions).
+- At a stage that declares a manager review (plan ready in the Large workflow), end your turn when the stage's work is
+  done: the app holds the stage for your manager, and your manager hears of it from the app. Your manager approves it,
+  hands it to the user or sends it back. A `stage-sent-back` message carries your manager's note; revise the plan as the
+  note asks, then end your turn, and the next idle turn end holds the stage for your manager again. A plan takes at
+  most 2 send-backs, and the message says how many are left.
 - A form sent back ends the worker's `ask_round` with outcome `rework`. Its `rework` field lists each item sent back,
   holds the manager's `note`, and `send_backs` says how many are used of 2. For a failed look, render again against
   each reference and fix every checklist line. For the note and every other item, research and settle what it names

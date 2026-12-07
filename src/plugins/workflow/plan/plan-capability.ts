@@ -65,6 +65,10 @@ const ACTIVITY_SIGNALS: ReadonlySet<string> = new Set([
   'subagentFinished',
 ]);
 
+export interface PlanCapability extends Disposable {
+  readPlanBeforeTurnEnd(sessionId: string): Promise<void> | null;
+}
+
 const NO_FOLLOWED_PLAN: FollowedPlan = {
   dir: null,
   reported: false,
@@ -77,8 +81,10 @@ const NO_FOLLOWED_PLAN: FollowedPlan = {
 // plan report files under `<endpoint dir>/plan-runs` move a flow's watch to the
 // copy its run writes, and run while an enabled workflow keeps a plan. Start
 // it once flows load: every flow held then follows its plan, since a restarted
-// part hears no `opened`.
-export function startPlanCapability(deps: PlanCapabilityDeps): Disposable {
+// part hears no `opened`. `readPlanBeforeTurnEnd` runs the plan watch's
+// `readNow` pass for a live turn end about to fold, and that turn end's fold
+// then checks the plan no further.
+export function startPlanCapability(deps: PlanCapabilityDeps): PlanCapability {
   const { paths, log } = deps;
   const planWatch = createPlanWatch({
     git: deps.git,
@@ -87,6 +93,8 @@ export function startPlanCapability(deps: PlanCapabilityDeps): Disposable {
     log,
     signal: (sessionId, signal) => deps.signal(sessionId, signal, 'observed'),
   });
+  // The sessions whose next turn end `readPlanBeforeTurnEnd` read the plan for.
+  const turnEndsRead = new Set<string>();
 
   // The flow's declared workflow when it keeps a plan, else null.
   const planWorkflowHolding = (flow: SessionFlow): DeclaredWorkflow | null => {
@@ -116,16 +124,19 @@ export function startPlanCapability(deps: PlanCapabilityDeps): Disposable {
   // A finished run's watch closed with its `planGone`: each turn or subagent
   // start or end checks the plan again and follows it, which reopens a closed
   // watch, so a plan folder a branch switch brought back is read while the
-  // run still works, however many boundaries passed idle.
+  // run still works, however many boundaries passed idle. A turn end whose
+  // plan was read before it folded checks no further.
   const followPlan = (
     { sessionId, before, after, signal }: FoldEvent,
     workflow: DeclaredWorkflow,
+    wasReadForTurnEnd: boolean,
   ) => {
     const finishedRunMoved =
       sitsInReopeningStage(after, workflow) &&
       (after.plan?.dir ?? null) !== null &&
       ACTIVITY_SIGNALS.has(signal.type);
-    if (signal.type === 'turnEnded' || finishedRunMoved) {
+    const checksAgain = signal.type === 'turnEnded' || finishedRunMoved;
+    if (checksAgain && !wasReadForTurnEnd) {
       planWatch.check(sessionId);
     }
     const wrotePlan =
@@ -142,6 +153,7 @@ export function startPlanCapability(deps: PlanCapabilityDeps): Disposable {
   };
 
   const stopSession = (sessionId: string) => {
+    turnEndsRead.delete(sessionId);
     planWatch.follow(sessionId, NO_FOLLOWED_PLAN);
   };
 
@@ -154,6 +166,9 @@ export function startPlanCapability(deps: PlanCapabilityDeps): Disposable {
 
   const observer = deps.observe({
     folded(event) {
+      const wasReadForTurnEnd =
+        event.signal.type === 'turnEnded' &&
+        turnEndsRead.delete(event.sessionId);
       const workflow = planWorkflowHolding(event.after);
       if (workflow === null) {
         if (planWorkflowHolding(event.before) !== null) {
@@ -162,7 +177,7 @@ export function startPlanCapability(deps: PlanCapabilityDeps): Disposable {
         return;
       }
       if (event.whole) {
-        followPlan(event, workflow);
+        followPlan(event, workflow, wasReadForTurnEnd);
       }
     },
     opened: follow,
@@ -230,6 +245,13 @@ export function startPlanCapability(deps: PlanCapabilityDeps): Disposable {
   });
 
   return {
+    readPlanBeforeTurnEnd: (sessionId) => {
+      const reading = planWatch.readNow(sessionId);
+      if (reading !== null) {
+        turnEndsRead.add(sessionId);
+      }
+      return reading;
+    },
     dispose() {
       callEach<Disposable>(
         [

@@ -6,7 +6,12 @@ import {
   samplePlan,
   taskLine,
 } from './sample-fixtures.test-support';
-import { isTemplateVariable, renderDetail, renderTemplate } from './templates';
+import {
+  isTemplateVariable,
+  renderDetail,
+  renderTemplate,
+  type TemplateContext,
+} from './templates';
 
 // Two built boxes of three checked, and the open verification task.
 const PLAN = samplePlan({
@@ -38,7 +43,12 @@ function flowWith(fields: Partial<SessionFlow> = {}): SessionFlow {
 const unread: PlanState = samplePlan(null);
 
 describe('renderTemplate', () => {
-  it.each([
+  it.each<{
+    template: string;
+    fields: Partial<SessionFlow>;
+    context?: TemplateContext;
+    text: string;
+  }>([
     { template: '{plan}', fields: {}, text: SAMPLE_PLAN_DIR },
     { template: '{plan.title}', fields: {}, text: 'Spec' },
     { template: '{plan.checked}/{plan.total}', fields: {}, text: '2/4' },
@@ -93,9 +103,25 @@ describe('renderTemplate', () => {
       text: '',
     },
     { template: ' · {base.needYou} need you', fields: {}, text: '' },
-  ])('$template over $fields → "$text"', ({ template, fields, text }) => {
-    expect(renderTemplate(template, flowWith(fields))).toBe(text);
-  });
+    {
+      template: '{plan.file}',
+      fields: {},
+      context: { planFile: '/r/plan-f/plan.md' },
+      text: '/r/plan-f/plan.md',
+    },
+    { template: '{plan.file}', fields: {}, text: '' },
+    {
+      template: '{plan.file}',
+      fields: {},
+      context: { planFile: null },
+      text: '',
+    },
+  ])(
+    '$template over $fields with $context → "$text"',
+    ({ template, fields, context, text }) => {
+      expect(renderTemplate(template, flowWith(fields), context)).toBe(text);
+    },
+  );
 });
 
 describe('renderDetail', () => {
@@ -114,6 +140,7 @@ describe('isTemplateVariable', () => {
     { name: 'counter.fix', listed: true },
     { name: 'checklist', listed: true },
     { name: 'plan.wave', listed: true },
+    { name: 'plan.file', listed: true },
     { name: 'counter.', listed: false },
     { name: 'plan.counter.', listed: false },
     { name: 'plan.dir', listed: false },

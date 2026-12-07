@@ -58,6 +58,8 @@ const WAITING_FLOW: SessionFlow = {
   turnStartedAt: null,
   runningSubagents: ['agent-1'],
   base: null,
+  review: null,
+  reviewSendBacks: {},
 };
 
 // The part on the harness, over a chat that records what is registered and

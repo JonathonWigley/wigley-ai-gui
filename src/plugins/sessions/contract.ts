@@ -307,6 +307,12 @@ export interface PresenterRouteHandle extends Disposable {
   changed(): void;
 }
 
+// What an `onPresenterChanged` listener hears: `removed` is true at a route's first `dispose`, which means its plugin
+// is stopping (quit, reload or switch-off), and false at its `changed()`.
+export interface PresenterChange {
+  removed: boolean;
+}
+
 export interface SessionsMainExports {
   // Starts the contribution's tool session in every live session, and in each
   // session that connects later. The handle's `dispose` ends those tool
@@ -460,9 +466,9 @@ export interface SessionsMainExports {
   // answer whose `presentIn` is the owner counts as null and the next route is asked; a route that throws is logged
   // and counts as null. Null when no route answers.
   presenterOf(ownerSessionId: string): PresenterRoute | null;
-  // Runs `listener` at each route's `changed()` and first `dispose`; a listener that throws is logged and the
-  // others still run. The `Disposable` stops it.
-  onPresenterChanged(listener: () => void): Disposable;
+  // Runs `listener` at each route's `changed()` (`removed: false`) and first `dispose` (`removed: true`); a listener
+  // that throws is logged and the others still run. The `Disposable` stops it.
+  onPresenterChanged(listener: (change: PresenterChange) => void): Disposable;
 }
 
 export const sessionsMainKey: DependencyKey<

@@ -19,10 +19,11 @@ import { errorText } from '../../../shared/error-text';
 import { isJsonObject } from '../../../shared/json';
 import { hookLines } from '../../../shared/presenter-hooks';
 import type { ChatMainExports, ChatSessionInfo } from '../../chat/contract';
-import type {
-  MailboxMainExports,
-  Receipt,
-  SendRequest,
+import {
+  type MailboxMainExports,
+  type Receipt,
+  type SendRequest,
+  takenInTurn,
 } from '../../mailbox/contract';
 import {
   editableTitle,
@@ -494,22 +495,6 @@ function handOffRequest(
   };
 }
 
-// The turn of `receipt` that took a hand-off in: a `delivered` receipt's own
-// turn, or `currentTurn` for a `read` one, null when none is known; null in
-// place of the object when the hand-off was not taken in.
-function takenIn(
-  receipt: Receipt | null,
-  currentTurn: number | null,
-): { turn: number | null } | null {
-  if (receipt?.state === 'read') {
-    // read_messages runs inside the reader's running turn.
-    return { turn: currentTurn };
-  }
-  return receipt?.state === 'delivered' && receipt.turn !== null
-    ? { turn: receipt.turn }
-    : null;
-}
-
 // What a hand-off's send came to: the mailbox's refusal, or `presentIn`'s
 // first final receipt, null when the receipts hold none for it.
 type HandOffOutcome = { refusal: string } | { receipt: Receipt | null };
@@ -661,7 +646,10 @@ export function createReviewHold(deps: {
           return;
         }
         const { receipt } = outcome;
-        const taken = takenIn(receipt, latestTurns.get(presentIn) ?? null);
+        const taken =
+          receipt === null
+            ? null
+            : takenInTurn(receipt, latestTurns.get(presentIn) ?? null);
         if (taken === null) {
           log(
             `review hand-off to ${presentIn} ${receipt?.state ?? 'missing'}: ` +

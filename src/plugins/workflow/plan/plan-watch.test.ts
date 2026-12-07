@@ -798,6 +798,63 @@ describe('createPlanWatch', () => {
     expect(watchesOpened).toBe(openedBefore * 2);
   });
 
+  // Breaks if `readNow` resolves on its own pass once a newer pass dropped
+  // its signal, or reads with no watch.
+  it('readNow_ANewerPassStarted_ResolvesOnceTheNewestSignalled', async () => {
+    const files = createMemoryFiles();
+    await files.write(PLAN_FILE, PLAN);
+    const reads = heldReads(files);
+    const { watch, signals } = startWatch(reads.files);
+    const unwatched = watch.readNow('s1');
+    watch.follow('s1', followed(PLAN_DIR));
+    await settled();
+    reads.hold();
+    let isSettled = false;
+    void watch.readNow('s1')?.then(() => {
+      isSettled = true;
+    });
+    await settled();
+    watch.check('s1');
+    await settled();
+
+    await reads.settle(0, PLAN);
+    const settledOnItsOwnRead = isSettled;
+    await reads.settle(1, PLAN_TICKED);
+
+    expect({ unwatched, settledOnItsOwnRead, isSettled, signals }).toEqual({
+      unwatched: null,
+      settledOnItsOwnRead: false,
+      isSettled: true,
+      signals: [changed(PLAN), changed(PLAN_TICKED)],
+    });
+  });
+
+  // Breaks if `readNow` on an open watch reads without listing the copies
+  // again, so a worktree added unheard stays unwatched, or resolves before
+  // that pass's read signalled.
+  it('readNow_OpenWatch_ListsTheCopiesAgainThenReads', async () => {
+    const { files, writeAt } = clockedFiles();
+    await writeAt(10, PLAN_FILE, PLAN_ONE);
+    const checkouts = ['/r'];
+    const { watch, signals } = startWatch(files, cloneGit(checkouts));
+    watch.follow('s1', followed(PLAN_DIR));
+    await settled();
+    checkouts.push('/w');
+    await writeAt(20, `${W_PLAN_DIR}/plan.md`, PLAN_TWO);
+
+    const signalsAtResolve: number[] = [];
+    await watch.readNow('s1')?.then(() => {
+      signalsAtResolve.push(signals.length);
+    });
+    await writeAt(30, `${W_PLAN_DIR}/plan.md`, PLAN_ALL);
+    await settled();
+
+    expect({ signals, signalsAtResolve }).toEqual({
+      signals: [changed(PLAN_ONE), changed(PLAN_TWO), changed(PLAN_ALL)],
+      signalsAtResolve: [2],
+    });
+  });
+
   it('follow_OpenFails_DisposesWhatItOpened', async () => {
     const files = createMemoryFiles();
     await files.write(PLAN_FILE, PLAN);

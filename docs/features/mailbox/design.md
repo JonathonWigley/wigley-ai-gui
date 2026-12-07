@@ -8,7 +8,8 @@
 - **Reporting lines** — who may write to whom, and the manager's copies of its workers' exchanges.
 - **Delivery** — the policy per kind, each state a recipient can be in, the transport seam, batching, receipts and
   restarts.
-- **App senders** — what managers, forms and builds send through the mailbox, and what stays on the user's path.
+- **App senders** — what managers, workflow, forms and builds send through the mailbox, and what stays on the user's path.
+- **Stage review events** — `stage-held`, `stage-sent-back` and `stage-released`, the plan-ready hold's events.
 - **The stop hold** — the user's stop of a manager, and `move_on`.
 - **The agent's tools** — `send_message` and `read_messages`.
 - **What the user sees** — the chat's sender tag and event rows, and the Messages section of each side pane.
@@ -63,7 +64,7 @@ mailbox's own terms.
   never words in its body.
 - **Kinds.** An agent sends one of: `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `progress`,
   `note`. The app sends typed events: `worker-stopped`, `worker-ended`, `worker-stalled`, `form-handoff`,
-  `review-reminder`, `role-changed`, `link-changed`, `standing-changed`, `domain-pending`, `build-finished`, `question-unanswered`, `claim-conflict`. Each event kind has a typed `data` record
+  `review-reminder`, `stage-held`, `stage-sent-back`, `stage-released`, `role-changed`, `link-changed`, `standing-changed`, `domain-pending`, `build-finished`, `question-unanswered`, `claim-conflict`. Each event kind has a typed `data` record
   (the worker's row and stage for a stop, the round id for a hand-off, the build and outcome for a build), so a check
   joins events by field rather than by reading text.
 - **Message.** `{ id, at, from, to, kind, subject, body, refs, important, replyTo?, forwardOf?, answerBy?, onNoAnswer?, key?, data? }`.
@@ -128,9 +129,9 @@ A pure policy decides, per kind and recipient, how a message is delivered:
 
 | Delivery | Kinds | What happens |
 |---|---|---|
-| `interrupt` | `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `worker-stalled`, `worker-ended`, `worker-stopped` (when it needs the manager), `form-handoff`, `review-reminder`, `build-finished`, `question-unanswered`, `claim-conflict` | into the running turn; at idle, sent at once; on a resting row, its process is started with the message as the next prompt |
+| `interrupt` | `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `worker-stalled`, `worker-ended`, `worker-stopped` (when it needs the manager), `form-handoff`, `review-reminder`, `stage-held`, `stage-sent-back`, `build-finished`, `question-unanswered`, `claim-conflict` | into the running turn; at idle, sent at once; on a resting row, its process is started with the message as the next prompt |
 | `next-turn` | `note`, `role-changed`, `link-changed`, `standing-changed`, `domain-pending` | leads the recipient's next turn, whatever starts it; never starts a turn |
-| `record` | `progress`, `worker-stopped` (when it needs nothing) | kept in the log and shown to the user; never delivered to the agent |
+| `record` | `progress`, `stage-released`, `worker-stopped` (when it needs nothing) | kept in the log and shown to the user; never delivered to the agent |
 
 A message its sender marks `important` is delivered as `interrupt` whatever its kind, to its recipient and to the
 manager a copy goes to; `progress` stays `record`.
@@ -222,7 +223,8 @@ Every message the app sends a session on its own behalf goes through the mailbox
 - `managers`: `worker-stopped`, `worker-ended` and `worker-stalled` events (its stop and stall detection stays in
   `managers`; only the send moves); `role-changed`, `link-changed` and `standing-changed` when a row is tagged or its
   link, worker rules or standing instructions change mid-life; `domain-pending` once per pending spell to a manager no
-  domain charter names (next turn; a new process start does not drop it); `review-reminder` at a manager's turn end with held worker forms.
+  domain charter names (next turn; a new process start does not drop it); `review-reminder` at a manager's turn end with held worker forms or held worker stages; its `data` holds `rounds` and `stages: readonly { workerRowId: string; stage: string; subject: string }[]`.
+- `workflow`: `stage-held`, `stage-sent-back` and `stage-released`, the plan-ready hold's events (§ Stage review events).
 - `forms`: `form-handoff` to a manager reviewing a worker's form. The forms review hold reads the `delivered` receipt's
   turn number, and keeps the hold on a `read` receipt too (a manager that took it with `read_messages`), taking the
   manager's latest turn from chat's `turnStarted`.
@@ -237,6 +239,22 @@ These stay on chat's own path, because they carry the user's word or the user's 
 - workflow declared actions and scoped-agent asks, which the user configured or typed
 
 The worker note pinned at each process start stays a row instruction, not a message.
+
+## Stage review events
+
+Workflow sends three events about a worker's stage held for its manager's review (`docs/features/workflow/design.md`;
+`docs/features/managers/design.md` § The plan-ready hold). Each is from `app:workflow`, not `important`, with `refs` the
+plan file when the stage has one:
+
+- **`stage-held`**: `interrupt`, to the reviewing manager. `data`: `{ workerRowId, workflow, stage, word, subject,
+  sendBacksLeft }`, `workflow` the qualified workflow id, `word` the hold's word (`plan approval`), `subject` the plan
+  file (`''` for none). The body names the worker, its row, the workflow and stage and the plan file, then lists the
+  three commands. Its `delivered` receipt's turn number is what the reminder's stage rule reads. A held stage whose
+  `stage-held` the mailbox refused or dropped is sent again when the flow reopens, and the reminder names it.
+- **`stage-sent-back`**: `interrupt`, to the worker, so it wakes a resting worker. `data`: `{ reviewerRowId, stage,
+  word, subject, note, sendBacksLeft }`, `word` the revising word (`revising`). The body carries the manager's note.
+- **`stage-released`**: `record`, to the manager that held the stage, never delivered to the agent. `data`:
+  `{ workerRowId, stage, by: 'user' }`. Sent when the user's own action ends the hold (managers/D20).
 
 ## The stop hold
 

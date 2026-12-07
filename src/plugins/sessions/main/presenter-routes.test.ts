@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PresenterRoute } from '../../../contracts/presenter-route';
+import type { PresenterChange } from '../contract';
 import { createPresenterRoutes } from './presenter-routes';
 
 const OWNER = 'owner';
@@ -142,4 +143,32 @@ describe('presenter routes', () => {
       expect(logged).toEqual(expectedLog ?? []);
     },
   );
+
+  // Breaks if a listener cannot tell a route's removal (its plugin stopping)
+  // from a change, which would let a quit read as an unlink.
+  it.each<{
+    name: string;
+    act(route: { changed(): void; dispose(): void }): void;
+    expected: PresenterChange[];
+  }>([
+    {
+      name: 'changed() is not a removal',
+      act: (route) => route.changed(),
+      expected: [{ removed: false }],
+    },
+    {
+      name: 'the first dispose is a removal',
+      act: (route) => route.dispose(),
+      expected: [{ removed: true }],
+    },
+  ])('listeners hear removed: $name', ({ act, expected }) => {
+    const presenters = createPresenterRoutes(() => undefined);
+    const route = presenters.add(() => null);
+    const heard: PresenterChange[] = [];
+    presenters.onChanged((change) => heard.push(change));
+
+    act(route);
+
+    expect(heard).toEqual(expected);
+  });
 });

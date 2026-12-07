@@ -13,8 +13,15 @@ const VARIABLE = /\{([^{}]*)\}/g;
 const PLAN_COUNTER_PREFIX = 'plan.counter.';
 const COUNTER_PREFIX = 'counter.';
 
+// What a template renders with beyond the flow. `planFile` is the plan
+// folder's plan file, null while the flow has no plan folder.
+export interface TemplateContext {
+  planFile: string | null;
+}
+
 const NAMED_VARIABLES: ReadonlySet<string> = new Set([
   'plan',
+  'plan.file',
   'plan.title',
   'plan.checked',
   'plan.total',
@@ -43,15 +50,20 @@ export function planCounterOf(name: string): string | null {
   return namePart(name, PLAN_COUNTER_PREFIX);
 }
 
-// `template` with each variable filled from `flow`. Every `{plan.…}` variable
-// is empty while the plan is unread, `{plan}` while it has no folder,
-// `{checklist}` with no items, and `{base.needYou}` with no base; a `0/0` count is
-// empty. A template whose every
-// variable is empty or 0 renders `''`; one with no variable renders as written.
-export function renderTemplate(template: string, flow: SessionFlow): string {
+// `template` with each variable filled from `flow`, and `{plan.file}` from
+// `context`. Every other `{plan.…}` variable is empty while the plan is
+// unread, `{plan}` while it has no folder, `{plan.file}` with no context or no
+// plan file, `{checklist}` with no items, and `{base.needYou}` with no base; a
+// `0/0` count is empty. A template whose every variable is empty or 0 renders
+// `''`; one with no variable renders as written.
+export function renderTemplate(
+  template: string,
+  flow: SessionFlow,
+  context?: TemplateContext,
+): string {
   const names = templateVariables(template);
   const values = new Map(
-    names.map((name) => [name, variableValue(name, flow)]),
+    names.map((name) => [name, variableValue(name, flow, context)]),
   );
   const isAllEmpty =
     names.length > 0 &&
@@ -82,12 +94,19 @@ export function buildCount(progress: PlanProgress): string | null {
     : `${built.filter((task) => task.done).length}/${built.length}`;
 }
 
-function variableValue(name: string, flow: SessionFlow): string | number {
+function variableValue(
+  name: string,
+  flow: SessionFlow,
+  context: TemplateContext | undefined,
+): string | number {
   if (name === 'checklist') {
     return checklistCount(flow) ?? '';
   }
   if (name === 'plan') {
     return flow.plan?.dir ?? '';
+  }
+  if (name === 'plan.file') {
+    return context?.planFile ?? '';
   }
   if (name === 'base.needYou') {
     return flow.base?.needYou ?? '';
