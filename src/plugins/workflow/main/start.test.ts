@@ -3234,10 +3234,7 @@ describe('workflowMainPart › stage review', () => {
         ...after,
       ]);
       if (clearsInTheWait) {
-        await workflow.emit(
-          'sessions.hostSessionChanged',
-          session('s1', 'h2'),
-        );
+        await workflow.emit('sessions.hostSessionChanged', session('s1', 'h2'));
         await workflow.clearConversation();
       }
       releaseRead();

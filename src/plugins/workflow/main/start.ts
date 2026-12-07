@@ -848,9 +848,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       const folding =
         waiting === undefined
           ? fold()
-          : waiting.then(() =>
-              isStopped ? undefined : (fold() ?? undefined),
-            );
+          : waiting.then(() => (isStopped ? undefined : (fold() ?? undefined)));
       if (folding !== null) {
         waitBehind(sessionId, folding);
       }
@@ -921,10 +919,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     };
 
     // Resolves once `planRead` settles, or after `PLAN_READ_WAIT_MS`, logged.
-    const planReadOrWaitLimit = (
-      sessionId: string,
-      planRead: Promise<void>,
-    ) =>
+    const planReadOrWaitLimit = (sessionId: string, planRead: Promise<void>) =>
       new Promise<void>((resolve) => {
         const limit = services.timers.set(() => {
           log(

@@ -84,9 +84,7 @@ const NO_FOLLOWED_PLAN: FollowedPlan = {
 // part hears no `opened`. `readPlanBeforeTurnEnd` runs the plan watch's
 // `readNow` pass for a live turn end about to fold, and that turn end's fold
 // then checks the plan no further.
-export function startPlanCapability(
-  deps: PlanCapabilityDeps,
-): PlanCapability {
+export function startPlanCapability(deps: PlanCapabilityDeps): PlanCapability {
   const { paths, log } = deps;
   const planWatch = createPlanWatch({
     git: deps.git,
