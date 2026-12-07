@@ -245,5 +245,6 @@ Review base: 6ba57f609
 - 05: a pass with nothing missing leaves an earlier block's outcome for 06's event; forget clears window, nudges, baselines and outcome together · group 05
 - 06: a held event (needsManager false) carries facts and the streak but moves no since-heads or reported tests and keeps the gate outcome · group 06
 - 08: the flagged rule stays as built (a deleted or skipped test flags only when the last sent event did not name it): task 06's Decisions set it, refining design.md's plain wording; the docs now say so · group 08
+- Rebased onto origin/main 7fa22aced (auri 1.69.0) on the manager's note before review; AGENTS.md managers entry and CHANGELOG Unreleased resolved by hand, manager.md merged clean; the stop-gate hook does not read last_assistant_message. Commit shas in the Groups lines predate the rebase; the review range is dc3336534..HEAD.
 ### Review rounds
 ### Test gate
