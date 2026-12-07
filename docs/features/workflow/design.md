@@ -281,7 +281,11 @@ the session's flow.
 Large's plan rows come from the plan capability's plan watch (`src/plugins/workflow/plan/plan-watch.ts`): it watches every copy of the flow's plan folder, reads the
 reported copy or else the moved copy, and signals `planChanged` with the plan's progress (title, ticked, total, current wave, review rounds, the
 task lines, each with the `Status:` line of its task document) and `planGone` when no copy is left. It lists the repo's
-worktrees again at each plan check and when git's worktree list changes, so a worktree made during the run joins. A report from `plan.py` or `set_workflow_plan` signals `planReported` with the folder, which sets the flow's plan
+worktrees again at each plan check and when git's worktree list changes, so a worktree made during the run joins. A live turn end of a flow that follows a plan folds only after the
+watch lists the copies again and reads the plan (one pass; the turn end runs no second check), so a plan written in the turn is in the flow
+the turn end folds into. The wait lasts at most `PLAN_READ_WAIT_MS` (5 s): then it logs and folds without the plan, and the late
+read folds when it lands. The same session's later agent events and clears fold after it, in arrival order. A
+replayed turn end folds at once. A report from `plan.py` or `set_workflow_plan` signals `planReported` with the folder, which sets the flow's plan
 folder and marks it reported. Make in new session and Dismiss signal `handedOff` and `dismissed` as declared events.
 
 **The claim.** A workflow claims the skills that start it: Small `wigley:small`, Medium `wigley:medium`, Large
@@ -539,7 +543,9 @@ holds a worker's forms. The engine names no stage and no plan; Large's plan read
   subject, capped by the declared `sendBacks`: a claim never resets it, and a new plan folder is a new subject.
 - **When it starts and ends.**
   - A fold that enters the stage writes `held`, in `apply` before the observers hear the fold, so no countdown starts. A turn
-    that ended while the app was closed holds on restart, as a replayed fold.
+    that ended while the app was closed holds on restart, as a replayed fold. A live turn end of a flow that follows a
+    plan folds after the plan watch reads the plan again (§ Signals), so a plan written in the turn enters the stage
+    held in the turn-end write itself, unless the read passes `PLAN_READ_WAIT_MS` (5 s): the turn end then folds without it.
   - A `revising` record holds again when the worker's turn ends idle in the stage, with a new `heldAt` and a re-rendered
     subject; with no reviewer left it is `released`.
   - Leaving the stage, a workflow change or a stage that no longer declares `review` clears the record. `reviewSendBacks`
@@ -553,14 +559,16 @@ holds a worker's forms. The engine names no stage and no plan; Large's plan read
   (an unlink) releases the record with no countdown.
 - **Demo guard.** While the managers demo runs (`demo.run` reads `running`), the workflow ignores presenter-route changes, so
   the demo cannot release a real hold, and a `revising` record keeps its reviewer. A worker that enters a reviewed stage
-  during the demo waits with no record and no countdown, because `presenterOf` answers with the demo's links and the real
-  reviewer is unknown. When the demo ends, the workflow re-checks every record, and every such idle worker is held when
-  it has a reviewer, or counts down when it has none.
+  during the demo waits with no record, because `presenterOf` answers with the demo's links and the real
+  reviewer is unknown. Its countdown shows during the demo but does not fire: a timer that ends then leaves the countdown
+  set and runs nothing, and the demo's end arms it again. When the demo ends, the workflow re-checks every record, and
+  every such idle worker is held when it has a reviewer, or counts down when it has none.
 - **The hand-off.** `stage-held` is a mailbox event that interrupts the manager and names the worker's row, the subject and
   the three commands; `stage-sent-back` interrupts the worker with the note; `stage-released` is only recorded
   (managers/D20: the user's override never interrupts the manager). `handOff.takenInTurn` is set from the reviewer's
-  receipt, and a held record whose mail the mailbox refused or dropped sends it again when the flow opens, and the review
-  reminder names it (`docs/features/managers/design.md`). A held stop sends no `worker-stopped`.
+  receipt, and a held record whose mail the mailbox refused or dropped sends it again on every re-check of the flow: when it
+  opens, when its presenter changes, when the demo ends, and after a put-back or a rolled-back send-back. One send is
+  under way at a time. The review reminder names it (`docs/features/managers/design.md`). A held stop sends no `worker-stopped`.
 - **Commands.** Three main commands, `workflow.approveReview`, `workflow.sendBackReview` and `workflow.handReviewToUser`,
   each risky with `targets: true`, so the manager exemption runs them with no Allow. The target is the worker's row id and
   the caller is the manager's session. `approveReview` takes the action id as `arg` (`""` for the first declared
@@ -576,13 +584,21 @@ holds a worker's forms. The engine names no stage and no plan; Large's plan read
   | approve: the worker is busy | `"<worker>" is busy: approve once its turn ends.` |
   | send back: an empty note | `The note is empty: write what the worker should change.` |
   | send back: the cap reached | `2 of 2 used: approve it or hand it to the user` |
+  | send back: the worker is busy | `"<worker>" is busy: send it back once its turn ends.` |
+  | the workflow plugin has stopped | thrown, not a refusal: `The workflow plugin stopped: nothing was decided.` |
 
   - **Approve** ends the hold, then runs the action with the caller. An action that does not run, or throws, refuses: a
-    failed approval is no decision. The record goes back as it was only while the flow still sits idle in its stage with
-    no record, and the refusal then says the worker is still held; otherwise the review stays ended and the refusal says so.
+    failed approval is no decision. The refusal reads `<label> did not run for "<worker>": the workflow log says why.`
+    or `<label> failed for "<worker>": <error>.`, then an ending. The record goes back as it was only while the flow
+    still sits idle in its stage with no record, and a re-check then reads it again: the ending is `It is still held
+    for your review.` when it is still held for the caller, and `Its review changed meanwhile.` when the re-check moved
+    or released it. When the record cannot go back, the review stays ended and the ending is `Its review ended: it left
+    <stage> or started a turn.`
   - **Send back** writes `revising` and counts one for the subject first, then sends the note (the worker gets
     `stage-sent-back`). A mailbox refusal rolls both back, so the hold stands as it was, but only while the record is still
-    that `revising` one; if the review changed meanwhile, the refusal says so and nothing is rolled back.
+    that `revising` one; if the review changed meanwhile, the refusal ends `Its review changed meanwhile.` and nothing is
+    rolled back. After a rollback, a re-check reads the record again, and the refusal ends `It stays held for your
+    review.` or, when the re-check moved or released it, `Its review changed meanwhile.`
   - **Hand to the user** writes `released`. Its ok text tells the manager to tell the user why: in the form it sends
     the user now, or with `tell_user`. Nothing shows on the worker.
   - The manager's old `workflow.<wf>-clearAndMake` run on a held worker counts as an approval with that action.
@@ -595,10 +611,13 @@ holds a worker's forms. The engine names no stage and no plan; Large's plan read
 
   | State | Row tag | Strip |
   |---|---|---|
-  | none, idle | `Ready to make` | `Make · ready` |
+  | none, idle | `Ready to make` | `Make · ready` (statusLine text) |
   | `held` | the declared `heldActivity` (Large: `plan approval`, tone `idle`, no emphasis) | `Make · plan approval` |
   | `revising` | the declared `revisingWord`, tone `idle` (Large: `revising`) | `Make · revising` |
-  | `released` | the stage's own `rowActivity` | `Make · ready` |
+  | `released` | the stage's own `rowActivity` | `Make · ready` (statusLine text) |
+
+  The Strip column is the strip's `statusLine` text. The stepper in the strip draws a stage as the step `Make` with the stage's word
+  as the step's progress, so the none and released rows show the step with the ready mark.
 
   A running turn takes the tag as for any stage, and the strip keeps its word. The row tag is logged,
   `[workflow] <row name> tag <word>`, when it changes, for the self-test. The managers plugin

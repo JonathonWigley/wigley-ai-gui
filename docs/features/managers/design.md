@@ -345,7 +345,8 @@ row shows it. The demo step's managers are not chat-only.
   unreviewed, the managers plugin sends the manager one `review-reminder` event through the mailbox: `Worker forms wait
   for your review: <list>. Review each with pass_round, send_back_round or answer_round (before the user) or
   release_round or return_round (after the user); a form holding a look sign-off takes pass_round or send_back_round
-  with the look critic's verdict, never answer_round. This reminder comes once per form.`, each entry of `<list>` being
+  with the look critic's verdict and a form holding a memory review takes pass_round, never answer_round. This
+  reminder comes once per form.`, each entry of `<list>` being
   `"<heading>" from <worker title> (round_id <id>)`, joined with `; `. A form is named again only after it left
   `forms.held` and came back, after its reminder failed to send, or when its hold moved to another manager; a turn end
   with no newly unreviewed hold sends nothing.
@@ -354,10 +355,13 @@ row shows it. The demo step's managers are not chat-only.
   only stages are due, and one message carries both paragraphs when both are due. A stage is due once per hold, keyed
   by the worker and the hold's `heldAt`, when it is held for that manager and either its `stage-held` hand-off was
   taken in by the manager's turn that just ended or earlier, or it has no hand-off because the mailbox refused or
-  dropped it, so a lost hand-off is still named. A hold from an earlier app run is named as soon as it lands in
-  `workflow.flows`: workflow opens its flows only after `ready`, which waits on the managers plugin's first bases, so
-  the reminder's seed knows no flow, and a hold whose `heldAt` is older than the reminder names itself whatever its
-  hand-off holds. A stage held for a demo manager, or for a manager whose process ended, is never named; one held
+  dropped it and it was held before the start of the manager's turn that just ended, so a lost hand-off is still
+  named at the end of a later turn; one held during that turn is left to its own `stage-held`, whose send may still
+  be under way. A hold from an earlier app run is named as soon as it lands in `workflow.flows`, but only when the
+  reminder first sees it with its hand-off taken in: workflow opens its flows only after `ready`, which waits on the
+  managers plugin's first bases, so the reminder's seed knows no flow and names no lost hand-off. A hold from an
+  earlier run with no hand-off, or one owed, gets a fresh or owed `stage-held` from workflow instead, and is named
+  after the turn that takes it in. A stage held for a demo manager, or for a manager whose process ended, is never named; one held
   again (a new `heldAt`) or moved to another manager is named again. The text, with each entry `"<worker title>" (row
   <row>) at <stage>, reading <plan file>`:
   `Worker stages wait for your review: <entry>; <entry>. Act on each with run_command, session set to the worker's row:
@@ -514,7 +518,8 @@ each event is delivered (§ Delivery there).
   stage, so a check joins events by field.
 - **A held stop sends nothing**: a worker whose flow is held for its manager's review (§ The plan-ready hold) already
   gave the manager a `stage-held` event, so its stop sends no `worker-stopped`. The turn-end fold that holds the flow
-  can land after chat's `turnFinished`, so the stop report waits for it: a worker whose flow is missing or shows
+  can land after chat's `turnFinished`, because workflow first reads the plan again before it folds a plan-following
+  flow's turn end (up to 5 s, `PLAN_READ_WAIT_MS`), so the stop report waits for it: a worker whose flow is missing or shows
   `turnRunning: false` reports at once; one still showing `turnRunning: true` is decided when the flow settles, or after
   6 s (`STOP_REPORT_SETTLE_MS`, above workflow's plan-read wait) on the flow as it stands. A held flow logs `stop report skipped: <worker title> held for
   review`, clears the worker's stall timer and records the stop as the last report, so the same stop is not reported

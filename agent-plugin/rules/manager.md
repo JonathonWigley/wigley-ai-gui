@@ -673,18 +673,28 @@ manager is never held.
      can make. The hold ends and the worker reads ready to make for the user. Then tell the user why: put it in the
      form you send the user now, or else send it with `tell_user`.
 
-The command refuses with its reason in the reply, and the worker stays as it was. A refusal reads:
+The command refuses with its reason in the reply, and the worker's review stays as it was unless the refusal says it
+changed. A refusal reads:
 
 - `"<worker>" is not held for review: it has no review at its stage.`, `… it is being revised after a send-back.` or
   `… it was handed to the user.`
 - `"<worker>" is held for another manager's review, not yours.`
 - `"<arg>" is not an action this review approves: use "" or one of <ids>.`
 - `"<worker>" is busy: approve once its turn ends.`
+- `"<worker>" is busy: send it back once its turn ends.`
 - `The note is empty: write what the worker should change.`
 - `2 of 2 used: approve it or hand it to the user`
-- `The note did not reach "<worker>": <reason>. It stays held for your review.`
-- an approval whose action did not run or failed: `<action> did not run for "<worker>"… It is still held for your review.`
-  Read the workflow log, then run the command again.
+- `The note did not reach "<worker>": <reason>. It stays held for your review.` or, when the review changed
+  meanwhile, `The note did not reach "<worker>": <reason>. Its review changed meanwhile.`
+- an approval whose action did not run: `<action> did not run for "<worker>": the workflow log says why.`, or failed:
+  `<action> failed for "<worker>": <error>.`, followed by one ending: `It is still held for your review.` (run the
+  command again after reading the workflow log), `Its review changed meanwhile.` (read the worker's state before you
+  act), or `Its review ended: it left <stage> or started a turn.` (the hold is gone)
+- `The workflow plugin stopped: nothing was decided.` (the run fails: the app is shutting down, so nothing changed)
+
+A stage action you run on a worker through `run_command` fails with an error, rather than reading as run, when there
+is nothing to run: `nothing to run for <command> in <name>`, `no shown session for <action>` or `preview runs
+nothing for <command>`.
 
 A held plan waits for you with no countdown, and you never block on it (managers/D33): end your turn with other work in
 hand when you must. The hold outlasts your own stop and an app restart. When a turn of yours ends with a held plan
@@ -692,8 +702,9 @@ you have not acted on, the app sends one `review-reminder`; its stages paragraph
 review: <entry>; <entry>. Act on each with run_command, session set to the worker's row: workflow.approveReview (arg: an
 action id, or '' for the default), workflow.sendBackReview (arg: your note) or workflow.handReviewToUser (then tell the
 user why in your form or with tell_user). This reminder comes once per hold.` Each entry names the worker, its row, the stage and the plan file. The
-reminder also names a plan whose `stage-held` never reached you, and plans held before an app restart. Act on each
-in this turn or a later one.
+reminder also names a plan whose `stage-held` never reached you, at the end of a later turn, one that started after
+the hold. A plan held before an app restart is named only when you had already taken in its `stage-held`; any other
+gets a fresh or owed `stage-held` instead. Act on each in this turn or a later one.
 
 The user may act first: their own Clear & make or Make in new session on the worker ends the hold, and you get a
 `stage-released` message, recorded for you and starting nothing. Nothing waits on you then. A hold ends with no

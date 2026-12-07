@@ -385,6 +385,10 @@ plugin features need.
   (`src/plugins/workflow/main/task-ledger-watch.ts`) builds the `IntakeRun` from the process runner, and the next
   reader of `intake` needs it too. Move it beside `IntakeRun` when the Managers Gaps Plan's reader lands. Source:
   Checklist Fix Plan review.
+- **Manager command ok texts never reach the manager** — *needs a feature plan*: `run_command` answers `Ran <id>.` for
+  a command that resolved, so the ok text of `workflow.approveReview` and `workflow.sendBackReview`
+  (`src/plugins/workflow/main/stage-reviews.ts`, which carries the send-backs left) is lost. Give `run_command` a
+  result channel for a command's text. Source: the plan-ready-hold review.
 
 ## Platform and packaging
 
@@ -946,6 +950,14 @@ Duplication and drift with no user-visible defect.
   `forgetWritten`, `letGoOfProcess`, `takeIn` and the replay path in `src/plugins/chat/main/chat-sessions.ts`, each
   carrying a long comment to explain them. Move waiter settling into one module with its own table tests, so one place
   owns when each waiter settles. Source: the messaging rebuild re-review (manager's pick: follow-up).
+- **A `heldReviewerOf` helper shared by managers' stop reports and review reminder** — *needs a decision*: both
+  (`src/plugins/managers/main/stop-reports.ts`, `review-reminder.ts`) read a flow's reviewer when it is held for a
+  manager. A shared helper crosses the workflow and managers boundary, so where it lives is a boundary call. Source:
+  the plan-ready-hold review.
+- **`SampleWorkflowId` moves into `workflow/contract.ts`** — *agent-ready*: `addSample` in
+  `src/plugins/workflow/contract.ts` types its id as a literal union. Move `SampleWorkflowId` into `contract.ts`, so
+  `declared/`, `page/` and `main/` import it from there; the layer rules forbid `contract.ts` importing `declared/`.
+  Source: the plan-ready-hold review.
 
 ## Latent defects and tests
 
@@ -1441,3 +1453,15 @@ because the earlier items rewrite many of these tests anyway.
   matches the glob with the claim rule (`claimCoversPath`, where `*` stops at `/`), so a claim on `src/sub/x.md` is
   not warned of. Match commit pathspecs with git's own glob rules (or ask git: `git ls-files -- <pathspec>`), with a
   row in `src/plugins/board/main/hook-handlers.test.ts`. Source: the messaging rebuild re-review 2 (user: follow-up).
+- **A flow entering a reviewed stage while busy holds anyway** — *needs a decision*: `review-fold.ts` writes `held` on
+  entry even when a turn or subagent still runs. To decide: whether a busy entry waits for idle before it holds.
+  Source: the plan-ready-hold review.
+- **`reviewSendBacks` counts are never pruned** — *agent-ready*: `SessionFlow.reviewSendBacks` keeps one count per
+  rendered subject for the life of the flow, so old plan files stay in `flows.json`. Prune a subject that no record
+  or plan names any more. Source: the plan-ready-hold review.
+- **`addSampleForDrive` has no test** — *agent-ready*: `start.test.ts` runs the workflow main part with
+  `drive: null`, so the drive action's repeat-call and `shadowed` rules are unchecked. Give the harness a drive fake
+  and add the rows. Source: the plan-ready-hold review.
+- **A `read` receipt with no known latest turn leaves a hold named by nothing** — *needs a decision*: a
+  `stage-held` whose receipt is `read` while chat knows no latest turn of the reviewer writes no `takenInTurn`, so
+  neither the review reminder nor a resend names the hold. Unlikely in use. Source: the plan-ready-hold review.
