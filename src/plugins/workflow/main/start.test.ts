@@ -3142,7 +3142,7 @@ describe('workflowMainPart › stage review', () => {
   it.each([
     {
       name: 'a replayed turn end past the save enters planReady',
-      saved: { stage: 'plan', turnRunning: true },
+      saved: { stage: 'plan' },
       at: AFTER_SAVE,
     },
     {
@@ -3263,16 +3263,42 @@ describe('workflowMainPart › stage review', () => {
     expect(workflow.logged).toContain('Approved "s1": Clear & make runs.');
   });
 
-  it('ApproveReviewCommand_NoTarget_Throws', async () => {
-    const workflow = await startAtPlanReady('m1');
+  it.each<{
+    name: string;
+    stopped: boolean;
+    targetSessionId?: string;
+    error: string;
+  }>([
+    {
+      name: 'no target',
+      stopped: false,
+      error:
+        "Name the worker: run workflow.approveReview with session set to the worker's row id.",
+    },
+    {
+      name: 'the part stopped',
+      stopped: true,
+      targetSessionId: 's1',
+      error: 'The workflow plugin stopped: nothing was decided.',
+    },
+  ])(
+    'ApproveReviewCommand_Refused_ThrowsAndKeepsTheHold: $name',
+    async ({ stopped, targetSessionId, error }) => {
+      const workflow = await startAtPlanReady('m1');
+      if (stopped) {
+        await workflow.dispose();
+      }
 
-    await expect(
-      workflow.commands.approveReview({ arg: '', callerSessionId: 'm1' }),
-    ).rejects.toThrow(
-      "Name the worker: run workflow.approveReview with session set to the worker's row id.",
-    );
-    expect(workflow.lastFlow()?.review?.state).toBe('held');
-  });
+      await expect(
+        workflow.commands.approveReview({
+          arg: '',
+          targetSessionId,
+          callerSessionId: 'm1',
+        }),
+      ).rejects.toThrow(error);
+      expect(workflow.lastFlow()?.review?.state).toBe('held');
+    },
+  );
 
   it('RunAction_UsersClearAndMakeOnAHeldWorker_SendsStageReleased', async () => {
     const workflow = await startAtPlanReady('m1');

@@ -8,12 +8,13 @@ import type { StageDecl } from '../../../contracts/contributions';
 import type { Disposable } from '../../../contracts/disposable';
 import type { PluginLog } from '../../../contracts/log';
 import { errorText } from '../../../shared/error-text';
-import type {
-  MailboxMainExports,
-  MailRef,
-  Receipt,
-  SendRequest,
-  SendResult,
+import {
+  type MailboxMainExports,
+  type MailRef,
+  type Receipt,
+  type SendRequest,
+  type SendResult,
+  takenInTurn,
 } from '../../mailbox/contract';
 import {
   actionCommandShortId,
@@ -33,10 +34,11 @@ export type ReviewOutcome =
 
 // `afterFold` is the review step of every full fold, run before the fold is
 // saved; `folded` runs after the observers heard it. `opened` and
-// `reviewersChanged` re-check records against `reviewerOf` (none while the demo
-// runs). `acted` ends the record before a main-run action runs; the returned
+// `reviewersChanged` re-check records against `reviewerOf` and send a held
+// record with no hand-off its `stage-held` (none while the demo runs). `acted` ends the record before a main-run action runs; the returned
 // settle takes whether the action ran. The three decisions refuse unless the
-// flow is held for `callerId`.
+// flow is held for `callerId`. Every record written back outside a fold is
+// re-checked at once.
 export interface StageReviews {
   afterFold(
     before: SessionFlow,
@@ -109,12 +111,13 @@ interface HeldReview {
 
 export function createStageReviews(deps: StageReviewsDeps): StageReviews {
   const { log, title } = deps;
-  // Sessions whose stage action ran since they entered their stage.
+  // Sessions whose stage action ran, or runs now, since they entered their
+  // stage.
   const actedInStage = new Set<string>();
   // Each row's latest turn, as `onTurnStarted` heard it.
   const latestTurns = new Map<string, number>();
-  // Hand-offs whose drop was logged, so a receipt heard twice logs once.
-  const droppedHandOffs = new Set<number>();
+  // Each hold whose `stage-held` send has not resolved, as `holdKey` names it.
+  const handOffsSending = new Set<string>();
 
   const takeReceipt = (receipt: Receipt) => {
     const flow = deps
@@ -133,15 +136,14 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
       return;
     }
     if (receipt.state === 'dropped') {
-      if (!droppedHandOffs.has(receipt.messageId)) {
-        droppedHandOffs.add(receipt.messageId);
-        log(
-          `stage-held to ${title(receipt.rowId)} for ${title(flow.sessionId)} dropped: ${receipt.reason ?? 'no reason given'}`,
-        );
-      }
+      log(
+        `stage-held to ${title(receipt.rowId)} for ${title(flow.sessionId)} dropped: ${receipt.reason ?? 'no reason given'}`,
+      );
+      deps.setReview(flow.sessionId, { review: { ...record, handOff: null } });
       return;
     }
-    const turn = takenInTurn(receipt, latestTurns.get(receipt.rowId) ?? null);
+    const taken = takenInTurn(receipt, latestTurns.get(receipt.rowId) ?? null);
+    const turn = taken?.turn ?? null;
     if (turn !== null) {
       deps.setReview(flow.sessionId, {
         review: { ...record, handOff: { ...handOff, takenInTurn: turn } },
@@ -151,8 +153,9 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
   deps.onReceipt(takeReceipt);
   deps.onTurnStarted((rowId, turn) => latestTurns.set(rowId, turn));
 
-  // Sends the held record's `stage-held` to its reviewer, and writes the
-  // hand-off once sent while the record is still the same hold.
+  // Sends a held record with no hand-off its `stage-held` to its reviewer,
+  // unless that hold's send is under way, and writes the hand-off once sent
+  // while the record is still the same hold.
   const sendHandOff = (sessionId: string) => {
     const flow = deps.flowOf(sessionId);
     const record = flow?.review ?? null;
@@ -162,12 +165,18 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
     if (
       flow === null ||
       record?.state !== 'held' ||
+      record.handOff !== null ||
       reviewer === null ||
       decl === null ||
       spec === null
     ) {
       return;
     }
+    const key = holdKey(sessionId, record.heldAt, reviewer);
+    if (handOffsSending.has(key)) {
+      return;
+    }
+    handOffsSending.add(key);
     const request = stageHeldRequest({
       flow,
       record,
@@ -178,6 +187,7 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
       title,
     });
     void sendSafely(deps.mailbox, request).then((sent) => {
+      handOffsSending.delete(key);
       if (!sent.ok) {
         log(`stage hand-off not sent to ${title(reviewer)}: ${sent.refusal}`);
         return;
@@ -214,10 +224,7 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
 
   // Moves or releases the flow's record when its reviewer changed, and holds
   // an idle flow with no record on a reviewed stage whose action has not run.
-  const recheck = (flow: SessionFlow) => {
-    if (deps.declOf(flow) === null) {
-      return;
-    }
+  const matchReviewer = (flow: SessionFlow) => {
     const { sessionId } = flow;
     const reviewer = deps.reviewerOf(sessionId);
     const record = flow.review;
@@ -237,7 +244,6 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
           heldAt: deps.clock.now(),
           handOff: null,
         });
-        sendHandOff(sessionId);
       }
       return;
     }
@@ -261,11 +267,48 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
       heldAt: deps.clock.now(),
       handOff: null,
     });
-    sendHandOff(sessionId);
+  };
+
+  // Matches the flow's record to its reviewer, then sends a held record with
+  // no hand-off its `stage-held`; skips a flow whose workflow is not
+  // registered.
+  const recheck = (flow: SessionFlow) => {
+    if (deps.declOf(flow) === null) {
+      return;
+    }
+    matchReviewer(flow);
+    sendHandOff(flow.sessionId);
+  };
+
+  // Re-checks the session's flow as it is now, unless the demo runs.
+  const recheckNow = (sessionId: string) => {
+    const flow = deps.flowOf(sessionId);
+    if (flow !== null && !deps.isDemoRunning()) {
+      recheck(flow);
+    }
+  };
+
+  // Counts the session's stage action as run while it runs; the returned undo
+  // takes that back when it did not run, unless it had run before.
+  const markActed = (sessionId: string): (() => void) => {
+    const hadActed = actedInStage.has(sessionId);
+    actedInStage.add(sessionId);
+    return () => {
+      if (!hadActed) {
+        actedInStage.delete(sessionId);
+      }
+    };
+  };
+
+  // Whether the session's record is held for `callerId` now.
+  const isHeldFor = (callerId: string, sessionId: string): boolean => {
+    const record = deps.flowOf(sessionId)?.review ?? null;
+    return record?.state === 'held' && record.reviewer === callerId;
   };
 
   // Writes back the record `record` a run ended while the flow still sits
-  // idle in its stage, on `workflow`, with no record; true when written.
+  // idle in its stage, on `workflow`, with no record, then re-checks it; true
+  // when written.
   const putBack = (
     sessionId: string,
     record: StageReview,
@@ -286,6 +329,7 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
       return false;
     }
     writeRecord(sessionId, record);
+    recheckNow(sessionId);
     return true;
   };
 
@@ -329,8 +373,15 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
       if (deps.declOf(after) === null) {
         return after;
       }
-      const reviewer = deps.isDemoRunning()
+      const isRecordOfTheFoldsStage =
+        after.review !== null &&
+        after.review.stage === after.stage &&
+        after.workflow === before.workflow;
+      const demoReviewer = isRecordOfTheFoldsStage
         ? (after.review?.reviewer ?? null)
+        : null;
+      const reviewer = deps.isDemoRunning()
+        ? demoReviewer
         : deps.reviewerOf(after.sessionId);
       return reviewAfterFold(
         before,
@@ -365,14 +416,6 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
         return;
       }
       recheck(flow);
-      const record = deps.flowOf(flow.sessionId)?.review ?? null;
-      const lacksHandOff =
-        record === flow.review &&
-        record?.state === 'held' &&
-        record.handOff === null;
-      if (lacksHandOff) {
-        sendHandOff(flow.sessionId);
-      }
     },
 
     reviewersChanged() {
@@ -385,12 +428,14 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
     },
 
     acted(sessionId, callerSessionId) {
+      const undoActed = markActed(sessionId);
       const flow = deps.flowOf(sessionId);
       const record = flow?.review ?? null;
       if (flow === null || record === null) {
         return (ran) => {
-          if (ran) {
-            actedInStage.add(sessionId);
+          if (!ran) {
+            undoActed();
+            recheckNow(sessionId);
           }
         };
       }
@@ -407,10 +452,10 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
       }
       return (ran) => {
         if (!ran) {
+          undoActed();
           putBack(sessionId, record, flow.workflow, labels.stage);
           return;
         }
-        actedInStage.add(sessionId);
         if (byReviewer || oldReviewer === null) {
           return;
         }
@@ -452,6 +497,7 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
         };
       }
       const label = actionLabel(workflow, actionId);
+      const undoActed = markActed(sessionId);
       deps.setReview(sessionId, { review: null });
       let failure: string | null = null;
       try {
@@ -467,12 +513,19 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
       } catch (error) {
         failure = `${label} failed for "${worker}": ${errorText(error)}.`;
       }
+      undoActed();
       const isPutBack = putBack(sessionId, record, flow.workflow, stage.label);
+      if (!isPutBack) {
+        return {
+          ok: false,
+          refusal: `${failure} Its review ended: it left ${stage.label} or started a turn.`,
+        };
+      }
       return {
         ok: false,
-        refusal: isPutBack
+        refusal: isHeldFor(callerId, sessionId)
           ? `${failure} It is still held for your review.`
-          : `${failure} Its review ended: it left ${stage.label} or started a turn.`,
+          : `${failure} Its review changed meanwhile.`,
       };
     },
 
@@ -496,6 +549,12 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
         return {
           ok: false,
           refusal: `${String(used)} of ${String(cap)} used: approve it or hand it to the user`,
+        };
+      }
+      if (isBusy(flow)) {
+        return {
+          ok: false,
+          refusal: `"${worker}" is busy: send it back once its turn ends.`,
         };
       }
       const left = Math.max(0, cap - (used + 1));
@@ -543,9 +602,12 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
           flow.reviewSendBacks[record.subject],
         ),
       });
+      recheckNow(sessionId);
       return {
         ok: false,
-        refusal: `The note did not reach "${worker}": ${sent.refusal}. It stays held for your review.`,
+        refusal: isHeldFor(callerId, sessionId)
+          ? `The note did not reach "${worker}": ${sent.refusal}. It stays held for your review.`
+          : `The note did not reach "${worker}": ${sent.refusal}. Its review changed meanwhile.`,
       };
     },
 
@@ -570,21 +632,9 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews {
   };
 }
 
-// The turn of the reviewer's `receipt` that took a hand-off in: a `delivered`
-// receipt's own turn, or `latestTurn` for a `read` one; null when none is
-// known or the receipt took nothing in.
-function takenInTurn(
-  receipt: Receipt,
-  latestTurn: number | null,
-): number | null {
-  switch (receipt.state) {
-    case 'delivered':
-      return receipt.turn;
-    case 'read':
-      return latestTurn;
-    default:
-      return null;
-  }
+// One hold of a session, as its `heldAt` and reviewer name it.
+function holdKey(sessionId: string, heldAt: number, reviewer: string): string {
+  return `${sessionId} ${String(heldAt)} ${reviewer}`;
 }
 
 // `send`'s result, a rejection read as a refusal.

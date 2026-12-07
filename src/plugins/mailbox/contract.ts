@@ -106,7 +106,6 @@ export type EventData =
         workerRowId: string;
         heading: string;
       }[];
-      // A reminder stored before this field lacks it: read `stages ?? []`.
       stages: readonly {
         workerRowId: string;
         // The stage id.
@@ -236,6 +235,24 @@ export interface Receipt {
   turn: number | null;
   copy: boolean;
   reason: string | null;
+}
+
+// Whether `receipt`'s row took its message into a turn, and which: a
+// `delivered` receipt's own turn, or `latestTurn`, the row's latest turn known,
+// for a `read` one; null when the receipt took nothing in.
+export function takenInTurn(
+  receipt: Receipt,
+  latestTurn: number | null,
+): { turn: number | null } | null {
+  switch (receipt.state) {
+    case 'delivered':
+      return receipt.turn === null ? null : { turn: receipt.turn };
+    case 'read':
+      // read_messages runs inside the reader's running turn.
+      return { turn: latestTurn };
+    default:
+      return null;
+  }
 }
 
 export interface RowMail {

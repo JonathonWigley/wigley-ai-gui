@@ -665,7 +665,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       }
       await ready;
       if (isStopped) {
-        return;
+        throw new Error('The workflow plugin stopped: nothing was decided.');
       }
       const outcome = await decide(callerSessionId, targetSessionId);
       if (!outcome.ok) {
@@ -933,17 +933,23 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       },
       addSample: (id) => selfTestHooks.addDeclared(sampleDeclared(id)),
     };
-    // Enables the sample `id` for the rest of the run; `shadowed` when an
-    // enabled declaration of its id is not the sample.
+    // Enables the sample `id` for the rest of the run, once however often it
+    // is called; `shadowed` when the enabled declaration of its id is a
+    // contributed one, not an added one.
     function addSampleForDrive(id: SampleWorkflowId): {
       workflow: string;
       shadowed: boolean;
     } {
       const sample = sampleDeclared(id);
-      selfTestHooks.addDeclared(sample);
+      const isAdded = addedDeclared.some((entry) => entry.id === sample.id);
+      if (!isAdded) {
+        selfTestHooks.addDeclared(sample);
+      }
       const shadowed = enabled
         .enabledWorkflows()
-        .some((entry) => entry.id === sample.id && entry !== sample);
+        .some(
+          (entry) => entry.id === sample.id && !addedDeclared.includes(entry),
+        );
       return { workflow: sample.id, shadowed };
     }
     if (services.selfTest !== null) {

@@ -1,12 +1,18 @@
 import type { DriveHost } from '../../../contracts/plugin';
 import { argsObject, requiredString } from '../../../shared/drive-args';
 import type { ChecklistItem } from '../contract';
+import type { SampleWorkflowId } from '../declared/sample-workflows';
 import { isChecklistItem } from './flow-store';
 
 const BAD_ITEMS =
   'items must be an array of { text: string, done: boolean, running?: boolean, id?: string, note?: string }, with text not empty.';
 
-const SAMPLE_IDS = ['small', 'medium', 'large', 'spike'] as const;
+const SAMPLE_IDS: readonly SampleWorkflowId[] = [
+  'small',
+  'medium',
+  'large',
+  'spike',
+];
 
 export interface WorkflowDriveDeps {
   // Resolves whether the flow took the step.
@@ -18,7 +24,7 @@ export interface WorkflowDriveDeps {
   ): Promise<boolean>;
   // Enables the sample declaration `id` for the rest of the run; `shadowed`
   // when an enabled declaration of its qualified id is not the sample.
-  addSample(id: 'small' | 'medium' | 'large' | 'spike'): {
+  addSample(id: SampleWorkflowId): {
     workflow: string;
     shadowed: boolean;
   };

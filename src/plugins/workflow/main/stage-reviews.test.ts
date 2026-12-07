@@ -319,13 +319,19 @@ describe('createStageReviews › hand-off', () => {
     );
   });
 
+  const UNTAKEN = { messageId: 1, takenInTurn: null };
   it.each<{
     name: string;
     turns?: [string, number][];
     receipts: Receipt[];
-    takenInTurn: number | null;
+    handOff: StageReview['handOff'];
+    logged?: string[];
   }>([
-    { name: 'delivered in turn 7', receipts: [receipt()], takenInTurn: 7 },
+    {
+      name: 'delivered in turn 7',
+      receipts: [receipt()],
+      handOff: { messageId: 1, takenInTurn: 7 },
+    },
     {
       name: 'read after turn 4 started',
       turns: [
@@ -333,36 +339,40 @@ describe('createStageReviews › hand-off', () => {
         ['m1', 4],
       ],
       receipts: [receipt({ state: 'read', turn: null })],
-      takenInTurn: 4,
+      handOff: { messageId: 1, takenInTurn: 4 },
     },
     {
-      name: 'dropped',
-      receipts: [receipt({ state: 'dropped', turn: null, reason: 'ended' })],
-      takenInTurn: null,
+      name: 'dropped, heard twice',
+      receipts: [
+        receipt({ state: 'dropped', turn: null, reason: 'ended' }),
+        receipt({ state: 'dropped', turn: null, reason: 'ended' }),
+      ],
+      handOff: null,
+      logged: ['stage-held to manager one for worker one dropped: ended'],
     },
     {
       name: 'a copy',
       receipts: [receipt({ copy: true })],
-      takenInTurn: null,
+      handOff: UNTAKEN,
     },
     {
       name: 'another message',
       receipts: [receipt({ messageId: 2 })],
-      takenInTurn: null,
+      handOff: UNTAKEN,
     },
     {
       name: 'another row',
       receipts: [receipt({ rowId: 'm2' })],
-      takenInTurn: null,
+      handOff: UNTAKEN,
     },
     {
       name: 'a second receipt after one set it',
       receipts: [receipt(), receipt({ turn: 9 })],
-      takenInTurn: 7,
+      handOff: { messageId: 1, takenInTurn: 7 },
     },
   ])(
     'HandOff_Receipt_SetsTakenInTurn: $name',
-    async ({ turns, receipts, takenInTurn }) => {
+    async ({ turns, receipts, handOff, logged }) => {
       const subject = startReviews(null);
       await holdWithHandOff(subject);
 
@@ -373,44 +383,71 @@ describe('createStageReviews › hand-off', () => {
         subject.receive(each);
       }
 
-      expect(subject.flow()?.review?.handOff).toEqual({
-        messageId: 1,
-        takenInTurn,
-      });
+      expect(subject.flow()?.review?.handOff).toEqual(handOff);
+      if (logged !== undefined) {
+        expect(
+          subject.logged.filter((line) => line.includes('dropped')),
+        ).toEqual(logged);
+      }
     },
   );
-
-  it('opened_HeldWithNoHandOff_SendsIt', async () => {
-    const subject = startReviews({ ...READY, review: FRESH });
-
-    subject.reviews.opened({ ...READY, review: FRESH });
-    await settle();
-
-    expect(mailOf(subject)).toEqual([['stage-held', ['m1']]]);
-    expect(subject.flow()?.review).toEqual(HELD_NOW_SENT);
-  });
 });
 
 describe('createStageReviews › afterFold', () => {
-  it('afterFold_Reviewer_RouteOrTheRecordsWhileTheDemoRuns', () => {
-    const subject = startReviews(null, { reviewer: 'm2', demo: true });
-    const revising: SessionFlow = { ...READY, review: REVISING };
+  const REVISING_FLOW: SessionFlow = { ...READY, review: REVISING };
+  const ON_COLD_READ: StageReview = { ...HELD, stage: 'coldRead' };
+  it.each<{
+    name: string;
+    demo: boolean;
+    before: SessionFlow;
+    after: SessionFlow;
+    review: StageReview | null;
+  }>([
+    {
+      name: 'the route, entering the stage',
+      demo: false,
+      before: COLD_READ,
+      after: READY,
+      review: { ...FRESH, reviewer: 'm2' },
+    },
+    {
+      name: 'the demo runs, entering the stage',
+      demo: true,
+      before: COLD_READ,
+      after: READY,
+      review: null,
+    },
+    {
+      name: "the demo runs, the record's turn ends",
+      demo: true,
+      before: { ...REVISING_FLOW, turnRunning: true },
+      after: REVISING_FLOW,
+      review: { ...REVISING, state: 'held', reviewer: 'm1', heldAt: NOW },
+    },
+    {
+      name: 'the demo runs, a record of the stage the fold left',
+      demo: true,
+      before: { ...COLD_READ, review: ON_COLD_READ },
+      after: { ...READY, review: ON_COLD_READ },
+      review: null,
+    },
+    {
+      name: 'the demo runs, a record of another workflow',
+      demo: true,
+      before: { ...HELD_FLOW, workflow: 'gone:large' },
+      after: HELD_FLOW,
+      review: null,
+    },
+  ])(
+    'afterFold_Reviewer_RouteOrTheRecordsWhileTheDemoRuns: $name',
+    ({ demo, before, after, review }) => {
+      const subject = startReviews(null, { reviewer: 'm2', demo });
 
-    const entered = subject.reviews.afterFold(COLD_READ, READY, TURN_ENDED);
-    const reheld = subject.reviews.afterFold(
-      { ...revising, turnRunning: true },
-      revising,
-      TURN_ENDED,
-    );
+      const folded = subject.reviews.afterFold(before, after, TURN_ENDED);
 
-    expect(entered).toBe(READY);
-    expect(reheld.review).toEqual({
-      ...REVISING,
-      state: 'held',
-      reviewer: 'm1',
-      heldAt: NOW,
-    });
-  });
+      expect(folded.review).toEqual(review);
+    },
+  );
 
   it('afterFold_UnregisteredWorkflow_KeepsTheRecord', () => {
     const subject = startReviews(null);
@@ -485,6 +522,26 @@ describe('createStageReviews › re-check', () => {
       review: { ...REVISING, reviewer: 'm2' },
       cancelled: [],
       mail: [],
+    },
+    {
+      name: 'held with no hand-off',
+      flow: { ...READY, review: FRESH },
+      reviewer: 'm1',
+      review: HELD_NOW_SENT,
+      cancelled: [],
+      mail: [['stage-held', ['m1']]],
+    },
+    {
+      name: 'held with its hand-off under way',
+      flow: { ...READY, review: FRESH },
+      reviewer: 'm1',
+      prepare: (subject) => {
+        subject.mail.hold();
+        subject.reviews.folded(COLD_READ, { ...READY, review: FRESH });
+      },
+      review: FRESH,
+      cancelled: [],
+      mail: [['stage-held', ['m1']]],
     },
     {
       name: 'none, idle on the reviewed stage with a reviewer',
@@ -672,27 +729,52 @@ describe('createStageReviews › decisions', () => {
     },
   );
 
-  it.each([
+  const BUSY_FLOW: SessionFlow = { ...HELD_FLOW, turnRunning: true };
+  it.each<{
+    name: string;
+    flow: SessionFlow;
+    decide: (subject: Reviews) => Promise<unknown>;
+    refusal: string;
+  }>([
     {
-      name: 'an action the review does not approve',
+      name: 'approve, an action the review does not approve',
       flow: HELD_FLOW,
-      action: 'retro',
+      decide: (subject) => subject.reviews.approve('m1', 's1', 'retro'),
       refusal:
         '"retro" is not an action this review approves: use "" or one of clearAndMake, makeInNewSession.',
     },
     {
-      name: 'a busy worker',
-      flow: { ...HELD_FLOW, turnRunning: true },
-      action: null,
+      name: 'approve, a busy worker',
+      flow: BUSY_FLOW,
+      decide: (subject) => subject.reviews.approve('m1', 's1', null),
       refusal: '"worker one" is busy: approve once its turn ends.',
     },
-  ])('approve_Refusals: $name', async ({ flow, action, refusal }) => {
+    {
+      name: 'sendBack, an empty note',
+      flow: HELD_FLOW,
+      decide: (subject) => subject.reviews.sendBack('m1', 's1', '  \n '),
+      refusal: 'The note is empty: write what the worker should change.',
+    },
+    {
+      name: 'sendBack, the cap reached',
+      flow: { ...HELD_FLOW, reviewSendBacks: { [SUBJECT]: 2 } },
+      decide: (subject) => subject.reviews.sendBack('m1', 's1', 'again'),
+      refusal: '2 of 2 used: approve it or hand it to the user',
+    },
+    {
+      name: 'sendBack, a busy worker',
+      flow: BUSY_FLOW,
+      decide: (subject) => subject.reviews.sendBack('m1', 's1', 'tighten'),
+      refusal: '"worker one" is busy: send it back once its turn ends.',
+    },
+  ])('OwnChecks_Refusals: $name', async ({ flow, decide, refusal }) => {
     const subject = startReviews(flow);
 
-    const outcome = await subject.reviews.approve('m1', 's1', action);
+    const outcome = await decide(subject);
 
     expect(outcome).toEqual({ ok: false, refusal });
     expect(subject.flow()).toBe(flow);
+    expect(subject.mail.sent).toEqual([]);
     expect(subject.runs).toEqual([]);
   });
 
@@ -727,6 +809,7 @@ describe('createStageReviews › decisions', () => {
   const OTHER: StageReview = { ...HELD, reviewer: 'm2', heldAt: 77 };
   const STILL_HELD = ' It is still held for your review.';
   const ENDED = ' Its review ended: it left Make or started a turn.';
+  const CHANGED = ' Its review changed meanwhile.';
   const failures = [
     {
       failure: 'resolved false',
@@ -747,6 +830,7 @@ describe('createStageReviews › decisions', () => {
     review: StageReview | null;
     cancelled: string[];
     suffix: string;
+    mail: unknown[];
   }[] = [
     {
       name: 'still idle in the stage',
@@ -754,6 +838,7 @@ describe('createStageReviews › decisions', () => {
       review: HELD,
       cancelled: ['s1'],
       suffix: STILL_HELD,
+      mail: [],
     },
     {
       name: 'moved to another stage',
@@ -761,6 +846,7 @@ describe('createStageReviews › decisions', () => {
       review: null,
       cancelled: [],
       suffix: ENDED,
+      mail: [],
     },
     {
       name: 'a turn running',
@@ -768,6 +854,7 @@ describe('createStageReviews › decisions', () => {
       review: null,
       cancelled: [],
       suffix: ENDED,
+      mail: [],
     },
     {
       name: 'a new record written',
@@ -775,6 +862,28 @@ describe('createStageReviews › decisions', () => {
       review: OTHER,
       cancelled: [],
       suffix: ENDED,
+      mail: [],
+    },
+    {
+      name: 'the route unlinked',
+      during: (subject) => subject.setReviewer(null),
+      review: RELEASED,
+      cancelled: ['s1'],
+      suffix: CHANGED,
+      mail: [],
+    },
+    {
+      name: 'the route moved to another manager',
+      during: (subject) => subject.setReviewer('m2'),
+      review: {
+        ...HELD,
+        reviewer: 'm2',
+        heldAt: NOW,
+        handOff: { messageId: 1, takenInTurn: null },
+      },
+      cancelled: ['s1', 's1'],
+      suffix: CHANGED,
+      mail: [['stage-held', ['m2']]],
     },
   ];
 
@@ -783,8 +892,8 @@ describe('createStageReviews › decisions', () => {
       meanwhile.map((each) => ({ ...failure, ...each })),
     ),
   )(
-    'approve_ActionDidNotRunOrRejected_PutBackOnlyWhileIdleInTheStage: $failure, $name',
-    async ({ result, text, during, review, cancelled, suffix }) => {
+    'approve_ActionDidNotRunOrRejected_PutBackWhileIdleInTheStageThenReChecked: $failure, $name',
+    async ({ result, text, during, review, cancelled, suffix, mail }) => {
       const subject = startReviews(HELD_FLOW);
       subject.onRun(async () => {
         during(subject);
@@ -792,41 +901,16 @@ describe('createStageReviews › decisions', () => {
       });
 
       const outcome = await subject.reviews.approve('m1', 's1', null);
+      await settle();
 
       expect(outcome).toEqual({ ok: false, refusal: text + suffix });
       expect(subject.flow()?.review).toEqual(review);
       expect(subject.cancelled).toEqual(cancelled);
+      expect(mailOf(subject)).toEqual(mail);
     },
   );
 
   describe('sendBack_Table', () => {
-    it('an empty note is refused', async () => {
-      const subject = startReviews(HELD_FLOW);
-
-      const outcome = await subject.reviews.sendBack('m1', 's1', '  \n ');
-
-      expect(outcome).toEqual({
-        ok: false,
-        refusal: 'The note is empty: write what the worker should change.',
-      });
-      expect(subject.flow()).toBe(HELD_FLOW);
-      expect(subject.mail.sent).toEqual([]);
-    });
-
-    it('the cap reached is refused', async () => {
-      const flow = { ...HELD_FLOW, reviewSendBacks: { [SUBJECT]: 2 } };
-      const subject = startReviews(flow);
-
-      const outcome = await subject.reviews.sendBack('m1', 's1', 'again');
-
-      expect(outcome).toEqual({
-        ok: false,
-        refusal: '2 of 2 used: approve it or hand it to the user',
-      });
-      expect(subject.flow()).toBe(flow);
-      expect(subject.mail.sent).toEqual([]);
-    });
-
     it('the record reads revising with the count + 1 when the note is sent', async () => {
       const subject = startReviews(HELD_FLOW);
       const atSend: (SessionFlow | null)[] = [];
@@ -864,27 +948,71 @@ describe('createStageReviews › decisions', () => {
       },
     );
 
-    it('a mailbox refusal after the record changed writes nothing back', async () => {
-      const subject = startReviews(HELD_FLOW);
-      const other: StageReview = { ...HELD, reviewer: 'm2', heldAt: 77 };
-      subject.mail.onSend(() => {
-        const flow = subject.flow();
-        if (flow !== null) {
-          subject.setFlow({ ...flow, review: other });
-        }
-      });
-      subject.mail.refuse('row s1 is gone');
+    it.each<{
+      name: string;
+      during: (subject: Reviews) => void;
+      review: StageReview;
+      sendBacks: Record<string, number>;
+      mail: unknown[];
+    }>([
+      {
+        name: 'another record written',
+        during: (subject) => {
+          const flow = subject.flow();
+          if (flow !== null) {
+            subject.setFlow({ ...flow, review: OTHER });
+          }
+        },
+        review: OTHER,
+        sendBacks: { [SUBJECT]: 1 },
+        mail: [['stage-sent-back', ['s1']]],
+      },
+      {
+        name: 'the route unlinked',
+        during: (subject) => {
+          subject.setReviewer(null);
+          subject.reviews.reviewersChanged();
+        },
+        review: { ...REVISING, state: 'released', reviewer: null },
+        sendBacks: { [SUBJECT]: 1 },
+        mail: [['stage-sent-back', ['s1']]],
+      },
+      {
+        name: 'a re-check moved it to another manager',
+        during: (subject) => {
+          subject.setReviewer('m2');
+          subject.reviews.reviewersChanged();
+        },
+        review: { ...HELD, reviewer: 'm2', heldAt: NOW, handOff: null },
+        sendBacks: {},
+        mail: [
+          ['stage-sent-back', ['s1']],
+          ['stage-held', ['m2']],
+        ],
+      },
+    ])(
+      'a mailbox refusal after the review changed says so: $name',
+      async ({ during, review, sendBacks, mail }) => {
+        const subject = startReviews(HELD_FLOW);
+        subject.mail.onSend(() => {
+          subject.mail.onSend(() => undefined);
+          during(subject);
+        });
+        subject.mail.refuse('row s1 is gone');
 
-      const outcome = await subject.reviews.sendBack('m1', 's1', 'tighten');
+        const outcome = await subject.reviews.sendBack('m1', 's1', 'tighten');
+        await settle();
 
-      expect(outcome).toEqual({
-        ok: false,
-        refusal:
-          'The note did not reach "worker one": row s1 is gone. Its review changed meanwhile.',
-      });
-      expect(subject.flow()?.review).toEqual(other);
-      expect(subject.flow()?.reviewSendBacks).toEqual({ [SUBJECT]: 1 });
-    });
+        expect(outcome).toEqual({
+          ok: false,
+          refusal:
+            'The note did not reach "worker one": row s1 is gone. Its review changed meanwhile.',
+        });
+        expect(subject.flow()?.review).toEqual(review);
+        expect(subject.flow()?.reviewSendBacks).toEqual(sendBacks);
+        expect(mailOf(subject)).toEqual(mail);
+      },
+    );
 
     it('a sent note gives the ok text and carries the note and send-backs left', async () => {
       const subject = startReviews(HELD_FLOW);
@@ -920,13 +1048,11 @@ describe('createStageReviews › decisions', () => {
       const release = subject.mail.hold();
       const pending = subject.reviews.sendBack('m1', 's1', 'tighten');
       const revising = subject.flow() ?? READY;
+      const turnStarted: SessionFlow = { ...revising, turnRunning: true };
 
+      subject.setFlow(turnStarted);
       subject.setFlow(
-        subject.reviews.afterFold(
-          { ...revising, turnRunning: true },
-          revising,
-          TURN_ENDED,
-        ),
+        subject.reviews.afterFold(turnStarted, revising, TURN_ENDED),
       );
       release();
 
@@ -1080,6 +1206,84 @@ describe('createStageReviews › acted', () => {
       if (logged !== undefined) {
         expect(subject.logged).toContain(logged);
       }
+    },
+  );
+
+  // Each row re-checks while its action runs, so a re-check that holds the
+  // worker again shows in the record or the mail.
+  it.each<{
+    name: string;
+    flow: SessionFlow;
+    run: (subject: Reviews) => Promise<unknown>;
+    outcome?: unknown;
+    review: StageReview | null;
+    mail: unknown[];
+  }>([
+    {
+      name: "the user's run of a held worker, ran",
+      flow: HELD_FLOW,
+      run: async (subject) => {
+        const settleRun = subject.reviews.acted('s1', null);
+        subject.reviews.reviewersChanged();
+        settleRun(true);
+      },
+      review: null,
+      mail: [['stage-released', ['m1']]],
+    },
+    {
+      name: 'a run with no record, ran',
+      flow: READY,
+      run: async (subject) => {
+        const settleRun = subject.reviews.acted('s1', null);
+        subject.reviews.reviewersChanged();
+        settleRun(true);
+      },
+      review: null,
+      mail: [],
+    },
+    {
+      name: 'an approval, ran',
+      flow: HELD_FLOW,
+      run: (subject) => {
+        subject.onRun(async () => {
+          subject.reviews.reviewersChanged();
+          return true;
+        });
+        return subject.reviews.approve('m1', 's1', null);
+      },
+      outcome: { ok: true, text: 'Approved "worker one": Clear & make runs.' },
+      review: null,
+      mail: [],
+    },
+    {
+      name: 'an approval, did not run',
+      flow: HELD_FLOW,
+      run: (subject) => {
+        subject.onRun(async () => {
+          subject.reviews.reviewersChanged();
+          return false;
+        });
+        return subject.reviews.approve('m1', 's1', null);
+      },
+      outcome: {
+        ok: false,
+        refusal:
+          'Clear & make did not run for "worker one": the workflow log says why. It is still held for your review.',
+      },
+      review: HELD,
+      mail: [],
+    },
+  ])(
+    'ActionUnderWay_ReCheck_HoldsNothing: $name',
+    async ({ flow, run, outcome, review, mail }) => {
+      const subject = startReviews(flow);
+
+      const result = await run(subject);
+      await settle();
+
+      expect(result).toEqual(outcome);
+      expect(subject.flow()?.review).toEqual(review);
+      expect(mailOf(subject)).toEqual(mail);
     },
   );
 });
