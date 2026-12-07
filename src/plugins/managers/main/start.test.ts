@@ -647,7 +647,7 @@ async function startPart(options: PartOptions = {}) {
                   kind: 'result',
                   from: { app: 'test' },
                   to: ['m'],
-                } as MailMessage,
+                } as unknown as MailMessage,
                 receipts: [
                   {
                     messageId: RESULT_MAIL_ID,
