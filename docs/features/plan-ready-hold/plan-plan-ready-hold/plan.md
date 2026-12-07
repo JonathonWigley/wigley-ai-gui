@@ -82,13 +82,13 @@ workflow main apply(): foldFlow ─► reviewAfterFold(before, after, signal, sp
     hold began        ─► mailbox `stage-held` (interrupt) to the reviewer; receipt ─► handOff.takenInTurn
     presenter changed ─► held moves to the new reviewer (fresh stage-held) · no reviewer ─► released
     reviewers may have changed (presenter change, opened, demo end) ─► an idle unheld worker on the stage is held
-SessionFlow.review { stage, state: held|revising|released, reviewer, subject, heldAt, handOff, note }
-    page:     row tag = heldActivity while held · strip "<label> · <word>" · note line while released
+SessionFlow.review { stage, state: held|revising|released, reviewer, subject, heldAt, handOff }
+    page:     row tag = heldActivity while held · strip "<label> · <word>"
     managers: stop report skips a held stop · review reminder lists held stages · manager flow reads Reviewing
 manager commands (run_command, target = the worker):
     workflow.approveReview     ─► ends the hold, runs the approve action (default Clear & make)
     workflow.sendBackReview    ─► revising; worker gets `stage-sent-back`; its next idle turn end holds again
-    workflow.handReviewToUser  ─► released with the note
+    workflow.handReviewToUser  ─► released; the manager tells the user why (form or tell_user)
 user's Clear & make / Make in new session ─► ends the hold (override), records `stage-released`, runs the action
 ```
 
@@ -105,7 +105,7 @@ user's Clear & make / Make in new session ─► ends the hold (override), recor
   AGENTS.md rule "a new agent ability is a new command, never a new tool"):
   - approve: Clear & make by default, Make in new session on request
   - send back with a note, at most 2 per plan, counted per rendered subject (the plan file)
-  - hand to the user with a note
+  - hand to the user; the manager then tells the user why
 - **Side bar row.** While held, the tag is "plan approval", tone `idle`, with no emphasis (form 3). The side bar has
   no buttons (form 1 note). While revising, the tag is "revising", tone `idle`.
 - **Workflow strip:**
@@ -114,7 +114,10 @@ user's Clear & make / Make in new session ─► ends the hold (override), recor
   - released: "Make · ready"
   - every stage action stays, as the user's override
   - no countdown runs while a review record exists
-- **The manager's note to the user** when the manager hands a plan over: NOTE-PLACE (form 3 Q2, pending).
+- **The manager's note to the user** when the manager hands a plan over (form 3 Q2): the manager tells the user why
+  in the form it sends the user now, or in its own chat with `tell_user` when it sends none. Nothing shows on the
+  worker: its strip reads `Make · ready`. The existing Stop-hook reminder for a turn that sends neither catches a
+  miss (managers/D19); nothing new is built for it.
 - **Hand-off to the manager.** `stage-held` interrupts the manager and names the plan file. A held stop sends no
   `worker-stopped`. The stop report waits up to 2 s for the worker's turn-end fold to land, then skips if held.
 - **Manager flow** reads Reviewing while it holds a worker's stage. The review reminder names held stages. Workflow
@@ -192,7 +195,6 @@ export interface StageReview {
   subject: string;                    // rendered at hold time; '' for none
   heldAt: number;
   handOff: { messageId: number; takenInTurn: number | null } | null;
-  note: { text: string; from: string } | null;
 }
 // SessionFlow gains:  review: StageReview | null;  reviewSendBacks: Readonly<Record<string, number>>;
 export interface MainStageReview {
@@ -236,7 +238,7 @@ export interface StageReviews {
   acted(sessionId: string, callerSessionId: string | null): (ran: boolean) => void;   // the settle
   approve(callerId: string, sessionId: string, action: string | null): Promise<ReviewOutcome>;
   sendBack(callerId: string, sessionId: string, note: string): Promise<ReviewOutcome>;
-  handToUser(callerId: string, sessionId: string, note: string): ReviewOutcome;
+  handToUser(callerId: string, sessionId: string): ReviewOutcome;
 }
 export function createStageReviews(deps: StageReviewsDeps): StageReviews;
 
@@ -252,14 +254,14 @@ with no Allow; the target is the worker):
 
 - `approveReview` — `arg: 'string'`: the action id, `''` for the default
 - `sendBackReview` — `arg: 'string'`: the note
-- `handReviewToUser` — `arg: 'string'`: the note
+- `handReviewToUser` — no arg
 
 Every refusal names its reason:
 
 - not held for the caller: no review record, the state is not `held`, or the reviewer is not the caller
 - an unknown action, listing the ids
 - the worker is busy: "approve once its turn ends"
-- an empty note
+- an empty note, on a send-back
 - send-backs used: "2 of 2 used: approve it or hand it to the user"
 
 ### Existing files modified
@@ -281,8 +283,8 @@ The task that owns each file is in brackets.
 - `src/plugins/mailbox/contract.ts`, `src/plugins/mailbox/main/policy.ts` — the three kinds [01]
 - `src/plugins/workflow/main/start.ts`, `manifest.ts`, `declared/actions.ts`, `declared/countdown.ts` — the engine
   wiring, the commands, the override, the countdown pause [02]
-- `src/plugins/workflow/page/workflow-view.ts`, `page/start.ts`, `layouts/layout.d.ts`, `layouts/default/layout.js`,
-  `layout.css`, `declared/preview.ts`, `page/sample-demo-steps.ts` — the look [03]; also `workflow/contract.ts`
+- `src/plugins/workflow/page/workflow-view.ts`, `page/start.ts`, `declared/preview.ts`, `page/sample-demo-steps.ts` —
+  the look [03]; also `workflow/contract.ts`
   (`PageWorkflow.runAction` gains the caller) and `declared/build-page.ts` (`PageBuildDeps.runAction`) with
   `build-page.test.ts`, after 01's edits to them in wave 1
 - The default strip draws a stepper stage's status as the step's progress word, so held reads "Make · plan
@@ -322,7 +324,7 @@ Critical path: 01 → 02 → 06
 
 ### Wave 2
 - [ ] [Workflow hold engine and manager commands](02-hold-engine-and-commands.md) — after 01
-- [ ] [Held look: row tag, strip, note, preview](03-held-look.md) — after 01
+- [ ] [Held look: row tag, strip, preview](03-held-look.md) — after 01
 - [ ] [Managers: stop report, reminder, Reviewing](04-managers-side.md) — after 01
 - [ ] [wigley plugin declaration](05-wigley-declaration.md) — after 01
 

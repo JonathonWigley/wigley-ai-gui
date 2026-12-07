@@ -669,8 +669,9 @@ manager is never held.
      `stage-sent-back` message with your note and revises the plan; its next idle turn end holds the stage for you
      again, and a new `stage-held` follows. A plan takes at most 2 send-backs, counted per plan file; the message
      says how many are left. Read the fix before you approve.
-   - **Hand to the user**: `workflow.handReviewToUser`, `arg` your note to the user, for a plan that needs a decision
-     only the user can make. The hold ends and the user decides on the worker's workflow strip with your note.
+   - **Hand to the user**: `workflow.handReviewToUser` with no arg, for a plan that needs a decision only the user
+     can make. The hold ends and the worker reads ready to make for the user. Then tell the user why: put it in the
+     form you send the user now, or else send it with `tell_user`.
 
 The command refuses with its reason in the reply, and the worker stays as it was. A refusal reads:
 
@@ -679,7 +680,7 @@ The command refuses with its reason in the reply, and the worker stays as it was
 - `"<worker>" is held for another manager's review, not yours.`
 - `"<arg>" is not an action this review approves: use "" or one of <ids>.`
 - `"<worker>" is busy: approve once its turn ends.`
-- `The note is empty: write what the worker should change.` or `… what the user should know.`
+- `The note is empty: write what the worker should change.`
 - `2 of 2 used: approve it or hand it to the user`
 - `The note did not reach "<worker>": <reason>. It stays held for your review.`
 - an approval whose action did not run or failed: `<action> did not run for "<worker>"… It is still held for your review.`
@@ -689,8 +690,8 @@ A held plan waits for you with no countdown, and you never block on it (managers
 hand when you must. The hold outlasts your own stop and an app restart. When a turn of yours ends with a held plan
 you have not acted on, the app sends one `review-reminder`; its stages paragraph reads: `Worker stages wait for your
 review: <entry>; <entry>. Act on each with run_command, session set to the worker's row: workflow.approveReview (arg: an
-action id, or '' for the default), workflow.sendBackReview (arg: your note) or workflow.handReviewToUser (arg: your
-note). This reminder comes once per hold.` Each entry names the worker, its row, the stage and the plan file. The
+action id, or '' for the default), workflow.sendBackReview (arg: your note) or workflow.handReviewToUser (then tell the
+user why in your form or with tell_user). This reminder comes once per hold.` Each entry names the worker, its row, the stage and the plan file. The
 reminder also names a plan whose `stage-held` never reached you, and plans held before an app restart. Act on each
 in this turn or a later one.
 

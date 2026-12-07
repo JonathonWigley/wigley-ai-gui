@@ -55,7 +55,6 @@ export interface StageReview {
   subject: string;
   heldAt: number;
   handOff: { messageId: number; takenInTurn: number | null } | null;
-  note: { text: string; from: string } | null;
 }
 // SessionFlow gains:  review: StageReview | null;  reviewSendBacks: Readonly<Record<string, number>>;
 export interface MainStageReview {
@@ -215,15 +214,15 @@ GIVEN a held flow on a stage whose `statusProgress` gives ` 3/9` WHEN `statusLin
 `Make · plan approval 3/9`: `stageStatusText` followed by the stage's `statusProgress`.
 GIVEN any flow WHEN `isHeldForReview` reads it THEN it is `flow.review?.state === 'held'`.
 
-GIVEN a saved flow with a held review (with `handOff` and `note`) and `reviewSendBacks: { '/r/plan-f/plan.md': 1 }`
+GIVEN a saved flow with a held review (with `handOff`) and `reviewSendBacks: { '/r/plan-f/plan.md': 1 }`
 WHEN the store loads and opens it THEN both fields round-trip unchanged. GIVEN a saved flow lacking both THEN it opens
 with `review: null` and `reviewSendBacks: {}`. GIVEN a saved `review` whose `state` is `waiting`, or whose
 `handOff.messageId` is not a number, or a `reviewSendBacks` count that is not a number THEN the file reads as
 unreadable (`flows.json unreadable; starting with no flows`).
 
 `isStageReview(value)`: an object with `stage` a string, `state` one of the three, `reviewer` a string or null,
-`subject` a string, `heldAt` a number, `handOff` null or `{ messageId: number, takenInTurn: number | null }`, `note` null
-or `{ text: string, from: string }`. `isFileFlow` wraps it as Decisions, Saving says, so a saved `"review": null`
+`subject` a string, `heldAt` a number, and `handOff` null or `{ messageId: number, takenInTurn: number | null }`.
+`isFileFlow` wraps it as Decisions, Saving says, so a saved `"review": null`
 loads. `reviewSendBacks` takes the existing `isCounters` check.
 
 GIVEN the drive action `workflow.addSample` with `{ "id": "large" }` WHEN it runs THEN the sample Large is enabled

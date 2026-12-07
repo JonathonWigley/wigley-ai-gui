@@ -79,7 +79,7 @@ Its key is `${managerId}\nstage:${workerId}:${heldAt}`, so a stage held again (a
 **The text (pinned).** `reviewReminderText(forms, stages)` joins with `\n` the forms paragraph, present when `forms` is non-empty and worded exactly as today, and the stages paragraph, present when `stages` is non-empty:
 
 ```
-Worker stages wait for your review: <entry>; <entry>. Act on each with run_command, session set to the worker's row: workflow.approveReview (arg: an action id, or '' for the default), workflow.sendBackReview (arg: your note) or workflow.handReviewToUser (arg: your note). This reminder comes once per hold.
+Worker stages wait for your review: <entry>; <entry>. Act on each with run_command, session set to the worker's row: workflow.approveReview (arg: an action id, or '' for the default), workflow.sendBackReview (arg: your note) or workflow.handReviewToUser (then tell the user why in your form or with tell_user). This reminder comes once per hold.
 ```
 
 `<entry>` is `"<workerTitle>" (row <workerRowId>) at <stage>, reading <subject>`, and `"<workerTitle>" (row <workerRowId>) at <stage>` when `subject` is `''`. With one form `r1` and one stage, the whole text is the forms paragraph, a `\n`, then the stages paragraph.

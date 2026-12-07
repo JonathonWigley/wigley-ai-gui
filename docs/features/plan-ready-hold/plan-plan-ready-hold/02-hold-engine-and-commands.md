@@ -54,7 +54,7 @@ export interface StageReviews {
   acted(sessionId: string, callerSessionId: string | null): (ran: boolean) => void;
   approve(callerId: string, sessionId: string, action: string | null): Promise<ReviewOutcome>;
   sendBack(callerId: string, sessionId: string, note: string): Promise<ReviewOutcome>;
-  handToUser(callerId: string, sessionId: string, note: string): ReviewOutcome;
+  handToUser(callerId: string, sessionId: string): ReviewOutcome;
 }
 export function createStageReviews(deps: StageReviewsDeps): StageReviews;
 
@@ -75,7 +75,7 @@ export function createStageReviews(deps: StageReviewsDeps): StageReviews;
 // src/plugins/workflow/manifest.ts — commands (all runsIn 'main', group 'workflow', targets true, risky true)
 approveReview:    { label: 'approve the stage a worker is held at for your review', arg: 'string' }
 sendBackReview:   { label: 'send the stage a worker is held at back with a note', arg: 'string' }
-handReviewToUser: { label: 'hand the stage a worker is held at to the user with a note', arg: 'string' }
+handReviewToUser: { label: 'hand the stage a worker is held at to the user' }   // no arg
 ```
 
 `StageReviewsDeps`, internal to this task:
@@ -121,7 +121,7 @@ export interface StageReviewsDeps {
   like a live fold. A replayed event at or before the last save folds only the running state (`applyReplayed`), so
   a flow saved idle on the reviewed stage with no record is held by `opened`'s re-check instead.
 - **Takeover** (plan.md): a held record moves to the new reviewer, with a fresh `heldAt` and a fresh `stage-held`. A
-  revising record changes its reviewer only. An unlink releases with no note and no countdown.
+  revising record changes its reviewer only. An unlink releases with no countdown.
 - **The re-check** (plan.md § Decisions, Reviewer changes): whenever reviewers may have changed — a
   `sessions.onPresenterChanged`, `opened`, and the demo's end — the re-check runs. It covers two kinds of flow:
   - a flow with a held or revising record: the re-check table in § Runtime behaviour
@@ -201,13 +201,13 @@ which starts as `after`; each rule reads the `f` the rule before it left.
    - `spec === null`, meaning the stage no longer declares a review
 2. `f.review === null`, the fold entered the stage (`after.stage !== before.stage || after.workflow !==
    before.workflow`), `spec !== null` and `reviewer !== null` → `f = { ...f, countdownEndsAt: null, review: { stage:
-   after.stage, state: 'held', reviewer, subject: spec.subject(after), heldAt: now, handOff: null, note: null } }`.
+   after.stage, state: 'held', reviewer, subject: spec.subject(after), heldAt: now, handOff: null } }`.
    So a fold that moves straight from one reviewed stage to another clears the old record and holds the new stage.
 3. `R.state === 'revising'`, `f.review === R`, `signal.type === 'turnEnded'` and `!isBusy(after)`:
    - `reviewer !== null` → `f = { ...f, countdownEndsAt: null, review: { ...R, state: 'held', reviewer, subject:
-     spec.subject(after), heldAt: now, handOff: null, note: null } }`
+     spec.subject(after), heldAt: now, handOff: null } }`
    - `reviewer === null` → `f = { ...f, countdownEndsAt: null, review: { ...R, state: 'released', reviewer: null,
-     handOff: null, note: null } }`
+     handOff: null } }`
 4. Return `f`. When no rule changed it, `f` is `after` itself (`toBe`).
 
 ## Hand-off texts (pinned)
@@ -233,7 +233,7 @@ Worker "<worker>" (row <row>) is held at <wf> · <stage> for your review (<word>
 Read <subject>, then do one of these, each with session "<row>":
 - approve it: run_command workflow.approveReview with arg "" to run <label of approve[0]><, or arg "<id>" to run <label>, for each further approve id>
 - send it back for changes: run_command workflow.sendBackReview with your note as arg (<left> of <cap> send-backs left)
-- hand it to the user: run_command workflow.handReviewToUser with your note to the user as arg
+- hand it to the user: run_command workflow.handReviewToUser, then tell the user why in your form or with tell_user
 ```
 
 With an empty subject, the second line reads `Do one of these, each with session "<row>":`. The sample Large's
@@ -270,7 +270,7 @@ Each command handler in `start.ts`:
 The handlers map as follows:
 - `approveReview` → `approve(caller, target, arg === '' ? null : arg)`
 - `sendBackReview` → `sendBack(caller, target, arg)`
-- `handReviewToUser` → `handToUser(caller, target, arg)`
+- `handReviewToUser` → `handToUser(caller, target)`
 
 The "not held for the caller" checks come first in every method, in this order:
 
@@ -298,10 +298,9 @@ Then each method's own checks:
 | sendBack | the mailbox refuses, rolled back | refusal `The note did not reach "<worker>": <mailbox refusal>. It stays held for your review.` |
 | sendBack | the mailbox refuses, record changed meanwhile (no roll back) | refusal `The note did not reach "<worker>": <mailbox refusal>. Its review changed meanwhile.` |
 | sendBack | sent | ok `Sent "<worker>" back with your note (<left> of <cap> send-backs left). It comes back for your review when its turn ends.` |
-| handToUser | `note.trim() === ''` | refusal `The note is empty: write what the user should know.` |
-| handToUser | ok | write `review: { ...R, state: 'released', reviewer: null, handOff: null, note: { text: note.trim(), from: <reviewer title> } }` → ok `Handed "<worker>" to the user with your note.` |
+| handToUser | ok | write `review: { ...R, state: 'released', reviewer: null, handOff: null }` → ok `Handed "<worker>" to the user. Tell the user why: in the form you send now, or with tell_user.` |
 
-The note is sent trimmed.
+A send-back's note is sent trimmed.
 
 ## Runtime behaviour
 
@@ -357,10 +356,10 @@ deps.reviewerOf(sessionId)`:
 
 | Record | `new` | Result |
 |---|---|---|
-| none; idle on a stage whose `specOf` is not null; not in `actedInStage` | a row | `{ stage: flow.stage, state: 'held', reviewer: new, subject: spec.subject(flow), heldAt: now, handOff: null, note: null }`, then `cancelCountdown`, then a `stage-held` to `new` |
+| none; idle on a stage whose `specOf` is not null; not in `actedInStage` | a row | `{ stage: flow.stage, state: 'held', reviewer: new, subject: spec.subject(flow), heldAt: now, handOff: null }`, then `cancelCountdown`, then a `stage-held` to `new` |
 | none, any other case | any | unchanged |
 | held or revising | same as the record's | unchanged |
-| held or revising | null | `{ ...R, state: 'released', reviewer: null, handOff: null, note: null }`, logged |
+| held or revising | null | `{ ...R, state: 'released', reviewer: null, handOff: null }`, logged |
 | held | another row | `{ ...R, reviewer: new, heldAt: now, handOff: null }`, then `cancelCountdown`, then a fresh `stage-held` to `new` |
 | revising | another row | `{ ...R, reviewer: new }`, no mail |
 
@@ -466,7 +465,9 @@ countdown's auto run passes `null`, and `approve` passes the caller, whose recor
     - a send gives the ok text, and `stage-sent-back` carries the note and `sendBacksLeft`
     - a `turnEnded` folded while the send is pending holds again (rule 3), and the send still gives the ok text
     - another subject counts from 0
-  - `handToUser_EmptyNoteRefused_ElseReleasedWithTheNote`
+  - `handToUser_Held_ReleasedWithTheOkText`: the record reads `{ ...R, state: 'released', reviewer: null, handOff:
+    null }`, and the ok text is `Handed "<worker>" to the user. Tell the user why: in the form you send now, or with
+    tell_user.`
   - `acted_Table`: the four rows above, each settled `ran: true` and `ran: false`, with the mail each sends or does
     not and the put-back each makes
 - `actions.test.ts` — `Run_ReviewActedBeforeAMainRunAction_WithTheCaller`: `clearAndMake` with caller `m1` calls

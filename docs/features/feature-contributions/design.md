@@ -868,7 +868,6 @@ interface StageReview {
   subject: string;                // rendered at hold time; '' for none
   heldAt: number;
   handOff: { messageId: number; takenInTurn: number | null } | null;
-  note: { text: string; from: string } | null;
 }
 interface PlanState {
   dir: string | null;

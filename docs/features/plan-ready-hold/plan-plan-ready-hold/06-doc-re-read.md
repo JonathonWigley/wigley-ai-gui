@@ -12,7 +12,7 @@ Files:
 - modify `docs/features/followups.md`
 
 Consumes: the built hold from 01–05: the declaration, the three commands and their refusals, the three mailbox
-kinds, the row tag and strip words, the note line, the stop-report skip, the reminder's stages paragraph, the
+kinds, the row tag and strip words, the stop-report skip, the reminder's stages paragraph, the
 manager flow's Reviewing.
 
 Produces: docs that say what the code does, a changelog entry, and the follow-up gone.

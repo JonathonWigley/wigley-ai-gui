@@ -362,7 +362,7 @@ row shows it. The demo step's managers are not chat-only.
   <row>) at <stage>, reading <plan file>`:
   `Worker stages wait for your review: <entry>; <entry>. Act on each with run_command, session set to the worker's row:
   workflow.approveReview (arg: an action id, or '' for the default), workflow.sendBackReview (arg: your note) or
-  workflow.handReviewToUser (arg: your note). This reminder comes once per hold.`
+  workflow.handReviewToUser (then tell the user why in your form or with tell_user). This reminder comes once per hold.`
 - **The Allow prompt is never held**: a risky command's Allow prompt from a worker shows in the manager's popup
   first, ahead of any form already open there, and only the user answers it; the review tools cannot reach it. The
   worker's open form keeps its slot while the Allow waits (`docs/features/permission-review/design.md` § The confirm

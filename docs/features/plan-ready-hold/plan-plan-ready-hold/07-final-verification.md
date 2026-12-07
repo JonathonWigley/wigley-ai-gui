@@ -2,7 +2,7 @@
 
 Status: not started
 Type: Task
-Wave: 3 · listed last; `wigley:make` runs it after its test gate · Depends on: 02, 03, 04, 05, 06 (checks 1 and 4 read 03's look and note, the `plan-approval-tag` screenshot reads 04's group, and it runs after the doc re-read and 03's look sign-off)
+Wave: 3 · listed last; `wigley:make` runs it after its test gate · Depends on: 02, 03, 04, 05, 06 (checks 1 and 4 read 03's look, the `plan-approval-tag` screenshot reads 04's group, and it runs after the doc re-read and 03's look sign-off)
 Plan: [plan.md](plan.md)
 
 Files: none modified, unless a check fails; a fix goes back to the task that owns the file (plan.md § Existing files
@@ -45,8 +45,8 @@ Decisions:
   3. `workflow.sendBackReview` from the manager: the row reads "revising", the worker gets `stage-sent-back`; when
      the worker's turn ends the row reads "plan approval" again. A second send-back is taken the same way; once
      that turn ends, a third send-back is refused with "2 of 2 used: approve it or hand it to the user"
-  4. `workflow.handReviewToUser` with a note: the hold ends, the strip reads "Make · ready", and the note shows in
-     the place plan.md § Decisions names for the manager's note to the user
+  4. `workflow.handReviewToUser`: the hold ends, the strip reads "Make · ready" with no note line, and the
+     command's ok text tells the manager to tell the user why
   5. worker 2, brought to `planReady` as in seed step 5: `workflow.approveReview` with `''` runs Clear & make
   6. worker 1 held again by a fresh feature turn (seed step 5): the user's Clear & make, clicked on the
      strip, runs, the log holds `review of <worker title> ended by the user: stage-released to <manager title>`, and
