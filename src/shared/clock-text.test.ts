@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clockTime, dayText, monthDayText } from './clock-text';
+import { clockTime, dayText, monthDayText, rootLabel } from './clock-text';
 
 // Local times, so the text reads the same in any time zone.
 function localAt(month: number, day: number, hour: number, minute = 0) {
@@ -55,5 +55,19 @@ describe('clock text', () => {
     { case: 'later than now', at: localAt(12, 3, 1, 0), day: 'Today' },
   ])('dayText ($case)', ({ at, day }) => {
     expect(dayText(at, localAt(12, 2, 9, 30))).toBe(day);
+  });
+
+  // Breaks if `/` or `\` is not a separator, or the first separator kind found wins over the last separator.
+  it.each<{ case: string; root: string; label: string }>([
+    { case: 'a / path', root: '/Users/a/app', label: 'app' },
+    { case: 'a \\ path', root: 'C:\\Users\\a\\lib', label: 'lib' },
+    { case: 'a mixed path ending on \\', root: 'C:/Users/a\\web', label: 'web' },
+    {
+      case: 'a mixed path ending on /',
+      root: 'C:\\Users\\a/tools',
+      label: 'tools',
+    },
+  ])('rootLabel ($case)', ({ root, label }) => {
+    expect(rootLabel(root)).toBe(label);
   });
 });

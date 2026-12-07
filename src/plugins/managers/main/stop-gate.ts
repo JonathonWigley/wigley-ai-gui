@@ -4,14 +4,19 @@ import type { PluginLog } from '../../../contracts/log';
 import type { Paths } from '../../../contracts/paths';
 import { clockTime, rootLabel } from '../../../shared/clock-text';
 import { errorText } from '../../../shared/error-text';
+import { TIMED_OUT, withinDeadline } from '../../../shared/within-deadline';
 import type {
   CheckState,
   ChecksMainExports,
-  GateOutcome,
   RootFacts,
   SessionFacts,
 } from '../../checks/contract';
-import type { MailKind, MailMessage, RowMail } from '../../mailbox/contract';
+import type {
+  GateOutcome,
+  MailKind,
+  MailMessage,
+  RowMail,
+} from '../../mailbox/contract';
 import type { HookHandler } from '../../sessions/contract';
 import type { CompletionCheckEvent } from './completion-check';
 
@@ -30,8 +35,6 @@ const HELP_KINDS: ReadonlySet<MailKind> = new Set<MailKind>([
 ]);
 
 const NO_BLOCK = { remind: false };
-
-const TIMED_OUT = Symbol('timed out');
 
 export interface StopGateDeps {
   // The worker's manager in the real state; undefined for a row that is no worker.
@@ -54,13 +57,15 @@ export interface StopGateDeps {
 export interface StopGate {
   note(sessionId: string, event: CompletionCheckEvent): void;
   handler: HookHandler;
-  // The last outcome of a stop the gate blocked or let through, until `eventSent`.
+  // The last outcome of a stop the gate blocked or let through, until an event carrying it is sent.
   outcomeOf(workerId: string): GateOutcome | null;
-  eventSent(workerId: string): void;
+  // Clears the kept outcome when it is still `delivered`, the one the sent event carried.
+  eventSent(workerId: string, delivered: GateOutcome | null): void;
   forget(sessionId: string): void;
 }
 
-// A root's HEAD and content when the gate last let a stop through, or first saw it at a window's start or a stop.
+// A root's HEAD and content at the worker's last stop that went through, or when the gate first saw it at the worker's
+// first window's start or at a stop.
 interface Baseline {
   head: string | null;
   contentId: string | null;
@@ -71,7 +76,7 @@ interface WorkWindow {
   // `now()` at the window's first turn start; null before it.
   startedAt: number | null;
   checkedAtStart: number | null;
-  // The read of the worker's roots at the window's first turn start; null before it.
+  // The baselines read the window's stops wait on, taken at its first turn start; null when none was running.
   baselinesRead: Promise<void> | null;
   // The clone of each folder an agent wrote a file in, by that folder.
   writtenRoots: Map<string, Promise<string | null>>;
@@ -94,6 +99,8 @@ export function createStopGate(deps: StopGateDeps): StopGate {
   const windows = new Map<string, WorkWindow>();
   const baselines = new Map<string, Map<string, Baseline>>();
   const outcomes = new Map<string, GateOutcome>();
+  // The baselines read a stop that went through without the gate started, until the worker's next window takes it.
+  const closingReads = new Map<string, Promise<void>>();
 
   const windowOf = (workerId: string): WorkWindow => {
     let window = windows.get(workerId);
@@ -125,12 +132,17 @@ export function createStopGate(deps: StopGateDeps): StopGate {
       return null;
     });
 
-  // Records a baseline for each of the worker's roots that has none, while `window` is still open.
-  const readBaselines = (workerId: string, window: WorkWindow): Promise<void> =>
+  // Reads the worker's roots and records their baselines, every one when `replace` or else those with none, while
+  // `isCurrent()`.
+  const readBaselines = (
+    workerId: string,
+    replace: boolean,
+    isCurrent: () => boolean,
+  ): Promise<void> =>
     deps.factsOf(workerId, new Map()).then(
       (facts) => {
-        if (windows.get(workerId) === window) {
-          recordBaselines(baselinesOf(workerId), facts, false);
+        if (isCurrent()) {
+          recordBaselines(baselinesOf(workerId), facts, replace);
         }
       },
       (error: unknown) => {
@@ -169,6 +181,43 @@ export function createStopGate(deps: StopGateDeps): StopGate {
   const closeWindow = (workerId: string, facts: SessionFacts): void => {
     recordBaselines(baselinesOf(workerId), facts, true);
     windows.delete(workerId);
+  };
+
+  // The worker's turn finished with its window open, so its stop went through without the gate letting it: the window
+  // closes on the roots as a fresh read finds them, and a block still standing becomes a let-through.
+  const closeUnjudged = (workerId: string): void => {
+    const window = windows.get(workerId);
+    if (window === undefined || window.startedAt === null) {
+      return;
+    }
+    windows.delete(workerId);
+    const blocked = outcomes.get(workerId);
+    if (window.nudges > 0 && blocked !== undefined) {
+      outcomes.set(workerId, { ...blocked, letThrough: true });
+    }
+    const known = baselinesOf(workerId);
+    closingReads.set(
+      workerId,
+      readBaselines(workerId, true, () => baselines.get(workerId) === known),
+    );
+  };
+
+  // A window's first turn start: its stops wait on a closing read not yet taken, else on the worker's first read of
+  // its roots when it has no baselines yet.
+  const startWindow = (workerId: string, window: WorkWindow): void => {
+    window.startedAt = deps.now();
+    window.checkedAtStart = deps.checked(workerId);
+    const closingRead = closingReads.get(workerId);
+    closingReads.delete(workerId);
+    if (closingRead !== undefined) {
+      window.baselinesRead = closingRead;
+    } else if (!baselines.has(workerId)) {
+      window.baselinesRead = readBaselines(
+        workerId,
+        false,
+        () => windows.get(workerId) === window,
+      );
+    }
   };
 
   const judge = (
@@ -222,10 +271,12 @@ export function createStopGate(deps: StopGateDeps): StopGate {
       if (event.type === 'turnStarted') {
         const window = windowOf(sessionId);
         if (window.startedAt === null) {
-          window.startedAt = deps.now();
-          window.checkedAtStart = deps.checked(sessionId);
-          window.baselinesRead = readBaselines(sessionId, window);
+          startWindow(sessionId, window);
         }
+        return;
+      }
+      if (event.type === 'turnFinished') {
+        closeUnjudged(sessionId);
         return;
       }
       if (event.type !== 'agentEvent' || event.event.type !== 'fileWritten') {
@@ -263,16 +314,23 @@ export function createStopGate(deps: StopGateDeps): StopGate {
         deps.log(`stop gate: facts of ${deps.title(session.id)} timed out`);
         return NO_BLOCK;
       }
+      // A forget or a finished turn during the read closed the window.
+      if (windows.get(session.id) !== window) {
+        return NO_BLOCK;
+      }
       return judge(session.id, window, read);
     },
     outcomeOf: (workerId) => outcomes.get(workerId) ?? null,
-    eventSent: (workerId) => {
-      outcomes.delete(workerId);
+    eventSent: (workerId, delivered) => {
+      if (outcomes.get(workerId) === delivered) {
+        outcomes.delete(workerId);
+      }
     },
     forget: (sessionId) => {
       windows.delete(sessionId);
       baselines.delete(sessionId);
       outcomes.delete(sessionId);
+      closingReads.delete(sessionId);
     },
   };
 }
@@ -382,27 +440,6 @@ function recordBaselines(
 // The roots whose facts were read; a root with `unknown` set adds no lines and keeps its baseline.
 function readRoots(facts: SessionFacts): RootFacts[] {
   return facts.roots.filter(({ unknown }) => unknown === null);
-}
-
-// `work`'s value, or `TIMED_OUT` once `ms` pass first; a rejection of `work` in time rejects.
-function withinDeadline<T>(
-  work: Promise<T>,
-  timers: Timers,
-  ms: number,
-): Promise<T | typeof TIMED_OUT> {
-  return new Promise((resolve, reject) => {
-    const handle = timers.set(() => resolve(TIMED_OUT), ms);
-    work.then(
-      (value) => {
-        timers.clear(handle);
-        resolve(value);
-      },
-      (error: unknown) => {
-        timers.clear(handle);
-        reject(error);
-      },
-    );
-  });
 }
 
 function modeOf(request: unknown): unknown {

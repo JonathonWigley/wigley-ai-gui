@@ -1,7 +1,7 @@
 import type { Disposable } from '../../contracts/disposable';
 import type { DependencyKey, EventShape } from '../../contracts/plugin';
 import type { KeyedSlotKey } from '../../contracts/state';
-import type { GateOutcome, SessionFacts } from '../checks/contract';
+import type { SessionFacts } from '../checks/contract';
 
 // What an agent sends, in the order the `send_message` tool lists them.
 export const AGENT_KINDS = [
@@ -63,12 +63,24 @@ export interface MailRef {
   value: string;
 }
 
+// The worker stop gate's outcome for a worker's last stop it blocked or let
+// through: the stops it blocked in a row, whether the last went through with
+// lines still missing, and those lines.
+export interface GateOutcome {
+  nudges: number;
+  letThrough: boolean;
+  missing: string[];
+}
+
 // The worker a `worker-stopped`, `worker-ended` or `worker-stalled` event is
 // about. `facts`, `gate` and `flagged` are set on a `worker-stopped` only, else
-// null, null and 0: `facts` is null when the read failed as a whole, `gate` is
-// the last stop's outcome (null when the gate never blocked since the last
-// event), `flagged` this worker's events in a row that were flagged, this one
-// included.
+// null, null and 0. `facts` is null when the read timed out or failed. `gate`
+// is null when the gate never blocked since the last sent event that needed
+// the manager. `flagged` counts this worker's events in a row that needed the
+// manager and were flagged, this one included: an event is flagged while a
+// check is not passing or a deleted or skipped test lasts, on every event, or
+// when the gate let its stop through. A held or timed-out event carries the
+// earlier streak without counting itself.
 export interface StoppedWorker {
   rowId: string;
   title: string;

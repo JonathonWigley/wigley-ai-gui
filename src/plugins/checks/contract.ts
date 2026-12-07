@@ -48,11 +48,3 @@ export interface ChecksMainExports {
 
 export const checksMainKey: DependencyKey<ChecksMainExports, 'main', 'checks'> =
   { id: 'checks', process: 'main' };
-
-// The gate's outcome lives here, not in managers, so the mailbox contract can
-// import it without a cycle.
-export interface GateOutcome {
-  nudges: number;
-  letThrough: boolean;
-  missing: string[];
-}

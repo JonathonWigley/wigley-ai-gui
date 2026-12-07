@@ -93,6 +93,7 @@ import { MANAGERS_FILE } from './managers-store';
 import { taggedNote, UNTAGGED_NOTE } from './role-notes';
 import { standingChangedNote, standingRereadNote } from './standing-notes';
 import { managersMainPart } from './start';
+import { STOP_GATE_HOOK } from './stop-gate';
 import { releaseLine, workerNote, workerRereadNote } from './worker-note';
 
 const MANAGERS_PATH = `/data/managers/${MANAGERS_FILE}`;
@@ -328,6 +329,8 @@ interface PartOptions {
   labels?: Record<string, string>;
   // Each held row's waiting count, as the mailbox's `heldCount` gives it; a row named nowhere here is not held.
   held?: Record<string, number>;
+  // The checks' `factsOf`; no roots and no checks when not given.
+  factsOf?: ChecksMainExports['factsOf'];
 }
 
 const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
@@ -595,7 +598,7 @@ async function startPart(options: PartOptions = {}) {
           }) as unknown as WorkflowMainExports,
       ),
       fakeDependency(checksMainKey, (): ChecksMainExports => ({
-        factsOf: async () => ({ roots: [], checks: [] }),
+        factsOf: options.factsOf ?? (async () => ({ roots: [], checks: [] })),
       })),
       fakeDependency(
         formsMainKey,
@@ -639,7 +642,12 @@ async function startPart(options: PartOptions = {}) {
             heldCount: (rowId: string) => options.held?.[rowId] ?? null,
             messagesOf: async (): Promise<readonly RowMail[]> => [
               {
-                message: { id: RESULT_MAIL_ID, kind: 'result' } as MailMessage,
+                message: {
+                  id: RESULT_MAIL_ID,
+                  kind: 'result',
+                  from: { app: 'test' },
+                  to: ['m'],
+                } as MailMessage,
                 receipts: [
                   {
                     messageId: RESULT_MAIL_ID,
@@ -1770,6 +1778,52 @@ describe('managersMainPart', () => {
         expect.stringMatching(/^Worker "[\s\S]*\n> Done\.\n/),
       ],
     ]);
+  });
+
+  // Breaks if `chat.turnFinished` does not reach the stop gate, or reaches it after the stop report reads its outcome,
+  // so a stop that went through unjudged after a block reads as blocked and cleared.
+  it('stopGate_TurnFinishedAfterABlock_ReportsALetThrough', async () => {
+    let contentId = 'c1';
+    const part = await startPart({
+      rows: ['m', 'w'],
+      file: JSON.stringify(LINKED),
+      factsOf: async () => ({
+        roots: [
+          {
+            root: '/work/app',
+            branch: 'main',
+            head: 'h1',
+            base: null,
+            contentId,
+            diff: null,
+            deletedTests: [],
+            skippedTests: [],
+            commits: [],
+            unknown: null,
+          },
+        ],
+        checks: [],
+      }),
+    });
+    await flush();
+    await part.emit('chat.turnStarted', { sessionId: 'w', turn: 1 });
+    contentId = 'c2';
+
+    const reply = await part.askHook(STOP_GATE_HOOK, 'w', { mode: 'stop' });
+    await part.emit('chat.turnFinished', { sessionId: 'w', how: 'idle' });
+
+    expect({ reply, mailed: part.mailed() }).toEqual({
+      reply: expect.objectContaining({ remind: true }),
+      mailed: [
+        [
+          'm',
+          'worker-stopped',
+          expect.stringContaining(
+            '\nStop gate: let through after 1 nudge; missing: This work changed app and reported nothing',
+          ),
+        ],
+      ],
+    });
   });
 
   // Breaks if `chat.turnFinished` is not wired to the review reminder, or a user's stop does not hold the manager

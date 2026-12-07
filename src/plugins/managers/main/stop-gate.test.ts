@@ -5,11 +5,15 @@ import { posixPaths } from '../../../shared/paths/posix-paths';
 import type {
   CheckState,
   CheckStateKind,
-  GateOutcome,
   RootFacts,
   SessionFacts,
 } from '../../checks/contract';
-import type { MailKind, MailMessage, RowMail } from '../../mailbox/contract';
+import type {
+  GateOutcome,
+  MailKind,
+  MailMessage,
+  RowMail,
+} from '../../mailbox/contract';
 import type { SessionInfo } from '../../sessions/contract';
 import type { CompletionCheckEvent } from './completion-check';
 import { createStopGate } from './stop-gate';
@@ -108,8 +112,8 @@ function wrote(path: string, agentId = MAIN_AGENT_ID): CompletionCheckEvent {
 
 // One turn of the worker that ends in a stop: the clock at its start and stop, what `factsOf` answers at its start
 // (no roots unless named) and at its stop ('never' settles), the files its agents wrote, the mail its main agent sent
-// the manager in it, its plan boxes at the start and at the stop, and the block's lines, null when the stop goes
-// through.
+// the manager in it, its plan boxes at the start and at the stop, whether the worker is forgotten while the stop reads,
+// and the block's lines, null when the stop goes through.
 interface Stop {
   at: number;
   wrote?: CompletionCheckEvent[];
@@ -119,13 +123,24 @@ interface Stop {
   ownsForm?: boolean;
   background?: number;
   checked?: [number, number];
+  forgetDuringRead?: true;
   blocked: string[] | null;
 }
 
 const FORGET = 'forget';
+// Stop reports read the outcome for an event.
+const OUTCOME_READ = 'outcomeRead';
+// That event is sent, carrying the outcome last read.
 const EVENT_SENT = 'eventSent';
+// The worker's turn finishes, `factsOf` answering as at the last stop.
+const TURN_FINISHED = 'turnFinished';
 
-type Step = Stop | typeof FORGET | typeof EVENT_SENT;
+type Step =
+  | Stop
+  | typeof FORGET
+  | typeof OUTCOME_READ
+  | typeof EVENT_SENT
+  | typeof TURN_FINISHED;
 
 const APP_ONLY = facts([rootFacts(APP)]);
 
@@ -140,8 +155,10 @@ describe('createStopGate', () => {
   // overwrites one, a first-seen root counts as changed, a report from before the window, a subagent or with no plan
   // tick, form or running work exempts nothing, a check line skips a state, a never-ran line drops its first path or
   // misplaces `and more`, a blocker or question stops exempting checks, the nudge count misses its cap or its reset at
-  // a pass or a forget, the outcome is not kept or not cleared by eventSent, lines leave root order, an unknown root
-  // adds lines, or a slow or failed read blocks or records anything.
+  // a pass or a forget, the outcome is not kept, not cleared by the event that carried it or cleared by an earlier one,
+  // lines leave root order, an unknown root adds lines, a slow or failed read or one across a forget blocks or records
+  // anything, a later window reads its roots again at its start, or a turn that finished with its window open leaves
+  // the window open, its baselines unread or its block standing as not let through.
   it.each<{
     given: string;
     steps: Step[];
@@ -166,21 +183,8 @@ describe('createStopGate', () => {
       outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
     },
     {
-      given: 'a Bash change between a stop that went through and the next turn',
-      steps: [
-        { at: at(1), facts: APP_ONLY, blocked: null },
-        {
-          at: at(2),
-          startFacts: facts([rootFacts(APP, { contentId: 'c2' })]),
-          facts: facts([rootFacts(APP, { contentId: 'c2' })]),
-          blocked: [UNREPORTED_APP, BLOCKED_1],
-        },
-      ],
-      outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
-    },
-    {
       given:
-        'a later turn that changed a file only through Bash and sent nothing',
+        'a Bash change in a later turn, or between a stop that went through and that turn, and nothing sent',
       steps: [
         { at: at(1), facts: APP_ONLY, blocked: null },
         {
@@ -531,8 +535,116 @@ describe('createStopGate', () => {
           facts: APP_ONLY,
           blocked: [UNREPORTED_APP, BLOCKED_1],
         },
+        OUTCOME_READ,
         EVENT_SENT,
       ],
+    },
+    {
+      given: 'a block read for an event, a second block, then that event sent',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          blocked: [UNREPORTED_APP, BLOCKED_1],
+        },
+        OUTCOME_READ,
+        { at: at(2), facts: APP_ONLY, blocked: [UNREPORTED_APP, BLOCKED_2] },
+        EVENT_SENT,
+      ],
+      outcome: { nudges: 2, letThrough: false, missing: [UNREPORTED_APP] },
+    },
+    {
+      given: 'a block, then the turn finished',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          blocked: [UNREPORTED_APP, BLOCKED_1],
+        },
+        TURN_FINISHED,
+      ],
+      outcome: { nudges: 1, letThrough: true, missing: [UNREPORTED_APP] },
+    },
+    {
+      given:
+        "a block, then the turn finished, then the next turn's stop with the same problem",
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          blocked: [UNREPORTED_APP, BLOCKED_1],
+        },
+        TURN_FINISHED,
+        {
+          at: at(2),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          blocked: [UNREPORTED_APP, BLOCKED_1],
+        },
+      ],
+      outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
+    },
+    {
+      given:
+        "a Bash change blocked, then the turn finished, then the next turn's stop with no new change",
+      steps: [
+        {
+          at: at(1),
+          startFacts: APP_ONLY,
+          facts: facts([rootFacts(APP, { contentId: 'c2' })]),
+          blocked: [UNREPORTED_APP, BLOCKED_1],
+        },
+        TURN_FINISHED,
+        {
+          at: at(2),
+          facts: facts([rootFacts(APP, { contentId: 'c2' })]),
+          blocked: null,
+        },
+      ],
+      outcome: { nudges: 1, letThrough: true, missing: [UNREPORTED_APP] },
+    },
+    {
+      given: 'a block, a stop with nothing missing, then the turn finished',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          blocked: [UNREPORTED_APP, BLOCKED_1],
+        },
+        {
+          at: at(2),
+          facts: APP_ONLY,
+          mail: [sent('result', at(2))],
+          blocked: null,
+        },
+        TURN_FINISHED,
+      ],
+      outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
+    },
+    {
+      given: 'a forget while a stop reads its facts',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          forgetDuringRead: true,
+          blocked: null,
+        },
+      ],
+    },
+    {
+      given: 'two turns whose stops went through',
+      steps: [
+        { at: at(1), facts: APP_ONLY, blocked: null },
+        { at: at(2), facts: APP_ONLY, blocked: null },
+      ],
+      // The first window's start read and one read per stop.
+      factsCalls: 3,
     },
     {
       given: 'a block, a forget, then the same problem',
@@ -595,13 +707,22 @@ describe('createStopGate', () => {
     });
 
     const replies: Record<string, unknown>[] = [];
+    let readOutcome: GateOutcome | null = null;
     for (const step of row.steps) {
       if (step === FORGET) {
         gate.forget(WORKER);
         continue;
       }
+      if (step === OUTCOME_READ) {
+        readOutcome = gate.outcomeOf(WORKER);
+        continue;
+      }
       if (step === EVENT_SENT) {
-        gate.eventSent(WORKER);
+        gate.eventSent(WORKER, readOutcome);
+        continue;
+      }
+      if (step === TURN_FINISHED) {
+        gate.note(WORKER, { type: 'turnFinished' });
         continue;
       }
       clock = step.at;
@@ -620,6 +741,9 @@ describe('createStopGate', () => {
         { id: WORKER, info: {} as SessionInfo },
         { mode: row.mode ?? 'stop' },
       );
+      if (step.forgetDuringRead === true) {
+        gate.forget(WORKER);
+      }
       if (step.facts === 'never') {
         fireAll();
       }
@@ -627,7 +751,7 @@ describe('createStopGate', () => {
     }
 
     const stops = row.steps.filter(
-      (step): step is Stop => step !== FORGET && step !== EVENT_SENT,
+      (step): step is Stop => typeof step === 'object',
     );
     expect({
       replies,

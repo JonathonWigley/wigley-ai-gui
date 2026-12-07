@@ -4,18 +4,20 @@ import type { PluginLog } from '../../../contracts/log';
 import type { KeyedSlotReader, ListSlotReader } from '../../../contracts/state';
 import { clockTime, rootLabel } from '../../../shared/clock-text';
 import { cutToCodePoints } from '../../../shared/cut-to-code-points';
+import { errorText } from '../../../shared/error-text';
 import { hookLines } from '../../../shared/presenter-hooks';
+import { TIMED_OUT, withinDeadline } from '../../../shared/within-deadline';
 import type { ChatSessionInfo } from '../../chat/contract';
 import type {
   CheckState,
   ChecksMainExports,
-  GateOutcome,
   RootFacts,
   SessionFacts,
 } from '../../checks/contract';
 import type { HeldRound } from '../../forms/contract';
 import type {
   EventData,
+  GateOutcome,
   MailboxMainExports,
   StoppedWorker,
 } from '../../mailbox/contract';
@@ -41,8 +43,6 @@ const SHORT_SHA_LENGTH = 7;
 
 // The most entries a fact line lists.
 const FACT_LIST_MAX = 5;
-
-const FACTS_TIMED_OUT = Symbol('facts timed out');
 
 type AssistantEntry = Extract<ChatEntry, { kind: 'assistant' }>;
 
@@ -246,9 +246,10 @@ function gateText(gate: GateOutcome): string {
     const times = gate.nudges === 1 ? 'time' : 'times';
     return `Stop gate: blocked ${gate.nudges} ${times}, cleared.`;
   }
+  const nudges = gate.nudges === 1 ? 'nudge' : 'nudges';
   const [first, ...rest] = gate.missing;
   const more = rest.length > 0 ? ` (and ${rest.length} more)` : '';
-  return `Stop gate: let through after ${gate.nudges} nudges; missing: ${first ?? ''}${more}`;
+  return `Stop gate: let through after ${gate.nudges} ${nudges}; missing: ${first ?? ''}${more}`;
 }
 
 // The lines a `worker-stopped` body adds after its hook lines: the root facts, each kind one line per root and
@@ -290,31 +291,20 @@ function factLines(report: {
   return lines;
 }
 
-// Each deleted and skipped test the facts name, keyed by its root.
-function testKeysOf(facts: SessionFacts): Set<string> {
-  const keys = new Set<string>();
-  for (const { root, deletedTests, skippedTests } of facts.roots) {
-    for (const test of [...deletedTests, ...skippedTests]) {
-      keys.add(JSON.stringify([root, test]));
-    }
-  }
-  return keys;
-}
-
-// Flagged: a check not passing, a deleted or skipped test the last reported event did not name, or a stop the gate
-// let through.
-function isFlagged(
-  facts: SessionFacts,
-  reportedTests: ReadonlySet<string>,
-  gate: GateOutcome | null,
-): boolean {
+// Flagged: a check not passing, a deleted or skipped test, or a stop the gate let through.
+function isFlagged(facts: SessionFacts, gate: GateOutcome | null): boolean {
   const hasCheckNotPassing = facts.checks.some(
     ({ state }) => state !== 'passed',
   );
-  const hasNewTest = [...testKeysOf(facts)].some(
-    (key) => !reportedTests.has(key),
+  const hasDeletedOrSkippedTest = facts.roots.some(
+    ({ deletedTests, skippedTests }) =>
+      deletedTests.length > 0 || skippedTests.length > 0,
   );
-  return hasCheckNotPassing || hasNewTest || gate?.letThrough === true;
+  return (
+    hasCheckNotPassing ||
+    hasDeletedOrSkippedTest ||
+    gate?.letThrough === true
+  );
 }
 
 // `facts`' HEAD of each read root over `heads`.
@@ -329,20 +319,6 @@ function headsAfter(
     }
   }
   return after;
-}
-
-// `work`'s facts, or `FACTS_TIMED_OUT` once `FACTS_WAIT_MS` pass first.
-function withinFactsWait(
-  work: Promise<SessionFacts>,
-  timers: Timers,
-): Promise<SessionFacts | typeof FACTS_TIMED_OUT> {
-  return new Promise((resolve) => {
-    const handle = timers.set(() => resolve(FACTS_TIMED_OUT), FACTS_WAIT_MS);
-    void work.then((facts) => {
-      timers.clear(handle);
-      resolve(facts);
-    });
-  });
 }
 
 const NO_FACTS = { facts: null, gate: null, flagged: 0 } as const;
@@ -393,19 +369,14 @@ export interface StopReportsDeps {
   log: PluginLog;
 }
 
-// What the worker's last sent `worker-stopped` that needed the manager left for the next: each root's HEAD, the
-// deleted and skipped tests it named, and its flagged streak.
+// What the worker's last sent `worker-stopped` that needed the manager left for the next: each root's HEAD and its
+// flagged streak.
 interface Reported {
   heads: ReadonlyMap<string, string>;
-  tests: ReadonlySet<string>;
   flagged: number;
 }
 
-const NOTHING_REPORTED: Reported = {
-  heads: new Map(),
-  tests: new Set(),
-  flagged: 0,
-};
+const NOTHING_REPORTED: Reported = { heads: new Map(), flagged: 0 };
 
 // Sends a worker's manager a stop event through the mailbox each time the worker's turn finishes or its process ends,
 // with the `turn-end` lines of the worker's presenter route; the mailbox starts or waits for the manager as its state
@@ -418,8 +389,8 @@ const NOTHING_REPORTED: Reported = {
 // waiting sends a `worker-stalled`, one that owns an open form is left be with no next mark, and a wait found ended
 // there sends the `worker-stopped` that needs the manager. A `worker-stopped` carries the worker's facts, read since
 // the HEADs of its last sent one that needed the manager and waited on for `FACTS_WAIT_MS`, the gate's outcome and
-// the flagged streak; one that needed the manager and was sent moves those HEADs, the streak and the reported tests,
-// and tells the gate its outcome went out. A worker forgotten or unlinked while its facts are read sends nothing.
+// the flagged streak; one that needed the manager and was sent moves those HEADs and the streak, and hands the gate
+// the outcome it carried. A worker forgotten or unlinked while its facts are read sends nothing.
 export function createStopReports(deps: StopReportsDeps): {
   finished(event: { sessionId: string; how: 'idle' | 'rested' }): void;
   forget(sessionId: string): void;
@@ -481,9 +452,6 @@ export function createStopReports(deps: StopReportsDeps): {
       log(
         `stop report skipped: ${workerTitle} wrote nothing new since its last report`,
       );
-      if (stop.how === 'idle' && needsManager) {
-        deps.gate.eventSent(workerId);
-      }
       return;
     }
     const route = deps.sessions.presenterOf(workerId);
@@ -539,10 +507,7 @@ export function createStopReports(deps: StopReportsDeps): {
     const generation = generations.get(workerId) ?? 0;
     const gate = deps.gate.outcomeOf(workerId);
     const earlier = reported.get(workerId) ?? NOTHING_REPORTED;
-    const read = await withinFactsWait(
-      deps.factsOf(workerId, earlier.heads),
-      deps.timers,
-    );
+    const facts = await readFacts(workerId, workerTitle, earlier.heads);
     const isCurrent = (): boolean =>
       (generations.get(workerId) ?? 0) === generation &&
       managerOf(workerId) === managerId;
@@ -553,14 +518,10 @@ export function createStopReports(deps: StopReportsDeps): {
       forgetReportKey(workerId, reportKey);
       return;
     }
-    const facts = read === FACTS_TIMED_OUT ? null : read;
-    if (facts === null) {
-      log(`stop report: facts of ${workerTitle} timed out`);
-    }
     const advancesTheStreak = needsManager && facts !== null;
     let flagged = earlier.flagged;
     if (advancesTheStreak) {
-      flagged = isFlagged(facts, earlier.tests, gate) ? earlier.flagged + 1 : 0;
+      flagged = isFlagged(facts, gate) ? earlier.flagged + 1 : 0;
     }
     log(`stop report: ${workerTitle} → ${managerTitle}`);
     sendEvent(
@@ -576,12 +537,34 @@ export function createStopReports(deps: StopReportsDeps): {
         reported.set(workerId, {
           heads:
             facts === null ? earlier.heads : headsAfter(earlier.heads, facts),
-          tests: facts === null ? earlier.tests : testKeysOf(facts),
           flagged,
         });
-        deps.gate.eventSent(workerId);
+        deps.gate.eventSent(workerId, gate);
       },
     );
+  }
+
+  // The worker's facts since `heads`, waited on for `FACTS_WAIT_MS`; null when the read timed out or failed.
+  async function readFacts(
+    workerId: string,
+    workerTitle: string,
+    heads: ReadonlyMap<string, string>,
+  ): Promise<SessionFacts | null> {
+    try {
+      const read = await withinDeadline(
+        deps.factsOf(workerId, heads),
+        deps.timers,
+        FACTS_WAIT_MS,
+      );
+      if (read === TIMED_OUT) {
+        log(`stop report: facts of ${workerTitle} timed out`);
+        return null;
+      }
+      return read;
+    } catch (error) {
+      log(`stop report: facts of ${workerTitle} not read: ${errorText(error)}`);
+      return null;
+    }
   }
 
   // At a stall mark: a worker that owns an open form is left be, its timer not armed again; a worker in a turn is

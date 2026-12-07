@@ -8,12 +8,16 @@ import type { KeyedSlotReader } from '../../../contracts/state';
 import type { ChatSessionInfo } from '../../chat/contract';
 import type {
   CheckState,
-  GateOutcome,
   RootFacts,
   SessionFacts,
 } from '../../checks/contract';
 import type { HeldRound } from '../../forms/contract';
-import type { MailKind, SendRequest, SendResult } from '../../mailbox/contract';
+import type {
+  GateOutcome,
+  MailKind,
+  SendRequest,
+  SendResult,
+} from '../../mailbox/contract';
 import type { SessionFlow } from '../../workflow/contract';
 import { createManagerHooks } from './hooks';
 import {
@@ -269,6 +273,12 @@ const LET_THROUGH: GateOutcome = {
   ],
 };
 
+const BLOCKED_ONCE: GateOutcome = {
+  nudges: 1,
+  letThrough: false,
+  missing: ['This work changed app and reported nothing.'],
+};
+
 const HELD_ROUND: HeldRound = {
   roundId: 'round-1',
   presentIn: 'row-m',
@@ -365,6 +375,8 @@ function reportsFixture(
     sinceReads: [] as [string, string][][],
     // The gate's outcome, cleared by `eventSent` as the gate clears it.
     gate: null as GateOutcome | null,
+    // The outcome each `eventSent` call handed the gate.
+    delivered: [] as (GateOutcome | null)[],
   };
   let nextHandle = 1;
   const reports = createStopReports({
@@ -450,8 +462,11 @@ function reportsFixture(
     },
     gate: {
       outcomeOf: () => fake.gate,
-      eventSent: () => {
-        fake.gate = null;
+      eventSent: (_workerId, delivered) => {
+        fake.delivered.push(delivered);
+        if (fake.gate === delivered) {
+          fake.gate = null;
+        }
       },
     },
     log: (line) => log.push(line),
@@ -708,6 +723,56 @@ describe('createStopReports', () => {
     expect(requests.length).toBe(row.sent);
   });
 
+  // Breaks if stop reports hand the gate an outcome no sent event carried: one set while the facts are read, or one a
+  // dropped repeat never delivered.
+  it.each<{
+    given: string;
+    atTheStop: GateOutcome | null;
+    // The gate's outcome once the first stop's facts are read, or after its send for a repeat.
+    after: GateOutcome;
+    repeat: boolean;
+    delivered: (GateOutcome | null)[];
+  }>([
+    {
+      given: 'a new outcome while the facts are read',
+      atTheStop: BLOCKED_ONCE,
+      after: LET_THROUGH,
+      repeat: false,
+      delivered: [BLOCKED_ONCE],
+    },
+    {
+      given: 'an outcome, then a repeat stop',
+      atTheStop: null,
+      after: BLOCKED_ONCE,
+      repeat: true,
+      delivered: [null],
+    },
+  ])('finished_HandsTheGateTheOutcomeItSent: $given', async (row) => {
+    const { reports, fake } = reportsFixture();
+    let settle: (facts: SessionFacts) => void = () => undefined;
+    fake.factsWait = new Promise((resolve) => {
+      settle = resolve;
+    });
+    fake.gate = row.atTheStop;
+
+    reports.finished(WORKER_IDLE);
+    if (!row.repeat) {
+      fake.gate = row.after;
+    }
+    settle(NO_FACTS_FOUND);
+    await flush();
+    if (row.repeat) {
+      fake.gate = row.after;
+      reports.finished(WORKER_IDLE);
+      await flush();
+    }
+
+    expect({ delivered: fake.delivered, gate: fake.gate }).toEqual({
+      delivered: row.delivered,
+      gate: row.after,
+    });
+  });
+
   // Breaks if a repeat's skip is not logged.
   it('finished_Again_LogsTheSkip', async () => {
     const { reports, log } = reportsFixture();
@@ -937,9 +1002,9 @@ describe('createStopReports', () => {
     expect(fake.timers.size).toBe(0);
   });
 
-  // Breaks if a fact line is worded or ordered off the rules' wording, a check not passing, a new deleted or skipped
-  // test or a let-through stop is not flagged, the streak misses a reset or advances on a held or timed-out event, a
-  // deleted test flags again once reported, or a sent event leaves the gate's outcome for the next.
+  // Breaks if a fact line is worded or ordered off the rules' wording, a check not passing, a deleted or skipped test
+  // or a let-through stop is not flagged, a deleted or skipped test stops flagging while it lasts, the streak misses a
+  // reset or advances on a held or timed-out event, or a sent event leaves the gate's outcome for the next.
   it.each<{
     given: string;
     steps: {
@@ -1038,10 +1103,12 @@ describe('createStopReports', () => {
       ],
     },
     {
-      given: 'a deleted test reported, then nothing new',
+      given: 'a deleted test at two events, a skipped test, then neither',
       steps: [
         { facts: testsFacts('passed', { deletedTests: ['src/a.test.ts'] }) },
         { facts: testsFacts('passed', { deletedTests: ['src/a.test.ts'] }) },
+        { facts: testsFacts('passed', { skippedTests: ['src/b.test.ts:4'] }) },
+        { facts: testsFacts('passed') },
       ],
       events: [
         {
@@ -1053,10 +1120,40 @@ describe('createStopReports', () => {
           ],
         },
         {
-          flagged: 0,
+          flagged: 2,
           lines: [
             'Checks: tests passed 14:02.',
             'Deleted tests: src/a.test.ts.',
+            'Flagged stops in a row: 2.',
+          ],
+        },
+        {
+          flagged: 3,
+          lines: [
+            'Checks: tests passed 14:02.',
+            'Skipped tests: src/b.test.ts:4.',
+            'Flagged stops in a row: 3.',
+          ],
+        },
+        { flagged: 0, lines: ['Checks: tests passed 14:02.'] },
+      ],
+    },
+    {
+      given: 'a stop that went through after one block',
+      steps: [
+        {
+          facts: testsFacts('passed'),
+          gate: { ...BLOCKED_ONCE, letThrough: true },
+        },
+      ],
+      events: [
+        {
+          flagged: 1,
+          gate: { ...BLOCKED_ONCE, letThrough: true },
+          lines: [
+            'Checks: tests passed 14:02.',
+            'Stop gate: let through after 1 nudge; missing: This work changed app and reported nothing.',
+            'Flagged stops in a row: 1.',
           ],
         },
       ],

@@ -159,10 +159,9 @@ function isHeld(state: ManagersState, rowId: string): boolean {
 // the file: a close, the prune, a stop event, the stop gate, a link note, the exemptions, the chat-only rows, the stop
 // hold, the forms send rule, the review reminder, an approval's forward, a hand-off and a takeover act on the real
 // state only, and a page call naming a demo row is refused. Each real manager and each demo manager is on the Manager
-// flow base, a demo
-// manager's with no initiatives, its stage read from the row's top activity in `sessions.activity` among the rest, set
-// only when it changed and taken off when the row stops being a manager or the part stops. A worker's note at its
-// process start reads the published state, the launching manager's before the launch link lands.
+// flow base, a demo manager's with no initiatives, its stage read from the row's top activity in `sessions.activity`
+// among the rest, set only when it changed and taken off when the row stops being a manager or the part stops. A
+// worker's note at its process start reads the published state, the launching manager's before the launch link lands.
 // A real row holds a manager entry exactly while its chat role is the `role` setting: every tag and untag runs through
 // `applyRole`, with the row's chat role as the step runs: from a role change, the page's toggle, a launch's start or
 // the reconcile.
@@ -1322,9 +1321,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }
     });
     // Claude Code runs Stop hooks before the turn's result line, so the completion check and the stop gate answer
-    // before this event, and a block continues the same turn.
+    // before this event, and a block continues the same turn. The stop gate hears it before stop reports, which read
+    // its outcome for the turn's event.
     api.events.on('chat.turnFinished', (event) => {
       completionCheck.note(event.sessionId, { type: 'turnFinished' });
+      stopGate.note(event.sessionId, { type: 'turnFinished' });
       // The user stopped a real manager: the mailbox holds its mail, the reminder below included, until it moves on.
       if (event.stopped && isRealManager(event.sessionId)) {
         mailbox.hold(event.sessionId);
