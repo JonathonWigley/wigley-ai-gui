@@ -120,7 +120,7 @@ Critical path: 02 → 03 → 05
 - [x] [Main part launches batches](03-main-batches.md) — after 01, 02
 
 ### Wave 3
-- [ ] [Doc re-read](05-doc-re-read.md) — after 03, 04
+- [x] [Doc re-read](05-doc-re-read.md) — after 03, 04
 - [ ] [Final verification](06-final-verification.md)
 
 ## Run log
@@ -132,6 +132,7 @@ Review base: aaedb153542b34d11550abd664950eb2447275d7
 - 02 · deep · 833cbe349 · diff read: running.items, served, launching batchDue, served event, hasBatchable, items-based request-file API all present; wave typecheck: 11 errors, all in start.ts, as planned · concerns: retroRequest reads mail[i] with no length check (03 must pass equal lengths); start.test.ts showed no type errors though it may hold running.item literals for 03 to move; hand-formatted lines may need oxfmt at lint
 - 04 · deep · fbb0a5262 (ai) · diff read: batches command as planned, SKILL.md steps 1-5 per Decisions; py_compile passes; unittest runs at the test gate · concerns: step 3's INDEX.md 'as committed' is the working tree, which a daily run may regenerate mid-analysis (step 4 re-indexes under the lock); no row proves the default limit is BATCH_CHARS
 - 03 · deep · 7260dfcb4 · diff read: batchLeadMinutes setting, reads.main scheduling, batch state per commit, held log once per reason, batch timer cleared per commit and on dispose, items launch, Retro: <n> sessions title, changelog line; npm run typecheck passes · concerns: README lacks auto-retro.batchLeadMinutes until 05 (lint/readme-coverage red till then); every scheduling.state change now rewrites queue.json; pre-existing sessionSlot.on subscription never disposed; tests assume whole-minute 1970 tz offset
+- 05 · standard · 5558f5a3c (app) · 110a54468 (ai) · diff read; batchLeadMinutes and Retro: names match the code; check_manifests --against origin/main passes; check_pointers fails only on two ~/wigley-agents/learning candidates, as on main (pre-existing) · concerns: the Retro section shows only while a retro row is open, so queued retros waiting for the batch (up to a day) show no count; design.md's 'header shows the queued count' now holds only while a row is open
 ### Contract changes
 ### Rulings
 - ai review base dde86e73a (batched-retros fast-forwarded to origin/main at preflight; it held no commits of its own) — the plan spans two repos and plan.py takes one base — none · main agent
@@ -144,5 +145,7 @@ Review base: aaedb153542b34d11550abd664950eb2447275d7
 - withDueBatch seeds served a day back and publishes the due task once the first retro queues — the plan's shape would mark the batch served at start with nothing queued — test harness only · group 03
 - two launch-failure tests hold h1's failure until h2 queues — otherwise the due batch empties and h2 waits a day, as designed — test only · group 03
 - batch default read from the manifest's settings.batchLeadMinutes, no new constant — none · group 03
+- also fixed feature-contributions/design.md's {sessions} row — untrue for a batch — one extra file · group 05
+- daily.md left unchanged: no line names when auto runs start — none · group 05
 ### Review rounds
 ### Test gate

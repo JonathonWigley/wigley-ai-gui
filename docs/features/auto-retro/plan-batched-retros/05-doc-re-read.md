@@ -1,6 +1,6 @@
 # 05 — Doc re-read
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · doc-only re-read against committed code
 Wave: 3 · Depends on: 03 (reads its committed code), 04 (reads its committed skill)
@@ -29,3 +29,5 @@ Done when: each named doc matches the committed code; `grep -n "batchLeadMinutes
 Commit:    one commit per repo
 
 ## Proof
+
+Commit 5558f5a3c (app) · 110a54468 (ai) · proof: diff read; batchLeadMinutes and Retro: names match the code; check_manifests --against origin/main passes; check_pointers fails only on two ~/wigley-agents/learning candidates, as on main (pre-existing) · concerns: the Retro section shows only while a retro row is open, so queued retros waiting for the batch (up to a day) show no count; design.md's 'header shows the queued count' now holds only while a row is open
