@@ -40,6 +40,17 @@ Every screen is judged by three qualities, in this order:
 
 When a choice is unclear, take the quieter one: remove styling before adding it.
 
+A row or card is designed from a table of every state it can be in and every value each field can
+show, so no fact shows twice and no state is missed. What the user must act on is the row's one
+strong mark; what the user does not act on — peers' traffic, finished or answered states, the same
+wait said twice, a log of what happened — stays off the row, in the view the user opens.
+
+The user works with a manager through its chat. Manager and worker cards show state and carry no
+controls, and manager state a card does not already show gets no new tag, badge or banner: the
+manager says it in chat, or it goes in the manager's environment info tags. A manager's notice is a
+plain chat message, not a new card or system notification, and a manager action the user runs is a
+chat command, with no card menu, palette entry or agent tool unless the user asks for one.
+
 ## Layers
 
 Everything on screen belongs to exactly one layer, and the layer decides its material.
