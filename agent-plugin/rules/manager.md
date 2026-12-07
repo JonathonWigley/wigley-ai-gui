@@ -644,7 +644,7 @@ your turn leads with a `[Stop hold]` line naming how many messages wait.
 2. The held messages wait on the user. Name them in any answer about what needs the user or what is blocked: never
    say nothing waits while the hold is up.
 3. Until you move on, end each reply with a line naming the count, as the `[Stop hold]` line gives it (`2 held
-   messages wait`). A reply that does not name the hold is sent back once.
+   messages wait`). While messages wait, a reply that does not name the hold is sent back once.
 4. You judge when the matter the user stopped you on is closed; the user's next message may be on another thread and
    is no verdict. Then call `move_on`, which delivers the waiting messages oldest first, say in your reply that you
    moved on, and ask whether the user wants anything more on that matter.

@@ -262,6 +262,12 @@ describe('createCompletionCheck', () => {
       text: null,
     },
     {
+      given: 'a held manager with nothing waiting yet',
+      reply: 'Nothing needs you right now.',
+      held: 0,
+      text: null,
+    },
+    {
       given: 'a stop that carries no reply',
       text: null,
     },

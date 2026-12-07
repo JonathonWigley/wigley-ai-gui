@@ -1,6 +1,7 @@
 """The manager completion hook for app sessions: `hook.py stop` asks the app's `managers.completionCheck` hook handler,
 with the turn's last assistant text as `reply` when Claude Code gives one, whether the turn that just ended should be
-sent back once (to tell the user, or to name a stop hold), and prints the block the app's reminder text makes. It prints one JSON line or nothing, and always exits 0; a session with no app row, a subagent, a repeated
+sent back once (to tell the user, or to name a stop hold), and prints the block the app's reminder text makes. It
+prints one JSON line or nothing, and always exits 0; a session with no app row, a subagent, a repeated
 stop, and a session whose app is away or does not answer within HOOK_DEADLINE_SECONDS get nothing. relay/README.md
 § The relay holds the wire. Standard library only.
 """

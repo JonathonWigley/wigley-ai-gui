@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createHeldPrefix, heldCountText, heldNote } from './hold-note';
+import { appNoteBlock } from '../../../shared/app-note';
 
 describe('createHeldPrefix', () => {
   // Breaks if a held manager's turn opens without the hold or its count, or a row with no hold or no manager gets it.
@@ -13,13 +14,13 @@ describe('createHeldPrefix', () => {
       given: 'a held manager',
       isManager: true,
       held: 2,
-      text: heldNote(2),
+      text: appNoteBlock('managers', heldNote(2)),
     },
     {
       given: 'a manager held with nothing waiting yet',
       isManager: true,
       held: 0,
-      text: heldNote(0),
+      text: appNoteBlock('managers', heldNote(0)),
     },
     {
       given: 'a manager with no hold up',

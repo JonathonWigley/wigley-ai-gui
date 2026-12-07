@@ -1,4 +1,5 @@
 import type { SendPrefix } from '../../chat/contract';
+import { appNoteBlock } from '../../../shared/app-note';
 
 // `<n> held message waits` or `<n> held messages wait`.
 export function heldCountText(waiting: number): string {
@@ -26,7 +27,8 @@ export interface HeldPrefixDeps {
   heldCount(rowId: string): number | null;
 }
 
-// Chat's send prefix reader that leads a held real manager's next turn with `heldNote`, and nothing for any other row.
+// Chat's send prefix reader that leads a held real manager's next turn with `heldNote` as an app note, which the
+// transcript leaves out, and nothing for any other row.
 export function createHeldPrefix(
   deps: HeldPrefixDeps,
 ): (row: { rowId: string }) => SendPrefix | null {
@@ -37,6 +39,9 @@ export function createHeldPrefix(
     const waiting = deps.heldCount(rowId);
     return waiting === null
       ? null
-      : { text: heldNote(waiting), delivered: () => undefined };
+      : {
+          text: appNoteBlock('managers', heldNote(waiting)),
+          delivered: () => undefined,
+        };
   };
 }

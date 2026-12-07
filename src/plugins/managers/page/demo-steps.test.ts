@@ -49,10 +49,9 @@ function startManagersStep(workers: Readonly<Record<string, string[]>> = {}) {
       initiatives.push([shown]);
       return {
         dispose: () => {
-          initiatives.splice(
-            initiatives.findIndex(([line]) => line === shown),
-            1,
-          );
+          const index = initiatives.findIndex(([line]) => line === shown);
+          expect(index).not.toBe(-1);
+          initiatives.splice(index, 1);
         },
       };
     },

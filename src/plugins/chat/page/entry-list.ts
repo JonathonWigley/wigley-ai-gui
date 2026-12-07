@@ -10,6 +10,7 @@ import type { ToastTone } from '../../../contracts/plugin';
 import { callEach } from '../../../shared/call-each';
 import { errorText } from '../../../shared/error-text';
 import { mailSubject } from '../../../shared/mail-envelope';
+import { withoutAppNotes } from '../../../shared/app-note';
 import { isSameJson } from '../../../shared/json';
 import { element } from '../../../shared/page/dom';
 import {
@@ -1288,8 +1289,9 @@ export function shownEntry(
   if (entry.kind !== 'user' || !chatOnly) {
     return entry;
   }
-  const { mail, rest } = readMail(entry.text);
-  if (mail.length === 0) {
+  const shownText = withoutAppNotes(entry.text);
+  const { mail, rest } = readMail(shownText);
+  if (mail.length === 0 && shownText === entry.text) {
     return entry;
   }
   const isLeftEmpty = rest === '' && entry.images.length === 0;

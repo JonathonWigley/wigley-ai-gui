@@ -53,6 +53,7 @@ import {
   sourceOfLines,
 } from './entry-list';
 import { NO_FENCES } from '../../../shared/page/markdown-mount.test-support';
+import { appNoteBlock } from '../../../shared/app-note';
 import { noLayoutState } from '../../../shared/page/layout-host/fake-layout-state.test-support';
 
 type AnyBuilder = (
@@ -3790,6 +3791,21 @@ describe('mail', () => {
       given:
         'chat-only row, a mail-only entry as a history read at app start builds it',
       entry: mailEntry('history-3', 'tests pass'),
+      chatOnly: true,
+      expected: null,
+    },
+    {
+      given: 'chat-only row, an app note ahead of the user text',
+      entry: userWith(
+        'u1',
+        `${appNoteBlock('managers', 'held')}\n\nwhat needs me?`,
+      ),
+      chatOnly: true,
+      expected: userWith('u1', 'what needs me?'),
+    },
+    {
+      given: 'chat-only row, an app note alone',
+      entry: userWith('u1', appNoteBlock('managers', 'held')),
       chatOnly: true,
       expected: null,
     },

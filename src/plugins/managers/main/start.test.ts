@@ -31,7 +31,10 @@ import {
   chatSessionSlot,
   type LaunchCheck,
   type LaunchCheckInput,
+  type SendPrefix,
 } from '../../chat/contract';
+import { appNoteBlock } from '../../../shared/app-note';
+import { heldNote } from './hold-note';
 import {
   type FormsMainExports,
   formsHeldSlot,
@@ -322,6 +325,8 @@ interface PartOptions {
   running?: readonly string[];
   // Each row's side-bar label, as `sessions.label` gives it; a row named nowhere here has none.
   labels?: Record<string, string>;
+  // Each held row's waiting count, as the mailbox's `heldCount` gives it; a row named nowhere here is not held.
+  held?: Record<string, number>;
 }
 
 const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
@@ -375,6 +380,8 @@ async function startPart(options: PartOptions = {}) {
   const exemptions: RiskyExemption[] = [];
   const readers: RowReader[] = [];
   const chatOnlyReaders: ChatOnlyReader[] = [];
+  const sendPrefixReaders: ((row: { rowId: string }) => SendPrefix | null)[] =
+    [];
   const launchChecks: LaunchCheck[] = [];
   let chatOnlyChanges = 0;
   const roles = new Map<string, string | null>(
@@ -504,7 +511,14 @@ async function startPart(options: PartOptions = {}) {
             userTyped: (sessionId: string) =>
               sessionId === 'm' ? ['yes, push it to origin'] : [],
             isMailOnlyTurn: () => true,
-            addSendPrefix: () => consumer.track({ dispose: () => undefined }),
+            addSendPrefix(read: (row: { rowId: string }) => SendPrefix | null) {
+              sendPrefixReaders.push(read);
+              return consumer.track({
+                dispose: () => {
+                  sendPrefixReaders.splice(sendPrefixReaders.indexOf(read), 1);
+                },
+              });
+            },
             addLaunchCheck(check: LaunchCheck) {
               launchChecks.push(check);
               // Untracked, so only the part's own dispose removes the check, not the harness's stop.
@@ -618,7 +632,7 @@ async function startPart(options: PartOptions = {}) {
               mailbox.push(['release', rowId]);
               return 2;
             },
-            heldCount: () => null,
+            heldCount: (rowId: string) => options.held?.[rowId] ?? null,
             messagesOf: async (): Promise<readonly RowMail[]> => [
               {
                 message: { id: RESULT_MAIL_ID, kind: 'result' } as MailMessage,
@@ -737,6 +751,9 @@ async function startPart(options: PartOptions = {}) {
     // Whether some live chat-only reader marks the row.
     isChatOnly: (rowId: string) =>
       chatOnlyReaders.some((read) => read({ rowId })),
+    // Each send prefix reader's text for the row, null for a reader with none.
+    sendPrefixesOf: (rowId: string) =>
+      sendPrefixReaders.map((read) => read({ rowId })?.text ?? null),
     chatOnlyChanges: () => chatOnlyChanges,
     launchChecks,
     // The first text the live launch checks give, in registration order, as chat asks them; null when none gives one.
@@ -2017,6 +2034,28 @@ describe('managersMainPart', () => {
           expect.stringContaining('waits past the stall time'),
         ],
       ],
+    });
+  });
+
+  // Breaks if a held manager's turn does not lead with the held note, a held worker's or an unheld manager's does, or
+  // the reader outlives the part.
+  it('heldPrefix_LeadsOnlyAHeldManager', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      file: JSON.stringify(LINKED),
+      held: { m: 2, w: 2 },
+    });
+    await flush();
+    const held = {
+      m: part.sendPrefixesOf('m'),
+      w: part.sendPrefixesOf('w'),
+    };
+
+    await part.harness.stop();
+
+    expect({ held, afterStop: part.sendPrefixesOf('m') }).toEqual({
+      held: { m: [appNoteBlock('managers', heldNote(2))], w: [null] },
+      afterStop: [],
     });
   });
 

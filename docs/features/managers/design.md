@@ -517,9 +517,10 @@ wherever it would answer what needs the user:
 
 - **The held line** (`hold-note.ts`): the managers plugin adds a chat send prefix, so every message that starts a held
   manager's turn leads with a `[Stop hold]` line naming how many messages wait (the mailbox's `heldCount`) and how
-  the hold ends. The prefix goes through chat, not the mailbox, which would hold it too.
-- **The turn-end check**: the completion check (The manager's chat) sends a held manager's reply back once when it does
-  not name the hold (`\bheld\b`), asking it to move on or end with the held count.
+  the hold ends. The prefix goes through chat, not the mailbox, which would hold it too, and is an app note
+  (`src/shared/app-note.ts`), so the agent reads it and the transcript draws only the user's own text.
+- **The turn-end check**: the completion check (The manager's chat) sends a held manager's reply back once when messages
+  wait and it does not name the hold (`\bheld\b`), asking it to move on or end with the held count.
 - **The hub**: Initiatives lists the hold first (The manager's side pane).
 
 The pinned manager rules' § When the user stops you (`agent-plugin/rules/manager.md`) have the manager judge when the
@@ -557,7 +558,7 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   (`tell_user`, a form, a primer or an audio picker: a tool its contribution marks `reachesUser`, read through
   `sessions.reachesUser`) that finished ok, the hook blocks the stop once with a reminder; a stop already continued by a hook
   passes. The hook also passes the turn's last assistant text (Claude Code's `last_assistant_message`) as `reply`:
-  while the manager is held and that text does not name the hold, the same block carries the hold reminder too
+  while the manager is held with messages waiting and that text does not name the hold, the same block carries the hold reminder too
   (The stop hold). The retro's manager check M55 reports the misses that got through.
 - **The agent guard**: a PreToolUse hook on `Agent` (`agent-plugin/scripts/agent-guard/hook.py`, Claude Code only)
   asks the `managers` handler `managers.agentGuard` before a main agent's Agent call that would run in the foreground.

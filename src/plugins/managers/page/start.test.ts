@@ -978,6 +978,27 @@ describe('managersPagePart', () => {
     });
   });
 
+  // Breaks if a change of the manager's mailbox view leaves the built hub without its hold, or a release leaves it.
+  it('initiativesHub_FollowsTheStopHold', () => {
+    const test = startOnHarness();
+    test.setRows(['m1']);
+    test.setState({ managers: { m1: MANAGER_ENTRY }, workers: {}, ended: {} });
+    const m1 = buildHub(test, 'm1');
+    const heads = () =>
+      findAll(m1, 'managers-initiative-group-head').map(
+        (head) => head.textContent,
+      );
+
+    test.mailViews.set('m1', mailView(2));
+    const held = heads();
+    test.mailViews.set('m1', mailView(null));
+
+    expect({ held, released: heads() }).toEqual({
+      held: ['Held messages2'],
+      released: [],
+    });
+  });
+
   // Breaks on the hub matching a worker of another manager by its title, drawing an open initiative that waits on
   // nothing, drawing on a session that is no manager, or missing a change of `managers.initiatives`.
   it('initiativesHub_MatchesOnlyTheManagersWorkers', () => {

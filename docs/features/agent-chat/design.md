@@ -392,7 +392,8 @@ interview on 2026-10-23; this file is the record of both.
     (an interrupt, a process end, a clear, a drop) puts it back without the prefix and calls each text's `returned`. A
     drop that a re-attach's replay finds has no record of its prefix and returns as written. A reader that throws
     counts as null; it, and a `delivered` or `returned` that throws, is logged. The transcript draws the prefix as part
-    of the user's message, except a text that carries mail on a chat-only row (Mail, below).
+    of the user's message, except, on a chat-only row, a text that carries mail (Mail, below) and an app note: a
+    block from `[note from app:<plugin>]` to `[end of note]` (`src/shared/app-note.ts`), written for the agent alone.
     A turn that starts with no write — Claude's own turn after a background task ends, with no write since the row
     last went idle — asks the readers at its `turnStarted` and writes their texts by `sendIntoTurn` alone, never by
     `send`: `delivered` runs only when it resolves true, and the texts stay owed otherwise. While that write is

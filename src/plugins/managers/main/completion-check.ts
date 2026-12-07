@@ -142,9 +142,9 @@ function holdReminderOf(
     return null;
   }
   const waiting = deps.heldCount(sessionId);
-  return waiting === null || NAMES_THE_HOLD.test(reply)
-    ? null
-    : holdReminderText(waiting);
+  const hidesWaitingMail =
+    waiting !== null && waiting > 0 && !NAMES_THE_HOLD.test(reply);
+  return !hidesWaitingMail ? null : holdReminderText(waiting);
 }
 
 // A main-agent call of an app tool marked as reaching the user.
