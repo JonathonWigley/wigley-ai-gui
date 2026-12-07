@@ -4,13 +4,15 @@ import type { DependencyKey } from '../../contracts/plugin';
 export type CheckStateKind = 'passed' | 'failed' | 'stale' | 'none';
 
 // One check kind in one root, with its last run there; `command` and `at` are
-// null for `none`.
+// null for `none`. `paths`: the root's paths changed since its `base` that
+// match the kind's `paths`, in git order; [] for a kind with no `paths`.
 export interface CheckState {
   kind: string;
   root: string;
   state: CheckStateKind;
   command: string | null;
   at: number | null;
+  paths: string[];
 }
 
 // What git says of one root a session may change, from its `base` to the

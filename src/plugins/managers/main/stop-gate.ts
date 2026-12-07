@@ -60,7 +60,7 @@ export interface StopGate {
   forget(sessionId: string): void;
 }
 
-// A root's HEAD and content when the gate last let a stop through, or first saw the root.
+// A root's HEAD and content when the gate last let a stop through, or first saw it at a window's start or a stop.
 interface Baseline {
   head: string | null;
   contentId: string | null;
@@ -71,6 +71,8 @@ interface WorkWindow {
   // `now()` at the window's first turn start; null before it.
   startedAt: number | null;
   checkedAtStart: number | null;
+  // The read of the worker's roots at the window's first turn start; null before it.
+  baselinesRead: Promise<void> | null;
   // The clone of each folder an agent wrote a file in, by that folder.
   writtenRoots: Map<string, Promise<string | null>>;
   // The stops blocked in the window.
@@ -99,6 +101,7 @@ export function createStopGate(deps: StopGateDeps): StopGate {
       window = {
         startedAt: null,
         checkedAtStart: null,
+        baselinesRead: null,
         writtenRoots: new Map(),
         nudges: 0,
       };
@@ -122,12 +125,28 @@ export function createStopGate(deps: StopGateDeps): StopGate {
       return null;
     });
 
-  // Reads the worker's facts, its main agent's mail to the manager and the roots it wrote in.
+  // Records a baseline for each of the worker's roots that has none, while `window` is still open.
+  const readBaselines = (workerId: string, window: WorkWindow): Promise<void> =>
+    deps.factsOf(workerId, new Map()).then(
+      (facts) => {
+        if (windows.get(workerId) === window) {
+          recordBaselines(baselinesOf(workerId), facts, false);
+        }
+      },
+      (error: unknown) => {
+        deps.log(
+          `stop gate: baselines of ${deps.title(workerId)} not read: ${errorText(error)}`,
+        );
+      },
+    );
+
+  // Reads the worker's facts, its main agent's mail to the manager and the roots it wrote in, after the baselines.
   const readStop = async (
     workerId: string,
     managerId: string,
     window: WorkWindow,
   ): Promise<StopRead> => {
+    await window.baselinesRead;
     const since = new Map<string, string>();
     for (const [root, { head }] of baselinesOf(workerId)) {
       if (head !== null) {
@@ -205,6 +224,7 @@ export function createStopGate(deps: StopGateDeps): StopGate {
         if (window.startedAt === null) {
           window.startedAt = deps.now();
           window.checkedAtStart = deps.checked(sessionId);
+          window.baselinesRead = readBaselines(sessionId, window);
         }
         return;
       }
@@ -323,7 +343,14 @@ function unreportedLine(root: string): string {
 }
 
 // The line for a check not passing; a failed or stale state with no run known reads as never ran.
-function checkLine({ kind, root, state, command, at }: CheckState): string {
+function checkLine({
+  kind,
+  root,
+  state,
+  command,
+  at,
+  paths,
+}: CheckState): string {
   const label = rootLabel(root);
   if (command !== null && at !== null && state === 'failed') {
     return `${kind} failed: the last \`${command}\` in ${label} failed at ${clockTime(at)}. Fix it and run it again, or send your manager a blocker naming the failure.`;
@@ -331,7 +358,12 @@ function checkLine({ kind, root, state, command, at }: CheckState): string {
   if (command !== null && at !== null && state === 'stale') {
     return `${kind} is stale: ${label} changed after the last passing \`${command}\` at ${clockTime(at)}. Run it again.`;
   }
-  return `${kind} never ran: ${label} changed files that need a passing ${kind} run.`;
+  const [firstPath] = paths;
+  if (firstPath === undefined) {
+    return `${kind} never ran: ${label} changed files that need a passing ${kind} run.`;
+  }
+  const more = paths.length > 1 ? ' and more' : '';
+  return `${kind} never ran: ${label} changed ${firstPath}${more}, which need a passing ${kind} run.`;
 }
 
 // Sets the baseline of each read root from its facts: every one, or only the roots that have none yet.

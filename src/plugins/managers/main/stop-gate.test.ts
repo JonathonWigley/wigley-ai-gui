@@ -37,7 +37,9 @@ const TESTS_FAILED_APP =
 const TESTS_STALE_APP =
   'tests is stale: app changed after the last passing `npm test` at 14:05. Run it again.';
 const LIVE_NEVER_RAN_APP =
-  'live never ran: app changed files that need a passing live run.';
+  'live never ran: app changed src/page/a.ts and more, which need a passing live run.';
+const LIVE_NEVER_RAN_APP_ONE_PATH =
+  'live never ran: app changed src/page/a.ts, which need a passing live run.';
 const BLOCKED_1 = 'Stop blocked 1 of 2 by the worker stop gate.';
 const BLOCKED_2 = 'Stop blocked 2 of 2 by the worker stop gate.';
 
@@ -59,7 +61,12 @@ function rootFacts(
   };
 }
 
-function check(kind: string, state: CheckStateKind, root = APP): CheckState {
+function check(
+  kind: string,
+  state: CheckStateKind,
+  root = APP,
+  paths: string[] = [],
+): CheckState {
   const ran = state !== 'none';
   const command = kind === 'tests' ? 'npm test' : 'npm run drive';
   return {
@@ -68,13 +75,11 @@ function check(kind: string, state: CheckStateKind, root = APP): CheckState {
     state,
     command: ran ? command : null,
     at: ran ? RUN_AT : null,
+    paths,
   };
 }
 
-function facts(
-  roots: RootFacts[],
-  checks: CheckState[] = [],
-): SessionFacts {
+function facts(roots: RootFacts[], checks: CheckState[] = []): SessionFacts {
   return { roots, checks };
 }
 
@@ -101,12 +106,14 @@ function wrote(path: string, agentId = MAIN_AGENT_ID): CompletionCheckEvent {
   };
 }
 
-// One turn of the worker that ends in a stop: the clock at its start and stop, the files its agents wrote, what
-// `factsOf` answers ('never' settles), the mail its main agent sent the manager in it, its plan boxes at the start and
-// at the stop, and the block's lines, null when the stop goes through.
+// One turn of the worker that ends in a stop: the clock at its start and stop, what `factsOf` answers at its start
+// (no roots unless named) and at its stop ('never' settles), the files its agents wrote, the mail its main agent sent
+// the manager in it, its plan boxes at the start and at the stop, and the block's lines, null when the stop goes
+// through.
 interface Stop {
   at: number;
   wrote?: CompletionCheckEvent[];
+  startFacts?: SessionFacts;
   facts: SessionFacts | 'never';
   mail?: RowMail[];
   ownsForm?: boolean;
@@ -129,11 +136,12 @@ function blockOf(lines: string[] | null): Record<string, unknown> {
 }
 
 describe('createStopGate', () => {
-  // Breaks if a written file, a moved HEAD or content goes unseen, a first-seen root counts as changed, a report from
-  // before the window, a subagent or with no plan tick, form or running work exempts nothing, a check line skips a
-  // state, a blocker or question stops exempting checks, the nudge count misses its cap or its reset at a pass or a
-  // forget, the outcome is not kept or not cleared by eventSent, lines leave root order, an unknown root adds lines, or
-  // a slow or failed read blocks or records anything.
+  // Breaks if a written file, a moved HEAD or content goes unseen, the window's start read sets no baseline or
+  // overwrites one, a first-seen root counts as changed, a report from before the window, a subagent or with no plan
+  // tick, form or running work exempts nothing, a check line skips a state, a never-ran line drops its first path or
+  // misplaces `and more`, a blocker or question stops exempting checks, the nudge count misses its cap or its reset at
+  // a pass or a forget, the outcome is not kept or not cleared by eventSent, lines leave root order, an unknown root
+  // adds lines, or a slow or failed read blocks or records anything.
   it.each<{
     given: string;
     steps: Step[];
@@ -145,7 +153,34 @@ describe('createStopGate', () => {
     logs?: string[];
   }>([
     {
-      given: 'a turn that changed a file only through Bash and sent nothing',
+      given:
+        'a first turn that changed a file only through Bash and sent nothing',
+      steps: [
+        {
+          at: at(1),
+          startFacts: APP_ONLY,
+          facts: facts([rootFacts(APP, { contentId: 'c2' })]),
+          blocked: [UNREPORTED_APP, BLOCKED_1],
+        },
+      ],
+      outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
+    },
+    {
+      given: 'a Bash change between a stop that went through and the next turn',
+      steps: [
+        { at: at(1), facts: APP_ONLY, blocked: null },
+        {
+          at: at(2),
+          startFacts: facts([rootFacts(APP, { contentId: 'c2' })]),
+          facts: facts([rootFacts(APP, { contentId: 'c2' })]),
+          blocked: [UNREPORTED_APP, BLOCKED_1],
+        },
+      ],
+      outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
+    },
+    {
+      given:
+        'a later turn that changed a file only through Bash and sent nothing',
       steps: [
         { at: at(1), facts: APP_ONLY, blocked: null },
         {
@@ -245,17 +280,41 @@ describe('createStopGate', () => {
       outcome: { nudges: 1, letThrough: false, missing: [TESTS_STALE_APP] },
     },
     {
-      given: 'a live run that never ran after a page change, and a result sent',
+      given: 'a live run that never ran after page changes, and a result sent',
       steps: [
         {
           at: at(1),
-          wrote: [wrote(`${APP}/src/page.ts`)],
-          facts: facts([rootFacts(APP)], [check('live', 'none')]),
+          wrote: [wrote(`${APP}/src/page/a.ts`)],
+          facts: facts(
+            [rootFacts(APP)],
+            [check('live', 'none', APP, ['src/page/a.ts', 'src/page/b.ts'])],
+          ),
           mail: [sent('result', at(1))],
           blocked: [LIVE_NEVER_RAN_APP, BLOCKED_1],
         },
       ],
       outcome: { nudges: 1, letThrough: false, missing: [LIVE_NEVER_RAN_APP] },
+    },
+    {
+      given:
+        'a live run that never ran after one page change, and a result sent',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/page/a.ts`)],
+          facts: facts(
+            [rootFacts(APP)],
+            [check('live', 'none', APP, ['src/page/a.ts'])],
+          ),
+          mail: [sent('result', at(1))],
+          blocked: [LIVE_NEVER_RAN_APP_ONE_PATH, BLOCKED_1],
+        },
+      ],
+      outcome: {
+        nudges: 1,
+        letThrough: false,
+        missing: [LIVE_NEVER_RAN_APP_ONE_PATH],
+      },
     },
     {
       given: "a manager's own stop or a row with no manager",
@@ -281,7 +340,8 @@ describe('createStopGate', () => {
           blocked: null,
         },
       ],
-      factsCalls: 0,
+      // The window's start read alone.
+      factsCalls: 1,
     },
     {
       given: 'facts that never settle',
@@ -498,7 +558,7 @@ describe('createStopGate', () => {
     let checkedNow: number | null = null;
     let ownsForm = false;
     let background = 0;
-    let stopFacts: SessionFacts | 'never' = facts([]);
+    let factsAnswer: SessionFacts | 'never' = facts([]);
     let factsCalls = 0;
     const mail: RowMail[] = [];
     const logs: string[] = [];
@@ -508,9 +568,9 @@ describe('createStopGate', () => {
         (row.worker ?? true) && rowId === WORKER ? MANAGER : undefined,
       factsOf: () => {
         factsCalls += 1;
-        return stopFacts === 'never'
+        return factsAnswer === 'never'
           ? new Promise<SessionFacts>(() => {})
-          : Promise.resolve(stopFacts);
+          : Promise.resolve(factsAnswer);
       },
       messagesOf: (rowId) =>
         row.mailRejects === true
@@ -548,12 +608,13 @@ describe('createStopGate', () => {
       checkedNow = step.checked?.[0] ?? null;
       ownsForm = step.ownsForm ?? false;
       background = step.background ?? 0;
-      stopFacts = step.facts;
       mail.push(...(step.mail ?? []));
+      factsAnswer = step.startFacts ?? facts([]);
       gate.note(WORKER, { type: 'turnStarted', turn: 1 });
       for (const event of step.wrote ?? []) {
         gate.note(WORKER, event);
       }
+      factsAnswer = step.facts;
       checkedNow = step.checked?.[1] ?? null;
       const reply = gate.handler(
         { id: WORKER, info: {} as SessionInfo },
@@ -571,13 +632,14 @@ describe('createStopGate', () => {
     expect({
       replies,
       outcome: gate.outcomeOf(WORKER),
-      factsCalls,
       logs,
     }).toEqual({
       replies: stops.map(({ blocked }) => blockOf(blocked)),
       outcome: row.outcome ?? null,
-      factsCalls: row.factsCalls ?? stops.length,
       logs: row.logs ?? [],
     });
+    if (row.factsCalls !== undefined) {
+      expect(factsCalls).toBe(row.factsCalls);
+    }
   });
 });

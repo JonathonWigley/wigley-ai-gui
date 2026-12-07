@@ -120,7 +120,11 @@ function runOf(
   };
 }
 
-function stateOf(kind: string, state: CheckState['state']): CheckState {
+function stateOf(
+  kind: string,
+  state: CheckState['state'],
+  paths: string[],
+): CheckState {
   const hasRun = state !== 'none';
   return {
     kind,
@@ -128,6 +132,7 @@ function stateOf(kind: string, state: CheckState['state']): CheckState {
     state,
     command: hasRun ? (COMMAND_OF[kind] ?? kind) : null,
     at: hasRun ? RUN_AT : null,
+    paths,
   };
 }
 
@@ -147,40 +152,40 @@ describe('createSessionFacts', () => {
       name: 'a passing run of the content now is passed',
       sinceBase: [modified('src/a.ts')],
       runs: [runOf('tests', true, CONTENT_NOW)],
-      expected: [stateOf('tests', 'passed')],
+      expected: [stateOf('tests', 'passed', ['src/a.ts'])],
     },
     {
       name: 'a passing run, then a write in its paths, is stale',
       sinceBase: [modified('src/a.ts')],
       runs: [runOf('tests', true, 'tree-1')],
       sinceRun: [modified('src/b.ts')],
-      expected: [stateOf('tests', 'stale')],
+      expected: [stateOf('tests', 'stale', ['src/a.ts'])],
     },
     {
       name: 'a passing run, then a write outside its paths, is passed',
       sinceBase: [modified('src/a.ts'), modified('docs/a.md')],
       runs: [runOf('tests', true, 'tree-1')],
       sinceRun: [modified('docs/a.md')],
-      expected: [stateOf('tests', 'passed')],
+      expected: [stateOf('tests', 'passed', ['src/a.ts'])],
     },
     {
       name: 'a passing run, then a rename out of its paths, is stale',
       sinceBase: [modified('src/a.ts')],
       runs: [runOf('tests', true, 'tree-1')],
       sinceRun: [{ path: 'docs/a.ts', status: 'renamed', from: 'src/a.ts' }],
-      expected: [stateOf('tests', 'stale')],
+      expected: [stateOf('tests', 'stale', ['src/a.ts'])],
     },
     {
       name: 'a passing run whose content was not read is stale',
       sinceBase: [modified('src/a.ts')],
       runs: [runOf('tests', true, null)],
-      expected: [stateOf('tests', 'stale')],
+      expected: [stateOf('tests', 'stale', ['src/a.ts'])],
     },
     {
       name: 'a failing run is failed',
       sinceBase: [modified('src/a.ts')],
       runs: [runOf('tests', false, CONTENT_NOW)],
-      expected: [stateOf('tests', 'failed')],
+      expected: [stateOf('tests', 'failed', ['src/a.ts'])],
     },
     {
       name: 'the latest run of a kind counts',
@@ -189,20 +194,35 @@ describe('createSessionFacts', () => {
         runOf('tests', false, 'tree-1'),
         runOf('tests', true, CONTENT_NOW),
       ],
-      expected: [stateOf('tests', 'passed')],
+      expected: [stateOf('tests', 'passed', ['src/a.ts'])],
     },
     {
       name: 'a change in the paths of kinds that never ran is none',
       sinceBase: [modified('src/page/x.ts')],
       runs: [],
-      expected: [stateOf('tests', 'none'), stateOf('live', 'none')],
+      expected: [
+        stateOf('tests', 'none', ['src/page/x.ts']),
+        stateOf('live', 'none', ['src/page/x.ts']),
+      ],
+    },
+    {
+      name: 'the changed paths a kind matches are listed in git order, a rename by both its paths',
+      sinceBase: [
+        modified('src/b.ts'),
+        modified('docs/a.md'),
+        { path: 'src/c.ts', status: 'renamed', from: 'src/old.ts' },
+      ],
+      runs: [],
+      expected: [
+        stateOf('tests', 'none', ['src/b.ts', 'src/c.ts', 'src/old.ts']),
+      ],
     },
     {
       name: 'a kind scoped to another repo is left out',
       sinceBase: [modified('src/page/x.ts')],
       runs: [],
       origin: 'other',
-      expected: [stateOf('tests', 'none')],
+      expected: [stateOf('tests', 'none', ['src/page/x.ts'])],
     },
     {
       name: 'an unrequired passing run is left out',
@@ -214,13 +234,13 @@ describe('createSessionFacts', () => {
       name: 'a failing run of a kind with no paths is failed',
       sinceBase: [],
       runs: [runOf('typecheck', false, CONTENT_NOW)],
-      expected: [stateOf('typecheck', 'failed')],
+      expected: [stateOf('typecheck', 'failed', [])],
     },
     {
       name: 'a passing run of a kind with no paths is left out',
       sinceBase: [modified('src/a.ts')],
       runs: [runOf('typecheck', true, 'tree-1')],
-      expected: [stateOf('tests', 'none')],
+      expected: [stateOf('tests', 'none', ['src/a.ts'])],
     },
   ])('$name', async ({ sinceBase, runs, sinceRun, origin, expected }) => {
     const facts = createSessionFacts({
@@ -311,7 +331,9 @@ describe('createSessionFacts', () => {
     releaseContent(CONTENT_NOW);
 
     expect(wasAnsweredBeforeTheRead).toBe(false);
-    expect((await answer).checks).toEqual([stateOf('tests', 'passed')]);
+    expect((await answer).checks).toEqual([
+      stateOf('tests', 'passed', ['src/a.ts']),
+    ]);
   });
 });
 

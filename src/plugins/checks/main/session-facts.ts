@@ -185,7 +185,8 @@ async function skippedTestsOf(
 }
 
 // Each applying kind that is required, or has no `paths` and a failed last
-// run, with its state from its last run in the root.
+// run, with its state from its last run in the root and the changed paths
+// that require it.
 async function checkStatesOf(
   git: FactsGit,
   root: string,
@@ -198,8 +199,11 @@ async function checkStatesOf(
   const states: CheckState[] = [];
   for (const [kind, paths] of kindPathsOf(commands)) {
     const last = runs.findLast((run) => run.kind === kind);
-    const isRequired =
-      paths !== null && changedPaths.some((path) => matchesAny(paths, path));
+    const changedInPaths =
+      paths === null
+        ? []
+        : changedPaths.filter((path) => matchesAny(paths, path));
+    const isRequired = changedInPaths.length > 0;
     const isPathlessFailure = paths === null && last?.passed === false;
     if (isRequired || isPathlessFailure) {
       states.push({
@@ -208,6 +212,7 @@ async function checkStatesOf(
         state: await stateOf(git, root, contentId, last, paths),
         command: last?.command ?? null,
         at: last?.at ?? null,
+        paths: changedInPaths,
       });
     }
   }
