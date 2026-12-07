@@ -1,0 +1,32 @@
+# 04 — The checks plugin: runs, roots and facts
+
+Status: not started
+Type: Task
+Rung: deep · async git reads raced against live tool events, per-session lifecycle across clears and ends
+Wave: 2 · Depends on: 01, 02, 03
+Plan: [plan.md](plan.md)
+
+Files:     create `src/plugins/checks/manifest.ts` · create `src/plugins/checks/contract.ts` · create `src/plugins/checks/main/start.ts` · create `src/plugins/checks/main/check-runs.ts` · test `src/plugins/checks/main/check-runs.test.ts` · create `src/plugins/checks/main/session-facts.ts` · test `src/plugins/checks/main/session-facts.test.ts` · modify `src/plugins/manifests.ts` · create `src/shared/path-glob.ts` · modify `src/plugins/board/main/claim-targets.ts` (only for the pure move named in Decisions)
+Consumes:  `matchCommand`, `CommandMatch` ← 01 · `worktreeContentId`, `mergeBase`, `defaultRemoteBranch`, `changes`, `addedLines`, `commitsBetween`, `GitPushedCommit` ← 02 · `checksReader`, `mergedChecks`, `ChecksContribution` ← 03 · `Git.topLevel`, `Git.originRepoName`, `Git.currentBranch`, `Git.resolveCommit`, `Git.diffStat`, `bashCommandOf`, `chatEntriesSlot`, the `chat.agentEvent` event (exist)
+Produces:  in `src/plugins/checks/contract.ts`: `CheckStateKind`, `CheckState`, `RootFacts`, `SessionFacts`, `ChecksMainExports`, `checksMainKey`, exactly as plan.md § File Structure writes them
+Decisions:
+- **Manifest.** `id: 'checks'`, main only, `dependsOn: { main: ['chat', 'contributions'] }`, no commands, settings or page; its description comment says what it reads and answers, as `src/plugins/live-view/manifest.ts` does. Listed in `src/plugins/manifests.ts` beside live-view. `start.ts` registers `checksReader` with `contributions.registerFeature('checks', …)` and exports `ChecksMainExports`, following `src/plugins/live-view/main/start.ts` (feature registration, `chat.agentEvent` and `chatEntriesSlot`) and `src/plugins/board/main/start.ts` (`services.git`, `exports`).
+- **Run recording** (`check-runs.ts`, a pure-state module with injected `git`, `now`, `log`): follow `src/plugins/live-view/main/playtest-watch.ts` for live-versus-replayed calls — a Bash call acts once, only when its `toolStarted` came with `replayed` false, settled when chat's tool entry gets its result; a subagent's call counts for its session; the chat preview host is left out. The command is the entry's input (`bashCommandOf`), never the 80-character summary. A matching call becomes a run `{ kind, command, passed: !result.isError, at: now(), root, contentId }`: `root` is `git.topLevel(cdFolder ?? the session's folder)`, kept only when the matching command's `repo` is absent or equals `git.originRepoName(root)`; `contentId` is `worktreeContentId(root)` read right after the result. A failed content read keeps the run with `contentId: null`, which reads as `stale` later.
+- **Roots.** A session's roots are, in first-seen order: `topLevel` of each `fileWritten` path from any of its agents, and each run's root. Paths outside any clone are dropped.
+- **Base.** The root's `base` is `mergeBase(root, 'HEAD', defaultRemoteBranch(root))`; with no remote branch, the HEAD first read for that root in this session, recorded when the root joins.
+- **`factsOf(sessionId, since)`** (`session-facts.ts`), per root in order, reading content id, HEAD, branch, base, then: `diff = diffStat(base, contentId)`; `changes(base, contentId)` gives the changed paths; `deletedTests` are `deleted` changes whose path matches a `testFiles.files` glob of an entry that applies to the root's repo; `skippedTests` are `addedLines(base, contentId, <changed test files>)` whose text holds a `skipMarkers` text, as `path:line`; `commits = commitsBetween(since.get(root) ?? base, 'HEAD')`.
+- **Check states.** For each command entry that applies to the root's repo, by kind (several entries of one kind are one kind; its latest run in the root counts): required when a changed path matches any of its `paths`; state `failed` when its last run in the root failed; `passed` when it passed and its `contentId` equals the root's content id now; `stale` when it passed and the ids differ or the run's id is null; `none` when it never ran in the root. A kind with no `paths` is listed only when its last run failed. Each listed kind gives one `CheckState` with the last run's `command` and `at` (null for `none`).
+- **Globs.** Repo-relative, `/`-separated: `*` within one segment, `?` one non-`/` character, `**` as a whole segment matching any number of segments — the board's claim-glob rule (`src/plugins/board/contract.ts` `ClaimTarget`, matched in `src/plugins/board/main/claim-targets.ts`). Move that matcher to `src/shared/path-glob.ts` and point the board at it when the move is pure (same function, same tests moved); checks may not import from the board plugin.
+- **Failure.** A root whose reads reject gets `unknown: <errorText>` and empty facts, and the others go on; `factsOf` never rejects.
+- **Lifecycle.** Forget a session's runs and roots on `sessions.closed`, `sessions.ended`, `chat.sessionClosed` and `chat.sessionCleared`, as `src/plugins/managers/main/start.ts` lines 1300–1308 forget turns.
+GIVEN a worker ran `npm test` in root R and it passed, then wrote a file in R WHEN `factsOf` runs THEN `tests` in R is `stale`
+GIVEN the same run and no write after WHEN `factsOf` runs THEN `tests` is `passed`, even after a commit of the tested content
+GIVEN a change under `src/page/x.ts` matching the `live` kind's `paths` and no `npm run drive` run WHEN `factsOf` runs THEN `live` is `none`
+GIVEN a command entry with `repo: "acme-app"` and a root whose origin is `other` WHEN a matching call finishes there THEN no run is recorded
+GIVEN a replayed `toolStarted` WHEN its entry settles THEN no run is recorded
+Tests:     `check-runs.test.ts` — run recording against a fake Git and fake entries (the replayed, repo-scoped, subagent and preview cases; the summary-truncation case: a 120-character command still matches). `session-facts.test.ts` — one table test of check states (passed, stale after write, stale with a null content id, failed, none, unrequired-and-passed omitted) and one test of root facts over a real temp clone (deleted test, skipped test, commits since a given HEAD with `pushed`, `unknown` on a removed folder).
+Done when: `npm run typecheck` passes; the tests above pass; `npm run selftest -- --plugin checks` loads the plugin with no config problem.
+Commit:    one commit for the group
+
+## Proof
+

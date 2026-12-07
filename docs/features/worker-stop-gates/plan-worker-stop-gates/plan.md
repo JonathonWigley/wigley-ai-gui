@@ -1,0 +1,219 @@
+# Worker stop gates — plan
+
+Feature: Worker stop gates · Implements: none · Ticket: none
+Target: main (worktree `/Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-worker-stop-gates`, branch `worker-stop-gates`; the `ai` repo for task 07) · Written: 2026-12-06
+
+REQUIRED SUB-SKILL: Use wigley:make to implement this plan
+
+## Goal
+
+A manager's worker cannot stop with an unreported change or a failing, stale or missing check: a Stop hook blocks
+it at most twice, then lets it through marked. Each `worker-stopped` event carries facts the app read — each check's
+state, the diff since base, deleted or skipped tests, commits with push state, the gate's outcome and a flagged
+count — and the manager sends flagged work back by rule, at most twice, then asks the user. This builds the two
+follow-ups "A worker's stop as a decision gate" (R33 G1) and "Result checks on a worker's stop" (R33 G2).
+
+## Architecture
+
+- **checks** (new plugin, main only): reads the `checks` section of `auri.json`, records each session's check runs
+  from its Bash calls, and answers `factsOf(sessionId, since)` with each changed root's git facts and each check's
+  state. One deep module: the managers plugin asks one question and gets every fact.
+- **Shared command matching** (`src/shared/command-match.ts`): the segment parser and pattern matcher live-view uses
+  for playtest commands, moved so checks matches with the same rules.
+- **Git contract**: five reads added (content id of the working tree, merge base, default remote branch, name-status
+  changes, added lines) plus commits-between with push state.
+- **managers**: the `managers.stopGate` hook handler (`stop-gate.ts`), the `stop-gate` hook script, and the stop
+  report's facts, body lines and flagged count (`stop-reports.ts`).
+- **mailbox contract**: `StoppedWorker` gains `facts`, `gate` and `flagged`.
+- **ai repo**: the wigley plugin's `auri.json` gains its `checks` section.
+
+## Preconditions
+
+Verified at plan time (2026-12-06) against `origin/main` a33f4dad3; re-run before the first group:
+
+- `git -C <worktree> merge-base --is-ancestor a33f4dad3 HEAD` exits 0.
+- `grep -n "export function parsePlaytestCommand" src/plugins/live-view/playtest-command.ts` finds it (line 415).
+- `grep -n "diffStat(root: string, from: string, to: string)" src/contracts/git.ts` finds it.
+- `grep -n "'liveView'" src/contracts/contributions.ts` finds the `FeatureKey` union and `FEATURE_KEYS`.
+- `grep -n "COMPLETION_CHECK_HOOK, completionCheck.handler" src/plugins/managers/main/start.ts` finds the hook
+  registration (line 1279) — the pattern the stop gate follows.
+- `grep -n "TOOL_SUMMARY_LENGTH = 80" src/shared/tool-summary.ts`: a `toolStarted` summary is cut at 80
+  characters, so a check's command is read from the chat tool entry's input (`bashCommandOf`), as
+  `src/plugins/live-view/main/playtest-watch.ts` does, never from the summary.
+- `docs/features/followups.md` holds the two bullets "**A worker's stop as a decision gate**" and "**Result checks
+  on a worker's stop**" (lines 621–625 at plan time, re-verify).
+- `git -C /Users/jonathonwigley/Documents/ai status --short -- wigley-ai-marketplace/plugins/wigley/auri.json` is
+  empty (task 07 edits it).
+
+## Docs written ahead
+
+Commit 31e905e93 on `worker-stop-gates`:
+
+- `docs/features/worker-stop-gates/design.md` — the whole design: check runs, the gate, worker facts, the
+  send-back, and where it follows or differs from practice (R44). **Every task reads it; it is the spec.**
+- `agent-plugin/rules/manager.md` § When a worker stops — the facts and the send-back rule.
+- `agent-plugin/skills/writing-auri-json/SKILL.md` § checks — the section's fields.
+- `.agents/skills/drive/SKILL.md` — the real-gesture rule.
+- `README.md` § Hooks — the `stop-gate` row.
+
+## Mandatory Reads
+
+- `AGENTS.md` (the repo root's, through its last line): Intent, the Architecture entries for the plugins a task
+  touches (managers, mailbox, live-view, contributions, sessions' hook handlers), Review, README and changelog,
+  Running and testing.
+- `docs/features/worker-stop-gates/design.md`.
+- `docs/features/feature-contributions/design.md` for task 03.
+- `docs/features/managers/design.md` § on stop reports, for tasks 05 and 06.
+
+## Design Overview
+
+```
+Bash call (worker or its subagent) ──result──▶ checks: matches `checks.commands`? ──▶ CheckRun {kind, root,
+                                                passed, at, contentId(root)}
+Edit/Write (fileWritten) ─────────────────────▶ checks: root = topLevel(path) joins the session's roots
+
+Claude Code Stop ─▶ stop-gate/hook.py ─▶ managers.stopGate(session)
+                       worker of a manager? no ─▶ pass
+                       facts = checks.factsOf(worker, heads at last pass)
+                       missing = unreported change ∪ checks not passed (unless blocker/question sent)
+                       missing empty ─▶ pass, nudges = 0
+                       nudges < 2 ─▶ block with one line per missing item, nudges += 1
+                       else ─▶ pass, outcome {letThrough, nudges: 2, missing}
+chat.turnFinished ─▶ stop-reports: facts = checks.factsOf(worker, heads at last event)
+                       flagged? streak += 1 : streak = 0
+                       worker-stopped {…, facts, gate, flagged} + body lines ─▶ manager
+manager (manager.md): flagged, streak 1–2 ─▶ handoff naming the flags; streak 3 ─▶ own form to the user
+```
+
+**Decided in the interview** (form 1796590457-7df1a057): what blocks (Q1), failing tests block, from the worker's own
+calls with commands in `auri.json` (Q2), two nudges then through, marked (Q3), all five facts (Q4), the manager sends
+back by rule, twice, then the user (Q5), a live drive run is a check kind plus the real-gesture rule (Q6), workers of
+a manager only (Q7).
+
+**Decided by the agent** (task research R44 and the reviewer's settles on Q3/Q4, shown in the reply):
+
+- No passing run since the change counts as stale, and a check kind names the files that need it (`paths`): R44.1,
+  Hermes nudges when edited code has no fresh passing check.
+- A turn that sent the manager a `blocker` or `question` is not blocked on checks: a worker asking for help may stop.
+- Freshness is the working tree's content id, not time order (R44.2 names the time-order flaw).
+- The `checks` section merges every plugin's, like `liveView`; entries scope to a clone by `repo`, its origin name.
+- Facts and check states live in a new `checks` plugin behind one call (`factsOf`), so the gate and the stop
+  report read the same facts (codebase-design: depth, one seam).
+- Command matching moves to `src/shared/command-match.ts`, shared by live-view and checks (locality: one parser).
+- The flagged count is the app's, carried on the event, so the manager's two-send-back cap is read, not remembered.
+- `FeatureKey` stays a union with `checks` added, as every feature key is today; turning feature keys into a
+  registration is out of scope.
+
+**Out of scope:** `docs/features/worker-stop-gates/design.md` § Out of scope.
+
+## File Structure
+
+New:
+
+- `src/shared/command-match.ts` (+ `.test.ts`) — `segmentsOf`, variable tracking and pattern matching moved from
+  live-view, exported as `matchCommand`.
+- `src/plugins/checks/manifest.ts`, `contract.ts`, `main/start.ts`, `main/checks-reader.ts` (+ test),
+  `main/check-runs.ts` (+ test), `main/session-facts.ts` (+ test).
+- `src/plugins/managers/main/stop-gate.ts` (+ test).
+- `agent-plugin/scripts/stop-gate/hook.py` and `agent-plugin/scripts/stop-gate/tests/test_hook.py`.
+
+Modified: `src/plugins/live-view/playtest-command.ts`, `src/contracts/git.ts`, `src/main/git/process-git.ts`,
+`src/contracts/contributions.ts`, `src/shared/contributions-schema.ts`, `src/plugins/manifests.ts`,
+`src/plugins/managers/main/start.ts`, `src/plugins/managers/main/stop-reports.ts`,
+`src/plugins/managers/manifest.ts`, `src/plugins/mailbox/contract.ts`, `agent-plugin/hooks/hooks.json`,
+`AGENTS.md`, `CHANGELOG.md`, `docs/features/followups.md`, and in the `ai` repo
+`wigley-ai-marketplace/plugins/wigley/auri.json`.
+
+Shared names (every task uses these word for word):
+
+```ts
+// src/shared/command-match.ts
+export interface CommandMatch {
+  pattern: CommandPattern;     // the matching pattern, from the list passed in
+  words: readonly string[];    // the matching segment's words, quotes removed
+  cdFolder: string | null;     // the folder the line `cd`s into before that segment, variables expanded; null for none or unreadable
+  projectPath: string | null;  // the pattern's projectPathFlag value, else projectPathVariable as set, else cdFolder
+}
+export function matchCommand(command: string, patterns: readonly CommandPattern[]): CommandMatch | null;
+// The last segment that matches any pattern wins; within a segment the first pattern in list order wins.
+
+// src/contracts/contributions.ts
+export interface CheckCommand extends CommandPattern { kind: string; repo?: string; paths?: string[] }
+export interface TestFiles { repo?: string; files: string[]; skipMarkers: string[] }
+export interface ChecksContribution { commands: CheckCommand[]; testFiles: TestFiles[] }
+
+// src/contracts/git.ts (added to Git)
+worktreeContentId(root: string): Promise<string>;
+mergeBase(root: string, a: string, b: string): Promise<string | null>;
+defaultRemoteBranch(root: string): Promise<string | null>;     // `origin/HEAD`'s target, else `origin/main` when it exists, else null
+changes(root: string, from: string, to: string): Promise<GitChange[]>;
+addedLines(root: string, from: string, to: string, paths: readonly string[]): Promise<GitAddedLine[]>;
+commitsBetween(root: string, from: string, to: string): Promise<GitPushedCommit[]>;   // newest first, non-merge and merge alike
+export interface GitChange { path: string; status: 'added' | 'modified' | 'deleted' | 'renamed'; from: string | null }
+export interface GitAddedLine { path: string; line: number; text: string }
+export interface GitPushedCommit { sha: string; subject: string; pushed: boolean }
+
+// src/plugins/checks/contract.ts
+export type CheckStateKind = 'passed' | 'failed' | 'stale' | 'none';
+export interface CheckState { kind: string; root: string; state: CheckStateKind; command: string | null; at: number | null }
+export interface RootFacts {
+  root: string; branch: string | null; head: string | null; base: string | null;
+  diff: DiffStat | null; deletedTests: string[]; skippedTests: string[]; commits: GitPushedCommit[];
+  unknown: string | null;      // why a fact could not be read; the others are null or [] then
+}
+export interface SessionFacts { roots: RootFacts[]; checks: CheckState[] }
+export interface ChecksMainExports {
+  // `since`: root → the HEAD the caller last saw; commits are read from there (from `base` for a root it lacks).
+  factsOf(sessionId: string, since: ReadonlyMap<string, string>): Promise<SessionFacts>;
+}
+export const checksMainKey: DependencyKey<ChecksMainExports, 'main', 'checks'>;
+
+// src/plugins/managers/main/stop-gate.ts
+export const STOP_GATE_HOOK = 'managers.stopGate';
+export interface GateOutcome { nudges: number; letThrough: boolean; missing: string[] }
+
+// src/plugins/mailbox/contract.ts (StoppedWorker gains)
+facts: SessionFacts | null;   // null when the read failed as a whole
+gate: GateOutcome | null;     // the last stop's outcome; null when the gate never blocked since the last event
+flagged: number;              // this worker's events in a row that were flagged, this one included; 0 when unflagged
+```
+
+Boundary: app code names no plugin, repo or command; the wigley-ai-gui commands live only in the wigley plugin's
+`auri.json` (task 07). `checks` may depend on contributions, chat and the Git service; managers depends on checks;
+checks depends on nothing of managers.
+
+## Tasks
+
+> `wigley:make` ticks a box once its group is committed and proved, and sets `Status: done` in the
+> task document in the same change. The run is done when every box is ticked.
+
+Critical path: 02 → 04 → 05 → 06 → 08
+
+### Wave 1
+- [ ] [Shared command matching](01-shared-command-match.md)
+- [ ] [Git reads for worker facts](02-git-reads.md)
+- [ ] [The checks section of auri.json](03-checks-section.md)
+
+### Wave 2
+- [ ] [The checks plugin: runs, roots and facts](04-checks-plugin.md) — after 01, 02, 03
+- [ ] [The wigley plugin's checks](07-wigley-checks.md) — after 03
+
+### Wave 3
+- [ ] [The stop gate](05-stop-gate.md) — after 04
+
+### Wave 4
+- [ ] [Facts on the worker-stopped event](06-stop-report-facts.md) — after 05
+
+### Wave 5
+- [ ] [Doc re-read](08-doc-reread.md) — after 06, 07
+- [ ] [Final verification](09-final-verification.md)
+
+## Run log
+
+Review base: <sha, written by wigley:make at preflight>
+
+### Groups
+### Contract changes
+### Rulings
+### Review rounds
+### Test gate
