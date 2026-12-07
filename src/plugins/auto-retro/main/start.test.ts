@@ -12,6 +12,7 @@ import { coreAgentHarnessesSlot } from '../../../contracts/core-state';
 import type { DemoMainStep } from '../../../contracts/demo';
 import { readIfPresent } from '../../../contracts/files';
 import type { RunMode } from '../../../contracts/plugin';
+import type { SlotWriter } from '../../../contracts/state';
 import { harnessInfo } from '../../../shared/agent-harness-registry.test-support';
 import { createDemoStepRegistry } from '../../../shared/demo-step-registry';
 import { createSlotStore } from '../../../shared/state/slot-store';
@@ -42,6 +43,11 @@ import {
   mailboxMainKey,
   type RowMail,
 } from '../../mailbox/contract';
+import {
+  type ScheduledTaskView,
+  type SchedulingState,
+  schedulingStateSlot,
+} from '../../scheduling/contract';
 import {
   EMPTY_MANAGERS_STATE,
   type ManagersState,
@@ -110,10 +116,75 @@ const SETTINGS = {
   strategy: '',
   layout: 'default',
   settleSeconds: DEFAULT_SETTLE_SECONDS,
+  batchLeadMinutes: 60,
 };
 
 const notQueuedLines = (messages: string[]) =>
   messages.filter((message) => message.startsWith('retro not queued:'));
+
+const heldLines = (messages: string[]) =>
+  messages.filter((message) => message.startsWith('retro batch held:'));
+
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+// The local `HH:MM` the harness clock, which starts at 0, reads `ms` later, so a schedule holds in any timezone.
+function timeOfDayAt(ms: number): string {
+  const at = new Date(ms);
+  const pad = (part: number) => String(part).padStart(2, '0');
+  return `${pad(at.getHours())}:${pad(at.getMinutes())}`;
+}
+
+// A daily task named `Retro daily` at `time` whose prompt is `prompt`.
+function retroTask(
+  time: string,
+  fields: { paused?: boolean; prompt?: string; id?: string } = {},
+): ScheduledTaskView {
+  return {
+    task: {
+      id: fields.id ?? 'a1b2c3d4',
+      name: 'Retro daily',
+      target: { projectDir: '/home/me/wigley-agents' },
+      profile: 'work',
+      prompt: fields.prompt ?? '/wigley:retro',
+      schedule: { kind: 'daily', time },
+      controls: {},
+      paused: fields.paused ?? false,
+      attended: false,
+      updatedAt: 0,
+    },
+    nextRun: null,
+    history: [],
+  };
+}
+
+function schedulingState(tasks: ScheduledTaskView[]): SchedulingState {
+  return {
+    tasks,
+    fileError: null,
+    fires: true,
+    loginStart: null,
+    runRows: [],
+    unviewedRows: [],
+  };
+}
+
+// The due batch's scheduled retro runs 30 minutes after the start, so its batch time has passed then, and the batch
+// last served the occurrence one day before.
+const DUE_TIME = timeOfDayAt(30 * MINUTE);
+const DUE_SERVED = 30 * MINUTE - DAY;
+
+// The text of a `queue.json` holding no retro, its batch served up to `served`.
+function servedQueueText(served: number): string {
+  const queue: RetroQueue = {
+    queued: [],
+    running: null,
+    launched: [],
+    served: new Date(served).toISOString(),
+  };
+  return JSON.stringify(queue);
+}
 
 function rowOf(sessionId: string, hostSessionId: string): SessionRow {
   return sessionRow(sessionId, {
@@ -230,13 +301,15 @@ const RETRO_HISTORY: readonly ChatEntry[] = [
 // `holdRestore` keeps the next start's `chat.restored()` pending. Chat's `profileOf` reads `profiles`. The mailbox's
 // `messagesOf` records each call in `messageReads` and answers through `answerMessages` (by default none).
 // `managers` writes `managers.state`, set to `options.managers` before the start, and `agentHarnesses` writes
-// `core.agentHarnesses`.
+// `core.agentHarnesses`. `setTasks` writes `scheduling.state`'s tasks, `options.tasks` before the start; left out, no
+// `scheduling.state` is published.
 function startPart(
   options: {
     runMode?: RunMode;
     settings?: typeof SETTINGS;
     strategies?: RetroStrategy[];
     managers?: ManagersState;
+    tasks?: ScheduledTaskView[];
   } = {},
 ) {
   const launches: LaunchRequest[] = [];
@@ -262,6 +335,14 @@ function startPart(
   );
   const managers = state.publish(managersStateSlot);
   managers.set(options.managers ?? EMPTY_MANAGERS_STATE);
+  let schedulingWriter: SlotWriter<SchedulingState> | null = null;
+  const setTasks = (tasks: ScheduledTaskView[]) => {
+    schedulingWriter ??= state.publish(schedulingStateSlot);
+    schedulingWriter.set(schedulingState(tasks));
+  };
+  if (options.tasks !== undefined) {
+    setTasks(options.tasks);
+  }
   const profiles = new Map<string, string>();
   const messageReads: [string, number][] = [];
   const harness = startMainPart(autoRetroMainPart, {
@@ -357,6 +438,7 @@ function startPart(
     titles,
     managers,
     agentHarnesses,
+    setTasks,
     profiles,
     messageReads,
     answerMessages: (
@@ -460,15 +542,17 @@ function startPart(
   return part;
 }
 
-// The part restarted over an unreadable `queue.json`, with a restored row
-// `retro-9` (host `retro-host-9`) whose first message is `firstMessage` and whose history is `history`.
+// The part restarted over `queueText` as `queue.json`, by default unreadable, and none of whose rows the queue knows,
+// with a restored row `retro-9` (host `retro-host-9`) whose first message is `firstMessage` and whose history is
+// `history`.
 async function restartWithQueueLost(
   firstMessage: string,
   history: readonly ChatEntry[] = RETRO_HISTORY,
+  queueText = '{',
 ) {
   const part = startPart();
   await settled();
-  await part.harness.files.write(QUEUE_PATH, '{');
+  await part.harness.files.write(QUEUE_PATH, queueText);
   part.histories.set('retro-9', history);
   part.rows.set(
     'retro-9',
@@ -514,10 +598,41 @@ async function restartThenReopenWithQueueLost(
   return part;
 }
 
+// `part` restarted over a `queue.json` holding no retro, its batch served up to `served`.
+async function seedServed(part: ReturnType<typeof startPart>, served: number) {
+  await settled();
+  await part.harness.files.write(QUEUE_PATH, servedQueueText(served));
+  await part.harness.restart();
+  await settled();
+}
+
+// Publishes an active daily task at `DUE_TIME` for the wigley and the acme command once the first retro queues: a due
+// batch with nothing queued marks its occurrence served at once, so the batch turns due with a retro queued.
+function publishDueOnFirstQueued(part: ReturnType<typeof startPart>) {
+  const watch = part.harness.state
+    .read(autoRetroStateSlot, 'test')
+    .on((state) => {
+      if (state === undefined || state.queued === 0) {
+        return;
+      }
+      watch.dispose();
+      part.setTasks([
+        retroTask(DUE_TIME),
+        retroTask(DUE_TIME, { prompt: '/acme:retro', id: 'b1b2c3d4' }),
+      ]);
+    });
+}
+
+// `part` with a due batch, served up to `DUE_SERVED`: every retro queued launches as it would at its batch time.
+async function withDueBatch(part: ReturnType<typeof startPart>) {
+  await seedServed(part, DUE_SERVED);
+  publishDueOnFirstQueued(part);
+  return part;
+}
+
 describe('autoRetroMainPart', () => {
   it('sessionClosed_UserClose_LaunchesUnattendedAndTitlesTheRow', async () => {
-    const part = startPart();
-    await settled();
+    const part = await withDueBatch(startPart());
 
     await part.close('h1');
 
@@ -536,7 +651,7 @@ describe('autoRetroMainPart', () => {
   });
 
   it('sessionClosed_TwoCloses_LaunchesOneAtATime', async () => {
-    const part = startPart();
+    const part = await withDueBatch(startPart());
     let resolveFirst = (_rowId: string) => undefined as void;
     part.answerLaunch = () => {
       part.rows.set('retro-1', rowOf('retro-1', 'retro-host-1'));
@@ -544,7 +659,6 @@ describe('autoRetroMainPart', () => {
         resolveFirst = resolve;
       });
     };
-    await settled();
 
     await part.close('h1');
     await part.close('h2');
@@ -564,8 +678,7 @@ describe('autoRetroMainPart', () => {
   });
 
   it('doneRow_AfterTheSettle_ClosesFinished', async () => {
-    const part = startPart();
-    await settled();
+    const part = await withDueBatch(startPart());
     await part.close('h1');
     await part.close('h2');
     await part.startedThenIdle('retro-1');
@@ -624,8 +737,7 @@ describe('autoRetroMainPart', () => {
   }[])(
     'logs the lost retro only when the running row closes before done ($reason, in settle: $inSettle, row dropped: $rowDropped) → logs: $logsLostRetro',
     async ({ reason, inSettle, rowDropped, logsLostRetro }) => {
-      const part = startPart();
-      await settled();
+      const part = await withDueBatch(startPart());
       await part.close('h1');
       await part.close('h2');
       if (inSettle) {
@@ -662,9 +774,8 @@ describe('autoRetroMainPart', () => {
   );
 
   it('restart_LaunchCutShort_LaunchesAgain', async () => {
-    const part = startPart();
+    const part = await withDueBatch(startPart());
     part.answerLaunch = () => new Promise(() => undefined);
-    await settled();
     await part.close('h1');
 
     part.answerLaunch = () => new Promise(() => undefined);
@@ -678,8 +789,7 @@ describe('autoRetroMainPart', () => {
   });
 
   it('restart_RestoredRetroRow_IsClaimedAndClosingItQueuesNothing', async () => {
-    const part = startPart();
-    await settled();
+    const part = await withDueBatch(startPart());
     await part.close('h1');
     part.rows.delete('retro-1');
     part.rows.set('retro-9', rowOf('retro-9', 'retro-host-1'));
@@ -710,8 +820,7 @@ describe('autoRetroMainPart', () => {
   });
 
   it('restart_RestoredRowWithAgentEntries_ClosesFinished', async () => {
-    const part = startPart();
-    await settled();
+    const part = await withDueBatch(startPart());
     await part.close('h1');
     part.rows.delete('retro-1');
     part.rows.set('retro-9', rowOf('retro-9', 'retro-host-1'));
@@ -799,7 +908,12 @@ describe('autoRetroMainPart', () => {
   });
 
   it('closes two claimed rows that settle together', async () => {
-    const part = await restartWithQueueLost('/wigley:retro auto h1');
+    const part = await restartWithQueueLost(
+      '/wigley:retro auto h1',
+      RETRO_HISTORY,
+      servedQueueText(DUE_SERVED),
+    );
+    publishDueOnFirstQueued(part);
     part.sessions.set('retro-9', sessionInfo('retro-9', 'idle'));
     await part.close('h1');
     await part.startedThenIdle('retro-1');
@@ -813,7 +927,12 @@ describe('autoRetroMainPart', () => {
   });
 
   it('keeps one claimed row settling when another reads not done', async () => {
-    const part = await restartWithQueueLost('/wigley:retro auto h1');
+    const part = await restartWithQueueLost(
+      '/wigley:retro auto h1',
+      RETRO_HISTORY,
+      servedQueueText(DUE_SERVED),
+    );
+    publishDueOnFirstQueued(part);
     part.sessions.set('retro-9', sessionInfo('retro-9', 'idle'));
     await part.close('h1');
     await part.startedThenIdle('retro-1');
@@ -825,8 +944,7 @@ describe('autoRetroMainPart', () => {
   });
 
   it('restart_RunningRowNeverRestored_IsDroppedAfter30s', async () => {
-    const part = startPart();
-    await settled();
+    const part = await withDueBatch(startPart());
     await part.close('h1');
     await part.close('h2');
     part.rows.delete('retro-1');
@@ -852,8 +970,7 @@ describe('autoRetroMainPart', () => {
 
   // Breaks: a row whose process ended before its first turn read busy forever, holding the queue.
   it('processEnded_BeforeFirstTurn_ClosesStartFailedAndLaunchesTheNext', async () => {
-    const part = startPart();
-    await settled();
+    const part = await withDueBatch(startPart());
     await part.close('h1');
     await part.close('h2');
     part.sessions.set('retro-1', restingInfo('retro-1'));
@@ -887,7 +1004,7 @@ describe('autoRetroMainPart', () => {
 
   // Breaks: the exit recorded only once the row joined, so an exit before the launch resolved was lost.
   it('processEnded_BeforeTheLaunchResolves_StillClosesTheRow', async () => {
-    const part = startPart();
+    const part = await withDueBatch(startPart());
     part.answerLaunch = () => {
       part.rows.set('retro-1', rowOf('retro-1', 'retro-host-1'));
       part.sessions.set('retro-1', restingInfo('retro-1'));
@@ -897,7 +1014,6 @@ describe('autoRetroMainPart', () => {
       );
       return Promise.resolve('retro-1');
     };
-    await settled();
     await part.close('h1');
 
     part.harness.advance(SETTLE_MS);
@@ -907,8 +1023,7 @@ describe('autoRetroMainPart', () => {
 
   // Breaks: an older host's exit after a `/clear` read as the row's own.
   it('processEnded_OfTheOldHostAfterAClear_IsIgnored', async () => {
-    const part = startPart();
-    await settled();
+    const part = await withDueBatch(startPart());
     await part.close('h1');
     part.rows.set('retro-1', rowOf('retro-1', 'retro-host-1-cleared'));
     part.sessions.set('retro-1', sessionInfo('retro-1', 'idle'));
@@ -925,8 +1040,7 @@ describe('autoRetroMainPart', () => {
 
   // Breaks: a launched row resting before its process attaches read lost.
   it('launchedRow_NotYetAttached_IsNotClosed', async () => {
-    const part = startPart();
-    await settled();
+    const part = await withDueBatch(startPart());
     await part.close('h1');
 
     part.sessions.set('retro-1', restingInfo('retro-1'));
@@ -1014,8 +1128,7 @@ describe('autoRetroMainPart', () => {
 
   // The part with retro `retro-1` (host `retro-host-1`) running for h1 and h2 queued, before a restart.
   async function runningRetroBeforeRestart() {
-    const part = startPart();
-    await settled();
+    const part = await withDueBatch(startPart());
     await part.close('h1');
     await part.close('h2');
     return part;
@@ -1220,8 +1333,7 @@ describe('autoRetroMainPart', () => {
   });
 
   it('doneRow_IdleBeforeFirstTurn_IsNotClosed', async () => {
-    const part = startPart();
-    await settled();
+    const part = await withDueBatch(startPart());
     await part.close('h1');
 
     part.sessions.set('retro-1', sessionInfo('retro-1', 'idle'));
@@ -1240,8 +1352,9 @@ describe('autoRetroMainPart', () => {
   });
 
   it('doneRow_SettleSecondsZero_ClosesAtOnce', async () => {
-    const part = startPart({ settings: { ...SETTINGS, settleSeconds: 0 } });
-    await settled();
+    const part = await withDueBatch(
+      startPart({ settings: { ...SETTINGS, settleSeconds: 0 } }),
+    );
     await part.close('h1');
     await part.startedThenIdle('retro-1');
 
@@ -1251,8 +1364,7 @@ describe('autoRetroMainPart', () => {
   });
 
   it('sessionCleared_SentConversation_LaunchesItsRetroAtTheClear', async () => {
-    const part = startPart();
-    await settled();
+    const part = await withDueBatch(startPart());
 
     await part.clear('h0', 'h1', true);
 
@@ -1261,8 +1373,7 @@ describe('autoRetroMainPart', () => {
   });
 
   it('sessionCleared_UnsentConversation_LaunchesNothing', async () => {
-    const part = startPart();
-    await settled();
+    const part = await withDueBatch(startPart());
 
     await part.clear('h0', 'h1', false);
 
@@ -1292,11 +1403,12 @@ describe('autoRetroMainPart', () => {
   });
 
   it('sessionClosed_PickedStrategy_LaunchesItsCommandInItsFolder', async () => {
-    const part = startPart({
-      strategies: [WIGLEY, ACME],
-      settings: { ...SETTINGS, strategy: 'acme' },
-    });
-    await settled();
+    const part = await withDueBatch(
+      startPart({
+        strategies: [WIGLEY, ACME],
+        settings: { ...SETTINGS, strategy: 'acme' },
+      }),
+    );
 
     await part.close('h1');
 
@@ -1313,8 +1425,7 @@ describe('autoRetroMainPart', () => {
   // A retro runs for h1 and h2 waits queued when a second strategy installs and the automatic pick turns `choose`;
   // then h1's retro ends.
   async function queueThenUnbind() {
-    const part = startPart();
-    await settled();
+    const part = await withDueBatch(startPart());
     await part.close('h1');
     await part.close('h2');
     part.setStrategies([WIGLEY, ACME]);
@@ -1395,17 +1506,22 @@ describe('autoRetroMainPart', () => {
     expect(part.state()).toEqual({ rows: [], queued: 0 });
   });
 
+  // h1's launch rejects once h2 is queued: a due batch emptied by the rejection marks its occurrence served.
   it('launchRejected_LogsAndLaunchesTheNext', async () => {
-    const part = startPart();
+    const part = await withDueBatch(startPart());
     const autoRow = part.answerLaunch;
+    let rejectFirst = (_error: Error) => undefined as void;
     part.answerLaunch = (request) =>
       request.message.text.endsWith(' h1')
-        ? Promise.reject(new Error('unknown profile'))
+        ? new Promise((_resolve, reject) => {
+            rejectFirst = reject;
+          })
         : autoRow(request);
-    await settled();
 
     await part.close('h1');
     await part.close('h2');
+    rejectFirst(new Error('unknown profile'));
+    await settled();
 
     expect(part.messages()).toContain(
       'retro launch failed for h1: unknown profile',
@@ -1460,8 +1576,7 @@ describe('autoRetroMainPart', () => {
   });
 
   it('demoStep_OverlaysTheRowAndCount_AndLeavingShowsTheRealState', async () => {
-    const part = startPart();
-    await settled();
+    const part = await withDueBatch(startPart());
     await part.close('h1');
     const real = part.state();
     expect(real).toEqual({ rows: ['retro-1'], queued: 0 });
@@ -1479,8 +1594,7 @@ describe('autoRetroMainPart', () => {
 
   // Breaks: the slot keeping the demo overlay after the part stopped mid-step.
   it('demoStep_StopMidStep_ShowsTheRealState', async () => {
-    const part = startPart();
-    await settled();
+    const part = await withDueBatch(startPart());
     await part.close('h1');
     const real = part.state();
     await part.enterDemoStep();
@@ -1591,7 +1705,7 @@ describe('autoRetroMainPart', () => {
 
   // Breaks: the trigger not wired, a wrong or unquoted request path, or the row's messages left out of the file.
   it('compactionEnded_LiveManager_LaunchesAStretchWithItsRequest', async () => {
-    const part = await startWithManager();
+    const part = await withDueBatch(await startWithManager());
     part.answerMessages = async () => [WORKER_QUESTION];
 
     part.harness.emit('chat.agentEvent', compactionEnded('m', 'hm'));
@@ -1655,7 +1769,7 @@ describe('autoRetroMainPart', () => {
     },
     { case: 'a row that is not a manager', event: compactionEnded('x', 'hx') },
   ])('compactionEnded_NotQueued: $case', async ({ event }) => {
-    const part = await startWithManager();
+    const part = await withDueBatch(await startWithManager());
     part.rows.set('x', rowOf('x', 'hx'));
     part.profiles.set('x', 'work');
 
@@ -1809,7 +1923,7 @@ describe('autoRetroMainPart', () => {
       },
     },
   ])('workerClose_ManagerJoined: $order', async ({ arrive }) => {
-    const part = await startWithManager();
+    const part = await withDueBatch(await startWithManager());
 
     await arrive(part);
 
@@ -1832,7 +1946,7 @@ describe('autoRetroMainPart', () => {
       title: 'label m',
     },
   ])('workerClose_ManagerFromTheSlotLink: $case', async ({ titles, title }) => {
-    const part = await startWithManager();
+    const part = await withDueBatch(await startWithManager());
     part.rows.set('m', sessionRow('m', { hostSessionId: 'hm', titles }));
 
     await part.close('hw');
@@ -1845,7 +1959,7 @@ describe('autoRetroMainPart', () => {
 
   // Breaks: a request file written after the part is disposed.
   it('dispose_WaitsForTheRequestWriteAndLaunchesNothing', async () => {
-    const part = await startWithManager();
+    const part = await withDueBatch(await startWithManager());
     const write = part.harness.files.write.bind(part.harness.files);
     let releaseWrite = () => {};
     const held = new Promise<void>((release) => {
@@ -1879,7 +1993,7 @@ describe('autoRetroMainPart', () => {
   it.each(['finished', 'user', 'start-failed'] satisfies SessionCloseReason[])(
     'requestFile_DeletedWhenTheRunCloses: %s',
     async (reason) => {
-      const part = await startWithManager();
+      const part = await withDueBatch(await startWithManager());
       await part.close('h1');
       await part.close('h2');
 
@@ -1896,13 +2010,19 @@ describe('autoRetroMainPart', () => {
     },
   );
 
-  // Breaks: a launch that points at a request file that was never written.
+  // Breaks: a launch that points at a request file that was never written. h1's write fails once h2 is queued: a due
+  // batch emptied by the failure marks its occurrence served.
   it('requestFile_WriteFails_DropsTheItemAndLaunchesTheNext', async () => {
-    const part = await startWithManager();
+    const part = await withDueBatch(await startWithManager());
     const write = part.harness.files.write.bind(part.harness.files);
+    let failWrite = () => {};
+    const held = new Promise<void>((release) => {
+      failWrite = release;
+    });
     vi.spyOn(part.harness.files, 'write').mockImplementation(
       async (path, text) => {
         if (path.endsWith('requests/h1.json')) {
+          await held;
           throw new Error('disk full');
         }
         return write(path, text);
@@ -1911,6 +2031,8 @@ describe('autoRetroMainPart', () => {
 
     await part.close('h1');
     await part.close('h2');
+    failWrite();
+    await settled();
 
     expect(part.messages()).toContain(
       'retro request not written for h1: disk full',
@@ -1922,7 +2044,7 @@ describe('autoRetroMainPart', () => {
 
   // Breaks: a request file left behind by a launch that never ran.
   it('requestFile_LaunchFailed_DeletesTheWrittenFile', async () => {
-    const part = await startWithManager();
+    const part = await withDueBatch(await startWithManager());
     part.answerLaunch = () => Promise.reject(new Error('unknown profile'));
 
     await part.close('h1');
@@ -1931,9 +2053,9 @@ describe('autoRetroMainPart', () => {
     expect(await part.requestFiles()).toEqual([]);
   });
 
-  // Breaks: a file kept for a restored run the queue dropped, or the start's sweep deleting the running item's file.
+  // Breaks: a file kept for a restored run the queue dropped, or the start's sweep deleting the running run's file.
   it('requestFile_RestoreMissed_DropsTheRunningItemsFile', async () => {
-    const part = await startWithManager();
+    const part = await withDueBatch(await startWithManager());
     await part.close('h1');
     part.rows.delete('retro-1');
 
@@ -1950,7 +2072,7 @@ describe('autoRetroMainPart', () => {
 
   // Breaks: a file kept for an item the start dropped for its gone profile.
   it('requestFile_Started_DropsTheRunningItemsFile', async () => {
-    const part = await startWithManager();
+    const part = await withDueBatch(await startWithManager());
     await part.close('h1');
     part.agentHarnesses.set(
       'claude',
@@ -1967,7 +2089,7 @@ describe('autoRetroMainPart', () => {
 
   // Breaks: a run held back by a mailbox that cannot answer.
   it('requestFile_MessagesRejected_LaunchesWithNoMessages', async () => {
-    const part = await startWithManager();
+    const part = await withDueBatch(await startWithManager());
     part.answerMessages = () => Promise.reject(new Error('store closed'));
 
     part.harness.emit('chat.agentEvent', compactionEnded('m', 'hm'));
@@ -1980,9 +2102,9 @@ describe('autoRetroMainPart', () => {
     expect((await part.requestFile('hm'))?.sessions[0]?.messages).toEqual([]);
   });
 
-  // Breaks: an orphan left by a quit kept, or the running item's file deleted.
+  // Breaks: an orphan left by a quit kept, or the running run's file deleted.
   it('requestFile_StartSweep_KeepsOnlyTheRunningItemsFile', async () => {
-    const part = await startWithManager();
+    const part = await withDueBatch(await startWithManager());
     await part.close('h1');
     await part.harness.files.write(`${REQUESTS_PATH}/h0.json`, '{}');
 
@@ -1994,12 +2116,327 @@ describe('autoRetroMainPart', () => {
 
   // Breaks: a request file written for a command with no `{request}`.
   it('commandWithoutRequest_WritesNoFile', async () => {
-    const part = startPart();
-    await settled();
+    const part = await withDueBatch(startPart());
 
     await part.close('h1');
 
     expect(part.texts()).toEqual(['/wigley:retro auto h1']);
     expect(await part.requestFiles()).toEqual([]);
+  });
+
+  const HELD_NO_TASK = 'retro batch held: no scheduled task runs /wigley:retro';
+  const HELD_PAUSED =
+    'retro batch held: the scheduled retro "Retro daily" is paused';
+
+  // Breaks: a close launched at once, the batch time missed or off, an item left out of the batch, the request's mail
+  // paired with the wrong item, or the batch's row titled by one item.
+  it('batch_AtItsBatchTime_LaunchesEveryQueuedRetroAsOneRow', async () => {
+    const part = startPart({ strategies: [REQUESTING] });
+    await seedServed(part, 2 * HOUR - DAY);
+    part.setTasks([retroTask(timeOfDayAt(2 * HOUR))]);
+    part.answerMessages = async (rowId) => [
+      {
+        ...WORKER_QUESTION,
+        message: { ...WORKER_QUESTION.message, subject: rowId },
+      },
+    ];
+    await settled();
+    await part.close('h1');
+    await part.close('h2');
+    await part.close('h3');
+
+    part.harness.advance(HOUR - 1);
+    await settled();
+
+    expect(part.launches).toEqual([]);
+
+    part.harness.advance(1);
+    await settled();
+
+    expect(part.texts()).toEqual([
+      '/wigley:retro auto h1 h2 h3 --request "/data/auto-retro/requests/h1.json"',
+    ]);
+    const sessions = (await part.requestFile('h1'))?.sessions ?? [];
+    expect(
+      sessions.map(({ hostId, messages }) => [hostId, messages[0]?.subject]),
+    ).toEqual([
+      ['h1', 'row-h1'],
+      ['h2', 'row-h2'],
+      ['h3', 'row-h3'],
+    ]);
+    expect(part.titles).toEqual([['retro-1', 'user', 'Retro: 3 sessions']]);
+  });
+
+  // The batch is otherwise due. Breaks: a paused task, a task of another command or no scheduling state read as
+  // due, or the held line logged at every close.
+  it.each([
+    {
+      case: 'the scheduled retro is paused',
+      tasks: [retroTask(DUE_TIME, { paused: true })],
+      line: HELD_PAUSED,
+    },
+    {
+      case: "no task runs the command's first word",
+      tasks: [retroTask(DUE_TIME, { prompt: '/acme:retro' })],
+      line: HELD_NO_TASK,
+    },
+    { case: 'no scheduling.state', tasks: undefined, line: HELD_NO_TASK },
+  ])(
+    'batch_Held_LaunchesNothingAndLogsOnce: $case',
+    async ({ tasks, line }) => {
+      const part = startPart({ tasks });
+      await seedServed(part, DUE_SERVED);
+
+      await part.close('h1');
+      await part.close('h2');
+
+      expect(part.launches).toEqual([]);
+      expect(heldLines(part.messages())).toEqual([line]);
+    },
+  );
+
+  // Breaks: a resume not heard from `scheduling.state`, or a batch time passed while paused never coming due.
+  it('batch_ResumedAfterItsBatchTime_LaunchesAtOnce', async () => {
+    const time = timeOfDayAt(2 * HOUR);
+    const part = startPart({ tasks: [retroTask(time, { paused: true })] });
+    await seedServed(part, 2 * HOUR - DAY);
+    await part.close('h1');
+    part.harness.advance(2 * HOUR);
+    await settled();
+
+    expect(part.launches).toEqual([]);
+
+    part.setTasks([retroTask(time)]);
+    await settled();
+
+    expect(part.texts()).toEqual(['/wigley:retro auto h1']);
+  });
+
+  // Breaks: an asked retro held with the batch, or run together with it.
+  it('retroNow_WhileTheBatchIsHeld_LaunchesTheAskedRetroAlone', async () => {
+    const part = await startWithManager({
+      tasks: [retroTask(DUE_TIME, { paused: true })],
+    });
+    await seedServed(part, DUE_SERVED);
+    await part.close('h1');
+
+    await runRetroNow(part, 'm', 'user said: always run the tests');
+    await settled();
+
+    expect(part.texts()).toEqual([
+      '/wigley:retro auto hm --request "/data/auto-retro/requests/hm.json"',
+    ]);
+  });
+
+  // Breaks: a batch mixing profiles, the second profile's batch never launching, or `served` advanced while a
+  // batchable item is still queued.
+  it('batch_TwoProfiles_LaunchesOneRowPerProfileThenMarksServed', async () => {
+    const part = startPart();
+    await seedServed(part, DUE_SERVED);
+    await part.close('h1');
+    part.harness.emit('chat.sessionClosed', {
+      ...closedEvent('h2'),
+      profile: 'home',
+    });
+    await settled();
+    await part.close('h3');
+    const runs = () =>
+      part.launches.map(({ profile, message }) => [profile, message.text]);
+
+    part.setTasks([retroTask(DUE_TIME)]);
+    await settled();
+
+    expect(runs()).toEqual([['work', '/wigley:retro auto h1 h3']]);
+
+    await part.close('retro-host-1', 'finished');
+
+    expect(runs()).toEqual([
+      ['work', '/wigley:retro auto h1 h3'],
+      ['home', '/wigley:retro auto h2'],
+    ]);
+    expect((await part.queueFile())?.served).toBe(
+      new Date(DUE_SERVED).toISOString(),
+    );
+
+    await part.close('retro-host-2', 'finished');
+
+    expect((await part.queueFile())?.served).toBe(
+      new Date(30 * MINUTE).toISOString(),
+    );
+  });
+
+  // Breaks: a due batch with nothing queued left unserved, so the next close launches at once, or `served` not saved.
+  it('batch_DueWithNothingQueued_MarksServedAndTheNextCloseWaits', async () => {
+    const part = startPart({ tasks: [retroTask(timeOfDayAt(-8 * HOUR))] });
+    await seedServed(part, -8 * HOUR - 3 * DAY);
+
+    expect((await part.queueFile())?.served).toBe(
+      new Date(-8 * HOUR).toISOString(),
+    );
+
+    await part.close('h1');
+    part.harness.advance(15 * HOUR - 1);
+    await settled();
+
+    expect(part.launches).toEqual([]);
+
+    part.harness.advance(1);
+    await settled();
+
+    expect(part.texts()).toEqual(['/wigley:retro auto h1']);
+  });
+
+  // Breaks: `served` started only once the task is active, or not saved by a commit with nothing queued.
+  it('batch_FirstFoundPaused_SavesTheLatestPassedOccurrenceAsServed', async () => {
+    const part = startPart({
+      tasks: [retroTask(DUE_TIME, { paused: true })],
+    });
+    await settled();
+
+    expect((await part.queueFile())?.served).toBe(
+      new Date(30 * MINUTE).toISOString(),
+    );
+  });
+
+  // Breaks: the batch timer set again without clearing the one before.
+  it('batch_ReTimed_KeepsOneTimer', async () => {
+    const part = startPart();
+    await seedServed(part, 2 * HOUR - DAY);
+    part.setTasks([retroTask(timeOfDayAt(2 * HOUR))]);
+    await settled();
+    await part.close('h1');
+    await part.close('h2');
+
+    expect(part.harness.counts().timers).toBe(1);
+
+    part.harness.advance(HOUR);
+    await settled();
+
+    expect(part.texts()).toEqual(['/wigley:retro auto h1 h2']);
+  });
+
+  // `steps` are the scheduled tasks in turn, null for no `scheduling.state`; h1 is queued after the first. Breaks: a
+  // reason logged again while it holds, or not logged again once the batch was not held between.
+  it.each([
+    {
+      case: 'paused, resumed, then paused again',
+      steps: [
+        [retroTask(timeOfDayAt(2 * HOUR), { paused: true })],
+        [retroTask(timeOfDayAt(2 * HOUR))],
+        [retroTask(timeOfDayAt(2 * HOUR), { paused: true })],
+      ],
+      lines: [HELD_PAUSED, HELD_PAUSED],
+    },
+    {
+      case: 'no task, then paused',
+      steps: [null, [retroTask(timeOfDayAt(2 * HOUR), { paused: true })]],
+      lines: [HELD_NO_TASK, HELD_PAUSED],
+    },
+  ])(
+    'batch_HeldLine_LoggedOncePerReasonChange: $case',
+    async ({ steps, lines }) => {
+      const [first, ...rest] = steps;
+      const part = startPart({ tasks: first ?? undefined });
+      await settled();
+      await part.close('h1');
+
+      for (const tasks of rest) {
+        part.setTasks(tasks ?? []);
+        await settled();
+      }
+
+      expect(heldLines(part.messages())).toEqual(lines);
+    },
+  );
+
+  // Breaks: a negative lead taken as is, or a lead change that leaves the timer at the old batch time.
+  it.each([
+    {
+      case: 'a negative lead reads as 60',
+      lead: -5,
+      pushedLead: null,
+      launchesAt: 2 * HOUR,
+    },
+    {
+      case: 'a lead changed to 120',
+      lead: 60,
+      pushedLead: 120,
+      launchesAt: HOUR,
+    },
+  ])(
+    'batchLeadMinutes_SetsTheBatchTime: $case',
+    async ({ lead, pushedLead, launchesAt }) => {
+      const part = startPart({
+        settings: { ...SETTINGS, batchLeadMinutes: lead },
+      });
+      await seedServed(part, 3 * HOUR - DAY);
+      part.setTasks([retroTask(timeOfDayAt(3 * HOUR))]);
+      await settled();
+      await part.close('h1');
+      if (pushedLead !== null) {
+        part.harness.pushSettings({
+          ...SETTINGS,
+          batchLeadMinutes: pushedLead,
+        });
+        await settled();
+      }
+
+      part.harness.advance(launchesAt - 1);
+      await settled();
+
+      expect(part.launches).toEqual([]);
+
+      part.harness.advance(1);
+      await settled();
+
+      expect(part.texts()).toEqual(['/wigley:retro auto h1']);
+    },
+  );
+
+  // A batch [h1, h2] whose launch a quit cut short; scheduling then holds the batch so the start launches nothing.
+  // Breaks: the cut-short batch's items lost or reordered, or its request file kept.
+  it('restart_BatchLaunchCutShort_QueuesItsItemsAndRemovesItsRequest', async () => {
+    const part = startPart({ strategies: [REQUESTING] });
+    await seedServed(part, DUE_SERVED);
+    part.answerLaunch = () => new Promise(() => undefined);
+    await part.close('h1');
+    await part.close('h2');
+    part.setTasks([retroTask(DUE_TIME)]);
+    await settled();
+
+    expect(await part.requestFiles()).toEqual(['h1.json']);
+
+    part.setTasks([]);
+    await part.harness.restart();
+    await settled();
+
+    const saved = await part.queueFile();
+    expect({
+      queued: saved?.queued.map((item) => item.hostIds),
+      running: saved?.running,
+    }).toEqual({ queued: [['h1'], ['h2']], running: null });
+    expect(await part.requestFiles()).toEqual([]);
+  });
+
+  // Breaks: a failed batch launch dropping only its first item, or leaving the run in place.
+  it('launchRejected_ABatchOfTwo_DropsBothItems', async () => {
+    const part = startPart();
+    await seedServed(part, DUE_SERVED);
+    part.answerLaunch = () => Promise.reject(new Error('unknown profile'));
+    await part.close('h1');
+    await part.close('h2');
+
+    part.setTasks([retroTask(DUE_TIME)]);
+    await settled();
+
+    expect(part.messages()).toContain(
+      'retro launch failed for h1 h2: unknown profile',
+    );
+    const saved = await part.queueFile();
+    expect({ queued: saved?.queued, running: saved?.running }).toEqual({
+      queued: [],
+      running: null,
+    });
+    expect(part.launches).toHaveLength(1);
   });
 });

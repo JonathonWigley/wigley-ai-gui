@@ -4,21 +4,23 @@ import { strategyControlKind } from '../contributions/contract';
 // Auto retro: each conversation the user ends, by closing its session or a /clear, after it sent a message, each
 // finished compaction of a manager, and each `retroNow` a session runs queue the picked retro strategy's command,
 // launched one at a time as an unattended chat row in that strategy's folder with a request file in its plugin data,
-// shown in the side bar's Retro section and closed once its work ends or it ends before its first turn. It names `chat`
-// for the close, clear, process-end and agent events, the profiles, the launch, the session state and entries, a
-// restored row's history read and the close, `sessions` for the rows, their titles and the Retro section,
-// `contributions` for the retro strategies and `mailbox` for a row's messages; it reads `managers` for its managers,
-// links and `workerClosed`, and the profiles from `core.agentHarnesses`.
+// shown in the side bar's Retro section and closed once its work ends or it ends before its first turn. Closes, clears
+// and compactions run batched, one row per profile, `batchLeadMinutes` before the scheduled retro task's run; asks run
+// at once. It names `chat` for the close, clear, process-end and agent events, the profiles, the launch, the session
+// state and entries, a restored row's history read and the close, `sessions` for the rows, their titles and the Retro
+// section, `contributions` for the retro strategies and `mailbox` for a row's messages; it reads `managers` for its
+// managers, links and `workerClosed`, `scheduling` for the scheduled retro task, and the profiles from
+// `core.agentHarnesses`.
 export const autoRetroManifest = definePlugin({
   id: 'auto-retro',
   label: 'Auto retro',
   description:
-    "Runs a background retro for each conversation the user ends, by a close or a /clear, each manager's compaction and each session's ask, shown in the side bar until it finishes.",
+    "Runs a background retro for each conversation the user ends, by a close or a /clear, and each manager's compaction, batched before the scheduled retro task, and for each session's ask at once, shown in the side bar until it finishes.",
   dependsOn: {
     main: ['chat', 'sessions', 'contributions', 'mailbox'],
     page: ['sessions'],
   },
-  reads: { main: ['managers'], page: [] },
+  reads: { main: ['managers', 'scheduling'], page: [] },
   commands: {
     retroNow: {
       label: 'queue a retro of the calling session up to now',
@@ -28,7 +30,12 @@ export const autoRetroManifest = definePlugin({
     },
   },
   scopes: {},
-  settings: { strategy: '', layout: 'default', settleSeconds: 5 },
+  settings: {
+    strategy: '',
+    layout: 'default',
+    settleSeconds: 5,
+    batchLeadMinutes: 60,
+  },
   settingControls: {
     layout: 'layout',
     strategy: strategyControlKind('retro'),
@@ -48,6 +55,11 @@ export const autoRetroManifest = definePlugin({
       label: 'Settle seconds',
       description:
         'How long a retro row rests idle before it closes. 0 closes it at once.',
+    },
+    batchLeadMinutes: {
+      label: 'Batch lead minutes',
+      description:
+        "How many minutes before the scheduled retro task's run the queued retros run as one batch.",
     },
   },
   themeTokens: {},

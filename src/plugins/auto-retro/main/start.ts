@@ -32,6 +32,7 @@ import {
   type ManagersMainEvents,
   managersStateSlot,
 } from '../../managers/contract';
+import { schedulingStateSlot } from '../../scheduling/contract';
 import {
   editableTitle,
   followRows,
@@ -41,6 +42,7 @@ import {
 import { type AutoRetroState, autoRetroStateSlot } from '../contract';
 import layoutTypes from '../layouts/layout.d.ts?raw';
 import { autoRetroManifest } from '../manifest';
+import { type BatchState, batchState, findRetroTask } from './batch-time';
 import { registerDemoSteps } from './demo-steps';
 import { createQueueFile } from './queue-file';
 import {
@@ -53,6 +55,7 @@ import { createRequestFiles, requestFilePath } from './request-file';
 import {
   commandPrefix,
   EMPTY_QUEUE,
+  hasBatchable,
   type ManagerRef,
   nextQueue,
   nextQueueStep,
@@ -84,8 +87,33 @@ function settleMs(settleSeconds: unknown): number {
   return (isWholeSeconds ? settleSeconds : DEFAULT_SETTLE_SECONDS) * 1000;
 }
 
-function hostIdsText(item: RetroItem): string {
-  return item.hostIds.join(' ');
+// The batch lead in ms: `batchLeadMinutes` when it is a number of 0 or more, else the manifest's default.
+function batchLeadMs(batchLeadMinutes: unknown): number {
+  const isLeadMinutes =
+    typeof batchLeadMinutes === 'number' && batchLeadMinutes >= 0;
+  return (
+    (isLeadMinutes
+      ? batchLeadMinutes
+      : autoRetroManifest.settings.batchLeadMinutes) * 60_000
+  );
+}
+
+function hostIdsText(items: readonly RetroItem[]): string {
+  return items.flatMap((item) => item.hostIds).join(' ');
+}
+
+// `queue` with `served` at `at` (epoch ms) through the `served` event; `queue` itself when `at` is null or already
+// its `served`.
+function withServed(
+  queue: RetroQueue,
+  at: number | null,
+  policy: RetroPolicy,
+): RetroQueue {
+  const isServedAlready =
+    at === null || (queue.served !== null && Date.parse(queue.served) === at);
+  return isServedAlready
+    ? queue
+    : nextQueue(queue, { kind: 'served', at }, policy);
 }
 
 // An entry the agent wrote: a reply, its thinking or a tool call.
@@ -104,15 +132,17 @@ type RetroPick = StrategyPick<RetroContribution>;
 // as a manager, and each `retroNow` run, when the picked retro strategy's `on` holds that trigger, in `queue.json` in
 // the plugin data. A closing worker's item carries its manager, from `managers.workerClosed` or the link in
 // `managers.state`, whichever the close finds. It launches one unattended row at a time, in the picked strategy's
-// folder with its command, first writing the run's request file in `requests/` when the command holds `{request}`;
-// the file is deleted when its run closes or is dropped, and every other one at start. It
+// folder with its command: an asked retro at once, alone; the other items as one row per profile once the batch is
+// due, `batchLeadMinutes` before the scheduled retro task in `scheduling.state` runs, held while that task is paused or
+// missing. A timer wakes it at the next batch time. It first writes the run's request file in `requests/` when the
+// command holds `{request}`; the file is deleted when its run closes or is dropped, and every other one at start. It
 // claims each retro row (launched, or restored with any installed strategy's command as its first message),
 // and closes it `settleSeconds` after it reads done (`finished`) or lost, resting with no first turn run
 // (`start-failed`). With no pick it queues nothing and logs why once per pick; a queued retro waits at the head until
-// a pick returns. Every event, launch result and change of pick applies in one serial chain that starts once the queue
-// is loaded and the strategies are read. Writes the retro rows and the queued count to `auto-retro.state`. A
-// `queue.json` it cannot read is never written during that start. In the self-test it registers its layouts and
-// reader, queues nothing and refuses `retroNow`.
+// a pick returns. Every event, launch result, change of pick or of `scheduling.state` and batch time applies in one
+// serial chain that starts once the queue is loaded and the strategies are read. Writes the retro rows and the queued
+// count to `auto-retro.state`. A `queue.json` it cannot read is never written during that start. In the self-test it
+// registers its layouts and reader, queues nothing and refuses `retroNow`.
 // A demo session (`ephemeral` on chat's event) queues no retro. While the demo step is entered, the slot shows its
 // row after the real rows and its queued count in place of the real one; the queue and `queue.json` never hold it.
 export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
@@ -174,6 +204,9 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
     let preparing: Promise<unknown> = Promise.resolve();
     const mailbox = api.dependency(mailboxMainKey);
     const managersSlot = api.state.read(managersStateSlot);
+    const schedulingSlot = api.state.read(schedulingStateSlot);
+    // The timer that wakes the queue at the batch's next batch time; null while none is set.
+    let batchTimer: number | null = null;
     // Each worker's manager `managers.workerClosed` named, by the worker's row id, until that row's close takes it.
     const workerManagers = new Map<string, ManagerRef>();
 
@@ -199,6 +232,9 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
     // The unbound pick the last `retro not queued` line named, as JSON; null until one is logged and after a pick
     // binds again.
     let loggedUnboundPick: string | null = null;
+    // The reason the last `retro batch held` line named; null until one is logged and once the batch is not held or
+    // nothing waits for it.
+    let loggedHeldReason: string | null = null;
 
     const retroStrategies = () =>
       contributions.strategies<RetroContribution>('retro');
@@ -414,20 +450,86 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       }
     };
 
-    // Takes `next` as the queue and, while a strategy is picked, moves the head to running when none runs; then saves,
-    // writes the slot and launches the new run with the picked strategy. With no pick the head stays queued.
+    // The batch state of the scheduled retro that runs `command`'s first word, given `served`; no
+    // `scheduling.state` reads as no task.
+    const batchStateOf = (served: string | null, command: string): BatchState =>
+      batchState({
+        task: findRetroTask(schedulingSlot.get()?.tasks ?? [], command),
+        command,
+        served: served === null ? null : Date.parse(served),
+        leadMs: batchLeadMs(api.settings().batchLeadMinutes),
+        now: services.clock.now(),
+      });
+
+    const clearBatchTimer = () => {
+      if (batchTimer !== null) {
+        services.timers.clear(batchTimer);
+        batchTimer = null;
+      }
+    };
+
+    const setBatchTimer = (batch: BatchState) => {
+      if (batch.kind !== 'waits') {
+        return;
+      }
+      batchTimer = services.timers.set(() => {
+        batchTimer = null;
+        serial(() => commit(queue));
+      }, batch.at - services.clock.now());
+    };
+
+    // Logs `retro batch held: <reason>` once per reason while `next` holds an item that waits for the batch.
+    const logBatchHeld = (batch: BatchState, next: RetroQueue) => {
+      const reason =
+        batch.kind === 'held' && hasBatchable(next) ? batch.reason : null;
+      if (reason !== null && reason !== loggedHeldReason) {
+        log(`retro batch held: ${reason}`);
+      }
+      loggedHeldReason = reason;
+    };
+
+    // `next` under `pick`: its `served` saved, a due batch with nothing to run marked served, and, when none runs, the
+    // next run moved from the queue. Logs a held batch and sets the batch timer.
+    const launchingQueue = (
+      next: RetroQueue,
+      pick: Extract<RetroPick, { kind: 'picked' }>,
+    ): RetroQueue => {
+      const policy = policyOf(pick);
+      const { command } = pick.strategy.value;
+      const state = batchStateOf(next.served, command);
+      const withStateServed = withServed(next, state.served, policy);
+      const isDueWithNothingToRun =
+        state.kind === 'due' &&
+        !hasBatchable(withStateServed) &&
+        withStateServed.running === null;
+      const served = isDueWithNothingToRun
+        ? withServed(withStateServed, state.occurrence, policy)
+        : withStateServed;
+      const batch = isDueWithNothingToRun
+        ? batchStateOf(served.served, command)
+        : state;
+      const launching = nextQueue(
+        served,
+        { kind: 'launching', batchDue: batch.kind === 'due' },
+        policy,
+      );
+      logBatchHeld(batch, launching);
+      setBatchTimer(batch);
+      return launching;
+    };
+
+    // Takes `next` as the queue and, while a strategy is picked, keeps the batch's `served` and moves the next run to
+    // running when none runs; then saves, writes the slot and launches the new run with the picked strategy. With no
+    // pick nothing is queued to run and no batch timer is set.
     const commit = async (next: RetroQueue) => {
+      clearBatchTimer();
       const pick = retroPick();
-      const strategy = pick.kind === 'picked' ? pick.strategy : null;
-      queue =
-        strategy === null
-          ? next
-          : nextQueue(next, { kind: 'launching' }, policyOf(pick));
+      queue = pick.kind === 'picked' ? launchingQueue(next, pick) : next;
       const isNewRun = next.running === null && queue.running !== null;
       await save();
       publish();
-      if (isNewRun && queue.running !== null && strategy !== null) {
-        void launch(queue.running.item, strategy);
+      if (isNewRun && queue.running !== null && pick.kind === 'picked') {
+        void launch(queue.running.items, pick.strategy);
       }
     };
 
@@ -438,7 +540,7 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
     const dropRunning = async () => {
       const { running } = queue;
       if (running !== null) {
-        await requests.remove(running.item);
+        await requests.remove(running.items);
       }
       return apply({ kind: 'restoreMissed' });
     };
@@ -461,11 +563,11 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       );
       if (added?.kind === 'queued') {
         log(
-          `queued retro of ${hostIdsText(added.item)} (${next.queued.length} queued)`,
+          `queued retro of ${hostIdsText([added.item])} (${next.queued.length} queued)`,
         );
       } else if (added?.kind === 'merged') {
         log(
-          `merged into the queued retro of ${hostIdsText(added.item)}, now ${added.item.trigger ?? 'close'} up to ${added.item.until ?? 'its end'} (${next.queued.length} queued)`,
+          `merged into the queued retro of ${hostIdsText([added.item])}, now ${added.item.trigger ?? 'close'} up to ${added.item.until ?? 'its end'} (${next.queued.length} queued)`,
         );
       } else if (pick.kind !== 'picked' && wouldQueueUnderAPick(event)) {
         logNotQueued(pick);
@@ -485,44 +587,50 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
         return await mailbox.messagesOf(item.rowId, Date.parse(item.until));
       } catch (error) {
         log(
-          `retro request of ${hostIdsText(item)}: mailbox messages not read: ${errorText(error)}`,
+          `retro request of ${hostIdsText([item])}: mailbox messages not read: ${errorText(error)}`,
         );
         return [];
       }
     };
 
-    // Writes `item`'s request file; false, logged, when the write fails.
-    const writeRequest = async (item: RetroItem): Promise<boolean> =>
-      requests.write(item, await requestMessages(item));
+    // Writes the request file of the run of `items`, with each item's mail; false, logged, when the write fails.
+    const writeRequest = async (
+      items: readonly RetroItem[],
+    ): Promise<boolean> =>
+      requests.write(items, await Promise.all(items.map(requestMessages)));
 
-    const launched = async (item: RetroItem, rowId: string) => {
+    // A run of one item takes its title; a batch of several, `Retro: <n> sessions`.
+    const launched = async (items: readonly RetroItem[], rowId: string) => {
       const host = rowsSlot.get(rowId)?.hostSessionId ?? null;
       if (host === null) {
         log(`retro row ${rowId} gone at launch`);
-        await requests.remove(item);
+        await requests.remove(items);
         await apply({ kind: 'launchFailed' });
         return;
       }
       joinRow(rowId);
       await apply({ kind: 'launched', hostSessionId: host });
-      if (item.title !== null) {
-        sessions.setTitle(rowId, 'user', item.title);
+      const title =
+        items.length === 1 ? items[0].title : `Retro: ${items.length} sessions`;
+      if (title !== null) {
+        sessions.setTitle(rowId, 'user', title);
       }
-      log(`launched retro ${rowId} for ${hostIdsText(item)}`);
+      log(`launched retro ${rowId} for ${hostIdsText(items)}`);
       checkDone(rowId, sessionSlot.get(rowId));
     };
 
-    // Launches `item` outside the serial chain. A command holding `{request}` first writes the item's request file and
-    // names its full path; a write that fails drops the item as a failed launch does, and the next one launches.
-    // `dispose` waits for the write, and a launch whose write ends after it launches nothing.
+    // Launches the run of `items` outside the serial chain, under the first item's profile, which every item shares.
+    // A command holding `{request}` first writes the run's request file and names its full path; a write that fails
+    // drops the run as a failed launch does, and the next one launches. `dispose` waits for the write, and a launch
+    // whose write ends after it launches nothing.
     const launch = async (
-      item: RetroItem,
+      items: readonly RetroItem[],
       strategy: Strategy<RetroContribution>,
     ) => {
       const { command } = strategy.value;
       const hasRequest = command.includes(REQUEST_PLACEHOLDER);
       if (hasRequest) {
-        const written = writeRequest(item);
+        const written = writeRequest(items);
         preparing = written;
         if (!(await written)) {
           serial(() => apply({ kind: 'launchFailed' }));
@@ -533,7 +641,7 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
         return;
       }
       const requestPath = hasRequest
-        ? services.paths.join(api.dataFolder, requestFilePath(item))
+        ? services.paths.join(api.dataFolder, requestFilePath(items))
         : null;
       chat
         .launch({
@@ -541,21 +649,25 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
             strategy.value.folder,
             services.homeDir,
           ),
-          profile: item.profile,
+          profile: items[0].profile,
           message: {
-            text: retroCommandText(command, item.hostIds, requestPath),
+            text: retroCommandText(
+              command,
+              items.flatMap((item) => item.hostIds),
+              requestPath,
+            ),
             images: [],
           },
           unattended: true,
         })
         .then(
-          (rowId) => serial(() => launched(item, rowId)),
+          (rowId) => serial(() => launched(items, rowId)),
           (error: unknown) =>
             serial(async () => {
               log(
-                `retro launch failed for ${hostIdsText(item)}: ${errorText(error)}`,
+                `retro launch failed for ${hostIdsText(items)}: ${errorText(error)}`,
               );
-              await requests.remove(item);
+              await requests.remove(items);
               return apply({ kind: 'launchFailed' });
             }),
         );
@@ -576,10 +688,10 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       if (running !== null && isRunningRow) {
         if (!isDone) {
           log(
-            `retro ${event.sessionId} closed before done; ${hostIdsText(running.item)} not analyzed`,
+            `retro ${event.sessionId} closed before done; ${hostIdsText(running.items)} not analyzed`,
           );
         }
-        await requests.remove(running.item);
+        await requests.remove(running.items);
       }
       return applyLoggingQueued({ kind: 'closed', ...event, at, manager });
     };
@@ -639,11 +751,11 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       );
       if (before?.hostSessionId != null && queue.running === null) {
         log(
-          `dropped retro ${before.hostSessionId}: profile ${before.item.profile} is gone`,
+          `dropped retro ${before.hostSessionId}: profile ${before.items[0].profile} is gone`,
         );
       }
-      // Also deletes the file of a run the start just dropped.
-      await requests.sweep(queue.running?.item ?? null);
+      // Also deletes the file of a run the start just dropped or put back in the queue.
+      await requests.sweep(queue.running?.items ?? null);
       // Claims a retro row present at start or restored before chat's restore ends — one `launched` holds, or one
       // the queue lost that opens with an installed strategy's command. A row that joins later, a resumed or
       // hand-started retro included, is left alone; a launch claims its own row in `launched`. A row chat restores
@@ -804,8 +916,9 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       }
       checkDone(sessionId, info);
     });
-    // A change of strategies or of a setting may change the pick; `commit` then launches a retro queued while none
-    // was picked. A pick that binds again lets the next unbound pick log.
+    // A change of strategies or of a setting may change the pick, and one of a setting or of `scheduling.state` the
+    // batch; `commit` then launches a retro queued while none was picked or the batch was not due. A pick that binds
+    // again lets the next unbound pick log.
     const repick = () =>
       serial(() => {
         if (retroPick().kind === 'picked') {
@@ -814,6 +927,7 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
         return commit(queue);
       });
     const strategiesWatch = contributions.onChanged('retro', repick);
+    const schedulingWatch = schedulingSlot.on(repick);
     api.onSettingsChanged(repick);
 
     // Queues an asked retro of the calling session up to now, with `note`, or throws why it will not. It returns
@@ -894,7 +1008,9 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
         await chain;
         isDisposed = true;
         await preparing;
+        clearBatchTimer();
         strategiesWatch.dispose();
+        schedulingWatch.dispose();
         readerRegistration.dispose();
         if (demo !== null) {
           demo = null;
