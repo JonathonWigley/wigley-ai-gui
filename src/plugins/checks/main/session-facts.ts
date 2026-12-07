@@ -3,11 +3,7 @@ import type {
   ChecksContribution,
   TestFiles,
 } from '../../../contracts/contributions';
-import type {
-  Git,
-  GitChange,
-  GitPushedCommit,
-} from '../../../contracts/git';
+import type { Git, GitChange, GitPushedCommit } from '../../../contracts/git';
 import { errorText } from '../../../shared/error-text';
 import { matchesGlob } from '../../../shared/path-glob';
 import type {

@@ -301,9 +301,7 @@ function isFlagged(facts: SessionFacts, gate: GateOutcome | null): boolean {
       deletedTests.length > 0 || skippedTests.length > 0,
   );
   return (
-    hasCheckNotPassing ||
-    hasDeletedOrSkippedTest ||
-    gate?.letThrough === true
+    hasCheckNotPassing || hasDeletedOrSkippedTest || gate?.letThrough === true
   );
 }
 

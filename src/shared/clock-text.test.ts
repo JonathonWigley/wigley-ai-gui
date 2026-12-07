@@ -61,7 +61,11 @@ describe('clock text', () => {
   it.each<{ case: string; root: string; label: string }>([
     { case: 'a / path', root: '/Users/a/app', label: 'app' },
     { case: 'a \\ path', root: 'C:\\Users\\a\\lib', label: 'lib' },
-    { case: 'a mixed path ending on \\', root: 'C:/Users/a\\web', label: 'web' },
+    {
+      case: 'a mixed path ending on \\',
+      root: 'C:/Users/a\\web',
+      label: 'web',
+    },
     {
       case: 'a mixed path ending on /',
       root: 'C:\\Users\\a/tools',
