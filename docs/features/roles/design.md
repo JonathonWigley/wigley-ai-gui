@@ -87,8 +87,8 @@ Chat settings:
 
 - **worker** turns off only the Artifact tool: every skill, the game skills included, and every connector stay. It is
   the default role, so the user's own sessions, auto-retros and scheduled sweeps run as it too.
-- **artifact-publisher** keeps the Artifact tool and turns off the manager's connectors and machine skills. A session
-  asked for an artifact starts one with `start_session` to publish the page.
+- **artifact-publisher** keeps the Artifact tool and turns off the manager's connectors and machine skills. A manager or a
+  session with no manager starts one with `start_session` to publish a page; a manager's worker asks its manager to.
 - **manager** starts without the Artifact tool (a page a manager is asked for goes to an artifact-publisher), without the
   connectors managers never call (Figma, Google Drive, Meetings, Claude Docs, Claude Data, platform-mcp-remoteconfig,
   Gmail; Slack, Atlassian Rovo and pf-data-mcp stay), and with the five machine skills off. Its `rules.md` holds the
