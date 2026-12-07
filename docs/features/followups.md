@@ -831,6 +831,16 @@ User-facing features, those other work builds on first.
   `src/plugins/labels/layouts/default/layout.js:7`) and below it the contributions problem line (`No installed plugin
   binds Labels.`, `src/plugins/contributions/contract.ts:126`). Show one: the layout's line, which says what to do,
   with the problem line left out while unbound. Seen in the grader-labels live check.
+- **The Managers section shows no "plan approval" on a held worker** — *needs a decision*: a manager's workers sit in
+  the Managers section, whose worker line (`src/plugins/managers/page/worker-line.ts`) draws time, tokens, model and
+  effort, and an activity only as an emphasised tag. A worker held for its manager's plan review so shows only a
+  hollow dot there, while the plain session list reads "plan approval". To decide with the rest of the Managers
+  section's look: whether the worker line shows the plain activity word. Source: the plan-ready-hold live check (user:
+  design it later with the section's look).
+- **The drive's managers seed attaches no workers** — *agent-ready*: `managers.seed` refuses with "managers seed boss
+  has no domain yet" since a manager needs a domain charter to attach workers. Have the seed write a stand-in
+  `domain.json` (`manager_session` the seed manager) under the run home's `wigley-agents/domains/` and point
+  `DECISION_DOMAINS_ROOT` at it, as the plan-ready-hold live check did by hand. Source: the plan-ready-hold live check.
 
 ## Code cleanup
 
@@ -1465,3 +1475,10 @@ because the earlier items rewrite many of these tests anyway.
 - **A `read` receipt with no known latest turn leaves a hold named by nothing** — *needs a decision*: a
   `stage-held` whose receipt is `read` while chat knows no latest turn of the reviewer writes no `takenInTurn`, so
   neither the review reminder nor a resend names the hold. Unlikely in use. Source: the plan-ready-hold review.
+- **A `revising` record can still be released at quit** — *agent-ready*: if a worker's turn ends between the managers
+  plugin stopping and workflow stopping, `review-fold.ts` folds the turn end with no reviewer and releases the
+  record. The window is narrow. Treat a reviewer missing because its route was removed like the removal itself: leave
+  the record for the next open to re-check. Source: the plan-ready-hold restart fix.
+- **A late `addSample` triggers no review re-check** — *agent-ready*: a sample workflow added after a worker already
+  sits at its reviewed stage writes no hold until the next route change or open. Re-check the open sessions when a
+  sample is added. Source: the plan-ready-hold restart debugging.
