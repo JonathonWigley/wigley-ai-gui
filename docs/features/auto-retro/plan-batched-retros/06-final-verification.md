@@ -1,6 +1,6 @@
 # 06 — Final verification
 
-Status: not started
+Status: done
 Type: Task
 Wave: 3 · Depends on: 05 (runs after every group)
 Plan: [plan.md](plan.md)
@@ -17,3 +17,5 @@ Checks, after `wigley:make`'s test gate:
 To go live (the wrap-up and the `result` to the manager name these): land both branches with `wigley-push` (app: release and secrets stages; `ai`: the plugin bump and update), then the user installs the app (`npm run install-app`, the `install` skill). Until the install, the running app keeps launching one retro per close. With "Retro daily" paused, the installed app holds every close and clear; asks still run.
 
 ## Proof
+
+Commit 39245d694 · proof: Every 06 check run and passed (see Test gate); check_pointers' 3 failures are live-ledger candidate files outside the repo · concerns: none

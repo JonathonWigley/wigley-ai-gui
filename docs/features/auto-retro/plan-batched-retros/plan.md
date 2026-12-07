@@ -121,7 +121,7 @@ Critical path: 02 → 03 → 05
 
 ### Wave 3
 - [x] [Doc re-read](05-doc-re-read.md) — after 03, 04
-- [ ] [Final verification](06-final-verification.md)
+- [x] [Final verification](06-final-verification.md)
 
 ## Run log
 
@@ -133,6 +133,7 @@ Review base: aaedb153542b34d11550abd664950eb2447275d7
 - 04 · deep · fbb0a5262 (ai) · diff read: batches command as planned, SKILL.md steps 1-5 per Decisions; py_compile passes; unittest runs at the test gate · concerns: step 3's INDEX.md 'as committed' is the working tree, which a daily run may regenerate mid-analysis (step 4 re-indexes under the lock); no row proves the default limit is BATCH_CHARS
 - 03 · deep · 7260dfcb4 · diff read: batchLeadMinutes setting, reads.main scheduling, batch state per commit, held log once per reason, batch timer cleared per commit and on dispose, items launch, Retro: <n> sessions title, changelog line; npm run typecheck passes · concerns: README lacks auto-retro.batchLeadMinutes until 05 (lint/readme-coverage red till then); every scheduling.state change now rewrites queue.json; pre-existing sessionSlot.on subscription never disposed; tests assume whole-minute 1970 tz offset
 - 05 · standard · 5558f5a3c (app) · 110a54468 (ai) · diff read; batchLeadMinutes and Retro: names match the code; check_manifests --against origin/main passes; check_pointers fails only on two ~/wigley-agents/learning candidates, as on main (pre-existing) · concerns: the Retro section shows only while a retro row is open, so queued retros waiting for the batch (up to a day) show no count; design.md's 'header shows the queued count' now holds only while a row is open
+- 06 · standard · 39245d694 · Every 06 check run and passed (see Test gate); check_pointers' 3 failures are live-ledger candidate files outside the repo · concerns: none
 ### Contract changes
 ### Rulings
 - ai review base dde86e73a (batched-retros fast-forwarded to origin/main at preflight; it held no commits of its own) — the plan spans two repos and plan.py takes one base — none · main agent
@@ -148,4 +149,6 @@ Review base: aaedb153542b34d11550abd664950eb2447275d7
 - also fixed feature-contributions/design.md's {sessions} row — untrue for a batch — one extra file · group 05
 - daily.md left unchanged: no line names when auto runs start — none · group 05
 ### Review rounds
+- Review 1 at 3d867c539 / ai 110a54468: NEEDS FIXES (2 Important, 9 Minor, 2 pre-existing). Lead-applied: app 68dd11660, ai 5d9c73cd8. Worker fixes: ai cc2005966 (batches rows), app 8c21e9418 (queue.json write skip), ai e3c4c2ff3 (auto run drops ids another run recorded under the lock). Risk tier: Low — one contained write guard under the auto-retro tests, one test-only change, one skill-text change checked against ledger.py's commands; no re-review. Finding 2 (Retro header count unseen while retros wait queued) went to the manager as new work: follow-up agent-learning I33.
 ### Test gate
+- App: npm test auto-retro/scheduling/factory 35 files 989 passed; typecheck clean; lint exit 0 after 39245d694 (layer allowance for schedule.ts, README oxfmt); selftest --plugin demo all passed. ai: check_manifests failed on retro SKILL.md's unquoted description, fixed in 51a047a63, then passed, --against origin/main passed; check_roles passed; claude plugin validate passed; retro unittest -t . OK; factory unittest 366 OK; check_pointers fails only on 3 ~/wigley-agents/learning/candidates files, outside the repo (pre-existing ledger content).
