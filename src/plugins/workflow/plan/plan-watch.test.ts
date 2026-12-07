@@ -798,9 +798,9 @@ describe('createPlanWatch', () => {
     expect(watchesOpened).toBe(openedBefore * 2);
   });
 
-  // Breaks if `readNow` resolves on its own read once a newer read dropped its
-  // signal, or reads with no watch.
-  it('readNow_ANewerReadStarted_ResolvesOnceTheNewestSignalled', async () => {
+  // Breaks if `readNow` resolves on its own pass once a newer pass dropped
+  // its signal, or reads with no watch.
+  it('readNow_ANewerPassStarted_ResolvesOnceTheNewestSignalled', async () => {
     const files = createMemoryFiles();
     await files.write(PLAN_FILE, PLAN);
     const reads = heldReads(files);
@@ -814,7 +814,7 @@ describe('createPlanWatch', () => {
       isSettled = true;
     });
     await settled();
-    await files.write(PLAN_FILE, PLAN_TICKED);
+    watch.check('s1');
     await settled();
 
     await reads.settle(0, PLAN);
