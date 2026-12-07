@@ -16,6 +16,7 @@ import {
   chatMainKey,
   chatSessionSlot,
 } from '../../chat/contract';
+import { checksMainKey } from '../../checks/contract';
 import { formsHeldSlot, formsMainKey } from '../../forms/contract';
 import { mailboxMainKey } from '../../mailbox/contract';
 import {
@@ -100,6 +101,7 @@ import {
 import { createHeldPrefix } from './hold-note';
 import { createManagersStore } from './managers-store';
 import { createMoveOnTool, MOVE_ON, MOVE_ON_TOOLS } from './move-on-tool';
+import { ownsOpenForm } from './owns-open-form';
 import { RESEARCH_INDEX } from './research-index';
 import { createResearchLedgerWatch } from './research-watch';
 import { createReviewReminder } from './review-reminder';
@@ -113,6 +115,7 @@ import {
   STANDING_INSTRUCTIONS,
 } from './standing-instructions';
 import { createStandingNotes } from './standing-notes';
+import { createStopGate, STOP_GATE_HOOK } from './stop-gate';
 import { createStopReports } from './stop-reports';
 import { createTakeOver } from './take-over';
 import { createTellUserTool, TELL_USER_TOOLS } from './tell-user-tool';
@@ -153,9 +156,10 @@ function isHeld(state: ManagersState, rowId: string): boolean {
 // manifest names what the part does. Its invariants: every change runs one at a time after the file's load, so none
 // lands on the empty state and is lost to the load, and a file it cannot read is never written in that run. The demo
 // step's managers and links replace the real ones in the slot and the presenter route until the step ends, never in
-// the file: a close, the prune, a stop event, a link note, the exemptions, the chat-only rows, the stop hold, the forms
-// send rule, the review reminder, an approval's forward, a hand-off and a takeover act on the real state only, and a
-// page call naming a demo row is refused. Each real manager and each demo manager is on the Manager flow base, a demo
+// the file: a close, the prune, a stop event, the stop gate, a link note, the exemptions, the chat-only rows, the stop
+// hold, the forms send rule, the review reminder, an approval's forward, a hand-off and a takeover act on the real
+// state only, and a page call naming a demo row is refused. Each real manager and each demo manager is on the Manager
+// flow base, a demo
 // manager's with no initiatives, its stage read from the row's top activity in `sessions.activity` among the rest, set
 // only when it changed and taken off when the row stops being a manager or the part stops. A worker's note at its
 // process start reads the published state, the launching manager's before the launch link lands.
@@ -180,6 +184,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     api.layouts.register({ layoutTypes });
     const chat = api.dependency(chatMainKey);
     const mailbox = api.dependency(mailboxMainKey);
+    const checks = api.dependency(checksMainKey);
     const sessions = api.dependency(sessionsMainKey);
     const workflow = api.dependency(workflowMainKey);
     const rows = api.state.read(sessionsRowsSlot);
@@ -1287,17 +1292,35 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
     });
     sessions.addHookHandler(COMPLETION_CHECK_HOOK, completionCheck.handler);
+    const stopGate = createStopGate({
+      managerOf: (rowId) =>
+        Object.hasOwn(real.workers, rowId) ? real.workers[rowId] : undefined,
+      factsOf: (sessionId, since) => checks.factsOf(sessionId, since),
+      messagesOf: (rowId, until) => mailbox.messagesOf(rowId, until),
+      ownsOpenForm: (rowId) => ownsOpenForm(held, sessions, rowId),
+      background: (rowId) => chatSessions.get(rowId)?.background ?? 0,
+      checked: (rowId) => flows.get(rowId)?.plan?.progress?.checked ?? null,
+      git: services.git,
+      paths: services.paths,
+      title: titleOf,
+      now: () => services.clock.now(),
+      timers: services.timers,
+      log,
+    });
+    sessions.addHookHandler(STOP_GATE_HOOK, stopGate.handler);
     sessions.addHookHandler(AGENT_GUARD_HOOK, createAgentGuard(isRealManager));
     api.events.on('chat.turnStarted', ({ sessionId, turn }) => {
       completionCheck.note(sessionId, { type: 'turnStarted', turn });
+      stopGate.note(sessionId, { type: 'turnStarted', turn });
     });
     api.events.on('chat.agentEvent', ({ sessionId, event, replayed }) => {
       if (!replayed) {
         completionCheck.note(sessionId, { type: 'agentEvent', event });
+        stopGate.note(sessionId, { type: 'agentEvent', event });
       }
     });
-    // Claude Code runs a Stop hook before the turn's result line, so the completion check answers before this event,
-    // and a block continues the same turn.
+    // Claude Code runs Stop hooks before the turn's result line, so the completion check and the stop gate answer
+    // before this event, and a block continues the same turn.
     api.events.on('chat.turnFinished', (event) => {
       completionCheck.note(event.sessionId, { type: 'turnFinished' });
       // The user stopped a real manager: the mailbox holds its mail, the reminder below included, until it moves on.
@@ -1312,6 +1335,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const forgetTurns = ({ sessionId }: { sessionId: string }): void => {
       reports.forget(sessionId);
       completionCheck.forget(sessionId);
+      stopGate.forget(sessionId);
     };
     api.events.on('sessions.closed', forgetTurns);
     api.events.on('sessions.ended', forgetTurns);

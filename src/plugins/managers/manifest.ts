@@ -5,7 +5,10 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // `start_session` or attached by hand, and a worker's forms go to its manager first through sessions' presenter route.
 // Its main part keeps the roles and links in `managers.json` and the `managers.state` slot, ends a link at the close of
 // either row or the end of a connected session, sends a manager a stop, stall or end event through the mailbox each
-// time one of its workers stops, the mailbox only recording a stop that needs no manager, makes each manager's forms
+// time one of its workers stops, the mailbox only recording a stop that needs no manager, blocks a worker's stop at
+// most twice in a row through the `stop-gate` Stop hook while the work since its last stop that went through changed a
+// clone and reported nothing to its manager, or left a check the change needs failed, stale or never run, makes each
+// manager's forms
 // return at once without waiting for the user, forwards into a manager's own worker, as the user's own message, an
 // approval the user gave that manager in its form or typed in its chat, when the source holds it, reminds a manager
 // once, through the mailbox, of each worker form held for its review that a finished turn of it took in and left
@@ -52,8 +55,10 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // user typed in a manager's chat (`userTyped`), the send of a forwarded approval (`sendIntoTurn`, else `send`), the
 // close of the manager a takeover ends (`close`), and the profile a hand-off launches its successor on and a manager's
 // close records (`launch`, `profileOf`). Main names `mailbox` for the stop, stall, end, role, link, standing, domain
-// pending and review reminder events it sends (`send`), and the stop hold it puts on a manager and releases (`hold`,
-// `release`). It names `agent-commands` for the exemptions that let a manager run its worker's stage action, and close
+// pending and review reminder events it sends (`send`), the mail a manager took in and a worker sent its manager
+// (`messagesOf`), and the stop hold it puts on a manager and releases (`hold`, `release`). It names `checks` for a
+// worker's check runs and git facts at its stop (`factsOf`). It names `agent-commands` for the exemptions that let a
+// manager run its worker's stage action, and close
 // its idle worker, with no Allow. Main names `workflow` for a manager's Manager flow base and a worker's stage and its
 // workflow's declared stages, and `forms` for the send rule its `sendsAtOnce` takes, the actions the user approved in a
 // manager's form (`approvedActions`), and the `forms.held` slot: the held rounds of a worker and of a manager's review,
@@ -88,6 +93,7 @@ export const managersManifest = definePlugin({
       'workflow',
       'forms',
       'mailbox',
+      'checks',
     ],
     page: ['sessions', 'workflow', 'chat'],
   },

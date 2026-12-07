@@ -615,8 +615,6 @@ User-facing features, those other work builds on first.
   its reference in prose today. `start_session` takes reference image paths, so the reference
   travels with the worker as data, and the forms popup draws a look item's reference beside its render (R33 V4, app
   half). Source: research R33, managers/D10.
-- **A worker's stop as a decision gate** — *needs a feature plan*: the checklist Stop hook blocks a worker's stop until
-  it sent a `result` message or ticked its plan box (R33 G1), with Claude Code's Stop `decision: block`. Source: research R33.
 - **Result checks on a worker's stop** — *needs a feature plan*: the `worker-stopped` event's `data` carries the test
   gate's result, the diff stat, deleted tests and the commits since the last event, read from git (R33 G2). Source:
   research R33.

@@ -1,0 +1,583 @@
+import { describe, expect, it } from 'vitest';
+import { MAIN_AGENT_ID } from '../../../contracts/agent';
+import { fakeTimers } from '../../../shared/fake-timers.test-support';
+import { posixPaths } from '../../../shared/paths/posix-paths';
+import type {
+  CheckState,
+  CheckStateKind,
+  GateOutcome,
+  RootFacts,
+  SessionFacts,
+} from '../../checks/contract';
+import type { MailKind, MailMessage, RowMail } from '../../mailbox/contract';
+import type { SessionInfo } from '../../sessions/contract';
+import type { CompletionCheckEvent } from './completion-check';
+import { createStopGate } from './stop-gate';
+
+const WORKER = 'row-w';
+const MANAGER = 'row-m';
+const APP = '/w/app';
+const LIB = '/w/lib';
+const MINUTE = 60_000;
+
+// Local times, so the block's clock text reads the same in any time zone.
+const T0 = new Date(2026, 11, 6, 14, 0).getTime();
+const RUN_AT = T0 + 5 * MINUTE;
+
+function at(minutes: number): number {
+  return T0 + minutes * MINUTE;
+}
+
+const UNREPORTED_APP =
+  'This work changed app and reported nothing: send your manager a result, question or blocker, or tick the plan box.';
+const UNREPORTED_LIB =
+  'This work changed lib and reported nothing: send your manager a result, question or blocker, or tick the plan box.';
+const TESTS_FAILED_APP =
+  'tests failed: the last `npm test` in app failed at 14:05. Fix it and run it again, or send your manager a blocker naming the failure.';
+const TESTS_STALE_APP =
+  'tests is stale: app changed after the last passing `npm test` at 14:05. Run it again.';
+const LIVE_NEVER_RAN_APP =
+  'live never ran: app changed files that need a passing live run.';
+const BLOCKED_1 = 'Stop blocked 1 of 2 by the worker stop gate.';
+const BLOCKED_2 = 'Stop blocked 2 of 2 by the worker stop gate.';
+
+function rootFacts(
+  root: string,
+  { head = 'h1', contentId = 'c1', unknown = null as string | null } = {},
+): RootFacts {
+  return {
+    root,
+    branch: 'main',
+    head,
+    base: 'b1',
+    contentId,
+    diff: null,
+    deletedTests: [],
+    skippedTests: [],
+    commits: [],
+    unknown,
+  };
+}
+
+function check(kind: string, state: CheckStateKind, root = APP): CheckState {
+  const ran = state !== 'none';
+  const command = kind === 'tests' ? 'npm test' : 'npm run drive';
+  return {
+    kind,
+    root,
+    state,
+    command: ran ? command : null,
+    at: ran ? RUN_AT : null,
+  };
+}
+
+function facts(
+  roots: RootFacts[],
+  checks: CheckState[] = [],
+): SessionFacts {
+  return { roots, checks };
+}
+
+// A message the worker's agent (its main agent unless named) sent the manager.
+function sent(
+  kind: MailKind,
+  sentAt: number,
+  agentId: string | null = null,
+): RowMail {
+  const message = {
+    id: sentAt,
+    at: sentAt,
+    kind,
+    from: { agent: { rowId: WORKER, agentId, title: 'Worker' } },
+    to: [MANAGER],
+  } as unknown as MailMessage;
+  return { message, receipts: [] };
+}
+
+function wrote(path: string, agentId = MAIN_AGENT_ID): CompletionCheckEvent {
+  return {
+    type: 'agentEvent',
+    event: { type: 'fileWritten', at: 1, agentId, path },
+  };
+}
+
+// One turn of the worker that ends in a stop: the clock at its start and stop, the files its agents wrote, what
+// `factsOf` answers ('never' settles), the mail its main agent sent the manager in it, its plan boxes at the start and
+// at the stop, and the block's lines, null when the stop goes through.
+interface Stop {
+  at: number;
+  wrote?: CompletionCheckEvent[];
+  facts: SessionFacts | 'never';
+  mail?: RowMail[];
+  ownsForm?: boolean;
+  background?: number;
+  checked?: [number, number];
+  blocked: string[] | null;
+}
+
+const FORGET = 'forget';
+const EVENT_SENT = 'eventSent';
+
+type Step = Stop | typeof FORGET | typeof EVENT_SENT;
+
+const APP_ONLY = facts([rootFacts(APP)]);
+
+function blockOf(lines: string[] | null): Record<string, unknown> {
+  return lines === null
+    ? { remind: false }
+    : { remind: true, text: lines.join('\n') };
+}
+
+describe('createStopGate', () => {
+  // Breaks if a written file, a moved HEAD or content goes unseen, a first-seen root counts as changed, a report from
+  // before the window, a subagent or with no plan tick, form or running work exempts nothing, a check line skips a
+  // state, a blocker or question stops exempting checks, the nudge count misses its cap or its reset at a pass or a
+  // forget, the outcome is not kept or not cleared by eventSent, lines leave root order, an unknown root adds lines, or
+  // a slow or failed read blocks or records anything.
+  it.each<{
+    given: string;
+    steps: Step[];
+    worker?: boolean;
+    mode?: string;
+    mailRejects?: boolean;
+    outcome?: GateOutcome | null;
+    factsCalls?: number;
+    logs?: string[];
+  }>([
+    {
+      given: 'a turn that changed a file only through Bash and sent nothing',
+      steps: [
+        { at: at(1), facts: APP_ONLY, blocked: null },
+        {
+          at: at(2),
+          facts: facts([rootFacts(APP, { contentId: 'c2' })]),
+          blocked: [UNREPORTED_APP, BLOCKED_1],
+        },
+      ],
+      outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
+    },
+    {
+      given: 'a turn that only committed and sent nothing',
+      steps: [
+        { at: at(1), facts: APP_ONLY, blocked: null },
+        {
+          at: at(2),
+          facts: facts([rootFacts(APP, { head: 'h2' })]),
+          blocked: [UNREPORTED_APP, BLOCKED_1],
+        },
+      ],
+      outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
+    },
+    {
+      given: 'a turn that wrote a file and sent nothing, at three stops',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          blocked: [UNREPORTED_APP, BLOCKED_1],
+        },
+        { at: at(2), facts: APP_ONLY, blocked: [UNREPORTED_APP, BLOCKED_2] },
+        { at: at(3), facts: APP_ONLY, blocked: null },
+      ],
+      outcome: { nudges: 2, letThrough: true, missing: [UNREPORTED_APP] },
+    },
+    {
+      given: 'a turn that wrote a file, sent a result and passed its tests',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: facts([rootFacts(APP)], [check('tests', 'passed')]),
+          mail: [sent('result', at(1))],
+          blocked: null,
+        },
+      ],
+    },
+    {
+      given: 'failed tests and a blocker sent',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: facts([rootFacts(APP)], [check('tests', 'failed')]),
+          mail: [sent('blocker', at(1))],
+          blocked: null,
+        },
+      ],
+    },
+    {
+      given: 'failed tests and a question sent',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: facts([rootFacts(APP)], [check('tests', 'failed')]),
+          mail: [sent('question', at(1))],
+          blocked: null,
+        },
+      ],
+    },
+    {
+      given: 'failed tests and a result sent',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: facts([rootFacts(APP)], [check('tests', 'failed')]),
+          mail: [sent('result', at(1))],
+          blocked: [TESTS_FAILED_APP, BLOCKED_1],
+        },
+      ],
+      outcome: { nudges: 1, letThrough: false, missing: [TESTS_FAILED_APP] },
+    },
+    {
+      given: 'stale tests and a result sent',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: facts([rootFacts(APP)], [check('tests', 'stale')]),
+          mail: [sent('result', at(1))],
+          blocked: [TESTS_STALE_APP, BLOCKED_1],
+        },
+      ],
+      outcome: { nudges: 1, letThrough: false, missing: [TESTS_STALE_APP] },
+    },
+    {
+      given: 'a live run that never ran after a page change, and a result sent',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/page.ts`)],
+          facts: facts([rootFacts(APP)], [check('live', 'none')]),
+          mail: [sent('result', at(1))],
+          blocked: [LIVE_NEVER_RAN_APP, BLOCKED_1],
+        },
+      ],
+      outcome: { nudges: 1, letThrough: false, missing: [LIVE_NEVER_RAN_APP] },
+    },
+    {
+      given: "a manager's own stop or a row with no manager",
+      worker: false,
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          blocked: null,
+        },
+      ],
+      factsCalls: 0,
+    },
+    {
+      given: 'a request whose mode is not stop',
+      mode: 'other',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          blocked: null,
+        },
+      ],
+      factsCalls: 0,
+    },
+    {
+      given: 'facts that never settle',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: 'never',
+          blocked: null,
+        },
+      ],
+      logs: ['stop gate: facts of Worker timed out'],
+    },
+    {
+      given: 'a mailbox read that rejects',
+      mailRejects: true,
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          blocked: null,
+        },
+      ],
+      logs: ['stop gate: Worker not judged: mailbox stopped'],
+    },
+    {
+      given: 'a first stop that only ran a passing check in a new root',
+      steps: [
+        {
+          at: at(1),
+          facts: facts([rootFacts(LIB)], [check('tests', 'passed', LIB)]),
+          blocked: null,
+        },
+      ],
+    },
+    {
+      given: 'failed tests in a root let through two turns ago, then no write',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: facts([rootFacts(APP)], [check('tests', 'failed')]),
+          blocked: [UNREPORTED_APP, TESTS_FAILED_APP, BLOCKED_1],
+        },
+        {
+          at: at(2),
+          facts: facts([rootFacts(APP)], [check('tests', 'failed')]),
+          blocked: [UNREPORTED_APP, TESTS_FAILED_APP, BLOCKED_2],
+        },
+        {
+          at: at(3),
+          facts: facts([rootFacts(APP)], [check('tests', 'failed')]),
+          blocked: null,
+        },
+        {
+          at: at(4),
+          facts: facts([rootFacts(APP)], [check('tests', 'failed')]),
+          blocked: null,
+        },
+      ],
+      outcome: {
+        nudges: 2,
+        letThrough: true,
+        missing: [UNREPORTED_APP, TESTS_FAILED_APP],
+      },
+    },
+    {
+      given: 'one nudge, a stop with nothing missing, then a new problem',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          blocked: [UNREPORTED_APP, BLOCKED_1],
+        },
+        {
+          at: at(2),
+          facts: APP_ONLY,
+          mail: [sent('result', at(2))],
+          blocked: null,
+        },
+        {
+          at: at(3),
+          wrote: [wrote(`${APP}/src/b.ts`)],
+          facts: APP_ONLY,
+          blocked: [UNREPORTED_APP, BLOCKED_1],
+        },
+      ],
+      outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
+    },
+    {
+      given: 'writes in two roots, one by a subagent, and nothing sent',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`), wrote(`${LIB}/b.ts`, 'sub-1')],
+          facts: facts([rootFacts(LIB), rootFacts(APP)]),
+          blocked: [UNREPORTED_LIB, UNREPORTED_APP, BLOCKED_1],
+        },
+      ],
+      outcome: {
+        nudges: 1,
+        letThrough: false,
+        missing: [UNREPORTED_LIB, UNREPORTED_APP],
+      },
+    },
+    {
+      given: "a write and only a subagent's message to the manager",
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          mail: [sent('result', at(1), 'sub-1')],
+          blocked: [UNREPORTED_APP, BLOCKED_1],
+        },
+      ],
+      outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
+    },
+    {
+      given: 'a write while the worker owns an open form',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          ownsForm: true,
+          blocked: null,
+        },
+      ],
+    },
+    {
+      given: 'a write while its own subagent still runs',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          background: 1,
+          blocked: null,
+        },
+      ],
+    },
+    {
+      given: 'a write and a plan box ticked',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          checked: [3, 4],
+          blocked: null,
+        },
+      ],
+    },
+    {
+      given: 'a write and no plan box ticked',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          checked: [3, 3],
+          blocked: [UNREPORTED_APP, BLOCKED_1],
+        },
+      ],
+      outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
+    },
+    {
+      given: 'a write in a root whose facts are unknown',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: facts([rootFacts(APP, { unknown: 'git missing' })]),
+          blocked: null,
+        },
+      ],
+    },
+    {
+      given: 'a block, then its event sent',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          blocked: [UNREPORTED_APP, BLOCKED_1],
+        },
+        EVENT_SENT,
+      ],
+    },
+    {
+      given: 'a block, a forget, then the same problem',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          blocked: [UNREPORTED_APP, BLOCKED_1],
+        },
+        FORGET,
+        {
+          at: at(2),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          blocked: [UNREPORTED_APP, BLOCKED_1],
+        },
+      ],
+      outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
+    },
+  ])('$given', async (row) => {
+    let clock = 0;
+    let checkedNow: number | null = null;
+    let ownsForm = false;
+    let background = 0;
+    let stopFacts: SessionFacts | 'never' = facts([]);
+    let factsCalls = 0;
+    const mail: RowMail[] = [];
+    const logs: string[] = [];
+    const { timers, fireAll } = fakeTimers();
+    const gate = createStopGate({
+      managerOf: (rowId) =>
+        (row.worker ?? true) && rowId === WORKER ? MANAGER : undefined,
+      factsOf: () => {
+        factsCalls += 1;
+        return stopFacts === 'never'
+          ? new Promise<SessionFacts>(() => {})
+          : Promise.resolve(stopFacts);
+      },
+      messagesOf: (rowId) =>
+        row.mailRejects === true
+          ? Promise.reject(new Error('mailbox stopped'))
+          : Promise.resolve(rowId === MANAGER ? [...mail] : []),
+      ownsOpenForm: () => ownsForm,
+      background: () => background,
+      checked: () => checkedNow,
+      git: {
+        topLevel: (folder) =>
+          Promise.resolve(
+            [APP, LIB].find(
+              (root) => folder === root || folder.startsWith(`${root}/`),
+            ) ?? null,
+          ),
+      },
+      paths: posixPaths,
+      title: (rowId) => (rowId === WORKER ? 'Worker' : rowId),
+      now: () => clock,
+      timers,
+      log: (line) => logs.push(line),
+    });
+
+    const replies: Record<string, unknown>[] = [];
+    for (const step of row.steps) {
+      if (step === FORGET) {
+        gate.forget(WORKER);
+        continue;
+      }
+      if (step === EVENT_SENT) {
+        gate.eventSent(WORKER);
+        continue;
+      }
+      clock = step.at;
+      checkedNow = step.checked?.[0] ?? null;
+      ownsForm = step.ownsForm ?? false;
+      background = step.background ?? 0;
+      stopFacts = step.facts;
+      mail.push(...(step.mail ?? []));
+      gate.note(WORKER, { type: 'turnStarted', turn: 1 });
+      for (const event of step.wrote ?? []) {
+        gate.note(WORKER, event);
+      }
+      checkedNow = step.checked?.[1] ?? null;
+      const reply = gate.handler(
+        { id: WORKER, info: {} as SessionInfo },
+        { mode: row.mode ?? 'stop' },
+      );
+      if (step.facts === 'never') {
+        fireAll();
+      }
+      replies.push(await reply);
+    }
+
+    const stops = row.steps.filter(
+      (step): step is Stop => step !== FORGET && step !== EVENT_SENT,
+    );
+    expect({
+      replies,
+      outcome: gate.outcomeOf(WORKER),
+      factsCalls,
+      logs,
+    }).toEqual({
+      replies: stops.map(({ blocked }) => blockOf(blocked)),
+      outcome: row.outcome ?? null,
+      factsCalls: row.factsCalls ?? stops.length,
+      logs: row.logs ?? [],
+    });
+  });
+});

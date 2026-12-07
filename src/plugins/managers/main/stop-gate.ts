@@ -1,0 +1,380 @@
+import type { Timers } from '../../../contracts/ambient';
+import type { Git } from '../../../contracts/git';
+import type { PluginLog } from '../../../contracts/log';
+import type { Paths } from '../../../contracts/paths';
+import { clockTime, rootLabel } from '../../../shared/clock-text';
+import { errorText } from '../../../shared/error-text';
+import type {
+  CheckState,
+  ChecksMainExports,
+  GateOutcome,
+  RootFacts,
+  SessionFacts,
+} from '../../checks/contract';
+import type { MailKind, MailMessage, RowMail } from '../../mailbox/contract';
+import type { HookHandler } from '../../sessions/contract';
+import type { CompletionCheckEvent } from './completion-check';
+
+export const STOP_GATE_HOOK = 'managers.stopGate';
+
+// The stops in a row the gate blocks before it lets the next one through.
+const MAX_NUDGES = 2;
+
+// The hook script gives up 3 s after it starts; this leaves the relay hop its second.
+const FACTS_DEADLINE_MS = 2_000;
+
+// The mail that asks the manager for help, which lets a worker stop with a check not passing.
+const HELP_KINDS: ReadonlySet<MailKind> = new Set<MailKind>([
+  'blocker',
+  'question',
+]);
+
+const NO_BLOCK = { remind: false };
+
+const TIMED_OUT = Symbol('timed out');
+
+export interface StopGateDeps {
+  // The worker's manager in the real state; undefined for a row that is no worker.
+  managerOf(rowId: string): string | undefined;
+  factsOf: ChecksMainExports['factsOf'];
+  messagesOf(rowId: string, until: number): Promise<readonly RowMail[]>;
+  ownsOpenForm(rowId: string): boolean;
+  // The row's own subagents and background tasks still running.
+  background(rowId: string): number;
+  // The plan boxes the row's flow has ticked; null with no plan read.
+  checked(rowId: string): number | null;
+  git: Pick<Git, 'topLevel'>;
+  paths: Pick<Paths, 'isAbsolute' | 'parent'>;
+  title(rowId: string): string;
+  now(): number;
+  timers: Timers;
+  log: PluginLog;
+}
+
+export interface StopGate {
+  note(sessionId: string, event: CompletionCheckEvent): void;
+  handler: HookHandler;
+  // The last outcome of a stop the gate blocked or let through, until `eventSent`.
+  outcomeOf(workerId: string): GateOutcome | null;
+  eventSent(workerId: string): void;
+  forget(sessionId: string): void;
+}
+
+// A root's HEAD and content when the gate last let a stop through, or first saw the root.
+interface Baseline {
+  head: string | null;
+  contentId: string | null;
+}
+
+// One worker's work since its last stop that went through.
+interface WorkWindow {
+  // `now()` at the window's first turn start; null before it.
+  startedAt: number | null;
+  checkedAtStart: number | null;
+  // The clone of each folder an agent wrote a file in, by that folder.
+  writtenRoots: Map<string, Promise<string | null>>;
+  // The stops blocked in the window.
+  nudges: number;
+}
+
+// What one stop read, within the deadline.
+interface StopRead {
+  facts: SessionFacts;
+  sent: readonly MailMessage[];
+  writtenRoots: ReadonlySet<string>;
+}
+
+// Answers the stop-gate Stop hook for each worker of a real manager: a stop is blocked while the work since the
+// worker's last stop that went through changed a root and reported nothing, or left a check the change needs failed,
+// stale or never run, at most `MAX_NUDGES` stops in a row; the next goes through with its outcome kept for the
+// manager's event.
+export function createStopGate(deps: StopGateDeps): StopGate {
+  const windows = new Map<string, WorkWindow>();
+  const baselines = new Map<string, Map<string, Baseline>>();
+  const outcomes = new Map<string, GateOutcome>();
+
+  const windowOf = (workerId: string): WorkWindow => {
+    let window = windows.get(workerId);
+    if (window === undefined) {
+      window = {
+        startedAt: null,
+        checkedAtStart: null,
+        writtenRoots: new Map(),
+        nudges: 0,
+      };
+      windows.set(workerId, window);
+    }
+    return window;
+  };
+
+  const baselinesOf = (workerId: string): Map<string, Baseline> => {
+    let known = baselines.get(workerId);
+    if (known === undefined) {
+      known = new Map();
+      baselines.set(workerId, known);
+    }
+    return known;
+  };
+
+  const rootOf = (folder: string): Promise<string | null> =>
+    deps.git.topLevel(folder).catch((error: unknown) => {
+      deps.log(`stop gate: clone of ${folder} not read: ${errorText(error)}`);
+      return null;
+    });
+
+  // Reads the worker's facts, its main agent's mail to the manager and the roots it wrote in.
+  const readStop = async (
+    workerId: string,
+    managerId: string,
+    window: WorkWindow,
+  ): Promise<StopRead> => {
+    const since = new Map<string, string>();
+    for (const [root, { head }] of baselinesOf(workerId)) {
+      if (head !== null) {
+        since.set(root, head);
+      }
+    }
+    const [facts, mail, roots] = await Promise.all([
+      deps.factsOf(workerId, since),
+      deps.messagesOf(managerId, deps.now()),
+      Promise.all(window.writtenRoots.values()),
+    ]);
+    const sent = sentToManager(mail, workerId, managerId, window.startedAt);
+    const writtenRoots = new Set(
+      roots.filter((root): root is string => root !== null),
+    );
+    return { facts, sent, writtenRoots };
+  };
+
+  // The stop went through: the next turn starts a new window, judged against the roots as they are now.
+  const closeWindow = (workerId: string, facts: SessionFacts): void => {
+    recordBaselines(baselinesOf(workerId), facts, true);
+    windows.delete(workerId);
+  };
+
+  const judge = (
+    workerId: string,
+    window: WorkWindow,
+    read: StopRead,
+  ): Record<string, unknown> => {
+    const known = baselinesOf(workerId);
+    const checkedNow = deps.checked(workerId);
+    const tickedPlanBox =
+      window.checkedAtStart !== null &&
+      checkedNow !== null &&
+      checkedNow > window.checkedAtStart;
+    const accountedFor =
+      read.sent.length > 0 ||
+      deps.ownsOpenForm(workerId) ||
+      deps.background(workerId) > 0 ||
+      tickedPlanBox;
+    const askedForHelp = read.sent.some(({ kind }) => HELP_KINDS.has(kind));
+    const missing = missingLines(
+      read.facts,
+      changedRootsOf(read.facts, known, read.writtenRoots),
+      accountedFor,
+      askedForHelp,
+    );
+    recordBaselines(known, read.facts, false);
+    if (missing.length === 0) {
+      closeWindow(workerId, read.facts);
+      return NO_BLOCK;
+    }
+    if (window.nudges < MAX_NUDGES) {
+      window.nudges += 1;
+      outcomes.set(workerId, {
+        nudges: window.nudges,
+        letThrough: false,
+        missing,
+      });
+      const blocked = `Stop blocked ${window.nudges} of ${MAX_NUDGES} by the worker stop gate.`;
+      return { remind: true, text: [...missing, blocked].join('\n') };
+    }
+    outcomes.set(workerId, { nudges: MAX_NUDGES, letThrough: true, missing });
+    closeWindow(workerId, read.facts);
+    return NO_BLOCK;
+  };
+
+  return {
+    note(sessionId, event) {
+      if (deps.managerOf(sessionId) === undefined) {
+        return;
+      }
+      if (event.type === 'turnStarted') {
+        const window = windowOf(sessionId);
+        if (window.startedAt === null) {
+          window.startedAt = deps.now();
+          window.checkedAtStart = deps.checked(sessionId);
+        }
+        return;
+      }
+      if (event.type !== 'agentEvent' || event.event.type !== 'fileWritten') {
+        return;
+      }
+      const { path } = event.event;
+      if (deps.paths.isAbsolute(path)) {
+        const { writtenRoots } = windowOf(sessionId);
+        const folder = deps.paths.parent(path);
+        if (!writtenRoots.has(folder)) {
+          writtenRoots.set(folder, rootOf(folder));
+        }
+      }
+    },
+    handler: async (session, request) => {
+      const managerId = deps.managerOf(session.id);
+      if (modeOf(request) !== 'stop' || managerId === undefined) {
+        return NO_BLOCK;
+      }
+      const window = windowOf(session.id);
+      let read: StopRead | typeof TIMED_OUT;
+      try {
+        read = await withinDeadline(
+          readStop(session.id, managerId, window),
+          deps.timers,
+          FACTS_DEADLINE_MS,
+        );
+      } catch (error) {
+        deps.log(
+          `stop gate: ${deps.title(session.id)} not judged: ${errorText(error)}`,
+        );
+        return NO_BLOCK;
+      }
+      if (read === TIMED_OUT) {
+        deps.log(`stop gate: facts of ${deps.title(session.id)} timed out`);
+        return NO_BLOCK;
+      }
+      return judge(session.id, window, read);
+    },
+    outcomeOf: (workerId) => outcomes.get(workerId) ?? null,
+    eventSent: (workerId) => {
+      outcomes.delete(workerId);
+    },
+    forget: (sessionId) => {
+      windows.delete(sessionId);
+      baselines.delete(sessionId);
+      outcomes.delete(sessionId);
+    },
+  };
+}
+
+// The messages the worker's main agent sent the manager since the window started; all of them before its first turn
+// start was heard.
+function sentToManager(
+  mail: readonly RowMail[],
+  workerId: string,
+  managerId: string,
+  startedAt: number | null,
+): MailMessage[] {
+  return mail
+    .map(({ message }) => message)
+    .filter(
+      (message) =>
+        'agent' in message.from &&
+        message.from.agent.rowId === workerId &&
+        message.from.agent.agentId === null &&
+        message.to.includes(managerId) &&
+        message.at >= (startedAt ?? 0),
+    );
+}
+
+// Each read root that an agent wrote in, or whose HEAD or content moved off its baseline.
+function changedRootsOf(
+  facts: SessionFacts,
+  known: ReadonlyMap<string, Baseline>,
+  writtenRoots: ReadonlySet<string>,
+): Set<string> {
+  const changed = new Set<string>();
+  for (const root of readRoots(facts)) {
+    const baseline = known.get(root.root);
+    const moved =
+      baseline !== undefined &&
+      (baseline.head !== root.head || baseline.contentId !== root.contentId);
+    if (writtenRoots.has(root.root) || moved) {
+      changed.add(root.root);
+    }
+  }
+  return changed;
+}
+
+// The block's lines: each changed root unreported, in root order, then each check not passing in a changed root.
+function missingLines(
+  facts: SessionFacts,
+  changedRoots: ReadonlySet<string>,
+  accountedFor: boolean,
+  askedForHelp: boolean,
+): string[] {
+  const unreported = accountedFor
+    ? []
+    : readRoots(facts)
+        .filter(({ root }) => changedRoots.has(root))
+        .map(({ root }) => unreportedLine(root));
+  const checks = askedForHelp
+    ? []
+    : facts.checks
+        .filter(
+          ({ root, state }) => state !== 'passed' && changedRoots.has(root),
+        )
+        .map(checkLine);
+  return [...unreported, ...checks];
+}
+
+function unreportedLine(root: string): string {
+  return `This work changed ${rootLabel(root)} and reported nothing: send your manager a result, question or blocker, or tick the plan box.`;
+}
+
+// The line for a check not passing; a failed or stale state with no run known reads as never ran.
+function checkLine({ kind, root, state, command, at }: CheckState): string {
+  const label = rootLabel(root);
+  if (command !== null && at !== null && state === 'failed') {
+    return `${kind} failed: the last \`${command}\` in ${label} failed at ${clockTime(at)}. Fix it and run it again, or send your manager a blocker naming the failure.`;
+  }
+  if (command !== null && at !== null && state === 'stale') {
+    return `${kind} is stale: ${label} changed after the last passing \`${command}\` at ${clockTime(at)}. Run it again.`;
+  }
+  return `${kind} never ran: ${label} changed files that need a passing ${kind} run.`;
+}
+
+// Sets the baseline of each read root from its facts: every one, or only the roots that have none yet.
+function recordBaselines(
+  known: Map<string, Baseline>,
+  facts: SessionFacts,
+  replace: boolean,
+): void {
+  for (const { root, head, contentId } of readRoots(facts)) {
+    if (replace || !known.has(root)) {
+      known.set(root, { head, contentId });
+    }
+  }
+}
+
+// The roots whose facts were read; a root with `unknown` set adds no lines and keeps its baseline.
+function readRoots(facts: SessionFacts): RootFacts[] {
+  return facts.roots.filter(({ unknown }) => unknown === null);
+}
+
+// `work`'s value, or `TIMED_OUT` once `ms` pass first; a rejection of `work` in time rejects.
+function withinDeadline<T>(
+  work: Promise<T>,
+  timers: Timers,
+  ms: number,
+): Promise<T | typeof TIMED_OUT> {
+  return new Promise((resolve, reject) => {
+    const handle = timers.set(() => resolve(TIMED_OUT), ms);
+    work.then(
+      (value) => {
+        timers.clear(handle);
+        resolve(value);
+      },
+      (error: unknown) => {
+        timers.clear(handle);
+        reject(error);
+      },
+    );
+  });
+}
+
+function modeOf(request: unknown): unknown {
+  return typeof request === 'object' && request !== null
+    ? (request as { mode?: unknown }).mode
+    : undefined;
+}

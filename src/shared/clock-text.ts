@@ -23,6 +23,13 @@ export function clockTime(at: number): string {
   return `${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
 }
 
+// A clone's top folder as its last segment, `/` or `\` separated.
+export function rootLabel(root: string): string {
+  return root.slice(
+    Math.max(root.lastIndexOf('/'), root.lastIndexOf('\\')) + 1,
+  );
+}
+
 // `at` (epoch ms) as the local month and day, `Dec 1`.
 export function monthDayText(at: number): string {
   const date = new Date(at);
