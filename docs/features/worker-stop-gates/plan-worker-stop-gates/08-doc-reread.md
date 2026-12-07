@@ -1,6 +1,6 @@
 # 08 — Doc re-read
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · doc-only, against committed code
 Wave: 5 · Depends on: 06, 07 (reads their committed code and data)
@@ -16,3 +16,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit 441612b28 · proof: diff read: every listed doc edited; lint coverage runs at the test gate · concerns: AGENTS.md mailbox entry lacks StoppedWorker facts, gate, flagged and messagesOf

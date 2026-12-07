@@ -213,7 +213,7 @@ Critical path: 02 → 04 → 05 → 06 → 08
 - [x] [Facts on the worker-stopped event](06-stop-report-facts.md) — after 05
 
 ### Wave 5
-- [ ] [Doc re-read](08-doc-reread.md) — after 06, 07
+- [x] [Doc re-read](08-doc-reread.md) — after 06, 07
 - [ ] [Final verification](09-final-verification.md)
 
 ## Run log
@@ -228,6 +228,7 @@ Review base: 6ba57f609
 - 04 · deep · a3aff1934 · diff read: contract.ts types and matchesGlob present word for word; typecheck, layers, boundary pass; oxfmt applied by the main agent (tooling-only) · concerns: whole filter re-matches with an extra word, so it cannot expand variables set earlier on the line (clean fix: positionals on CommandMatch); null cdFolder is both no cd and unreadable cd; a clone with no origin and an unborn first HEAD never gets a base; a vanished since sha makes the whole root unknown; outside-list edits src/plugins/main.ts, scripts/check-layers.mts and a manifest demoSkip
 - 05 · deep; follow-up fix worker deep for the 04 contract change and first-window baselines · f8411e80c 0030c3179 · diff read: STOP_GATE_HOOK, createStopGate, StopGate, rootLabel present; clockTime reused (contract change); typecheck and layers pass; oxfmt applied · concerns: a nudge may count after the hook script gave up at its 3 s deadline, so the next stop reads 2 of 2; a Bash edit before the window-start read settles goes unseen; start.test.ts fakes no checks dependency; relay README hook list, AGENTS.md entries and CHANGELOG left for 08; rootLabel has no unit row
 - 06 · hard · c4c9e4480 · diff read: StoppedWorker facts, gate, flagged present; typecheck and layers pass; oxfmt applied · concerns: start.test.ts fakes no checksMainKey so stopReport tests may fail; withinFactsWait repeats stop-gate's withinDeadline; a deduped second stop during the facts read loses the gate outcome if the first send is refused; AGENTS.md stop-reports entry stale
+- 08 · standard · 441612b28 · diff read: every listed doc edited; lint coverage runs at the test gate · concerns: AGENTS.md mailbox entry lacks StoppedWorker facts, gate, flagged and messagesOf
 ### Contract changes
 - 05 clockText: as planned a new clockText in src/shared/clock-text.ts → as built the existing clockTime(at) (same local HH:MM); only rootLabel added · consumers: 06 imports clockTime
 - 04 CheckState (main agent's ruling on 05's report): gains paths: string[], the root's changed paths matching the kind's paths, so 05's never-ran line keeps the spec's '<path> and more' wording · consumers: 05, 06
@@ -243,5 +244,6 @@ Review base: 6ba57f609
 - 05: turnFinished is not fed to the gate; the window spans turns until a stop goes through · group 05
 - 05: a pass with nothing missing leaves an earlier block's outcome for 06's event; forget clears window, nudges, baselines and outcome together · group 05
 - 06: a held event (needsManager false) carries facts and the streak but moves no since-heads or reported tests and keeps the gate outcome · group 06
+- 08: the flagged rule stays as built (a deleted or skipped test flags only when the last sent event did not name it): task 06's Decisions set it, refining design.md's plain wording; the docs now say so · group 08
 ### Review rounds
 ### Test gate
