@@ -81,6 +81,8 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
       },
     },
   },
+  // Its batch time reads the retro task's occurrences through scheduling's `schedule.ts`.
+  'auto-retro': { main: { layers: ['src/plugins/scheduling/schedule.ts'] } },
   // Its contract's records hold the follow-up file module's types.
   backlog: {
     contract: { layers: ['src/shared/followups'] },
