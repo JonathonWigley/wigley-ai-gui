@@ -15,6 +15,7 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import { hookLines } from '../../../shared/presenter-hooks';
 import { createSlotStore } from '../../../shared/state/slot-store';
+import { checksMainKey, type ChecksMainExports } from '../../checks/contract';
 import { MAIN_AGENT_ID, type SessionControl } from '../../../contracts/agent';
 import {
   agentCommandsMainKey,
@@ -592,6 +593,12 @@ async function startPart(options: PartOptions = {}) {
               foldHolds.push(until);
             },
           }) as unknown as WorkflowMainExports,
+      ),
+      fakeDependency(
+        checksMainKey,
+        (): ChecksMainExports => ({
+          factsOf: async () => ({ roots: [], checks: [] }),
+        }),
       ),
       fakeDependency(
         formsMainKey,
