@@ -1,6 +1,9 @@
-import type { Files } from '../../../contracts/files';
+import type { Disposable } from '../../../contracts/disposable';
+import { type Files, isMissingFile } from '../../../contracts/files';
 import type { Paths } from '../../../contracts/paths';
 import type { SelfTestGroup, SelfTestScript } from '../../../contracts/plugin';
+import { FAKE_WORKFLOW_FEATURE_TEXT } from '../../../shared/fake-agent-harness';
+import { sampleQualified } from '../../../shared/sample-plugin';
 import type { ChatMainExports } from '../../chat/contract';
 import {
   type ConnectedSession,
@@ -8,6 +11,7 @@ import {
   type SessionsMainExports,
   stepToSessionRow,
 } from '../../sessions/contract';
+import type { WorkflowSelfTestHooks } from '../../workflow/contract';
 import { MANAGERS_FIXTURE_DOMAIN } from './selftest-fixture';
 
 // The self-test's project folders, one session each, made under the self-test's home. Each folder's name is its
@@ -62,6 +66,28 @@ const GROUPS: SelfTestGroup[] = [
         ],
         screenshot: 'nested-worker',
         why: 'The worker draws slim with its line.',
+      },
+    ],
+  },
+  {
+    name: 'plan approval hold',
+    why: "A worker of a manager whose sample Large reaches plan ready is held for the manager's review: its row tag reads plan approval and its stop sends no worker-stopped.",
+    steps: [
+      {
+        keys: [
+          'i',
+          ...`/${sampleQualified('feature')} ${FAKE_WORKFLOW_FEATURE_TEXT}`,
+          'Escape',
+          'Enter',
+        ],
+        expect: `[workflow] ${WORKER_FOLDER} shows planReady`,
+        alsoExpect: [
+          new RegExp(
+            `^\\[managers\\] stop report skipped: ${WORKER_TITLE} held for review$`,
+          ),
+        ],
+        screenshot: 'plan-approval-tag',
+        why: 'The row tag reads plan approval in the idle tone; the screenshot shows it.',
       },
     ],
   },
@@ -153,22 +179,37 @@ interface Projects {
 
 export interface ManagersSelfTestDeps {
   homeDir: string;
-  files: Pick<Files, 'makeFolder' | 'realPath'>;
+  files: Pick<Files, 'makeFolder' | 'realPath' | 'trash'>;
   paths: Paths;
   chat: Pick<ChatMainExports, 'launch' | 'closeSessionsIn'>;
   sessions: Pick<SessionsMainExports, 'activate' | 'connect'>;
+  hooks: WorkflowSelfTestHooks;
 }
 
-// Each run closes the sessions an earlier run left in the two project folders and ends the connected session it left,
-// since `open` runs on each page load, launches the worker's session, then the boss's, each with a plain first message,
-// connects a session as a relay would and activates it so that it has a row, whose project group, the newest,
-// sorts first in Recent, and activates the boss's row so that a pane shows its Chat tab.
+// The script's first open adds the sample Large through the workflow's self-test hooks for the rest of the app's run,
+// since the self-test home has no installed agent plugin. Each run undoes what an earlier run left: the fake's plan
+// under the worker's `docs`, the sessions in the two project folders and the worker folder's flows, so no hold
+// survives, and the connected session, since `open` runs on each page load. It then launches the worker's session,
+// then the boss's, each with a plain first message, connects a session as a relay would and activates it so that it
+// has a row, whose project group, the newest, sorts first in Recent, and activates the boss's row so that a pane shows
+// its Chat tab.
 export function managersSelfTestScript(
   deps: ManagersSelfTestDeps,
 ): SelfTestScript {
-  const { homeDir, files, paths, chat, sessions } = deps;
+  const { homeDir, files, paths, chat, sessions, hooks } = deps;
+  let added: Disposable | null = null;
   let made: Promise<Projects> | null = null;
   let connected: ConnectedSession | null = null;
+
+  async function trashEarlierPlan(workerDir: string): Promise<void> {
+    try {
+      await files.trash(paths.join(workerDir, 'docs'));
+    } catch (error) {
+      if (!isMissingFile(error)) {
+        throw error;
+      }
+    }
+  }
 
   async function makeProjects(): Promise<Projects> {
     const home = await files.realPath(homeDir);
@@ -186,13 +227,16 @@ export function managersSelfTestScript(
     settings: {},
     scrollsItself: [],
     open() {
+      added ??= hooks.addSample('large');
       made ??= makeProjects().catch((error: unknown) => {
         made = null;
         throw error;
       });
       const result = made.then(async (projects) => {
         const { workerDir, bossDir, connectedDir } = projects;
+        await trashEarlierPlan(workerDir);
         await chat.closeSessionsIn(workerDir);
+        hooks.forgetFlows(workerDir);
         await chat.closeSessionsIn(bossDir);
         await chat.launch({
           projectDir: workerDir,

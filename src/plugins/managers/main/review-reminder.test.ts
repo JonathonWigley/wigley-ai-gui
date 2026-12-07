@@ -2,7 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { createSlotStore } from '../../../shared/state/slot-store';
 import { formsHeldSlot, type HeldRound } from '../../forms/contract';
 import type { SendResult } from '../../mailbox/contract';
-import { createReviewReminder, reviewReminderText } from './review-reminder';
+import {
+  type SessionFlow,
+  type StageReview,
+  sampleFlow,
+  workflowFlowsSlot,
+} from '../../workflow/contract';
+import {
+  createReviewReminder,
+  type DueForm,
+  type DueStage,
+  reviewReminderText,
+} from './review-reminder';
 
 const flush = () => new Promise<void>((settle) => setImmediate(settle));
 
@@ -11,6 +22,11 @@ const TITLES: Record<string, string> = {
   w: 'Docs audit',
   v: 'Fix login',
 };
+
+// The fake clock's reading when the reminder is made.
+const CREATED = 1_700_000_000_000;
+
+const SUBJECT = '/p/docs/features/x/plan-x/plan.md';
 
 function round(
   roundId: string,
@@ -26,7 +42,7 @@ function round(
   };
 }
 
-function due(roundId: string, workerId: string) {
+function due(roundId: string, workerId: string): DueForm {
   return {
     heading: `Heading ${roundId}`,
     workerRowId: workerId,
@@ -35,46 +51,94 @@ function due(roundId: string, workerId: string) {
   };
 }
 
-// A reminder sent, as [its recipients, its body, its rounds].
+// The worker's flow at plan ready, held for manager `m`'s review since after the reminder was made, its hand-off taken
+// in by turn 4; `review` changes any of those.
+function heldFlow(
+  workerId: string,
+  review: Partial<StageReview> = {},
+): SessionFlow {
+  return sampleFlow(workerId, `/p/${workerId}`, {
+    workflow: 'p:large',
+    stage: 'planReady',
+    review: {
+      stage: 'planReady',
+      state: 'held',
+      reviewer: 'm',
+      subject: SUBJECT,
+      heldAt: CREATED + 1_000,
+      handOff: { messageId: 1, takenInTurn: 4 },
+      ...review,
+    },
+  });
+}
+
+// A hand-off sent and not taken in by any turn yet.
+const NOT_TAKEN_IN = { messageId: 1, takenInTurn: null };
+
+function dueStage(workerId: string): DueStage {
+  return {
+    workerRowId: workerId,
+    workerTitle: TITLES[workerId],
+    stage: 'planReady',
+    subject: SUBJECT,
+  };
+}
+
+// A reminder sent, as [its recipients, its body, its rounds, its stages].
 type Sent = [
   string,
   string,
   readonly { roundId: string; workerRowId: string; heading: string }[],
+  readonly { workerRowId: string; stage: string; subject: string }[],
 ];
 
-// The reminder to `managerId` naming `forms`.
+// The reminder to `managerId` naming `forms` and `stages`.
 function reminded(
   managerId: string,
-  forms: readonly ReturnType<typeof due>[],
+  forms: readonly DueForm[],
+  stages: readonly DueStage[] = [],
 ): Sent {
   return [
     managerId,
-    reviewReminderText(forms),
+    reviewReminderText(forms, stages),
     forms.map(({ roundId, workerRowId, heading }) => ({
       roundId,
       workerRowId,
       heading,
     })),
+    stages.map(({ workerRowId, stage, subject }) => ({
+      workerRowId,
+      stage,
+      subject,
+    })),
   ];
 }
 
-// The reminder over a real slot store's `forms.held`, with managers `m` and `n` in a `managers` set the rows can
-// change, and a fake mailbox that records each `review-reminder` send, rejecting the first `rejects` calls.
+// The reminder over a real slot store's `forms.held` and `workflow.flows`, with managers `m` and `n` in a `managers` set
+// the rows can change, made at `CREATED`, and a fake mailbox that records each `review-reminder` send, rejecting the
+// first `rejects` calls.
 function startReminder(options: { rejects?: number } = {}) {
   const managers = new Set(['m', 'n']);
   const store = createSlotStore(() => undefined);
   const held = store.publish(formsHeldSlot);
+  const flows = store.publish(workflowFlowsSlot);
   const sent: Sent[] = [];
   const lines: string[] = [];
   let rejects = options.rejects ?? 0;
   const reminder = createReviewReminder({
     isManager: (rowId) => managers.has(rowId),
     held: store.read(formsHeldSlot, 'test'),
+    flows: store.read(workflowFlowsSlot, 'test'),
     mailbox: {
       send: async (request): Promise<SendResult> => {
-        const rounds =
-          request.data?.kind === 'review-reminder' ? request.data.rounds : [];
-        sent.push([request.to.join(','), request.body, rounds]);
+        const data =
+          request.data?.kind === 'review-reminder' ? request.data : null;
+        sent.push([
+          request.to.join(','),
+          request.body,
+          data?.rounds ?? [],
+          data?.stages ?? [],
+        ]);
         if (rejects > 0) {
           rejects--;
           throw new Error('boom');
@@ -83,10 +147,12 @@ function startReminder(options: { rejects?: number } = {}) {
       },
     },
     title: (rowId) => TITLES[rowId] ?? rowId,
+    now: () => CREATED,
     log: (line) => lines.push(line),
   });
   return {
     held,
+    flows,
     managers,
     sent,
     lines,
@@ -107,30 +173,43 @@ function startReminder(options: { rejects?: number } = {}) {
 
 type Reminder = ReturnType<typeof startReminder>;
 
+const FORMS_R1 = `Worker forms wait for your review: "Pick a name" from Docs audit (round_id r1). Review each with pass_round, send_back_round or answer_round (before the user) or release_round or return_round (after the user); a form holding a look sign-off takes pass_round or send_back_round with the look critic's verdict and a form holding a memory review takes pass_round, never answer_round. This reminder comes once per form.`;
+
+const STAGE_ACTIONS = `Act on each with run_command, session set to the worker's row: workflow.approveReview (arg: an action id, or '' for the default), workflow.sendBackReview (arg: your note) or workflow.handReviewToUser (then tell the user why in your form or with tell_user). This reminder comes once per hold.`;
+
+const FORM_R1: DueForm = {
+  heading: 'Pick a name',
+  workerRowId: 'w',
+  workerTitle: 'Docs audit',
+  roundId: 'r1',
+};
+
+const STAGE_V: DueStage = {
+  workerRowId: 'v',
+  workerTitle: 'Fix login',
+  stage: 'planReady',
+  subject: SUBJECT,
+};
+
 describe('reviewReminderText', () => {
-  // Breaks if the wording or the `; ` join drifts; the pinned manager rules read it.
-  it.each([
+  // Breaks if the wording, the `; ` join, a stage's subject clause or the paragraphs' join drifts; the pinned manager
+  // rules read it.
+  it.each<{
+    given: string;
+    forms: DueForm[];
+    stages: DueStage[];
+    text: string;
+  }>([
     {
       given: 'one form',
-      forms: [
-        {
-          heading: 'Pick a name',
-          workerRowId: 'w',
-          workerTitle: 'Docs audit',
-          roundId: 'r1',
-        },
-      ],
-      text: `Worker forms wait for your review: "Pick a name" from Docs audit (round_id r1). Review each with pass_round, send_back_round or answer_round (before the user) or release_round or return_round (after the user); a form holding a look sign-off takes pass_round or send_back_round with the look critic's verdict and a form holding a memory review takes pass_round, never answer_round. This reminder comes once per form.`,
+      forms: [FORM_R1],
+      stages: [],
+      text: FORMS_R1,
     },
     {
       given: 'two forms',
       forms: [
-        {
-          heading: 'Pick a name',
-          workerRowId: 'w',
-          workerTitle: 'Docs audit',
-          roundId: 'r1',
-        },
+        FORM_R1,
         {
           heading: 'Ship it?',
           workerRowId: 'v',
@@ -138,16 +217,37 @@ describe('reviewReminderText', () => {
           roundId: 'r2',
         },
       ],
+      stages: [],
       text: `Worker forms wait for your review: "Pick a name" from Docs audit (round_id r1); "Ship it?" from Fix login (round_id r2). Review each with pass_round, send_back_round or answer_round (before the user) or release_round or return_round (after the user); a form holding a look sign-off takes pass_round or send_back_round with the look critic's verdict and a form holding a memory review takes pass_round, never answer_round. This reminder comes once per form.`,
     },
-  ])('$given', ({ forms, text }) => {
-    expect(reviewReminderText(forms)).toEqual(text);
+    {
+      given: 'one stage with a subject',
+      forms: [],
+      stages: [STAGE_V],
+      text: `Worker stages wait for your review: "Fix login" (row v) at planReady, reading /p/docs/features/x/plan-x/plan.md. ${STAGE_ACTIONS}`,
+    },
+    {
+      given: 'one stage with no subject',
+      forms: [],
+      stages: [{ ...STAGE_V, subject: '' }],
+      text: `Worker stages wait for your review: "Fix login" (row v) at planReady. ${STAGE_ACTIONS}`,
+    },
+    {
+      given: 'one form and one stage',
+      forms: [FORM_R1],
+      stages: [STAGE_V],
+      text: `${FORMS_R1}\nWorker stages wait for your review: "Fix login" (row v) at planReady, reading /p/docs/features/x/plan-x/plan.md. ${STAGE_ACTIONS}`,
+    },
+  ])('$given', ({ forms, stages, text }) => {
+    expect(reviewReminderText(forms, stages)).toEqual(text);
   });
 });
 
 describe('createReviewReminder', () => {
-  // Breaks if a reminder repeats, is missed, is lost after a failed send, names an untaken form, reaches a worker, a
-  // demo manager or a stopped manager, or the start's seed misses a form already held.
+  // Breaks if a reminder repeats, is missed, is lost after a failed send, names an untaken form or stage, reaches a
+  // worker, a demo manager or a stopped manager, the start's seed misses a form already held, a stage is named on a
+  // change before its hand-off had time to settle, a forms change forgets a reminded stage, or a stage held again is
+  // not named again.
   it.each<{
     given: string;
     rejects?: number;
@@ -320,6 +420,191 @@ describe('createReviewReminder', () => {
       },
       sent: [reminded('m', [due('r1', 'w')])],
     },
+    {
+      given: 'a stage taken in at turn 4, turn 4 ends: named',
+      run: async ({ flows, finish }) => {
+        flows.set('w', heldFlow('w'));
+        await finish('m', 4);
+      },
+      sent: [reminded('m', [], [dueStage('w')])],
+      lines: ['review reminder: 0 forms, 1 stages → Boss'],
+    },
+    {
+      given: 'a reminded stage, then turn 5 ends: no second message',
+      run: async ({ flows, finish }) => {
+        flows.set('w', heldFlow('w'));
+        await finish('m', 4);
+        await finish('m', 5);
+      },
+      sent: [reminded('m', [], [dueStage('w')])],
+    },
+    {
+      given: 'a stage whose hand-off was never sent, turn 4 ends: named',
+      run: async ({ flows, finish }) => {
+        flows.set('w', heldFlow('w', { handOff: null }));
+        await finish('m', 4);
+      },
+      sent: [reminded('m', [], [dueStage('w')])],
+    },
+    {
+      given:
+        'turn 4 ended, then a fresh stage with no hand-off yet lands: nothing',
+      run: async ({ flows, finish }) => {
+        await finish('m', 4);
+        flows.set('w', heldFlow('w', { handOff: null }));
+        await flush();
+      },
+      sent: [],
+    },
+    {
+      given: 'a reminded stage, then a forms change: not named again',
+      run: async ({ held, flows, finish }) => {
+        flows.set('w', heldFlow('w'));
+        await finish('m', 4);
+        held.set('v', [round('r2', null)]);
+        await flush();
+      },
+      sent: [reminded('m', [], [dueStage('w')])],
+    },
+    {
+      given: 'a stage whose reminder fails, then the next turn end',
+      rejects: 1,
+      run: async ({ flows, finish }) => {
+        flows.set('w', heldFlow('w'));
+        await finish('m', 4);
+        await finish('m', 5);
+      },
+      sent: [
+        reminded('m', [], [dueStage('w')]),
+        reminded('m', [], [dueStage('w')]),
+      ],
+      lines: [
+        'review reminder: 0 forms, 1 stages → Boss',
+        'review reminder not sent to Boss: boom',
+        'review reminder: 0 forms, 1 stages → Boss',
+      ],
+    },
+    {
+      given: 'a stage whose hand-off no turn took in',
+      run: async ({ flows, finish }) => {
+        flows.set('w', heldFlow('w', { handOff: NOT_TAKEN_IN }));
+        await finish('m', 4);
+      },
+      sent: [],
+    },
+    {
+      given: 'a stage a later, running turn took in',
+      run: async ({ flows, finish }) => {
+        flows.set('w', heldFlow('w', { handOff: { messageId: 1, takenInTurn: 5 } }));
+        await finish('m', 4);
+      },
+      sent: [],
+    },
+    {
+      given: 'a stage another manager reviews',
+      run: async ({ flows, finish }) => {
+        flows.set('w', heldFlow('w', { reviewer: 'n' }));
+        await finish('m', 4);
+      },
+      sent: [],
+    },
+    {
+      given: 'a stage sent back for revising',
+      run: async ({ flows, finish }) => {
+        flows.set('w', heldFlow('w', { state: 'revising' }));
+        await finish('m', 4);
+      },
+      sent: [],
+    },
+    {
+      given:
+        "a stage's hand-off taken in by turn 4 after turn 4 ended: sent at once",
+      run: async ({ flows, finish }) => {
+        flows.set('w', heldFlow('w', { handOff: NOT_TAKEN_IN }));
+        await finish('m', 4);
+        flows.set('w', heldFlow('w'));
+        await flush();
+      },
+      sent: [reminded('m', [], [dueStage('w')])],
+    },
+    {
+      given: 'a reminded stage released, then held again: named again',
+      run: async ({ flows, finish }) => {
+        flows.set('w', heldFlow('w'));
+        await finish('m', 4);
+        flows.set('w', heldFlow('w', { state: 'released', reviewer: null }));
+        flows.set(
+          'w',
+          heldFlow('w', {
+            heldAt: CREATED + 2_000,
+            handOff: { messageId: 2, takenInTurn: 5 },
+          }),
+        );
+        await finish('m', 5);
+      },
+      sent: [
+        reminded('m', [], [dueStage('w')]),
+        reminded('m', [], [dueStage('w')]),
+      ],
+    },
+    {
+      given: 'a form and a stage due at one turn end: one message names both',
+      run: async ({ held, flows, finish }) => {
+        held.set('v', [round('r1', 4)]);
+        flows.set('w', heldFlow('w'));
+        await finish('m', 4);
+      },
+      sent: [reminded('m', [due('r1', 'v')], [dueStage('w')])],
+      lines: ['review reminder: 1 forms, 1 stages → Boss'],
+    },
+    {
+      given:
+        'seeded, then a stage held in an earlier run lands, no turn took it in: sent at once',
+      run: async ({ flows, seed }) => {
+        await seed();
+        flows.set(
+          'w',
+          heldFlow('w', { heldAt: CREATED - 1_000, handOff: NOT_TAKEN_IN }),
+        );
+        await flush();
+      },
+      sent: [reminded('m', [], [dueStage('w')])],
+    },
+    {
+      given:
+        'seeded, then a stage held in this run lands, no turn took it in: it waits for the turn that takes it in',
+      run: async ({ flows, seed, finish }) => {
+        await seed();
+        flows.set('w', heldFlow('w', { handOff: NOT_TAKEN_IN }));
+        await finish('m', 3);
+        flows.set('w', heldFlow('w'));
+        await flush();
+        await finish('m', 4);
+      },
+      sent: [reminded('m', [], [dueStage('w')])],
+    },
+    {
+      given: 'a stage held for a demo manager, seeded or at its turn end',
+      run: async ({ flows, seed, finish }) => {
+        await seed();
+        flows.set(
+          'w',
+          heldFlow('w', { reviewer: 'd1', heldAt: CREATED - 1_000 }),
+        );
+        await finish('d1', 4);
+      },
+      sent: [],
+    },
+    {
+      given: 'a process end, then a stage change',
+      run: async ({ flows, rested }) => {
+        flows.set('w', heldFlow('w', { handOff: NOT_TAKEN_IN }));
+        await rested('m', 4);
+        flows.set('w', heldFlow('w'));
+        await flush();
+      },
+      sent: [],
+    },
   ])(
     'reviewReminder_TurnFinished: $given',
     async ({ rejects, run, sent, lines }) => {
@@ -333,4 +618,23 @@ describe('createReviewReminder', () => {
       }
     },
   );
+
+  // Breaks if a stage held in an earlier run is named before the seed, when the managers may not be known yet, or is
+  // not named once the seed runs.
+  it('seed_NamesAStageHeldBeforeIt', async () => {
+    const { flows, sent, seed } = startReminder();
+    flows.set(
+      'w',
+      heldFlow('w', { heldAt: CREATED - 1_000, handOff: NOT_TAKEN_IN }),
+    );
+    await flush();
+    const beforeSeed = [...sent];
+
+    await seed();
+
+    expect({ beforeSeed, sent }).toEqual({
+      beforeSeed: [],
+      sent: [reminded('m', [], [dueStage('w')])],
+    });
+  });
 });

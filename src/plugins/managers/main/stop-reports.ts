@@ -12,7 +12,7 @@ import type {
   StoppedWorker,
 } from '../../mailbox/contract';
 import type { SessionsMainExports } from '../../sessions/contract';
-import type { SessionFlow } from '../../workflow/contract';
+import { isHeldForReview, type SessionFlow } from '../../workflow/contract';
 import type { ManagersState } from '../contract';
 import { ownsOpenForm } from './owns-open-form';
 import { sendEvent } from './send-event';
@@ -24,6 +24,9 @@ export const STOP_REPORT_LINES = 6;
 const STOP_REPORT_LINE_MAX = 200;
 
 const MS_PER_MINUTE = 60_000;
+
+// The longest a finished turn's report waits for the worker's flow to fold the turn's end.
+export const STOP_REPORT_SETTLE_MS = 2_000;
 
 type AssistantEntry = Extract<ChatEntry, { kind: 'assistant' }>;
 
@@ -43,6 +46,37 @@ type Stop =
   | { how: 'idle'; wait: StopWait | null }
   | { how: 'rested' }
   | { how: 'stalled'; minutes: number; running: number };
+
+// A stop compared with the worker's last report: every stop but a process end, which always sends.
+type RepeatableStop = Exclude<Stop, { how: 'rested' }>;
+
+// What a stop is compared by, so the same stop is not reported twice: its manager, how it stopped, the worker's stage,
+// last reply and last message sent to it, and whether it needs the manager.
+function reportKeyOf(
+  deps: Pick<StopReportsDeps, 'entries' | 'flows'>,
+  workerId: string,
+  managerId: string,
+  stop: RepeatableStop,
+): string {
+  const entries = deps.entries.get(workerId);
+  const needsManager = stop.how !== 'idle' || stop.wait === null;
+  return JSON.stringify([
+    managerId,
+    stop.how,
+    deps.flows.get(workerId)?.stage ?? '',
+    lastMainReply(entries)?.id ?? '',
+    lastUserEntryId(entries),
+    needsManager,
+  ]);
+}
+
+// Whether the worker's flow has folded its turn's end: it has no flow, or the flow shows no running turn.
+function isTurnSettled(
+  flows: KeyedSlotReader<SessionFlow>,
+  workerId: string,
+): boolean {
+  return flows.get(workerId)?.turnRunning !== true;
+}
 
 // The session's own agent's last reply; undefined when the main agent wrote none.
 function lastMainReply(
@@ -199,10 +233,14 @@ export interface StopReportsDeps {
 // last reply, last message sent to it and need of the manager) is dropped. A wait on the worker's own work starts a
 // clock at its first held end, which runs across later held turns: at each `stallMinutes` mark a worker idle and still
 // waiting sends a `worker-stalled`, one that owns an open form is left be with no next mark, and a wait found ended
-// there sends the `worker-stopped` that needs the manager.
+// there sends the `worker-stopped` that needs the manager. A finished turn is decided once the worker's flow folds its
+// end, or after `STOP_REPORT_SETTLE_MS` on the flow as it stands: a flow held for its manager's review sends nothing,
+// since the hold's hand-off already reached the manager, and counts as reported, so the same stop is not sent once the
+// hold ends.
 export function createStopReports(deps: StopReportsDeps): {
   finished(event: { sessionId: string; how: 'idle' | 'rested' }): void;
   forget(sessionId: string): void;
+  dispose(): void;
 } {
   const { log } = deps;
   // Each waiting worker's stall timer and the clock's ms when its wait began, by worker row id.
@@ -210,6 +248,16 @@ export function createStopReports(deps: StopReportsDeps): {
   // What each worker's last sent `worker-stopped` or `worker-stalled` said, by worker row id, so the same one is not
   // sent twice.
   const lastReported = new Map<string, string>();
+  // The fallback timer of each finished turn that waits for its flow to settle, by worker row id.
+  const settleWaits = new Map<string, number>();
+
+  function dropSettleWait(workerId: string): void {
+    const handle = settleWaits.get(workerId);
+    if (handle !== undefined) {
+      deps.timers.clear(handle);
+      settleWaits.delete(workerId);
+    }
+  }
 
   function clearStallTimer(workerId: string): void {
     const timer = stallTimers.get(workerId);
@@ -232,16 +280,10 @@ export function createStopReports(deps: StopReportsDeps): {
     const managerTitle = deps.title(managerId);
     const flow = deps.flows.get(workerId) ?? null;
     const entries = deps.entries.get(workerId);
-    const needsManager = stop.how !== 'idle' || stop.wait === null;
-    const sameAs = [
-      managerId,
-      stop.how,
-      flow?.stage ?? '',
-      lastMainReply(entries)?.id ?? '',
-      lastUserEntryId(entries),
-      needsManager,
-    ];
-    const reportKey = stop.how === 'rested' ? null : JSON.stringify(sameAs);
+    const reportKey =
+      stop.how === 'rested'
+        ? null
+        : reportKeyOf(deps, workerId, managerId, stop);
     const repeatsTheLastReport =
       reportKey !== null && lastReported.get(workerId) === reportKey;
     if (repeatsTheLastReport) {
@@ -349,8 +391,40 @@ export function createStopReports(deps: StopReportsDeps): {
     return running > 0 ? { on: 'own-work', running } : null;
   }
 
+  // A finished turn's stop, decided on the worker's flow as it stands and its manager read now: a worker unlinked while
+  // its turn's end settled has none.
+  function decideFinishedTurn(workerId: string): void {
+    const managerId = managerOf(workerId);
+    if (managerId === undefined) {
+      clearStallTimer(workerId);
+      return;
+    }
+    const stop: RepeatableStop = { how: 'idle', wait: waitOf(workerId) };
+    const flow = deps.flows.get(workerId);
+    if (flow !== undefined && isHeldForReview(flow)) {
+      clearStallTimer(workerId);
+      lastReported.set(workerId, reportKeyOf(deps, workerId, managerId, stop));
+      log(`stop report skipped: ${deps.title(workerId)} held for review`);
+      return;
+    }
+    if (stop.wait?.on !== 'own-work') {
+      clearStallTimer(workerId);
+    } else if (!stallTimers.has(workerId)) {
+      armStallTimer(workerId, deps.now());
+    }
+    report(workerId, managerId, stop);
+  }
+
+  const flowsHeard = deps.flows.on((workerId) => {
+    if (settleWaits.has(workerId) && isTurnSettled(deps.flows, workerId)) {
+      dropSettleWait(workerId);
+      decideFinishedTurn(workerId);
+    }
+  });
+
   return {
     finished({ sessionId: workerId, how }) {
+      dropSettleWait(workerId);
       const managerId = managerOf(workerId);
       if (managerId === undefined) {
         clearStallTimer(workerId);
@@ -361,17 +435,26 @@ export function createStopReports(deps: StopReportsDeps): {
         report(workerId, managerId, { how: 'rested' });
         return;
       }
-      const wait = waitOf(workerId);
-      if (wait?.on !== 'own-work') {
-        clearStallTimer(workerId);
-      } else if (!stallTimers.has(workerId)) {
-        armStallTimer(workerId, deps.now());
+      if (isTurnSettled(deps.flows, workerId)) {
+        decideFinishedTurn(workerId);
+        return;
       }
-      report(workerId, managerId, { how: 'idle', wait });
+      const handle = deps.timers.set(() => {
+        settleWaits.delete(workerId);
+        decideFinishedTurn(workerId);
+      }, STOP_REPORT_SETTLE_MS);
+      settleWaits.set(workerId, handle);
     },
     forget(workerId) {
+      dropSettleWait(workerId);
       clearStallTimer(workerId);
       lastReported.delete(workerId);
+    },
+    dispose() {
+      for (const workerId of [...settleWaits.keys()]) {
+        dropSettleWait(workerId);
+      }
+      flowsHeard.dispose();
     },
   };
 }

@@ -68,7 +68,11 @@ import {
 import {
   type FlowBase,
   MANAGER_WORKFLOW_ID,
+  type SessionFlow,
+  type StageReview,
+  sampleFlow,
   type WorkflowMainExports,
+  workflowFlowsSlot,
   workflowMainKey,
 } from '../../workflow/contract';
 import {
@@ -137,6 +141,26 @@ const MANAGING: FlowBase = {
 };
 const REVIEWING: FlowBase = { ...MANAGING, stage: 'reviewing' };
 const WAITING: FlowBase = { ...MANAGING, stage: 'waiting' };
+
+// A worker's flow at plan ready, held for `m`'s review; `review` changes any of its fields.
+function heldStageFlow(
+  sessionId: string,
+  review: Partial<StageReview> = {},
+): SessionFlow {
+  return sampleFlow(sessionId, `/p/${sessionId}`, {
+    workflow: 'p:large',
+    stage: 'planReady',
+    review: {
+      stage: 'planReady',
+      state: 'held',
+      reviewer: 'm',
+      subject: '/p/docs/features/x/plan-x/plan.md',
+      heldAt: 1,
+      handOff: null,
+      ...review,
+    },
+  });
+}
 
 const NEEDS_YOU_SOURCE: RowActivitySource = {
   sourceId: 'chat',
@@ -4446,6 +4470,37 @@ describe('managersMainPart', () => {
           },
         ]),
       calls: [['m', MANAGING]],
+    },
+    {
+      given: 'a worker flow held for it moves it to reviewing',
+      run: (part) =>
+        part.state.publish(workflowFlowsSlot).set('w', heldStageFlow('w')),
+      calls: [
+        ['m', MANAGING],
+        ['m', REVIEWING],
+      ],
+    },
+    {
+      given: 'a flow held for another row, or revising, does not move it',
+      run: (part) => {
+        const flows = part.state.publish(workflowFlowsSlot);
+        flows.set('w', heldStageFlow('w', { reviewer: 'n' }));
+        flows.set('p', heldStageFlow('p', { state: 'revising' }));
+      },
+      calls: [['m', MANAGING]],
+    },
+    {
+      given: 'its held flow released returns it to managing',
+      run: (part) => {
+        const flows = part.state.publish(workflowFlowsSlot);
+        flows.set('w', heldStageFlow('w'));
+        flows.set('w', sampleFlow('w', '/p/w', { review: null }));
+      },
+      calls: [
+        ['m', MANAGING],
+        ['m', REVIEWING],
+        ['m', MANAGING],
+      ],
     },
     {
       given: 'an unchanged base is not set again',
