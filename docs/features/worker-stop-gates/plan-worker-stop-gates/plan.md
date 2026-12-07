@@ -158,7 +158,7 @@ export interface GitPushedCommit { sha: string; subject: string; pushed: boolean
 
 // src/plugins/checks/contract.ts
 export type CheckStateKind = 'passed' | 'failed' | 'stale' | 'none';
-export interface CheckState { kind: string; root: string; state: CheckStateKind; command: string | null; at: number | null }
+export interface CheckState { kind: string; root: string; state: CheckStateKind; command: string | null; at: number | null; paths: string[] }
 export interface RootFacts {
   root: string; branch: string | null; head: string | null; base: string | null; contentId: string | null;
   diff: DiffStat | null; deletedTests: string[]; skippedTests: string[]; commits: GitPushedCommit[];
@@ -174,7 +174,7 @@ export const checksMainKey: DependencyKey<ChecksMainExports, 'main', 'checks'>;
 export interface GateOutcome { nudges: number; letThrough: boolean; missing: string[] }
 
 // src/shared/clock-text.ts (task 05; 05 and 06 format every time and root through these)
-export function clockText(at: number): string;   // local HH:MM, zero-padded
+export function clockTime(at: number): string;   // local HH:MM, zero-padded (existing)
 export function rootLabel(root: string): string; // the root folder's basename
 
 // src/plugins/managers/main/stop-gate.ts
@@ -207,7 +207,7 @@ Critical path: 02 → 04 → 05 → 06 → 08
 - [x] [The wigley plugin's checks](07-wigley-checks.md) — after 03
 
 ### Wave 3
-- [ ] [The stop gate](05-stop-gate.md) — after 04
+- [x] [The stop gate](05-stop-gate.md) — after 04
 
 ### Wave 4
 - [ ] [Facts on the worker-stopped event](06-stop-report-facts.md) — after 05
@@ -226,7 +226,10 @@ Review base: 6ba57f609
 - 03 · hard · 80a392ba4 · diff read: CheckCommand, TestFiles, ChecksContribution, checks key, checksReader, mergedChecks present; wave typecheck passed · concerns: program/words/valueFlags checks copied from liveView's private patternOf; docs/features/feature-contributions/design.md FeatureKey listing now stale
 - 07 · standard · ai c9782f572 · diff read: checks section parses and matches the reader's shape; plugin 3.28.0 in both manifests · concerns: none
 - 04 · deep · a3aff1934 · diff read: contract.ts types and matchesGlob present word for word; typecheck, layers, boundary pass; oxfmt applied by the main agent (tooling-only) · concerns: whole filter re-matches with an extra word, so it cannot expand variables set earlier on the line (clean fix: positionals on CommandMatch); null cdFolder is both no cd and unreadable cd; a clone with no origin and an unborn first HEAD never gets a base; a vanished since sha makes the whole root unknown; outside-list edits src/plugins/main.ts, scripts/check-layers.mts and a manifest demoSkip
+- 05 · deep; follow-up fix worker deep for the 04 contract change and first-window baselines · f8411e80c 0030c3179 · diff read: STOP_GATE_HOOK, createStopGate, StopGate, rootLabel present; clockTime reused (contract change); typecheck and layers pass; oxfmt applied · concerns: a nudge may count after the hook script gave up at its 3 s deadline, so the next stop reads 2 of 2; a Bash edit before the window-start read settles goes unseen; start.test.ts fakes no checks dependency; relay README hook list, AGENTS.md entries and CHANGELOG left for 08; rootLabel has no unit row
 ### Contract changes
+- 05 clockText: as planned a new clockText in src/shared/clock-text.ts → as built the existing clockTime(at) (same local HH:MM); only rootLabel added · consumers: 06 imports clockTime
+- 04 CheckState (main agent's ruling on 05's report): gains paths: string[], the root's changed paths matching the kind's paths, so 05's never-ran line keeps the spec's '<path> and more' wording · consumers: 05, 06
 ### Rulings
 - 01: exit is read per pipeline from the line's end; a trailing & makes the last segment hidden; relative cds chain without normalising · group 01
 - 02: diffStat peels refs to ^{tree} rather than ^{commit} so it diffs a commit against a content id (task 04 relies on it) · group 02
@@ -235,5 +238,8 @@ Review base: 6ba57f609
 - 07: checks is { commands, testFiles } as the reader reads it, not a flat list · group 07
 - 04: repo-scoped commands match in two passes so a same command scoped to another repo listed first does not hide this repo's run · group 04
 - 04: one run per kind per root; a clear forgets the session and its folder's clone joins again · group 04
+- 05: baselines are read by a factsOf at a window's first turnStarted, so a Bash-only change before a worker's first stop counts (spec GIVEN 1); built in a follow-up worker on 05's files
+- 05: turnFinished is not fed to the gate; the window spans turns until a stop goes through · group 05
+- 05: a pass with nothing missing leaves an earlier block's outcome for 06's event; forget clears window, nudges, baselines and outcome together · group 05
 ### Review rounds
 ### Test gate

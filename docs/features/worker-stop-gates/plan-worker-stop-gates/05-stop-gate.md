@@ -1,6 +1,6 @@
 # 05 — The stop gate
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses Claude Code's Stop-hook chain, the hook relay's deadline, per-worker state across turns, and the mailbox
 Wave: 3 · Depends on: 04
@@ -39,3 +39,4 @@ Commit:    one commit for the group, with the followups bullet removed
 
 ## Proof
 
+Commit f8411e80c 0030c3179 · proof: diff read: STOP_GATE_HOOK, createStopGate, StopGate, rootLabel present; clockTime reused (contract change); typecheck and layers pass; oxfmt applied · concerns: a nudge may count after the hook script gave up at its 3 s deadline, so the next stop reads 2 of 2; a Bash edit before the window-start read settles goes unseen; start.test.ts fakes no checks dependency; relay README hook list, AGENTS.md entries and CHANGELOG left for 08; rootLabel has no unit row

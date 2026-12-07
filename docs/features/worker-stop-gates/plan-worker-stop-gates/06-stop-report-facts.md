@@ -1,6 +1,6 @@
 # 06 — Facts on the worker-stopped event
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · changes the mailbox's `StoppedWorker` contract the manager reads
 Wave: 4 · Depends on: 05
