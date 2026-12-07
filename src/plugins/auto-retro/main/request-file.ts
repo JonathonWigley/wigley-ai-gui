@@ -65,25 +65,29 @@ export interface RetroRequest {
   sessions: RequestSession[];
 }
 
-// The request file of `item`, relative to the plugin data folder, named by its first host id.
-export function requestFilePath(item: RetroItem): string {
-  return requestsPath(`${item.hostIds[0]}.json`);
+// The request file of the run of `items`, relative to the plugin data folder, named by its first item's first host id.
+export function requestFilePath(items: readonly RetroItem[]): string {
+  return requestsPath(`${items[0].hostIds[0]}.json`);
 }
 
 function requestsPath(fileName: string): string {
   return `${REQUESTS_FOLDER}/${fileName}`;
 }
 
-// The request files in `requests/` of the plugin data `data`. `write` writes an item's request with its row's mail,
-// false when the write fails; `remove` deletes an item's file, nothing there no error; `sweep` deletes every file but
-// `keep`'s, a file a quit or a dropped run left. Each failure is logged through `log`, never thrown.
+// The request files in `requests/` of the plugin data `data`, one per run of items. `write` writes a run's request
+// with each item's row mail, `mail[i]` being `items[i]`'s, false when the write fails; `remove` deletes a run's file,
+// nothing there no error; `sweep` deletes every file but `keep`'s, a file a quit or a dropped run left. Each failure
+// is logged through `log`, never thrown.
 export function createRequestFiles(
   data: Files,
   log: (line: string) => void,
 ): {
-  write(item: RetroItem, mail: readonly RowMail[]): Promise<boolean>;
-  remove(item: RetroItem): Promise<void>;
-  sweep(keep: RetroItem | null): Promise<void>;
+  write(
+    items: readonly RetroItem[],
+    mail: readonly (readonly RowMail[])[],
+  ): Promise<boolean>;
+  remove(items: readonly RetroItem[]): Promise<void>;
+  sweep(keep: readonly RetroItem[] | null): Promise<void>;
 } {
   const deleteFile = async (path: string) => {
     try {
@@ -93,21 +97,22 @@ export function createRequestFiles(
     }
   };
   return {
-    async write(item, mail) {
+    async write(items, mail) {
       try {
         await data.write(
-          requestFilePath(item),
-          JSON.stringify(retroRequest(item, mail), null, 2),
+          requestFilePath(items),
+          JSON.stringify(retroRequest(items, mail), null, 2),
         );
         return true;
       } catch (error) {
+        const hostIds = items.flatMap((item) => item.hostIds);
         log(
-          `retro request not written for ${item.hostIds.join(' ')}: ${errorText(error)}`,
+          `retro request not written for ${hostIds.join(' ')}: ${errorText(error)}`,
         );
         return false;
       }
     },
-    remove: (item) => deleteFile(requestFilePath(item)),
+    remove: (items) => deleteFile(requestFilePath(items)),
     async sweep(keep) {
       const kept = keep === null ? null : requestFilePath(keep);
       let entries: FileEntry[];
@@ -127,28 +132,39 @@ export function createRequestFiles(
   };
 }
 
-// The request of `item`, one session per host id, each with `mail` in its order. An item an earlier build queued reads
-// as a close with no row, range, note or manager.
+// The request of the run of `items`: one session per host id, in item order, each built from its own item with that
+// item's `mail[i]` in its order.
 export function retroRequest(
+  items: readonly RetroItem[],
+  mail: readonly (readonly RowMail[])[],
+): RetroRequest {
+  return {
+    version: 1,
+    sessions: items.flatMap((item, index) =>
+      requestSessions(item, mail[index]),
+    ),
+  };
+}
+
+// The sessions of `item`, one per host id, each with `mail` in its order. An item an earlier build queued reads as a
+// close with no row, range, note or manager.
+function requestSessions(
   item: RetroItem,
   mail: readonly RowMail[],
-): RetroRequest {
+): RequestSession[] {
   const trigger = item.trigger ?? 'close';
   const readsToTheEnd = trigger === 'close' || trigger === 'clear';
   const requestMessages = mail.map((rowMail) =>
     requestMessage(rowMail, item.rowId ?? null),
   );
-  return {
-    version: 1,
-    sessions: item.hostIds.map((hostId) => ({
-      hostId,
-      until: readsToTheEnd ? null : (item.until ?? null),
-      trigger,
-      note: item.note ?? null,
-      manager: item.manager ?? null,
-      messages: requestMessages,
-    })),
-  };
+  return item.hostIds.map((hostId) => ({
+    hostId,
+    until: readsToTheEnd ? null : (item.until ?? null),
+    trigger,
+    note: item.note ?? null,
+    manager: item.manager ?? null,
+    messages: requestMessages,
+  }));
 }
 
 function requestMessage(

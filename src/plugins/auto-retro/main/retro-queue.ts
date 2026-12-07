@@ -2,7 +2,11 @@ import {
   RETRO_TRIGGERS,
   type RetroTrigger,
 } from '../../../contracts/contributions';
-import { isJsonObject, isStringArray } from '../../../shared/json';
+import {
+  isJsonObject,
+  isStringArray,
+  type JsonObject,
+} from '../../../shared/json';
 import { isUserClose, type SessionCloseReason } from '../../chat/contract';
 import { editableTitle, type SessionTitles } from '../../sessions/contract';
 
@@ -27,12 +31,14 @@ export interface RetroItem {
   manager?: ManagerRef;
 }
 
-// Every row is keyed by its host session id, which a restored row keeps. `running.hostSessionId` is null while
-// its launch has not resolved.
+// Every row is keyed by its host session id, which a restored row keeps. `running.items` are the items one retro row
+// reads, and `running.hostSessionId` is null while its launch has not resolved. `served` (ISO 8601 UTC) is the
+// scheduled retro occurrence the last batch served, null before the queue first found one.
 export interface RetroQueue {
   queued: RetroItem[]; // oldest first
-  running: { item: RetroItem; hostSessionId: string | null } | null;
+  running: { items: RetroItem[]; hostSessionId: string | null } | null;
   launched: string[]; // host ids of every open retro row
+  served: string | null;
 }
 
 // What a retro strategy's command holds once, in place of the ended conversation's host ids.
@@ -53,12 +59,14 @@ export const EMPTY_QUEUE: RetroQueue = {
   queued: [],
   running: null,
   launched: [],
+  served: null,
 };
 
 // `sessionId` is the app row id and `at` epoch ms. `managerCompacted` is a manager row's finished compaction, `asked`
 // a row's `auto-retro.retroNow`, and `workerClosed` a closing worker's manager. `started` carries the names of every
 // registered harness's profiles at the part's start; `restoreMissed` drops a running retro whose row did not come
-// back after a start, or whose restored row's history chat can never read.
+// back after a start, or whose restored row's history chat can never read. `launching`'s `batchDue` is whether the
+// batch may run, and `served` marks the occurrence at `at` served.
 export type QueueEvent =
   | {
       kind: 'closed';
@@ -99,11 +107,12 @@ export type QueueEvent =
       titles: SessionTitles;
     }
   | { kind: 'workerClosed'; sessionId: string; manager: ManagerRef }
-  | { kind: 'launching' }
+  | { kind: 'launching'; batchDue: boolean }
   | { kind: 'launched'; hostSessionId: string }
   | { kind: 'launchFailed' }
   | { kind: 'started'; profiles: readonly string[] }
-  | { kind: 'restoreMissed' };
+  | { kind: 'restoreMissed' }
+  | { kind: 'served'; at: number };
 
 // The queue after `event`: a new object, `queue` left as it was. A user close or a `/clear` whose conversation sent a
 // message, a manager's compaction and an asked retro each queue a retro of that conversation when `policy.on` holds
@@ -111,7 +120,8 @@ export type QueueEvent =
 // `policy.prefixes`, which covers a retro row `launched` lost. A compaction or an ask for the host of a queued stretch
 // (a `managerCompaction` or `asked` item) merges into it, and a close or clear of that host turns it into a close or
 // clear item. `workerClosed` sets the manager of a queued close item of that row that has none. One retro runs at a
-// time. Only `closed`, `cleared`, `managerCompacted` and `asked` read the policy.
+// time: `launching` runs the first queued asked item alone, else, with `batchDue`, every queued non-asked item of
+// the first one's profile as one batch. Only `closed`, `cleared`, `managerCompacted` and `asked` read the policy.
 export function nextQueue(
   queue: RetroQueue,
   event: QueueEvent,
@@ -152,7 +162,7 @@ export function nextQueueStep(
         afterWorkerClosed(queue, event.sessionId, event.manager),
       );
     case 'launching':
-      return addingNone(afterLaunching(queue));
+      return addingNone(afterLaunching(queue, event.batchDue));
     case 'launched':
       return addingNone(afterLaunched(queue, event.hostSessionId));
     case 'launchFailed':
@@ -161,6 +171,11 @@ export function nextQueueStep(
       return addingNone(afterStart(queue, event.profiles));
     case 'restoreMissed':
       return addingNone(afterRestoreMissed(queue));
+    case 'served':
+      return addingNone({
+        ...queue,
+        served: new Date(event.at).toISOString(),
+      });
   }
 }
 
@@ -393,7 +408,7 @@ function isStretch(item: RetroItem): boolean {
 }
 
 // `queue` with the queued stretch of `item`'s host replaced by `merge(stretch)`, or with `item` queued last when the
-// host has none. The running item is never merged into.
+// host has none. A running item is never merged into.
 function withRetroQueued(
   item: RetroItem,
   queue: RetroQueue,
@@ -421,15 +436,41 @@ function withRetroQueued(
   };
 }
 
-function afterLaunching(queue: RetroQueue): RetroQueue {
-  const [head, ...rest] = queue.queued;
-  if (queue.running !== null || head === undefined) {
+// Whether `queue` holds an item that waits for the batch: one whose trigger is not `asked`.
+export function hasBatchable(queue: RetroQueue): boolean {
+  return queue.queued.some(isBatchable);
+}
+
+// An item an earlier build queued has no trigger and reads as a close, so it batches.
+function isBatchable(item: RetroItem): boolean {
+  return item.trigger !== 'asked';
+}
+
+function afterLaunching(queue: RetroQueue, batchDue: boolean): RetroQueue {
+  if (queue.running !== null) {
     return { ...queue };
   }
+  const askedIndex = queue.queued.findIndex((item) => !isBatchable(item));
+  if (askedIndex !== -1) {
+    return withRunning(queue, (_, index) => index === askedIndex);
+  }
+  // With no asked item queued, every queued item batches.
+  const head = queue.queued[0];
+  if (!batchDue || head === undefined) {
+    return { ...queue };
+  }
+  return withRunning(queue, (item) => item.profile === head.profile);
+}
+
+// `queue` running the queued items `runs` picks, oldest first; the rest stay queued in their order.
+function withRunning(
+  queue: RetroQueue,
+  runs: (item: RetroItem, index: number) => boolean,
+): RetroQueue {
   return {
     ...queue,
-    running: { item: head, hostSessionId: null },
-    queued: rest,
+    running: { items: queue.queued.filter(runs), hostSessionId: null },
+    queued: queue.queued.filter((item, index) => !runs(item, index)),
   };
 }
 
@@ -444,7 +485,8 @@ function afterLaunched(queue: RetroQueue, hostSessionId: string): RetroQueue {
   };
 }
 
-// A launch a quit cut short goes back to the head of the queue; a run whose profile is gone is dropped.
+// A launch a quit cut short puts its items back at the head of the queue, in order; a run whose profile is gone is
+// dropped.
 function afterStart(
   queue: RetroQueue,
   profiles: readonly string[],
@@ -454,9 +496,16 @@ function afterStart(
     return { ...queue };
   }
   if (running.hostSessionId === null) {
-    return { ...queue, running: null, queued: [running.item, ...queue.queued] };
+    return {
+      ...queue,
+      running: null,
+      queued: [...running.items, ...queue.queued],
+    };
   }
-  if (!profiles.includes(running.item.profile)) {
+  const isProfileGone = running.items.some(
+    (item) => !profiles.includes(item.profile),
+  );
+  if (isProfileGone) {
     return withoutRun(queue, running.hostSessionId);
   }
   return { ...queue };
@@ -503,24 +552,40 @@ function isRetroItem(value: unknown): value is RetroItem {
   );
 }
 
-function isRunning(value: unknown): value is RetroQueue['running'] {
+// The running entry `value` holds, undefined for none of its shapes. An earlier build's entry holds one `item` in
+// place of `items`, and `items` wins when both are there.
+function runningOf(value: unknown): RetroQueue['running'] | undefined {
   if (value === null) {
-    return true;
+    return null;
   }
-  return (
-    isJsonObject(value) &&
-    isRetroItem(value.item) &&
-    (value.hostSessionId === null || typeof value.hostSessionId === 'string')
-  );
+  if (!isJsonObject(value)) {
+    return undefined;
+  }
+  const { hostSessionId } = value;
+  const items: unknown = value.items === undefined ? [value.item] : value.items;
+  const isRun =
+    Array.isArray(items) &&
+    items.length > 0 &&
+    items.every(isRetroItem) &&
+    (hostSessionId === null || typeof hostSessionId === 'string');
+  return isRun ? { items, hostSessionId } : undefined;
 }
 
-function isRetroQueue(value: unknown): value is RetroQueue {
+// Whether `value` holds every queue field but `running`, which `runningOf` reads. An earlier build's queue has no
+// `served`.
+function hasQueueFieldsButRunning(value: unknown): value is JsonObject & {
+  queued: RetroItem[];
+  launched: string[];
+  served?: string | null;
+} {
   return (
     isJsonObject(value) &&
     Array.isArray(value.queued) &&
     value.queued.every(isRetroItem) &&
-    isRunning(value.running) &&
-    isStringArray(value.launched)
+    isStringArray(value.launched) &&
+    (value.served === undefined ||
+      value.served === null ||
+      typeof value.served === 'string')
   );
 }
 
@@ -534,9 +599,13 @@ export function parseQueue(text: string): RetroQueue {
   } catch {
     throw notAQueue;
   }
-  if (!isRetroQueue(parsed)) {
+  if (!hasQueueFieldsButRunning(parsed)) {
     throw notAQueue;
   }
-  const { queued, running, launched } = parsed;
-  return { queued, running, launched };
+  const running = runningOf(parsed.running);
+  if (running === undefined) {
+    throw notAQueue;
+  }
+  const { queued, launched, served = null } = parsed;
+  return { queued, running, launched, served };
 }

@@ -5,6 +5,7 @@ import type { SessionTitles } from '../../sessions/contract';
 import {
   commandPrefix,
   EMPTY_QUEUE,
+  hasBatchable,
   type ManagerRef,
   nextQueue,
   nextQueueStep,
@@ -154,6 +155,13 @@ const queueOf = (fields: Partial<RetroQueue>): RetroQueue => ({
   ...fields,
 });
 
+const SERVED = '2026-11-30T08:00:00.000Z';
+
+const CLOSE_A: RetroItem = { ...queuedItem('ha'), profile: 'p' };
+const ASKED_B: RetroItem = { ...queuedItem('hb', 'asked'), profile: 'p' };
+const CLEAR_C: RetroItem = { ...queuedItem('hc', 'clear'), profile: 'q' };
+const CLOSE_D: RetroItem = { ...queuedItem('hd'), profile: 'p' };
+
 describe('nextQueue', () => {
   it.each<{
     case: string;
@@ -247,11 +255,17 @@ describe('nextQueue', () => {
     {
       case: 'a close of a retro row queues nothing and frees the run',
       start: queueOf({
-        running: { item: A, hostSessionId: 'r1' },
+        running: { items: [A], hostSessionId: 'r1' },
         launched: ['r1'],
+        served: SERVED,
       }),
       events: [closed('r1')],
-      expected: queueOf({ running: null, launched: [], queued: [] }),
+      expected: queueOf({
+        running: null,
+        launched: [],
+        queued: [],
+        served: SERVED,
+      }),
     },
     {
       case: 'a close of a retro row the queue lost queues nothing',
@@ -260,41 +274,107 @@ describe('nextQueue', () => {
       expected: EMPTY_QUEUE,
     },
     {
-      case: 'launching moves the head to running',
-      start: queueOf({ queued: [A, B] }),
-      events: [{ kind: 'launching' }],
+      case: 'launching runs the first asked item alone, the batch not due',
+      start: queueOf({
+        queued: [CLOSE_A, ASKED_B, CLEAR_C, CLOSE_D],
+        served: SERVED,
+      }),
+      events: [{ kind: 'launching', batchDue: false }],
       expected: queueOf({
-        running: { item: A, hostSessionId: null },
-        queued: [B],
+        running: { items: [ASKED_B], hostSessionId: null },
+        queued: [CLOSE_A, CLEAR_C, CLOSE_D],
+        served: SERVED,
+      }),
+    },
+    {
+      case: 'launching with no asked item and the batch not due changes nothing',
+      start: queueOf({ queued: [CLOSE_A, CLEAR_C, CLOSE_D] }),
+      events: [{ kind: 'launching', batchDue: false }],
+      expected: queueOf({ queued: [CLOSE_A, CLEAR_C, CLOSE_D] }),
+    },
+    {
+      case: "a due batch runs every item of the head's profile, oldest first",
+      start: queueOf({ queued: [CLOSE_A, CLEAR_C, CLOSE_D], served: SERVED }),
+      events: [{ kind: 'launching', batchDue: true }],
+      expected: queueOf({
+        running: { items: [CLOSE_A, CLOSE_D], hostSessionId: null },
+        queued: [CLEAR_C],
+        served: SERVED,
+      }),
+    },
+    {
+      case: 'an asked item runs alone ahead of a due batch',
+      start: queueOf({ queued: [CLOSE_A, ASKED_B, CLEAR_C] }),
+      events: [{ kind: 'launching', batchDue: true }],
+      expected: queueOf({
+        running: { items: [ASKED_B], hostSessionId: null },
+        queued: [CLOSE_A, CLEAR_C],
+      }),
+    },
+    {
+      case: "once a batch's row closes, the next profile's batch runs",
+      start: queueOf({ queued: [CLOSE_A, CLEAR_C, CLOSE_D], served: SERVED }),
+      events: [
+        { kind: 'launching', batchDue: true },
+        { kind: 'launched', hostSessionId: 'r1' },
+        closed('r1'),
+        { kind: 'launching', batchDue: true },
+      ],
+      expected: queueOf({
+        running: { items: [CLEAR_C], hostSessionId: null },
+        served: SERVED,
+      }),
+    },
+    {
+      case: "an earlier build's trigger-less item batches as a close",
+      start: queueOf({ queued: [A, queuedItem('h1')] }),
+      events: [{ kind: 'launching', batchDue: true }],
+      expected: queueOf({
+        running: { items: [A, queuedItem('h1')], hostSessionId: null },
       }),
     },
     {
       case: 'launching while one runs changes nothing',
       start: queueOf({
-        running: { item: A, hostSessionId: 'r1' },
+        running: { items: [A], hostSessionId: 'r1' },
         launched: ['r1'],
-        queued: [B],
+        queued: [ASKED_B],
+        served: SERVED,
       }),
-      events: [{ kind: 'launching' }],
+      events: [{ kind: 'launching', batchDue: true }],
       expected: queueOf({
-        running: { item: A, hostSessionId: 'r1' },
+        running: { items: [A], hostSessionId: 'r1' },
         launched: ['r1'],
-        queued: [B],
+        queued: [ASKED_B],
+        served: SERVED,
       }),
     },
     {
       case: "launched records the row's host id",
-      start: queueOf({ running: { item: A, hostSessionId: null } }),
+      start: queueOf({
+        running: { items: [A], hostSessionId: null },
+        served: SERVED,
+      }),
       events: [{ kind: 'launched', hostSessionId: 'r1' }],
       expected: queueOf({
-        running: { item: A, hostSessionId: 'r1' },
+        running: { items: [A], hostSessionId: 'r1' },
         launched: ['r1'],
+        served: SERVED,
+      }),
+    },
+    {
+      case: 'served stores its at as ISO text',
+      start: queueOf({ queued: [CLOSE_A] }),
+      events: [{ kind: 'served', at: T1 }],
+      expected: queueOf({
+        queued: [CLOSE_A],
+        served: '2026-12-01T09:00:00.000Z',
       }),
     },
     {
       case: 'a failed launch frees the run and keeps the rest',
       start: queueOf({
-        running: { item: A, hostSessionId: null },
+        running: { items: [A], hostSessionId: null },
         queued: [B],
       }),
       events: [{ kind: 'launchFailed' }],
@@ -309,30 +389,35 @@ describe('nextQueue', () => {
     {
       case: 'a cleared retro row keeps its run and queues nothing',
       start: queueOf({
-        running: { item: A, hostSessionId: 'r1' },
+        running: { items: [A], hostSessionId: 'r1' },
         launched: ['r1'],
         queued: [B],
       }),
       events: [cleared('r1', 'r2')],
       expected: queueOf({
-        running: { item: A, hostSessionId: 'r2' },
+        running: { items: [A], hostSessionId: 'r2' },
         launched: ['r2'],
         queued: [B],
       }),
     },
     {
-      case: 'a start returns a launch the quit cut short',
+      case: "a start returns every item of a launch the quit cut short to the queue's head, in order",
       start: queueOf({
-        running: { item: A, hostSessionId: null },
-        queued: [B],
+        running: { items: [CLOSE_A, CLOSE_D], hostSessionId: null },
+        queued: [CLEAR_C],
+        served: SERVED,
       }),
-      events: [{ kind: 'started', profiles: ['work'] }],
-      expected: queueOf({ running: null, queued: [A, B] }),
+      events: [{ kind: 'started', profiles: ['p', 'q'] }],
+      expected: queueOf({
+        running: null,
+        queued: [CLOSE_A, CLOSE_D, CLEAR_C],
+        served: SERVED,
+      }),
     },
     {
       case: 'a start drops a run whose profile is gone',
       start: queueOf({
-        running: { item: OLD_A, hostSessionId: 'r1' },
+        running: { items: [OLD_A], hostSessionId: 'r1' },
         launched: ['r1'],
       }),
       events: [{ kind: 'started', profiles: ['work'] }],
@@ -341,19 +426,19 @@ describe('nextQueue', () => {
     {
       case: 'a start keeps a run whose profile is there',
       start: queueOf({
-        running: { item: OLD_A, hostSessionId: 'r1' },
+        running: { items: [OLD_A], hostSessionId: 'r1' },
         launched: ['r1'],
       }),
       events: [{ kind: 'started', profiles: ['old', 'work'] }],
       expected: queueOf({
-        running: { item: OLD_A, hostSessionId: 'r1' },
+        running: { items: [OLD_A], hostSessionId: 'r1' },
         launched: ['r1'],
       }),
     },
     {
       case: 'a missed restore frees the run',
       start: queueOf({
-        running: { item: A, hostSessionId: 'r1' },
+        running: { items: [A], hostSessionId: 'r1' },
         launched: ['r1'],
         queued: [B],
       }),
@@ -377,7 +462,7 @@ describe('nextQueue', () => {
     {
       case: 'close_EmptyOn_StillDropsTheLaunchedHost',
       start: queueOf({
-        running: { item: A, hostSessionId: 'r1' },
+        running: { items: [A], hostSessionId: 'r1' },
         launched: ['r1'],
         queued: [B],
       }),
@@ -472,7 +557,7 @@ describe('nextQueue', () => {
       case: 'a stretch of the running host queues its own item',
       start: queueOf({
         running: {
-          item: queuedItem('hm', 'managerCompaction', T1),
+          items: [queuedItem('hm', 'managerCompaction', T1)],
           hostSessionId: 'r1',
         },
         launched: ['r1'],
@@ -481,7 +566,7 @@ describe('nextQueue', () => {
       policy: EVERY_TRIGGER,
       expected: queueOf({
         running: {
-          item: queuedItem('hm', 'managerCompaction', T1),
+          items: [queuedItem('hm', 'managerCompaction', T1)],
           hostSessionId: 'r1',
         },
         launched: ['r1'],
@@ -525,7 +610,7 @@ describe('nextQueue', () => {
       case: 'a close of a host whose stretch is running queues its own item',
       start: queueOf({
         running: {
-          item: queuedItem('hm', 'asked', T1),
+          items: [queuedItem('hm', 'asked', T1)],
           hostSessionId: 'r1',
         },
         launched: ['r1'],
@@ -534,7 +619,7 @@ describe('nextQueue', () => {
       policy: EVERY_TRIGGER,
       expected: queueOf({
         running: {
-          item: queuedItem('hm', 'asked', T1),
+          items: [queuedItem('hm', 'asked', T1)],
           hostSessionId: 'r1',
         },
         launched: ['r1'],
@@ -558,13 +643,13 @@ describe('nextQueue', () => {
     {
       case: 'a stretch of a launched host queues nothing',
       start: queueOf({
-        running: { item: A, hostSessionId: 'r1' },
+        running: { items: [A], hostSessionId: 'r1' },
         launched: ['r1'],
       }),
       events: [compacted('r1', T1), asked('r1', T2, 'a')],
       policy: EVERY_TRIGGER,
       expected: queueOf({
-        running: { item: A, hostSessionId: 'r1' },
+        running: { items: [A], hostSessionId: 'r1' },
         launched: ['r1'],
       }),
     },
@@ -597,12 +682,12 @@ describe('nextQueue', () => {
     {
       case: 'workerClosed with the item running changes nothing',
       start: queueOf({
-        running: { item: queuedItem('w'), hostSessionId: 'r1' },
+        running: { items: [queuedItem('w')], hostSessionId: 'r1' },
         launched: ['r1'],
       }),
       events: [workerClosed('row-w', MANAGER)],
       expected: queueOf({
-        running: { item: queuedItem('w'), hostSessionId: 'r1' },
+        running: { items: [queuedItem('w')], hostSessionId: 'r1' },
         launched: ['r1'],
       }),
     },
@@ -661,7 +746,7 @@ describe('nextQueue', () => {
     {
       case: 'a launch adds none',
       start: queueOf({ queued: [A] }),
-      event: { kind: 'launching' },
+      event: { kind: 'launching', batchDue: true },
       expected: null,
     },
     {
@@ -728,6 +813,27 @@ describe('nextQueue', () => {
       );
     },
   );
+
+  // Breaks: the batch waiting on asked items only, or missing an item behind an asked one or an earlier build's.
+  it.each<{ case: string; queued: RetroItem[]; expected: boolean }>([
+    { case: 'an empty queue', queued: [], expected: false },
+    { case: 'an asked item only', queued: [ASKED_B], expected: false },
+    {
+      case: "an earlier build's trigger-less item",
+      queued: [A],
+      expected: true,
+    },
+    {
+      case: 'a close behind an asked item',
+      queued: [ASKED_B, CLOSE_D],
+      expected: true,
+    },
+  ])(
+    'hasBatchable_IsWhetherANonAskedItemIsQueued: $case',
+    ({ queued, expected }) => {
+      expect(hasBatchable(queueOf({ queued }))).toBe(expected);
+    },
+  );
 });
 
 describe('retro command', () => {
@@ -778,8 +884,9 @@ describe('retro command', () => {
 describe('parseQueue', () => {
   const FULL: RetroQueue = {
     queued: [A, B],
-    running: { item: OLD_A, hostSessionId: 'r1' },
+    running: { items: [OLD_A], hostSessionId: 'r1' },
     launched: ['r1', 'r0'],
+    served: SERVED,
   };
   const { launched: _launched, ...withoutLaunched } = FULL;
   const EVERY_FIELD: RetroItem = {
@@ -820,6 +927,17 @@ describe('parseQueue', () => {
         queued: [{ ...queuedItem('w'), until: T1 }],
       }),
     },
+    {
+      case: 'a running entry with no items',
+      text: JSON.stringify({
+        ...FULL,
+        running: { items: [], hostSessionId: 'r1' },
+      }),
+    },
+    {
+      case: 'a served that is a number',
+      text: JSON.stringify({ ...FULL, served: T1 }),
+    },
   ])('parseQueue_BadText_Throws: $case', ({ text }) => {
     expect(() => parseQueue(text)).toThrow('queue.json is not a queue');
   });
@@ -840,13 +958,40 @@ describe('parseQueue', () => {
       text: JSON.stringify({
         ...FULL,
         queued: [EVERY_FIELD],
-        running: { item: EVERY_FIELD, hostSessionId: 'r1' },
+        running: { items: [EVERY_FIELD], hostSessionId: 'r1' },
       }),
       expected: {
         ...FULL,
         queued: [EVERY_FIELD],
-        running: { item: EVERY_FIELD, hostSessionId: 'r1' },
+        running: { items: [EVERY_FIELD], hostSessionId: 'r1' },
       },
+    },
+    {
+      case: 'an empty queue as saved, served null',
+      text: JSON.stringify(EMPTY_QUEUE),
+      expected: EMPTY_QUEUE,
+    },
+    {
+      case: "an earlier build's running item and no served",
+      text: JSON.stringify({
+        queued: [A],
+        running: { item: OLD_A, hostSessionId: 'r1' },
+        launched: ['r1'],
+      }),
+      expected: {
+        queued: [A],
+        running: { items: [OLD_A], hostSessionId: 'r1' },
+        launched: ['r1'],
+        served: null,
+      },
+    },
+    {
+      case: 'a running entry with both items and item reads items',
+      text: JSON.stringify({
+        ...FULL,
+        running: { items: [A], item: OLD_A, hostSessionId: 'r1' },
+      }),
+      expected: { ...FULL, running: { items: [A], hostSessionId: 'r1' } },
     },
   ])('parseQueue_GoodText_ReturnsTheQueue: $case', ({ text, expected }) => {
     expect(parseQueue(text)).toEqual(expected);
