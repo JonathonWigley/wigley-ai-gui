@@ -331,14 +331,18 @@ function reportsFixture(
   };
   let nextHandle = 1;
   const reports = createStopReports({
-    state: () => ({
-      managers: {
-        'row-m': { answersForms: false },
-        'row-n': { answersForms: false },
-      },
-      workers: fake.managerId === null ? {} : { 'row-w': fake.managerId },
-      ended: {},
-    }),
+    state: () => {
+      const workers: Record<string, string> =
+        fake.managerId === null ? {} : { 'row-w': fake.managerId };
+      return {
+        managers: {
+          'row-m': { answersForms: false },
+          'row-n': { answersForms: false },
+        },
+        workers,
+        ended: {},
+      };
+    },
     mailbox: {
       send: async (request): Promise<SendResult> => {
         requests.push(request);

@@ -845,7 +845,7 @@ describe('createStageReviews › decisions', () => {
       ]);
     });
 
-    it.each([
+    it.each<{ name: string; counts: Record<string, number> }>([
       { name: 'no count yet', counts: {} },
       { name: 'one used', counts: { [SUBJECT]: 1 } },
     ])(
