@@ -27,11 +27,11 @@ import {
 import type { PageBuildDeps } from '../declared/build-page';
 import { buildPageWorkflow } from '../declared/build-page';
 import { sampleStageReview } from '../declared/preview';
+import { renderReviewSubject } from '../declared/review-subject';
 import {
   type SampleWorkflowId,
   sampleDeclared,
 } from '../declared/sample-workflows';
-import { planFileName } from '../plan/read-plan';
 
 // The plugin name the demo's page halves go under.
 export const DEMO_PLUGIN_NAME = 'demo';
@@ -156,7 +156,7 @@ function largePlan(
 
 function sampleSteps(services: PageServices): readonly SampleStep[] {
   const { paths, clock } = services;
-  const largePlanFile = planFileName(sampleDeclared('large').planFormat);
+  const large = sampleDeclared('large');
   // A Large beat at `stage`, busy when `turnRunning`, with the plan as far as
   // `reached` and the stage's review in `review`, none for null.
   const largeBeat = (
@@ -168,19 +168,25 @@ function sampleSteps(services: PageServices): readonly SampleStep[] {
   ): { name: string; flow: BeatFlow } => ({
     name,
     flow: (workflowId, sessionId, context) => {
-      const plan = largePlan(context, paths, reached);
-      const dir = plan?.dir ?? null;
-      const subject = dir === null ? '' : paths.join(dir, largePlanFile);
-      return sampleFlow(sessionId, context.scratchDir, {
+      const flow = sampleFlow(sessionId, context.scratchDir, {
         workflow: workflowId,
         stage,
-        plan,
+        plan: largePlan(context, paths, reached),
         turnRunning,
-        review:
-          review === null
-            ? null
-            : sampleStageReview(stage, review, subject, clock.now()),
       });
+      if (review === null) {
+        return flow;
+      }
+      const subject = renderReviewSubject(
+        large.decl.stages.find((each) => each.id === stage)?.review?.subject,
+        large,
+        flow,
+        paths,
+      );
+      return {
+        ...flow,
+        review: sampleStageReview(stage, review, subject, clock.now()),
+      };
     },
   });
   const planReadyBeat = (name: string, review: StageReviewState | null) =>

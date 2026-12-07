@@ -82,7 +82,7 @@ const REVIEW = record(
     heldActivity: ref('activity'),
     revisingWord: STRING,
     subject: STRING,
-    approve: STRINGS,
+    approve: { ...STRINGS, minItems: 1 },
     sendBacks: { type: 'integer', minimum: 0 },
   },
   ['heldActivity', 'revisingWord', 'approve', 'sendBacks'],

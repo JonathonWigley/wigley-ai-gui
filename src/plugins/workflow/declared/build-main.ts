@@ -13,9 +13,8 @@ import {
   type SkillStartedSignal,
   startsSkill,
 } from '../contract';
-import { planFileName } from '../plan/read-plan';
 import type { PlanFold } from './plan-fold';
-import { renderTemplate } from './templates';
+import { renderReviewSubject } from './review-subject';
 import {
   matchTrigger,
   startsPlanFromArgs,
@@ -104,19 +103,9 @@ function mainStageReview(
   workflow: DeclaredWorkflow,
   paths: Pick<Paths, 'join'>,
 ): MainStageReview {
-  const { subject } = review;
   return {
-    subject: (flow) => {
-      if (subject === undefined) {
-        return '';
-      }
-      const dir = flow.plan?.dir ?? null;
-      const planFile =
-        dir === null
-          ? null
-          : paths.join(dir, planFileName(workflow.planFormat));
-      return renderTemplate(subject, flow, { planFile });
-    },
+    subject: (flow) =>
+      renderReviewSubject(review.subject, workflow, flow, paths),
     approve: review.approve,
     sendBacks: review.sendBacks,
   };

@@ -622,9 +622,7 @@ export function shownRowActivity(
   return reviewActivity(stage, flow) ?? stage.rowActivity ?? null;
 }
 
-// What `flow`'s review shows in `stage`: `heldActivity` while held, the
-// `revisingWord` while revising; null with no review of this stage, or one
-// released. A record of another stage counts for nothing here.
+// A record of another stage counts for nothing.
 function reviewActivity(
   stage: PageStage,
   flow: SessionFlow,

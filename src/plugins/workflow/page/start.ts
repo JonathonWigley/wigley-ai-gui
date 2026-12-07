@@ -403,23 +403,21 @@ export const workflowPagePart: PagePart<typeof workflowManifest> = {
 
     const runKey = keyRunner(api.commands, log);
     // Runs `workflow.stageAction` for `sessionId`, carrying `callerSessionId`
-    // when an agent's run named one. A reporting run rejects with what the
-    // command core may already have logged.
-    function runStageAction(
+    // when an agent's run named one; that run rejects with main's refusal.
+    async function runStageAction(
       sessionId: string,
       action: string,
       callerSessionId: string | null,
-    ) {
+    ): Promise<void> {
       if (callerSessionId === null) {
         runKey(workflowStageActionCommand, { sessionId, action });
         return;
       }
-      const { id } = workflowStageActionCommand;
-      api.commands
-        .runFor(id, { sessionId, action }, { callerSessionId })
-        .catch((error: unknown) =>
-          log(`command ${id} failed: ${errorText(error)}`),
-        );
+      await api.commands.runFor(
+        workflowStageActionCommand.id,
+        { sessionId, action },
+        { callerSessionId },
+      );
     }
     // Acts on the run's target when it names one; else on the session
     // Sessions mode shows: in any other mode the key belongs to that mode, so
@@ -430,17 +428,17 @@ export const workflowPagePart: PagePart<typeof workflowManifest> = {
         runOnTarget(command, targetSessionId ?? null, callerSessionId ?? null);
     // Runs a stage action through the view's gate on the run's target, else
     // on the session Sessions mode shows.
-    function runOnTarget(
+    async function runOnTarget(
       action: string,
       targetSessionId: string | null,
       callerSessionId: string | null,
-    ) {
+    ): Promise<void> {
       const sessionId = targetSessionId ?? sessions.shownSessionId();
       if (sessionId === null) {
         log(`no shown session for ${action}`);
         return;
       }
-      runStageAction(sessionId, action, callerSessionId);
+      await runStageAction(sessionId, action, callerSessionId);
     }
     const toggleSidePane = () => {
       if (sessions.shownSessionId() === null) {

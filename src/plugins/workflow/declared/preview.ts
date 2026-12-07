@@ -16,7 +16,7 @@ import {
   type StageReview,
   type StageReviewState,
 } from '../contract';
-import { planFileName } from '../plan/read-plan';
+import { renderReviewSubject } from './review-subject';
 import { planCounterOf, templateVariables } from './templates';
 
 // The folder every sample flow names.
@@ -56,11 +56,6 @@ export function previewFlows(
   const isPlanPane = decl.sidePane.kind === 'plan';
   const plan = isPlanPane ? samplePlan(workflow, paths) : null;
   const checklist = isPlanPane ? null : sampleChecklist(SAMPLE_CHECKLIST, 1);
-  const planDir = plan?.dir ?? null;
-  const subject =
-    planDir === null
-      ? ''
-      : paths.join(planDir, planFileName(workflow.planFormat));
   const sample = (stage: StageId, fields: Partial<SessionFlow>) =>
     sampleFlow(sessionId, PREVIEW_PROJECT_DIR, {
       workflow: workflow.id,
@@ -78,6 +73,12 @@ export function previewFlows(
     if (stage.review === undefined) {
       return [first];
     }
+    const subject = renderReviewSubject(
+      stage.review.subject,
+      workflow,
+      first,
+      paths,
+    );
     const reviewed = REVIEW_SAMPLE_STATES.map((state) =>
       sample(stage.id, {
         countdownEndsAt: null,

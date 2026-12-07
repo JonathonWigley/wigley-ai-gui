@@ -509,7 +509,10 @@ describe('workflow view over several workflows', () => {
     const calls = { a: a.runAction.mock.calls, b: [...b.runAction.mock.calls] };
     b.runAction.mockRejectedValueOnce(new Error('boom'));
     await view.runFor('s1', 'b', null);
+    b.runAction.mockRejectedValueOnce(new Error('held'));
+    const callerRun = view.runFor('s1', 'b', 'm');
 
+    await expect(callerRun).rejects.toThrow('held');
     expect(calls).toEqual({
       a: [],
       b: [
@@ -517,7 +520,7 @@ describe('workflow view over several workflows', () => {
         ['s1', 'b', flow, 'm'],
       ],
     });
-    expect(logged.at(-1)).toBe('b not run in proj: boom');
+    expect(logged.at(-1)).toBe('b not run in proj: held');
     expect(toasts).toEqual(['Workflow: boom']);
   });
 
@@ -1631,7 +1634,8 @@ describe('workflow view review hold', () => {
   });
 
   // Breaks: the step word replacing the review's status text outside the
-  // stepper; the side pane copies the strip input's status line.
+  // stepper, or a chip or strip status text that reads the stage's own status
+  // while held or revising; the side pane copies the strip input's status line.
   it.each<{ fields: Partial<SessionFlow>; line: string }>([
     { fields: HELD, line: 'Make · plan approval' },
     { fields: REVISING, line: 'Make · revising' },
@@ -1640,11 +1644,16 @@ describe('workflow view review hold', () => {
     'statusLine_ReviewRecord_ReadsStageStatusText ($line)',
     ({ fields, line }) => {
       const { view, held, put } = setUpReviewed();
+      view.chipPart.build(asHtml(new FakeElement('div')), 'a');
       view.stripPart.build(asHtml(new FakeElement('div')), 'a');
 
       put(flowOf('stub', fields, 'planReady'));
 
-      expect(held.strips.at(-1)?.statusLine).toBe(line);
+      expect({
+        chipText: held.chips.at(-1)?.statusText,
+        stripText: held.strips.at(-1)?.statusText,
+        stripLine: held.strips.at(-1)?.statusLine,
+      }).toEqual({ chipText: line, stripText: line, stripLine: line });
     },
   );
 

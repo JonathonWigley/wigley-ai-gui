@@ -381,6 +381,9 @@ describe('workflow page part', () => {
   // `build` holds the action `go` and the key-only `cancelCountdown`, with rows
   // `a` and `b`, `a` selected and `b`'s flow in `build`. `ran` holds each
   // `runAction` call with its caller.
+  // The command a declared Small's `go` action registers as, and its spec's command.
+  const DECLARED_GO = 'wigley-small-go';
+
   function startWithSmallAction() {
     const started = startWorkflow();
     const { harness, exportsFor } = started;
@@ -388,6 +391,13 @@ describe('workflow page part', () => {
     const go = {
       command: 'go',
       label: 'Go',
+      available: () => true,
+      enabled: () => true,
+    };
+    const declaredGo = {
+      command: DECLARED_GO,
+      label: 'Go',
+      keyOnly: true as const,
       available: () => true,
       enabled: () => true,
     };
@@ -399,7 +409,7 @@ describe('workflow page part', () => {
       enabled: () => true,
     };
     const { workflow } = stubSmall([
-      { ...stageOf('build', 10), actions: [go, cancel] },
+      { ...stageOf('build', 10), actions: [go, cancel, declaredGo] },
     ]);
     exportsFor(createRegistrations()).addWorkflow({
       ...workflow,
@@ -692,6 +702,21 @@ describe('workflow page part', () => {
           callerSessionId: 'm',
         }),
       expected: [CANCEL_COUNTDOWN_ACTION, 'm'],
+    },
+    {
+      case: "a declared action's command with a caller",
+      act: ({ harness, commands }) => {
+        const small = sampleDeclared('small');
+        small.decl.actions = {
+          go: { kind: 'send', label: 'Go', text: '/go' },
+        };
+        harness.state.publish(workflowDeclaredSlot).set('wigley:small', small);
+        return commands().runFor(`workflow.${DECLARED_GO}`, undefined, {
+          targetSessionId: 'b',
+          callerSessionId: 'm',
+        });
+      },
+      expected: [DECLARED_GO, 'm'],
     },
   ])('stageAction_CarriesTheCaller $case', async ({ act, expected }) => {
     const started = startWithSmallAction();

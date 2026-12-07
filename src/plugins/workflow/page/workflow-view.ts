@@ -39,8 +39,8 @@ import {
   type StageActionSpec,
   type StageId,
   type StageStatus,
+  stageStatusText,
   statusLine,
-  statusText,
   type StepInput,
   type StripInput,
   type WorkflowId,
@@ -125,7 +125,8 @@ export interface WorkflowViewDeps {
 // `mainAction` is the spec the main action runs, and `runFor` the one path that
 // runs a stage action for a session, which `workflow.stageAction` runs, through
 // the flow's `runAction` with the row whose command ran it (`callerSessionId`,
-// null for the user); only `toggleFinishedWaves` runs in the preview.
+// null for the user); a failed run toasts for the user and rejects for a
+// caller. Only `toggleFinishedWaves` runs in the preview.
 // `toggleHeadless` runs in any stage, with or without a workflow, and sets the
 // session's headless flag to the opposite of `isHeadless`. Each part's buttons
 // run `workflow.stageAction` for the session the part draws.
@@ -320,7 +321,7 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
       label: stage.label,
       progress: stage.chipProgress?.(flow) ?? '',
       status,
-      statusText: statusText(stage.label, status),
+      statusText: stageStatusText(stage, flow),
       detail: stage.detail(flow),
       countdown: countdown(flow),
       mainAction: actionInputs(flow)[0] ?? null,
@@ -352,7 +353,7 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
       label: base.stage.label,
       progress: base.stage.chipProgress?.(flow) ?? '',
       status,
-      statusText: statusText(base.stage.label, status),
+      statusText: stageStatusText(base.stage, flow),
       detail: runInput?.detail ?? '',
       countdown: runInput?.countdown ?? null,
       mainAction: runInput?.mainAction ?? null,
@@ -443,7 +444,7 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
       stage: stage.id,
       label: stage.label,
       status,
-      statusText: statusText(stage.label, status),
+      statusText: stageStatusText(stage, flow),
       statusLine: statusLine(stage, flow),
       detail: stage.detail(flow),
       countdown: countdown(flow),
@@ -464,7 +465,7 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
       stage: stage.id,
       label: stage.label,
       status,
-      statusText: statusText(stage.label, status),
+      statusText: stageStatusText(stage, flow),
       statusLine: statusLine(stage, flow),
       detail: stage.detail(flow),
       countdown: null,
@@ -913,6 +914,9 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
         );
       } catch (error) {
         log(`${spec.command} not run in ${name}: ${errorText(error)}`);
+        if (callerSessionId !== null) {
+          throw error;
+        }
         deps.toast(`Workflow: ${errorText(error)}`, 'error');
         return;
       }
