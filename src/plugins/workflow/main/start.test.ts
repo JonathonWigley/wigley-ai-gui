@@ -42,6 +42,7 @@ import {
   type AgentSession,
   type ContributeToolsOptions,
   type HookHandler,
+  type PresenterChange,
   type SessionsMainEvents,
   type SessionsMainExports,
   type ToolCallContext,
@@ -312,7 +313,7 @@ function startWorkflowPart(
     options: ContributeToolsOptions | undefined;
   }[] = [];
   const presenters = new Map<string, string>();
-  const presenterListeners: (() => void)[] = [];
+  const presenterListeners: ((change: PresenterChange) => void)[] = [];
   const sessions: Pick<
     SessionsMainExports,
     | 'contributeTools'
@@ -555,7 +556,15 @@ function startWorkflowPart(
     changePresenter: async (ownerSessionId: string, presentIn: string) => {
       presenters.set(ownerSessionId, presentIn);
       for (const listener of presenterListeners) {
-        listener();
+        listener({ removed: false });
+      }
+      await settled();
+    },
+    // The presenting plugin stopping: its route is disposed, so no owner has a presenter.
+    removePresenterRoute: async () => {
+      presenters.clear();
+      for (const listener of presenterListeners) {
+        listener({ removed: true });
       }
       await settled();
     },
@@ -3331,6 +3340,30 @@ describe('workflowMainPart › stage review', () => {
     workflow.time.advance(10_000);
     await settled();
     expect(workflow.chatCalls).toEqual([]);
+  });
+
+  // Breaks if the managers route's disposal at quit (managers stops before
+  // workflow) is read as an unlink and releases the hold for good.
+  it('PresenterRouteRemoved_HeldWorker_KeepsTheHold', async () => {
+    const workflow = await startAtPlanReady('m1');
+    const held = workflow.lastFlow()?.review;
+
+    await workflow.removePresenterRoute();
+    await workflow.dispose();
+
+    expect(workflow.lastFlow()?.review).toEqual(held);
+    expect(held).toMatchObject({ state: 'held', reviewer: 'm1' });
+    const restarted = startWithLarge({
+      data: workflow.data,
+      project: workflow.project,
+      autoStart: AUTO_START,
+    });
+    restarted.presenters.set('s1', 'm1');
+    await restarted.openS1();
+    expect(restarted.lastFlow()?.review).toEqual(held);
+    expect([...mailOf(workflow), ...mailOf(restarted)]).toEqual([
+      ['stage-held', ['m1']],
+    ]);
   });
 
   it('PresenterChanged_WhileTheDemoRuns_LeavesTheRecord_ThenRechecksWhenItEnds', async () => {

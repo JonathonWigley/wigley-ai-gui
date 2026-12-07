@@ -635,9 +635,13 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       runAction: (sessionId, shortId, callerSessionId) =>
         actions.run(sessionId, shortId, callerSessionId),
     });
-    sessions.onPresenterChanged(
-      () => void whenReady(() => reviews.reviewersChanged(), undefined),
-    );
+    // A route's removal is its plugin stopping (managers stops before workflow at quit), not an unlink: it changes
+    // no record, and the next open or route change re-checks it. A real unlink comes as a `changed()`.
+    sessions.onPresenterChanged(({ removed }) => {
+      if (!removed) {
+        void whenReady(() => reviews.reviewersChanged(), undefined);
+      }
+    });
     // The demo's end re-checks every reviewer the demo left alone, then arms
     // each countdown it held.
     let wasDemoRunning = isDemoRunning();

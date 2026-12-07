@@ -556,7 +556,9 @@ holds a worker's forms. The engine names no stage and no plan; Large's plan read
   lacks them and loads `null` and `{}`; a field of the wrong shape makes the file unreadable, as every other field does.
 - **Takeover and unlink.** When the worker's presenter route changes, a `held` record moves to the new reviewer with a fresh
   `heldAt` and a fresh `stage-held` mail; a `revising` record changes its reviewer only. A route that no longer reviews
-  (an unlink) releases the record with no countdown.
+  (an unlink) releases the record with no countdown. A route's removal (the managers plugin stopping: quit, reload or
+  switch-off) is not an unlink and changes no record, so a hold survives a restart; the next open or route change
+  re-checks it.
 - **Demo guard.** While the managers demo runs (`demo.run` reads `running`), the workflow ignores presenter-route changes, so
   the demo cannot release a real hold, and a `revising` record keeps its reviewer. A worker that enters a reviewed stage
   during the demo waits with no record, because `presenterOf` answers with the demo's links and the real
