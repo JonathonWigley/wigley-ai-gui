@@ -169,8 +169,7 @@ async function skippedTestsOf(
 ): Promise<string[]> {
   const changedTests = changes
     .filter(
-      ({ status, path }) =>
-        status !== 'deleted' && isTestFile(testFiles, path),
+      ({ status, path }) => status !== 'deleted' && isTestFile(testFiles, path),
     )
     .map(({ path }) => path);
   const added = await git.addedLines(root, base, contentId, changedTests);
@@ -223,10 +222,7 @@ function kindPathsOf(
   const kinds = new Map<string, string[] | null>();
   for (const { kind, paths } of commands) {
     const known = kinds.get(kind) ?? null;
-    kinds.set(
-      kind,
-      paths === undefined ? known : [...(known ?? []), ...paths],
-    );
+    kinds.set(kind, paths === undefined ? known : [...(known ?? []), ...paths]);
   }
   return kinds;
 }

@@ -44,11 +44,8 @@ export interface ChecksMainExports {
   ): Promise<SessionFacts>;
 }
 
-export const checksMainKey: DependencyKey<
-  ChecksMainExports,
-  'main',
-  'checks'
-> = { id: 'checks', process: 'main' };
+export const checksMainKey: DependencyKey<ChecksMainExports, 'main', 'checks'> =
+  { id: 'checks', process: 'main' };
 
 // The gate's outcome lives here, not in managers, so the mailbox contract can
 // import it without a cycle.

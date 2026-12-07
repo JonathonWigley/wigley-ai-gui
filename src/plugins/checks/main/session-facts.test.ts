@@ -476,10 +476,7 @@ describe('createSessionFacts over real clones', () => {
       renameSync(inClone('b.test.ts'), inClone('b.fixture.ts'));
       writeFileSync(inClone('c.test.ts'), "c\nit.skip('x', () => {});\n");
 
-      const { roots } = await facts.factsOf(
-        SESSION,
-        new Map([[clone, first]]),
-      );
+      const { roots } = await facts.factsOf(SESSION, new Map([[clone, first]]));
 
       expect(roots).toEqual([
         {
