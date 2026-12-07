@@ -606,11 +606,6 @@ User-facing features, those other work builds on first.
   pulling them (`transcript-search`). Keep one dated topic line per session (its title, plus the research ids and
   decisions it touched), and push a short recent-topics list into a manager at start and after compaction, beside
   `decision show` and `research cards`. Research R30 gap G11.
-- **A plan-ready hold for the manager's review** — *needs a feature plan*: a worker at its Large workflow's plan-ready
-  stage reaches its manager only as a `worker-stopped` event, and the manager runs clear-and-make by hand
-  (`agent-plugin/rules/manager.md` § Moving a worker from plan to make). Hold the worker at plan-ready for the manager's
-  review, as a form is held, so the review is a state the app tracks (R33 G9, app half). Source: research R33,
-  managers/D10.
 - **Reference images in the brief and beside the render** — *needs a feature plan*: a brief for work with a look names
   its reference in prose today. `start_session` takes reference image paths, so the reference
   travels with the worker as data, and the forms popup draws a look item's reference beside its render (R33 V4, app

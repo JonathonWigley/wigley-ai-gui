@@ -577,10 +577,12 @@ holds a worker's forms. The engine names no stage and no plan; Large's plan read
   | send back: an empty note | `The note is empty: write what the worker should change.` |
   | send back: the cap reached | `2 of 2 used: approve it or hand it to the user` |
 
-  - **Approve** ends the hold, then runs the action with the caller. An action that does not run, or throws, puts the
-    record back as it was and refuses, saying the worker is still held: a failed approval is no decision.
-  - **Send back** sends the note first (the worker gets `stage-sent-back`) and writes `revising` only once the mailbox took
-    it, counting one for the subject. A refusal leaves the hold as it was.
+  - **Approve** ends the hold, then runs the action with the caller. An action that does not run, or throws, refuses: a
+    failed approval is no decision. The record goes back as it was only while the flow still sits idle in its stage with
+    no record, and the refusal then says the worker is still held; otherwise the review stays ended and the refusal says so.
+  - **Send back** writes `revising` and counts one for the subject first, then sends the note (the worker gets
+    `stage-sent-back`). A mailbox refusal rolls both back, so the hold stands as it was, but only while the record is still
+    that `revising` one; if the review changed meanwhile, the refusal says so and nothing is rolled back.
   - **Hand to the user** writes `released`. Its ok text tells the manager to tell the user why: in the form it sends
     the user now, or with `tell_user`. Nothing shows on the worker.
   - The manager's old `workflow.<wf>-clearAndMake` run on a held worker counts as an approval with that action.

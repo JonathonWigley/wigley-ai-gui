@@ -1,6 +1,6 @@
 # 02 — Workflow hold engine and manager commands
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses lifecycle (app restart, presenter-route changes, the demo run), async mail hand-offs and receipts, and races between a manager's command and the user's override
 Wave: 2 · Depends on: 01
@@ -511,3 +511,7 @@ the whole path.
 
 One commit for the group: "Workflow: hold a reviewed stage for the worker's manager, with approve, send-back and
 hand-to-user commands and the user's override".
+
+## Proof
+
+Commit cb5039942 · proof: diff read: reviewAfterFold, StageReviews (all 8 methods), createStageReviews, reviewActed/run caller, waitsForReview/resume, 3 manifest commands present; wave compile passed after test-typing fix 6b2bda8d0 · concerns: design.md § Review hold stale on send-back order and failed-approval restore (for 06); Decisions vs Runtime on a dropped hand-off (followed Runtime); demo afterFold keeps old reviewer across adjacent reviewed stages; takenIn in forms/review.ts near-duplicates takenInTurn; start.test review tests unrun, rest on harness assumptions; hand formatting; two test fixtures failed tsc (fixed 6b2bda8d0)

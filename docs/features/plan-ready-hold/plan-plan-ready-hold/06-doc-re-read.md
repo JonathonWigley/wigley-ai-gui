@@ -1,6 +1,6 @@
 # 06 — Doc re-read and changelog
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · re-reading docs written ahead against the built code, one changelog line, one follow-up removed
 Wave: 3 · Depends on: 02 (docs re-read against its code), 03 (docs re-read against its code), 04 (docs re-read against its code), 05 (docs re-read against its field)

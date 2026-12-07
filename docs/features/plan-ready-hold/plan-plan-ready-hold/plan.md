@@ -323,9 +323,9 @@ Critical path: 01 → 02 → 06
 - [x] [Declaration, shapes, saving and mailbox kinds](01-declaration-and-shapes.md)
 
 ### Wave 2
-- [ ] [Workflow hold engine and manager commands](02-hold-engine-and-commands.md) — after 01
-- [ ] [Held look: row tag, strip, preview](03-held-look.md) — after 01
-- [ ] [Managers: stop report, reminder, Reviewing](04-managers-side.md) — after 01
+- [x] [Workflow hold engine and manager commands](02-hold-engine-and-commands.md) — after 01
+- [x] [Held look: row tag, strip, preview](03-held-look.md) — after 01
+- [x] [Managers: stop report, reminder, Reviewing](04-managers-side.md) — after 01
 - [x] [wigley plugin declaration](05-wigley-declaration.md) — after 01
 
 ### Wave 3
@@ -349,7 +349,18 @@ Review base: 300a50d16
 ### Groups
 - 01 · deep · 6f101e9d3 · diff read: every Produces signature present; npm run typecheck clean · concerns: lint:changelog fails until 06 adds the entry; foldFlow's claim does not clear review/reviewSendBacks (handed to 02); old stored review-reminder messages lack stages (readers use stages ?? [], 04); formatting by hand, lint:fix may reflow
 - 05 · standard · ai@73b4d4c32 · diff read: review object matches the fixture key for key; json parse, check_manifests (both), check_roles, claude plugin validate pass; check_pointers fails on pre-existing ~/wigley-agents/learning/candidates pointers, not this change · concerns: worktree base 303af497f is behind origin/main; wigley-push's rebase may meet the manifest version lines (3.27.1 on origin): keep 3.28.0 or the next MINOR
+- 02 · deep · cb5039942 · diff read: reviewAfterFold, StageReviews (all 8 methods), createStageReviews, reviewActed/run caller, waitsForReview/resume, 3 manifest commands present; wave compile passed after test-typing fix 6b2bda8d0 · concerns: design.md § Review hold stale on send-back order and failed-approval restore (for 06); Decisions vs Runtime on a dropped hand-off (followed Runtime); demo afterFold keeps old reviewer across adjacent reviewed stages; takenIn in forms/review.ts near-duplicates takenInTurn; start.test review tests unrun, rest on harness assumptions; hand formatting; two test fixtures failed tsc (fixed 6b2bda8d0)
+- 03 · hard · c8e77a502 · diff read: reviewWord, held/revising/released row tag and strip, preview; look signed off by the user (round 1796611128-b793230d); wave compile passed · concerns: a failure may log twice on the runFor path
+- 04 · deep · 96bb3604e · diff read: stop report settle and held skip, reminder stages, Reviewing in manager flow; wave compile passed after fixture typing 6b2bda8d0 · concerns: AGENTS.md managers entry and self-test group list (~l.1608) stale (for 06); self-test step i key unchecked; stall timers outlive dispose (pre-existing)
 ### Rulings
 - stageStatusText and shownRowActivity share one reviewActivity helper: held → heldActivity, revising → revisingWord tone idle; the strip word shows even while a turn runs · group 01
 - wigley plugin version 3.28.0, one MINOR above origin/main's 3.27.1 · group 05 · group 05
+- 02: a claim does not clear review or reviewSendBacks; reviewAfterFold rule 1 clears the record on a workflow change or stage leave, and the count is kept as the task says · group 02
+- 02: a dropped stage-held receipt only logs and keeps handOff, so opened does not resend (task Runtime section) · group 02
+- 02: a review command after the part stopped returns silently, as runAction does · group 02
+- 02: log and refusal text name the stage label, not its id · group 02
+- wave 2 compile: test-typing fix for 02 and 04 ran on one deep worker, covering both groups' rungs · group 02
+- 03: reviewWord exported from contract.ts · group 03
+- 03: step progress shows the review word, then statusProgress · group 03
+- 03: a caller-carrying run uses runFor with .catch in place of runLogged · group 03
 

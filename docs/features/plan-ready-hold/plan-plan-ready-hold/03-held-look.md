@@ -1,6 +1,6 @@
 # 03 — Held look: row tag, strip, preview
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: hard · many parts that read one record: the row tag and its log line, the strip's step word, the countdown, the caller threaded through the page's command path, the preview and demo samples, and a look sign-off that gates the rest
 Wave: 2 · Depends on: 01
@@ -220,3 +220,5 @@ One commit for the group, in wigley-ai-gui: "Workflow: draw the review hold — 
 countdown while held, and the caller on every action run".
 
 ## Proof
+
+Commit c8e77a502 · proof: diff read: reviewWord, held/revising/released row tag and strip, preview; look signed off by the user (round 1796611128-b793230d); wave compile passed · concerns: a failure may log twice on the runFor path

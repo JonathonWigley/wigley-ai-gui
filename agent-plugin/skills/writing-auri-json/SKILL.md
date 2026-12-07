@@ -84,7 +84,7 @@ claimed skills loads (`workflows-and-checklist` skill).
 | `progress`, `chipProgress`, `detail` | Templates after the status text, on the row chip, and in the side pane (joined by `·`).                             |
 | `rowActivity`, `unseenActivity`      | `{ "word", "tone", "emphasis"? }` shown on the row while the stage waits, or until the user views a finished turn.  |
 | `actions`, `auto`                    | Action ids, the main one first; an action the countdown runs on entry when `workflow.autoStart` lists the workflow. |
-| `review`                             | Holds a worker at the stage for its manager's review (Review hold, below).                                         |
+| `review`                             | Holds a worker at the stage for its manager's review (Review hold, below).                                          |
 
 **Triggers** — `{ "skill": "<skill>" }`, `{ "step": "<step>" }` or `{ "event": "<event>" }`, each with optional `from`
 (stage ids and group names the flow must be in) and `when` (predicates that must all hold). A `skill` trigger may add

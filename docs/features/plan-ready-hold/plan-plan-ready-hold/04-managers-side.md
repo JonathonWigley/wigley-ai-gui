@@ -1,6 +1,6 @@
 # 04 — Managers: stop report, reminder, Reviewing
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: deep · the stop report's wait crosses workflow's fold and chat's turn end with no fixed order (async, timers), and the reminder's seed crosses an app restart
 Wave: 2 · Depends on: 01
@@ -147,3 +147,5 @@ Done when: `npm run typecheck`, `npm run lint` (the layer check: managers import
 Commit: one commit for the group, in wigley-ai-gui.
 
 ## Proof
+
+Commit 96bb3604e · proof: diff read: stop report settle and held skip, reminder stages, Reviewing in manager flow; wave compile passed after fixture typing 6b2bda8d0 · concerns: AGENTS.md managers entry and self-test group list (~l.1608) stale (for 06); self-test step i key unchecked; stall timers outlive dispose (pre-existing)
