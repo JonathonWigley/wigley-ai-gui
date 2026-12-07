@@ -262,14 +262,16 @@ which every session's hub draws. A manager draws no workflow pane, and Skills an
 (`plugins.disabled`).
 
 - **Initiatives** (`managers.initiatives`, summary `<n> need you`, none at 0): the initiatives that need you, grouped
-  by what they wait on, in this order: `Needs your answer`, `Needs your review`, `Needs your input`, each group left out
+  by what they wait on. First, while the manager is held (The stop hold), a `Held messages` group with the waiting count
+  and one card: `<n> messages wait since your stop` over a quiet line saying the manager moves on once it judges what
+  the user stopped it on closed; the hold counts as one in the summary. Then, in this order: `Needs your answer`, `Needs your review`, `Needs your input`, each group left out
   while it holds none, and each head a sentence-case `text-12` semibold `fg-secondary` line with its count beside it in
   `fg-tertiary`. Under its head each initiative, in ledger order, is a card (`block-background`, a subtle border,
   `radius-md`): its title (its request while it has none) in body text, one line, cut with an ellipsis, the full
   request as its tooltip. Under the title, inside the card, a quiet `text-12` line: the waits' text while it has one; else each of the
   manager's workers whose session title equals its `owner`, as the worker's status dot, title and compact workflow
   chip (`L Make 4/9`, the chip's `slimBuild`, drawn through sessions' `drawSlimParts`, so managers never imports
-  workflow), a click on it running `sessions.selectRow` for it; else nothing. With none that needs you, a dim
+  workflow), a click on it running `sessions.selectRow` for it; else nothing. With no hold and none that needs you, a dim
   `Nothing needs you` line. Then a dim `Parked · <n>` fold, left out at 0, folded at
   first, opened by a click (`managers.toggleHubFold`) and kept open per session for the app run; opened, it lists
   its initiatives' titles. There is no Done fold: the side bar shows current work, not a log. Open initiatives that
@@ -510,9 +512,19 @@ events, form hand-offs and the review reminder — so the manager answers the us
 answers still reach it, on chat's user path. A demo manager or a worker is never held, and a stop while held changes
 nothing. The card shows Needs you while the mailbox's view of the row is `held` (The side bar). The hold ends when the
 manager's `move_on` tool or the `managers.moveOn` command calls the mailbox's `release`, which resolves with how many
-messages waited; they then arrive oldest first, from the end of the manager's current turn. The pinned manager rules' §
-When the user stops you (`agent-plugin/rules/manager.md`) have the manager ask `Good to move on?` and call `move_on`
-only on the user's yes. The hold and what waits survive an app quit and a process end of the manager, kept in the
+messages waited; they then arrive oldest first, from the end of the manager's current turn. The manager is told of the hold
+wherever it would answer what needs the user:
+
+- **The held line** (`hold-note.ts`): the managers plugin adds a chat send prefix, so every message that starts a held
+  manager's turn leads with a `[Stop hold]` line naming how many messages wait (the mailbox's `heldCount`) and how
+  the hold ends. The prefix goes through chat, not the mailbox, which would hold it too.
+- **The turn-end check**: the completion check (The manager's chat) sends a held manager's reply back once when it does
+  not name the hold (`\bheld\b`), asking it to move on or end with the held count.
+- **The hub**: Initiatives lists the hold first (The manager's side pane).
+
+The pinned manager rules' § When the user stops you (`agent-plugin/rules/manager.md`) have the manager judge when the
+matter the user stopped it on is closed, call `move_on` itself, say so and ask whether the user wants anything more on
+it: the user's next message may be on another thread, so it is no verdict. The hold and what waits survive an app quit and a process end of the manager, kept in the
 mailbox's `holds.json`. A close of the manager ends the hold (`docs/features/mailbox/design.md` § The stop hold).
 
 ## The manager's chat
@@ -544,7 +556,9 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   `result` message or a `worker-stopped` event, and called no tool that puts something in front of the user
   (`tell_user`, a form, a primer or an audio picker: a tool its contribution marks `reachesUser`, read through
   `sessions.reachesUser`) that finished ok, the hook blocks the stop once with a reminder; a stop already continued by a hook
-  passes. The retro's manager check M55 reports the misses that got through.
+  passes. The hook also passes the turn's last assistant text (Claude Code's `last_assistant_message`) as `reply`:
+  while the manager is held and that text does not name the hold, the same block carries the hold reminder too
+  (The stop hold). The retro's manager check M55 reports the misses that got through.
 - **The agent guard**: a PreToolUse hook on `Agent` (`agent-plugin/scripts/agent-guard/hook.py`, Claude Code only)
   asks the `managers` handler `managers.agentGuard` before a main agent's Agent call that would run in the foreground.
   For a real manager the handler answers `background: true`, and the hook rewrites the call to

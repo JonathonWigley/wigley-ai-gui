@@ -244,7 +244,8 @@ When the user stops a manager's turn, the mailbox holds every message to that ma
 messages and form answers still reach it, on chat's path. The manager's `move_on` tool, or the `managers.moveOn`
 command, releases the hold, and the waiting messages arrive oldest first from the end of the current turn. The hold
 survives an app quit and a process end, and ends when the manager is closed. The manager's card shows Needs you while
-`mailbox.views` reads the row `held`.
+`mailbox.views` reads the row `held`, and the managers plugin reads `heldCount` to tell the held manager how many
+wait (`docs/features/managers/design.md` § The stop hold).
 
 ## The agent's tools
 
@@ -297,7 +298,7 @@ A demo stage uses an in-memory store, so nothing of a demo reaches the files.
   same sender used before stores once.
 - `messagesOf(rowId, until)` — every message a row sent or was sent, up to a time, with its receipts: auto-retro's
   feed.
-- `hold(rowId)`, `release(rowId)`.
+- `hold(rowId)`, `release(rowId)`, `heldCount(rowId)` (the count waiting while held, null while not).
 - Event `mailbox.receipt`; slot `mailbox.views` (what the Messages section draws).
 
 ## Guards

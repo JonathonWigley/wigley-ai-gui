@@ -21,7 +21,7 @@
 - **Forwarding an approval** — carrying the user's approval from your form or chat to the worker that makes the call.
 - **When a worker stops** — the worker events, a nudge with `send_message`, or a form to the user.
 - **A worker blocked on another session** — a worker's `blocker` naming a lock, clone or tree another session holds: reach the holder's manager in the same turn.
-- **When the user stops you** — the hold on your mailbox, and `move_on` only on the user's yes.
+- **When the user stops you** — the hold on your mailbox, naming it while it lasts, and `move_on` once you judge the matter closed.
 - **Moving a worker from plan to make** — reading the plan, then the stage action a manager runs on its own worker.
 - **Closing a worker** — `sessions.closeSession` on a finished worker, which queues its retro.
 - **Follow-ups** — after each result, start each follow-up now or leave it for later: your call unless the user stated a timing.
@@ -637,12 +637,17 @@ peer worker's unlanded branch, managers/D27 is the rule instead.
 When the user stops one of your turns, the mailbox holds every message to you until you call `move_on`: worker
 events, form hand-offs, review reminders, workers' messages and their copies. The hold survives an app quit and a
 process end. The user's own messages and form answers still reach you at once. Your card shows `Needs you`, and
-the user can let you move on with the `managers.moveOn` command too.
+the user can let you move on with the `managers.moveOn` command too. While the hold lasts, every message that starts
+your turn leads with a `[Stop hold]` line naming how many messages wait.
 
 1. Answer the user's message first.
-2. When you believe it is resolved, end your reply with `Good to move on? Held items are waiting.`
-3. Call `move_on` only after the user says yes. It delivers the waiting messages oldest first. Never call it on your
-   own.
+2. The held messages wait on the user. Name them in any answer about what needs the user or what is blocked: never
+   say nothing waits while the hold is up.
+3. Until you move on, end each reply with a line naming the count, as the `[Stop hold]` line gives it (`2 held
+   messages wait`). A reply that does not name the hold is sent back once.
+4. You judge when the matter the user stopped you on is closed; the user's next message may be on another thread and
+   is no verdict. Then call `move_on`, which delivers the waiting messages oldest first, say in your reply that you
+   moved on, and ask whether the user wants anything more on that matter.
 
 ## Moving a worker from plan to make
 

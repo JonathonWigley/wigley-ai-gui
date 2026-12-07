@@ -6,6 +6,11 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- A manager the user stopped always knows its held messages: each turn opens with a line naming how many wait, a reply that hides them is sent back once, and the manager moves on itself once it judges the matter closed, then asks whether the user wants anything more on it.
+- A held manager's hub lists its held messages first under Initiatives.
+
 ## 1.68.0 — 2026-12-06
 
 ### Added
