@@ -197,7 +197,9 @@ interface RootView {
 // The root fact lines in body order, each null when it has nothing to say of the root.
 const ROOT_LINES: readonly ((view: RootView) => string | null)[] = [
   ({ checks }) =>
-    checks.length === 0 ? null : `Checks: ${checks.map(checkText).join(' · ')}.`,
+    checks.length === 0
+      ? null
+      : `Checks: ${checks.map(checkText).join(' · ')}.`,
   ({ facts }) => {
     if (facts === undefined || facts.base === null || facts.diff === null) {
       return null;
