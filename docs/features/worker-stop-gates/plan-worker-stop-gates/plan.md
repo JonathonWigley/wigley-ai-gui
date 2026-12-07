@@ -133,6 +133,8 @@ export interface CommandMatch {
   pattern: CommandPattern;     // the matching pattern, from the list passed in
   words: readonly string[];    // the matching segment's words, quotes removed
   cdFolder: string | null;     // the folder the line `cd`s into before that segment, variables expanded; null for none or unreadable
+  cdUnreadable: boolean;       // a `cd` ran before that segment but its folder could not be read
+  positionals: readonly string[]; // the segment's positional args as written, the pattern's words included
   projectPath: string | null;  // the projectPathFlag value; else, for a pattern with projectPathVariable, that variable, else cdFolder; else null
   exit: 'own' | 'chain' | 'hidden'; // how far the line's exit code speaks for this segment: last segment / only && after / | ; || & after
 }
@@ -151,7 +153,8 @@ mergeBase(root: string, a: string, b: string): Promise<string | null>;
 defaultRemoteBranch(root: string): Promise<string | null>;     // `origin/HEAD`'s target, else `origin/main` when it exists, else null
 changes(root: string, from: string, to: string): Promise<GitChange[]>;
 addedLines(root: string, from: string, to: string, paths: readonly string[]): Promise<GitAddedLine[]>;
-commitsBetween(root: string, from: string, to: string): Promise<GitPushedCommit[]>;   // newest first, non-merge and merge alike
+commitsBetween(root: string, from: string | null, to: string): Promise<GitPushedCommit[]>;   // newest first, non-merge and merge alike; null from: every commit `to` reaches
+emptyTree(root: string): Promise<string>;
 export interface GitChange { path: string; status: 'added' | 'modified' | 'deleted' | 'renamed'; from: string | null }
 export interface GitAddedLine { path: string; line: number; text: string }
 export interface GitPushedCommit { sha: string; subject: string; pushed: boolean }
@@ -170,8 +173,6 @@ export interface ChecksMainExports {
   factsOf(sessionId: string, since: ReadonlyMap<string, string>): Promise<SessionFacts>;
 }
 export const checksMainKey: DependencyKey<ChecksMainExports, 'main', 'checks'>;
-// The gate's outcome lives here, not in managers, so the mailbox contract can import it without a cycle.
-export interface GateOutcome { nudges: number; letThrough: boolean; missing: string[] }
 
 // src/shared/clock-text.ts (task 05; 05 and 06 format every time and root through these)
 export function clockTime(at: number): string;   // local HH:MM, zero-padded (existing)
@@ -180,10 +181,11 @@ export function rootLabel(root: string): string; // the root folder's basename
 // src/plugins/managers/main/stop-gate.ts
 export const STOP_GATE_HOOK = 'managers.stopGate';
 
-// src/plugins/mailbox/contract.ts (StoppedWorker gains)
-facts: SessionFacts | null;   // null when the read failed as a whole
-gate: GateOutcome | null;     // the last stop's outcome; null when the gate never blocked since the last event
-flagged: number;              // this worker's events in a row that were flagged, this one included; 0 when unflagged
+// src/plugins/mailbox/contract.ts (StoppedWorker gains; GateOutcome lives here)
+export interface GateOutcome { nudges: number; letThrough: boolean; missing: string[] }
+facts: SessionFacts | null;   // null when the read timed out or failed
+gate: GateOutcome | null;     // null when the gate never blocked since the last sent event that needed the manager
+flagged: number;              // events in a row that needed the manager and were flagged; a held or timed-out event carries the streak without counting itself
 ```
 
 Boundary: app code names no plugin, repo or command; the wigley-ai-gui commands live only in the wigley plugin's
@@ -232,6 +234,9 @@ Review base: 6ba57f609
 ### Contract changes
 - 05 clockText: as planned a new clockText in src/shared/clock-text.ts → as built the existing clockTime(at) (same local HH:MM); only rootLabel added · consumers: 06 imports clockTime
 - 04 CheckState (main agent's ruling on 05's report): gains paths: string[], the root's changed paths matching the kind's paths, so 05's never-ran line keeps the spec's '<path> and more' wording · consumers: 05, 06
+- Review fix: CommandMatch gains cdUnreadable and positionals (unreadable cd records no run; whole counts positionals) · consumers check-runs, playtest-command (unaffected)
+- Review fix: Git gains emptyTree(root); commitsBetween takes a null from (every commit to reaches) · consumers session-facts, the two Git fakes
+- Review fix: GateOutcome moves to mailbox/contract.ts; StopGate.eventSent(workerId, delivered) clears only the outcome the event carried; the gate acts on turnFinished · consumers stop-reports, start.ts, docs
 ### Rulings
 - 01: exit is read per pipeline from the line's end; a trailing & makes the last segment hidden; relative cds chain without normalising · group 01
 - 02: diffStat peels refs to ^{tree} rather than ^{commit} so it diffs a commit against a content id (task 04 relies on it) · group 02
@@ -246,5 +251,7 @@ Review base: 6ba57f609
 - 06: a held event (needsManager false) carries facts and the streak but moves no since-heads or reported tests and keeps the gate outcome · group 06
 - 08: the flagged rule stays as built (a deleted or skipped test flags only when the last sent event did not name it): task 06's Decisions set it, refining design.md's plain wording; the docs now say so · group 08
 - Rebased onto origin/main 7fa22aced (auri 1.69.0) on the manager's note before review; AGENTS.md managers entry and CHANGELOG Unreleased resolved by hand, manager.md merged clean; the stop-gate hook does not read last_assistant_message. Commit shas in the Groups lines predate the rebase; the review range is dc3336534..HEAD.
+- Review cycle 1, wigley repo: every recommendation taken, open items on the review's pick (review-1beb71661.md). Deleted/skipped tests now flag on every event while they last, per the user's Q5 answer in form 1796590457-7df1a057; this replaces ruling 08's flag-once rule
+- Main agent applied the one-line start.test cast (as unknown as MailMessage) inline after the worker's resumed edit did not land: compile-only fix, 230782047
 ### Review rounds
 ### Test gate
