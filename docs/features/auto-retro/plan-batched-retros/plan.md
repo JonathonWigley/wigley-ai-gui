@@ -1,0 +1,134 @@
+# Batched retros — plan
+
+Feature: auto-retro · Implements: none · Ticket: none
+Target: `main` of wigley-ai-gui (branch `batched-retros`, worktree `~/Documents/.worktrees/wigley-ai-gui-batched-retros`) and `main` of `ai` (branch `batched-retros`, worktree `~/Documents/.worktrees/ai-batched-retros`) · Written: 2026-12-07
+
+REQUIRED SUB-SKILL: Use wigley:make to implement this plan
+
+## Goal
+
+The auto-retro plugin stops starting one retro session per closed, cleared or compacted session. It queues them and
+runs the queue as one retro session per profile an hour before the scheduled retro task ("Retro daily", prompt
+`/wigley:retro`), holding the queue while that task is paused or missing. Asked retros (`auto-retro.retroNow`) still
+run at once, alone. The retro skill's `auto` mode splits a batch's digests into analyst batches by size, and an `auto`
+run takes the ledger lock only around its ledger writes.
+
+## Architecture
+
+- wigley-ai-gui `src/plugins/auto-retro/`: a new pure module for the batch time (reads scheduling's `nextOccurrence` /
+  `latestOccurrence`, as `src/plugins/factory/main/schedule-join.ts` does), the queue's running entry and launch event
+  reshaped for batches, the request file for several items, and the main part reading `scheduling.state` with a timer.
+- `ai` repo, `wigley-ai-marketplace/plugins/wigley/`: `scripts/retro/digest.py` gains a `batches` command; the retro
+  skill's `SKILL.md` uses it in `auto` runs and moves an `auto` run's lock to just before its ledger writes.
+
+## Preconditions
+
+- Both worktrees exist on branch `batched-retros`: `git -C ~/Documents/.worktrees/wigley-ai-gui-batched-retros branch --show-current` and `git -C ~/Documents/.worktrees/ai-batched-retros branch --show-current` print `batched-retros`.
+- The app worktree's `node_modules` is a link to the clone's: `test -L ~/Documents/.worktrees/wigley-ai-gui-batched-retros/node_modules`.
+- Scheduling exports `nextOccurrence(schedule, after)` and `latestOccurrence(schedule, after, notAfter)` from `src/plugins/scheduling/schedule.ts`, and `ScheduledTaskView` / `schedulingStateSlot` from its `contract.ts`: `grep -n "export function nextOccurrence\|export function latestOccurrence" src/plugins/scheduling/schedule.ts`.
+- The wigley plugin's retro strategy command is `/wigley:retro auto {sessions} --request {request}`: `grep -n '"command": "/wigley:retro auto' ~/Documents/.worktrees/ai-batched-retros/wigley-ai-marketplace/plugins/wigley/auri.json`.
+- `digest.py` holds `BATCH_CHARS = 400_000` and `def batches(sized, limit)`: `grep -n "BATCH_CHARS = \|def batches" ~/Documents/.worktrees/ai-batched-retros/wigley-ai-marketplace/plugins/wigley/scripts/retro/digest.py`.
+- `wigley-agents/learning/INDEX.md` is tracked: `git -C ~/Documents/ai ls-files wigley-agents/learning/INDEX.md` prints it.
+- No test or check in this plan launches a real retro session or any paid model run (the manager's brief): tests use the plugin's fakes and fixtures only.
+
+## Docs written ahead
+
+Commit `03d9379d4` on the app branch `batched-retros`: `docs/features/auto-retro/design.md` (§ The batch, the queue,
+the request file, the decisions), `README.md` (the `auto-retro.batchLeadMinutes` setting and the plugin row),
+`AGENTS.md` (the auto-retro entry in § Architecture).
+
+## Mandatory Reads
+
+- `~/Documents/.worktrees/wigley-ai-gui-batched-retros/AGENTS.md` — § Intent, the auto-retro and scheduling entries of § Architecture, § README, changelog and boundary, § Running and testing
+- `~/Documents/.worktrees/wigley-ai-gui-batched-retros/docs/features/auto-retro/design.md` — the whole file; § The batch is the spec
+- `~/Documents/.worktrees/ai-batched-retros/wigley-ai-marketplace/AGENTS.md` — § Changing a plugin (the version bump)
+- `~/wigley-agents/WigleyRepos.md` — § Commit and push (both repos land by `wigley-push`)
+
+## Design Overview
+
+```
+close / clear / managerCompaction ──► queue (queued, oldest first)
+asked (retroNow) ──────────────────► queue
+                                       │
+commit(), on every event, scheduling.state change, settings change, batch timer
+   │  task  = findRetroTask(scheduling tasks, strategy command)
+   │  state = batchState({ task, served, leadMs, now })
+   │     held  → log "retro batch held: <reason>" once per reason; no batch launch
+   │     waits → timer at state.at
+   │     due   → batch launches allowed; when no non-asked item is queued, served = occurrence
+   ▼
+launching { batchDue }: none running →
+   first queued asked item, alone                      (always)
+   else, when batchDue: every queued non-asked item of the
+        first non-asked item's profile, oldest first    → running.items
+   ▼
+request file: one sessions entry per item ──► chat.launch(command with every host id)
+   row title: one item → its title; several → "Retro: <n> sessions"
+   ▼
+wigley retro `auto <ids> --request <file>`:
+   digest each id ─► digest.py batches ─► one analyst per batch
+   lock acquire ─► record, bookkeeping, commit, draft ─► lock release
+```
+
+Decisions (from the interview form and the manager):
+
+- One retro session per profile for the whole queue; the skill splits digests by size like the daily backfill (form: Batch shape).
+- Asked retros run at once, alone, ahead of the batch (form: Asked retros).
+- Paused scheduled retro: the queue holds; held items run once it is resumed (user's note, manager #1043). Missing task: held too, with the reason logged once (the Retro header shows count only, so the log is its home).
+- Lead time is a setting, `batchLeadMinutes`, default 60 (form: Batch lead time).
+- The lock is taken only around the writes, in this change, for `auto` runs (form: Ledger lock). The daily run and backfill keep their step 1 lock: they write through most of their steps.
+- The Retro header keeps the count only (form: Retro header).
+- Follow-ups, not built: the skip pre-check and the cache lifetime, both measured after a week of batching (manager settles).
+- Closes, clears and manager compactions all join the batch; the scheduled retro is found by its prompt; a batch time missed while the app was closed runs at the next start (Decided notices in the form).
+
+Out of scope: R46.8 (Artifact tool schema; Managers holds it); showing the batch time anywhere in the UI; the daily run's own lock.
+
+## File Structure
+
+wigley-ai-gui (all under `src/plugins/auto-retro/`):
+
+- create `main/batch-time.ts` — the pure batch-time rule; test `main/batch-time.test.ts`
+- modify `main/retro-queue.ts` — `served`, `running.items`, the `launching` and `served` events; test `main/retro-queue.test.ts`
+- modify `main/request-file.ts` — a request of several items; test `main/request-file.test.ts`
+- modify `main/start.ts` — reads `scheduling.state`, the batch timer, launches a batch; test `main/start.test.ts`
+- modify `manifest.ts` — the `batchLeadMinutes` setting, `reads.main` gains `scheduling`, the description
+- modify `CHANGELOG.md` (repo root) — one `### Changed` line under `## Unreleased`
+
+Boundary: app code names no `wigley:` skill (`AGENTS.md` § README, changelog and boundary): the scheduled retro is
+found from the picked strategy's command text, never a literal. `batch-time.ts` imports only scheduling's `contract.ts`
+and `schedule.ts`, as factory's `schedule-join.ts` does.
+
+`ai` (all under `wigley-ai-marketplace/plugins/wigley/`):
+
+- modify `scripts/retro/digest.py` — the `batches` command; test `scripts/retro/tests/test_digest.py`
+- modify `skills/retro/SKILL.md` — `auto` steps 1–3 and 7
+- modify `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json` — MINOR bump
+
+## Tasks
+
+> `wigley:make` ticks a box once its group is committed and proved, and sets `Status: done` in the
+> task document in the same change. The run is done when every box is ticked.
+
+Critical path: 02 → 03 → 05
+
+### Wave 1
+- [ ] [Batch time](01-batch-time.md)
+- [ ] [Queue and request for batches](02-queue-batches.md)
+- [ ] [Retro skill: batched digests and the narrow lock](04-skill-batches-lock.md)
+
+### Wave 2
+- [ ] [Main part launches batches](03-main-batches.md) — after 01, 02
+
+### Wave 3
+- [ ] [Doc re-read](05-doc-re-read.md) — after 03, 04
+- [ ] [Final verification](06-final-verification.md)
+
+## Run log
+
+Review base: <sha, written by wigley:make at preflight>
+
+### Groups
+### Contract changes
+### Rulings
+### Review rounds
+### Test gate
