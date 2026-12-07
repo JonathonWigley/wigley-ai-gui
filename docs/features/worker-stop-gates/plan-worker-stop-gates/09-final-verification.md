@@ -1,6 +1,6 @@
 # 09 — Final verification
 
-Status: in progress
+Status: done
 Type: Task
 Wave: 5 · Depends on: 08 (runs after the test gate, on the finished branch)
 Plan: [plan.md](plan.md)
@@ -39,3 +39,4 @@ No UX flow route: no screen changes.
 
 ## Proof
 
+Commit 86aa341f4 · proof: Live under --harness claude: 1 PASS (scratch profile lists the ai worktree's wigley at 99.0.0, no config problem); 2 PASS (blocked 1 of 2, 2 of 2, then through); 3 PASS (event: tests failed, let through after 2 nudges, Flagged stops in a row: 1, roots[0].diff set); 4 PASS (through first stop, tests/typecheck/lint passed, no flag); 5 PASS (commit then docs-only edit stay passed) · concerns: skip-marker text inside test data shows as Skipped tests (follow-up filed); managers.seed needs a domain before attaching a worker

@@ -839,6 +839,12 @@ User-facing features, those other work builds on first.
 - **Check entries for other repos' `auri.json`** — *needs a look call*: a `checks` section binds a gate to one repo's
   commands. Add entries for new-games-prototypes (its Unity tests) and for the ai repo's Python tests beyond the wigley plugin, once the
   commands and the paths that need each are chosen. Source: `docs/features/worker-stop-gates/design.md` § Check runs.
+- **A skip marker inside a string flags a skipped test** — *agent-ready*: the skipped-test read matches a
+  `skipMarkers` entry as plain text on each added line, so test data holding the marker text
+  (`skipMarkers: ['it.skip(']` in `checks-reader.test.ts:31` and `session-facts.test.ts:512`) shows as `Skipped
+  tests:` and flags every event of this repo's checks work while it lasts. Skip a marker inside a string literal, or
+  match it only at a call's start. Seen in the worker-stop-gates live check. Source:
+  `docs/features/worker-stop-gates/design.md` § Worker facts.
 
 ## Code cleanup
 

@@ -216,7 +216,7 @@ Critical path: 02 → 04 → 05 → 06 → 08
 
 ### Wave 5
 - [x] [Doc re-read](08-doc-reread.md) — after 06, 07
-- [ ] [Final verification](09-final-verification.md)
+- [x] [Final verification](09-final-verification.md)
 
 ## Run log
 
@@ -231,6 +231,7 @@ Review base: 6ba57f609
 - 05 · deep; follow-up fix worker deep for the 04 contract change and first-window baselines · f8411e80c 0030c3179 · diff read: STOP_GATE_HOOK, createStopGate, StopGate, rootLabel present; clockTime reused (contract change); typecheck and layers pass; oxfmt applied · concerns: a nudge may count after the hook script gave up at its 3 s deadline, so the next stop reads 2 of 2; a Bash edit before the window-start read settles goes unseen; start.test.ts fakes no checks dependency; relay README hook list, AGENTS.md entries and CHANGELOG left for 08; rootLabel has no unit row
 - 06 · hard · c4c9e4480 · diff read: StoppedWorker facts, gate, flagged present; typecheck and layers pass; oxfmt applied · concerns: start.test.ts fakes no checksMainKey so stopReport tests may fail; withinFactsWait repeats stop-gate's withinDeadline; a deduped second stop during the facts read loses the gate outcome if the first send is refused; AGENTS.md stop-reports entry stale
 - 08 · standard · 441612b28 · diff read: every listed doc edited; lint coverage runs at the test gate · concerns: AGENTS.md mailbox entry lacks StoppedWorker facts, gate, flagged and messagesOf
+- 09 · opus-low walker · 86aa341f4 · Live under --harness claude: 1 PASS (scratch profile lists the ai worktree's wigley at 99.0.0, no config problem); 2 PASS (blocked 1 of 2, 2 of 2, then through); 3 PASS (event: tests failed, let through after 2 nudges, Flagged stops in a row: 1, roots[0].diff set); 4 PASS (through first stop, tests/typecheck/lint passed, no flag); 5 PASS (commit then docs-only edit stay passed) · concerns: skip-marker text inside test data shows as Skipped tests (follow-up filed); managers.seed needs a domain before attaching a worker
 ### Contract changes
 - 05 clockText: as planned a new clockText in src/shared/clock-text.ts → as built the existing clockTime(at) (same local HH:MM); only rootLabel added · consumers: 06 imports clockTime
 - 04 CheckState (main agent's ruling on 05's report): gains paths: string[], the root's changed paths matching the kind's paths, so 05's never-ran line keeps the spec's '<path> and more' wording · consumers: 05, 06
