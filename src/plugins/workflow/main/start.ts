@@ -22,10 +22,7 @@ import {
 import { contributionsMainKey } from '../../contributions/contract';
 import { demoRunSlot } from '../../demo/contract';
 import { formsMainKey } from '../../forms/contract';
-import {
-  type MailboxMainEvents,
-  mailboxMainKey,
-} from '../../mailbox/contract';
+import { type MailboxMainEvents, mailboxMainKey } from '../../mailbox/contract';
 import {
   type SessionsMainEvents,
   sessionsMainKey,

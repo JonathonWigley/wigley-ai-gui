@@ -184,7 +184,13 @@ function sampleSteps(services: PageServices): readonly SampleStep[] {
     },
   });
   const planReadyBeat = (name: string, review: StageReviewState | null) =>
-    largeBeat(name, 'planReady', false, { checked: 0, reviewRounds: 0 }, review);
+    largeBeat(
+      name,
+      'planReady',
+      false,
+      { checked: 0, reviewRounds: 0 },
+      review,
+    );
   return [
     {
       id: 'small',

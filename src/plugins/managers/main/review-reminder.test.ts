@@ -495,7 +495,10 @@ describe('createReviewReminder', () => {
     {
       given: 'a stage a later, running turn took in',
       run: async ({ flows, finish }) => {
-        flows.set('w', heldFlow('w', { handOff: { messageId: 1, takenInTurn: 5 } }));
+        flows.set(
+          'w',
+          heldFlow('w', { handOff: { messageId: 1, takenInTurn: 5 } }),
+        );
         await finish('m', 4);
       },
       sent: [],

@@ -237,9 +237,7 @@ describe('workflow sample demo steps', () => {
     }
 
     expect(
-      shown
-        .filter((flow) => flow.review !== null)
-        .map((flow) => flow.review),
+      shown.filter((flow) => flow.review !== null).map((flow) => flow.review),
     ).toEqual(
       (['held', 'revising', 'released'] as const).map((state) => ({
         stage: 'planReady',

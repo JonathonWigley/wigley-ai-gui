@@ -253,54 +253,52 @@ describe('createStageReviews › hand-off', () => {
     );
   });
 
-  it.each<{ name: string; run: (subject: Reviews) => unknown; body: string }>(
-    [
-      {
-        name: 'stage-held with an empty subject',
-        run: (subject) => {
-          const held: SessionFlow = {
-            ...READY,
-            review: { ...FRESH, subject: '' },
-            reviewSendBacks: { '': 1 },
-          };
-          subject.setFlow(held);
-          subject.reviews.folded(COLD_READ, held);
-        },
-        body: [
-          'Worker "worker one" (row s1) is held at Large · Make for your review (plan approval).',
-          'Do one of these, each with session "s1":',
-          APPROVE_LINE,
-          '- send it back for changes: run_command workflow.sendBackReview with your note as arg (1 of 2 send-backs left)',
-          HAND_LINE,
-        ].join('\n'),
+  it.each<{ name: string; run: (subject: Reviews) => unknown; body: string }>([
+    {
+      name: 'stage-held with an empty subject',
+      run: (subject) => {
+        const held: SessionFlow = {
+          ...READY,
+          review: { ...FRESH, subject: '' },
+          reviewSendBacks: { '': 1 },
+        };
+        subject.setFlow(held);
+        subject.reviews.folded(COLD_READ, held);
       },
-      {
-        name: 'stage-sent-back with a subject',
-        run: (subject) =>
-          subject.reviews.sendBack('m1', 's1', '  tighten wave 2  '),
-        body: [
-          'Your manager "manager one" sent Make back (revising): tighten wave 2',
-          `Revise ${SUBJECT} as the note asks, then end your turn: the app holds Make for your manager's review again. 1 of 2 send-backs left.`,
-        ].join('\n'),
+      body: [
+        'Worker "worker one" (row s1) is held at Large · Make for your review (plan approval).',
+        'Do one of these, each with session "s1":',
+        APPROVE_LINE,
+        '- send it back for changes: run_command workflow.sendBackReview with your note as arg (1 of 2 send-backs left)',
+        HAND_LINE,
+      ].join('\n'),
+    },
+    {
+      name: 'stage-sent-back with a subject',
+      run: (subject) =>
+        subject.reviews.sendBack('m1', 's1', '  tighten wave 2  '),
+      body: [
+        'Your manager "manager one" sent Make back (revising): tighten wave 2',
+        `Revise ${SUBJECT} as the note asks, then end your turn: the app holds Make for your manager's review again. 1 of 2 send-backs left.`,
+      ].join('\n'),
+    },
+    {
+      name: 'stage-sent-back with an empty subject',
+      run: (subject) => {
+        subject.setFlow({ ...READY, review: { ...HELD, subject: '' } });
+        return subject.reviews.sendBack('m1', 's1', 'split task 3');
       },
-      {
-        name: 'stage-sent-back with an empty subject',
-        run: (subject) => {
-          subject.setFlow({ ...READY, review: { ...HELD, subject: '' } });
-          return subject.reviews.sendBack('m1', 's1', 'split task 3');
-        },
-        body: [
-          'Your manager "manager one" sent Make back (revising): split task 3',
-          "Revise your work as the note asks, then end your turn: the app holds Make for your manager's review again. 1 of 2 send-backs left.",
-        ].join('\n'),
-      },
-      {
-        name: 'stage-released',
-        run: (subject) => subject.reviews.acted('s1', null)(true),
-        body: 'The user acted on "worker one" (row s1) at Large · Make themselves, so its review ended: nothing waits on you.',
-      },
-    ],
-  )('HandOffTexts_FullBodies: $name', async ({ run, body }) => {
+      body: [
+        'Your manager "manager one" sent Make back (revising): split task 3',
+        "Revise your work as the note asks, then end your turn: the app holds Make for your manager's review again. 1 of 2 send-backs left.",
+      ].join('\n'),
+    },
+    {
+      name: 'stage-released',
+      run: (subject) => subject.reviews.acted('s1', null)(true),
+      body: 'The user acted on "worker one" (row s1) at Large · Make themselves, so its review ended: nothing waits on you.',
+    },
+  ])('HandOffTexts_FullBodies: $name', async ({ run, body }) => {
     const subject = startReviews(HELD_FLOW);
 
     await run(subject);

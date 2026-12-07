@@ -1636,17 +1636,17 @@ describe('workflow view review hold', () => {
     { fields: HELD, line: 'Make · plan approval' },
     { fields: REVISING, line: 'Make · revising' },
     { fields: RELEASED, line: 'Make · ready' },
-  ])('statusLine_ReviewRecord_ReadsStageStatusText ($line)', ({
-    fields,
-    line,
-  }) => {
-    const { view, held, put } = setUpReviewed();
-    view.stripPart.build(asHtml(new FakeElement('div')), 'a');
+  ])(
+    'statusLine_ReviewRecord_ReadsStageStatusText ($line)',
+    ({ fields, line }) => {
+      const { view, held, put } = setUpReviewed();
+      view.stripPart.build(asHtml(new FakeElement('div')), 'a');
 
-    put(flowOf('stub', fields, 'planReady'));
+      put(flowOf('stub', fields, 'planReady'));
 
-    expect(held.strips.at(-1)?.statusLine).toBe(line);
-  });
+      expect(held.strips.at(-1)?.statusLine).toBe(line);
+    },
+  );
 
   // Breaks: a countdown drawn while a review holds the stage, before main's
   // pause lands.

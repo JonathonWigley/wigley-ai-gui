@@ -950,7 +950,8 @@ describe('createStopReports', () => {
     },
     {
       given: 'a process end',
-      drop: (reports) => reports.finished({ sessionId: 'row-w', how: 'rested' }),
+      drop: (reports) =>
+        reports.finished({ sessionId: 'row-w', how: 'rested' }),
       sends: [ended(RESTED_FLOW_REPORT)],
     },
     {

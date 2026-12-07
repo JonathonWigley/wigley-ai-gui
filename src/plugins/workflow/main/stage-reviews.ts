@@ -592,12 +592,10 @@ function sendSafely(
   mailbox: Pick<MailboxMainExports, 'send'>,
   request: SendRequest,
 ): Promise<SendResult> {
-  return mailbox.send(request).catch(
-    (error: unknown): SendResult => ({
-      ok: false,
-      refusal: errorText(error),
-    }),
-  );
+  return mailbox.send(request).catch((error: unknown): SendResult => ({
+    ok: false,
+    refusal: errorText(error),
+  }));
 }
 
 // `counts` with `subject` at `count`, or without it when `count` is undefined.

@@ -334,12 +334,7 @@ describe('buildPageWorkflow › runAction', () => {
   it('runAction_DeclaredAction_PassesTheCaller', async () => {
     const { page, ran } = buildPage(LARGE);
 
-    await page.runAction?.(
-      's1',
-      'wigley-large-clearAndMake',
-      largeFlow(),
-      'm',
-    );
+    await page.runAction?.('s1', 'wigley-large-clearAndMake', largeFlow(), 'm');
 
     expect(ran).toEqual([['s1', 'wigley-large-clearAndMake', 'm']]);
   });
