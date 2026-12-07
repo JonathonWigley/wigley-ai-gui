@@ -149,6 +149,11 @@ Conventions:
   offscreen window runs no OS drag session, so the drive holds the drag through Chromium's drag
   interception and sends its `dragenter`, `dragover` and `drop` itself. While another debugger
   (DevTools) holds the page, the drag still presses and moves, but an HTML5 drag never drops.
+- A live check of a gesture — a drag, a press-and-hold, a resize — runs it through `drag`, `click` or `key`, which
+  press, move and release through the input pipeline, never through an event a `query` script dispatches: a
+  dispatched event skips the press and the moves a real drag needs, so it can pass while the gesture does nothing
+  (research R44.26; drag reorder in 1.63.0). Judge it by the state after, read with `query` or `screenshot`, not
+  by the handler having run.
 - `drag --hold` leaves the left button down at the drag's end point, so `query` and `screenshot`
   can read a style that shows only while the button is held; `release` lifts it there and returns
   the lines it caused. Until `release`, another `drag` or a `click` rejects with `A drag from

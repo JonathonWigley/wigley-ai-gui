@@ -1,0 +1,142 @@
+# Worker stop gates
+
+**Contents**
+
+- **Intent** — why a worker's stop is gated and its result checked.
+- **Practice** — where this follows other harnesses and where it differs (research R44).
+- **Check runs** — the `checks` plugin: which Bash calls are checks, and when a check is fresh.
+- **The stop gate** — what blocks a worker's stop, the nudge text, and the two-nudge limit.
+- **Worker facts** — what a `worker-stopped` event carries, read from git and the check runs.
+- **The manager's send-back** — what the manager does with the facts.
+- **Out of scope** — what this design leaves to other work.
+
+## Intent
+
+A worker of a manager must not stop with failing checks or with work it never reported, and its manager must see
+what the worker did as facts the app read, not as the worker's claim. Manager drag reorder shipped in 1.63.0 with
+tests green and renders signed off, yet a real press-and-drag did nothing: a passing unit run is not proof that a
+UI change works, so a live drive run is a check like any other, and a change to UI files needs a fresh one.
+
+The user settled the design in form 1796590457-7df1a057: block an unreported changed turn; block on a failed or
+stale check run, read from the worker's own tool calls, with check commands named in the plugin's `auri.json`; two
+nudges, then let the stop through, marked; the manager sees tests, diff stat, deleted or skipped tests, commits with
+push state and the gate's outcome; the manager sends work back by rule, at most twice, then raises it to the user; a
+live drive run is a check kind; only workers of a manager are gated.
+
+## Practice
+
+Research R44 (`~/Documents/ai/wigley-agents/research/reports/2026-12-06-worker-stop-gates/report.md`) checked how
+other harnesses gate a stop and review a result.
+
+**Follows:**
+
+- **The stop gate is a bounded nudge, not a verdict.** Hermes's verify-on-stop nudges a worker at most twice, and
+  only when edited code has no fresh passing check (R44.1); its Kanban worker must end on a terminal board call, gets
+  two nudges, then is booked as a protocol violation (R44.4). Here: two nudges, then the stop goes through, marked on
+  the manager's event with what was missing.
+- **Evidence is read, not claimed.** Hermes reads command exit codes and required CI checks (R44.2, R44.7); Gas Town's
+  `gt done` reads a clean tree and a commit (R44.19). Here the check runs come from the worker's Bash calls and their
+  results, and the diff, deleted tests and commits come from git.
+- **The send-back goes to the same worker.** Hermes's `kanban_request_changes` returns the card to the worker that
+  did it (R44.5). Here the manager sends a `handoff` to the worker naming the fact.
+
+**Differs:**
+
+- **The send-back is capped at two, then the user decides.** Hermes has no round cap (R44.6); Grok Build, Cursor,
+  OpenHands and CrewAI cap their loops at 3 to 5 (R44.20, R44.22, R44.23). The user's managers already cap form
+  send-backs at two (managers/D29), and this cap matches it.
+- **Freshness is the tree's content, not a clock.** Hermes's exit codes go stale after an edit only by time order
+  (R44.2). Here a check run records the work tree's content id when it finishes, and it is fresh while the tree still
+  has that content.
+- **Deleted and skipped tests are read at every stop.** No harness found does this at a stop; it exists only as a
+  reviewer's practice card (R44.9).
+- **A live run counts as a check.** Only evaluators that drive the running app with real input catch "tests green but
+  it does not work" (R44.24, R44.25), and none of them sits in a stop gate. Here a project names its live-run command
+  as a check kind, with the UI paths whose change needs it, and the drive skill holds the real-gesture rule (R44.26).
+
+## Check runs
+
+The `checks` plugin owns which Bash calls are checks and whether each is fresh. It reads the `checks` section of
+every installed plugin's `auri.json` (merged, like `liveView`; the `writing-auri-json` skill, checks):
+
+- `commands`: each `{ "kind", "repo"?, "paths"?, "program", "words", "valueFlags"? }`. `kind` is any name (`tests`,
+  `live`, `typecheck`); `repo` limits the entry to clones whose origin repo name it is; `paths` are repo-relative globs
+  whose change needs a fresh passing run of this kind; the rest is a command pattern, matched as `liveView` matches.
+- `testFiles`: each `{ "repo"?, "files", "skipMarkers" }`: the globs of test files, and the line texts that skip a test
+  (`it.skip(`, `[Ignore`).
+
+A **check run** is a main-agent or subagent Bash call of a session whose command matches a `commands` entry, read
+from the chat's tool entry when its result arrives: its kind, the command, `passed` (the result is not an error, which
+Claude Code sets on a non-zero exit), the time, and the **root**, the clone the command ran in (the folder its line
+`cd`s into, else the session's folder, taken to its git top folder). When the run finishes the plugin records the
+root's **content id**: the tree id of the working tree, untracked files included and ignored files left out, written
+through a temporary index so the clone's own index is untouched.
+
+A session's **roots** are the clones it changed: the git top folder of each file its agents wrote (`fileWritten`),
+and each check run's root.
+
+A kind is **required** in a root when the root's files changed since its base (below) match the entry's `paths`. Its
+**state** in that root is `passed` when its last run there passed and the root's content id still equals the run's,
+`failed` when its last run failed, `stale` when its last run passed but the content changed since, and `none` when it
+never ran there.
+
+## The stop gate
+
+The `stop-gate` Stop hook (`agent-plugin/scripts/stop-gate/hook.py`) asks the app's `managers.stopGate` handler at
+each stop of a main agent in an app session. It answers only for a worker of a manager; any other session passes.
+
+A stop is **blocked** when either holds:
+
+- **Unreported change.** The turn changed a root — wrote a file, or moved a root's HEAD since the turn started — and
+  ends with none of: a message to the manager sent in this turn, an open form the worker owns, its own subagents or
+  background tasks still running, a plan box ticked in this turn.
+- **Check not passing.** A required kind's state is `failed`, `stale` or `none` in a root the session changed, and the
+  turn sent the manager no `blocker` or `question` (a worker that asks for help may stop with a failing check).
+
+The block's reason names each missing item and how to clear it, one line each:
+
+- `This turn changed <root> and reported nothing: send your manager a result, question or blocker, or tick the plan box.`
+- `<kind> failed: the last \`<command>\` in <root> failed at <HH:MM>. Fix it and run it again, or send your manager a blocker naming the failure.`
+- `<kind> is stale: <root> changed after the last passing \`<command>\` at <HH:MM>. Run it again.`
+- `<kind> never ran: <root> changed <path> and more, which need a passing <kind> run.`
+
+**Two nudges.** The handler counts the blocks of one worker since its last stop that went through. The first two
+stops with something missing are blocked; the third goes through, and the gate's outcome (`letThrough`, with what
+was still missing) rides on the manager's event. A stop with nothing missing goes through and resets the count. Claude
+Code's own block cap (8 in a row, R44.10) is never reached.
+
+## Worker facts
+
+Each `worker-stopped` event's `data` carries the worker's facts, read when the event is built, for each root:
+
+- `branch` and `base`: the merge base of HEAD with the clone's default remote branch (`origin/HEAD`, else
+  `origin/main`); with no remote, the first commit the session saw.
+- `diff`: files changed, lines added and removed, from `base` to the working tree, untracked files included.
+- `deletedTests`: test files (`testFiles.files`) deleted since `base`.
+- `skippedTests`: lines added since `base` in test files that hold a `skipMarkers` text, as `path:line`.
+- `commits`: the commits since the last event's HEAD for this worker (since `base` on the first), newest first, each
+  with its subject and `pushed`, true when a remote branch holds it.
+
+and for the worker: `checks`, each required kind's state per root with its last command and time; `gate`, the last
+stop's outcome (`nudges`, `letThrough`, `missing`) or null when the gate never blocked; and `flagged`, how many of this
+worker's events in a row carried a flag. An event is **flagged** when a check is not `passed`, a test was deleted or
+skipped, or the gate let the stop through. The event's body adds one line each for checks, diff, deleted or skipped
+tests, commits and the gate, and `Flagged stops in a row: <n>.` when `flagged` is past 0.
+
+A fact that fails to read (git missing, a root deleted) shows as `unknown` with the reason, and never holds back the
+event.
+
+## The manager's send-back
+
+`agent-plugin/rules/manager.md` § When a worker stops holds the rule: a flagged event goes back to the worker as a
+`handoff` naming each flag, unless the worker's own message accounts for that flag in so many words (a test the plan
+deletes, a check the user waived). At `Flagged stops in a row: 3` the two send-backs are spent: the manager asks the
+user in its own form, with the flags and what the worker said.
+
+## Out of scope
+
+- The look sign-off gate (V6), the subagent finish seam (G5), commit and push events (G3), the close-time check
+  (G10) and prompt or agent hooks (G12): their own follow-ups in `docs/features/followups.md`.
+- The drag-reorder root cause: fixed in 1.67.1 by its own worker. This design adds only the check kind and the drive
+  skill's real-gesture rule.
+- Sessions with no manager: no gate.

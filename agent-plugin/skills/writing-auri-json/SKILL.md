@@ -1,6 +1,6 @@
 ---
 name: writing-auri-json
-description: "Writing an agent plugin's `auri.json`, the file that binds the Auri app's generic features — workflows, plan format, retro, backlog, factory, docs, live view and labels — to a plugin's own skills, folders and commands. Use when creating or changing an `auri.json`, declaring a workflow, when the app shows a config problem naming a plugin, or when a feature shows its empty state though a plugin should bind it."
+description: "Writing an agent plugin's `auri.json`, the file that binds the Auri app's generic features — workflows, plan format, retro, backlog, factory, docs, live view, labels and checks — to a plugin's own skills, folders and commands. Use when creating or changing an `auri.json`, declaring a workflow, when the app shows a config problem naming a plugin, or when a feature shows its empty state though a plugin should bind it."
 ---
 
 **Contents**
@@ -16,6 +16,7 @@ description: "Writing an agent plugin's `auri.json`, the file that binds the Aur
 - **docs** — global folders, the wiki main page, skill link prefixes.
 - **liveView** — command patterns and the probe.
 - **labels** — the doc-trial script Labels mode runs.
+- **checks** — the check commands a worker's stop gate reads, and the test files.
 - **Checking it** — what done looks like.
 
 ## Intent
@@ -32,7 +33,7 @@ config problem.
 - `"$schema"` is optional, and the app ignores its value. The app writes the file's JSON schema at each start to
   `~/.config/wigley-ai-gui/plugins/_types/auri.schema.json`: point `$schema` there for editor checks.
 - Every other top-level key is a **feature key**: `workflows`, `planFormat`, `retro`, `backlog`, `factory`, `docs`,
-  `liveView`, `labels`. A key no feature reads is ignored and logged.
+  `liveView`, `labels`, `checks`. A key no feature reads is ignored and logged.
 - No path field resolves against the working folder: a path starts with `/` or `~`, or is relative to the plugin's
   root where its field says so.
 
@@ -50,7 +51,7 @@ config problem.
   still load.
 - **Picks.** `retro`, `backlog`, `factory` and `labels` run one plugin's section at a time: with one installed it
   runs; with several, the user picks one in Settings (`auto-retro.strategy`, `backlog.strategy`, `factory.strategy`,
-  `labels.strategy`). `docs` and `liveView` merge every plugin's section. Each declared workflow runs unless the user
+  `labels.strategy`). `docs`, `liveView` and `checks` merge every plugin's section. Each declared workflow runs unless the user
   switches it off in Settings (`workflow.off`). `planFormat` is read per workflow, from the workflow's own plugin.
 
 ## workflows
@@ -220,6 +221,38 @@ the folders the `labels criteria` reply names in `watch`. A relative path or a b
 
 ```json
 "labels": { "script": "~/tools/doc-trial/doc-trial" }
+```
+
+## checks
+
+The commands a manager's worker runs to check its work, and its test files. The worker stop gate blocks a stop while a
+check the change needs failed, went stale or never ran, and the manager's stop event reports each check's state and
+the tests deleted or skipped (`docs/features/worker-stop-gates/design.md`).
+
+| Field       | Meaning                                                                                                                       |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `commands`  | Check commands: `{ "kind", "repo"?, "paths"?, "program", "words", "valueFlags"? }`.                                        |
+| `testFiles` | Test files: `{ "repo"?, "files", "skipMarkers" }`.                                                                            |
+
+- `kind` names the check (`tests`, `live`, `typecheck`); the app treats every kind alike.
+- `repo` limits an entry to clones whose origin repo name it is (`acme-app`); left out, the entry applies to every
+  clone.
+- `paths` are repo-relative globs (`*` inside a segment, `**` any number of segments): a change to a matching file
+  needs a fresh passing run of this kind. Left out, the kind is never required, and only a failed run counts.
+- `program`, `words` and `valueFlags` are a command pattern, matched as `liveView` matches. A Bash call whose
+  command matches is a run of that kind, in the clone its line `cd`s into or else the session's folder; it passed
+  when its result is not an error.
+- `files` are repo-relative globs of test files, and `skipMarkers` the texts whose appearance on an added line skips
+  a test (`it.skip(`, `[Ignore`).
+
+```json
+"checks": {
+  "commands": [
+    { "kind": "tests", "repo": "acme-app", "paths": ["src/**"], "program": "npm", "words": ["test"] },
+    { "kind": "live", "repo": "acme-app", "paths": ["src/**/page/**"], "program": "npm", "words": ["run", "drive"] }
+  ],
+  "testFiles": [{ "repo": "acme-app", "files": ["**/*.test.ts"], "skipMarkers": ["it.skip(", "describe.skip(", "it.todo("] }]
+}
 ```
 
 ## Checking it
