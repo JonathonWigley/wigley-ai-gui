@@ -97,7 +97,7 @@ import {
 import { FLOWS_FILE } from './flow-store';
 import { RUNS_FILE, type RunLogLine } from './run-log';
 import { SESSION_NOTE } from './session-note';
-import { workflowMainPart } from './start';
+import { PLAN_READ_WAIT_MS, workflowMainPart } from './start';
 import { SET_WORKFLOW_STEP_TOOL } from './step-tool';
 import { TASK_LEDGER_DEBOUNCE_MS } from './task-ledger-watch';
 
@@ -3063,6 +3063,16 @@ const MADE = [
 const mailOf = (workflow: ReturnType<typeof startWorkflowPart>) =>
   workflow.mail.sent.map((request) => [request.kind, request.to]);
 
+// A turn end folded into planReady, held for m1 over the plan file.
+const HELD_TURN_END = {
+  stage: 'planReady',
+  turnRunning: false,
+  review: { state: 'held', reviewer: 'm1', subject: PLAN_FILE },
+};
+
+// The starts of the lines the part logs about a turn end's plan read.
+const PLAN_READ_LOGS = ['plan file not read', 'plan read for s1'];
+
 // The sample Large with s1 reviewed by `reviewer` (none for null), its
 // countdown at AUTO_START, run through a feature turn into planReady.
 async function startAtPlanReady(
@@ -3121,35 +3131,95 @@ describe('workflowMainPart › stage review', () => {
   );
 
   // Breaks if a live turn end folds before the plan written in its turn is
-  // read, or a failed read drops the turn end.
-  it.each([
+  // read, a failed or hung read drops the turn end, or a later event or clear
+  // of the session folds ahead of the waiting turn end.
+  it.each<{
+    name: string;
+    read: 'lands' | 'fails' | 'hangs' | 'heldUntilReleased';
+    after: AgentEvent[];
+    clearsInTheWait: boolean;
+    waitMs: number;
+    ended: object;
+    lastRunning: boolean;
+    logged: string[];
+  }>([
     {
       name: 'a plan written in the turn, not yet read: held in the same write',
-      failsRead: false,
-      ended: {
-        stage: 'planReady',
-        turnRunning: false,
-        review: { state: 'held', reviewer: 'm1', subject: PLAN_FILE },
-      },
+      read: 'lands',
+      after: [],
+      clearsInTheWait: false,
+      waitMs: 0,
+      ended: HELD_TURN_END,
+      lastRunning: false,
+      logged: [],
     },
     {
       name: 'the plan read fails: the turn still ends',
-      failsRead: true,
+      read: 'fails',
+      after: [],
+      clearsInTheWait: false,
+      waitMs: 0,
       ended: { stage: 'explore', turnRunning: false, review: null },
+      lastRunning: false,
+      logged: ['plan file not read'],
+    },
+    {
+      name: 'the plan read never settles: the turn ends at the wait limit',
+      read: 'hangs',
+      after: [],
+      clearsInTheWait: false,
+      waitMs: PLAN_READ_WAIT_MS,
+      ended: { stage: 'explore', turnRunning: false, review: null },
+      lastRunning: false,
+      logged: ['plan read for s1'],
+    },
+    {
+      name: 'a turn start in the same burst folds after the held turn end',
+      read: 'lands',
+      after: [{ type: 'turnStarted', at: 2 }],
+      clearsInTheWait: false,
+      waitMs: 0,
+      ended: HELD_TURN_END,
+      lastRunning: true,
+      logged: [],
+    },
+    {
+      name: 'a /clear during the read folds after the held turn end',
+      read: 'heldUntilReleased',
+      after: [],
+      clearsInTheWait: true,
+      waitMs: 0,
+      ended: HELD_TURN_END,
+      lastRunning: false,
+      logged: [],
     },
   ])(
     'TurnEnded_FoldsAfterThePlanRead: $name',
-    async ({ failsRead, ended }) => {
+    async ({
+      read,
+      after,
+      clearsInTheWait,
+      waitMs,
+      ended,
+      lastRunning,
+      logged,
+    }) => {
       const files = createMemoryFiles();
-      const project: MemoryFiles = failsRead
-        ? {
-            ...files,
-            read: (path) =>
-              path === PLAN_FILE
-                ? Promise.reject(new Error('EACCES'))
-                : files.read(path),
-          }
-        : files;
+      let releaseRead: () => void = () => undefined;
+      const released = new Promise<void>((release) => {
+        releaseRead = () => release();
+      });
+      const planReads: Record<typeof read, () => Promise<string>> = {
+        lands: () => files.read(PLAN_FILE),
+        fails: () => Promise.reject(new Error('EACCES')),
+        hangs: () => new Promise<string>(() => undefined),
+        heldUntilReleased: () => released.then(() => files.read(PLAN_FILE)),
+      };
+      const project: MemoryFiles = {
+        ...files,
+        read: (path) =>
+          path === PLAN_FILE ? planReads[read]() : files.read(path),
+      };
       const workflow = startWithLarge({ project });
       workflow.presenters.set('s1', 'm1');
       await files.write(PLAN_FILE, PLAN);
@@ -3161,15 +3231,30 @@ describe('workflowMainPart › stage review', () => {
       await workflow.liveBurst([
         { type: 'fileWritten', at: 1, agentId: 'main', path: PLAN_FILE },
         { type: 'turnEnded', at: 1 },
+        ...after,
       ]);
+      if (clearsInTheWait) {
+        await workflow.emit(
+          'sessions.hostSessionChanged',
+          session('s1', 'h2'),
+        );
+        await workflow.clearConversation();
+      }
+      releaseRead();
+      await settled();
+      workflow.time.advance(waitMs);
+      await settled();
 
       const firstIdle = workflow.sent
         .slice(writesBefore)
         .find((flow) => !flow.turnRunning);
       expect(firstIdle).toMatchObject(ended);
+      expect(workflow.lastFlow()?.turnRunning).toBe(lastRunning);
       expect(
-        workflow.logged.some((line) => line.startsWith('plan file not read')),
-      ).toBe(failsRead);
+        PLAN_READ_LOGS.filter((prefix) =>
+          workflow.logged.some((line) => line.startsWith(prefix)),
+        ),
+      ).toEqual(logged);
     },
   );
 

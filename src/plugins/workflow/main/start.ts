@@ -108,6 +108,8 @@ type WorkflowApi = MainApi<
     QualifiedEvents<'mailbox', MailboxMainEvents>
 >;
 
+export const PLAN_READ_WAIT_MS = 5_000;
+
 // Folds each owned Chat-tab session's agent events and session events into its
 // flow through the registered workflows, keeps the flows in `flows.json` keyed
 // by host session id, opens at start each row chat already holds as its open
@@ -145,8 +147,9 @@ type WorkflowApi = MainApi<
 // workflow's plan through the plan capability, and once flows load runs its
 // plan watch, `set_workflow_plan` and plan report files. A live turn end of a
 // flow that follows a plan folds once the plan watch read the plan again, so
-// a plan written in the turn is in the flow the turn end folds into; the
-// session's later agent events fold after it, in arrival order.
+// a plan written in the turn is in the flow the turn end folds into, or after
+// `PLAN_READ_WAIT_MS` without it, logged; the session's later agent events and
+// clears fold after it, in arrival order.
 // Holds a flow on a stage that declares `review` for the reviewer its
 // presenter route names (`stage-reviews.ts`): every full fold runs the review
 // step before it is saved, each open, presenter change and the demo's end
@@ -244,6 +247,8 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     });
     const observers: WorkflowObserver[] = [];
     const bases = new Map<string, FlowBase>();
+    const titleOf = (sessionId: string) =>
+      sessions.label(sessionId) ?? sessionId;
 
     const putFlow = (next: SessionFlow, origin: SignalOrigin) => {
       if (origin === 'live') {
@@ -620,7 +625,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         return route !== null && route.reviews ? route.presentIn : null;
       },
       isDemoRunning,
-      title: (rowId) => sessions.label(rowId) ?? rowId,
+      title: titleOf,
       mailbox,
       onReceipt: (listener) => events.on('mailbox.receipt', listener),
       onTurnStarted: (listener) =>
@@ -818,27 +823,69 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         }, undefined);
       },
     );
+    // Per session, the folds behind a turn end still waiting on its plan read;
+    // a later agent event or clear of the session folds after them.
+    const foldsWaiting = new Map<string, Promise<void>>();
+    const waitBehind = (sessionId: string, folding: Promise<void>) => {
+      const folded = folding.catch((error: unknown) => {
+        log(`fold of ${sessionId} not applied: ${errorText(error)}`);
+      });
+      foldsWaiting.set(sessionId, folded);
+      void folded.then(() => {
+        if (foldsWaiting.get(sessionId) === folded) {
+          foldsWaiting.delete(sessionId);
+        }
+      });
+    };
+    // Runs `fold` once the session's waiting folds settle, at once with none,
+    // and not after a stop; a wait `fold` returns holds the session's later
+    // folds behind it.
+    const foldInOrder = (
+      sessionId: string,
+      fold: () => Promise<void> | null,
+    ) => {
+      const waiting = foldsWaiting.get(sessionId);
+      const folding =
+        waiting === undefined
+          ? fold()
+          : waiting.then(() =>
+              isStopped ? undefined : (fold() ?? undefined),
+            );
+      if (folding !== null) {
+        waitBehind(sessionId, folding);
+      }
+    };
     events.on('sessions.hostSessionChanged', ({ id, info }) => {
       const hostSessionId = info.sessionId;
-      void whenReady(() => {
-        if (hostSessionId !== null) {
-          store.rekey(id, hostSessionId);
-        }
-        turnWork.forget(id);
-        runMeter.cleared(id);
-        apply(id, { type: 'cleared' }, 'live');
-      }, undefined);
+      void whenReady(
+        () =>
+          foldInOrder(id, () => {
+            if (hostSessionId !== null) {
+              store.rekey(id, hostSessionId);
+            }
+            turnWork.forget(id);
+            runMeter.cleared(id);
+            apply(id, { type: 'cleared' }, 'live');
+            return null;
+          }),
+        undefined,
+      );
     });
     // Heard after `sessions.hostSessionChanged`; `sessionId` is the flow's key.
     events.on('chat.sessionCleared', ({ sessionId }) => {
-      void whenReady(() => {
-        turnWork.forget(sessionId);
-        apply(
-          sessionId,
-          { type: 'conversationCleared', at: clock.now() },
-          'live',
-        );
-      }, undefined);
+      void whenReady(
+        () =>
+          foldInOrder(sessionId, () => {
+            turnWork.forget(sessionId);
+            apply(
+              sessionId,
+              { type: 'conversationCleared', at: clock.now() },
+              'live',
+            );
+            return null;
+          }),
+        undefined,
+      );
     });
     events.on('sessions.ended', ({ sessionId }) => {
       void whenReady(() => {
@@ -873,10 +920,29 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       }
     };
 
+    // Resolves once `planRead` settles, or after `PLAN_READ_WAIT_MS`, logged.
+    const planReadOrWaitLimit = (
+      sessionId: string,
+      planRead: Promise<void>,
+    ) =>
+      new Promise<void>((resolve) => {
+        const limit = services.timers.set(() => {
+          log(
+            `plan read for ${titleOf(sessionId)} still running after ${PLAN_READ_WAIT_MS / 1000}s: turn end folds without it`,
+          );
+          resolve();
+        }, PLAN_READ_WAIT_MS);
+        void planRead.then(() => {
+          services.timers.clear(limit);
+          resolve();
+        });
+      });
+
     // Folds the agent event's signals in order. A live turn end waits for the
-    // plan watch's read of the plan its flow follows, then folds with the
-    // signals after it: returns that wait, else null once all folded. A read
-    // that fails is logged by the plan watch, and the turn end still folds.
+    // plan watch's read of the plan its flow follows, within the wait limit,
+    // then folds with the signals after it: returns that wait, else null once
+    // all folded. A read that fails is logged by the plan watch, and the turn
+    // end still folds; a read past the limit signals its plan when it lands.
     const foldAgentEvent = ({
       sessionId,
       hostSessionId,
@@ -898,10 +964,10 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       for (const [index, signal] of signals.entries()) {
         const planRead =
           signal.type === 'turnEnded' && !replayed
-            ? (planCapability?.readPlan(sessionId) ?? null)
+            ? (planCapability?.readPlanBeforeTurnEnd(sessionId) ?? null)
             : null;
         if (planRead !== null) {
-          return planRead.then(() => {
+          return planReadOrWaitLimit(sessionId, planRead).then(() => {
             if (isStopped || store.get(sessionId) === null) {
               return;
             }
@@ -915,31 +981,11 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       return null;
     };
 
-    // Per session, the fold of its agent events behind a turn end still waiting
-    // on its plan read; a later event of the session folds after it.
-    const agentEventsWaiting = new Map<string, Promise<void>>();
-    const waitBehind = (sessionId: string, folding: Promise<void>) => {
-      const folded = folding.catch((error: unknown) => {
-        log(`agent event of ${sessionId} not folded: ${errorText(error)}`);
-      });
-      agentEventsWaiting.set(sessionId, folded);
-      void folded.then(() => {
-        if (agentEventsWaiting.get(sessionId) === folded) {
-          agentEventsWaiting.delete(sessionId);
-        }
-      });
-    };
     events.on('chat.agentEvent', (heard) => {
-      void whenReady(() => {
-        const waiting = agentEventsWaiting.get(heard.sessionId);
-        const folding =
-          waiting === undefined
-            ? foldAgentEvent(heard)
-            : waiting.then(() => foldAgentEvent(heard) ?? undefined);
-        if (folding !== null) {
-          waitBehind(heard.sessionId, folding);
-        }
-      }, undefined);
+      void whenReady(
+        () => foldInOrder(heard.sessionId, () => foldAgentEvent(heard)),
+        undefined,
+      );
     });
 
     // The tool session a self-test call stands for, under the flow's host id.

@@ -44,8 +44,9 @@ import {
 // its folder tries again. Each failure of an open watch is logged, and a
 // folder's watch that fails more than `MAX_WATCH_REOPENS` times with no change
 // heard on it between stops listing again; a later list still reopens it.
-// `readNow` reads at once, while the watch opens too, and resolves once the
-// session's newest read settled, its signal given; null with no watch open or
+// `readNow` runs the pass `check` runs on an open watch, and reads alone while
+// the watch opens; it resolves once the session's newest list and then its
+// newest read settled, the read's signal given; null with no watch open or
 // opening.
 export interface FollowedPlan {
   dir: string | null;
@@ -149,7 +150,9 @@ export function createPlanWatch(deps: {
   const latestLists = new Map<string, number>();
   const latestGitWatches = new Map<string, number>();
   const latestWorktreesSyncs = new Map<string, number>();
-  // The session's newest read, until its watch moves or closes.
+  // The session's newest list and newest read, until its watch moves or
+  // closes.
+  const newestLists = new Map<string, Promise<void>>();
   const newestReads = new Map<string, Promise<void>>();
 
   const generationOf = (sessionId: string) => generations.get(sessionId) ?? 0;
@@ -196,6 +199,7 @@ export function createPlanWatch(deps: {
     ]) {
       latest.delete(sessionId);
     }
+    newestLists.delete(sessionId);
     newestReads.delete(sessionId);
     nextGeneration(sessionId);
   };
@@ -276,17 +280,21 @@ export function createPlanWatch(deps: {
     );
   };
 
-  // Resolves once the session's newest read settled: a read a newer one
-  // started after gives no signal, so the wait moves on to the newer one.
-  const newestReadSettled = async (sessionId: string) => {
-    let reading = newestReads.get(sessionId);
-    while (reading !== undefined) {
-      await reading;
-      const newest = newestReads.get(sessionId);
-      if (newest === reading) {
+  // Resolves once the session's newest call in `newest` settled: a list or
+  // read a newer one started after is dropped, so the wait moves on to the
+  // newer one.
+  const newestSettled = async (
+    newest: Map<string, Promise<void>>,
+    sessionId: string,
+  ) => {
+    let running = newest.get(sessionId);
+    while (running !== undefined) {
+      await running;
+      const latest = newest.get(sessionId);
+      if (latest === running) {
         return;
       }
-      reading = newest;
+      running = latest;
     }
   };
 
@@ -399,7 +407,10 @@ export function createPlanWatch(deps: {
       entry.copyWatches = next;
       read(sessionId, entry);
     };
-    list().catch(logFailure(entry, 'plan copies not listed'));
+    newestLists.set(
+      sessionId,
+      list().catch(logFailure(entry, 'plan copies not listed')),
+    );
   };
 
   // Keeps a watch on git's `worktrees` folder while it exists: its entries are
@@ -586,8 +597,14 @@ export function createPlanWatch(deps: {
       if (current === undefined || current.status === 'gone') {
         return null;
       }
-      read(sessionId, current);
-      return newestReadSettled(sessionId);
+      if (current.status === 'opening') {
+        read(sessionId, current);
+        return newestSettled(newestReads, sessionId);
+      }
+      listAgain(sessionId, current);
+      return newestSettled(newestLists, sessionId).then(() =>
+        newestSettled(newestReads, sessionId),
+      );
     },
     dispose() {
       for (const sessionId of watched.keys()) {

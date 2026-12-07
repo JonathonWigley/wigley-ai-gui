@@ -308,6 +308,27 @@ describe('startPlanCapability', () => {
     expect(subject.lastFlow()?.stage).toBe('closed');
   });
 
+  // Breaks if a turn end the read before it served checks the plan again, or
+  // a turn end no read served skips its check.
+  it.each([
+    { name: 'the plan read before the turn end', readsFirst: true },
+    { name: 'no read before the turn end', readsFirst: false },
+  ])('TurnEnded_ReadsThePlanOncePerTurnEnd: $name', async ({ readsFirst }) => {
+    const subject = await startInMake({ silent: true });
+    const readsBefore = subject.projectReads.length;
+
+    if (readsFirst) {
+      await subject.capability.readPlanBeforeTurnEnd('s1');
+    }
+    await subject.signal({ type: 'turnEnded' });
+
+    expect(
+      subject.projectReads
+        .slice(readsBefore)
+        .filter((path) => path === PLAN_FILE),
+    ).toEqual([PLAN_FILE]);
+  });
+
   it('planFileWrittenAfterPlanGone_ReadsThePlanAgain', async () => {
     const subject = await startInMake();
     subject.project.remove(PLAN_DIR);
