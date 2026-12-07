@@ -387,9 +387,9 @@ describe('parsePlaytestCommand', () => {
       result: null,
     },
     {
-      given: 'subshell',
+      given: 'a run in a subshell',
       command: `(unity command editor_play --project-path ${P})`,
-      result: null,
+      result: start(P),
     },
     {
       given: 'bash -c',
