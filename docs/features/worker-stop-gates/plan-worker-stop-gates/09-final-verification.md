@@ -11,21 +11,26 @@ Live checks, run by `wigley:make` in its own session after the test gate. The in
 blocking path is checked live, not only in unit tests.
 
 1. **Config loads** (expected). Point the dev app at the `ai` worktree's wigley plugin from 07 (or a fixture plugin
-   folder holding the same `checks` section, if the drive cannot read an uninstalled plugin) and confirm the title bar
-   shows no config problem and `checks` lists in the feature contributions.
-2. **The gate blocks and lets through** (low-confidence: depends on the fake harness running a Stop hook; when it
-   cannot, run `agent-plugin/scripts/stop-gate/hook.py stop` by hand against the dev app's relay with a crafted Stop
-   payload and `WIGLEY_SESSION_ROW` of a seeded worker row, as completion-check's verification did). Seed a manager
-   with one worker in a temp clone; have the worker write a file and run a failing `npm test`-matching command; stop
-   it three times. Expect: blocked with the unreported and `tests failed` lines and `1 of 2`, then `2 of 2`, then
-   through.
-3. **The manager's event** (expected). After step 2, read the manager's mailbox (`mailbox` drive query or
-   `read_messages` from the seeded manager): one `worker-stopped` with `Checks: tests failed …`,
+   folder holding the same `checks` section, if the drive cannot read an uninstalled plugin) and confirm, by
+   `screenshot` of the title bar (or `query` of its config-problem element), that no config problem names `wigley`.
+2. **The gate blocks and lets through** (low-confidence: needs the real CLI). Steps 2–5 run under
+   `npm run drive -- start --harness claude` (the drive skill: only the real Claude CLI runs Bash tools and Stop hooks;
+   the fake harness runs neither), and the Proof names the harness that ran. Set up a temp clone first: `git init`,
+   an `origin` remote whose URL ends `/wigley-ai-gui.git` (so `originRepoName` reads `wigley-ai-gui` and 07's entries
+   apply), a `package.json` whose `test` script is `exit 1`, one commit. Seed a manager with one worker in that clone;
+   have the worker write `src/x.ts` (matches `tests`' `src/**`) and run `npm test`; stop it three times. Expect:
+   blocked with the unreported line, the `tests failed` line and `1 of 2`; then `2 of 2`; then through.
+   A hand-run `agent-plugin/scripts/stop-gate/hook.py stop` with a crafted payload checks only the hook's wire
+   (blocks on `remind: true`): it has no chat events, so it cannot show the gate's lines and never stands in for this
+   step.
+3. **The manager's event** (expected). After step 2, read the manager's mail with `read_messages` from the seeded
+   manager session, or by `screenshot` of its Messages section: one `worker-stopped` with `Checks: tests failed …`,
    `Stop gate: let through after 2 nudges…` and `Flagged stops in a row: 1.`, and `data.facts.roots[0].diff` set.
-4. **Fresh pass clears it** (expected). In the same worker, run the check so it passes, send a `result`, stop:
-   through on the first stop; the next event shows `tests passed` and no flagged line.
+4. **Fresh pass clears it** (expected). In the same worker: edit the `test` script to `exit 0`, run `npm test`, then
+   send a `result`, then stop (the edit comes before the run, so the run is fresh): through on the first stop; the
+   next event shows `tests passed` and no flagged line.
 5. **Freshness by content** (expected). After a passing run, commit the tested content without editing: the state
-   stays `passed`.
+   stays `passed`; then edit only a `docs/` file: `tests` stays `passed`.
 
 Dropped (covered by tests): deleted and skipped test detection (`session-facts.test.ts`), the subagent and
 non-worker passes (`stop-gate.test.ts`, `test_hook.py`), the repo scoping of command entries (`check-runs.test.ts`).

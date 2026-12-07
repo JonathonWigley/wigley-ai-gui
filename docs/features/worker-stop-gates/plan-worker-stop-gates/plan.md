@@ -74,13 +74,14 @@ Edit/Write (fileWritten) ──────────────────�
 
 Claude Code Stop ─▶ stop-gate/hook.py ─▶ managers.stopGate(session)
                        worker of a manager? no ─▶ pass
-                       facts = checks.factsOf(worker, heads at last pass)
+                       facts = checks.factsOf(worker, {})   (2 s cap, else pass)
+                       changed = written, or head/contentId ≠ baseline, since the last pass-through
                        missing = unreported change ∪ checks not passed (unless blocker/question sent)
-                       missing empty ─▶ pass, nudges = 0
+                       missing empty ─▶ pass, nudges = 0, baselines recorded
                        nudges < 2 ─▶ block with one line per missing item, nudges += 1
                        else ─▶ pass, outcome {letThrough, nudges: 2, missing}
 chat.turnFinished ─▶ stop-reports: facts = checks.factsOf(worker, heads at last event)
-                       flagged? streak += 1 : streak = 0
+                       needsManager? (flagged? streak += 1 : streak = 0) : streak unchanged
                        worker-stopped {…, facts, gate, flagged} + body lines ─▶ manager
 manager (manager.md): flagged, streak 1–2 ─▶ handoff naming the flags; streak 3 ─▶ own form to the user
 ```
@@ -132,13 +133,15 @@ export interface CommandMatch {
   pattern: CommandPattern;     // the matching pattern, from the list passed in
   words: readonly string[];    // the matching segment's words, quotes removed
   cdFolder: string | null;     // the folder the line `cd`s into before that segment, variables expanded; null for none or unreadable
-  projectPath: string | null;  // the pattern's projectPathFlag value, else projectPathVariable as set, else cdFolder
+  projectPath: string | null;  // the projectPathFlag value; else, for a pattern with projectPathVariable, that variable, else cdFolder; else null
+  exit: 'own' | 'chain' | 'hidden'; // how far the line's exit code speaks for this segment: last segment / only && after / | ; || & after
 }
 export function matchCommand(command: string, patterns: readonly CommandPattern[]): CommandMatch | null;
+export function matchAllCommands(command: string, patterns: readonly CommandPattern[]): CommandMatch[]; // one per matching segment, line order
 // The last segment that matches any pattern wins; within a segment the first pattern in list order wins.
 
 // src/contracts/contributions.ts
-export interface CheckCommand extends CommandPattern { kind: string; repo?: string; paths?: string[] }
+export interface CheckCommand extends CommandPattern { kind: string; repo?: string; paths?: string[]; whole?: boolean }
 export interface TestFiles { repo?: string; files: string[]; skipMarkers: string[] }
 export interface ChecksContribution { commands: CheckCommand[]; testFiles: TestFiles[] }
 
@@ -157,7 +160,7 @@ export interface GitPushedCommit { sha: string; subject: string; pushed: boolean
 export type CheckStateKind = 'passed' | 'failed' | 'stale' | 'none';
 export interface CheckState { kind: string; root: string; state: CheckStateKind; command: string | null; at: number | null }
 export interface RootFacts {
-  root: string; branch: string | null; head: string | null; base: string | null;
+  root: string; branch: string | null; head: string | null; base: string | null; contentId: string | null;
   diff: DiffStat | null; deletedTests: string[]; skippedTests: string[]; commits: GitPushedCommit[];
   unknown: string | null;      // why a fact could not be read; the others are null or [] then
 }
@@ -167,10 +170,15 @@ export interface ChecksMainExports {
   factsOf(sessionId: string, since: ReadonlyMap<string, string>): Promise<SessionFacts>;
 }
 export const checksMainKey: DependencyKey<ChecksMainExports, 'main', 'checks'>;
+// The gate's outcome lives here, not in managers, so the mailbox contract can import it without a cycle.
+export interface GateOutcome { nudges: number; letThrough: boolean; missing: string[] }
+
+// src/shared/clock-text.ts (task 05; 05 and 06 format every time and root through these)
+export function clockText(at: number): string;   // local HH:MM, zero-padded
+export function rootLabel(root: string): string; // the root folder's basename
 
 // src/plugins/managers/main/stop-gate.ts
 export const STOP_GATE_HOOK = 'managers.stopGate';
-export interface GateOutcome { nudges: number; letThrough: boolean; missing: string[] }
 
 // src/plugins/mailbox/contract.ts (StoppedWorker gains)
 facts: SessionFacts | null;   // null when the read failed as a whole

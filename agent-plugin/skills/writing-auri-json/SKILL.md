@@ -231,7 +231,7 @@ the tests deleted or skipped (`docs/features/worker-stop-gates/design.md`).
 
 | Field       | Meaning                                                                                                                       |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `commands`  | Check commands: `{ "kind", "repo"?, "paths"?, "program", "words", "valueFlags"? }`.                                        |
+| `commands`  | Check commands: `{ "kind", "repo"?, "paths"?, "whole"?, "program", "words", "valueFlags"? }`.                              |
 | `testFiles` | Test files: `{ "repo"?, "files", "skipMarkers" }`.                                                                            |
 
 - `kind` names the check (`tests`, `live`, `typecheck`); the app treats every kind alike.
@@ -239,17 +239,21 @@ the tests deleted or skipped (`docs/features/worker-stop-gates/design.md`).
   clone.
 - `paths` are repo-relative globs (`*` inside a segment, `**` any number of segments): a change to a matching file
   needs a fresh passing run of this kind. Left out, the kind is never required, and only a failed run counts.
+- `whole: true` makes a filtered run count for nothing: a matching command with arguments past `words`
+  (`npm test -- a.test.ts`). Set it on a kind whose bare command checks everything.
 - `program`, `words` and `valueFlags` are a command pattern, matched as `liveView` matches. A Bash call whose
   command matches is a run of that kind, in the clone its line `cd`s into or else the session's folder; it passed
-  when its result is not an error.
+  when its result is not an error. A segment followed by `|`, `;`, `||` or `&` records no run, since the line's exit
+  code is not its own; after `&&`, only a passing line counts. Give a kind whose subcommands differ one entry per
+  subcommand that checks (`["run", "drive", "click"]`, not `["run", "drive"]`), so `start` or `help` never count.
 - `files` are repo-relative globs of test files, and `skipMarkers` the texts whose appearance on an added line skips
   a test (`it.skip(`, `[Ignore`).
 
 ```json
 "checks": {
   "commands": [
-    { "kind": "tests", "repo": "acme-app", "paths": ["src/**"], "program": "npm", "words": ["test"] },
-    { "kind": "live", "repo": "acme-app", "paths": ["src/**/page/**"], "program": "npm", "words": ["run", "drive"] }
+    { "kind": "tests", "repo": "acme-app", "paths": ["src/**"], "program": "npm", "words": ["test"], "whole": true },
+    { "kind": "live", "repo": "acme-app", "paths": ["src/**/page/**"], "program": "npm", "words": ["run", "drive", "click"] }
   ],
   "testFiles": [{ "repo": "acme-app", "files": ["**/*.test.ts"], "skipMarkers": ["it.skip(", "describe.skip(", "it.todo("] }]
 }

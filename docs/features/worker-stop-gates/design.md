@@ -59,9 +59,11 @@ other harnesses gate a stop and review a result.
 The `checks` plugin owns which Bash calls are checks and whether each is fresh. It reads the `checks` section of
 every installed plugin's `auri.json` (merged, like `liveView`; the `writing-auri-json` skill, checks):
 
-- `commands`: each `{ "kind", "repo"?, "paths"?, "program", "words", "valueFlags"? }`. `kind` is any name (`tests`,
-  `live`, `typecheck`); `repo` limits the entry to clones whose origin repo name it is; `paths` are repo-relative globs
-  whose change needs a fresh passing run of this kind; the rest is a command pattern, matched as `liveView` matches.
+- `commands`: each `{ "kind", "repo"?, "paths"?, "whole"?, "program", "words", "valueFlags"? }`. `kind` is any name
+  (`tests`, `live`, `typecheck`); `repo` limits the entry to clones whose origin repo name it is; `paths` are
+  repo-relative globs whose change needs a fresh passing run of this kind; `whole` makes a run with arguments past the
+  pattern's words (a filtered run, `npm test -- a.test.ts`) count for nothing; the rest is a command pattern, matched
+  as `liveView` matches.
 - `testFiles`: each `{ "repo"?, "files", "skipMarkers" }`: the globs of test files, and the line texts that skip a test
   (`it.skip(`, `[Ignore`).
 
@@ -72,13 +74,17 @@ Claude Code sets on a non-zero exit), the time, and the **root**, the clone the 
 root's **content id**: the tree id of the working tree, untracked files included and ignored files left out, written
 through a temporary index so the clone's own index is untouched.
 
-A session's **roots** are the clones it changed: the git top folder of each file its agents wrote (`fileWritten`),
-and each check run's root.
+The line's exit code speaks for a matching segment only when the segment is last, or only `&&` joins follow it (then
+only a passing line counts); a segment followed by `|`, `;`, `||` or `&`, and a backgrounded call, record no run, so
+`npm test | tail` proves nothing. Every matching segment of a line records its own kind.
+
+A session's **roots** are the clones it may change: the git top folder of the session's own folder, of each file its
+agents wrote (`fileWritten`), and of each check run.
 
 A kind is **required** in a root when the root's files changed since its base (below) match the entry's `paths`. Its
-**state** in that root is `passed` when its last run there passed and the root's content id still equals the run's,
-`failed` when its last run failed, `stale` when its last run passed but the content changed since, and `none` when it
-never ran there.
+**state** in that root is `passed` when its last run there passed and no file matching its `paths` changed between
+the run's content id and the root's now (a kind with no `paths`: the ids are equal), `failed` when its last run
+failed, `stale` when its last run passed but such a file changed since, and `none` when it never ran there.
 
 ## The stop gate
 
@@ -87,15 +93,19 @@ each stop of a main agent in an app session. It answers only for a worker of a m
 
 A stop is **blocked** when either holds:
 
-- **Unreported change.** The turn changed a root — wrote a file, or moved a root's HEAD since the turn started — and
-  ends with none of: a message to the manager sent in this turn, an open form the worker owns, its own subagents or
-  background tasks still running, a plan box ticked in this turn.
-- **Check not passing.** A required kind's state is `failed`, `stale` or `none` in a root the session changed, and the
-  turn sent the manager no `blocker` or `question` (a worker that asks for help may stop with a failing check).
+Both rules judge the work since the worker's last stop that went through: a blocked stop's continuation is the same
+piece of work, and a let-through closes it.
+
+- **Unreported change.** The work changed a root — wrote a file, or moved the root's HEAD or content since the last
+  stop that went through — and ends with none of: a message to the manager sent since then, an open form the worker
+  owns, its own subagents or background tasks still running, a plan box ticked since then.
+- **Check not passing.** A required kind's state is `failed`, `stale` or `none` in a root the work changed, and the
+  worker sent the manager no `blocker` or `question` since then (a worker that asks for help may stop with a failing
+  check).
 
 The block's reason names each missing item and how to clear it, one line each:
 
-- `This turn changed <root> and reported nothing: send your manager a result, question or blocker, or tick the plan box.`
+- `This work changed <root> and reported nothing: send your manager a result, question or blocker, or tick the plan box.`
 - `<kind> failed: the last \`<command>\` in <root> failed at <HH:MM>. Fix it and run it again, or send your manager a blocker naming the failure.`
 - `<kind> is stale: <root> changed after the last passing \`<command>\` at <HH:MM>. Run it again.`
 - `<kind> never ran: <root> changed <path> and more, which need a passing <kind> run.`
