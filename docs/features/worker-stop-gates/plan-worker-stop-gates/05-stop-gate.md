@@ -1,6 +1,6 @@
 # 05 — The stop gate
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses Claude Code's Stop-hook chain, the hook relay's deadline, per-worker state across turns, and the mailbox
 Wave: 3 · Depends on: 04

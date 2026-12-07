@@ -1,6 +1,6 @@
 # 04 — The checks plugin: runs, roots and facts
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · async git reads raced against live tool events, per-session lifecycle across clears and ends
 Wave: 2 · Depends on: 01, 02, 03
@@ -40,3 +40,4 @@ Commit:    one commit for the group
 
 ## Proof
 
+Commit a3aff1934 · proof: diff read: contract.ts types and matchesGlob present word for word; typecheck, layers, boundary pass; oxfmt applied by the main agent (tooling-only) · concerns: whole filter re-matches with an extra word, so it cannot expand variables set earlier on the line (clean fix: positionals on CommandMatch); null cdFolder is both no cd and unreadable cd; a clone with no origin and an unborn first HEAD never gets a base; a vanished since sha makes the whole root unknown; outside-list edits src/plugins/main.ts, scripts/check-layers.mts and a manifest demoSkip
