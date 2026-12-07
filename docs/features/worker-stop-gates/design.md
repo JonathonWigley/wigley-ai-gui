@@ -76,65 +76,84 @@ through a temporary index so the clone's own index is untouched.
 
 The line's exit code speaks for a matching segment only when the segment is last, or only `&&` joins follow it (then
 only a passing line counts); a segment followed by `|`, `;`, `||` or `&`, and a backgrounded call, record no run, so
-`npm test | tail` proves nothing. Every matching segment of a line records its own kind.
+`npm test | tail` proves nothing. A line records one run per kind and root, its last matching segment winning.
 
 A session's **roots** are the clones it may change: the git top folder of the session's own folder, of each file its
 agents wrote (`fileWritten`), and of each check run.
 
-A kind is **required** in a root when the root's files changed since its base (below) match the entry's `paths`. Its
-**state** in that root is `passed` when its last run there passed and no file matching its `paths` changed between
+A kind is **required** in a root when the root's files changed since its base (below) match the `paths` of the kind's
+entries (pooled; a rename counts by its old and new path), or when the kind has no `paths` and its last run failed.
+Its **state** in that root is `passed` when its last run there passed and no file matching its `paths` changed between
 the run's content id and the root's now (a kind with no `paths`: the ids are equal), `failed` when its last run
-failed, `stale` when its last run passed but such a file changed since, and `none` when it never ran there.
+failed, `stale` when its last run passed but such a file changed since (or its content id could not be read), and `none` when
+it never ran there. Each state also lists the changed `paths` that require the kind, which the never-ran line names.
 
 ## The stop gate
 
 The `stop-gate` Stop hook (`agent-plugin/scripts/stop-gate/hook.py`) asks the app's `managers.stopGate` handler at
-each stop of a main agent in an app session. It answers only for a worker of a manager; any other session passes.
+each stop of a main agent in an app session, a continuation of an earlier block included, never for a subagent. The
+handler answers only for a worker of a manager; any other session passes. It lets the stop through when the facts
+take over 2 s to read.
 
 A stop is **blocked** when either holds:
 
-Both rules judge the work since the worker's last stop that went through: a blocked stop's continuation is the same
-piece of work, and a let-through closes it.
+Both rules judge the work since the worker's last stop that went through, its **window**: a blocked stop's
+continuation is the same piece of work, and a let-through or a clean stop closes it. The gate reads each root's
+HEAD and content id when the window's first turn starts, so a change made by a Bash call alone counts.
 
-- **Unreported change.** The work changed a root — wrote a file, or moved the root's HEAD or content since the last
-  stop that went through — and ends with none of: a message to the manager sent since then, an open form the worker
-  owns, its own subagents or background tasks still running, a plan box ticked since then.
+- **Unreported change.** The work changed a root — an agent wrote a file in it, or the root's HEAD or content moved
+  off the window's baseline — and ends with none of: a message to the manager from the worker's main agent since the
+  window began, an open form the worker owns, its own subagents or background tasks still running, a plan box ticked
+  since then.
 - **Check not passing.** A required kind's state is `failed`, `stale` or `none` in a root the work changed, and the
   worker sent the manager no `blocker` or `question` since then (a worker that asks for help may stop with a failing
   check).
 
-The block's reason names each missing item and how to clear it, one line each:
+The block's reason names each missing item and how to clear it, one line each, then `Stop blocked <n> of 2 by the
+worker stop gate.` `<root>` is the clone's folder name:
 
 - `This work changed <root> and reported nothing: send your manager a result, question or blocker, or tick the plan box.`
 - `<kind> failed: the last \`<command>\` in <root> failed at <HH:MM>. Fix it and run it again, or send your manager a blocker naming the failure.`
 - `<kind> is stale: <root> changed after the last passing \`<command>\` at <HH:MM>. Run it again.`
-- `<kind> never ran: <root> changed <path> and more, which need a passing <kind> run.`
+- `<kind> never ran: <root> changed <path> and more, which need a passing <kind> run.` (` and more` only when more
+  than one path needs the kind; with no path known, `<kind> never ran: <root> changed files that need a passing <kind>
+  run.`)
 
 **Two nudges.** The handler counts the blocks of one worker since its last stop that went through. The first two
 stops with something missing are blocked; the third goes through, and the gate's outcome (`letThrough`, with what
-was still missing) rides on the manager's event. A stop with nothing missing goes through and resets the count. Claude
+was still missing) rides on the manager's event. A blocked stop's outcome rides there too, until an event that needs
+the manager is sent. A stop with nothing missing goes through and resets the count. Claude
 Code's own block cap (8 in a row, R44.10) is never reached.
 
 ## Worker facts
 
-Each `worker-stopped` event's `data` carries the worker's facts, read when the event is built, for each root:
+Each `worker-stopped` event's `data.worker` carries the worker's facts (`facts`, `gate`, `flagged`), read when the
+event is built and waited on for 5 s (past that: `Facts not read: timed out.`), for each root:
 
 - `branch` and `base`: the merge base of HEAD with the clone's default remote branch (`origin/HEAD`, else
   `origin/main`); with no remote, the first commit the session saw.
 - `diff`: files changed, lines added and removed, from `base` to the working tree, untracked files included.
 - `deletedTests`: test files (`testFiles.files`) deleted since `base`.
 - `skippedTests`: lines added since `base` in test files that hold a `skipMarkers` text, as `path:line`.
-- `commits`: the commits since the last event's HEAD for this worker (since `base` on the first), newest first, each
-  with its subject and `pushed`, true when a remote branch holds it.
+- `commits`: the commits since the HEAD of the worker's last event that needed the manager (since `base` on the
+  first), newest first, each with its subject and `pushed`, true when a remote branch holds it.
 
-and for the worker: `checks`, each required kind's state per root with its last command and time; `gate`, the last
-stop's outcome (`nudges`, `letThrough`, `missing`) or null when the gate never blocked; and `flagged`, how many of this
-worker's events in a row carried a flag. An event is **flagged** when a check is not `passed`, a test was deleted or
-skipped, or the gate let the stop through. The event's body adds one line each for checks, diff, deleted or skipped
-tests, commits and the gate, and `Flagged stops in a row: <n>.` when `flagged` is past 0.
+and for the worker: `checks`, each required kind's state per root with its last command, time and the changed paths
+that require it; `gate`, the outcome (`nudges`, `letThrough`, `missing`) of the stop the gate last blocked or let
+through, or null when none is pending; and `flagged`, how many of this worker's events that needed the manager, in a
+row, carried a flag. An event is **flagged** when a check is not `passed`, a test was deleted or skipped that the
+last such event did not name, or the gate let the stop through. An event that needs no manager (the worker waits on
+its own form or work) carries the facts but leaves the streak, the commit heads and the named tests as they were.
 
-A fact that fails to read (git missing, a root deleted) shows as `unknown` with the reason, and never holds back the
-event.
+The event's body adds, after the worker's last reply, one line per kind and root, prefixed with the clone's name when
+there are several roots: `Checks: tests passed 14:02 · live stale (14:05).`, `Diff since <sha> on <branch>: <n>
+files, +<added> −<removed>.`, `Deleted tests: …`, `Skipped tests: …` and `Commits since the last report: <n> (<m>
+pushed): …` (each list shows five entries, then `and <n> more`). Then one gate line (`Stop gate: blocked <n> times,
+cleared.` or `Stop gate: let through after 2 nudges; missing: …`) and `Flagged stops in a row: <n>.` when `flagged`
+is past 0.
+
+A root that fails to read (git missing, a root deleted) shows as `Facts unknown for <root>: <reason>.` and never holds
+back the event.
 
 ## The manager's send-back
 

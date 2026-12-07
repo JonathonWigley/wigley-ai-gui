@@ -6,6 +6,12 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- A manager's worker is stopped, twice at most, when its turn changed a clone and reported nothing to its manager, or when a check its change needs failed, went stale or never ran.
+- The manager's stop event shows the worker's checks, diff, deleted or skipped tests, and commits with their push state, read from git and the worker's own check runs, plus the stop gate's outcome; flagged work goes back to the worker twice before the user is asked.
+- `auri.json` takes a `checks` section naming a plugin's check commands and test files.
+
 ## 1.69.0 — 2026-12-06
 
 ### Changed

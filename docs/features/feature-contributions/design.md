@@ -15,6 +15,7 @@
 - **Section: docs** — global folders, the wiki main page, skill link prefixes.
 - **Section: liveView** — the playtest command patterns and the crop probe.
 - **Section: labels** — the doc-trial script Labels mode runs.
+- **Section: checks** — the check commands a worker's stop gate reads, and the test files.
 - **The Checklist flow** — the engine default, the edit gate, and how `set_workflow_step` lists its steps.
 - **Names and types** — every shared name as a TypeScript sketch.
 
@@ -30,12 +31,12 @@ A good outcome:
 
 ## Terms
 
-- **Feature** — an app feature a contribution binds: `workflows`, `planFormat`, `retro`, `backlog`, `factory`, `docs`, `liveView`, `labels`. Its **feature key** is its top-level key in `auri.json`.
+- **Feature** — an app feature a contribution binds: `workflows`, `planFormat`, `retro`, `backlog`, `factory`, `docs`, `liveView`, `labels`, `checks`. Its **feature key** is its top-level key in `auri.json`.
 - **Section** — the value under one feature key in one plugin's `auri.json`.
 - **Source** — the agent plugin a section came from: its name, key, version and root folder.
 - **Strategy** — one source's validated section for one feature. A feature lists its installed strategies.
 - **Single-strategy feature** — a feature that runs one strategy at a time (`retro`, `backlog`, `factory`, `labels`), picked in Settings.
-- **Merged feature** — a feature that runs every installed strategy together (`docs`, `liveView`).
+- **Merged feature** — a feature that runs every installed strategy together (`docs`, `liveView`, `checks`).
 - **Workflow feature** — `workflows`: each declared workflow is switched on or off by itself.
 
 ## The file
@@ -56,7 +57,8 @@ Each key at the top level is a feature key. The file also holds `"version"`, and
   "factory": {},
   "docs": {},
   "liveView": {},
-  "labels": {}
+  "labels": {},
+  "checks": {}
 }
 ```
 
@@ -160,7 +162,7 @@ The `contributions` page part registers one control kind per feature key in its 
 
 ### Merged features
 
-`docs` and `liveView` run every installed strategy together: docs takes the union of every strategy's global folders and link prefixes, and live view watches every strategy's command patterns. They have no pick setting. Two strategies that map one link prefix to different plugins keep the first in source order, and the registry logs the clash.
+`docs`, `liveView` and `checks` run every installed strategy together: docs takes the union of every strategy's global folders and link prefixes, live view watches every strategy's command patterns, and checks concatenates every strategy's `commands` and `testFiles` in source order. They have no pick setting. Two strategies that map one link prefix to different plugins keep the first in source order, and the registry logs the clash.
 
 ### planFormat
 
@@ -633,6 +635,17 @@ The reader keeps `script` as written, and Labels' main part expands `~` against 
 "labels": { "script": "~/wigley-agents/tools/doc-trial/doc-trial" }
 ```
 
+## Section: checks
+
+The commands a manager's worker runs to check its work, and its test files. The `checks` plugin reads the section and records each session's check runs; the managers plugin's worker stop gate and a worker's stop event read the result (`docs/features/worker-stop-gates/design.md`). The `writing-auri-json` skill holds the field table and an example.
+
+| Field | Meaning |
+|---|---|
+| `commands` | Check commands: each a command pattern plus `kind`, and `repo`, `paths` and `whole` when set. |
+| `testFiles` | Test files: each `{ repo?, files, skipMarkers }`. |
+
+The reader fills a missing `commands` or `testFiles` with `[]` and each command's `valueFlags` with `[]`. It drops `projectPathFlag` and `projectPathVariable`, which a check never reads.
+
 ## The Checklist flow
 
 Every app session keeps a task list. The engine ships one built-in workflow, `CHECKLIST_WORKFLOW`, declared in the same `WorkflowDecl` shape as a contribution, with the id `checklist`:
@@ -671,7 +684,7 @@ export function agentPluginDir(appDir: string, paths: Paths): string;
 ### The file (`src/contracts/contributions.ts`)
 
 ```ts
-type FeatureKey = 'workflows' | 'planFormat' | 'retro' | 'backlog' | 'factory' | 'docs' | 'liveView' | 'labels';
+type FeatureKey = 'workflows' | 'planFormat' | 'retro' | 'backlog' | 'factory' | 'docs' | 'liveView' | 'labels' | 'checks';
 
 interface AuriFile {
   $schema?: string;
@@ -683,6 +696,7 @@ interface AuriFile {
   factory?: FactoryContribution;
   docs?: DocsContribution;
   liveView?: LiveViewContribution;
+  checks?: ChecksContribution;
   labels?: LabelsContribution;
 }
 
@@ -746,6 +760,10 @@ interface LiveViewContribution {
   open: CommandPattern[]; close: CommandPattern[];
   probe?: { file: string; entry: string; runner: 'unityScript' };
 }
+// `paths` and `files` are repo-relative globs; `repo` is an origin repo name.
+interface CheckCommand extends CommandPattern { kind: string; repo?: string; paths?: string[]; whole?: boolean }
+interface TestFiles { repo?: string; files: string[]; skipMarkers: string[] }
+interface ChecksContribution { commands: CheckCommand[]; testFiles: TestFiles[] }
 interface LabelsContribution { script: string }
 ```
 

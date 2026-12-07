@@ -229,22 +229,24 @@ The commands a manager's worker runs to check its work, and its test files. The 
 check the change needs failed, went stale or never ran, and the manager's stop event reports each check's state and
 the tests deleted or skipped (`docs/features/worker-stop-gates/design.md`).
 
-| Field       | Meaning                                                                                                                       |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `commands`  | Check commands: `{ "kind", "repo"?, "paths"?, "whole"?, "program", "words", "valueFlags"? }`.                              |
-| `testFiles` | Test files: `{ "repo"?, "files", "skipMarkers" }`.                                                                            |
+| Field       | Meaning                                                                                       |
+| ----------- | --------------------------------------------------------------------------------------------- |
+| `commands`  | Check commands: `{ "kind", "repo"?, "paths"?, "whole"?, "program", "words", "valueFlags"? }`. |
+| `testFiles` | Test files: `{ "repo"?, "files", "skipMarkers" }`.                                            |
 
 - `kind` names the check (`tests`, `live`, `typecheck`); the app treats every kind alike.
 - `repo` limits an entry to clones whose origin repo name it is (`acme-app`); left out, the entry applies to every
   clone.
-- `paths` are repo-relative globs (`*` inside a segment, `**` any number of segments): a change to a matching file
-  needs a fresh passing run of this kind. Left out, the kind is never required, and only a failed run counts.
+- `paths` are repo-relative globs (`*` inside a segment, `**` any number of segments): a matching file that changed
+  since the clone's base (the merge base with its default remote branch) needs a fresh passing run of this kind.
+  Entries of one kind pool their `paths`. Left out, the kind is never required, and only a failed run counts.
 - `whole: true` makes a filtered run count for nothing: a matching command with arguments past `words`
   (`npm test -- a.test.ts`). Set it on a kind whose bare command checks everything.
 - `program`, `words` and `valueFlags` are a command pattern, matched as `liveView` matches. A Bash call whose
   command matches is a run of that kind, in the clone its line `cd`s into or else the session's folder; it passed
-  when its result is not an error. A segment followed by `|`, `;`, `||` or `&` records no run, since the line's exit
-  code is not its own; after `&&`, only a passing line counts. Give a kind whose subcommands differ one entry per
+  when its result is not an error. A segment followed by `|`, `;`, `||` or `&`, and a call run in the background,
+  records no run, since the line's exit code is not its own; after `&&`, only a passing line counts. The check reads
+  no `projectPathFlag` or `projectPathVariable`. Give a kind whose subcommands differ one entry per
   subcommand that checks (`["run", "drive", "click"]`, not `["run", "drive"]`), so `start` or `help` never count.
 - `files` are repo-relative globs of test files, and `skipMarkers` the texts whose appearance on an added line skips
   a test (`it.skip(`, `[Ignore`).
