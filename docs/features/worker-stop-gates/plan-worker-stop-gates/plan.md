@@ -255,4 +255,5 @@ Review base: 6ba57f609
 - Main agent applied the one-line start.test cast (as unknown as MailMessage) inline after the worker's resumed edit did not land: compile-only fix, 230782047
 ### Review rounds
 - Review 1 (head 1beb71661): NEEDS FIXES, 39 findings (12 Important), every recommendation taken. Fix range 683675d11 b8be49ae7 8fdbef99d 230782047 9e3c54283 + oxfmt: risk High (stop-gate turn-end handling, flag rule, command parsing, base resolution) -> correctness re-review
+- Cycle 2 (536b8f469): Low — one widened guard in closeUnjudged with its rows, a typed reason threaded to one body line, doc wording; closed by commit and compile. R1#3 came back as a repeat (closeUnjudged skipped windows with no turn start); taken per the project's take-every-recommendation rule and listed for the user. Re-review git and matching: closed; its Minor applied in the same commit.
 ### Test gate
