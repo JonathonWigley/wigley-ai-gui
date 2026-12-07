@@ -353,6 +353,8 @@ Review base: 300a50d16
 - 03 · hard · c8e77a502 · diff read: reviewWord, held/revising/released row tag and strip, preview; look signed off by the user (round 1796611128-b793230d); wave compile passed · concerns: a failure may log twice on the runFor path
 - 04 · deep · 96bb3604e · diff read: stop report settle and held skip, reminder stages, Reviewing in manager flow; wave compile passed after fixture typing 6b2bda8d0 · concerns: AGENTS.md managers entry and self-test group list (~l.1608) stale (for 06); self-test step i key unchecked; stall timers outlive dispose (pre-existing)
 - 06 · standard · db49387c4 · diff read: design.md Review hold matches stage-reviews.ts, AGENTS.md managers entry and self-test list, changelog line, follow-up removed; npm run lint passes after oxfmt commit · concerns: hand-off bodies and ok/failure texts not quote-checked in docs; workflow/design.md table says 'Make · ready' for released but 03 strip shows 'Make' (doc left as written); AGENTS.md lists no workflow commands or mailbox kinds, none added
+### Contract changes
+- mailbox/contract.ts exports takenInTurn (consumers: forms review hold, workflow stage reviews); PlanWatch.readNow and PlanCapability.readPlan added (consumer: workflow main); createReviewReminder adds started() (consumer: managers start.ts).
 ### Rulings
 - stageStatusText and shownRowActivity share one reviewActivity helper: held → heldActivity, revising → revisingWord tone idle; the strip word shows even while a turn runs · group 01
 - wigley plugin version 3.28.0, one MINOR above origin/main's 3.27.1 · group 05 · group 05
@@ -365,4 +367,8 @@ Review base: 300a50d16
 - 03: step progress shows the review word, then statusProgress · group 03
 - 03: a caller-carrying run uses runFor with .catch in place of runLogged · group 03
 - 06: AGENTS.md entries carry no command/kind lists, so the new commands and kinds live in the design docs only · group 06
+- C1 fixed on the workflow side: a live turn end awaits the plan watch's read before folding (no turnEndPending flag), so managers needed no change — the flag would keep the race.
+- W3 follow-up: view.runFor with a caller rejects when there is nothing to run, and the caller path drops the view's own log line (the command registry logs the rejection).
+### Review rounds
+- Round 1 (pinned d7d33aae6): NEEDS FIXES. Fix range 2f92a6dd7..ce0baa11b (W3 page/declared, W3 follow-up, W2 managers, W1 engine, C1 plan read at turn end). Risk: High — changes hold-engine concurrency, agent-event fold order and manager-facing refusals; runs the correctness re-review.
 
