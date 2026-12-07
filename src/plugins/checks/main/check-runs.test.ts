@@ -1,0 +1,254 @@
+import { describe, expect, it } from 'vitest';
+import type { ChatEntry } from '../../../contracts/agent';
+import type { CheckCommand } from '../../../contracts/contributions';
+import { posixPaths } from '../../../shared/paths/posix-paths';
+import { createSlotStore } from '../../../shared/state/slot-store';
+import { CHAT_PREVIEW_HOST_ID, chatEntriesSlot } from '../../chat/contract';
+import {
+  type CheckRun,
+  type CheckRunsDeps,
+  createCheckRuns,
+} from './check-runs';
+
+const SESSION = 'row-1';
+const AT = 1_700_000_000_000;
+const APP = '/r/app';
+const OTHER = '/r/other';
+// Each fake clone's top folder → its origin repo name.
+const CLONES: Readonly<Record<string, string>> = {
+  [APP]: 'acme-app',
+  [OTHER]: 'other',
+};
+
+const TESTS: CheckCommand = {
+  kind: 'tests',
+  program: 'npm',
+  words: ['test'],
+  valueFlags: [],
+  paths: ['src/**'],
+  whole: true,
+};
+const TYPECHECK: CheckCommand = {
+  kind: 'typecheck',
+  program: 'npm',
+  words: ['run', 'typecheck'],
+  valueFlags: [],
+};
+const LIVE: CheckCommand = {
+  kind: 'live',
+  repo: 'acme-app',
+  program: 'npm',
+  words: ['run', 'drive'],
+  valueFlags: [],
+  paths: ['src/page/**'],
+};
+const COMMANDS = [TESTS, TYPECHECK, LIVE];
+
+// A command past the 80 characters a tool entry's summary keeps.
+const LONG_TEST = `VERY_LONG_SETTING=${'x'.repeat(100)} npm test`;
+
+const fakeGit: CheckRunsDeps['git'] = {
+  topLevel: async (folder) =>
+    Object.keys(CLONES).find(
+      (root) => folder === root || folder.startsWith(`${root}/`),
+    ) ?? null,
+  originRepoName: async (root) => CLONES[root] ?? null,
+  worktreeContentId: async (root) => `tree:${root}`,
+  resolveCommit: async () => 'head-1',
+};
+
+interface CallOptions {
+  agentId?: string;
+  hostSessionId?: string;
+  replayed?: boolean;
+  isError?: boolean;
+  background?: boolean;
+}
+
+// Runs Bash call n as chat writes a live one: its entry, its `toolStarted`,
+// its result. The entry's summary is cut as chat cuts it.
+function setUp(commands: readonly CheckCommand[]) {
+  const store = createSlotStore(() => undefined);
+  const entries = store.publish(chatEntriesSlot);
+  const runs = createCheckRuns({
+    git: fakeGit,
+    entries: store.read(chatEntriesSlot, 'checks'),
+    paths: posixPaths,
+    homeDir: '/home/u',
+    now: () => AT,
+    log: () => {},
+    commands: () => commands,
+  });
+  runs.sessionOpened(SESSION, APP);
+  const runCall = (n: number, command: string, options: CallOptions = {}) => {
+    const {
+      agentId = 'main',
+      hostSessionId = 'host-1',
+      replayed = false,
+      isError = false,
+      background = false,
+    } = options;
+    const entry = (result: { text: string; isError: boolean } | null) =>
+      ({
+        kind: 'tool',
+        id: `tool-${String(n)}`,
+        at: 0,
+        agentId,
+        toolUseId: `use-${String(n)}`,
+        name: 'Bash',
+        input: background ? { command, run_in_background: true } : { command },
+        summary: command.slice(0, 80),
+        result,
+        raw: [],
+      }) satisfies ChatEntry;
+    entries.put(SESSION, entry(null));
+    runs.agentEvent({
+      sessionId: SESSION,
+      profileDir: null,
+      hostSessionId,
+      event: {
+        type: 'toolStarted',
+        at: 0,
+        agentId,
+        toolUseId: `use-${String(n)}`,
+        tool: 'Bash',
+        summary: command.slice(0, 80),
+      },
+      replayed,
+    });
+    entries.put(SESSION, entry({ text: '', isError }));
+  };
+  return { runs, runCall };
+}
+
+// A run of `kind` recorded from `command`, with its root's fake content id.
+function runOf(
+  kind: string,
+  passed: boolean,
+  root: string,
+  command: string,
+): CheckRun {
+  return { kind, command, passed, at: AT, root, contentId: `tree:${root}` };
+}
+
+describe('createCheckRuns', () => {
+  it.each<{
+    name: string;
+    command: string;
+    options?: CallOptions;
+    commands?: readonly CheckCommand[];
+    expected: [kind: string, passed: boolean, root: string][];
+  }>([
+    {
+      name: 'a passing check in the session folder',
+      command: 'npm test',
+      expected: [['tests', true, APP]],
+    },
+    {
+      name: 'a failing check',
+      command: 'npm test',
+      options: { isError: true },
+      expected: [['tests', false, APP]],
+    },
+    {
+      name: 'a replayed call',
+      command: 'npm test',
+      options: { replayed: true },
+      expected: [],
+    },
+    {
+      name: "chat's preview row",
+      command: 'npm test',
+      options: { hostSessionId: CHAT_PREVIEW_HOST_ID },
+      expected: [],
+    },
+    {
+      name: "a subagent's call",
+      command: 'npm test',
+      options: { agentId: 'agent-7' },
+      expected: [['tests', true, APP]],
+    },
+    {
+      name: 'a command longer than the summary',
+      command: LONG_TEST,
+      expected: [['tests', true, APP]],
+    },
+    {
+      name: 'a passing && chain',
+      command: 'npm run typecheck && npm test',
+      expected: [
+        ['typecheck', true, APP],
+        ['tests', true, APP],
+      ],
+    },
+    {
+      name: 'a failing && chain',
+      command: 'npm run typecheck && npm test',
+      options: { isError: true },
+      expected: [['tests', false, APP]],
+    },
+    {
+      name: 'a pipe after the check',
+      command: 'npm test 2>&1 | tail -5',
+      expected: [],
+    },
+    {
+      name: 'a background call',
+      command: 'npm test',
+      options: { background: true },
+      expected: [],
+    },
+    {
+      name: 'a filtered run of a whole command',
+      command: 'npm test -- src/a.test.ts',
+      expected: [],
+    },
+    {
+      name: 'a relative cd below the session folder',
+      command: 'cd src && npm test',
+      expected: [['tests', true, APP]],
+    },
+    {
+      name: 'a cd into another clone',
+      command: `cd ${OTHER} && npm test`,
+      expected: [['tests', true, OTHER]],
+    },
+    {
+      name: 'a command scoped to another repo',
+      command: `cd ${OTHER} && npm run drive`,
+      expected: [],
+    },
+    {
+      name: 'a command scoped to this repo listed after one scoped to another',
+      command: `cd ${OTHER} && npm test`,
+      commands: [
+        { ...TESTS, repo: 'acme-app' },
+        { ...TESTS, repo: 'other' },
+      ],
+      expected: [['tests', true, OTHER]],
+    },
+    {
+      name: 'one run of a kind run twice in one clone',
+      command: 'npm test && npm test',
+      expected: [['tests', true, APP]],
+    },
+    {
+      name: 'a run of a kind in each of two clones',
+      command: `npm test && cd ${OTHER} && npm test`,
+      expected: [
+        ['tests', true, APP],
+        ['tests', true, OTHER],
+      ],
+    },
+  ])('records $name', async ({ command, options, commands, expected }) => {
+    const { runs, runCall } = setUp(commands ?? COMMANDS);
+
+    runCall(1, command, options);
+
+    expect((await runs.recorded(SESSION)).runs).toEqual(
+      expected.map(([kind, passed, root]) =>
+        runOf(kind, passed, root, command),
+      ),
+    );
+  });
+});

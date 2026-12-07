@@ -16,6 +16,7 @@ import { buildsManifest } from './builds/manifest';
 import { buildsLocalManifest } from './builds-local/manifest';
 import { buildsTeamcityManifest } from './builds-teamcity/manifest';
 import { chatManifest } from './chat/manifest';
+import { checksManifest } from './checks/manifest';
 import { claudeCodeManifest } from './claude-code/manifest';
 import { demoManifest } from './demo/manifest';
 import { docsManifest } from './docs/manifest';
@@ -80,6 +81,7 @@ export const builtInManifests = [
   contextSourcesManifest,
   permissionReviewManifest,
   liveViewManifest,
+  checksManifest,
   mailboxManifest,
   boardManifest,
   keysManifest,

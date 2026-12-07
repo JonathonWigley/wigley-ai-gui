@@ -108,6 +108,28 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
       },
     },
   },
+  checks: {
+    sublayers: {
+      // Reads facts from real temporary clones through the real git, process and file adapters, and starts the part
+      // over a contributions fake.
+      'src/plugins/checks/main/session-facts.test.ts': {
+        layers: [
+          'src/contracts',
+          'src/shared',
+          'src/shared/paths',
+          'src/plugins/chat/contract.ts',
+          'src/plugins/contributions/contract.ts',
+          'src/plugins/checks/contract.ts',
+          'src/plugins/checks/main',
+          'src/main/git',
+          'src/main/processes',
+          'src/main/processes/node-processes.test-support.ts',
+          'src/main/files',
+        ],
+        packages: ['node:'],
+      },
+    },
+  },
   // Its adapter's tests drive fake children over node:events, node:readline and node:stream.
   'claude-code': { main: NODE_ONLY },
   // Its plugin status hashes files with `node:crypto`.

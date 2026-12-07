@@ -1,0 +1,433 @@
+import type { ChatEntry } from '../../../contracts/agent';
+import type { CheckCommand } from '../../../contracts/contributions';
+import type { Git } from '../../../contracts/git';
+import type { PluginLog } from '../../../contracts/log';
+import type { Paths } from '../../../contracts/paths';
+import type { ListSlotReader } from '../../../contracts/state';
+import { bashCommandOf } from '../../../shared/bash-command';
+import {
+  type CommandMatch,
+  matchAllCommands,
+  matchCommand,
+} from '../../../shared/command-match';
+import { errorText } from '../../../shared/error-text';
+import { CHAT_PREVIEW_HOST_ID, type ChatAgentEvent } from '../../chat/contract';
+
+type ToolEntry = Extract<ChatEntry, { kind: 'tool' }>;
+
+// One check command's run in one root. `contentId` is the root's content id
+// read once the run's result arrived; null when that read failed.
+export interface CheckRun {
+  kind: string;
+  command: string;
+  passed: boolean;
+  at: number;
+  root: string;
+  contentId: string | null;
+}
+
+// A clone a session may change, and the HEAD first read there in this session:
+// null for an unborn HEAD or a failed read.
+export interface SessionRoot {
+  root: string;
+  firstHead: string | null;
+}
+
+// A session's roots in first-seen order, and its runs in the order their
+// results arrived.
+export interface RecordedSession {
+  roots: readonly SessionRoot[];
+  runs: readonly CheckRun[];
+}
+
+export interface CheckRunsDeps {
+  git: Pick<
+    Git,
+    'topLevel' | 'originRepoName' | 'worktreeContentId' | 'resolveCommit'
+  >;
+  entries: ListSlotReader<ChatEntry>;
+  paths: Pick<Paths, 'isAbsolute' | 'join' | 'parent' | 'expandTilde'>;
+  homeDir: string;
+  now(): number;
+  log: PluginLog;
+  // The installed plugins' check commands, read on each settled call.
+  commands(): readonly CheckCommand[];
+}
+
+// Feeds chat's agent events and sessions' folders in; the runs hear
+// `chat.entries` themselves.
+export interface CheckRuns {
+  agentEvent(event: ChatAgentEvent): void;
+  sessionOpened(sessionId: string, folder: string): void;
+  forget(sessionId: string): void;
+  // Waits for every recording the session started before the call.
+  recorded(sessionId: string): Promise<RecordedSession>;
+  // Waits for every session's recordings.
+  settled(): Promise<void>;
+}
+
+// A root, and the order of the first event that named it.
+interface RootRecord {
+  readonly root: string;
+  firstHead: string | null;
+  order: number;
+}
+
+// `liveCalls` had a live `toolStarted` and wait for their result; `doneCalls`
+// acted or were dropped, and never act again. `pending` holds each recording
+// still reading git.
+interface SessionRecord {
+  folder: string | null;
+  readonly roots: Map<string, RootRecord>;
+  readonly runs: { readonly run: CheckRun; readonly order: number }[];
+  readonly pending: Set<Promise<void>>;
+  readonly liveCalls: Set<string>;
+  readonly doneCalls: Set<string>;
+  nextOrder: number;
+}
+
+// The clone a folder is in, with its origin repo name.
+interface Clone {
+  root: string;
+  repo: string | null;
+}
+
+// A segment of a call that runs a check command applying to the clone it ran
+// in.
+interface LocatedMatch {
+  match: CommandMatch;
+  command: CheckCommand;
+  root: string;
+}
+
+// Records each session's check runs and the roots it may change. A Bash call
+// is recorded when chat's `toolStarted` for its `toolUseId` came with
+// `replayed` false and its entry in `chat.entries` gets its result: every
+// segment of its input's command that runs a check command, one run per kind
+// and root, the last segment winning. A segment's run counts when the line's
+// exit code speaks for it: as its own (`exit: own`), or through `&&` on a line
+// that passed (`exit: chain`); a call run in the background records nothing,
+// and a `whole` command records nothing for a segment with arguments past its
+// words. The run's root is the clone of the folder the line `cd`s into, else
+// of the session's folder; a command with a `repo` counts only in a clone
+// whose origin repo name it is. A subagent's call counts for its session;
+// chat's preview row is left out. A session's roots are its folder's clone,
+// each written file's clone (a replayed write included) and each run's.
+export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
+  const { git, entries, log } = deps;
+  const sessions = new Map<string, SessionRecord>();
+
+  const recordOf = (sessionId: string): SessionRecord => {
+    let record = sessions.get(sessionId);
+    if (record === undefined) {
+      record = {
+        folder: null,
+        roots: new Map(),
+        runs: [],
+        pending: new Set(),
+        liveCalls: new Set(),
+        doneCalls: new Set(),
+        nextOrder: 0,
+      };
+      sessions.set(sessionId, record);
+    }
+    return record;
+  };
+
+  // The record is held, not looked up again, so a session forgotten
+  // meanwhile takes none of the work.
+  const track = (
+    sessionId: string,
+    record: SessionRecord,
+    failure: string,
+    work: () => Promise<void>,
+  ): void => {
+    const recording = work().catch((error: unknown) => {
+      log(`${sessionId}: ${failure}: ${errorText(error)}`);
+    });
+    record.pending.add(recording);
+    void recording.finally(() => record.pending.delete(recording));
+  };
+
+  const joinFolder = (
+    sessionId: string,
+    record: SessionRecord,
+    folder: string,
+  ): void => {
+    const order = record.nextOrder;
+    record.nextOrder += 1;
+    track(sessionId, record, `root of ${folder} not joined`, async () => {
+      const root = await git.topLevel(folder);
+      if (root !== null) {
+        await joinRoot(git, record, root, order);
+      }
+    });
+  };
+
+  const settle = (
+    sessionId: string,
+    record: SessionRecord,
+    { toolUseId, input, result }: ToolEntry,
+  ): void => {
+    record.liveCalls.delete(toolUseId);
+    record.doneCalls.add(toolUseId);
+    const command = bashCommandOf(input);
+    if (command === null || result === null || isBackgrounded(input)) {
+      return;
+    }
+    const commands = deps.commands();
+    const linePassed = !result.isError;
+    const isAnyCounted = matchAllCommands(command, commands).some((match) =>
+      isExitCounted(match, linePassed),
+    );
+    if (!isAnyCounted) {
+      return;
+    }
+    const at = deps.now();
+    const order = record.nextOrder;
+    record.nextOrder += 1;
+    track(sessionId, record, 'check run not recorded', async () => {
+      const located = await locatedMatchesOf(
+        deps,
+        record.folder,
+        command,
+        commands,
+      );
+      const latest = new Map<string, LocatedMatch>();
+      for (const one of located) {
+        if (isCounted(one, linePassed)) {
+          latest.set(`${one.root}\n${one.command.kind}`, one);
+        }
+      }
+      const contentIds = new Map<string, string | null>();
+      for (const { root } of latest.values()) {
+        if (!contentIds.has(root)) {
+          contentIds.set(root, await contentIdOf(deps, root));
+          await joinRoot(git, record, root, order);
+        }
+      }
+      for (const { command: checkCommand, root } of latest.values()) {
+        const run: CheckRun = {
+          kind: checkCommand.kind,
+          command,
+          passed: linePassed,
+          at,
+          root,
+          contentId: contentIds.get(root) ?? null,
+        };
+        record.runs.push({ run, order });
+      }
+    });
+  };
+
+  entries.on((sessionId, change) => {
+    if (change.kind !== 'put') {
+      return;
+    }
+    const { item } = change;
+    if (item.kind !== 'tool' || item.name !== 'Bash' || item.result === null) {
+      return;
+    }
+    const record = sessions.get(sessionId);
+    if (record?.liveCalls.has(item.toolUseId) === true) {
+      settle(sessionId, record, item);
+    }
+  });
+
+  return {
+    agentEvent({ sessionId, hostSessionId, event, replayed }) {
+      if (hostSessionId === CHAT_PREVIEW_HOST_ID) {
+        return;
+      }
+      const record = recordOf(sessionId);
+      if (event.type === 'fileWritten') {
+        const file = fullPathOf(event.path, record.folder, deps);
+        if (file !== null) {
+          joinFolder(sessionId, record, deps.paths.parent(file));
+        }
+        return;
+      }
+      if (replayed || event.type !== 'toolStarted' || event.tool !== 'Bash') {
+        return;
+      }
+      if (record.doneCalls.has(event.toolUseId)) {
+        return;
+      }
+      const entry = entries
+        .get(sessionId)
+        .find(
+          (item): item is ToolEntry =>
+            item.kind === 'tool' && item.toolUseId === event.toolUseId,
+        );
+      if (entry !== undefined && entry.result !== null) {
+        settle(sessionId, record, entry);
+        return;
+      }
+      record.liveCalls.add(event.toolUseId);
+    },
+    sessionOpened(sessionId, folder) {
+      const record = recordOf(sessionId);
+      record.folder = folder;
+      joinFolder(sessionId, record, folder);
+    },
+    forget(sessionId) {
+      sessions.delete(sessionId);
+    },
+    async recorded(sessionId) {
+      const record = sessions.get(sessionId);
+      if (record === undefined) {
+        return { roots: [], runs: [] };
+      }
+      await Promise.all([...record.pending]);
+      return {
+        roots: [...record.roots.values()]
+          .sort((a, b) => a.order - b.order)
+          .map(({ root, firstHead }) => ({ root, firstHead })),
+        runs: [...record.runs]
+          .sort((a, b) => a.order - b.order)
+          .map(({ run }) => run),
+      };
+    },
+    async settled() {
+      await Promise.all(
+        [...sessions.values()].flatMap(({ pending }) => [...pending]),
+      );
+    },
+  };
+}
+
+// Adds `root` to the session's roots with the HEAD it has now; a root already
+// there keeps its HEAD and takes the earlier order.
+async function joinRoot(
+  git: CheckRunsDeps['git'],
+  record: SessionRecord,
+  root: string,
+  order: number,
+): Promise<void> {
+  const known = record.roots.get(root);
+  if (known !== undefined) {
+    known.order = Math.min(known.order, order);
+    return;
+  }
+  const joined: RootRecord = { root, firstHead: null, order };
+  record.roots.set(root, joined);
+  joined.firstHead = await git.resolveCommit(root, 'HEAD');
+}
+
+// Each segment of `command` that runs a check command applying to the clone
+// it ran in, with that command and clone. Within a segment the first command
+// in list order wins among those that apply to its clone, so a command scoped
+// to another repo never hides one scoped to this one.
+async function locatedMatchesOf(
+  deps: CheckRunsDeps,
+  sessionFolder: string | null,
+  command: string,
+  commands: readonly CheckCommand[],
+): Promise<LocatedMatch[]> {
+  const clones = new Map<string | null, Clone | null>();
+  for (const { cdFolder } of matchAllCommands(command, commands)) {
+    if (!clones.has(cdFolder)) {
+      const folder =
+        cdFolder === null
+          ? sessionFolder
+          : fullPathOf(cdFolder, sessionFolder, deps);
+      clones.set(cdFolder, await cloneOf(deps.git, folder));
+    }
+  }
+  const repos = new Set(
+    [...clones.values()].flatMap((clone) =>
+      clone === null ? [] : [clone.repo],
+    ),
+  );
+  const located: LocatedMatch[] = [];
+  for (const repo of repos) {
+    const applying = commands.filter(
+      (each) => each.repo === undefined || each.repo === repo,
+    );
+    for (const match of matchAllCommands(command, applying)) {
+      const clone = clones.get(match.cdFolder) ?? null;
+      const checkCommand = applying.find((each) => each === match.pattern);
+      if (clone !== null && clone.repo === repo && checkCommand !== undefined) {
+        located.push({ match, command: checkCommand, root: clone.root });
+      }
+    }
+  }
+  return located;
+}
+
+async function cloneOf(
+  git: CheckRunsDeps['git'],
+  folder: string | null,
+): Promise<Clone | null> {
+  const root = folder === null ? null : await git.topLevel(folder);
+  return root === null ? null : { root, repo: await git.originRepoName(root) };
+}
+
+// `path` as a full path: `~` from the home folder, a relative path from the
+// session's folder; null for a relative path when that folder is unknown.
+function fullPathOf(
+  path: string,
+  sessionFolder: string | null,
+  deps: Pick<CheckRunsDeps, 'paths' | 'homeDir'>,
+): string | null {
+  if (path.startsWith('~')) {
+    return deps.paths.expandTilde(path, deps.homeDir);
+  }
+  if (deps.paths.isAbsolute(path)) {
+    return path;
+  }
+  return sessionFolder === null ? null : deps.paths.join(sessionFolder, path);
+}
+
+async function contentIdOf(
+  deps: Pick<CheckRunsDeps, 'git' | 'log'>,
+  root: string,
+): Promise<string | null> {
+  try {
+    return await deps.git.worktreeContentId(root);
+  } catch (error) {
+    deps.log(`content of ${root} not read: ${errorText(error)}`);
+    return null;
+  }
+}
+
+function isExitCounted(match: CommandMatch, linePassed: boolean): boolean {
+  return match.exit === 'own' || (match.exit === 'chain' && linePassed);
+}
+
+function isCounted(
+  { match, command }: LocatedMatch,
+  linePassed: boolean,
+): boolean {
+  const isFilteredRun =
+    command.whole === true && hasArgumentsPastWords(match, command);
+  return isExitCounted(match, linePassed) && !isFilteredRun;
+}
+
+// Whether the matched segment has a positional past the command's words: the
+// segment, quoted word by word, still matches with one of its words added to
+// the command's.
+function hasArgumentsPastWords(
+  match: CommandMatch,
+  command: CheckCommand,
+): boolean {
+  const segment = match.words.map(singleQuoted).join(' ');
+  return match.words.some((word) => {
+    const extended = { ...command, words: [...command.words, word] };
+    return matchCommand(segment, [extended]) !== null;
+  });
+}
+
+function singleQuoted(word: string): string {
+  return `'${word.replaceAll("'", "'\\''")}'`;
+}
+
+// Claude Code's Bash `run_in_background`: the result says only that it started.
+function isBackgrounded(input: unknown): boolean {
+  return (
+    typeof input === 'object' &&
+    input !== null &&
+    'run_in_background' in input &&
+    input.run_in_background === true
+  );
+}

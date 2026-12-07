@@ -1,8 +1,8 @@
+import { matchesGlob } from '../../../shared/path-glob';
 import type { ClaimTarget } from '../contract';
 
 const BRANCH_PREFIX = 'branch:';
 const RESOURCE_PREFIX = 'resource:';
-const GLOBSTAR = '**';
 const DRIVE_LETTER = /^[A-Za-z]:/;
 const WILDCARD = /[*?]/;
 
@@ -66,7 +66,7 @@ export function claimCoversPath(target: ClaimTarget, path: string): boolean {
     return false;
   }
   return isPathPattern(target.path)
-    ? matchesPattern(target.path, path)
+    ? matchesGlob(target.path, path)
     : isSameOrBelow(path, target.path);
 }
 
@@ -105,102 +105,17 @@ function isSameOrBelow(path: string, literal: string): boolean {
   return path === literal || path.startsWith(`${literal}/`);
 }
 
-// Whether `pattern` matches `literal` or a path below it: some pattern segment
-// is still reachable once the literal's segments are read, a `**` staying put
-// or being skipped at each step.
+// Whether `pattern` matches `literal` or a path below it: some run of the
+// pattern's leading segments matches the literal.
 function matchesAtOrBelow(pattern: string, literal: string): boolean {
   const patternSegments = pattern.split('/');
-  const withGlobstarsSkipped = (states: Set<number>): Set<number> => {
-    for (const state of states) {
-      if (patternSegments[state] === GLOBSTAR) {
-        states.add(state + 1);
-      }
-    }
-    return states;
-  };
-  let states = withGlobstarsSkipped(new Set([0]));
-  for (const segment of literal.split('/')) {
-    const next = new Set<number>();
-    for (const state of states) {
-      const patternSegment = patternSegments[state];
-      if (patternSegment === GLOBSTAR) {
-        next.add(state);
-      } else if (
-        patternSegment !== undefined &&
-        segmentMatches(patternSegment, segment)
-      ) {
-        next.add(state + 1);
-      }
-    }
-    states = withGlobstarsSkipped(next);
-  }
-  return states.size > 0;
+  return patternSegments.some((_, index) =>
+    matchesGlob(patternSegments.slice(0, index + 1).join('/'), literal),
+  );
 }
 
 // The text before the first `*` or `?`.
 function stemOf(pattern: string): string {
   const wildcardAt = pattern.search(WILDCARD);
   return wildcardAt === -1 ? pattern : pattern.slice(0, wildcardAt);
-}
-
-// `**` as a whole segment matches any run of segments; inside a longer
-// segment it acts as `*`.
-function matchesPattern(pattern: string, path: string): boolean {
-  return matchesWithStars(
-    pattern.split('/'),
-    path.split('/'),
-    (segment) => segment === GLOBSTAR,
-    segmentMatches,
-  );
-}
-
-// One segment against one pattern segment: every run of `*` acts as one `*`.
-function segmentMatches(pattern: string, segment: string): boolean {
-  return matchesWithStars(
-    Array.from(pattern),
-    Array.from(segment),
-    (character) => character === '*',
-    (character, actual) => character === '?' || character === actual,
-  );
-}
-
-// Whether `items` match `pattern`, where an item `isStar` names matches any
-// run of items, zero included, and every other pattern item matches one item
-// as `matchesOne` says: the greedy match that backs up to the last star.
-function matchesWithStars<T>(
-  pattern: readonly T[],
-  items: readonly T[],
-  isStar: (patternItem: T) => boolean,
-  matchesOne: (patternItem: T, item: T) => boolean,
-): boolean {
-  let patternIndex = 0;
-  let itemIndex = 0;
-  let lastStar = -1;
-  let itemAtLastStar = 0;
-  while (itemIndex < items.length) {
-    const isAtStar =
-      patternIndex < pattern.length && isStar(pattern[patternIndex]);
-    const isAtMatch =
-      patternIndex < pattern.length &&
-      !isAtStar &&
-      matchesOne(pattern[patternIndex], items[itemIndex]);
-    if (isAtStar) {
-      lastStar = patternIndex;
-      itemAtLastStar = itemIndex;
-      patternIndex += 1;
-    } else if (isAtMatch) {
-      patternIndex += 1;
-      itemIndex += 1;
-    } else if (lastStar !== -1) {
-      itemAtLastStar += 1;
-      itemIndex = itemAtLastStar;
-      patternIndex = lastStar + 1;
-    } else {
-      return false;
-    }
-  }
-  while (patternIndex < pattern.length && isStar(pattern[patternIndex])) {
-    patternIndex += 1;
-  }
-  return patternIndex === pattern.length;
 }

@@ -1,6 +1,6 @@
 # 04 — The checks plugin: runs, roots and facts
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · async git reads raced against live tool events, per-session lifecycle across clears and ends
 Wave: 2 · Depends on: 01, 02, 03
