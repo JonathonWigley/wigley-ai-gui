@@ -242,8 +242,6 @@ const CHECKS = record({
         program: STRING,
         words: STRINGS,
         valueFlags: STRINGS,
-        projectPathFlag: STRING,
-        projectPathVariable: STRING,
       },
       ['kind', 'program', 'words'],
     ),

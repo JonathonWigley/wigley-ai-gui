@@ -63,10 +63,14 @@ interface CallOptions {
   replayed?: boolean;
   isError?: boolean;
   background?: boolean;
+  startedAfterResult?: boolean;
+  startedAgain?: boolean;
 }
 
 // Runs Bash call n as chat writes a live one: its entry, its `toolStarted`,
-// its result. The entry's summary is cut as chat cuts it.
+// its result; with `startedAfterResult`, the entry holds its result before
+// `toolStarted`, and with `startedAgain`, a second `toolStarted` follows. The
+// entry's summary is cut as chat cuts it.
 function setUp(commands: readonly CheckCommand[]) {
   const store = createSlotStore(() => undefined);
   const entries = store.publish(chatEntriesSlot);
@@ -87,6 +91,8 @@ function setUp(commands: readonly CheckCommand[]) {
       replayed = false,
       isError = false,
       background = false,
+      startedAfterResult = false,
+      startedAgain = false,
     } = options;
     const entry = (result: { text: string; isError: boolean } | null) =>
       ({
@@ -101,22 +107,32 @@ function setUp(commands: readonly CheckCommand[]) {
         result,
         raw: [],
       }) satisfies ChatEntry;
-    entries.put(SESSION, entry(null));
-    runs.agentEvent({
-      sessionId: SESSION,
-      profileDir: null,
-      hostSessionId,
-      event: {
-        type: 'toolStarted',
-        at: 0,
-        agentId,
-        toolUseId: `use-${String(n)}`,
-        tool: 'Bash',
-        summary: command.slice(0, 80),
-      },
-      replayed,
-    });
-    entries.put(SESSION, entry({ text: '', isError }));
+    const started = () =>
+      runs.agentEvent({
+        sessionId: SESSION,
+        profileDir: null,
+        hostSessionId,
+        event: {
+          type: 'toolStarted',
+          at: 0,
+          agentId,
+          toolUseId: `use-${String(n)}`,
+          tool: 'Bash',
+          summary: command.slice(0, 80),
+        },
+        replayed,
+      });
+    if (startedAfterResult) {
+      entries.put(SESSION, entry({ text: '', isError }));
+      started();
+    } else {
+      entries.put(SESSION, entry(null));
+      started();
+      entries.put(SESSION, entry({ text: '', isError }));
+    }
+    if (startedAgain) {
+      started();
+    }
   };
   return { runs, runCall };
 }
@@ -137,6 +153,7 @@ describe('createCheckRuns', () => {
     command: string;
     options?: CallOptions;
     commands?: readonly CheckCommand[];
+    forgotten?: boolean;
     expected: [kind: string, passed: boolean, root: string][];
   }>([
     {
@@ -240,15 +257,49 @@ describe('createCheckRuns', () => {
         ['tests', true, OTHER],
       ],
     },
-  ])('records $name', async ({ command, options, commands, expected }) => {
-    const { runs, runCall } = setUp(commands ?? COMMANDS);
+    {
+      name: 'a cd into an unset variable',
+      command: 'cd "$X" && npm test',
+      expected: [],
+    },
+    {
+      name: 'a filtered run whose program is a variable',
+      command: 'NPM=npm; $NPM test -- src/a.test.ts',
+      expected: [],
+    },
+    {
+      name: 'a toolStarted after the entry holds its result',
+      command: 'npm test',
+      options: { startedAfterResult: true },
+      expected: [['tests', true, APP]],
+    },
+    {
+      name: 'a second toolStarted for a done call',
+      command: 'npm test',
+      options: { startedAgain: true },
+      expected: [['tests', true, APP]],
+    },
+    {
+      name: 'a call of a forgotten session',
+      command: `cd ${APP} && npm test`,
+      forgotten: true,
+      expected: [],
+    },
+  ])(
+    'records $name',
+    async ({ command, options, commands, forgotten, expected }) => {
+      const { runs, runCall } = setUp(commands ?? COMMANDS);
+      if (forgotten === true) {
+        runs.forget(SESSION);
+      }
 
-    runCall(1, command, options);
+      runCall(1, command, options);
 
-    expect((await runs.recorded(SESSION)).runs).toEqual(
-      expected.map(([kind, passed, root]) =>
-        runOf(kind, passed, root, command),
-      ),
-    );
-  });
+      expect((await runs.recorded(SESSION)).runs).toEqual(
+        expected.map(([kind, passed, root]) =>
+          runOf(kind, passed, root, command),
+        ),
+      );
+    },
+  );
 });

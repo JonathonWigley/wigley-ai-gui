@@ -8,7 +8,6 @@ import { bashCommandOf } from '../../../shared/bash-command';
 import {
   type CommandMatch,
   matchAllCommands,
-  matchCommand,
 } from '../../../shared/command-match';
 import { errorText } from '../../../shared/error-text';
 import { CHAT_PREVIEW_HOST_ID, type ChatAgentEvent } from '../../chat/contract';
@@ -109,10 +108,13 @@ interface LocatedMatch {
 // that passed (`exit: chain`); a call run in the background records nothing,
 // and a `whole` command records nothing for a segment with arguments past its
 // words. The run's root is the clone of the folder the line `cd`s into, else
-// of the session's folder; a command with a `repo` counts only in a clone
-// whose origin repo name it is. A subagent's call counts for its session;
-// chat's preview row is left out. A session's roots are its folder's clone,
-// each written file's clone (a replayed write included) and each run's.
+// of the session's folder; a segment after a `cd` whose folder cannot be read
+// records nothing. A command with a `repo` counts only in a clone whose
+// origin repo name it is. A subagent's call counts for its session; chat's
+// preview row is left out. A session's roots are its folder's clone, each
+// written file's clone (a replayed write included) and each run's. Only
+// `sessionOpened` starts a session's record: an event for a session never
+// opened, or forgotten, is dropped.
 export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
   const { git, entries, log } = deps;
   const sessions = new Map<string, SessionRecord>();
@@ -177,8 +179,8 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
     }
     const commands = deps.commands();
     const linePassed = !result.isError;
-    const isAnyCounted = matchAllCommands(command, commands).some((match) =>
-      isExitCounted(match, linePassed),
+    const isAnyCounted = matchAllCommands(command, commands).some(
+      (match) => !match.cdUnreadable && isExitCounted(match, linePassed),
     );
     if (!isAnyCounted) {
       return;
@@ -239,7 +241,10 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
       if (hostSessionId === CHAT_PREVIEW_HOST_ID) {
         return;
       }
-      const record = recordOf(sessionId);
+      const record = sessions.get(sessionId);
+      if (record === undefined) {
+        return;
+      }
       if (event.type === 'fileWritten') {
         const file = fullPathOf(event.path, record.folder, deps);
         if (file !== null) {
@@ -315,7 +320,8 @@ async function joinRoot(
 }
 
 // Each segment of `command` that runs a check command applying to the clone
-// it ran in, with that command and clone. Within a segment the first command
+// it ran in, with that command and clone; a segment after an unreadable `cd`
+// has no clone and is left out. Within a segment the first command
 // in list order wins among those that apply to its clone, so a command scoped
 // to another repo never hides one scoped to this one.
 async function locatedMatchesOf(
@@ -325,8 +331,11 @@ async function locatedMatchesOf(
   commands: readonly CheckCommand[],
 ): Promise<LocatedMatch[]> {
   const clones = new Map<string | null, Clone | null>();
-  for (const { cdFolder } of matchAllCommands(command, commands)) {
-    if (!clones.has(cdFolder)) {
+  for (const { cdFolder, cdUnreadable } of matchAllCommands(
+    command,
+    commands,
+  )) {
+    if (!cdUnreadable && !clones.has(cdFolder)) {
       const folder =
         cdFolder === null
           ? sessionFolder
@@ -345,6 +354,9 @@ async function locatedMatchesOf(
       (each) => each.repo === undefined || each.repo === repo,
     );
     for (const match of matchAllCommands(command, applying)) {
+      if (match.cdUnreadable) {
+        continue;
+      }
       const clone = clones.get(match.cdFolder) ?? null;
       const checkCommand = applying.find((each) => each === match.pattern);
       if (clone !== null && clone.repo === repo && checkCommand !== undefined) {
@@ -404,22 +416,11 @@ function isCounted(
   return isExitCounted(match, linePassed) && !isFilteredRun;
 }
 
-// Whether the matched segment has a positional past the command's words: the
-// segment, quoted word by word, still matches with one of its words added to
-// the command's.
 function hasArgumentsPastWords(
   match: CommandMatch,
   command: CheckCommand,
 ): boolean {
-  const segment = match.words.map(singleQuoted).join(' ');
-  return match.words.some((word) => {
-    const extended = { ...command, words: [...command.words, word] };
-    return matchCommand(segment, [extended]) !== null;
-  });
-}
-
-function singleQuoted(word: string): string {
-  return `'${word.replaceAll("'", "'\\''")}'`;
+  return match.positionals.length > command.words.length;
 }
 
 // Claude Code's Bash `run_in_background`: the result says only that it started.

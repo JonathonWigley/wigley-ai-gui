@@ -3,6 +3,7 @@ import type {
   LiveViewContribution,
 } from '../../../contracts/contributions';
 import type { Paths } from '../../../contracts/paths';
+import { commandPatternOf, isFlag } from '../../../shared/command-pattern';
 import type { FeatureReader, Strategy } from '../../contributions/contract';
 import type { PlaytestPatterns } from '../playtest-command';
 import type { ProbeScript } from './game-view-probe';
@@ -92,26 +93,8 @@ function patternOf(
   at: string,
   reasons: string[],
 ): CommandPattern {
-  const { program, words, valueFlags, projectPathFlag, projectPathVariable } =
-    record;
-  const isProgramName =
-    typeof program === 'string' && program !== '' && !program.includes('/');
-  if (!isProgramName) {
-    reasons.push(`${at}.program: not a program name`);
-  }
-  const isWordList =
-    Array.isArray(words) &&
-    words.length > 0 &&
-    words.every((word) => typeof word === 'string' && word !== '');
-  if (!isWordList) {
-    reasons.push(`${at}.words: not a list of words`);
-  }
-  const isFlagList =
-    valueFlags === undefined ||
-    (Array.isArray(valueFlags) && valueFlags.every(isFlag));
-  if (!isFlagList) {
-    reasons.push(`${at}.valueFlags: not a list of flags`);
-  }
+  const pattern = commandPatternOf(record, at, reasons);
+  const { projectPathFlag, projectPathVariable } = record;
   if (projectPathFlag !== undefined && !isFlag(projectPathFlag)) {
     reasons.push(`${at}.projectPathFlag: not a flag`);
   }
@@ -121,11 +104,6 @@ function patternOf(
   if (projectPathVariable !== undefined && !isVariableName) {
     reasons.push(`${at}.projectPathVariable: not a variable name`);
   }
-  const pattern: CommandPattern = {
-    program: String(program),
-    words: isWordList ? (words as string[]) : [],
-    valueFlags: isFlagList ? ((valueFlags as string[] | undefined) ?? []) : [],
-  };
   if (typeof projectPathFlag === 'string') {
     pattern.projectPathFlag = projectPathFlag;
   }
@@ -153,10 +131,6 @@ function probeOf(value: unknown): LiveViewContribution['probe'] | null {
     return null;
   }
   return { file, entry, runner };
-}
-
-function isFlag(value: unknown): value is string {
-  return typeof value === 'string' && value.startsWith('-');
 }
 
 function recordOf(value: unknown): Record<string, unknown> | null {

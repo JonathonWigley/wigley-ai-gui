@@ -4,7 +4,9 @@ import type { CommandPattern } from '../contracts/contributions';
 export interface CommandMatch {
   pattern: CommandPattern;
   words: readonly string[];
+  positionals: readonly string[];
   cdFolder: string | null;
+  cdUnreadable: boolean;
   projectPath: string | null;
   exit: 'own' | 'chain' | 'hidden';
 }
@@ -14,7 +16,14 @@ type Variables = ReadonlyMap<string, string>;
 // The operator that ends a segment; null at the end of the text.
 type Joiner = '&&' | '||' | '|' | ';' | '&' | '\n' | null;
 
-type Segment = { words: string[]; joiner: Joiner };
+// A segment's words and joiner, and how many `(` subshells open just before
+// it and close just after it.
+type Segment = {
+  words: string[];
+  joiner: Joiner;
+  subshellsOpened: number;
+  subshellsClosed: number;
+};
 
 // What the segments read so far set for the segments after them: plain
 // variables, `PWD` among them as the cd folder, and whether a `cd` ran.
@@ -35,14 +44,23 @@ const BARE_REDIRECTION = /^(?:[0-9]*(?:>>?|<)|&>>?)$/;
 type Heredoc = { terminator: string; stripsTabs: boolean };
 
 // The command's segments, each as its words with quotes and escapes removed
-// and the operator that ends it; heredoc bodies are left out. Never throws: an
-// unclosed quote runs to the end of the text.
+// and the operator that ends it; heredoc bodies and `#` comments are left out.
+// A `( … )` subshell or `{ …; }` group's brackets end segments and are read as
+// if removed: the segment that ends a group takes the operator after its
+// closing bracket in place of a `;` or newline, and the words between that
+// bracket and the operator (its redirections) are dropped. A `(` inside a word
+// (`$(…)`, `<(…)`, `a=(…)`) runs to its matching `)` as part of the word.
+// Never throws: an unclosed quote or bracket runs to the end of the text.
 function segmentsOf(text: string): Segment[] {
   const segments: Segment[] = [];
   let words: string[] = [];
   let word = '';
   let wordStarted = false;
   let heredocs: Heredoc[] = [];
+  const openGroups: ('(' | '{')[] = [];
+  let subshellsOpened = 0;
+  let afterGroup = false;
+  let joinerTaker: Segment | null = null;
 
   const endWord = (): void => {
     if (wordStarted) {
@@ -51,18 +69,46 @@ function segmentsOf(text: string): Segment[] {
     word = '';
     wordStarted = false;
   };
+  const pushSegment = (joiner: Joiner): void => {
+    segments.push({ words, joiner, subshellsOpened, subshellsClosed: 0 });
+    subshellsOpened = 0;
+  };
   const endSegment = (joiner: Joiner): void => {
     endWord();
-    if (words.length > 0) {
-      segments.push({ words, joiner });
+    if (afterGroup) {
+      if (joinerTaker !== null) {
+        joinerTaker.joiner = joiner;
+      }
+    } else if (words.length > 0) {
+      pushSegment(joiner);
+    }
+    afterGroup = false;
+    joinerTaker = null;
+    words = [];
+  };
+  const closeGroup = (): void => {
+    endWord();
+    const group = openGroups.pop();
+    if (!afterGroup && words.length > 0) {
+      pushSegment(null);
     }
     words = [];
+    const last = segments.at(-1);
+    if (!afterGroup && last !== undefined) {
+      const isTerminated = last.joiner === ';' || last.joiner === '\n';
+      joinerTaker = isTerminated || last.joiner === null ? last : null;
+    }
+    afterGroup = true;
+    if (group === '(' && last !== undefined) {
+      last.subshellsClosed += 1;
+    }
   };
 
   let i = 0;
   while (i < text.length) {
     const char = text[i];
     const next = text[i + 1];
+    const isSegmentStart = !wordStarted && words.length === 0;
     if (char === '\\') {
       if (next === '\n') {
         i += 2;
@@ -82,6 +128,9 @@ function segmentsOf(text: string): Segment[] {
         word += part;
       });
       wordStarted = true;
+    } else if (char === '#' && !wordStarted) {
+      const newline = text.indexOf('\n', i);
+      i = newline === -1 ? text.length : newline;
     } else if (char === ' ' || char === '\t') {
       endWord();
       i += 1;
@@ -112,6 +161,28 @@ function segmentsOf(text: string): Segment[] {
       word += isHereString ? '<<<' : '<<';
       wordStarted = true;
       i += isHereString ? 3 : 2;
+    } else if (char === '(' && wordStarted) {
+      const end = closingParenthesisAfter(text, i);
+      word += text.slice(i, end);
+      i = end;
+    } else if (char === '(' && isSegmentStart) {
+      openGroups.push('(');
+      subshellsOpened += 1;
+      i += 1;
+    } else if (char === ')' && openGroups.at(-1) === '(') {
+      closeGroup();
+      i += 1;
+    } else if (char === '{' && isSegmentStart && endsReservedWord(next)) {
+      openGroups.push('{');
+      i += 1;
+    } else if (
+      char === '}' &&
+      isSegmentStart &&
+      openGroups.at(-1) === '{' &&
+      endsReservedWord(next)
+    ) {
+      closeGroup();
+      i += 1;
     } else {
       word += char;
       wordStarted = true;
@@ -120,6 +191,40 @@ function segmentsOf(text: string): Segment[] {
   }
   endSegment(null);
   return segments;
+}
+
+// Whether `char`, the one after a `{` or `}`, leaves it a word of its own.
+function endsReservedWord(char: string | undefined): boolean {
+  return char === undefined || /[\s;&|()<>]/.test(char);
+}
+
+// The index after the `)` that closes the `(` at `open`, quoted runs and
+// escapes skipped; the text's length when none does.
+function closingParenthesisAfter(text: string, open: number): number {
+  let depth = 0;
+  let i = open;
+  while (i < text.length) {
+    const char = text[i];
+    if (char === '\\') {
+      i += 2;
+      continue;
+    }
+    if (char === "'" || char === '"') {
+      const close = text.indexOf(char, i + 1);
+      i = close === -1 ? text.length : close + 1;
+      continue;
+    }
+    if (char === '(') {
+      depth += 1;
+    } else if (char === ')') {
+      depth -= 1;
+      if (depth === 0) {
+        return i + 1;
+      }
+    }
+    i += 1;
+  }
+  return text.length;
 }
 
 // Whether the `&` at `index` runs the command before it in the background,
@@ -405,14 +510,14 @@ function noteAssignments(
   }
 }
 
-// The project folder a segment names when it runs `pattern` (its program,
-// then its positionals starting with the pattern's words), or null when it
-// does not run it.
+// The positionals and the project folder of a segment that runs `pattern`
+// (its program, then its positionals starting with the pattern's words), or
+// null when it does not run it.
 function matchOf(
   words: readonly string[],
   state: LineState,
   pattern: CommandPattern,
-): { projectPath: string | null } | null {
+): { positionals: string[]; projectPath: string | null } | null {
   const invocation = invocationOf(words, state.variables, pattern.program);
   if (invocation === null) {
     return null;
@@ -430,11 +535,11 @@ function matchOf(
     return null;
   }
   if (projectPath !== null) {
-    return { projectPath: expand(projectPath, state.variables) };
+    return { positionals, projectPath: expand(projectPath, state.variables) };
   }
   const variable = pattern.projectPathVariable;
   if (variable === undefined) {
-    return { projectPath: null };
+    return { positionals, projectPath: null };
   }
   // A CLI that reads a project variable falls back to it, set by an
   // assignment before the program or earlier on the line, then to the project
@@ -442,7 +547,10 @@ function matchOf(
   // one that holds no editor opens nothing.
   const environment = new Map(state.variables);
   noteAssignments(words.slice(0, programAt), environment);
-  return { projectPath: environment.get(variable) ?? state.cdFolder };
+  return {
+    positionals,
+    projectPath: environment.get(variable) ?? state.cdFolder,
+  };
 }
 
 // Every segment of a Bash command's text that runs a pattern in `patterns`,
@@ -451,22 +559,30 @@ export function matchAllCommands(
   command: string,
   patterns: readonly CommandPattern[],
 ): CommandMatch[] {
-  const state: LineState = {
+  let state: LineState = {
     variables: new Map(),
     cdFolder: null,
     cdSeen: false,
   };
+  // The state each open subshell will hand back when it closes.
+  const outerStates: LineState[] = [];
   const segments = segmentsOf(command);
   const exits = exitsOf(segments);
   const matches: CommandMatch[] = [];
-  segments.forEach(({ words }, index) => {
+  segments.forEach((segment, index) => {
+    const { words, subshellsOpened, subshellsClosed } = segment;
+    for (let opened = 0; opened < subshellsOpened; opened += 1) {
+      outerStates.push({ ...state, variables: new Map(state.variables) });
+    }
     for (const pattern of patterns) {
       const match = matchOf(words, state, pattern);
       if (match !== null) {
         matches.push({
           pattern,
           words,
+          positionals: match.positionals,
           cdFolder: state.cdFolder,
+          cdUnreadable: state.cdSeen && state.cdFolder === null,
           projectPath: match.projectPath,
           exit: exits[index] ?? 'hidden',
         });
@@ -474,6 +590,9 @@ export function matchAllCommands(
       }
     }
     noteSegment(words, state);
+    for (let closed = 0; closed < subshellsClosed; closed += 1) {
+      state = outerStates.pop() ?? state;
+    }
   });
   return matches;
 }
@@ -483,16 +602,21 @@ export function matchAllCommands(
 // word, or for a `.py` program the script Python runs, has the pattern's
 // program as its base name, and its positionals start with the pattern's
 // words, flags and `valueFlags` values skipped; within a segment the first
-// pattern in list order wins. `cdFolder` is the folder the line's last `cd`
-// before the segment names, as written: a relative one chains onto an earlier
-// `cd`'s and is left for the caller to resolve. `projectPath` is the pattern's
-// `projectPathFlag` value, else for a pattern with a `projectPathVariable`
-// that variable as the line sets it, else `cdFolder`; else null. `$NAME` and
-// `${NAME}` expand from plain assignments and `cd`s in earlier segments; a
-// folder naming any other variable or a command substitution reads as null.
-// A heredoc's body matches nothing. `exit` is `own` for the line's last
-// segment, `chain` when only `&&` joins (pipelines aside) follow it, and
-// `hidden` when its exit code is lost to a `|`, `;`, `||` or `&`.
+// pattern in list order wins. `positionals` are those positionals as written,
+// the pattern's words among them. `cdFolder` is the folder the line's last
+// `cd` before the segment names, as written: a relative one chains onto an
+// earlier `cd`'s and is left for the caller to resolve; a `cd` inside a
+// `( … )` subshell reaches no segment after its `)`. `cdUnreadable` is true
+// when such a `cd` ran but its folder cannot be read (bare, unknown variable,
+// command substitution), and `cdFolder` is then null. `projectPath` is the
+// pattern's `projectPathFlag` value, else for a pattern with a
+// `projectPathVariable` that variable as the line sets it, else `cdFolder`;
+// else null. `$NAME` and `${NAME}` expand from plain assignments and `cd`s in
+// earlier segments; a folder naming any other variable or a command
+// substitution reads as null. A heredoc's body and a `#` comment match
+// nothing. `exit` is `own` for the line's last segment, `chain` when only `&&`
+// joins (pipelines aside) follow it, and `hidden` when its exit code is lost
+// to a `|`, `;`, `||` or `&`; `( )` and `{ }` brackets read as if removed.
 export function matchCommand(
   command: string,
   patterns: readonly CommandPattern[],

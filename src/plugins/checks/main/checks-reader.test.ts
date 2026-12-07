@@ -132,6 +132,11 @@ describe('checksReader', () => {
       result: refused('commands[0].paths[1]: not a non-empty string'),
     },
     {
+      given: 'no paths',
+      section: withCommand({ ...TESTS, paths: [] }),
+      result: refused('commands[0].paths: not a non-empty array'),
+    },
+    {
       given: 'paths that are a string',
       section: withCommand({ ...TESTS, paths: 'src/**' }),
       result: refused('commands[0].paths: not an array'),

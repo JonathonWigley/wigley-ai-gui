@@ -24,24 +24,33 @@ const CAPTURE_START: CommandPattern = {
   words: ['start'],
   projectPathFlag: '--project-path',
 };
+const A: CommandPattern = { program: 'a', words: [] };
+const B: CommandPattern = { program: 'b', words: [] };
+const C: CommandPattern = { program: 'c', words: [] };
 
+// The match of the segment `words` with `positionals`, each space-separated.
 const match = (
   pattern: CommandPattern,
   words: string,
-  fields: Partial<Omit<CommandMatch, 'pattern' | 'words'>> = {},
+  positionals: string,
+  fields: Partial<Omit<CommandMatch, 'pattern' | 'words' | 'positionals'>> = {},
 ): CommandMatch => ({
   pattern,
   words: words.split(' '),
+  positionals: positionals === '' ? [] : positionals.split(' '),
   cdFolder: null,
+  cdUnreadable: false,
   projectPath: null,
   exit: 'own',
   ...fields,
 });
 
 describe('command matching', () => {
-  // Breaks on a pattern matched by substring or inside a heredoc, a skipped
-  // flag read as a positional, a later pattern beating an earlier one, a cd
-  // folder not expanded or chained, and an exit code read through `|` or `;`.
+  // Breaks on a pattern matched by substring, inside a heredoc or a comment, a
+  // skipped flag read as a positional, a later pattern beating an earlier
+  // one, a cd folder not expanded, chained or kept past its subshell, an
+  // unreadable cd read as none, a bracket read as a word, and an exit code
+  // read through `|`, `;`, `||` or `&`.
   it.each<{
     case: string;
     command: string;
@@ -52,19 +61,23 @@ describe('command matching', () => {
       case: 'a test run after cd',
       command: 'cd /a/b && npm test -- --run',
       patterns: [TESTS],
-      matches: [match(TESTS, 'npm test -- --run', { cdFolder: '/a/b' })],
+      matches: [
+        match(TESTS, 'npm test -- --run', 'test', { cdFolder: '/a/b' }),
+      ],
     },
     {
       case: 'positional words pick the pattern',
       command: 'npm run drive -- key a',
       patterns: [TESTS, LIVE],
-      matches: [match(LIVE, 'npm run drive -- key a')],
+      matches: [match(LIVE, 'npm run drive -- key a', 'run drive key a')],
     },
     {
       case: 'the first pattern in list order',
       command: 'npm run drive -- click x',
       patterns: [DRIVE_CLICK, LIVE],
-      matches: [match(DRIVE_CLICK, 'npm run drive -- click x')],
+      matches: [
+        match(DRIVE_CLICK, 'npm run drive -- click x', 'run drive click x'),
+      ],
     },
     {
       case: 'a heredoc body',
@@ -77,22 +90,69 @@ describe('command matching', () => {
       command: 'npm run typecheck && npm test 2>&1 | tail -5',
       patterns: [TYPECHECK, TESTS],
       matches: [
-        match(TYPECHECK, 'npm run typecheck', { exit: 'chain' }),
-        match(TESTS, 'npm test 2>&1', { exit: 'hidden' }),
+        match(TYPECHECK, 'npm run typecheck', 'run typecheck', {
+          exit: 'chain',
+        }),
+        match(TESTS, 'npm test 2>&1', 'test', { exit: 'hidden' }),
       ],
     },
     {
       case: 'a run followed by ;',
       command: 'npm test; echo done',
       patterns: [TESTS],
-      matches: [match(TESTS, 'npm test', { exit: 'hidden' })],
+      matches: [match(TESTS, 'npm test', 'test', { exit: 'hidden' })],
+    },
+    {
+      case: 'a run followed by ||',
+      command: 'a || b',
+      patterns: [A, B],
+      matches: [match(A, 'a', '', { exit: 'hidden' }), match(B, 'b', '')],
+    },
+    {
+      case: 'a run in the background',
+      command: 'npm test &',
+      patterns: [TESTS],
+      matches: [match(TESTS, 'npm test', 'test', { exit: 'hidden' })],
+    },
+    {
+      case: 'a chain in the background',
+      command: 'a && b &',
+      patterns: [A, B],
+      matches: [
+        match(A, 'a', '', { exit: 'hidden' }),
+        match(B, 'b', '', { exit: 'hidden' }),
+      ],
+    },
+    {
+      case: 'a chain followed by ;',
+      command: 'a && b; c',
+      patterns: [A, B, C],
+      matches: [
+        match(A, 'a', '', { exit: 'hidden' }),
+        match(B, 'b', '', { exit: 'hidden' }),
+        match(C, 'c', ''),
+      ],
+    },
+    {
+      case: 'a pipe into a chain',
+      command: 'a | b && c',
+      patterns: [A, B, C],
+      matches: [
+        match(A, 'a', '', { exit: 'hidden' }),
+        match(B, 'b', '', { exit: 'chain' }),
+        match(C, 'c', ''),
+      ],
     },
     {
       case: 'a script Python runs',
       command: 'python3 x/unity.py command editor.playmode start',
       patterns: [UNITY_SCRIPT],
       matches: [
-        match(UNITY_SCRIPT, 'python3 x/unity.py command editor.playmode start'),
+        match(
+          UNITY_SCRIPT,
+          'python3 x/unity.py command editor.playmode start',
+          'command editor.playmode start',
+        ),
       ],
     },
     {
@@ -109,6 +169,7 @@ describe('command matching', () => {
         match(
           UNITY_SCRIPT,
           'python3 -u x/unity.py command editor.playmode start',
+          'command editor.playmode start',
         ),
       ],
     },
@@ -116,33 +177,107 @@ describe('command matching', () => {
       case: 'a cd into a quoted variable',
       command: 'DIR=/x; cd "$DIR" && npm test',
       patterns: [TESTS],
-      matches: [match(TESTS, 'npm test', { cdFolder: '/x' })],
+      matches: [match(TESTS, 'npm test', 'test', { cdFolder: '/x' })],
+    },
+    {
+      case: 'a cd into an unset variable',
+      command: 'cd "$X" && npm test',
+      patterns: [TESTS],
+      matches: [match(TESTS, 'npm test', 'test', { cdUnreadable: true })],
     },
     {
       case: 'relative cds chained',
       command: 'cd a && cd b && npm test',
       patterns: [TESTS],
-      matches: [match(TESTS, 'npm test', { cdFolder: 'a/b' })],
+      matches: [match(TESTS, 'npm test', 'test', { cdFolder: 'a/b' })],
     },
     {
       case: 'a home cd after an absolute one',
       command: 'cd /a && cd ~/x && npm test',
       patterns: [TESTS],
-      matches: [match(TESTS, 'npm test', { cdFolder: '~/x' })],
+      matches: [match(TESTS, 'npm test', 'test', { cdFolder: '~/x' })],
     },
     {
       case: 'a cd into a command substitution',
       command: 'cd $(pwd) && cd b && npm test',
       patterns: [TESTS],
-      matches: [match(TESTS, 'npm test', { cdFolder: null })],
+      matches: [match(TESTS, 'npm test', 'test', { cdUnreadable: true })],
     },
     {
       case: 'a flag-only pattern after cd',
       command: 'cd /a && python3 capture.py start',
       patterns: [CAPTURE_START],
       matches: [
-        match(CAPTURE_START, 'python3 capture.py start', { cdFolder: '/a' }),
+        match(CAPTURE_START, 'python3 capture.py start', 'start', {
+          cdFolder: '/a',
+        }),
       ],
+    },
+    {
+      case: 'a run in a subshell',
+      command: '(cd /r && npm test)',
+      patterns: [TESTS],
+      matches: [match(TESTS, 'npm test', 'test', { cdFolder: '/r' })],
+    },
+    {
+      case: 'a run in a group',
+      command: '{ npm test; }',
+      patterns: [TESTS],
+      matches: [match(TESTS, 'npm test', 'test')],
+    },
+    {
+      case: "a subshell's cd after its )",
+      command: '(cd /r && npm run typecheck) && npm test',
+      patterns: [TYPECHECK, TESTS],
+      matches: [
+        match(TYPECHECK, 'npm run typecheck', 'run typecheck', {
+          cdFolder: '/r',
+          exit: 'chain',
+        }),
+        match(TESTS, 'npm test', 'test'),
+      ],
+    },
+    {
+      case: "an unreadable cd after its subshell's )",
+      command: '(cd "$X") && npm test',
+      patterns: [TESTS],
+      matches: [match(TESTS, 'npm test', 'test')],
+    },
+    {
+      case: "a group's cd after its }",
+      command: '{ cd /r && npm run typecheck; } && npm test',
+      patterns: [TYPECHECK, TESTS],
+      matches: [
+        match(TYPECHECK, 'npm run typecheck', 'run typecheck', {
+          cdFolder: '/r',
+          exit: 'chain',
+        }),
+        match(TESTS, 'npm test', 'test', { cdFolder: '/r' }),
+      ],
+    },
+    {
+      case: 'a redirected subshell into a pipe',
+      command: '(npm test) 2>&1 | tail -5',
+      patterns: [TESTS],
+      matches: [match(TESTS, 'npm test', 'test', { exit: 'hidden' })],
+    },
+    {
+      case: 'a command substitution',
+      command: 'echo $(npm test)',
+      patterns: [TESTS],
+      matches: [],
+    },
+    {
+      case: 'a comment holding a pipe',
+      command: 'npm test 2>&1 # then | tail',
+      patterns: [TESTS],
+      matches: [match(TESTS, 'npm test 2>&1', 'test')],
+    },
+    {
+      case: 'a comment holding a run',
+      command: 'echo x # ; npm test',
+      patterns: [TESTS],
+      matches: [],
     },
   ])('matches $case', ({ command, patterns, matches }) => {
     expect(matchAllCommands(command, patterns)).toEqual(matches);

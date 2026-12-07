@@ -3,6 +3,7 @@ import type {
   ChecksContribution,
   TestFiles,
 } from '../../../contracts/contributions';
+import { commandPatternOf } from '../../../shared/command-pattern';
 import {
   isJsonObject,
   isNonEmptyString,
@@ -77,12 +78,15 @@ function checkCommandOf(
   at: string,
   reasons: string[],
 ): CheckCommand {
-  const { kind, repo, paths, whole, program, words, valueFlags } = record;
+  const { kind, repo, paths, whole } = record;
   if (!isNonEmptyString(kind)) {
     reasons.push(`${at}.kind: not a non-empty string`);
   }
   if (repo !== undefined && !isNonEmptyString(repo)) {
     reasons.push(`${at}.repo: not a non-empty string`);
+  }
+  if (Array.isArray(paths) && paths.length === 0) {
+    reasons.push(`${at}.paths: not a non-empty array`);
   }
   const checkedPaths =
     paths === undefined
@@ -91,26 +95,9 @@ function checkCommandOf(
   if (whole !== undefined && typeof whole !== 'boolean') {
     reasons.push(`${at}.whole: not a boolean`);
   }
-  const isProgramName = isNonEmptyString(program) && !program.includes('/');
-  if (!isProgramName) {
-    reasons.push(`${at}.program: not a program name`);
-  }
-  const isWordList =
-    Array.isArray(words) && words.length > 0 && words.every(isNonEmptyString);
-  if (!isWordList) {
-    reasons.push(`${at}.words: not a list of words`);
-  }
-  const isFlagList =
-    valueFlags === undefined ||
-    (Array.isArray(valueFlags) && valueFlags.every(isFlag));
-  if (!isFlagList) {
-    reasons.push(`${at}.valueFlags: not a list of flags`);
-  }
   const command: CheckCommand = {
     kind: String(kind),
-    program: String(program),
-    words: isWordList ? (words as string[]) : [],
-    valueFlags: isFlagList ? ((valueFlags as string[] | undefined) ?? []) : [],
+    ...commandPatternOf(record, at, reasons),
   };
   if (typeof repo === 'string') {
     command.repo = repo;
@@ -164,8 +151,4 @@ function nonEmptyStringsOf(
     }
   });
   return value.filter(isNonEmptyString);
-}
-
-function isFlag(value: unknown): value is string {
-  return typeof value === 'string' && value.startsWith('-');
 }
