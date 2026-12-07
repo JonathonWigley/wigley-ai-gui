@@ -7,6 +7,7 @@ import {
   CHECKLIST_WORKFLOW_ID,
   type RunStart,
   type SessionFlow,
+  type StageReview,
   workflowFlowsSlot,
 } from '../contract';
 import { newFlow } from '../flow';
@@ -30,6 +31,16 @@ const UNWRITTEN_RUN: RunStart = {
   kind: 'workflow',
   carrySince: 5_000,
   written: false,
+};
+
+// A review held for row `row-m`, its hand-off taken in that row's turn 3.
+const HELD_REVIEW: StageReview = {
+  stage: 'planReady',
+  state: 'held',
+  reviewer: 'row-m',
+  subject: '/r/plan-f/plan.md',
+  heldAt: 4_000,
+  handOff: { messageId: 12, takenInTurn: 3 },
 };
 
 // `flow` as flows.json holds it: with no base.
@@ -126,6 +137,24 @@ describe('createFlowStore', () => {
       flow: { ...SAVED_H1, unclaimedWork: 'x' },
     },
     {
+      name: 'a review state not held, revising or released',
+      flow: { ...SAVED_H1, review: { ...HELD_REVIEW, state: 'waiting' } },
+    },
+    {
+      name: 'a review handOff messageId not a number',
+      flow: {
+        ...SAVED_H1,
+        review: {
+          ...HELD_REVIEW,
+          handOff: { messageId: '12', takenInTurn: null },
+        },
+      },
+    },
+    {
+      name: 'a reviewSendBacks count not a number',
+      flow: { ...SAVED_H1, reviewSendBacks: { '/r/plan-f/plan.md': '1' } },
+    },
+    {
       name: 'the old shape',
       flow: {
         sessionId: 's-old',
@@ -173,6 +202,15 @@ describe('createFlowStore', () => {
         runStart: UNWRITTEN_RUN,
       },
     },
+    {
+      name: 'a held review and its send-backs',
+      flow: {
+        ...SAVED_H1,
+        review: HELD_REVIEW,
+        reviewSendBacks: { '/r/plan-f/plan.md': 1 },
+      },
+    },
+    { name: 'a review saved as null', flow: { ...SAVED_H1, review: null } },
   ])('Load_ValidFlow_RoundTrips ($name)', async ({ flow }) => {
     const { store } = await loadStore(
       flowsFile([{ hostSessionId: 'h1', flow }]),
@@ -205,6 +243,8 @@ describe('createFlowStore', () => {
         counters: _counters,
         enteredFrom: _enteredFrom,
         countdownEndsAt: _endsAt,
+        review: _review,
+        reviewSendBacks: _reviewSendBacks,
         ...rest
       }) => rest)(SAVED_H1),
       expected: {
@@ -218,6 +258,8 @@ describe('createFlowStore', () => {
         counters: {},
         enteredFrom: null,
         countdownEndsAt: null,
+        review: null,
+        reviewSendBacks: {},
       },
     },
     {

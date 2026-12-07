@@ -119,7 +119,9 @@ function startCapability(
   const planFold = createPlanFold();
   const engineWorkflows = (): MainWorkflow[] =>
     [...enabled, CHECKLIST_DECLARED]
-      .map((workflow) => buildMainWorkflow(workflow, planFold))
+      .map((workflow) =>
+        buildMainWorkflow(workflow, { planFold, paths: posixPaths }),
+      )
       .sort((a, b) => a.order - b.order);
   const flows = new Map<string, SessionFlow>(
     (options.held ?? []).map((flow) => [flow.sessionId, flow]),

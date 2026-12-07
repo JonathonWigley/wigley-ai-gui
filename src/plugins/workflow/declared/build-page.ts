@@ -5,6 +5,7 @@
 import type {
   ActionDecl,
   ActivityDecl,
+  ReviewDecl,
   StageDecl,
 } from '../../../contracts/contributions';
 import type { Paths } from '../../../contracts/paths';
@@ -17,6 +18,7 @@ import {
   defaultChecklist,
   finishingStatus,
   type PageStage,
+  type PageStageReview,
   type PageWorkflow,
   type SessionFlow,
   STAGE_ACTIVITY_RANK,
@@ -134,6 +136,16 @@ function pageStage(
     ...(stage.unseenActivity === undefined
       ? {}
       : { unseenActivity: rowActivity(stage.unseenActivity) }),
+    ...(stage.review === undefined
+      ? {}
+      : { review: pageStageReview(stage.review) }),
+  };
+}
+
+function pageStageReview(review: ReviewDecl): PageStageReview {
+  return {
+    heldActivity: rowActivity(review.heldActivity),
+    revisingWord: review.revisingWord,
   };
 }
 

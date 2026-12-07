@@ -50,6 +50,9 @@ const TEXT_KINDS: readonly ActionDecl['kind'][] = [
 ];
 const PANE_KINDS: readonly string[] = SIDE_PANE_KINDS;
 
+// Where a template sits, which sets the plan variables it may name.
+type TemplatePlace = 'actionText' | 'reviewSubject' | 'elsewhere';
+
 // Each reason starts with its path in the section: `[2].stages[4].enter[0]: …`.
 // One reason refuses the whole section.
 export const workflowsReader: FeatureReader<WorkflowDecl[]> = {
@@ -329,7 +332,7 @@ function checkAction(action: JsonObject, path: string, reasons: string[]) {
     reasons.push(`${path}.text: only send, clearAndSend and launch take text`);
   }
   if (typeof action.text === 'string') {
-    checkTemplate(action.text, `${path}.text`, true, reasons);
+    checkTemplate(action.text, `${path}.text`, 'actionText', reasons);
   }
   if (kind === 'event') {
     checkNonEmptyString(action.event, `${path}.event`, reasons);
@@ -380,6 +383,7 @@ function checkStage(
   checkActivity(stage.rowActivity, `${path}.rowActivity`, reasons);
   checkActivity(stage.unseenActivity, `${path}.unseenActivity`, reasons);
   checkStageActions(stage, path, names, reasons);
+  checkReview(stage, `${path}.review`, names, reasons);
   if (!Array.isArray(stage.enter)) {
     reasons.push(`${path}.enter: not an array of triggers`);
     return;
@@ -402,7 +406,7 @@ function checkStageTemplates(
     if (typeof template !== 'string') {
       reasons.push(`${path}.${field}: not a string`);
     } else {
-      checkTemplate(template, `${path}.${field}`, false, reasons);
+      checkTemplate(template, `${path}.${field}`, 'elsewhere', reasons);
     }
   }
   if (stage.detail === undefined) {
@@ -413,7 +417,7 @@ function checkStageTemplates(
     return;
   }
   stage.detail.forEach((part, index) =>
-    checkTemplate(part, `${path}.detail[${index}]`, false, reasons),
+    checkTemplate(part, `${path}.detail[${index}]`, 'elsewhere', reasons),
   );
 }
 
@@ -442,11 +446,84 @@ function checkStageActions(
     reasons.push(`${path}.auto: not an action`);
     return;
   }
-  const kind = isJsonObject(action) ? action.kind : undefined;
-  if (!AUTO_KINDS.includes(kind as ActionDecl['kind'])) {
+  if (!isAutoKind(action)) {
     reasons.push(
       `${path}.auto: ${stage.auto} is not a ${AUTO_KINDS.join(', ')} action`,
     );
+  }
+}
+
+// Whether `action` is of a kind main runs.
+function isAutoKind(action: unknown): boolean {
+  const kind = isJsonObject(action) ? action.kind : undefined;
+  return AUTO_KINDS.includes(kind as ActionDecl['kind']);
+}
+
+function checkReview(
+  stage: JsonObject,
+  path: string,
+  names: WorkflowNames,
+  reasons: string[],
+): void {
+  const { review } = stage;
+  if (review === undefined) {
+    return;
+  }
+  if (!isJsonObject(review)) {
+    reasons.push(`${path}: not an object`);
+    return;
+  }
+  if (review.heldActivity === undefined) {
+    reasons.push(`${path}.heldActivity: not an object`);
+  } else {
+    checkActivity(review.heldActivity, `${path}.heldActivity`, reasons);
+  }
+  checkNonEmptyString(review.revisingWord, `${path}.revisingWord`, reasons);
+  if (review.subject !== undefined) {
+    if (typeof review.subject !== 'string') {
+      reasons.push(`${path}.subject: not a string`);
+    } else {
+      checkTemplate(
+        review.subject,
+        `${path}.subject`,
+        'reviewSubject',
+        reasons,
+      );
+    }
+  }
+  const stageActions = isStringArray(stage.actions) ? stage.actions : [];
+  checkApprove(review.approve, stageActions, `${path}.approve`, names, reasons);
+  const isWholeCount =
+    typeof review.sendBacks === 'number' &&
+    Number.isInteger(review.sendBacks) &&
+    review.sendBacks >= 0;
+  if (!isWholeCount) {
+    reasons.push(`${path}.sendBacks: not a whole number of at least 0`);
+  }
+}
+
+// Each approve id names an action of the workflow, which the stage lists and
+// main runs; one reason per id, the first rule it breaks.
+function checkApprove(
+  approve: unknown,
+  stageActions: readonly string[],
+  path: string,
+  names: WorkflowNames,
+  reasons: string[],
+): void {
+  if (!isStringArray(approve) || approve.length === 0) {
+    reasons.push(`${path}: not a non-empty array of action ids`);
+    return;
+  }
+  for (const id of approve) {
+    const action = names.actions.get(id);
+    if (action === undefined) {
+      reasons.push(`${path}: ${id} is not an action`);
+    } else if (!stageActions.includes(id)) {
+      reasons.push(`${path}: ${id} is not one of the stage's actions`);
+    } else if (!isAutoKind(action)) {
+      reasons.push(`${path}: ${id} is not a ${AUTO_KINDS.join(', ')} action`);
+    }
   }
 }
 
@@ -594,18 +671,24 @@ function skillTriggers(
   return found;
 }
 
-// Every variable is one § Templates lists; `{plan}` only in an action's text.
+// Every variable is one § Templates lists; `{plan}` only in an action's text
+// or a review's subject, and `{plan.file}` only in a review's subject, the one
+// template rendered with a plan file.
 function checkTemplate(
   template: string,
   path: string,
-  isActionText: boolean,
+  place: TemplatePlace,
   reasons: string[],
 ): void {
   for (const name of templateVariables(template)) {
     if (!isTemplateVariable(name)) {
       reasons.push(`${path}: {${name}} is not a template variable`);
-    } else if (name === 'plan' && !isActionText) {
-      reasons.push(`${path}: {plan} is only for an action's text`);
+    } else if (name === 'plan' && place === 'elsewhere') {
+      reasons.push(
+        `${path}: {plan} is only for an action's text or a review's subject`,
+      );
+    } else if (name === 'plan.file' && place !== 'reviewSubject') {
+      reasons.push(`${path}: {plan.file} is only for a review's subject`);
     }
   }
 }

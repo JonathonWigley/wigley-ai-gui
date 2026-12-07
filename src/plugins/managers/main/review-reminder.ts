@@ -106,7 +106,7 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
       deps.mailbox,
       managerId,
       reviewReminderText(forms),
-      { kind: 'review-reminder', rounds },
+      { kind: 'review-reminder', rounds, stages: [] },
       (reason) => {
         log(`review reminder not sent to ${managerTitle}: ${reason}`);
         for (const roundId of roundIds) {

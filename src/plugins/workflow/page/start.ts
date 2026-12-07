@@ -236,7 +236,11 @@ export const workflowPagePart: PagePart<typeof workflowManifest> = {
     });
     const planPane = createPlanPane();
     const runAction: PageBuildDeps['runAction'] = (sessionId, action) =>
-      api.channel.invoke('runAction', { sessionId, action });
+      api.channel.invoke('runAction', {
+        sessionId,
+        action,
+        callerSessionId: null,
+      });
     // Docs is read at the call: a part started with no Docs page still draws.
     const openDoc: PageBuildDeps['openDoc'] = (path) =>
       api.dependency(docsPageKey).openDoc(path);

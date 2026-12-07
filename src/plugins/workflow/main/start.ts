@@ -58,6 +58,10 @@ import {
 import { createEnabledWorkflows } from '../declared/enabled-workflows';
 import { planFormatReader } from '../declared/plan-format-reader';
 import {
+  type SampleWorkflowId,
+  sampleDeclared,
+} from '../declared/sample-workflows';
+import {
   declaredWorkflows,
   workflowsReader,
 } from '../declared/workflows-reader';
@@ -114,11 +118,11 @@ type WorkflowApi = MainApi<
 // hands chat the session note naming `intake task` and the step tool, meters each
 // session's active time and spend and appends a line to `runs.jsonl` when a
 // fold enters a stage that finishes its workflow, writes each open session's
-// flow to `workflow.flows`, and offers a drive run a step report and a task
-// list fold as drive actions. A demo session (an ephemeral open, or a row on
-// the demo harness) opens no flow, so nothing of it reaches `flows.json`;
-// registers the main halves of the `workflow.engine` demo step and the four
-// sample workflows' steps. Exports `addWorkflow`, `signal`, `observe`, and
+// flow to `workflow.flows`, and offers a drive run a step report, a task
+// list fold and a sample workflow's enable as drive actions. A demo session
+// (an ephemeral open, or a row on the demo harness) opens no flow, so nothing
+// of it reaches `flows.json`; registers the main halves of the
+// `workflow.engine` demo step and the four sample workflows' steps. Exports `addWorkflow`, `signal`, `observe`, and
 // `stageFinishes` for whether a flow sits in a stage that finishes its run.
 // Under the self-test, hands the four sample workflows' scripts, each adding
 // its sample declaration.
@@ -161,7 +165,9 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     // Every `addDeclared` entry, in call order.
     const addedDeclared: DeclaredWorkflow[] = [];
     const declaredRegistry = createDeclaredRegistry((entry) =>
-      addWorkflow(buildMainWorkflow(entry, planFold)),
+      addWorkflow(
+        buildMainWorkflow(entry, { planFold, paths: services.paths }),
+      ),
     );
     // The enabled set again: the contributed declarations `workflow.off`
     // leaves on, then each `addDeclared` one. Publishes it, hands it to
@@ -431,7 +437,11 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         return true;
       }, false);
     if (api.drive !== null) {
-      addDriveActions(api.drive, { reportStep, foldTasks });
+      addDriveActions(api.drive, {
+        reportStep,
+        foldTasks,
+        addSample: addSampleForDrive,
+      });
     }
     chat.addInstructions(SESSION_NOTE);
     registerDemoSteps(services);
@@ -483,10 +493,18 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       };
     };
 
-    addWorkflow(buildMainWorkflow(CHECKLIST_DECLARED, planFold));
+    addWorkflow(
+      buildMainWorkflow(CHECKLIST_DECLARED, {
+        planFold,
+        paths: services.paths,
+      }),
+    );
     // A manager's list is its intake ledger: no edit gate, reminder or re-show.
     addWorkflow({
-      ...buildMainWorkflow(MANAGER_DECLARED, planFold),
+      ...buildMainWorkflow(MANAGER_DECLARED, {
+        planFold,
+        paths: services.paths,
+      }),
       tracksChecklist: false,
     });
     contributions.onChanged('workflows', syncDeclared);
@@ -801,7 +819,21 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
           },
         };
       },
+      addSample: (id) => selfTestHooks.addDeclared(sampleDeclared(id)),
     };
+    // Enables the sample `id` for the rest of the run; `shadowed` when an
+    // enabled declaration of its id is not the sample.
+    function addSampleForDrive(id: SampleWorkflowId): {
+      workflow: string;
+      shadowed: boolean;
+    } {
+      const sample = sampleDeclared(id);
+      selfTestHooks.addDeclared(sample);
+      const shadowed = enabled
+        .enabledWorkflows()
+        .some((entry) => entry.id === sample.id && entry !== sample);
+      return { workflow: sample.id, shadowed };
+    }
     if (services.selfTest !== null) {
       const selfTest = services.selfTest;
       const deps = {

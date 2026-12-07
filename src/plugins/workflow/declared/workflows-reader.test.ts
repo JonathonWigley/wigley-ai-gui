@@ -29,6 +29,18 @@ function stage(decl: WorkflowDecl, index: number) {
   return decl.stages[index];
 }
 
+// A section holding the Large example after `change` to `planReady`'s review,
+// read as JSON so a row can give a field the wrong type.
+function largeReviewWith(
+  change: (review: Record<string, unknown>) => void,
+): WorkflowDecl[] {
+  return largeWith((decl) =>
+    change(
+      stage(decl, PLAN_READY).review as unknown as Record<string, unknown>,
+    ),
+  );
+}
+
 describe('workflowsReader', () => {
   it('Read_TheFourSamples_Pass', () => {
     expect(workflowsReader.read(SAMPLE_WORKFLOWS, SAMPLE_SOURCE)).toEqual({
@@ -101,8 +113,117 @@ describe('workflowsReader', () => {
       section: largeWith((decl) => {
         stage(decl, MAKE).detail = ['{plan}'];
       }),
-      reason: "[0].stages[7].detail[0]: {plan} is only for an action's text",
+      reason:
+        "[0].stages[7].detail[0]: {plan} is only for an action's text or a review's subject",
     },
+    {
+      name: '{plan.file} in a stage progress',
+      section: largeWith((decl) => {
+        stage(decl, MAKE).progress = ' {plan.file}';
+      }),
+      reason:
+        "[0].stages[7].progress: {plan.file} is only for a review's subject",
+    },
+    {
+      name: '{plan.file} in an action text',
+      section: largeWith((decl) => {
+        const clearAndMake = decl.actions?.clearAndMake;
+        if (clearAndMake !== undefined) {
+          clearAndMake.text = '/wigley:make {plan.file}';
+        }
+      }),
+      reason:
+        "[0].actions.clearAndMake.text: {plan.file} is only for a review's subject",
+    },
+    {
+      name: 'a review not an object',
+      section: largeWith((decl) => {
+        (stage(decl, PLAN_READY) as { review?: unknown }).review = 'held';
+      }),
+      reason: '[0].stages[6].review: not an object',
+    },
+    {
+      name: 'a review with no heldActivity',
+      section: largeReviewWith((review) => {
+        delete review.heldActivity;
+      }),
+      reason: '[0].stages[6].review.heldActivity: not an object',
+    },
+    {
+      name: 'a heldActivity of a bad tone',
+      section: largeReviewWith((review) => {
+        review.heldActivity = { word: 'plan approval', tone: 'loud' };
+      }),
+      reason:
+        '[0].stages[6].review.heldActivity.tone: not one of idle, running, success, warning, attention, error',
+    },
+    {
+      name: 'a review with no revisingWord',
+      section: largeReviewWith((review) => {
+        delete review.revisingWord;
+      }),
+      reason: '[0].stages[6].review.revisingWord: not a non-empty string',
+    },
+    {
+      name: 'an empty revisingWord',
+      section: largeReviewWith((review) => {
+        review.revisingWord = '';
+      }),
+      reason: '[0].stages[6].review.revisingWord: not a non-empty string',
+    },
+    {
+      name: 'a subject not a string',
+      section: largeReviewWith((review) => {
+        review.subject = 7;
+      }),
+      reason: '[0].stages[6].review.subject: not a string',
+    },
+    {
+      name: 'a subject naming an unknown variable',
+      section: largeReviewWith((review) => {
+        review.subject = '{nope}';
+      }),
+      reason: '[0].stages[6].review.subject: {nope} is not a template variable',
+    },
+    {
+      name: 'an empty approve',
+      section: largeReviewWith((review) => {
+        review.approve = [];
+      }),
+      reason:
+        '[0].stages[6].review.approve: not a non-empty array of action ids',
+    },
+    {
+      name: 'an approve id naming no action',
+      section: largeReviewWith((review) => {
+        review.approve = ['nope'];
+      }),
+      reason: '[0].stages[6].review.approve: nope is not an action',
+    },
+    {
+      name: "an approve id outside the stage's actions",
+      section: largeReviewWith((review) => {
+        review.approve = ['resumeMake'];
+      }),
+      reason:
+        "[0].stages[6].review.approve: resumeMake is not one of the stage's actions",
+    },
+    {
+      name: 'an approve id of an openPlan action',
+      section: largeReviewWith((review) => {
+        review.approve = ['openPlan'];
+      }),
+      reason:
+        '[0].stages[6].review.approve: openPlan is not a send, clearAndSend, launch, event action',
+    },
+    ...[-1, 1.5, '2'].map((sendBacks) => ({
+      name: `sendBacks ${JSON.stringify(sendBacks)}`,
+      section: largeReviewWith((review) => {
+        review.sendBacks = sendBacks;
+      }),
+      reason:
+        '[0].stages[6].review.sendBacks: not a whole number of at least 0',
+    })),
     {
       name: 'an id with -',
       section: largeWith((decl) => {
@@ -169,6 +290,32 @@ describe('workflowsReader', () => {
     expect(workflowsReader.read(section, SAMPLE_SOURCE)).toEqual({
       ok: false,
       reasons: [reason],
+    });
+  });
+
+  it.each<{ name: string; section: WorkflowDecl[] }>([
+    {
+      name: 'a review subject of {plan}',
+      section: largeReviewWith((review) => {
+        review.subject = '{plan}';
+      }),
+    },
+    {
+      name: 'a review with sendBacks 0',
+      section: largeReviewWith((review) => {
+        review.sendBacks = 0;
+      }),
+    },
+    {
+      name: 'a review with no subject',
+      section: largeReviewWith((review) => {
+        delete review.subject;
+      }),
+    },
+  ])('Read_$name_Passes', ({ section }) => {
+    expect(workflowsReader.read(section, SAMPLE_SOURCE)).toEqual({
+      ok: true,
+      value: section,
     });
   });
 });

@@ -1,29 +1,34 @@
 // The main half of a declared workflow: its claim, its stages from their
 // triggers, its counters and plan bookkeeping, and its fix cycles.
 
-import type { StageDecl } from '../../../contracts/contributions';
+import type { ReviewDecl, StageDecl } from '../../../contracts/contributions';
+import type { Paths } from '../../../contracts/paths';
 import {
   type DeclaredWorkflow,
   type MainStage,
+  type MainStageReview,
   type MainWorkflow,
   type PlanState,
   type SessionFlow,
   type SkillStartedSignal,
   startsSkill,
 } from '../contract';
+import { planFileName } from '../plan/read-plan';
 import type { PlanFold } from './plan-fold';
+import { renderTemplate } from './templates';
 import {
   matchTrigger,
   startsPlanFromArgs,
   type TriggerMatch,
 } from './triggers';
 
-// `planFold` keeps the flow's plan; an engine with no plan capability passes
-// `NO_PLAN_FOLD`.
+// `deps.planFold` keeps the flow's plan; an engine with no plan capability
+// passes `NO_PLAN_FOLD`. `deps.paths` joins a review subject's `{plan.file}`.
 export function buildMainWorkflow(
   workflow: DeclaredWorkflow,
-  planFold: PlanFold,
+  deps: { planFold: PlanFold; paths: Pick<Paths, 'join'> },
 ): MainWorkflow {
+  const { planFold, paths } = deps;
   const { decl } = workflow;
   const claims = (signal: SkillStartedSignal) =>
     decl.claims.some((skill) => startsSkill(signal, skill));
@@ -32,6 +37,10 @@ export function buildMainWorkflow(
     order: index,
     reportedAs: stage.step,
     finishes: stage.finishes,
+    review:
+      stage.review === undefined
+        ? undefined
+        : mainStageReview(stage.review, workflow, paths),
     enter: (flow, signal) =>
       matchTrigger(flow, signal, workflow)?.stage.id === stage.id
         ? stage.id
@@ -85,6 +94,31 @@ export function buildMainWorkflow(
         ? (flow.counters[fixCycles.counter] ?? 0)
         : (flow.plan?.progress?.counters[fixCycles.planCounter] ?? 0);
     },
+  };
+}
+
+// The review as main runs it: its `subject` rendered with the flow's plan file,
+// '' when the declaration has none.
+function mainStageReview(
+  review: ReviewDecl,
+  workflow: DeclaredWorkflow,
+  paths: Pick<Paths, 'join'>,
+): MainStageReview {
+  const { subject } = review;
+  return {
+    subject: (flow) => {
+      if (subject === undefined) {
+        return '';
+      }
+      const dir = flow.plan?.dir ?? null;
+      const planFile =
+        dir === null
+          ? null
+          : paths.join(dir, planFileName(workflow.planFormat));
+      return renderTemplate(subject, flow, { planFile });
+    },
+    approve: review.approve,
+    sendBacks: review.sendBacks,
   };
 }
 

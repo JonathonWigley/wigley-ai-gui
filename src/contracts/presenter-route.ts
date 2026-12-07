@@ -33,7 +33,7 @@ export type PresenterHook = {
 export interface PresenterRoute {
   // The app row id of the session whose popup presents the owner's forms.
   presentIn: string;
-  // Whether the presenting session's agent reviews a form before the user sees it.
+  // Whether the presenting session's agent reviews a form before the user sees it, and a workflow stage that declares a review.
   reviews: boolean;
   // The behaviours that add lines to the hand-off message at each hook point, in order.
   hooks: readonly PresenterHook[];

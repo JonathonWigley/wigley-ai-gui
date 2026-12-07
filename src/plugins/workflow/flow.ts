@@ -36,6 +36,8 @@ export function newFlow(sessionId: string, projectDir: string): SessionFlow {
     turnStartedAt: null,
     runningSubagents: [],
     base: null,
+    review: null,
+    reviewSendBacks: {},
   };
 }
 
@@ -303,7 +305,7 @@ function sameIds(a: readonly string[], b: readonly string[]): boolean {
 }
 
 // `checklist` and `taskLedger` compare by reference, `runStart`, `plan`,
-// `counters` and `base` by their JSON.
+// `counters`, `base`, `review` and `reviewSendBacks` by their JSON.
 function sameFlow(a: SessionFlow, b: SessionFlow): boolean {
   return (
     a.sessionId === b.sessionId &&
@@ -323,6 +325,8 @@ function sameFlow(a: SessionFlow, b: SessionFlow): boolean {
     a.turnRunning === b.turnRunning &&
     a.turnStartedAt === b.turnStartedAt &&
     sameIds(a.runningSubagents, b.runningSubagents) &&
-    JSON.stringify(a.base) === JSON.stringify(b.base)
+    JSON.stringify(a.base) === JSON.stringify(b.base) &&
+    JSON.stringify(a.review) === JSON.stringify(b.review) &&
+    JSON.stringify(a.reviewSendBacks) === JSON.stringify(b.reviewSendBacks)
   );
 }

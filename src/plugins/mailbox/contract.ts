@@ -29,6 +29,9 @@ export const EVENT_KINDS = [
   'build-finished',
   'question-unanswered',
   'claim-conflict',
+  'stage-held',
+  'stage-sent-back',
+  'stage-released',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
@@ -103,6 +106,13 @@ export type EventData =
         workerRowId: string;
         heading: string;
       }[];
+      // A reminder stored before this field lacks it: read `stages ?? []`.
+      stages: readonly {
+        workerRowId: string;
+        // The stage id.
+        stage: string;
+        subject: string;
+      }[];
     }
   | { kind: 'role-changed'; role: string | null; isManager: boolean }
   | { kind: 'link-changed'; managerRowId: string | null; managerTitle: string }
@@ -128,6 +138,34 @@ export type EventData =
       kind: 'claim-conflict';
       rowIds: readonly [string, string];
       target: string;
+    }
+  | {
+      kind: 'stage-held';
+      workerRowId: string;
+      // The qualified workflow id.
+      workflow: string;
+      // The stage id.
+      stage: string;
+      word: string;
+      subject: string;
+      sendBacksLeft: number;
+    }
+  | {
+      kind: 'stage-sent-back';
+      reviewerRowId: string;
+      // The stage id.
+      stage: string;
+      word: string;
+      subject: string;
+      note: string;
+      sendBacksLeft: number;
+    }
+  | {
+      kind: 'stage-released';
+      workerRowId: string;
+      // The stage id.
+      stage: string;
+      by: 'user';
     };
 
 // One message as stored. `to` holds row ids and `toTitles` their titles at send

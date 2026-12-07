@@ -1,6 +1,6 @@
 # 01 — Declaration, shapes, saving and mailbox kinds
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: deep · changes the save data format (`flows.json` gains `review` and `reviewSendBacks`, checked by `isFileFlow` at load) and the mailbox's stored event data, and adds the shared shapes 02, 03, 04 and 05 consume
 Wave: 1 · Depends on: none

@@ -10,6 +10,7 @@ import {
   type ChecklistItem,
   type RunStart,
   type SessionFlow,
+  type StageReview,
   type WorkflowId,
 } from '../contract';
 import { newFlow } from '../flow';
@@ -348,7 +349,9 @@ function isFileFlow(value: unknown): value is FileFlow {
     isMissingOr(value.plan, isObjectOrNull) &&
     isMissingOr(value.counters, isCounters) &&
     isMissingOr(value.enteredFrom, isStringOrNull) &&
-    isMissingOr(value.countdownEndsAt, isNumberOrNull)
+    isMissingOr(value.countdownEndsAt, isNumberOrNull) &&
+    isMissingOr(value.review, isStageReviewOrNull) &&
+    isMissingOr(value.reviewSendBacks, isCounters)
   );
 }
 
@@ -379,6 +382,33 @@ function isRunStart(value: unknown): value is RunStart {
     (value.kind === 'clear' || value.kind === 'workflow') &&
     typeof value.carrySince === 'number' &&
     typeof value.written === 'boolean'
+  );
+}
+
+// Every flow saves `review: null` until it is held.
+function isStageReviewOrNull(value: unknown): boolean {
+  return value === null || isStageReview(value);
+}
+
+function isStageReview(value: unknown): value is StageReview {
+  return (
+    isJsonObject(value) &&
+    typeof value.stage === 'string' &&
+    (value.state === 'held' ||
+      value.state === 'revising' ||
+      value.state === 'released') &&
+    isStringOrNull(value.reviewer) &&
+    typeof value.subject === 'string' &&
+    typeof value.heldAt === 'number' &&
+    (value.handOff === null || isHandOff(value.handOff))
+  );
+}
+
+function isHandOff(value: unknown): boolean {
+  return (
+    isJsonObject(value) &&
+    typeof value.messageId === 'number' &&
+    isNumberOrNull(value.takenInTurn)
   );
 }
 

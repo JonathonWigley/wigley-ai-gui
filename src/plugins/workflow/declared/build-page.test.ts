@@ -157,6 +157,14 @@ describe('buildPageWorkflow › Large', () => {
       emphasis: 'raised',
       rank: STAGE_ACTIVITY_RANK,
     });
+    expect(planReady.review).toEqual({
+      heldActivity: {
+        word: 'plan approval',
+        tone: 'idle',
+        rank: STAGE_ACTIVITY_RANK,
+      },
+      revisingWord: 'revising',
+    });
   });
 
   it.each([

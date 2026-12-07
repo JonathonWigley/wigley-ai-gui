@@ -6,6 +6,8 @@ import { isChecklistItem } from './flow-store';
 const BAD_ITEMS =
   'items must be an array of { text: string, done: boolean, running?: boolean, id?: string, note?: string }, with text not empty.';
 
+const SAMPLE_IDS = ['small', 'medium', 'large', 'spike'] as const;
+
 export interface WorkflowDriveDeps {
   // Resolves whether the flow took the step.
   reportStep(sessionId: string, step: string): Promise<boolean>;
@@ -14,9 +16,17 @@ export interface WorkflowDriveDeps {
     sessionId: string,
     items: readonly ChecklistItem[],
   ): Promise<boolean>;
+  // Enables the sample declaration `id` for the rest of the run; `shadowed`
+  // when an enabled declaration of its qualified id is not the sample.
+  addSample(id: 'small' | 'medium' | 'large' | 'spike'): {
+    workflow: string;
+    shadowed: boolean;
+  };
 }
 
-// `workflow.reportStep` and `workflow.foldTasks`, as a fake harness has no tools.
+// `workflow.reportStep` and `workflow.foldTasks`, as a fake harness has no
+// tools, and `workflow.addSample`, as a drive run has no other way to enable a
+// sample workflow.
 export function addDriveActions(
   drive: DriveHost,
   deps: WorkflowDriveDeps,
@@ -46,6 +56,19 @@ export function addDriveActions(
         throw new Error(items);
       }
       return { accepted: await deps.foldTasks(sessionId, items) };
+    },
+  });
+  drive.add('addSample', {
+    description:
+      "Enables the sample declared workflow `id` (small, medium, large or spike) for the rest of the run, as the self-test's `addSample` does. `shadowed` is true when a contributed declaration of the same qualified id wins, so the sample is not the one enabled.",
+    args: '{ "id": "small" | "medium" | "large" | "spike" }',
+    async run(rawArgs) {
+      const { id } = argsObject(rawArgs);
+      const sampleId = SAMPLE_IDS.find((each) => each === id);
+      if (sampleId === undefined) {
+        throw new Error(`id must be one of ${SAMPLE_IDS.join(', ')}`);
+      }
+      return deps.addSample(sampleId);
     },
   });
 }
