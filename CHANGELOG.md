@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.70.0 — 2026-12-07
+
 ### Added
 
 - A manager's worker now waits at its plan for the manager's review, shown as "plan approval" on its row: the manager approves it, sends it back with a note (twice at most) or hands it to you, and your own Clear & make still overrides.
