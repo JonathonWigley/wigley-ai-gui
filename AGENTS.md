@@ -1655,6 +1655,10 @@ name and prints its file and line.
   an accessory app on its own temp home, beside the user's app, so the agent starts one whenever a check needs it.
   The `drive` skill (`.agents/skills/drive/SKILL.md`) holds the loop. A plugin offers its fixtures to a drive run as
   drive actions (`api.drive`), so a new plugin's fixtures need no core edit.
+- A layout or setting-gated change is checked against the user's own state, not the defaults: the window and pane
+  sizes and the settings that gate the change, read from the running app's `ui-state.json` and config. The change is
+  confirmed to take effect there before it is built on, and mocks and sign-off renders are drawn there
+  (`auri:visuals`, the live window size).
 - Forms visuals are checked live on the preview round (`Space z l o`): the built-in sample shows every card, and each
   further press swaps in the next saved real round, then back to the sample.
 - Synthetic keys never reach a global shortcut, never compose a dead key (macOS Option+n) and never meet IME
