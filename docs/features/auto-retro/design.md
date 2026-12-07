@@ -96,8 +96,8 @@ manager asks      ──► run_command auto-retro.retroNow { note }
   it only around its ledger writes, after its analysis.
 - **When it launches** is The batch, below: an item waits in the queue until then.
 - **On disk.** The queue, the running retro and every retro the plugin launched live in `queue.json` in the plugin's
-  data: `queued` and `launched` items, `running: { items, hostSessionId }` (the host id of the batch's row, null until
-  its launch resolves) and `served`. Each item is keyed by its host session id: a restored row comes back under a new row id when another session holds
+  data: `queued` items, `launched` (the host ids of every open retro row), `running: { items, hostSessionId }` (the
+  host id of the batch's row, null until its launch resolves) and `served`. Each item is keyed by its host session id: a restored row comes back under a new row id when another session holds
   its saved one, and only the host id always survives a restart. A close just before a quit runs on the next start;
   a retro row restored at start is still known as one, so closing it queues nothing. A running row that is gone at
   start (its profile was removed) is dropped and the next item launches.
