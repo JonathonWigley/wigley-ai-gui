@@ -1,6 +1,6 @@
 # 06 — Facts on the worker-stopped event
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · changes the mailbox's `StoppedWorker` contract the manager reads
 Wave: 4 · Depends on: 05
@@ -46,3 +46,4 @@ Commit:    one commit for the group, with the followups bullet removed
 
 ## Proof
 
+Commit c4c9e4480 · proof: diff read: StoppedWorker facts, gate, flagged present; typecheck and layers pass; oxfmt applied · concerns: start.test.ts fakes no checksMainKey so stopReport tests may fail; withinFactsWait repeats stop-gate's withinDeadline; a deduped second stop during the facts read loses the gate outcome if the first send is refused; AGENTS.md stop-reports entry stale
