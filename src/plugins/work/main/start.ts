@@ -107,8 +107,8 @@ class PressRefused extends Error {}
 // changed and deleting the ones the store dropped.
 // It runs the worker jobs (05) and gives the worker its tools (06), watches the work signals (07) and writes detection's
 // suggestions back to the store, and handles every `WorkChannel` method with 08's actions, logging each press's line
-// and each refusal under `[work]`. It sweeps once chat's restore settles and every `work.intervalMinutes` after a
-// sweep's end, wakes snoozed items, sets the Dock badge to the unseen open Needs you items, and reopens the last job's
+// and each refusal under `[work]`. While `work.intervalMinutes` is above 0 it sweeps once chat's restore settles and
+// every interval after a sweep's end; at 0, the default, it sweeps only on the `sweep` command. It wakes snoozed items, sets the Dock badge to the unseen open Needs you items, and reopens the last job's
 // row. Outside a live run it seeds the self-test fixture: the self-test's script and reseed file, and the drive action
 // `work.seed`. A self-test run never starts the runner. Only the installed app's live run launches workers: a drive
 // run and the dev app queue jobs, the head waiting as queued, and log each job they do not launch. `dispose` stops
@@ -567,8 +567,8 @@ export const workMainPart: MainPart<typeof workManifest> = {
       redetect();
     });
 
-    // The start gather, then, outside the self-test, the runner and the start sweep, and the marks of jobs a lost
-    // queue dropped.
+    // The start gather, then, outside the self-test, the runner and the sweep timer's start (the start sweep, while
+    // the interval is above 0), and once the runner's start settles the marks of jobs a lost queue dropped.
     const begin = async () => {
       if (isStopped) {
         return;
@@ -577,13 +577,9 @@ export const workMainPart: MainPart<typeof workManifest> = {
       if (isSelfTest) {
         return;
       }
-      runner.start();
-      log('sweep queued');
-      try {
-        await runner.enqueue({ kind: 'sweep' });
-      } catch (error) {
-        log(`job not queued: ${errorText(error)}`);
-      }
+      const started = runner.start();
+      sweepTimer.start();
+      await started;
       await store.update((file) => clearStaleMarks(file, runner.pending()));
     };
 

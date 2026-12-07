@@ -45,13 +45,14 @@ import {
   type WorkStore,
 } from './store';
 
-// The runner each start made: `answer` settles each enqueue, `queued` is what `pending` reads, and `dispose` waits
-// for `disposal`.
+// The runner each start made: `startAnswer` settles its start, `answer` each enqueue, `queued` is what `pending`
+// reads, and `dispose` waits for `disposal`.
 interface FakeRunner extends JobRunner {
   deps: JobRunnerDeps;
   starts: number;
   enqueued: WorkJob[];
   queued: WorkJob[];
+  startAnswer(): Promise<void>;
   answer(job: WorkJob): Promise<void>;
   disposal: Promise<void>;
 }
@@ -94,10 +95,12 @@ vi.mock('./job-runner', async (importOriginal) => {
         starts: 0,
         enqueued: [],
         queued: [],
+        startAnswer: () => Promise.resolve(),
         answer: () => Promise.resolve(),
         disposal: Promise.resolve(),
         start() {
           runner.starts += 1;
+          return runner.startAnswer();
         },
         enqueue(job) {
           runner.enqueued.push(job);
@@ -441,14 +444,27 @@ describe('workMainPart', () => {
     expect(isStopped).toBe(true);
   });
 
-  it.each<{ runMode: RunMode; expectedEnqueued: WorkJob[] }>([
-    { runMode: 'live', expectedEnqueued: [{ kind: 'sweep' }] },
-    { runMode: 'selfTest', expectedEnqueued: [] },
+  it.each<{
+    runMode: RunMode;
+    intervalMinutes: number;
+    expectedEnqueued: WorkJob[];
+  }>([
+    {
+      runMode: 'live',
+      intervalMinutes: 10,
+      expectedEnqueued: [{ kind: 'sweep' }],
+    },
+    { runMode: 'live', intervalMinutes: 0, expectedEnqueued: [] },
+    { runMode: 'selfTest', intervalMinutes: 10, expectedEnqueued: [] },
   ])(
-    'start — a gather, then one sweep, after chat.restored; no sweep in selfTest ($runMode)',
-    async ({ runMode, expectedEnqueued }) => {
+    'start — a gather, then one sweep, after chat.restored; no sweep at interval 0 or in selfTest ($runMode, $intervalMinutes)',
+    async ({ runMode, intervalMinutes, expectedEnqueued }) => {
       const restored = deferred<void>();
-      const { harness } = await open({ runMode, restored: restored.promise });
+      const { harness } = await open({
+        runMode,
+        restored: restored.promise,
+        settings: { ...workManifest.settings, intervalMinutes },
+      });
 
       harness.ready();
       await settled();
@@ -505,14 +521,14 @@ describe('workMainPart', () => {
     },
   );
 
-  it.each<{ settles: 'resolves' | 'rejects' }>([
-    { settles: 'resolves' },
-    { settles: 'rejects' },
+  it.each<{ intervalMinutes: number }>([
+    { intervalMinutes: 0 },
+    { intervalMinutes: 10 },
   ])(
-    "start — stale marks cleared once the start sweep's enqueue $settles; a pending job keeps its mark",
-    async ({ settles }) => {
+    "start — stale marks cleared once the runner's start settles, with or without a start sweep; a pending job keeps its mark (interval $intervalMinutes)",
+    async ({ intervalMinutes }) => {
       const restored = deferred<void>();
-      const sweep = deferred<void>();
+      const start = deferred<void>();
       const items = [
         workItem('lost', { sending: 'On it' }),
         workItem('kept', { sending: 'On it' }),
@@ -520,19 +536,16 @@ describe('workMainPart', () => {
       const { harness } = await open({
         runMode: 'live',
         restored: restored.promise,
+        settings: { ...workManifest.settings, intervalMinutes },
         files: { [WORK_PATH]: fileText({ items }) },
       });
-      lastRunner().answer = () => sweep.promise;
+      lastRunner().startAnswer = () => start.promise;
       lastRunner().queued = [{ kind: 'send', itemId: 'kept', text: 'On it' }];
 
       restored.resolve();
       await settled();
       expect(itemOf(harness, 'lost')?.sending).toBe('On it');
-      if (settles === 'resolves') {
-        sweep.resolve();
-      } else {
-        sweep.reject(new Error('x'));
-      }
+      start.resolve();
       await settled();
 
       expect(itemOf(harness, 'lost')).toMatchObject({
@@ -831,6 +844,7 @@ describe('workMainPart', () => {
       snoozedUntil: new Date(0).toISOString(),
     });
     const { harness } = await open({
+      settings: { ...workManifest.settings, intervalMinutes: 10 },
       files: { [WORK_PATH]: fileText({ items: [snoozed] }) },
     });
     const runner = lastRunner();
@@ -949,17 +963,39 @@ describe('workMainPart', () => {
   ])(
     'settings — an intervalMinutes change reschedules the sweep timer; another setting does not ($case)',
     async ({ change, expectedEnqueued }) => {
-      const { harness } = await open();
+      const every10 = { ...workManifest.settings, intervalMinutes: 10 };
+      const { harness } = await open({ runMode: 'live', settings: every10 });
+      harness.ready();
+      await settled();
       const runner = lastRunner();
       runner.deps.ended({ kind: 'sweep' }, OK_SWEEP);
+      runner.enqueued.length = 0;
 
-      harness.pushSettings({ ...workManifest.settings, ...change });
+      harness.pushSettings({ ...every10, ...change });
       harness.advance(10 * MINUTE_MS);
 
       expect(runner.enqueued).toEqual(expectedEnqueued);
       await harness.stop();
     },
   );
+
+  it('settings — turning the interval on from 0 sweeps at once, then every interval after its end', async () => {
+    const { harness } = await open({ runMode: 'live' });
+    harness.ready();
+    await settled();
+    const runner = lastRunner();
+    expect(runner.enqueued).toEqual([]);
+
+    harness.pushSettings({ ...workManifest.settings, intervalMinutes: 10 });
+    await settled();
+    expect(runner.enqueued).toEqual([{ kind: 'sweep' }]);
+    runner.deps.ended({ kind: 'sweep' }, OK_SWEEP);
+    harness.advance(10 * MINUTE_MS);
+    await settled();
+
+    expect(runner.enqueued).toEqual([{ kind: 'sweep' }, { kind: 'sweep' }]);
+    await harness.stop();
+  });
 
   const recordOf = (rowId: string): ResumeRequest => ({
     projectDir: '/home',

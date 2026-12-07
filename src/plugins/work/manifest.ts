@@ -104,7 +104,7 @@ export const workManifest = definePlugin({
   scopes: {},
   settings: {
     profile: '',
-    intervalMinutes: 10,
+    intervalMinutes: 0,
     lookbackHours: 48,
     channels: [] as string[],
     broadcastChannels: ['general', 'announcements'] as string[],
@@ -145,7 +145,8 @@ export const workManifest = definePlugin({
     },
     intervalMinutes: {
       label: 'Sweep interval (minutes)',
-      description: 'Minutes between sweeps while the app runs; 0 for never.',
+      description:
+        'Minutes between automatic sweeps while the app runs, the first at start; 0, the default, for none: W still sweeps. Each sweep runs a model session.',
     },
     lookbackHours: {
       label: 'First look back (hours)',

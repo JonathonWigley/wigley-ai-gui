@@ -110,7 +110,8 @@ export interface JobRunnerDeps {
 
 // - `start` loads `queue.json`, waits for chat's restore, puts a job a quit cut short back at the head, applies every
 //   enqueue held before it, writes `job.running`, claims a restored running job's row, closes every other work row,
-//   then launches the head. A second `start` does nothing.
+//   then launches the head. It resolves once that start has settled, failed included; a second `start` starts
+//   nothing and returns the first one's promise.
 // - `enqueue` resolves once its job is queued and `queue.json` saved, and rejects with the error of a step that threw
 //   (a failed `work.json` write), which is logged too; before `start` it is held, and resolves at the start's apply or
 //   at `dispose`.
@@ -119,7 +120,7 @@ export interface JobRunnerDeps {
 //   same session's job and returns true; for any other session it returns false.
 // - `dispose` waits for the chain, then clears every timer and subscription. It closes no row.
 export interface JobRunner {
-  start(): void;
+  start(): Promise<void>;
   enqueue(job: WorkJob): Promise<void>;
   pending(): WorkJob[];
   jobOf(session: AgentSession): WorkJob | null;
@@ -212,7 +213,7 @@ function closedOutcome(
 export function createJobRunner(deps: JobRunnerDeps): JobRunner {
   const { chat, rows, sessionInfo, clock, timers, log } = deps;
   let queue: JobQueue = EMPTY_JOB_QUEUE;
-  let isStarted = false;
+  let started: Promise<void> | null = null;
   let isDisposed = false;
   let isFileWritable = true;
   // Enqueues made before `start`, in call order.
@@ -795,17 +796,20 @@ export function createJobRunner(deps: JobRunnerDeps): JobRunner {
 
   return {
     start() {
-      if (isStarted || isDisposed) {
-        return;
+      if (started !== null) {
+        return started;
       }
-      isStarted = true;
-      void serial(begin);
+      if (isDisposed) {
+        return Promise.resolve();
+      }
+      started = serial(begin);
+      return started;
     },
     enqueue(job) {
       if (isDisposed) {
         return Promise.resolve();
       }
-      if (!isStarted) {
+      if (started === null) {
         return new Promise((resolve) => held.push({ job, resolve }));
       }
       return runStep(() =>
@@ -834,7 +838,7 @@ export function createJobRunner(deps: JobRunnerDeps): JobRunner {
       return true;
     },
     async dispose() {
-      if (!isStarted) {
+      if (started === null) {
         isDisposed = true;
         for (const { resolve } of held.splice(0)) {
           resolve();

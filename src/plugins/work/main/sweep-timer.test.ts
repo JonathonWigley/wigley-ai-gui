@@ -49,6 +49,19 @@ function setup(intervalMinutes = 10) {
 
 describe('createSweepTimer', () => {
   it.each([
+    { case: 'Interval', minutes: 10, expectedSweeps: 1 },
+    { case: 'Zero', minutes: 0, expectedSweeps: 0 },
+  ])('sweepTimer_Start_$case', ({ minutes, expectedSweeps }) => {
+    const run = setup(minutes);
+
+    run.timer.start();
+    run.timer.start();
+
+    expect(run.sweeps()).toBe(expectedSweeps);
+    expect(run.armedMs()).toEqual([]);
+  });
+
+  it.each([
     { case: 'Interval', minutes: 10, expectedMs: [10 * MINUTE_MS] },
     { case: 'Zero', minutes: 0, expectedMs: [] },
     {
@@ -97,32 +110,74 @@ describe('createSweepTimer', () => {
     'sweepTimer_Reschedule_$case',
     ({ minutes, expectedSweeps, expectedMs }) => {
       const run = setup(10);
+      run.timer.start();
       run.timer.sweepEnded();
       run.clock.at += 4 * MINUTE_MS;
 
       run.settings.intervalMinutes = minutes;
       run.timer.reschedule();
 
-      expect(run.sweeps()).toBe(expectedSweeps);
+      expect(run.sweeps() - 1).toBe(expectedSweeps);
       expect(run.armedMs()).toEqual(expectedMs);
     },
   );
 
-  it('sweepTimer_RescheduleBeforeAnySweepEnded_DoesNothing', () => {
-    const run = setup(10);
+  it.each([
+    {
+      case: 'BeforeStart',
+      isStarted: false,
+      from: 0,
+      to: 5,
+      expectedSweeps: 0,
+    },
+    {
+      case: 'StartSweepRunning',
+      isStarted: true,
+      from: 10,
+      to: 5,
+      expectedSweeps: 1,
+    },
+    {
+      case: 'TurnedOnAfterOffStart',
+      isStarted: true,
+      from: 0,
+      to: 5,
+      expectedSweeps: 1,
+    },
+    {
+      case: 'TurnedOnTwice',
+      isStarted: true,
+      from: 0,
+      to: 5,
+      expectedSweeps: 1,
+      again: 3,
+    },
+  ])(
+    'sweepTimer_RescheduleBeforeAnySweepEnded_$case',
+    ({ isStarted, from, to, expectedSweeps, again }) => {
+      const run = setup(from);
+      if (isStarted) {
+        run.timer.start();
+      }
 
-    run.settings.intervalMinutes = 5;
-    run.timer.reschedule();
+      run.settings.intervalMinutes = to;
+      run.timer.reschedule();
+      if (again !== undefined) {
+        run.settings.intervalMinutes = again;
+        run.timer.reschedule();
+      }
 
-    expect(run.sweeps()).toBe(0);
-    expect(run.armedMs()).toEqual([]);
-  });
+      expect(run.sweeps()).toBe(expectedSweeps);
+      expect(run.armedMs()).toEqual([]);
+    },
+  );
 
   it('sweepTimer_Dispose_ClearsAndLaterCallsDoNothing', () => {
     const run = setup(10);
     run.timer.sweepEnded();
 
     run.timer.dispose();
+    run.timer.start();
     run.timer.sweepEnded();
     run.clock.at += 20 * MINUTE_MS;
     run.timer.reschedule();

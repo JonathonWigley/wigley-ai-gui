@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- The Work tab no longer sweeps Slack and Jira on its own: `work.intervalMinutes` now defaults to 0, so a sweep (a model session) runs only when `W` is pressed in the Inbox or the Board, and app start sweeps only while the interval is above 0.
+
 ## 1.71.0 — 2026-12-07
 
 ### Added
