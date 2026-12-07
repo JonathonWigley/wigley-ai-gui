@@ -44,6 +44,7 @@ const SESSION = 'row-1';
 const ROOT = '/r/app';
 const OTHER = '/r/other';
 const BASE = 'base-sha';
+const EMPTY_TREE = 'empty-tree';
 const CONTENT_NOW = 'tree-now';
 const RUN_AT = 1_700_000_000_000;
 
@@ -93,6 +94,7 @@ function fakeGit(
     currentBranch: async () => 'main',
     defaultRemoteBranch: async () => 'origin/main',
     mergeBase: async () => BASE,
+    emptyTree: async () => EMPTY_TREE,
     diffStat: async () => ({ files: 1, added: 1, removed: 0 }),
     changes: async () => [],
     addedLines: async () => [],
@@ -144,7 +146,8 @@ describe('createSessionFacts', () => {
     name: string;
     sinceBase: GitChange[];
     runs: CheckRun[];
-    sinceRun?: GitChange[];
+    // The changes since the run's content; an Error rejects the read.
+    sinceRun?: GitChange[] | Error;
     origin?: string;
     expected: CheckState[];
   }>([
@@ -173,6 +176,13 @@ describe('createSessionFacts', () => {
       sinceBase: [modified('src/a.ts')],
       runs: [runOf('tests', true, 'tree-1')],
       sinceRun: [{ path: 'docs/a.ts', status: 'renamed', from: 'src/a.ts' }],
+      expected: [stateOf('tests', 'stale', ['src/a.ts'])],
+    },
+    {
+      name: 'a passing run whose content git cannot read is stale',
+      sinceBase: [modified('src/a.ts')],
+      runs: [runOf('tests', true, 'tree-pruned')],
+      sinceRun: new Error('git diff exited 128: bad object'),
       expected: [stateOf('tests', 'stale', ['src/a.ts'])],
     },
     {
@@ -246,8 +256,15 @@ describe('createSessionFacts', () => {
     const facts = createSessionFacts({
       git: fakeGit({
         originRepoName: async () => origin ?? 'acme-app',
-        changes: async (_root, from) =>
-          from === BASE ? sinceBase : (sinceRun ?? []),
+        changes: async (_root, from) => {
+          if (from === BASE) {
+            return sinceBase;
+          }
+          if (sinceRun instanceof Error) {
+            throw sinceRun;
+          }
+          return sinceRun ?? [];
+        },
       }),
       runs: {
         recorded: async () => ({
@@ -262,6 +279,83 @@ describe('createSessionFacts', () => {
 
     expect(checks).toEqual(expected);
   });
+
+  it.each<{
+    name: string;
+    remoteBranch: string | null;
+    firstHead: string | null;
+    since?: string;
+    base: string;
+    commitsFrom: string | null;
+  }>([
+    {
+      name: 'a since sha naming a commit',
+      remoteBranch: 'origin/main',
+      firstHead: 'first-head',
+      since: 'since-sha',
+      base: BASE,
+      commitsFrom: 'since-sha',
+    },
+    {
+      name: 'a since sha naming nothing falls back to the base',
+      remoteBranch: 'origin/main',
+      firstHead: 'first-head',
+      since: 'pruned-sha',
+      base: BASE,
+      commitsFrom: BASE,
+    },
+    {
+      name: 'no remote takes the first HEAD',
+      remoteBranch: null,
+      firstHead: 'first-head',
+      base: 'first-head',
+      commitsFrom: 'first-head',
+    },
+    {
+      name: 'no remote and an unborn first HEAD takes the empty tree and every commit',
+      remoteBranch: null,
+      firstHead: null,
+      base: EMPTY_TREE,
+      commitsFrom: null,
+    },
+  ])(
+    'reads the base and commits: $name',
+    async ({ remoteBranch, firstHead, since, base, commitsFrom }) => {
+      const diffFrom: string[] = [];
+      const commitsFroms: (string | null)[] = [];
+      const facts = createSessionFacts({
+        git: fakeGit({
+          defaultRemoteBranch: async () => remoteBranch,
+          resolveCommit: async (_root, ref) =>
+            ref === 'pruned-sha' ? null : ref,
+          diffStat: async (_root, from) => {
+            diffFrom.push(from);
+            return { files: 1, added: 1, removed: 0 };
+          },
+          commitsBetween: async (_root, from) => {
+            commitsFroms.push(from);
+            return [];
+          },
+        }),
+        runs: {
+          recorded: async () => ({
+            roots: [{ root: ROOT, firstHead }],
+            runs: [],
+          }),
+        },
+        checks: () => CHECKS,
+      });
+      const sinceOf = new Map<string, string>(
+        since === undefined ? [] : [[ROOT, since]],
+      );
+
+      const { roots } = await facts.factsOf(SESSION, sinceOf);
+
+      expect(roots[0]?.base).toBe(base);
+      expect(diffFrom).toEqual([base]);
+      expect(commitsFroms).toEqual([commitsFrom]);
+    },
+  );
 
   it('waits for a run whose content read is still pending', async () => {
     let releaseContent: (contentId: string) => void = () => {};
@@ -538,28 +632,73 @@ describe('createSessionFacts over real clones', () => {
     },
   );
 
-  it.skipIf(!gitOnPath)('reads an unborn HEAD as null', async () => {
-    const clone = await newClone();
-    writeFileSync(path.join(clone, 'a.ts'), 'a\n');
-    const { facts } = sessionIn(clone);
+  it.skipIf(!gitOnPath)(
+    'reads an unborn HEAD from the empty tree',
+    async () => {
+      const clone = await newClone();
+      writeFileSync(path.join(clone, 'a.ts'), 'a\n');
+      const emptyTree = await git.emptyTree(clone);
+      const { facts } = sessionIn(clone);
 
-    const { roots } = await facts.factsOf(SESSION, new Map());
+      const { roots } = await facts.factsOf(SESSION, new Map());
 
-    expect(roots).toEqual([
-      {
-        root: clone,
-        branch: 'main',
-        head: null,
-        base: null,
-        contentId: expect.any(String),
-        diff: null,
-        deletedTests: [],
-        skippedTests: [],
-        commits: [],
-        unknown: null,
-      },
-    ]);
-  });
+      expect(roots).toEqual([
+        {
+          root: clone,
+          branch: 'main',
+          head: null,
+          base: emptyTree,
+          contentId: expect.any(String),
+          diff: { files: 1, added: 1, removed: 0 },
+          deletedTests: [],
+          skippedTests: [],
+          commits: [],
+          unknown: null,
+        },
+      ]);
+    },
+  );
+
+  it.skipIf(!gitOnPath)(
+    'reads every commit made since an unborn first HEAD',
+    async () => {
+      const clone = await newClone();
+      const { runs, facts } = sessionIn(clone);
+      await runs.recorded(SESSION);
+      const made = await commit(clone, 'made', { 'a.ts': 'a\n' });
+
+      const [root] = (await facts.factsOf(SESSION, new Map())).roots;
+
+      expect(root?.base).toBe(await git.emptyTree(clone));
+      expect(root?.diff).toEqual({ files: 1, added: 1, removed: 0 });
+      expect(root?.commits).toEqual([
+        { sha: made, subject: 'made', pushed: false },
+      ]);
+    },
+  );
+
+  it.skipIf(!gitOnPath)(
+    'takes the first HEAD as the base when origin shares no history',
+    async () => {
+      const clone = await newClone();
+      const unrelated = await commit(clone, 'unrelated', { 'u.ts': 'u\n' });
+      await run(clone, 'update-ref', 'refs/remotes/origin/main', unrelated);
+      await run(clone, 'checkout', '--quiet', '--orphan', 'fresh');
+      await run(clone, 'rm', '-r', '--quiet', '--cached', '.');
+      unlinkSync(path.join(clone, 'u.ts'));
+      const seen = await commit(clone, 'seen', { 'a.ts': 'a\n' });
+      const { runs, facts } = sessionIn(clone);
+      await runs.recorded(SESSION);
+      const later = await commit(clone, 'later', { 'a.ts': 'b\n' });
+
+      const [root] = (await facts.factsOf(SESSION, new Map())).roots;
+
+      expect(root?.base).toBe(seen);
+      expect(root?.commits).toEqual([
+        { sha: later, subject: 'later', pushed: false },
+      ]);
+    },
+  );
 
   it.skipIf(!gitOnPath)(
     'reads a removed clone as unknown and the others in order',

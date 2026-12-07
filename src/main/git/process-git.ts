@@ -58,8 +58,8 @@ interface ProcessGitDeps {
 }
 
 // `Git` over the `git` on the PATH, one run per call (two for `fileAt` and
-// `commitsBetween`, up to two for `currentBranch` and `defaultRemoteBranch`,
-// up to three for `countCommits` and `diffStat`, three for
+// `commitsBetween`, up to two for `currentBranch`, up to three for
+// `countCommits`, `diffStat` and `defaultRemoteBranch`, three for
 // `worktreeContentId`), each as `git -C <root> …`.
 export function createProcessGit(deps: ProcessGitDeps): Git {
   const { processes } = deps;
@@ -485,6 +485,20 @@ export function createProcessGit(deps: ProcessGitDeps): Git {
         await deps.files.deleteFile(tempIndex);
       }
     },
+    emptyTree: async (root) => {
+      // The runner's stdin is the null device, so this hashes empty input;
+      // `-w` stores it, as not every git version holds the empty tree.
+      const output = await gitOutput(processes, 'hash-object', [
+        '-C',
+        root,
+        'hash-object',
+        '-w',
+        '-t',
+        'tree',
+        '--stdin',
+      ]);
+      return output.trim();
+    },
     mergeBase: async (root, a, b) => {
       // `LC_ALL=C` keeps the message matched below untranslated.
       const result = await processes.run(
@@ -513,8 +527,9 @@ export function createProcessGit(deps: ProcessGitDeps): Git {
         '--short',
         'refs/remotes/origin/HEAD',
       ]);
-      if (result.code === 0) {
-        return result.stdout.trim();
+      const target = result.code === 0 ? result.stdout.trim() : null;
+      if (target !== null && (await resolveCommit(root, target)) !== null) {
+        return target;
       }
       const main = await resolveCommit(root, 'origin/main');
       return main === null ? null : 'origin/main';
@@ -562,7 +577,7 @@ export function createProcessGit(deps: ProcessGitDeps): Git {
       );
     },
     commitsBetween: async (root, from, to) => {
-      const range = `${from}..${to}`;
+      const range = from === null ? to : `${from}..${to}`;
       const log = await gitOutput(processes, 'log', [
         '-C',
         root,

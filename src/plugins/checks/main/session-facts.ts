@@ -3,7 +3,11 @@ import type {
   ChecksContribution,
   TestFiles,
 } from '../../../contracts/contributions';
-import type { Git, GitChange } from '../../../contracts/git';
+import type {
+  Git,
+  GitChange,
+  GitPushedCommit,
+} from '../../../contracts/git';
 import { errorText } from '../../../shared/error-text';
 import { matchesGlob } from '../../../shared/path-glob';
 import type {
@@ -23,6 +27,7 @@ export interface SessionFactsDeps {
     | 'originRepoName'
     | 'defaultRemoteBranch'
     | 'mergeBase'
+    | 'emptyTree'
     | 'diffStat'
     | 'changes'
     | 'addedLines'
@@ -38,8 +43,9 @@ type FactsGit = SessionFactsDeps['git'];
 // Answers `factsOf` from the session's recorded roots and runs, each root read
 // from git as it is now. A root's `base` is the merge base of HEAD with the
 // clone's default remote branch, else the HEAD first read there in this
-// session. A check command or test files entry applies to a root when it has
-// no `repo` or the root's origin repo name is its `repo`.
+// session, else, when that HEAD was unborn, the empty tree. A check command or
+// test files entry applies to a root when it has no `repo` or the root's
+// origin repo name is its `repo`.
 export function createSessionFacts(deps: SessionFactsDeps): ChecksMainExports {
   return {
     async factsOf(sessionId, since) {
@@ -81,28 +87,22 @@ async function readRoot(
       git.originRepoName(root),
     ]);
     const base = await baseOf(git, root, firstHead);
-    const changes =
-      base === null ? [] : await git.changes(root, base, contentId);
+    const changes = await git.changes(root, base.sha, contentId);
     const testFiles = checks.testFiles.filter((entry) =>
       appliesTo(entry, repo),
     );
     const commands = checks.commands.filter((entry) => appliesTo(entry, repo));
-    const commitsFrom = since.get(root) ?? base;
     const [diff, skippedTests, commits, states] = await Promise.all([
-      base === null ? null : git.diffStat(root, base, contentId),
-      base === null
-        ? []
-        : skippedTestsOf(git, root, base, contentId, changes, testFiles),
-      commitsFrom === null || head === null
-        ? []
-        : git.commitsBetween(root, commitsFrom, 'HEAD'),
+      git.diffStat(root, base.sha, contentId),
+      skippedTestsOf(git, root, base.sha, contentId, changes, testFiles),
+      head === null ? [] : commitsOf(git, root, since.get(root), base),
       checkStatesOf(git, root, contentId, changes, commands, runs),
     ]);
     const facts: RootFacts = {
       root,
       branch,
       head,
-      base,
+      base: base.sha,
       contentId,
       diff,
       deletedTests: deletedTestsOf(changes, testFiles),
@@ -116,15 +116,40 @@ async function readRoot(
   }
 }
 
+// A root's base: `isCommit` false for the empty tree.
+interface Base {
+  sha: string;
+  isCommit: boolean;
+}
+
 async function baseOf(
   git: FactsGit,
   root: string,
   firstHead: string | null,
-): Promise<string | null> {
+): Promise<Base> {
   const remoteBranch = await git.defaultRemoteBranch(root);
-  return remoteBranch === null
-    ? firstHead
-    : git.mergeBase(root, 'HEAD', remoteBranch);
+  const mergeBase =
+    remoteBranch === null
+      ? null
+      : await git.mergeBase(root, 'HEAD', remoteBranch);
+  const commit = mergeBase ?? firstHead;
+  return commit === null
+    ? { sha: await git.emptyTree(root), isCommit: false }
+    : { sha: commit, isCommit: true };
+}
+
+// The commits HEAD reaches past `since` when it names a commit, else past
+// `base`; every commit of HEAD when `base` is the empty tree.
+async function commitsOf(
+  git: FactsGit,
+  root: string,
+  since: string | undefined,
+  base: Base,
+): Promise<GitPushedCommit[]> {
+  const sinceCommit =
+    since === undefined ? null : await git.resolveCommit(root, since);
+  const baseCommit = base.isCommit ? base.sha : null;
+  return git.commitsBetween(root, sinceCommit ?? baseCommit, 'HEAD');
 }
 
 function appliesTo(
@@ -233,7 +258,8 @@ function kindPathsOf(
 }
 
 // A passed run stays `passed` while no file its kind's `paths` match changed
-// since; a kind with no `paths` needs the same content.
+// since; a kind with no `paths` needs the same content, and a run whose
+// content git cannot read is `stale`.
 async function stateOf(
   git: FactsGit,
   root: string,
@@ -253,12 +279,31 @@ async function stateOf(
   if (last.contentId === null || paths === null) {
     return 'stale';
   }
-  const changedSince = pathsOf(
-    await git.changes(root, last.contentId, contentId),
+  const changedSince = await changesOrNull(
+    git,
+    root,
+    last.contentId,
+    contentId,
   );
-  return changedSince.some((path) => matchesAny(paths, path))
-    ? 'stale'
-    : 'passed';
+  const isStale =
+    changedSince === null ||
+    pathsOf(changedSince).some((path) => matchesAny(paths, path));
+  return isStale ? 'stale' : 'passed';
+}
+
+// The changes from `from` to `to`; null when git cannot read them, as when
+// `from` was pruned.
+async function changesOrNull(
+  git: FactsGit,
+  root: string,
+  from: string,
+  to: string,
+): Promise<GitChange[] | null> {
+  try {
+    return await git.changes(root, from, to);
+  } catch {
+    return null;
+  }
 }
 
 // Every path a change touched: a rename's old and new paths.

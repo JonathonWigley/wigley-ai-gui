@@ -127,6 +127,7 @@ function cleanGit() {
     worktreeContentId: vi.fn<Git['worktreeContentId']>(async () => {
       throw new Error('no content id in this fake');
     }),
+    emptyTree: vi.fn<Git['emptyTree']>(async () => 'empty-tree'),
     mergeBase: vi.fn<Git['mergeBase']>(async () => null),
     defaultRemoteBranch: vi.fn<Git['defaultRemoteBranch']>(async () => null),
     changes: vi.fn<Git['changes']>(async () => []),

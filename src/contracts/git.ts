@@ -69,10 +69,11 @@ export interface GitBranch {
 // A clone's git state and the one write the app makes to it. `root` is a
 // clone's top folder, as `topLevel` returns it; paths in and out are relative
 // to it, `/`-separated. Every method but `topLevel`, `originRepoName`,
-// `currentBranch`, `hasUpstream`, `fetch`, `lastFetch`, `remoteHeads`,
-// `commitSubject`, `mergeBase` and `defaultRemoteBranch` rejects `git <name> exited <code>: <stderr>` on a failed run;
-// every method but `fetch`, `lastFetch` and `remoteHeads` rejects when git
-// cannot start.
+// `currentBranch`, `hasUpstream`, `fetch`, `lastFetch`, `remoteHeads` and
+// `commitSubject` rejects `git <name> exited <code>: <stderr>` on a failed
+// run, but for the exits `mergeBase` and `defaultRemoteBranch` name; every
+// method but `fetch`, `lastFetch` and `remoteHeads` rejects when git cannot
+// start.
 export interface Git {
   // The clone's top folder holding `folder`, a full path; null when `folder`
   // is in no clone.
@@ -172,13 +173,20 @@ export interface Git {
   // The id of a tree holding the clone's working files as they are now,
   // staged, unstaged and untracked alike, ignored files left out; the same
   // files give the same id. Writes blobs to the object store, never the
-  // clone's index or working files.
+  // clone's index or working files. A submodule counts by its checked-out
+  // commit, so uncommitted edits inside it leave the id unchanged.
   worktreeContentId(root: string): Promise<string>;
+  // The id of the empty tree in the object format of the clone at `root`,
+  // written to its object store.
+  emptyTree(root: string): Promise<string>;
   // The best common ancestor of commits `a` and `b`; null when they share
-  // none, or when either names no object (an unknown ref, an unborn HEAD).
+  // none (exit 1), or when either names no object (exit 128: an unknown ref,
+  // an unborn HEAD). Rejects on any other failed run.
   mergeBase(root: string, a: string, b: string): Promise<string | null>;
-  // `origin/HEAD`'s target, such as `origin/main`; else `origin/main` when it
-  // names a commit; else null, as for a clone with no origin.
+  // `origin/HEAD`'s target, such as `origin/main`, when it names a commit;
+  // else `origin/main` when it names a commit; else null, as for a clone with
+  // no origin. A failed `origin/HEAD` read falls through; a failed commit
+  // lookup rejects as `resolveCommit` does.
   defaultRemoteBranch(root: string): Promise<string | null>;
   // Every file changed from `from` to `to`, commits or trees, renames found.
   changes(root: string, from: string, to: string): Promise<GitChange[]>;
@@ -192,10 +200,11 @@ export interface Git {
     paths: readonly string[],
   ): Promise<GitAddedLine[]>;
   // The commits `to` reaches that `from` does not, merges included, newest
-  // first; `pushed` when a remote-tracking branch reaches the commit.
+  // first; every commit `to` reaches when `from` is null. `pushed` when a
+  // remote-tracking branch reaches the commit.
   commitsBetween(
     root: string,
-    from: string,
+    from: string | null,
     to: string,
   ): Promise<GitPushedCommit[]>;
 }

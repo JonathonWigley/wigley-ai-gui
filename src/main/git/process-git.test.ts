@@ -1583,7 +1583,7 @@ describe('createProcessGit over a real clone', () => {
       writeFiles({
         'b.test.ts':
           "describe('b', () => {\n  it('y');\n  it.skip('x');\n});\n++ x\n",
-        'q "t".ts': 'q\n',
+        'q t.ts': 'q\n',
       });
       const contentId = await adapter.worktreeContentId(root);
 
@@ -1591,7 +1591,7 @@ describe('createProcessGit over a real clone', () => {
       const added = await adapter.addedLines(root, 'HEAD', contentId, [
         'a.test.ts',
         'b.test.ts',
-        'q "t".ts',
+        'q t.ts',
       ]);
 
       const sorted = [...changes].sort((x, y) => x.path.localeCompare(y.path));
@@ -1599,17 +1599,57 @@ describe('createProcessGit over a real clone', () => {
         { path: 'a.test.ts', status: 'deleted', from: null },
         { path: 'b.test.ts', status: 'modified', from: null },
         { path: 'new.md', status: 'renamed', from: 'old.md' },
-        { path: 'q "t".ts', status: 'added', from: null },
+        { path: 'q t.ts', status: 'added', from: null },
       ]);
       expect(added).toEqual([
         { path: 'b.test.ts', line: 3, text: "  it.skip('x');" },
         { path: 'b.test.ts', line: 5, text: '++ x' },
-        { path: 'q "t".ts', line: 1, text: 'q' },
+        { path: 'q t.ts', line: 1, text: 'q' },
       ]);
       expect(await adapter.diffStat(root, 'HEAD', contentId)).toEqual({
         files: 4,
         added: 3,
         removed: 1,
+      });
+    },
+  );
+
+  // Windows refuses a `"` in a file name.
+  it.skipIf(!gitOnPath || isWindows)(
+    'changesAndAddedLines_QuotedName_PathReadUnquoted',
+    async () => {
+      isolateGitConfig();
+      root = mkdtempSync(path.join(tmpdir(), 'process-git-'));
+      await run('init', '--quiet');
+      await commitFiles('base', { 'a.md': 'a\n' });
+      writeFiles({ 'q "t".ts': 'q\n' });
+      const contentId = await adapter.worktreeContentId(root);
+
+      expect(await adapter.changes(root, 'HEAD', contentId)).toEqual([
+        { path: 'q "t".ts', status: 'added', from: null },
+      ]);
+      expect(
+        await adapter.addedLines(root, 'HEAD', contentId, ['q "t".ts']),
+      ).toEqual([{ path: 'q "t".ts', line: 1, text: 'q' }]);
+    },
+  );
+
+  it.skipIf(!gitOnPath)(
+    'emptyTree_RealClone_StoredTreeWithNoFiles',
+    async () => {
+      isolateGitConfig();
+      root = mkdtempSync(path.join(tmpdir(), 'process-git-'));
+      await run('init', '--quiet');
+      await commitFiles('base', { 'a.md': 'a\n' });
+
+      const emptyTree = await adapter.emptyTree(root);
+
+      expect(await run('cat-file', '-t', emptyTree)).toBe('tree\n');
+      expect(await treePaths(emptyTree)).toEqual([]);
+      expect(await adapter.diffStat(root, emptyTree, 'HEAD')).toEqual({
+        files: 1,
+        added: 1,
+        removed: 0,
       });
     },
   );
@@ -1646,6 +1686,18 @@ describe('createProcessGit over a real clone', () => {
       branch: 'origin/main',
     },
     { case: 'no origin', refs: [], originHead: null, branch: null },
+    {
+      case: 'origin/HEAD dangling',
+      refs: ['origin/main'],
+      originHead: 'refs/remotes/origin/gone',
+      branch: 'origin/main',
+    },
+    {
+      case: 'origin/HEAD dangling, no origin/main',
+      refs: [],
+      originHead: 'refs/remotes/origin/gone',
+      branch: null,
+    },
   ])(
     'defaultRemoteBranch_RemoteRefs_TargetOrMainOrNull ($case)',
     async ({ refs, originHead, branch }) => {
@@ -1697,6 +1749,11 @@ describe('createProcessGit over a real clone', () => {
       expect(await adapter.commitsBetween(clone, zero, 'HEAD')).toEqual([
         { sha: local, subject: 'local', pushed: false },
         { sha: pushed, subject: 'pushed', pushed: true },
+      ]);
+      expect(await adapter.commitsBetween(clone, null, 'HEAD')).toEqual([
+        { sha: local, subject: 'local', pushed: false },
+        { sha: pushed, subject: 'pushed', pushed: true },
+        { sha: zero, subject: 'zero', pushed: true },
       ]);
     },
   );
