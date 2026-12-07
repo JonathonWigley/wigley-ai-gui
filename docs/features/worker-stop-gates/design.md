@@ -82,7 +82,8 @@ only a passing line counts); a segment followed by `|`, `;`, `||` or `&`, and a 
 `npm test | tail` proves nothing. A line records one run per kind and root, its last matching segment winning.
 
 A session's **roots** are the clones it may change: the git top folder of the session's own folder, of each file its
-agents wrote (`fileWritten`), and of each check run.
+agents wrote (`fileWritten`), and of each check run. A session's record starts when chat opens the session, so a
+session opened before the checks plugin started (the plugin enabled or restarted at runtime) has no record.
 
 A kind is **required** in a root when the root's files changed since its base (below) match the `paths` of the kind's
 entries (pooled; a rename counts by its old and new path), or when the kind has no `paths` and its last run failed.
@@ -163,10 +164,11 @@ through, or null when the gate has blocked nothing since the last event sent tha
 how many of this worker's events that needed the manager, in a row, carried a flag. `facts` is null when the read
 timed out or failed. An event is **flagged** when a check is not `passed`, a test is deleted or skipped, or the gate
 let the stop through. A deleted or skipped test flags every such event while it lasts, like a check that does not
-pass; nothing remembers which tests an earlier event reported. Unpushed commits flag nowhere, by decision: the event shows each commit's
-push state and the manager judges it. An event that needs no manager (the worker waits on its own form
-or work) carries the facts but leaves the streak and the commit heads as they were, and so does an event whose facts
-read timed out (it does not advance the streak). A held event carries the earlier streak without counting itself.
+pass; nothing remembers which tests an earlier event reported. Unpushed commits flag nowhere, by decision: the event
+shows each commit's push state and the manager judges it. An event that needs no manager (the worker waits on its own
+form or work) carries the facts but leaves the streak and the commit heads as they were, and so does an event whose
+facts read timed out or failed (it does not advance the streak). A held event carries the earlier streak without
+counting itself.
 
 The event's body adds, after the worker's last reply, one line per fact and root, prefixed with the clone's name when
 there are several roots: `Checks: tests passed 14:02 · live stale (14:05).`, `Diff since <sha> on <branch>: <n>
@@ -179,15 +181,18 @@ is past 0.
 
 A root that fails to read (git missing, a root deleted) shows as `Facts unknown for <root>: <reason>.` and never holds
 back the event. A failed read of one fact is narrower: a check run whose tree git can no longer read is `stale`, and a
-`since` commit git no longer holds falls back to `base`. When facts are null the log carries `stop report: facts of
-<title> not read: <error>`.
+`since` commit git no longer holds falls back to `base`. When facts are null the body says why in place of the fact
+lines, `Facts not read: timed out.` or `Facts not read: <error>.`, and the log carries `stop report: facts of <title>
+timed out` or `stop report: facts of <title> not read: <error>`.
 
 ## The manager's send-back
 
 `agent-plugin/rules/manager.md` § When a worker stops holds the rule: a flagged event goes back to the worker as a
 `handoff` naming each flag, unless the worker's own message accounts for that flag in so many words (a test the plan
-deletes, a check the user waived). At `Flagged stops in a row: 3` the two send-backs are spent: the manager asks the
-user in its own form, with the flags and what the worker said.
+deletes, a check the user waived). From `Flagged stops in a row: 3` the manager asks the user in its own form about
+each flag, with what the worker said, unless the worker's own message accounts for that flag the same way: a flag
+the worker accounted for goes neither back to the worker nor to the user, so a test deleted on purpose, which flags
+every event while it stays deleted, never reaches the user.
 
 ## Out of scope
 

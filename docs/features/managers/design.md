@@ -502,7 +502,8 @@ each event is delivered (§ Delivery there).
   counted as sent.
 - **Facts**: a `worker-stopped` event's `data.worker` carries `facts`, the worker's facts from the `checks` plugin
   (check states, diff, deleted and skipped tests, commits since the last event that needed the manager), waited on
-  for 5 s and null when the read timed out; `gate`, the stop gate's outcome since that event; and `flagged`, this
+  for 5 s and null when the read timed out or failed, which the body's `Facts not read: timed out.` or `Facts not
+  read: <error>.` line says; `gate`, the stop gate's outcome since that event; and `flagged`, this
   worker's flagged events in a row that needed the manager, which an event that needs none carries unchanged. The body
   adds a line each after the hook lines, ending on `Flagged stops in a row: <n>.` only when `flagged` is past 0;
   `worker-ended` and

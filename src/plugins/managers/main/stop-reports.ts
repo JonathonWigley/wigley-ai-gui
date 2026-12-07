@@ -252,18 +252,24 @@ function gateText(gate: GateOutcome): string {
   return `Stop gate: let through after ${gate.nudges} ${nudges}; missing: ${first ?? ''}${more}`;
 }
 
+// A worker's facts read: the facts, or why there are none (`timed out`, or the read's error).
+type FactsRead =
+  | { facts: SessionFacts; notRead: null }
+  | { facts: null; notRead: string };
+
 // The lines a `worker-stopped` body adds after its hook lines: the root facts, each kind one line per root and
-// prefixed with the root's label when there are several, or the timeout when `facts` is null; then the gate, each root
-// whose facts are unknown, and the flagged streak.
+// prefixed with the root's label when there are several, or why they were not read; then the gate, each root whose
+// facts are unknown, and the flagged streak.
 function factLines(report: {
-  facts: SessionFacts | null;
+  read: FactsRead;
   gate: GateOutcome | null;
   flagged: number;
 }): string[] {
-  const { facts, gate, flagged } = report;
+  const { read, gate, flagged } = report;
+  const { facts } = read;
   const lines: string[] = [];
   if (facts === null) {
-    lines.push('Facts not read: timed out.');
+    lines.push(`Facts not read: ${read.notRead}.`);
   } else {
     const views = rootViews(facts);
     const prefixOf = (root: string): string =>
@@ -505,7 +511,8 @@ export function createStopReports(deps: StopReportsDeps): {
     const generation = generations.get(workerId) ?? 0;
     const gate = deps.gate.outcomeOf(workerId);
     const earlier = reported.get(workerId) ?? NOTHING_REPORTED;
-    const facts = await readFacts(workerId, workerTitle, earlier.heads);
+    const read = await readFacts(workerId, workerTitle, earlier.heads);
+    const { facts } = read;
     const isCurrent = (): boolean =>
       (generations.get(workerId) ?? 0) === generation &&
       managerOf(workerId) === managerId;
@@ -525,7 +532,7 @@ export function createStopReports(deps: StopReportsDeps): {
     sendEvent(
       deps.mailbox,
       managerId,
-      textOf(factLines({ facts, gate, flagged })),
+      textOf(factLines({ read, gate, flagged })),
       stopEvent(stop, { ...stopped, facts, gate, flagged }),
       notSent,
       () => {
@@ -542,12 +549,12 @@ export function createStopReports(deps: StopReportsDeps): {
     );
   }
 
-  // The worker's facts since `heads`, waited on for `FACTS_WAIT_MS`; null when the read timed out or failed.
+  // The worker's facts since `heads`, waited on for `FACTS_WAIT_MS`, or why the read timed out or failed.
   async function readFacts(
     workerId: string,
     workerTitle: string,
     heads: ReadonlyMap<string, string>,
-  ): Promise<SessionFacts | null> {
+  ): Promise<FactsRead> {
     try {
       const read = await withinDeadline(
         deps.factsOf(workerId, heads),
@@ -556,12 +563,13 @@ export function createStopReports(deps: StopReportsDeps): {
       );
       if (read === TIMED_OUT) {
         log(`stop report: facts of ${workerTitle} timed out`);
-        return null;
+        return { facts: null, notRead: 'timed out' };
       }
-      return read;
+      return { facts: read, notRead: null };
     } catch (error) {
-      log(`stop report: facts of ${workerTitle} not read: ${errorText(error)}`);
-      return null;
+      const reason = errorText(error);
+      log(`stop report: facts of ${workerTitle} not read: ${reason}`);
+      return { facts: null, notRead: reason };
     }
   }
 

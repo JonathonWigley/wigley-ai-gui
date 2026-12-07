@@ -187,7 +187,7 @@ export function createStopGate(deps: StopGateDeps): StopGate {
   // closes on the roots as a fresh read finds them, and a block still standing becomes a let-through.
   const closeUnjudged = (workerId: string): void => {
     const window = windows.get(workerId);
-    if (window === undefined || window.startedAt === null) {
+    if (window === undefined) {
       return;
     }
     windows.delete(workerId);

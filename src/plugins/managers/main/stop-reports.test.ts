@@ -1004,7 +1004,8 @@ describe('createStopReports', () => {
 
   // Breaks if a fact line is worded or ordered off the rules' wording, a check not passing, a deleted or skipped test
   // or a let-through stop is not flagged, a deleted or skipped test stops flagging while it lasts, the streak misses a
-  // reset or advances on a held or timed-out event, or a sent event leaves the gate's outcome for the next.
+  // reset or advances on a held, timed-out or failed read's event, a failed read's line does not carry its error, or a
+  // sent event leaves the gate's outcome for the next.
   it.each<{
     given: string;
     steps: {
@@ -1013,6 +1014,8 @@ describe('createStopReports', () => {
       // The worker's own subagents and tasks still running: the event needs no manager.
       background?: number;
       timesOut?: true;
+      // The facts read rejects with this error.
+      rejects?: string;
     }[];
     // Each event's flagged count, gate and fact lines; its facts are its step's.
     events: { flagged: number; gate?: GateOutcome; lines: string[] }[];
@@ -1234,6 +1237,20 @@ describe('createStopReports', () => {
         },
       ],
     },
+    {
+      given: 'a flagged event, then one whose facts read rejects',
+      steps: [{ facts: testsFacts('failed') }, { rejects: 'git missing' }],
+      events: [
+        {
+          flagged: 1,
+          lines: ['Checks: tests failed 14:02.', 'Flagged stops in a row: 1.'],
+        },
+        {
+          flagged: 1,
+          lines: ['Facts not read: git missing.', 'Flagged stops in a row: 1.'],
+        },
+      ],
+    },
   ])('finished_CarriesTheWorkersFacts: $given', async (row) => {
     const { reports, requests, fake, fireTimers } = reportsFixture();
 
@@ -1244,6 +1261,9 @@ describe('createStopReports', () => {
       fake.background = step.background ?? 0;
       fake.facts = step.facts ?? NO_FACTS_FOUND;
       fake.factsWait = step.timesOut === true ? new Promise(() => {}) : null;
+      if (step.rejects !== undefined) {
+        fake.factsWait = Promise.reject(new Error(step.rejects));
+      }
       if (step.gate !== undefined) {
         fake.gate = step.gate;
       }
@@ -1260,7 +1280,10 @@ describe('createStopReports', () => {
         return {
           flagged: event.flagged,
           gate: event.gate ?? null,
-          facts: step.timesOut === true ? null : (step.facts ?? NO_FACTS_FOUND),
+          facts:
+            step.timesOut === true || step.rejects !== undefined
+              ? null
+              : (step.facts ?? NO_FACTS_FOUND),
           lines: event.lines,
         };
       }),

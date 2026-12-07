@@ -112,8 +112,9 @@ function wrote(path: string, agentId = MAIN_AGENT_ID): CompletionCheckEvent {
 
 // One turn of the worker that ends in a stop: the clock at its start and stop, what `factsOf` answers at its start
 // (no roots unless named) and at its stop ('never' settles), the files its agents wrote, the mail its main agent sent
-// the manager in it, its plan boxes at the start and at the stop, whether the worker is forgotten while the stop reads,
-// and the block's lines, null when the stop goes through.
+// the manager in it, its plan boxes at the start and at the stop, whether its turn start goes unheard, whether the
+// worker is forgotten or its turn finishes while the stop reads, and the block's lines, null when the stop goes
+// through.
 interface Stop {
   at: number;
   wrote?: CompletionCheckEvent[];
@@ -123,7 +124,8 @@ interface Stop {
   ownsForm?: boolean;
   background?: number;
   checked?: [number, number];
-  forgetDuringRead?: true;
+  noTurnStart?: true;
+  duringRead?: 'forget' | 'turnFinished';
   blocked: string[] | null;
 }
 
@@ -632,18 +634,53 @@ describe('createStopGate', () => {
           at: at(1),
           wrote: [wrote(`${APP}/src/a.ts`)],
           facts: APP_ONLY,
-          forgetDuringRead: true,
+          duringRead: 'forget',
           blocked: null,
         },
       ],
     },
     {
-      given: 'two turns whose stops went through',
+      given: 'a turn that finished while a stop reads its facts',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          duringRead: 'turnFinished',
+          blocked: null,
+        },
+      ],
+    },
+    {
+      given:
+        "a stop blocked with no turn start heard, then the turn finished, then the next turn's stop",
+      steps: [
+        {
+          at: at(1),
+          noTurnStart: true,
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          blocked: [UNREPORTED_APP, BLOCKED_1],
+        },
+        TURN_FINISHED,
+        {
+          at: at(2),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          blocked: [UNREPORTED_APP, BLOCKED_1],
+        },
+      ],
+      outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
+    },
+    {
+      given: 'two turns whose stops went through, each turn finished',
       steps: [
         { at: at(1), facts: APP_ONLY, blocked: null },
+        TURN_FINISHED,
         { at: at(2), facts: APP_ONLY, blocked: null },
+        TURN_FINISHED,
       ],
-      // The first window's start read and one read per stop.
+      // The first window's start read and one read per stop; a turn the gate let through reads nothing at its end.
       factsCalls: 3,
     },
     {
@@ -731,7 +768,9 @@ describe('createStopGate', () => {
       background = step.background ?? 0;
       mail.push(...(step.mail ?? []));
       factsAnswer = step.startFacts ?? facts([]);
-      gate.note(WORKER, { type: 'turnStarted', turn: 1 });
+      if (step.noTurnStart !== true) {
+        gate.note(WORKER, { type: 'turnStarted', turn: 1 });
+      }
       for (const event of step.wrote ?? []) {
         gate.note(WORKER, event);
       }
@@ -741,8 +780,11 @@ describe('createStopGate', () => {
         { id: WORKER, info: {} as SessionInfo },
         { mode: row.mode ?? 'stop' },
       );
-      if (step.forgetDuringRead === true) {
+      if (step.duringRead === 'forget') {
         gate.forget(WORKER);
+      }
+      if (step.duringRead === 'turnFinished') {
+        gate.note(WORKER, { type: 'turnFinished' });
       }
       if (step.facts === 'never') {
         fireAll();

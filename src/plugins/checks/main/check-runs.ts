@@ -114,7 +114,8 @@ interface LocatedMatch {
 // preview row is left out. A session's roots are its folder's clone, each
 // written file's clone (a replayed write included) and each run's. Only
 // `sessionOpened` starts a session's record: an event for a session never
-// opened, or forgotten, is dropped.
+// opened, or forgotten, is dropped, so a session chat opened before this
+// plugin started has no record.
 export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
   const { git, entries, log } = deps;
   const sessions = new Map<string, SessionRecord>();
