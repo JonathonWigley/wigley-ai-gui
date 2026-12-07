@@ -1,6 +1,6 @@
 # 01 — Shared command matching
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · moves live-view's command parser behind a new shared signature that 04 consumes
 Wave: 1 · Depends on: none

@@ -337,6 +337,11 @@ describe('parsePlaytestCommand', () => {
       result: start(P),
     },
     {
+      given: 'capture after cd with no path flag',
+      command: `cd ${P} && python3 capture.py start`,
+      result: start(null),
+    },
+    {
       given: 'capture stop',
       command: `python3 capture.py stop --project-path ${P}`,
       result: null,

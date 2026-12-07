@@ -1,0 +1,501 @@
+import type { CommandPattern } from '../contracts/contributions';
+
+// A segment of a Bash command line that runs a pattern.
+export interface CommandMatch {
+  pattern: CommandPattern;
+  words: readonly string[];
+  cdFolder: string | null;
+  projectPath: string | null;
+  exit: 'own' | 'chain' | 'hidden';
+}
+
+type Variables = ReadonlyMap<string, string>;
+
+// The operator that ends a segment; null at the end of the text.
+type Joiner = '&&' | '||' | '|' | ';' | '&' | '\n' | null;
+
+type Segment = { words: string[]; joiner: Joiner };
+
+// What the segments read so far set for the segments after them: plain
+// variables, `PWD` among them as the cd folder, and whether a `cd` ran.
+interface LineState {
+  variables: Map<string, string>;
+  cdFolder: string | null;
+  cdSeen: boolean;
+}
+
+const VARIABLE = /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/g;
+
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+const PYTHON_PROGRAM = /^(?:.*\/)?python(?:3(?:\.\d+)?)?$/;
+const SCRIPT_PROGRAM = /\.py$/;
+const JOINED_REDIRECTION = /^(?:[0-9]*(?:>>?|<)&?.+|&>>?.+)$/;
+const BARE_REDIRECTION = /^(?:[0-9]*(?:>>?|<)|&>>?)$/;
+
+type Heredoc = { terminator: string; stripsTabs: boolean };
+
+// The command's segments, each as its words with quotes and escapes removed
+// and the operator that ends it; heredoc bodies are left out. Never throws: an
+// unclosed quote runs to the end of the text.
+function segmentsOf(text: string): Segment[] {
+  const segments: Segment[] = [];
+  let words: string[] = [];
+  let word = '';
+  let wordStarted = false;
+  let heredocs: Heredoc[] = [];
+
+  const endWord = (): void => {
+    if (wordStarted) {
+      words.push(word);
+    }
+    word = '';
+    wordStarted = false;
+  };
+  const endSegment = (joiner: Joiner): void => {
+    endWord();
+    if (words.length > 0) {
+      segments.push({ words, joiner });
+    }
+    words = [];
+  };
+
+  let i = 0;
+  while (i < text.length) {
+    const char = text[i];
+    const next = text[i + 1];
+    if (char === '\\') {
+      if (next === '\n') {
+        i += 2;
+        continue;
+      }
+      word += next ?? '\\';
+      wordStarted = true;
+      i += 2;
+    } else if (char === "'") {
+      const close = text.indexOf("'", i + 1);
+      const end = close === -1 ? text.length : close;
+      word += text.slice(i + 1, end);
+      wordStarted = true;
+      i = end + 1;
+    } else if (char === '"') {
+      i = readDoubleQuoted(text, i + 1, (part) => {
+        word += part;
+      });
+      wordStarted = true;
+    } else if (char === ' ' || char === '\t') {
+      endWord();
+      i += 1;
+    } else if (char === '\n') {
+      endSegment('\n');
+      i = skipHeredocBodies(text, i + 1, heredocs);
+      heredocs = [];
+    } else if (char === ';') {
+      endSegment(';');
+      i += 1;
+    } else if (char === '&' && next === '&') {
+      endSegment('&&');
+      i += 2;
+    } else if (char === '|' && next === '|') {
+      endSegment('||');
+      i += 2;
+    } else if (char === '|') {
+      endSegment('|');
+      i += 1;
+    } else if (isBackgroundAmpersand(text, i)) {
+      endSegment('&');
+      i += 1;
+    } else if (char === '<' && next === '<') {
+      const isHereString = text[i + 2] === '<';
+      if (!isHereString) {
+        heredocs.push(heredocAt(text, i + 2));
+      }
+      word += isHereString ? '<<<' : '<<';
+      wordStarted = true;
+      i += isHereString ? 3 : 2;
+    } else {
+      word += char;
+      wordStarted = true;
+      i += 1;
+    }
+  }
+  endSegment(null);
+  return segments;
+}
+
+// Whether the `&` at `index` runs the command before it in the background,
+// rather than being part of `&&`, `&>`, `>&` or `<&`.
+function isBackgroundAmpersand(text: string, index: number): boolean {
+  const before = text[index - 1];
+  const after = text[index + 1];
+  const joinsRedirection = after === '>' || before === '>' || before === '<';
+  return text[index] === '&' && after !== '&' && !joinsRedirection;
+}
+
+// The heredoc whose `<<` ends just before `start`: its terminator word with
+// quotes and escapes removed, a quoted run read through its closing quote
+// (`<<'END X'` reads `END X`), and whether `<<-` strips leading tabs from its
+// lines.
+function heredocAt(text: string, start: number): Heredoc {
+  const stripsTabs = text[start] === '-';
+  let i = stripsTabs ? start + 1 : start;
+  while (text[i] === ' ' || text[i] === '\t') {
+    i += 1;
+  }
+  let terminator = '';
+  while (i < text.length && !/[\s;&|<>()]/.test(text[i] ?? '')) {
+    const char = text[i] ?? '';
+    if (char === "'" || char === '"') {
+      const close = text.indexOf(char, i + 1);
+      const end = close === -1 ? text.length : close;
+      terminator += text.slice(i + 1, end);
+      i = end + 1;
+    } else if (char === '\\') {
+      terminator += text[i + 1] ?? '';
+      i += 2;
+    } else {
+      terminator += char;
+      i += 1;
+    }
+  }
+  return { terminator, stripsTabs };
+}
+
+// Skips the bodies of `heredocs`, in order, from the line at `start`, and
+// returns the index of the line after the last terminator. When a terminator
+// never appears alone on a later line, it returns `start` and skips nothing:
+// a `<<` that opened no heredoc (`$((x<<2))`, a comment) hides no command.
+function skipHeredocBodies(
+  text: string,
+  start: number,
+  heredocs: readonly Heredoc[],
+): number {
+  let i = start;
+  for (const { terminator, stripsTabs } of heredocs) {
+    let terminatorFound = false;
+    while (!terminatorFound && i < text.length) {
+      const newline = text.indexOf('\n', i);
+      const end = newline === -1 ? text.length : newline;
+      const line = text.slice(i, end);
+      i = end + 1;
+      terminatorFound =
+        (stripsTabs ? line.replace(/^\t+/, '') : line) === terminator;
+    }
+    if (!terminatorFound) {
+      return start;
+    }
+  }
+  return Math.min(i, text.length);
+}
+
+// Reads a double-quoted run starting after its opening quote, passing its
+// text to `append`, and returns the index after the closing quote.
+function readDoubleQuoted(
+  text: string,
+  start: number,
+  append: (part: string) => void,
+): number {
+  let i = start;
+  while (i < text.length) {
+    const char = text[i];
+    const next = text[i + 1];
+    if (char === '"') {
+      return i + 1;
+    }
+    if (char === '\\' && (next === '"' || next === '\\')) {
+      append(next);
+      i += 2;
+      continue;
+    }
+    append(char ?? '');
+    i += 1;
+  }
+  return i;
+}
+
+// Each segment's `exit`, walked from the line's end: a pipeline's status is
+// its last segment's, and an earlier pipeline's status reaches the line's only
+// through `&&`.
+function exitsOf(segments: readonly Segment[]): CommandMatch['exit'][] {
+  const exits: CommandMatch['exit'][] = [];
+  let laterPipeline: CommandMatch['exit'] = 'own';
+  for (let i = segments.length - 1; i >= 0; i -= 1) {
+    const joiner = segments[i]?.joiner ?? null;
+    let pipeline: CommandMatch['exit'];
+    if (i === segments.length - 1) {
+      const endsTheLine = joiner === null || joiner === ';' || joiner === '\n';
+      pipeline = endsTheLine ? 'own' : 'hidden';
+      exits[i] = pipeline;
+    } else if (joiner === '|') {
+      pipeline = laterPipeline;
+      exits[i] = 'hidden';
+    } else if (joiner === '&&') {
+      pipeline = laterPipeline === 'hidden' ? 'hidden' : 'chain';
+      exits[i] = pipeline;
+    } else {
+      pipeline = 'hidden';
+      exits[i] = pipeline;
+    }
+    laterPipeline = pipeline;
+  }
+  return exits;
+}
+
+// The index of a segment's program word (the words before it are
+// `NAME=value` assignments) and of the first word after it, when the segment
+// runs `program`: a program word whose base name is `program`, or for a `.py`
+// program, Python running a script whose base name is `program`, the script
+// word read past Python's own flags; null otherwise. The program and script
+// words expand from `variables`.
+function invocationOf(
+  words: readonly string[],
+  variables: Variables,
+  program: string,
+): { programAt: number; argsStart: number } | null {
+  let i = 0;
+  while (i < words.length && ASSIGNMENT.test(words[i] ?? '')) {
+    i += 1;
+  }
+  const programWord = expand(words[i] ?? '', variables);
+  if (programWord === null) {
+    return null;
+  }
+  if (!SCRIPT_PROGRAM.test(program)) {
+    return baseNameOf(programWord) === program
+      ? { programAt: i, argsStart: i + 1 }
+      : null;
+  }
+  if (!PYTHON_PROGRAM.test(programWord)) {
+    return null;
+  }
+  let script = i + 1;
+  while (script < words.length && (words[script] ?? '').startsWith('-')) {
+    script += 1;
+  }
+  const scriptWord = expand(words[script] ?? '', variables);
+  return scriptWord !== null && baseNameOf(scriptWord) === program
+    ? { programAt: i, argsStart: script + 1 }
+    : null;
+}
+
+function baseNameOf(path: string): string {
+  return path.slice(path.lastIndexOf('/') + 1);
+}
+
+// The positionals and the last `projectPathFlag` value among a program's
+// arguments, with redirections and flags dropped; null `projectPathFlag`
+// reads no path.
+function readArgs(
+  words: readonly string[],
+  valueFlags: ReadonlySet<string>,
+  projectPathFlag: string | null,
+): { positionals: string[]; projectPath: string | null } {
+  const positionals: string[] = [];
+  let projectPath: string | null = null;
+  let i = 0;
+  while (i < words.length) {
+    const word = words[i] ?? '';
+    const next = words[i + 1];
+    if (JOINED_REDIRECTION.test(word)) {
+      i += 1;
+    } else if (BARE_REDIRECTION.test(word)) {
+      i += 2;
+    } else if (projectPathFlag !== null && word === projectPathFlag) {
+      const hasValue = next !== undefined && !next.startsWith('-');
+      if (hasValue && next !== '') {
+        projectPath = next;
+      }
+      i += hasValue ? 2 : 1;
+    } else if (
+      projectPathFlag !== null &&
+      word.startsWith(`${projectPathFlag}=`)
+    ) {
+      const value = word.slice(projectPathFlag.length + 1);
+      if (value !== '') {
+        projectPath = value;
+      }
+      i += 1;
+    } else if (valueFlags.has(word)) {
+      i += 2;
+    } else if (word.startsWith('-')) {
+      i += 1;
+    } else {
+      positionals.push(word);
+      i += 1;
+    }
+  }
+  return { positionals, projectPath };
+}
+
+// `text` with each `$NAME` and `${NAME}` replaced by its value in
+// `variables`; null when it names a variable with no value or holds any other
+// `$` form (`$(…)`, `$1`). A `$` the command single-quoted reads the same,
+// since the words carry no quotes.
+function expand(text: string, variables: Variables): string | null {
+  let unknown = false;
+  const expanded = text.replace(
+    VARIABLE,
+    (_match: string, braced?: string, bare?: string) => {
+      const value = variables.get(braced ?? bare ?? '');
+      if (value === undefined) {
+        unknown = true;
+        return '';
+      }
+      return value;
+    },
+  );
+  return unknown || expanded.includes('$') ? null : expanded;
+}
+
+// Notes in `state` what a segment sets for the segments after it: `cd <dir>`
+// sets the cd folder and `PWD`, and a segment of only `NAME=value` words,
+// after an optional `export`, sets each name in order.
+function noteSegment(words: readonly string[], state: LineState): void {
+  if (words[0] !== 'cd') {
+    const assignments = words[0] === 'export' ? words.slice(1) : words;
+    if (assignments.every((word) => ASSIGNMENT.test(word))) {
+      noteAssignments(assignments, state.variables);
+    }
+    return;
+  }
+  state.cdFolder = cdFolderAfter(words[1], state);
+  state.cdSeen = true;
+  if (state.cdFolder === null) {
+    state.variables.delete('PWD');
+  } else {
+    state.variables.set('PWD', state.cdFolder);
+  }
+}
+
+// The folder `cd <dir>` leaves the line in, as written: a relative `dir`
+// chains onto an earlier `cd`'s folder; null for a bare `cd`, a `dir` that
+// does not expand, or a relative `dir` after an unreadable `cd`.
+function cdFolderAfter(
+  dir: string | undefined,
+  state: LineState,
+): string | null {
+  const expanded = dir === undefined ? null : expand(dir, state.variables);
+  if (expanded === null) {
+    return null;
+  }
+  const isRooted = expanded.startsWith('/') || expanded.startsWith('~');
+  if (isRooted || !state.cdSeen) {
+    return expanded;
+  }
+  if (state.cdFolder === null) {
+    return null;
+  }
+  return `${state.cdFolder.replace(/\/+$/, '')}/${expanded}`;
+}
+
+// Sets each `NAME=value` word's name in `variables`, in order; a value that
+// does not expand drops its name.
+function noteAssignments(
+  assignments: readonly string[],
+  variables: Map<string, string>,
+): void {
+  for (const word of assignments) {
+    const equals = word.indexOf('=');
+    const name = word.slice(0, equals);
+    const value = expand(word.slice(equals + 1), variables);
+    if (value === null) {
+      variables.delete(name);
+    } else {
+      variables.set(name, value);
+    }
+  }
+}
+
+// The project folder a segment names when it runs `pattern` (its program,
+// then its positionals starting with the pattern's words), or null when it
+// does not run it.
+function matchOf(
+  words: readonly string[],
+  state: LineState,
+  pattern: CommandPattern,
+): { projectPath: string | null } | null {
+  const invocation = invocationOf(words, state.variables, pattern.program);
+  if (invocation === null) {
+    return null;
+  }
+  const { programAt, argsStart } = invocation;
+  const { positionals, projectPath } = readArgs(
+    words.slice(argsStart),
+    new Set(pattern.valueFlags ?? []),
+    pattern.projectPathFlag ?? null,
+  );
+  const startsWithWords = pattern.words.every(
+    (word, index) => positionals[index] === word,
+  );
+  if (!startsWithWords) {
+    return null;
+  }
+  if (projectPath !== null) {
+    return { projectPath: expand(projectPath, state.variables) };
+  }
+  const variable = pattern.projectPathVariable;
+  if (variable === undefined) {
+    return { projectPath: null };
+  }
+  // A CLI that reads a project variable falls back to it, set by an
+  // assignment before the program or earlier on the line, then to the project
+  // holding the working folder, read here as the folder the line `cd`s into:
+  // one that holds no editor opens nothing.
+  const environment = new Map(state.variables);
+  noteAssignments(words.slice(0, programAt), environment);
+  return { projectPath: environment.get(variable) ?? state.cdFolder };
+}
+
+// Every segment of a Bash command's text that runs a pattern in `patterns`,
+// in line order, each read as `matchCommand` reads its match.
+export function matchAllCommands(
+  command: string,
+  patterns: readonly CommandPattern[],
+): CommandMatch[] {
+  const state: LineState = {
+    variables: new Map(),
+    cdFolder: null,
+    cdSeen: false,
+  };
+  const segments = segmentsOf(command);
+  const exits = exitsOf(segments);
+  const matches: CommandMatch[] = [];
+  segments.forEach(({ words }, index) => {
+    for (const pattern of patterns) {
+      const match = matchOf(words, state, pattern);
+      if (match !== null) {
+        matches.push({
+          pattern,
+          words,
+          cdFolder: state.cdFolder,
+          projectPath: match.projectPath,
+          exit: exits[index] ?? 'hidden',
+        });
+        break;
+      }
+    }
+    noteSegment(words, state);
+  });
+  return matches;
+}
+
+// The last segment of a Bash command's text that runs a pattern in
+// `patterns`; null when none does. A segment runs a pattern when its program
+// word, or for a `.py` program the script Python runs, has the pattern's
+// program as its base name, and its positionals start with the pattern's
+// words, flags and `valueFlags` values skipped; within a segment the first
+// pattern in list order wins. `cdFolder` is the folder the line's last `cd`
+// before the segment names, as written: a relative one chains onto an earlier
+// `cd`'s and is left for the caller to resolve. `projectPath` is the pattern's
+// `projectPathFlag` value, else for a pattern with a `projectPathVariable`
+// that variable as the line sets it, else `cdFolder`; else null. `$NAME` and
+// `${NAME}` expand from plain assignments and `cd`s in earlier segments; a
+// folder naming any other variable or a command substitution reads as null.
+// A heredoc's body matches nothing. `exit` is `own` for the line's last
+// segment, `chain` when only `&&` joins (pipelines aside) follow it, and
+// `hidden` when its exit code is lost to a `|`, `;`, `||` or `&`.
+export function matchCommand(
+  command: string,
+  patterns: readonly CommandPattern[],
+): CommandMatch | null {
+  return matchAllCommands(command, patterns).at(-1) ?? null;
+}
