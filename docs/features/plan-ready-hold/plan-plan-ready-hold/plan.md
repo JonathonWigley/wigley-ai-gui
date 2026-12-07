@@ -329,7 +329,7 @@ Critical path: 01 → 02 → 06
 - [x] [wigley plugin declaration](05-wigley-declaration.md) — after 01
 
 ### Wave 3
-- [ ] [Doc re-read and changelog](06-doc-re-read.md) — after 02, 03, 04, 05
+- [x] [Doc re-read and changelog](06-doc-re-read.md) — after 02, 03, 04, 05
 - [ ] [Final verification](07-final-verification.md) — run last, after the test gate
 
 ## Close order
@@ -352,6 +352,7 @@ Review base: 300a50d16
 - 02 · deep · cb5039942 · diff read: reviewAfterFold, StageReviews (all 8 methods), createStageReviews, reviewActed/run caller, waitsForReview/resume, 3 manifest commands present; wave compile passed after test-typing fix 6b2bda8d0 · concerns: design.md § Review hold stale on send-back order and failed-approval restore (for 06); Decisions vs Runtime on a dropped hand-off (followed Runtime); demo afterFold keeps old reviewer across adjacent reviewed stages; takenIn in forms/review.ts near-duplicates takenInTurn; start.test review tests unrun, rest on harness assumptions; hand formatting; two test fixtures failed tsc (fixed 6b2bda8d0)
 - 03 · hard · c8e77a502 · diff read: reviewWord, held/revising/released row tag and strip, preview; look signed off by the user (round 1796611128-b793230d); wave compile passed · concerns: a failure may log twice on the runFor path
 - 04 · deep · 96bb3604e · diff read: stop report settle and held skip, reminder stages, Reviewing in manager flow; wave compile passed after fixture typing 6b2bda8d0 · concerns: AGENTS.md managers entry and self-test group list (~l.1608) stale (for 06); self-test step i key unchecked; stall timers outlive dispose (pre-existing)
+- 06 · standard · db49387c4 · diff read: design.md Review hold matches stage-reviews.ts, AGENTS.md managers entry and self-test list, changelog line, follow-up removed; npm run lint passes after oxfmt commit · concerns: hand-off bodies and ok/failure texts not quote-checked in docs; workflow/design.md table says 'Make · ready' for released but 03 strip shows 'Make' (doc left as written); AGENTS.md lists no workflow commands or mailbox kinds, none added
 ### Rulings
 - stageStatusText and shownRowActivity share one reviewActivity helper: held → heldActivity, revising → revisingWord tone idle; the strip word shows even while a turn runs · group 01
 - wigley plugin version 3.28.0, one MINOR above origin/main's 3.27.1 · group 05 · group 05
@@ -363,4 +364,5 @@ Review base: 300a50d16
 - 03: reviewWord exported from contract.ts · group 03
 - 03: step progress shows the review word, then statusProgress · group 03
 - 03: a caller-carrying run uses runFor with .catch in place of runLogged · group 03
+- 06: AGENTS.md entries carry no command/kind lists, so the new commands and kinds live in the design docs only · group 06
 

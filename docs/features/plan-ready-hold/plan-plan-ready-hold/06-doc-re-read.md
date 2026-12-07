@@ -1,6 +1,6 @@
 # 06 — Doc re-read and changelog
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · re-reading docs written ahead against the built code, one changelog line, one follow-up removed
 Wave: 3 · Depends on: 02 (docs re-read against its code), 03 (docs re-read against its code), 04 (docs re-read against its code), 05 (docs re-read against its field)
@@ -56,3 +56,5 @@ prints nothing.
 Commit: one commit of the doc fixes, the changelog line and the follow-up removal.
 
 ## Proof
+
+Commit db49387c4 · proof: diff read: design.md Review hold matches stage-reviews.ts, AGENTS.md managers entry and self-test list, changelog line, follow-up removed; npm run lint passes after oxfmt commit · concerns: hand-off bodies and ok/failure texts not quote-checked in docs; workflow/design.md table says 'Make · ready' for released but 03 strip shows 'Make' (doc left as written); AGENTS.md lists no workflow commands or mailbox kinds, none added
