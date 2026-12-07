@@ -44,6 +44,18 @@ function startManagersStep(workers: Readonly<Record<string, string[]>> = {}) {
         },
       };
     },
+    showHeld(managerId, waiting) {
+      const shown = `${managerId}: ${waiting} held`;
+      initiatives.push([shown]);
+      return {
+        dispose: () => {
+          initiatives.splice(
+            initiatives.findIndex(([line]) => line === shown),
+            1,
+          );
+        },
+      };
+    },
     showHubForNow(sectionId) {
       hubHolds.push(sectionId);
       return {
@@ -111,6 +123,7 @@ describe('managers demo steps', () => {
           'b1: new - - none',
           'b1: parked - Theme the settings page none',
         ],
+        ['b1: 2 held'],
       ],
       holdsAfter: [],
       samplesAfter: [],

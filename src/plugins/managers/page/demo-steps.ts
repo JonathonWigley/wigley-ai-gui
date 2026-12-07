@@ -25,6 +25,9 @@ export interface ManagersPageDemoDeps {
     managerId: string,
     initiatives: readonly Initiative[],
   ): Disposable;
+  // Shows a stop hold of `waiting` messages on the manager, in its hub and card, in place of the mailbox's until the
+  // dispose.
+  showHeld(managerId: string, waiting: number): Disposable;
   // chat.showHubForNow
   showHubForNow(sectionId: string): Disposable;
   // sessions.foldRowAt: folds the row, or unfolds a folded one.
@@ -32,6 +35,8 @@ export interface ManagersPageDemoDeps {
 }
 
 const INITIATIVES_SECTION = 'managers.initiatives';
+// The messages the first manager's sample stop hold keeps.
+const SAMPLE_HELD = 2;
 
 function sampleInitiative(
   id: string,
@@ -157,7 +162,7 @@ export function registerDemoSteps(
     order: 25,
     title: 'Managers',
     caption:
-      "Manager sessions hold their workers in the Managers section, each worker nested under its manager with its workflow chip; a manager's card is one row of its name, profile and Needs you, and folded it lists its workers as small cards. A manager's hub lists the initiatives that need you, with the workers that have them.",
+      "Manager sessions hold their workers in the Managers section, each worker nested under its manager with its workflow chip; a manager's card is one row of its name, profile and Needs you, and folded it lists its workers as small cards. A manager's hub lists what needs you: the messages your stop holds, then the initiatives, with the workers that have them.",
     files: [
       'src/plugins/managers/page/start.ts',
       'src/plugins/managers/page/hub-sections.ts',
@@ -200,6 +205,7 @@ export function registerDemoSteps(
             deps.showSample(workerSample(workerId, index, context)),
           ),
           deps.showInitiatives(boss, sampleInitiatives(bossTitles)),
+          deps.showHeld(boss, SAMPLE_HELD),
         ];
       };
       return {

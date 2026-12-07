@@ -53,9 +53,11 @@ function parkedOnes(count: number): Initiative[] {
   );
 }
 
-// What the fakes answer: the manager sessions, each manager's workers and initiatives, and each row's tone.
+// What the fakes answer: the manager sessions, each held one's waiting count, each manager's workers and initiatives,
+// and each row's tone.
 interface World {
   managers: Set<string>;
+  held: Map<string, number>;
   workers: Map<string, { rowId: string; title: string }[]>;
   initiatives: Map<string, Initiative[]>;
   tones: Map<string, ActivityTone>;
@@ -90,6 +92,7 @@ function setUp(world: World, sessionIds: readonly string[]) {
     }),
     log: (line) => logs.push(line),
     isManager: (sessionId) => world.managers.has(sessionId),
+    heldOf: (managerId) => world.held.get(managerId) ?? null,
     initiativesOf: (managerId) => world.initiatives.get(managerId) ?? [],
     workersOf: (managerId) => world.workers.get(managerId) ?? [],
     toneOf: (rowId) => world.tones.get(rowId) ?? 'idle',
@@ -208,6 +211,7 @@ function capture(hub: Hub) {
 function worldOf(overrides: Partial<World>): World {
   return {
     managers: new Set(['m1']),
+    held: new Map(),
     workers: new Map([['m1', [{ rowId: 'w1', title: 'Intake Tool Plan' }]]]),
     initiatives: new Map([
       [
@@ -295,6 +299,48 @@ describe('createHubSections', () => {
             },
           },
           liveChips: [],
+        },
+      ],
+    },
+    {
+      case: 'a held manager draws the hold first and counts it once',
+      world: worldOf({ held: new Map([['m1', 2]]) }),
+      steps: [],
+      expected: [
+        {
+          sections: {
+            m1: {
+              summary: '3 need you',
+              body: [
+                'head Held messages 2',
+                'card 2 messages wait since your stop ()',
+                'line The manager moves on once it judges what you stopped it on closed',
+                ...MANAGER_BODY,
+              ],
+            },
+          },
+        },
+      ],
+    },
+    {
+      case: 'a held manager with nothing else needing you draws no empty line',
+      world: worldOf({
+        held: new Map([['m1', 1]]),
+        initiatives: new Map([['m1', []]]),
+      }),
+      steps: [],
+      expected: [
+        {
+          sections: {
+            m1: {
+              summary: '1 need you',
+              body: [
+                'head Held messages 1',
+                'card 1 message waits since your stop ()',
+                'line The manager moves on once it judges what you stopped it on closed',
+              ],
+            },
+          },
         },
       ],
     },

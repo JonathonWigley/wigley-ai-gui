@@ -97,6 +97,7 @@ import {
   toggleAnswers,
   withoutStaleEnded,
 } from './managers-state';
+import { createHeldPrefix } from './hold-note';
 import { createManagersStore } from './managers-store';
 import { createMoveOnTool, MOVE_ON, MOVE_ON_TOOLS } from './move-on-tool';
 import { RESEARCH_INDEX } from './research-index';
@@ -499,6 +500,14 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     // Every real manager's row is chat-only; `publish` re-asks each row.
     const chatOnlyRows = chat.addChatOnly(({ rowId }) => isRealManager(rowId));
+
+    // A held real manager's next turn opens on the stop hold and how many messages wait.
+    const heldPrefix = chat.addSendPrefix(
+      createHeldPrefix({
+        isManager: isRealManager,
+        heldCount: (rowId) => mailbox.heldCount(rowId),
+      }),
+    );
 
     // A manager with no domain starts no worker with `start_session`; a session with the managers role, such as a
     // hand-over's successor, is never its worker, so it still starts.
@@ -1272,6 +1281,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       isManager: isRealManager,
       isMailOnlyTurn: (sessionId) => chat.isMailOnlyTurn(sessionId),
       messagesOf: (rowId, until) => mailbox.messagesOf(rowId, until),
+      heldCount: (rowId) => mailbox.heldCount(rowId),
       now: () => services.clock.now(),
       reachesUser: (appTool) => sessions.reachesUser(appTool),
       log,
@@ -1494,6 +1504,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         rowInstructions.dispose();
         managerRulesInstructions.dispose();
         chatOnlyRows.dispose();
+        heldPrefix.dispose();
         launchCheck.dispose();
         roleChanges.dispose();
         reminder.dispose();

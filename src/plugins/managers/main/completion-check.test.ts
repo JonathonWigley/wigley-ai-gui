@@ -5,6 +5,7 @@ import type { SessionInfo } from '../../sessions/contract';
 import {
   type CompletionCheckEvent,
   createCompletionCheck,
+  holdReminderText,
 } from './completion-check';
 
 const SESSION_ID = 'row-m';
@@ -197,6 +198,7 @@ describe('createCompletionCheck', () => {
           rowId === SESSION_ID && until === NOW ? mail : [],
         );
       },
+      heldCount: () => null,
       now: () => NOW,
       reachesUser: (appTool) => REACHING_USER.has(appTool),
       log: (line) => logs.push(line),
@@ -218,5 +220,86 @@ describe('createCompletionCheck', () => {
       row.remind ? { remind: true, text: REMINDER } : { remind: false },
     );
     expect(logs).toEqual(row.logs ?? []);
+  });
+
+  // Breaks if a held manager's reply that hides the hold goes through, a reply naming it is sent back, a row with no
+  // hold, no manager, no reply or no stop is reminded, or the hold reminder drops the completion reminder beside it.
+  it.each<{
+    given: string;
+    reply?: string;
+    held?: number | null;
+    isManager?: boolean;
+    mode?: string;
+    // A mail-only turn that took in a result, so the completion reminder is due too.
+    tookInResult?: boolean;
+    text: string | null;
+  }>([
+    {
+      given: 'a held manager whose reply says nothing waits',
+      reply: 'Nothing needs you right now.',
+      text: holdReminderText(2),
+    },
+    {
+      given: 'a held manager whose reply names the held messages',
+      reply: 'Fixed the brief.\n\n2 held messages wait.',
+      text: null,
+    },
+    {
+      given: 'a held manager whose reply says Held in another case',
+      reply: 'HELD items are waiting.',
+      text: null,
+    },
+    {
+      given: 'a manager with no hold up',
+      reply: 'Nothing needs you right now.',
+      held: null,
+      text: null,
+    },
+    {
+      given: 'a held row that is no manager',
+      reply: 'Done.',
+      isManager: false,
+      text: null,
+    },
+    {
+      given: 'a stop that carries no reply',
+      text: null,
+    },
+    {
+      given: 'a request whose mode is not stop',
+      reply: 'Done.',
+      mode: 'other',
+      text: null,
+    },
+    {
+      given: 'a held manager whose turn also owes the completion reminder',
+      reply: 'Done.',
+      tookInResult: true,
+      text: `${REMINDER}\n\n${holdReminderText(2)}`,
+    },
+  ])('hold reminder: $given', async (row) => {
+    const check = createCompletionCheck({
+      isManager: () => row.isManager ?? true,
+      isMailOnlyTurn: () => true,
+      messagesOf: () => Promise.resolve([rowMail(7, 'result')]),
+      heldCount: () => (row.held === undefined ? 2 : row.held),
+      now: () => NOW,
+      reachesUser: (appTool) => REACHING_USER.has(appTool),
+      log: () => undefined,
+    });
+    if (row.tookInResult === true) {
+      for (const step of takenIn(7)) {
+        check.note(SESSION_ID, step);
+      }
+    }
+
+    const answer = await check.handler(
+      { id: SESSION_ID, info: {} as SessionInfo },
+      { mode: row.mode ?? 'stop', reply: row.reply },
+    );
+
+    expect(answer).toEqual(
+      row.text === null ? { remind: false } : { remind: true, text: row.text },
+    );
   });
 });

@@ -17,8 +17,9 @@ export const MOVE_ON_TOOLS: ToolDefinition[] = [
     name: MOVE_ON,
     description:
       "Releases the hold a user's stop put on this manager session: every message the app held for it since (worker stop " +
-      "events, form hand-offs, workers' messages, reminders) arrives oldest first once this turn ends. Call it only after " +
-      "the user said yes to moving on, never on your own. Only a manager session's main agent may call it.",
+      "events, form hand-offs, workers' messages, reminders) arrives oldest first once this turn ends. Call it once you " +
+      'judge the matter the user stopped you on closed, then say in your reply that you moved on and ask whether the ' +
+      "user wants anything more on it. Only a manager session's main agent may call it.",
     inputSchema: {
       type: 'object',
       additionalProperties: false,

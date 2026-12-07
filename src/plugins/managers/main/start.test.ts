@@ -504,6 +504,7 @@ async function startPart(options: PartOptions = {}) {
             userTyped: (sessionId: string) =>
               sessionId === 'm' ? ['yes, push it to origin'] : [],
             isMailOnlyTurn: () => true,
+            addSendPrefix: () => consumer.track({ dispose: () => undefined }),
             addLaunchCheck(check: LaunchCheck) {
               launchChecks.push(check);
               // Untracked, so only the part's own dispose removes the check, not the harness's stop.
@@ -617,6 +618,7 @@ async function startPart(options: PartOptions = {}) {
               mailbox.push(['release', rowId]);
               return 2;
             },
+            heldCount: () => null,
             messagesOf: async (): Promise<readonly RowMail[]> => [
               {
                 message: { id: RESULT_MAIL_ID, kind: 'result' } as MailMessage,

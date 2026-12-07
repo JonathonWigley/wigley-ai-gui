@@ -20,6 +20,7 @@ import { sessionsSelectRowCommand } from '../../sessions/contract';
 import type { Initiative, InitiativeWaitsKind } from '../contract';
 import type {
   CompleteLayout,
+  HeldInput,
   HubKit,
   InitiativeFoldInput,
   InitiativesInput,
@@ -32,7 +33,8 @@ import { initiativesModel } from './initiatives-model';
 export type HubFoldId = InitiativeFoldInput['id'];
 
 // What the hub sections read. `isManager` answers whether a session is a tagged manager, the demo's included;
-// `initiativesOf` a manager's initiatives in ledger order; `workersOf` its workers whose rows the side bar holds,
+// `heldOf` how many messages a manager's stop hold keeps, null while none is up; `initiativesOf` a manager's
+// initiatives in ledger order; `workersOf` its workers whose rows the side bar holds,
 // in row order, by their titles; `toneOf` the tone of the activity a row shows, `idle` for none; `titleOf` a row's
 // title for the log. `drawSlimParts` is sessions' export, and `runFor` runs a command for a click.
 export interface HubSectionsDeps {
@@ -40,6 +42,7 @@ export interface HubSectionsDeps {
   layoutParts: Pick<LayoutParts<Layout, CompleteLayout>, 'draw' | 'pick'>;
   log: PluginLog;
   isManager(sessionId: string): boolean;
+  heldOf(managerId: string): number | null;
   initiativesOf(managerId: string): readonly Initiative[];
   workersOf(managerId: string): readonly { rowId: string; title: string }[];
   toneOf(rowId: string): ActivityTone;
@@ -101,11 +104,25 @@ const GROUP_TITLES: Record<InitiativeWaitsKind, string> = {
 };
 const TOGGLE_HUB_FOLD = qualify(managersManifest.id, 'toggleHubFold');
 
-function needYouOf(input: InitiativesInput): number {
-  return input.groups.reduce((sum, { items }) => sum + items.length, 0);
+// The stop hold's input for `waiting` held messages; null while no hold is up.
+export function heldInput(waiting: number | null): HeldInput | null {
+  if (waiting === null) {
+    return null;
+  }
+  return {
+    title: 'Held messages',
+    count: waiting,
+    summary: `${waiting} ${waiting === 1 ? 'message waits' : 'messages wait'} since your stop`,
+    text: 'The manager moves on once it judges what you stopped it on closed',
+  };
 }
 
-// The Initiatives summary: `<n> need you`, n the items across the groups, null at 0.
+function needYouOf(input: InitiativesInput): number {
+  const held = input.held === null ? 0 : 1;
+  return input.groups.reduce((sum, { items }) => sum + items.length, held);
+}
+
+// The Initiatives summary: `<n> need you`, n the stop hold, counted once, and the items across the groups; null at 0.
 function initiativesSummary(input: InitiativesInput): string | null {
   const needYou = needYouOf(input);
   return needYou === 0 ? null : `${needYou} need you`;
@@ -156,6 +173,7 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
     const isOpen = (id: HubFoldId) =>
       openFolds.get(managerId)?.has(id) ?? false;
     return {
+      held: heldInput(deps.heldOf(managerId)),
       groups: model.groups.map(({ kind, entries }) => ({
         id: kind,
         title: GROUP_TITLES[kind],

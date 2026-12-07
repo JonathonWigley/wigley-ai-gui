@@ -152,13 +152,13 @@ describe('default managers layout', () => {
     });
   });
 
-  // Breaks if a group head joins its label and count or counts wrong, a card loses the request as its tooltip, waits
+  // Breaks if the stop hold is not drawn first as a group of one card, a group head joins its label and count or counts wrong, a card loses the request as its tooltip, waits
   // text draws beside worker rows or a worker row loses its dot, title, chip or click, the empty line goes or hides the
   // folds, a fold starts open, a zero-count fold draws, or an open fold's items land inside the foot.
   it.each<{ case: string; input: InitiativesInput; expected: string[] }>([
     {
       case: 'groups of cards: waits text, worker rows, or neither',
-      input: { groups: GROUPS, folds: [fold(0, false)] },
+      input: { held: null, groups: GROUPS, folds: [fold(0, false)] },
       expected: [
         'managers-initiative-group div:',
         '  managers-initiative-group-head div:',
@@ -183,7 +183,7 @@ describe('default managers layout', () => {
     },
     {
       case: 'nothing needs you, then the fold closed with no items',
-      input: { groups: [], folds: [fold(1, false)] },
+      input: { held: null, groups: [], folds: [fold(1, false)] },
       expected: [
         'managers-initiatives-empty div:Nothing needs you',
         'managers-initiative-folds div:',
@@ -194,7 +194,7 @@ describe('default managers layout', () => {
     },
     {
       case: 'an open fold lists its items under the foot',
-      input: { groups: [], folds: [fold(2, true)] },
+      input: { held: null, groups: [], folds: [fold(2, true)] },
       expected: [
         'managers-initiatives-empty div:Nothing needs you',
         'managers-initiative-folds div:',
@@ -207,8 +207,30 @@ describe('default managers layout', () => {
     },
     {
       case: 'none at all: a zero-count fold left out',
-      input: { groups: [], folds: [fold(0, true)] },
+      input: { held: null, groups: [], folds: [fold(0, true)] },
       expected: ['managers-initiatives-empty div:Nothing needs you'],
+    },
+    {
+      case: 'the hold first, its summary over its text, and no empty line',
+      input: {
+        held: {
+          title: 'Held messages',
+          count: 2,
+          summary: '2 messages wait since your stop',
+          text: 'The manager moves on',
+        },
+        groups: [],
+        folds: [],
+      },
+      expected: [
+        'managers-initiative-group div:',
+        '  managers-initiative-group-head div:',
+        '     span:Held messages',
+        '    managers-initiative-group-count span:2',
+        '  managers-initiative div:',
+        '    managers-initiative-title div:2 messages wait since your stop',
+        '    managers-initiative-line div:The manager moves on',
+      ],
     },
   ])('initiatives_DrawsEachGroupAndFold ($case)', ({ input, expected }) => {
     const parent = new FakeElement('parent') as unknown as HTMLElement;

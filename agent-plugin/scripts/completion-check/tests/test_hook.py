@@ -60,6 +60,18 @@ class MainTests(unittest.TestCase):
                 self.assertEqual((hello["hook"], hello["row_id"]), ("managers.completionCheck", "row-7"))
                 self.assertEqual(request, {"mode": "stop"})
 
+    def test_request_carries_the_last_assistant_text(self):
+        rows = [
+            ("text", {**STOP_INPUT, "last_assistant_message": "Done."}, {"mode": "stop", "reply": "Done."}),
+            ("empty text", {**STOP_INPUT, "last_assistant_message": ""}, {"mode": "stop", "reply": ""}),
+            ("not text", {**STOP_INPUT, "last_assistant_message": None}, {"mode": "stop"}),
+        ]
+        for index, (name, hook_input, expected) in enumerate(rows):
+            with self.subTest(name):
+                app = self.start_app(f"reply-{index}", {"ok": True, "reply": {"remind": False}})
+                self.assertEqual(self.run_main(hook_input, self.env), (0, ""))
+                self.assertEqual(app.next_received()[1], expected)
+
     def test_stops_that_ask_no_app(self):
         app = self.start_app("app", {"ok": True, "reply": {"remind": True, "text": "T"}})
         rows = [

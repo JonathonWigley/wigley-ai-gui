@@ -394,6 +394,8 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
           (await ready).service.messagesOf(rowId, until),
         hold: holdRow,
         release: releaseRow,
+        heldCount: (rowId) =>
+          mailboxOf(rowId)?.delivery.heldCount(rowId) ?? null,
       }),
       async dispose() {
         isStopped = true;

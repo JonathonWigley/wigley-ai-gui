@@ -255,12 +255,15 @@ export interface MailView {
 
 // `messagesOf` lists every message the row sent, was sent or was copied at or
 // before `until`, oldest first, with all its receipts. `release` resolves with
-// the count that was waiting, null when the row was not held.
+// the count that was waiting, null when the row was not held. `heldCount` is
+// the count waiting while the row is held, null while it is not or before the
+// store loaded.
 export interface MailboxMainExports {
   send(request: SendRequest): Promise<SendResult>;
   messagesOf(rowId: string, until: number): Promise<readonly RowMail[]>;
   hold(rowId: string): void;
   release(rowId: string): Promise<number | null>;
+  heldCount(rowId: string): number | null;
 }
 
 // Heard as `mailbox.receipt`: every receipt as it is written.

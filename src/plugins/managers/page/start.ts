@@ -249,6 +249,8 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     sessions.orderRowTags(Object.values(CARD_TAG_SOURCES));
     // The demo step's sample initiatives, by its manager's row, shown in place of the slot's.
     const sampleInitiatives = new Map<string, readonly Initiative[]>();
+    // The demo step's sample stop hold counts, by its manager's row, shown in place of the mailbox's.
+    const sampleHeld = new Map<string, number>();
 
     // Each manager row the part keeps header tags for, by the tags text last logged for it.
     const tagged = new Map<string, string>();
@@ -405,6 +407,8 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
 
     const initiativesOf = (managerId: string): readonly Initiative[] =>
       sampleInitiatives.get(managerId) ?? initiatives.get(managerId) ?? [];
+    const heldOf = (managerId: string): number | null =>
+      sampleHeld.get(managerId) ?? mailViews.get(managerId)?.held ?? null;
 
     // Draws the manager's card line: the workers its fold hides, nothing while it hides none; logs them when they
     // changed.
@@ -484,7 +488,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
           marked: row.marked,
           selected: activeSession.get() === rowId,
           session: chatSessions.get(rowId) ?? null,
-          held: mailViews.get(rowId)?.held ?? null,
+          held: heldOf(rowId),
           profile: chat.rowProfileName(rowId),
           needYou: needYouCount(initiativesOf(rowId)),
         });
@@ -631,6 +635,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       layoutParts,
       log,
       isManager: (sessionId) => Object.hasOwn(state().managers, sessionId),
+      heldOf,
       initiativesOf,
       workersOf: workerRowsOf,
       toneOf: (rowId) =>
@@ -700,7 +705,10 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       redrawLines([sessionId]);
       followCardTags();
     });
-    mailViews.on(() => followCardTags());
+    mailViews.on(() => {
+      followCardTags();
+      hub.changed();
+    });
     controls.on((sessionId) => redrawLines([sessionId]));
     usage.on(redrawAllLines);
     heldRounds.on((ownerId, rounds) => followHeld(ownerId, rounds));
@@ -794,6 +802,20 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       showSample: (flow) => workflow.showSample(flow),
       showInitiatives: (managerId, samples) =>
         showSamples(sampleInitiatives, managerId, samples),
+      showHeld: (managerId, waiting) => {
+        sampleHeld.set(managerId, waiting);
+        hub.changed();
+        followCardTags();
+        return {
+          dispose() {
+            if (sampleHeld.get(managerId) === waiting) {
+              sampleHeld.delete(managerId);
+              hub.changed();
+              followCardTags();
+            }
+          },
+        };
+      },
       showHubForNow: (sectionId) => chat.showHubForNow(sectionId),
       toggleFold: (rowId) => {
         api.commands
@@ -862,6 +884,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         isDisposed = true;
         lineTick.setNeeded(false);
         sampleInitiatives.clear();
+        sampleHeld.clear();
         const taggedRows = [...tagged.keys()];
         const cardRows = [...cardTagged.keys()];
         const markedRows = [...atManager];

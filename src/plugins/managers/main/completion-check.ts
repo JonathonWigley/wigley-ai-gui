@@ -3,6 +3,7 @@ import type { PluginLog } from '../../../contracts/log';
 import { errorText } from '../../../shared/error-text';
 import type { MailKind, RowMail } from '../../mailbox/contract';
 import type { HookHandler } from '../../sessions/contract';
+import { heldCountText } from './hold-note';
 
 export const COMPLETION_CHECK_HOOK = 'managers.completionCheck';
 
@@ -17,6 +18,18 @@ const REMINDER_TEXT =
   'the work failed, stopped for good or changed scope, call tell_user now with what finished and what the user owes ' +
   "next. If the work was not the user's, end the turn.";
 
+// A reply names the hold when it holds the word `held`.
+const NAMES_THE_HOLD = /\bheld\b/i;
+
+// The reminder to a held manager whose reply said nothing of the hold.
+export function holdReminderText(waiting: number): string {
+  return (
+    `Your mailbox is held since the user's stop: ${heldCountText(waiting)}, and this reply does not say so. If the ` +
+    'matter the user stopped you on is closed, call move_on now, tell the user you moved on and ask whether they want ' +
+    `anything more on it. Otherwise end the reply with a line saying ${heldCountText(waiting)}.`
+  );
+}
+
 const NO_REMINDER = { remind: false };
 
 export interface CompletionCheckDeps {
@@ -24,6 +37,8 @@ export interface CompletionCheckDeps {
   isManager(rowId: string): boolean;
   isMailOnlyTurn(sessionId: string): boolean;
   messagesOf(rowId: string, until: number): Promise<readonly RowMail[]>;
+  // The mailbox's `heldCount`: the messages a stop hold keeps from the row, null while none is up.
+  heldCount(rowId: string): number | null;
   now(): number;
   // Whether the app tool's contribution marks it as putting something in front of the user.
   reachesUser(appTool: string): boolean;
@@ -99,11 +114,37 @@ export function createCompletionCheck(
     forget: (sessionId) => {
       turns.delete(sessionId);
     },
-    handler: async (session, request) =>
-      (await isReminderDue(deps, turns.get(session.id), session.id, request))
-        ? { remind: true, text: REMINDER_TEXT }
-        : NO_REMINDER,
+    handler: async (session, request) => {
+      const texts = [
+        (await isReminderDue(deps, turns.get(session.id), session.id, request))
+          ? REMINDER_TEXT
+          : null,
+        holdReminderOf(deps, session.id, request),
+      ].filter((text) => text !== null);
+      return texts.length === 0
+        ? NO_REMINDER
+        : { remind: true, text: texts.join('\n\n') };
+    },
   };
+}
+
+// The hold reminder for a stop of a held real manager whose reply, the hook's `reply`, does not name the hold; null
+// otherwise, and for a request that carries no reply text.
+function holdReminderOf(
+  deps: CompletionCheckDeps,
+  sessionId: string,
+  request: unknown,
+): string | null {
+  const reply = replyOf(request);
+  const isHeldManagersStop =
+    modeOf(request) === 'stop' && deps.isManager(sessionId);
+  if (!isHeldManagersStop || reply === null) {
+    return null;
+  }
+  const waiting = deps.heldCount(sessionId);
+  return waiting === null || NAMES_THE_HOLD.test(reply)
+    ? null
+    : holdReminderText(waiting);
 }
 
 // A main-agent call of an app tool marked as reaching the user.
@@ -163,4 +204,13 @@ function modeOf(request: unknown): unknown {
   return typeof request === 'object' && request !== null
     ? (request as { mode?: unknown }).mode
     : undefined;
+}
+
+// The request's `reply`, the main agent's last text of the turn; null when it carries none.
+function replyOf(request: unknown): string | null {
+  const reply =
+    typeof request === 'object' && request !== null
+      ? (request as { reply?: unknown }).reply
+      : undefined;
+  return typeof reply === 'string' ? reply : null;
 }

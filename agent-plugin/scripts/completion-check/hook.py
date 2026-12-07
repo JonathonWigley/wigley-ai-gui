@@ -1,6 +1,6 @@
-"""The manager completion hook for app sessions: `hook.py stop` asks the app's `managers.completionCheck` hook handler
-whether the turn that just ended should be sent back once to tell the user, and prints the block the app's reminder
-text makes. It prints one JSON line or nothing, and always exits 0; a session with no app row, a subagent, a repeated
+"""The manager completion hook for app sessions: `hook.py stop` asks the app's `managers.completionCheck` hook handler,
+with the turn's last assistant text as `reply` when Claude Code gives one, whether the turn that just ended should be
+sent back once (to tell the user, or to name a stop hold), and prints the block the app's reminder text makes. It prints one JSON line or nothing, and always exits 0; a session with no app row, a subagent, a repeated
 stop, and a session whose app is away or does not answer within HOOK_DEADLINE_SECONDS get nothing. relay/README.md
 § The relay holds the wire. Standard library only.
 """
@@ -68,7 +68,13 @@ def _hook_output(argv: list[str], stdin, env, deadline: float) -> dict | None:
     if channel is None:
         return None
     hello = hook_client.session_hello(COMPLETION_CHECK_HOOK, hook_input, env)
-    return decide(hook_client.ask_app_reply(channel, hello, {"mode": "stop"}, deadline))
+    return decide(hook_client.ask_app_reply(channel, hello, request_of(hook_input), deadline))
+
+
+def request_of(hook_input: dict) -> dict:
+    """The request line: the stop mode, and the turn's last assistant text as `reply` when the input carries one."""
+    reply = hook_input.get("last_assistant_message")
+    return {"mode": "stop", "reply": reply} if isinstance(reply, str) else {"mode": "stop"}
 
 
 if __name__ == "__main__":

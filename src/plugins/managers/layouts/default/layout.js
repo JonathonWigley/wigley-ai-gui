@@ -2,8 +2,8 @@
 
 // The built-in managers look: a worker's slim line with its running time,
 // context, model and effort, a folded manager card's workers as small dark
-// cards of their title and compact chip, and a manager hub's initiatives that need the user, as
-// cards under group heads.
+// cards of their title and compact chip, and a manager hub's stop hold and initiatives that need the
+// user, as cards under group heads.
 
 /** @type {import('../layout').CompleteLayout} */
 const layout = {
@@ -20,29 +20,35 @@ const layout = {
     }
     return { element };
   },
-  // Each group: its head (label, then count) over a card per item, the card
-  // holding its title over its waits text, else a row per worker that has it
-  // (its dot, title and chip), else nothing, the request as its tooltip; a dim
-  // `Nothing needs you` with no group. Then a foot row of each fold that holds
-  // any, and the titles of each open one under it.
+  // The stop hold first, as a group of one card: its summary over what
+  // clears it. Then each group: its head (label, then count) over a card per
+  // item, the card holding its title over its waits text, else a row per
+  // worker that has it (its dot, title and chip), else nothing, the request as
+  // its tooltip; a dim `Nothing needs you` with no hold and no group. Then a
+  // foot row of each fold that holds any, and the titles of each open one
+  // under it.
   initiatives(parent, input, kit) {
     const element = kit.el(parent, 'div', 'managers-initiatives');
-    if (input.groups.length === 0) {
+    if (input.held === null && input.groups.length === 0) {
       kit.el(element, 'div', 'managers-initiatives-empty', 'Nothing needs you');
     }
-    for (const group of input.groups) {
-      const groupElement = kit.el(element, 'div', 'managers-initiative-group');
-      const head = kit.el(
-        groupElement,
-        'div',
-        'managers-initiative-group-head',
+    if (input.held !== null) {
+      const groupElement = drawGroupHead(
+        element,
+        input.held.title,
+        input.held.count,
+        kit,
       );
-      kit.el(head, 'span', '', group.title);
-      kit.el(
-        head,
-        'span',
-        'managers-initiative-group-count',
-        String(group.items.length),
+      const card = kit.el(groupElement, 'div', 'managers-initiative');
+      kit.el(card, 'div', 'managers-initiative-title', input.held.summary);
+      kit.el(card, 'div', 'managers-initiative-line', input.held.text);
+    }
+    for (const group of input.groups) {
+      const groupElement = drawGroupHead(
+        element,
+        group.title,
+        group.items.length,
+        kit,
       );
       for (const item of group.items) {
         drawInitiative(groupElement, item, kit);
@@ -69,6 +75,22 @@ const layout = {
     return { element };
   },
 };
+
+/**
+ * A group appended to `parent`, holding its head: `title`, then `count`.
+ * @param {HTMLElement} parent
+ * @param {string} title
+ * @param {number} count
+ * @param {import('../layout').InitiativesKit} kit
+ * @returns {HTMLElement}
+ */
+function drawGroupHead(parent, title, count, kit) {
+  const groupElement = kit.el(parent, 'div', 'managers-initiative-group');
+  const head = kit.el(groupElement, 'div', 'managers-initiative-group-head');
+  kit.el(head, 'span', '', title);
+  kit.el(head, 'span', 'managers-initiative-group-count', String(count));
+  return groupElement;
+}
 
 /**
  * @param {HTMLElement} parent

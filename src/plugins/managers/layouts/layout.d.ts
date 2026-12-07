@@ -4,8 +4,8 @@
 // A manager's row is a brief card sessions draws, its title line holding the app's tags (Headless, the profile, Error,
 // Needs you); under its title while it is folded, as the brief build of the row part `managers.cardLine`, the app draws
 // one `cardLine`: the workers the fold hides. In a tagged manager session's hub, as the body of its Initiatives section
-// (chat's side part `managers.initiatives`), the app draws one `initiatives`: the initiatives that need the user,
-// grouped by what they wait on, then the Parked fold. The app sets `data-layout-owner="managers"` and
+// (chat's side part `managers.initiatives`), the app draws one `initiatives`: the stop hold while one is up, then the
+// initiatives that need the user, grouped by what they wait on, then the Parked fold. The app sets `data-layout-owner="managers"` and
 // `data-layout="<name>"` on the element each part returns, `<name>` being the layout that drew it, so
 // `[data-layout-owner="managers"][data-layout="<name>"] …` in a layout's CSS selects only its own parts.
 //
@@ -85,9 +85,19 @@ export interface InitiativeFoldInput {
   items: readonly string[];
 }
 
-// A manager's initiatives: a group per kind that any initiative needing the user waits on, in the order answer, review,
-// input, then the Parked fold, also at a count of 0.
+// The stop hold the user's stop put on the manager: `title` its head (`Held messages`), `count` the messages waiting,
+// `summary` a line naming the count (`2 messages wait since your stop`), and `text` what clears it.
+export interface HeldInput {
+  title: string;
+  count: number;
+  summary: string;
+  text: string;
+}
+
+// A manager's initiatives: `held` the stop hold, null while none is up; a group per kind that any initiative needing
+// the user waits on, in the order answer, review, input; then the Parked fold, also at a count of 0.
 export interface InitiativesInput {
+  held: HeldInput | null;
   groups: readonly InitiativeGroupInput[];
   folds: readonly InitiativeFoldInput[];
 }
