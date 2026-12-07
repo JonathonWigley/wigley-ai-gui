@@ -19,7 +19,8 @@ export type FeatureKey =
   | 'factory'
   | 'docs'
   | 'liveView'
-  | 'labels';
+  | 'labels'
+  | 'checks';
 
 // Every feature key, in the order problems and Settings list them.
 export const FEATURE_KEYS: readonly FeatureKey[] = [
@@ -31,6 +32,7 @@ export const FEATURE_KEYS: readonly FeatureKey[] = [
   'docs',
   'liveView',
   'labels',
+  'checks',
 ];
 
 // The tones a row's activity shows in, the members of the page kit's
@@ -77,6 +79,7 @@ export interface AuriFile {
   factory?: FactoryContribution;
   docs?: DocsContribution;
   liveView?: LiveViewContribution;
+  checks?: ChecksContribution;
   labels?: LabelsContribution;
 }
 
@@ -237,6 +240,25 @@ export interface LiveViewContribution {
   open: CommandPattern[];
   close: CommandPattern[];
   probe?: { file: string; entry: string; runner: 'unityScript' };
+}
+
+// `paths` and `files` are repo-relative globs; `repo` is an origin repo name.
+export interface CheckCommand extends CommandPattern {
+  kind: string;
+  repo?: string;
+  paths?: string[];
+  whole?: boolean;
+}
+
+export interface TestFiles {
+  repo?: string;
+  files: string[];
+  skipMarkers: string[];
+}
+
+export interface ChecksContribution {
+  commands: CheckCommand[];
+  testFiles: TestFiles[];
 }
 
 // The `labels` section: the path, from `/` or `~`, of the doc-trial script

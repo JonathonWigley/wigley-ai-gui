@@ -230,6 +230,33 @@ const LIVE_VIEW = record(
   ['open', 'close'],
 );
 
+const CHECKS = record({
+  commands: {
+    type: 'array',
+    items: record(
+      {
+        kind: STRING,
+        repo: STRING,
+        paths: STRINGS,
+        whole: BOOLEAN,
+        program: STRING,
+        words: STRINGS,
+        valueFlags: STRINGS,
+        projectPathFlag: STRING,
+        projectPathVariable: STRING,
+      },
+      ['kind', 'program', 'words'],
+    ),
+  },
+  testFiles: {
+    type: 'array',
+    items: record({ repo: STRING, files: STRINGS, skipMarkers: STRINGS }, [
+      'files',
+      'skipMarkers',
+    ]),
+  },
+});
+
 const LABELS = record({ script: STRING }, ['script']);
 
 // The JSON schema of `AuriFile` (`src/contracts/contributions.ts`), which the
@@ -250,6 +277,7 @@ export const auriFileSchema: JsonValue = {
     factory: FACTORY,
     docs: DOCS,
     liveView: LIVE_VIEW,
+    checks: CHECKS,
     labels: LABELS,
   },
   $defs: {

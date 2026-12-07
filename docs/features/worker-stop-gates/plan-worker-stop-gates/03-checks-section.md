@@ -1,6 +1,6 @@
 # 03 — The checks section of auri.json
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · adds the `ChecksContribution` type and reader that 04 and 07 consume
 Wave: 1 · Depends on: none
