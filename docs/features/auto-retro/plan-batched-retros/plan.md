@@ -112,9 +112,9 @@ and `schedule.ts`, as factory's `schedule-join.ts` does.
 Critical path: 02 → 03 → 05
 
 ### Wave 1
-- [ ] [Batch time](01-batch-time.md)
-- [ ] [Queue and request for batches](02-queue-batches.md)
-- [ ] [Retro skill: batched digests and the narrow lock](04-skill-batches-lock.md)
+- [x] [Batch time](01-batch-time.md)
+- [x] [Queue and request for batches](02-queue-batches.md)
+- [x] [Retro skill: batched digests and the narrow lock](04-skill-batches-lock.md)
 
 ### Wave 2
 - [ ] [Main part launches batches](03-main-batches.md) — after 01, 02
@@ -125,10 +125,20 @@ Critical path: 02 → 03 → 05
 
 ## Run log
 
-Review base: <sha, written by wigley:make at preflight>
+Review base: aaedb153542b34d11550abd664950eb2447275d7
 
 ### Groups
+- 01 · hard · 1b4ba300a · diff read: the four Produces present as planned; wave typecheck: no error in batch-time files (start.ts only, as planned) · concerns: none
+- 02 · deep · 833cbe349 · diff read: running.items, served, launching batchDue, served event, hasBatchable, items-based request-file API all present; wave typecheck: 11 errors, all in start.ts, as planned · concerns: retroRequest reads mail[i] with no length check (03 must pass equal lengths); start.test.ts showed no type errors though it may hold running.item literals for 03 to move; hand-formatted lines may need oxfmt at lint
+- 04 · deep · fbb0a5262 (ai) · diff read: batches command as planned, SKILL.md steps 1-5 per Decisions; py_compile passes; unittest runs at the test gate · concerns: step 3's INDEX.md 'as committed' is the working tree, which a daily run may regenerate mid-analysis (step 4 re-indexes under the lock); no row proves the default limit is BATCH_CHARS
 ### Contract changes
 ### Rulings
+- ai review base dde86e73a (batched-retros fast-forwarded to origin/main at preflight; it held no commits of its own) — the plan spans two repos and plan.py takes one base — none · main agent
+- retroTaskWord trims leading whitespace before the first word — a leading space would give an empty word matching blank prompts — a command with a leading space finds its task · group 01
+- GIVEN rows naming no lead use 60 min, the setting default — their expected values hold only at 60 — only test rows change · group 01
+- parseQueue accepts served null as well as missing or string — the app writes EMPTY_QUEUE's null itself — none · group 02
+- afterStart drops a resolved run when any item's profile is gone — a batch holds one profile, so items[0] would agree — only a hand-edited mixed queue differs · group 02
+- digest.py batches runs after step 2's all-short skip, since batches with no paths exits 2 — word order only · group 04
+- step 5 points back to step 4's acquire and index calls rather than repeating them — wording only · group 04
 ### Review rounds
 ### Test gate

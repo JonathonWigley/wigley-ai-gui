@@ -1,6 +1,6 @@
 # 02 — Queue and request for batches
 
-Status: not started
+Status: done
 Type: Batch
 Rung: deep · changes the persisted `queue.json` shape and the request file format the retro skill reads
 Wave: 1 · Depends on: none
@@ -50,3 +50,5 @@ Done when: compiles; the test gate runs the tests above. `start.ts` will not com
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 833cbe349 · proof: diff read: running.items, served, launching batchDue, served event, hasBatchable, items-based request-file API all present; wave typecheck: 11 errors, all in start.ts, as planned · concerns: retroRequest reads mail[i] with no length check (03 must pass equal lengths); start.test.ts showed no type errors though it may hold running.item literals for 03 to move; hand-formatted lines may need oxfmt at lint

@@ -1,6 +1,6 @@
 # 01 — Batch time
 
-Status: not started
+Status: done
 Type: Task
 Rung: hard · adds the BatchState contract 03 consumes, with schedule edge cases
 Wave: 1 · Depends on: none
@@ -48,3 +48,5 @@ Done when: `npm run typecheck` reports no error in `batch-time.ts` or `batch-tim
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 1b4ba300a · proof: diff read: the four Produces present as planned; wave typecheck: no error in batch-time files (start.ts only, as planned) · concerns: none

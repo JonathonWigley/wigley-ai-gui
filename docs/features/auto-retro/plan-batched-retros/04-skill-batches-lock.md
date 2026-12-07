@@ -1,6 +1,6 @@
 # 04 — Retro skill: batched digests and the narrow lock
 
-Status: not started
+Status: done
 Type: Batch
 Rung: deep · moves the ledger lock's acquire across the skill's steps (lifecycle and concurrency between runs) and adds a script command the skill relies on
 Wave: 1 · Depends on: none
@@ -33,3 +33,5 @@ Done when: the test passes; `python3 wigley-ai-marketplace/scripts/check_pointer
 Commit:    one commit for the group, in the `ai` worktree
 
 ## Proof
+
+Commit fbb0a5262 (ai) · proof: diff read: batches command as planned, SKILL.md steps 1-5 per Decisions; py_compile passes; unittest runs at the test gate · concerns: step 3's INDEX.md 'as committed' is the working tree, which a daily run may regenerate mid-analysis (step 4 re-indexes under the lock); no row proves the default limit is BATCH_CHARS
