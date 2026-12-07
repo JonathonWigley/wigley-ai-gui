@@ -254,4 +254,5 @@ Review base: 6ba57f609
 - Review cycle 1, wigley repo: every recommendation taken, open items on the review's pick (review-1beb71661.md). Deleted/skipped tests now flag on every event while they last, per the user's Q5 answer in form 1796590457-7df1a057; this replaces ruling 08's flag-once rule
 - Main agent applied the one-line start.test cast (as unknown as MailMessage) inline after the worker's resumed edit did not land: compile-only fix, 230782047
 ### Review rounds
+- Review 1 (head 1beb71661): NEEDS FIXES, 39 findings (12 Important), every recommendation taken. Fix range 683675d11 b8be49ae7 8fdbef99d 230782047 9e3c54283 + oxfmt: risk High (stop-gate turn-end handling, flag rule, command parsing, base resolution) -> correctness re-review
 ### Test gate
