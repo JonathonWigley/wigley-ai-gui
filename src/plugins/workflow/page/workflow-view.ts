@@ -125,8 +125,9 @@ export interface WorkflowViewDeps {
 // `mainAction` is the spec the main action runs, and `runFor` the one path that
 // runs a stage action for a session, which `workflow.stageAction` runs, through
 // the flow's `runAction` with the row whose command ran it (`callerSessionId`,
-// null for the user); a failed run toasts for the user and rejects for a
-// caller. Only `toggleFinishedWaves` runs in the preview.
+// null for the user); a failed run, or one with nothing to run, logs (and a
+// failure toasts) for the user and rejects for a caller, unlogged. Only
+// `toggleFinishedWaves` runs in the preview.
 // `toggleHeadless` runs in any stage, with or without a workflow, and sets the
 // session's headless flag to the opposite of `isHeadless`. Each part's buttons
 // run `workflow.stageAction` for the session the part draws.
@@ -902,7 +903,11 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
           : (availableActions(flow).find((each) => each.command === command) ??
             null);
       if (workflow === null || spec === null || !spec.enabled(flow)) {
-        log(`nothing to run for ${command} in ${name}`);
+        const nothing = `nothing to run for ${command} in ${name}`;
+        if (callerSessionId !== null) {
+          throw new Error(nothing);
+        }
+        log(nothing);
         return;
       }
       try {
@@ -913,10 +918,10 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
           callerSessionId,
         );
       } catch (error) {
-        log(`${spec.command} not run in ${name}: ${errorText(error)}`);
         if (callerSessionId !== null) {
           throw error;
         }
+        log(`${spec.command} not run in ${name}: ${errorText(error)}`);
         deps.toast(`Workflow: ${errorText(error)}`, 'error');
         return;
       }

@@ -511,8 +511,10 @@ describe('workflow view over several workflows', () => {
     await view.runFor('s1', 'b', null);
     b.runAction.mockRejectedValueOnce(new Error('held'));
     const callerRun = view.runFor('s1', 'b', 'm');
+    const nothingRun = view.runFor('s1', 'nope', 'm');
 
     await expect(callerRun).rejects.toThrow('held');
+    await expect(nothingRun).rejects.toThrow('nothing to run for nope in proj');
     expect(calls).toEqual({
       a: [],
       b: [
@@ -520,7 +522,7 @@ describe('workflow view over several workflows', () => {
         ['s1', 'b', flow, 'm'],
       ],
     });
-    expect(logged.at(-1)).toBe('b not run in proj: held');
+    expect(logged.at(-1)).toBe('b not run in proj: boom');
     expect(toasts).toEqual(['Workflow: boom']);
   });
 
