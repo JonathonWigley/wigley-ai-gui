@@ -1,6 +1,7 @@
 import type { Disposable } from '../../contracts/disposable';
 import type { DependencyKey, EventShape } from '../../contracts/plugin';
 import type { KeyedSlotKey } from '../../contracts/state';
+import type { GateOutcome, SessionFacts } from '../checks/contract';
 
 // What an agent sends, in the order the `send_message` tool lists them.
 export const AGENT_KINDS = [
@@ -63,7 +64,11 @@ export interface MailRef {
 }
 
 // The worker a `worker-stopped`, `worker-ended` or `worker-stalled` event is
-// about.
+// about. `facts`, `gate` and `flagged` are set on a `worker-stopped` only, else
+// null, null and 0: `facts` is null when the read failed as a whole, `gate` is
+// the last stop's outcome (null when the gate never blocked since the last
+// event), `flagged` this worker's events in a row that were flagged, this one
+// included.
 export interface StoppedWorker {
   rowId: string;
   title: string;
@@ -72,6 +77,9 @@ export interface StoppedWorker {
   stage: string | null;
   replyLines: readonly string[];
   hookLines: readonly string[];
+  facts: SessionFacts | null;
+  gate: GateOutcome | null;
+  flagged: number;
 }
 
 // Each event kind's typed record. `waitingOn` is null exactly when

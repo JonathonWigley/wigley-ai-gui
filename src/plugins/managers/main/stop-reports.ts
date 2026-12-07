@@ -2,9 +2,17 @@ import { type ChatEntry, MAIN_AGENT_ID } from '../../../contracts/agent';
 import type { Timers } from '../../../contracts/ambient';
 import type { PluginLog } from '../../../contracts/log';
 import type { KeyedSlotReader, ListSlotReader } from '../../../contracts/state';
+import { clockTime, rootLabel } from '../../../shared/clock-text';
 import { cutToCodePoints } from '../../../shared/cut-to-code-points';
 import { hookLines } from '../../../shared/presenter-hooks';
 import type { ChatSessionInfo } from '../../chat/contract';
+import type {
+  CheckState,
+  ChecksMainExports,
+  GateOutcome,
+  RootFacts,
+  SessionFacts,
+} from '../../checks/contract';
 import type { HeldRound } from '../../forms/contract';
 import type {
   EventData,
@@ -16,6 +24,7 @@ import type { SessionFlow } from '../../workflow/contract';
 import type { ManagersState } from '../contract';
 import { ownsOpenForm } from './owns-open-form';
 import { sendEvent } from './send-event';
+import type { StopGate } from './stop-gate';
 
 // The most lines of a worker's last reply a stop report quotes.
 export const STOP_REPORT_LINES = 6;
@@ -24,6 +33,16 @@ export const STOP_REPORT_LINES = 6;
 const STOP_REPORT_LINE_MAX = 200;
 
 const MS_PER_MINUTE = 60_000;
+
+// How long a `worker-stopped` event waits on the worker's facts.
+const FACTS_WAIT_MS = 5_000;
+
+const SHORT_SHA_LENGTH = 7;
+
+// The most entries a fact line lists.
+const FACT_LIST_MAX = 5;
+
+const FACTS_TIMED_OUT = Symbol('facts timed out');
 
 type AssistantEntry = Extract<ChatEntry, { kind: 'assistant' }>;
 
@@ -108,9 +127,9 @@ function waitedOnWork(count: number): string {
     : `${count} subagents or background tasks of its own`;
 }
 
-// The message a manager gets when its worker stops, the `turn-end` hand-off: the worker, its workflow, its last reply
-// and the `turn-end` hooks' lines; a stall report also says how long the worker has waited, and a finished turn that
-// needs no manager what it still waits on. The pinned manager rules read its wording.
+// The message a manager gets when its worker stops, the `turn-end` hand-off: the worker, its workflow, its last reply,
+// the `turn-end` hooks' lines and a finished turn's fact lines; a stall report also says how long the worker has
+// waited, and a finished turn that needs no manager what it still waits on. The pinned manager rules read its wording.
 export function stopReportText(report: {
   workerTitle: string;
   workerId: string;
@@ -121,6 +140,7 @@ export function stopReportText(report: {
   flow: Pick<SessionFlow, 'workflow' | 'stage'> | null;
   lines: readonly string[];
   hookLines: readonly string[];
+  factLines?: readonly string[];
 }): string {
   const how = stopWords(report.how);
   const stallLines =
@@ -143,8 +163,187 @@ export function stopReportText(report: {
     ...flowLines,
     ...replyLines,
     ...report.hookLines,
+    ...(report.factLines ?? []),
   ].join('\n');
 }
+
+function shortSha(sha: string): string {
+  return sha.slice(0, SHORT_SHA_LENGTH);
+}
+
+// The first `FACT_LIST_MAX` of `items` joined by `separator`, then ` and <n> more` for the rest.
+function listText(items: readonly string[], separator: string): string {
+  const shown = items.slice(0, FACT_LIST_MAX).join(separator);
+  const more = items.length - FACT_LIST_MAX;
+  return more > 0 ? `${shown} and ${more} more` : shown;
+}
+
+function checkText({ kind, state, at }: CheckState): string {
+  if (at === null || state === 'none') {
+    return `${kind} ${state}`;
+  }
+  return state === 'stale'
+    ? `${kind} stale (${clockTime(at)})`
+    : `${kind} ${state} ${clockTime(at)}`;
+}
+
+// One root's facts and its check states; `facts` is undefined for a root only a check run names.
+interface RootView {
+  root: string;
+  facts: RootFacts | undefined;
+  checks: readonly CheckState[];
+}
+
+// The root fact lines in body order, each null when it has nothing to say of the root.
+const ROOT_LINES: readonly ((view: RootView) => string | null)[] = [
+  ({ checks }) =>
+    checks.length === 0 ? null : `Checks: ${checks.map(checkText).join(' · ')}.`,
+  ({ facts }) => {
+    if (facts === undefined || facts.base === null || facts.diff === null) {
+      return null;
+    }
+    const onBranch = facts.branch === null ? '' : ` on ${facts.branch}`;
+    const { files, added, removed } = facts.diff;
+    return `Diff since ${shortSha(facts.base)}${onBranch}: ${files} files, +${added} \u2212${removed}.`;
+  },
+  ({ facts }) =>
+    facts === undefined || facts.deletedTests.length === 0
+      ? null
+      : `Deleted tests: ${listText(facts.deletedTests, ', ')}.`,
+  ({ facts }) =>
+    facts === undefined || facts.skippedTests.length === 0
+      ? null
+      : `Skipped tests: ${listText(facts.skippedTests, ', ')}.`,
+  ({ facts }) => {
+    if (facts === undefined || facts.commits.length === 0) {
+      return null;
+    }
+    const pushed = facts.commits.filter((commit) => commit.pushed).length;
+    const subjects = facts.commits.map(
+      ({ sha, subject }) => `${shortSha(sha)} ${subject}`,
+    );
+    return `Commits since the last report: ${facts.commits.length} (${pushed} pushed): ${listText(subjects, '; ')}`;
+  },
+];
+
+// Each root the facts name, in root order, then any root only a check run names.
+function rootViews(facts: SessionFacts): RootView[] {
+  const roots = new Set([
+    ...facts.roots.map(({ root }) => root),
+    ...facts.checks.map(({ root }) => root),
+  ]);
+  return [...roots].map((root) => ({
+    root,
+    facts: facts.roots.find((each) => each.root === root),
+    checks: facts.checks.filter((check) => check.root === root),
+  }));
+}
+
+function gateText(gate: GateOutcome): string {
+  if (!gate.letThrough) {
+    const times = gate.nudges === 1 ? 'time' : 'times';
+    return `Stop gate: blocked ${gate.nudges} ${times}, cleared.`;
+  }
+  const [first, ...rest] = gate.missing;
+  const more = rest.length > 0 ? ` (and ${rest.length} more)` : '';
+  return `Stop gate: let through after ${gate.nudges} nudges; missing: ${first ?? ''}${more}`;
+}
+
+// The lines a `worker-stopped` body adds after its hook lines: the root facts, each kind one line per root and
+// prefixed with the root's label when there are several, or the timeout when `facts` is null; then the gate, each root
+// whose facts are unknown, and the flagged streak.
+function factLines(report: {
+  facts: SessionFacts | null;
+  gate: GateOutcome | null;
+  flagged: number;
+}): string[] {
+  const { facts, gate, flagged } = report;
+  const lines: string[] = [];
+  if (facts === null) {
+    lines.push('Facts not read: timed out.');
+  } else {
+    const views = rootViews(facts);
+    const prefixOf = (root: string): string =>
+      views.length > 1 ? `${rootLabel(root)}: ` : '';
+    for (const lineOf of ROOT_LINES) {
+      for (const view of views) {
+        const line = lineOf(view);
+        if (line !== null) {
+          lines.push(prefixOf(view.root) + line);
+        }
+      }
+    }
+  }
+  if (gate !== null) {
+    lines.push(gateText(gate));
+  }
+  for (const { root, unknown } of facts?.roots ?? []) {
+    if (unknown !== null) {
+      lines.push(`Facts unknown for ${rootLabel(root)}: ${unknown}.`);
+    }
+  }
+  if (flagged > 0) {
+    lines.push(`Flagged stops in a row: ${flagged}.`);
+  }
+  return lines;
+}
+
+// Each deleted and skipped test the facts name, keyed by its root.
+function testKeysOf(facts: SessionFacts): Set<string> {
+  const keys = new Set<string>();
+  for (const { root, deletedTests, skippedTests } of facts.roots) {
+    for (const test of [...deletedTests, ...skippedTests]) {
+      keys.add(JSON.stringify([root, test]));
+    }
+  }
+  return keys;
+}
+
+// Flagged: a check not passing, a deleted or skipped test the last reported event did not name, or a stop the gate
+// let through.
+function isFlagged(
+  facts: SessionFacts,
+  reportedTests: ReadonlySet<string>,
+  gate: GateOutcome | null,
+): boolean {
+  const hasCheckNotPassing = facts.checks.some(
+    ({ state }) => state !== 'passed',
+  );
+  const hasNewTest = [...testKeysOf(facts)].some(
+    (key) => !reportedTests.has(key),
+  );
+  return hasCheckNotPassing || hasNewTest || gate?.letThrough === true;
+}
+
+// `facts`' HEAD of each read root over `heads`.
+function headsAfter(
+  heads: ReadonlyMap<string, string>,
+  facts: SessionFacts,
+): Map<string, string> {
+  const after = new Map(heads);
+  for (const { root, head } of facts.roots) {
+    if (head !== null) {
+      after.set(root, head);
+    }
+  }
+  return after;
+}
+
+// `work`'s facts, or `FACTS_TIMED_OUT` once `FACTS_WAIT_MS` pass first.
+function withinFactsWait(
+  work: Promise<SessionFacts>,
+  timers: Timers,
+): Promise<SessionFacts | typeof FACTS_TIMED_OUT> {
+  return new Promise((resolve) => {
+    const handle = timers.set(() => resolve(FACTS_TIMED_OUT), FACTS_WAIT_MS);
+    void work.then((facts) => {
+      timers.clear(handle);
+      resolve(facts);
+    });
+  });
+}
+
+const NO_FACTS = { facts: null, gate: null, flagged: 0 } as const;
 
 // The mailbox event a stop sends about `worker`.
 function stopEvent(stop: Stop, worker: StoppedWorker): EventData {
@@ -187,8 +386,24 @@ export interface StopReportsDeps {
   // The `stallMinutes` setting: how long a worker may wait on its own subagents or background tasks before its
   // manager gets a stall event; 0 for never.
   stallMinutes(): number;
+  factsOf: ChecksMainExports['factsOf'];
+  gate: Pick<StopGate, 'outcomeOf' | 'eventSent'>;
   log: PluginLog;
 }
+
+// What the worker's last sent `worker-stopped` that needed the manager left for the next: each root's HEAD, the
+// deleted and skipped tests it named, and its flagged streak.
+interface Reported {
+  heads: ReadonlyMap<string, string>;
+  tests: ReadonlySet<string>;
+  flagged: number;
+}
+
+const NOTHING_REPORTED: Reported = {
+  heads: new Map(),
+  tests: new Set(),
+  flagged: 0,
+};
 
 // Sends a worker's manager a stop event through the mailbox each time the worker's turn finishes or its process ends,
 // with the `turn-end` lines of the worker's presenter route; the mailbox starts or waits for the manager as its state
@@ -199,7 +414,10 @@ export interface StopReportsDeps {
 // last reply, last message sent to it and need of the manager) is dropped. A wait on the worker's own work starts a
 // clock at its first held end, which runs across later held turns: at each `stallMinutes` mark a worker idle and still
 // waiting sends a `worker-stalled`, one that owns an open form is left be with no next mark, and a wait found ended
-// there sends the `worker-stopped` that needs the manager.
+// there sends the `worker-stopped` that needs the manager. A `worker-stopped` carries the worker's facts, read since
+// the HEADs of its last sent one that needed the manager and waited on for `FACTS_WAIT_MS`, the gate's outcome and
+// the flagged streak; one that needed the manager and was sent moves those HEADs, the streak and the reported tests,
+// and tells the gate its outcome went out. A worker forgotten or unlinked while its facts are read sends nothing.
 export function createStopReports(deps: StopReportsDeps): {
   finished(event: { sessionId: string; how: 'idle' | 'rested' }): void;
   forget(sessionId: string): void;
@@ -210,6 +428,9 @@ export function createStopReports(deps: StopReportsDeps): {
   // What each worker's last sent `worker-stopped` or `worker-stalled` said, by worker row id, so the same one is not
   // sent twice.
   const lastReported = new Map<string, string>();
+  const reported = new Map<string, Reported>();
+  // Bumped by `forget`, so a report whose facts were read across it sends nothing.
+  const generations = new Map<string, number>();
 
   function clearStallTimer(workerId: string): void {
     const timer = stallTimers.get(workerId);
@@ -227,7 +448,17 @@ export function createStopReports(deps: StopReportsDeps): {
       : undefined;
   }
 
-  function report(workerId: string, managerId: string, stop: Stop): void {
+  function forgetReportKey(workerId: string, reportKey: string | null): void {
+    if (reportKey !== null && lastReported.get(workerId) === reportKey) {
+      lastReported.delete(workerId);
+    }
+  }
+
+  async function report(
+    workerId: string,
+    managerId: string,
+    stop: Stop,
+  ): Promise<void> {
     const workerTitle = deps.title(workerId);
     const managerTitle = deps.title(managerId);
     const flow = deps.flows.get(workerId) ?? null;
@@ -248,10 +479,13 @@ export function createStopReports(deps: StopReportsDeps): {
       log(
         `stop report skipped: ${workerTitle} wrote nothing new since its last report`,
       );
+      if (stop.how === 'idle' && needsManager) {
+        deps.gate.eventSent(workerId);
+      }
       return;
     }
     const route = deps.sessions.presenterOf(workerId);
-    const worker: StoppedWorker = {
+    const stopped = {
       rowId: workerId,
       title: workerTitle,
       project: deps.sessions.project(workerId) ?? workerId,
@@ -269,31 +503,81 @@ export function createStopReports(deps: StopReportsDeps): {
         log,
       ),
     };
-    const text = stopReportText({
-      workerTitle,
-      workerId,
-      project: worker.project,
-      how: stop.how,
-      stall: stop.how === 'stalled' ? stop : undefined,
-      wait: stop.how === 'idle' ? (stop.wait ?? undefined) : undefined,
-      flow,
-      lines: worker.replyLines,
-      hookLines: worker.hookLines,
-    });
+    const textOf = (lines: readonly string[]): string =>
+      stopReportText({
+        workerTitle,
+        workerId,
+        project: stopped.project,
+        how: stop.how,
+        stall: stop.how === 'stalled' ? stop : undefined,
+        wait: stop.how === 'idle' ? (stop.wait ?? undefined) : undefined,
+        flow,
+        lines: stopped.replyLines,
+        hookLines: stopped.hookLines,
+        factLines: lines,
+      });
+    const notSent = (reason: string): void => {
+      log(`stop report not sent to ${managerTitle}: ${reason}`);
+      forgetReportKey(workerId, reportKey);
+    };
     if (reportKey !== null) {
       lastReported.set(workerId, reportKey);
+    }
+    if (stop.how !== 'idle') {
+      log(`stop report: ${workerTitle} → ${managerTitle}`);
+      sendEvent(
+        deps.mailbox,
+        managerId,
+        textOf([]),
+        stopEvent(stop, { ...stopped, ...NO_FACTS }),
+        notSent,
+      );
+      return;
+    }
+    const generation = generations.get(workerId) ?? 0;
+    const gate = deps.gate.outcomeOf(workerId);
+    const earlier = reported.get(workerId) ?? NOTHING_REPORTED;
+    const read = await withinFactsWait(
+      deps.factsOf(workerId, earlier.heads),
+      deps.timers,
+    );
+    const isCurrent = (): boolean =>
+      (generations.get(workerId) ?? 0) === generation &&
+      managerOf(workerId) === managerId;
+    if (!isCurrent()) {
+      log(
+        `stop report dropped: ${workerTitle} was forgotten or unlinked while its facts were read`,
+      );
+      forgetReportKey(workerId, reportKey);
+      return;
+    }
+    const facts = read === FACTS_TIMED_OUT ? null : read;
+    if (facts === null) {
+      log(`stop report: facts of ${workerTitle} timed out`);
+    }
+    const advancesTheStreak = needsManager && facts !== null;
+    let flagged = earlier.flagged;
+    if (advancesTheStreak) {
+      flagged = isFlagged(facts, earlier.tests, gate) ? earlier.flagged + 1 : 0;
     }
     log(`stop report: ${workerTitle} → ${managerTitle}`);
     sendEvent(
       deps.mailbox,
       managerId,
-      text,
-      stopEvent(stop, worker),
-      (reason) => {
-        log(`stop report not sent to ${managerTitle}: ${reason}`);
-        if (reportKey !== null && lastReported.get(workerId) === reportKey) {
-          lastReported.delete(workerId);
+      textOf(factLines({ facts, gate, flagged })),
+      stopEvent(stop, { ...stopped, facts, gate, flagged }),
+      notSent,
+      () => {
+        if (!needsManager || !isCurrent()) {
+          return;
         }
+        reported.set(workerId, {
+          heads:
+            facts === null ? earlier.heads : headsAfter(earlier.heads, facts),
+          tests: facts === null ? earlier.tests : testKeysOf(facts),
+          flagged,
+        });
+        deps.gate.eventSent(workerId);
       },
     );
   }
@@ -319,11 +603,11 @@ export function createStopReports(deps: StopReportsDeps): {
     }
     const running = info?.background ?? 0;
     if (running === 0) {
-      report(workerId, managerId, { how: 'idle', wait: null });
+      void report(workerId, managerId, { how: 'idle', wait: null });
       return;
     }
     const minutes = Math.round((deps.now() - heldAt) / MS_PER_MINUTE);
-    report(workerId, managerId, { how: 'stalled', minutes, running });
+    void report(workerId, managerId, { how: 'stalled', minutes, running });
     armStallTimer(workerId, heldAt);
   }
 
@@ -358,7 +642,7 @@ export function createStopReports(deps: StopReportsDeps): {
       }
       if (how === 'rested') {
         clearStallTimer(workerId);
-        report(workerId, managerId, { how: 'rested' });
+        void report(workerId, managerId, { how: 'rested' });
         return;
       }
       const wait = waitOf(workerId);
@@ -367,11 +651,13 @@ export function createStopReports(deps: StopReportsDeps): {
       } else if (!stallTimers.has(workerId)) {
         armStallTimer(workerId, deps.now());
       }
-      report(workerId, managerId, { how: 'idle', wait });
+      void report(workerId, managerId, { how: 'idle', wait });
     },
     forget(workerId) {
       clearStallTimer(workerId);
       lastReported.delete(workerId);
+      reported.delete(workerId);
+      generations.set(workerId, (generations.get(workerId) ?? 0) + 1);
     },
   };
 }

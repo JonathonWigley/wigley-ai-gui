@@ -1261,20 +1261,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     });
 
     const chatEntries = api.state.read(chatEntriesSlot);
-    const reports = createStopReports({
-      state: () => real,
-      mailbox,
-      chatSessions,
-      entries: chatEntries,
-      held,
-      flows,
-      sessions,
-      title: titleOf,
-      now: () => services.clock.now(),
-      timers: services.timers,
-      stallMinutes: () => api.settings().stallMinutes,
-      log,
-    });
     const reminder = createReviewReminder({
       isManager: isRealManager,
       held,
@@ -1308,6 +1294,22 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
     });
     sessions.addHookHandler(STOP_GATE_HOOK, stopGate.handler);
+    const reports = createStopReports({
+      state: () => real,
+      mailbox,
+      chatSessions,
+      entries: chatEntries,
+      held,
+      flows,
+      sessions,
+      title: titleOf,
+      now: () => services.clock.now(),
+      timers: services.timers,
+      stallMinutes: () => api.settings().stallMinutes,
+      factsOf: (sessionId, since) => checks.factsOf(sessionId, since),
+      gate: stopGate,
+      log,
+    });
     sessions.addHookHandler(AGENT_GUARD_HOOK, createAgentGuard(isRealManager));
     api.events.on('chat.turnStarted', ({ sessionId, turn }) => {
       completionCheck.note(sessionId, { type: 'turnStarted', turn });

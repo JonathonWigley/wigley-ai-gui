@@ -54,6 +54,9 @@ export function stoppedWorker(rowId: string): StoppedWorker {
     stage: 'review',
     replyLines: ['Done with the review.'],
     hookLines: [],
+    facts: null,
+    gate: null,
+    flagged: 0,
   };
 }
 

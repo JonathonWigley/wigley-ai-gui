@@ -11,6 +11,7 @@ import { createSerialQueue } from '../../../shared/serial-queue';
 import {
   AGENT_KINDS,
   EVENT_KINDS,
+  type EventData,
   type MailMessage,
   type Receipt,
   RECEIPT_STATES,
@@ -105,6 +106,19 @@ function isMailMessage(value: unknown): value is MailMessage {
   );
 }
 
+// A worker event saved before stop events carried facts, read back with none.
+function withWorkerFacts(message: MailMessage): MailMessage {
+  const data: unknown = message.data;
+  if (!isJsonObject(data) || !isJsonObject(data.worker)) {
+    return message;
+  }
+  if (Object.hasOwn(data.worker, 'flagged')) {
+    return message;
+  }
+  const worker = { ...data.worker, facts: null, gate: null, flagged: 0 };
+  return { ...message, data: { ...data, worker } as EventData };
+}
+
 function isReceipt(value: unknown): value is Receipt {
   return (
     isJsonObject(value) &&
@@ -173,7 +187,8 @@ export function createJsonlMailStore(deps: {
     return read;
   };
 
-  // The messages in id order, the first of two with one id kept.
+  // The messages in id order, the first of two with one id kept, each worker
+  // event saved before facts given none.
   const loadedMessages = async (): Promise<MailMessage[]> => {
     const byId = new Map<number, MailMessage>();
     for (const message of await records(
@@ -184,7 +199,7 @@ export function createJsonlMailStore(deps: {
       if (byId.has(message.id)) {
         deps.log(`message #${message.id} skipped: its id is already loaded`);
       } else {
-        byId.set(message.id, message);
+        byId.set(message.id, withWorkerFacts(message));
       }
     }
     return [...byId.values()].sort((a, b) => a.id - b.id);

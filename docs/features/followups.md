@@ -615,9 +615,6 @@ User-facing features, those other work builds on first.
   its reference in prose today. `start_session` takes reference image paths, so the reference
   travels with the worker as data, and the forms popup draws a look item's reference beside its render (R33 V4, app
   half). Source: research R33, managers/D10.
-- **Result checks on a worker's stop** — *needs a feature plan*: the `worker-stopped` event's `data` carries the test
-  gate's result, the diff stat, deleted tests and the commits since the last event, read from git (R33 G2). Source:
-  research R33.
 - **A look sign-off gate in make** — *needs a feature plan*: a plan's first-render sign-off becomes a state the make
   gate checks, so no build goes on in a look the user rejected (R33 V6). Source: research R33.
 - **Subagent finish seam** — *needs a feature plan*: an auri SubagentStop hook tells the app when a worker's subagent

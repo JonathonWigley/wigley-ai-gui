@@ -6,6 +6,12 @@ import {
 } from '../../../contracts/agent';
 import type { KeyedSlotReader } from '../../../contracts/state';
 import type { ChatSessionInfo } from '../../chat/contract';
+import type {
+  CheckState,
+  GateOutcome,
+  RootFacts,
+  SessionFacts,
+} from '../../checks/contract';
 import type { HeldRound } from '../../forms/contract';
 import type { MailKind, SendRequest, SendResult } from '../../mailbox/contract';
 import type { SessionFlow } from '../../workflow/contract';
@@ -199,6 +205,70 @@ function ended(body: string): SendCall {
 // The fake clock's reading.
 const NOW = 1_700_000_000_000;
 
+const NO_FACTS_FOUND: SessionFacts = { roots: [], checks: [] };
+
+const APP = '/work/app';
+
+const LIB = '/work/lib';
+
+// Epoch ms of a local time on December 6, 2026.
+function localAt(hour: number, minute: number): number {
+  return new Date(2026, 11, 6, hour, minute).getTime();
+}
+
+// The facts of `root` with nothing to say, `fields` over them.
+function rootFacts(root: string, fields: Partial<RootFacts> = {}): RootFacts {
+  return {
+    root,
+    branch: 'main',
+    head: null,
+    base: null,
+    contentId: null,
+    diff: null,
+    deletedTests: [],
+    skippedTests: [],
+    commits: [],
+    unknown: null,
+    ...fields,
+  };
+}
+
+function check(
+  kind: string,
+  state: CheckState['state'],
+  at: number | null,
+  root = APP,
+): CheckState {
+  return {
+    kind,
+    root,
+    state,
+    command: at === null ? null : `npm run ${kind}`,
+    at,
+    paths: [],
+  };
+}
+
+// One root whose only check is `tests` in `state` at 14:02, `fields` over its facts.
+function testsFacts(
+  state: CheckState['state'],
+  fields: Partial<RootFacts> = {},
+): SessionFacts {
+  return {
+    roots: [rootFacts(APP, fields)],
+    checks: [check('tests', state, localAt(14, 2))],
+  };
+}
+
+const LET_THROUGH: GateOutcome = {
+  nudges: 2,
+  letThrough: true,
+  missing: [
+    'tests failed: the last `npm test` in app failed at 14:01.',
+    'This work changed app and reported nothing.',
+  ],
+};
+
 const HELD_ROUND: HeldRound = {
   roundId: 'round-1',
   presentIn: 'row-m',
@@ -288,6 +358,13 @@ function reportsFixture(
     stallMinutes: 30,
     // Each set timer not yet cleared or fired, by handle.
     timers: new Map<number, { run: () => void; ms: number }>(),
+    // What `factsOf` returns; `factsWait` instead while set.
+    facts: NO_FACTS_FOUND,
+    factsWait: null as Promise<SessionFacts> | null,
+    // The `since` of each facts read.
+    sinceReads: [] as [string, string][][],
+    // The gate's outcome, cleared by `eventSent` as the gate clears it.
+    gate: null as GateOutcome | null,
   };
   let nextHandle = 1;
   const reports = createStopReports({
@@ -367,6 +444,16 @@ function reportsFixture(
       },
     },
     stallMinutes: () => fake.stallMinutes,
+    factsOf: (_sessionId, since) => {
+      fake.sinceReads.push([...since]);
+      return fake.factsWait ?? Promise.resolve(fake.facts);
+    },
+    gate: {
+      outcomeOf: () => fake.gate,
+      eventSent: () => {
+        fake.gate = null;
+      },
+    },
     log: (line) => log.push(line),
   });
   // Runs every pending timer once, as if its time came.
@@ -523,6 +610,9 @@ describe('createStopReports', () => {
             stage: 'planReady',
             replyLines: ['Done.'],
             hookLines: [NOTE_LINE],
+            facts: NO_FACTS_FOUND,
+            gate: null,
+            flagged: 0,
           },
           needsManager: true,
           waitingOn: null,
@@ -578,8 +668,41 @@ describe('createStopReports', () => {
     const event = { sessionId: 'row-w', how: row.how ?? 'idle' } as const;
 
     reports.finished(event);
+    await flush();
     row.between?.(fake);
     reports.finished(event);
+    await flush();
+
+    expect(requests.length).toBe(row.sent);
+  });
+
+  // Breaks if a worker forgotten while its facts are read still sends, or a second stop inside the read is not
+  // taken for a repeat.
+  it.each<{
+    given: string;
+    between: (reports: ReturnType<typeof reportsFixture>['reports']) => void;
+    sent: number;
+  }>([
+    {
+      given: 'forgotten',
+      between: (reports) => reports.forget('row-w'),
+      sent: 0,
+    },
+    {
+      given: 'the same stop again',
+      between: (reports) => reports.finished(WORKER_IDLE),
+      sent: 1,
+    },
+  ])('finished_WhileItsFactsAreRead: $given', async (row) => {
+    const { reports, requests, fake } = reportsFixture();
+    let settle: (facts: SessionFacts) => void = () => undefined;
+    fake.factsWait = new Promise((resolve) => {
+      settle = resolve;
+    });
+
+    reports.finished(WORKER_IDLE);
+    row.between(reports);
+    settle(NO_FACTS_FOUND);
     await flush();
 
     expect(requests.length).toBe(row.sent);
@@ -590,6 +713,7 @@ describe('createStopReports', () => {
     const { reports, log } = reportsFixture();
 
     reports.finished(WORKER_IDLE);
+    await flush();
     reports.finished(WORKER_IDLE);
     await flush();
 
@@ -616,6 +740,7 @@ describe('createStopReports', () => {
     const { reports, requests } = reportsFixture();
 
     reports.finished(WORKER_IDLE);
+    await flush();
     reports.forget('row-w');
     reports.finished(WORKER_IDLE);
     await flush();
@@ -627,12 +752,13 @@ describe('createStopReports', () => {
   it.each([
     { given: 'the default 30 minutes', stallMinutes: 30, timers: [1_800_000] },
     { given: 'stall events off', stallMinutes: 0, timers: [] },
-  ])('finished_WhileItsOwnWorkRuns_ArmsTheStallTimer: $given', (row) => {
+  ])('finished_WhileItsOwnWorkRuns_ArmsTheStallTimer: $given', async (row) => {
     const { reports, fake } = reportsFixture();
     fake.background = 2;
     fake.stallMinutes = row.stallMinutes;
 
     reports.finished(WORKER_IDLE);
+    await flush();
 
     expect([...fake.timers.values()].map((timer) => timer.ms)).toEqual(
       row.timers,
@@ -699,6 +825,7 @@ describe('createStopReports', () => {
     const { reports, sends, fake, fireTimers } = reportsFixture();
     fake.background = 2;
     reports.finished(WORKER_IDLE);
+    await flush();
     const sentAtTheHeldEnd = sends().length;
     if (row.before === 'turn started') {
       fake.activity = 'working';
@@ -730,6 +857,7 @@ describe('createStopReports', () => {
     const { reports, sends, fake, fireTimers } = reportsFixture();
     fake.background = 2;
     reports.finished(WORKER_IDLE);
+    await flush();
     fake.now = NOW + 30 * 60_000;
 
     fireTimers();
@@ -757,9 +885,11 @@ describe('createStopReports', () => {
     const { reports, sends, fake, fireTimers } = reportsFixture();
     fake.background = 2;
     reports.finished(WORKER_IDLE);
+    await flush();
     const firstTimers = [...fake.timers.keys()];
     fake.now = NOW + 20 * 60_000;
     reports.finished(WORKER_IDLE);
+    await flush();
     const timersAfterTheSecondEnd = [...fake.timers.keys()];
     fake.now = NOW + 30 * 60_000;
 
@@ -783,6 +913,7 @@ describe('createStopReports', () => {
     const { reports, sends, fake, fireTimers } = reportsFixture();
     fake.background = 2;
     reports.finished(WORKER_IDLE);
+    await flush();
     fake.activity = 'working';
 
     fireTimers();
@@ -794,14 +925,306 @@ describe('createStopReports', () => {
     }).toEqual({ kinds: ['worker-stopped'], timers: 1 });
   });
 
-  it('finished_AfterAHeldEnd_ClearsItsStallTimer', () => {
+  it('finished_AfterAHeldEnd_ClearsItsStallTimer', async () => {
     const { reports, fake } = reportsFixture();
     fake.background = 2;
     reports.finished(WORKER_IDLE);
     fake.background = 0;
 
     reports.finished(WORKER_IDLE);
+    await flush();
 
     expect(fake.timers.size).toBe(0);
   });
+
+  // Breaks if a fact line is worded or ordered off the rules' wording, a check not passing, a new deleted or skipped
+  // test or a let-through stop is not flagged, the streak misses a reset or advances on a held or timed-out event, a
+  // deleted test flags again once reported, or a sent event leaves the gate's outcome for the next.
+  it.each<{
+    given: string;
+    steps: {
+      facts?: SessionFacts;
+      gate?: GateOutcome;
+      // The worker's own subagents and tasks still running: the event needs no manager.
+      background?: number;
+      timesOut?: true;
+    }[];
+    // Each event's flagged count, gate and fact lines; its facts are its step's.
+    events: { flagged: number; gate?: GateOutcome; lines: string[] }[];
+  }>([
+    {
+      given: 'a failed check',
+      steps: [{ facts: testsFacts('failed') }],
+      events: [
+        {
+          flagged: 1,
+          lines: ['Checks: tests failed 14:02.', 'Flagged stops in a row: 1.'],
+        },
+      ],
+    },
+    {
+      given: 'three flagged events, then a clean one',
+      steps: [
+        { facts: testsFacts('stale') },
+        { facts: testsFacts('none') },
+        { facts: testsFacts('failed') },
+        { facts: testsFacts('passed') },
+      ],
+      events: [
+        {
+          flagged: 1,
+          lines: ['Checks: tests stale (14:02).', 'Flagged stops in a row: 1.'],
+        },
+        {
+          flagged: 2,
+          lines: ['Checks: tests none.', 'Flagged stops in a row: 2.'],
+        },
+        {
+          flagged: 3,
+          lines: ['Checks: tests failed 14:02.', 'Flagged stops in a row: 3.'],
+        },
+        { flagged: 0, lines: ['Checks: tests passed 14:02.'] },
+      ],
+    },
+    {
+      given: 'a stop the gate let through, then a clean one',
+      steps: [{ gate: LET_THROUGH }, {}],
+      events: [
+        {
+          flagged: 1,
+          gate: LET_THROUGH,
+          lines: [
+            'Stop gate: let through after 2 nudges; missing: tests failed: the last `npm test` in app failed at 14:01. (and 1 more)',
+            'Flagged stops in a row: 1.',
+          ],
+        },
+        { flagged: 0, lines: [] },
+      ],
+    },
+    {
+      given: 'a stop the gate blocked once, then cleared',
+      steps: [
+        {
+          facts: testsFacts('passed'),
+          gate: { nudges: 1, letThrough: false, missing: ['m'] },
+        },
+      ],
+      events: [
+        {
+          flagged: 0,
+          gate: { nudges: 1, letThrough: false, missing: ['m'] },
+          lines: [
+            'Checks: tests passed 14:02.',
+            'Stop gate: blocked 1 time, cleared.',
+          ],
+        },
+      ],
+    },
+    {
+      given: 'a flagged event, then a flagged held one',
+      steps: [
+        { facts: testsFacts('failed') },
+        { facts: testsFacts('failed'), background: 2 },
+      ],
+      events: [
+        {
+          flagged: 1,
+          lines: ['Checks: tests failed 14:02.', 'Flagged stops in a row: 1.'],
+        },
+        {
+          flagged: 1,
+          lines: ['Checks: tests failed 14:02.', 'Flagged stops in a row: 1.'],
+        },
+      ],
+    },
+    {
+      given: 'a deleted test reported, then nothing new',
+      steps: [
+        { facts: testsFacts('passed', { deletedTests: ['src/a.test.ts'] }) },
+        { facts: testsFacts('passed', { deletedTests: ['src/a.test.ts'] }) },
+      ],
+      events: [
+        {
+          flagged: 1,
+          lines: [
+            'Checks: tests passed 14:02.',
+            'Deleted tests: src/a.test.ts.',
+            'Flagged stops in a row: 1.',
+          ],
+        },
+        {
+          flagged: 0,
+          lines: [
+            'Checks: tests passed 14:02.',
+            'Deleted tests: src/a.test.ts.',
+          ],
+        },
+      ],
+    },
+    {
+      given: 'a diff on a detached head, and commits',
+      steps: [
+        {
+          facts: testsFacts('passed', {
+            branch: null,
+            base: 'abcdef0123456789',
+            diff: { files: 3, added: 40, removed: 12 },
+            commits: [
+              { sha: '1234567aaaa', subject: 'Add the gate', pushed: true },
+              { sha: '89abcdebbbb', subject: 'Fix a test', pushed: false },
+            ],
+          }),
+        },
+      ],
+      events: [
+        {
+          flagged: 0,
+          lines: [
+            'Checks: tests passed 14:02.',
+            'Diff since abcdef0: 3 files, +40 −12.',
+            'Commits since the last report: 2 (1 pushed): 1234567 Add the gate; 89abcde Fix a test',
+          ],
+        },
+      ],
+    },
+    {
+      given: 'two roots, one unknown, and six skipped tests',
+      steps: [
+        {
+          facts: {
+            roots: [
+              rootFacts(APP, {
+                base: 'abcdef0123456789',
+                diff: { files: 3, added: 40, removed: 12 },
+                skippedTests: ['a:1', 'b:2', 'c:3', 'd:4', 'e:5', 'f:6'],
+              }),
+              rootFacts(LIB, { branch: null, unknown: 'git missing' }),
+            ],
+            checks: [
+              check('tests', 'passed', localAt(14, 2)),
+              check('live', 'none', null),
+              check('typecheck', 'stale', localAt(14, 0)),
+              check('tests', 'failed', localAt(13, 59), LIB),
+            ],
+          },
+        },
+      ],
+      events: [
+        {
+          flagged: 1,
+          lines: [
+            'app: Checks: tests passed 14:02 · live none · typecheck stale (14:00).',
+            'lib: Checks: tests failed 13:59.',
+            'app: Diff since abcdef0 on main: 3 files, +40 −12.',
+            'app: Skipped tests: a:1, b:2, c:3, d:4, e:5 and 1 more.',
+            'Facts unknown for lib: git missing.',
+            'Flagged stops in a row: 1.',
+          ],
+        },
+      ],
+    },
+    {
+      given: 'a flagged event, then one whose facts time out',
+      steps: [{ facts: testsFacts('failed') }, { timesOut: true }],
+      events: [
+        {
+          flagged: 1,
+          lines: ['Checks: tests failed 14:02.', 'Flagged stops in a row: 1.'],
+        },
+        {
+          flagged: 1,
+          lines: ['Facts not read: timed out.', 'Flagged stops in a row: 1.'],
+        },
+      ],
+    },
+  ])('finished_CarriesTheWorkersFacts: $given', async (row) => {
+    const { reports, requests, fake, fireTimers } = reportsFixture();
+
+    for (const [index, step] of row.steps.entries()) {
+      fake.entries = [
+        { ...assistant(MAIN_AGENT_ID, 'Done.'), id: `reply-${index}` },
+      ];
+      fake.background = step.background ?? 0;
+      fake.facts = step.facts ?? NO_FACTS_FOUND;
+      fake.factsWait = step.timesOut === true ? new Promise(() => {}) : null;
+      if (step.gate !== undefined) {
+        fake.gate = step.gate;
+      }
+      reports.finished(WORKER_IDLE);
+      if (step.timesOut === true) {
+        fireTimers();
+      }
+      await flush();
+    }
+
+    expect(requests.map(eventFacts)).toEqual(
+      row.events.map((event, index) => {
+        const step = row.steps[index];
+        return {
+          flagged: event.flagged,
+          gate: event.gate ?? null,
+          facts: step.timesOut === true ? null : (step.facts ?? NO_FACTS_FOUND),
+          lines: event.lines,
+        };
+      }),
+    );
+  });
+
+  // Breaks if commits are not read from the last event's HEADs, or if an event the manager's agent never gets (held)
+  // or one whose facts timed out moves them.
+  it.each<{
+    given: string;
+    second: { background?: number; timesOut?: true };
+    since: [string, string][][];
+  }>([
+    {
+      given: 'two events',
+      second: {},
+      since: [[], [[APP, 'head-1']], [[APP, 'head-2']]],
+    },
+    {
+      given: 'a held event between',
+      second: { background: 2 },
+      since: [[], [[APP, 'head-1']], [[APP, 'head-1']]],
+    },
+    {
+      given: 'a timed-out event between',
+      second: { timesOut: true },
+      since: [[], [[APP, 'head-1']], [[APP, 'head-1']]],
+    },
+  ])('finished_ReadsCommitsSinceTheLastEventsHeads: $given', async (row) => {
+    const { reports, fake, fireTimers } = reportsFixture();
+    const stops: (typeof row)['second'][] = [{}, row.second, {}];
+
+    for (const [index, stop] of stops.entries()) {
+      fake.entries = [
+        { ...assistant(MAIN_AGENT_ID, 'Done.'), id: `reply-${index}` },
+      ];
+      fake.background = stop.background ?? 0;
+      fake.facts = {
+        roots: [rootFacts(APP, { head: `head-${index + 1}` })],
+        checks: [],
+      };
+      fake.factsWait = stop.timesOut === true ? new Promise(() => {}) : null;
+      reports.finished(WORKER_IDLE);
+      if (stop.timesOut === true) {
+        fireTimers();
+      }
+      await flush();
+    }
+
+    expect(fake.sinceReads).toEqual(row.since);
+  });
 });
+
+// A `worker-stopped` request's flagged count, gate, facts and the body's fact lines, which follow the hook line.
+function eventFacts({ body, data }: SendRequest) {
+  const worker = data?.kind === 'worker-stopped' ? data.worker : undefined;
+  const lines = body.split('\n');
+  return {
+    flagged: worker?.flagged,
+    gate: worker?.gate,
+    facts: worker?.facts,
+    lines: lines.slice(lines.indexOf(NOTE_LINE) + 1),
+  };
+}

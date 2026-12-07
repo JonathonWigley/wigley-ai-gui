@@ -4,6 +4,7 @@ import {
   createMemoryFiles,
   type MemoryFiles,
 } from '../../../shared/memory-files';
+import type { StoppedWorker } from '../contract';
 import { createJsonlMailStore } from './jsonl-mail-store';
 import {
   HOLDS_FILE,
@@ -17,6 +18,7 @@ import {
   localAt,
   mailMessage,
   receipt,
+  stoppedWorker,
 } from './mail-store.test-support';
 
 const DAY_FILE = `${MESSAGES_FOLDER}/2026-12-04.jsonl`;
@@ -101,6 +103,39 @@ describe('createJsonlMailStore', () => {
     expect(loaded.messages).toEqual([first, third]);
     expect(logged).toHaveLength(1);
   });
+
+  // Breaks if a worker event saved before stop events carried facts loads
+  // without them, or with facts made up.
+  it.each([
+    {
+      kind: 'worker-stopped' as const,
+      extra: { needsManager: true, waitingOn: null },
+    },
+    { kind: 'worker-ended' as const, extra: {} },
+    { kind: 'worker-stalled' as const, extra: { minutes: 30, running: 1 } },
+  ])(
+    'load_WorkerEventSavedBeforeFacts_ReadsBackWithNone: $kind',
+    async ({ kind, extra }) => {
+      const worker = stoppedWorker('row-w1');
+      const savedWorker: Partial<StoppedWorker> = { ...worker };
+      delete savedWorker.facts;
+      delete savedWorker.gate;
+      delete savedWorker.flagged;
+      const saved = mailMessage({
+        id: 1,
+        from: { app: 'managers' },
+        kind,
+        data: { kind, worker: savedWorker, ...extra } as never,
+      });
+      await files.write(DAY_FILE, lineOf(saved));
+
+      const loaded = await store.load();
+
+      expect(loaded.messages).toEqual([
+        { ...saved, data: { kind, worker, ...extra } },
+      ]);
+    },
+  );
 
   it('load_BrokenReceiptLine_SkippedAndLogged', async () => {
     const path = `${RECEIPTS_FOLDER}/2026-12-04.jsonl`;

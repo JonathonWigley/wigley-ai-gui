@@ -500,6 +500,13 @@ each event is delivered (§ Delivery there).
   the worker — is not sent, so a turn that wrote no new reply does not send the manager the same event again, while a
   nudged turn that wrote nothing still sends one. A process end always sends, and a send the mailbox refused is not
   counted as sent.
+- **Facts**: a `worker-stopped` event's `data.worker` carries `facts`, the worker's facts from the `checks` plugin
+  (check states, diff, deleted and skipped tests, commits since the last event that needed the manager), waited on
+  for 5 s and null when the read timed out; `gate`, the stop gate's outcome since that event; and `flagged`, this
+  worker's flagged events in a row that needed the manager, which an event that needs none carries unchanged. The body
+  adds a line each after the hook lines, ending on `Flagged stops in a row: <n>.`; `worker-ended` and
+  `worker-stalled` carry null, null and 0. The rules, wording and flags are in
+  `docs/features/worker-stop-gates/design.md` § Worker facts.
 - **The nudge**: the manager answers a stop with `send_message` to the worker, an `answer` whose `replyTo` is the stop
   event's id. An `answer` is `interrupt`, so it starts a worker whose process ended. Or the manager forwards the
   blocker to the user in a form of its own, so its row shows `needs you`.
