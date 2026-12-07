@@ -46,8 +46,9 @@ strong mark; what the user does not act on — peers' traffic, finished or answe
 wait said twice, a log of what happened — stays off the row, in the view the user opens.
 
 The user works with a manager through its chat. Manager and worker cards show state and carry no
-controls, and manager state a card does not already show gets no new tag, badge or banner: the
-manager says it in chat, or it goes in the manager's environment info tags. A manager's notice is a
+controls beyond opening and folding, and manager state a card does not already show gets no new tag,
+badge or banner: the manager says it in chat, or it goes in the manager's Tags in the session hub,
+beside `Domain:`. A manager's notice is a
 plain chat message, not a new card or system notification, and a manager action the user runs is a
 chat command, with no card menu, palette entry or agent tool unless the user asks for one.
 
