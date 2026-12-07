@@ -594,12 +594,9 @@ async function startPart(options: PartOptions = {}) {
             },
           }) as unknown as WorkflowMainExports,
       ),
-      fakeDependency(
-        checksMainKey,
-        (): ChecksMainExports => ({
-          factsOf: async () => ({ roots: [], checks: [] }),
-        }),
-      ),
+      fakeDependency(checksMainKey, (): ChecksMainExports => ({
+        factsOf: async () => ({ roots: [], checks: [] }),
+      })),
       fakeDependency(
         formsMainKey,
         (consumer) =>
