@@ -1,6 +1,6 @@
 # 03 — Main part launches batches
 
-Status: not started
+Status: done
 Type: Task
 Rung: deep · async launch lifecycle, a timer and a cross-plugin slot read over persisted queue state
 Wave: 2 · Depends on: 01, 02
@@ -43,3 +43,5 @@ Done when: `npm run typecheck` passes; the test gate runs the tests above
 Commit:    one commit for the group
 
 ## Proof
+
+Commit 7260dfcb4 · proof: diff read: batchLeadMinutes setting, reads.main scheduling, batch state per commit, held log once per reason, batch timer cleared per commit and on dispose, items launch, Retro: <n> sessions title, changelog line; npm run typecheck passes · concerns: README lacks auto-retro.batchLeadMinutes until 05 (lint/readme-coverage red till then); every scheduling.state change now rewrites queue.json; pre-existing sessionSlot.on subscription never disposed; tests assume whole-minute 1970 tz offset
