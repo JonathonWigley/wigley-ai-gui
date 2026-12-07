@@ -37,11 +37,13 @@ import { allHold } from './triggers';
 export interface PageBuildDeps {
   draw: WorkflowDraw;
   planPane: PlanPane;
-  // Runs an action in main, by its short id or `cancelCountdown`.
+  // Runs an action in main, by its short id or `cancelCountdown`, for the row
+  // `callerSessionId`, null for the user.
   runAction(
     sessionId: string,
     action: string,
     flow: SessionFlow,
+    callerSessionId: string | null,
   ): Promise<void>;
   // Opens a file in Docs mode, for `openPlan`.
   openDoc(path: string): void;
@@ -75,9 +77,9 @@ export function buildPageWorkflow(
       isPlanPane
         ? deps.planPane.checklist(flow, planFormat)
         : defaultChecklist(flow),
-    async runAction(sessionId, action, flow) {
+    async runAction(sessionId, action, flow, callerSessionId) {
       if (!openPlanIds.has(action)) {
-        await deps.runAction(sessionId, action, flow);
+        await deps.runAction(sessionId, action, flow, callerSessionId);
         return;
       }
       const dir = flow.plan?.dir ?? null;

@@ -48,6 +48,7 @@ import {
   type WorkflowPageExports,
   workflowStageActionCommand,
 } from '../contract';
+import { CANCEL_COUNTDOWN_ACTION } from '../declared/actions';
 import { sampleDeclared } from '../declared/sample-workflows';
 import { newFlow } from '../flow';
 import { workflowPagePart } from './start';
@@ -377,25 +378,33 @@ describe('workflow page part', () => {
   });
 
   // The engine past `ready` holding the workflow `small`, whose stage
-  // `build` holds the action `go`, with rows `a` and `b`, `a` selected and `b`'s
-  // flow in `build`. `ran` holds each `runAction` call.
+  // `build` holds the action `go` and the key-only `cancelCountdown`, with rows
+  // `a` and `b`, `a` selected and `b`'s flow in `build`. `ran` holds each
+  // `runAction` call with its caller.
   function startWithSmallAction() {
     const started = startWorkflow();
     const { harness, exportsFor } = started;
-    const ran: [string, string, SessionFlow][] = [];
+    const ran: [string, string, SessionFlow, string | null][] = [];
     const go = {
       command: 'go',
       label: 'Go',
       available: () => true,
       enabled: () => true,
     };
+    const cancel = {
+      command: CANCEL_COUNTDOWN_ACTION,
+      label: 'Cancel',
+      keyOnly: true as const,
+      available: () => true,
+      enabled: () => true,
+    };
     const { workflow } = stubSmall([
-      { ...stageOf('build', 10), actions: [go] },
+      { ...stageOf('build', 10), actions: [go, cancel] },
     ]);
     exportsFor(createRegistrations()).addWorkflow({
       ...workflow,
-      runAction: async (sessionId, command, flow) => {
-        ran.push([sessionId, command, flow]);
+      runAction: async (sessionId, command, flow, callerSessionId) => {
+        ran.push([sessionId, command, flow, callerSessionId]);
       },
     });
     const rows = harness.state.publish(sessionsRowsSlot);
@@ -430,7 +439,7 @@ describe('workflow page part', () => {
 
     await commands().run(workflowStageActionCommand, row.arg);
 
-    expect(ran).toEqual(row.ran ? [['b', 'go', flowOfB]] : []);
+    expect(ran).toEqual(row.ran ? [['b', 'go', flowOfB, null]] : []);
     if (row.line !== undefined) {
       expect(harness.logs.at(-1)).toEqual({
         source: 'workflow',
@@ -645,6 +654,57 @@ describe('workflow page part', () => {
       stages: started.drawnStages(),
       activated: started.activated,
     }).toEqual({ stages, activated });
+  });
+
+  // Breaks: a manager's command that reaches main as the user's press, which
+  // an approval of a held stage would not count, or a press that reaches main
+  // as an agent's.
+  it.each<{
+    case: string;
+    act: (started: ReturnType<typeof startWithSmallAction>) => unknown;
+    expected: [string, string | null];
+  }>([
+    {
+      case: 'stageAction with no caller',
+      act: ({ commands }) =>
+        commands().run(workflowStageActionCommand, {
+          sessionId: 'b',
+          action: 'go',
+        }),
+      expected: ['go', null],
+    },
+    {
+      case: 'stageAction with a caller',
+      act: ({ commands }) =>
+        commands().runFor(
+          workflowStageActionCommand.id,
+          { sessionId: 'b', action: 'go' },
+          { callerSessionId: 'm' },
+        ),
+      expected: ['go', 'm'],
+    },
+    {
+      case: 'cancelCountdown with a caller',
+      act: ({ harness }) =>
+        harness.started().commands.cancelCountdown({
+          arg: undefined,
+          targetSessionId: 'b',
+          callerSessionId: 'm',
+        }),
+      expected: [CANCEL_COUNTDOWN_ACTION, 'm'],
+    },
+  ])('stageAction_CarriesTheCaller $case', async ({ act, expected }) => {
+    const started = startWithSmallAction();
+
+    await act(started);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(
+      started.ran.map(([, command, , callerSessionId]) => [
+        command,
+        callerSessionId,
+      ]),
+    ).toEqual([expected]);
   });
 
   // Breaks: a click on a demo row that runs a real stage action.

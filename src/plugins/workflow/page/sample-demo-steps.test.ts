@@ -6,6 +6,8 @@ import { posixPaths } from '../../../shared/paths/posix-paths';
 import type { SessionFlow, WorkflowDraw } from '../contract';
 import { registerSampleDemoSteps } from './sample-demo-steps';
 
+const NOW = 1_000_000;
+
 // The four sample steps over fakes that append to one ordered log: each added
 // page half logs `add <id>` and its dispose `remove <id>`, each draw `draw
 // <id>` and `undraw <id>`, and each shown sample is kept in `shown`.
@@ -14,7 +16,11 @@ function registerSampleSteps() {
   const shown: SessionFlow[] = [];
   const demoSteps = createDemoStepRegistry<DemoStep>();
   registerSampleDemoSteps(
-    { demoSteps, paths: posixPaths } as unknown as PageServices,
+    {
+      demoSteps,
+      paths: posixPaths,
+      clock: { now: () => NOW },
+    } as unknown as PageServices,
     {
       showSample(flow) {
         shown.push(flow);
@@ -165,9 +171,9 @@ describe('workflow sample demo steps', () => {
     },
   );
 
-  // Breaks: a beat that shows another stage's sample, or a closed run with no
-  // plan to draw.
-  it('the Large beats show the interview, then the closed run', async () => {
+  // Breaks: a beat that shows another stage's sample or review state, or a
+  // closed run with no plan to draw.
+  it('the Large beats show the interview, the review states, then the closed run', async () => {
     const { stepOf, shown } = registerSampleSteps();
     const stage = await stepOf('workflow.large').enter(CONTEXT);
 
@@ -178,6 +184,8 @@ describe('workflow sample demo steps', () => {
     expect(
       shown.map((flow) => ({
         stage: flow.stage,
+        review: flow.review?.state ?? null,
+        countdownEndsAt: flow.countdownEndsAt,
         plan:
           flow.plan === null
             ? null
@@ -190,9 +198,23 @@ describe('workflow sample demo steps', () => {
               },
       })),
     ).toEqual([
-      { stage: 'interview', plan: null },
+      { stage: 'interview', review: null, countdownEndsAt: null, plan: null },
+      ...(['ready', 'held', 'revising', 'released'] as const).map((state) => ({
+        stage: 'planReady',
+        review: state === 'ready' ? null : state,
+        countdownEndsAt: null,
+        plan: {
+          dir: '/scratch/docs/features/daily-quests/plan-daily-quests',
+          title: 'Daily quests',
+          checked: 0,
+          total: 7,
+          counters: { reviewRounds: 0 },
+        },
+      })),
       {
         stage: 'closed',
+        review: null,
+        countdownEndsAt: null,
         plan: {
           dir: '/scratch/docs/features/daily-quests/plan-daily-quests',
           title: 'Daily quests',
@@ -202,5 +224,32 @@ describe('workflow sample demo steps', () => {
         },
       },
     ]);
+  });
+
+  // Breaks: a demo review that names another file than the plan's, or a
+  // released one still naming its reviewer.
+  it('the Large review beats name the plan file and their reviewer', async () => {
+    const { stepOf, shown } = registerSampleSteps();
+    const stage = await stepOf('workflow.large').enter(CONTEXT);
+
+    for (const beat of stage.beats) {
+      await beat.show();
+    }
+
+    expect(
+      shown
+        .filter((flow) => flow.review !== null)
+        .map((flow) => flow.review),
+    ).toEqual(
+      (['held', 'revising', 'released'] as const).map((state) => ({
+        stage: 'planReady',
+        state,
+        reviewer: state === 'released' ? null : 'sample-manager',
+        subject:
+          '/scratch/docs/features/daily-quests/plan-daily-quests/plan.md',
+        heldAt: NOW,
+        handOff: null,
+      })),
+    );
   });
 });

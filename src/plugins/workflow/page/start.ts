@@ -111,7 +111,9 @@ function managerPreviewFlows(sessionId: string): SessionFlow[] {
 // leaves: each declared action is a runtime command `workflow.<short id>`,
 // bound to its key, and runs in main through the channel, `openPlan` aside,
 // which opens the plan file in Docs mode. `cancelCountdown` stops the
-// countdown of the session it targets.
+// countdown of the session it targets. Every stage action run carries the run's
+// `callerSessionId` through `workflow.stageAction` to main, so an agent's
+// command reaches main as its row and a key or click as null.
 export const workflowPagePart: PagePart<typeof workflowManifest> = {
   manifest: workflowManifest,
   start(api: WorkflowApi) {
@@ -235,12 +237,13 @@ export const workflowPagePart: PagePart<typeof workflowManifest> = {
       badgeColor: entry.decl.badgeColor ?? DEFAULT_BADGE_COLOR,
     });
     const planPane = createPlanPane();
-    const runAction: PageBuildDeps['runAction'] = (sessionId, action) =>
-      api.channel.invoke('runAction', {
-        sessionId,
-        action,
-        callerSessionId: null,
-      });
+    const runAction: PageBuildDeps['runAction'] = (
+      sessionId,
+      action,
+      _flow,
+      callerSessionId,
+    ) =>
+      api.channel.invoke('runAction', { sessionId, action, callerSessionId });
     // Docs is read at the call: a part started with no Docs page still draws.
     const openDoc: PageBuildDeps['openDoc'] = (path) =>
       api.dependency(docsPageKey).openDoc(path);
@@ -271,8 +274,12 @@ export const workflowPagePart: PagePart<typeof workflowManifest> = {
                 targets: true,
                 ...(action.risky === true ? { risky: true } : {}),
               },
-              ({ targetSessionId }) =>
-                runOnTarget(short, targetSessionId ?? null),
+              ({ targetSessionId, callerSessionId }) =>
+                runOnTarget(
+                  short,
+                  targetSessionId ?? null,
+                  callerSessionId ?? null,
+                ),
             ),
           );
         } catch (error) {
@@ -395,28 +402,45 @@ export const workflowPagePart: PagePart<typeof workflowManifest> = {
     registerSampleDemoSteps(services, demoDeps);
 
     const runKey = keyRunner(api.commands, log);
+    // Runs `workflow.stageAction` for `sessionId`, carrying `callerSessionId`
+    // when an agent's run named one. A reporting run rejects with what the
+    // command core may already have logged.
+    function runStageAction(
+      sessionId: string,
+      action: string,
+      callerSessionId: string | null,
+    ) {
+      if (callerSessionId === null) {
+        runKey(workflowStageActionCommand, { sessionId, action });
+        return;
+      }
+      const { id } = workflowStageActionCommand;
+      api.commands
+        .runFor(id, { sessionId, action }, { callerSessionId })
+        .catch((error: unknown) =>
+          log(`command ${id} failed: ${errorText(error)}`),
+        );
+    }
     // Acts on the run's target when it names one; else on the session
     // Sessions mode shows: in any other mode the key belongs to that mode, so
     // it does nothing.
     const runOnSelected =
       (command: SessionCommand) =>
-      ({ targetSessionId }: PageCommandContext) => {
-        const sessionId = targetSessionId ?? sessions.shownSessionId();
-        if (sessionId === null) {
-          log(`no shown session for ${command}`);
-          return;
-        }
-        runKey(workflowStageActionCommand, { sessionId, action: command });
-      };
+      ({ targetSessionId, callerSessionId }: PageCommandContext) =>
+        runOnTarget(command, targetSessionId ?? null, callerSessionId ?? null);
     // Runs a stage action through the view's gate on the run's target, else
     // on the session Sessions mode shows.
-    function runOnTarget(action: string, targetSessionId: string | null) {
+    function runOnTarget(
+      action: string,
+      targetSessionId: string | null,
+      callerSessionId: string | null,
+    ) {
       const sessionId = targetSessionId ?? sessions.shownSessionId();
       if (sessionId === null) {
         log(`no shown session for ${action}`);
         return;
       }
-      runKey(workflowStageActionCommand, { sessionId, action });
+      runStageAction(sessionId, action, callerSessionId);
     }
     const toggleSidePane = () => {
       if (sessions.shownSessionId() === null) {
@@ -435,10 +459,15 @@ export const workflowPagePart: PagePart<typeof workflowManifest> = {
         toggleSidePane,
         toggleFinishedWaves: runOnSelected('toggleFinishedWaves'),
         toggleHeadless: runOnSelected('toggleHeadless'),
-        stageAction: ({ arg }) => view.runFor(arg.sessionId, arg.action),
+        stageAction: ({ arg, callerSessionId }) =>
+          view.runFor(arg.sessionId, arg.action, callerSessionId ?? null),
         openPreview: () => preview.press(),
-        cancelCountdown: ({ targetSessionId }) =>
-          runOnTarget(CANCEL_COUNTDOWN_ACTION, targetSessionId ?? null),
+        cancelCountdown: ({ targetSessionId, callerSessionId }) =>
+          runOnTarget(
+            CANCEL_COUNTDOWN_ACTION,
+            targetSessionId ?? null,
+            callerSessionId ?? null,
+          ),
       },
       exports: (consumer): WorkflowPageExports => ({
         addWorkflow: (workflow) => consumer.track(addWorkflow(workflow)),

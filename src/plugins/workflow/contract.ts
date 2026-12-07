@@ -525,10 +525,16 @@ export function isHeldForReview(flow: SessionFlow): boolean {
 // The stage's label and status, the review's word in the status's place while
 // held or revising: 'Make · plan approval', 'Build · running'.
 export function stageStatusText(stage: PageStage, flow: SessionFlow): string {
-  const word = reviewActivity(stage, flow)?.word;
-  return word === undefined
+  const word = reviewWord(stage, flow);
+  return word === null
     ? statusText(stage.label, stage.status(flow))
     : detailLine(stage.label, word);
+}
+
+// The review's word `stage` shows for `flow` while held or revising, even
+// while a turn runs; null otherwise.
+export function reviewWord(stage: PageStage, flow: SessionFlow): string | null {
+  return reviewActivity(stage, flow)?.word ?? null;
 }
 
 // A stage's status text, then what its stage adds: 'Build · running 3/9'.
@@ -833,10 +839,12 @@ export interface PageWorkflow {
   checklist?(flow: SessionFlow): ChecklistView | null;
   // Runs one of its stages' action commands for the session `workflow.stageAction`
   // names, after the engine's gate; a reject is logged and toasted.
+  // `callerSessionId` is the row whose command ran it, null for the user.
   runAction(
     sessionId: string,
     command: string,
     flow: SessionFlow,
+    callerSessionId: string | null,
   ): Promise<void>;
   // The countdown's text, null while none runs; the chip and strip tick while it
   // is not null.

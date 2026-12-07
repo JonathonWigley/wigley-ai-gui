@@ -31,6 +31,7 @@ import {
   type MarkState,
   type PageStage,
   type PageWorkflow,
+  reviewWord,
   type SessionFlow,
   type SideGroupInput,
   type SidePaneInput,
@@ -105,21 +106,26 @@ export interface WorkflowViewDeps {
 // differs from the one they last drew; `undefined`, a closed session, drops
 // that value and draws nothing.
 // Every held part draws again on `setFlow` for its session and on `redraw`, and
-// each second while it shows a countdown, the side pane aside. `setFlow`, and
-// `redraw` for each session with a chip, also set the session's row activity.
+// each second while it shows a countdown, the side pane aside. No part shows a
+// countdown while the flow holds a review record. `setFlow`, and `redraw` for
+// each session with a chip, also set the session's row activity, and log
+// `<name> tag <word>` when its word changes and `<name> tag cleared` when a word
+// gives way to none. While a review is held or revising in the flow's stage, the
+// stepper's current step reads the review's word before the stage's progress.
 // Each side pane draw sets the section's summary: `<checked>/<total>` while it
 // draws a checklist with items, else null. The side pane's list keeps its
 // scroll across those draws, and while the pane has no layout box. `setFlow`
 // also logs the session's level, trail, stage, progress and countdown, and
 // unclaimed work, when each changes; `forget` drops what it logged for a
-// session that left and its finished groups' fold.
+// session that left, its row tag included, and its finished groups' fold.
 // `setSidePaneHidden` shows or hides the side pane in every session, and
 // `toggleFinishedWaves` opens or folds one session's finished groups, which
 // show open until it folds them, logging `nothing to run` and changing nothing
 // while the input holds no finished group.
 // `mainAction` is the spec the main action runs, and `runFor` the one path that
 // runs a stage action for a session, which `workflow.stageAction` runs, through
-// the flow's `runAction`; only `toggleFinishedWaves` runs in the preview.
+// the flow's `runAction` with the row whose command ran it (`callerSessionId`,
+// null for the user); only `toggleFinishedWaves` runs in the preview.
 // `toggleHeadless` runs in any stage, with or without a workflow, and sets the
 // session's headless flag to the opposite of `isHeadless`. Each part's buttons
 // run `workflow.stageAction` for the session the part draws.
@@ -136,7 +142,11 @@ export interface WorkflowView {
   setSidePaneHidden(hidden: boolean): void;
   toggleFinishedWaves(sessionId: string): void;
   mainAction(flow: SessionFlow): StageActionSpec | null;
-  runFor(sessionId: string, command: string): Promise<void>;
+  runFor(
+    sessionId: string,
+    command: string,
+    callerSessionId: string | null,
+  ): Promise<void>;
 }
 
 type PartKind = 'chip' | 'slimChip' | 'strip' | 'sidePane';
@@ -200,6 +210,7 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
   const loggedStages = new Map<string, string>();
   const loggedProgress = new Map<string, string>();
   const countdownShown = new Set<string>();
+  const loggedTags = new Map<string, string>();
   const noWorkflowLogged = new Set<string>();
   const missingWorkflowsLogged = new Set<string>();
   const missingStagesLogged = new Set<string>();
@@ -286,12 +297,15 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
       id: step.id,
       label: step.label,
       state: stepState(index, current, status),
-      progress: index === current ? (step.statusProgress?.(flow) ?? '') : '',
+      progress: index === current ? stepProgress(step, flow) : '',
     }));
   };
 
+  // None while a review record exists, whatever its state or stage.
   const countdown = (flow: SessionFlow): string | null =>
-    pageWorkflowOf(flow)?.countdownText?.(flow, clock.now()) ?? null;
+    flow.review === null
+      ? (pageWorkflowOf(flow)?.countdownText?.(flow, clock.now()) ?? null)
+      : null;
 
   const chipInput = (
     workflow: PageWorkflow,
@@ -385,19 +399,38 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
     }
   };
 
-  const showRowActivity = (flow: SessionFlow) => {
+  const rowActivityOf = (flow: SessionFlow): RowActivity | null => {
     const stage = pageStageOf(flow);
     if (stage === null) {
-      deps.setRowActivity(flow.sessionId, null);
-      return;
+      return null;
     }
     const unseenActivity = unseen.has(flow.sessionId)
       ? (stage.unseenActivity ?? null)
       : null;
-    deps.setRowActivity(
-      flow.sessionId,
-      shownRowActivity(stage, flow) ?? unseenActivity,
-    );
+    return shownRowActivity(stage, flow) ?? unseenActivity;
+  };
+
+  // Logs the row's tag when its word differs from the one logged last; a first
+  // null logs nothing.
+  const logTag = (sessionId: string, word: string | null) => {
+    const logged = loggedTags.get(sessionId) ?? null;
+    if (word === logged) {
+      return;
+    }
+    const name = deps.nameOf(sessionId);
+    if (word === null) {
+      loggedTags.delete(sessionId);
+      log(`${name} tag cleared`);
+      return;
+    }
+    loggedTags.set(sessionId, word);
+    log(`${name} tag ${word}`);
+  };
+
+  const showRowActivity = (flow: SessionFlow) => {
+    const activity = rowActivityOf(flow);
+    deps.setRowActivity(flow.sessionId, activity);
+    logTag(flow.sessionId, activity?.word ?? null);
   };
 
   const stripInput = (
@@ -810,6 +843,7 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
       loggedStages.delete(sessionId);
       loggedProgress.delete(sessionId);
       countdownShown.delete(sessionId);
+      loggedTags.delete(sessionId);
       finishedFolded.delete(sessionId);
       busyDrawn.delete(sessionId);
       unseen.delete(sessionId);
@@ -845,7 +879,7 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
       drawSession(sessionId);
     },
     mainAction,
-    async runFor(sessionId, command) {
+    async runFor(sessionId, command, callerSessionId) {
       if (command === TOGGLE_FINISHED_WAVES) {
         view.toggleFinishedWaves(sessionId);
         return;
@@ -871,7 +905,12 @@ export function createWorkflowView(deps: WorkflowViewDeps): WorkflowView {
         return;
       }
       try {
-        await workflow.runAction(sessionId, spec.command, flow);
+        await workflow.runAction(
+          sessionId,
+          spec.command,
+          flow,
+          callerSessionId,
+        );
       } catch (error) {
         log(`${spec.command} not run in ${name}: ${errorText(error)}`);
         deps.toast(`Workflow: ${errorText(error)}`, 'error');
@@ -918,6 +957,14 @@ function stepperStages(
     const holder = slot.includes(stage) ? stage : slot[slot.length - 1];
     return each === holder;
   });
+}
+
+// What follows the current step's label: the review's word while held or
+// revising, then the stage's own progress.
+function stepProgress(step: PageStage, flow: SessionFlow): string {
+  const word = reviewWord(step, flow);
+  const review = word === null ? '' : ` · ${word}`;
+  return review + (step.statusProgress?.(flow) ?? '');
 }
 
 // The state of the stepper's step at `index` while the flow's stage is the

@@ -24,6 +24,7 @@ import {
   type WorkflowDraw,
   type WorkflowKit,
 } from '../contract';
+import { sampleStageReview } from '../declared/preview';
 import { newFlow } from '../flow';
 import { createStageList } from '../stage-list';
 import { testWorkflowKit } from './engine-parts.test-support';
@@ -277,7 +278,7 @@ describe('workflow view', () => {
     const run = setUp(previews);
     run.put(flow);
 
-    await run.view.runFor('a', command);
+    await run.view.runFor('a', command, null);
 
     expect(run.held.runAction).not.toHaveBeenCalled();
     expect(run.logged.at(-1)).toBe(line);
@@ -340,7 +341,7 @@ describe('workflow view', () => {
       .sidePartFor(small.workflow)
       .build(asHtml(new FakeElement('div')), 'a', NO_SECTION);
 
-    await view.runFor('a', 'toggleFinishedWaves');
+    await view.runFor('a', 'toggleFinishedWaves', null);
     await settle();
 
     expect(logged.at(-1)).toBe('finished waves folded in proj');
@@ -503,12 +504,19 @@ describe('workflow view over several workflows', () => {
     const flow = { ...flowOf('b'), sessionId: 's1' };
     put(flow);
 
-    await view.runFor('s1', 'b');
+    await view.runFor('s1', 'b', null);
+    await view.runFor('s1', 'b', 'm');
     const calls = { a: a.runAction.mock.calls, b: [...b.runAction.mock.calls] };
     b.runAction.mockRejectedValueOnce(new Error('boom'));
-    await view.runFor('s1', 'b');
+    await view.runFor('s1', 'b', null);
 
-    expect(calls).toEqual({ a: [], b: [['s1', 'b', flow]] });
+    expect(calls).toEqual({
+      a: [],
+      b: [
+        ['s1', 'b', flow, null],
+        ['s1', 'b', flow, 'm'],
+      ],
+    });
     expect(logged.at(-1)).toBe('b not run in proj: boom');
     expect(toasts).toEqual(['Workflow: boom']);
   });
@@ -1343,7 +1351,7 @@ describe('workflow view headless', () => {
       }
       run.refusal.headless = refusal ?? null;
 
-      await run.view.runFor('a', 'toggleHeadless');
+      await run.view.runFor('a', 'toggleHeadless', null);
 
       expect(run.headlessSets).toEqual(sets);
       expect(run.logged.at(-1)).toBe(line);
@@ -1481,6 +1489,190 @@ describe('workflow view unseen word', () => {
       expect(rowActivities.get('a')?.word ?? null).toBe(word);
     },
   );
+});
+
+describe('workflow view review hold', () => {
+  const READY_WORD: RowActivity = {
+    word: 'ready to make',
+    tone: 'attention',
+    rank: 15,
+  };
+  const HELD_WORD: RowActivity = {
+    word: 'plan approval',
+    tone: 'idle',
+    rank: 15,
+  };
+  const HELD: Partial<SessionFlow> = {
+    review: sampleStageReview('planReady', 'held', 'plan.md', NOW),
+  };
+  const REVISING: Partial<SessionFlow> = {
+    review: sampleStageReview('planReady', 'revising', 'plan.md', NOW),
+  };
+  const RELEASED: Partial<SessionFlow> = {
+    review: sampleStageReview('planReady', 'released', 'plan.md', NOW),
+  };
+  const REVISING_BUSY: Partial<SessionFlow> = {
+    ...REVISING,
+    turnRunning: true,
+  };
+
+  // `setUp`'s view with the stub's `planReady` stage, `Make`, ready, which
+  // declares a review and says `ready to make` on the row.
+  function setUpReviewed() {
+    const run = setUp();
+    run.stages.add(
+      stageOf('planReady', 'Make', 45, {
+        status: () => 'ready',
+        rowActivity: READY_WORD,
+        review: { heldActivity: HELD_WORD, revisingWord: 'revising' },
+      }),
+    );
+    return run;
+  }
+
+  const tagLines = (logged: readonly string[]) =>
+    logged.filter((line) => line.startsWith('proj tag '));
+
+  // Breaks: a tag line repeated on every draw, missing on a change, or naming
+  // the wrong word.
+  it.each<{
+    name: string;
+    flows: { stage: string; fields: Partial<SessionFlow> }[];
+    lines: string[];
+  }>([
+    {
+      name: 'held',
+      flows: [{ stage: 'planReady', fields: HELD }],
+      lines: ['proj tag plan approval'],
+    },
+    {
+      name: 'the same held flow again',
+      flows: [
+        { stage: 'planReady', fields: HELD },
+        { stage: 'planReady', fields: HELD },
+      ],
+      lines: ['proj tag plan approval'],
+    },
+    {
+      name: 'revising, a turn running, then released',
+      flows: [
+        { stage: 'planReady', fields: HELD },
+        { stage: 'planReady', fields: REVISING },
+        { stage: 'planReady', fields: REVISING_BUSY },
+        { stage: 'planReady', fields: RELEASED },
+      ],
+      lines: [
+        'proj tag plan approval',
+        'proj tag revising',
+        'proj tag cleared',
+        'proj tag ready to make',
+      ],
+    },
+    {
+      name: 'a first idle flow with no tag',
+      flows: [{ stage: 'build', fields: {} }],
+      lines: [],
+    },
+  ])('rowTag_EachChange_LogsOnce ($name)', ({ flows, lines }) => {
+    const { put, logged } = setUpReviewed();
+
+    for (const { stage, fields } of flows) {
+      put(flowOf('stub', fields, stage));
+    }
+
+    expect(tagLines(logged)).toEqual(lines);
+  });
+
+  // Breaks: a session that comes back after `forget` and never logs its tag.
+  it('rowTag_AfterForget_LogsAgain', () => {
+    const { view, put, logged } = setUpReviewed();
+
+    put(flowOf('stub', HELD, 'planReady'));
+    view.forget('a');
+    put(flowOf('stub', HELD, 'planReady'));
+
+    expect(tagLines(logged)).toEqual([
+      'proj tag plan approval',
+      'proj tag plan approval',
+    ]);
+  });
+
+  // Breaks: a held row that draws the stage's own tag, or its emphasis.
+  it('rowTag_Held_ReadsTheHeldActivity', () => {
+    const { put, rowActivities } = setUpReviewed();
+
+    put(flowOf('stub', HELD, 'planReady'));
+
+    expect(rowActivities.get('a')).toEqual(HELD_WORD);
+  });
+
+  // Breaks: the strip's step without the review word, or with it on a record
+  // that does not hold the stage.
+  it.each<{ name: string; fields: Partial<SessionFlow>; progress: string }>([
+    { name: 'no record', fields: {}, progress: '' },
+    { name: 'held', fields: HELD, progress: ' · plan approval' },
+    { name: 'revising', fields: REVISING, progress: ' · revising' },
+    { name: 'released', fields: RELEASED, progress: '' },
+    {
+      name: 'held in another stage',
+      fields: { review: sampleStageReview('build', 'held', 'plan.md', NOW) },
+      progress: '',
+    },
+  ])('strip_ReviewRecord_StepWord ($name)', ({ fields, progress }) => {
+    const { view, held, put } = setUpReviewed();
+    view.stripPart.build(asHtml(new FakeElement('div')), 'a');
+
+    put(flowOf('stub', fields, 'planReady'));
+
+    const current = held.strips
+      .at(-1)
+      ?.steps.find((step) => step.id === 'planReady');
+    expect(current?.progress).toBe(progress);
+  });
+
+  // Breaks: the step word replacing the review's status text outside the
+  // stepper; the side pane copies the strip input's status line.
+  it.each<{ fields: Partial<SessionFlow>; line: string }>([
+    { fields: HELD, line: 'Make · plan approval' },
+    { fields: REVISING, line: 'Make · revising' },
+    { fields: RELEASED, line: 'Make · ready' },
+  ])('statusLine_ReviewRecord_ReadsStageStatusText ($line)', ({
+    fields,
+    line,
+  }) => {
+    const { view, held, put } = setUpReviewed();
+    view.stripPart.build(asHtml(new FakeElement('div')), 'a');
+
+    put(flowOf('stub', fields, 'planReady'));
+
+    expect(held.strips.at(-1)?.statusLine).toBe(line);
+  });
+
+  // Breaks: a countdown drawn while a review holds the stage, before main's
+  // pause lands.
+  it('countdown_ReviewRecord_ShowsNone', () => {
+    const { view, workflows, put, logged, sets } = setUp();
+    const small = stubWorkflow('small', undefined, {
+      countdownText: () => '5s',
+    });
+    workflows.push(small.workflow);
+    view.chipPart.build(asHtml(new FakeElement('div')), 'a');
+    view.stripPart.build(asHtml(new FakeElement('div')), 'a');
+
+    put(
+      flowOf('small', {
+        countdownEndsAt: NOW + 5000,
+        review: sampleStageReview('build', 'held', 'plan.md', NOW),
+      }),
+    );
+
+    expect({
+      chip: small.chips.at(-1)?.countdown,
+      strip: small.strips.at(-1)?.countdown,
+      sets: sets.length,
+      shown: logged.some((line) => line.startsWith('countdown shown')),
+    }).toEqual({ chip: null, strip: null, sets: 0, shown: false });
+  });
 });
 
 describe('topRunningActivity', () => {
