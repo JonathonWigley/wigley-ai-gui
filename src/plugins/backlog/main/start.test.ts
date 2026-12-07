@@ -254,6 +254,14 @@ function fakeGit() {
     commitSubject: vi.fn<Git['commitSubject']>(async () => null),
     branches: vi.fn<Git['branches']>(async () => []),
     commitsMatching: vi.fn<Git['commitsMatching']>(async () => []),
+    worktreeContentId: vi.fn<Git['worktreeContentId']>(async () => {
+      throw new Error('no content id in this fake');
+    }),
+    mergeBase: vi.fn<Git['mergeBase']>(async () => null),
+    defaultRemoteBranch: vi.fn<Git['defaultRemoteBranch']>(async () => null),
+    changes: vi.fn<Git['changes']>(async () => []),
+    addedLines: vi.fn<Git['addedLines']>(async () => []),
+    commitsBetween: vi.fn<Git['commitsBetween']>(async () => []),
   } satisfies Git;
 }
 

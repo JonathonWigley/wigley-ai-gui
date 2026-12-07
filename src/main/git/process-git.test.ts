@@ -2,20 +2,25 @@ import { execFileSync } from 'node:child_process';
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
+  readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Git } from '../../contracts/git';
-import type { ProcessResult } from '../../contracts/processes';
+import type { ProcessResult, ProcessRunner } from '../../contracts/processes';
 import { FakeProcesses } from '../../shared/fake-processes';
 import { createMemoryFiles } from '../../shared/memory-files';
 import { osPlatform } from '../../shared/os-platform';
 import { posixPaths } from '../../shared/paths/posix-paths';
 import { windowsPaths } from '../../shared/paths/windows-paths';
+import { createNodeFiles } from '../files/node-files';
 import { hostNodeProcesses } from '../processes/node-processes.test-support';
 import { createProcessGit } from './process-git';
 
@@ -519,18 +524,10 @@ describe('createProcessGit', () => {
     expect(await test.git.fileAt(ROOT, SHA_B, 'docs/followups.md')).toBe(text);
   });
 
-  const FROM_REV_PARSE = git(
-    'rev-parse',
-    '--verify',
-    '--quiet',
-    'origin/main^{commit}',
-  );
-  const TO_REV_PARSE = git(
-    'rev-parse',
-    '--verify',
-    '--quiet',
-    'feature/x^{commit}',
-  );
+  // `countCommits` peels each ref to its commit, `diffStat` to its tree.
+  function revParse(ref: string, kind: 'commit' | 'tree'): string[] {
+    return git('rev-parse', '--verify', '--quiet', `${ref}^{${kind}}`);
+  }
   const REV_LIST = git('rev-list', '--count', `${SHA_A}..${SHA_B}`);
   const NUMSTAT = git(
     'diff',
@@ -545,12 +542,13 @@ describe('createProcessGit', () => {
   // so running it rejects.
   function scriptRange(
     test: ReturnType<typeof setUp>,
+    kind: 'commit' | 'tree',
     from: ProcessResult,
     to: ProcessResult | null,
   ) {
-    test.processes.script('git', FROM_REV_PARSE, from);
+    test.processes.script('git', revParse('origin/main', kind), from);
     if (to !== null) {
-      test.processes.script('git', TO_REV_PARSE, to);
+      test.processes.script('git', revParse('feature/x', kind), to);
     }
   }
 
@@ -589,7 +587,7 @@ describe('createProcessGit', () => {
     },
   ])('countCommits when $case', async ({ from, to, revList, result, runs }) => {
     const test = setUp();
-    scriptRange(test, from, to);
+    scriptRange(test, 'commit', from, to);
     if (revList !== null) {
       test.processes.script('git', REV_LIST, revList);
     }
@@ -639,7 +637,7 @@ describe('createProcessGit', () => {
     },
   ])('diffStat when $case', async ({ from, to, numstat, result, runs }) => {
     const test = setUp();
-    scriptRange(test, from, to);
+    scriptRange(test, 'tree', from, to);
     if (numstat !== null) {
       test.processes.script('git', NUMSTAT, numstat);
     }
@@ -715,7 +713,7 @@ describe('createProcessGit', () => {
     'countCommitsAndDiffStat_ExitsNonZero_RejectsNamingTheRun ($case)',
     async ({ call, from, to, run, error, ranRun }) => {
       const test = setUp();
-      scriptRange(test, from, to);
+      scriptRange(test, call === diffStatCall ? 'tree' : 'commit', from, to);
       test.processes.script('git', REV_LIST, BAD_REVISION);
       test.processes.script('git', NUMSTAT, BAD_REVISION);
 
@@ -1099,6 +1097,13 @@ describe('createProcessGit', () => {
       test.git.commitsMatching(ROOT, 'PROJ-7', null),
     ).rejects.toThrow('git log exited 128');
   });
+
+  it('addedLines_NoPaths_RunsNothing', async () => {
+    const test = setUp();
+
+    expect(await test.git.addedLines(ROOT, SHA_A, SHA_B, [])).toEqual([]);
+    expect(test.processes.runs).toEqual([]);
+  });
 });
 
 // The real-clone test runs the machine's git, which a machine without git on
@@ -1112,15 +1117,20 @@ const gitOnPath = (() => {
   }
 })();
 
+const isWindows = osPlatform(process.platform) === 'windows';
+
 describe('createProcessGit over a real clone', () => {
   const processes = hostNodeProcesses();
-  // The real clone's paths are this machine's, so its OS's adapter reads them.
-  const adapter = createProcessGit({
-    processes,
-    files: createMemoryFiles(),
-    paths:
-      osPlatform(process.platform) === 'windows' ? windowsPaths : posixPaths,
-  });
+  // The real clone's paths are this machine's, so its OS's adapters read and
+  // copy them.
+  const deps = {
+    files: createNodeFiles({
+      trashItem: () => Promise.reject(new Error('no git test trashes')),
+      os: osPlatform(process.platform),
+    }),
+    paths: isWindows ? windowsPaths : posixPaths,
+  };
+  const adapter = createProcessGit({ processes, ...deps });
   let root = '';
 
   afterEach(() => {
@@ -1454,6 +1464,240 @@ describe('createProcessGit over a real clone', () => {
       for (const branch of branches) {
         expect(Date.parse(branch.at)).not.toBeNaN();
       }
+    },
+  );
+
+  function writeFiles(texts: Record<string, string>) {
+    for (const [file, text] of Object.entries(texts)) {
+      writeFileSync(path.join(root, file), text);
+    }
+  }
+
+  async function commitFiles(subject: string, texts: Record<string, string>) {
+    writeFiles(texts);
+    await run('add', '--', ...Object.keys(texts));
+    await run('commit', '--quiet', '-m', subject);
+  }
+
+  // The temp index files and their copies' temp files left in the git folder.
+  function contentIdLeftovers(): string[] {
+    return readdirSync(path.join(root, '.git')).filter((name) =>
+      name.includes('wigley-content-id-'),
+    );
+  }
+
+  async function treePaths(tree: string): Promise<string[]> {
+    const listing = await run('ls-tree', '-r', '--name-only', '-z', tree);
+    return listing.split('\0').filter((name) => name !== '');
+  }
+
+  it.skipIf(!gitOnPath)(
+    'worktreeContentId_StagedUnstagedAndUntracked_TreeHoldsAllIndexUntouched',
+    async () => {
+      isolateGitConfig();
+      root = mkdtempSync(path.join(tmpdir(), 'process-git-'));
+      await run('init', '--quiet', '--initial-branch=main');
+      await commitFiles('base', {
+        '.gitignore': 'ignored.md\n',
+        'a.md': '1\n',
+      });
+      writeFiles({ 'staged.md': 's\n' });
+      await run('add', '--', 'staged.md');
+      writeFiles({ 'a.md': '1\n2\n', 'new.md': 'n\n', 'ignored.md': 'i\n' });
+      // `status` may refresh the index, so it runs before the bytes are read.
+      const statusBefore = await run('status', '--porcelain');
+      const indexPath = path.join(root, '.git', 'index');
+      const indexBefore = readFileSync(indexPath);
+
+      const contentId = await adapter.worktreeContentId(root);
+
+      expect(readFileSync(indexPath).equals(indexBefore)).toBe(true);
+      expect(await run('status', '--porcelain')).toBe(statusBefore);
+      expect(await treePaths(contentId)).toEqual([
+        '.gitignore',
+        'a.md',
+        'new.md',
+        'staged.md',
+      ]);
+      expect(await run('show', `${contentId}:a.md`)).toBe('1\n2\n');
+      expect(contentIdLeftovers()).toEqual([]);
+      expect(await adapter.worktreeContentId(root)).toBe(contentId);
+    },
+  );
+
+  it.skipIf(!gitOnPath)(
+    'worktreeContentId_NoIndexYet_TreeHoldsUntrackedFile',
+    async () => {
+      isolateGitConfig();
+      root = mkdtempSync(path.join(tmpdir(), 'process-git-'));
+      await run('init', '--quiet');
+      writeFiles({ 'a.md': 'a\n' });
+
+      const contentId = await adapter.worktreeContentId(root);
+
+      expect(await treePaths(contentId)).toEqual(['a.md']);
+      expect(contentIdLeftovers()).toEqual([]);
+    },
+  );
+
+  it.skipIf(!gitOnPath)(
+    'worktreeContentId_WriteTreeFails_RejectsAndLeavesNoTempIndex',
+    async () => {
+      isolateGitConfig();
+      root = mkdtempSync(path.join(tmpdir(), 'process-git-'));
+      await run('init', '--quiet');
+      await commitFiles('base', { 'a.md': 'a\n' });
+      writeFiles({ 'b.md': 'b\n' });
+      const failingWriteTree: ProcessRunner = {
+        ...processes,
+        run: (command, args, options) =>
+          args.includes('write-tree')
+            ? Promise.resolve(exited(128, '', 'fatal: forced'))
+            : processes.run(command, args, options),
+      };
+      const failing = createProcessGit({
+        processes: failingWriteTree,
+        ...deps,
+      });
+
+      await expect(failing.worktreeContentId(root)).rejects.toThrow(
+        'git write-tree exited 128: fatal: forced',
+      );
+      expect(contentIdLeftovers()).toEqual([]);
+    },
+  );
+
+  it.skipIf(!gitOnPath)(
+    'changesAddedLinesAndDiffStat_HeadToContentId_DeletedRenamedAndSkipLine',
+    async () => {
+      isolateGitConfig();
+      root = mkdtempSync(path.join(tmpdir(), 'process-git-'));
+      await run('init', '--quiet');
+      await commitFiles('base', {
+        'a.test.ts': "it('a');\n",
+        'b.test.ts': "describe('b', () => {\n  it('y');\n});\n",
+        'old.md': 'one\ntwo\nthree\n',
+      });
+      rmSync(path.join(root, 'a.test.ts'));
+      renameSync(path.join(root, 'old.md'), path.join(root, 'new.md'));
+      writeFiles({
+        'b.test.ts':
+          "describe('b', () => {\n  it('y');\n  it.skip('x');\n});\n++ x\n",
+        'q "t".ts': 'q\n',
+      });
+      const contentId = await adapter.worktreeContentId(root);
+
+      const changes = await adapter.changes(root, 'HEAD', contentId);
+      const added = await adapter.addedLines(root, 'HEAD', contentId, [
+        'a.test.ts',
+        'b.test.ts',
+        'q "t".ts',
+      ]);
+
+      const sorted = [...changes].sort((x, y) => x.path.localeCompare(y.path));
+      expect(sorted).toEqual([
+        { path: 'a.test.ts', status: 'deleted', from: null },
+        { path: 'b.test.ts', status: 'modified', from: null },
+        { path: 'new.md', status: 'renamed', from: 'old.md' },
+        { path: 'q "t".ts', status: 'added', from: null },
+      ]);
+      expect(added).toEqual([
+        { path: 'b.test.ts', line: 3, text: "  it.skip('x');" },
+        { path: 'b.test.ts', line: 5, text: '++ x' },
+        { path: 'q "t".ts', line: 1, text: 'q' },
+      ]);
+      expect(await adapter.diffStat(root, 'HEAD', contentId)).toEqual({
+        files: 4,
+        added: 3,
+        removed: 1,
+      });
+    },
+  );
+
+  it.skipIf(!gitOnPath || isWindows)(
+    'changes_FileTurnedSymlink_Modified',
+    async () => {
+      isolateGitConfig();
+      root = mkdtempSync(path.join(tmpdir(), 'process-git-'));
+      await run('init', '--quiet');
+      await commitFiles('base', { 'a.md': 'a\n', 'link.md': 'l\n' });
+      rmSync(path.join(root, 'link.md'));
+      symlinkSync('a.md', path.join(root, 'link.md'));
+
+      const contentId = await adapter.worktreeContentId(root);
+
+      expect(await adapter.changes(root, 'HEAD', contentId)).toEqual([
+        { path: 'link.md', status: 'modified', from: null },
+      ]);
+    },
+  );
+
+  it.skipIf(!gitOnPath).each([
+    {
+      case: 'origin/HEAD set',
+      refs: ['origin/trunk', 'origin/main'],
+      originHead: 'refs/remotes/origin/trunk',
+      branch: 'origin/trunk',
+    },
+    {
+      case: 'only origin/main',
+      refs: ['origin/main'],
+      originHead: null,
+      branch: 'origin/main',
+    },
+    { case: 'no origin', refs: [], originHead: null, branch: null },
+  ])(
+    'defaultRemoteBranch_RemoteRefs_TargetOrMainOrNull ($case)',
+    async ({ refs, originHead, branch }) => {
+      isolateGitConfig();
+      root = mkdtempSync(path.join(tmpdir(), 'process-git-'));
+      await run('init', '--quiet', '--initial-branch=main');
+      await run('commit', '--quiet', '--allow-empty', '-m', 'first');
+      for (const ref of refs) {
+        await run('update-ref', `refs/remotes/${ref}`, 'HEAD');
+      }
+      if (originHead !== null) {
+        await run('symbolic-ref', 'refs/remotes/origin/HEAD', originHead);
+      }
+
+      expect(await adapter.defaultRemoteBranch(root)).toBe(branch);
+    },
+  );
+
+  it.skipIf(!gitOnPath)('mergeBase_RealClone_ForkPointOrNull', async () => {
+    isolateGitConfig();
+    await initMainAndSide();
+    const first = (await run('rev-parse', 'main~1')).trim();
+    await run('checkout', '--quiet', '--orphan', 'unrelated');
+    await run('commit', '--quiet', '--allow-empty', '-m', 'unrelated');
+
+    expect(await adapter.mergeBase(root, 'main', 'side')).toBe(first);
+    expect(await adapter.mergeBase(root, 'main', 'unrelated')).toBeNull();
+    expect(await adapter.mergeBase(root, 'main', 'nope')).toBeNull();
+  });
+
+  it.skipIf(!gitOnPath)(
+    'commitsBetween_OnePushedOneNot_NewestFirstWithPushed',
+    async () => {
+      isolateGitConfig();
+      root = mkdtempSync(path.join(tmpdir(), 'process-git-'));
+      const origin = path.join(root, 'origin.git');
+      const clone = path.join(root, 'clone');
+      await run('init', '--quiet', '--bare', origin);
+      await run('clone', '--quiet', origin, clone);
+      const inClone = (...args: string[]) => run('-C', clone, ...args);
+      await inClone('commit', '--quiet', '--allow-empty', '-m', 'zero');
+      const zero = (await inClone('rev-parse', 'HEAD')).trim();
+      await inClone('commit', '--quiet', '--allow-empty', '-m', 'pushed');
+      await inClone('push', '--quiet', 'origin', 'HEAD:refs/heads/main');
+      const pushed = (await inClone('rev-parse', 'HEAD')).trim();
+      await inClone('commit', '--quiet', '--allow-empty', '-m', 'local');
+      const local = (await inClone('rev-parse', 'HEAD')).trim();
+
+      expect(await adapter.commitsBetween(clone, zero, 'HEAD')).toEqual([
+        { sha: local, subject: 'local', pushed: false },
+        { sha: pushed, subject: 'pushed', pushed: true },
+      ]);
     },
   );
 });

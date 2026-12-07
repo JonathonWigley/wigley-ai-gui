@@ -607,8 +607,8 @@ const CORE_LAYERS: Record<string, LayerRule> = {
     packages: ['node:'],
   },
   'src/main/git': { layers: ['src/contracts'], packages: ['node:'] },
-  // Over the shared fakes, and a commit in a real temporary clone through the
-  // real process runner.
+  // Over the shared fakes, and real temporary clones through the real process
+  // runner and file adapter.
   'src/main/git/process-git.test.ts': {
     layers: [
       'src/contracts',
@@ -617,6 +617,7 @@ const CORE_LAYERS: Record<string, LayerRule> = {
       'src/main/git',
       'src/main/processes',
       'src/main/processes/node-processes.test-support.ts',
+      'src/main/files',
     ],
     packages: ['node:'],
   },

@@ -34,6 +34,29 @@ export interface GitWorktree {
   readonly isMain: boolean;
 }
 
+// One file a diff between two trees changed. A type change (a file turned
+// symlink) counts as `modified`.
+export interface GitChange {
+  path: string;
+  status: 'added' | 'modified' | 'deleted' | 'renamed';
+  // The old path of a rename; null otherwise.
+  from: string | null;
+}
+
+// One line a diff added, numbered on the new side from 1.
+export interface GitAddedLine {
+  path: string;
+  line: number;
+  text: string;
+}
+
+// One commit of a range, and whether any remote-tracking branch holds it.
+export interface GitPushedCommit {
+  sha: string;
+  subject: string;
+  pushed: boolean;
+}
+
 // One branch of a clone, local or remote-tracking.
 export interface GitBranch {
   // Without `refs/heads/`; a remote branch keeps its remote (`origin/x`).
@@ -46,8 +69,8 @@ export interface GitBranch {
 // A clone's git state and the one write the app makes to it. `root` is a
 // clone's top folder, as `topLevel` returns it; paths in and out are relative
 // to it, `/`-separated. Every method but `topLevel`, `originRepoName`,
-// `currentBranch`, `hasUpstream`, `fetch`, `lastFetch`, `remoteHeads` and
-// `commitSubject` rejects `git <name> exited <code>: <stderr>` on a failed run;
+// `currentBranch`, `hasUpstream`, `fetch`, `lastFetch`, `remoteHeads`,
+// `commitSubject`, `mergeBase` and `defaultRemoteBranch` rejects `git <name> exited <code>: <stderr>` on a failed run;
 // every method but `fetch`, `lastFetch` and `remoteHeads` rejects when git
 // cannot start.
 export interface Git {
@@ -100,9 +123,9 @@ export interface Git {
   // How many commits `to` reaches that `from` does not (`from..to`); 0 when
   // `to` is an ancestor of `from`. Null when either names no commit.
   countCommits(root: string, from: string, to: string): Promise<number | null>;
-  // The files changed from commit `from` to commit `to`, and the lines added
-  // and removed over them; a rename counts as one file, and a binary file as
-  // one file with no lines. Null when either names no commit.
+  // The files changed from `from` to `to`, commits or trees, and the lines
+  // added and removed over them; a rename counts as one file, and a binary
+  // file as one file with no lines. Null when either names no tree.
   diffStat(root: string, from: string, to: string): Promise<DiffStat | null>;
   // The newest `limit` non-merge commits touching any of `paths`, newest first;
   // `[]` for a path with no history, and for an empty `paths`, running nothing.
@@ -146,4 +169,33 @@ export interface Git {
     pattern: string,
     since: string | null,
   ): Promise<GitCommit[]>;
+  // The id of a tree holding the clone's working files as they are now,
+  // staged, unstaged and untracked alike, ignored files left out; the same
+  // files give the same id. Writes blobs to the object store, never the
+  // clone's index or working files.
+  worktreeContentId(root: string): Promise<string>;
+  // The best common ancestor of commits `a` and `b`; null when they share
+  // none, or when either names no object (an unknown ref, an unborn HEAD).
+  mergeBase(root: string, a: string, b: string): Promise<string | null>;
+  // `origin/HEAD`'s target, such as `origin/main`; else `origin/main` when it
+  // names a commit; else null, as for a clone with no origin.
+  defaultRemoteBranch(root: string): Promise<string | null>;
+  // Every file changed from `from` to `to`, commits or trees, renames found.
+  changes(root: string, from: string, to: string): Promise<GitChange[]>;
+  // The lines added from `from` to `to`, commits or trees, in the files at
+  // `paths` (matched literally), renames not followed; `[]` for an empty
+  // `paths`, running nothing.
+  addedLines(
+    root: string,
+    from: string,
+    to: string,
+    paths: readonly string[],
+  ): Promise<GitAddedLine[]>;
+  // The commits `to` reaches that `from` does not, merges included, newest
+  // first; `pushed` when a remote-tracking branch reaches the commit.
+  commitsBetween(
+    root: string,
+    from: string,
+    to: string,
+  ): Promise<GitPushedCommit[]>;
 }

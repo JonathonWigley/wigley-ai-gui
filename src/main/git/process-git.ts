@@ -1,14 +1,20 @@
-import type { Files } from '../../contracts/files';
+import { type Files, isMissingFile } from '../../contracts/files';
 import type {
   DiffStat,
   Git,
+  GitAddedLine,
   GitBranch,
+  GitChange,
   GitCommit,
+  GitPushedCommit,
   GitRemoteHead,
   GitWorktree,
 } from '../../contracts/git';
 import type { Paths } from '../../contracts/paths';
-import type { ProcessRunner } from '../../contracts/processes';
+import type {
+  ProcessRunner,
+  ProcessRunOptions,
+} from '../../contracts/processes';
 
 // How long `remoteHeads` waits on origin before it gives up.
 const REMOTE_HEADS_TIMEOUT_MS = 15000;
@@ -17,20 +23,54 @@ const REMOTE_HEADS_TIMEOUT_MS = 15000;
 // or a ref name.
 const SHA = /^[0-9a-f]{4,40}$/i;
 
+// What `merge-base` prints, under `LC_ALL=C`, for a name that resolves to
+// no object.
+const NO_OBJECT = 'Not a valid object name';
+
+// The `GitChange` status of each `diff --name-status` letter but `M` and `T`.
+const CHANGE_STATUSES: Readonly<Record<string, GitChange['status']>> = {
+  A: 'added',
+  D: 'deleted',
+  R: 'renamed',
+};
+
+// A unified diff's hunk header: `@@ -<old start>[,<old count>] +<new
+// start>[,<new count>] @@`; a count left out is 1.
+const HUNK_HEADER = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
+
+// The character each backslash escape in a C-quoted git path stands for.
+const C_ESCAPES: Readonly<Record<string, string>> = {
+  a: '\x07',
+  b: '\b',
+  t: '\t',
+  n: '\n',
+  v: '\v',
+  f: '\f',
+  r: '\r',
+  '"': '"',
+  '\\': '\\',
+};
+
 interface ProcessGitDeps {
   processes: ProcessRunner;
   files: Files;
   paths: Paths;
 }
 
-// `Git` over the `git` on the PATH, one run per call (two for `fileAt`, up to
-// two for `currentBranch`, up to three for `countCommits` and `diffStat`), each
-// as `git -C <root> …`.
+// `Git` over the `git` on the PATH, one run per call (two for `fileAt` and
+// `commitsBetween`, up to two for `currentBranch` and `defaultRemoteBranch`,
+// up to three for `countCommits` and `diffStat`, three for
+// `worktreeContentId`), each as `git -C <root> …`.
 export function createProcessGit(deps: ProcessGitDeps): Git {
   const { processes } = deps;
-  const resolveCommit = async (
+  // Numbers each `worktreeContentId` call's temp index in this process.
+  let contentIdCalls = 0;
+  // The full id of the `kind` object `ref` names, peeling a commit to its
+  // tree for `tree`; null when it names none.
+  const resolveObject = async (
     root: string,
     ref: string,
+    kind: 'commit' | 'tree',
   ): Promise<string | null> => {
     const result = await processes.run('git', [
       '-C',
@@ -38,9 +78,9 @@ export function createProcessGit(deps: ProcessGitDeps): Git {
       'rev-parse',
       '--verify',
       '--quiet',
-      `${ref}^{commit}`,
+      `${ref}^{${kind}}`,
     ]);
-    // With `--quiet`, a ref that names no commit exits 1; above 1 is a
+    // With `--quiet`, a ref that names no such object exits 1; above 1 is a
     // broken or missing clone, which must not read as "no such ref".
     if (result.code === 0) {
       return result.stdout.trim();
@@ -52,18 +92,21 @@ export function createProcessGit(deps: ProcessGitDeps): Git {
       `git rev-parse exited ${String(result.code)}: ${result.stderr.trim()}`,
     );
   };
-  // Both refs' commit shas, `from` resolved first; null at the first that
-  // names no commit, with nothing more run.
+  const resolveCommit = (root: string, ref: string): Promise<string | null> =>
+    resolveObject(root, ref, 'commit');
+  // Both refs' `kind` object ids, `from` resolved first; null at the first
+  // that names none, with nothing more run.
   const resolveRange = async (
     root: string,
     from: string,
     to: string,
+    kind: 'commit' | 'tree',
   ): Promise<{ fromSha: string; toSha: string } | null> => {
-    const fromSha = await resolveCommit(root, from);
+    const fromSha = await resolveObject(root, from, kind);
     if (fromSha === null) {
       return null;
     }
-    const toSha = await resolveCommit(root, to);
+    const toSha = await resolveObject(root, to, kind);
     return toSha === null ? null : { fromSha, toSha };
   };
   return {
@@ -251,7 +294,7 @@ export function createProcessGit(deps: ProcessGitDeps): Git {
       ]);
     },
     countCommits: async (root, from, to) => {
-      const range = await resolveRange(root, from, to);
+      const range = await resolveRange(root, from, to, 'commit');
       if (range === null) {
         return null;
       }
@@ -265,7 +308,7 @@ export function createProcessGit(deps: ProcessGitDeps): Git {
       return Number.parseInt(output.trim(), 10);
     },
     diffStat: async (root, from, to) => {
-      const range = await resolveRange(root, from, to);
+      const range = await resolveRange(root, from, to, 'tree');
       if (range === null) {
         return null;
       }
@@ -408,7 +451,269 @@ export function createProcessGit(deps: ProcessGitDeps): Git {
         ]),
       );
     },
+    worktreeContentId: async (root) => {
+      contentIdCalls += 1;
+      const suffix = `${String(process.pid)}-${String(contentIdCalls)}`;
+      const tempName = `wigley-content-id-${suffix}`;
+      const output = await gitOutput(processes, 'rev-parse', [
+        '-C',
+        root,
+        'rev-parse',
+        '--git-path',
+        'index',
+        '--git-path',
+        tempName,
+      ]);
+      const [index, tempIndex] = output
+        .trim()
+        .split('\n')
+        .map((gitPath) => fullGitPath(root, gitPath, deps.paths));
+      try {
+        // Seeded from the real index, `add` rehashes only the files whose
+        // stat changed.
+        await copyIfPresent(deps.files, index, tempIndex);
+        const options = { setEnv: { GIT_INDEX_FILE: tempIndex } };
+        await gitOutput(processes, 'add', ['-C', root, 'add', '-A'], options);
+        const tree = await gitOutput(
+          processes,
+          'write-tree',
+          ['-C', root, 'write-tree'],
+          options,
+        );
+        return tree.trim();
+      } finally {
+        await deps.files.deleteFile(tempIndex);
+      }
+    },
+    mergeBase: async (root, a, b) => {
+      // `LC_ALL=C` keeps the message matched below untranslated.
+      const result = await processes.run(
+        'git',
+        ['-C', root, 'merge-base', a, b],
+        { setEnv: { LC_ALL: 'C' } },
+      );
+      const sharesNone = result.code === 1;
+      const namesNoObject =
+        result.code === 128 && result.stderr.includes(NO_OBJECT);
+      if (result.code === 0) {
+        return result.stdout.trim();
+      }
+      if (sharesNone || namesNoObject) {
+        return null;
+      }
+      throw new Error(
+        `git merge-base exited ${String(result.code)}: ${result.stderr.trim()}`,
+      );
+    },
+    defaultRemoteBranch: async (root) => {
+      const result = await processes.run('git', [
+        '-C',
+        root,
+        'symbolic-ref',
+        '--short',
+        'refs/remotes/origin/HEAD',
+      ]);
+      if (result.code === 0) {
+        return result.stdout.trim();
+      }
+      const main = await resolveCommit(root, 'origin/main');
+      return main === null ? null : 'origin/main';
+    },
+    changes: async (root, from, to) =>
+      nameStatusChanges(
+        await gitOutput(processes, 'diff', [
+          '-C',
+          root,
+          'diff',
+          '--name-status',
+          '--find-renames',
+          '-z',
+          from,
+          to,
+          '--',
+        ]),
+      ),
+    addedLines: async (root, from, to, paths) => {
+      if (paths.length === 0) {
+        return [];
+      }
+      // The prefixes and `--no-ext-diff`/`--no-textconv` keep the user's diff
+      // config from changing the headers or the lines read.
+      return addedLineRecords(
+        await gitOutput(processes, 'diff', [
+          '-C',
+          root,
+          '-c',
+          'core.quotepath=off',
+          '--literal-pathspecs',
+          'diff',
+          '-U0',
+          '--no-color',
+          '--no-ext-diff',
+          '--no-textconv',
+          '--no-renames',
+          '--src-prefix=a/',
+          '--dst-prefix=b/',
+          from,
+          to,
+          '--',
+          ...paths,
+        ]),
+      );
+    },
+    commitsBetween: async (root, from, to) => {
+      const range = `${from}..${to}`;
+      const log = await gitOutput(processes, 'log', [
+        '-C',
+        root,
+        'log',
+        '--no-show-signature',
+        '--format=%H%x00%s',
+        range,
+        '--',
+      ]);
+      const revList = await gitOutput(processes, 'rev-list', [
+        '-C',
+        root,
+        'rev-list',
+        range,
+        '--not',
+        '--remotes',
+        '--',
+      ]);
+      const unpushed = new Set(revList.split('\n').filter((sha) => sha !== ''));
+      return rangeCommits(log, unpushed);
+    },
   };
+}
+
+// Copies `from` to `to`; nothing when `from` is missing.
+async function copyIfPresent(
+  files: Files,
+  from: string,
+  to: string,
+): Promise<void> {
+  try {
+    await files.copy(from, to);
+  } catch (error) {
+    if (!isMissingFile(error)) {
+      throw error;
+    }
+  }
+}
+
+// The files of a `diff --name-status -z` run: each record is
+// `<status>\0<path>`, and a rename's (`R<score>`) is
+// `<status>\0<old path>\0<new path>`.
+function nameStatusChanges(output: string): GitChange[] {
+  const fields = nulFields(output);
+  const changes: GitChange[] = [];
+  let index = 0;
+  while (index < fields.length) {
+    const status = CHANGE_STATUSES[fields[index][0]] ?? 'modified';
+    if (status === 'renamed') {
+      changes.push({
+        path: fields[index + 2],
+        status,
+        from: fields[index + 1],
+      });
+      index += 3;
+      continue;
+    }
+    changes.push({ path: fields[index + 1], status, from: null });
+    index += 2;
+  }
+  return changes;
+}
+
+// The added lines of a `diff -U0` run. Each file's lines follow its `+++
+// b/<path>` header; each hunk's header counts the lines that follow it, so a
+// hunk line is never read as a header.
+function addedLineRecords(output: string): GitAddedLine[] {
+  const lines = output.split('\n');
+  const added: GitAddedLine[] = [];
+  let path = '';
+  let index = 0;
+  while (index < lines.length) {
+    const line = lines[index];
+    index += 1;
+    if (line.startsWith('+++ ')) {
+      path = newSidePath(line.slice(4));
+      continue;
+    }
+    const hunk = HUNK_HEADER.exec(line);
+    if (hunk !== null) {
+      index = readHunk(lines, index, hunk, path, added);
+    }
+  }
+  return added;
+}
+
+// Reads the hunk whose header `hunk` matched and whose lines start at
+// `start`, adding its `+` lines to `added`; the index past the hunk.
+function readHunk(
+  lines: readonly string[],
+  start: number,
+  hunk: RegExpExecArray,
+  path: string,
+  added: GitAddedLine[],
+): number {
+  let oldLeft = hunkCount(hunk[1]);
+  let newLeft = hunkCount(hunk[3]);
+  let newLine = Number.parseInt(hunk[2], 10);
+  let index = start;
+  while ((oldLeft > 0 || newLeft > 0) && index < lines.length) {
+    const line = lines[index];
+    index += 1;
+    if (line.startsWith('+')) {
+      added.push({ path, line: newLine, text: line.slice(1) });
+      newLine += 1;
+      newLeft -= 1;
+    } else if (line.startsWith('-')) {
+      oldLeft -= 1;
+    }
+  }
+  return index;
+}
+
+function hunkCount(count: string | undefined): number {
+  return count === undefined ? 1 : Number.parseInt(count, 10);
+}
+
+// The path of a `+++` header's text: git ends a path holding a space with a
+// tab, and C-quotes one holding a quote, backslash or control character.
+function newSidePath(header: string): string {
+  const name = header.replace(/\t$/, '');
+  const unquotedName = name.startsWith('"') ? cUnquoted(name) : name;
+  return unquotedName.replace(/^b\//, '');
+}
+
+// The text of a C-quoted git path, its quotes dropped and its escapes read;
+// with `core.quotepath=off` only ASCII bytes come octal-escaped.
+function cUnquoted(quoted: string): string {
+  return quoted.slice(1, -1).replace(/\\(?:[0-7]{3}|.)/g, (escape) => {
+    const code = escape.slice(1);
+    return code.length === 3
+      ? String.fromCharCode(Number.parseInt(code, 8))
+      : (C_ESCAPES[code] ?? code);
+  });
+}
+
+// The commits of a `log --format=%H%x00%s` run, one `<sha>\0<subject>` line
+// each, pushed unless `unpushed` holds them.
+function rangeCommits(
+  output: string,
+  unpushed: ReadonlySet<string>,
+): GitPushedCommit[] {
+  const commits: GitPushedCommit[] = [];
+  for (const line of output.split('\n')) {
+    if (line === '') {
+      continue;
+    }
+    const [sha, subject] = line.split('\0');
+    commits.push({ sha, subject, pushed: !unpushed.has(sha) });
+  }
+  return commits;
 }
 
 // The heads of an `ls-remote --heads` run, one `<sha>\t<ref>` line each, in
@@ -433,8 +738,9 @@ async function gitOutput(
   processes: ProcessRunner,
   name: string,
   args: string[],
+  options?: ProcessRunOptions,
 ): Promise<string> {
-  const result = await processes.run('git', args);
+  const result = await processes.run('git', args, options);
   if (result.code !== 0) {
     throw new Error(
       `git ${name} exited ${String(result.code)}: ${result.stderr.trim()}`,

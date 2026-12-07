@@ -1,6 +1,6 @@
 # 02 — Git reads for worker facts
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · adds Git contract members that 04 consumes, and the content-id read must not touch the clone's index
 Wave: 1 · Depends on: none
