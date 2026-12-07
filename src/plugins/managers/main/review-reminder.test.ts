@@ -132,13 +132,15 @@ function startReminder(options: { rejects?: number } = {}) {
     flows: store.read(workflowFlowsSlot, 'test'),
     mailbox: {
       send: async (request): Promise<SendResult> => {
-        const data =
-          request.data?.kind === 'review-reminder' ? request.data : null;
+        const { data } = request;
+        if (data?.kind !== 'review-reminder') {
+          throw new Error(`a ${data?.kind ?? 'plain'} mail, not a reminder`);
+        }
         sent.push([
           request.to.join(','),
           request.body,
-          data?.rounds ?? [],
-          data?.stages ?? [],
+          data.rounds,
+          data.stages,
         ]);
         if (rejects > 0) {
           rejects--;

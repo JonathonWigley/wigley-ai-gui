@@ -798,6 +798,36 @@ describe('createPlanWatch', () => {
     expect(watchesOpened).toBe(openedBefore * 2);
   });
 
+  // Breaks if `readNow` resolves on its own read once a newer read dropped its
+  // signal, or reads with no watch.
+  it('readNow_ANewerReadStarted_ResolvesOnceTheNewestSignalled', async () => {
+    const files = createMemoryFiles();
+    await files.write(PLAN_FILE, PLAN);
+    const reads = heldReads(files);
+    const { watch, signals } = startWatch(reads.files);
+    const unwatched = watch.readNow('s1');
+    watch.follow('s1', followed(PLAN_DIR));
+    await settled();
+    reads.hold();
+    let isSettled = false;
+    void watch.readNow('s1')?.then(() => {
+      isSettled = true;
+    });
+    void watch.readNow('s1');
+    await settled();
+
+    await reads.settle(0, PLAN);
+    const settledOnItsOwnRead = isSettled;
+    await reads.settle(1, PLAN_TICKED);
+
+    expect({ unwatched, settledOnItsOwnRead, isSettled, signals }).toEqual({
+      unwatched: null,
+      settledOnItsOwnRead: false,
+      isSettled: true,
+      signals: [changed(PLAN), changed(PLAN_TICKED)],
+    });
+  });
+
   it('follow_OpenFails_DisposesWhatItOpened', async () => {
     const files = createMemoryFiles();
     await files.write(PLAN_FILE, PLAN);

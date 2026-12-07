@@ -44,6 +44,9 @@ import {
 // its folder tries again. Each failure of an open watch is logged, and a
 // folder's watch that fails more than `MAX_WATCH_REOPENS` times with no change
 // heard on it between stops listing again; a later list still reopens it.
+// `readNow` reads at once, while the watch opens too, and resolves once the
+// session's newest read settled, its signal given; null with no watch open or
+// opening.
 export interface FollowedPlan {
   dir: string | null;
   reported: boolean;
@@ -54,6 +57,7 @@ export interface FollowedPlan {
 export interface PlanWatch {
   follow(sessionId: string, plan: FollowedPlan): void;
   check(sessionId: string): void;
+  readNow(sessionId: string): Promise<void> | null;
   dispose(): void;
 }
 
@@ -145,6 +149,8 @@ export function createPlanWatch(deps: {
   const latestLists = new Map<string, number>();
   const latestGitWatches = new Map<string, number>();
   const latestWorktreesSyncs = new Map<string, number>();
+  // The session's newest read, until its watch moves or closes.
+  const newestReads = new Map<string, Promise<void>>();
 
   const generationOf = (sessionId: string) => generations.get(sessionId) ?? 0;
 
@@ -190,6 +196,7 @@ export function createPlanWatch(deps: {
     ]) {
       latest.delete(sessionId);
     }
+    newestReads.delete(sessionId);
     nextGeneration(sessionId);
   };
 
@@ -263,7 +270,24 @@ export function createPlanWatch(deps: {
         signalGone(sessionId, entry);
       }
     };
-    readCopy().catch(logFailure(entry, 'plan file not read'));
+    newestReads.set(
+      sessionId,
+      readCopy().catch(logFailure(entry, 'plan file not read')),
+    );
+  };
+
+  // Resolves once the session's newest read settled: a read a newer one
+  // started after gives no signal, so the wait moves on to the newer one.
+  const newestReadSettled = async (sessionId: string) => {
+    let reading = newestReads.get(sessionId);
+    while (reading !== undefined) {
+      await reading;
+      const newest = newestReads.get(sessionId);
+      if (newest === reading) {
+        return;
+      }
+      reading = newest;
+    }
   };
 
   // The folders that hold the plan's copies: `planDir` while it is a folder,
@@ -556,6 +580,14 @@ export function createPlanWatch(deps: {
       if (current?.status === 'open') {
         listAgain(sessionId, current);
       }
+    },
+    readNow(sessionId) {
+      const current = watched.get(sessionId);
+      if (current === undefined || current.status === 'gone') {
+        return null;
+      }
+      read(sessionId, current);
+      return newestReadSettled(sessionId);
     },
     dispose() {
       for (const sessionId of watched.keys()) {

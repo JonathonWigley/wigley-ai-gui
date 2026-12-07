@@ -427,22 +427,26 @@ function startWorkflowPart(
       event,
       replayed,
     });
-  // A re-attach's replay: every event in one synchronous run, as the harness
-  // fires them, with no settling between events.
-  const replayBurst = async (replayedEvents: AgentEvent[]) => {
-    for (const event of replayedEvents) {
+  // Every event in one synchronous run, as the harness fires them, with no
+  // settling between events.
+  const burst = async (burstEvents: AgentEvent[], replayed: boolean) => {
+    for (const event of burstEvents) {
       for (const listener of listeners.get('chat.agentEvent') ?? []) {
         listener({
           sessionId: 's1',
           profileDir: '~/.claude',
           hostSessionId: 'h1',
           event,
-          replayed: true,
+          replayed,
         });
       }
     }
     await settled();
   };
+  // A re-attach's replay.
+  const replayBurst = (replayedEvents: AgentEvent[]) =>
+    burst(replayedEvents, true);
+  const liveBurst = (liveEvents: AgentEvent[]) => burst(liveEvents, false);
   // Chat's open alone, as for a session chat adopts across its restart.
   const openS1 = async () => {
     await emit('chat.sessionOpened', {
@@ -587,6 +591,7 @@ function startWorkflowPart(
     emit,
     agentEvent,
     replayBurst,
+    liveBurst,
     openS1,
     lastFlow,
     exported,
@@ -3112,6 +3117,59 @@ describe('workflowMainPart › stage review', () => {
       workflow.time.advance(10_000);
       await settled();
       expect(workflow.chatCalls).toEqual(chatCalls);
+    },
+  );
+
+  // Breaks if a live turn end folds before the plan written in its turn is
+  // read, or a failed read drops the turn end.
+  it.each([
+    {
+      name: 'a plan written in the turn, not yet read: held in the same write',
+      failsRead: false,
+      ended: {
+        stage: 'planReady',
+        turnRunning: false,
+        review: { state: 'held', reviewer: 'm1', subject: PLAN_FILE },
+      },
+    },
+    {
+      name: 'the plan read fails: the turn still ends',
+      failsRead: true,
+      ended: { stage: 'explore', turnRunning: false, review: null },
+    },
+  ])(
+    'TurnEnded_FoldsAfterThePlanRead: $name',
+    async ({ failsRead, ended }) => {
+      const files = createMemoryFiles();
+      const project: MemoryFiles = failsRead
+        ? {
+            ...files,
+            read: (path) =>
+              path === PLAN_FILE
+                ? Promise.reject(new Error('EACCES'))
+                : files.read(path),
+          }
+        : files;
+      const workflow = startWithLarge({ project });
+      workflow.presenters.set('s1', 'm1');
+      await files.write(PLAN_FILE, PLAN);
+      await workflow.openS1();
+      await workflow.agentEvent(skill('wigley:feature', ''));
+      await workflow.agentEvent({ type: 'turnStarted', at: 1 });
+      const writesBefore = workflow.sent.length;
+
+      await workflow.liveBurst([
+        { type: 'fileWritten', at: 1, agentId: 'main', path: PLAN_FILE },
+        { type: 'turnEnded', at: 1 },
+      ]);
+
+      const firstIdle = workflow.sent
+        .slice(writesBefore)
+        .find((flow) => !flow.turnRunning);
+      expect(firstIdle).toMatchObject(ended);
+      expect(
+        workflow.logged.some((line) => line.startsWith('plan file not read')),
+      ).toBe(failsRead);
     },
   );
 

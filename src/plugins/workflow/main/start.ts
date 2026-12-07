@@ -70,7 +70,10 @@ import {
 } from '../declared/workflows-reader';
 import { foldFlow, foldRunningState, markUnclaimedWork } from '../flow';
 import { workflowManifest } from '../manifest';
-import { startPlanCapability } from '../plan/plan-capability';
+import {
+  type PlanCapability,
+  startPlanCapability,
+} from '../plan/plan-capability';
 import { createPlanFold } from '../plan/plan-fold';
 import { PLAN_RUNS_FOLDER } from '../plan/plan-reports';
 import { planIsList, planTasksMoved } from '../running-items';
@@ -140,7 +143,10 @@ type WorkflowApi = MainApi<
 // hook, runs declared actions for the page and the auto-start countdown, and
 // logs the `autoStart` setting on each settings change. Folds each declared
 // workflow's plan through the plan capability, and once flows load runs its
-// plan watch, `set_workflow_plan` and plan report files.
+// plan watch, `set_workflow_plan` and plan report files. A live turn end of a
+// flow that follows a plan folds once the plan watch read the plan again, so
+// a plan written in the turn is in the flow the turn end folds into; the
+// session's later agent events fold after it, in arrival order.
 // Holds a flow on a stage that declares `review` for the reviewer its
 // presenter route names (`stage-reviews.ts`): every full fold runs the review
 // step before it is saved, each open, presenter change and the demo's end
@@ -675,7 +681,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     };
     observe(autoStart);
     // Started once flows load, so its follow of every held flow sees them.
-    let planCapability: Disposable | null = null;
+    let planCapability: PlanCapability | null = null;
     void ready.then(() => {
       if (isStopped) {
         return;
@@ -844,44 +850,97 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         store.drop(sessionId);
       }, undefined);
     });
-    events.on(
-      'chat.agentEvent',
-      ({ sessionId, hostSessionId, event, replayed }) => {
-        void whenReady(() => {
-          const flow = store.get(sessionId);
-          if (flow === null) {
-            return;
-          }
-          runMeter.note(sessionId, event);
-          if (replayed) {
-            tellObservers((observer) => observer.replaying(sessionId));
-          } else {
-            turnWork.note(sessionId, event);
-          }
-          const fromCurrentHost = store.hostIdOf(sessionId) === hostSessionId;
-          for (const signal of signalOf(
-            event,
-            flow,
-            fromCurrentHost,
-            services.paths,
-          )) {
-            if (replayed) {
-              applyReplayed(sessionId, signal, event.at);
-            } else {
-              apply(sessionId, signal, 'live');
+    // Folds one signal of an agent event; a turn end also marks unclaimed work
+    // and tells the turn-end listeners.
+    const foldAgentSignal = (
+      sessionId: string,
+      signal: WorkflowSignal,
+      at: number,
+      replayed: boolean,
+    ) => {
+      if (replayed) {
+        applyReplayed(sessionId, signal, at);
+      } else {
+        apply(sessionId, signal, 'live');
+      }
+      if (signal.type === 'turnEnded') {
+        if (!replayed) {
+          applyUnclaimedWork(sessionId);
+        }
+        for (const listener of turnEndedListeners) {
+          listener(sessionId);
+        }
+      }
+    };
+
+    // Folds the agent event's signals in order. A live turn end waits for the
+    // plan watch's read of the plan its flow follows, then folds with the
+    // signals after it: returns that wait, else null once all folded. A read
+    // that fails is logged by the plan watch, and the turn end still folds.
+    const foldAgentEvent = ({
+      sessionId,
+      hostSessionId,
+      event,
+      replayed,
+    }: ChatMainEvents['agentEvent']): Promise<void> | null => {
+      const flow = store.get(sessionId);
+      if (isStopped || flow === null) {
+        return null;
+      }
+      runMeter.note(sessionId, event);
+      if (replayed) {
+        tellObservers((observer) => observer.replaying(sessionId));
+      } else {
+        turnWork.note(sessionId, event);
+      }
+      const fromCurrentHost = store.hostIdOf(sessionId) === hostSessionId;
+      const signals = signalOf(event, flow, fromCurrentHost, services.paths);
+      for (const [index, signal] of signals.entries()) {
+        const planRead =
+          signal.type === 'turnEnded' && !replayed
+            ? (planCapability?.readPlan(sessionId) ?? null)
+            : null;
+        if (planRead !== null) {
+          return planRead.then(() => {
+            if (isStopped || store.get(sessionId) === null) {
+              return;
             }
-            if (signal.type === 'turnEnded') {
-              if (!replayed) {
-                applyUnclaimedWork(sessionId);
-              }
-              for (const listener of turnEndedListeners) {
-                listener(sessionId);
-              }
+            for (const rest of signals.slice(index)) {
+              foldAgentSignal(sessionId, rest, event.at, replayed);
             }
-          }
-        }, undefined);
-      },
-    );
+          });
+        }
+        foldAgentSignal(sessionId, signal, event.at, replayed);
+      }
+      return null;
+    };
+
+    // Per session, the fold of its agent events behind a turn end still waiting
+    // on its plan read; a later event of the session folds after it.
+    const agentEventsWaiting = new Map<string, Promise<void>>();
+    const waitBehind = (sessionId: string, folding: Promise<void>) => {
+      const folded = folding.catch((error: unknown) => {
+        log(`agent event of ${sessionId} not folded: ${errorText(error)}`);
+      });
+      agentEventsWaiting.set(sessionId, folded);
+      void folded.then(() => {
+        if (agentEventsWaiting.get(sessionId) === folded) {
+          agentEventsWaiting.delete(sessionId);
+        }
+      });
+    };
+    events.on('chat.agentEvent', (heard) => {
+      void whenReady(() => {
+        const waiting = agentEventsWaiting.get(heard.sessionId);
+        const folding =
+          waiting === undefined
+            ? foldAgentEvent(heard)
+            : waiting.then(() => foldAgentEvent(heard) ?? undefined);
+        if (folding !== null) {
+          waitBehind(heard.sessionId, folding);
+        }
+      }, undefined);
+    });
 
     // The tool session a self-test call stands for, under the flow's host id.
     const selfTestToolSession = (sessionId: string) => ({

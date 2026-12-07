@@ -65,6 +65,10 @@ const ACTIVITY_SIGNALS: ReadonlySet<string> = new Set([
   'subagentFinished',
 ]);
 
+export interface PlanCapability extends Disposable {
+  readPlan(sessionId: string): Promise<void> | null;
+}
+
 const NO_FOLLOWED_PLAN: FollowedPlan = {
   dir: null,
   reported: false,
@@ -77,8 +81,11 @@ const NO_FOLLOWED_PLAN: FollowedPlan = {
 // plan report files under `<endpoint dir>/plan-runs` move a flow's watch to the
 // copy its run writes, and run while an enabled workflow keeps a plan. Start
 // it once flows load: every flow held then follows its plan, since a restarted
-// part hears no `opened`.
-export function startPlanCapability(deps: PlanCapabilityDeps): Disposable {
+// part hears no `opened`. `readPlan` reads a session's followed plan at once,
+// as the plan watch's `readNow` does.
+export function startPlanCapability(
+  deps: PlanCapabilityDeps,
+): PlanCapability {
   const { paths, log } = deps;
   const planWatch = createPlanWatch({
     git: deps.git,
@@ -230,6 +237,7 @@ export function startPlanCapability(deps: PlanCapabilityDeps): Disposable {
   });
 
   return {
+    readPlan: (sessionId) => planWatch.readNow(sessionId),
     dispose() {
       callEach<Disposable>(
         [
