@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.71.0 — 2026-12-07
+
 ### Added
 
 - A manager's worker is stopped, twice at most, when its turn changed a clone and reported nothing to its manager, or when a check its change needs failed, went stale or never ran.
