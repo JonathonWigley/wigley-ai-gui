@@ -284,6 +284,12 @@ const OWN_WORK_REPORT = stopReportText({
   wait: { on: 'own-work', running: 2 },
 });
 
+const OWN_WORK_FLOW_REPORT = stopReportText({
+  ...BASE_REPORT,
+  wait: { on: 'own-work', running: 2 },
+  flow: PLAN_READY,
+});
+
 const WORKER_IDLE = { sessionId: 'row-w', how: 'idle' } as const;
 
 const SENT_LINE = 'stop report: Docs audit → Boss';
@@ -525,6 +531,13 @@ describe('createStopReports', () => {
       log: [HELD_LINE],
     },
     {
+      given: "a stop held for another manager's review",
+      event: WORKER_IDLE,
+      flow: { ...HELD_FLOW, review: { ...HELD_REVIEW, reviewer: 'row-n' } },
+      sends: [needsManager(FLOW_REPORT)],
+      log: [SENT_LINE],
+    },
+    {
       given: 'a held stop of a worker whose wait is own-work',
       event: WORKER_IDLE,
       flow: HELD_FLOW,
@@ -696,7 +709,8 @@ describe('createStopReports', () => {
   });
 
   // Breaks if the stall time sends the wrong event, or one after the worker's next turn started, it was forgotten, its
-  // process ended or it opened a form, or if a worker with an open form is watched past that mark.
+  // process ended, it opened a form or it was held for its manager's review, or if a worker with an open form or a hold
+  // is watched past that mark.
   it.each([
     {
       given: 'the worker still waits',
@@ -738,6 +752,13 @@ describe('createStopReports', () => {
       timers: 0,
     },
     {
+      given: "it is held for its manager's review",
+      backgroundAtStallTime: 1,
+      before: 'held',
+      sends: [] as SendCall[],
+      timers: 0,
+    },
+    {
       given: 'it was forgotten',
       backgroundAtStallTime: 1,
       before: 'forgotten',
@@ -752,10 +773,13 @@ describe('createStopReports', () => {
       timers: 0,
     },
   ])('stallTime_SendsWhatTheWaitCameTo: $given', async (row) => {
-    const { reports, sends, fake, fireTimers } = reportsFixture();
+    const { reports, sends, fake, fireTimers, setFlow } = reportsFixture();
     fake.background = 2;
     reports.finished(WORKER_IDLE);
     const sentAtTheHeldEnd = sends().length;
+    if (row.before === 'held') {
+      setFlow(HELD_FLOW);
+    }
     if (row.before === 'turn started') {
       fake.activity = 'working';
     }
@@ -937,9 +961,11 @@ describe('createStopReports', () => {
   });
 
   // Breaks if a forgotten, ended or disposed worker's wait still decides its stop when the flow settles, or leaves
-  // its timer armed.
+  // its settle or stall timer armed.
   it.each<{
     given: string;
+    // The worker's own running work at its turn end, which arms a stall timer on a settled flow.
+    background?: number;
     drop: (reports: ReturnType<typeof reportsFixture>['reports']) => void;
     sends: SendCall[];
   }>([
@@ -959,10 +985,17 @@ describe('createStopReports', () => {
       drop: (reports) => reports.dispose(),
       sends: [],
     },
+    {
+      given: 'dispose while its own work runs',
+      background: 2,
+      drop: (reports) => reports.dispose(),
+      sends: [waitsOn(OWN_WORK_FLOW_REPORT, 'own-work')],
+    },
   ])('forget_WhileWaiting_DropsTheWait: $given', async (row) => {
     const { reports, sends, fake, setFlow } = reportsFixture({
-      flow: RUNNING_FLOW,
+      flow: row.background === undefined ? RUNNING_FLOW : SETTLED_FLOW,
     });
+    fake.background = row.background ?? 0;
     reports.finished(WORKER_IDLE);
 
     row.drop(reports);

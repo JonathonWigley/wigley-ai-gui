@@ -115,8 +115,8 @@ function reminded(
 }
 
 // The reminder over a real slot store's `forms.held` and `workflow.flows`, with managers `m` and `n` in a `managers` set
-// the rows can change, made at `CREATED`, and a fake mailbox that records each `review-reminder` send, rejecting the
-// first `rejects` calls.
+// the rows can change, made at `CREATED` on a clock each turn start sets, and a fake mailbox that records each
+// `review-reminder` send, rejecting the first `rejects` calls.
 function startReminder(options: { rejects?: number } = {}) {
   const managers = new Set(['m', 'n']);
   const store = createSlotStore(() => undefined);
@@ -125,6 +125,7 @@ function startReminder(options: { rejects?: number } = {}) {
   const sent: Sent[] = [];
   const lines: string[] = [];
   let rejects = options.rejects ?? 0;
+  let now = CREATED;
   const reminder = createReviewReminder({
     isManager: (rowId) => managers.has(rowId),
     held: store.read(formsHeldSlot, 'test'),
@@ -147,7 +148,7 @@ function startReminder(options: { rejects?: number } = {}) {
       },
     },
     title: (rowId) => TITLES[rowId] ?? rowId,
-    now: () => CREATED,
+    now: () => now,
     log: (line) => lines.push(line),
   });
   return {
@@ -156,6 +157,10 @@ function startReminder(options: { rejects?: number } = {}) {
     managers,
     sent,
     lines,
+    start: (sessionId: string, at: number) => {
+      now = at;
+      reminder.started({ sessionId });
+    },
     finish: async (sessionId: string, turn: number) => {
       reminder.finished({ sessionId, how: 'idle', turn });
       await flush();
@@ -246,8 +251,9 @@ describe('reviewReminderText', () => {
 describe('createReviewReminder', () => {
   // Breaks if a reminder repeats, is missed, is lost after a failed send, names an untaken form or stage, reaches a
   // worker, a demo manager or a stopped manager, the start's seed misses a form already held, a stage is named on a
-  // change before its hand-off had time to settle, a forms change forgets a reminded stage, or a stage held again is
-  // not named again.
+  // change or at the end of the turn it was held in before its hand-off had time to settle, a stage held in an earlier
+  // run is named beside the `stage-held` it is still owed, a forms change forgets a reminded stage, or a stage held
+  // again is not named again.
   it.each<{
     given: string;
     rejects?: number;
@@ -439,12 +445,24 @@ describe('createReviewReminder', () => {
       sent: [reminded('m', [], [dueStage('w')])],
     },
     {
-      given: 'a stage whose hand-off was never sent, turn 4 ends: named',
-      run: async ({ flows, finish }) => {
+      given:
+        'a stage with no hand-off held before turn 4 started, turn 4 ends: named',
+      run: async ({ flows, start, finish }) => {
         flows.set('w', heldFlow('w', { handOff: null }));
+        start('m', CREATED + 2_000);
         await finish('m', 4);
       },
       sent: [reminded('m', [], [dueStage('w')])],
+    },
+    {
+      given:
+        'a stage with no hand-off held during turn 4, turn 4 ends: nothing',
+      run: async ({ flows, start, finish }) => {
+        start('m', CREATED + 500);
+        flows.set('w', heldFlow('w', { handOff: null }));
+        await finish('m', 4);
+      },
+      sent: [],
     },
     {
       given:
@@ -562,16 +580,50 @@ describe('createReviewReminder', () => {
     },
     {
       given:
-        'seeded, then a stage held in an earlier run lands, no turn took it in: sent at once',
+        'seeded, then a stage held and taken in in an earlier run lands: sent at once',
+      run: async ({ flows, seed }) => {
+        await seed();
+        flows.set('w', heldFlow('w', { heldAt: CREATED - 1_000 }));
+        await flush();
+      },
+      sent: [reminded('m', [], [dueStage('w')])],
+    },
+    {
+      given:
+        'seeded, then a stage held in an earlier run lands, its hand-off sent or not, no turn took it in: nothing',
       run: async ({ flows, seed }) => {
         await seed();
         flows.set(
           'w',
           heldFlow('w', { heldAt: CREATED - 1_000, handOff: NOT_TAKEN_IN }),
         );
+        flows.set(
+          'v',
+          heldFlow('v', { heldAt: CREATED - 1_000, handOff: null }),
+        );
         await flush();
       },
-      sent: [reminded('m', [], [dueStage('w')])],
+      sent: [],
+    },
+    {
+      given:
+        "seeded, an earlier run's stage lands untaken, then this run's running turn 1 takes its owed hand-off in: nothing yet",
+      run: async ({ flows, seed }) => {
+        await seed();
+        flows.set(
+          'w',
+          heldFlow('w', { heldAt: CREATED - 1_000, handOff: NOT_TAKEN_IN }),
+        );
+        flows.set(
+          'w',
+          heldFlow('w', {
+            heldAt: CREATED - 1_000,
+            handOff: { messageId: 1, takenInTurn: 1 },
+          }),
+        );
+        await flush();
+      },
+      sent: [],
     },
     {
       given:
@@ -626,10 +678,7 @@ describe('createReviewReminder', () => {
   // not named once the seed runs.
   it('seed_NamesAStageHeldBeforeIt', async () => {
     const { flows, sent, seed } = startReminder();
-    flows.set(
-      'w',
-      heldFlow('w', { heldAt: CREATED - 1_000, handOff: NOT_TAKEN_IN }),
-    );
+    flows.set('w', heldFlow('w', { heldAt: CREATED - 1_000 }));
     await flush();
     const beforeSeed = [...sent];
 

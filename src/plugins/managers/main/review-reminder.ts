@@ -12,7 +12,7 @@ export interface ReviewReminderDeps {
   flows: KeyedSlotReader<SessionFlow>;
   mailbox: Pick<MailboxMainExports, 'send'>;
   title(rowId: string): string;
-  // The clock's epoch ms, read once when the reminder is made.
+  // The clock's epoch ms, read when the reminder is made and when a manager's turn starts.
   now(): number;
   log: PluginLog;
 }
@@ -38,13 +38,13 @@ interface HeldStage extends DueStage {
   heldAt: number;
 }
 
-// Which held stages a pass names beside the ones a turn up to `lastTurn` took in: `lostHandOffs`, one whose hand-off
-// was never sent, which only a turn end may call lost, since a fresh hold's send is still in flight; `heldBefore`, one
-// held before that epoch ms, in an earlier app run, whatever its hand-off holds, or none for null.
+// Which held stages a pass names beside the ones a turn up to `lastTurn` took in: `lostBefore`, one with no hand-off
+// held before that epoch ms, or none for null; `earlierRun`, one held in an earlier app run whose hand-off a turn of
+// that run took in.
 interface StageRules {
   lastTurn: number;
-  lostHandOffs: boolean;
-  heldBefore: number | null;
+  lostBefore: number | null;
+  earlierRun: boolean;
 }
 
 function formsParagraph(forms: readonly DueForm[]): string {
@@ -114,12 +114,14 @@ function dueForms(
   return due;
 }
 
-// The stages `flows` holds for `managerId`'s review that `rules` names and `reminded` does not hold, in `flows` order.
+// The stages `flows` holds for `managerId`'s review that `rules` names and `reminded` does not hold, in `flows` order;
+// `earlierRunHolds` holds, by `stageKey`, whether each hold from an earlier app run was taken in when first seen.
 function dueStages(
   flows: KeyedSlotReader<SessionFlow>,
   managerId: string,
   rules: StageRules,
   reminded: ReadonlySet<string>,
+  earlierRunHolds: ReadonlyMap<string, boolean>,
   title: (rowId: string) => string,
 ): HeldStage[] {
   const due: HeldStage[] = [];
@@ -130,14 +132,18 @@ function dueStages(
     if (review === null || !isHeldForManager) {
       continue;
     }
+    const key = stageKey(managerId, workerId, review.heldAt);
     const takenInTurn = review.handOff?.takenInTurn ?? null;
     const isTakenIn = takenInTurn !== null && takenInTurn <= rules.lastTurn;
-    const isLostHandOff = rules.lostHandOffs && review.handOff === null;
-    const isFromAnEarlierRun =
-      rules.heldBefore !== null && review.heldAt < rules.heldBefore;
+    const isLostHandOff =
+      review.handOff === null &&
+      rules.lostBefore !== null &&
+      review.heldAt < rules.lostBefore;
+    const isTakenInAnEarlierRun =
+      rules.earlierRun && earlierRunHolds.get(key) === true;
     const isDue =
-      (isTakenIn || isLostHandOff || isFromAnEarlierRun) &&
-      !reminded.has(stageKey(managerId, workerId, review.heldAt));
+      (isTakenIn || isLostHandOff || isTakenInAnEarlierRun) &&
+      !reminded.has(key);
     if (isDue) {
       due.push({
         workerRowId: workerId,
@@ -181,20 +187,23 @@ function stageKey(managerId: string, workerId: string, heldAt: number): string {
 // Reminds a real manager once of each held worker form a turn of it took in and it has not reviewed, and once per
 // hold of each worker stage held for its review, as one `review-reminder` event through the mailbox: at the idle end
 // of the turn, or at once when the hand-off lands after that turn already ended, and at `seed`, of every taken-in form
-// and every held stage already held when the part starts. A stage whose hand-off was never sent is named at a turn
-// end, and one held in an earlier app run is named as soon as `flows` holds it once `seed` has run, since workflow opens
-// its flows only after the seed. A process end (`rested`) forgets the turn. Reminded forms and stages live in memory,
+// and every held stage already held when the part starts. A stage with no hand-off is named at the end of a turn that
+// started after it was held; one held during that turn is left to its own `stage-held`, whose send may still be in
+// flight. A stage held in an earlier app run is named as soon as `flows` holds it once `seed` has run, since workflow
+// opens its flows only after the seed, but only when it was first seen taken in: workflow sends a fresh or owed
+// `stage-held` for any other. A process end (`rested`) forgets the turn. Reminded forms and stages live in memory,
 // each dropped once it leaves `held` or `flows`, so a round that comes back, a stage held again, or a hold that moves
 // to another manager, is named again; a send that fails forgets its keys, so the next turn end or change sends them
 // again.
 export function createReviewReminder(deps: ReviewReminderDeps): {
+  started(event: { sessionId: string }): void;
   finished(event: {
     sessionId: string;
     how: 'idle' | 'rested';
     turn: number;
   }): void;
-  // Reminds each real manager of the taken-in forms `held` holds for it and the stages `flows` holds for it, once the
-  // managers are known.
+  // Reminds each real manager of the taken-in forms `held` holds for it and the taken-in stages `flows` holds for it,
+  // once the managers are known.
   seed(): void;
   dispose(): void;
 } {
@@ -204,9 +213,28 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
   const remindedStages = new Set<string>();
   // Each manager's last turn that finished idle.
   const lastFinished = new Map<string, number>();
+  // Each manager's latest turn start, epoch ms.
+  const turnStarts = new Map<string, number>();
+  // Each stage held before the reminder was made, by `stageKey`: whether its hand-off was taken in when first seen.
+  const earlierRunHolds = new Map<string, boolean>();
   let seeded = false;
 
-  const heldBefore = (): number | null => (seeded ? createdAt : null);
+  const noteEarlierRunHolds = (): void => {
+    for (const [workerId, flow] of flows.all()) {
+      const { review } = flow;
+      const reviewer = review?.reviewer ?? null;
+      if (review === null || reviewer === null || !isHeldForReview(flow)) {
+        continue;
+      }
+      const key = stageKey(reviewer, workerId, review.heldAt);
+      const isUnseenEarlierRunHold =
+        review.heldAt < createdAt && !earlierRunHolds.has(key);
+      if (isUnseenEarlierRunHold) {
+        const takenInTurn = review.handOff?.takenInTurn ?? null;
+        earlierRunHolds.set(key, takenInTurn !== null);
+      }
+    }
+  };
 
   const remind = (
     managerId: string,
@@ -269,6 +297,7 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
       managerId,
       rules,
       remindedStages,
+      earlierRunHolds,
       deps.title,
     );
     if (forms.length > 0 || stages.length > 0) {
@@ -295,8 +324,8 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
     for (const managerId of managerIds) {
       remindDue(managerId, {
         lastTurn: lastFinished.get(managerId) ?? Number.NEGATIVE_INFINITY,
-        lostHandOffs: false,
-        heldBefore: heldBefore(),
+        lostBefore: null,
+        earlierRun: seeded,
       });
     }
   };
@@ -331,6 +360,11 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
         remindedStages.delete(key);
       }
     }
+    for (const key of earlierRunHolds.keys()) {
+      if (!heldKeys.has(key)) {
+        earlierRunHolds.delete(key);
+      }
+    }
   };
 
   const heldHeard = held.on(() => {
@@ -339,10 +373,16 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
   });
   const flowsHeard = flows.on(() => {
     forgetLeftStages();
+    noteEarlierRunHolds();
     remindChanged();
   });
 
   return {
+    started({ sessionId }) {
+      if (deps.isManager(sessionId)) {
+        turnStarts.set(sessionId, deps.now());
+      }
+    },
     finished({ sessionId, how, turn }) {
       if (!deps.isManager(sessionId)) {
         return;
@@ -354,12 +394,13 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
       lastFinished.set(sessionId, turn);
       remindDue(sessionId, {
         lastTurn: turn,
-        lostHandOffs: true,
-        heldBefore: heldBefore(),
+        lostBefore: turnStarts.get(sessionId) ?? null,
+        earlierRun: seeded,
       });
     },
     seed() {
       seeded = true;
+      noteEarlierRunHolds();
       const managerIds = stageReviewers(flows, deps.isManager);
       for (const rounds of held.all().values()) {
         for (const round of rounds) {
@@ -371,8 +412,8 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
       for (const managerId of managerIds) {
         remindDue(managerId, {
           lastTurn: Number.POSITIVE_INFINITY,
-          lostHandOffs: true,
-          heldBefore: createdAt,
+          lostBefore: null,
+          earlierRun: true,
         });
       }
     },

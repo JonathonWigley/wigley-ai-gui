@@ -232,11 +232,11 @@ export interface StopReportsDeps {
 // `worker-stopped` or `worker-stalled` that would repeat the worker's last one to that manager (the same stop, stage,
 // last reply, last message sent to it and need of the manager) is dropped. A wait on the worker's own work starts a
 // clock at its first held end, which runs across later held turns: at each `stallMinutes` mark a worker idle and still
-// waiting sends a `worker-stalled`, one that owns an open form is left be with no next mark, and a wait found ended
-// there sends the `worker-stopped` that needs the manager. A finished turn is decided once the worker's flow folds its
-// end, or after `STOP_REPORT_SETTLE_MS` on the flow as it stands: a flow held for its manager's review sends nothing,
-// since the hold's hand-off already reached the manager, and counts as reported, so the same stop is not sent once the
-// hold ends.
+// waiting sends a `worker-stalled`, one that owns an open form or is held for its manager's review is left be with no
+// next mark, and a wait found ended there sends the `worker-stopped` that needs the manager. A finished turn is decided
+// once the worker's flow folds its end, or after `STOP_REPORT_SETTLE_MS` on the flow as it stands. A flow held for its
+// own manager's review sends nothing, at a turn end or a stall mark, since the hold's hand-off already reached the
+// manager, and counts as reported, so the same stop is not sent once the hold ends.
 export function createStopReports(deps: StopReportsDeps): {
   finished(event: { sessionId: string; how: 'idle' | 'rested' }): void;
   forget(sessionId: string): void;
@@ -340,10 +340,30 @@ export function createStopReports(deps: StopReportsDeps): {
     );
   }
 
-  // At a stall mark: a worker that owns an open form is left be, its timer not armed again; a worker in a turn is
-  // left to that turn's end, and one still waiting gets its manager a stall event, the timer armed for the next mark
-  // either way; a wait that ended with no turn after it is the worker's real stop, sent as a finished turn that needs
-  // the manager.
+  // Whether the worker's flow is held for `managerId`'s review.
+  function isHeldForItsManager(workerId: string, managerId: string): boolean {
+    const flow = deps.flows.get(workerId);
+    return (
+      flow !== undefined &&
+      isHeldForReview(flow) &&
+      flow.review?.reviewer === managerId
+    );
+  }
+
+  // Counts `stop` as reported while the worker is held for its manager's review, so it is not sent once the hold ends.
+  function skipHeldStop(
+    workerId: string,
+    managerId: string,
+    stop: RepeatableStop,
+  ): void {
+    lastReported.set(workerId, reportKeyOf(deps, workerId, managerId, stop));
+    log(`stop report skipped: ${deps.title(workerId)} held for review`);
+  }
+
+  // At a stall mark: a worker that owns an open form, or is held for its manager's review, is left be, its timer not
+  // armed again and the held one's stop counted as reported; a worker in a turn is left to that turn's end, and one
+  // still waiting gets its manager a stall event, the timer armed for the next mark either way; a wait that ended with
+  // no turn after it is the worker's real stop, sent as a finished turn that needs the manager.
   function stallTimeReached(workerId: string, heldAt: number): void {
     stallTimers.delete(workerId);
     const managerId = managerOf(workerId);
@@ -352,6 +372,13 @@ export function createStopReports(deps: StopReportsDeps): {
     }
     if (ownsOpenForm(deps.held, deps.sessions, workerId)) {
       log(`stop report skipped: ${deps.title(workerId)} owns an open form`);
+      return;
+    }
+    if (isHeldForItsManager(workerId, managerId)) {
+      skipHeldStop(workerId, managerId, {
+        how: 'idle',
+        wait: waitOf(workerId),
+      });
       return;
     }
     const info = deps.chatSessions.get(workerId);
@@ -400,11 +427,9 @@ export function createStopReports(deps: StopReportsDeps): {
       return;
     }
     const stop: RepeatableStop = { how: 'idle', wait: waitOf(workerId) };
-    const flow = deps.flows.get(workerId);
-    if (flow !== undefined && isHeldForReview(flow)) {
+    if (isHeldForItsManager(workerId, managerId)) {
       clearStallTimer(workerId);
-      lastReported.set(workerId, reportKeyOf(deps, workerId, managerId, stop));
-      log(`stop report skipped: ${deps.title(workerId)} held for review`);
+      skipHeldStop(workerId, managerId, stop);
       return;
     }
     if (stop.wait?.on !== 'own-work') {
@@ -453,6 +478,9 @@ export function createStopReports(deps: StopReportsDeps): {
     dispose() {
       for (const workerId of [...settleWaits.keys()]) {
         dropSettleWait(workerId);
+      }
+      for (const workerId of [...stallTimers.keys()]) {
+        clearStallTimer(workerId);
       }
       flowsHeard.dispose();
     },

@@ -1315,6 +1315,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     sessions.addHookHandler(AGENT_GUARD_HOOK, createAgentGuard(isRealManager));
     api.events.on('chat.turnStarted', ({ sessionId, turn }) => {
       completionCheck.note(sessionId, { type: 'turnStarted', turn });
+      reminder.started({ sessionId });
     });
     api.events.on('chat.agentEvent', ({ sessionId, event, replayed }) => {
       if (!replayed) {
