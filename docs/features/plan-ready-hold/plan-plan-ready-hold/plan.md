@@ -371,4 +371,6 @@ Review base: 300a50d16
 - W3 follow-up: view.runFor with a caller rejects when there is nothing to run, and the caller path drops the view's own log line (the command registry logs the rejection).
 ### Review rounds
 - Round 1 (pinned d7d33aae6): NEEDS FIXES. Fix range 2f92a6dd7..ce0baa11b (W3 page/declared, W3 follow-up, W2 managers, W1 engine, C1 plan read at turn end). Risk: High — changes hold-engine concurrency, agent-event fold order and manager-facing refusals; runs the correctness re-review.
+- Re-review 1 (pinned ce0baa11b, 2 correctness lanes): NEEDS FIXES, 1 important (plan-read wait unbounded) + 5 minor. Fix range 565ab4748..4f17b58ee: Medium (bounded wait, fold queue, read pass); cycle 2 of 2, no further re-review — remaining items close at the test gate. Last fix 3623749ee (settle fallback 6s above the 5s read limit, stop clears limit timers): Low, closed on commit and compile.
+- Follow-up: addSampleForDrive has no test (start.test runs drive: null; needs a drive fake).
 
