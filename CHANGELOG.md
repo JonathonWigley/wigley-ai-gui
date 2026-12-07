@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.73.0 — 2026-12-07
+
 ### Changed
 
 - Auto-retro batches closes, clears and manager compactions into one retro per profile an hour before the scheduled retro task (auto-retro.batchLeadMinutes), holds them while that task is paused or missing, and still runs asked retros at once.
