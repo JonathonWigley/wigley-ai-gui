@@ -19,9 +19,9 @@
 
 The `wigley:retro` skill's analysis — digest, analysts, ledger, drafts — is the slow part of a retro. The user wants it
 done before they ask, so a manual `/wigley:retro` only reports and asks. The `auto-retro` plugin queues a background
-retro for each conversation the user ends — by closing its row or by a `/clear` — and runs the queue as one batch an
-hour before the scheduled retro, shows it running where the user can see it, and closes it when it is done. One run
-per day, not one per session, pays the retro's start-up once (`The batch`). A `/clear` ends a conversation as surely as a close, so its retro starts at the
+retro for each conversation the user ends — by closing its row or by a `/clear` — and runs the queue as one batch per profile `batchLeadMinutes` (an hour by default) before the scheduled retro, shows
+it running where the user can see it, and closes it when it is done. One run per profile per day, not one per session,
+pays the retro's start-up once (`The batch`). A `/clear` ends a conversation as surely as a close, so its retro queues at the
 clear, not when the row finally closes. The user never has to touch it. The skill's side of the split is its `auto <session ids>` mode
 (`plugins/wigley/skills/retro/SKILL.md` § Modes in wigley-ai-marketplace).
 
@@ -40,7 +40,7 @@ manager asks      ──► run_command auto-retro.retroNow { note }
                           ▼
               auto-retro queue (plugin data) ──► one run at a time
                           │   asked: at once, alone
-                          │   the rest: one run per profile, once the batch is due
+                          │   the rest: one run per profile, once the batch is due, never while held
                           │   (scheduling.state: the scheduled retro's next occurrence − batchLeadMinutes)
                           │
                           ▼
@@ -96,7 +96,8 @@ manager asks      ──► run_command auto-retro.retroNow { note }
   it only around its ledger writes, after its analysis.
 - **When it launches** is The batch, below: an item waits in the queue until then.
 - **On disk.** The queue, the running retro and every retro the plugin launched live in `queue.json` in the plugin's
-  data, each keyed by its host session id: a restored row comes back under a new row id when another session holds
+  data: `queued` and `launched` items, `running: { items, hostSessionId }` (the host id of the batch's row, null until
+  its launch resolves) and `served`. Each item is keyed by its host session id: a restored row comes back under a new row id when another session holds
   its saved one, and only the host id always survives a restart. A close just before a quit runs on the next start;
   a retro row restored at start is still known as one, so closing it queues nothing. A running row that is gone at
   start (its profile was removed) is dropped and the next item launches.
@@ -113,11 +114,13 @@ the daily run finds every closed session already analyzed.
   command up to its first space (`/wigley:retro` for `/wigley:retro auto {sessions} --request {request}`). Of several, an
   active one wins over a paused one, then the soonest next run, then the lowest id.
 - **Held.** With no such task, or with it paused, the batch is held: every non-asked item stays queued, and
-  `retro batch held: <reason>` is logged once per reason. Pausing the scheduled retro pauses the batch; once it is
-  resumed, the held items run at once, since their batch time has passed. A retro row that never comes is never
-  lost: the queue survives restarts, and the daily run's backfill catches any session the batch never ran.
-- **Due.** `queue.json` keeps `served`, the occurrence of the scheduled retro the last batch served. An occurrence's
-  batch time is `batchLeadMinutes` before it (the setting, 60 by default). The first time the queue finds the scheduled
+  `retro batch held: <reason>` is logged once per reason while an item waits. The reasons are `no scheduled task runs
+  <word>` (`<word>` is the strategy command's first word), `the scheduled retro "<name>" is paused` and `the
+  scheduled retro "<name>" has no next run`. Pausing the scheduled retro pauses the batch; once it is resumed, the held
+  items run at once, since their batch time has passed. A batch that never runs loses nothing: the queue survives
+  restarts, and the daily run's backfill catches any session the batch never ran.
+- **Due.** `queue.json` keeps `served` (ISO 8601 UTC), the occurrence of the scheduled retro the last batch served. An occurrence's
+  batch time is `batchLeadMinutes` minutes before it (the setting, 60 by default; label `Batch lead minutes`). The first time the queue finds the scheduled
   retro, held or not, `served` starts at the task's latest occurrence whose batch time has passed (none within 31
   days: now). The batch is due when an occurrence after `served` has a batch time that has passed, and it then serves
   the latest such occurrence `O`, so missed occurrences collapse into one batch. While it is due, the queue launches
@@ -128,13 +131,13 @@ the daily run finds every closed session already analyzed.
 - **One run per profile.** A batch is every queued non-asked item of the head item's profile, oldest first: the run
   reads its transcripts from that profile's config folder. Each profile's batch is its own run, one after another.
 - **The batch's row** is titled `Retro: <n> sessions`, or by its one session's title when it holds one. Its request
-  file holds one entry per item.
+  file holds one entry per batched host id.
 - **The Retro header** still shows the queued count alone: the user chose not to show the batch time.
 
 ## The request file
 
 Each launch writes one JSON file, `<plugin data>/requests/<id>.json`, named by its first session's host id, with one
-`sessions` entry per batched item, and
+`sessions` entry per batched host id, and
 the strategy's command names it through the `{request}` placeholder, beside `{sessions}`, which keeps plain host ids.
 The file is deleted on every path: when the retro run closes, when its launch fails, when its item is dropped, and by
 the sweep at start of every file no queued or running item keeps. The shape is the app's own:
@@ -187,11 +190,11 @@ The request file reads the mailbox, so `auto-retro` depends on `mailbox` (manife
 
 The sessions plugin draws its side bar as sections: Favorites, Recent, and every section a plugin registers through
 the sessions page export `addSection`. `auto-retro` registers Retro, always last, which claims the rows it launched
-and every row whose first message is a retro command. A plugin's section shows only while it claims a row.
+and every row whose first message is a retro command. A plugin's section shows only while it claims a row: while a retro row is open, and not while retros wait queued.
 
 - Rows sit flat, with no project groups: every retro runs in the picked strategy's `folder` (the user's
   `wigley` plugin names `~/wigley-agents`), the clone that holds the ledger.
-- A row's title is the title of the session it analyzes, and the sessions layout draws a claimed row muted, with a
+- A row's title is the title of the session it analyzes, or `Retro: <n> sessions` for a batch of several, and the sessions layout draws a claimed row muted, with a
   dashed accent edge, so it reads apart from the user's own sessions.
 - The header counts the retros still queued (`2 queued`), drawn through the auto-retro layout.
 - A click opens the row's Chat tab, to watch the run.
@@ -264,7 +267,7 @@ sessions seen, so the next manual retro's backfill analyzes them and its report 
   back; a denied one costs at most a retro that stops short, which the next manual run catches up.
 - **The closed session's profile.** Its config folder holds the transcript, and `digest.py` reads
   `$CLAUDE_CONFIG_DIR/projects`.
-- **A retro at the clear, not at the close.** The user treats a `/clear` as the end of a conversation. Holding its id
+- **A retro queued at the clear, not at the close.** The user treats a `/clear` as the end of a conversation. Holding its id
   until the row closed left long-lived rows' conversations unanalyzed for days, and lost them when the last
   conversation before the close sent nothing.
 - **One request file per launch, not a richer `{sessions}` grammar** `{sessions}` keeps
