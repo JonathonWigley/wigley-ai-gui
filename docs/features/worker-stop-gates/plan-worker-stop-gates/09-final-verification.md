@@ -1,6 +1,6 @@
 # 09 — Final verification
 
-Status: not started
+Status: in progress
 Type: Task
 Wave: 5 · Depends on: 08 (runs after the test gate, on the finished branch)
 Plan: [plan.md](plan.md)
