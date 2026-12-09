@@ -21,7 +21,7 @@ import type {
 export const START_SESSION_TOOL: ToolDefinition = {
   name: 'start_session',
   description:
-    "Start a new, independent chat session in the Auri app with `prompt` as its first message. It opens in the background as a new row in the side bar, without taking focus. It is a full agent session running the user's whole agent setup, not a lightweight subagent: even a one-word prompt spends tens of thousands of tokens of the user's plan, so start one only when the work needs its own session. It runs on the agent harness of the profile it starts under: this session's harness when the app started this session, else the app's default harness. It runs on its own: its output does not come back here, and this tool cannot message or end it. Name where it starts with `folder` or `project`, not both; with neither it starts in this session's folder when there is one. `folder` must be an absolute path to a folder that exists. `project` names one of the app's projects: a folder project starts in its folder, and a Unity pool project starts in the pool's lowest-numbered clone and claims no clone, so name the branch in `prompt` when the work needs one. `profile` defaults to the project's own profile when it has one, else to this session's when the app started this session, else to the first profile of the app's default harness; a named profile wins over a project's own. `model` and `effort` set the model and effort the session starts on, from its profile's choices; left out, the profile's defaults. Name them on the call whenever the work should run on a particular model: a model asked for in the prompt does nothing. `role` picks the role the new session starts as; left out, it takes the default role. Returns the new session's id, with the profile, model and effort it starts on.",
+    "Start a new, independent chat session in the Auri app with `prompt` as its first message. It opens in the background as a new row in the side bar, without taking focus. It is a full agent session running the user's whole agent setup, not a lightweight subagent: even a one-word prompt spends tens of thousands of tokens of the user's plan, so start one only when the work needs its own session. It runs on the agent harness of the profile it starts under: this session's harness when the app started this session, else the app's default harness. It runs on its own: its output does not come back here, and this tool cannot message or end it. Name where it starts with `folder` or `project`, not both; with neither it starts in this session's folder when there is one. `folder` must be an absolute path to a folder that exists. `project` names one of the app's projects: a folder project starts in its folder, and a Unity pool project starts in the pool's lowest-numbered clone and claims no clone, so name the branch in `prompt` when the work needs one. `profile` defaults to the project's own profile when it has one, else to this session's when the app started this session, else to the first profile of the app's default harness; a named profile wins over a project's own. `model` and `effort` set the model and effort the session starts on, from its profile's choices; left out, the profile's defaults. Name them on the call whenever the work should run on a particular model: a model asked for in the prompt does nothing. `role` picks the role the new session starts as; left out, it takes the default role. Returns the new session's id, with the profile it starts under and the model and effort the call named.",
   inputSchema: {
     type: 'object',
     properties: {
@@ -47,12 +47,12 @@ export const START_SESSION_TOOL: ToolDefinition = {
       model: {
         type: 'string',
         description:
-          "The model the session starts on: a choice of its profile's model setting, such as opus, sonnet, haiku or fable for a Claude profile. Left out, the profile's default.",
+          "The model the session starts on: a choice of its profile's model setting; an unknown value fails the call with the choices. Left out, the profile's default.",
       },
       effort: {
         type: 'string',
         description:
-          "The effort the session starts at: a choice of its profile's effort setting, such as low, medium, high, xhigh or max for a Claude profile. Left out, the profile's default.",
+          "The effort the session starts at: a choice of its profile's effort setting; an unknown value fails the call with the choices. Left out, the profile's default.",
       },
       role: {
         type: 'string',
@@ -154,8 +154,8 @@ function isAbsent(value: unknown): value is undefined | null {
   return value === undefined || value === null;
 }
 
-// The named profile is passed on even when it differs from the project's own,
-// so chat's launch refuses it in one place.
+// The named profile, which wins over the project's own; else the project's,
+// else the caller's default.
 function chooseProfile(
   deps: StartSessionToolDeps,
   sessionId: string,

@@ -16,6 +16,8 @@ export interface SetWorkerModelDeps {
   // The real managers state; a demo link is not in it.
   state(): ManagersState;
   controls: KeyedSlotReader<SessionControl[]>;
+  // Whether chat holds the row, so its controls come once its process starts.
+  isHeld(rowId: string): boolean;
   // Picks the values on the row, once its turn ends and its controls come.
   set(rowId: string, values: ModelAndEffort): void;
 }
@@ -27,8 +29,10 @@ const ROLES = [
 
 // Sets the model and effort of the caller manager's own worker, as the user's pick in the worker's chat picker does:
 // at once when it is idle, else when its turn ends. Throws, setting nothing, when the caller is not the worker's
-// manager, when both values are blank, or when the worker's controls are known and one value is no choice of its
-// control or its harness has no such control; a worker whose controls have not come yet takes the values when they do.
+// manager, when both values are blank, when chat neither holds the worker nor knows its controls, or when its controls
+// are known and one value is no choice of its control or its harness has no such control; a worker whose controls have
+// not come yet takes the values when they do. An effort named with a new model is checked at the apply, against the
+// new model's choices, as the tag's is.
 export function setWorkerModel(
   deps: SetWorkerModelDeps,
   run: { arg: SetWorkerModelArg; callerSessionId?: string },
@@ -52,10 +56,17 @@ export function setWorkerModel(
     throw new Error(`${SET_WORKER_MODEL_COMMAND}: name a model or an effort`);
   }
   const controls = deps.controls.get(arg.worker) ?? [];
+  if (controls.length === 0 && !deps.isHeld(arg.worker)) {
+    throw new Error(
+      `${SET_WORKER_MODEL_COMMAND}: ${arg.worker} is not run by the app and its settings are not known`,
+    );
+  }
   if (controls.length > 0) {
     for (const { arg: name, role } of ROLES) {
       const value = values[name];
-      if (value === '') {
+      // A model change can change which effort values hold.
+      const isCheckedAtApply = name === 'effort' && values.model !== '';
+      if (value === '' || isCheckedAtApply) {
         continue;
       }
       const control = controls.find((candidate) => candidate.role === role);

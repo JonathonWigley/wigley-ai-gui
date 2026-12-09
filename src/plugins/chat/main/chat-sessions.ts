@@ -240,8 +240,8 @@ export interface ChatSessions {
   // lowest-numbered clone starts its process once the roles are read again.
   // The request's `role` runs the row as it, `defaultRole()` when null. Rejects,
   // opening nothing, on a harness not registered, a profile that harness does
-  // not declare, an unknown project,
-  // no pool provider for a pool project, or a pool with no clones.
+  // not declare, an unknown project, no pool provider for a pool project, or
+  // a pool with no clones.
   start(request: StartRequest): Promise<string>;
   // Starts a session with its row unselected, on the harness that declares the
   // request's profile, once the roles are read again, and sends `message` as

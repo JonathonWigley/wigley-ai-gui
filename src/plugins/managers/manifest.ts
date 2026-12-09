@@ -71,10 +71,11 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // run from a manager's session (the successor's, through `run_command`), takes over `arg.from`: from a manager it moves
 // every worker to the caller with the answers switch and closes `arg.from` as the user's close; from an ended manager
 // it re-links each former worker still open, linked to no manager and no manager itself, copies the switch, and drops
-// the ended record. The main command `setWorkerModel`, run from a manager's session, sets the model and effort of
-// that manager's worker `arg.worker`, as the user's pick in the worker's picker does, `''` leaving one as it is; it
-// refuses another manager's worker and a value the worker's picker lacks. Either way `takeOver` then sets the caller's title to `arg.title`, `''` keeping `arg.from`'s, as `attach`'s
-// `''` stands in for a left-out argument. The attach of a worker to a domain pending manager is refused through main
+// the ended record. Either way it then sets the caller's title to `arg.title`, `''` keeping `arg.from`'s, as `attach`'s
+// `''` stands in for a left-out argument. The main command `setWorkerModel`, run from a manager's session, sets the
+// model and effort of that manager's worker `arg.worker`, as the user's pick in the worker's picker does, `''` leaving
+// one as it is; it refuses another manager's worker, a value the worker's picker lacks, and a worker the app neither
+// runs nor knows the controls of. The attach of a worker to a domain pending manager is refused through main
 // with `attachRefusal`'s text, which the page toasts. Each page command but `toggleHubFold` acts on its run's target,
 // else its caller's session, else the row in focus; `toggleHubFold` acts on its run's target, else the focused pane's
 // session, and flips that manager session's `parked` fold for the app run. `attach` always takes a string, since a

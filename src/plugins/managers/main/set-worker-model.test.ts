@@ -46,6 +46,8 @@ describe('setWorkerModel', () => {
     caller?: string | null;
     // The worker's controls; CONTROLS when absent, none held when null.
     controls?: SessionControl[] | null;
+    // Whether chat holds the worker; true when absent.
+    isHeld?: boolean;
     set?: ModelAndEffort;
     error?: string;
   }>([
@@ -64,6 +66,18 @@ describe('setWorkerModel', () => {
       arg: { model: 'anything' },
       controls: null,
       set: { model: 'anything', effort: '' },
+    },
+    {
+      given: 'a new model with an effort, checked at the apply',
+      arg: { model: 'opus', effort: 'max' },
+      set: { model: 'opus', effort: 'max' },
+    },
+    {
+      given: 'a worker chat does not hold, its controls unknown',
+      arg: { model: 'sonnet' },
+      controls: null,
+      isHeld: false,
+      error: 'row-w is not run by the app and its settings are not known',
     },
     {
       given: 'no caller',
@@ -101,6 +115,7 @@ describe('setWorkerModel', () => {
           controls: controlsReader(
             row.controls === null ? undefined : (row.controls ?? CONTROLS),
           ),
+          isHeld: () => row.isHeld ?? true,
           set: (rowId, values) => sets.push([rowId, values]),
         },
         {

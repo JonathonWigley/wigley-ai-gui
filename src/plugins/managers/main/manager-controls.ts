@@ -39,14 +39,17 @@ interface Pending {
 }
 
 // Sets a row's model and effort controls, picked by role, as the user's own pick in the chat picker does: at a tag, to
-// the settings as they are at the apply, leaving each role whose control the row's launch named (`launched`); at a set,
-// to the values it names. A row whose turn runs waits for that turn to end, a pick that starts a turn (a running row's
+// the settings as they are at the apply, leaving each role whose control the row's launch named (`launched`, kept until
+// `forgetLaunch` after the opened row's first reconcile); at a set, to the values it names. `forget` drops all a closed
+// row waits for. A row whose turn runs waits for that turn to end, a pick that starts a turn (a running row's
 // model change) sends the roles after it to wait for that turn the same way, and a row chat holds with no controls yet
 // waits for its first controls, in memory only. A tag's wait ends with the tag; a set's holds until it applies, and a
 // later tag or set replaces it. A role the row's controls lack, or a value none of its choices holds, leaves that
 // control as it is and logs why; a refused pick logs and leaves the rest.
 export function createManagerControls(deps: ManagerControlsDeps): {
   launched(rowId: string, picks: Readonly<Record<string, string>>): void;
+  forgetLaunch(rowId: string): void;
+  forget(rowId: string): void;
   tagged(rowId: string): void;
   set(rowId: string, values: ModelAndEffort): void;
   finished(event: { sessionId: string; how: 'idle' | 'rested' }): void;
@@ -62,7 +65,7 @@ export function createManagerControls(deps: ManagerControlsDeps): {
   const waitingForControls = new Map<string, Pending>();
   // Rows whose current wait already logged the wait for controls.
   const toldWaitForControls = new Set<string>();
-  // Rows whose launch named controls, by control id, until their tag.
+  // Rows whose launch named controls, by control id, until their tag or the opened row's first reconcile.
   const launchPicks = new Map<string, ReadonlySet<string>>();
 
   const waitForControls = (rowId: string, pending: Pending): void => {
@@ -187,6 +190,15 @@ export function createManagerControls(deps: ManagerControlsDeps): {
   return {
     launched(rowId, picks) {
       launchPicks.set(rowId, new Set(Object.keys(picks)));
+    },
+    forgetLaunch(rowId) {
+      launchPicks.delete(rowId);
+    },
+    forget(rowId) {
+      launchPicks.delete(rowId);
+      waitingForTurn.delete(rowId);
+      waitingForControls.delete(rowId);
+      toldWaitForControls.delete(rowId);
     },
     tagged(rowId) {
       const named = launchPicks.get(rowId) ?? new Set<string>();

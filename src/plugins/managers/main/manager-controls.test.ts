@@ -79,6 +79,8 @@ interface TagRow {
   pickStartsTurn?: string;
   // The picks `row-m`'s launch named, heard before the tag.
   launchPicks?: Record<string, string>;
+  // The opened row's first reconcile ran before the tag, so the launch's picks are forgotten.
+  launchForgotten?: true;
   // Set these values in place of the tag.
   set?: { model: string; effort: string };
   // What happens after the tag.
@@ -140,6 +142,9 @@ function runTag(row: TagRow): { calls: Call[]; log: string[] } {
 
   if (row.launchPicks !== undefined) {
     managerControls.launched('row-m', row.launchPicks);
+  }
+  if (row.launchForgotten) {
+    managerControls.forgetLaunch('row-m');
   }
   if (row.set === undefined) {
     managerControls.tagged('row-m');
@@ -461,6 +466,15 @@ describe('createManagerControls', () => {
       session: 'idle',
       controls: BOTH,
       launchPicks: { mode: 'auto' },
+      calls: TWO_CALLS,
+      log: TWO_LINES,
+    },
+    {
+      given: 'a worker launched on a model, tagged later by a toggle',
+      session: 'idle',
+      controls: BOTH,
+      launchPicks: { model: 'opus' },
+      launchForgotten: true,
       calls: TWO_CALLS,
       log: TWO_LINES,
     },

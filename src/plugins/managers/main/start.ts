@@ -1205,6 +1205,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }
       void queued(() => {
         reconcileRow(sessionId, true);
+        // Only a start as a manager keeps its picks over the settings: a later toggle's tag takes the settings.
+        managerControls.forgetLaunch(sessionId);
         if (startedBy === undefined) {
           return;
         }
@@ -1375,6 +1377,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     api.events.on('sessions.ended', forgetTurns);
     api.events.on('chat.sessionClosed', forgetTurns);
     api.events.on('chat.sessionCleared', forgetTurns);
+    // A closed row's waiting model and effort, which nothing else clears for a set, go with it.
+    const forgetControls = ({ sessionId }: { sessionId: string }): void =>
+      managerControls.forget(sessionId);
+    api.events.on('sessions.closed', forgetControls);
+    api.events.on('sessions.ended', forgetControls);
+    api.events.on('chat.sessionClosed', forgetControls);
     const controlsHeard = chatControls.on((rowId) =>
       managerControls.controlsChanged(rowId),
     );
@@ -1541,6 +1549,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
             {
               state: () => real,
               controls: chatControls,
+              isHeld: (rowId) => chatSessions.get(rowId) !== undefined,
               set: (rowId, values) => managerControls.set(rowId, values),
             },
             { arg, callerSessionId },
