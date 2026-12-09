@@ -212,7 +212,7 @@ wherever it sits. An instruction file (`AGENTS.md`, `CLAUDE.md` …) under an in
   Claude Code, and the highest version folder under `~/.codex/plugins/cache/<marketplace>/<plugin>/`
   for Codex. A Codex plugin contributes its `skills/` only.
 - A clone holding `.claude-plugin/marketplace.json` in its root, or in any folder inside it (its
-  **marketplace folder**, as `wigley-ai-marketplace/` in a repo of several projects), is a
+  **marketplace folder**, as `marketplace/` in a repo of several projects), is a
   **marketplace clone**: each plugin it lists
   is walked from its `source` folder as a plugin's install folder is (Codex's `skills/`-only rule
   aside), its files `source: repo` with the clone's `repo` and `root`, and `plugin` the
