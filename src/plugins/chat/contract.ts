@@ -65,7 +65,8 @@ export interface ProjectSetting {
 }
 
 // One entry `readProjects` kept. `folder` is as written, a `~` unexpanded;
-// `profile` null when the project fixes none.
+// `profile` null when the project names none: a named profile is the default a
+// start takes when its caller names none, never a limit.
 export type ChatProject =
   | { kind: 'folder'; name: string; folder: string; profile: string | null }
   | { kind: 'pool'; name: string; pool: string; profile: string | null };
@@ -520,8 +521,8 @@ export interface ChatChannel extends ChannelShape {
     // lowest-numbered clone, as `request.role` (`defaultRole` when null), once
     // the roles folder is read again. Rejects, opening nothing, on a harness
     // not registered, a profile its harness does not declare, an unknown
-    // project, a profile other than the project's, no pool provider, or a pool
-    // with no clones.
+    // project, no pool provider, or a pool with no clones. A project's own
+    // profile is only the prompt's default: the request's profile wins.
     start(request: StartRequest): Promise<string>;
     // Chat's checked projects, in settings order.
     projects(): ChatProject[];
@@ -749,7 +750,9 @@ export type HistoryLoad =
 // the host id, after its slots exist and the sessions row holds that id; it
 // fires none, nor `sessionClosed`, when the row closes first. A row `launch`
 // opened from a request with a `startedBy` carries it; every other
-// `sessionOpened` has no `startedBy` key.
+// `sessionOpened` has no `startedBy` key. A new row whose launch named
+// controls other than the permission mode carries them as `launchPicks`, by
+// control id; every other `sessionOpened` has no `launchPicks` key.
 // `sessionClosed`: chat closing a row it holds, before its state goes, with the
 // titles, `sent` and `headless` it had. A quit or relaunch fires none.
 // `sessionCleared`: a clear moving a row to a new host id, once the fresh
@@ -808,6 +811,7 @@ export interface ChatMainEvents extends EventShape {
     profile: string;
     origin: SessionOrigin;
     startedBy?: string;
+    launchPicks?: Readonly<Record<string, string>>;
     ephemeral?: true;
   };
   sessionClosed: {
@@ -867,8 +871,8 @@ export interface ChatMainExports {
   // such a row raises no `Turn finished` mark. Resolves to the new row's
   // sessionId; rejects, opening nothing, on an image chat refuses (with the
   // refusal text), a profile no registered harness declares, an unknown
-  // project, a profile other than the project's, no pool provider, a pool
-  // with no clones, or an unknown control id. A pool project's session starts
+  // project, no pool provider, a pool with no clones, or an unknown control
+  // id. The request's profile wins over a project's own. A pool project's session starts
   // in the pool's lowest-numbered clone. It runs on the harness that declares
   // its profile. With `ephemeral` the row is never saved, its folder never
   // joins the recent folders, and its events carry `ephemeral: true`. It runs

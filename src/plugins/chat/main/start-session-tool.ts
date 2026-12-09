@@ -1,3 +1,4 @@
+import { CONTROL_ROLES, type SessionControl } from '../../../contracts/agent';
 import type { Disposable } from '../../../contracts/disposable';
 import type { FileStat } from '../../../contracts/files';
 import { errorText } from '../../../shared/error-text';
@@ -20,7 +21,7 @@ import type {
 export const START_SESSION_TOOL: ToolDefinition = {
   name: 'start_session',
   description:
-    "Start a new, independent chat session in the Auri app with `prompt` as its first message. It opens in the background as a new row in the side bar, without taking focus. It is a full agent session running the user's whole agent setup, not a lightweight subagent: even a one-word prompt spends tens of thousands of tokens of the user's plan, so start one only when the work needs its own session. It runs on the agent harness of the profile it starts under: this session's harness when the app started this session, else the app's default harness. It runs on its own: its output does not come back here, and this tool cannot message or end it. Name where it starts with `folder` or `project`, not both; with neither it starts in this session's folder when there is one. `folder` must be an absolute path to a folder that exists. `project` names one of the app's projects: a folder project starts in its folder, and a Unity pool project starts in the pool's lowest-numbered clone and claims no clone, so name the branch in `prompt` when the work needs one. `profile` defaults to the project's own profile when it has one, else to this session's when the app started this session, else to the first profile of the app's default harness; a project with its own profile refuses any other. `role` picks the role the new session starts as; left out, it takes the default role. Returns the new session's id.",
+    "Start a new, independent chat session in the Auri app with `prompt` as its first message. It opens in the background as a new row in the side bar, without taking focus. It is a full agent session running the user's whole agent setup, not a lightweight subagent: even a one-word prompt spends tens of thousands of tokens of the user's plan, so start one only when the work needs its own session. It runs on the agent harness of the profile it starts under: this session's harness when the app started this session, else the app's default harness. It runs on its own: its output does not come back here, and this tool cannot message or end it. Name where it starts with `folder` or `project`, not both; with neither it starts in this session's folder when there is one. `folder` must be an absolute path to a folder that exists. `project` names one of the app's projects: a folder project starts in its folder, and a Unity pool project starts in the pool's lowest-numbered clone and claims no clone, so name the branch in `prompt` when the work needs one. `profile` defaults to the project's own profile when it has one, else to this session's when the app started this session, else to the first profile of the app's default harness; a named profile wins over a project's own. `model` and `effort` set the model and effort the session starts on, from its profile's choices; left out, the profile's defaults. Name them on the call whenever the work should run on a particular model: a model asked for in the prompt does nothing. `role` picks the role the new session starts as; left out, it takes the default role. Returns the new session's id, with the profile, model and effort it starts on.",
   inputSchema: {
     type: 'object',
     properties: {
@@ -41,7 +42,17 @@ export const START_SESSION_TOOL: ToolDefinition = {
       profile: {
         type: 'string',
         description:
-          "The name of the chat profile to start under. Defaults to this session's when the app started this session, else to the first profile of the app's default harness.",
+          "The name of the chat profile to start under, over a project's own. Defaults to the project's own profile, else this session's when the app started this session, else the first profile of the app's default harness.",
+      },
+      model: {
+        type: 'string',
+        description:
+          "The model the session starts on: a choice of its profile's model setting, such as opus, sonnet, haiku or fable for a Claude profile. Left out, the profile's default.",
+      },
+      effort: {
+        type: 'string',
+        description:
+          "The effort the session starts at: a choice of its profile's effort setting, such as low, medium, high, xhigh or max for a Claude profile. Left out, the profile's default.",
       },
       role: {
         type: 'string',
@@ -59,6 +70,9 @@ export interface StartSessionToolDeps {
   launch(request: LaunchRequest): Promise<string>;
   // Whether the calling session is headless; its launch copies the flag.
   isHeadless(sessionId: string): boolean;
+  // The start controls of the profile's harness, [] for a profile no
+  // registered harness holds.
+  startControls(profile: string): SessionControl[];
   // The profile of the calling session when chat owns it, else the first
   // profile of chat's default harness.
   defaultProfile(sessionId: string | null): string | null;
@@ -116,7 +130,15 @@ interface StartSessionArgs {
   profile?: unknown;
   project?: unknown;
   role?: unknown;
+  model?: unknown;
+  effort?: unknown;
 }
+
+// The arguments that name a start control, each with the control role it names.
+const CONTROL_ARGS = [
+  { arg: 'model', role: CONTROL_ROLES.model },
+  { arg: 'effort', role: CONTROL_ROLES.effort },
+] as const;
 
 // The project the args name, null when absent.
 type ProjectChoice = { project: string | null } | { problem: string };
@@ -156,6 +178,49 @@ function chooseProfile(
     return { problem: `Unknown profile "${named}". Profiles: ${known}.` };
   }
   return { value: named };
+}
+
+// The first process's controls the call's `model` and `effort` name, keyed by
+// the id of the profile harness's control of that role; empty when neither is
+// named. A value its control offers no choice of, or an argument whose control
+// the harness lacks, is the problem.
+function chooseControls(
+  deps: StartSessionToolDeps,
+  named: StartSessionArgs,
+  profile: string,
+): { controls: Record<string, string> } | { problem: string } {
+  const controls: Record<string, string> = {};
+  for (const { arg, role } of CONTROL_ARGS) {
+    const value = named[arg];
+    if (isAbsent(value)) {
+      continue;
+    }
+    if (!isNonBlankString(value)) {
+      return { problem: `${arg} must be a non-empty string.` };
+    }
+    const control = deps
+      .startControls(profile)
+      .find((candidate) => candidate.role === role);
+    if (control === undefined) {
+      return { problem: `Profile ${profile} has no ${arg} setting.` };
+    }
+    const choices = control.choices.map((choice) => choice.value);
+    if (!choices.includes(value)) {
+      return {
+        problem: `Unknown ${arg} "${value}" for profile ${profile}. Choices: ${choices.join(', ')}.`,
+      };
+    }
+    controls[control.id] = value;
+  }
+  return { controls };
+}
+
+// The launch reply's words for the named model and effort, '' when neither is
+// named.
+function controlsText(named: StartSessionArgs): string {
+  return CONTROL_ARGS.filter(({ arg }) => isNonBlankString(named[arg]))
+    .map(({ arg }) => `, ${arg} ${named[arg] as string}`)
+    .join('');
 }
 
 // The named role, or null when left out so the launch's default role applies.
@@ -251,23 +316,30 @@ async function startSession(
   if ('problem' in profile) {
     return errorResult(profile.problem);
   }
+  const controls = chooseControls(deps, named, profile.value);
+  if ('problem' in controls) {
+    return errorResult(controls.problem);
+  }
   const role = await chooseRole(deps, named.role);
   if ('problem' in role) {
     return errorResult(role.problem);
   }
+  const isControlled = Object.keys(controls.controls).length > 0;
   const fields = {
     profile: profile.value,
     ...(role.role === null ? {} : { role: role.role }),
+    ...(isControlled ? { controls: controls.controls } : {}),
     message: { text: named.prompt, images: [] },
     headless: deps.isHeadless(session.id),
     startedBy: session.id,
   };
+  const startsOn = controlsText(named);
   let request: LaunchRequest;
   let launchedText: (id: string) => string;
   if (project !== null) {
     request = { project, ...fields };
     launchedText = (id) =>
-      `Launched session ${id} in project ${project} under profile ${profile.value}. A failure to start shows on its row.`;
+      `Launched session ${id} in project ${project} under profile ${profile.value}${startsOn}. A failure to start shows on its row.`;
   } else {
     const folder = await chooseFolder(deps, session, named.folder);
     if ('problem' in folder) {
@@ -275,7 +347,7 @@ async function startSession(
     }
     request = { projectDir: folder.value, ...fields };
     launchedText = (id) =>
-      `Launched session ${id} in ${folder.value} under profile ${profile.value}. A failure to start shows on its row.`;
+      `Launched session ${id} in ${folder.value} under profile ${profile.value}${startsOn}. A failure to start shows on its row.`;
   }
   const refusal = deps.launchRefusal({
     callerRowId: session.id,

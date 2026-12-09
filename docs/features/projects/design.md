@@ -37,7 +37,8 @@ edited as JSON in Settings mode:
 - `name` — what the start prompt and the side bar show; unique.
 - `folder` or `pool`, exactly one. A **folder project** starts in its folder (`~` is the home folder). A **pool
   project** names a `unity-pool` pool and starts in the pool's lowest-numbered clone. Neither checks anything out.
-- `profile` — optional. Set, every session of the project runs under that profile and the prompt asks none. Left
+- `profile` — optional. Set, the start prompt runs the project's sessions under that profile and asks none, and an
+  agent's start or a scheduled task takes it when it names no other; a named profile wins. Left
   out, the prompt asks: a folder project pre-selects the profile last used in its folder, a pool project the first
   profile.
 
@@ -87,8 +88,9 @@ Sessions started through Other folder, sessions already open, and saved ones all
 
 ## Starting from an agent
 
-`start_session` and chat's `launch` take `project` in place of `projectDir`; the profile is the project's, else the
-one the caller names, else the caller's own; a named profile that differs from the project's is refused. The start
+`start_session` and chat's `launch` take `project` in place of `projectDir`; the profile is the one the caller names,
+else the project's, else the caller's own. `start_session`'s `model` and `effort` set the session's first model and
+effort, checked against its profile's choices. The start
 runs the same path as the prompt. A call names `folder` or `project`, not both. It may also name a `role` (a folder of the roles folder, such as worker or manager); an unknown name is refused, and left out the session takes the default role. A pool project's session claims no
 clone, so a caller whose work needs a branch names it in the prompt it sends.
 

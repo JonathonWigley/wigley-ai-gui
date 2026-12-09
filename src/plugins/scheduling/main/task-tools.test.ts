@@ -283,6 +283,21 @@ describe('task tools', () => {
       },
     },
     {
+      name: 'a named profile wins over the project’s own',
+      args: { ...SCHEDULE_ARGS, project: 'New Games', profile: 'home' },
+      draft: {
+        id: null,
+        name: 'Morning review',
+        target: { project: 'New Games' },
+        profile: 'home',
+        prompt: 'review the diff',
+        schedule: { kind: 'daily', time: '09:00' },
+        controls: capped({}),
+        paused: false,
+        attended: false,
+      },
+    },
+    {
       name: 'profile given',
       args: { ...SCHEDULE_ARGS, profile: 'work' },
       draft: {
@@ -374,11 +389,6 @@ describe('task tools', () => {
       name: 'an unknown profile',
       args: { ...SCHEDULE_ARGS, profile: 'nobody' },
       error: 'profile',
-    },
-    {
-      name: 'another profile than the project’s own',
-      args: { ...SCHEDULE_ARGS, project: 'New Games', profile: 'home' },
-      error: 'Project New Games runs under its own profile work.',
     },
     {
       name: 'an unknown control id',
@@ -681,11 +691,6 @@ describe('task tools', () => {
       name: 'an unknown profile',
       args: { id: NIGHTLY.id, profile: 'nobody' },
       error: 'profile',
-    },
-    {
-      name: 'another profile than the project’s own',
-      args: { id: NIGHTLY.id, project: 'New Games', profile: 'home' },
-      error: 'Project New Games runs under its own profile work.',
     },
     {
       name: 'an unknown control id',

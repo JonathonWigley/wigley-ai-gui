@@ -503,7 +503,15 @@ A session with no controls yet (never started, resumed from the session host, or
 its process first reports its controls; that waiting pick is not saved, so a relaunch before then drops it. When a
 process's model choices hold no `fable`, the tag leaves the model as it is and logs why; the user then sets
 `managers.model` to one of its values. The user then changes them per manager with the normal pickers; the row keeps
-them. Untagging leaves them as they are. Workers start on the ordinary default.
+them. Untagging leaves them as they are. A session `start_session` started with a `model` or `effort` keeps the one it
+named at its tag: chat's `sessionOpened` carries the launch's picks (`launchPicks`), and the tag skips each role whose
+control they name.
+
+Workers start on the profile's default unless the manager names `model` and `effort` on `start_session`. A manager
+changes a running worker's with the main command `managers.setWorkerModel` `{ worker, model, effort }` (`''` leaves
+one as it is), run from the worker's own manager's session: it checks each value against the worker's picker when its
+controls are known, then picks them as the tag does, waiting for a running turn to end or for the controls to come.
+That wait holds whether or not the row is a manager.
 
 ## Worker stop events
 

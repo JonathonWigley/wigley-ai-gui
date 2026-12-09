@@ -240,7 +240,7 @@ export interface ChatSessions {
   // lowest-numbered clone starts its process once the roles are read again.
   // The request's `role` runs the row as it, `defaultRole()` when null. Rejects,
   // opening nothing, on a harness not registered, a profile that harness does
-  // not declare, an unknown project, a profile other than the project's own,
+  // not declare, an unknown project,
   // no pool provider for a pool project, or a pool with no clones.
   start(request: StartRequest): Promise<string>;
   // Starts a session with its row unselected, on the harness that declares the
@@ -739,9 +739,13 @@ interface HeldSession {
   // Null for a new session from its open until its harness reports an id.
   hostId: string | null;
   // The origin of the `sessionOpened` a row opened with no host id fires once
-  // its harness reports an id, and the row that launched it (null for none);
-  // null when none is pending.
-  pendingOpened: { origin: SessionOrigin; startedBy: string | null } | null;
+  // its harness reports an id, the row that launched it (null for none) and
+  // the picks its launch named; null when none is pending.
+  pendingOpened: {
+    origin: SessionOrigin;
+    startedBy: string | null;
+    launchPicks: Readonly<Record<string, string>>;
+  } | null;
   // A clear whose fresh process has not reported its id: the row keeps its old
   // host id until then, and `sent` is the row's before the clear.
   pendingClear: { sent: boolean } | null;
@@ -2913,12 +2917,19 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         profileDir,
         opening.origin,
         null,
+        {},
         opening.ephemeral,
       );
     }
     const pendingOpened =
       profileDir !== null && hostId === null
-        ? { origin: opening.origin, startedBy: opening.startedBy }
+        ? {
+            origin: opening.origin,
+            startedBy: opening.startedBy,
+            // A row with no host id yet is new: its confirmed picks are the
+            // ones its launch named.
+            launchPicks: opening.confirmedPicks,
+          }
         : null;
     // The sessions plugin writes its selection inside `open`, before the row is
     // held, so `selected` cannot record it.
@@ -3073,6 +3084,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         profileDir,
         opened.origin,
         opened.startedBy,
+        opened.launchPicks,
         session.ephemeral,
       );
     }
@@ -3100,14 +3112,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     profileDir: string,
     origin: SessionOrigin,
     startedBy: string | null,
+    launchPicks: Readonly<Record<string, string>>,
     ephemeral: boolean,
   ) {
+    const hasLaunchPicks = Object.keys(launchPicks).length > 0;
     deps.emit('sessionOpened', {
       ...row,
       profileDir,
       profile: profileName,
       origin,
       ...(startedBy === null ? {} : { startedBy }),
+      ...(hasLaunchPicks ? { launchPicks: { ...launchPicks } } : {}),
       ...ephemeralKeyOf(ephemeral),
     });
   }
@@ -4202,13 +4217,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     const project = projectNamed(request.project);
     const { name } = project;
-    const isOtherProfile =
-      project.profile !== null && project.profile !== request.profile;
-    if (isOtherProfile) {
-      throw new Error(
-        `Project "${name}" runs under profile ${project.profile}, not ${request.profile}.`,
-      );
-    }
     if (project.kind === 'folder') {
       return {
         projectDir: deps.paths.expandTilde(project.folder, deps.homeDir),

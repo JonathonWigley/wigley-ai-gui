@@ -347,8 +347,8 @@ started this way reads its pending table and runs record at start. `LoginStart` 
 Main agents manage tasks through four tools, contributed with `{ mainAgentOnly: true }` (`main/task-tools.ts`):
 
 - `schedule_task` — makes a task, active at once; the calling session's folder by default, and the named
-  project's own profile, else the calling session's, as `start_session` defaults. A project with its own profile
-  refuses any other. `attended` is saved as given, false when absent.
+  project's own profile, else the calling session's, as `start_session` defaults. A named profile wins over a
+  project's own. `attended` is saved as given, false when absent.
 - `list_scheduled_tasks` — each task's id, name, schedule, next run and last outcome, then `attended` on an attended
   task's line; each `structuredContent.tasks` item carries `attended`.
 - `update_scheduled_task` — changes any field; `paused` pauses and resumes, `attended` sets whether runs are attended.

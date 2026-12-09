@@ -119,6 +119,7 @@ import {
 import { createStandingNotes } from './standing-notes';
 import { createStopGate, STOP_GATE_HOOK } from './stop-gate';
 import { createStopReports } from './stop-reports';
+import { setWorkerModel } from './set-worker-model';
 import { createTakeOver } from './take-over';
 import { createTellUserTool, TELL_USER_TOOLS } from './tell-user-tool';
 import { workerNote } from './worker-note';
@@ -167,7 +168,8 @@ function isHeld(state: ManagersState, rowId: string): boolean {
 // A real row holds a manager entry exactly while its chat role is the `role` setting: every tag and untag runs through
 // `applyRole`, with the row's chat role as the step runs: from a role change, the page's toggle, a launch's start or
 // the reconcile.
-// Model and effort are set at a tag alone, never for a manager the file already held.
+// Model and effort are set at a tag, never for a manager the file already held and never over a value the row's launch
+// named, and by the `setWorkerModel` command on a manager's own worker.
 export const managersMainPart: MainPart<typeof managersManifest> = {
   manifest: managersManifest,
   start(api: ManagersApi) {
@@ -1198,6 +1200,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       if (opened.ephemeral !== undefined) {
         return;
       }
+      if (opened.launchPicks !== undefined) {
+        managerControls.launched(sessionId, opened.launchPicks);
+      }
       void queued(() => {
         reconcileRow(sessionId, true);
         if (startedBy === undefined) {
@@ -1531,6 +1536,15 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           forward.forwardChatApproval({ arg, callerSessionId }),
         takeOver: ({ arg, callerSessionId }) =>
           takeOver({ arg, callerSessionId }),
+        setWorkerModel: ({ arg, callerSessionId }) =>
+          setWorkerModel(
+            {
+              state: () => real,
+              controls: chatControls,
+              set: (rowId, values) => managerControls.set(rowId, values),
+            },
+            { arg, callerSessionId },
+          ),
       },
       async dispose() {
         isStopped = true;
