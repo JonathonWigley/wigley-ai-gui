@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.74.0 — 2026-12-09
+
 ### Added
 
 - `start_session` takes `model` and `effort`, so a manager starts a worker on Sonnet (or any model and effort its profile offers) from its first turn; the reply names them.
