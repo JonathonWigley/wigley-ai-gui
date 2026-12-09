@@ -1,12 +1,11 @@
 ---
 name: forms
-description: "Asking the user through a form in the Auri app: the `auri` server's `ask_round` and `collect_last_round` tools, how each question, finding, memory review and notice is worded, what to do on each outcome, headless sessions, and the written fallback. Use when asking the user a question, sending review findings, memory reviews or notices, reading a form's answers, or when the forms tool is missing."
+description: "Asking the user through a form in the Auri app: the `auri` server's `ask_round` and `collect_last_round` tools, the fields each question, finding, memory review and notice holds, what to do on each outcome, headless sessions, and the written fallback. Use when asking the user a question, sending review findings, memory reviews or notices, reading a form's answers, or when the forms tool is missing."
 ---
 
 **Contents**
 
 - **The form** — what a form holds, the two tools, and the full contract's place.
-- **Every item** — plain words for a reader who knows the work in general but not its details.
 - **Questions** — the summary, the rundown in `context`, mocks and visuals, the `look` field of a look sign-off, sources, change lists, choices, the rationale, `approves`, `kind`, `choice_reasons` and `research`, and the settle test run on every question before a form goes
   out.
 - **Findings** — the text of each finding field.
@@ -20,9 +19,9 @@ description: "Asking the user through a form in the Auri app: the `auri` server'
 - **Written fallback** — the same form asked in a reply when no popup can show it.
 
 A **form** is one batch of questions, findings, memory reviews and notices the agent sends to the user. The Auri app shows it in a
-popup over the session, the user answers there, and the answers come back as the tool result. A good form reads
-like a colleague giving the user the rundown: what is being asked, why, and what the user needs to know to answer,
-with a mock of each option when the question decides a look.
+popup over the session, the user answers there, and the answers come back as the tool result. A good form holds, in
+the popup itself, everything the user needs to answer each item, with a mock of each option when a question decides a
+look. This skill gives each item's fields and what each holds; the agent's own style guidance words the text in them.
 
 ## The form
 
@@ -48,36 +47,21 @@ Use `questions` for an open decision, `findings` for a review finding or deferre
 `memory_reviews` for a recorded rule that looks stale, and
 `notices` for what is already handled: a fix the agent made, or a decision it took alone.
 
-## Every item
-
-- Write for a reader who knows the work in general but none of the details an item turns on, and who never saw the
-  run. Open each item on what it is about: what each feature, rule, record or name it names is, and where the user
-  meets it, before anything about it. This holds for an established app feature as much as for a name coined in the
-  run: a question on a stale rule that named the Initiatives list without saying what the list shows left the user
-  unable to answer. Explain or leave out any name taken from a source the user may not have read, such as a
-  teammate's branch or another team's acronyms. Say who added the thing and what changes for the user or the
-  product's users.
-- Each line says what the user gets, in plain words, before any symbol name or term of art. Name the change, never
-  only the markup or symbol behind it.
-- Say each fact once. The card draws its parts in order, so a fact in the summary is not repeated in the context,
-  and a fact in a choice is not repeated in the rationale.
-
 ## Questions
 
 A question card draws `summary` as its headline, then `context`, then the choices, with the recommended choice's
 `rationale` under it. It draws no section labels. `title` shows as the item's name in the rail and the review, never
-on the card. Each field reads naturally after the one above it.
+on the card. Each field reads on from the one above it, so a fact in the summary is not repeated in the context, nor
+a fact in a choice in the rationale.
 
-- **`summary`** — one or two plain sentences: what the user is asked to decide, and why it needs deciding now. It
+- **`summary`** — one or two sentences: what the user is asked to decide, and why it needs deciding now. It
   stands alone: a user who reads only the summary knows what the question is.
-- **`context`** — the rundown: what the user needs to know to answer, told the way a colleague would tell it.
-  - Write a few short paragraphs of plain prose. Use a bullet list only for points that are truly parallel, such as
-    the options' trade-offs side by side. Add no headings and no labelled parts ("Why:", "Risk:").
-  - Name what the thing is, why it exists, who uses it, and what the agent already found in the code. A proposal for
-    something new says the agent searched for an existing one.
+- **`context`** — the rundown: what the user needs to know to answer.
+  - Paragraphs, with no headings and no labelled parts ("Why:", "Risk:"): the card draws none.
+  - It covers what the thing is, why it exists, who uses it, and what the agent already found in the code.
   - A question that decides anything a person will see — a screen, a layout, a placement, a colour, an icon, an
     animation, the copy on a button — shows each option as a **mock** in its `context`, beside the look today when
-    one exists. People pick a look by seeing it. Build each mock per the `visuals` skill's Mocking a decision.
+    one exists. Build each mock per the `visuals` skill's Mocking a decision.
   - A question that asks the user to **sign off a look** built in the run shows the reference beside each render:
     the artist's screen, the reference image, or the layout mock drawn from it, as an image whose alt text starts
     with `Reference` or `Mock` (`![Reference: shop popup](/abs/ref.png)`). A layout mock drawn in html is saved as
@@ -92,18 +76,14 @@ on the card. Each field reads naturally after the one above it.
     pick is the approval. The app refuses a look question that shows no reference or mock image, or no render image,
     in its summary and context; whose `sign_off` names no choice, or a choice that approves an action; or whose title
     another look question in the same form has, since send-backs are counted by title.
-  - Any other question adds a visual only when it is about a shape: a flow, or a structure prose would need a
-    paragraph to describe.
   - A question weighing options may carry a decision lens in its `context` instead (`explain` skill), its tabs in
     the order of the choices. The app draws it in place.
-  - Introduce each mock or visual in a sentence, so the rundown reads without it. Put it in the `context`, never in
-    the chat: the open form covers the chat. An image on disk goes in by its absolute path (`visuals` skill, Images).
+  - Put each mock or visual in the `context`, never in the chat: the open form covers the chat. An image on disk goes in by its absolute path (`visuals` skill, Images).
   - Put the evidence last, in a `:::details Sources` block: paths, lines, quotes, command output. It stays
     collapsed, so the rundown above it names a place in words.
   - A question about concrete changes — a diff to review, edits to approve — opens its rundown with a `:::changes`
     block, or a `:::tree` block grouped by place when the changes span several places.
-- **`choices`** — 2 to 9. Each opens with one plain sentence saying what the user would get. A blocking yes or no
-  stands as its own question, outside any list of choices.
+- **`choices`** — 2 to 9. Each opens with one sentence saying what the user would get.
 - **`recommend`** and **`rationale`** — the choice the agent would pick, and why, in a sentence or two. The rationale
   draws under that choice with no label, so it reads on from the choice and does not repeat it.
 - **`approves`** — tag each choice whose pick approves an action the harness gates (in Claude Code, an action auto
@@ -140,8 +120,6 @@ on the card. Each field reads naturally after the one above it.
   A worker of a manager carries `research` on every question, except a look sign-off and a question with an
   `approves` choice: the app refuses its form otherwise, naming each question that lacks it. Any other session may
   send it. A memory review carries `research` under the same rule and the same exemptions.
-
-Every question is as brief as the decision allows.
 
 ### The settle test
 
@@ -199,14 +177,13 @@ What becomes a finding is the calling skill's decision. The card opens on the ta
 - **`origin`** — `caused` (a defect the change introduced), `pre_existing` (a real defect in code the change read),
   `design` (a decision to weigh), or `nit` (nothing builds on it, and it cannot be shown happening).
 - **`title`** — the finding, one line.
-- **`impact`** — one plain sentence: what goes wrong, and for whom.
+- **`impact`** — one sentence: what goes wrong, and for whom.
 - **`finding`** — up to three bold-headed sections, each a short paragraph:
   - **What's going on** — what the thing is, why it exists and how it works today.
   - **What breaks** — what goes wrong, when, and for whom; on a `design` finding, what is to decide.
   - **Why** — the cause as short bullets, when it takes more than a sentence; left out otherwise.
 
-  Name files and symbols only where the user needs them to follow the explanation. A `design` finding that decides a
-  look carries a mock of each choice, as a question does.
+  A `design` finding that decides a look carries a mock of each choice, as a question does.
 
 - **`severity`** — on `caused` and `pre_existing` only: `critical`, `important` or `minor`.
 - **`proof`** — on a `nit`: why it cannot happen, shown under "Why it's safe".
@@ -215,17 +192,17 @@ What becomes a finding is the calling skill's decision. The card opens on the ta
   is `fix_now` (the default), `follow_up` or `leave_it`.
 - **`recommend_action`** and **`recommend`** — the recommended action, and the recommended choice's number when a
   choice carries that action.
-- **`action_reasons`** — one plain sentence each on why to defer or drop the finding.
+- **`action_reasons`** — one sentence each on why to defer or drop the finding.
 
 ## Notices
 
 - **`badge`** — `Applied` (the default: a fix already done), `Dispatched` (a fix still in flight) or `Decided` (a
   decision the agent took alone).
-- **`title`** — one plain line saying what changed, never a commit ref or "already done". On a Decided notice, the
+- **`title`** — one line saying what changed, never a commit ref or "already done". On a Decided notice, the
   decision itself.
 - **`context` on an Applied or Dispatched notice** — a `:::tree` block and nothing else: a line naming each place,
-  the changes under it indented two spaces, each starting `+` added, `~` changed or `x` removed, saying in plain words
-  what the user now gets. A notice touching one place may use a `:::changes` block instead. A Dispatched notice's
+  the changes under it indented two spaces, each starting `+` added, `~` changed or `x` removed, saying what the user
+  now gets. A notice touching one place may use a `:::changes` block instead. A Dispatched notice's
   lines describe the intended change.
 
   ```
@@ -239,7 +216,7 @@ What becomes a finding is the calling skill's decision. The card opens on the ta
   :::
   ```
 
-- **`context` on a Decided notice** — one plain line: what was decided and why. A comment on it overrides the
+- **`context` on a Decided notice** — one line: what was decided and why. A comment on it overrides the
   decision.
 
 Notices ride in a form already being sent. With no form to send, they go in the reply.
@@ -253,12 +230,11 @@ a second stale rule is a second item. The user answers with one of the fixed cho
 
 The card draws the title as `Memory Review: <title>`, then the `summary` and the `intro`, then The rule, Why it looks
 stale (the evidence as bullets), the proposed wording when given, a row of If discarded beside the record id, and
-Sources. § Every item holds for `intro`: it says what the rule is about and where the user meets it, before anything
-about its history.
+Sources.
 
 - **`title`** — the short rule name, one line.
 - **`summary`** — one or two sentences: what the user is asked.
-- **`intro`** — what the rule is about and where the user meets it.
+- **`intro`** — what the rule is about and where the user meets it, before anything about its history.
 - **`rule`** — the rule in the user's own words, as recorded.
 - **`evidence`** — 1 to 9 items, each `{lead, text}`: a plain `lead` of 1 to 32 characters (the card draws it bold)
   and a `text` of inline markdown saying why the rule looks stale.

@@ -12,10 +12,10 @@ description: 'The data the Auri app draws as an explanation: a decision lens, a 
 - **Mechanism walkthrough** — `explain-walk`: messages between parts, one step at a time.
 - **Change tour** — `explain-tour`: a diff in reading order, its code read from git.
 
-An explanation block gives the user enough to understand a situation, or decide on it, without having been in the
-session. The agent writes only data; the app draws it in the user's theme through the `explain` plugin's layout, so
-every explanation looks the same and a slip in the data shows where it is. Which format fits which situation is the
-caller's guidance, not this skill's: this skill holds the data each format takes.
+An explanation block is data the app's built-in `explain` plugin draws. The agent writes only the data; the app draws
+it in the user's theme through the plugin's layout, so every explanation looks the same and a slip in the data shows
+where it is. Which format fits which situation, and how each part is worded, is the caller's guidance, not this
+skill's: this skill holds the data each format takes and how the app draws it.
 
 ## The block
 
@@ -25,14 +25,12 @@ caller's guidance, not this skill's: this skill holds the data each format takes
 - A body that is not valid JSON, or that breaks a rule below, draws as code with the error above it, naming the field.
 - Every field below is required unless it says optional. An optional list, when present, holds at least one item: leave
   it out rather than write `[]`. Unknown fields are an error, so a misspelt field shows.
-- A terminal session sees the block as code. A session that may run outside the app writes the guidance's text form
-  instead.
+- A terminal session sees the block as code.
 
 ## Shared parts
 
 **Text.** Every text field takes a string, or `{ "text": "…", "tag": "not stated" | "guessed" | "unchecked" }`. A tag
-draws an amber mark beside the text: use it for a value nobody stated, a value the agent inferred, or a claim not
-checked at its source.
+draws an amber mark beside the text.
 
 **Diagram.** Boxes on a grid and arrows between them; the app lays them out and draws them.
 
@@ -74,8 +72,8 @@ checked at its source.
 - Each arrow's `from` and `to` name two different box `id`s.
 
 **Image.** `"image": "/abs/path.png"` in place of `diagram`, on a lens option or its `today`: a render, capture or
-mockup on disk by its absolute path, as `auri:visuals` § Images names one. Use it where a look is the choice. An
-owner holds a `diagram` or an `image`, never both.
+mockup on disk by its absolute path, as `auri:visuals` § Images names one. An owner holds a `diagram` or an `image`,
+never both.
 
 **Sources.** `"sources": [{ "label": "…", "path": "…" }]` with `"asOf": "YYYY-MM-DD"`. They draw collapsed at the
 bottom. `path` is optional. `sources` is required on a lens, compare and walk, as `[]` when there are none.
@@ -289,7 +287,6 @@ has moved past it.
 - `branch` is the local branch. When it has moved past `commit`, the header warns how many commits it is behind;
   when it is missing, the header says staleness is unknown and the code still shows.
 - A stop's `lines` is one range, `start-end`. `kind` is `new`, `changed` or `removed`. A `removed` stop's lines
-  number the file at `base`, where its code still exists; every other stop's number the file at `commit`. Stops draw in the order given:
-  the order a reviewer should read them in.
+  number the file at `base`, where its code still exists; every other stop's number the file at `commit`. Stops draw in the order given.
 - When git cannot reach the repo or the commit, each stop shows its path and note without code, and the header says
   why.
