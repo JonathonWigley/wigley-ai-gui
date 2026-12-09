@@ -960,6 +960,47 @@ class DiscoverTests(unittest.TestCase):
                          [str(claude / "skills" / "k" / "SKILL.md"), str(codex / "skills" / "k" / "SKILL.md")])
         self.assertEqual(entries[str(claude / "skills" / "k" / "extra.md")].ownership, "mine")
 
+    def test_the_clone_search_passes_over_a_marketplace_in_no_repo(self):
+        self._write(self.dev / "loose" / ".claude-plugin" / "marketplace.json",
+                    json.dumps({"name": "mkt", "plugins": [{"name": "p", "source": "./plugins/p"}]}))
+        self._plugin_files(self.dev / "loose" / "plugins" / "p")
+        scan = _Scan(self.env, self._config(), self.contributions)
+
+        _walk_marketplace_clones(scan)
+
+        self.assertEqual(scan.marketplace_clones, [])
+
+    def test_a_marketplace_folder_in_a_nested_repo_belongs_to_the_nested_repo(self):
+        outer = self._repo(self.dev / "outer")
+        inner = self._marketplace_clone(outer / "vendor" / "inner", folder="mkt-folder")
+        scan = _Scan(self.env, self._config(), self.contributions)
+
+        _walk_marketplace_clones(scan)
+
+        self.assertEqual([(found.root, found.folder) for found in scan.marketplace_clones],
+                         [(str(inner), str(inner / "mkt-folder"))])
+
+    def test_the_clone_search_looks_no_deeper_than_a_marketplace_folder(self):
+        clone = self._marketplace_clone(self.dev / "ai", folder="mkt-folder")
+        self._write(clone / "mkt-folder" / "deeper" / ".claude-plugin" / "marketplace.json",
+                    json.dumps({"name": "deeper", "plugins": []}))
+        scan = _Scan(self.env, self._config(), self.contributions)
+
+        _walk_marketplace_clones(scan)
+
+        self.assertEqual([found.folder for found in scan.marketplace_clones], [str(clone / "mkt-folder")])
+
+    def test_a_git_install_matches_the_marketplace_folder_of_its_repo_that_lists_the_plugin(self):
+        clone = self._marketplace_clone(self.dev / "ai", folder="a-mkt", plugin="other")
+        self._write(clone / "b-mkt" / ".claude-plugin" / "marketplace.json",
+                    json.dumps({"name": "mkt", "plugins": [{"name": "p", "source": "./plugins/p"}]}))
+        self._plugin_files(clone / "b-mkt" / "plugins" / "p")
+        install = self._claude_install()
+
+        entry = self._discover()[str(clone / "b-mkt" / "plugins" / "p" / "skills" / "k" / "SKILL.md")]
+
+        self.assertEqual([copy.location.path for copy in entry.installed], [str(install / "skills" / "k" / "SKILL.md")])
+
     def test_an_install_from_a_local_folder_no_clone_holds_is_third_party(self):
         clone = self._marketplace_clone(self.dev / "ai", folder="mkt-folder")
         install = self._claude_install(source={"source": "directory", "path": str(clone)})

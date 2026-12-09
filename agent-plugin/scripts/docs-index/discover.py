@@ -674,28 +674,26 @@ def _marketplace_sources(scan: _Scan) -> dict[str, dict[str, MarketplaceSource]]
 def _install_source(scan: _Scan, install: PluginInstall,
                     sources: dict[str, dict[str, MarketplaceSource]]) -> tuple[_MarketplaceClone, str] | None:
     """(clone, plugin name) of install's source: the first marketplace clone
-    the install's marketplace was added from — the clone whose marketplace
-    folder is a local source's folder, or whose origin names the repo of a
-    git source's URL — when that clone lists the install's plugin; None
-    otherwise."""
+    in walk order that the install's marketplace was added from and that
+    lists the install's plugin; None when none does."""
     plugin, _, marketplace = install.key.partition("@")
     source = sources[install.harness].get(marketplace)
-    clone = _clone_of(scan, source) if source is not None else None
-    if clone is None or plugin not in clone.plugin_folders:
+    if source is None:
         return None
-    return clone, plugin
+    clone = next((clone for clone in scan.marketplace_clones
+                  if plugin in clone.plugin_folders and _is_added_from(clone, source)), None)
+    return (clone, plugin) if clone is not None else None
 
 
-def _clone_of(scan: _Scan, source: MarketplaceSource) -> _MarketplaceClone | None:
-    """The first marketplace clone in walk order a marketplace was added
-    from: by marketplace folder for a local source, by repo_slug for a git
-    URL; None when no clone matches."""
+def _is_added_from(clone: _MarketplaceClone, source: MarketplaceSource) -> bool:
+    """Whether a marketplace added from source could come from clone: by
+    marketplace folder for a local source, by repo_slug of the origin for a
+    git URL. A repo may hold several marketplace folders, all sharing its
+    slug."""
     if source.folder is not None:
-        return next((clone for clone in scan.marketplace_clones if clone.folder == source.folder), None)
+        return clone.folder == source.folder
     slug = repo_slug(source.url) if source.url is not None else None
-    if slug is None:
-        return None
-    return next((clone for clone in scan.marketplace_clones if clone.slug == slug), None)
+    return slug is not None and clone.slug == slug
 
 
 def _clone_plugin_files(entries: list[Entry], clone: _MarketplaceClone, plugin: str) -> dict[str, str]:

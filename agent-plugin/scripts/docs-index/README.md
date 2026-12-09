@@ -228,8 +228,9 @@ wherever it sits. An instruction file (`AGENTS.md`, `CLAUDE.md` …) under an in
   `github` `repo` or a source's `url`, Codex's other `source`) matches a clone whose `origin` names
   the same repo: the
   `<owner>/<repo>` part of both URLs, `.git` dropped, compared case-insensitively, so an SSH host
-  alias and an `https` URL match. The first such clone in walk order is the source; when it walks no
-  plugin of that name (above), the install has no source. Each of that
+  alias and an `https` URL match, and a repo holding several marketplace folders matches through each. The
+  first such clone in walk order that walks a plugin of the install's name (above) is the source;
+  when none does, the install has no source. Each of that
   install's files whose path below the install folder, with its `#hook:` fragment, matches a file
   of the plugin in the source is **merged** into the source's entry: the install's entry leaves the
   document, and the source entry carries it in `meta.installed` and takes its load states. An
