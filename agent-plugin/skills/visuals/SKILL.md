@@ -34,7 +34,7 @@ data (`explain` skill), not an html visual.
   user opens it full size with `v` on the focused chat entry or its expand control, and flips its width with its
   widen control or `w`.
 - A click gives the visual the user's clicks and typing; `Esc` hands focus back to the app.
-- A terminal session sees the block as code and an image as its markdown, so the reply still reads without them.
+- A terminal session sees the block as code and an image as its markdown.
 
 ## Images
 
@@ -72,8 +72,7 @@ a before and after, a defect pinned on a screen.
   `-ss` and `-to` are the clip's start and end in seconds into the file; `-an` drops audio; `libx264` with `yuv420p`
   re-encodes to the H.264 the app plays; `+faststart` puts the index first so it starts at once. Scale a capture
   wider than about 1280 px down with `-vf scale=1280:-2`.
-- **Name what to watch** — the prose beside the clip says what it shows and where to look ("the scrim appears at
-  0:02, behind the save dialog"), so the reply reads without playing it.
+- **Name what to watch** — give the time and place to look ("the scrim appears at 0:02, behind the save dialog").
 
 ## Writing one
 
@@ -153,4 +152,3 @@ The visual or image is done when:
 - anything that moves is a clip, not a sequence of stills
 - it names no URL outside the document and the local files: no network `src` or `href`, no `@import`, no web font
 - every colour is a theme variable, except inside a mockup of a screen with its own fixed palette
-- the prose around it says what it shows, so the reply reads without it

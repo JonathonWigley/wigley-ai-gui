@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- The `auri` forms, visuals, explain and manager guidance hold each output's structure only (fields, formats, what the app draws); general writing style is left to the agent's own style guidance.
+
 ## 1.73.0 — 2026-12-07
 
 ### Changed
