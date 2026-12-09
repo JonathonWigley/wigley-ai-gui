@@ -439,6 +439,17 @@ What Windows support and installers need.
     so another user needs a fork of their own.
 
   Source session: Claude Code a20096e5-768a-4100-9290-f3696e2c4543 in `~/Documents/ai`.
+- **Update check runs the moment `origin/main` moves** — *needs a feature plan*: the `app-update` plugin checks only
+  at start, every 15 minutes and on window focus (`docs/features/app-update/design.md` § What counts as newer), so a
+  push to `main` made while the user stays in the app shows no Update available button for up to 15 minutes (auri
+  1.74.0, pushed at 12:08 on 2026-12-09, showed none two minutes later). The user's ask: a git hook in the clone tells
+  the app when `origin/main` moves, a push from this machine through `wigley-push` included, so the check runs at
+  once. To plan: which hook fires on each path that moves the remote-tracking ref (a push updates `origin/main`
+  without a fetch, and git has no post-push hook), how it reaches the running app (a command through the relay, a
+  touched file the plugin watches), and how the hook is installed in the clone without touching the user's other
+  hooks.
+
+  Source: the user in the Managers chat, 2026-12-09, filed by the Auri Engine manager.
 
 ## Plugin extension points
 

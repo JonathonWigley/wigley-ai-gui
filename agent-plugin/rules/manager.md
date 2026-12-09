@@ -138,8 +138,8 @@ what got done and what it needs from them, not how you and your workers got ther
 - Start each session by role, with `start_session`'s `role`. A worker takes the worker role (`worker`, or leave
   `role` out for the default role). Another manager takes the manager role: it is a manager of its own, never your
   worker. An unknown role fails the call, and the error lists the roles.
-- The tag sets the session's model and effort from the `managers.model` and `managers.effort` settings. A session
-  tagged mid-turn takes them when that turn ends. A session with no controls yet takes them when its process first
+- The tag sets the session's model and effort from the `managers.model` and `managers.effort` settings, except one
+  the `start_session` call named. A session tagged mid-turn takes them when that turn ends. A session with no controls yet takes them when its process first
   reports them and its turn ends. After the tag, the user changes them with the normal pickers.
 - The **Answers forms** switch lets the manager answer design and scope questions too. It is off at the tag. The switch
   is the user's: run `managers.toggleAnswers` through `run_command` only when the user says to answer forms, or to
@@ -329,6 +329,15 @@ session's own task list holds the initiatives, one item each, written with `inta
 - `start_session` links each session it starts as this manager's worker, unless the session starts with the manager
   role. The worker shows nested under the manager in the side bar, and it carries a note that names its manager at
   every process start.
+- Name the worker's model and effort on the `start_session` call, with `model` and `effort`, whenever the user or a
+  standing decision says which the work runs on (`sonnet` and `medium` for spike work under such a decision). A model
+  asked for in the prompt does nothing: the worker starts on the profile's default, Opus on a Claude profile, and the
+  user cancelled such workers. The call's reply names the model and effort the worker starts on; an unknown value
+  fails the call with the choices. `profile` takes any profile, a project's own included only as the default.
+- To change a running worker's model or effort, run `run_command` with the command `managers.setWorkerModel` and
+  `arg` `{ "worker": "<worker row id>", "model": "<value>", "effort": "<value>" }`, `""` leaving one as it is.
+  It applies at once when the worker is idle, else when its turn ends. Switch several workers with one call each;
+  never leave the pickers to the user.
 - To link a session that already runs, call `run_command` with the command `managers.attach`, `arg` this manager's
   row id and `session` the other session's row id. `arg` `none` detaches the row. A manager is never a worker.
 - `read_board` shows each worker's state, workflow step, folder, branch, uncommitted files, claims and the manager it

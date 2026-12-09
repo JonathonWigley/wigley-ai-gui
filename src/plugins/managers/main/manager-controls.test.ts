@@ -77,6 +77,12 @@ interface TagRow {
   refuseOnce?: Record<string, string>;
   // The control id whose pick starts a turn: chat marks the row working, and a pick while it works throws.
   pickStartsTurn?: string;
+  // The picks `row-m`'s launch named, heard before the tag.
+  launchPicks?: Record<string, string>;
+  // The opened row's first reconcile ran before the tag, so the launch's picks are forgotten.
+  launchForgotten?: true;
+  // Set these values in place of the tag.
+  set?: { model: string; effort: string };
   // What happens after the tag.
   after?: (fake: Fake) => void;
   calls: Call[];
@@ -134,7 +140,17 @@ function runTag(row: TagRow): { calls: Call[]; log: string[] } {
     log: (line) => log.push(line),
   });
 
-  managerControls.tagged('row-m');
+  if (row.launchPicks !== undefined) {
+    managerControls.launched('row-m', row.launchPicks);
+  }
+  if (row.launchForgotten) {
+    managerControls.forgetLaunch('row-m');
+  }
+  if (row.set === undefined) {
+    managerControls.tagged('row-m');
+  } else {
+    managerControls.set('row-m', row.set);
+  }
   row.after?.({
     setSession,
     setControls,
@@ -420,6 +436,101 @@ describe('createManagerControls', () => {
       log: [SET_MODEL, WAIT_TURN, SET_EFFORT],
     },
   ])('tagged_WorkingWaitsForTheTurn: $given', (row) => {
+    expect(runTag(row)).toEqual({ calls: row.calls, log: row.log });
+  });
+
+  // Breaks if a manager started on a named model is switched to the managers setting, or a launch's picks outlive
+  // their tag.
+  it.each<TagRow>([
+    {
+      given: 'the launch named the model',
+      session: 'idle',
+      controls: BOTH,
+      launchPicks: { model: 'opus' },
+      calls: [EFFORT_CALL],
+      log: [SET_EFFORT],
+    },
+    {
+      given: 'the launch named both, by ids unlike their roles',
+      session: 'idle',
+      controls: [
+        { ...MODEL, id: 'm' },
+        { ...EFFORT, id: 'e' },
+      ],
+      launchPicks: { m: 'opus', e: 'low' },
+      calls: [],
+      log: [],
+    },
+    {
+      given: 'the launch named only the permission mode',
+      session: 'idle',
+      controls: BOTH,
+      launchPicks: { mode: 'auto' },
+      calls: TWO_CALLS,
+      log: TWO_LINES,
+    },
+    {
+      given: 'a worker launched on a model, tagged later by a toggle',
+      session: 'idle',
+      controls: BOTH,
+      launchPicks: { model: 'opus' },
+      launchForgotten: true,
+      calls: TWO_CALLS,
+      log: TWO_LINES,
+    },
+  ])('tagged_LaunchNamedPicks_KeepsThem: $given', (row) => {
+    expect(runTag(row)).toEqual({ calls: row.calls, log: row.log });
+  });
+
+  // Breaks if a set picks the managers settings, drops its wait for not being a manager, or picks a blank role.
+  it.each<TagRow>([
+    {
+      given: 'an idle row',
+      session: 'idle',
+      controls: BOTH,
+      set: { model: 'opus', effort: 'low' },
+      calls: [
+        ['row-m', 'model', 'opus'],
+        ['row-m', 'effort', 'low'],
+      ],
+      log: ['set model to opus on Boss', 'set effort to low on Boss'],
+    },
+    {
+      given: 'a blank effort',
+      session: 'idle',
+      controls: BOTH,
+      set: { model: 'opus', effort: '' },
+      calls: [['row-m', 'model', 'opus']],
+      log: ['set model to opus on Boss'],
+    },
+    {
+      given: 'a worker, not a manager, whose turn ends',
+      session: 'working',
+      controls: BOTH,
+      set: { model: 'fable', effort: 'medium' },
+      after: (fake) => {
+        fake.untag();
+        fake.setSession('idle');
+        fake.finished('idle');
+      },
+      calls: TWO_CALLS,
+      log: [WAIT_TURN, ...TWO_LINES],
+    },
+    {
+      given: 'a worker, not a manager, whose controls come',
+      session: 'resting',
+      controls: [],
+      set: { model: 'fable', effort: 'medium' },
+      after: (fake) => {
+        fake.untag();
+        fake.setSession('idle');
+        fake.setControls(BOTH);
+        fake.controlsChanged();
+      },
+      calls: TWO_CALLS,
+      log: [WAIT_CONTROLS, ...TWO_LINES],
+    },
+  ])('set_PicksItsValuesOnAnyRow: $given', (row) => {
     expect(runTag(row)).toEqual({ calls: row.calls, log: row.log });
   });
 });

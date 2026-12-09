@@ -60,6 +60,7 @@ import { createFolderChoices } from './folder-choices';
 import {
   type ChatHarnesses,
   chatHarnessesOf,
+  harnessOfProfile,
   requireHarnessOfProfile,
 } from './lookups';
 import { createOpenSessions } from './open-sessions';
@@ -639,6 +640,8 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
           return roles.list();
         },
         isHeadless: (sessionId) => chat.isHeadless(sessionId),
+        startControls: (profile) =>
+          harnessOfProfile(harnesses, profile)?.startControls() ?? [],
         defaultProfile,
         profileNames,
         projects: () => projects,

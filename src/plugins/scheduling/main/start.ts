@@ -662,13 +662,6 @@ export const schedulingMainPart: MainPart<typeof schedulingManifest> = {
         if (project === undefined) {
           throw new Error(`No project ${name}.`);
         }
-        const hasOtherProfile =
-          project.profile !== null && project.profile !== draft.profile;
-        if (hasOtherProfile) {
-          throw new Error(
-            `Project ${name} runs under its own profile ${project.profile}.`,
-          );
-        }
       }
       return taskStore.save(draft);
     };

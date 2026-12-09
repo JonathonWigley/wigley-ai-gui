@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { SessionControl } from '../../../contracts/agent';
 import type { FileStat } from '../../../contracts/files';
 import type {
   ChatProject,
@@ -26,6 +27,9 @@ interface Row {
   // Chat's default profile for the caller.
   defaultProfile?: string | null;
   profiles?: string[];
+  // The start controls of each profile's harness; CLAUDE_CONTROLS for 'work'
+  // and 'home' when absent.
+  controls?: Record<string, SessionControl[]>;
   // Chat's projects; AI_DEV_TOOL and NEW_GAMES_TOOL when absent.
   projects?: ChatProject[];
   // What `stat` answers, or the error it rejects with.
@@ -66,7 +70,93 @@ const NEW_GAMES_TOOL: ChatProject = {
   profile: 'work',
 };
 
+function control(id: string, role: string, values: string[]): SessionControl {
+  return {
+    id,
+    label: id,
+    role,
+    value: null,
+    choices: values.map((value) => ({ value, label: value })),
+  };
+}
+
+// Ids unlike the roles, so a row proves the call maps an argument to its
+// control by role.
+const CLAUDE_CONTROLS: SessionControl[] = [
+  control('pick-model', 'model', ['opus', 'sonnet']),
+  control('pick-effort', 'effort', ['low', 'medium']),
+];
+
 const ROWS: Row[] = [
+  {
+    name: 'a named model and effort start the session on them',
+    args: { prompt: 'go', model: 'sonnet', effort: 'medium' },
+    launched: {
+      projectDir: '/caller',
+      profile: 'home',
+      controls: { 'pick-model': 'sonnet', 'pick-effort': 'medium' },
+      message: message('go'),
+      headless: false,
+      startedBy: 'caller',
+    },
+    success:
+      'Launched session row-7 in /caller under profile home, model sonnet, effort medium. A failure to start shows on its row.',
+  },
+  {
+    name: 'a named model alone leaves the effort to the profile',
+    args: { prompt: 'go', project: 'New Games', model: 'sonnet' },
+    launched: {
+      project: 'New Games',
+      profile: 'work',
+      controls: { 'pick-model': 'sonnet' },
+      message: message('go'),
+      headless: false,
+      startedBy: 'caller',
+    },
+    success:
+      'Launched session row-7 in project New Games under profile work, model sonnet. A failure to start shows on its row.',
+    statCalled: false,
+  },
+  {
+    name: 'a null model and effort take the profile’s defaults',
+    args: { prompt: 'go', model: null, effort: null },
+    launched: {
+      projectDir: '/caller',
+      profile: 'home',
+      message: message('go'),
+      headless: false,
+      startedBy: 'caller',
+    },
+    success:
+      'Launched session row-7 in /caller under profile home. A failure to start shows on its row.',
+  },
+  {
+    name: 'a model the profile offers no choice of names the choices',
+    args: { prompt: 'go', model: 'gpt' },
+    errors: ['Unknown model "gpt" for profile home. Choices: opus, sonnet.'],
+    checkCalled: false,
+  },
+  {
+    name: 'an effort the profile offers no choice of names the choices',
+    args: { prompt: 'go', effort: 'max' },
+    errors: ['Unknown effort "max" for profile home. Choices: low, medium.'],
+  },
+  {
+    name: 'a model on a profile whose harness has no model setting',
+    args: { prompt: 'go', model: 'sonnet' },
+    controls: { home: [control('mode', 'permissionMode', ['auto'])] },
+    errors: ['Profile home has no model setting.'],
+  },
+  {
+    name: 'a blank effort',
+    args: { prompt: 'go', effort: ' ' },
+    errors: ['effort must be a non-empty string.'],
+  },
+  {
+    name: 'a non-string model',
+    args: { prompt: 'go', model: 4 },
+    errors: ['model must be a non-empty string.'],
+  },
   {
     name: 'a prompt alone uses the caller’s folder and default profile',
     args: { prompt: '  review the diff  ' },
@@ -270,7 +360,7 @@ const ROWS: Row[] = [
     statCalled: false,
   },
   {
-    name: 'a named profile other than the project’s goes to chat to refuse',
+    name: 'a named profile wins over the project’s own',
     args: { prompt: 'go', project: 'New Games', profile: 'home' },
     launched: {
       project: 'New Games',
@@ -440,6 +530,10 @@ function toolSession(row: Row) {
         ? (row.defaultProfile ?? 'home')
         : null,
     profileNames: () => row.profiles ?? ['work', 'home'],
+    startControls: (profile) =>
+      (row.controls ?? { work: CLAUDE_CONTROLS, home: CLAUDE_CONTROLS })[
+        profile
+      ] ?? [],
     projects: () => row.projects ?? [AI_DEV_TOOL, NEW_GAMES_TOOL],
     isAbsolute: (path) => path.startsWith('/'),
     stat,

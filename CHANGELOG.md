@@ -10,6 +10,18 @@ changes for the user.
 
 - The `auri` forms, visuals, explain and manager guidance hold each output's structure only (fields, formats, what the app draws); general writing style is left to the agent's own style guidance.
 
+## 1.74.0 — 2026-12-09
+
+### Added
+
+- `start_session` takes `model` and `effort`, so a manager starts a worker on Sonnet (or any model and effort its profile offers) from its first turn; the reply names them.
+- Managers change a running worker's model and effort with the `managers.setWorkerModel` command.
+
+### Changed
+
+- A project's own profile is now only the default: `start_session`, `schedule_task` and the schedule editor start a project's session under any profile they name.
+- A session started as a manager with a named model or effort keeps it instead of taking the `managers.model` and `managers.effort` settings.
+
 ## 1.73.0 — 2026-12-07
 
 ### Changed

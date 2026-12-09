@@ -67,7 +67,7 @@ const FIELD_SCHEMAS = {
   profile: {
     type: 'string',
     description:
-      'The name of the chat profile each run starts under. A project with its own profile refuses any other.',
+      "The name of the chat profile each run starts under, over a project's own.",
   },
   controls: {
     type: 'object',
@@ -352,9 +352,8 @@ function readControls(
   return { value: Object.fromEntries(entries) as Record<string, string> };
 }
 
-// Chat's launch refuses another profile than a project's own, so a task that
-// names one would save and then fail at every run. Mirrors `start_session`'s
-// default: the project's own profile, else `fallback`.
+// The named profile, which wins over a project's own; else, as `start_session`
+// defaults, the project's own profile, else `fallback`.
 function chooseProfile(
   deps: TaskToolsDeps,
   target: StartTarget,
@@ -365,9 +364,7 @@ function chooseProfile(
   const own =
     deps.projects().find((each) => each.name === project)?.profile ?? null;
   if (named !== null) {
-    return own !== null && named !== own
-      ? { problem: `Project ${project} runs under its own profile ${own}.` }
-      : { value: named };
+    return { value: named };
   }
   const profile = own ?? fallback;
   return profile === null

@@ -1264,11 +1264,6 @@ describe('schedulingMainPart', () => {
       change: { target: { project: 'ghost' } },
       text: 'No project ghost.',
     },
-    {
-      case: "another profile than the project's own",
-      change: { target: { project: 'games' }, profile: 'work' },
-      text: 'Project games runs under its own profile personal.',
-    },
   ])(
     'saveTask_UnknownProfileOrProject_Rejects: $case',
     async ({ change, text }) => {

@@ -305,7 +305,7 @@ export const chatManifest = definePlugin({
     projects: {
       label: 'Projects',
       description:
-        'The projects a new session starts from, in the order the start prompt lists them: a name, and a folder or a unity-pool pool, each; and an optional profile every session of the project runs under.',
+        'The projects a new session starts from, in the order the start prompt lists them: a name, and a folder or a unity-pool pool, each; and an optional profile its sessions start under unless a start names another.',
     },
     layout: {
       label: 'Layout',

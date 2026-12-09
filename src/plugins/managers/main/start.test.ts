@@ -294,7 +294,11 @@ function sessionRow(sessionId: string, title: string | null): SessionRow {
 
 function openedEvent(
   sessionId: string,
-  extra: { startedBy?: string; ephemeral?: true },
+  extra: {
+    startedBy?: string;
+    ephemeral?: true;
+    launchPicks?: Record<string, string>;
+  },
 ) {
   return {
     sessionId,
@@ -2031,6 +2035,27 @@ describe('managersMainPart', () => {
     ]);
   });
 
+  // Breaks if the command is not wired, or is wired to other state than the real links or chat's controls.
+  it('setWorkerModel_RunsFromTheManagersCommands', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    publishChat(part, { w: BOTH_ROLES });
+    const run = (callerSessionId: string, model: string) =>
+      part.harness.started().commands.setWorkerModel({
+        arg: { worker: 'w', model, effort: '' },
+        callerSessionId,
+      });
+
+    expect(() => run('p', 'opus')).toThrow('w is not a worker of this manager');
+    expect(() => run('m', 'gpt')).toThrow('unknown model "gpt"');
+    await run('m', 'opus');
+
+    expect(part.picks).toEqual([['w', 'model', 'opus']]);
+  });
+
   // Breaks if the command is not wired, works on other state than the real links, closes or retitles the wrong row, or
   // leaves the worker with the closed manager, so its close releases it.
   it('takeOver_RunsFromTheManagersCommands', async () => {
@@ -2742,6 +2767,43 @@ describe('managersMainPart', () => {
       mailed: [],
     });
   });
+
+  // Breaks if a manager's launch picks do not reach the tag, so its named model is switched to the managers setting,
+  // or a worker's outlive its open, so a later toggle keeps the worker's model.
+  it.each<{ given: string; role: string; toggle: boolean; picks: string[][] }>([
+    {
+      given: 'started as a manager',
+      role: 'manager',
+      toggle: false,
+      picks: [['n', 'effort', 'medium']],
+    },
+    {
+      given: 'started as a worker, then toggled',
+      role: 'worker',
+      toggle: true,
+      picks: [
+        ['n', 'model', 'fable'],
+        ['n', 'effort', 'medium'],
+      ],
+    },
+  ])(
+    'sessionOpened_LaunchPicks_KeptOnlyByTheOpeningTag: $given',
+    async (row) => {
+      const part = await startPart({ rows: ROWS, roles: { n: row.role } });
+      await flush();
+      publishChat(part, { n: BOTH_ROLES });
+
+      await part.emit(
+        'chat.sessionOpened',
+        openedEvent('n', { launchPicks: { model: 'opus' } }),
+      );
+      if (row.toggle) {
+        await part.call('toggleManager', 'n');
+      }
+
+      expect(part.picks).toEqual(row.picks);
+    },
+  );
 
   // Breaks if a tag's note does not reach the mailbox with the role's rules and the pinned manager rules, or a resting
   // row, whose next process start carries the manager rules, is sent them.

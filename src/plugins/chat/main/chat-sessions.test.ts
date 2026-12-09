@@ -12332,6 +12332,21 @@ describe('createChatSessions lifecycle events', () => {
       opened: [{ ...OPENED_NEW, origin: 'launched', startedBy: 'row-starter' }],
     },
     {
+      // Breaks if a launch's named model or effort is lost before the
+      // managers' tag, or its mode is reported as a pick.
+      given: 'a launch naming controls',
+      list: [],
+      open: (test: ReturnType<typeof setUp>) =>
+        test.chat.launch({
+          ...TARGET,
+          message: IDLE_SEND,
+          controls: { mode: 'plan', effort: 'high' },
+        }),
+      opened: [
+        { ...OPENED_NEW, origin: 'launched', launchPicks: { effort: 'high' } },
+      ],
+    },
+    {
       given: 'a resume by a fresh start',
       list: [],
       open: (test: ReturnType<typeof setUp>) => test.chat.resume(RESUME),
@@ -13401,22 +13416,6 @@ describe('createChatSessions projects', () => {
       fragment: 'Projects: none',
     },
     {
-      name: "a profile other than the pool project's",
-      projects: [NEW_GAMES],
-      folders: CLONES,
-      project: 'New Games',
-      profile: 'personal',
-      fragment: 'profile work, not personal',
-    },
-    {
-      name: "a profile other than the folder project's",
-      projects: [{ ...AI_DEV, profile: 'work' }],
-      folders: CLONES,
-      project: 'AI Dev',
-      profile: 'personal',
-      fragment: 'profile work, not personal',
-    },
-    {
       name: 'no provider registered',
       projects: [NEW_GAMES],
       folders: null,
@@ -13451,6 +13450,26 @@ describe('createChatSessions projects', () => {
       expect(test.opened).toEqual([]);
     },
   );
+
+  // Breaks if a project's own profile limits a start again, in place of being
+  // only the start prompt's default.
+  it('start_ProfileOtherThanTheProjects_StartsUnderIt', async () => {
+    const test = setUp({
+      projects: [{ ...AI_DEV, profile: 'work' }],
+      poolProvider: fakePoolProvider(CLONES),
+    });
+
+    await test.chat.start({
+      harness: FAKE_HARNESS_ID,
+      project: 'AI Dev',
+      profile: 'personal',
+      role: null,
+    });
+    await flush();
+
+    expect(test.opened[0].projectDir).toBe('/home/me/ai-dev');
+    expect(test.chat.sessions()[0].profile).toBe('personal');
+  });
 
   // Breaks if a pool project's start waits on a clone claim again, or opens
   // anywhere but the pool's lowest-numbered clone.
@@ -14701,16 +14720,6 @@ describe('createChatSessions prepare and adopt', () => {
       refusal: 'an unknown project',
       options: { projects: [POOL_PROJECT], poolProvider: POOL_PROVIDER },
       target: { project: 'Nope' },
-      profile: 'personal',
-      images: [],
-    },
-    {
-      refusal: "another profile than the project's",
-      options: {
-        projects: [{ ...POOL_PROJECT, profile: 'work' }],
-        poolProvider: POOL_PROVIDER,
-      },
-      target: { project: POOL_PROJECT.name },
       profile: 'personal',
       images: [],
     },
