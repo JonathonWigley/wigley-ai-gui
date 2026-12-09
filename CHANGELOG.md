@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.75.1 — 2026-12-09
+
 ### Fixed
 
 - Docs shows the user's own marketplace plugins under Mine from their clone, once each, with the Claude Code and Codex installs as installed copies: the index now finds a marketplace in a folder inside a repo and matches a marketplace added from a local folder to its clone, where before every such install showed under Third-party once per harness and version.
