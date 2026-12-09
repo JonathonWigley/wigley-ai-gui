@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from environment import Environment, repo_slug
+from environment import Environment, MarketplaceSource, repo_slug
 
 FIXED_NOW = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
 
@@ -173,38 +173,43 @@ class EnvironmentTests(unittest.TestCase):
                 self.assertEqual(repo_slug(url), "jonathonwigley/wigley-ai-marketplace")
         self.assertIsNone(repo_slug("mkt"))
 
-    def test_claude_marketplace_urls_read_a_git_url_and_a_github_repo(self):
+    def test_claude_marketplace_sources_read_a_git_url_a_github_repo_and_a_directory(self):
+        folder = self.home / "mkt"
+        folder.mkdir()
         self._write_json(self.home / ".claude" / "plugins" / "known_marketplaces.json", {
             "a": {"source": {"source": "git", "url": "git@h:O/R.git"}},
             "b": {"source": {"source": "github", "repo": "o/r2"}},
-            "c": {"source": {"source": "directory", "path": "/x"}},
+            "c": {"source": {"source": "directory", "path": "~/mkt"}},
+            "d": {"source": {"source": "npm"}},
         })
 
-        urls = self.env.claude_marketplace_urls(self.home / ".claude")
+        sources = self.env.claude_marketplace_sources(self.home / ".claude")
 
-        self.assertEqual(urls, {"a": "git@h:O/R.git", "b": "o/r2"})
+        self.assertEqual(sources, {"a": MarketplaceSource(url="git@h:O/R.git"), "b": MarketplaceSource(url="o/r2"),
+                                   "c": MarketplaceSource(folder=os.path.realpath(folder))})
 
-    def test_claude_marketplace_urls_of_the_wrong_shape_are_skipped_naming_the_file(self):
+    def test_claude_marketplace_sources_of_the_wrong_shape_are_skipped_naming_the_file(self):
         self._write_json(self.home / ".claude" / "plugins" / "known_marketplaces.json", {"a": "git@h:o/r.git"})
 
         with redirect_stderr(io.StringIO()) as err:
-            urls = self.env.claude_marketplace_urls(self.home / ".claude")
+            sources = self.env.claude_marketplace_sources(self.home / ".claude")
 
-        self.assertEqual(urls, {})
+        self.assertEqual(sources, {})
         lines = err.getvalue().splitlines()
         self.assertEqual(len(lines), 1)
         self.assertIn("known_marketplaces.json", lines[0])
 
-    def test_codex_marketplace_urls_read_each_source(self):
+    def test_codex_marketplace_sources_read_a_url_and_a_local_folder(self):
         config = self.home / ".codex" / "config.toml"
         config.parent.mkdir(parents=True)
-        config.write_text('[marketplaces.m]\nsource = "https://github.com/o/r"\n\n[marketplaces.n]\nsource = 3\n',
-                          encoding="utf-8")
+        config.write_text('[marketplaces.m]\nsource = "https://github.com/o/r"\n\n[marketplaces.n]\nsource = 3\n\n'
+                          '[marketplaces.l]\nsource_type = "local"\nsource = "~/mkt"\n', encoding="utf-8")
 
         with redirect_stderr(io.StringIO()):
-            urls = self.env.codex_marketplace_urls()
+            sources = self.env.codex_marketplace_sources()
 
-        self.assertEqual(urls, {"m": "https://github.com/o/r"})
+        self.assertEqual(sources, {"m": MarketplaceSource(url="https://github.com/o/r"),
+                                   "l": MarketplaceSource(folder=os.path.realpath(self.home / "mkt"))})
 
 
     def _two_folder_env(self, *config_dirs):

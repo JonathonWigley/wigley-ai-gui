@@ -219,9 +219,10 @@ sessions load.
   Third-party: a file of an installed plugin whose marketplace has no indexed clone listing it, and a synced skill bucket
   (`~/.claude/skills/synced/`, Anthropic's skills). Mine: everything else. The app groups, guards and offers create
   places by `owner` alone, and reads no plugin config of its own.
-- **Marketplace clones**: a clone holding `.claude-plugin/marketplace.json` has each listed plugin's files indexed
-  from its `source` folder. An installed plugin whose marketplace URL names the same `<owner>/<repo>` as a clone's
-  origin (an SSH host alias and `https` match) is merged into the clone: each installed file with a counterpart
+- **Marketplace clones**: a clone holding `.claude-plugin/marketplace.json`, at its root or in a folder inside it,
+  has each listed plugin's files indexed from its `source` folder. An installed plugin whose marketplace was added
+  from that marketplace folder (a local-folder source), or whose marketplace URL names the same `<owner>/<repo>` as
+  the clone's origin (an SSH host alias and `https` match), is merged into the clone: each installed file with a counterpart
   leaves the document, and the clone entry carries its install in `meta.installed` (harness, version, cache path) and
   takes its load states. So the user sees each own file once, at the path the user edits, with how it loads. An
   installed file the clone lacks shows under the plugin's Installed only node, read-only.

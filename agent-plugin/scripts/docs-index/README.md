@@ -211,14 +211,22 @@ wherever it sits. An instruction file (`AGENTS.md`, `CLAUDE.md` …) under an in
 - Plugin files come from the active version only: the `installPath` in `installed_plugins.json` for
   Claude Code, and the highest version folder under `~/.codex/plugins/cache/<marketplace>/<plugin>/`
   for Codex. A Codex plugin contributes its `skills/` only.
-- A clone holding `.claude-plugin/marketplace.json` is a **marketplace clone**: each plugin it lists
+- A clone holding `.claude-plugin/marketplace.json` in its root, or in any folder inside it (its
+  **marketplace folder**, as `wigley-ai-marketplace/` in a repo of several projects), is a
+  **marketplace clone**: each plugin it lists
   is walked from its `source` folder as a plugin's install folder is (Codex's `skills/`-only rule
   aside), its files `source: repo` with the clone's `repo` and `root`, and `plugin` the
   `<plugin>@<marketplace>` key, `<marketplace>` the file's `name`. Only a listed item with a `name` and a
-  `./` `source` resolving to a folder inside the clone is walked; the first item of a name wins.
-- An installed plugin **has a source** when its marketplace's git URL — `known_marketplaces.json`
-  in each Claude config folder's `plugins/` for Claude Code, `[marketplaces.<name>] source` in
-  `~/.codex/config.toml` for Codex — names the same repo as a marketplace clone's `origin`: the
+  `./` `source` resolving, from the marketplace folder, to a folder inside it is walked; the first
+  item of a name wins. The search looks no deeper than a marketplace folder, and a folder in no repo
+  is passed over.
+- An installed plugin **has a source** when its marketplace was added from a marketplace clone —
+  `known_marketplaces.json` in each Claude config folder's `plugins/` for Claude Code,
+  `[marketplaces.<name>]` in `~/.codex/config.toml` for Codex. A marketplace added from a local
+  folder (Claude's `directory` source `path`, Codex's `source` with `source_type = "local"`) matches
+  the clone whose marketplace folder is that folder, by real path. One added from git (Claude's
+  `github` `repo` or a source's `url`, Codex's other `source`) matches a clone whose `origin` names
+  the same repo: the
   `<owner>/<repo>` part of both URLs, `.git` dropped, compared case-insensitively, so an SSH host
   alias and an `https` URL match. The first such clone in walk order is the source; when it walks no
   plugin of that name (above), the install has no source. Each of that

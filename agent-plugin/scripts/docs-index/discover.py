@@ -8,7 +8,8 @@ its root and below each project folder directly under its root that holds an
 AGENTS.md (each a plain folder, not a link and not a repo of its own), and
 the feature homes in each out-of-repo features folder. With no features homes
 in the contributions file there is no feature home. Every marketplace clone under the
-config roots — a repo holding .claude-plugin/marketplace.json — has each
+config roots — a repo holding .claude-plugin/marketplace.json in its root or in
+any folder inside it, its marketplace folder — has each
 plugin it lists walked from its source folder as a plugin install is, that
 folder registered as an owner root of the clone plugin's owner, and a skill
 reached by any walk adds a skill-file entry for every other file in its
@@ -57,7 +58,7 @@ from typing import Callable, Iterator
 
 from config import Config, expand_home
 from contributions import Contributions, FeaturesHomes, GlobalFolder
-from environment import Environment, PluginInstall, repo_slug, walked_path
+from environment import Environment, MarketplaceSource, PluginInstall, repo_slug, walked_path
 from markdown import (GIST_LIMIT, checkbox_counts, followup_items, front_matter, heading_title, imports,
                       read_exact_text, split_lines, status_line)
 from model import IMPORT_HOPS, Entry, Installed, Location, Owner
@@ -101,11 +102,14 @@ GLOBAL = Owner("global")
 
 @dataclass(frozen=True)
 class _MarketplaceClone:
-    """One marketplace clone: its real root, its origin's repo_slug, the
-    marketplace name its marketplace.json gives, and each walkable plugin
-    it lists, by name, with its real source folder."""
+    """One marketplace clone: its repo's real root, the real path of the
+    folder holding its MARKETPLACE_FILE (the root itself, or a folder inside
+    the repo), its origin's repo_slug, the marketplace name its
+    marketplace.json gives, and each walkable plugin it lists, by name, with
+    its real source folder."""
 
     root: str
+    folder: str
     slug: str | None
     name: str
     plugin_folders: dict[str, str]
@@ -546,44 +550,51 @@ def _walk_plugin_components(scan: _Scan, folder: Path, owner: Owner, harness: st
 
 def _walk_marketplace_clones(scan: _Scan) -> None:
     """Every marketplace clone under the config roots, in root order, found
-    from folder listings with no link followed: a repo root holding
-    MARKETPLACE_FILE that _add_marketplace_clone takes. An ignored repo drops
-    itself and every folder below it, and the search looks no deeper than a
-    clone."""
+    from folder listings with no link followed: a folder inside a repo, the
+    repo root included, holding MARKETPLACE_FILE that _add_marketplace_clone
+    takes, its repo the deepest repo root at or above it. An ignored repo
+    drops itself and every folder below it, a folder in no repo is passed
+    over, and the search looks no deeper than a marketplace folder."""
     for root in scan.config.roots:
         if not root.is_dir():
             continue
+        repo_of: dict[str, str | None] = {}
         walk = scan.walk(root, prunes_generated=lambda dirpath, holds_git: True,
                          follows_link=lambda dirpath, name: False)
         for dirpath, dirnames, _, _, holds_git in walk:
-            if not holds_git:
-                continue
-            real_root = os.path.realpath(dirpath)
-            if scan.is_ignored(real_root):
-                dirnames[:] = []
-                continue
-            is_clone = (os.path.isfile(os.path.join(dirpath, *MARKETPLACE_FILE))
-                        and _add_marketplace_clone(scan, real_root))
+            if holds_git:
+                real_root = os.path.realpath(dirpath)
+                if scan.is_ignored(real_root):
+                    dirnames[:] = []
+                    continue
+                repo_of[dirpath] = real_root
+            else:
+                repo_of[dirpath] = repo_of.get(os.path.dirname(dirpath))
+            repo_root = repo_of[dirpath]
+            is_clone = (repo_root is not None and MARKETPLACE_FILE[0] in dirnames
+                        and os.path.isfile(os.path.join(dirpath, *MARKETPLACE_FILE))
+                        and _add_marketplace_clone(scan, repo_root, os.path.realpath(dirpath)))
             if is_clone:
                 dirnames[:] = []
 
 
-def _add_marketplace_clone(scan: _Scan, real_root: str) -> bool:
-    """Whether the repo at real_root is a marketplace clone: its marketplace
-    file holds a name string and a plugins list. A clone not yet recorded is
-    registered as a repo and recorded in scan.marketplace_clones, and each
-    plugin _plugin_source_folders finds is walked as a plugin install is, its
-    folder registered as an owner root of the clone plugin's owner, unless a
-    plugin install already sits in that folder."""
-    marketplace = scan.env.claude_settings(Path(real_root, *MARKETPLACE_FILE))
+def _add_marketplace_clone(scan: _Scan, real_root: str, real_folder: str) -> bool:
+    """Whether real_folder, in the repo at real_root, is a marketplace folder:
+    its marketplace file holds a name string and a plugins list. A clone not
+    yet recorded registers its repo and is recorded in
+    scan.marketplace_clones, and each plugin _plugin_source_folders finds is
+    walked as a plugin install is, its folder registered as an owner root of
+    the clone plugin's owner, unless a plugin install already sits in that
+    folder."""
+    marketplace = scan.env.claude_settings(Path(real_folder, *MARKETPLACE_FILE))
     name, plugins = marketplace.get("name"), marketplace.get("plugins")
     if not isinstance(name, str) or not isinstance(plugins, list):
         return False
-    if any(clone.root == real_root for clone in scan.marketplace_clones):
+    if any(clone.folder == real_folder for clone in scan.marketplace_clones):
         return True
     repo = scan.repo_owner(real_root)
     scan.repo_owners[real_root] = repo
-    plugin_folders = _plugin_source_folders(real_root, plugins)
+    plugin_folders = _plugin_source_folders(real_folder, plugins)
     for plugin, folder in plugin_folders.items():
         if folder in scan.plugin_installs:
             continue
@@ -592,15 +603,16 @@ def _add_marketplace_clone(scan: _Scan, real_root: str) -> bool:
         _walk_plugin_components(scan, Path(folder), owner, "claude")
     origin = scan.env.origin_url(Path(real_root))
     slug = repo_slug(origin) if origin is not None else None
-    scan.marketplace_clones.append(_MarketplaceClone(real_root, slug, name, plugin_folders))
+    scan.marketplace_clones.append(_MarketplaceClone(real_root, real_folder, slug, name, plugin_folders))
     return True
 
 
-def _plugin_source_folders(real_root: str, plugins: list) -> dict[str, str]:
+def _plugin_source_folders(real_folder: str, plugins: list) -> dict[str, str]:
     """Plugin name → real source folder of each item of a marketplace file's
     plugins that is an object with a name string and a source string starting
-    LOCAL_SOURCE_PREFIX whose real path is a folder inside real_root; the
-    first item of a name wins, and every other item is skipped."""
+    LOCAL_SOURCE_PREFIX whose real path, read from the marketplace folder
+    real_folder, is a folder inside it; the first item of a name wins, and
+    every other item is skipped."""
     folders: dict[str, str] = {}
     for item in plugins:
         if not isinstance(item, dict):
@@ -609,8 +621,8 @@ def _plugin_source_folders(real_root: str, plugins: list) -> dict[str, str]:
         is_local_source = isinstance(source, str) and source.startswith(LOCAL_SOURCE_PREFIX)
         if not isinstance(plugin, str) or not is_local_source:
             continue
-        folder = os.path.realpath(os.path.join(real_root, source))
-        if os.path.isdir(folder) and Path(folder).is_relative_to(real_root):
+        folder = os.path.realpath(os.path.join(real_folder, source))
+        if os.path.isdir(folder) and Path(folder).is_relative_to(real_folder):
             folders.setdefault(plugin, folder)
     return folders
 
@@ -623,14 +635,14 @@ def _settle_ownership(scan: _Scan, entries: list[Entry]) -> list[Entry]:
     install-folder order. Every entry of an install with no source, its
     plugin entry included, is third-party, and so is every entry with a
     location under a Claude config folder's skills/synced."""
-    urls = _marketplace_urls(scan) if scan.plugin_installs else {}
+    sources = _marketplace_sources(scan) if scan.plugin_installs else {}
     installed: dict[str, list[Installed]] = {}
     dropped: set[str] = set()
     third_party: set[str] = set()
     for folder, installs in scan.plugin_installs.items():
         first = installs[0]
         install_entries = [entry for entry in entries if entry.source == "plugin" and entry.root == folder]
-        source = _install_source(scan, first, urls)
+        source = _install_source(scan, first, sources)
         if source is None:
             third_party.update(entry.id for entry in install_entries)
             continue
@@ -649,30 +661,41 @@ def _settle_ownership(scan: _Scan, entries: list[Entry]) -> list[Entry]:
             for entry in entries if entry.id not in dropped]
 
 
-def _marketplace_urls(scan: _Scan) -> dict[str, dict[str, str]]:
-    """Harness → marketplace name → URL: Claude's from every config folder,
-    the first folder naming a marketplace winning, and Codex's."""
-    claude: dict[str, str] = {}
+def _marketplace_sources(scan: _Scan) -> dict[str, dict[str, MarketplaceSource]]:
+    """Harness → marketplace name → source: Claude's from every config
+    folder, the first folder naming a marketplace winning, and Codex's."""
+    claude: dict[str, MarketplaceSource] = {}
     for folder in scan.env.claude_config_dirs:
-        for name, url in scan.env.claude_marketplace_urls(folder).items():
-            claude.setdefault(name, url)
-    return {"claude": claude, "codex": scan.env.codex_marketplace_urls()}
+        for name, source in scan.env.claude_marketplace_sources(folder).items():
+            claude.setdefault(name, source)
+    return {"claude": claude, "codex": scan.env.codex_marketplace_sources()}
 
 
 def _install_source(scan: _Scan, install: PluginInstall,
-                    urls: dict[str, dict[str, str]]) -> tuple[_MarketplaceClone, str] | None:
+                    sources: dict[str, dict[str, MarketplaceSource]]) -> tuple[_MarketplaceClone, str] | None:
     """(clone, plugin name) of install's source: the first marketplace clone
-    whose origin names the repo of the install's marketplace URL, when that
-    clone lists the install's plugin; None otherwise."""
+    the install's marketplace was added from — the clone whose marketplace
+    folder is a local source's folder, or whose origin names the repo of a
+    git source's URL — when that clone lists the install's plugin; None
+    otherwise."""
     plugin, _, marketplace = install.key.partition("@")
-    url = urls[install.harness].get(marketplace)
-    slug = repo_slug(url) if url is not None else None
-    if slug is None:
-        return None
-    clone = next((clone for clone in scan.marketplace_clones if clone.slug == slug), None)
+    source = sources[install.harness].get(marketplace)
+    clone = _clone_of(scan, source) if source is not None else None
     if clone is None or plugin not in clone.plugin_folders:
         return None
     return clone, plugin
+
+
+def _clone_of(scan: _Scan, source: MarketplaceSource) -> _MarketplaceClone | None:
+    """The first marketplace clone in walk order a marketplace was added
+    from: by marketplace folder for a local source, by repo_slug for a git
+    URL; None when no clone matches."""
+    if source.folder is not None:
+        return next((clone for clone in scan.marketplace_clones if clone.folder == source.folder), None)
+    slug = repo_slug(source.url) if source.url is not None else None
+    if slug is None:
+        return None
+    return next((clone for clone in scan.marketplace_clones if clone.slug == slug), None)
 
 
 def _clone_plugin_files(entries: list[Entry], clone: _MarketplaceClone, plugin: str) -> dict[str, str]:

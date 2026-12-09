@@ -33,6 +33,15 @@ AGENTS_MD_PLUGIN = "cc-plugin-agents-md@builtin"
 
 
 @dataclass(frozen=True)
+class MarketplaceSource:
+    """Where a harness added a marketplace from: a git URL, or a local folder
+    by its real path. Exactly one is set."""
+
+    url: str | None = None
+    folder: str | None = None
+
+
+@dataclass(frozen=True)
 class PluginInstall:
     """One installed copy of a plugin. key is "<plugin>@<marketplace>".
     scope and project_path come from Claude's install record and are None for
@@ -171,33 +180,46 @@ class Environment:
                 ))
         return installs
 
-    def claude_marketplace_urls(self, config_dir: Path) -> dict[str, str]:
-        """Marketplace name → git URL from config_dir's known_marketplaces.json:
-        a github source's repo, else the source's url; a source with neither,
-        such as a directory, is left out."""
+    def claude_marketplace_sources(self, config_dir: Path) -> dict[str, MarketplaceSource]:
+        """Marketplace name → source from config_dir's known_marketplaces.json:
+        a github source's repo or a source's url as its URL, a directory
+        source's path as its folder; a source with none of them is left out."""
         path = config_dir / "plugins" / "known_marketplaces.json"
         marketplaces = _read_json_object(path)
-        urls = {}
+        sources = {}
         for name in marketplaces:
             source = setting_of_type(setting_of_type(marketplaces, name, dict, {}, path), "source", dict, {}, path)
-            is_github_repo = source.get("source") == "github" and isinstance(source.get("repo"), str)
-            if is_github_repo:
-                urls[name] = source["repo"]
+            kind = source.get("source")
+            if kind == "github" and isinstance(source.get("repo"), str):
+                sources[name] = MarketplaceSource(url=source["repo"])
+            elif kind == "directory" and isinstance(source.get("path"), str):
+                sources[name] = MarketplaceSource(folder=self._real_folder(source["path"]))
             elif isinstance(source.get("url"), str):
-                urls[name] = source["url"]
-        return urls
+                sources[name] = MarketplaceSource(url=source["url"])
+        return sources
 
-    def codex_marketplace_urls(self) -> dict[str, str]:
-        """Marketplace name → the source string of its [marketplaces.<name>]
-        table in Codex's config.toml."""
+    def codex_marketplace_sources(self) -> dict[str, MarketplaceSource]:
+        """Marketplace name → source of its [marketplaces.<name>] table in
+        Codex's config.toml: the source string as a folder when source_type
+        is local, else as a URL."""
         path = self.home / ".codex" / "config.toml"
         marketplaces = setting_of_type(self.codex_config(), "marketplaces", dict, {}, path)
-        urls = {}
+        sources = {}
         for name in marketplaces:
-            source = setting_of_type(setting_of_type(marketplaces, name, dict, {}, path), "source", str, None, path)
-            if source is not None:
-                urls[name] = source
-        return urls
+            table = setting_of_type(marketplaces, name, dict, {}, path)
+            source = setting_of_type(table, "source", str, None, path)
+            if source is None:
+                continue
+            is_local = table.get("source_type") == "local"
+            sources[name] = MarketplaceSource(folder=self._real_folder(source)) if is_local else MarketplaceSource(url=source)
+        return sources
+
+    def _real_folder(self, text: str) -> str:
+        """The real path of a folder a harness config names, a leading "~"
+        read as the home folder."""
+        if text == "~" or text.startswith("~/"):
+            text = str(self.home) + text[1:]
+        return os.path.realpath(text)
 
     def origin_url(self, repo_root: Path) -> str | None:
         """The repo's origin remote URL, or None when it has none or git fails."""

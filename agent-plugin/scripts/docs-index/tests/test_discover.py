@@ -822,16 +822,18 @@ class DiscoverTests(unittest.TestCase):
         self.assertEqual(entries[str(q)].kind, "plugin")
         self.assertEqual(entries[str(q)].plugin, "q@m")
 
-    def _marketplace_clone(self, path, name="mkt", plugin="p"):
+    def _marketplace_clone(self, path, name="mkt", plugin="p", folder="."):
         """A marketplace clone at path, origin git@github-personal:Me/Mkt.git,
-        listing plugin from ./plugins/<plugin> with skill k (SKILL.md, ref.md)
-        and one Stop hook; the clone."""
+        its marketplace file in folder (relative to the clone), listing plugin
+        from ./plugins/<plugin> with skill k (SKILL.md, ref.md) and one Stop
+        hook; the clone."""
         clone = self._repo(path)
         subprocess.run(["git", "-C", str(clone), "remote", "add", "origin", "git@github-personal:Me/Mkt.git"],
                        check=True, capture_output=True)
-        self._write(clone / ".claude-plugin" / "marketplace.json",
+        marketplace = clone / folder
+        self._write(marketplace / ".claude-plugin" / "marketplace.json",
                     json.dumps({"name": name, "plugins": [{"name": plugin, "source": f"./plugins/{plugin}"}]}))
-        self._plugin_files(clone / "plugins" / plugin, "ref.md")
+        self._plugin_files(marketplace / "plugins" / plugin, "ref.md")
         return clone
 
     def _plugin_files(self, folder, *other_skill_files):
@@ -841,10 +843,11 @@ class DiscoverTests(unittest.TestCase):
         self._write(folder / "hooks" / "hooks.json",
                     json.dumps({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "notify"}]}]}}))
 
-    def _claude_install(self, key="p@mkt", url="https://github.com/me/mkt"):
+    def _claude_install(self, key="p@mkt", url="https://github.com/me/mkt", source=None):
         """key installed for the user at <tmp>/cache/<marketplace>/<plugin>/1.0.0
         with skill k (SKILL.md, ref.md, extra.md) and one Stop hook, its
-        marketplace mkt at url; the install folder."""
+        marketplace mkt added from source, a git source at url when None; the
+        install folder."""
         plugin, _, marketplace = key.partition("@")
         install = self.root / "cache" / marketplace / plugin / "1.0.0"
         self._plugin_files(install, "ref.md", "extra.md")
@@ -852,7 +855,7 @@ class DiscoverTests(unittest.TestCase):
             key: [{"scope": "user", "installPath": str(install), "version": "1.0.0"}],
         }}))
         self._write(self.home / ".claude" / "plugins" / "known_marketplaces.json",
-                    json.dumps({"mkt": {"source": {"source": "git", "url": url}}}))
+                    json.dumps({"mkt": {"source": source or {"source": "git", "url": url}}}))
         return install
 
     def test_an_installed_file_merges_into_its_clone_counterpart(self):
@@ -933,6 +936,35 @@ class DiscoverTests(unittest.TestCase):
 
         self.assertEqual([copy.harness for copy in entry.installed], ["claude", "codex"])
         self.assertEqual([copy.version for copy in entry.installed], ["1.0.0", "2.0.0"])
+
+    def test_a_marketplace_in_a_folder_inside_a_repo_is_that_repos_clone(self):
+        clone = self._marketplace_clone(self.dev / "ai", folder="mkt-folder")
+
+        entry = self._discover()[str(clone / "mkt-folder" / "plugins" / "p" / "skills" / "k" / "SKILL.md")]
+
+        self.assertEqual((entry.source, entry.repo, entry.root, entry.plugin, entry.ownership),
+                         ("repo", "Mkt", str(clone), "p@mkt", "mine"))
+
+    def test_an_install_from_a_local_folder_merges_into_the_clone_of_that_folder(self):
+        clone = self._marketplace_clone(self.dev / "ai", folder="mkt-folder")
+        claude = self._claude_install(source={"source": "directory", "path": str(clone / "mkt-folder")})
+        codex = self.home / ".codex" / "plugins" / "cache" / "mkt" / "p" / "2.0.0"
+        self._write(codex / "skills" / "k" / "SKILL.md", "---\nname: k\n---\n")
+        self._write(self.home / ".codex" / "config.toml",
+                    f'[marketplaces.mkt]\nsource_type = "local"\nsource = "{clone / "mkt-folder"}"\n')
+
+        entries = self._discover()
+
+        entry = entries[str(clone / "mkt-folder" / "plugins" / "p" / "skills" / "k" / "SKILL.md")]
+        self.assertEqual([copy.location.path for copy in entry.installed],
+                         [str(claude / "skills" / "k" / "SKILL.md"), str(codex / "skills" / "k" / "SKILL.md")])
+        self.assertEqual(entries[str(claude / "skills" / "k" / "extra.md")].ownership, "mine")
+
+    def test_an_install_from_a_local_folder_no_clone_holds_is_third_party(self):
+        clone = self._marketplace_clone(self.dev / "ai", folder="mkt-folder")
+        install = self._claude_install(source={"source": "directory", "path": str(clone)})
+
+        self._assert_install_is_third_party(self._discover(), install)
 
     def test_the_first_matching_clone_in_walk_order_is_the_source(self):
         first = self._marketplace_clone(self.dev / "a-mkt")
