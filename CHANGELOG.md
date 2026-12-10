@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.76.0 — 2026-12-10
+
 ### Added
 
 - A session whose turns are refused says why in the side bar: _Limit reached_ with the reset time and how many messages wait, or Needs you with what to do when the context is full or the sign-in ended. The chat adds one notice.
