@@ -129,7 +129,7 @@ auto-compact, at each workflow.flows change and each chat.turnFinished (idle):
   `docs/features/agent-chat/claude-stream.md` § Compaction › Compaction with a background subagent: its
   `agentFinished` can reach the flow while the compaction runs, and the notification turn's model call starts after
   the compaction ends.
-- Interrupt (`chat.interrupt`, `⌃C`) or send-now (`⌘↩`) on a held row skips the compaction. Chat interrupts the
+- Interrupt (`⌃C`, or `chat.interrupt` from an agent) or send-now (`⌘↩`) on a held row skips the compaction. Chat interrupts the
   process and writes the held row when `compactionEnded` arrives. The adapter's interrupt grace makes that arrive
   within 5 s.
 - The process ending during a hold returns the held row to the box, as every pending row is returned today.

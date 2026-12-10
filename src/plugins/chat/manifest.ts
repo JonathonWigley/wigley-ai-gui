@@ -89,10 +89,15 @@ export const chatManifest = definePlugin({
       runsIn: 'page',
       risky: true,
     },
-    interrupt: {
+    interruptShown: {
       label: 'interrupt the turn',
       group: 'chat',
       runsIn: 'page',
+    },
+    interrupt: {
+      label: "interrupt a named session's turn",
+      group: 'chat',
+      runsIn: 'main',
       targets: true,
     },
     nextEntry: { label: 'next block', group: 'entries', runsIn: 'page' },

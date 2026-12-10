@@ -658,7 +658,7 @@ export const defaultKeymap = {
     ...chatEntryPageBinds(),
     { keys: 'y', scope: 'chat.chat', command: 'chat.allowOrCopy' },
     { keys: 'n', scope: 'chat.chat', command: 'chat.denyPermission' },
-    { keys: '<C-c>', scope: 'chat.chat', command: 'chat.interrupt' },
+    { keys: '<C-c>', scope: 'chat.chat', command: 'chat.interruptShown' },
     { keys: '<D-Enter>', scope: 'chat.chat', command: 'chat.sendNow' },
     { keys: 'm', scope: 'chat.chat', command: 'chat.pickMode' },
     { keys: 'e', scope: 'chat.chat', command: 'chat.pickEffort' },

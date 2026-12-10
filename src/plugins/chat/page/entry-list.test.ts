@@ -611,7 +611,7 @@ function setUpList(
           };
         },
         keysFor: (command) =>
-          command === chatCommand('interrupt') ? '⌃C' : null,
+          command === chatCommand('interruptShown') ? '⌃C' : null,
       },
       commands: {
         exists: () => true,

@@ -48,7 +48,8 @@ result. The agent reads the effect with `read_state`. The tool's description say
 
 The worked case: the user says "stop gamma 2". The agent calls `read_state { slot: "sessions.rows" }`, finds the
 row whose label or title is `gamma 2`, then calls `run_command { command: "chat.interrupt", session: <its
-sessionId> }`.
+sessionId> }`. `chat.interrupt` runs in main, so it stops a session while no page is shown; the key's own command is
+`chat.interruptShown`, for the session in view.
 
 ## The run's sessions
 

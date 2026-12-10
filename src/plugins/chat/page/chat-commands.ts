@@ -223,7 +223,7 @@ export function chatCommandHandlers(
     sendNow: inSession((session, context) =>
       sendNow(deps, session, isUserRun(context)),
     ),
-    interrupt: inRunningSession((session) => {
+    interruptShown: inRunningSession((session) => {
       const { activity, background, compaction, queued } = session.state;
       const isHoldUp = queued.some((row) => row.holdReason !== null);
       const isBackgroundRunning = background > 0;

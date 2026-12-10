@@ -350,7 +350,7 @@ function setUp(
 }
 
 describe('chat commands', () => {
-  it.each(['interrupt', 'pickMode', 'pickControl'] as const)(
+  it.each(['interruptShown', 'pickMode', 'pickControl'] as const)(
     '%s on a resting session opens no picker and reaches no process',
     (command) => {
       const run = setUp(session(false));
@@ -450,7 +450,7 @@ describe('chat commands', () => {
     ({ fields, invoked, logs }) => {
       const run = setUp(session(true, undefined, fields));
 
-      run.handlers.interrupt({ arg: undefined });
+      run.handlers.interruptShown({ arg: undefined });
 
       expect(run.invoked).toEqual(invoked);
       expect(run.logs).toEqual(logs);
@@ -1571,7 +1571,7 @@ describe('chat commands', () => {
       reply: 'a refused interrupt',
       refusal: refused,
       shown: () => session(true),
-      act: (run) => run.handlers.interrupt({ arg: undefined }),
+      act: (run) => run.handlers.interruptShown({ arg: undefined }),
     },
     {
       reply: 'a refused stopAll',
@@ -1829,11 +1829,10 @@ describe('chat commands', () => {
   // own box text and a pending permission.
   it.each<{
     case: string;
-    command: 'send' | 'sendNow' | 'interrupt' | 'allowOrCopy';
+    command: 'send' | 'sendNow' | 'allowOrCopy';
     targetSessionId: string;
     callerSessionId?: string;
     inShownBox?: boolean;
-    isResting?: boolean;
     invoked: unknown[][];
     answered: string[][];
     logs: string[];
@@ -1873,21 +1872,13 @@ describe('chat commands', () => {
       logs: ['sending now in other'],
     },
     {
-      case: 'interrupt',
-      command: 'interrupt',
-      targetSessionId: 'row-2',
-      invoked: [['interrupt', 'row-2']],
-      answered: [],
-      logs: ['interrupted other'],
-    },
-    {
-      case: "interrupt fired in A's box",
-      command: 'interrupt',
+      case: "sendNow fired in A's box",
+      command: 'sendNow',
       targetSessionId: 'row-2',
       inShownBox: true,
-      invoked: [['interrupt', 'row-2']],
+      invoked: [['sendAllNow', 'row-2', { text: 'for B', images: [] }, true]],
       answered: [],
-      logs: ['interrupted other'],
+      logs: ['sending now in other'],
     },
     {
       case: 'allowOrCopy',
@@ -1905,15 +1896,6 @@ describe('chat commands', () => {
       answered: [],
       logs: ['no chat session Z'],
     },
-    {
-      case: 'interrupt on a resting target',
-      command: 'interrupt',
-      targetSessionId: 'row-2',
-      isResting: true,
-      invoked: [],
-      answered: [],
-      logs: ['other has no running process'],
-    },
   ])(
     'a target picks the session over the visible tab: $case',
     ({
@@ -1921,14 +1903,13 @@ describe('chat commands', () => {
       targetSessionId,
       callerSessionId,
       inShownBox = false,
-      isResting = false,
       invoked,
       answered,
       logs,
     }) => {
       const other = Object.assign(
         otherSession({ entries: [pendingPermission] }),
-        { box: box('for B'), running: !isResting },
+        { box: box('for B') },
       );
       const shown = Object.assign(
         session(true, undefined, { entries: [pendingPermission] }),

@@ -530,7 +530,7 @@ function createStatusLineParts(
 
   const scope = { scope: chatScope('chat') };
   const anchors = [
-    deps.keys.anchor(interruptKey, chatCommand('interrupt'), {
+    deps.keys.anchor(interruptKey, chatCommand('interruptShown'), {
       ...scope,
       label: 'stop',
     }),

@@ -535,11 +535,12 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
     api.channel.handle('logInCode', (id, code) => accounts.sendCode(id, code));
     api.channel.handle('cancelLogIn', (id) => accounts.cancel(id));
     api.channel.handle('logOut', (profile) => accounts.logOut(profile));
-    api.channel.handle('interrupt', (sessionId) => {
+    const interruptSession = (sessionId: string) => {
       if (!ignoredInPreview('interrupt', sessionId)) {
         chat.interrupt(sessionId);
       }
-    });
+    };
+    api.channel.handle('interrupt', interruptSession);
     api.channel.handle('clear', async (sessionId) => {
       if (!ignoredInPreview('clear', sessionId)) {
         await chat.clear(sessionId);
@@ -863,7 +864,17 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       },
     });
     return {
-      commands: {},
+      commands: {
+        // Runs in main so an agent can stop a session while no page answers.
+        interrupt: ({ targetSessionId }) => {
+          if (targetSessionId === undefined) {
+            throw new Error(
+              'chat.interrupt: name the session to interrupt as its target',
+            );
+          }
+          interruptSession(targetSessionId);
+        },
+      },
       exports,
       // A step that throws skips none of the rest; the end waits resolve
       // whatever throws, and the quit awaits the final save before a step's

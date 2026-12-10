@@ -716,7 +716,8 @@ export function createEntryList(deps: EntryListDeps): EntryList {
     queuedMessages = messages;
     const next = new Map<string, QueuedSlot>();
     const skipKey =
-      deps.kit.keys.keysFor(chatCommand('interrupt'), chatScope('chat')) ?? '';
+      deps.kit.keys.keysFor(chatCommand('interruptShown'), chatScope('chat')) ??
+      '';
     const drawn = chatOnly
       ? messages.filter((message) => !carriesMail(message))
       : messages;

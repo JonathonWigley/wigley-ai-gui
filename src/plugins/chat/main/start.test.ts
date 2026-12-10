@@ -320,7 +320,7 @@ describe('chat drive actions', () => {
 // replaces the data folder. `holdConnects` holds each promise held, `harnessAttaches`
 // each attach request, `settingsChange` calls the settings listener with the
 // settings the part started on changed by its argument, and
-// `processDetach` and `processKill` record their process calls.
+// `processDetach`, `processKill` and `processInterrupt` record their process calls.
 // `options.projects` is the `projects` setting; `namers` holds each namer
 // `addProjectNamer` got, and `namerChanges.count` each `changed()` call.
 // `preparedRuns` holds each `prepareRun` call's arguments and the spec it
@@ -347,6 +347,7 @@ function startChatPart(
   const processSends = vi.fn<(message: unknown) => void>();
   const processDetach = vi.fn<() => void>();
   const processKill = vi.fn<() => void>();
+  const processInterrupt = vi.fn<() => void>();
   const store = createSlotStore(() => undefined);
   const profiles =
     options.profiles === undefined
@@ -429,7 +430,7 @@ function startChatPart(
       return {
         send: processSends,
         end: () => processEnd,
-        interrupt: () => undefined,
+        interrupt: processInterrupt,
         compact: () => undefined,
         detach: processDetach,
         kill: processKill,
@@ -642,6 +643,7 @@ function startChatPart(
     listeners,
     processDetach,
     processKill,
+    processInterrupt,
     sessionHost,
     timers,
     timerRuns,
@@ -1713,6 +1715,24 @@ describe('chat main part', () => {
     chat.invoke('stopAll');
 
     expect(chat.processKill).toHaveBeenCalledOnce();
+  });
+
+  // Breaks if an agent's interrupt with no target stops some other session.
+  it('interrupt_Command_StopsOnlyItsTarget', async () => {
+    const chat = startChatPart();
+    await chat.invoke('start', {
+      projectDir: '/p',
+      harness: 'claude',
+      profile: 'work',
+      role: null,
+    });
+    const { interrupt } = chat.part.commands;
+
+    expect(() => interrupt({ arg: undefined })).toThrow(/name the session/);
+    expect(chat.processInterrupt).not.toHaveBeenCalled();
+    interrupt({ arg: undefined, targetSessionId: 'row-1' });
+
+    expect(chat.processInterrupt).toHaveBeenCalledOnce();
   });
 
   it('keepIdleMinutes_StartAndChange_PassedToTheHost', () => {
