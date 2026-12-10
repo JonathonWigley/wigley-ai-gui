@@ -845,8 +845,9 @@ interface HeldSession {
   // The id of the row's last entry when its shown activity last went idle;
   // null before that.
   lastFinishedEntryId: string | null;
-  // The send prefix texts written by `sendIntoTurn` into a turn the agent
-  // began on its own have not settled; no reader is asked for the row.
+  // The send prefix texts written by `sendPrefixIntoTurn` into a turn the
+  // agent began on its own are neither taken in nor returned yet; no reader is
+  // asked for the row.
   isPrefixIntoTurnUnsettled: boolean;
   // How far the hold a user's interrupt put on the queued rows has got; null
   // when none holds (`isQueueHeldAt`). While it holds, no idle and no
@@ -2093,14 +2094,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // the queue as `returnAllHeld` takes it: the mailbox owes that mail again.
   function forgetWritten(session: HeldSession) {
     session.writtenMessages.clear();
-    const queued = session.slots.queued();
-    const unsentIds = new Set(queued.filter(isUnsent).map((row) => row.id));
-    for (const key of session.reviewWaiters.keys()) {
-      if (!unsentIds.has(key)) {
-        session.forgottenEntryIds.add(key);
-        settleReviewNotTakenIn(session, key);
-      }
+    for (const entryId of settleWrittenReviews(session)) {
+      session.forgottenEntryIds.add(entryId);
     }
+    const queued = session.slots.queued();
     const isForgotten = (row: QueuedMessage) =>
       !isUnsent(row) || carriesMail(row);
     const forgotten = queued.filter(isForgotten);
@@ -2144,13 +2141,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // Lets go of the process a restart ends: the written messages and sent rows
   // it never took in return as `returnHeld` returns them, the unsent rows stay
   // queued with the `sendForReview` calls following them, every `sendIntoTurn`
-  // call still waiting settles false, and every `sendForReview` call waiting on
-  // a turn settles null.
+  // call still waiting settles false, and every follower of a written entry,
+  // whose id the new process reuses, or waiting on a turn settles null.
   function letGoForRestart(session: HeldSession) {
     returnHeld(
       session,
       session.slots.queued().filter((row) => !isUnsent(row)),
     );
+    settleWrittenReviews(session);
     settleEveryIntoTurn(session);
     settleReviewsAwaitingTurn(session, null);
   }
@@ -2510,6 +2508,24 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return review.holdsRound;
   }
 
+  // Every follower of a written entry settles null, and those of unsent rows
+  // wait on; the ids of the entries settled.
+  function settleWrittenReviews(session: HeldSession): string[] {
+    const unsentIds = new Set(
+      session.slots
+        .queued()
+        .filter(isUnsent)
+        .map((row) => row.id),
+    );
+    const entryIds = [...session.reviewWaiters.keys()].filter(
+      (key) => !unsentIds.has(key),
+    );
+    for (const entryId of entryIds) {
+      settleReviewNotTakenIn(session, entryId);
+    }
+    return entryIds;
+  }
+
   // Every follower of the row still waiting settles null.
   function settleEveryReview(session: HeldSession) {
     const reviews = [
@@ -2854,7 +2870,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         }
         const endsALiveTurn = isLiveEvent && event.type === 'turnEnded';
         // The end of an app compaction alone says nothing of the row's turns:
-        // its `compactionEnded` ends the block once it is done.
+        // its `compactionEnded` ends the block once it is done. A replay cannot
+        // tell that end apart, so it ends the block until the next refusal.
         if (endsALiveTurn && !session.isOnlyAppCompaction) {
           setBlocked(session, null);
         }

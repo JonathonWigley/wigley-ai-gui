@@ -33,12 +33,13 @@ const PROMPT_TOO_LONG = /^Prompt is too long\b/;
 const COMPACTION_FAILED = 'automatic compaction failed: ';
 // How Claude opens each text of a plan, spend or credit limit (CLI 2.1.327).
 const LIMIT_TEXT =
-  /^(?:You've (?:hit|reached) your|You're out of (?:extra usage|usage credits)|Your org is out of usage|Your seat type doesn't include|Your usage allocation has been disabled|Your group's usage limit is set to|This service is disabled for your org|[A-Z]\w+(?: [^·\n]{1,40})? requires usage credits)/;
-const SIGN_IN_TEXT = /\/login\b/;
+  /^(?:You've (?:hit|reached) your|You're out of (?:extra usage|usage credits)|Your org is out of usage|Your seat type doesn't include|Your usage allocation has been disabled|Your group's usage limit is set to|Credit balance is too low|This service is disabled for your org|[A-Z]\w+(?: [^·\n]{1,40})? requires usage credits)/;
+const SIGN_IN_TEXT = /\/login\b|^Failed to authenticate\b/;
 // Why a compaction failed that the next try may get past: any API error but a
-// request the API rejects, and a connection that failed or fell silent.
+// request the API rejects, a connection that failed or fell silent, and a
+// sign-in another process is refreshing.
 const PASSING_TEXT =
-  /^API Error(?!: 4(?!08|29)\d\d)|timed? ?out|connection|overloaded|no response/i;
+  /^API Error(?!: 4(?!08|29)\d\d)|timed? ?out|connection|overloaded|no response|another Claude Code process/i;
 
 // When the plan window refusing the account's requests resets, epoch ms, read
 // from a `rate_limit_info`; null when it names no time, and while requests

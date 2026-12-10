@@ -11660,6 +11660,21 @@ describe('createChatSessions mail', () => {
     );
   };
 
+  // Restarts the row while its first write runs in a turn that is then refused,
+  // whose end starts the restart before the write's entry says so.
+  const restartOverARefusal = async (test: Silent) => {
+    const { events } = test.processes[0];
+    const { text } = test.written[0];
+    events.activity('working');
+    events.entry(userEntry('user-1', text, 'sent'));
+    void test.chat.restart(ROW_ID);
+    await flush();
+    events.agentEvent({ type: 'turnEnded', at: 1000 });
+    events.activity('idle');
+    events.entry(userEntry('user-1', text, 'notReceived'));
+    await flushRestart();
+  };
+
   // Breaks if mail taken in reports no turn, reports it twice, names the wrong
   // turn, or a prefix hears `delivered` before its write is taken in.
   it.each<{
@@ -11780,6 +11795,25 @@ describe('createChatSessions mail', () => {
         test.processes[0].events.entry(
           userEntry('user-1', test.written[0].text, 'notReceived'),
         );
+      },
+      expected: ['prefix returned 7'],
+    },
+    {
+      route: 'a restart waiting on the refused turn of a sendForReview call',
+      act: async (test, steps) => {
+        reviewMail(test, steps, 7);
+        await flush();
+        await restartOverARefusal(test);
+      },
+      expected: ['review null'],
+    },
+    {
+      route: 'a restart waiting on the refused turn a prefix was written into',
+      act: async (test, steps) => {
+        test.chat.addSendPrefix(mailPrefix(7, steps));
+        test.processes[0].events.activity('working');
+        test.processes[0].events.messageQueued('user-1');
+        await restartOverARefusal(test);
       },
       expected: ['prefix returned 7'],
     },

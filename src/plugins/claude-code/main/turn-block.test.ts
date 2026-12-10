@@ -136,6 +136,51 @@ describe('turnBlocked', () => {
       blocks: [],
     },
     {
+      case: 'an expired sign-in met by an automatic compaction',
+      lines: [
+        apiError({ error: 'invalid_request' }),
+        errorResult(
+          'Prompt is too long · automatic compaction failed: Failed to authenticate. API Error: 401 expired',
+          { terminal_reason: 'prompt_too_long' },
+        ),
+      ],
+      blocks: [
+        {
+          reason: 'signIn',
+          message:
+            'Prompt is too long · automatic compaction failed: Failed to authenticate. API Error: 401 expired',
+          resetsAt: null,
+        },
+      ],
+    },
+    {
+      case: 'an empty credit balance met by an automatic compaction',
+      lines: [
+        apiError({ error: 'invalid_request' }),
+        errorResult(
+          'Prompt is too long · automatic compaction failed: Credit balance is too low',
+        ),
+      ],
+      blocks: [
+        {
+          reason: 'limit',
+          message:
+            'Prompt is too long · automatic compaction failed: Credit balance is too low',
+          resetsAt: null,
+        },
+      ],
+    },
+    {
+      case: 'a sign-in another process refreshes during an automatic compaction',
+      lines: [
+        apiError({ error: 'invalid_request' }),
+        errorResult(
+          'Prompt is too long · automatic compaction failed: Failed to refresh OAuth token: another Claude Code process is refreshing it',
+        ),
+      ],
+      blocks: [],
+    },
+    {
       case: 'a compaction the API rejects',
       lines: [
         apiError({ error: 'invalid_request' }),
