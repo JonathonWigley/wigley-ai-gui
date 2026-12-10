@@ -5,27 +5,36 @@
 import { type ChatEntry, MAIN_AGENT_ID } from '../../contracts/agent';
 import { type EnvelopeHeader, readEnvelopes } from '../../shared/mail-envelope';
 
-// The messages a text holds, and `rest`: the text before them and after the
+// The messages a text holds; `stillOwed`, the ids of those it names that the
+// conversation already held; and `rest`: the text before them and after the
 // mail's end line, each trimmed, joined by a blank line, '' when both are
 // blank.
 export function readMail(text: string): {
+  stillOwed: readonly number[];
   mail: readonly { header: EnvelopeHeader; body: string }[];
   rest: string;
 } {
-  const { before, mail, after } = readEnvelopes(text);
+  const { before, stillOwed, mail, after } = readEnvelopes(text);
   const rest = [before.trim(), after.trim()]
     .filter((part) => part !== '')
     .join('\n\n');
-  return { mail, rest };
+  return { stillOwed, mail, rest };
 }
 
-// A message holding one or more envelopes, a blank `rest` and no image.
+// The ids of the mail a text holds or names as still owed, in order.
+export function mailIdsIn(text: string): readonly number[] {
+  const { stillOwed, mail } = readMail(text);
+  return [...stillOwed, ...mail.map(({ header }) => header.id)];
+}
+
+// A message holding or naming mail, a blank `rest` and no image.
 function isMailOnlyMessage(entry: ChatEntry): boolean {
   if (entry.kind !== 'user') {
     return false;
   }
-  const { mail, rest } = readMail(entry.text);
-  return mail.length > 0 && rest === '' && entry.images.length === 0;
+  const { rest } = readMail(entry.text);
+  const holdsMail = mailIdsIn(entry.text).length > 0;
+  return holdsMail && rest === '' && entry.images.length === 0;
 }
 
 function isAgentWork(entry: ChatEntry): boolean {
@@ -121,11 +130,7 @@ export function mailTakenIn(
 ): readonly number[] {
   return turnsSince(entries, sinceId)
     .flat()
-    .flatMap((entry) =>
-      entry.kind === 'user'
-        ? readMail(entry.text).mail.map(({ header }) => header.id)
-        : [],
-    );
+    .flatMap((entry) => (entry.kind === 'user' ? mailIdsIn(entry.text) : []));
 }
 
 // The main agent's last text, trimmed, in the turns since `sinceId`

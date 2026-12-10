@@ -17,6 +17,7 @@ import {
   type PermissionDecision,
   type ProcessActivity,
   type SessionControl,
+  type TurnBlock,
   type UserDelivery,
   type UserMessage,
 } from '../../../contracts/agent';
@@ -29,6 +30,9 @@ import {
   FAKE_END_TEXT,
   FAKE_HARNESS_ID,
   FAKE_HOLD_TEXT,
+  FAKE_LIMIT_ERROR,
+  FAKE_LIMIT_RESET_MS,
+  FAKE_LIMIT_TEXT,
   FAKE_MICROTASK_TIMERS,
   FAKE_PAST_SESSIONS,
   type FakeAgentCall,
@@ -368,6 +372,7 @@ function keptSessionInfo(rowId: string): ChatSessionInfo {
     worktrees: [],
     headless: false,
     userStopped: false,
+    blocked: null,
     chatOnly: false,
   };
 }
@@ -1102,6 +1107,7 @@ describe('createChatSessions', () => {
         worktrees: [],
         headless: false,
         userStopped: false,
+        blocked: null,
         chatOnly: false,
       },
     ]);
@@ -15242,4 +15248,156 @@ describe('createChatSessions typed texts', () => {
       expect(await act(test)).toEqual(expected);
     },
   );
+});
+
+// A mail message the fake refuses as a usage limit does.
+const REFUSED_MAIL: UserMessage = {
+  text: `${MAIL_FROM_PLANNER}\n${FAKE_LIMIT_TEXT}`,
+  images: [],
+};
+
+describe('a row whose turns are refused', () => {
+  type Started = Awaited<ReturnType<typeof started>>;
+  const RESETS_AT = 1000 + FAKE_LIMIT_RESET_MS;
+  const blockedOf = (test: Started) => test.chat.sessions()[0].blocked;
+  const eventsOf = (test: Started, name: Emitted['event']) =>
+    test.emitted.filter(({ event }) => event === name);
+  const limited = async () => {
+    const test = await started();
+    test.chat.send(ROW_ID, REFUSED_MAIL);
+    await flush();
+    return test;
+  };
+
+  it('limitTurn_BlocksTheRowUntilItsReset', async () => {
+    const test = await limited();
+
+    expect(blockedOf(test)).toEqual({
+      reason: 'limit',
+      message: FAKE_LIMIT_ERROR,
+      resetsAt: RESETS_AT,
+    });
+    expect(eventsOf(test, 'mailKept')).toEqual([
+      { event: 'mailKept', data: { sessionId: ROW_ID, ids: [3] } },
+    ]);
+    const notices = test.chat
+      .sessions()[0]
+      .entries.flatMap((entry) =>
+        entry.kind === 'notice' ? [entry.text] : [],
+      );
+    expect(notices.at(-1)).toMatch(/^Limit reached: .* resets at /);
+  });
+
+  // Breaks if a timer fired before the reset, as after a capped wait, ends the
+  // block early.
+  it('limitReset_UnblocksOncePastTheReset', async () => {
+    const test = await limited();
+
+    test.setNow(RESETS_AT);
+    test.retryTimers.fireAll();
+    const atReset = blockedOf(test);
+    test.setNow(RESETS_AT + 60_000);
+    test.retryTimers.fireAll();
+    test.retryTimers.fireAll();
+
+    expect(atReset).not.toBeNull();
+    expect(blockedOf(test)).toBeNull();
+    expect(eventsOf(test, 'unblocked')).toHaveLength(1);
+  });
+
+  // Breaks if a limit still refusing past the reset it names is tried for ever.
+  it('limitPastItsReset_WaitsForTheUser', async () => {
+    const test = await started();
+    const block: TurnBlock = {
+      reason: 'limit',
+      message: FAKE_LIMIT_ERROR,
+      resetsAt: 999,
+    };
+
+    test.process.events.agentEvent({ type: 'turnBlocked', at: 1000, block });
+
+    expect(blockedOf(test)).toEqual({ ...block, resetsAt: null });
+    expect(test.retryTimers.armed.size).toBe(0);
+  });
+
+  it.each<{
+    by: string;
+    fields: Pick<UserMessage, 'byUser'>;
+    isBlocked: boolean;
+    userSends: number;
+  }>([
+    {
+      by: 'the user',
+      fields: { byUser: true },
+      isBlocked: false,
+      userSends: 1,
+    },
+    { by: 'the app', fields: {}, isBlocked: true, userSends: 0 },
+  ])(
+    'send_By($by)_EndsTheBlockOnlyForTheUser',
+    async ({ fields, isBlocked, userSends }) => {
+      const test = await limited();
+
+      test.chat.send(ROW_ID, { text: FAKE_HOLD_TEXT, images: [], ...fields });
+
+      expect(blockedOf(test) !== null).toBe(isBlocked);
+      expect(eventsOf(test, 'userSent')).toHaveLength(userSends);
+    },
+  );
+
+  it.each([
+    { profile: 'personal', isBlocked: false, unblocks: 1 },
+    { profile: 'work', isBlocked: true, unblocks: 0 },
+  ])(
+    'signedIn_$profile_UnblocksOnlyItsRows',
+    async ({ profile, isBlocked, unblocks }) => {
+      const test = await limited();
+
+      test.chat.signedIn(profile);
+
+      expect(blockedOf(test) !== null).toBe(isBlocked);
+      expect(eventsOf(test, 'unblocked')).toHaveLength(unblocks);
+    },
+  );
+
+  it('clear_EndsTheBlockAndResetsTheContext', async () => {
+    const test = await limited();
+    const resetsBefore = eventsOf(test, 'contextReset').length;
+
+    await test.chat.clear(ROW_ID);
+    await flush();
+
+    expect(blockedOf(test)).toBeNull();
+    expect(eventsOf(test, 'contextReset').length).toBeGreaterThan(resetsBefore);
+  });
+
+  // Breaks if a queued retry goes out as a line naming mail the compaction
+  // dropped from the conversation.
+  it('compactionDone_SendsAQueuedRetryWhole', async () => {
+    const test = await started();
+    test.activity('working');
+    test.chat.send(ROW_ID, {
+      text: 'short line',
+      wholeText: 'whole message',
+      images: [],
+    });
+
+    test.process.events.agentEvent(compactionEndedEvent('done', 'harness'));
+
+    expect(test.chat.sessions()[0].queued.map(({ text }) => text)).toEqual([
+      'whole message',
+    ]);
+  });
+
+  it('interrupt_EmitsTurnInterruptedOnlyInATurn', async () => {
+    const test = await started();
+    test.chat.interrupt(ROW_ID);
+    const atIdle = eventsOf(test, 'turnInterrupted').length;
+
+    test.activity('working');
+    test.chat.interrupt(ROW_ID);
+
+    expect(atIdle).toBe(0);
+    expect(eventsOf(test, 'turnInterrupted')).toHaveLength(1);
+  });
 });

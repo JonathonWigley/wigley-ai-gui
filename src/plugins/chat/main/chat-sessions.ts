@@ -13,6 +13,7 @@ import {
   type ProcessActivity,
   type SessionControl,
   type UsageAgentEvent,
+  type TurnBlock,
   type UserDelivery,
   type UserMessage,
 } from '../../../contracts/agent';
@@ -41,6 +42,7 @@ import { createListeners } from '../../../shared/listeners';
 import { MAIL_END_LINE, readEnvelopes } from '../../../shared/mail-envelope';
 import { refusalOf } from '../image-rules';
 import {
+  mailIdsIn,
   mailTakenIn,
   mailTurnReply,
   readMail,
@@ -102,6 +104,7 @@ import {
 import type { RecentFolders } from './recent-folders';
 import type { ResolvedRole, RoleCatalog } from './roles';
 import type { ToolCallers } from './tool-callers';
+import { blockNoticeText, createBlockResets } from './turn-blocks';
 import {
   type ResolvedFolder,
   rootSpellings,
@@ -597,6 +600,8 @@ export interface ChatSessions {
   // The sessions plugin's `ended` event: the session's host id is no longer
   // open.
   sessionEnded(sessionId: string): void;
+  // The profile was signed in to: nothing blocks its rows now.
+  signedIn(profile: string): void;
   // Registers `text` for every process start from now on, in registration
   // order; a running process keeps what it started with. Disposing the
   // registration drops it from later starts; a second dispose does nothing.
@@ -1228,13 +1233,15 @@ function dropPicksOfUnsetControls(
   }
 }
 
-// The message of a queued or returned row, its `mail` and `byUser` kept.
+// The message of a queued or returned row, its `mail`, `wholeText` and `byUser`
+// kept.
 function userMessageOf(held: UserMessage): UserMessage {
-  const { text, images, mail, byUser } = held;
+  const { text, images, mail, wholeText, byUser } = held;
   return {
     text,
     images,
     ...(mail === undefined ? {} : { mail }),
+    ...(wholeText === undefined ? {} : { wholeText }),
     ...(byUser === true ? { byUser } : {}),
   };
 }
@@ -1464,6 +1471,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   const hostConnection = deps.sessionHost.onConnected(() =>
     historyMayBeReadable(),
   );
+  // Each blocked row's reset time.
+  const blockResets = createBlockResets({
+    clock: deps.clock,
+    timers: deps.timers,
+    reset(sessionId) {
+      const session = held.get(sessionId);
+      if (session !== undefined) {
+        unblock(session, 'its limit reset');
+      }
+    },
+  });
   // The one timer that wakes the waiting history reads after a refused list,
   // since a reply timeout on a link that stays up brings no connect; null while
   // no try saw a refusal since it last fired.
@@ -1636,6 +1654,69 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     tone: 'info' | 'error',
   ) {
     session.slots.putEntry(nextNotice(session, text, tone));
+  }
+
+  // Sets or ends what blocks the row, and the timer of its reset with it.
+  function setBlocked(session: HeldSession, blocked: TurnBlock | null) {
+    if (session.slots.info().blocked === blocked) {
+      return;
+    }
+    session.slots.setInfo({ blocked });
+    blockResets.set(session.sessionId, blocked?.resetsAt ?? null);
+  }
+
+  // A replayed limit whose reset has passed blocks nothing. A live one was
+  // refused after the reset it names, so it waits on the user.
+  function turnBlocked(
+    session: HeldSession,
+    block: TurnBlock,
+    isReplayed: boolean,
+  ) {
+    const now = deps.clock.now();
+    const isPastReset = block.resetsAt !== null && block.resetsAt <= now;
+    if (isPastReset && isReplayed) {
+      return;
+    }
+    const blocked = isPastReset ? { ...block, resetsAt: null } : block;
+    setBlocked(session, blocked);
+    log(`${session.sessionId} blocked (${blocked.reason}): ${blocked.message}`);
+    if (!isReplayed) {
+      addNotice(session, blockNoticeText(blocked, now), 'info');
+    }
+  }
+
+  // Ends the row's block with no turn of its own, and says so.
+  function unblock(session: HeldSession, why: string) {
+    if (session.slots.info().blocked === null) {
+      return;
+    }
+    setBlocked(session, null);
+    log(`${session.sessionId} unblocked: ${why}`);
+    deps.emit('unblocked', { sessionId: session.sessionId });
+  }
+
+  // The user's own message or send of the row's queue, before anything is
+  // written.
+  function userSent(session: HeldSession) {
+    setBlocked(session, null);
+    deps.emit('userSent', { sessionId: session.sessionId });
+  }
+
+  // The row's conversation may no longer hold what was sent into it, so each
+  // mail row still waiting goes out whole.
+  function contextReset(session: HeldSession) {
+    const queued = session.slots.queued();
+    const isStale = (row: QueuedMessage) =>
+      isUnsent(row) && row.wholeText !== undefined;
+    if (queued.some(isStale)) {
+      setQueued(
+        session,
+        queued.map((row) =>
+          isStale(row) ? { ...row, text: row.wholeText ?? row.text } : row,
+        ),
+      );
+    }
+    deps.emit('contextReset', { sessionId: session.sessionId });
   }
 
   function markTurnFinished(session: HeldSession) {
@@ -2331,7 +2412,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (!session.forgottenEntryIds.delete(entry.id) || entry.kind !== 'user') {
       return;
     }
-    const ids = readMail(entry.text).mail.map(({ header }) => header.id);
+    const ids = mailIdsIn(entry.text);
     if (isReceived && ids.length > 0) {
       deps.emit('mailTakenInLate', {
         sessionId: session.sessionId,
@@ -2523,6 +2604,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // running ends: no process goes on with the host id, so the process a
   // restart is ending reports its `sessionEnded` when it arrives.
   function drop(session: HeldSession) {
+    blockResets.set(session.sessionId, null);
     session.slots.close();
     held.delete(session.sessionId);
     historyMayBeReadable();
@@ -2747,6 +2829,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           }
         }
         const endsALiveTurn = isLiveEvent && event.type === 'turnEnded';
+        if (endsALiveTurn) {
+          setBlocked(session, null);
+        }
+        if (isLiveEvent && event.type === 'turnBlocked') {
+          turnBlocked(session, event.block, replay.isReplaying);
+        }
         if (endsALiveTurn && !replay.isReplaying) {
           readBranch(session);
           readWorktreeRoots(session);
@@ -2755,6 +2843,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           compactionStarted(session, event);
         }
         if (isLiveEvent && event.type === 'compactionEnded') {
+          if (event.outcome === 'done') {
+            if (session.slots.info().blocked?.reason === 'contextFull') {
+              setBlocked(session, null);
+            }
+            contextReset(session);
+          }
           compactionEnded(session, event.outcome, replay.isReplaying);
         }
       },
@@ -2770,6 +2864,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         if (isLive(session, processStart)) {
           session.titleCandidates.delete(entryId);
           returnDropped(session, entryId, message);
+        }
+      },
+      messageKept(_entryId, message) {
+        const ids = mailIdsIn(message.text);
+        if (isLive(session, processStart) && ids.length > 0) {
+          deps.emit('mailKept', { sessionId, ids });
         }
       },
       ended({ code, error }) {
@@ -2959,6 +3059,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         worktrees: [],
         headless: opening.headless,
         userStopped: false,
+        blocked: null,
         chatOnly: chatOnlyOf(sessionId),
       }),
       owned,
@@ -3425,6 +3526,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.slots.setInfo({ running: true, pid: null });
     log(`session ${sessionId} process started (resume ${resume})`);
     deps.emit('processStarted', { sessionId });
+    if (!resume) {
+      contextReset(session);
+    }
     if (session.recordsRecentFolder) {
       deps.recent
         .record(projectDir, harness.id, profile.name)
@@ -4304,6 +4408,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     refuseWhileWaiting(session);
+    if (message.byUser === true) {
+      userSent(session);
+    }
     session.interruptHold = null;
     if (waits(session)) {
       followReview(session, queue(session, message).id, review);
@@ -4640,6 +4747,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     refuseWhileWaiting(session);
+    userSent(session);
     if (isHoldUp(session)) {
       if (message !== null) {
         appendQueued(session, message);
@@ -5951,6 +6059,8 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       session.unheldProcessId = null;
     }
     forgetRestart(session);
+    setBlocked(session, null);
+    contextReset(session);
     endForClear(session);
     session.slots.setInfo({ activeTime: NO_ACTIVE_TIME });
     clearCompaction(session, profileDirOf(profile));
@@ -6312,6 +6422,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     returnUnsent(session);
     if (isTurnRunning(session)) {
+      deps.emit('turnInterrupted', { sessionId: session.sessionId });
       session.interruptHold = 'interruptedTurn';
       session.isTurnStopped = true;
     }
@@ -6651,6 +6762,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       const lastSave = writeSaved();
       isDetached = true;
       hostConnection.dispose();
+      blockResets.dispose();
       if (hostListRetry !== null) {
         deps.timers.clear(hostListRetry);
         hostListRetry = null;
@@ -6700,6 +6812,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     },
     sessionEnded(sessionId) {
       openHostIds.delete(sessionId);
+    },
+    signedIn(profile) {
+      for (const session of held.values()) {
+        if (session.slots.info().profile === profile) {
+          unblock(session, `signed in to ${profile}`);
+        }
+      }
     },
     addInstructions(text) {
       const registration = { text };

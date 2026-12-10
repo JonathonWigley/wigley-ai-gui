@@ -415,6 +415,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
     const accounts = createAccounts({
       harnesses,
       send: (message, data) => api.channel.send(message, data),
+      signedIn: (profile) => chat.signedIn(profile),
       log: services.log,
     });
     const saved = createOpenSessions(api.data, services.log);

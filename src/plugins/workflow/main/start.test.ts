@@ -632,6 +632,7 @@ function chatHeld(sessionId: string, profile: string): ChatSessionInfo {
     worktrees: [],
     headless: false,
     userStopped: false,
+    blocked: null,
     chatOnly: false,
   };
 }

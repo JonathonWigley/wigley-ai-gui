@@ -44,6 +44,8 @@ interface RunningLogIn {
 export function createAccounts(deps: {
   harnesses: ChatHarnesses;
   send: MainChannel<ChatChannel>['send'];
+  // Hears each sign-in that left the profile signed in.
+  signedIn(profile: string): void;
   log: PluginLog;
 }): Accounts {
   const { send, log } = deps;
@@ -88,6 +90,9 @@ export function createAccounts(deps: {
         }
         running = null;
         send('logInEnded', { id, profile, status, error });
+        if (status?.signedIn === true) {
+          deps.signedIn(profile);
+        }
       },
     };
   }

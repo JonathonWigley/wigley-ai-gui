@@ -27,6 +27,9 @@ export function mailSubject(body: string): string {
 // Ends the mail when text that is not mail follows it.
 export const MAIL_END_LINE = '[end of messages]';
 
+const STILL_OWED_LINE =
+  /^\[(#[1-9]\d*(?:, #[1-9]\d*)*) above still to act on\]$/;
+
 const QUOTED_TITLE = String.raw`"(?:[^"\\]|\\.)*"`;
 const QUOTED_TITLES = new RegExp(QUOTED_TITLE, 'g');
 const ENVELOPE_LINE = new RegExp(
@@ -88,6 +91,20 @@ export function parseEnvelopeLine(line: string): EnvelopeHeader | null {
   };
 }
 
+// `[#12, #14 above still to act on]`: in place of messages the conversation
+// already holds whole, sent before a turn that ended unanswered.
+export function stillOwedLine(ids: readonly number[]): string {
+  return `[${ids.map((id) => `#${id}`).join(', ')} above still to act on]`;
+}
+
+// The ids `stillOwedLine` wrote as `line`, null for any other line.
+function parseStillOwedLine(line: string): number[] | null {
+  const match = STILL_OWED_LINE.exec(line);
+  return match === null
+    ? null
+    : match[1].split(', ').map((id) => Number(id.slice(1)));
+}
+
 // Whether a body line could open a message or end the mail: it starts `[#` or
 // `[forwarding #`, or equals `MAIL_END_LINE`, after any leading backslashes.
 function isNeutralisable(line: string): boolean {
@@ -121,23 +138,33 @@ function withoutLastBlankLine(lines: readonly string[]): readonly string[] {
   return lines.at(-1) === '' ? lines.slice(0, -1) : lines;
 }
 
-interface OpenMessage {
-  header: EnvelopeHeader;
+// One part of the mail: a message, or a still-owed line with no header.
+interface OpenPart {
+  header: EnvelopeHeader | null;
   lines: string[];
 }
 
-// A forwarding line stays in its forwarder's body.
+// `stillOwed` is the ids every still-owed line names, in order. A forwarding
+// line stays in its forwarder's body.
 export function readEnvelopes(text: string): {
   before: string;
+  stillOwed: readonly number[];
   mail: readonly { header: EnvelopeHeader; body: string }[];
   after: string;
 } {
   const before: string[] = [];
-  const opened: OpenMessage[] = [];
+  const opened: OpenPart[] = [];
+  const stillOwed: number[] = [];
   let after: string[] | null = null;
   for (const line of text.split('\n')) {
     if (after !== null) {
       after.push(line);
+      continue;
+    }
+    const owedIds = parseStillOwedLine(line);
+    if (owedIds !== null) {
+      stillOwed.push(...owedIds);
+      opened.push({ header: null, lines: [] });
       continue;
     }
     const header = parseEnvelopeLine(line);
@@ -155,15 +182,19 @@ export function readEnvelopes(text: string): {
     }
   }
   const isEnded = after !== null;
-  const mail = opened.map(({ header, lines }, index) => {
+  const mail = opened.flatMap(({ header, lines }, index) => {
+    if (header === null) {
+      return [];
+    }
     const isClosedBySeparator = index < opened.length - 1 || isEnded;
     const bodyLines = isClosedBySeparator ? withoutLastBlankLine(lines) : lines;
-    return { header, body: bodyLines.join('\n') };
+    return [{ header, body: bodyLines.join('\n') }];
   });
   const beforeLines = opened.length > 0 ? withoutLastBlankLine(before) : before;
   const afterLines = after?.[0] === '' ? after.slice(1) : (after ?? []);
   return {
     before: beforeLines.join('\n'),
+    stillOwed,
     mail,
     after: afterLines.join('\n'),
   };

@@ -149,6 +149,7 @@ function heldFake() {
       agentEvent: ignore,
       messageQueued: ignore,
       messageDropped: ignore,
+      messageKept: ignore,
       permission: (request) => requests.push(request),
       ended: ignore,
     },

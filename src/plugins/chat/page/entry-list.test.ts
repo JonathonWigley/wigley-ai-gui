@@ -27,6 +27,7 @@ import {
   type EnvelopeHeader,
   envelopeLine,
   MAIL_END_LINE,
+  stillOwedLine,
 } from '../../../shared/mail-envelope';
 import { chatCommand } from '../ids';
 import defaultLayout from '../layouts/default/layout.js';
@@ -3791,6 +3792,12 @@ describe('mail', () => {
       given:
         'chat-only row, a mail-only entry as a history read at app start builds it',
       entry: mailEntry('history-3', 'tests pass'),
+      chatOnly: true,
+      expected: null,
+    },
+    {
+      given: 'chat-only row, the line naming mail still to act on',
+      entry: userWith('u1', stillOwedLine([7])),
       chatOnly: true,
       expected: null,
     },

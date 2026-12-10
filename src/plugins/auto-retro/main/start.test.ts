@@ -247,6 +247,7 @@ function sessionInfo(
     worktrees: [],
     headless: false,
     userStopped: false,
+    blocked: null,
     chatOnly: false,
   };
 }

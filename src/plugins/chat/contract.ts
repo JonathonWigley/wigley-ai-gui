@@ -10,6 +10,7 @@ import type {
   PlanRowUpdate,
   ProcessActivity,
   SessionControl,
+  TurnBlock,
   UserMessage,
 } from '../../contracts/agent';
 import type { CommandKey } from '../../contracts/commands';
@@ -412,6 +413,13 @@ export interface ChatSessionInfo {
   // exit until the row's next process starts. False for every other rest, a
   // row restored at app start included. Not saved.
   userStopped: boolean;
+  // What the provider refused the row's last turn for, when the same request
+  // would be refused again; null when nothing blocks the row. The user's own
+  // message, a clear, a sign-in to its profile, its reset time passing, a turn
+  // that ends otherwise and, for `contextFull`, a finished compaction end it.
+  // `resetsAt` is null too for a limit still refusing after the reset it named.
+  // Not saved.
+  blocked: TurnBlock | null;
   // Some `addChatOnly` reader still registered says the row is chat-only: its
   // page draws no mail row and nothing of a harness turn mail alone started
   // (`mail-turns.ts`), such a turn's end marks nothing, and its composer is the
@@ -800,6 +808,19 @@ export type HistoryLoad =
 // let-go a replay can undo settled as not taken in, whose replay then shows
 // its process received it after all; `ids` are the mail its text holds, and
 // `turn` the row's turn at that entry. Once per such entry.
+// `mailKept`: a turn ended before the agent answered, and the conversation
+// still holds the mail `ids`; before the write's follower hears it was not
+// taken in, and in a replay too.
+// `contextReset`: the row's conversation may no longer hold what was sent into
+// it: a clear, a process start on a new conversation, or a finished
+// compaction, replayed ones included.
+// `userSent`: the user's own message to the row, before it is written or
+// queued.
+// `turnInterrupted`: the user's interrupt of the row's running turn, before
+// the harness hears it.
+// `unblocked`: the row's `blocked` ended with no turn of its own, at its reset
+// time or a sign-in to its profile. Every other end of it comes with a
+// `userSent`, a `contextReset` or a turn.
 export interface ChatMainEvents extends EventShape {
   agentEvent: ChatAgentEvent;
   planUsage: { profileDir: string | null; update: PlanRowUpdate };
@@ -845,6 +866,11 @@ export interface ChatMainEvents extends EventShape {
   };
   processStarted: { sessionId: string };
   mailTakenInLate: { sessionId: string; ids: readonly number[]; turn: number };
+  mailKept: { sessionId: string; ids: readonly number[] };
+  contextReset: { sessionId: string };
+  userSent: { sessionId: string };
+  turnInterrupted: { sessionId: string };
+  unblocked: { sessionId: string };
   sessionArchived: { hostSessionId: string; archived: boolean };
   messageSent: { sessionId: string; entryId: string };
   turnStarted: { sessionId: string; turn: number };

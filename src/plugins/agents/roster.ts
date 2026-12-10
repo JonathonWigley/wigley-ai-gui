@@ -149,6 +149,7 @@ export function foldAgentEvent(roster: Roster, event: AgentEvent): Roster {
     case 'fileWritten':
     case 'turnStarted':
     case 'turnEnded':
+    case 'turnBlocked':
       return roster;
   }
   return event satisfies never;

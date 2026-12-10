@@ -9,7 +9,7 @@ import type { ContentScroll, ScrollStep } from '../../../contracts/editor';
 import type { ToastTone } from '../../../contracts/plugin';
 import { callEach } from '../../../shared/call-each';
 import { errorText } from '../../../shared/error-text';
-import { mailSubject } from '../../../shared/mail-envelope';
+import { mailSubject, stillOwedLine } from '../../../shared/mail-envelope';
 import { withoutAppNotes } from '../../../shared/app-note';
 import { isSameJson } from '../../../shared/json';
 import { element } from '../../../shared/page/dom';
@@ -27,7 +27,7 @@ import {
 } from '../contract';
 import { chatCommand, chatScope } from '../ids';
 import { canPullBack } from './chat-state';
-import { mailTurnEntryIds, readMail } from '../mail-turns';
+import { mailIdsIn, mailTurnEntryIds, readMail } from '../mail-turns';
 import defaultLayout from '../layouts/default/layout.js';
 import type {
   ActivityInput,
@@ -1290,8 +1290,8 @@ export function shownEntry(
     return entry;
   }
   const shownText = withoutAppNotes(entry.text);
-  const { mail, rest } = readMail(shownText);
-  if (mail.length === 0 && shownText === entry.text) {
+  const { rest } = readMail(shownText);
+  if (!holdsMail(shownText) && shownText === entry.text) {
     return entry;
   }
   const isLeftEmpty = rest === '' && entry.images.length === 0;
@@ -1315,13 +1315,14 @@ function leftOutTurnIdsOf(
 }
 
 // One row per message `text` holds, in order, and the text a layout draws
-// under them: `text` itself when it holds no mail.
+// under them: `text` itself when it holds no mail, led by the line naming mail
+// still to act on when there is one.
 function mailRowsOf(text: string): {
   mail: MailRowInput[];
   text: string;
 } {
-  const { mail, rest } = readMail(text);
-  if (mail.length === 0) {
+  const { stillOwed, mail, rest } = readMail(text);
+  if (mail.length === 0 && stillOwed.length === 0) {
     return { mail: [], text };
   }
   const rows = mail.map(({ header, body }) => ({
@@ -1334,7 +1335,9 @@ function mailRowsOf(text: string): {
     copy: header.copy,
     event: header.app,
   }));
-  return { mail: rows, text: rest };
+  const owedLine = stillOwed.length > 0 ? stillOwedLine(stillOwed) : '';
+  const shownText = [owedLine, rest].filter((part) => part !== '');
+  return { mail: rows, text: shownText.join('\n\n') };
 }
 
 // `entries` as `shownEntry` draws them, those it draws as null and those of
@@ -1537,9 +1540,10 @@ function linesOfBlock(block: HTMLElement): [start: number, end: number] {
   return [start, end];
 }
 
-// Whether `text` holds mail, whose drawn blocks do not map onto its lines.
+// Whether `text` holds or names mail, whose drawn blocks do not map onto its
+// lines.
 function holdsMail(text: string): boolean {
-  return readMail(text).mail.length > 0;
+  return mailIdsIn(text).length > 0;
 }
 
 // Whether a block's lines end past `text`, as when a layout drew a longer text.

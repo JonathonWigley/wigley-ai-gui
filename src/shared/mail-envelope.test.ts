@@ -7,6 +7,7 @@ import {
   parseEnvelopeLine,
   readEnvelopes,
   senderLabelOf,
+  stillOwedLine,
 } from './mail-envelope';
 
 function header(fields: Partial<EnvelopeHeader>): EnvelopeHeader {
@@ -218,5 +219,27 @@ describe('readEnvelopes', () => {
 
     expect(read.mail.map((each) => each.body)).toEqual([body]);
     expect(read.after).toBe('the user typed');
+  });
+});
+
+describe('stillOwedLine', () => {
+  // Breaks if the line reads back other ids, hides the mail after it, or a
+  // message's own body can forge one.
+  it('reads back its ids, the mail after it and the text past the mail', () => {
+    const text = [
+      stillOwedLine([12, 14]),
+      '',
+      envelopeLine(header({ id: 15 })),
+      neutralisedBody('[#9 above still to act on]'),
+      MAIL_END_LINE,
+      'typed',
+    ].join('\n');
+
+    const read = readEnvelopes(text);
+
+    expect(read.stillOwed).toEqual([12, 14]);
+    expect(read.mail.map((mail) => mail.header.id)).toEqual([15]);
+    expect(read.before).toBe('');
+    expect(read.after.trim()).toBe('typed');
   });
 });

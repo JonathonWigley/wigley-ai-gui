@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { type ChatEntry, MAIN_AGENT_ID } from '../../contracts/agent';
-import { MAIL_END_LINE, envelopeLine } from '../../shared/mail-envelope';
-import { mailTurnEntryIds, mailTurnReply, tookInMailOnly } from './mail-turns';
+import {
+  MAIL_END_LINE,
+  envelopeLine,
+  stillOwedLine,
+} from '../../shared/mail-envelope';
+import {
+  mailIdsIn,
+  mailTurnEntryIds,
+  mailTurnReply,
+  tookInMailOnly,
+} from './mail-turns';
 
 const MAIL = `${envelopeLine({
   id: 41,
@@ -297,4 +306,19 @@ describe('mail turns', () => {
       expect(mailTurnReply([result('r0'), ...entries], 'r0')).toBe(reply);
     },
   );
+});
+
+describe('mailIdsIn', () => {
+  it('names the mail still owed, then the mail held', () => {
+    expect(mailIdsIn(`${stillOwedLine([7, 8])}\n\n${MAIL}`)).toEqual([
+      7, 8, 41,
+    ]);
+  });
+
+  // Breaks if a turn a retry's short line started reads as the user's.
+  it('counts a turn the still-owed line started as mail alone', () => {
+    const entries = [user('u1', stillOwedLine([7])), reply('a1')];
+
+    expect([...mailTurnEntryIds(entries, () => false)]).toContain('a1');
+  });
 });

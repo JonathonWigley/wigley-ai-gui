@@ -39,6 +39,7 @@ function setUp() {
   );
   const messages: Message[] = [];
   const logged: string[] = [];
+  const signedIn: string[] = [];
   let logIns = 0;
   // The harness that declares PROFILES, counting its sign-ins.
   const counted = {
@@ -52,9 +53,17 @@ function setUp() {
   const accounts = createAccounts({
     harnesses: chatHarnessesOfRegistry(harnessRegistryOf([counted])),
     send: (message, data) => messages.push({ message, data } as Message),
+    signedIn: (profile) => signedIn.push(profile),
     log: (message) => logged.push(message),
   });
-  return { accounts, harness, messages, logged, logIns: () => logIns };
+  return {
+    accounts,
+    harness,
+    messages,
+    logged,
+    signedIn,
+    logIns: () => logIns,
+  };
 }
 
 describe('createAccounts', () => {
@@ -102,6 +111,7 @@ describe('createAccounts', () => {
         },
       },
     ]);
+    expect(test.signedIn).toEqual(['work']);
     test.accounts.logIn(2, 'personal');
     expect(test.logIns()).toBe(2);
   });
@@ -206,6 +216,7 @@ describe('createAccounts', () => {
     const accounts = createAccounts({
       harnesses: chatHarnessesOfRegistry(harnessRegistryOf([])),
       send: () => undefined,
+      signedIn: () => undefined,
       log: () => undefined,
     });
 

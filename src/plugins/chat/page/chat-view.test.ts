@@ -132,6 +132,7 @@ function stateOf(
     worktrees: [],
     headless: false,
     userStopped: false,
+    blocked: null,
     chatOnly: false,
     compaction: null,
     ...overrides,

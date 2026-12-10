@@ -550,6 +550,7 @@ describe('workflow page part', () => {
       worktrees: [],
       headless: false,
       userStopped: false,
+      blocked: null,
       chatOnly: false,
       ...fields,
     };

@@ -44,6 +44,16 @@ function isSameDay(a: Date, b: Date): boolean {
   );
 }
 
+// `at` (epoch ms) as the local `4:00 AM`, after its date and a comma
+// (`Dec 1, 4:00 AM`) when that is not `now`'s day.
+export function resetTimeText(at: number, now: number): string {
+  const date = new Date(at);
+  const hours = date.getHours();
+  const half = hours < 12 ? 'AM' : 'PM';
+  const time = `${hours % 12 || 12}:${twoDigits(date.getMinutes())} ${half}`;
+  return isSameDay(date, new Date(now)) ? time : `${monthDayText(at)}, ${time}`;
+}
+
 // The day line `at` (epoch ms) falls under against `now`: `Today`, also for an
 // `at` later than `now`; `Yesterday`; else the local date as `Dec 1`.
 export function dayText(at: number, now: number): string {
