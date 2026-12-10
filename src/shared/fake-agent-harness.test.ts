@@ -113,6 +113,7 @@ function recordingEvents() {
     },
     messageQueued: (entryId) => hear('messageQueued', entryId),
     messageDropped: (entryId) => hear('messageDropped', entryId),
+    messageKept: (entryId) => hear('messageKept', entryId),
     permission: (permissionRequest) => hear('permission', permissionRequest),
     ended: (end) => hear('ended', end),
   };

@@ -295,6 +295,8 @@ function recordingEvents() {
     messageQueued: (entryId) => hear('messageQueued', entryId),
     messageDropped: (entryId, message) =>
       hear('messageDropped', { entryId, message }),
+    messageKept: (entryId, message) =>
+      hear('messageKept', { entryId, message }),
     permission: (permissionRequest) => hear('permission', permissionRequest),
     ended: (end) => hear('ended', end),
   };

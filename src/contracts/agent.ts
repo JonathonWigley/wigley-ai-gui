@@ -59,10 +59,14 @@ export interface MailNote {
 // never reaches the harness, and chat reports each id taken in or returned.
 // `byUser` marks the user's own words, such as the page's sends or a form's
 // answers, and a saved queue keeps the mark.
+// `wholeText`, on a message with `mail`, replaces `text` when the conversation
+// is compacted before the message is written: `text` may name mail the
+// conversation held until then.
 export interface UserMessage {
   text: string;
   images: ChatImage[];
   mail?: readonly MailNote[];
+  wholeText?: string;
   byUser?: true;
 }
 
@@ -75,6 +79,18 @@ export type CompactionTrigger = 'app' | 'manual' | 'harness';
 // `received`: a response to a request naming it has started.
 // `notReceived`: it ended, or its process closed, before such a response.
 export type UserDelivery = 'sent' | 'received' | 'notReceived';
+
+// Why the harness's provider refused a turn in a way the same request meets again: `limit`, a usage or spend limit;
+// `contextFull`, a conversation too long to send; `signIn`, an account that is signed out or not allowed.
+export type TurnBlockReason = 'limit' | 'contextFull' | 'signIn';
+
+// `message` is the provider's error text. `resetsAt` is epoch ms when a `limit` lifts by itself, null when the provider
+// gives none and for every other reason.
+export interface TurnBlock {
+  reason: TurnBlockReason;
+  message: string;
+  resetsAt: number | null;
+}
 
 // `id` is unique among one process's entries (one `start`): a resumed session's new process numbers its
 // entries afresh. An entry sent again with the same id replaces the earlier one, which is how a user entry's
@@ -456,7 +472,10 @@ export type AgentEvent =
   // included (Claude: each turn's `system/init`, the turn after a background subagent ends included).
   | { type: 'turnStarted'; at: number }
   // The main conversation's turn ended, done, failed or interrupted.
-  | { type: 'turnEnded'; at: number };
+  | { type: 'turnEnded'; at: number }
+  // The main conversation's turn that just ended was refused as `block` says. It comes right after that turn's
+  // `turnEnded`; a turn that ended any other way, an error a retry may clear included, has none.
+  | { type: 'turnBlocked'; at: number; block: TurnBlock };
 
 // An event caused by `start` or by a call on the process arrives in a later
 // microtask, never inside that call.
@@ -488,6 +507,10 @@ export interface AgentProcessEvents {
   // every such message in the process's log, including one the caller heard
   // before the attach.
   messageDropped(entryId: string, message: UserMessage): void;
+  // The harness's conversation still holds `message`, which `send` returned `entryId` for, though its turn ended before
+  // a response (a refused request, an interrupt): sent again, the agent would read it twice. It comes just before the
+  // entry turns `notReceived`. A `notReceived` entry with none may not be in the conversation.
+  messageKept(entryId: string, message: UserMessage): void;
   // A tool call waits on the user's answer. A request still waiting when the process closes is cancelled, and its
   // answered entry comes before `ended`. After `detach` nothing comes. No `entry` comes for a waiting request: its
   // answered entry (same id, `answer` set) comes through `entry` once it is answered or cancelled.

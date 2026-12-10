@@ -34,6 +34,7 @@ import {
 } from './session-usage';
 import { pairToolResult, type ToolEntry, toolUseEntry } from './tool-entries';
 import { SYNTHETIC_MODEL } from './transcripts';
+import { errorRefusedUntil, refusedUntil, turnBlockOf } from './turn-block';
 
 // What one stdout line of `claude` in stream-json mode means to the chat.
 // `entries` are whole entries, not yet stamped with `at`, each replacing an
@@ -437,6 +438,10 @@ export function createStreamDecoder(
   let resultCount = 0;
   // `total_cost_usd` is the process's cost so far.
   let lastTotalCost = 0;
+  // The running turn's main API error line, and when the plan window refusing
+  // the account's requests resets.
+  let turnApiError: Json = {};
+  let limitResetsAt: number | null = null;
   // The model of the main conversation's last reply, whose context window a
   // result reports.
   let lastMainModel: string | null = null;
@@ -1234,6 +1239,13 @@ export function createStreamDecoder(
     listAgainIfRevivable(event, out);
     readReplyUsage(event, message, out);
     reportSubagentReply(event, message, out);
+    const isMainApiError =
+      event.is_api_error_message === true &&
+      typeof event.parent_tool_use_id !== 'string';
+    if (isMainApiError) {
+      turnApiError = event;
+      limitResetsAt = errorRefusedUntil(event) ?? limitResetsAt;
+    }
     if (message.model === SYNTHETIC_MODEL) {
       const text = messageText(message.content).trim();
       out.entries.push(
@@ -1322,6 +1334,13 @@ export function createStreamDecoder(
         : null;
     out.turnMessages = stringItems(event.user_message_uuids);
     const errorText = asString(event.result);
+    const block = isError
+      ? turnBlockOf(turnApiError, event, limitResetsAt)
+      : null;
+    turnApiError = {};
+    if (block !== null) {
+      out.agentEvents.push({ type: 'turnBlocked', block });
+    }
     if (isError && errorText !== '') {
       out.entries.push(noticeEntry(errorText, 'error', event));
     }
@@ -1389,7 +1408,9 @@ export function createStreamDecoder(
   }
 
   function decodeRateLimit(event: Json, out: DecodedLine) {
-    out.planRows = rateLimitRows(asJson(event.rate_limit_info));
+    const rateLimitInfo = asJson(event.rate_limit_info);
+    out.planRows = rateLimitRows(rateLimitInfo);
+    limitResetsAt = refusedUntil(rateLimitInfo);
     gatherOrHold(event, out);
   }
 

@@ -246,6 +246,9 @@ function reportEffect(events: AgentProcessEvents, effect: FoldEffect) {
     case 'messageDropped':
       events.messageDropped(effect.entryId, effect.message);
       break;
+    case 'messageKept':
+      events.messageKept(effect.entryId, effect.message);
+      break;
     case 'requestContextUsage':
     case 'requestAppliedSettings':
     case 'refuseHostRequest':

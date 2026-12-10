@@ -1090,6 +1090,51 @@ describe('session-fold', () => {
     expect(Object.fromEntries(finalDeliveries)).toEqual(deliveries);
   });
 
+  // Breaks if a message the conversation may not hold reads as kept, so a
+  // resend names a message the agent never saw, or a kept one is not reported.
+  it.each([
+    {
+      case: 'refused after its request',
+      lines: [
+        ...STARTED_U1,
+        outLine(requesting(['u1'])),
+        outLine(lifecycle('u1', 'cancelled')),
+      ],
+      closesProcess: false,
+      ends: ['messageKept user-1', 'entry user-1 notReceived'],
+    },
+    {
+      case: 'cancelled before any request',
+      lines: [...STARTED_U1, outLine(lifecycle('u1', 'cancelled'))],
+      closesProcess: false,
+      ends: ['entry user-1 notReceived'],
+    },
+    {
+      case: 'the process closing during its request',
+      lines: [...STARTED_U1, outLine(requesting(['u1']))],
+      closesProcess: true,
+      ends: ['entry user-1 notReceived'],
+    },
+  ])('fold_MessageKept ($case)', ({ lines, closesProcess, ends }) => {
+    const state = createSessionFoldState(request);
+    const effects = lines.flatMap((line) => foldPipeLine(state, line).effects);
+    if (closesProcess) {
+      effects.push(...foldProcessClosed(state, 9000).effects);
+    }
+
+    const seen = effects.flatMap((effect) => {
+      if (effect.kind === 'messageKept') {
+        return [`messageKept ${effect.entryId}`];
+      }
+      return effect.kind === 'entry' &&
+        effect.entry.kind === 'user' &&
+        effect.entry.delivery === 'notReceived'
+        ? [`entry ${effect.entry.id} notReceived`]
+        : [];
+    });
+    expect(seen).toEqual(ends);
+  });
+
   it('foldPipeLine_ReceivedEntry_KeepsItsAtAddsNoEventsThenStaysFinal', () => {
     const state = foldedState([
       inLine(send('/skill arg', 'u1'), 500),

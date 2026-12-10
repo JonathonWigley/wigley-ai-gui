@@ -120,7 +120,9 @@ export interface HeldMessage {
   skill: TypedSkill | null;
 }
 
-export function heldUserMessage({ draft }: HeldMessage): UserMessage {
+export function heldUserMessage({
+  draft,
+}: Pick<HeldMessage, 'draft'>): UserMessage {
   return { text: draft.text, images: draft.images };
 }
 
@@ -226,6 +228,7 @@ export type FoldEffect =
   | { kind: 'planUsage'; update: PlanRowUpdate }
   | { kind: 'messageQueued'; entryId: string }
   | { kind: 'messageDropped'; entryId: string; message: UserMessage }
+  | { kind: 'messageKept'; entryId: string; message: UserMessage }
   | { kind: 'requestContextUsage' }
   | { kind: 'requestAppliedSettings' }
   | { kind: 'refuseHostRequest'; requestId: string; subtype: string }
@@ -1004,6 +1007,14 @@ function foldMessageDelivery(
   if (lifecycle !== null && TERMINAL_STATES.has(lifecycle.state)) {
     const awaiting = awaitingResponses.get(lifecycle.uuid);
     if (awaiting !== undefined) {
+      // Claude writes a message to its transcript before the request naming it.
+      if (awaiting.isRequested) {
+        effects.push({
+          kind: 'messageKept',
+          entryId: awaiting.draft.id,
+          message: heldUserMessage(awaiting),
+        });
+      }
       endAwaitingResponse(state, lifecycle.uuid, awaiting, at, effects);
     }
   }
@@ -1534,7 +1545,11 @@ export function replayPipeLog(
   ];
   const emittedIds = new Set<string>();
   for (const effect of folded) {
-    if (effect.kind === 'agentEvent' || effect.kind === 'messageDropped') {
+    const isReplayedAsIs =
+      effect.kind === 'agentEvent' ||
+      effect.kind === 'messageDropped' ||
+      effect.kind === 'messageKept';
+    if (isReplayedAsIs) {
       replayed.push(effect);
     } else if (effect.kind === 'entry' && !emittedIds.has(effect.entry.id)) {
       emittedIds.add(effect.entry.id);

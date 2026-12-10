@@ -48,7 +48,7 @@ import { typedSkill } from './typed-skill';
 // entry carries the clock's time when its id first arrived; `history` entries
 // carry fixed times one second apart. A send that runs a turn emits its user
 // entry `sent`, then again `received` before any reply; `FAKE_END_TEXT`'s
-// comes once, `notReceived`. Every turn that ends with a result reports a
+// comes once, `notReceived`, and `FAKE_LIMIT_TEXT`'s turns `notReceived`. Every turn that ends with a result reports a
 // `usage` agent event and a plan row update after that result, except that no
 // `usage` goes out between a done compaction and the next main reply, and
 // `planUsage` answers every profile with `fakePlanUsage`. The process emits
@@ -109,6 +109,12 @@ export const FAKE_STEPS_TEXT = 'fake: steps';
 export const FAKE_AGENTS_TEXT = 'fake: agents';
 // A send of this text ends the process on its own, as a CLI that exits.
 export const FAKE_END_TEXT = 'fake: end';
+// A send whose text contains this is refused by a usage limit that resets
+// `FAKE_LIMIT_RESET_MS` later: its entry ends `notReceived` after
+// `messageKept`, then an error notice, `turnEnded` and `turnBlocked`.
+export const FAKE_LIMIT_TEXT = 'fake: limit';
+export const FAKE_LIMIT_RESET_MS = 3 * 60 * 60 * 1000;
+export const FAKE_LIMIT_ERROR = "You've hit your session limit";
 // A send of this text runs a `harness` compaction, then a reply and a normal turn
 // end. The `usage` event after a done compaction, whatever started it, reads
 // `FAKE_COMPACTED_CONTEXT_TOKENS`, and the compaction entry comes again with that
@@ -668,6 +674,8 @@ function untilDetached(record: FakeAgentProcessRecord): AgentProcessEvents {
       whileAttached(() => events.messageQueued(entryId)),
     messageDropped: (entryId, message) =>
       whileAttached(() => events.messageDropped(entryId, message)),
+    messageKept: (entryId, message) =>
+      whileAttached(() => events.messageKept(entryId, message)),
     permission: (request) => whileAttached(() => events.permission(request)),
     ended: (end) => whileAttached(() => events.ended(end)),
   };
@@ -1907,6 +1915,7 @@ export function createFakeAgentHarness(
     return {
       send(message, options) {
         const { text, images } = message;
+        const isLimited = text.includes(FAKE_LIMIT_TEXT);
         calls.push({
           method: 'send',
           text,
@@ -1947,9 +1956,31 @@ export function createFakeAgentHarness(
             events.agentEvent({ type: 'turnStarted', at: clock.now() });
           }
           events.activity('working');
-          if (startsTurn) {
+          if (startsTurn && !isLimited) {
             emitUserEntryAt('received');
           }
+        };
+        const refuseTurn = () => {
+          events.messageKept(`user-${sentTurn}`, message);
+          emitUserEntryAt('notReceived');
+          emitEntry({
+            kind: 'notice',
+            id: `notice-${sentTurn}`,
+            text: FAKE_LIMIT_ERROR,
+            tone: 'error',
+            raw: [{ fake: 'limit' }],
+          });
+          events.agentEvent({ type: 'turnEnded', at: clock.now() });
+          events.agentEvent({
+            type: 'turnBlocked',
+            at: clock.now(),
+            block: {
+              reason: 'limit',
+              message: FAKE_LIMIT_ERROR,
+              resetsAt: clock.now() + FAKE_LIMIT_RESET_MS,
+            },
+          });
+          events.activity('idle');
         };
         const cutShort = takeOpenCompaction();
         if (text === FAKE_END_TEXT) {
@@ -1994,6 +2025,10 @@ export function createFakeAgentHarness(
           });
           runningSubagents = [];
           emitUserEntry(true);
+          if (isLimited) {
+            refuseTurn();
+            return;
+          }
           if (isHold) {
             return;
           }
