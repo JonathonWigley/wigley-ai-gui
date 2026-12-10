@@ -3,6 +3,7 @@ import type { Clock, Timers } from '../../../contracts/ambient';
 import type { Files } from '../../../contracts/files';
 import type { Paths } from '../../../contracts/paths';
 import type { SelfTestScript } from '../../../contracts/plugin';
+import { FAKE_LIMIT_TEXT } from '../../../shared/fake-agent-harness';
 import type { ChatMainExports, ChatSessionInfo } from '../../chat/contract';
 import type { SessionsMainExports } from '../../sessions/contract';
 import { FINAL_RECEIPT_STATES, type Receipt } from '../contract';
@@ -18,11 +19,14 @@ const ASKER_TITLE = 'mailbox self-test asker';
 const ANSWERER_TITLE = 'mailbox self-test answerer';
 const QUESTION_BODY = 'Is clone 3 free for the build?';
 const ANSWER_BODY = 'Yes, take it.';
+const HELD_BODY = 'This one waits for the limit.';
 
 // How long the whole exchange may take, inside the self-test runner's 5 s
 // result wait, and how often a wait looks again.
 const EXCHANGE_TIMEOUT_MS = 4_000;
 const WAIT_POLL_MS = 20;
+// How long the blocked answerer is watched for a message sent again.
+const BLOCKED_WATCH_MS = 300;
 
 export interface MailboxSelfTestDeps {
   homeDir: string;
@@ -36,7 +40,7 @@ export interface MailboxSelfTestDeps {
   project(rowId: string): string | null;
   chatState(
     rowId: string,
-  ): Pick<ChatSessionInfo, 'activity' | 'running'> | undefined;
+  ): Pick<ChatSessionInfo, 'activity' | 'running' | 'blocked'> | undefined;
   entries(rowId: string): readonly ChatEntry[];
 }
 
@@ -46,6 +50,11 @@ export interface MailboxSelfTestResult {
   envelopeShown: boolean;
   questionReceipt: Receipt | null;
   answerReceipt: Receipt | null;
+  // The answerer's turn on `FAKE_LIMIT_TEXT` was refused and blocked its row.
+  limitBlocked: boolean;
+  // How many user messages the blocked answerer's chat gained after that turn.
+  sentWhileBlocked: number;
+  heldReceipt: Receipt | null;
 }
 
 const NOTHING_REACHED: MailboxSelfTestResult = {
@@ -53,6 +62,9 @@ const NOTHING_REACHED: MailboxSelfTestResult = {
   envelopeShown: false,
   questionReceipt: null,
   answerReceipt: null,
+  limitBlocked: false,
+  sentWhileBlocked: 0,
+  heldReceipt: null,
 };
 
 // The row's first final receipt for message `id`, null while it has none.
@@ -79,7 +91,8 @@ function isDeliveredInTurn(receipt: Receipt | null): boolean {
 }
 
 // One question and its answer between two launched sessions, sent as
-// `send_message` sends.
+// `send_message` sends, then a question whose turn the fake harness refuses at
+// its limit and one more, which waits on the blocked answerer.
 export function mailboxSelfTestScript(
   deps: MailboxSelfTestDeps,
 ): SelfTestScript {
@@ -116,6 +129,66 @@ export function mailboxSelfTestScript(
           entry.text.includes(QUESTION_BODY),
       );
 
+  const userMessageCount = (rowId: string): number =>
+    deps.entries(rowId).filter((entry) => entry.kind === 'user').length;
+
+  const ask = async (
+    service: MailboxService,
+    askerId: string,
+    body: string,
+  ): Promise<number> => {
+    const asked = await sendAsAgent(
+      service,
+      deps.project,
+      { rowId: askerId, agentId: null, title: ASKER_TITLE },
+      {
+        to: [ANSWERER_TITLE],
+        kind: 'question',
+        body,
+        important: false,
+        refs: [],
+        replyTo: null,
+        forwardOf: null,
+        answerBy: null,
+        onNoAnswer: null,
+        key: null,
+      },
+    );
+    if (!asked.ok) {
+      throw new Error(`the question was refused: ${asked.refusal}`);
+    }
+    return asked.id;
+  };
+
+  const askAtLimit = async (
+    service: MailboxService,
+    askerId: string,
+    answererId: string,
+    deadline: number,
+  ): Promise<
+    Pick<
+      MailboxSelfTestResult,
+      'limitBlocked' | 'sentWhileBlocked' | 'heldReceipt'
+    >
+  > => {
+    await waitFor(() => isIdle(answererId), deadline);
+    await ask(service, askerId, FAKE_LIMIT_TEXT);
+    const limitBlocked = await waitFor(
+      () => (deps.chatState(answererId)?.blocked ?? null) !== null,
+      deadline,
+    );
+    const countAtBlock = userMessageCount(answererId);
+    const heldId = await ask(service, askerId, HELD_BODY);
+    await new Promise<void>((resolve) => {
+      timers.set(resolve, BLOCKED_WATCH_MS);
+    });
+    return {
+      limitBlocked,
+      sentWhileBlocked: userMessageCount(answererId) - countAtBlock,
+      heldReceipt: finalReceiptOf(service, answererId, heldId),
+    };
+  };
+
   const exchange = async (
     askerId: string,
     answererId: string,
@@ -132,27 +205,7 @@ export function mailboxSelfTestScript(
     if (!isReady) {
       return NOTHING_REACHED;
     }
-    const asked = await sendAsAgent(
-      service,
-      deps.project,
-      { rowId: askerId, agentId: null, title: ASKER_TITLE },
-      {
-        to: [ANSWERER_TITLE],
-        kind: 'question',
-        body: QUESTION_BODY,
-        important: false,
-        refs: [],
-        replyTo: null,
-        forwardOf: null,
-        answerBy: null,
-        onNoAnswer: null,
-        key: null,
-      },
-    );
-    if (!asked.ok) {
-      throw new Error(`the question was refused: ${asked.refusal}`);
-    }
-    const questionId = asked.id;
+    const questionId = await ask(service, askerId, QUESTION_BODY);
     const envelopeShown = await waitFor(
       () => hasEnvelope(answererId, questionId),
       deadline,
@@ -191,6 +244,7 @@ export function mailboxSelfTestScript(
       envelopeShown,
       questionReceipt,
       answerReceipt: finalReceiptOf(service, askerId, answered.id),
+      ...(await askAtLimit(service, askerId, answererId, deadline)),
     };
   };
 
@@ -245,6 +299,16 @@ export function mailboxSelfTestScript(
       if (reached.answerReceipt?.state !== 'delivered') {
         problems.push(
           `the answer's receipt was ${reached.answerReceipt?.state ?? 'never final'}, not delivered`,
+        );
+      }
+      if (!reached.limitBlocked) {
+        problems.push(
+          'the turn refused at its limit never blocked the answerer',
+        );
+      }
+      if (reached.sentWhileBlocked > 0 || reached.heldReceipt !== null) {
+        problems.push(
+          `the blocked answerer was sent ${reached.sentWhileBlocked} messages, and its waiting one's receipt was ${reached.heldReceipt?.state ?? 'not final'}`,
         );
       }
       return problems;

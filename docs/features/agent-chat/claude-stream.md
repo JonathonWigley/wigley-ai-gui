@@ -914,7 +914,9 @@ Every message a main `requesting` line named was followed by a main `message_sta
 sessions), then 36 of 36 over 10 logs, 5 of them `/wigley:*` commands. A typed `/compact` had neither line.
 
 - `message_start` does not always carry a folded message's uuid, so the `requesting` line is the only source of it.
-- A `notReceived` end has no real-log evidence yet.
+- A message's turn ends `notReceived` when the API refuses the request before the model reads it: the message is
+  `cancelled` with no `message_start`. Two sessions at a spend limit show it on every retry
+  (2026-12-09). The transcript keeps the refused message: one holds 415 copies of one, the other 149.
 
 **A message with its own turn** (queued behind the count turn): `started` comes right after the earlier turn's
 `result` and is followed by `system/init`, and its `completed` comes after its own `result`, whose

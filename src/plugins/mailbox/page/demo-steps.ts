@@ -226,18 +226,24 @@ export function registerDemoSteps(
     order: 26,
     title: 'Messages',
     caption:
-      "Every session's hub keeps its messages as a conversation, its own sends on the right; a manager's adds its workers' exchanges, copies included.",
+      "Every session's hub keeps its messages as a conversation, its own sends on the right; a manager's adds its workers' exchanges, copies included. A session at its usage limit says when the limit resets and how many messages wait.",
     files: [
       'src/plugins/mailbox/page/start.ts',
       'src/plugins/mailbox/page/messages-section.ts',
       'src/plugins/mailbox/page/messages-model.ts',
+      'src/plugins/mailbox/page/block-line.ts',
+      'src/plugins/mailbox/page/block-line-model.ts',
       'src/plugins/mailbox/page/demo-steps.ts',
       'src/plugins/mailbox/layouts/default/layout.js',
       'src/plugins/mailbox/main/demo-steps.ts',
     ],
     async enter(context) {
-      const { asker, answerer } = context.sessions;
-      if (asker === undefined || answerer === undefined) {
+      const { asker, answerer, limited } = context.sessions;
+      if (
+        asker === undefined ||
+        answerer === undefined ||
+        limited === undefined
+      ) {
         throw new Error('mailbox.traffic: no demo session');
       }
       const hub = deps.showHubForNow(SECTION_ID);
@@ -257,6 +263,10 @@ export function registerDemoSteps(
           {
             name: "a manager's messages",
             show: () => deps.activate(answerer),
+          },
+          {
+            name: 'a session at its limit',
+            show: () => deps.activate(limited),
           },
         ],
         dispose() {

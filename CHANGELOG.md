@@ -6,8 +6,13 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- A session whose turns are refused says why in the side bar: _Limit reached_ with the reset time and how many messages wait, or Needs you with what to do when the context is full or the sign-in ended. The chat adds one notice.
+
 ### Changed
 
+- `chat.interrupt` runs without a page, so an agent can stop a session that is not shown; it needs a session named as its target. The key's own command is `chat.interruptShown`: a keymap that binds `chat.interrupt` names that one instead.
 - Interrupting a session holds its mail: the session no longer starts again on the message it was interrupted over, and the mail goes out with the user's next message or with a new one from the session's manager. A manager keeps its own hold until `move_on`.
 
 ### Fixed

@@ -7,7 +7,7 @@
 - **The model** — senders, addresses, kinds, the envelope, ids, replies and retries.
 - **Reporting lines** — who may write to whom, and the manager's copies of its workers' exchanges.
 - **Delivery** — the policy per kind, each state a recipient can be in, the transport seam, batching, receipts and
-  restarts.
+  restarts, with a row whose turns are refused, one the user interrupted, and a message sent again.
 - **App senders** — what managers, workflow, forms and builds send through the mailbox, and what stays on the user's path.
 - **Stage review events** — `stage-held`, `stage-sent-back` and `stage-released`, the plan-ready hold's events.
 - **The stop hold** — the user's stop of a manager, and `move_on`.
@@ -162,10 +162,32 @@ worker also starts a resting manager.
 - **Stopped by the user in this app run**: nothing starts its process; messages wait until the user starts it, then
   lead its first turn.
 - **Held** (The stop hold): every message waits, in order.
+- **Blocked** (A refused turn): every message waits until the block ends.
+- **Interrupted by the user**, a row that is not a manager: every message waits, so the mail the interrupt cut off does
+  not start the row again. It goes out with the user's next message to the row or a new message from the row's manager.
+  It is kept with the stop holds in `holds.json`, so it lasts over an app restart.
 - **No transport** (a terminal or Codex row): messages wait; the agent reads them with `read_messages`.
 
 Several messages waiting for one recipient go together, in send order, each under its own envelope line, so a burst
 of worker stops reaches a manager as one turn.
+
+### A refused turn
+
+The provider can refuse a turn before the model reads its message. The message then comes back unread, the turn's own
+end is a delivery trigger, and a mailbox that tried again at once would loop: on 2026-12-09 a manager at its spend limit
+was started again hundreds of times over one message.
+
+- **A refusal that lasts**: a usage or spend limit, a full context, a sign-in. The harness adapter reports it as
+  `turnBlocked` and chat keeps it on the row as `ChatSessionInfo.blocked` (`reason`, `message`, `resetsAt`), which the
+  transport reads: a blocked row takes no mail. The block ends when the user sends a message, compacts, clears or signs
+  in, or one minute after `resetsAt`, when the waiting mail is tried once; another refusal blocks the row again.
+- **Any other return**: the row's mail waits 30 seconds, then twice as long after each return in a row, up to 15
+  minutes. A batch taken in starts the waits over.
+- **One copy in the conversation**: a refused message stays in the conversation, so each retry sent whole would add a
+  copy. Chat's `mailKept` names the ids a refused turn left there, and the next batch names those in one line,
+  `[#1569 above still to act on]`, with new mail whole under its envelope. Mail goes whole again after a clear, a
+  compaction or a new conversation (`contextReset`), after an app restart, and when its message never reached the
+  conversation (a drop, a process that closed before it answered).
 
 ### The envelope
 
@@ -291,6 +313,11 @@ Both are on the `auri` MCP server. A subagent calls them as itself, through chat
   a click on a link in it, or one that ends a text selection, leaves it as it is. The session's reply in a turn that mail alone started (chat's `mailTurnReply`) goes as a line set in under the newest message that turn took in (chat's `mailIds`, known as the turn ends, which its `delivered` receipt may not yet be), since
   that turn draws nothing in a chat-only row. A manager's section adds every message to or from its workers, the
   copies included, so the manager's own sends show beside its workers'.
+- **A blocked row** (Delivery, A refused turn): its card in the side bar shows *Limit reached* with `Resets 4:00 AM · 2
+  messages waiting` under the title when the limit resets by itself, and Needs you with what to do (`Context full ·
+  compact or clear to go on`) when it does not. A worker's slim row shows a short tag, its full text in the tooltip. The
+  chat adds one notice saying that messages wait. The text and the tag are the mailbox layout's `blockLine` and
+  `blockTag`.
 - There is no mode or log view of its own: the old room mode is gone with nothing in its place (the user's word in
   the interview). The log stays on disk for retro and audits (Store).
 
@@ -301,7 +328,7 @@ In the plugin's data folder:
 - `messages/YYYY-MM-DD.jsonl` — every message sent that day, one JSON object per line, appended at send.
 - `receipts/YYYY-MM-DD.jsonl` — every receipt written that day, appended.
 - `sequence.json` — the next id.
-- `holds.json` — the rows under a stop hold.
+- `holds.json` — the rows under a stop hold or an interrupt's.
 
 **Retention.** At app start and once a day the mailbox deletes the day files older than the `mailbox.keepDays`
 setting (30 by default), except a day that still holds a message owed to a live session. Retro reads a closed or

@@ -1,5 +1,6 @@
 import type { Disposable } from '../../../contracts/disposable';
 import type { MainServices } from '../../../contracts/plugin';
+import { FAKE_LIMIT_TEXT } from '../../../shared/fake-agent-harness';
 import type { SendRequest, Sender } from '../contract';
 import type { MailboxService } from './mailbox-service';
 
@@ -12,6 +13,7 @@ export interface MailboxDemoMainDeps {
 // The demo sessions, launched in this order; each first message is its title.
 const ASKER = 'Mailbox Asker';
 const ANSWERER = 'Mailbox Answerer';
+const LIMITED = FAKE_LIMIT_TEXT;
 // How long the sessions may take to show their titles, and how often the step
 // looks again.
 const TITLES_TIMEOUT_MS = 4_000;
@@ -70,9 +72,10 @@ async function sendOrThrow(
   return result.id;
 }
 
-// The main half of step `mailbox.traffic`: launches two demo sessions and,
+// The main half of step `mailbox.traffic`: launches three demo sessions and,
 // through a stage mailbox held for the step's length, sends the asker's
-// question to the answerer, the answer to it and the asker's progress note.
+// question to the answerer, the answer to it, the asker's progress note, and a
+// note that waits on the session at its limit.
 export function registerDemoSteps(
   services: MainServices,
   deps: MailboxDemoMainDeps,
@@ -82,7 +85,8 @@ export function registerDemoSteps(
     async enter(context) {
       const asker = await context.launchSession(ASKER);
       const answerer = await context.launchSession(ANSWERER);
-      const stage = deps.holdStage([asker, answerer]);
+      const limited = await context.launchSession(LIMITED);
+      const stage = deps.holdStage([asker, answerer, limited]);
       try {
         await waitForTitles(
           services,
@@ -90,6 +94,7 @@ export function registerDemoSteps(
           new Map([
             [asker, ASKER],
             [answerer, ANSWERER],
+            [limited, LIMITED],
           ]),
         );
         const questionId = await sendOrThrow(
@@ -120,8 +125,17 @@ export function registerDemoSteps(
             body: 'Committed the form fix on main; running its tests.',
           }),
         );
+        await sendOrThrow(
+          stage,
+          agentRequest({
+            from: agentOf(stage, asker),
+            to: [limited],
+            kind: 'note',
+            body: 'The form fix is on main; pull before the next build.',
+          }),
+        );
         return {
-          sessions: { asker, answerer },
+          sessions: { asker, answerer, limited },
           dispose: () => stage.dispose(),
         };
       } catch (error) {
