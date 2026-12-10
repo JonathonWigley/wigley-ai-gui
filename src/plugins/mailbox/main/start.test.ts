@@ -12,15 +12,18 @@ import {
   type ChatSessionInfo,
   chatMainKey,
   chatSessionSlot,
+  type SendPrefix,
 } from '../../chat/contract';
 import {
   EMPTY_MANAGERS_STATE,
   managersStateSlot,
 } from '../../managers/contract';
 import {
+  type AgentSession,
   type SessionsMainExports,
   sessionsMainKey,
   sessionsRowsSlot,
+  type ToolSession,
 } from '../../sessions/contract';
 import { sessionRow } from '../../sessions/contract.test-support';
 import { mailboxViewsSlot } from '../contract';
@@ -56,6 +59,7 @@ function restingInfo(sessionId: string): ChatSessionInfo {
     worktrees: [],
     headless: false,
     userStopped: false,
+    blocked: null,
     chatOnly: false,
   };
 }
@@ -69,6 +73,8 @@ function startMailbox(options: {
   restored?: Promise<void>;
   sendForReview?: ChatMainExports['sendForReview'];
 }) {
+  let startToolSession: ((session: AgentSession) => ToolSession) | null = null;
+  let readPrefix: ((row: { rowId: string }) => SendPrefix | null) | null = null;
   seeded.store = options.store;
   const state = createSlotStore(() => undefined);
   const rows = state.publish(sessionsRowsSlot);
@@ -87,7 +93,14 @@ function startMailbox(options: {
           ({
             titles: () => null,
             label: (rowId: string) => rowId,
-            contributeTools: () => ({ dispose() {} }),
+            project: () => 'app',
+            contributeTools: (
+              _tools: unknown,
+              startSession: (session: AgentSession) => ToolSession,
+            ) => {
+              startToolSession = startSession;
+              return { dispose() {} };
+            },
           }) as unknown as SessionsMainExports,
       ),
       fakeDependency(
@@ -97,7 +110,12 @@ function startMailbox(options: {
             profileOf: () => 'work',
             restored: () => options.restored ?? Promise.resolve(),
             sendForReview: options.sendForReview ?? (async () => 3),
-            addSendPrefix: () => ({ dispose() {} }),
+            addSendPrefix: (
+              read: (row: { rowId: string }) => SendPrefix | null,
+            ) => {
+              readPrefix = read;
+              return { dispose() {} };
+            },
             addInstructions: () => ({ dispose() {} }),
           }) as unknown as ChatMainExports,
       ),
@@ -106,7 +124,28 @@ function startMailbox(options: {
   });
   const repliesOf = (rowId: string) =>
     state.read(mailboxViewsSlot, 'test').get(rowId)?.replies;
-  return { harness, managersState, repliesOf };
+  // `from`'s agent sends `to` a question.
+  const ask = async (from: string, to: string) => {
+    await startToolSession?.({
+      id: from,
+      info: {
+        sessionId: null,
+        projectDir: '/r/app',
+        harness: 'claude',
+        rowId: null,
+      },
+    }).call(
+      'send_message',
+      { to: [to], kind: 'question', body: 'Is it green?' },
+      { toolUseId: null, signal: new AbortController().signal },
+    );
+    await settle();
+  };
+  const heldCountOf = (rowId: string) =>
+    state.read(mailboxViewsSlot, 'test').get(rowId)?.held;
+  const leadIdsOf = (rowId: string) =>
+    readPrefix?.({ rowId })?.mail?.map(({ id }) => id) ?? null;
+  return { harness, managersState, repliesOf, ask, heldCountOf, leadIdsOf };
 }
 
 const MANAGER = 'row-mgr';
@@ -211,5 +250,74 @@ describe('mailboxMainPart', () => {
       afterEnd: {},
     });
     await harness.stop();
+  });
+});
+
+describe('mail of an interrupted row', () => {
+  const WORKER = 'row-worker';
+
+  // `row-worker` and `row-other` report to the manager. The user interrupted the
+  // manager's turn and `row-worker`'s, then `row-other` asked `row-worker`.
+  const interrupted = async () => {
+    const sendForReview = vi.fn(
+      async (_rowId: string, _message: UserMessage): Promise<number | null> =>
+        3,
+    );
+    const test = startMailbox({
+      store: createMemoryMailStore(),
+      rowIds: [MANAGER, WORKER, OTHER],
+      sendForReview,
+    });
+    test.managersState.set({
+      ...EMPTY_MANAGERS_STATE,
+      managers: { [MANAGER]: { answersForms: false } },
+      workers: { [WORKER]: MANAGER, [OTHER]: MANAGER },
+    });
+    await settle();
+    test.harness.emit('chat.turnInterrupted', { sessionId: WORKER });
+    test.harness.emit('chat.turnInterrupted', { sessionId: MANAGER });
+    await test.ask(OTHER, WORKER);
+    return {
+      ...test,
+      writesTo: (rowId: string) =>
+        sendForReview.mock.calls.filter(([to]) => to === rowId).length,
+    };
+  };
+
+  // Breaks if an interrupted worker is started again by the mail it was
+  // interrupted over, or the mailbox holds a manager, whose hold is the
+  // managers plugin's.
+  it('waits for a worker and not for a manager', async () => {
+    const test = await interrupted();
+    await test.ask(OTHER, MANAGER);
+
+    expect(test.writesTo(WORKER)).toBe(0);
+    expect(test.heldCountOf(WORKER)).toBe(1);
+    expect(test.writesTo(MANAGER)).toBeGreaterThan(0);
+    await test.harness.stop();
+  });
+
+  it("leads the user's next message", async () => {
+    const test = await interrupted();
+
+    const whileHeld = test.leadIdsOf(WORKER);
+    test.harness.emit('chat.userSent', { sessionId: WORKER });
+    const afterUser = test.leadIdsOf(WORKER);
+
+    expect(whileHeld).toBeNull();
+    expect(afterUser).toHaveLength(1);
+    expect(test.writesTo(WORKER)).toBe(0);
+    expect(test.heldCountOf(WORKER)).toBeNull();
+    await test.harness.stop();
+  });
+
+  it("goes out with a new message from the worker's manager", async () => {
+    const test = await interrupted();
+
+    await test.ask(MANAGER, WORKER);
+
+    expect(test.writesTo(WORKER)).toBe(1);
+    expect(test.heldCountOf(WORKER)).toBeNull();
+    await test.harness.stop();
   });
 });

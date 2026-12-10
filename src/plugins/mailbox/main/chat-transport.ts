@@ -5,9 +5,10 @@ import type {
   ChatSessionInfo,
   SendPrefix,
 } from '../../chat/contract';
-import { senderLabelOf } from '../../../shared/mail-envelope';
+import { senderLabelOf, stillOwedLine } from '../../../shared/mail-envelope';
 import type {
   LeadBatch,
+  OutgoingMail,
   OwedMail,
   RecipientState,
   Transport,
@@ -16,17 +17,26 @@ import { deliveredText } from './delivered-text';
 
 // `chatState` reads the row's `chat.session` value, undefined before it has
 // one; `onTurnFinished` hears chat's `turnFinished`, `onProcessStarted` its
-// `processStarted`, `onMailTakenInLate` its `mailTakenInLate`.
+// `processStarted`, `onMailTakenInLate` its `mailTakenInLate`, `onMailKept`
+// its `mailKept`, `onContextReset` its `contextReset`, `onUnblocked` its
+// `unblocked`.
 export interface ChatTransportDeps {
   chat: Pick<ChatMainExports, 'profileOf' | 'sendForReview' | 'addSendPrefix'>;
   chatState(
     rowId: string,
-  ): Pick<ChatSessionInfo, 'activity' | 'running' | 'userStopped'> | undefined;
+  ):
+    | Pick<ChatSessionInfo, 'activity' | 'running' | 'userStopped' | 'blocked'>
+    | undefined;
   onTurnFinished(listener: (rowId: string) => void): Disposable;
   onProcessStarted(listener: (rowId: string) => void): Disposable;
   onMailTakenInLate(
     listener: (rowId: string, ids: readonly number[], turn: number) => void,
   ): Disposable;
+  onMailKept(
+    listener: (rowId: string, ids: readonly number[]) => void,
+  ): Disposable;
+  onContextReset(listener: (rowId: string) => void): Disposable;
+  onUnblocked(listener: (rowId: string) => void): Disposable;
 }
 
 function batchMail(batch: readonly OwedMail[]): MailNote[] {
@@ -40,12 +50,30 @@ function batchMail(batch: readonly OwedMail[]): MailNote[] {
   }));
 }
 
-function batchText(batch: readonly OwedMail[]): string {
+function wholeText(batch: readonly OwedMail[]): string {
   return batch.map(deliveredText).join('\n\n');
 }
 
-function batchMessage(batch: readonly OwedMail[]): UserMessage {
-  return { text: batchText(batch), images: [], mail: batchMail(batch) };
+// One line for the mail the conversation already holds, then the rest whole.
+function batchText(batch: readonly OutgoingMail[]): string {
+  const heldIds = batch
+    .filter((mail) => mail.inConversation)
+    .map(({ message }) => message.id);
+  const fresh = batch.filter((mail) => !mail.inConversation);
+  return [
+    ...(heldIds.length > 0 ? [stillOwedLine(heldIds)] : []),
+    ...fresh.map(deliveredText),
+  ].join('\n\n');
+}
+
+function batchMessage(batch: readonly OutgoingMail[]): UserMessage {
+  const namesHeldMail = batch.some((mail) => mail.inConversation);
+  return {
+    text: batchText(batch),
+    images: [],
+    mail: batchMail(batch),
+    ...(namesHeldMail ? { wholeText: wholeText(batch) } : {}),
+  };
 }
 
 function prefixOf(batch: LeadBatch): SendPrefix {
@@ -66,6 +94,9 @@ export function createChatTransport(deps: ChatTransportDeps): Transport {
     const info = deps.chatState(rowId);
     if (chat.profileOf(rowId) === null || info === undefined) {
       return null;
+    }
+    if (info.blocked !== null) {
+      return 'blocked';
     }
     if (!info.running) {
       return info.userStopped ? 'user-stopped' : 'resting';
@@ -95,6 +126,15 @@ export function createChatTransport(deps: ChatTransportDeps): Transport {
     },
     onTakenLate(listener) {
       return deps.onMailTakenInLate(listener);
+    },
+    onKept(listener) {
+      return deps.onMailKept(listener);
+    },
+    onContextReset(listener) {
+      return deps.onContextReset(listener);
+    },
+    onUnblocked(listener) {
+      return deps.onUnblocked(listener);
     },
   };
 }

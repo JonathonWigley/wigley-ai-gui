@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { fakeTimers } from '../../../shared/fake-timers.test-support';
 import type {
   LinesState,
   MailMessage,
@@ -76,13 +77,18 @@ function startService(
     onTurnEnd: () => ({ dispose() {} }),
     onProcessStart: () => ({ dispose() {} }),
     onTakenLate: () => ({ dispose() {} }),
+    onKept: () => ({ dispose() {} }),
+    onContextReset: () => ({ dispose() {} }),
+    onUnblocked: () => ({ dispose() {} }),
   };
   const emitted: Receipt[] = [];
+  const waits = fakeTimers();
   const delivery = createDeliveryQueue({
     transport,
     store,
     holds: options.holds ?? [],
     clock: { now: () => NOW },
+    timers: waits.timers,
     writeReceipt: (receipt) => service.writeReceipt(receipt),
     log: () => undefined,
   });
@@ -103,7 +109,7 @@ function startService(
     sent: () => undefined,
     log: () => undefined,
   });
-  return { service, store, delivery, fake, emitted };
+  return { service, store, delivery, fake, emitted, endWait: waits.fireAll };
 }
 
 // `promise`'s value once everything pending settled, else `pending`.
@@ -280,14 +286,14 @@ describe('createMailboxService', () => {
   });
 
   it('settles receipts once, with the delivered receipt, after a return', async () => {
-    const { service, delivery, fake, emitted } = startService();
+    const { service, endWait, fake, emitted } = startService();
     fake.outcome = async () => ({ taken: false });
 
     const result = await service.send(request({ kind: 'question' }));
     const receipts = receiptsOf(result);
     const afterReturn = await valueOrPending(receipts);
     fake.outcome = async () => ({ taken: true, turn: TURN });
-    delivery.kick();
+    endWait();
 
     expect(afterReturn).toBe('pending');
     expect(await valueOrPending(receipts)).toEqual([

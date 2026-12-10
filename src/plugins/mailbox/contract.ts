@@ -288,14 +288,27 @@ export interface OwedMail {
   forwarded: MailMessage | null;
 }
 
-export type RecipientState = 'in-turn' | 'idle' | 'resting' | 'user-stopped';
+// A message on its way out. `inConversation`: the row's conversation already
+// holds it whole, from a turn that ended unanswered.
+export interface OutgoingMail extends OwedMail {
+  inConversation: boolean;
+}
+
+// `blocked`: the provider refuses the row's turns until the user acts or its
+// limit resets.
+export type RecipientState =
+  | 'in-turn'
+  | 'idle'
+  | 'resting'
+  | 'user-stopped'
+  | 'blocked';
 
 export type TransportOutcome = { taken: true; turn: number } | { taken: false };
 
 // The mail that leads a row's next turn: `taken` once a turn took it in,
 // `returned` when it came back unread.
 export interface LeadBatch {
-  mail: readonly OwedMail[];
+  mail: readonly OutgoingMail[];
   taken(turn: number): void;
   returned(): void;
 }
@@ -306,16 +319,25 @@ export interface LeadBatch {
 // process, and resolves with the turn that took it in. `onTurnEnd` hears a
 // row's turn end, idle or resting; `onProcessStart` its new process start,
 // whatever started it; `onTakenLate` mail a write handed back unread that the
-// row's process took in after all, at `turn`.
+// row's process took in after all, at `turn`; `onKept` mail a write handed back
+// unread that the row's conversation holds all the same; `onContextReset` a
+// conversation that may hold no mail sent before; `onUnblocked` a `blocked` row
+// that took no turn to end it.
 export interface Transport {
   stateOf(rowId: string): RecipientState | null;
-  deliver(rowId: string, batch: readonly OwedMail[]): Promise<TransportOutcome>;
+  deliver(
+    rowId: string,
+    batch: readonly OutgoingMail[],
+  ): Promise<TransportOutcome>;
   addLead(read: (rowId: string) => LeadBatch | null): Disposable;
   onTurnEnd(listener: (rowId: string) => void): Disposable;
   onProcessStart(listener: (rowId: string) => void): Disposable;
   onTakenLate(
     listener: (rowId: string, ids: readonly number[], turn: number) => void,
   ): Disposable;
+  onKept(listener: (rowId: string, ids: readonly number[]) => void): Disposable;
+  onContextReset(listener: (rowId: string) => void): Disposable;
+  onUnblocked(listener: (rowId: string) => void): Disposable;
 }
 
 // A row's Messages section. `mail` holds the row's newest `VIEW_MAIL_MAX`

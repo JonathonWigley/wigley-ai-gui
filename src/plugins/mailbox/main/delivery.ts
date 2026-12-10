@@ -1,9 +1,10 @@
-import type { Clock } from '../../../contracts/ambient';
+import type { Clock, Timers } from '../../../contracts/ambient';
 import type { Disposable } from '../../../contracts/disposable';
 import type { PluginLog } from '../../../contracts/log';
 import { errorText } from '../../../shared/error-text';
 import type {
   LeadBatch,
+  OutgoingMail,
   OwedMail,
   Receipt,
   ReceiptState,
@@ -17,12 +18,20 @@ import { deliveryOf, isProcessScoped } from './policy';
 // The `reason` of process-scoped mail dropped at a new process's start.
 export const NEW_PROCESS_REASON = 'new-process';
 
+// How long a row's mail waits after a batch came back unread, doubled for each
+// batch that came back in a row.
+export const FIRST_RETRY_WAIT_MS = 30_000;
+export const MAX_RETRY_WAIT_MS = 15 * 60_000;
+
 export interface DeliveryQueue {
   // Adds a message the row is owed, after the ones owed before it.
   owe(rowId: string, mail: OwedMail): void;
   hold(rowId: string): void;
   // Resolves with the count that was waiting, null for a row not held.
   release(rowId: string): Promise<number | null>;
+  // Ends the row's hold and tries nothing: a write about to start a turn takes
+  // the mail as its lead.
+  releaseToNextTurn(rowId: string): void;
   // The row's owed count while held, else null.
   heldCount(rowId: string): number | null;
   // Takes the owed mail of a row with no transport and no hold, marked `read`.
@@ -39,6 +48,8 @@ export interface DeliveryQueueDeps {
   // The rows held at start, from `holds.json`.
   holds: readonly string[];
   clock: Clock;
+  // Times the wait after a batch came back unread.
+  timers: Timers;
   writeReceipt(receipt: Receipt): void;
   log: PluginLog;
 }
@@ -59,6 +70,13 @@ interface RowMailState {
   // Message id → turn, for in-flight mail a replay showed taken in after a
   // let-go handed it back.
   takenLate: Map<number, number>;
+  // The ids of the mail the row's conversation holds whole though no turn
+  // answered it.
+  inConversation: Set<number>;
+  // Batches that came back unread since one was taken, and the wait the last
+  // one started, during which the queue tries nothing; null once it ran out.
+  returns: number;
+  retryWait: number | null;
 }
 
 function hasInterrupt(owed: readonly OwedMail[]): boolean {
@@ -68,7 +86,7 @@ function hasInterrupt(owed: readonly OwedMail[]): boolean {
 }
 
 // Whether `owed` goes out to a row in `state` now: interrupt mail reaches a
-// row in a turn, idle or resting, never one the user stopped.
+// row in a turn, idle or resting, never one the user stopped or one blocked.
 function isSendable(
   state: RecipientState | null,
   owed: readonly OwedMail[],
@@ -83,11 +101,26 @@ function startsProcess(state: RecipientState | null): boolean {
   return state === 'resting' || state === 'user-stopped';
 }
 
+// The wait after the `returns`th batch in a row came back.
+function retryWaitMs(returns: number): number {
+  return Math.min(FIRST_RETRY_WAIT_MS * 2 ** (returns - 1), MAX_RETRY_WAIT_MS);
+}
+
+function outgoing(
+  batch: readonly OwedMail[],
+  inConversation: ReadonlySet<number>,
+): OutgoingMail[] {
+  return batch.map((mail) => ({
+    ...mail,
+    inConversation: inConversation.has(mail.message.id),
+  }));
+}
+
 // Each row's owed mail, delivered with one batch in flight per row.
 export function createDeliveryQueue(
   deps: DeliveryQueueDeps,
 ): DeliveryQueue & Disposable {
-  const { transport, clock, log } = deps;
+  const { transport, clock, timers, log } = deps;
   const rows = new Map<string, RowMailState>();
   const held = new Set(deps.holds);
   let isDisposed = false;
@@ -107,6 +140,9 @@ export function createDeliveryQueue(
       processStarts: 0,
       inFlightStarts: 0,
       takenLate: new Map(),
+      inConversation: new Set(),
+      returns: 0,
+      retryWait: null,
     };
     rows.set(rowId, created);
     return created;
@@ -144,6 +180,33 @@ export function createDeliveryQueue(
     deps.store.writeHolds([...held]).catch((error: unknown) => {
       log(`holds not written: ${errorText(error)}`);
     });
+  };
+
+  const endRetryWait = (row: RowMailState): void => {
+    if (row.retryWait !== null) {
+      timers.clear(row.retryWait);
+      row.retryWait = null;
+    }
+  };
+
+  const startRetryWait = (rowId: string, row: RowMailState): void => {
+    endRetryWait(row);
+    row.returns += 1;
+    row.retryWait = timers.set(() => {
+      row.retryWait = null;
+      trigger(rowId);
+    }, retryWaitMs(row.returns));
+  };
+
+  const forgetReturns = (row: RowMailState): void => {
+    row.returns = 0;
+    endRetryWait(row);
+  };
+
+  // What held the row's turns back is over: its mail goes out at once.
+  const tryAfresh = (rowId: string, row: RowMailState): void => {
+    forgetReturns(row);
+    trigger(rowId);
   };
 
   // A batch that came back unread goes to the front of the row's queue, but
@@ -186,11 +249,16 @@ export function createDeliveryQueue(
     const takenLate = new Map(row.takenLate);
     row.takenLate.clear();
     if (outcome.taken) {
+      forgetReturns(row);
+      for (const { message } of batch) {
+        row.inConversation.delete(message.id);
+      }
       writeReceipts(rowId, batch, 'delivered', { turn: outcome.turn });
     } else if (row.isDropped) {
       writeReceipts(rowId, batch, 'dropped', { reason: row.dropReason });
       return;
     } else {
+      startRetryWait(rowId, row);
       returnBatch(rowId, row, batch, takenLate);
     }
     if (row.isRetryOwed) {
@@ -201,7 +269,7 @@ export function createDeliveryQueue(
 
   const deliverBatch = async (
     rowId: string,
-    batch: readonly OwedMail[],
+    batch: readonly OutgoingMail[],
   ): Promise<TransportOutcome> => {
     try {
       return await transport.deliver(rowId, batch);
@@ -213,7 +281,8 @@ export function createDeliveryQueue(
 
   const attempt = async (rowId: string, row: RowMailState): Promise<void> => {
     row.isAttemptQueued = false;
-    const isClosedToDelivery = isDisposed || row.isDropped || held.has(rowId);
+    const isClosedToDelivery =
+      isDisposed || row.isDropped || row.retryWait !== null || held.has(rowId);
     if (isClosedToDelivery) {
       return;
     }
@@ -232,7 +301,8 @@ export function createDeliveryQueue(
     row.owed = [];
     row.inFlight = batch;
     row.inFlightStarts = row.processStarts;
-    settle(rowId, row, batch, await deliverBatch(rowId, batch));
+    const sent = outgoing(batch, row.inConversation);
+    settle(rowId, row, batch, await deliverBatch(rowId, sent));
   };
 
   // Tries the row once the current task's owes are in, so one write carries
@@ -258,13 +328,16 @@ export function createDeliveryQueue(
       });
   };
 
-  // Read by chat at a turn-starting write into a running process.
+  // Read by chat at a turn-starting write into a running process. A write chat
+  // makes anyway takes the mail along during a retry wait too, but a blocked
+  // row's only once the user's own message ended the block.
   const leadFor = (rowId: string): LeadBatch | null => {
     const row = rows.get(rowId);
     const isLeadable =
       row !== undefined &&
       !isDisposed &&
       !held.has(rowId) &&
+      transport.stateOf(rowId) !== 'blocked' &&
       row.owed.length > 0 &&
       row.inFlight === null;
     if (!isLeadable) {
@@ -282,7 +355,7 @@ export function createDeliveryQueue(
       }
     };
     return {
-      mail: batch,
+      mail: outgoing(batch, row.inConversation),
       taken: (turn) => settleOnce({ taken: true, turn }),
       returned: () => settleOnce({ taken: false }),
     };
@@ -321,7 +394,33 @@ export function createDeliveryQueue(
         row.takenLate.set(mail.message.id, turn);
       }
     }),
+    transport.onKept((rowId, ids) => {
+      const row = rows.get(rowId);
+      ids.forEach((id) => row?.inConversation.add(id));
+    }),
+    transport.onContextReset((rowId) => {
+      const row = rows.get(rowId);
+      if (row !== undefined) {
+        row.inConversation.clear();
+        tryAfresh(rowId, row);
+      }
+    }),
+    transport.onUnblocked((rowId) => {
+      const row = rows.get(rowId);
+      if (row !== undefined) {
+        tryAfresh(rowId, row);
+      }
+    }),
   ];
+
+  // Whether a hold was up.
+  const endHold = (rowId: string): boolean => {
+    const wasHeld = held.delete(rowId);
+    if (wasHeld) {
+      writeHolds();
+    }
+    return wasHeld;
+  };
 
   return {
     owe(rowId, mail) {
@@ -337,15 +436,21 @@ export function createDeliveryQueue(
       writeReceipts(rowId, rows.get(rowId)?.owed ?? [], 'held');
     },
     async release(rowId) {
-      if (!held.delete(rowId)) {
+      if (!endHold(rowId)) {
         return null;
       }
-      writeHolds();
-      const waiting = rows.get(rowId)?.owed.length ?? 0;
+      const row = rows.get(rowId);
+      if (row === undefined) {
+        return 0;
+      }
+      forgetReturns(row);
       if (transport.stateOf(rowId) !== 'in-turn') {
         trigger(rowId);
       }
-      return waiting;
+      return row.owed.length;
+    },
+    releaseToNextTurn(rowId) {
+      endHold(rowId);
     },
     heldCount(rowId) {
       return held.has(rowId) ? (rows.get(rowId)?.owed.length ?? 0) : null;
@@ -368,14 +473,13 @@ export function createDeliveryQueue(
       const row = rows.get(rowId);
       if (row !== undefined) {
         rows.delete(rowId);
+        endRetryWait(row);
         row.isDropped = true;
         row.dropReason = reason;
         writeReceipts(rowId, row.owed, 'dropped', { reason });
         row.owed = [];
       }
-      if (held.delete(rowId)) {
-        writeHolds();
-      }
+      endHold(rowId);
     },
     kick() {
       for (const [rowId, row] of rows) {
@@ -386,6 +490,7 @@ export function createDeliveryQueue(
     },
     dispose() {
       isDisposed = true;
+      [...rows.values()].forEach(endRetryWait);
       for (const registration of registrations) {
         registration.dispose();
       }

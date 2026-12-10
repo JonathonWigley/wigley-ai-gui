@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Disposable } from '../../../contracts/disposable';
+import { fakeTimers } from '../../../shared/fake-timers.test-support';
 import { deferred } from '../../../shared/plugin-part-harness.test-support';
 import type {
   LeadBatch,
@@ -13,6 +14,8 @@ import type {
 import {
   createDeliveryQueue,
   type DeliveryQueue,
+  FIRST_RETRY_WAIT_MS,
+  MAX_RETRY_WAIT_MS,
   NEW_PROCESS_REASON,
 } from './delivery';
 import { mailMessage } from './mail-store.test-support';
@@ -29,6 +32,7 @@ interface DeliverCall {
 
 // A transport whose row state and deliver outcome the test sets: `ROW` is
 // `state`, and `outcome` answers each deliver, taken with `TURN` by default.
+// `whole` holds, per deliver, the ids not flagged as in the conversation.
 function fakeTransport() {
   const fake = {
     state: 'idle' as RecipientState | null,
@@ -37,18 +41,27 @@ function fakeTransport() {
       turn: TURN,
     }),
     calls: [] as DeliverCall[],
+    whole: [] as number[][],
     lead: null as ((rowId: string) => LeadBatch | null) | null,
     turnEnd: null as ((rowId: string) => void) | null,
     processStart: null as ((rowId: string) => void) | null,
     takenLate: null as
       | ((rowId: string, ids: readonly number[], turn: number) => void)
       | null,
+    kept: null as ((rowId: string, ids: readonly number[]) => void) | null,
+    contextReset: null as ((rowId: string) => void) | null,
+    unblocked: null as ((rowId: string) => void) | null,
   };
   const transport: Transport = {
     stateOf: () => fake.state,
     deliver(_rowId, batch) {
       const call = { ids: batch.map(({ message }) => message.id) };
       fake.calls.push(call);
+      fake.whole.push(
+        batch
+          .filter((mail) => !mail.inConversation)
+          .map(({ message }) => message.id),
+      );
       return fake.outcome(call);
     },
     addLead(read): Disposable {
@@ -67,6 +80,18 @@ function fakeTransport() {
       fake.takenLate = listener;
       return { dispose: () => (fake.takenLate = null) };
     },
+    onKept(listener): Disposable {
+      fake.kept = listener;
+      return { dispose: () => (fake.kept = null) };
+    },
+    onContextReset(listener): Disposable {
+      fake.contextReset = listener;
+      return { dispose: () => (fake.contextReset = null) };
+    },
+    onUnblocked(listener): Disposable {
+      fake.unblocked = listener;
+      return { dispose: () => (fake.unblocked = null) };
+    },
   };
   return { fake, transport };
 }
@@ -81,9 +106,10 @@ function owed(id: number, kind: MailKind = 'question'): OwedMail {
 
 function startQueue(holds: readonly string[] = []) {
   const { fake, transport } = fakeTransport();
+  const clocked = fakeTimers();
   const receipts: Receipt[] = [];
   const writtenHolds: (readonly string[])[] = [];
-  const queue: DeliveryQueue = createDeliveryQueue({
+  const queue: DeliveryQueue & Disposable = createDeliveryQueue({
     transport,
     store: {
       writeHolds: async (rowIds) => {
@@ -92,6 +118,7 @@ function startQueue(holds: readonly string[] = []) {
     },
     holds,
     clock: { now: () => 1_000 },
+    timers: clocked.timers,
     writeReceipt: (receipt) => receipts.push(receipt),
     log: () => undefined,
   });
@@ -101,7 +128,23 @@ function startQueue(holds: readonly string[] = []) {
       ({ messageId, state, turn, reason }) =>
         `${messageId} ${state}${turn === null ? '' : ` ${turn}`}${reason === null ? '' : ` ${reason}`}`,
     );
-  return { fake, queue, written, writtenHolds };
+  // The wait each armed timer runs.
+  const waits = () => [...clocked.armed.values()].map(({ ms }) => ms);
+  const endWait = async () => {
+    clocked.fireAll();
+    await settle();
+  };
+  return { fake, queue, written, writtenHolds, waits, endWait };
+}
+
+// Each deliver is refused as a limit refuses a turn: the conversation keeps the
+// batch, and the refused turn's own end follows its return.
+function refuseEveryTurn(fake: ReturnType<typeof startQueue>['fake']): void {
+  fake.outcome = async ({ ids }) => {
+    fake.kept?.(ROW, ids);
+    queueMicrotask(() => fake.turnEnd?.(ROW));
+    return { taken: false };
+  };
 }
 
 describe('createDeliveryQueue', () => {
@@ -140,6 +183,7 @@ describe('createDeliveryQueue', () => {
       calls: [],
       written: [],
     },
+    { state: 'blocked', held: false, kind: 'question', calls: [], written: [] },
     { state: null, held: false, kind: 'question', calls: [], written: [] },
     { state: 'idle', held: true, kind: 'question', calls: [], written: [] },
     { state: 'in-turn', held: false, kind: 'note', calls: [], written: [] },
@@ -181,6 +225,7 @@ describe('createDeliveryQueue', () => {
     delivery.queue.owe(ROW, owed(2));
     first.resolve({ taken: false });
     await settle();
+    await delivery.endWait();
 
     expect(delivery.fake.calls.map(({ ids }) => ids)).toEqual([[1], [1, 2]]);
     expect(delivery.written()).toEqual([
@@ -200,6 +245,138 @@ describe('createDeliveryQueue', () => {
 
     expect(delivery.fake.calls).toHaveLength(1);
     expect(delivery.written()).toEqual(['1 returned']);
+  });
+
+  // Breaks if a refused turn's own end sends its batch again at once, which
+  // loops for as long as the refusal holds.
+  it('waits before it tries a refused batch again, longer each time', async () => {
+    const delivery = startQueue();
+    refuseEveryTurn(delivery.fake);
+    delivery.queue.owe(ROW, owed(1));
+    await settle();
+    await settle();
+    const callsAtFirst = delivery.fake.calls.length;
+
+    const waits: number[] = [];
+    for (let retry = 0; retry < 7; retry += 1) {
+      waits.push(...delivery.waits());
+      await delivery.endWait();
+    }
+
+    expect(callsAtFirst).toBe(1);
+    expect(waits).toEqual([
+      FIRST_RETRY_WAIT_MS,
+      2 * FIRST_RETRY_WAIT_MS,
+      4 * FIRST_RETRY_WAIT_MS,
+      8 * FIRST_RETRY_WAIT_MS,
+      16 * FIRST_RETRY_WAIT_MS,
+      MAX_RETRY_WAIT_MS,
+      MAX_RETRY_WAIT_MS,
+    ]);
+  });
+
+  it('keeps mail owed during the wait for the retry, then waits afresh after a taken batch', async () => {
+    const delivery = startQueue();
+    refuseEveryTurn(delivery.fake);
+    delivery.queue.owe(ROW, owed(1));
+    await settle();
+    await delivery.endWait();
+
+    delivery.queue.owe(ROW, owed(2));
+    await settle();
+    const callsInWait = delivery.fake.calls.length;
+    delivery.fake.outcome = async () => ({ taken: true, turn: TURN });
+    await delivery.endWait();
+    refuseEveryTurn(delivery.fake);
+    delivery.queue.owe(ROW, owed(3));
+    await settle();
+
+    expect(callsInWait).toBe(2);
+    expect(delivery.fake.calls.map(({ ids }) => ids)).toEqual([
+      [1],
+      [1],
+      [1, 2],
+      [3],
+    ]);
+    expect(delivery.waits()).toEqual([FIRST_RETRY_WAIT_MS]);
+  });
+
+  it('sends a refused batch whole once over any number of retries', async () => {
+    const delivery = startQueue();
+    refuseEveryTurn(delivery.fake);
+    delivery.queue.owe(ROW, owed(1));
+    delivery.queue.owe(ROW, owed(2));
+    await settle();
+    await delivery.endWait();
+    delivery.queue.owe(ROW, owed(3));
+    for (let retry = 0; retry < 4; retry += 1) {
+      await delivery.endWait();
+    }
+
+    expect(delivery.fake.calls).toHaveLength(6);
+    expect(delivery.fake.whole).toEqual([[1, 2], [], [3], [], [], []]);
+  });
+
+  it('sends a batch whole again when the conversation did not keep it', async () => {
+    const delivery = startQueue();
+    delivery.fake.outcome = async () => ({ taken: false });
+    delivery.queue.owe(ROW, owed(1));
+    await settle();
+    await delivery.endWait();
+
+    expect(delivery.fake.whole).toEqual([[1], [1]]);
+  });
+
+  // Breaks if a cleared or compacted conversation gets a line naming mail it no
+  // longer holds, or a block's end leaves the mail waiting out its timer.
+  it.each<{ signal: 'contextReset' | 'unblocked'; whole: number[][] }>([
+    { signal: 'contextReset', whole: [[1], [1]] },
+    { signal: 'unblocked', whole: [[1], []] },
+  ])('tries refused mail at once at $signal', async ({ signal, whole }) => {
+    const delivery = startQueue();
+    refuseEveryTurn(delivery.fake);
+    delivery.queue.owe(ROW, owed(1));
+    await settle();
+
+    delivery.fake.outcome = async () => ({ taken: true, turn: TURN });
+    delivery.fake[signal]?.(ROW);
+    await settle();
+
+    expect(delivery.fake.whole).toEqual(whole);
+    expect(delivery.waits()).toEqual([]);
+  });
+
+  it.each<{ state: RecipientState; lead: number[] | null }>([
+    { state: 'idle', lead: [1] },
+    { state: 'blocked', lead: null },
+  ])(
+    'leads a write into a row $state during the wait with $lead',
+    async ({ state, lead }) => {
+      const delivery = startQueue();
+      refuseEveryTurn(delivery.fake);
+      delivery.queue.owe(ROW, owed(1));
+      await settle();
+
+      delivery.fake.state = state;
+      const read = delivery.fake.lead?.(ROW) ?? null;
+
+      expect(read?.mail.map(({ message }) => message.id) ?? null).toEqual(lead);
+    },
+  );
+
+  it.each(['drop', 'dispose'] as const)('ends the wait at %s', async (end) => {
+    const delivery = startQueue();
+    refuseEveryTurn(delivery.fake);
+    delivery.queue.owe(ROW, owed(1));
+    await settle();
+
+    if (end === 'drop') {
+      delivery.queue.drop(ROW, 'closed');
+    } else {
+      delivery.queue.dispose();
+    }
+
+    expect(delivery.waits()).toEqual([]);
   });
 
   it('batches in send order what is owed during a delivery in flight', async () => {
@@ -282,6 +459,20 @@ describe('createDeliveryQueue', () => {
     ]);
   });
 
+  it('ends a hold for the next turn, which leads with the mail', async () => {
+    const delivery = startQueue([ROW]);
+    delivery.queue.owe(ROW, owed(1));
+    await settle();
+
+    delivery.queue.releaseToNextTurn(ROW);
+    await settle();
+    const lead = delivery.fake.lead?.(ROW) ?? null;
+
+    expect(delivery.fake.calls).toEqual([]);
+    expect(delivery.writtenHolds).toEqual([[]]);
+    expect(lead?.mail.map(({ message }) => message.id)).toEqual([1]);
+  });
+
   it('resolves release null for a row not held', async () => {
     const { queue } = startQueue();
 
@@ -295,7 +486,7 @@ describe('createDeliveryQueue', () => {
     { endState: 'idle', calls: [[1], [1]] },
     { endState: 'user-stopped', calls: [[1]] },
   ])(
-    'tries returned mail again at a turn end leaving the row $endState',
+    'tries returned mail again after a wait that finds the row $endState',
     async ({ endState, calls }) => {
       const delivery = startQueue();
       delivery.fake.state = 'in-turn';
@@ -308,7 +499,7 @@ describe('createDeliveryQueue', () => {
 
       delivery.fake.state = endState;
       delivery.fake.turnEnd?.(ROW);
-      await settle();
+      await delivery.endWait();
 
       expect(delivery.fake.calls.map(({ ids }) => ids)).toEqual(calls);
     },
@@ -516,16 +707,14 @@ describe('createDeliveryQueue', () => {
       await settle();
 
       if (resent !== null) {
-        delivery.fake.turnEnd?.(ROW);
-        await settle();
+        await delivery.endWait();
       }
       delivery.fake.takenLate?.(ROW, [1], 5);
       if (resent !== null) {
         second.resolve(resent);
       }
       await settle();
-      delivery.fake.turnEnd?.(ROW);
-      await settle();
+      await delivery.endWait();
 
       expect(delivery.fake.calls).toHaveLength(calls);
       expect(delivery.written()).toEqual(written);

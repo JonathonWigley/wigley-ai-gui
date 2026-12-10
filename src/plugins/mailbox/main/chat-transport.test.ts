@@ -1,15 +1,33 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { MailNote, UserMessage } from '../../../contracts/agent';
+import type {
+  MailNote,
+  TurnBlock,
+  UserMessage,
+} from '../../../contracts/agent';
 import type { ChatSessionInfo, SendPrefix } from '../../chat/contract';
-import type { LeadBatch, MailKind, OwedMail, Sender } from '../contract';
+import type { LeadBatch, MailKind, OutgoingMail, Sender } from '../contract';
 import { createChatTransport } from './chat-transport';
 import { mailMessage, stoppedWorker } from './mail-store.test-support';
 
 const ROW = 'row-m';
 
-type ChatState = Pick<ChatSessionInfo, 'activity' | 'running' | 'userStopped'>;
+type ChatState = Pick<
+  ChatSessionInfo,
+  'activity' | 'running' | 'userStopped' | 'blocked'
+>;
 
-const IDLE: ChatState = { activity: 'idle', running: true, userStopped: false };
+const IDLE: ChatState = {
+  activity: 'idle',
+  running: true,
+  userStopped: false,
+  blocked: null,
+};
+
+const LIMIT: TurnBlock = {
+  reason: 'limit',
+  message: 'Limit reached',
+  resetsAt: null,
+};
 
 const ANN: Sender = { agent: { rowId: 'row-a', agentId: null, title: 'Ann' } };
 const BEN: Sender = { agent: { rowId: 'row-b', agentId: null, title: 'Ben' } };
@@ -30,8 +48,9 @@ function owed(
     from?: Sender;
     body?: string;
     copy?: boolean;
+    inConversation?: boolean;
   } = {},
-): OwedMail {
+): OutgoingMail {
   const body = fields.body ?? `subject ${id}`;
   return {
     message: mailMessage({
@@ -53,6 +72,7 @@ function owed(
     }),
     copy: fields.copy ?? false,
     forwarded: null,
+    inConversation: fields.inConversation ?? false,
   };
 }
 
@@ -82,18 +102,23 @@ function startTransport(state: ChatState = IDLE) {
     onTurnFinished: () => ({ dispose() {} }),
     onProcessStarted: () => ({ dispose() {} }),
     onMailTakenInLate: () => ({ dispose() {} }),
+    onMailKept: () => ({ dispose() {} }),
+    onContextReset: () => ({ dispose() {} }),
+    onUnblocked: () => ({ dispose() {} }),
   });
   return { fake, transport, sendForReview };
 }
 
 // The message of the one write `deliver` makes for `batch`.
-async function writtenFor(batch: readonly OwedMail[]): Promise<UserMessage> {
+async function writtenFor(
+  batch: readonly OutgoingMail[],
+): Promise<UserMessage> {
   const { transport, sendForReview } = startTransport();
   await transport.deliver(ROW, batch);
   return sendForReview.mock.calls[0][1];
 }
 
-function leadBatch(mail: readonly OwedMail[]) {
+function leadBatch(mail: readonly OutgoingMail[]) {
   return {
     mail,
     taken: vi.fn<(turn: number) => void>(),
@@ -123,26 +148,38 @@ describe('createChatTransport', () => {
     {
       name: 'a row the user stopped',
       profile: 'work',
-      state: { activity: 'idle', running: false, userStopped: true },
+      state: { ...IDLE, running: false, userStopped: true },
       expected: 'user-stopped',
+    },
+    {
+      name: 'a running row whose turns are refused',
+      profile: 'work',
+      state: { ...IDLE, blocked: LIMIT },
+      expected: 'blocked',
+    },
+    {
+      name: 'a resting row whose turns are refused',
+      profile: 'work',
+      state: { ...IDLE, running: false, blocked: LIMIT },
+      expected: 'blocked',
     },
     {
       name: 'a resting row',
       profile: 'work',
-      state: { activity: 'idle', running: false, userStopped: false },
+      state: { ...IDLE, running: false },
       expected: 'resting',
     },
     { name: 'an idle row', profile: 'work', state: IDLE, expected: 'idle' },
     {
       name: 'a working row',
       profile: 'work',
-      state: { activity: 'working', running: true, userStopped: false },
+      state: { ...IDLE, activity: 'working' },
       expected: 'in-turn',
     },
     {
       name: 'a waiting row',
       profile: 'work',
-      state: { activity: 'waiting', running: true, userStopped: false },
+      state: { ...IDLE, activity: 'waiting' },
       expected: 'in-turn',
     },
   ])('maps $name to $expected', ({ profile, state, expected }) => {
@@ -179,7 +216,7 @@ describe('createChatTransport', () => {
     { name: 'an idle row', state: IDLE },
     {
       name: 'a row in a turn',
-      state: { activity: 'working', running: true, userStopped: false },
+      state: { ...IDLE, activity: 'working' },
     },
   ])(
     'takes a lead with the turn chat delivered it in, for $name',
@@ -209,8 +246,33 @@ describe('createChatTransport', () => {
     expect(batch.taken).not.toHaveBeenCalled();
   });
 
+  // Breaks if a retry writes mail the conversation holds a second time, or a
+  // message the conversation loses before the write has no whole text to use.
+  it('names in one line the mail the conversation holds, and sends the rest whole', async () => {
+    const written = await writtenFor([
+      owed(5, { inConversation: true }),
+      owed(6, { inConversation: true }),
+      owed(7),
+    ]);
+
+    expect(written.text.split('\n\n')[0]).toBe(
+      '[#5, #6 above still to act on]',
+    );
+    expect(written.text).not.toContain('subject 5');
+    expect(written.text).toContain('subject 7');
+    expect(written.wholeText).toContain('subject 5');
+    expect(written.wholeText).toContain('subject 6');
+    expect(written.wholeText).toContain('subject 7');
+    expect(written.wholeText).not.toContain('still to act on');
+    expect(written.mail?.map(({ id }) => id)).toEqual([5, 6, 7]);
+  });
+
+  it('gives no whole text to mail sent whole', async () => {
+    expect(await writtenFor([owed(5)])).not.toHaveProperty('wholeText');
+  });
+
   // Breaks if a note's sender, kind, copy or event is mapped wrongly, or items are merged or reordered.
-  it.each<{ batch: string; mail: OwedMail[]; expected: MailNote[] }>([
+  it.each<{ batch: string; mail: OutgoingMail[]; expected: MailNote[] }>([
     {
       batch: "an agent's item",
       mail: [owed(5, { kind: 'question', from: ANN, body: 'First' })],

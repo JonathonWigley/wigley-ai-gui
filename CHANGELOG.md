@@ -6,6 +6,16 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- Interrupting a session holds its mail: the session no longer starts again on the message it was interrupted over, and the mail goes out with the user's next message or with a new one from the session's manager. A manager keeps its own hold until `move_on`.
+
+### Fixed
+
+- A session that hits its spend or usage limit, fills its context or is signed out no longer starts again on every waiting message: its mail waits until the limit resets, or until the user sends a message, compacts, clears or signs in.
+- Any other turn the API refuses is tried again after 30 seconds, then at longer waits up to 15 minutes, where before it was tried at once without end.
+- A message sent again after a refused turn no longer fills the conversation with copies: the retry names the messages already there in one line.
+
 ## 1.75.1 — 2026-12-09
 
 ### Fixed
