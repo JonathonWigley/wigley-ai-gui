@@ -1,5 +1,28 @@
 /* The default mailbox look: the body of a session hub's Messages section, a conversation with received messages on the
-   left and the session's own sends on the right. */
+   left and the session's own sends on the right, and the line under a blocked session's row. */
+
+/* A line of its own ahead of every other row part, so it reads on from the title; gone while nothing blocks the row. */
+.session-row-part[data-part='mailbox.block'] {
+  order: -1;
+  flex: 1 0 100%;
+  min-width: 0;
+}
+
+.session-row-part[data-part='mailbox.block']:empty {
+  display: none;
+}
+
+[data-layout-owner='mailbox'][data-layout='default'].mailbox-block-line {
+  overflow: hidden;
+  color: var(--wg-status-attention);
+  font-size: var(--wg-text-12);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-layout-owner='mailbox'][data-layout='default'].mailbox-block-line[data-tone='warning'] {
+  color: var(--wg-status-warning);
+}
 
 [data-layout-owner='mailbox'][data-layout='default'].mailbox-messages {
   display: flex;

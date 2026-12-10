@@ -633,6 +633,9 @@ export function mountChatView(deps: ChatViewDeps): ChatTabs {
       log(`${tab.name} has ${info.background} running in the background`);
       drawActivity(tab, deps);
     }
+    if (!isSameJson(info.blocked, before.blocked)) {
+      drawActivity(tab, deps);
+    }
     if (!isSameJson(info.activeTime, before.activeTime)) {
       announceActiveTime(info.sessionId, info.activeTime);
     }
@@ -1687,6 +1690,7 @@ function drawActivity(
     activity: tab.state.activity,
     background: tab.state.background,
     unseen: tab.unseen,
+    blocked: tab.state.blocked,
   });
   if (activity === tab.activity) {
     return;

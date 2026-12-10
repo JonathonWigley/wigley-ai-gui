@@ -70,6 +70,13 @@ function isNotTakenIn(entry: RowMail, rowId: string): boolean {
   );
 }
 
+export function notTakenInCount(
+  mail: readonly RowMail[],
+  rowId: string,
+): number {
+  return mail.filter((entry) => isNotTakenIn(entry, rowId)).length;
+}
+
 // The body under its subject: the body after its first line when that line is
 // the subject, so an opened bubble draws the subject once; else the whole body.
 function bodyUnderSubject(message: MailMessage): string {
@@ -151,6 +158,6 @@ export function messagesModel(input: MessagesModelInput): MessagesInput {
     items,
     earlier: mail.length - items.length,
     firstNotTakenIn: items.find(({ notTakenIn }) => notTakenIn)?.id ?? null,
-    notTakenIn: mail.filter((entry) => isNotTakenIn(entry, input.rowId)).length,
+    notTakenIn: notTakenInCount(mail, input.rowId),
   };
 }

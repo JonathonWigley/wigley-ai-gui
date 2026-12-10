@@ -7,7 +7,8 @@
 // and time over a bubble of its subject, the session's own sends on the right,
 // every other message on the left. An opened bubble adds the body and its
 // tags, each tag titled with its full text and a path tag shortened from the
-// middle; a reply goes set in under its message.
+// middle; a reply goes set in under its message. What blocks a row's turns is a
+// line in its tone under a card's title, and a Tag on a slim row.
 
 /** @type {import('../layout').CompleteLayout} */
 const layout = {
@@ -36,6 +37,14 @@ const layout = {
       drawMessage(element, item, kit);
     }
     return { element };
+  },
+  blockLine(parent, input, kit) {
+    const element = kit.el(parent, 'div', 'mailbox-block-line', input.text);
+    element.dataset.tone = input.tone;
+    return { element };
+  },
+  blockTag(parent, input, kit) {
+    return { element: kit.tag(parent, input.short, input.tone) };
   },
 };
 

@@ -5,7 +5,7 @@ import type {
   PagePart,
 } from '../../../contracts/plugin';
 import { kitCommandsOf } from '../../../shared/page/layout-host/base-kit';
-import { chatPageKey } from '../../chat/contract';
+import { chatPageKey, chatSessionSlot } from '../../chat/contract';
 import {
   editableTitle,
   followRows,
@@ -18,8 +18,10 @@ import defaultLayout from '../layouts/default/layout.js';
 import defaultStylesheet from '../layouts/default/layout.css?url';
 import type { Layout } from '../layouts/layout';
 import { mailboxManifest } from '../manifest';
+import { createBlockLine } from './block-line';
 import { registerDemoSteps } from './demo-steps';
 import { readMailboxLayout } from './layout/read-mailbox-layout';
+import { notTakenInCount } from './messages-model';
 import { createMessagesSection } from './messages-section';
 
 type MailboxApi = PageApi<typeof mailboxManifest, ChannelShape>;
@@ -27,7 +29,8 @@ type MailboxApi = PageApi<typeof mailboxManifest, ChannelShape>;
 // Draws every session hub's Messages section through chat's side parts and the
 // `mailbox.layout` layout, from main's `mailbox.views`: a session's section
 // redraws when its view changes, every section when a row's title or the
-// layouts change.
+// layouts change. Draws what blocks a session's turns (`blocked` in
+// `chat.session`) under its row, with how many messages wait.
 // `toggleMessage` and `showAllMessages` act on their run's target, else the
 // focused pane's session (`sessions.active`). Registers the Messages demo
 // step's page half.
@@ -47,14 +50,15 @@ export const mailboxPagePart: PagePart<typeof mailboxManifest> = {
       return row === undefined ? null : editableTitle(row.titles) || row.label;
     };
 
+    const kit = {
+      markdown: services.markdown,
+      keys: api.keys,
+      commands: kitCommandsOf(api),
+      platform: api.platform.os,
+      state: api.state.forLayouts,
+    };
     const section = createMessagesSection({
-      kit: {
-        markdown: services.markdown,
-        keys: api.keys,
-        commands: kitCommandsOf(api),
-        platform: api.platform.os,
-        state: api.state.forLayouts,
-      },
+      kit,
       log,
       view: (sessionId) => views.get(sessionId) ?? null,
       titleOf,
@@ -63,6 +67,19 @@ export const mailboxPagePart: PagePart<typeof mailboxManifest> = {
         api.commands.runFor(id, arg, runSessions),
     });
     chat.addSidePart(section.part);
+
+    const chatSessions = api.state.read(chatSessionSlot);
+    const blockLine = createBlockLine({
+      kit,
+      log,
+      blockOf: (sessionId) => chatSessions.get(sessionId)?.blocked ?? null,
+      waitingOf: (sessionId) =>
+        notTakenInCount(views.get(sessionId)?.mail ?? [], sessionId),
+      nameOf: (sessionId) => titleOf(sessionId) ?? sessionId,
+      now: () => services.clock.now(),
+    });
+    sessions.addRowPart(blockLine.part);
+    chatSessions.on((sessionId) => blockLine.changed(sessionId));
     registerDemoSteps(services, {
       activate: (sessionId) => sessions.activate(sessionId),
       showHubForNow: (sectionId) => chat.showHubForNow(sectionId),
@@ -71,16 +88,27 @@ export const mailboxPagePart: PagePart<typeof mailboxManifest> = {
       now: () => services.clock.now(),
     });
 
-    views.on((sessionId) => section.viewChanged(sessionId));
+    views.on((sessionId) => {
+      section.viewChanged(sessionId);
+      blockLine.changed(sessionId);
+    });
     rows.on((rowId) => section.rowChanged(rowId));
-    followRows(rows, { removed: (sessionId) => section.forget(sessionId) });
+    followRows(rows, {
+      removed(sessionId) {
+        section.forget(sessionId);
+        blockLine.forget(sessionId);
+      },
+    });
 
     api.layouts.show<Layout>({
       defaultLayout,
       defaultStylesheet,
       read: readMailboxLayout,
       userLayout: () => api.settings().layout,
-      setLayouts: (shown) => section.setLayouts(shown),
+      setLayouts(shown) {
+        section.setLayouts(shown);
+        blockLine.setLayouts(shown);
+      },
     });
 
     // The session a Messages command acts on: its run's target, else the

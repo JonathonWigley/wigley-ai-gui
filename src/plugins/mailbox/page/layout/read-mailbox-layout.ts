@@ -5,6 +5,8 @@ import type { Layout } from '../../layouts/layout';
 // missed here fails to compile.
 const LAYOUT_PARTS: Record<keyof Layout, true> = {
   messages: true,
+  blockLine: true,
+  blockTag: true,
 };
 
 // The mailbox layout a user's `layout.js` module exports as its default. A

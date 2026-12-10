@@ -2,6 +2,7 @@ import type {
   ChatEntry,
   ProcessActivity,
   SessionControl,
+  TurnBlock,
 } from '../../../contracts/agent';
 import type { Paths } from '../../../contracts/paths';
 import { NEEDS_YOU_ACTIVITY, type RowActivity } from '../../sessions/contract';
@@ -60,19 +61,33 @@ const WORKING_ACTIVITY: RowActivity = {
 };
 const DONE_ACTIVITY: RowActivity = { word: 'done', tone: 'success', rank: 10 };
 const ERROR_ACTIVITY: RowActivity = { word: 'error', tone: 'error', rank: 30 };
+const LIMIT_ACTIVITY: RowActivity = {
+  word: 'limit reached',
+  tone: 'warning',
+  rank: 35,
+  emphasis: 'raised',
+};
 
 // The activity chat sets on a session's row; null draws nothing. An idle
-// session whose subagents or background tasks still run shows working.
+// session whose subagents or background tasks still run shows working. A block
+// that ends by itself at a reset time shows limit reached; any other needs the
+// user.
 export function rowActivity(state: {
   activity: ProcessActivity;
   background: number;
   unseen: Unseen;
+  blocked: Pick<TurnBlock, 'resetsAt'> | null;
 }): RowActivity | null {
   if (state.activity === 'waiting') {
     return NEEDS_YOU_ACTIVITY;
   }
   if (isWorkRunning(state)) {
     return WORKING_ACTIVITY;
+  }
+  if (state.blocked !== null) {
+    return state.blocked.resetsAt === null
+      ? NEEDS_YOU_ACTIVITY
+      : LIMIT_ACTIVITY;
   }
   if (state.unseen === 'done') {
     return DONE_ACTIVITY;

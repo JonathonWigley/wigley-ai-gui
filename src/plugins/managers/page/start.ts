@@ -102,12 +102,14 @@ const CARD_TAG_SOURCES: Record<keyof ManagerCardTags, string> = {
   headless: 'managers.headless',
   profile: 'managers.profile',
   error: 'managers.error',
+  limit: 'managers.limit',
   needsYou: 'managers.needsYou',
 };
 const NO_CARD_TAGS: ManagerCardTags = {
   headless: null,
   profile: null,
   error: null,
+  limit: null,
   needsYou: null,
 };
 

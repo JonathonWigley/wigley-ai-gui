@@ -1,6 +1,8 @@
 // The mailbox layout contract: what a layout in `layouts/mailbox/<name>/layout.js` draws a session's messages with. In
 // the session hub's Messages section (chat's side part `mailbox.messages`), the app draws one `messages` while the
-// session's mailbox view holds any message, and nothing otherwise, which hides the section. The app sets
+// session's mailbox view holds any message, and nothing otherwise, which hides the section. On a side-bar row whose
+// agent's turns are refused (sessions' row part `mailbox.block`) it draws one `blockLine` under the title of a card,
+// a manager's included, and one `blockTag` on the title line of a slim row, and nothing on any other row. The app sets
 // `data-layout-owner="mailbox"` and `data-layout="<name>"` on the element the part returns, `<name>` being the layout
 // that drew it, so `[data-layout-owner="mailbox"][data-layout="<name>"] …` in a layout's CSS selects only its own part.
 //
@@ -9,7 +11,7 @@
 //   are chat's;
 // - no keys and no focus: the part takes neither;
 // - every redraw: on each change of the session's mailbox view, of a row's title and of the layouts, and on a
-//   message's toggle and a show-all. There is no timer, so times and day lines change only at a redraw.
+//   message's toggle and a show-all, and for a row also of what blocks it. There is no timer, so times and day lines change only at a redraw.
 import type { BaseKit } from '../../../shared/page/layout-host/kit';
 
 // One message as the section shows it. `time` is the local `HH:MM` it was sent; `day` its day line (`Today`,
@@ -39,6 +41,14 @@ export interface MessageItem {
   tags: readonly string[];
   reply: string | null;
   replyBy: string;
+}
+
+// What a row shows while its agent's turns are refused: `text` the whole line, `short` the same in a tag's room, and
+// `tone` `warning` for a limit that resets by itself, `attention` for what only the user ends.
+export interface BlockInput {
+  text: string;
+  short: string;
+  tone: 'warning' | 'attention';
 }
 
 // The messages shown, oldest first: the newest few until the user asks for all. `earlier` counts the messages held back
@@ -73,6 +83,8 @@ export interface Layout {
     input: MessagesInput,
     kit: MessagesKit,
   ): MailboxPart;
+  blockLine?(parent: HTMLElement, input: BlockInput, kit: BaseKit): MailboxPart;
+  blockTag?(parent: HTMLElement, input: BlockInput, kit: BaseKit): MailboxPart;
 }
 // Every member of Layout, required: the built-in `default` defines them all.
 export interface CompleteLayout extends Required<Layout> {}

@@ -21,7 +21,7 @@ function sources(...activities: RowActivity[]): RowActivitySource[] {
   }));
 }
 
-const SESSION = { headless: false };
+const SESSION = { headless: false, blocked: null };
 const QUIET: ManagerCardFacts = {
   activities: [],
   marked: false,
@@ -52,6 +52,17 @@ describe('managerCardTags', () => {
       case: 'headless',
       facts: { ...QUIET, session: { ...SESSION, headless: true } },
       text: 'Headless, p',
+    },
+    {
+      case: 'a limit that resets by itself',
+      facts: {
+        ...QUIET,
+        session: {
+          ...SESSION,
+          blocked: { reason: 'limit', message: 'x', resetsAt: 9 },
+        },
+      },
+      text: 'p, Limit reached',
     },
     {
       case: 'held with none waiting',

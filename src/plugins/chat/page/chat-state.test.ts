@@ -192,9 +192,29 @@ describe('chat state', () => {
   ] as const)(
     'rowActivity_ActivityBackgroundAndUnseen_TheRowsWord: $activity, background $background, unseen $unseen → $expected',
     ({ activity, background, unseen, expected }) => {
-      expect(rowActivity({ activity, background, unseen })?.word ?? null).toBe(
-        expected,
-      );
+      expect(
+        rowActivity({ activity, background, unseen, blocked: null })?.word ??
+          null,
+      ).toBe(expected);
+    },
+  );
+
+  // Breaks if a block hides a turn that runs, or an unseen end hides a block.
+  it.each([
+    { activity: 'idle', resetsAt: 9, expected: 'limit reached' },
+    { activity: 'idle', resetsAt: null, expected: 'needs you' },
+    { activity: 'working', resetsAt: 9, expected: 'working' },
+  ] as const)(
+    'rowActivity_Blocked: $activity, resets at $resetsAt → $expected',
+    ({ activity, resetsAt, expected }) => {
+      const shown = rowActivity({
+        activity,
+        background: 0,
+        unseen: 'done',
+        blocked: { resetsAt },
+      });
+
+      expect(shown?.word).toBe(expected);
     },
   );
 

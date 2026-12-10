@@ -456,6 +456,7 @@ describe('managersPagePart', () => {
           'managers.headless',
           'managers.profile',
           'managers.error',
+          'managers.limit',
           'managers.needsYou',
         ],
       ],
