@@ -242,6 +242,28 @@ Defects seen in a drive run, a transcript or the user's own use.
   relaunch path), then either stop the double start or have the join count measures runs. Code:
   `src/plugins/factory/main/schedule-join.ts`. Source session: Claude Code 07006900-6fe0-4781-aa13-c0a21c0846a4 in
   wigley-ai-gui.
+- **A session Claude refuses for good is retried for ever** — *needs a decision*: auri 1.76.0 stops mail to a session at a
+  limit, with a full context or signed out. Every other API error is retried after 30 s, doubling to every 15 minutes
+  with no end (`src/plugins/mailbox/main/delivery.ts`). A refusal no retry can clear, such as "Haiku 5.5 can't help with
+  this. Start a new session to continue", so costs one refused request per try, and the row never says it is stuck. A
+  passing outage must still recover by itself. The user put it off on 2026-12-10 before answering three questions:
+  - **When retries stop.** Claude Code names a kind on nearly every error. Final: a safety refusal, a conversation the
+    API rejects, a request too large, a model missing or not allowed, an organisation's policy, a turned-off API key.
+    Passing: overloaded, server, connection, sleep, a short throttle. Unclear: the `unknown` kind, an empty reply, a
+    reply cut off at its length limit, no kind. Recommended: a final refusal stops at the first try, a passing error is
+    retried until it passes, and an unclear one stops after 8 failed tries in a row (about 45 minutes), a count that any
+    working turn or user message restarts.
+  - **What the row says.** Recommended: *Needs you* with Claude's own words on up to two lines and the rest in the
+    tooltip, opening with "Failed 8 times" after the tries; a worker's slim row shows a "Refused" tag. Today's lines are in
+    `src/plugins/mailbox/page/block-line-model.ts`.
+  - **What starts the mail again.** Recommended: the user's message, a clear, a compaction, or a change of model, which
+    ends no block today (`src/plugins/chat/main/chat-sessions.ts`). It gets one try, and a second refusal stops the row
+    again.
+
+  Known kinds are told apart in `src/plugins/claude-code/main/turn-block.ts`. The one real safety refusal in the kept
+  transcripts (2026-11-04) carried the kind `invalid_request` and the stop reason `refusal`. A message Claude had begun to
+  answer when it refused is already in the conversation, so it is not sent again. Source: the mailbox loop fix in auri
+  1.76.0, filed by the Auri Engine manager.
 
 ## Harness seams
 
