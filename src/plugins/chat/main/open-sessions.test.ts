@@ -43,6 +43,7 @@ const TWO_SESSIONS: SavedSessions = {
       instructions: ['own note'],
       typed: ['yes'],
       owner: 'practice',
+      unblockedAt: 5000,
     },
     {
       hostSessionId: 's-beta',
@@ -73,6 +74,7 @@ const TWO_SESSIONS: SavedSessions = {
       instructions: [],
       typed: [],
       owner: null,
+      unblockedAt: null,
     },
   ],
   selectedHostSessionId: 's-beta',
@@ -106,6 +108,7 @@ const ONE_SESSION: SavedSessions = {
       instructions: [],
       typed: [],
       owner: null,
+      unblockedAt: null,
     },
   ],
   selectedHostSessionId: null,
@@ -178,6 +181,7 @@ describe('createOpenSessions', () => {
             instructions: [],
             typed: [],
             owner: null,
+            unblockedAt: null,
           },
         ],
         selectedHostSessionId: null,
@@ -262,6 +266,16 @@ describe('createOpenSessions', () => {
       text: withSessions([{ ...TWO_SESSIONS.sessions[0], owner: undefined }]),
       expected: {
         sessions: [{ ...TWO_SESSIONS.sessions[0], owner: null }],
+        selectedHostSessionId: null,
+      },
+    },
+    {
+      file: 'a session without unblockedAt',
+      text: withSessions([
+        { ...TWO_SESSIONS.sessions[0], unblockedAt: undefined },
+      ]),
+      expected: {
+        sessions: [{ ...TWO_SESSIONS.sessions[0], unblockedAt: null }],
         selectedHostSessionId: null,
       },
     },
@@ -506,6 +520,10 @@ describe('createOpenSessions', () => {
     {
       file: 'headless a string',
       text: withSessions([{ ...TWO_SESSIONS.sessions[0], headless: 'yes' }]),
+    },
+    {
+      file: 'unblockedAt a string',
+      text: withSessions([{ ...TWO_SESSIONS.sessions[0], unblockedAt: 'now' }]),
     },
     {
       file: 'typed holding a number',

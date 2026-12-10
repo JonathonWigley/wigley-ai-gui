@@ -399,9 +399,9 @@ interview on 2026-10-23; this file is the record of both.
     of the user's message, except, on a chat-only row, a text that carries mail (Mail, below) and an app note: a
     block from `[note from app:<plugin>]` to `[end of note]` (`src/shared/app-note.ts`), written for the agent alone.
     A turn that starts with no write — Claude's own turn after a background task ends, with no write since the row
-    last went idle — asks the readers at its `turnStarted` and writes their texts by `sendIntoTurn` alone, never by
-    `send`: `delivered` runs only when it resolves true, and the texts stay owed otherwise. While that write is
-    unsettled chat asks no reader for the row. A `turnStarted` raised while a compaction runs asks no reader.
+    last went idle — asks the readers at its `turnStarted` and writes their texts into that turn alone, never by
+    `send`: `delivered` runs once the agent takes the write in, and a write it only queued in a turn that is then
+    refused hears `returned`. While that write is unsettled chat asks no reader for the row. A `turnStarted` raised while a compaction runs asks no reader.
   - **Mail**: the mailbox (`docs/features/mailbox/design.md`) is chat's only sender of app and agent mail, through
     its chat transport (§ Delivery, The transport seam). Every message an agent or the app sends a session reaches
     chat that way; chat has no send of its own between sessions. A message that carries mail lists each mail message

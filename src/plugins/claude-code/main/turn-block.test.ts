@@ -107,6 +107,52 @@ describe('turnBlocked', () => {
       blocks: [{ reason: 'contextFull', message: 'Stopped', resetsAt: null }],
     },
     {
+      case: 'another limit met by an automatic compaction',
+      lines: [
+        apiError({ error: 'invalid_request' }),
+        errorResult(
+          "Prompt is too long · automatic compaction failed: You're out of usage credits",
+          { terminal_reason: 'prompt_too_long' },
+        ),
+      ],
+      blocks: [
+        {
+          reason: 'limit',
+          message:
+            "Prompt is too long · automatic compaction failed: You're out of usage credits",
+          resetsAt: null,
+        },
+      ],
+    },
+    {
+      case: 'a server error met by an automatic compaction',
+      lines: [
+        apiError({ error: 'invalid_request' }),
+        errorResult(
+          'Prompt is too long · automatic compaction failed: API Error: 529 Overloaded',
+          { terminal_reason: 'prompt_too_long' },
+        ),
+      ],
+      blocks: [],
+    },
+    {
+      case: 'a compaction the API rejects',
+      lines: [
+        apiError({ error: 'invalid_request' }),
+        errorResult(
+          'Prompt is too long · automatic compaction failed: API Error: 400 too long',
+        ),
+      ],
+      blocks: [
+        {
+          reason: 'contextFull',
+          message:
+            'Prompt is too long · automatic compaction failed: API Error: 400 too long',
+          resetsAt: null,
+        },
+      ],
+    },
+    {
       case: 'a signed out account',
       lines: [
         apiError({ error: 'authentication_failed' }),

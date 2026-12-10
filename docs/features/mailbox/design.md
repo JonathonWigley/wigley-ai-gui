@@ -180,7 +180,11 @@ was started again hundreds of times over one message.
 - **A refusal that lasts**: a usage or spend limit, a full context, a sign-in. The harness adapter reports it as
   `turnBlocked` and chat keeps it on the row as `ChatSessionInfo.blocked` (`reason`, `message`, `resetsAt`), which the
   transport reads: a blocked row takes no mail. The block ends when the user sends a message, compacts, clears or signs
-  in, or one minute after `resetsAt`, when the waiting mail is tried once; another refusal blocks the row again.
+  in, or one minute after `resetsAt`, when the waiting mail is tried once; another refusal blocks the row again. Chat
+  checks the block again at the write, so mail picked before a re-attach showed it, or queued behind a compaction, comes
+  back unsent. A block that a sign-in or a reset ended stays ended over an app restart (`unblockedAt`, saved with the
+  row). A compaction the app runs ends the block only once it is done. A full context whose automatic compaction failed
+  is read by why it failed: a limit and a sign-in as themselves, a server or connection error as one to try again.
 - **Any other return**: the row's mail waits 30 seconds, then twice as long after each return in a row, up to 15
   minutes. A batch taken in starts the waits over.
 - **One copy in the conversation**: a refused message stays in the conversation, so each retry sent whole would add a

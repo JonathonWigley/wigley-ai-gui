@@ -350,6 +350,7 @@ function record(
     instructions: [],
     typed: [],
     owner: null,
+    unblockedAt: null,
     ...fields,
   };
 }
@@ -4873,6 +4874,7 @@ describe('createChatSessions saved sessions', () => {
         instructions: [],
         typed: [],
         owner: null,
+        unblockedAt: null,
       },
     ]);
   });
@@ -6510,6 +6512,7 @@ describe('createChatSessions clear', () => {
           instructions: [],
           typed: [],
           owner: null,
+          unblockedAt: null,
         },
       ],
       selectedHostSessionId: 'fake-session-2',
@@ -11495,6 +11498,17 @@ describe('createChatSessions send prefix', () => {
       },
       written: ['NOTE'],
       asked: 1,
+      delivered: 0,
+    },
+    {
+      given: "the agent's own turn, its write taken in",
+      act: (test: Silent) => {
+        test.processes[0].events.activity('working');
+        test.processes[0].events.messageQueued('user-1');
+        test.processes[0].events.entry(userEntry('user-1', 'NOTE', 'received'));
+      },
+      written: ['NOTE'],
+      asked: 1,
       delivered: 1,
     },
     {
@@ -11679,8 +11693,10 @@ describe('createChatSessions mail', () => {
         test.processes[0].events.activity('working');
         await flush();
         test.processes[0].events.messageQueued('user-1');
+        steps.push('queued');
+        takeInWrite(test, 0);
       },
-      expected: ['prefix delivered 7 t1'],
+      expected: ['queued', 'prefix delivered 7 t1'],
     },
   ])('mail_TakenIn: $route', async (row) => {
     const test = await startedSilent();
@@ -11754,6 +11770,18 @@ describe('createChatSessions mail', () => {
       },
       expected: ['prefix returned 7'],
       box: ['hi'],
+    },
+    {
+      route: 'a prefix queued into a turn the agent began that is refused',
+      act: async (test, steps) => {
+        test.chat.addSendPrefix(mailPrefix(7, steps));
+        test.processes[0].events.activity('working');
+        test.processes[0].events.messageQueued('user-1');
+        test.processes[0].events.entry(
+          userEntry('user-1', test.written[0].text, 'notReceived'),
+        );
+      },
+      expected: ['prefix returned 7'],
     },
     {
       route: 'a prefix whose write throws',
@@ -15305,20 +15333,173 @@ describe('a row whose turns are refused', () => {
     expect(eventsOf(test, 'unblocked')).toHaveLength(1);
   });
 
-  // Breaks if a limit still refusing past the reset it names is tried for ever.
-  it('limitPastItsReset_WaitsForTheUser', async () => {
-    const test = await started();
-    const block: TurnBlock = {
-      reason: 'limit',
-      message: FAKE_LIMIT_ERROR,
-      resetsAt: 999,
-    };
+  // Breaks if a limit still refusing past the reset it names is tried for ever,
+  // or one refused around its reset is not tried once more.
+  it.each([
+    { when: 'past the grace', now: 61_000, resetsAt: null, waits: 0 },
+    { when: 'within the grace', now: 60_999, resetsAt: 1000, waits: 1 },
+  ])(
+    'limitAfterItsReset_WaitsForTheUserOnlyPastTheGrace: $when',
+    async ({ now, resetsAt, waits }) => {
+      const test = await started();
+      const block: TurnBlock = {
+        reason: 'limit',
+        message: FAKE_LIMIT_ERROR,
+        resetsAt: 1000,
+      };
+      test.setNow(now);
 
-    test.process.events.agentEvent({ type: 'turnBlocked', at: 1000, block });
+      test.process.events.agentEvent({ type: 'turnBlocked', at: now, block });
 
-    expect(blockedOf(test)).toEqual({ ...block, resetsAt: null });
-    expect(test.retryTimers.armed.size).toBe(0);
+      expect(blockedOf(test)).toEqual({ ...block, resetsAt });
+      expect(test.retryTimers.armed.size).toBe(waits);
+    },
+  );
+
+  const SIGNED_OUT: TurnBlock = {
+    reason: 'signIn',
+    message: 'Please run /login',
+    resetsAt: null,
+  };
+  const OWED_MAIL: UserMessage = {
+    text: MAIL_FROM_PLANNER,
+    images: [],
+    mail: [
+      {
+        id: 3,
+        from: 'Planner',
+        kind: 'note',
+        subject: 'run the tests',
+        copy: false,
+        event: false,
+      },
+    ],
+  };
+  // A row re-attached to a process whose log ends on a refusal at 1000.
+  const reattached = (fields: Partial<SavedSession> = {}) => {
+    const test = setUp();
+    test.harness.scriptAttach('p1', {
+      outcome: 'process',
+      turns: 0,
+      replay: (events) =>
+        events.agentEvent({
+          type: 'turnBlocked',
+          at: 1000,
+          block: SIGNED_OUT,
+        }),
+    });
+    restoreOne(test, hostedRecord(fields), [hostedP1()]);
+    return test;
+  };
+
+  // Breaks if mail sent before the replay shows the block starts the row.
+  it('attachReplayingABlock_HandsWaitingMailBack', async () => {
+    const test = reattached();
+
+    const turn = await test.chat.sendForReview(ROW_ID, OWED_MAIL);
+
+    expect(turn).toBeNull();
+    expect(test.chat.sessions()[0].blocked).toEqual(SIGNED_OUT);
+    expect(attachedOf(test)[0].calls).toEqual([]);
   });
+
+  it.each([
+    { unblockedAt: 2000, isBlocked: false },
+    { unblockedAt: 999, isBlocked: true },
+  ])(
+    'attachReplayingABlock_EndedAt($unblockedAt)_BlocksOnlyAfterIt',
+    async ({ unblockedAt, isBlocked }) => {
+      const test = reattached({ unblockedAt });
+      await flush();
+
+      expect(test.chat.sessions()[0].blocked !== null).toBe(isBlocked);
+    },
+  );
+
+  it('signedIn_SavesWhenTheBlockEnded', async () => {
+    const test = await limited();
+    test.chat.restore(NOTHING_SAVED, []);
+    test.setNow(4000);
+
+    test.chat.signedIn('personal');
+
+    expect(test.saved.last()?.sessions[0].unblockedAt).toBe(4000);
+  });
+
+  // Breaks if mail queued behind a compaction goes out once its turn is
+  // refused.
+  it('turnBlocked_HandsQueuedMailBackAndKeepsTheUsersMessage', async () => {
+    const test = await started();
+    test.activity('working');
+    test.process.events.agentEvent(compactionStartedEvent('harness'));
+    const turn = test.chat.sendForReview(ROW_ID, OWED_MAIL);
+    await test.chat.send(ROW_ID, { text: 'mine', images: [], byUser: true });
+    const queuedBefore = test.chat.sessions()[0].queued.length;
+
+    test.process.events.agentEvent({
+      type: 'turnBlocked',
+      at: 1000,
+      block: SIGNED_OUT,
+    });
+
+    expect(queuedBefore).toBe(2);
+    expect(await turn).toBeNull();
+    expect(test.chat.sessions()[0].queued.map(({ text }) => text)).toEqual([
+      'mine',
+    ]);
+  });
+
+  // Breaks if a compaction that failed frees a row whose turns are still
+  // refused.
+  it('appCompaction_EndsTheBlockOnlyOnceDone', async () => {
+    const test = await started();
+    test.process.events.agentEvent({
+      type: 'turnBlocked',
+      at: 1000,
+      block: SIGNED_OUT,
+    });
+    test.harness.holdCompactions();
+    test.chat.compact(ROW_ID, 'tidy');
+
+    test.process.events.agentEvent({ type: 'turnEnded', at: 2000 });
+    const afterTurn = blockedOf(test);
+    test.process.events.agentEvent(compactionEndedEvent('failed'));
+    const afterFailed = blockedOf(test);
+    test.process.events.agentEvent(compactionEndedEvent('done'));
+
+    expect(afterTurn).toEqual(SIGNED_OUT);
+    expect(afterFailed).toEqual(SIGNED_OUT);
+    expect(blockedOf(test)).toBeNull();
+  });
+
+  it.each([
+    {
+      call: 'sendIntoTurn' as const,
+      message: { text: 'yes', images: [], byUser: true as const },
+      userSends: 1,
+    },
+    {
+      call: 'sendForReview' as const,
+      message: { text: 'yes', images: [], byUser: true as const },
+      userSends: 1,
+    },
+    {
+      call: 'sendIntoTurn' as const,
+      message: { text: 'yes', images: [] },
+      userSends: 0,
+    },
+  ])(
+    'writeIntoTurn_EmitsUserSentOnlyForTheUsersWords: $call $userSends',
+    async ({ call, message, userSends }) => {
+      const test = await started();
+      test.activity('working');
+
+      void test.chat[call](ROW_ID, message);
+      await flush();
+
+      expect(eventsOf(test, 'userSent')).toHaveLength(userSends);
+    },
+  );
 
   it.each<{
     by: string;

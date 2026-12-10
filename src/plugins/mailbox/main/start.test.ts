@@ -311,6 +311,31 @@ describe('mail of an interrupted row', () => {
     await test.harness.stop();
   });
 
+  // Breaks if a message the user sent while the mailbox loads leaves the hold
+  // of an earlier run up.
+  it('is released by a message sent before the mailbox loaded', async () => {
+    const loading = deferred<void>();
+    const store = createMemoryMailStore();
+    await store.writeHolds([WORKER]);
+    const test = startMailbox({
+      store: {
+        ...store,
+        load: async () => {
+          await loading.promise;
+          return store.load();
+        },
+      },
+      rowIds: [WORKER],
+    });
+
+    test.harness.emit('chat.userSent', { sessionId: WORKER });
+    loading.resolve();
+    await settle();
+
+    expect(test.heldCountOf(WORKER)).toBeNull();
+    await test.harness.stop();
+  });
+
   it("goes out with a new message from the worker's manager", async () => {
     const test = await interrupted();
 

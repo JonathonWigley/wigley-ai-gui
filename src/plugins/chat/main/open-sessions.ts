@@ -83,6 +83,10 @@ export interface SavedSession {
   // The plugin the row belongs to; null for a row with none, and in a file
   // written without it.
   owner: string | null;
+  // When the row's block last ended with no turn, epoch ms: a replayed refusal
+  // from before it blocks nothing. Null for never, and in a file written
+  // without it.
+  unblockedAt: number | null;
 }
 
 // The titles of a session that has none.
@@ -114,7 +118,8 @@ type LaterSavedField =
   | 'headless'
   | 'instructions'
   | 'typed'
-  | 'owner';
+  | 'owner'
+  | 'unblockedAt';
 
 type StoredSession = Omit<SavedSession, LaterSavedField> &
   Partial<Pick<SavedSession, LaterSavedField>>;
@@ -288,7 +293,10 @@ function isStoredSession(value: unknown): value is StoredSession {
     (value.headless === undefined || typeof value.headless === 'boolean') &&
     isOptionalStrings(value.instructions) &&
     isOptionalStrings(value.typed) &&
-    isOptionalId(value.owner)
+    isOptionalId(value.owner) &&
+    (value.unblockedAt === undefined ||
+      value.unblockedAt === null ||
+      typeof value.unblockedAt === 'number')
   );
 }
 
@@ -353,6 +361,7 @@ function parseSavedSessions(text: string, log: PluginLog): SavedSessions {
       instructions: stored.instructions ?? [],
       typed: stored.typed ?? [],
       owner: stored.owner ?? null,
+      unblockedAt: stored.unblockedAt ?? null,
     })),
     selectedHostSessionId,
   };

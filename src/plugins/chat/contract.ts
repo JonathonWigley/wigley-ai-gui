@@ -1012,7 +1012,8 @@ export interface ChatMainExports {
   // settles nothing. Resolves null when the agent drops it or never sends it
   // to the model (its entry arrives `notReceived`), its process ends first,
   // it leaves the queue unsent, its row closes or clears, or its write into
-  // the turn fails. A message that resolved null as the agent dropped it, its
+  // the turn fails, and at once, unwritten, for mail to a row whose `blocked`
+  // is set. A message that resolved null as the agent dropped it, its
   // process ended, its row cleared or an interrupt took it out of the queue
   // comes back nowhere, neither queue nor box: the caller holds it. `send`'s
   // refusals reject, and so does a session chat does not hold at the call; one
@@ -1088,7 +1089,7 @@ export interface ChatMainExports {
   // with it, then, when message text that is not mail follows, MAIL_END_LINE,
   // then the message; slash text asks no reader. Writes into a running turn
   // and a launch's first message ask none. A turn that starts with no write
-  // since the row went idle gets the texts by `sendIntoTurn` alone. A reader
+  // since the row went idle gets the texts by a write into it alone. A reader
   // that throws is logged and counts as null. Disposing the handle removes
   // only this reader.
   addSendPrefix(

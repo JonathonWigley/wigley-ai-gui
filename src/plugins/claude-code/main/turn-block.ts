@@ -27,9 +27,18 @@ const CONTEXT_TERMINAL_REASONS: ReadonlySet<string> = new Set([
   'rapid_refill_breaker',
 ]);
 
-// Claude prints both with the class `invalid_request` and no code.
+// Claude prints it with the class `invalid_request` and no code, alone or with
+// why its automatic compaction failed.
 const PROMPT_TOO_LONG = /^Prompt is too long\b/;
-const COMPACTION_HIT_LIMIT = /automatic compaction failed: You've hit your\b/;
+const COMPACTION_FAILED = 'automatic compaction failed: ';
+// How Claude opens each text of a plan, spend or credit limit (CLI 2.1.327).
+const LIMIT_TEXT =
+  /^(?:You've (?:hit|reached) your|You're out of (?:extra usage|usage credits)|Your org is out of usage|Your seat type doesn't include|Your usage allocation has been disabled|Your group's usage limit is set to|This service is disabled for your org|[A-Z]\w+(?: [^·\n]{1,40})? requires usage credits)/;
+const SIGN_IN_TEXT = /\/login\b/;
+// Why a compaction failed that the next try may get past: any API error but a
+// request the API rejects, and a connection that failed or fell silent.
+const PASSING_TEXT =
+  /^API Error(?!: 4(?!08|29)\d\d)|timed? ?out|connection|overloaded|no response/i;
 
 // When the plan window refusing the account's requests resets, epoch ms, read
 // from a `rate_limit_info`; null when it names no time, and while requests
@@ -48,6 +57,13 @@ export function errorRefusedUntil(apiError: Json): number | null {
   return refusedUntil(asJson(params.rate_limit_info));
 }
 
+// Why the turn's automatic compaction failed, as Claude's error text names it;
+// null for any other text.
+function compactionFailureOf(text: string): string | null {
+  const start = text.indexOf(COMPACTION_FAILED);
+  return start === -1 ? null : text.slice(start + COMPACTION_FAILED.length);
+}
+
 function blockReasonOf(
   apiError: Json,
   result: Json,
@@ -55,15 +71,22 @@ function blockReasonOf(
 ): TurnBlockReason | null {
   const errorClass = asString(apiError.error);
   const code = asString(apiError.api_error) || asString(result.api_error);
+  const compactionFailure = compactionFailureOf(text);
   const isLimit =
     LIMIT_CODES.has(code) ||
     LIMIT_CLASSES.has(errorClass) ||
-    COMPACTION_HIT_LIMIT.test(text);
+    LIMIT_TEXT.test(compactionFailure ?? text);
   if (isLimit) {
     return 'limit';
   }
-  if (SIGN_IN_CLASSES.has(errorClass)) {
+  const isSignedOut =
+    SIGN_IN_CLASSES.has(errorClass) ||
+    SIGN_IN_TEXT.test(compactionFailure ?? '');
+  if (isSignedOut) {
     return 'signIn';
+  }
+  if (PASSING_TEXT.test(compactionFailure ?? '')) {
+    return null;
   }
   const isContextFull =
     CONTEXT_CODES.has(code) ||

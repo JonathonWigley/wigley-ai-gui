@@ -101,6 +101,8 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
     let appEvents: Disposable | null = null;
     let retention: Disposable | null = null;
     let isStopped = false;
+    // The holds and releases that came before the mailbox loaded, in order.
+    const untilLoaded: (() => void)[] = [];
     const replies = createReplyKeeper();
 
     const titleOf = (rowId: string): string => {
@@ -214,6 +216,7 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
         },
       });
       real = mailbox;
+      untilLoaded.splice(0).forEach((act) => act());
       await chat.restored();
       if (isStopped) {
         throw new Error('the mailbox stopped');
@@ -277,20 +280,21 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
       return mailboxForSend(request, mailbox).service.send(request);
     };
 
-    const hold = (mailbox: Mailbox, rowId: string): void => {
-      mailbox.delivery.hold(rowId);
-      publishView(rowId);
-    };
-    const holdRow = (rowId: string): void => {
+    // Runs `act` on the row's delivery now, or once the mailbox has loaded.
+    const onDelivery = (
+      rowId: string,
+      act: (delivery: DeliveryQueue) => void,
+    ): void => {
       const mailbox = mailboxOf(rowId);
-      if (mailbox !== null) {
-        hold(mailbox, rowId);
+      if (mailbox === null) {
+        untilLoaded.push(() => onDelivery(rowId, act));
         return;
       }
-      ready
-        .then((loaded) => hold(mailboxOf(rowId) ?? loaded, rowId))
-        .catch(() => undefined);
+      act(mailbox.delivery);
+      publishView(rowId);
     };
+    const holdRow = (rowId: string): void =>
+      onDelivery(rowId, (delivery) => delivery.hold(rowId));
     const releaseRow = async (rowId: string): Promise<number | null> => {
       const mailbox = mailboxOf(rowId) ?? (await ready);
       const waiting = await mailbox.delivery.release(rowId);
@@ -323,8 +327,9 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
     });
     api.events.on('chat.userSent', ({ sessionId }) => {
       if (!isManager(sessionId)) {
-        mailboxOf(sessionId)?.delivery.releaseToNextTurn(sessionId);
-        publishView(sessionId);
+        onDelivery(sessionId, (delivery) =>
+          delivery.releaseToNextTurn(sessionId),
+        );
       }
     });
 

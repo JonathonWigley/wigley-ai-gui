@@ -104,7 +104,7 @@ import {
 import type { RecentFolders } from './recent-folders';
 import type { ResolvedRole, RoleCatalog } from './roles';
 import type { ToolCallers } from './tool-callers';
-import { blockNoticeText, createBlockResets } from './turn-blocks';
+import { blockNoticeText, createBlockResets, isResetOver } from './turn-blocks';
 import {
   type ResolvedFolder,
   rootSpellings,
@@ -933,6 +933,9 @@ interface HeldSession {
   // The plugin the row belongs to, passed to sessions at open; null for none.
   // Saved with the row, kept across a clear.
   owner: string | null;
+  // When `unblock` last ended the row's block, epoch ms: a replayed refusal
+  // from before it blocks nothing. Saved with the row.
+  unblockedAt: number | null;
   // A process start records the row's folder in the recent folders; false for
   // a row started from a project, whose folder the Project step already offers,
   // and for an ephemeral row.
@@ -1197,6 +1200,7 @@ function adoptedRecordOf(
     instructions: [...run.instructions],
     typed: [],
     owner: run.owner,
+    unblockedAt: null,
   };
 }
 
@@ -1352,6 +1356,7 @@ function savedSessionOf(
     instructions: [...session.instructions],
     typed: [...session.typed],
     owner: session.owner,
+    unblockedAt: session.unblockedAt,
   };
 }
 
@@ -1665,16 +1670,22 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     blockResets.set(session.sessionId, blocked?.resetsAt ?? null);
   }
 
-  // A replayed limit whose reset has passed blocks nothing. A live one was
-  // refused after the reset it names, so it waits on the user.
+  // A replayed refusal whose reset has passed, or whose block already ended,
+  // blocks nothing. A live one past the reset it names waits on the user. The
+  // mail still queued goes back to the mailbox, so no idle writes it.
   function turnBlocked(
     session: HeldSession,
-    block: TurnBlock,
+    event: Extract<AgentEvent, { type: 'turnBlocked' }>,
     isReplayed: boolean,
   ) {
+    const { block } = event;
     const now = deps.clock.now();
-    const isPastReset = block.resetsAt !== null && block.resetsAt <= now;
-    if (isPastReset && isReplayed) {
+    const isPastReset =
+      block.resetsAt !== null && isResetOver(block.resetsAt, now);
+    const hasEnded =
+      isPastReset ||
+      (session.unblockedAt !== null && event.at <= session.unblockedAt);
+    if (isReplayed && hasEnded) {
       return;
     }
     const blocked = isPastReset ? { ...block, resetsAt: null } : block;
@@ -1682,7 +1693,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     log(`${session.sessionId} blocked (${blocked.reason}): ${blocked.message}`);
     if (!isReplayed) {
       addNotice(session, blockNoticeText(blocked, now), 'info');
+      returnUnsent(session, carriesMail);
     }
+  }
+
+  // Whether `message` is mail the row takes none of while its turns are
+  // refused: its follower settles null, and the mailbox owes it again.
+  function refusesMail(session: HeldSession, message: UserMessage): boolean {
+    return session.slots.info().blocked !== null && carriesMail(message);
   }
 
   // Ends the row's block with no turn of its own, and says so.
@@ -1690,7 +1708,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (session.slots.info().blocked === null) {
       return;
     }
+    session.unblockedAt = deps.clock.now();
     setBlocked(session, null);
+    save();
     log(`${session.sessionId} unblocked: ${why}`);
     deps.emit('unblocked', { sessionId: session.sessionId });
   }
@@ -2135,13 +2155,17 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     settleReviewsAwaitingTurn(session, null);
   }
 
-  // Takes every row not sent now out of the queue and returns its message as
-  // `returnMessages` does, oldest first; writes nothing when none is unsent.
-  // Each row's follower settles null, and a `sendForReview` call's message goes
-  // back to its caller alone, never to the box.
-  function returnUnsent(session: HeldSession) {
+  // Takes every row not sent now that `isReturned` picks out of the queue and
+  // returns its message as `returnMessages` does, oldest first; writes nothing
+  // when there is none. Each row's follower settles null, and a
+  // `sendForReview` call's message goes back to its caller alone, never to the
+  // box.
+  function returnUnsent(
+    session: HeldSession,
+    isReturned: (row: QueuedMessage) => boolean = () => true,
+  ) {
     const queued = session.slots.queued();
-    const unsent = queued.filter(isUnsent);
+    const unsent = queued.filter((row) => isUnsent(row) && isReturned(row));
     if (unsent.length === 0) {
       return;
     }
@@ -2829,11 +2853,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           }
         }
         const endsALiveTurn = isLiveEvent && event.type === 'turnEnded';
-        if (endsALiveTurn) {
+        // The end of an app compaction alone says nothing of the row's turns:
+        // its `compactionEnded` ends the block once it is done.
+        if (endsALiveTurn && !session.isOnlyAppCompaction) {
           setBlocked(session, null);
         }
         if (isLiveEvent && event.type === 'turnBlocked') {
-          turnBlocked(session, event.block, replay.isReplaying);
+          turnBlocked(session, event, replay.isReplaying);
         }
         if (endsALiveTurn && !replay.isReplaying) {
           readBranch(session);
@@ -2844,9 +2870,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         }
         if (isLiveEvent && event.type === 'compactionEnded') {
           if (event.outcome === 'done') {
-            if (session.slots.info().blocked?.reason === 'contextFull') {
-              setBlocked(session, null);
-            }
+            setBlocked(session, null);
             contextReset(session);
           }
           compactionEnded(session, event.outcome, replay.isReplaying);
@@ -2987,6 +3011,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       instructions: readonly string[];
       typed: readonly string[];
       owner: string | null;
+      unblockedAt: number | null;
       recordsRecentFolder: boolean;
       ephemeral: boolean;
     },
@@ -3129,6 +3154,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       instructions: opening.instructions,
       typed: [...opening.typed],
       owner,
+      unblockedAt: opening.unblockedAt,
       recordsRecentFolder: opening.recordsRecentFolder,
       ephemeral: opening.ephemeral,
     };
@@ -4202,6 +4228,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         instructions: opening.instructions,
         typed: [],
         owner: opening.owner,
+        unblockedAt: null,
         recordsRecentFolder: opening.recordsRecentFolder,
         ephemeral: opening.ephemeral,
       },
@@ -4279,6 +4306,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         instructions: opening.instructions,
         typed: [],
         owner: opening.owner,
+        unblockedAt: null,
         recordsRecentFolder: true,
         ephemeral: false,
       },
@@ -4411,6 +4439,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (message.byUser === true) {
       userSent(session);
     }
+    if (refusesMail(session, message)) {
+      log(`mail not sent to ${sessionId}: its turns are refused`);
+      return;
+    }
     session.interruptHold = null;
     if (waits(session)) {
       followReview(session, queue(session, message).id, review);
@@ -4424,15 +4456,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     );
   }
 
-  // A follower that settles nothing of its own, for the send prefixes a write
-  // takes.
-  function trackerOf(): ReviewCall {
-    return {
-      settle: () => undefined,
-      isFollowed: false,
-      prefixes: [],
-      holdsRound: false,
-    };
+  // A follower for the send `prefixes` a write takes, calling `settled` once
+  // they have heard.
+  function trackerOf(
+    prefixes: SendPrefix[] = [],
+    settled: () => void = () => undefined,
+  ): ReviewCall {
+    return { settle: settled, isFollowed: false, prefixes, holdsRound: false };
   }
 
   // Writes `message` to a session that waits on nothing, or queues it behind
@@ -4816,6 +4846,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       );
       return Promise.resolve(false);
     }
+    if (message.byUser === true) {
+      userSent(session);
+    }
     const entryId = writeIntoTurn(session, message);
     if (entryId === null) {
       return Promise.resolve(false);
@@ -4897,9 +4930,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     refuseWhileWaiting(session);
-    if (!takesMessagesIntoTurn(session)) {
+    const isRefusedMail =
+      message.byUser !== true && refusesMail(session, message);
+    if (isRefusedMail || !takesMessagesIntoTurn(session)) {
       await sendSettled(sessionId, message, review);
       return;
+    }
+    if (message.byUser === true) {
+      userSent(session);
     }
     const entryId = writeIntoTurn(session, message);
     if (entryId !== null) {
@@ -5053,31 +5091,29 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return prefixes;
   }
 
-  // A turn the agent began on its own takes the owed texts by `sendIntoTurn`
-  // alone, never `send`, so nothing wakes the row. Resolving true, each prefix
-  // hears `delivered` with the row's turn; otherwise, a throw included,
-  // `returned`.
+  // A turn the agent began on its own takes the owed texts by a write into that
+  // turn alone, never `send`, so nothing wakes the row. The prefixes follow the
+  // written entry as a `sendForReview` call does: queued in a turn that is then
+  // refused, they hear `returned`.
   function sendPrefixIntoTurn(session: HeldSession) {
+    if (!takesMessagesIntoTurn(session)) {
+      return;
+    }
     const prefixes = readSendPrefixes(session);
     if (prefixes.length === 0) {
       return;
     }
-    const { sessionId } = session;
     const message = writtenMessageOf({ text: '', images: [] }, prefixes);
-    const settle = (isQueued: boolean) => {
-      tellPrefixes(prefixes, isQueued ? session.turnCount : null, log);
-    };
+    const tracker = trackerOf(prefixes, () => {
+      session.isPrefixIntoTurnUnsettled = false;
+    });
     session.isPrefixIntoTurnUnsettled = true;
-    void sendIntoTurn(sessionId, message)
-      .then(settle, (error: unknown) => {
-        log(
-          `send prefix not sent into the turn of ${sessionId}: ${errorText(error)}`,
-        );
-        settle(false);
-      })
-      .finally(() => {
-        session.isPrefixIntoTurnUnsettled = false;
-      });
+    const entryId = writeIntoTurn(session, message);
+    if (entryId === null) {
+      settleReview(tracker, null);
+      return;
+    }
+    followReview(session, entryId, tracker);
   }
 
   // The written message under `entryId` titles the row once its harness reports
@@ -5366,6 +5402,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           instructions: record.instructions,
           typed: record.typed,
           owner: record.owner,
+          unblockedAt: record.unblockedAt,
           recordsRecentFolder: true,
           ephemeral: false,
         },

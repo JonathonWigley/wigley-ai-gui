@@ -9,6 +9,11 @@ const RESET_GRACE_MS = 60_000;
 // days fires at once.
 const MAX_WAIT_MS = 15 * 60_000;
 
+// Whether a limit that names `resetsAt` should be over by `now`.
+export function isResetOver(resetsAt: number, now: number): boolean {
+  return now >= resetsAt + RESET_GRACE_MS;
+}
+
 // The notice a row shows once its turn is refused.
 export function blockNoticeText(block: TurnBlock, now: number): string {
   switch (block.reason) {
