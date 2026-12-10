@@ -43,7 +43,7 @@ export interface ManagersSeeded {
 // Below the home.
 const SEED_FOLDER = ['dev', 'managers-seed'];
 const MANAGER_FOLDER = 'boss';
-const MANAGER_TITLE = 'managers seed boss';
+export const DRIVE_MANAGER_TITLE = 'managers seed boss';
 const MAX_WORKERS = 8;
 
 const SEED_DESCRIPTION =
@@ -145,7 +145,7 @@ export function addDriveActions(
       connectedDirs.push(connectedDir);
     }
 
-    const managerId = await deps.launch(managerDir, MANAGER_TITLE);
+    const managerId = await deps.launch(managerDir, DRIVE_MANAGER_TITLE);
     const manager: SeededRow = {
       rowId: managerId,
       hostSessionId: await deps.hostSessionIdOf(managerId),

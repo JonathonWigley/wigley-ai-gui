@@ -3,7 +3,7 @@ import type { Paths } from '../../../contracts/paths';
 import type { ProgramCandidate } from '../../../contracts/platform';
 import type { ProcessRunner } from '../../../contracts/processes';
 
-// The fixture's folder under the self-test's temp home.
+// The fixture's folder under the run's temp home.
 const FIXTURE_DIR = 'dev/managers-fixture';
 const SCRIPT_FILE = `${FIXTURE_DIR}/intake`;
 // The folder holding the fixture's one domain folder, which the initiatives watch watches.
@@ -17,8 +17,8 @@ export interface ManagersFixtureDeps {
   paths: Pick<Paths, 'join'>;
 }
 
-// Writes the stand-in `intake` under `homeDir`, the self-test's temp home: one domain ledger, `MANAGERS_FIXTURE_DOMAIN`,
-// whose charter names `managerTitle` and which holds no items, so the self-test's manager has a domain and takes
+// Writes the stand-in `intake` under `homeDir`, the temp home of a self-test or drive run: one domain ledger, `MANAGERS_FIXTURE_DOMAIN`,
+// whose charter names `managerTitle` and which holds no items, so the run's manager has a domain and takes
 // workers, while the domain-pending gate stays as it is. Returns the script's path.
 export async function writeManagersFixture(
   deps: ManagersFixtureDeps,

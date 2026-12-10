@@ -70,7 +70,7 @@ import {
 } from './domain-status';
 import { createDomainRebind } from './domain-rebind';
 import { nodesOfDomains, type RowNode } from './domain-tree';
-import { addDriveActions } from './drive-actions';
+import { addDriveActions, DRIVE_MANAGER_TITLE } from './drive-actions';
 import { createManagerHooks } from './hooks';
 import {
   createInitiativesWatch,
@@ -175,14 +175,16 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
   start(api: ManagersApi) {
     const { services } = api;
     const { log } = services;
-    // Under the self-test, `intake` is the fixture's stand-in, whose one domain names the self-test's manager, so its
-    // script attaches workers with the domain-pending gate in force and never reads the user's ledgers.
+    // Under the self-test and in a drive run, `intake` is the fixture's stand-in, whose one domain names the manager
+    // they start, so workers attach with the domain-pending gate in force and the user's ledgers are never read.
+    const driveTitle = api.drive === null ? null : DRIVE_MANAGER_TITLE;
+    const fixtureTitle = services.selfTest === null ? driveTitle : BOSS_TITLE;
     const processes =
-      services.selfTest === null
+      fixtureTitle === null
         ? services.processes
         : withStandInIntake(
             services.processes,
-            writeManagersFixture(services, services.homeDir, BOSS_TITLE),
+            writeManagersFixture(services, services.homeDir, fixtureTitle),
           );
     api.layouts.register({ layoutTypes });
     const chat = api.dependency(chatMainKey);
