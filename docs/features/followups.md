@@ -1500,3 +1500,8 @@ because the earlier items rewrite many of these tests anyway.
 - **The approval-question check reads only the body, in base forms** — *agent-ready*: `approvalWithoutApproves`
   matches `GATED_ACTION_WORDS` in the question body; the title and inflections (`pushes`, `merging`, `installed`)
   slip past it.
+- **The command matcher keeps which words were quoted** — *needs a feature plan*: `src/shared/command-match.ts`
+  strips quotes while it splits words, so a quoted word reads like a bare one. The agent guard then drops a commit
+  message such as `-m "<type>: x"` as a redirection (refusing a domain commit, or with a stray pathspec letting one
+  through), and a program word split by quotes (`g''it push`) slips past both the guard and hook.py's pre-filter.
+  Recording which words were quoted closes both.

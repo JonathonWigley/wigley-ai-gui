@@ -4328,6 +4328,40 @@ describe('managersMainPart', () => {
     expect(reply).toEqual(row.reply);
   });
 
+  // Breaks if a real manager's edit in a repo is refused while the first ledger scan still runs, or passes once a first
+  // scan failed and named no domain folder.
+  it.each<{
+    given: string;
+    firstScanRuns: boolean;
+    reply: Record<string, unknown>;
+  }>([
+    { given: 'the first scan still running', firstScanRuns: true, reply: {} },
+    {
+      given: 'a failed first scan',
+      firstScanRuns: false,
+      reply: { refuse: expect.any(String) },
+    },
+  ])('agentGuard_OpensOnlyBeforeTheFirstScan: $given', async (row) => {
+    const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
+    if (row.firstScanRuns) {
+      part.harness.processes.script(
+        'intake',
+        ['ledgers', '--json'],
+        deferred<ProcessResult>().promise,
+      );
+      await part.harness.restart();
+    }
+    await flush();
+    await part.harness.files.makeFolder('/repo/.git');
+
+    const reply = await part.askHook(AGENT_GUARD_HOOK, 'm', {
+      mode: 'write',
+      path: '/repo/a.ts',
+    });
+
+    expect(reply).toEqual(row.reply);
+  });
+
   // Breaks if a user's stop of a real manager does not hold it, or a stop of a worker or a demo manager, or a turn
   // that was not stopped, does.
   it.each<{

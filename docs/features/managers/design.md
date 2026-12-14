@@ -648,12 +648,13 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   too: a write inside a git working tree (a folder above holding `.git`, a folder or a worktree's file) outside the
   manager's domain folders, both sides resolved through symlinks; a scratch file in no work tree passes. The domain
   folders are the folders of the ledger paths `intake ledgers` lists, kept in the initiatives snapshot's `folders`;
-  `AgentGuardDeps` hands the handler `isManager`, `domainFoldersOf`, `files`, `paths` and `homeDir`. Until the
-  ledgers are first listed every commit and edit passes, since no domain folder is known yet. A failing file lookup or
-  a malformed request passes the call (fail open), and a worker, a demo manager and an unlinked session are never
-  refused. Known limits: a program word split by quotes (`g''it push`), a wrapper (`env`, `command`, `sh -c`), a repo change
-  made through a Bash file write (`sed -i`, a redirect, `cp`) and a git subcommand outside the list (`branch -f`,
-  `tag`, `stash`) are not caught; the manager rules still say every repo change goes to a worker.
+  `AgentGuardDeps` hands the handler `isManager`, `domainFoldersOf`, `files`, `paths` and `homeDir`. Until the first
+  ledger scan has run, listed or failed, every commit and edit passes, since no domain folder is known yet; after it,
+  a manager whose domains no good list names has no domain folder. A failing file lookup or a malformed request passes
+  the call (fail open), and a worker, a demo manager and an unlinked session are never refused. Known limits: a program
+  word split by quotes (`g''it push`), a wrapper (`env`, `command`, `sh -c`), a repo change made through a Bash file
+  write (`sed -i`, a redirect, `cp`) and a git subcommand outside the list (`branch -f`, `tag`, `stash`) are not
+  caught; the manager rules still say every repo change goes to a worker.
 - **Chat knows no manager**: chat draws the envelope and hides by the chat-only reader; the mailbox keeps the log and
   the receipts; managers sends events and keeps no copy of any message.
 

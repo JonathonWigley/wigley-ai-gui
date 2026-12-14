@@ -520,11 +520,54 @@ describe('createInitiativesWatch', () => {
           managerSessions: {},
           folders: {},
           listed: false,
+          scanned: true,
         },
       });
       expect(started.published.at(-1)).toEqual(started.watch.snapshot());
     },
   );
+
+  // Breaks if the snapshot reads, or is published, as scanned before the first list settles, or not once a first list
+  // was taken, failed, named no domain ledger or found no `intake` program.
+  it.each<{
+    given: string;
+    setup?: (processes: FakeProcesses) => void;
+    scanned: boolean;
+  }>([
+    {
+      given: 'the first list still running',
+      setup: (processes) =>
+        processes.script('intake', LEDGERS, deferred<ProcessResult>().promise),
+      scanned: false,
+    },
+    { given: 'a good first list', scanned: true },
+    {
+      given: 'a failed first list',
+      setup: (processes) => processes.script('intake', LEDGERS, FAILED_RUN),
+      scanned: true,
+    },
+    {
+      given: 'a first list naming no domain ledger',
+      setup: (processes) =>
+        processes.script('intake', LEDGERS, ledgersResult()),
+      scanned: true,
+    },
+    {
+      given: 'no intake program',
+      setup: (processes) => processes.scriptProgram('intake', null),
+      scanned: true,
+    },
+  ])('snapshot_ScannedOnceTheFirstListSettles: $given', async (test) => {
+    const processes = scriptedProcesses();
+    test.setup?.(processes);
+    const started = startWatch(processes);
+    await settled();
+
+    expect({
+      held: started.watch.snapshot().scanned,
+      published: started.published.at(-1)?.scanned ?? false,
+    }).toEqual({ held: test.scanned, published: test.scanned });
+  });
 
   // Breaks if a relist that changes only a known ledger's parent or folder waits for an unrelated relist, or for a show
   // that keeps its last read, before the change is published.
@@ -622,6 +665,7 @@ const SNAPSHOT: InitiativesSnapshot = {
   managerSessions: { harness: 'Harness', docs: 'label d' },
   folders: { harness: '/d/harness', docs: '/d/docs' },
   listed: true,
+  scanned: true,
 };
 
 function domainLedger(
@@ -661,6 +705,7 @@ const TREE: InitiativesSnapshot = {
     'tiki-smash': '/d/tiki-smash',
   },
   listed: true,
+  scanned: true,
 };
 
 // Two roots of one title, listed out of name order.
@@ -673,6 +718,7 @@ const ROOTS: InitiativesSnapshot = {
   managerSessions: { 'b-root': 'Roots', 'a-root': 'Roots' },
   folders: { 'b-root': '/d/b-root', 'a-root': '/d/a-root' },
   listed: true,
+  scanned: true,
 };
 
 // `Harness` has the ledger `harness` read and the ledger `hidden` listed with no good read of its show.
@@ -682,6 +728,7 @@ const UNREAD: InitiativesSnapshot = {
   managerSessions: { harness: 'Harness', hidden: 'Harness' },
   folders: { harness: '/d/harness', hidden: '/d/hidden' },
   listed: true,
+  scanned: true,
 };
 
 function managersOf(...rowIds: string[]): ManagersState {

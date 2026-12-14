@@ -372,6 +372,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       managerSessions: {},
       folders: {},
       listed: false,
+      scanned: false,
     };
     // The last good list's snapshot, which domains and nodes read from, so a failed list never says they are gone.
     let listedInitiatives = initiatives;
@@ -1355,7 +1356,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
                   ? [listedInitiatives.folders[domain]]
                   : [],
               )
-            : null,
+            : initiatives.scanned
+              ? []
+              : null,
         files: services.files,
         paths: services.paths,
         homeDir: services.homeDir,

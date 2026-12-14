@@ -69,8 +69,8 @@ describe('createAgentGuard', () => {
   // edit outside every repo is refused, a worker is refused anything, or the Agent call's background answer changes;
   // or if a commit exemption holds for a pathspec before `--`, a widening flag, a cd or `-C` folder outside the domain,
   // a pathspec only the shell spells out, another repo or a symlink out of the domain, a redirection reads as a
-  // pathspec, `~/` is not read as home, a lookup failure or a malformed request refuses, or a domain edit or commit is
-  // refused before the ledgers are first listed.
+  // pathspec, a joined `-S` or `-u` value reads as flags, `~/` is not read as home, a lookup failure or a malformed
+  // request refuses, or a domain edit or commit is refused before the first ledger scan has run.
   it.each<{
     case: string;
     sessionId?: string;
@@ -173,6 +173,11 @@ describe('createAgentGuard', () => {
     {
       case: 'domain commit with short value flags',
       request: domainCommit('-vm y -F msg.txt -C HEAD -c HEAD -t t.txt -mfix'),
+      reply: {},
+    },
+    {
+      case: 'domain commit with joined -S and -u values',
+      request: domainCommit('-Spubkey -vSkeyid -S -uno -m y'),
       reply: {},
     },
     {

@@ -51,8 +51,9 @@ const remindText = (call: string) =>
 
 describe('createApprovalStop', () => {
   // Breaks if a stop is sent back with no denial, with a form open, after a form answered since the denial, twice in
-  // one turn, after a turn start or forget, in another session, or for a mode other than stop; if a turn's send-back
-  // blocks the next turn's; or if the text drops, repeats or misorders a tool name.
+  // one turn, after a turn start or forget, in another session, or for a mode other than stop; if it is not sent back
+  // after a form started before the denial and answered after it; if a turn's send-back blocks the next turn's; or if
+  // the text drops, repeats or misorders a tool name.
   it.each<{ given: string; steps: Step[]; reply: Record<string, unknown> }>([
     {
       given: 'a denied Bash call, then a stop',
@@ -103,6 +104,16 @@ describe('createApprovalStop', () => {
     {
       given: 'a form answered, then a denied call',
       steps: [...toolCall('ask_round', true), denied('Bash'), stop()],
+      reply: { remind: true, text: remindText('your `Bash` call') },
+    },
+    {
+      given: 'a form started before a denial and answered after it',
+      steps: [
+        toolCall('ask_round', true)[0],
+        denied('Bash'),
+        toolCall('ask_round', true)[1],
+        stop(),
+      ],
       reply: { remind: true, text: remindText('your `Bash` call') },
     },
     {

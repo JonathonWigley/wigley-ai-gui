@@ -44,6 +44,8 @@ export interface InitiativesSnapshot {
   // False before the first good `intake ledgers` list, one naming a domain ledger, and after a failed run or a list
   // naming none: an empty snapshot then says nothing.
   listed: boolean;
+  // True once the first scan has settled, its list taken or failed, and from then on.
+  scanned: boolean;
 }
 
 // Holds the items of every domain ledger the `intake` tool lists, from `intake ledgers --json` and one `intake show
@@ -54,8 +56,9 @@ export interface InitiativesSnapshot {
 // again. A list that changes a domain's parent, manager session or folder publishes a snapshot. One `show` runs per
 // ledger at a time, and a change during it runs one more after it. A ledger whose `show` exits 2 or answers an unknown version
 // shows nothing; any other failed `show` keeps the ledger's last good read. No `intake` program, a failed `ledgers` run
-// or a list naming no domain ledger shows nothing, is not `listed`, and scans again a minute later. Each line is logged
-// once. Every run is killed at `dispose`, and `rescan` after it does nothing.
+// or a list naming no domain ledger shows nothing, is not `listed`, and scans again a minute later. The first list
+// taken or failed makes the snapshot `scanned`. Each line is logged once. Every run is killed at `dispose`, and
+// `rescan` after it does nothing.
 export interface InitiativesWatch {
   snapshot(): InitiativesSnapshot;
   rescan(): void;
@@ -99,6 +102,7 @@ export function createInitiativesWatch(deps: {
   // The last `intake ledgers` list, in its order, and whether it came from a good run.
   let ledgers: readonly IntakeLedger[] = [];
   let isListed = false;
+  let hasScanned = false;
   // Each domain ledger's last good read, by ledger name.
   const shown = new Map<
     string,
@@ -134,6 +138,7 @@ export function createInitiativesWatch(deps: {
         .map((entry) => [entry.ledger, paths.parent(entry.path)]),
     ),
     listed: isListed,
+    scanned: hasScanned,
   });
 
   const publish = () => {
@@ -162,6 +167,7 @@ export function createInitiativesWatch(deps: {
     const before = snapshot();
     ledgers = [];
     isListed = false;
+    hasScanned = true;
     shown.clear();
     if (!isSameJson(before, snapshot())) {
       publish();
@@ -199,6 +205,7 @@ export function createInitiativesWatch(deps: {
     const { parents, managerSessions, folders, listed } = snapshot();
     ledgers = read;
     isListed = true;
+    hasScanned = true;
     let dropped = false;
     for (const ledger of [...shown.keys()]) {
       if (!isListedDomain(ledger)) {

@@ -15,7 +15,7 @@ export const AGENT_GUARD_HOOK = 'managers.agentGuard';
 export interface AgentGuardDeps {
   // Whether the row is a real manager; a demo manager is not.
   isManager(rowId: string): boolean;
-  // The folders of the manager's domains; `[]` for a manager with no domain, null before the ledgers are first listed.
+  // The folders of the manager's domains; `[]` for a manager with no domain, null before the first ledger scan has run.
   domainFoldersOf(rowId: string): readonly string[] | null;
   files: Pick<Files, 'stat' | 'realPath'>;
   paths: Paths;
@@ -78,6 +78,9 @@ const COMMIT_WIDENING_FLAGS = [
 
 const COMMIT_SHORT_WIDENING_FLAGS = ['i', 'p'];
 
+// The short `commit` flags whose value is optional and only ever the rest of their cluster: `-S<keyid>`, `-u<mode>`.
+const COMMIT_SHORT_JOINED_VALUE_FLAGS = ['S', 'u'];
+
 // hook.py's GUARDED_WORDS pre-filter must hold each program here, or the app never hears the call.
 const GUARDED_COMMANDS: readonly CommandPattern[] = [
   ...GUARDED_GIT_SUBCOMMANDS.map((subcommand) => ({
@@ -102,7 +105,7 @@ type GuardRequest =
 // refused, but for a `git commit` whose `--` pathspecs all lie in the manager's domain folders. `write`: an edit inside
 // a git working tree outside the manager's domain folders is refused, both sides resolved through symlinks. A refusal
 // answers `{ refuse }` and a pass `{}`; a malformed request or a failing file lookup passes, and so do every commit and
-// edit before the ledgers are first listed.
+// edit before the first ledger scan has run.
 export function createAgentGuard(deps: AgentGuardDeps): HookHandler {
   return async (session, raw) => {
     const request = guardRequestOf(raw, deps.paths);
@@ -291,6 +294,9 @@ function commitFlagLength(word: string): number | null {
     }
     if (COMMIT_SHORT_VALUE_FLAGS.includes(flag)) {
       return i === word.length - 1 ? 2 : 1;
+    }
+    if (COMMIT_SHORT_JOINED_VALUE_FLAGS.includes(flag)) {
+      return 1;
     }
   }
   return 1;
