@@ -79,6 +79,7 @@ import { PLAN_RUNS_FOLDER } from '../plan/plan-reports';
 import { planIsList, planTasksMoved } from '../running-items';
 import { createStageList } from '../stage-list';
 import { signalOf } from './agent-signals';
+import { APPROVAL_STOP_HOOK, createApprovalStop } from './approval-stop';
 import { registerDemoSteps } from './demo-steps';
 import { addDriveActions } from './drive-actions';
 import { createFlowStore } from './flow-store';
@@ -142,7 +143,9 @@ export const PLAN_READ_WAIT_MS = 5_000;
 // session's `setBase` base for the app run, folding it into every flow the
 // session opens until its flow goes, folds a `/clear` (chat's
 // `sessionCleared`) as `conversationCleared`, answers the `workflow.checklist`
-// hook, runs declared actions for the page and the auto-start countdown, and
+// hook and the `workflow.approvalStop` hook (a classifier-denied turn that ends
+// with no form open, sent back once), runs declared actions for the page and
+// the auto-start countdown, and
 // logs the `autoStart` setting on each settings change. Folds each declared
 // workflow's plan through the plan capability, and once flows load runs its
 // plan watch, `set_workflow_plan` and plan report files. A live turn end of a
@@ -744,6 +747,23 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         tasksReadable: (sessionId) => taskLedger.readable(sessionId),
       }),
     );
+    // The approval stop check, with the turn events that clear its marks.
+    const approvalStop = createApprovalStop({
+      formOpen: (sessionId) => forms.hasOpenForm(sessionId),
+    });
+    sessions.addHookHandler(APPROVAL_STOP_HOOK, approvalStop.handler);
+    events.on('chat.turnStarted', ({ sessionId }) =>
+      approvalStop.note(sessionId, { type: 'turnStarted' }),
+    );
+    events.on('chat.turnFinished', ({ sessionId }) =>
+      approvalStop.note(sessionId, { type: 'turnFinished' }),
+    );
+    const forgetApprovalStop = ({ sessionId }: { sessionId: string }) =>
+      approvalStop.forget(sessionId);
+    events.on('sessions.closed', forgetApprovalStop);
+    events.on('sessions.ended', forgetApprovalStop);
+    events.on('chat.sessionClosed', forgetApprovalStop);
+    events.on('chat.sessionCleared', forgetApprovalStop);
     api.layouts.register({ layoutTypes });
     api.onSettingsChanged(() => {
       void ready.then(() => {

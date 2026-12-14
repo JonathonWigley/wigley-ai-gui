@@ -86,6 +86,7 @@ import {
 import { newFlow } from '../flow';
 import type { workflowManifest } from '../manifest';
 import { SET_WORKFLOW_PLAN_TOOL } from '../plan/plan-tool';
+import { APPROVAL_STOP_HOOK, approvalReminderText } from './approval-stop';
 import {
   FAKE_CHAT,
   FAKE_CONTRIBUTIONS,
@@ -2416,6 +2417,81 @@ describe('workflowMainPart', () => {
     const flow = { ...newFlow('s1', '/r'), workflow: workflowId, stage };
 
     expect(workflow.exported().stageFinishes(flow)).toBe(expected);
+  });
+
+  // Breaks if the approval stop hook goes unregistered, stops reading the
+  // forms export, or misses the turn end or one of the events that forget a
+  // session.
+  it.each<{
+    given: string;
+    between: (workflow: ReturnType<typeof startWorkflowPart>) => unknown;
+    reply: Record<string, unknown>;
+  }>([
+    {
+      given: 'a denied turn',
+      between: () => undefined,
+      reply: { remind: true, text: approvalReminderText(['Bash']) },
+    },
+    {
+      given: 'a form open',
+      between: (workflow) => workflow.openForms.add('s1'),
+      reply: {},
+    },
+    {
+      given: 'after chat.turnFinished',
+      between: (workflow) =>
+        workflow.emit('chat.turnFinished', {
+          sessionId: 's1',
+          how: 'idle',
+          turn: 1,
+          stopped: false,
+          mailOnly: false,
+          mailTurnReply: null,
+          mailIds: [],
+        }),
+      reply: {},
+    },
+    {
+      given: 'after sessions.ended',
+      between: (workflow) =>
+        workflow.emit('sessions.ended', { sessionId: 's1' }),
+      reply: {},
+    },
+    {
+      given: 'after sessions.closed',
+      between: (workflow) =>
+        workflow.emit('sessions.closed', { sessionId: 's1' }),
+      reply: {},
+    },
+    {
+      given: 'after chat.sessionClosed',
+      between: (workflow) =>
+        workflow.emit('chat.sessionClosed', {
+          sessionId: 's1',
+          hostSessionId: 'h1',
+          projectDir: '/r',
+          profile: 'personal',
+          titles: { user: null, agent: null, firstMessage: 'hi' },
+          sent: true,
+          headless: false,
+          reason: 'user',
+        }),
+      reply: {},
+    },
+    {
+      given: 'after chat.sessionCleared',
+      between: (workflow) => workflow.clearConversation(),
+      reply: {},
+    },
+  ])('approvalStop_HearsTheTurnEvents ($given)', async ({ between, reply }) => {
+    const workflow = startWorkflowPart();
+    const ask = (request: unknown) =>
+      workflow.hooks.get(APPROVAL_STOP_HOOK)?.(session('s1', 'h1'), request);
+    await ask({ mode: 'denied', tool: 'Bash' });
+
+    await between(workflow);
+
+    expect(await ask({ mode: 'stop' })).toEqual(reply);
   });
 });
 

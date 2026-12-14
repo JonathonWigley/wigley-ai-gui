@@ -196,7 +196,7 @@ them are on the app's `main`. They are live in the user's app only after an inst
 Critical path: 01 → 02 → 03 → 04 → 05 → 06 → 07
 
 ### Wave 1
-- [ ] [Approval question without approves is sent back](01-approves-send-back.md)
+- [x] [Approval question without approves is sent back](01-approves-send-back.md)
 
 ### Wave 2
 - [ ] [Stop check on a classifier-denied turn](02-approval-stop.md) — after 01
@@ -222,7 +222,10 @@ Critical path: 01 → 02 → 03 → 04 → 05 → 06 → 07
 Review base: ec8206be4
 
 ### Groups
+- 01 · hard · 1a0b4116e · diff read: every Produces present; typecheck, lint, oxfmt pass; golden regenerated (approves description only) · concerns: fixture check grep-based; after-end() test row cannot catch a missing memory clear
 ### Contract changes
 ### Rulings
+- Gated-word boundary uses Unicode letter/digit classes (\p{L}\p{N}_) — spec did not say ASCII — a non-ASCII letter beside a gated word stops a match · group 01
+- forms SKILL.md approves bullet sits under § Questions, rewritten there; new send-back bullet under § The form · group 01
 ### Review rounds
 ### Test gate

@@ -828,6 +828,12 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
     which reads the same reply and prints the same block as the completion-check hook. It asks only for an app
     session's main agent, never for a subagent, and asks even when `stop_hook_active` is true, since the gate's second
     nudge comes on the continuation of the first. The app answers only for a manager's worker.
+  - the approval-stop hook (`scripts/approval-stop/hook.py denied|stop`, hook `workflow.approvalStop`, requests
+    `{ "mode": "denied", "tool"?: str }` and `{ "mode": "stop" }`), which reads the reply `{ "remind": bool, "text"?: str }`.
+    Its `denied` mode runs on Claude Code's `PermissionDenied` event, sends the denied call's `tool_name` as `tool`, and
+    prints nothing. Its `stop` mode prints the same block as the completion-check hook. Both ask only for an app
+    session's main agent (`WIGLEY_SESSION_ROW` set, no `agent_id`), and `stop` asks even when `stop_hook_active` is
+    true, since the app keeps the once-per-turn limit.
   - the agent-guard hook (`scripts/agent-guard/hook.py`, hook `managers.agentGuard`, request `{ "mode": "agent" }`),
     which reads the reply `{ "background": bool }` and, for `background: true`, prints a PreToolUse `updatedInput`
     holding the call's input with `run_in_background: true`. It asks only for an app session's main agent

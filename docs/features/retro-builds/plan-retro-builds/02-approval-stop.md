@@ -1,6 +1,6 @@
 # 02 — Stop check on a classifier-denied turn
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses a new Claude Code hook event, the app's hook relay and chat's turn lifecycle (Stop runs before `chat.turnFinished`)
 Wave: 2 · Depends on: 01 (both edit `agent-plugin/scripts/relay/README.md`)

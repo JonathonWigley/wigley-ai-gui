@@ -404,6 +404,20 @@ leaves the flow in its last step.
     read plan's running tasks by `Task <n>`. With none in progress it carries the open count.
   - The compaction re-show marks a read plan's running task `(in progress)`, and the edit gate's denial lists no
     earlier items: a new run's list starts empty but for carried tasks.
+- **The approval stop check** (`workflow.approvalStop`, asked by the `auri` plugin's `scripts/approval-stop/hook.py`,
+  `main/approval-stop.ts`) sends back a turn whose call the auto-mode classifier denied, so the agent asks for the
+  approval in a form rather than in chat:
+  - Each `denied` request (Claude Code's `PermissionDenied` event) marks the session's turn with the denied tool's
+    name, each name once in first-seen order. A request naming no tool still marks the turn.
+  - Chat's `turnStarted` and `turnFinished` drop the mark, and a row closing, ending or cleared (`sessions.closed`,
+    `sessions.ended`, `chat.sessionClosed`, `chat.sessionCleared`) forgets the session. Claude Code runs Stop
+    hooks before the turn's result line, so a stop is answered before `turnFinished` drops the mark, and a send-back
+    continues the same turn with no `turnStarted` between.
+  - A `stop` is sent back with the reminder naming the denied tools when three things hold: the turn holds a denial,
+    no form is open in the session, and the turn was not sent back yet. A turn is sent back at most once, a later
+    denial in it included; the hook asks on a stop that continues a block too, so this is the one limit.
+  - It covers the main agent of every session the app started, managers and workers alike. A subagent's denial is
+    not marked: its report reaches the main agent, which decides what to ask.
 - Only the main agent's call counts. The engine contributes `set_workflow_step` as main-agent-only. Sessions asks its tool-call
   guards before it runs a contributed tool, and chat's guard names the agent behind the call's tool-use id from the
   stream's tool events. A subagent's call succeeds with a

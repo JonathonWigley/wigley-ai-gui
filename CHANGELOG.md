@@ -9,6 +9,7 @@ changes for the user.
 ### Added
 
 - `ask_round` sends back an approval question with no `approves` choice.
+- A Stop check sends back a turn the auto-mode classifier denied that ends with no form open.
 
 ## 1.77.0 — 2026-12-14
 

@@ -1,6 +1,6 @@
 # 01 — Approval question without approves is sent back
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds the `ask_round` rules seam (`withAskRoundRules`, `AskRoundRule`, `RuleMemory`) that 04 consumes
 Wave: 1 · Depends on: none
@@ -174,3 +174,5 @@ edit: task 02 owns it.
 Commit: one commit for the group, code, golden, README and skill together.
 
 ## Proof
+
+Commit 1a0b4116e · proof: diff read: every Produces present; typecheck, lint, oxfmt pass; golden regenerated (approves description only) · concerns: fixture check grep-based; after-end() test row cannot catch a missing memory clear
