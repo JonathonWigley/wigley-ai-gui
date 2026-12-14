@@ -2420,8 +2420,9 @@ describe('workflowMainPart', () => {
   });
 
   // Breaks if the approval stop hook goes unregistered, stops reading the
-  // forms export, or misses the turn end or one of the events that forget a
-  // session.
+  // forms export or the sessions' turn roles, misses the harness's live turn
+  // start or a form call's finish, takes a replayed event as live, or misses
+  // one of the events that forget a session.
   it.each<{
     given: string;
     between: (workflow: ReturnType<typeof startWorkflowPart>) => unknown;
@@ -2438,17 +2439,37 @@ describe('workflowMainPart', () => {
       reply: {},
     },
     {
-      given: 'after chat.turnFinished',
+      given: 'after the harness starts a turn',
       between: (workflow) =>
-        workflow.emit('chat.turnFinished', {
-          sessionId: 's1',
-          how: 'idle',
-          turn: 1,
-          stopped: false,
-          mailOnly: false,
-          mailTurnReply: null,
-          mailIds: [],
-        }),
+        workflow.agentEvent({ type: 'turnStarted', at: 1 }),
+      reply: {},
+    },
+    {
+      given: 'after a replayed turn start',
+      between: (workflow) =>
+        workflow.agentEvent({ type: 'turnStarted', at: 1 }, 'h1', true),
+      reply: { remind: true, text: approvalReminderText(['Bash']) },
+    },
+    {
+      given: 'after a form opened and answered',
+      between: async (workflow) => {
+        await workflow.agentEvent({
+          type: 'toolStarted',
+          at: 1,
+          agentId: 'main',
+          toolUseId: 't1',
+          tool: 'mcp__auri__ask_round',
+          summary: '',
+          appTool: 'ask_round',
+        });
+        await workflow.agentEvent({
+          type: 'toolFinished',
+          at: 2,
+          agentId: 'main',
+          toolUseId: 't1',
+          ok: true,
+        });
+      },
       reply: {},
     },
     {
@@ -2484,7 +2505,9 @@ describe('workflowMainPart', () => {
       reply: {},
     },
   ])('approvalStop_HearsTheTurnEvents ($given)', async ({ between, reply }) => {
-    const workflow = startWorkflowPart();
+    const workflow = startWorkflowPart({
+      turnRoles: { ask_round: 'waitsOnUser' },
+    });
     const ask = (request: unknown) =>
       workflow.hooks.get(APPROVAL_STOP_HOOK)?.(session('s1', 'h1'), request);
     await ask({ mode: 'denied', tool: 'Bash' });

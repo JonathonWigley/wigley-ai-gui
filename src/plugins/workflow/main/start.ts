@@ -747,17 +747,17 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         tasksReadable: (sessionId) => taskLedger.readable(sessionId),
       }),
     );
-    // The approval stop check, with the turn events that clear its marks.
+    // The approval stop check, with the live agent events that clear its marks.
     const approvalStop = createApprovalStop({
       formOpen: (sessionId) => forms.hasOpenForm(sessionId),
+      roleOf: (appTool) => sessions.turnRoleOf(appTool),
     });
     sessions.addHookHandler(APPROVAL_STOP_HOOK, approvalStop.handler);
-    events.on('chat.turnStarted', ({ sessionId }) =>
-      approvalStop.note(sessionId, { type: 'turnStarted' }),
-    );
-    events.on('chat.turnFinished', ({ sessionId }) =>
-      approvalStop.note(sessionId, { type: 'turnFinished' }),
-    );
+    events.on('chat.agentEvent', ({ sessionId, event, replayed }) => {
+      if (!replayed) {
+        approvalStop.note(sessionId, event);
+      }
+    });
     const forgetApprovalStop = ({ sessionId }: { sessionId: string }) =>
       approvalStop.forget(sessionId);
     events.on('sessions.closed', forgetApprovalStop);

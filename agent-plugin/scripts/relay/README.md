@@ -858,7 +858,8 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
     Its `denied` mode runs on Claude Code's `PermissionDenied` event, sends the denied call's `tool_name` as `tool`, and
     prints nothing. Its `stop` mode prints the same block as the completion-check hook. Both ask only for an app
     session's main agent (`WIGLEY_SESSION_ROW` set, no `agent_id`), and `stop` asks even when `stop_hook_active` is
-    true, since the app keeps the once-per-turn limit.
+    true, since the app keeps the once-per-turn limit. The app clears a turn's mark at the harness's next turn start,
+    or once a form the user answers finishes ok after the denial (`docs/features/workflow/design.md`).
   - the agent-guard hook (`scripts/agent-guard/hook.py`, hook `managers.agentGuard`), one script on three PreToolUse
     matchers that picks its request by `tool_name`:
     - on `Agent`, request `{ "mode": "agent" }`, reply `{ "background": bool }`: for `background: true` it prints a

@@ -409,10 +409,13 @@ leaves the flow in its last step.
   approval in a form rather than in chat:
   - Each `denied` request (Claude Code's `PermissionDenied` event) marks the session's turn with the denied tool's
     name, each name once in first-seen order. A request naming no tool still marks the turn.
-  - Chat's `turnStarted` and `turnFinished` drop the mark, and a row closing, ending or cleared (`sessions.closed`,
-    `sessions.ended`, `chat.sessionClosed`, `chat.sessionCleared`) forgets the session. Claude Code runs Stop
-    hooks before the turn's result line, so a stop is answered before `turnFinished` drops the mark, and a send-back
-    continues the same turn with no `turnStarted` between.
+  - The harness's own turn start (a live, not replayed, `turnStarted` on `chat.agentEvent`) drops the mark, so a
+    queued turn that follows with no idle between starts unmarked; a send-back continues the same turn with no
+    `turnStarted` between. A row closing, ending or cleared (`sessions.closed`, `sessions.ended`,
+    `chat.sessionClosed`, `chat.sessionCleared`) forgets the session.
+  - A form answered after the denial drops the mark too: a main-agent call of an app tool whose turn role is
+    `waitsOnUser` (sessions' `turnRoleOf`: the agents' forms, the primer, the audio picker), started after the denial
+    and finished ok. A form sent at once and still open at the stop counts through the open-form check below.
   - A `stop` is sent back with the reminder naming the denied tools when three things hold: the turn holds a denial,
     no form is open in the session, and the turn was not sent back yet. A turn is sent back at most once, a later
     denial in it included; the hook asks on a stop that continues a block too, so this is the one limit.

@@ -1,18 +1,16 @@
-import type { HookHandler } from '../../sessions/contract';
+import { type AgentEvent, MAIN_AGENT_ID } from '../../../contracts/agent';
+import type { HookHandler, TurnRole } from '../../sessions/contract';
 
 export const APPROVAL_STOP_HOOK = 'workflow.approvalStop';
 
 export interface ApprovalStopDeps {
   formOpen(sessionId: string): boolean;
+  roleOf(appTool: string): TurnRole;
 }
 
-// What the check hears of a session: its turn starting and its turn ending.
-export type ApprovalStopEvent =
-  | { type: 'turnStarted' }
-  | { type: 'turnFinished' };
-
 export interface ApprovalStop {
-  note(sessionId: string, event: ApprovalStopEvent): void;
+  // A live agent event of the session.
+  note(sessionId: string, event: AgentEvent): void;
   forget(sessionId: string): void;
   handler: HookHandler;
 }
@@ -22,6 +20,8 @@ interface DeniedTurn {
   // The denied calls' tool names, in first-seen order, each once.
   tools: string[];
   sentBack: boolean;
+  // Tool-use ids of the main agent's `waitsOnUser` calls started after the denial and not finished yet.
+  formCalls: Set<string>;
 }
 
 const NO_REMINDER = {};
@@ -41,14 +41,15 @@ export function approvalReminderText(tools: readonly string[]): string {
 }
 
 // Answers the approval Stop hook: a `denied` request marks the session's turn, and a `stop` of a marked turn with no
-// form open is sent back once per turn. A turn's start or end drops the mark.
+// form open is sent back once per turn. The harness's turn start drops the mark, and so does a main-agent
+// `waitsOnUser` call started after the denial that finishes ok.
 export function createApprovalStop(deps: ApprovalStopDeps): ApprovalStop {
   const deniedTurns = new Map<string, DeniedTurn>();
 
   const markDenied = (sessionId: string, tool: string | null) => {
     let turn = deniedTurns.get(sessionId);
     if (turn === undefined) {
-      turn = { tools: [], sentBack: false };
+      turn = { tools: [], sentBack: false, formCalls: new Set() };
       deniedTurns.set(sessionId, turn);
     }
     if (tool !== null && !turn.tools.includes(tool)) {
@@ -57,8 +58,24 @@ export function createApprovalStop(deps: ApprovalStopDeps): ApprovalStop {
   };
 
   return {
-    note(sessionId) {
-      deniedTurns.delete(sessionId);
+    note(sessionId, event) {
+      if (event.type === 'turnStarted') {
+        deniedTurns.delete(sessionId);
+        return;
+      }
+      const turn = deniedTurns.get(sessionId);
+      if (turn === undefined) {
+        return;
+      }
+      if (isMainFormCall(deps, event)) {
+        turn.formCalls.add(event.toolUseId);
+      } else if (
+        event.type === 'toolFinished' &&
+        turn.formCalls.delete(event.toolUseId) &&
+        event.ok
+      ) {
+        deniedTurns.delete(sessionId);
+      }
     },
     forget(sessionId) {
       deniedTurns.delete(sessionId);
@@ -83,6 +100,19 @@ export function createApprovalStop(deps: ApprovalStopDeps): ApprovalStop {
       return { remind: true, text: approvalReminderText(turn.tools) };
     },
   };
+}
+
+// A main-agent call of an app tool whose turn role is `waitsOnUser`: a form the user answers.
+function isMainFormCall(
+  deps: ApprovalStopDeps,
+  event: AgentEvent,
+): event is Extract<AgentEvent, { type: 'toolStarted' }> {
+  return (
+    event.type === 'toolStarted' &&
+    event.agentId === MAIN_AGENT_ID &&
+    event.appTool !== undefined &&
+    deps.roleOf(event.appTool) === 'waitsOnUser'
+  );
 }
 
 function fieldOf(request: unknown, field: string): unknown {

@@ -1,16 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import type { SessionInfo } from '../../sessions/contract';
-import { type ApprovalStopEvent, createApprovalStop } from './approval-stop';
+import type { AgentEvent } from '../../../contracts/agent';
+import type { SessionInfo, TurnRole } from '../../sessions/contract';
+import { createApprovalStop } from './approval-stop';
 
 const SESSION_ID = 'a';
 
-// One step against session `sessionId` (default `a`): a hook request, a heard turn event, a forget, or a form opening.
+// One step against session `sessionId` (default `a`): a hook request, a heard agent event, a forget, or a form opening.
 type Step = { sessionId?: string } & (
   | { request: unknown }
-  | { event: ApprovalStopEvent }
+  | { event: AgentEvent }
   | { forget: true }
   | { formOpens: true }
 );
+
+const TURN_ROLES: Readonly<Record<string, TurnRole>> = {
+  ask_round: 'waitsOnUser',
+  set_workflow_step: 'reports',
+};
 
 const denied = (tool?: string, sessionId?: string): Step => ({
   sessionId,
@@ -20,6 +26,22 @@ const stop = (sessionId?: string): Step => ({
   sessionId,
   request: { mode: 'stop' },
 });
+const turnStarted: Step = { event: { type: 'turnStarted', at: 0 } };
+// A call of the app tool `appTool` by `agentId`, started and then finished as `ok` says.
+const toolCall = (appTool: string, ok: boolean, agentId = 'main'): Step[] => [
+  {
+    event: {
+      type: 'toolStarted',
+      at: 0,
+      agentId,
+      toolUseId: 't1',
+      tool: `mcp__auri__${appTool}`,
+      summary: '',
+      appTool,
+    },
+  },
+  { event: { type: 'toolFinished', at: 0, agentId, toolUseId: 't1', ok } },
+];
 
 const remindText = (call: string) =>
   `The auto-mode classifier denied ${call} this turn, and the turn is ending with no form open. The classifier ` +
@@ -28,8 +50,9 @@ const remindText = (call: string) =>
   'all, or the work no longer needs it, end the turn.';
 
 describe('createApprovalStop', () => {
-  // Breaks if a stop is sent back with no denial, with a form open, twice in one turn, after a turn start, end or
-  // forget, in another session, or for a mode other than stop; or if the text drops, repeats or misorders a tool name.
+  // Breaks if a stop is sent back with no denial, with a form open, after a form answered since the denial, twice in
+  // one turn, after a turn start or forget, in another session, or for a mode other than stop; if a turn's send-back
+  // blocks the next turn's; or if the text drops, repeats or misorders a tool name.
   it.each<{ given: string; steps: Step[]; reply: Record<string, unknown> }>([
     {
       given: 'a denied Bash call, then a stop',
@@ -48,14 +71,39 @@ describe('createApprovalStop', () => {
       reply: {},
     },
     {
-      given: 'a denied call, then the turn finishing',
-      steps: [denied('Bash'), { event: { type: 'turnFinished' } }, stop()],
+      given: 'a denied call, then a turn starting',
+      steps: [denied('Bash'), turnStarted, stop()],
       reply: {},
     },
     {
-      given: 'a denied call, then a turn starting',
-      steps: [denied('Bash'), { event: { type: 'turnStarted' } }, stop()],
+      given: 'a sent-back turn, then a queued turn denied with no idle between',
+      steps: [denied('Bash'), stop(), turnStarted, denied('Edit'), stop()],
+      reply: { remind: true, text: remindText('your `Edit` call') },
+    },
+    {
+      given: 'a denied call, then a form opened and answered',
+      steps: [denied('Bash'), ...toolCall('ask_round', true), stop()],
       reply: {},
+    },
+    {
+      given: 'a denied call, then a form call that failed',
+      steps: [denied('Bash'), ...toolCall('ask_round', false), stop()],
+      reply: { remind: true, text: remindText('your `Bash` call') },
+    },
+    {
+      given: "a denied call, then a subagent's form call",
+      steps: [denied('Bash'), ...toolCall('ask_round', true, 'sub'), stop()],
+      reply: { remind: true, text: remindText('your `Bash` call') },
+    },
+    {
+      given: 'a denied call, then a call that does not wait on the user',
+      steps: [denied('Bash'), ...toolCall('set_workflow_step', true), stop()],
+      reply: { remind: true, text: remindText('your `Bash` call') },
+    },
+    {
+      given: 'a form answered, then a denied call',
+      steps: [...toolCall('ask_round', true), denied('Bash'), stop()],
+      reply: { remind: true, text: remindText('your `Bash` call') },
     },
     {
       given: 'a denied call, then a forget',
@@ -93,6 +141,7 @@ describe('createApprovalStop', () => {
       const openForms = new Set<string>();
       const check = createApprovalStop({
         formOpen: (sessionId) => openForms.has(sessionId),
+        roleOf: (appTool) => TURN_ROLES[appTool] ?? 'work',
       });
 
       let last: Record<string, unknown> | null = null;
