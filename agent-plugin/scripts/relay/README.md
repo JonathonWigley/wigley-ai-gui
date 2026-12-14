@@ -242,7 +242,7 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   already open, or returns the last finished form's answers again.
   When to call it is under [Outcomes](#outcomes).
 
-- **`pass_round`** — takes `round_id`, `items` (one entry per item but a look item and the app's repeat question: per
+- **`pass_round`** — takes `round_id`, `items` (one entry per answerable item, so none for a look item or the app's repeat question: per
   item `kind`, `index`, `research`, and a changed `recommend`, `rationale` or `recommend_action`, or a `settle`; an
   entry may hold `research` alone, and its item keeps the asking agent's recommendation) and optional `note`, and shows a
   form the app holds for the calling session's review in that session, headed
@@ -291,7 +291,7 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   checklist line under it. The saved `args` keep the asking agent's text.
 
 - **`send_back_round`** — takes `round_id`, `looks` (as `pass_round` takes it: one entry per look item, required on
-  a form with a look item, left out on a form with none), `note`, and `items` (one entry per item but a look item and
+  a form with a look item, left out on a form with none), `note`, and `items` (one entry per answerable item, so none for a look item or
   the app's repeat question: per item `kind`, `index`, 1-based within that kind, `research` as `pass_round` takes it,
   and an optional `note`, what to research, settle or re-ask for that item; never a look item, whose send-back is its
   `looks` entry), and ends a form held for the calling session's review back to the asking agent, unanswered: the

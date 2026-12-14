@@ -411,6 +411,10 @@ plugin features need.
   a command that resolved, so the ok text of `workflow.approveReview` and `workflow.sendBackReview`
   (`src/plugins/workflow/main/stage-reviews.ts`, which carries the send-backs left) is lost. Give `run_command` a
   result channel for a command's text. Source: the plan-ready-hold review.
+- **The worker stop gate never sees checks run in a worktree** — *needs a feature plan*: during the retro-builds run
+  in `wigley-ai-gui-retro-builds`, `agent-plugin/scripts/stop-gate/hook.py` blocked every stop with "tests, pytests,
+  typecheck, lint never ran" though `npm test`, `npm run typecheck`, `npm run lint` and the Python tests had passed
+  there, plain `cd <worktree> && npm run …` calls included. Open: how the gate attributes a run to a worktree.
 
 ## Platform and packaging
 
@@ -964,6 +968,15 @@ Duplication and drift with no user-visible defect.
   `src/plugins/workflow/contract.ts` types its id as a literal union. Move `SampleWorkflowId` into `contract.ts`, so
   `declared/`, `page/` and `main/` import it from there; the layer rules forbid `contract.ts` importing `declared/`.
   Source: the plan-ready-hold review.
+- **The ask_round decorators fold into one rule list** — *needs a feature plan*: `research-required.ts`,
+  `ask-round-rules.ts` and the layout check wrap the agents' forms service as three decorators in `start.ts`. Open:
+  one `AskRoundRule` list with an owner context, so each new rule is one entry rather than another wrapper.
+- **One form-order helper** — *agent-ready*: `itemsMissingResearch` (`research-required.ts`) and `itemsLackingResearch`
+  (`review-tools.ts`) each reverse kind registration order by hand to list items as the form does (questions first).
+  One helper beside the kinds registry owns that order.
+- **Agent hooks share `decide` and `is_gated` through hook_client** — *agent-ready*: `agent-plugin/scripts/agent-guard`,
+  `approval-stop` and their siblings each carry a copy of the same request and gating helpers; move them into the
+  shared hook client.
 
 ## Latent defects and tests
 
@@ -1478,3 +1491,12 @@ because the earlier items rewrite many of these tests anyway.
 - **A late `addSample` triggers no review re-check** — *agent-ready*: a sample workflow added after a worker already
   sits at its reviewed stage writes no hold until the next route change or open. Re-check the open sessions when a
   sample is added. Source: the plan-ready-hold restart debugging.
+- **The agent guard misses Bash file writes and some git routes** — *needs a feature plan*: `agent-guard.ts`
+  refuses a manager's Edit/Write outside its domain folders and 11 git subcommands, but not a shell redirect or `tee`
+  into a repo file, ref-writing subcommands such as `git update-ref`, `tag` or `branch -f`, nor a segment that moves
+  with `pushd`, `cd -` or `export GIT_DIR`/`GIT_WORK_TREE` before the git call.
+- **determinedFixFinding keys on the origin card** — *agent-ready*: the rule refuses a determined fix by origin
+  `caused` or `pre_existing`; keying it on the origin's card being a defect card would hold as origins are added.
+- **The approval-question check reads only the body, in base forms** — *agent-ready*: `approvalWithoutApproves`
+  matches `GATED_ACTION_WORDS` in the question body; the title and inflections (`pushes`, `merging`, `installed`)
+  slip past it.

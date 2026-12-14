@@ -386,11 +386,11 @@ The worker's slim row draws no `at manager` label: its dot goes idle, and your f
 4. Change a recommendation or its rationale only for a reason the user can read in the rationale. Leave the others.
 5. End the review by the outcomes of the check:
    - Any item `send_back`: call `send_back_round` with `round_id` and a `note` naming what to research, settle or
-     re-ask, and in `items` one entry per item with its `research`, with a `note` on each item whose note differs.
+     re-ask, and in `items` one entry per answerable item with its `research`, with a `note` on each item whose note differs.
      The worker's `ask_round` returns `rework`, and the user never sees the form. A form heading takes two such send-backs per worker; past them, pass it.
    - Every item `settled`, or forked and small (settled on your judgement under managers/D29): answer the form with
      `answer_round` (Answering a form), since `pass_round` refuses a call that settles every item.
-   - Otherwise: call `pass_round` with `round_id` and, in `items`, one entry per item with its `research`, adding
+   - Otherwise: call `pass_round` with `round_id` and, in `items`, one entry per answerable item with its `research`, adding
      `settle` on a settled item and the changed field on a changed recommendation. A settled item's entry carries
      `settle`: your pick (`choice`, and `action` on a finding) and the source's `cite` line. Use `note` for one short
      line the user needs about the whole form.
