@@ -658,8 +658,9 @@ function notedItems(
 }
 
 // The round's items that need research and whose `<kind id> <index>` key
-// `researched` lacks, each as `<noun> <index> "<title>"`, in kind order,
-// then by index: every item of an answerable kind but a look sign-off and
+// `researched` lacks, each as `<noun> <index> "<title>"`, in reverse
+// registration order (how a form body and a round payload list their kinds,
+// questions first), then by index: every item of an answerable kind but a look sign-off and
 // the app's repeat question.
 function itemsLackingResearch(
   kinds: readonly MainItemKind[],
@@ -667,7 +668,9 @@ function itemsLackingResearch(
   researched: ReadonlySet<string>,
 ): string[] {
   const lacking: string[] = [];
-  for (const kind of kinds.filter((each) => each.spec.answerable)) {
+  for (const kind of kinds
+    .filter((each) => each.spec.answerable)
+    .toReversed()) {
     const items = itemsOf(round, kind);
     for (let index = 1; index <= items.length; index++) {
       const item = items[index - 1];
