@@ -214,7 +214,7 @@ Critical path: 01 → 02 → 03 → 04 → 05 → 06 → 07
 - [x] [ai repo: prose deletions and the research audit](06-ai-repo.md) — after 01, 02, 04, 05
 
 ### Wave 7
-- [ ] [Changelog, README and doc re-read](07-doc-re-read.md) — after 06
+- [x] [Changelog, README and doc re-read](07-doc-re-read.md) — after 06
 - [ ] [Final verification](08-final-verification.md)
 
 ## Run log
@@ -228,6 +228,7 @@ Review base: ec8206be4
 - 04 · hard · 30560e680 · diff read: determinedFixFinding appended to ASK_ROUND_RULES, keptInForm on Finding, kept_in_form known field/schema/parse (one line)/fingerprint when present; golden diff is kept_in_form only; typecheck, lint, forms vitest (1799) pass · concerns: None beyond the worker's: oxfmt re-wrap only
 - 05 · deep · 4fe8f994a 252cbb9d3 · diff read: ReviewResearch in agent-forms.ts, shared reviewResearchSchema, three review calls refuse missing research naming each item, review.items[]/answers[] research saved, store drops malformed; golden regenerated; typecheck, lint, forms+managers+agent-forms vitest (3191) pass after the order fix · concerns: round.ts refusal still ends 'send the settle alone.' (outside files); research-required.ts researchError lists kinds in registration order; hand-off texts mention research only for pass_round; followups.md still names Research check: line
 - 06 · hard · ai:511bc81ba · diff read: ClaudeCode.md approves paragraph cut, triage.md sentence deleted, M34 judges four tools by saved review research, Research check: parser gone (grep clean in marketplace); retro unittests (408) pass · concerns: M34 may report a false miss on a pass_round entry for an exempt item (look sign-off, repeat question) saved with no research; candidate manager-research-check-line-full-ids is moot (Agent Learning manager to reject)
+- 07 · standard · 62f90cea3 · diff read: five pinned CHANGELOG lines, managers design research bullets; bookkeeping removed five follow-ups; lint passes · concerns: review.ts hand-off Next line names research only on the pass_round branch (outside files)
 ### Contract changes
 ### Rulings
 - Gated-word boundary uses Unicode letter/digit classes (\p{L}\p{N}_) — spec did not say ASCII — a non-ASCII letter beside a gated word stops a match · group 01

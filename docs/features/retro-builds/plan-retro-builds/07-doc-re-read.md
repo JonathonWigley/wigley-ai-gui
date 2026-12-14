@@ -1,6 +1,6 @@
 # 07 — Changelog, README and doc re-read
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: standard · doc-only, written against committed code
 Wave: 7 · Depends on: 06 (it re-reads 06's committed ai-repo docs)
@@ -50,3 +50,5 @@ Done when: `npm run lint` passes; each re-read doc matches the code; the follow-
 Commit:    one commit for the group (app repo); any ai-repo fix is its own commit in 06's unpushed ai worktree.
 
 ## Proof
+
+Commit 62f90cea3 · proof: diff read: five pinned CHANGELOG lines, managers design research bullets; bookkeeping removed five follow-ups; lint passes · concerns: review.ts hand-off Next line names research only on the pass_round branch (outside files)
