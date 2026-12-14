@@ -1,6 +1,6 @@
 # 07 — Changelog, README and doc re-read
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: standard · doc-only, written against committed code
 Wave: 7 · Depends on: 06 (it re-reads 06's committed ai-repo docs)

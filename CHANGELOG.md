@@ -14,7 +14,7 @@ changes for the user.
 
 ### Changed
 
-- A manager's own git runs that write history or switch a branch, `wigley-push` and transport, and its edits inside a repo outside its domains' folders, are refused with a pointer to hand the change to a worker.
+- The agent guard refuses a manager's git runs that write history or switch a branch, `wigley-push`, `transport`, and edits inside a repo outside its domain folders.
 - `pass_round`, `answer_round` and `send_back_round` take a research entry per item, in place of the `Research check:` line.
 
 ## 1.77.0 — 2026-12-14

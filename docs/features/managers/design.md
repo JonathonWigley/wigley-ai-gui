@@ -381,7 +381,12 @@ row shows it. The demo step's managers are not chat-only.
   choice. The app checks its format and runs nothing. The user's card does not draw it; the round file keeps it, and
   the hand-off shows it. The settle test both sides run is one text, the `auri` forms skill § Questions, The settle
   test.
-- **`pass_round`** (manager's tool): the round id, and per item a changed recommendation or rationale, or a settle.
+- **The review research**:`pass_round`, `answer_round` and `send_back_round` take a `research` entry
+  per item, `{ searches, findings, outcome }`, the manager's own settle test on that item (`outcome` is `settled`,
+  `forked`, `send_back` or `no_hits`). A call that leaves one out is refused, naming each item; a look item and the
+  app's repeat question need none. The review saves each entry with the round file, where the retro reads it.
+- **`pass_round`** (manager's tool): the round id, and per item its `research` and a changed recommendation or
+  rationale, or a settle.
   The form shows in the manager's popup headed `Form from <worker>`, with the manager's recommendations. The worker's
   own round is unchanged, so its re-send still re-attaches.
 - **The per-item settle**: a settle names the manager's pick (and a finding's action) and the cite line of the source it
@@ -399,7 +404,7 @@ row shows it. The demo step's managers are not chat-only.
   the shown round only, so the user sees the critic's view beside the render. `answer_round` refuses any form holding a
   look item. The manager's steps are `agent-plugin/rules/manager.md` § A form with a look.
 - **`send_back_round`** (manager's tool): the round id, the verdicts in `looks` (on a form with a look item), a note,
-  and an optional note per item. It ends the held round back to the worker unanswered, through the agent-forms
+  and per item its `research` and an optional note. It ends the held round back to the worker unanswered, through the agent-forms
   service's third end kind, `rework`, and the user never sees it. The `rework` payload is opaque to the service, so
   only the guards and the wording know a look.
   - **A look send-back** (a fail verdict): the worker's `ask_round` returns outcome `rework` with each failed look's

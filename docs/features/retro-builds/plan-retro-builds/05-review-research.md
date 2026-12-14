@@ -1,6 +1,6 @@
 # 05 — Research entries on the review calls
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · the saved review format crosses the app's tools, its round files and the ai repo's retro audit (06)
 Wave: 5 · Depends on: 04
@@ -225,3 +225,5 @@ One commit for the group, in the app worktree on `retro-builds`: code, tests, go
 `AGENTS.md` and `CHANGELOG.md`.
 
 ## Proof
+
+Commit 4fe8f994a 252cbb9d3 · proof: diff read: ReviewResearch in agent-forms.ts, shared reviewResearchSchema, three review calls refuse missing research naming each item, review.items[]/answers[] research saved, store drops malformed; golden regenerated; typecheck, lint, forms+managers+agent-forms vitest (3191) pass after the order fix · concerns: round.ts refusal still ends 'send the settle alone.' (outside files); research-required.ts researchError lists kinds in registration order; hand-off texts mention research only for pass_round; followups.md still names Research check: line

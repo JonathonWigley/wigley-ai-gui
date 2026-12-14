@@ -1,6 +1,6 @@
 # 06 — ai repo: prose deletions and the research audit
 
-Status: not started
+Status: done
 Type: Batch
 Rung: hard · crosses into the ai repo and moves the retro audit's data source from transcript text to the saved round files
 Wave: 6 · Depends on: 01 (the ClaudeCode.md deletion rests on its approves send-back), 02 (the ClaudeCode.md deletion rests on its Stop check), 04 (the triage.md deletion rests on its determined-fix check), 05
@@ -171,3 +171,5 @@ review research from the saved round files, and that the two rules the app now e
 08 runs `wigley-push` after the app branch lands.
 
 ## Proof
+
+Commit ai:511bc81ba · proof: diff read: ClaudeCode.md approves paragraph cut, triage.md sentence deleted, M34 judges four tools by saved review research, Research check: parser gone (grep clean in marketplace); retro unittests (408) pass · concerns: M34 may report a false miss on a pass_round entry for an exempt item (look sign-off, repeat question) saved with no research; candidate manager-research-check-line-full-ids is moot (Agent Learning manager to reject)

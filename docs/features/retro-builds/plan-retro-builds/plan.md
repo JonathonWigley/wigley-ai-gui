@@ -208,10 +208,10 @@ Critical path: 01 → 02 → 03 → 04 → 05 → 06 → 07
 - [x] [Determined-fix finding is sent back](04-determined-fix-send-back.md) — after 01, 03
 
 ### Wave 5
-- [ ] [Research entries on the review calls](05-review-research.md) — after 04
+- [x] [Research entries on the review calls](05-review-research.md) — after 04
 
 ### Wave 6
-- [ ] [ai repo: prose deletions and the research audit](06-ai-repo.md) — after 01, 02, 04, 05
+- [x] [ai repo: prose deletions and the research audit](06-ai-repo.md) — after 01, 02, 04, 05
 
 ### Wave 7
 - [ ] [Changelog, README and doc re-read](07-doc-re-read.md) — after 06
@@ -226,6 +226,8 @@ Review base: ec8206be4
 - 02 · deep · 0af9deff8 · diff read: approval-stop.ts (APPROVAL_STOP_HOOK, createApprovalStop, approvalReminderText, note/forget/handler), hook.py denied/stop, hooks.json PermissionDenied + 4th Stop hook, start.ts wiring after CHECKLIST_HOOK; typecheck and lint pass · concerns: PermissionDenied tool_name field unchecked live (08 checks); note ignores event type (both clear the mark); README hooks table re-padded
 - 03 · hard · 65c88174e · diff read: AgentGuardDeps, createAgentGuard, GIT_REFUSAL, WRITE_REFUSAL, 11 git subcommands + wigley-push + transport, domain-file commit exemption, InitiativesSnapshot.folders, hook.py routing, hooks.json Bash and edit matchers, manager.md Intent; typecheck, lint, managers vitest (256) and agent-guard unittest pass · concerns: CHANGELOG line worded differently from the plan's pinned text (07 reconciles); start.test runs scriptTree after enterDemo, assumed unscripted runs only log; README hook table rows added (AGENTS.md README rule)
 - 04 · hard · 30560e680 · diff read: determinedFixFinding appended to ASK_ROUND_RULES, keptInForm on Finding, kept_in_form known field/schema/parse (one line)/fingerprint when present; golden diff is kept_in_form only; typecheck, lint, forms vitest (1799) pass · concerns: None beyond the worker's: oxfmt re-wrap only
+- 05 · deep · 4fe8f994a 252cbb9d3 · diff read: ReviewResearch in agent-forms.ts, shared reviewResearchSchema, three review calls refuse missing research naming each item, review.items[]/answers[] research saved, store drops malformed; golden regenerated; typecheck, lint, forms+managers+agent-forms vitest (3191) pass after the order fix · concerns: round.ts refusal still ends 'send the settle alone.' (outside files); research-required.ts researchError lists kinds in registration order; hand-off texts mention research only for pass_round; followups.md still names Research check: line
+- 06 · hard · ai:511bc81ba · diff read: ClaudeCode.md approves paragraph cut, triage.md sentence deleted, M34 judges four tools by saved review research, Research check: parser gone (grep clean in marketplace); retro unittests (408) pass · concerns: M34 may report a false miss on a pass_round entry for an exempt item (look sign-off, repeat question) saved with no research; candidate manager-research-check-line-full-ids is moot (Agent Learning manager to reject)
 ### Contract changes
 ### Rulings
 - Gated-word boundary uses Unicode letter/digit classes (\p{L}\p{N}_) — spec did not say ASCII — a non-ASCII letter beside a gated word stops a match · group 01
@@ -236,5 +238,9 @@ Review base: ec8206be4
 - Commit exemption reads the line's cd folder too, withheld for ~, $, : pathspecs, --git-dir/--work-tree/GIT_* · group 03
 - A bash request with missing or relative cwd is malformed and passes · group 03
 - Determined-fix origins are the literal pair caused and pre_existing; plugin origins are not sent back · group 04
+- One research schema object shared by all three review tools · group 05
+- Exempt send-back entries save with no research field · group 05
+- Lacking-research refusal names items in form order (questions first), fixed by a standard fix worker after the diff read's test run · group 05
+- wigley plugin bumped 3.34.0 -> 3.34.1 against origin · group 06
 ### Review rounds
 ### Test gate
