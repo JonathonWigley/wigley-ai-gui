@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- The worker stop gate says a check is not proven, naming the run and how to make it count, when the worker piped or filtered it or ran it in the background, in place of "never ran".
+
 ## 1.78.0 — 2026-12-14
 
 ### Added
