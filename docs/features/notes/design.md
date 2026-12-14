@@ -15,7 +15,7 @@ plan is written from them. A decision here stands unless the user changes it.
 ## Intent
 
 The user notes a nitpick while working — in the GUI or in a skill — and hands it to another agent without adding
-context to the session in front of them. The note goes to a follow-up for later, or straight into a new background
+context to the session in front of them. The note goes to a follow-up, or straight into a new background
 session.
 
 ## The popup

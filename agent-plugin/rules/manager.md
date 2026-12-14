@@ -231,8 +231,8 @@ session's own task list holds the initiatives, one item each, written with `inta
    - `amend`: add a change to a running worker's spec, with a `send_message` to that worker, only when it passes the amend
      test below. Every other ask for a running worker routes to `worker`.
    - `follow-up`: hand the line to the worker of that area to write to the project's follow-ups file and commit, or
-     to a new worker when none is live. It joins its domain's ranked follow-ups and starts with the next batch
-     (Follow-ups).
+     to a new worker when none is live. It joins its domain's ranked follow-ups and starts with the next batch,
+     unless the user gave it a `later` timing (Follow-ups).
    - `research`: start a reader.
    - `correction`: an addition to, a revision of or a retraction of an earlier item. Add it with
      `--corrects <earlier id>`: the earlier item keeps its request as written, and reopens when it was closed.
@@ -250,7 +250,7 @@ session's own task list holds the initiatives, one item each, written with `inta
 
    **The amend test.** A wrongly small route costs more than a wrongly large one: a change added to a running worker
    skips the spec the user answers forms on. Route `amend` only when every answer is yes. One no, or an unsure
-   answer, routes the ask to `worker`, or to `follow-up` or `park` when the user does not want it now.
+   answer, routes the ask to `worker`, or, when the user does not want it now, to `follow-up` tagged `later` or to `park`.
 
    For a worker in make or review (stage `make`):
 
@@ -290,9 +290,7 @@ session's own task list holds the initiatives, one item each, written with `inta
    While domain pending, record it as an `intake task` item whose text names the work; `intake task` has no route,
    source or waits. Mark it done when its batch starts.
 
-   Show where it went as a Decided notice in your next form or reply, so the user can override the timing.
-
-   Settle the route yourself and show it as a Decided notice. Ask the user only when the route is a decision the user
+   Settle the route and its timing yourself and show them as a Decided notice, so the user can override them. Ask the user only when the route is a decision the user
    owns, such as scope or a new rule for all managers, or when you cannot restate the request in one sentence without
    a guess.
 
