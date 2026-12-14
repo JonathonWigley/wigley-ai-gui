@@ -19,6 +19,7 @@ Files:
 - modify `agent-plugin/scripts/relay/README.md`
 - modify `docs/features/workflow/design.md`
 - modify `README.md`
+- modify `CHANGELOG.md` (this build's `### Added` line under `## Unreleased`, pinned in 07's Decisions)
 
 Consumes:
 - `FormsMainExports.hasOpenForm(sessionId)` (exists; `src/plugins/forms/contract.ts`, read in workflow `start.ts` as `forms.hasOpenForm`)
@@ -56,7 +57,8 @@ Decisions:
   blocks the first stop, this check would never see the turn if it skipped continued stops. (The stop-gate hook asks
   on continued stops for the same reason.)
 - **Main agent of an app session only.** Both modes ask the app only when `WIGLEY_SESSION_ROW` is set and the input
-  has no `agent_id`. A subagent's denial is not marked: its report reaches the main agent, which then decides what
+  has no `agent_id` (the hooks docs list `agent_id` among the common input fields when the hook fires inside an
+  agent; task 08 checks this live and is low-confidence until then). A subagent's denial is not marked: its report reaches the main agent, which then decides what
   to ask, and a background subagent's denial can land outside the turn. Every app session, not only managers (plan.md
   Decisions: "The Stop check covers the main agent of every session the app started").
 - **Every PermissionDenied counts.** The event fires for auto-mode denials only, including ones the classifier gave no
@@ -103,10 +105,13 @@ Tests:
   9. denied with no `tool`, stop → text with `your call`
   10. denied `Bash` in session `a`, stop in session `b` → `{}`
   11. request `{ mode: 'other' }` → `{}`
+  12. denied `Bash`, stop, denied `Edit`, stop → second reply `{}` (a turn is sent back at most once, a later denial
+      included)
   The rows 1, 8 and 9 assert the whole text, so `approvalReminderText` needs no test of its own.
 - `src/plugins/workflow/main/start.test.ts`, new table test `approvalStop_HearsTheTurnEvents` on
   `startWorkflowPart` (its `hooks` map, `emit` and `openForms`): rows "a denied turn" → `remind: true`, "a form open"
-  → `{}`, "after `chat.turnFinished`" → `{}`, "after `sessions.ended`" → `{}`.
+  → `{}`, "after `chat.turnFinished`" → `{}`, and one row per forget event the task wires (`sessions.ended`,
+  `sessions.closed`, `chat.sessionClosed`, `chat.sessionCleared`) → `{}`.
 - `src/shared/agent-plugin.test.ts`: add two rows to `HOOK_ROWS` (`agentPluginHooks_CommandsNameExistingScripts`):
   `{ event: 'PermissionDenied', matcher: undefined, script: 'scripts/approval-stop/hook.py', mode: 'denied', timeout: 5 }`
   and `{ event: 'Stop', matcher: undefined, script: 'scripts/approval-stop/hook.py', mode: 'stop', timeout: 5 }`.

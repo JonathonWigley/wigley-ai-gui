@@ -177,8 +177,16 @@ Files several tasks edit (hence the sequential waves): `agent-plugin/scripts/rel
 `agent-plugin/hooks/hooks.json` and `src/shared/agent-plugin.test.ts` (02, 03),
 `src/plugins/forms/main/forms-tools.golden.txt` (01, 04, 05), `agent-plugin/skills/forms/SKILL.md` (01, 04),
 `agent-plugin/rules/manager.md` (03, 05), `src/plugins/forms/main/ask-round-rules.ts` (01, 04).
-`CHANGELOG.md` is edited only by task 07. `README.md` is edited only by task 02, which adds the new hook event and
-script that `scripts/readme-coverage.test.mts` requires it to name.
+`CHANGELOG.md` (01–05): each of those tasks adds its own `## Unreleased` line, pinned in 07's Decisions, in its own
+commit, so `npm run lint` (which runs `lint:changelog`) passes at every task; 07 checks the five lines. `README.md`
+is edited only by task 02, which adds the new hook event and script that `scripts/readme-coverage.test.mts` requires
+it to name.
+
+**Landing order (cold read).** The app branch `retro-builds` lands first, through `wigley:make`'s close
+(`wigley-push` of the app worktree). Task 06 commits in its ai worktree and does not push; 07's ai-repo fixes ride
+that same unpushed commit series and its one PATCH bump; 08's last step runs `wigley-push` on the ai worktree after
+the app branch has landed. The ai repo's prose deletions therefore never go live before the checks that replace
+them are on the app's `main`. They are live in the user's app only after an install, which the run's result names.
 
 ## Tasks
 

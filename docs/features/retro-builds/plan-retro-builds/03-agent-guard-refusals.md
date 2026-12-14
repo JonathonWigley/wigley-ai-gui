@@ -17,6 +17,7 @@ Files:
 - test `src/plugins/managers/main/initiatives-watch.test.ts`
 - modify `src/plugins/managers/main/start.ts`
 - test `src/plugins/managers/main/start.test.ts`
+- modify `CHANGELOG.md` (this build's `### Changed` line under `## Unreleased`, pinned in 07's Decisions)
 - modify `agent-plugin/scripts/relay/README.md`
 - modify `docs/features/managers/design.md`
 - modify `agent-plugin/rules/manager.md`
@@ -65,8 +66,14 @@ Decisions:
   `{program:'git', words:[<sub>], valueFlags:['-C','-c','--git-dir','--work-tree']}`, one pattern for each `<sub>` of
   `commit`, `push`, `merge`, `rebase`, `pull`, `cherry-pick`, `reset`, `revert`, `am`, `checkout` and `switch` (eleven
   patterns: every git subcommand that writes history or moves a tree's branch; the brief's four were examples), `{program:'wigley-push', words:[]}` and `{program:'transport', words:[]}`. Any match refuses, with the
-  first match's program and words (`git push`, `wigley-push`) as `{command}`. `cwd` is carried as plan.md names it
-  and not read by the refusal: these commands are refused in every folder.
+  first match's program and words (`git push`, `wigley-push`) as `{command}`. These commands are refused in every
+  folder, with one exception (next bullet).
+- **Domain-file commits pass (cold read).** manager.md § The worker brief has the manager commit `worker-brief.md`
+  and its worker rules in the repo that holds its domain folder. A matched `git commit` is exempt when it names
+  pathspecs after `--` and every one of them, resolved against the `-C` folder or else the request's `cwd` and then
+  through `files.realPath` (as the write check does), lies inside one of the manager's domain folders. A `git commit`
+  with no `--` pathspecs, or with any pathspec outside them, is refused. Every other guarded subcommand is refused
+  even in a domain folder, `push` included. This is why the `bash` request carries `cwd`.
 - **Write refusals (app).** For a real manager: resolve the path through `files.realPath` of its nearest existing
   ancestor (the file itself when it exists), with the missing tail joined back. Walk up from the resolved path's
   folder to the nearest folder holding `.git` (a file or a folder, `files.stat` not null). No such folder → `{}`
@@ -86,8 +93,11 @@ Decisions:
   `Edit|Write|MultiEdit|NotebookEdit`. The file's `description` changes "a manager's Agent calls moved to the
   background" to "a manager's Agent calls moved to the background and its git and repo edits refused".
 - **Last step: the prose deletion.** In `agent-plugin/rules/manager.md` § Intent, the paragraph "**Never block on a
-  worker or a subagent, and do no repo work**", delete from "Workers do the repo work:" through "and the worker pushes
-  and resolves any conflict itself." and put in its place exactly:
+  worker or a subagent, and do no repo work**", delete only the sentences the guard now enforces: from "So does every
+  commit, merge and push of a worker's work" through "and the worker pushes and resolves any conflict itself." Keep
+  "Workers do the repo work: … through their tools." and "Every change to a repo goes to a worker, … a one-line docs
+  or follow-ups fix included.", since the guard does not catch a repo change made through a shell write (`sed -i`, a
+  redirect, `cp`). Put in the deleted sentences' place exactly:
   `` When the user approves a worker's push, forward the approval (Forwarding an approval). The app's agent guard refuses your own git runs that write history or switch a branch (commit, push, merge, rebase and the like), `wigley-push` and transport, and your edits inside a repo outside your domains' folders. ``
   The sentences before and after stay. The peer "Enforced Board" edits other sections of manager.md; touch only this
   paragraph.
@@ -115,6 +125,10 @@ Tests:
   6. bash `.agents/skills/branch-merges/scripts/transport merge` → refuse, `` `transport` ``
   7. bash `git status && git log` → `{}`
   7a. bash `git checkout feature` → refuse; bash `git cherry-pick abc` → refuse; bash `git show main:a.ts` → `{}`
+  7b. bash `git --git-dir=/x commit -m y` → refuse (pins the joined flag form)
+  7c. bash `git -C /r/domains/d commit -m y -- worker-rules.md`, domain folder `/r/domains/d` → `{}`; the same with
+      `-- worker-rules.md ../../src/a.ts` → refuse; `git -C /r/domains/d commit -m y` (no pathspecs) → refuse;
+      `git -C /r/domains/d push` → refuse
   8. bash `echo "git push"` → `{}`
   9. write `/r/src/a.ts` (`/r/.git` a folder) → refuse, write text naming the path
   10. write `/wt/a.ts` (`/wt/.git` a file, a worktree) → refuse

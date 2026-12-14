@@ -26,7 +26,9 @@ is already imported into every session.
 
 - **Route.** Run the work in its own ai worktree, per WigleyRepos.md § Commit and push:
   `git -C /Users/jonathonwigley/Documents/ai worktree add -b retro-builds-06 ../.worktrees/ai-retro-builds-06 main`.
-  Commit there, then run `wigley-push /Users/jonathonwigley/Documents/.worktrees/ai-retro-builds-06`. That route
+  Commit there and do not push: 07's ai-repo fixes ride this worktree, and 08's last step runs
+  `wigley-push /Users/jonathonwigley/Documents/.worktrees/ai-retro-builds-06` after the app branch has landed
+  (plan.md, Landing order), so the prose deletions never go live before the checks that replace them. That route
   carries the user's standing approval for the merge and the push. This task never touches the app worktree.
 - **Version.** The wigley plugin changes (the retro script and `triage.md`), so this commit bumps `version` by PATCH
   in both wigley manifests (`wigley-ai-marketplace/AGENTS.md` § Changing a plugin). Read the number from
@@ -41,12 +43,14 @@ is already imported into every session.
 - **Which calls M34 judges, and how.** The call set grows from `ask_round` and `pass_round` to `ask_round`,
   `pass_round`, `answer_round` and `send_back_round`. A call that did not succeed (`delegation.succeeded`) is skipped,
   since the app saved nothing for a refused review call. Calls before the rule's start stay in the `before` count as
-  today.
+  today, a review call included, and count in `before_searched` through `_recalled`, as an `ask_round` does.
   - **`pass_round`, `send_back_round`:** the entries are the round record's `review.items`.
   - **`answer_round`:** the entries are `review.answers`.
   - **No round record with that id, or a record whose `review` is null:** counted as "no round file" in the note,
     with no case and no miss.
-  - **Entries empty** (a look-only form): skipped, since there was nothing to research.
+  - **Entries empty** (a look-only form, or a pre-change `pass_round` with no items): skipped, with no case and no
+    note count. A look-only form and an old empty pass cannot be told apart from the file, and neither is a miss;
+    the note says nothing about them.
   - **No entry carries a `research` key:** the call is from before 05's change. It is counted as a "saved before
     research entries" call in the note, with no case and no miss. After 05 the app refuses every review call that
     lacks an entry, so no post-change file looks like this. That makes absence a safe marker of an older call, and the
@@ -55,8 +59,9 @@ is already imported into every session.
     `<tool>: saved review has no research on <n> of <m> items`.
 - **`ask_round` (the manager's own form).** The research line is gone, so an `ask_round` counts as researched when
   `_recalled` holds (a research search earlier in the turn or the previous turn, or a finding id in the input), or
-  when its input has at least one question and every entry of `input["questions"]` carries a `research` object. The
-  miss detail becomes `ask_round with no research search, finding id or research field`.
+  when its input has at least one question and every entry of `input["questions"]` is researched: it carries a
+  `research` object, or it is exempt as the app exempts it (a look sign-off, with a `look` key, or a question with a
+  non-empty `approves`). Findings, notices and memory reviews are not read. The miss detail becomes `ask_round with no research search, finding id or research field`.
 - **What is deleted from `research.py`:** `RESEARCH_LINE_OPENING`, `_SOURCE_ID`, `_VERDICT`, `RESEARCH_LINE`,
   `_research_line_state` and `_assistant_text_before`, and the `malformed` miss. Grep `manager_checks/` and `tests/`
   for each name first, and remove only names nothing else uses.
@@ -126,7 +131,11 @@ GIVEN a pass_round whose round file's review has no research on any entry WHEN M
 GIVEN a pass_round whose round_id matches no round file THEN no case, and the note counts 1 review call with no round file
 GIVEN a pass_round whose result is an error THEN it is no case
 GIVEN a pass_round whose review has research on one of two items THEN one miss reading `pass_round: saved review has no research on 1 of 2 items`
+GIVEN an answer_round whose `review.answers` have research on one of two THEN one miss reading `answer_round: saved review has no research on 1 of 2 items`
+GIVEN a send_back_round whose `review.items` have research on one of two THEN one miss reading `send_back_round: saved review has no research on 1 of 2 items`
+GIVEN a pass_round whose one entry carries `research` as a string and the other an object THEN one miss, `1 of 2 items`
 GIVEN an ask_round whose every question carries research, with no search and no finding id THEN no miss
+GIVEN an ask_round with one look question (no research) and one researched question, with no search and no finding id THEN no miss
 GIVEN an ask_round with no search, no finding id and a question without research THEN one miss with the ask_round detail
 
 ## Tests
@@ -148,16 +157,17 @@ Run `(cd plugins/wigley/scripts/retro && python3 -m unittest discover -s tests -
 
 ## Done when
 
-The retro unit tests and the five § Done checks pass in the worktree. `grep -rn "Research check"` over
-`wigley-ai-marketplace` prints nothing. Over `wigley-agents`, it prints only `learning/` records. `wigley-push` exits
-0, which means merged into `main`, pushed and the plugin updated. The task's report names the
+The retro unit tests and the five § Done checks pass in the worktree. `grep -rIl "Research check"` over
+`wigley-ai-marketplace` prints nothing. Over `wigley-agents`, it prints only the records Decisions lists: files under
+`learning/`, `domains/*/intake.jsonl`, `research/reports/` and `docs/features/research-recall/benchmark/forms.json`.
+The commit sits unpushed in the ai worktree (pushed in 08). The task's report names the
 `manager-research-check-line-full-ids` candidate for the Agent Learning manager. The audit's run against real
-sessions is checked in "08 Final verification": M34 reads a post-change manager's saved research entries.
+sessions is checked in "08 Final verification", check 6.
 
 ## Commit
 
 One commit in the ai worktree (`retro-builds-06`) holding every file above. Its message says the audit now reads
-review research from the saved round files, and that the two rules the app now enforces are deleted. Then run
-`wigley-push`.
+review research from the saved round files, and that the two rules the app now enforces are deleted. No push here:
+08 runs `wigley-push` after the app branch lands.
 
 ## Proof

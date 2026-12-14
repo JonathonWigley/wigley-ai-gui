@@ -2,7 +2,7 @@
 
 Status: not started
 Type: Task
-Rung: hard · changes the published contract of three review tools and the saved review format task 06 reads
+Rung: deep · the saved review format crosses the app's tools, its round files and the ai repo's retro audit (06)
 Wave: 5 · Depends on: 04
 Plan: [plan.md](plan.md)
 
@@ -10,7 +10,11 @@ Files:     modify `src/contracts/agent-forms.ts` · modify `src/plugins/forms/ma
            modify `src/plugins/forms/main/review-tools.ts` · modify `src/plugins/forms/main/tool-definitions.ts` ·
            modify `src/shared/agent-forms/form-store.ts` · modify `agent-plugin/scripts/relay/README.md` ·
            modify `agent-plugin/rules/manager.md` · modify `src/plugins/forms/main/forms-tools.golden.txt` (regenerated) ·
-           test `src/plugins/forms/main/start.test.ts` · test `src/shared/agent-forms/form-store.test.ts`
+           test `src/plugins/forms/main/start.test.ts` · test `src/shared/agent-forms/form-store.test.ts` ·
+           modify `src/plugins/forms/main/review.ts` · test `src/plugins/forms/main/review.test.ts` ·
+           modify `src/plugins/managers/main/hooks.ts` · test `src/plugins/managers/main/hooks.test.ts` ·
+           modify `AGENTS.md` (its review tools paragraph) · modify `CHANGELOG.md` (this build's
+           `### Changed` line under `## Unreleased`, pinned in 07's Decisions)
 Consumes:  nothing from another task. 04 is a dependency because both tasks list the relay README and the golden.
 Produces:  in `src/contracts/agent-forms.ts`:
            `export const REVIEW_RESEARCH_OUTCOMES = ['settled', 'forked', 'send_back', 'no_hits'] as const;`
@@ -71,9 +75,17 @@ Produces:  in `src/contracts/agent-forms.ts`:
   `REVIEW_RESEARCH_OUTCOMES`. `reviewItemsFrom` and `reviewAnswersFrom` add `research` when it is not null and drop it
   otherwise, the way `settleFrom` is used. `setReview` copies the lists as today, and the memory store goes through
   `setReview`, so it needs no change. A file saved before this task has no `research`, and reads without it.
-- **Hand-off and reminders stay as they are.** `review.ts`'s Next lines, `managers/main/hooks.ts` and
-  `review-reminder.ts` never name the `Research check:` line (checked with grep at plan time), and nothing in them
-  becomes untrue. The tool descriptions and the refusal teach the new entry.
+- **Hand-off and reminders teach the new call (cold read).** `review.ts`'s form Next line ("settling in items each
+  item a source answers") and both answers-forms lines in `managers/main/hooks.ts` ("settle in items each item a
+  source answers, and send your picks for the rest as recommendations") teach a call this task refuses. Replace that
+  clause in all three with `with one items entry per item, each carrying its research, settling each item a source
+  answers` (in `review.ts`, keeping `settling` as the participle it is now). Move the pinned strings in
+  `review.test.ts` (~L128, L139) and `hooks.test.ts` (~L7–9) with them. `review-reminder.ts` names no item clause
+  and stays.
+- **App `AGENTS.md`.** The `review-tools.ts` paragraph's `send_back_round` clause ("the reviewer's required note and
+  per-item notes for research") becomes "the reviewer's required note, a `research` entry per item and per-item
+  notes"; add to the `pass_round` and `answer_round` clauses that each item carries a `research` entry, saved with
+  the review.
 - **Last step: the prose deletion.** In `agent-plugin/rules/manager.md`, the `Research check:` rule is deleted in the
   same commit (pinned below). That rule's index line, § A form hand-off step 2 and step 5, § Answering a form's first
   bullet and § Research before a question reaches the user are this task's. Every other manager.md section belongs to
@@ -141,7 +153,7 @@ Relay README (`agent-plugin/scripts/relay/README.md`):
 `agent-plugin/rules/manager.md` (the last step):
 - Index line 16 becomes: `- **Research before a question reaches the user** — the settle test on every item and every draft for another agent, the \`research\` entry every review call carries per item, and the action for each outcome.`
 - § A form hand-off step 2 becomes: `2. Run the research check on every item (Research before a question reaches the user): its result goes in that item's \`research\` entry of the call that ends the review.`
-- Step 5, send-back bullet: replace `and per item in \`items\` when the note differs by item` with `and in \`items\` one entry per item with its \`research\`, with a \`note\` on each item whose note differs`.
+- Step 5, send-back bullet: replace `Any item \`send back\`:` with `Any item \`send_back\`:`, and replace `and per item in \`items\` when the note differs by item` with `and in \`items\` one entry per item with its \`research\`, with a \`note\` on each item whose note differs`.
 - Step 5, pass_round bullet: replace `one entry per settled item and per changed recommendation.` with `one entry per item with its \`research\`, adding \`settle\` on a settled item and the changed field on a changed recommendation.` Delete the sentence `Send no \`items\` when nothing settles and every recommendation stands.`
 - § Answering a form, first bullet: replace `An item whose research check's outcome is \`settled\`` with `An item whose \`research\` outcome is \`settled\``.
 - § Research before a question reaches the user:
@@ -176,11 +188,16 @@ GIVEN a round file saved before this task WHEN the store loads it THEN its revie
   - New table `reviewCalls_MissingResearch_RefusesNamingEachItem: $case`, one row per tool on a form with question 2
     "Cache key" and finding 1 "Null check" lacking research. Each row expects its pinned call-level text and asserts
     `review` stays null in the saved file.
+  - New table `reviewCalls_ExistingRefusalComesBeforeResearch: $case`, pinning "When the check runs": pass_round
+    with a failing look verdict while send-backs remain and no research; answer_round with a partial answer and no
+    research; send_back_round with an entry whose note is blank and no research. Each expects the existing refusal's
+    text, not the research text.
   - New table `reviewCalls_MalformedResearch_RefusesAtTheItem: $case` with rows for: research as text, an extra key,
     a blank search, empty searches and findings, and outcome `maybe`. Each expects its pinned item-level text with
     the `Question 1: ` prefix.
   - New table `reviewCalls_ExemptItems_NeedNoResearch: $case` with rows for: a look sign-off on pass_round, the app's
-    repeat question on pass_round, and a notice. Each call passes with no entry for the exempt item.
+    repeat question on pass_round, and a notice. Each call passes with no entry for the exempt item. Add a row where
+    the look sign-off's entry carries research with outcome `maybe`: refused at that item with the outcome text.
   - Extend `passRound_SavesTheReview` with a row whose entries are research-only, plus one with settle and research.
     The expected `review.items` holds the research.
   - Extend `answerRound_AllAnswered_SavesTheReviewWithTheBodysEntry` so each expected answer holds `research` beside
@@ -196,13 +213,15 @@ GIVEN a round file saved before this task WHEN the store loads it THEN its revie
 
 ## Done when
 
-`npm run typecheck` and `npm run lint` pass. The test gate runs the tests above. The relay README and manager.md
-changes ride in the same commit. `grep -n "Research check" agent-plugin/rules/manager.md` prints nothing. The live
+`npm run typecheck` and `npm run lint` pass. The test gate runs the tests above, `review.test.ts` and
+`hooks.test.ts` included. The relay README, manager.md, `AGENTS.md` and `CHANGELOG.md` changes ride in the same
+commit. `grep -n "Research check" agent-plugin/rules/manager.md` prints nothing. The live
 calls are checked in "08 Final verification": a manager passes a worker form with research entries, and the saved
 round file holds them.
 
 ## Commit
 
-One commit for the group, in the app worktree on `retro-builds`: code, tests, golden, relay README and manager.md.
+One commit for the group, in the app worktree on `retro-builds`: code, tests, golden, relay README, manager.md,
+`AGENTS.md` and `CHANGELOG.md`.
 
 ## Proof
