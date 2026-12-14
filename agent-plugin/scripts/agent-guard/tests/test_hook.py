@@ -1,5 +1,5 @@
-"""hook.py: the rewrite printed for the app's reply, the calls that ask no app, a main that always exits 0, and the
-hello and request a fake app receives."""
+"""hook.py: the rewrite or denial printed for the app's reply, the request each tool sends, the calls that ask no app, a
+main that always exits 0, and the hello and request a fake app receives."""
 
 import io
 import json
@@ -25,6 +25,21 @@ AGENT_INPUT = {
     "tool_name": "Agent",
     "tool_input": TOOL_INPUT,
 }
+BASH_INPUT = {**AGENT_INPUT, "tool_name": "Bash", "tool_input": {"command": "git push"}}
+EDIT_INPUT = {**AGENT_INPUT, "tool_name": "Edit", "tool_input": {"file_path": "/r/a.ts", "old_string": "a"}}
+AGENT_REQUEST = {"mode": "agent"}
+BASH_REQUEST = {"mode": "bash", "command": "git push", "cwd": "/w"}
+EDIT_REQUEST = {"mode": "write", "path": "/r/a.ts"}
+
+
+def denied(reason: str) -> str:
+    return json.dumps({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": reason,
+        }
+    }) + "\n"
 
 
 def rewritten(tool_input: dict) -> str:
@@ -60,24 +75,50 @@ class MainTests(unittest.TestCase):
         return code, stdout.getvalue()
 
     # Breaks if a manager's foreground call is not moved to the background, its other fields are lost, or a reply
-    # that is not a plain `background: true` moves it.
+    # that is not a plain `background: true` moves it; or if a refused Bash or Edit call is not denied with the app's
+    # text, or a blank or missing `refuse` denies it.
     def test_output_for_the_app_reply(self):
         no_flag = {key: value for key, value in TOOL_INPUT.items() if key != "run_in_background"}
         rows = [
-            ("manager, foreground", AGENT_INPUT, {"ok": True, "reply": {"background": True}}, rewritten(TOOL_INPUT)),
+            ("manager, foreground", AGENT_INPUT, {"ok": True, "reply": {"background": True}}, rewritten(TOOL_INPUT),
+             AGENT_REQUEST),
             ("manager, flag left out", {**AGENT_INPUT, "tool_input": no_flag},
-             {"ok": True, "reply": {"background": True}}, rewritten(no_flag)),
-            ("not a manager", AGENT_INPUT, {"ok": True, "reply": {"background": False}}, ""),
-            ("background not a bool", AGENT_INPUT, {"ok": True, "reply": {"background": "true"}}, ""),
-            ("not ok", AGENT_INPUT, {"ok": False}, ""),
+             {"ok": True, "reply": {"background": True}}, rewritten(no_flag), AGENT_REQUEST),
+            ("not a manager", AGENT_INPUT, {"ok": True, "reply": {"background": False}}, "", AGENT_REQUEST),
+            ("background not a bool", AGENT_INPUT, {"ok": True, "reply": {"background": "true"}}, "", AGENT_REQUEST),
+            ("not ok", AGENT_INPUT, {"ok": False}, "", AGENT_REQUEST),
+            ("bash refused", BASH_INPUT, {"ok": True, "reply": {"refuse": "no"}}, denied("no"), BASH_REQUEST),
+            ("edit refused", EDIT_INPUT, {"ok": True, "reply": {"refuse": "no"}}, denied("no"), EDIT_REQUEST),
+            ("refuse blank", BASH_INPUT, {"ok": True, "reply": {"refuse": ""}}, "", BASH_REQUEST),
+            ("no refuse", EDIT_INPUT, {"ok": True, "reply": {}}, "", EDIT_REQUEST),
         ]
-        for index, (name, hook_input, answer, expected) in enumerate(rows):
+        for index, (name, hook_input, answer, expected, sent) in enumerate(rows):
             with self.subTest(name):
                 app = self.start_app(f"app-{index}", answer)
                 self.assertEqual(self.run_main(hook_input, self.env), (0, expected))
                 hello, request = app.next_received()
                 self.assertEqual((hello["hook"], hello["row_id"]), ("managers.agentGuard", "row-7"))
-                self.assertEqual(request, {"mode": "agent"})
+                self.assertEqual(request, sent)
+
+    # Breaks if a tool sends the wrong mode, drops the command or the cwd, reads the wrong path field, or sends a
+    # relative path the app cannot place.
+    def test_request_for_each_tool(self):
+        def call(tool_name: str, tool_input: dict) -> dict:
+            return {**AGENT_INPUT, "tool_name": tool_name, "tool_input": tool_input}
+
+        rows = [
+            ("Bash", call("Bash", {"command": "cd /r && git commit -m x"}),
+             {"mode": "bash", "command": "cd /r && git commit -m x", "cwd": "/w"}),
+            ("Edit", call("Edit", {"file_path": "/r/a.ts"}), {"mode": "write", "path": "/r/a.ts"}),
+            ("Write", call("Write", {"file_path": "/r/a.ts", "content": "x"}), {"mode": "write", "path": "/r/a.ts"}),
+            ("MultiEdit", call("MultiEdit", {"file_path": "/r/a.ts"}), {"mode": "write", "path": "/r/a.ts"}),
+            ("NotebookEdit", call("NotebookEdit", {"notebook_path": "/r/n.ipynb"}),
+             {"mode": "write", "path": "/r/n.ipynb"}),
+            ("relative path", call("Edit", {"file_path": "src/a.ts"}), {"mode": "write", "path": "/w/src/a.ts"}),
+        ]
+        for name, hook_input, expected in rows:
+            with self.subTest(name):
+                self.assertEqual(hook.guard_request(hook_input, ROW_ENV), expected)
 
     # Breaks if a call that cannot block a manager's turn, or one outside an app session, costs a round trip.
     def test_calls_that_ask_no_app(self):
@@ -90,6 +131,12 @@ class MainTests(unittest.TestCase):
             ("tool input not an object", {**AGENT_INPUT, "tool_input": "x"}, self.env),
             ("no session row", AGENT_INPUT, {"WIGLEY_AI_GUI_ENDPOINT_DIR": str(self.dir)}),
             ("no app endpoint", AGENT_INPUT, {**ROW_ENV, "WIGLEY_AI_GUI_ENDPOINT_DIR": str(self.dir / "gone")}),
+            ("bash with no guarded word", {**BASH_INPUT, "tool_input": {"command": "ls -la && digit=1"}}, self.env),
+            ("subagent's bash", {**BASH_INPUT, "agent_id": "agent-1"}, self.env),
+            ("subagent's edit", {**EDIT_INPUT, "agent_id": "agent-1"}, self.env),
+            ("bash with no session row", BASH_INPUT, {"WIGLEY_AI_GUI_ENDPOINT_DIR": str(self.dir)}),
+            ("edit with no session row", EDIT_INPUT, {"WIGLEY_AI_GUI_ENDPOINT_DIR": str(self.dir)}),
+            ("edit with no file_path", {**EDIT_INPUT, "tool_input": {"old_string": "a"}}, self.env),
         ]
         for name, hook_input, env in rows:
             with self.subTest(name):

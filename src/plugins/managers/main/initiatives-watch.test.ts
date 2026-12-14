@@ -437,7 +437,8 @@ describe('createInitiativesWatch', () => {
     },
   );
 
-  // Breaks if the chain or the owner loses a node whose intake read failed, or a non-domain ledger joins the tree.
+  // Breaks if the chain, the owner or the folder loses a node whose intake read failed, a folder is not the one holding
+  // the ledger's file, or a non-domain ledger joins the tree.
   it('snapshot_ParentsListEveryDomainLedger', async () => {
     const processes = new FakeProcesses();
     processes.script(
@@ -467,6 +468,7 @@ describe('createInitiativesWatch', () => {
       shown: textsOf(watch.snapshot()),
       parents: watch.snapshot().parents,
       managerSessions: watch.snapshot().managerSessions,
+      folders: watch.snapshot().folders,
     }).toEqual({
       shown: { harness: ['Request H1'] },
       parents: { harness: 'managers', managers: null },
@@ -474,6 +476,7 @@ describe('createInitiativesWatch', () => {
         harness: 'harness manager',
         managers: 'managers manager',
       },
+      folders: { harness: `${ROOT}/harness`, managers: `${ROOT}/managers` },
     });
   });
 
@@ -515,6 +518,7 @@ describe('createInitiativesWatch', () => {
           ledgers: [],
           parents: {},
           managerSessions: {},
+          folders: {},
           listed: false,
         },
       });
@@ -598,6 +602,7 @@ const SNAPSHOT: InitiativesSnapshot = {
   ],
   parents: { harness: null, docs: null },
   managerSessions: { harness: 'Harness', docs: 'label d' },
+  folders: { harness: '/d/harness', docs: '/d/docs' },
   listed: true,
 };
 
@@ -632,6 +637,11 @@ const TREE: InitiativesSnapshot = {
     managers: 'Work Harness',
     'tiki-smash': 'Tiki Smash',
   },
+  folders: {
+    'auri-engine': '/d/auri-engine',
+    managers: '/d/managers',
+    'tiki-smash': '/d/tiki-smash',
+  },
   listed: true,
 };
 
@@ -643,6 +653,7 @@ const ROOTS: InitiativesSnapshot = {
   ],
   parents: { 'b-root': null, 'a-root': null },
   managerSessions: { 'b-root': 'Roots', 'a-root': 'Roots' },
+  folders: { 'b-root': '/d/b-root', 'a-root': '/d/a-root' },
   listed: true,
 };
 
@@ -651,6 +662,7 @@ const UNREAD: InitiativesSnapshot = {
   ledgers: [domainLedger('harness', 'Harness', 'H1')],
   parents: { harness: null, hidden: null },
   managerSessions: { harness: 'Harness', hidden: 'Harness' },
+  folders: { harness: '/d/harness', hidden: '/d/hidden' },
   listed: true,
 };
 

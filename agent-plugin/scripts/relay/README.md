@@ -834,10 +834,21 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
     prints nothing. Its `stop` mode prints the same block as the completion-check hook. Both ask only for an app
     session's main agent (`WIGLEY_SESSION_ROW` set, no `agent_id`), and `stop` asks even when `stop_hook_active` is
     true, since the app keeps the once-per-turn limit.
-  - the agent-guard hook (`scripts/agent-guard/hook.py`, hook `managers.agentGuard`, request `{ "mode": "agent" }`),
-    which reads the reply `{ "background": bool }` and, for `background: true`, prints a PreToolUse `updatedInput`
-    holding the call's input with `run_in_background: true`. It asks only for an app session's main agent
-    (`WIGLEY_SESSION_ROW` set, no `agent_id`) on an Agent call whose `run_in_background` is not already true.
+  - the agent-guard hook (`scripts/agent-guard/hook.py`, hook `managers.agentGuard`), one script on three PreToolUse
+    matchers that picks its request by `tool_name`:
+    - on `Agent`, request `{ "mode": "agent" }`, reply `{ "background": bool }`: for `background: true` it prints a
+      PreToolUse `updatedInput` holding the call's input with `run_in_background: true`. It asks only on an Agent
+      call whose `run_in_background` is not already true.
+    - on `Bash`, request `{ "mode": "bash", "command": str, "cwd": str }` (`cwd` from the hook input), asked only when
+      the command holds `git`, `wigley-push` or `transport` as a whole word; the app's command matcher decides.
+    - on `Edit`, `Write` and `MultiEdit` (`tool_input.file_path`) and `NotebookEdit` (`tool_input.notebook_path`),
+      request `{ "mode": "write", "path": str }`, a relative path joined onto the hook input's `cwd`.
+
+    The `bash` and `write` reply is `{ "refuse"?: str }`: a non-blank `refuse` prints a PreToolUse
+    `permissionDecision: "deny"` with it as `permissionDecisionReason`; any other reply prints nothing. Every request
+    asks only for an app session's main agent (`WIGLEY_SESSION_ROW` set, no `agent_id`), and a call with no command or
+    path asks nothing.
+
   - any later hook, through the same three calls.
 - **Starting the app.** On a tool call with no app reachable and no channel dropped in the
   last 30 s (a call inside those 30 s waits, under App gone mid-call), the relay runs

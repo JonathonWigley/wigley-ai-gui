@@ -33,12 +33,14 @@ export interface LedgerInitiatives {
   initiatives: readonly Initiative[];
 }
 
-// Every domain ledger with a good read, in `intake ledgers`' order, and the parent and the manager session of every
-// domain ledger `intake ledgers` lists, by ledger name, whether its `show` read or not.
+// Every domain ledger with a good read, in `intake ledgers`' order, and the parent, the manager session and the folder
+// of every domain ledger `intake ledgers` lists, by ledger name, whether its `show` read or not.
 export interface InitiativesSnapshot {
   ledgers: readonly LedgerInitiatives[];
   parents: Readonly<Record<string, string | null>>;
   managerSessions: Readonly<Record<string, string | null>>;
+  // The folder holding the ledger's file.
+  folders: Readonly<Record<string, string>>;
   // False before the first good `intake ledgers` list, one naming a domain ledger, and after a failed run or a list
   // naming none: an empty snapshot then says nothing.
   listed: boolean;
@@ -49,8 +51,8 @@ export interface InitiativesSnapshot {
 // it never writes a ledger and never reads its files. It watches each folder holding the ledgers' folders: a change
 // under a ledger's folder shows that ledger again, the folder itself or its `domain.json` changing, or a change naming
 // a folder no ledger has, lists the ledgers again, a watch error rescans, and missed changes list and show every ledger
-// again. A list that changes a domain's parent or manager session publishes a snapshot. One `show` runs per ledger at a
-// time, and a change during it runs one more after it. A ledger whose `show` exits 2 or answers an unknown version
+// again. A list that changes a domain's parent, manager session or folder publishes a snapshot. One `show` runs per
+// ledger at a time, and a change during it runs one more after it. A ledger whose `show` exits 2 or answers an unknown version
 // shows nothing; any other failed `show` keeps the ledger's last good read. No `intake` program, a failed `ledgers` run
 // or a list naming no domain ledger shows nothing, is not `listed`, and scans again a minute later. Each line is logged
 // once. Every run is killed at `dispose`, and `rescan` after it does nothing.
@@ -126,6 +128,11 @@ export function createInitiativesWatch(deps: {
         .filter(isDomain)
         .map((entry) => [entry.ledger, entry.managerSession]),
     ),
+    folders: Object.fromEntries(
+      ledgers
+        .filter(isDomain)
+        .map((entry) => [entry.ledger, paths.parent(entry.path)]),
+    ),
     listed: isListed,
   });
 
@@ -187,9 +194,9 @@ export function createInitiativesWatch(deps: {
   };
 
   // Takes the new list, forgetting the read of each ledger it no longer lists, and publishes when that dropped a read
-  // or a domain's parent or manager session changed, or it is the first good list since none or a failed one.
+  // or a domain's parent, manager session or folder changed, or it is the first good list since none or a failed one.
   const takeLedgers = (read: readonly IntakeLedger[]) => {
-    const { parents, managerSessions, listed } = snapshot();
+    const { parents, managerSessions, folders, listed } = snapshot();
     ledgers = read;
     isListed = true;
     let dropped = false;
@@ -204,7 +211,8 @@ export function createInitiativesWatch(deps: {
       dropped ||
       !listed ||
       !isSameJson(parents, after.parents) ||
-      !isSameJson(managerSessions, after.managerSessions)
+      !isSameJson(managerSessions, after.managerSessions) ||
+      !isSameJson(folders, after.folders)
     ) {
       publish();
     }

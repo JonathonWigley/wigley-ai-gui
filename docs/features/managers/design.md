@@ -631,6 +631,18 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   unlinked session run the call as asked, and a call passes unchanged when the app does not answer. The hook sets no
   permission decision, so auto mode refuses the moved call once and the manager re-sends it with the quoted input,
   which then runs in the background: the user chose to keep auto mode's review of the launch over saving that retry.
+  The same hook, on `Bash` and on `Edit`, `Write`, `MultiEdit` and `NotebookEdit`, asks for a real manager's main
+  agent too, and denies the call with the handler's `refuse` text. Refused in every folder: a git run that writes
+  history or moves a branch (commit, push, merge, rebase, pull, cherry-pick, reset, revert, am, checkout, switch),
+  `wigley-push` and transport, read by the shared command matcher; the one exception is a `git commit` whose `--`
+  pathspecs all lie in the manager's domain folders, so the manager can commit its worker brief and rules. Refused
+  too: a write inside a git working tree (a folder above holding `.git`, a folder or a worktree's file) outside the
+  manager's domain folders, both sides resolved through symlinks; a scratch file in no work tree passes. The domain
+  folders are the folders of the ledger paths `intake ledgers` lists, kept in the initiatives snapshot's `folders`;
+  `AgentGuardDeps` hands the handler `isManager`, `domainFoldersOf`, `files` and `paths`. A failing file lookup or a
+  malformed request passes the call (fail open), and a worker, a demo manager and an unlinked session are never
+  refused. A repo change made through a shell write (`sed -i`, a redirect, `cp`) is not caught: the manager rules
+  still say every repo change goes to a worker.
 - **Chat knows no manager**: chat draws the envelope and hides by the chat-only reader; the mailbox keeps the log and
   the receipts; managers sends events and keeps no copy of any message.
 

@@ -370,6 +370,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       ledgers: [],
       parents: {},
       managerSessions: {},
+      folders: {},
       listed: false,
     };
     // The last good list's snapshot, which domains and nodes read from, so a failed list never says they are gone.
@@ -1343,7 +1344,20 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       gate: stopGate,
       log,
     });
-    sessions.addHookHandler(AGENT_GUARD_HOOK, createAgentGuard(isRealManager));
+    sessions.addHookHandler(
+      AGENT_GUARD_HOOK,
+      createAgentGuard({
+        isManager: isRealManager,
+        domainFoldersOf: (rowId) =>
+          realDomainsOf(rowId).flatMap((domain) =>
+            Object.hasOwn(listedInitiatives.folders, domain)
+              ? [listedInitiatives.folders[domain]]
+              : [],
+          ),
+        files: services.files,
+        paths: services.paths,
+      }),
+    );
     api.events.on('chat.turnStarted', ({ sessionId, turn }) => {
       completionCheck.note(sessionId, { type: 'turnStarted', turn });
       stopGate.note(sessionId, { type: 'turnStarted', turn });

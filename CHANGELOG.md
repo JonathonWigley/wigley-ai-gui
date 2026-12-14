@@ -11,6 +11,10 @@ changes for the user.
 - `ask_round` sends back an approval question with no `approves` choice.
 - A Stop check sends back a turn the auto-mode classifier denied that ends with no form open.
 
+### Changed
+
+- A manager's own git runs that write history or switch a branch, `wigley-push` and transport, and its edits inside a repo outside its domains' folders, are refused with a pointer to hand the change to a worker.
+
 ## 1.77.0 — 2026-12-14
 
 ### Changed

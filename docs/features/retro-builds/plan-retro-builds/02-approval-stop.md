@@ -1,6 +1,6 @@
 # 02 — Stop check on a classifier-denied turn
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses a new Claude Code hook event, the app's hook relay and chat's turn lifecycle (Stop runs before `chat.turnFinished`)
 Wave: 2 · Depends on: 01 (both edit `agent-plugin/scripts/relay/README.md`)
@@ -145,3 +145,5 @@ Docs (same commit):
 Commit: one commit for the group.
 
 ## Proof
+
+Commit 0af9deff8 · proof: diff read: approval-stop.ts (APPROVAL_STOP_HOOK, createApprovalStop, approvalReminderText, note/forget/handler), hook.py denied/stop, hooks.json PermissionDenied + 4th Stop hook, start.ts wiring after CHECKLIST_HOOK; typecheck and lint pass · concerns: PermissionDenied tool_name field unchecked live (08 checks); note ignores event type (both clear the mark); README hooks table re-padded

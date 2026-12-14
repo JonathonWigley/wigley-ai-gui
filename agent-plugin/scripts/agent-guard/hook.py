@@ -1,15 +1,18 @@
-"""The manager agent guard for app sessions: `hook.py` runs before each Agent call and, when the app's
-`managers.agentGuard` hook handler says the session is a manager, rewrites a foreground call (`run_in_background` not
-true) to run in the background, so a manager's turn is never held by a subagent (managers/D33). It prints one JSON line
-or nothing, and always exits 0; a background call, a session with no app row, a subagent, and a session whose app is
-away or does not answer within HOOK_DEADLINE_SECONDS get nothing. relay/README.md § The relay holds the wire. Standard
-library only.
+"""The manager agent guard for app sessions: `hook.py` runs before each Agent, Bash, Edit, Write, MultiEdit and
+NotebookEdit call and asks the app's `managers.agentGuard` hook handler, which guards only a real manager's main agent.
+For an Agent call that would run in the foreground (`run_in_background` not true) it rewrites the call to run in the
+background when the app says so, so a manager's turn is never held by a subagent (managers/D33). For a Bash call naming
+git, `wigley-push` or transport, and for a file edit, it denies the call with the app's `refuse` text, so a manager
+does no repo work itself. It prints one JSON line or nothing, and always exits 0; a session with no app row, a
+subagent, a call with nothing to ask about, and a session whose app is away or does not answer within
+HOOK_DEADLINE_SECONDS get nothing. relay/README.md § The relay holds the wire. Standard library only.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -26,6 +29,12 @@ CONTEXT_TEXT = (
     "arrives as a completion notice; carry on with the user meanwhile."
 )
 
+# A Bash command asks the app only when it holds one of these words; the app's command matcher decides.
+GUARDED_WORDS = re.compile(r"\b(git|wigley-push|transport)\b")
+
+# Each file-edit tool and the `tool_input` field naming the file it writes.
+WRITE_TOOLS = {"Edit": "file_path", "Write": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
+
 
 def rewrite(tool_input: dict) -> dict:
     """The PreToolUse output that runs the call `tool_input` describes in the background, its other fields kept."""
@@ -38,17 +47,43 @@ def rewrite(tool_input: dict) -> dict:
     }
 
 
+def deny(reason: str) -> dict:
+    """The PreToolUse output that refuses the call, giving the agent `reason`."""
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                   "permissionDecisionReason": reason}}
+
+
 def foreground_input(hook_input: dict, env) -> dict | None:
     """The tool input of an app session's main-agent Agent call that would run in the foreground; None otherwise."""
-    is_app_session = bool(env.get("WIGLEY_SESSION_ROW"))
-    agent_id = hook_input.get("agent_id")
-    is_subagent = isinstance(agent_id, str) and bool(agent_id)
     tool_input = hook_input.get("tool_input")
     if hook_input.get("tool_name") != "Agent" or not isinstance(tool_input, dict):
         return None
-    if not is_app_session or is_subagent or tool_input.get("run_in_background") is True:
+    if not _is_main_agent_of_app_session(hook_input, env) or tool_input.get("run_in_background") is True:
         return None
     return tool_input
+
+
+def guard_request(hook_input: dict, env) -> dict | None:
+    """The app request for an app session's main-agent Bash call holding a guarded word, `{"mode": "bash", "command",
+    "cwd"}`, or file edit, `{"mode": "write", "path"}` with a relative path joined onto the input's `cwd`; None for any
+    other call, and for one with no command or path."""
+    tool_input = hook_input.get("tool_input")
+    if not isinstance(tool_input, dict) or not _is_main_agent_of_app_session(hook_input, env):
+        return None
+    tool_name = hook_input.get("tool_name")
+    cwd = hook_input.get("cwd")
+    if tool_name == "Bash":
+        command = tool_input.get("command")
+        if not isinstance(command, str) or not GUARDED_WORDS.search(command):
+            return None
+        return {"mode": "bash", "command": command, "cwd": cwd}
+    field = WRITE_TOOLS.get(tool_name) if isinstance(tool_name, str) else None
+    path = tool_input.get(field) if field is not None else None
+    if not isinstance(path, str) or not path:
+        return None
+    if not os.path.isabs(path) and isinstance(cwd, str):
+        path = os.path.join(cwd, path)
+    return {"mode": "write", "path": path}
 
 
 def main(stdin, stdout, env) -> int:
@@ -65,6 +100,12 @@ def main(stdin, stdout, env) -> int:
     return 0
 
 
+def _is_main_agent_of_app_session(hook_input: dict, env) -> bool:
+    agent_id = hook_input.get("agent_id")
+    is_subagent = isinstance(agent_id, str) and bool(agent_id)
+    return bool(env.get("WIGLEY_SESSION_ROW")) and not is_subagent
+
+
 def _hook_output(stdin, env, deadline: float) -> dict | None:
     try:
         hook_input = json.loads(stdin.read())
@@ -73,16 +114,20 @@ def _hook_output(stdin, env, deadline: float) -> dict | None:
     if not isinstance(hook_input, dict):
         return None
     tool_input = foreground_input(hook_input, env)
-    if tool_input is None:
+    request = {"mode": "agent"} if tool_input is not None else guard_request(hook_input, env)
+    if request is None:
         return None
     channel = hook_client.app_channel(env)
     if channel is None:
         return None
     hello = hook_client.session_hello(AGENT_GUARD_HOOK, hook_input, env)
-    reply = hook_client.ask_app_reply(channel, hello, {"mode": "agent"}, deadline)
-    if not isinstance(reply, dict) or reply.get("background") is not True:
+    reply = hook_client.ask_app_reply(channel, hello, request, deadline)
+    if not isinstance(reply, dict):
         return None
-    return rewrite(tool_input)
+    if tool_input is not None:
+        return rewrite(tool_input) if reply.get("background") is True else None
+    refuse = reply.get("refuse")
+    return deny(refuse) if isinstance(refuse, str) and refuse.strip() else None
 
 
 if __name__ == "__main__":

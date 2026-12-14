@@ -147,6 +147,20 @@ describe('the agent plugin folder', () => {
     },
     {
       event: 'PreToolUse',
+      matcher: 'Bash',
+      script: 'scripts/agent-guard/hook.py',
+      mode: '',
+      timeout: 5,
+    },
+    {
+      event: 'PreToolUse',
+      matcher: 'Edit|Write|MultiEdit|NotebookEdit',
+      script: 'scripts/agent-guard/hook.py',
+      mode: '',
+      timeout: 5,
+    },
+    {
+      event: 'PreToolUse',
       matcher: 'mcp__plugin_auri_auri__ask_round',
       script: 'scripts/look-checks/hook.py',
       mode: '',

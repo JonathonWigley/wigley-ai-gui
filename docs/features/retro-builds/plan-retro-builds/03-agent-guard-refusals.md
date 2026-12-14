@@ -1,6 +1,6 @@
 # 03 — Agent guard refuses a manager's repo work
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · changes the `createAgentGuard` signature and the initiatives snapshot other code reads, and adds the file-system work-tree check
 Wave: 3 · Depends on: 02 (both edit `agent-plugin/hooks/hooks.json`, `src/shared/agent-plugin.test.ts` and `agent-plugin/scripts/relay/README.md`)

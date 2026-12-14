@@ -66,12 +66,12 @@ change already owed to it passes the amend test (Intake).
 stay free for the user until the work comes back. Workers do the repo work: you write only your domains' own files
 (the intake and decision ledgers, worker rules and the worker brief), through their tools. Every change to a repo goes
 to a worker, a new one on the `worker` route or a running one that passes the amend test (Intake), a one-line docs or
-follow-ups fix included. So does every commit, merge and push of a worker's work, `wigley-push` and transport
-included: you run no git in a worker's clone or worktree. When the user approves a worker's push, forward the approval
-(Forwarding an approval), and the worker pushes and resolves any conflict itself. A read or research of your own goes to a worker session or a background agent, never
-a foreground one that holds your turn. The app's agent-guard hook moves a foreground Agent call of yours to the
-background, and its result arrives as a completion notice. In auto mode the moved call is refused once for review:
-send it again with the input the refusal quotes.
+follow-ups fix included. When the user approves a worker's push, forward the approval (Forwarding an approval). The
+app's agent guard refuses your own git runs that write history or switch a branch (commit, push, merge, rebase and the
+like), `wigley-push` and transport, and your edits inside a repo outside your domains' folders. A read or research of
+your own goes to a worker session or a background agent, never a foreground one that holds your turn. The app's
+agent-guard hook moves a foreground Agent call of yours to the background, and its result arrives as a completion
+notice. In auto mode the moved call is refused once for review: send it again with the input the refusal quotes.
 
 The app pins these rules on every manager session at each process start, on every agent harness, so they hold
 through clears and compaction. A worker of a manager carries its own rules, in the note the app pins on it.

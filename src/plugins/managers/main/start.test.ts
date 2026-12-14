@@ -4235,48 +4235,97 @@ describe('managersMainPart', () => {
   });
 
   // Breaks if a real manager's foreground Agent call is not moved to the background, or a worker's, a demo manager's,
-  // an unlinked session's or another request's is.
+  // an unlinked session's or another request's is; if a real manager's `git push` or edit in a repo outside its domain
+  // is not refused, or a worker's or a demo manager's push is; or if the manager's domain folder does not reach the
+  // guard from the listed ledgers, so an edit in it is refused.
+  const GIT_PUSH = { mode: 'bash', command: 'git push', cwd: '/x' };
   it.each<{
     given: string;
     sessionId: string;
-    mode: string;
-    background: boolean;
+    request: Record<string, unknown>;
+    gitFolders?: string[];
+    reply: Record<string, unknown>;
   }>([
     {
       given: 'a real manager',
       sessionId: 'm',
-      mode: 'agent',
-      background: true,
+      request: { mode: 'agent' },
+      reply: { background: true },
     },
-    { given: 'its worker', sessionId: 'w', mode: 'agent', background: false },
+    {
+      given: 'its worker',
+      sessionId: 'w',
+      request: { mode: 'agent' },
+      reply: { background: false },
+    },
     {
       given: 'a demo manager',
       sessionId: 'd1',
-      mode: 'agent',
-      background: false,
+      request: { mode: 'agent' },
+      reply: { background: false },
     },
     {
       given: 'an unlinked session',
       sessionId: 'n',
-      mode: 'agent',
-      background: false,
+      request: { mode: 'agent' },
+      reply: { background: false },
     },
     {
       given: 'another request',
       sessionId: 'm',
-      mode: 'stop',
-      background: false,
+      request: { mode: 'stop' },
+      reply: { background: false },
     },
-  ])('agentGuard_MovesOnlyManagers: $given', async (row) => {
+    {
+      given: "a real manager's git push",
+      sessionId: 'm',
+      request: GIT_PUSH,
+      reply: { refuse: expect.any(String) },
+    },
+    {
+      given: "its worker's git push",
+      sessionId: 'w',
+      request: GIT_PUSH,
+      reply: {},
+    },
+    {
+      given: "a demo manager's git push",
+      sessionId: 'd1',
+      request: GIT_PUSH,
+      reply: {},
+    },
+    {
+      given: "a real manager's edit in its domain folder",
+      sessionId: 'm',
+      request: { mode: 'write', path: '/domains/docs/README.md' },
+      gitFolders: ['/.git'],
+      reply: {},
+    },
+    {
+      given: "a real manager's edit in a repo",
+      sessionId: 'm',
+      request: { mode: 'write', path: '/repo/a.ts' },
+      gitFolders: ['/repo/.git'],
+      reply: { refuse: expect.any(String) },
+    },
+  ])('agentGuard_GuardsOnlyManagers: $given', async (row) => {
     const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
     await flush();
     await part.enterDemo();
+    await scriptTree(part, [
+      { ledger: 'docs', managerSession: 'Docs', parent: null },
+    ]);
+    for (const folder of row.gitFolders ?? []) {
+      await part.harness.files.makeFolder(folder);
+    }
 
-    const reply = await part.askHook(AGENT_GUARD_HOOK, row.sessionId, {
-      mode: row.mode,
-    });
+    const reply = await part.askHook(
+      AGENT_GUARD_HOOK,
+      row.sessionId,
+      row.request,
+    );
 
-    expect(reply.background).toBe(row.background);
+    expect(reply).toEqual(row.reply);
   });
 
   // Breaks if a user's stop of a real manager does not hold it, or a stop of a worker or a demo manager, or a turn
