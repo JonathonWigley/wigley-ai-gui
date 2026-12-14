@@ -154,8 +154,8 @@ const PASS_ROUND_DESCRIPTION =
   "Pass a form another session's agent asked, which the app holds for your " +
   'review, to the user in this session. The app sends you a message naming ' +
   "each held form's round id, items and recommendations; name the round in " +
-  'round_id. In items, send one entry per item but a look item and the ' +
-  "app's repeat question, each carrying research: the searches you ran, the " +
+  'round_id. In items, send one entry per answerable item but a look item ' +
+  "and the app's repeat question, each carrying research: the searches you ran, the " +
   "finding and decision ids you kept, and the settle test's outcome " +
   '(settled, forked, send_back or no_hits). On an entry, change a ' +
   'recommendation where you know better: kind ' +
@@ -223,8 +223,8 @@ const SEND_BACK_ROUND_DESCRIPTION =
   `failing look's send-backs are spent, pass the form with ${ROUND_PASS_TOOL} ` +
   'and its fail verdict, and the user judges the look. A form send-back ' +
   'holds no fail: it sends the form back for research, with note ' +
-  'required. Either way, items holds one entry per item but a look item ' +
-  "and the app's repeat question, each with research as " +
+  'required. Either way, items holds one entry per answerable item but a ' +
+  "look item and the app's repeat question, each with research as " +
   `${ROUND_PASS_TOOL} takes it, and a note on each item to research, ` +
   'settle or re-ask. A form is sent back at most ' +
   `${MAX_SEND_BACKS} times per asking session and form heading; past them, ` +
@@ -383,7 +383,7 @@ function reviewItemsSchema(): Record<string, unknown> {
       },
     },
     description:
-      'One entry per item: its research, with any changed recommendation or settle.',
+      'One entry per answerable item: its research, with any changed recommendation or settle.',
   };
 }
 
@@ -579,7 +579,7 @@ export function reviewToolDefinitions(): ToolDefinition[] {
               },
             },
             description:
-              'One entry per item but a look item, each with its research; a note on each item sent back.',
+              "One entry per answerable item but a look item and the app's repeat question, each with its research; a note on each item sent back.",
           },
         },
       },

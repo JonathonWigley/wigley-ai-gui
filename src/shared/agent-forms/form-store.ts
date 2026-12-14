@@ -6,7 +6,7 @@ import {
   type AgentFormReviewAnswer,
   type AgentFormReviewItem,
   type AgentFormSettle,
-  REVIEW_RESEARCH_OUTCOMES,
+  isReviewResearchOutcome,
   type ReviewResearch,
 } from '../../contracts/agent-forms';
 import type { Clock, RandomHex } from '../../contracts/ambient';
@@ -318,12 +318,6 @@ function isTextList(value: unknown): value is string[] {
   return (
     Array.isArray(value) && value.every((entry) => typeof entry === 'string')
   );
-}
-
-function isReviewResearchOutcome(
-  value: unknown,
-): value is ReviewResearch['outcome'] {
-  return REVIEW_RESEARCH_OUTCOMES.some((outcome) => outcome === value);
 }
 
 // A review item's or answer's research: null unless it is an object whose

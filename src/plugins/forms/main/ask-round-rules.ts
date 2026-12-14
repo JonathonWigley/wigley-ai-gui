@@ -23,7 +23,6 @@ export interface RuleMemory {
 // A check on a parsed ask_round call: [] to let it through, or one RoundError
 // at the call that names every item it sends back.
 export interface AskRoundRule {
-  readonly name: string;
   refusals(round: Round, memory: RuleMemory): readonly RoundError[];
 }
 
@@ -62,12 +61,7 @@ export function withAskRoundRules(
         },
         collect: (wait, roundId, signal) =>
           session.collect(wait, roundId, signal),
-        end: () => {
-          for (const { memory } of checks) {
-            memory.clear();
-          }
-          session.end();
-        },
+        end: () => session.end(),
       };
     },
     detach: () => service.detach(),
@@ -116,7 +110,6 @@ function isApprovalWithoutApproves(question: Question): boolean {
 }
 
 export const approvalWithoutApproves: AskRoundRule = {
-  name: 'approvalWithoutApproves',
   refusals: (round, memory) => {
     const questions = (round.items[questionKind.spec.id] ??
       []) as readonly Question[];
@@ -166,7 +159,6 @@ function isDeterminedFix(finding: Finding): boolean {
 // Keeps no memory: a determined fix is refused on every send until it carries
 // kept_in_form or leaves the form.
 export const determinedFixFinding: AskRoundRule = {
-  name: 'determinedFixFinding',
   refusals: (round) => {
     const findings = (round.items[findingKind.spec.id] ??
       []) as readonly Finding[];

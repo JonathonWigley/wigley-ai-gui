@@ -1189,7 +1189,7 @@ function settleEntryOf(
   if (REVIEW_FIELDS.some((field) => entry[field] !== undefined)) {
     throw refusal(
       'has a settle beside a recommend, rationale or recommend_action: ' +
-        'send the settle alone.',
+        'send the settle without them.',
     );
   }
   if (isRepeatQuestion(round, kind, index)) {

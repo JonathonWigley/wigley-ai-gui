@@ -5,6 +5,7 @@ import {
   type RoundItemPath,
 } from '../../contract';
 import {
+  isReviewResearchOutcome,
   REVIEW_RESEARCH_OUTCOMES,
   type ReviewResearch,
 } from '../../../../contracts/agent-forms';
@@ -81,12 +82,6 @@ function requireSearchWithoutFindings(
         `${RESEARCH_FIELD}.findings is empty.`,
     });
   }
-}
-
-function isReviewResearchOutcome(
-  raw: unknown,
-): raw is ReviewResearch['outcome'] {
-  return REVIEW_RESEARCH_OUTCOMES.some((outcome) => outcome === raw);
 }
 
 // A review call's `research` entry on one item, refused with a RoundError at

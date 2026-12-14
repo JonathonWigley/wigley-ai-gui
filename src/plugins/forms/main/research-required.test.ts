@@ -151,8 +151,8 @@ describe('itemsMissingResearch', () => {
           memory_reviews: [memoryReview({ title: 'Log every push' })],
         }),
       missing: [
-        { noun: 'memory review', index: 1, title: 'Log every push' },
         { noun: 'question', index: 1, title: 'Cache key' },
+        { noun: 'memory review', index: 1, title: 'Log every push' },
       ],
     },
     {

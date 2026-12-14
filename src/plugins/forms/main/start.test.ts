@@ -1809,7 +1809,7 @@ function shownLookQuestion(routed: ReturnType<typeof startRouted>): Question {
 }
 
 const PASS_ARGS_REFUSAL =
-  'pass_round takes round_id (string), items (list of {kind, index, research, recommend?, rationale?, recommend_action?, settle?}, one per item), and optional note (string) and looks (list of {index, verdict, regions, checklist}).';
+  'pass_round takes round_id (string), items (list of {kind, index, research, recommend?, rationale?, recommend_action?, settle?}, one per answerable item), and optional note (string) and looks (list of {index, verdict, regions, checklist}).';
 
 // A well-formed research entry on a review call's item.
 const RESEARCH = {
@@ -2156,7 +2156,7 @@ describe('presenter route', () => {
       }),
       expected: () =>
         errorResult(
-          'Question 1: has a settle beside a recommend, rationale or recommend_action: send the settle alone.',
+          'Question 1: has a settle beside a recommend, rationale or recommend_action: send the settle without them.',
         ),
       recommend: null,
     },
@@ -2502,22 +2502,38 @@ describe('presenter route', () => {
     },
   );
 
-  // Breaks if the agents' forms tool skips the ask_round rules, runs them only
-  // for a reviewed owner, or keeps refusing the same question sent again.
-  it('askRound_ApprovalWithoutApproves_SentBackOnce', async () => {
+  // Breaks if the agents' forms tool skips an ask_round rule, runs the rules
+  // only for a reviewed owner, keeps refusing the same approval question sent
+  // again, or lets a determined fix through on its second send.
+  it.each([
+    {
+      case: 'an approval without approves, sent back once',
+      args: APPROVAL_NO_RESEARCH_ARGS,
+      problem:
+        'sent back question 1 "Name": no choice carries approves, yet the question is tagged kind approval or a choice names a gated action (push, install, deploy, paid run, schedule or settings).',
+      againShown: true,
+    },
+    {
+      case: 'a determined fix, sent back every time',
+      args: {
+        ...FINDING_ROUND_ARGS,
+        findings: [{ ...FINDING_ARGS, choices: [FINDING_ARGS.choices[0]] }],
+      },
+      problem:
+        'sent back finding 1 "Stale cache": a caused or pre_existing finding with one fix_now choice, recommended, is a determined fix, which you apply rather than ask.',
+      againShown: false,
+    },
+  ])('askRound_AskRoundRules: $case', async ({ args, problem, againShown }) => {
     const routed = startRouted({ route: null });
 
-    const refusal = await callAskRound(routed.worker, APPROVAL_NO_RESEARCH_ARGS)
-      .result;
-    const again = callAskRound(routed.worker, APPROVAL_NO_RESEARCH_ARGS);
+    const refusal = await callAskRound(routed.worker, args).result;
+    const again = callAskRound(routed.worker, args);
     await flush();
 
     expect(refusal.isError).toBe(true);
-    expect(refusal.content[0]?.text).toContain(
-      'sent back question 1 "Name": no choice carries approves, yet the question is tagged kind approval or a choice names a gated action (push, install, deploy, paid run, schedule or settings).',
-    );
-    expect(again.settled()).toBe(false);
-    expect(shownRounds(routed.harness.sent)).toHaveLength(1);
+    expect(refusal.content[0]?.text).toContain(problem);
+    expect(again.settled()).toBe(!againShown);
+    expect(shownRounds(routed.harness.sent)).toHaveLength(againShown ? 1 : 0);
     await routed.harness.stop();
   });
 
@@ -3878,7 +3894,7 @@ describe('presenter route', () => {
       seeded: 0,
       readFails: null,
       expected: () =>
-        'send_back_round needs research on question 2 "Name". Send one items entry per item with research { searches, findings, outcome }: searches the research searches you ran, findings the finding and decision ids you kept (at least one search when findings is empty), and outcome settled, forked, send_back or no_hits. An entry needs a note only for an item you send back. A look sign-off and the app\'s repeat question need none.',
+        'send_back_round needs research on question 2 "Name". Send one items entry per answerable item with research { searches, findings, outcome }: searches the research searches you ran, findings the finding and decision ids you kept (at least one search when findings is empty), and outcome settled, forked, send_back or no_hits. An entry needs a note only for an item you send back. A look sign-off and the app\'s repeat question need none.',
     },
     {
       case: 'send_back_round, an items entry whose note is no string',
@@ -3891,7 +3907,7 @@ describe('presenter route', () => {
       seeded: 0,
       readFails: null,
       expected: () =>
-        'send_back_round takes round_id (string), looks (a list of {index, verdict, regions, checklist}, one per look question, on a form with a look question), items (a list of {kind, index, research, note?}, one per item) and optional note (string).',
+        'send_back_round takes round_id (string), looks (a list of {index, verdict, regions, checklist}, one per look question, on a form with a look question), items (a list of {kind, index, research, note?}, one per answerable item) and optional note (string).',
     },
     {
       case: 'answer_round, a look round answered whole',
@@ -4246,7 +4262,8 @@ describe('presenter route', () => {
 
   // Breaks if send_back_round takes an items entry with a blank note, or a
   // note on an item that takes no answer, refuses an entry with research and
-  // no note, or a refused call ends the round or writes the store.
+  // no note, on any kind, or a refused call ends the round or writes the
+  // store.
   it.each([
     {
       case: 'a blank note',
@@ -4270,6 +4287,16 @@ describe('presenter route', () => {
     {
       case: 'research and no note',
       items: [researched('question', 1), researched('question', 2)],
+      expected: (roundId: string) => textResult(formSentBackText(roundId, 1)),
+      sendsBack: true,
+    },
+    {
+      case: 'research and no note on a notice',
+      items: [
+        researched('question', 1),
+        researched('question', 2),
+        researched('notice', 1),
+      ],
       expected: (roundId: string) => textResult(formSentBackText(roundId, 1)),
       sendsBack: true,
     },
@@ -4578,7 +4605,7 @@ describe('presenter route', () => {
         round_id: roundId,
         items: [researched('question', 1)],
       }),
-      text: 'pass_round needs research on question 2 "Cache key", finding 1 "Null check". Send one items entry per item with research { searches, findings, outcome }: searches the research searches you ran, findings the finding and decision ids you kept (at least one search when findings is empty), and outcome settled, forked, send_back or no_hits. An entry may carry research alone. A look sign-off and the app\'s repeat question need none.',
+      text: 'pass_round needs research on question 2 "Cache key", finding 1 "Null check". Send one items entry per answerable item with research { searches, findings, outcome }: searches the research searches you ran, findings the finding and decision ids you kept (at least one search when findings is empty), and outcome settled, forked, send_back or no_hits. An entry may carry research alone. A look sign-off and the app\'s repeat question need none.',
     },
     {
       case: 'answer_round',
@@ -4605,7 +4632,7 @@ describe('presenter route', () => {
         note: 'Research the cache.',
         items: [researched('question', 1)],
       }),
-      text: 'send_back_round needs research on question 2 "Cache key", finding 1 "Null check". Send one items entry per item with research { searches, findings, outcome }: searches the research searches you ran, findings the finding and decision ids you kept (at least one search when findings is empty), and outcome settled, forked, send_back or no_hits. An entry needs a note only for an item you send back. A look sign-off and the app\'s repeat question need none.',
+      text: 'send_back_round needs research on question 2 "Cache key", finding 1 "Null check". Send one items entry per answerable item with research { searches, findings, outcome }: searches the research searches you ran, findings the finding and decision ids you kept (at least one search when findings is empty), and outcome settled, forked, send_back or no_hits. An entry needs a note only for an item you send back. A look sign-off and the app\'s repeat question need none.',
     },
   ])(
     'reviewCalls_MissingResearch_RefusesNamingEachItem: $case',

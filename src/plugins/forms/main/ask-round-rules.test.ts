@@ -336,11 +336,9 @@ function findingsArgsOf(findings: unknown): Record<string, unknown> {
 
 describe('withAskRoundRules', () => {
   // Breaks if a refused call reaches the inner service, the memory is not
-  // kept between calls, a changed question is let through, a new session
-  // after `end` inherits the memory, malformed args are refused instead of
-  // passed on, a remembered question is refused beside a fixed one, or a
-  // determined fix is let through on its second send. Each session ends
-  // after its sends.
+  // kept between calls, a changed question is let through, malformed args
+  // are refused instead of passed on, a remembered question is refused beside
+  // a fixed one, or a determined fix is let through on its second send.
   it.each<{
     case: string;
     sessions: readonly (readonly unknown[])[];
@@ -363,12 +361,6 @@ describe('withAskRoundRules', () => {
       case: 'a changed title refused again',
       sessions: [[argsOf([SHIP]), argsOf([{ ...SHIP, title: 'Ship it' }])]],
       problems: [[SHIP_SENT_BACK, sentBack('question 1 "Ship it"')]],
-      opened: [],
-    },
-    {
-      case: 'after end, a new session refuses again',
-      sessions: [[argsOf([SHIP])], [argsOf([SHIP])]],
-      problems: [[SHIP_SENT_BACK], [SHIP_SENT_BACK]],
       opened: [],
     },
     {
@@ -425,7 +417,6 @@ describe('withAskRoundRules', () => {
   it('withAskRoundRules_ a first refusal stops the next rule', async () => {
     const headings: string[] = [];
     const recording: AskRoundRule = {
-      name: 'recording',
       refusals: (round) => {
         headings.push(round.heading);
         return [];

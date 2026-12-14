@@ -16,23 +16,26 @@ export interface MissingResearch {
 }
 
 // The round's items of the kinds that carry research which carry none, in
-// kind registration order, leaving out a look question and an item with a
-// choice that approves an action.
+// reverse registration order (how a form lists its kinds, questions first),
+// leaving out a look question and an item with a choice that approves an
+// action.
 export function itemsMissingResearch(
   kinds: readonly MainItemKind[],
   round: Round,
 ): MissingResearch[] {
-  return researchKindsOf(kinds).flatMap((kind) =>
-    itemsOf(round, kind).flatMap((item, i) => {
-      const index = i + 1;
-      const isExempt =
-        lookOf(kind, item) !== null || approvesAnyChoice(kind, item, index);
-      const { title, research } = kind.research(item);
-      return isExempt || research !== undefined
-        ? []
-        : [{ noun: kind.noun, index, title }];
-    }),
-  );
+  return researchKindsOf(kinds)
+    .toReversed()
+    .flatMap((kind) =>
+      itemsOf(round, kind).flatMap((item, i) => {
+        const index = i + 1;
+        const isExempt =
+          lookOf(kind, item) !== null || approvesAnyChoice(kind, item, index);
+        const { title, research } = kind.research(item);
+        return isExempt || research !== undefined
+          ? []
+          : [{ noun: kind.noun, index, title }];
+      }),
+    );
 }
 
 // Rejects, before the service sees the call, an open from an owner whose

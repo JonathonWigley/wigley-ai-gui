@@ -3243,7 +3243,7 @@ describe('settledRound', () => {
       kind: 'question',
       problem:
         'has a settle beside a recommend, rationale or recommend_action: ' +
-        'send the settle alone.',
+        'send the settle without them.',
     },
     {
       case: 'the repeat question',

@@ -196,13 +196,14 @@ export function handOffText(
   const nextLine =
     (lookLines.length === 0
       ? `Next: call ${ROUND_PASS_TOOL} with round_id ${hand.roundId}, ` +
-        'with one items entry per item, each carrying its research, ' +
-        `settling each item a source answers; ${answerStep}` +
+        'with one items entry per answerable item, each carrying its ' +
+        `research, settling each item a source answers; ${answerStep}` +
         `or ${ROUND_SEND_BACK_TOOL} with a note naming what to research, ` +
         'settle or re-ask.'
       : `Next: call ${ROUND_PASS_TOOL} or ${ROUND_SEND_BACK_TOOL} with ` +
         `round_id ${hand.roundId}, with the look critic's verdict for each ` +
-        'look in looks.') + recommendOnly;
+        'look in looks and one items entry per answerable item but a look, ' +
+        'each carrying its research.') + recommendOnly;
   const block = (heading: string, lines: readonly string[]) =>
     lines.length === 0 ? [] : [heading, ...lines];
   const write = (items: readonly string[], images: readonly string[]) =>

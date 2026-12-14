@@ -80,13 +80,13 @@ import {
 const PASS_ARGS_TEXT =
   `${ROUND_PASS_TOOL} takes round_id (string), items (list of {kind, ` +
   'index, research, recommend?, rationale?, recommend_action?, settle?}, ' +
-  'one per item), and optional note (string) and looks (list of {index, ' +
-  'verdict, regions, checklist}).';
+  'one per answerable item), and optional note (string) and looks (list ' +
+  'of {index, verdict, regions, checklist}).';
 const SEND_BACK_ARGS_TEXT =
   `${ROUND_SEND_BACK_TOOL} takes round_id (string), looks (a list of ` +
   '{index, verdict, regions, checklist}, one per look question, on a form ' +
   'with a look question), items (a list of {kind, index, research, note?}, ' +
-  'one per item) and optional note (string).';
+  'one per answerable item) and optional note (string).';
 const RESEARCH_FIELDS_TEXT =
   'searches the research searches you ran, findings the finding and ' +
   'decision ids you kept (at least one search when findings is empty), and ' +
@@ -94,15 +94,15 @@ const RESEARCH_FIELDS_TEXT =
 const EXEMPT_ITEMS_TEXT =
   "A look sign-off and the app's repeat question need none.";
 const PASS_RESEARCH_TEXT =
-  'Send one items entry per item with research { searches, findings, ' +
-  `outcome }: ${RESEARCH_FIELDS_TEXT} An entry may carry research alone. ` +
+  'Send one items entry per answerable item with research { searches, ' +
+  `findings, outcome }: ${RESEARCH_FIELDS_TEXT} An entry may carry research alone. ` +
   EXEMPT_ITEMS_TEXT;
 const ANSWER_RESEARCH_TEXT =
   "Send research { searches, findings, outcome } beside each answer's " +
   `entry: ${RESEARCH_FIELDS_TEXT}`;
 const SEND_BACK_RESEARCH_TEXT =
-  'Send one items entry per item with research { searches, findings, ' +
-  `outcome }: ${RESEARCH_FIELDS_TEXT} An entry needs a note only for an ` +
+  'Send one items entry per answerable item with research { searches, ' +
+  `findings, outcome }: ${RESEARCH_FIELDS_TEXT} An entry needs a note only for an ` +
   `item you send back. ${EXEMPT_ITEMS_TEXT}`;
 const SETTLES_EVERY_ITEM_TEXT =
   'Every answerable item would be settled: answer the form with ' +
@@ -614,9 +614,8 @@ function trimmedCallouts(
 }
 
 // The send-back's items that carry a note as rework items, each note
-// trimmed, refusing with a RoundError an entry `itemsNamed` refuses, one on a
-// kind that takes no answer, one on a look sign-off, or one whose note is
-// blank.
+// trimmed, refusing with a RoundError an entry `itemsNamed` refuses, or a
+// note on a kind that takes no answer, on a look sign-off, or left blank.
 function notedItems(
   kinds: readonly MainItemKind[],
   round: Round,
@@ -624,6 +623,9 @@ function notedItems(
 ): RoundReworkItem[] {
   return itemsNamed(kinds, round, items, 'items').flatMap(
     ({ entry, kind, item }) => {
+      if (entry.note === undefined) {
+        return [];
+      }
       const at: RoundErrorPath = {
         at: 'item',
         kind: kind.spec.id,
@@ -637,9 +639,6 @@ function notedItems(
           path: at,
           problem: 'is a look sign-off: send its verdict in looks instead.',
         });
-      }
-      if (entry.note === undefined) {
-        return [];
       }
       const note = entry.note.trim();
       if (note === '') {
@@ -660,8 +659,8 @@ function notedItems(
 // The round's items that need research and whose `<kind id> <index>` key
 // `researched` lacks, each as `<noun> <index> "<title>"`, in reverse
 // registration order (how a form body and a round payload list their kinds,
-// questions first), then by index: every item of an answerable kind but a look sign-off and
-// the app's repeat question.
+// questions first), then by index: every item of an answerable kind but a
+// look sign-off and the app's repeat question.
 function itemsLackingResearch(
   kinds: readonly MainItemKind[],
   round: Round,

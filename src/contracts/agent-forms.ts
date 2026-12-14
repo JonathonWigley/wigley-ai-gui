@@ -138,6 +138,12 @@ export interface ReviewResearch {
   outcome: (typeof REVIEW_RESEARCH_OUTCOMES)[number];
 }
 
+export function isReviewResearchOutcome(
+  value: unknown,
+): value is ReviewResearch['outcome'] {
+  return REVIEW_RESEARCH_OUTCOMES.some((outcome) => outcome === value);
+}
+
 // A reviewer's settle of one item: the 1-based `choice` (0 for a finding
 // action without choices), the finding's `action`, and the `cite` its source.
 export interface AgentFormSettle {

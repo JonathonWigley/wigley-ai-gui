@@ -39,8 +39,9 @@ look. This skill gives each item's fields and what each holds; the agent's own s
 - Every result that names a form carries its `round_id`.
 - The tool rejects a malformed item with an error that names each field at fault. Fix every field it names and send
   again.
-- `ask_round` also sends some items back once by their shape, such as an approval question with no `approves`. Fix
-  what the error names, or send the item again unchanged when it was right as it was.
+- `ask_round` also sends some items back by their shape. An approval question with no `approves` comes back once:
+  fix what the error names, or send it again unchanged when it was right as it was. A determined-fix finding comes
+  back on every send: apply the fix, or send it with `kept_in_form` (below).
 - The full contract — every field, limit, layout, the saved form files and the relay — is
   [`../../scripts/relay/README.md`](../../scripts/relay/README.md). Read it before using a field this skill does not
   name.
