@@ -47,7 +47,8 @@ const match = (
 
 describe('command matching', () => {
   // Breaks on a pattern matched by substring, inside a heredoc or a comment, a
-  // skipped flag read as a positional, a later pattern beating an earlier
+  // skipped flag or a redirection's target read as a positional, a later
+  // pattern beating an earlier
   // one, a cd folder not expanded, chained or kept past its subshell, an
   // unreadable cd read as none, a bracket read as a word, and an exit code
   // read through `|`, `;`, `||` or `&`.
@@ -84,6 +85,12 @@ describe('command matching', () => {
       command: "cat > t.sh <<'EOF'\nnpm test\nEOF",
       patterns: [TESTS],
       matches: [],
+    },
+    {
+      case: 'an appending redirection and a spaced heredoc',
+      command: 'npm test >> out.log << EOF\nbody\nEOF',
+      patterns: [TESTS],
+      matches: [match(TESTS, 'npm test >> out.log << EOF', 'test')],
     },
     {
       case: 'a chain into a pipe',

@@ -39,7 +39,7 @@ const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const PYTHON_PROGRAM = /^(?:.*\/)?python(?:3(?:\.\d+)?)?$/;
 const SCRIPT_PROGRAM = /\.py$/;
 const JOINED_REDIRECTION = /^(?:[0-9]*(?:>>?|<)&?.+|&>>?.+)$/;
-const BARE_REDIRECTION = /^(?:[0-9]*(?:>>?|<)|&>>?)$/;
+const BARE_REDIRECTION = /^(?:[0-9]*(?:>>?|<<<|<<-?|<)|&>>?)$/;
 
 type Heredoc = { terminator: string; stripsTabs: boolean };
 
@@ -386,25 +386,42 @@ function baseNameOf(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1);
 }
 
+// `words` with every redirection dropped: a bare operator (`>`, `2>>`, `<<`,
+// `<<<`) with the word after it, and an operator joined to its target
+// (`2>&1`, `>out`, `<<EOF`). A heredoc's body is never among a segment's words.
+export function withoutRedirections(words: readonly string[]): string[] {
+  const kept: string[] = [];
+  let i = 0;
+  while (i < words.length) {
+    const word = words[i] ?? '';
+    if (BARE_REDIRECTION.test(word)) {
+      i += 2;
+    } else {
+      if (!JOINED_REDIRECTION.test(word)) {
+        kept.push(word);
+      }
+      i += 1;
+    }
+  }
+  return kept;
+}
+
 // The positionals and the last `projectPathFlag` value among a program's
 // arguments, with redirections and flags dropped; null `projectPathFlag`
 // reads no path.
 function readArgs(
-  words: readonly string[],
+  args: readonly string[],
   valueFlags: ReadonlySet<string>,
   projectPathFlag: string | null,
 ): { positionals: string[]; projectPath: string | null } {
+  const words = withoutRedirections(args);
   const positionals: string[] = [];
   let projectPath: string | null = null;
   let i = 0;
   while (i < words.length) {
     const word = words[i] ?? '';
     const next = words[i + 1];
-    if (JOINED_REDIRECTION.test(word)) {
-      i += 1;
-    } else if (BARE_REDIRECTION.test(word)) {
-      i += 2;
-    } else if (projectPathFlag !== null && word === projectPathFlag) {
+    if (projectPathFlag !== null && word === projectPathFlag) {
       const hasValue = next !== undefined && !next.startsWith('-');
       if (hasValue && next !== '') {
         projectPath = next;

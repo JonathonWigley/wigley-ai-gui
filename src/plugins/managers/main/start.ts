@@ -1349,13 +1349,16 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       createAgentGuard({
         isManager: isRealManager,
         domainFoldersOf: (rowId) =>
-          realDomainsOf(rowId).flatMap((domain) =>
-            Object.hasOwn(listedInitiatives.folders, domain)
-              ? [listedInitiatives.folders[domain]]
-              : [],
-          ),
+          listedInitiatives.listed
+            ? realDomainsOf(rowId).flatMap((domain) =>
+                Object.hasOwn(listedInitiatives.folders, domain)
+                  ? [listedInitiatives.folders[domain]]
+                  : [],
+              )
+            : null,
         files: services.files,
         paths: services.paths,
+        homeDir: services.homeDir,
       }),
     );
     api.events.on('chat.turnStarted', ({ sessionId, turn }) => {

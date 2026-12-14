@@ -640,14 +640,20 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   agent too, and denies the call with the handler's `refuse` text. Refused in every folder: a git run that writes
   history or moves a branch (commit, push, merge, rebase, pull, cherry-pick, reset, revert, am, checkout, switch),
   `wigley-push` and transport, read by the shared command matcher; the one exception is a `git commit` whose `--`
-  pathspecs all lie in the manager's domain folders, so the manager can commit its worker brief and rules. Refused
+  pathspecs all lie in the manager's domain folders, so the manager can commit its worker brief and rules. The
+  exemption is withheld when a word before `--` is neither a flag nor a flag's value, when a flag stages more or
+  rewrites the last commit (`-i`, `-p`, `--amend`, `--pathspec-from-file`, a short one inside a cluster included),
+  when the run points git at another repo, and for a folder or pathspec only the shell spells out (`~user`, `$`); a
+  leading `~/` reads as the home folder, and redirections and heredocs are no pathspecs. Refused
   too: a write inside a git working tree (a folder above holding `.git`, a folder or a worktree's file) outside the
   manager's domain folders, both sides resolved through symlinks; a scratch file in no work tree passes. The domain
   folders are the folders of the ledger paths `intake ledgers` lists, kept in the initiatives snapshot's `folders`;
-  `AgentGuardDeps` hands the handler `isManager`, `domainFoldersOf`, `files` and `paths`. A failing file lookup or a
-  malformed request passes the call (fail open), and a worker, a demo manager and an unlinked session are never
-  refused. A repo change made through a shell write (`sed -i`, a redirect, `cp`) is not caught: the manager rules
-  still say every repo change goes to a worker.
+  `AgentGuardDeps` hands the handler `isManager`, `domainFoldersOf`, `files`, `paths` and `homeDir`. Until the
+  ledgers are first listed every commit and edit passes, since no domain folder is known yet. A failing file lookup or
+  a malformed request passes the call (fail open), and a worker, a demo manager and an unlinked session are never
+  refused. Known limits: a program word split by quotes (`g''it push`), a wrapper (`env`, `command`, `sh -c`), a repo change
+  made through a Bash file write (`sed -i`, a redirect, `cp`) and a git subcommand outside the list (`branch -f`,
+  `tag`, `stash`) are not caught; the manager rules still say every repo change goes to a worker.
 - **Chat knows no manager**: chat draws the envelope and hides by the chat-only reader; the mailbox keeps the log and
   the receipts; managers sends events and keeps no copy of any message.
 

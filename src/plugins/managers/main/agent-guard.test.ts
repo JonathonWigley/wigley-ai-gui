@@ -6,9 +6,12 @@ import type { SessionInfo } from '../../sessions/contract';
 import { createAgentGuard, GIT_REFUSAL, WRITE_REFUSAL } from './agent-guard';
 
 const DOMAIN = '/r/domains/d';
-// `/link` is a symlink to `/r/domains`.
-const LINK = '/link';
-const LINK_TARGET = '/r/domains';
+// `/link` is a symlink to `/r/domains`, and `out` in the domain folder one to `/r/src`.
+const LINKS: Record<string, string> = {
+  '/link': '/r/domains',
+  [`${DOMAIN}/out`]: '/r/src',
+};
+const HOME = '/r';
 
 function gitRefusal(command: string): Record<string, unknown> {
   return { refuse: GIT_REFUSAL.replace('{command}', command) };
@@ -18,16 +21,26 @@ function writeRefusal(path: string): Record<string, unknown> {
   return { refuse: WRITE_REFUSAL.replace('{path}', path) };
 }
 
-function bash(command: string): Record<string, unknown> {
-  return { mode: 'bash', command, cwd: '/x' };
+function bash(command: string, cwd?: string): Record<string, unknown> {
+  return { mode: 'bash', command, cwd: cwd ?? '/x' };
 }
+
+// A domain-file commit from the domain folder, `flags` between `commit` and `--`.
+function domainCommit(flags: string): Record<string, unknown> {
+  return bash(`git -C ${DOMAIN} commit ${flags} -- worker-rules.md`);
+}
+
+const THROWING_FILES: Pick<Files, 'stat' | 'realPath'> = {
+  stat: () => Promise.reject(new Error('EIO')),
+  realPath: () => Promise.reject(new Error('EIO')),
+};
 
 function write(path: string): Record<string, unknown> {
   return { mode: 'write', path };
 }
 
-// `/r` a clone, `/wt` a worktree, the domain folder `/r/domains/d` holding `worker-rules.md`, and `/link` read
-// through to `/r/domains`, as a symlink resolves.
+// `/r` a clone, `/wt` a worktree, the domain folder `/r/domains/d` holding `worker-rules.md`, and each of `LINKS`
+// read through to its target, as a symlink resolves.
 async function guardFiles(): Promise<Pick<Files, 'stat' | 'realPath'>> {
   const files = createMemoryFiles();
   await files.makeFolder('/r/.git');
@@ -35,10 +48,14 @@ async function guardFiles(): Promise<Pick<Files, 'stat' | 'realPath'>> {
   await files.write('/wt/.git', 'gitdir: /r/.git/worktrees/wt\n');
   await files.write(`${DOMAIN}/worker-rules.md`, '');
   await files.makeFolder('/tmp/scratch');
-  const unlinked = (path: string): string =>
-    path === LINK || path.startsWith(`${LINK}/`)
-      ? LINK_TARGET + path.slice(LINK.length)
-      : path;
+  const unlinked = (path: string): string => {
+    for (const [link, target] of Object.entries(LINKS)) {
+      if (path === link || path.startsWith(`${link}/`)) {
+        return target + path.slice(link.length);
+      }
+    }
+    return path;
+  };
   return {
     stat: (path) => files.stat(unlinked(path)),
     realPath: (path) => files.realPath(unlinked(path)),
@@ -49,11 +66,16 @@ describe('createAgentGuard', () => {
   // Breaks if a manager's history-writing git run, `wigley-push` or transport passes, a read-only git run or a quoted
   // `git push` is refused, a domain-file commit is refused or one reaching outside its domain passes, an edit in a
   // clone or worktree outside the manager's domains passes, an edit in a domain folder by either spelling or a scratch
-  // edit outside every repo is refused, a worker is refused anything, or the Agent call's background answer changes.
+  // edit outside every repo is refused, a worker is refused anything, or the Agent call's background answer changes;
+  // or if a commit exemption holds for a pathspec before `--`, a widening flag, a cd or `-C` folder outside the domain,
+  // a pathspec only the shell spells out, another repo or a symlink out of the domain, a redirection reads as a
+  // pathspec, `~/` is not read as home, a lookup failure or a malformed request refuses, or a domain edit or commit is
+  // refused before the ledgers are first listed.
   it.each<{
     case: string;
     sessionId?: string;
-    domains?: string[];
+    domains?: string[] | null;
+    files?: Pick<Files, 'stat' | 'realPath'>;
     request: Record<string, unknown>;
     reply: Record<string, unknown>;
   }>([
@@ -129,6 +151,150 @@ describe('createAgentGuard', () => {
       reply: gitRefusal('git commit'),
     },
     {
+      case: 'domain commit with a pathspec before --',
+      request: domainCommit('-m y ../../src/a.ts'),
+      reply: gitRefusal('git commit'),
+    },
+    ...[
+      '-i',
+      '--include',
+      '--interactive',
+      '-p',
+      '--patch',
+      '--amend',
+      '--amen',
+      '--pathspec-from-file=list.txt',
+      '-vi',
+    ].map((flag) => ({
+      case: `domain commit with ${flag}`,
+      request: domainCommit(`${flag} -m y`),
+      reply: gitRefusal('git commit'),
+    })),
+    {
+      case: 'domain commit with short value flags',
+      request: domainCommit('-vm y -F msg.txt -C HEAD -c HEAD -t t.txt -mfix'),
+      reply: {},
+    },
+    {
+      case: 'domain commit with long value flags',
+      request: domainCommit(
+        '--message y --file f --author a --date now --cleanup strip --fixup x --squash x --trailer k:v --template t --reuse-message x --reedit-message x --author=a',
+      ),
+      reply: {},
+    },
+    {
+      case: 'domain commit from a cd folder',
+      request: bash(`cd ${DOMAIN} && git commit -m y -- worker-rules.md`),
+      reply: {},
+    },
+    {
+      case: 'commit from a cd folder outside the domain',
+      request: bash('cd /r && git commit -m y -- src/a.ts'),
+      reply: gitRefusal('git commit'),
+    },
+    {
+      case: 'domain commit through chained -C',
+      request: bash('git -C /r -C domains/d commit -m y -- worker-rules.md'),
+      reply: {},
+    },
+    {
+      case: 'domain commit from a ~/ folder',
+      request: bash('git -C ~/domains commit -m x -- d/worker-rules.md'),
+      reply: {},
+    },
+    {
+      case: 'domain commit from a ~user folder',
+      request: bash('git -C ~r/domains commit -m x -- d/worker-rules.md'),
+      reply: gitRefusal('git commit'),
+    },
+    {
+      case: 'domain commit with a variable pathspec',
+      request: bash(`git -C ${DOMAIN} commit -m y -- $F`),
+      reply: gitRefusal('git commit'),
+    },
+    {
+      case: 'domain commit with a magic pathspec',
+      request: bash(`git -C ${DOMAIN} commit -m y -- :/worker-rules.md`),
+      reply: gitRefusal('git commit'),
+    },
+    {
+      case: 'domain commit with --work-tree',
+      request: bash(
+        `git --work-tree=/r -C ${DOMAIN} commit -m y -- worker-rules.md`,
+      ),
+      reply: gitRefusal('git commit'),
+    },
+    {
+      case: 'domain commit with a GIT_ variable',
+      request: bash(
+        `GIT_DIR=/r/.git git -C ${DOMAIN} commit -m y -- worker-rules.md`,
+      ),
+      reply: gitRefusal('git commit'),
+    },
+    {
+      case: 'domain commit through a symlink into the domain',
+      request: bash('git -C /link/d commit -m y -- worker-rules.md'),
+      reply: {},
+    },
+    {
+      case: 'domain commit through a symlink out of the domain',
+      request: bash(`git -C ${DOMAIN} commit -m y -- out/a.ts`),
+      reply: gitRefusal('git commit'),
+    },
+    {
+      case: 'domain commit with 2>&1',
+      request: bash(`git -C ${DOMAIN} commit -m y -- worker-rules.md 2>&1`),
+      reply: {},
+    },
+    {
+      case: 'domain commit with a heredoc message',
+      request: bash(
+        `git -C ${DOMAIN} commit -F - -- worker-rules.md <<'EOF'\nmsg\nEOF`,
+      ),
+      reply: {},
+    },
+    {
+      case: 'push after a domain commit',
+      request: bash(
+        `git -C ${DOMAIN} commit -m y -- worker-rules.md && git push`,
+      ),
+      reply: gitRefusal('git push'),
+    },
+    {
+      case: 'a bash call with no cwd',
+      request: { mode: 'bash', command: 'git push' },
+      reply: {},
+    },
+    {
+      case: 'a bash call with a relative cwd',
+      request: bash('git push', 'x'),
+      reply: {},
+    },
+    {
+      case: 'a failing file lookup',
+      files: THROWING_FILES,
+      request: write('/r/src/a.ts'),
+      reply: {},
+    },
+    {
+      case: 'commit before the ledgers are listed',
+      domains: null,
+      request: bash('git -C /r commit -m y'),
+      reply: {},
+    },
+    {
+      case: 'push before the ledgers are listed',
+      domains: null,
+      request: bash('git push'),
+      reply: gitRefusal('git push'),
+    },
+    {
+      case: 'edit before the ledgers are listed',
+      domains: null,
+      request: write('/r/src/a.ts'),
+      reply: {},
+    },
+    {
       case: 'push from the domain folder',
       request: bash(`git -C ${DOMAIN} push`),
       reply: gitRefusal('git push'),
@@ -154,12 +320,12 @@ describe('createAgentGuard', () => {
     },
     {
       case: 'edit in the domain folder through the link',
-      request: write(`${LINK}/d/worker-rules.md`),
+      request: write('/link/d/worker-rules.md'),
       reply: {},
     },
     {
       case: 'edit in the domain folder named through the link',
-      domains: [`${LINK}/d`],
+      domains: ['/link/d'],
       request: write(`${DOMAIN}/worker-rules.md`),
       reply: {},
     },
@@ -205,9 +371,11 @@ describe('createAgentGuard', () => {
   ])('agentGuard_RefusesManagerRepoWork: $case', async (row) => {
     const guard = createAgentGuard({
       isManager: (rowId) => rowId === 'm',
-      domainFoldersOf: () => row.domains ?? [DOMAIN],
-      files: await guardFiles(),
+      domainFoldersOf: () =>
+        row.domains === undefined ? [DOMAIN] : row.domains,
+      files: row.files ?? (await guardFiles()),
       paths: posixPaths,
+      homeDir: HOME,
     });
 
     const reply = await guard(

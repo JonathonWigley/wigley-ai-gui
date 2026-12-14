@@ -526,18 +526,36 @@ describe('createInitiativesWatch', () => {
     },
   );
 
-  // Breaks if a reparent in a known ledger's charter waits for an unrelated relist, or for a show that keeps its last
-  // read, before the new parent is published.
-  it('reparent_CharterChange_PublishesTheNewParent', async () => {
+  // Breaks if a relist that changes only a known ledger's parent or folder waits for an unrelated relist, or for a show
+  // that keeps its last read, before the change is published.
+  it.each<{
+    case: string;
+    harness: ReturnType<typeof ledgerEntry>;
+    published: Pick<InitiativesSnapshot, 'parents' | 'folders'>;
+  }>([
+    {
+      case: 'a reparent',
+      harness: ledgerEntry('harness', 'domain', 'factory'),
+      published: {
+        parents: { harness: 'factory', factory: null },
+        folders: { harness: `${ROOT}/harness`, factory: `${ROOT}/factory` },
+      },
+    },
+    {
+      case: 'a moved folder',
+      harness: { ...ledgerEntry('harness'), path: '/e/harness/intake.jsonl' },
+      published: {
+        parents: { harness: null, factory: null },
+        folders: { harness: '/e/harness', factory: `${ROOT}/factory` },
+      },
+    },
+  ])('relist_MetadataChange_Publishes: $case', async (row) => {
     const started = startWatch(scriptedProcesses());
     await settled();
     started.processes.script(
       'intake',
       LEDGERS,
-      ledgersResult(
-        ledgerEntry('harness', 'domain', 'factory'),
-        ledgerEntry('factory'),
-      ),
+      ledgersResult(row.harness, ledgerEntry('factory')),
     );
     started.processes.script('intake', showArgs('harness'), {
       code: 1,
@@ -549,10 +567,10 @@ describe('createInitiativesWatch', () => {
     started.change('harness/domain.json');
     await settled();
 
-    expect(started.published.at(-1)?.parents).toEqual({
-      harness: 'factory',
-      factory: null,
-    });
+    const last = started.published.at(-1);
+    expect({ parents: last?.parents, folders: last?.folders }).toEqual(
+      row.published,
+    );
   });
 });
 

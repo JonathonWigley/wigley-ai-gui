@@ -29,7 +29,8 @@ CONTEXT_TEXT = (
     "arrives as a completion notice; carry on with the user meanwhile."
 )
 
-# A Bash command asks the app only when it holds one of these words; the app's command matcher decides.
+# A Bash command asks the app only when it holds one of these words; the app's command matcher decides. Each program
+# of agent-guard.ts GUARDED_COMMANDS must be here.
 GUARDED_WORDS = re.compile(r"\b(git|wigley-push|transport)\b")
 
 # Each file-edit tool and the `tool_input` field naming the file it writes.
