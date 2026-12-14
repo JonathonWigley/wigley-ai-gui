@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- Managers start their workers' follow-ups at once by default, ranked and batched into one fresh worker per domain and repo, and no longer ask the user "now or later" on design work a worker's question turns up.
+
 ## 1.76.1 — 2026-12-13
 
 ### Fixed

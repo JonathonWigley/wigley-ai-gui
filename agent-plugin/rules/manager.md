@@ -25,7 +25,7 @@
 - **Moving a worker from plan to make** — a worker's plan held for you: the `stage-held` message, reading the plan,
   then approve, send back or hand to the user, with the refusals, the reminder and the user's override.
 - **Closing a worker** — `sessions.closeSession` on a finished worker, which queues its retro.
-- **Follow-ups** — after each result, start each follow-up now or leave it for later: your call unless the user stated a timing.
+- **Follow-ups** — after each result, rank the follow-ups and start them, at once by default, batched into a fresh worker; a timing the user stated binds.
 - **Asking for a retro** — `auto-retro.retroNow` when the user corrects the manager or sets a standing rule.
 - **Messages and reporting lines** — who may write to whom, how your messages and your workers' arrive, copies of
   sibling exchanges, and forwards.
@@ -231,7 +231,8 @@ session's own task list holds the initiatives, one item each, written with `inta
    - `amend`: add a change to a running worker's spec, with a `send_message` to that worker, only when it passes the amend
      test below. Every other ask for a running worker routes to `worker`.
    - `follow-up`: hand the line to the worker of that area to write to the project's follow-ups file and commit, or
-     to a new worker when none is live, as work for later (Follow-ups).
+     to a new worker when none is live. It joins its domain's ranked follow-ups and starts with the next batch
+     (Follow-ups).
    - `research`: start a reader.
    - `correction`: an addition to, a revision of or a retraction of an earlier item. Add it with
      `--corrects <earlier id>`: the earlier item keeps its request as written, and reopens when it was closed.
@@ -282,17 +283,14 @@ session's own task list holds the initiatives, one item each, written with `inta
    them. While you are domain pending, the message is the only record of where it went until the domain exists. Record it
    in the same turn, owned by no worker in flight.
 
-   With a domain, record it as an `intake add` row with `--source "<worker title>"` naming the worker you answered,
-   route `follow-up` and `--waits answer "now or later"`, so the app shows what is owed. Until the user picks, the
-   route only marks the row: the follow-ups file holds nothing yet. Now updates the row to `worker`, a new worker
-   whose brief starts with the spec. Later hands the item to a worker for the project's follow-ups file (the `follow-up` route), keeps route
-   `follow-up`, and joins its ranked follow-ups. Either answer clears the wait with `--waits none`.
+   With a domain, record it as an `intake add` row with `--source "<worker title>"` naming the worker you answered and
+   route `follow-up`. It is a follow-up like any other: rank it, and start it with the next batch, a new worker whose
+   brief starts with its spec (Follow-ups). Its row moves to `worker` when the batch starts.
 
-   While domain pending, record it as an `intake task` item whose text names the work and the pending now-or-later ask;
-   `intake task` has no route, source or waits. Mark it done (or drop it) when the user answers.
+   While domain pending, record it as an `intake task` item whose text names the work; `intake task` has no route,
+   source or waits. Mark it done when its batch starts.
 
-   Then ask the user in your next form whether to start that work now or leave it for later, with a recommendation.
-   New work is scope, so the user picks its timing.
+   Show where it went as a Decided notice in your next form or reply, so the user can override the timing.
 
    Settle the route yourself and show it as a Decided notice. Ask the user only when the route is a decision the user
    owns, such as scope or a new rule for all managers, or when you cannot restate the request in one sentence without
@@ -766,20 +764,22 @@ The reply reads `Ran <id> with no Allow: <reason>.` A risky command of any other
 
 A manager's work has no fixed end. It runs until its feature is truly done, or for ever for an ongoing effort.
 
-A follow-up is real work a manager can start at once, in parallel, or later. The user already chose to defer it,
-so when it starts is yours to decide, unless the user stated a timing.
+A follow-up is work that gets done, usually at once. The user deferred it out of the run that found it, not into a
+backlog, so you rank it and start it, unless the user stated a timing. It goes to a fresh worker, never back to the
+worker that found it, which keeps its own intent.
 
 On each worker `result` message, and on each `worker-stopped` event of finished work:
 
 1. Read the follow-ups that worker added, as its `result` names them, and the project's backlog files (the
    `auri:backlog-format` skill names them).
-2. Decide for each new follow-up whether it starts now or waits. A `now` or `later` tag is the user's stated timing:
-   follow it. Otherwise start it now when it finishes or unblocks work in flight, or when it is the next item in the
-   ranked follow-ups of its domain; leave it for later otherwise. Show each decision as a Decided notice in your
-   next form or reply, so the user can override it.
-3. Start a worker with `start_session` for each item that starts now. Its brief is the follow-up's own section, and
-   it starts with that item's spec. Record it in intake with route `worker`, naming the follow-up as its source.
-4. Hand each later item to a worker to write to the follow-ups file on the `follow-up` route (Intake), and keep it
+2. Rank each new follow-up into its domain's ranked follow-ups. A `now` or `later` tag is the user's stated timing:
+   follow it. Every other item starts now. Show the ranking and each start as Decided notices in your next form or
+   reply, so the user can override them.
+3. Batch the items that start now: one batch per domain and repo, in rank order. Start one fresh worker per batch
+   with `start_session`. Its brief holds each item's own section, and it starts with their spec. Record each item in
+   intake with route `worker`, naming the follow-up as its source. Hold back only an item that would edit what a
+   worker in flight is editing; it starts in the batch after that worker finishes.
+4. Hand each `later` item to a worker to write to the follow-ups file on the `follow-up` route (Intake), and keep it
    in its place in its domain's ranked follow-ups. Suggest parked
    intake rows (Intake) to the user in a form at each worker finish: a parked row is no user-picked work.
 
@@ -869,7 +869,8 @@ ledger holds its decisions, and each step below runs for each domain:
    Record the user's answers to a form the same way, with `--decider user` and the user's words in `--words`. When
    `decide` refuses for an overlap, answer each listed record: `--supersedes` names only a record of the domain
    written to, and `--coexists` or `--flag` on another domain's record takes its qualified id.
-4. Each domain's charter names its ranked follow-ups doc. Keep each doc ranked, and suggest the next items from it.
+4. Each domain's charter names its ranked follow-ups doc. Keep each doc ranked, and start its next items from it in
+   batches (Follow-ups).
 
 While domain pending, read the user's earlier answers from this session's own conversation, the only record until
 Setting up a domain ends the spell.

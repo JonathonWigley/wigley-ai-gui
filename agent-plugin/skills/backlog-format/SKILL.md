@@ -16,7 +16,7 @@ description: "The follow-up file format the Auri app's Backlog reads and edits: 
 
 ## Intent
 
-A **follow-up** is a piece of work put off for later, written so an agent can pick it up cold. Backlog mode lists the
+A **follow-up** is a piece of work handed off from the run that found it, written so a fresh agent can pick it up cold. Backlog mode lists the
 follow-ups of every repo on the machine in one table, judges which are stale, and starts chunks of them as sessions.
 Backlog parses each file itself and writes edits back in the file's own shape, so a follow-up written in this shape
 shows in Backlog at once, and one written in any other shape is lost to it.
