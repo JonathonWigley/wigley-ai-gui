@@ -1,6 +1,6 @@
 # 05 — Research entries on the review calls
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · the saved review format crosses the app's tools, its round files and the ai repo's retro audit (06)
 Wave: 5 · Depends on: 04

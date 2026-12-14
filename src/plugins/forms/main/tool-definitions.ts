@@ -22,6 +22,7 @@ import {
 } from './mcp-wording';
 import { MAX_SEND_BACKS } from './look-verdicts';
 import { eitherList } from './kinds/fields';
+import { reviewResearchSchema } from './kinds/research-field';
 
 // The card sentence's proof clause: the cards whose origin requires proof
 // also show it; '' when no registered origin requires proof.
@@ -153,13 +154,18 @@ const PASS_ROUND_DESCRIPTION =
   "Pass a form another session's agent asked, which the app holds for your " +
   'review, to the user in this session. The app sends you a message naming ' +
   "each held form's round id, items and recommendations; name the round in " +
-  'round_id. In items, change a recommendation where you know better: kind ' +
+  'round_id. In items, send one entry per item but a look item and the ' +
+  "app's repeat question, each carrying research: the searches you ran, the " +
+  "finding and decision ids you kept, and the settle test's outcome " +
+  '(settled, forked, send_back or no_hits). On an entry, change a ' +
+  'recommendation where you know better: kind ' +
   'and index (1-based within that kind) name the item; recommend sets the ' +
   'recommended choice of a question, a finding or a memory review, ' +
   'rationale the rationale of a question or a memory review, and ' +
   "recommend_action a finding's recommended action (send " +
   'recommend too when that action has choices). Or settle an item in the ' +
-  "user's place with settle, alone on its entry: your pick and the cite " +
+  "user's place with settle, beside no recommend, rationale or " +
+  'recommend_action: your pick and the cite ' +
   'line of the source it rests on, by the settle test in the auri:forms ' +
   "skill. The settled item leaves the user's form and shows on it as a " +
   "Decided notice; the asking agent's call gets it answered with your pick, " +
@@ -167,8 +173,8 @@ const PASS_ROUND_DESCRIPTION =
   "action, a memory review and the app's repeat question are refused, since " +
   'only the user answers them, and so is a call that ' +
   'would settle every answerable item: answer that form with ' +
-  `${ROUND_ANSWER_TOOL}. Items you leave out keep the asking agent's ` +
-  "recommendation. A recommendation shows as the item's " +
+  `${ROUND_ANSWER_TOOL}. An entry with research alone keeps the asking ` +
+  "agent's recommendation. A recommendation shows as the item's " +
   "Recommended badge, never as a picked answer: the user's form holds only " +
   "the user's own answers. note draws under the form's overview. The " +
   "form shows in this session headed 'Form from <session>', and the user's " +
@@ -189,7 +195,10 @@ const ANSWER_ROUND_DESCRIPTION =
   "and entry is its answer as the form's saved body holds it — a question " +
   '{choice, notes?}, a finding {choice, action, notes?} ' +
   'with choice 0 for ' +
-  "an action picked alone, or {not_applicable: true}. The asking agent's " +
+  'an action picked alone, or {not_applicable: true}. Each answer carries ' +
+  'research beside its entry: the searches you ran, the finding and ' +
+  "decision ids you kept, and the settle test's outcome (settled, forked, " +
+  "send_back or no_hits). The asking agent's " +
   'call returns your answers at ' +
   'once, marked answered_by: reviewer, and the user sees no form. A call ' +
   'that leaves any item unanswered is refused, and so is a form with a ' +
@@ -213,9 +222,11 @@ const SEND_BACK_ROUND_DESCRIPTION =
   `${MAX_SEND_BACKS} times per asking session and look title; once a ` +
   `failing look's send-backs are spent, pass the form with ${ROUND_PASS_TOOL} ` +
   'and its fail verdict, and the user judges the look. A form send-back ' +
-  'holds no fail: it sends the form back for research, with note required ' +
-  'and, in items, a note for each answerable item to research, settle ' +
-  'or re-ask, never a look item. A form is sent back at most ' +
+  'holds no fail: it sends the form back for research, with note ' +
+  'required. Either way, items holds one entry per item but a look item ' +
+  "and the app's repeat question, each with research as " +
+  `${ROUND_PASS_TOOL} takes it, and a note on each item to research, ` +
+  'settle or re-ask. A form is sent back at most ' +
   `${MAX_SEND_BACKS} times per asking session and form heading; past them, ` +
   `pass the form with ${ROUND_PASS_TOOL}. Either way the asking agent's ` +
   "call returns outcome 'rework', and its new form comes back to you for " +
@@ -301,18 +312,30 @@ const LOOKS_SCHEMA = {
     "The look critic's verdict for each question with a look field, one entry each.",
 };
 
-// pass_round's changed recommendations and settles. Built on each call, since
-// recommend_action's text follows the registered origins.
+// The `research` entry every review call carries per item.
+const REVIEW_RESEARCH_SCHEMA = reviewResearchSchema(
+  'What you researched on this item before the call: searches the research ' +
+    'searches you ran, findings the finding and decision ids you kept, ' +
+    "outcome the settle test's result — settled (one clear answer), forked " +
+    '(several viable choices survive), send_back (research could answer it ' +
+    'and nothing on file does) or no_hits (nothing on file, and research ' +
+    'cannot answer it).',
+);
+
+// pass_round's entries: each item's research, with its changed
+// recommendation or settle. Built on each call, since recommend_action's text
+// follows the registered origins.
 function reviewItemsSchema(): Record<string, unknown> {
   return {
     type: 'array',
     items: {
       type: 'object',
       additionalProperties: false,
-      required: ['kind', 'index'],
+      required: ['kind', 'index', 'research'],
       properties: {
         kind: REVIEW_KIND_SCHEMA,
         index: REVIEW_INDEX_SCHEMA,
+        research: REVIEW_RESEARCH_SCHEMA,
         recommend: {
           type: 'integer',
           minimum: 1,
@@ -359,7 +382,8 @@ function reviewItemsSchema(): Record<string, unknown> {
         },
       },
     },
-    description: 'Changed recommendations and settles, one per item.',
+    description:
+      'One entry per item: its research, with any changed recommendation or settle.',
   };
 }
 
@@ -462,7 +486,7 @@ export function reviewToolDefinitions(): ToolDefinition[] {
             items: {
               type: 'object',
               additionalProperties: false,
-              required: ['kind', 'index', 'entry'],
+              required: ['kind', 'index', 'entry', 'research'],
               properties: {
                 kind: REVIEW_KIND_SCHEMA,
                 index: REVIEW_INDEX_SCHEMA,
@@ -471,6 +495,7 @@ export function reviewToolDefinitions(): ToolDefinition[] {
                   description:
                     "The item's answer as the form's saved body holds it.",
                 },
+                research: REVIEW_RESEARCH_SCHEMA,
               },
             },
             description: 'Your answers, one per answerable item.',
@@ -541,10 +566,11 @@ export function reviewToolDefinitions(): ToolDefinition[] {
             items: {
               type: 'object',
               additionalProperties: false,
-              required: ['kind', 'index', 'note'],
+              required: ['kind', 'index', 'research'],
               properties: {
                 kind: REVIEW_KIND_SCHEMA,
                 index: REVIEW_INDEX_SCHEMA,
+                research: REVIEW_RESEARCH_SCHEMA,
                 note: {
                   type: 'string',
                   description:
@@ -553,7 +579,7 @@ export function reviewToolDefinitions(): ToolDefinition[] {
               },
             },
             description:
-              'The answerable items sent back, one per item; never a look item, whose send-back is its looks entry.',
+              'One entry per item but a look item, each with its research; a note on each item sent back.',
           },
         },
       },

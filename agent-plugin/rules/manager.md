@@ -13,7 +13,7 @@
   back with `send_back_round`.
 - **A form with a look** — the critic on every look sign-off, the verdict in `looks`, and `send_back_round`.
 - **Answering a form** — when `answer_round` may answer a whole form, and settling or passing your picks as recommendations otherwise.
-- **Research before a question reaches the user** — the settle test on every item and every draft for another agent, the `Research check:` line written before the call, and the action for each outcome.
+- **Research before a question reaches the user** — the settle test on every item and every draft for another agent, the `research` entry every review call carries per item, and the action for each outcome.
 - **The user's answers** — `release_round`, `return_round`, the answer copy and `answered_by`.
 - **Held forms and the reminder** — a held form waits for your review, and the one reminder a turn end sends.
 - **Cancelling a form** — `forms.cancelForm` and its siblings, by `round_id`, with no Allow.
@@ -379,20 +379,21 @@ The worker's slim row draws no `at manager` label: its dot goes idle, and your f
 `at manager` while the form waits.
 
 1. Read every item, its recommendation and its Research line.
-2. Run the research check on every item (Research before a question reaches the user), and write its check line.
+2. Run the research check on every item (Research before a question reaches the user): its result goes in that item's
+   `research` entry of the call that ends the review.
 3. Check each recommendation against the findings, what you know of the work, the user's earlier decisions and the
    user's goals. An item that asks the user to judge a look gets the critic first (A form with a look).
 4. Change a recommendation or its rationale only for a reason the user can read in the rationale. Leave the others.
 5. End the review by the outcomes of the check:
-   - Any item `send back`: call `send_back_round` with `round_id` and a `note` naming what to research, settle or
-     re-ask, and per item in `items` when the note differs by item. The worker's `ask_round` returns `rework`, and
-     the user never sees the form. A form heading takes two such send-backs per worker; past them, pass it.
+   - Any item `send_back`: call `send_back_round` with `round_id` and a `note` naming what to research, settle or
+     re-ask, and in `items` one entry per item with its `research`, with a `note` on each item whose note differs.
+     The worker's `ask_round` returns `rework`, and the user never sees the form. A form heading takes two such send-backs per worker; past them, pass it.
    - Every item `settled`, or forked and small (settled on your judgement under managers/D29): answer the form with
      `answer_round` (Answering a form), since `pass_round` refuses a call that settles every item.
-   - Otherwise: call `pass_round` with `round_id` and, in `items`, one entry per settled item and per changed
-     recommendation. A settled item's entry carries `settle`: your pick (`choice`, and `action` on a finding) and the
-     source's `cite` line. Send no `items` when nothing settles and every recommendation stands. Use `note` for one
-     short line the user needs about the whole form.
+   - Otherwise: call `pass_round` with `round_id` and, in `items`, one entry per item with its `research`, adding
+     `settle` on a settled item and the changed field on a changed recommendation. A settled item's entry carries
+     `settle`: your pick (`choice`, and `action` on a finding) and the source's `cite` line. Use `note` for one short
+     line the user needs about the whole form.
 
 A settled item leaves the form the user sees and shows on it as a Decided notice from you: the question's title and
 your pick, with the cite. The worker gets your pick as that item's answer, marked `settled_by: reviewer`. A comment
@@ -441,7 +442,7 @@ filled in the user's form is always the user's own. The app's repeat question is
 
 Answer a form only when every item in it qualifies:
 
-- An item whose research check's outcome is `settled`, of any kind, with the switch on or off. Put the source's cite
+- An item whose `research` outcome is `settled`, of any kind, with the switch on or off. Put the source's cite
   line in the answer's notes.
 - An unblock or approval question with no `approves` choice, when you are sure of the answer.
 - A forked item the settle test leaves to your judgement (small, and not always the user's), with the switch on or
@@ -477,33 +478,29 @@ For a worker's item, start from its Research line: the findings it rests on and 
 own sources, your conversation with the user and your research history, and search once more for each choice label the
 worker's searches missed.
 
-Before the call, write one research check line for the whole form in your turn's text, in this exact shape, so the
-user reads it at a glance and a script can find it:
-
-```text
-Research check: Q1 task:R38.2 managers/D32, settled; Q2 no hits; Q3 R30.6 R1.2, forked; Q4 send back
-```
-
-- The line starts `Research check: ` and lists every item in the form's order, separated by `; `.
-- Each item is `Q<n>` (its 1-based number in the form), then the kept source ids separated by spaces and a comma
-  when there are any, then the outcome. A task-research finding carries a `task:` prefix, as in the `research` field.
-- The outcome is `settled`, `forked`, `send back` or `no hits`. `send back` and `no hits` stand alone, with no ids.
+Every `pass_round`, `answer_round` and `send_back_round` call carries a `research` entry on each item but a look item
+and the app's repeat question (beside `entry` on an `answer_round` answer), and the app refuses a call that leaves one
+out, naming each item. The entry holds `searches` (the research searches you ran), `findings` (the source ids you
+kept: a finding, a decision, or a task-research finding with its `task:` prefix; at least one search when it is empty)
+and `outcome`: `settled`, `forked`, `send_back` or `no_hits`. The app saves each entry with the form, where the retro
+reads it. In your own `ask_round`, each question you still ask carries its `research` field (the `forms` skill,
+Questions).
 
 Then act on each outcome:
 
-- **settled** — one clear answer. Settle it in `pass_round` with its pick and cite line, or answer the form with
+- **`settled`** — one clear answer. Settle it in `pass_round` with its pick and cite line, or answer the form with
   `answer_round` when every item settles (A form hand-off). In your own form, send it as a Decided notice with the
   cite line.
-- **forked** — several viable choices survive, or the survivor rests on nothing that may settle it. When the settle
+- **`forked`** — several viable choices survive, or the survivor rests on nothing that may settle it. When the settle
   test sends it up (a big item, or one always the user's): pass or ask it, each kept source's cite line in its
   rationale and the recommendation moved toward what the sources support. Any other forked item: settle it as the
   test says, in `pass_round` with a cite line naming managers/D29 and your reason, or as a Decided notice in your
   own form.
-- **send back** — research could answer the item, and nothing on file covers it. Send a worker's form back with
+- **`send_back`** — research could answer the item, and nothing on file covers it. Send a worker's form back with
   `send_back_round`, the note naming what to research. The worker researches it, not you: a manager stays on its set
   model and its cost is kept down by process. Past the form's two send-backs, pass the item
-  as forked, naming the missing research in its rationale.
-- **no hits** — nothing on file, and research cannot answer the item: a fact only the user knows, or an action only the
+  as `forked`, naming the missing research in its rationale.
+- **`no_hits`** — nothing on file, and research cannot answer the item: a fact only the user knows, or an action only the
   user can take. Pass or ask it as it is.
 
 ## The user's answers

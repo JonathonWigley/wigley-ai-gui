@@ -109,8 +109,8 @@ export interface AgentFormRouting<Form, Body = unknown> {
 // through `finishHeld` or `sendBack`.
 export type AgentFormAnsweredBy = 'user' | 'reviewer';
 
-// One item a reviewer passed on: its kind and 1-based index, with each
-// recommendation field the reviewer set.
+// One item a reviewer passed on or sent back: its kind and 1-based index,
+// with each recommendation field the reviewer set and its research.
 export interface AgentFormReviewItem {
   kind: string;
   index: number;
@@ -118,6 +118,24 @@ export interface AgentFormReviewItem {
   rationale?: string;
   recommend_action?: string;
   settle?: AgentFormSettle;
+  research?: ReviewResearch;
+}
+
+// The settle test's outcomes a reviewer's research records.
+export const REVIEW_RESEARCH_OUTCOMES = [
+  'settled',
+  'forked',
+  'send_back',
+  'no_hits',
+] as const;
+
+// What a reviewer looked up on one item before its review call: the research
+// searches it ran, the finding and decision ids it kept, and the settle test's
+// outcome.
+export interface ReviewResearch {
+  searches: string[];
+  findings: string[];
+  outcome: (typeof REVIEW_RESEARCH_OUTCOMES)[number];
 }
 
 // A reviewer's settle of one item: the 1-based `choice` (0 for a finding
@@ -131,16 +149,19 @@ export interface AgentFormSettle {
 // One item the reviewer answered itself: its kind, 1-based index and the
 // answer entry exactly as the form's body holds it for that item, as its kind
 // read it (a choice of 0 and an action of '' when the reviewer sent none), so
-// a reader can tell whether the item still holds the reviewer's answer.
+// a reader can tell whether the item still holds the reviewer's answer, with
+// the reviewer's research on the item.
 export interface AgentFormReviewAnswer {
   kind: string;
   index: number;
   entry: Record<string, unknown>;
+  research?: ReviewResearch;
 }
 
-// A reviewer's pass or answer of a held form, as the saved form records it.
-// `reviewedBy` is the reviewing session's host session id; `answers` is null
-// for a pass; `note` is null when the reviewer sent none.
+// A reviewer's pass, answer or send-back of a held form, as the saved form
+// records it. `reviewedBy` is the reviewing session's host session id;
+// `answers` is null for a pass or a send-back; `note` is null when the
+// reviewer sent none.
 export interface AgentFormReview {
   reviewedBy: string | null;
   items: readonly AgentFormReviewItem[];

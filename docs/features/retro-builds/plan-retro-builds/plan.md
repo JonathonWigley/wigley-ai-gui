@@ -205,7 +205,7 @@ Critical path: 01 → 02 → 03 → 04 → 05 → 06 → 07
 - [x] [Agent guard refuses a manager's repo work](03-agent-guard-refusals.md) — after 02
 
 ### Wave 4
-- [ ] [Determined-fix finding is sent back](04-determined-fix-send-back.md) — after 01, 03
+- [x] [Determined-fix finding is sent back](04-determined-fix-send-back.md) — after 01, 03
 
 ### Wave 5
 - [ ] [Research entries on the review calls](05-review-research.md) — after 04
@@ -225,6 +225,7 @@ Review base: ec8206be4
 - 01 · hard · 1a0b4116e · diff read: every Produces present; typecheck, lint, oxfmt pass; golden regenerated (approves description only) · concerns: fixture check grep-based; after-end() test row cannot catch a missing memory clear
 - 02 · deep · 0af9deff8 · diff read: approval-stop.ts (APPROVAL_STOP_HOOK, createApprovalStop, approvalReminderText, note/forget/handler), hook.py denied/stop, hooks.json PermissionDenied + 4th Stop hook, start.ts wiring after CHECKLIST_HOOK; typecheck and lint pass · concerns: PermissionDenied tool_name field unchecked live (08 checks); note ignores event type (both clear the mark); README hooks table re-padded
 - 03 · hard · 65c88174e · diff read: AgentGuardDeps, createAgentGuard, GIT_REFUSAL, WRITE_REFUSAL, 11 git subcommands + wigley-push + transport, domain-file commit exemption, InitiativesSnapshot.folders, hook.py routing, hooks.json Bash and edit matchers, manager.md Intent; typecheck, lint, managers vitest (256) and agent-guard unittest pass · concerns: CHANGELOG line worded differently from the plan's pinned text (07 reconciles); start.test runs scriptTree after enterDemo, assumed unscripted runs only log; README hook table rows added (AGENTS.md README rule)
+- 04 · hard · 30560e680 · diff read: determinedFixFinding appended to ASK_ROUND_RULES, keptInForm on Finding, kept_in_form known field/schema/parse (one line)/fingerprint when present; golden diff is kept_in_form only; typecheck, lint, forms vitest (1799) pass · concerns: None beyond the worker's: oxfmt re-wrap only
 ### Contract changes
 ### Rulings
 - Gated-word boundary uses Unicode letter/digit classes (\p{L}\p{N}_) — spec did not say ASCII — a non-ASCII letter beside a gated word stops a match · group 01
@@ -234,5 +235,6 @@ Review base: ec8206be4
 - Refusal names the first guarded command that is not an exempt commit · group 03
 - Commit exemption reads the line's cd folder too, withheld for ~, $, : pathspecs, --git-dir/--work-tree/GIT_* · group 03
 - A bash request with missing or relative cwd is malformed and passes · group 03
+- Determined-fix origins are the literal pair caused and pre_existing; plugin origins are not sent back · group 04
 ### Review rounds
 ### Test gate

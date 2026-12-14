@@ -196,7 +196,8 @@ export function handOffText(
   const nextLine =
     (lookLines.length === 0
       ? `Next: call ${ROUND_PASS_TOOL} with round_id ${hand.roundId}, ` +
-        `settling in items each item a source answers; ${answerStep}` +
+        'with one items entry per item, each carrying its research, ' +
+        `settling each item a source answers; ${answerStep}` +
         `or ${ROUND_SEND_BACK_TOOL} with a note naming what to research, ` +
         'settle or re-ask.'
       : `Next: call ${ROUND_PASS_TOOL} or ${ROUND_SEND_BACK_TOOL} with ` +

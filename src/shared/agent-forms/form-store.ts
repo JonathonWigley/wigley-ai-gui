@@ -1,11 +1,13 @@
-import type {
-  AgentFormAnsweredBy,
-  AgentFormEndKind,
-  AgentFormOwnerInfo,
-  AgentFormReview,
-  AgentFormReviewAnswer,
-  AgentFormReviewItem,
-  AgentFormSettle,
+import {
+  type AgentFormAnsweredBy,
+  type AgentFormEndKind,
+  type AgentFormOwnerInfo,
+  type AgentFormReview,
+  type AgentFormReviewAnswer,
+  type AgentFormReviewItem,
+  type AgentFormSettle,
+  REVIEW_RESEARCH_OUTCOMES,
+  type ReviewResearch,
 } from '../../contracts/agent-forms';
 import type { Clock, RandomHex } from '../../contracts/ambient';
 import { type Files, readIfPresent } from '../../contracts/files';
@@ -293,6 +295,7 @@ function reviewItemsFrom(items: readonly unknown[]): AgentFormReviewItem[] {
   return items.filter(isJsonObject).flatMap((entry) => {
     const { kind, index, recommend, rationale } = entry;
     const settle = settleFrom(entry.settle);
+    const research = reviewResearchFrom(entry.research);
     const action = entry.recommend_action;
     if (typeof kind !== 'string' || !isIndex(index)) {
       return [];
@@ -305,9 +308,40 @@ function reviewItemsFrom(items: readonly unknown[]): AgentFormReviewItem[] {
         ...(typeof rationale === 'string' ? { rationale } : {}),
         ...(typeof action === 'string' ? { recommend_action: action } : {}),
         ...(settle === null ? {} : { settle }),
+        ...(research === null ? {} : { research }),
       },
     ];
   });
+}
+
+function isTextList(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) && value.every((entry) => typeof entry === 'string')
+  );
+}
+
+function isReviewResearchOutcome(
+  value: unknown,
+): value is ReviewResearch['outcome'] {
+  return REVIEW_RESEARCH_OUTCOMES.some((outcome) => outcome === value);
+}
+
+// A review item's or answer's research: null unless it is an object whose
+// `searches` and `findings` are lists of strings and whose `outcome` is one
+// of REVIEW_RESEARCH_OUTCOMES.
+function reviewResearchFrom(value: unknown): ReviewResearch | null {
+  if (!isJsonObject(value)) {
+    return null;
+  }
+  const { searches, findings, outcome } = value;
+  const isWellFormed =
+    isTextList(searches) &&
+    isTextList(findings) &&
+    isReviewResearchOutcome(outcome);
+  if (!isWellFormed) {
+    return null;
+  }
+  return { searches, findings, outcome };
 }
 
 // A review item's settle: null unless it is an object with an integer
@@ -329,19 +363,20 @@ function settleFrom(value: unknown): AgentFormSettle | null {
 }
 
 // The reviewer's answers a file lists, dropping each entry that is not an
-// object with a string `kind`, an `index` of 1 or more and an object `entry`;
-// null when they are not a list.
+// object with a string `kind`, an `index` of 1 or more and an object `entry`,
+// and each research of the wrong shape; null when they are not a list.
 function reviewAnswersFrom(value: unknown): AgentFormReviewAnswer[] | null {
   if (!Array.isArray(value)) {
     return null;
   }
-  return value
-    .filter(isJsonObject)
-    .flatMap(({ kind, index, entry }) =>
-      typeof kind === 'string' && isIndex(index) && isJsonObject(entry)
-        ? [{ kind, index, entry }]
-        : [],
-    );
+  return value.filter(isJsonObject).flatMap((answer) => {
+    const { kind, index, entry } = answer;
+    if (typeof kind !== 'string' || !isIndex(index) || !isJsonObject(entry)) {
+      return [];
+    }
+    const research = reviewResearchFrom(answer.research);
+    return [{ kind, index, entry, ...(research === null ? {} : { research }) }];
+  });
 }
 
 // The review a file holds; null when it is not an object with an `items` list.

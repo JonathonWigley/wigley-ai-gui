@@ -125,7 +125,7 @@ const sketchKind: MainItemKind<Sketch, object, object> = {
 const HOOK_LINE = 'Read the review guide first.';
 
 const NEXT_LINE =
-  'Next: call pass_round with round_id r-1, settling in items each item a source answers; answer_round when every item settles or you are sure of every item; or send_back_round with a note naming what to research, settle or re-ask.';
+  'Next: call pass_round with round_id r-1, with one items entry per item, each carrying its research, settling each item a source answers; answer_round when every item settles or you are sure of every item; or send_back_round with a note naming what to research, settle or re-ask.';
 
 const LOOK_NEXT_LINE =
   "Next: call pass_round or send_back_round with round_id r-1, with the look critic's verdict for each look in looks.";
@@ -136,7 +136,7 @@ function userOnlyTail(names: string): string {
 }
 
 const MEMORY_NEXT_LINE =
-  'Next: call pass_round with round_id r-1, settling in items each item a source answers; or send_back_round with a note naming what to research, settle or re-ask.' +
+  'Next: call pass_round with round_id r-1, with one items entry per item, each carrying its research, settling each item a source answers; or send_back_round with a note naming what to research, settle or re-ask.' +
   userOnlyTail('memory review 1');
 
 const HAND_OFF_SAVED_PATH = '/home/user/.agents/wigley-forms/rounds/r-1.json';

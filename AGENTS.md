@@ -460,18 +460,20 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  stays until a review tool ends it or the presenting session's process stops, which releases it (a held round shows, held answers go on), while a hand-off
                  the mailbox drops releases its form at once; `review-tools.ts`: `pass_round` (shows the held round to
                  the user there, with changed recommendations and each settled item taken off the form and shown as
-                 the reviewer's Decided notice, its answer returned to the asker marked `settled_by`; refusing a
+                 the reviewer's Decided notice, its answer returned to the asker marked `settled_by`; each item
+                 carries a `research` entry, saved with the review; refusing a
                  round with a look item (a question's `look`
                  field) whose `looks` lack the critic's verdict, or carry a fail while send-backs remain, a settle on a
                  look or `approves` item or on the app's repeat question, and a settle of every item),
                  `send_back_round` (ends the held round back to its asker unseen, outcome `rework` with each failed
                  look's checklist and references, at most two per worker row and look, or, with no failing look, the
-                 reviewer's required note and per-item notes for research, at most two per worker row and form
+                 reviewer's required note, a `research` entry per item and per-item notes, at most two per worker row and form
                  heading; both write each verdict through
                  `look-verdicts.ts`, the one writer of `~/.agents/wigley-forms/look-verdicts.jsonl`, and a form
                  send-back is counted through `form-send-backs.ts`, the one writer of
                  `~/.agents/wigley-forms/form-send-backs.jsonl`) and `answer_round`
-                 (answers every item or none, in the user's place, refusing a partial answer, an item with an `approves`
+                 (answers every item or none, in the user's place, each item carrying a `research` entry saved with
+                 the review, refusing a partial answer, an item with an `approves`
                  choice, an answer to the app's repeat question (left unanswered) and any round with a look item, so no reviewer's pick fills the user's form; its answers saved
                  `answered_by: reviewer`); the
                  user's submit of a reviewed round is held for the presenting session too (held answers, with the

@@ -5,6 +5,7 @@ import type {
   AgentFormSettle,
   HeldAgentAnswers,
   HeldAgentForm,
+  ReviewResearch,
 } from '../../../contracts/agent-forms';
 import type { Clock } from '../../../contracts/ambient';
 import { errorText } from '../../../shared/error-text';
@@ -41,6 +42,7 @@ import {
   lookQuestions,
   questionKindOf,
 } from './kinds/question/question-look';
+import { parseReviewResearch } from './kinds/research-field';
 import {
   type LookVerdictLine,
   type LookVerdicts,
@@ -76,14 +78,32 @@ import {
 } from './round';
 
 const PASS_ARGS_TEXT =
-  `${ROUND_PASS_TOOL} takes round_id (string), and optional items (list of ` +
-  '{kind, index, recommend?, rationale?, recommend_action?, settle?}), note ' +
-  '(string) and looks (list of {index, verdict, regions, checklist}).';
+  `${ROUND_PASS_TOOL} takes round_id (string), items (list of {kind, ` +
+  'index, research, recommend?, rationale?, recommend_action?, settle?}, ' +
+  'one per item), and optional note (string) and looks (list of {index, ' +
+  'verdict, regions, checklist}).';
 const SEND_BACK_ARGS_TEXT =
   `${ROUND_SEND_BACK_TOOL} takes round_id (string), looks (a list of ` +
   '{index, verdict, regions, checklist}, one per look question, on a form ' +
-  'with a look question), optional items (a list of {kind, index, note}) ' +
-  'and note (string).';
+  'with a look question), items (a list of {kind, index, research, note?}, ' +
+  'one per item) and optional note (string).';
+const RESEARCH_FIELDS_TEXT =
+  'searches the research searches you ran, findings the finding and ' +
+  'decision ids you kept (at least one search when findings is empty), and ' +
+  'outcome settled, forked, send_back or no_hits.';
+const EXEMPT_ITEMS_TEXT =
+  "A look sign-off and the app's repeat question need none.";
+const PASS_RESEARCH_TEXT =
+  'Send one items entry per item with research { searches, findings, ' +
+  `outcome }: ${RESEARCH_FIELDS_TEXT} An entry may carry research alone. ` +
+  EXEMPT_ITEMS_TEXT;
+const ANSWER_RESEARCH_TEXT =
+  "Send research { searches, findings, outcome } beside each answer's " +
+  `entry: ${RESEARCH_FIELDS_TEXT}`;
+const SEND_BACK_RESEARCH_TEXT =
+  'Send one items entry per item with research { searches, findings, ' +
+  `outcome }: ${RESEARCH_FIELDS_TEXT} An entry needs a note only for an ` +
+  `item you send back. ${EXEMPT_ITEMS_TEXT}`;
 const SETTLES_EVERY_ITEM_TEXT =
   'Every answerable item would be settled: answer the form with ' +
   `${ROUND_ANSWER_TOOL}, each answer's notes holding its cite line.`;
@@ -92,7 +112,7 @@ const FORM_NOTE_TEXT =
   're-ask: send note, and items for single items.';
 const ANSWER_ARGS_TEXT =
   `${ROUND_ANSWER_TOOL} takes round_id (string) and answers (list of {kind, ` +
-  'index, entry}).';
+  'index, entry, research}).';
 const RELEASE_ARGS_TEXT = `${ROUND_RELEASE_TOOL} takes round_id (string).`;
 const RETURN_ARGS_TEXT =
   `${ROUND_RETURN_TOOL} takes round_id (string) and callouts (a list of ` +
@@ -119,19 +139,34 @@ interface LookEntry {
   checklist: string[];
 }
 
+// An entry of a review call's list, its `research` as sent, any JSON value,
+// until `researchedEntries` parses it; absent when the entry sent none.
+interface SentResearch extends ItemRef {
+  research?: unknown;
+}
+
+// `Entry` with its research parsed.
+type Researched<Entry extends SentResearch> = Omit<Entry, 'research'> & {
+  research?: ReviewResearch;
+};
+
 // pass_round's arguments after `readReviewArgs`.
 interface ReviewArgs {
   roundId: string;
-  items: ReviewedItem[];
+  items: SentReviewedItem[];
   // '' when the call sent none.
   note: string;
   // [] when the call sent none.
   looks: LookEntry[];
 }
 
+// One `items` entry of a pass_round call, its research as sent.
+type SentReviewedItem = Omit<ReviewedItem, 'research'> & SentResearch;
+
 // One `items` entry of a send_back_round call.
-interface NoteRef extends ItemRef {
-  note: string;
+interface NoteRef extends SentResearch {
+  // Absent when the entry sent none.
+  note?: string;
 }
 
 // send_back_round's arguments after `readSendBackArgs`.
@@ -146,7 +181,8 @@ interface SendBackArgs {
 }
 
 // A send_back_round call past its checks: the held round, the call's looks
-// with their look questions, and its items as rework items.
+// with their look questions, its noted items as rework items, and its items
+// as the saved review records them.
 interface SendBackCall {
   kinds: readonly MainItemKind[];
   caller: AgentSession;
@@ -154,6 +190,7 @@ interface SendBackCall {
   held: HeldAgentForm<Round>;
   judged: JudgedLook[];
   noted: RoundReworkItem[];
+  reviewed: ReviewedItem[];
 }
 
 // The round's question count and its look questions, in question order.
@@ -174,13 +211,18 @@ interface CountedLook extends JudgedLook {
 }
 
 // One `answers` entry of an answer_round call.
-interface AnswerRef extends ItemRef {
+interface AnswerRef extends SentResearch {
   entry: JsonObject;
 }
 
-// The entry as a ReviewedItem with only its known fields, or null when a
-// field is missing or of the wrong type.
-function reviewedItemOf(raw: unknown): ReviewedItem | null {
+// The entry's `research` as sent, or nothing when it sent none.
+function sentResearchOf(raw: JsonObject): { research?: unknown } {
+  return Object.hasOwn(raw, 'research') ? { research: raw.research } : {};
+}
+
+// The entry with only its known fields, its research as sent, or null when
+// a field other than research is missing or of the wrong type.
+function reviewedItemOf(raw: unknown): SentReviewedItem | null {
   if (!isJsonObject(raw)) {
     return null;
   }
@@ -208,6 +250,7 @@ function reviewedItemOf(raw: unknown): ReviewedItem | null {
     ...(hasRationale ? { rationale: rationale as string } : {}),
     ...(hasAction ? { recommend_action: action as string } : {}),
     ...(settle !== null ? { settle } : {}),
+    ...sentResearchOf(raw),
   };
 }
 
@@ -312,8 +355,9 @@ function readSendBackArgs(args: unknown): SendBackArgs | null {
   return { roundId: args.round_id, looks, items, note };
 }
 
-// The `items` list with each entry's known fields, or null when it is not a
-// list of entries each with a string kind, an index and a string note.
+// The `items` list with each entry's known fields, its research as sent, or
+// null when it is not a list of entries each with a string kind, an index
+// and, when sent, a string note.
 function readNoteRefs(raw: unknown): NoteRef[] | null {
   if (!Array.isArray(raw)) {
     return null;
@@ -324,18 +368,26 @@ function readNoteRefs(raw: unknown): NoteRef[] | null {
       return null;
     }
     const { kind, index, note } = entry;
+    const hasNote = Object.hasOwn(entry, 'note');
     const isWellFormed =
-      typeof kind === 'string' && isIndex(index) && typeof note === 'string';
+      typeof kind === 'string' &&
+      isIndex(index) &&
+      (!hasNote || typeof note === 'string');
     if (!isWellFormed) {
       return null;
     }
-    refs.push({ kind, index, note });
+    refs.push({
+      kind,
+      index,
+      ...(hasNote ? { note: note as string } : {}),
+      ...sentResearchOf(entry),
+    });
   }
   return refs;
 }
 
-// The call's answers, or null when they are not a list of entries each with
-// a string kind, an index and an object entry.
+// The call's answers, each research as sent, or null when they are not a
+// list of entries each with a string kind, an index and an object entry.
 function readAnswers(args: unknown): AnswerRef[] | null {
   if (!isJsonObject(args) || !Array.isArray(args.answers)) {
     return null;
@@ -351,7 +403,7 @@ function readAnswers(args: unknown): AnswerRef[] | null {
     if (!isWellFormed) {
       return null;
     }
-    answers.push({ kind, index, entry });
+    answers.push({ kind, index, entry, ...sentResearchOf(raw) });
   }
   return answers;
 }
@@ -399,12 +451,13 @@ function answerEntryOf(answer: AnswerRef): Record<string, unknown> {
 }
 
 // The answer as the saved review records it, its entry exactly as `body`
-// holds it for the item, as its kind read it; `answerEntries` has already
-// checked the answer's kind and index against the round.
+// holds it for the item, as its kind read it, with its research;
+// `answerEntries` has already checked the answer's kind and index against
+// the round.
 function reviewAnswerOf(
   kinds: readonly MainItemKind[],
   body: FormBody,
-  answer: AnswerRef,
+  answer: Researched<AnswerRef>,
 ): AgentFormReviewAnswer {
   const kind = kinds.find((each) => each.spec.id === answer.kind);
   if (kind === undefined) {
@@ -414,14 +467,16 @@ function reviewAnswerOf(
     kind: answer.kind,
     index: answer.index,
     entry: bodyEntries(body, kind)[answer.index - 1] as Record<string, unknown>,
+    ...(answer.research !== undefined ? { research: answer.research } : {}),
   };
 }
 
 // The call's review as the saved form records it: the caller's host session
-// id as it is now, the items as read, and the note trimmed, null when blank.
+// id as it is now, the items as checked, and the note trimmed, null when
+// blank.
 function reviewOf(
   caller: AgentSession,
-  read: Pick<ReviewArgs, 'items' | 'note'>,
+  read: { items: readonly ReviewedItem[]; note: string },
   answers: AgentFormReviewAnswer[] | null,
 ): AgentFormReview {
   const note = read.note.trim();
@@ -558,15 +613,16 @@ function trimmedCallouts(
   );
 }
 
-// The send-back's items as rework items, each note trimmed, refusing with a
-// RoundError an entry `itemsNamed` refuses, one on a kind that takes no
-// answer, one on a look sign-off, or one whose note is blank.
+// The send-back's items that carry a note as rework items, each note
+// trimmed, refusing with a RoundError an entry `itemsNamed` refuses, one on a
+// kind that takes no answer, one on a look sign-off, or one whose note is
+// blank.
 function notedItems(
   kinds: readonly MainItemKind[],
   round: Round,
   items: readonly NoteRef[],
 ): RoundReworkItem[] {
-  return itemsNamed(kinds, round, items, 'items').map(
+  return itemsNamed(kinds, round, items, 'items').flatMap(
     ({ entry, kind, item }) => {
       const at: RoundErrorPath = {
         at: 'item',
@@ -582,18 +638,96 @@ function notedItems(
           problem: 'is a look sign-off: send its verdict in looks instead.',
         });
       }
+      if (entry.note === undefined) {
+        return [];
+      }
       const note = entry.note.trim();
       if (note === '') {
         throw new RoundError({ path: at, problem: 'has an empty note.' });
       }
-      return {
-        kind: entry.kind,
-        index: entry.index,
-        title: itemTitleOf(kind, item, entry.index),
-        note,
-      };
+      return [
+        {
+          kind: entry.kind,
+          index: entry.index,
+          title: itemTitleOf(kind, item, entry.index),
+          note,
+        },
+      ];
     },
   );
+}
+
+// The round's items that need research and whose `<kind id> <index>` key
+// `researched` lacks, each as `<noun> <index> "<title>"`, in kind order,
+// then by index: every item of an answerable kind but a look sign-off and
+// the app's repeat question.
+function itemsLackingResearch(
+  kinds: readonly MainItemKind[],
+  round: Round,
+  researched: ReadonlySet<string>,
+): string[] {
+  const lacking: string[] = [];
+  for (const kind of kinds.filter((each) => each.spec.answerable)) {
+    const items = itemsOf(round, kind);
+    for (let index = 1; index <= items.length; index++) {
+      const item = items[index - 1];
+      const isExempt =
+        lookOf(kind, item) !== null || isRepeatQuestion(round, kind, index);
+      const hasResearch = researched.has(`${kind.spec.id} ${index}`);
+      if (!isExempt && !hasResearch) {
+        lacking.push(
+          `${kind.noun} ${index} "${itemTitleOf(kind, item, index)}"`,
+        );
+      }
+    }
+  }
+  return lacking;
+}
+
+// `entries` with each research parsed, in order. Throws a RoundError for an
+// entry `itemsNamed` refuses or a research `parseReviewResearch` refuses,
+// then one at the call naming every item `itemsLackingResearch` finds, its
+// problem naming `tool` and its detail `missingDetail`.
+function researchedEntries<Entry extends SentResearch>(
+  kinds: readonly MainItemKind[],
+  round: Round,
+  entries: readonly Entry[],
+  call: { tool: string; listName: string; missingDetail: string },
+): Researched<Entry>[] {
+  const named = itemsNamed(kinds, round, entries, call.listName);
+  const researched = named.map(({ entry, kind }): Researched<Entry> => {
+    const { research, ...rest } = entry;
+    const parsed =
+      research === undefined
+        ? null
+        : parseReviewResearch(research, {
+            at: 'item',
+            kind: kind.spec.id,
+            number: entry.index,
+          });
+    return { ...rest, ...(parsed !== null ? { research: parsed } : {}) };
+  });
+  const researchedKeys = new Set(
+    named
+      .filter(({ entry }) => entry.research !== undefined)
+      .map(({ entry, kind }) => `${kind.spec.id} ${entry.index}`),
+  );
+  const lacking = itemsLackingResearch(kinds, round, researchedKeys);
+  if (lacking.length > 0) {
+    throw new RoundError({
+      path: { at: 'call' },
+      problem: `${call.tool} needs research on ${lacking.join(', ')}.`,
+      detail: call.missingDetail,
+    });
+  }
+  return researched;
+}
+
+// A send-back's entry as the saved review records it: its kind, index and
+// research, the note left to the rework.
+function sentBackItemOf(entry: Researched<NoteRef>): ReviewedItem {
+  const { kind, index, research } = entry;
+  return { kind, index, ...(research !== undefined ? { research } : {}) };
 }
 
 // `items` ordered by their kind's place in `kinds`, then by index.
@@ -753,7 +887,10 @@ function sentAnswerableCount(
 // held for it: `release_round` sends them to the owner's waiting call
 // unchanged, and `return_round` shows the user only the items the reviewer
 // questions, each with its callout and the user's answer as its draft, the
-// rest held back with their answers (returnedRound). A round holding
+// rest held back with their answers (returnedRound). `pass_round`,
+// `answer_round` and `send_back_round` each take a `research` entry per item
+// but a look sign-off and the app's repeat question, refuse a call that
+// leaves one out, and save each entry with the review. A round holding
 // a look question takes the critic's verdicts in `looks`: pass_round refuses a
 // fail with send-backs left and shows each verdict under its question's
 // rationale, answer_round refuses the round, and both pass_round and
@@ -952,15 +1089,21 @@ export function createReviewTools(deps: {
         );
       }
     }
+    let items: ReviewedItem[];
     let shown: Round;
     try {
+      items = researchedEntries(kinds, held.form, read.items, {
+        tool: ROUND_PASS_TOOL,
+        listName: 'items',
+        missingDetail: PASS_RESEARCH_TEXT,
+      });
       shown = settledRound(
         kinds,
         withVerdictLines(
-          reviewedRound(kinds, held.form, read.items, read.note),
+          reviewedRound(kinds, held.form, items, read.note),
           judged,
         ),
-        read.items,
+        items,
       );
     } catch (error) {
       return roundRefusal(kinds, error);
@@ -972,7 +1115,7 @@ export function createReviewTools(deps: {
     if (settlesEveryItem) {
       return errorResult(SETTLES_EVERY_ITEM_TEXT);
     }
-    const review = reviewOf(caller, read, null);
+    const review = reviewOf(caller, { items, note: read.note }, null);
     if (service.present(read.roundId, shown, review) === 'not-held') {
       return errorResult(notHeldText(read.roundId));
     }
@@ -1040,7 +1183,11 @@ export function createReviewTools(deps: {
       note: note === '' ? null : note,
       send_backs: { used, of: MAX_SEND_BACKS },
     };
-    const review = reviewOf(caller, { items: [], note: read.note }, null);
+    const review = reviewOf(
+      caller,
+      { items: call.reviewed, note: read.note },
+      null,
+    );
     if (service.sendBack(roundId, review, rework) === 'not-held') {
       return errorResult(notHeldText(roundId));
     }
@@ -1097,7 +1244,11 @@ export function createReviewTools(deps: {
       note,
       send_backs: { used, of: MAX_SEND_BACKS },
     };
-    const review = reviewOf(caller, { items: [], note: read.note }, null);
+    const review = reviewOf(
+      caller,
+      { items: call.reviewed, note: read.note },
+      null,
+    );
     if (service.sendBack(roundId, review, rework) === 'not-held') {
       return errorResult(notHeldText(roundId));
     }
@@ -1146,9 +1297,27 @@ export function createReviewTools(deps: {
     if (looksRefusal !== null) {
       return errorResult(looksRefusal);
     }
+    let reviewed: ReviewedItem[];
+    try {
+      reviewed = researchedEntries(kinds, held.form, read.items, {
+        tool: ROUND_SEND_BACK_TOOL,
+        listName: 'items',
+        missingDetail: SEND_BACK_RESEARCH_TEXT,
+      }).map(sentBackItemOf);
+    } catch (error) {
+      return roundRefusal(kinds, error);
+    }
     const judged = judgedLooks(looks.looks, read.looks);
     const failing = judged.filter(({ entry }) => entry.verdict === 'fail');
-    const call: SendBackCall = { kinds, caller, read, held, judged, noted };
+    const call: SendBackCall = {
+      kinds,
+      caller,
+      read,
+      held,
+      judged,
+      noted,
+      reviewed,
+    };
     return failing.length > 0
       ? lookSendBack(call, failing)
       : formSendBack(call);
@@ -1197,11 +1366,21 @@ export function createReviewTools(deps: {
     if (answers.length < answerable) {
       return errorResult(partialAnswerText(answerable - answers.length));
     }
+    let researched: Researched<AnswerRef>[];
+    try {
+      researched = researchedEntries(kinds, round, answers, {
+        tool: ROUND_ANSWER_TOOL,
+        listName: 'answers',
+        missingDetail: ANSWER_RESEARCH_TEXT,
+      });
+    } catch (error) {
+      return roundRefusal(kinds, error);
+    }
     const body = readFormBody(kinds, round, { note: '', ...entries });
     const review = reviewOf(
       caller,
       { items: [], note: '' },
-      answers.map((answer) => reviewAnswerOf(kinds, body, answer)),
+      researched.map((answer) => reviewAnswerOf(kinds, body, answer)),
     );
     if (service.finishHeld(roundId, body, review) === 'not-held') {
       return errorResult(notHeldText(roundId));

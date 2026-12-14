@@ -1635,7 +1635,7 @@ function shownIn(routed: ReturnType<typeof startRouted>): string[] {
 // chat's sends and `requestsBefore` the mailbox's ahead of the submit.
 async function submitHeldAnswers(
   routed: ReturnType<typeof startRouted>,
-  args: unknown = FIRST_ROUND_ARGS,
+  args: ReviewedRoundArgs = FIRST_ROUND_ARGS,
   signal?: AbortSignal,
   owner: string = WORKER,
 ) {
@@ -1643,7 +1643,10 @@ async function submitHeldAnswers(
   const asked = callAskRound(worker, args, signal);
   await flush();
   const roundId = heldRoundId(routed, owner);
-  await callTool(routed.presenter, 'pass_round', { round_id: roundId });
+  await callTool(routed.presenter, 'pass_round', {
+    round_id: roundId,
+    items: researchedItemsOf(args),
+  });
   await flush();
   const sentBefore = routed.sent.length;
   const requestsBefore = routed.requests.length;
@@ -1806,7 +1809,53 @@ function shownLookQuestion(routed: ReturnType<typeof startRouted>): Question {
 }
 
 const PASS_ARGS_REFUSAL =
-  'pass_round takes round_id (string), and optional items (list of {kind, index, recommend?, rationale?, recommend_action?, settle?}), note (string) and looks (list of {index, verdict, regions, checklist}).';
+  'pass_round takes round_id (string), items (list of {kind, index, research, recommend?, rationale?, recommend_action?, settle?}, one per item), and optional note (string) and looks (list of {index, verdict, regions, checklist}).';
+
+// A well-formed research entry on a review call's item.
+const RESEARCH = {
+  searches: ['file naming'],
+  findings: [],
+  outcome: 'no_hits',
+};
+
+// A review call's entry carrying RESEARCH alone for item `index` of `kind`.
+function researched(kind: string, index: number) {
+  return { kind, index, research: RESEARCH };
+}
+
+// An ask_round call, with the items a review reads: its questions and
+// findings.
+interface ReviewedRoundArgs {
+  questions?: readonly object[];
+  findings?: readonly unknown[];
+  [field: string]: unknown;
+}
+
+// One research-only entry per item of `round` that needs research: each
+// question with no look, then each finding.
+function researchedItemsOf(round: ReviewedRoundArgs) {
+  const questions = (round.questions ?? []).flatMap((question, at) =>
+    'look' in question ? [] : [researched('question', at + 1)],
+  );
+  const findings = (round.findings ?? []).map((_, at) =>
+    researched('finding', at + 1),
+  );
+  return [...questions, ...findings];
+}
+
+// The items of a pass_round or send_back_round call on LOOK_ROUND_ARGS.
+const LOOK_ROUND_ITEMS = researchedItemsOf(LOOK_ROUND_ARGS);
+
+// Question 1, then question 2 "Cache key" and finding 1 "Null check", the
+// items a refusal for want of research names.
+const CACHE_ROUND_ARGS = {
+  ...FIRST_ROUND_ARGS,
+  questions: [
+    ...FIRST_ROUND_ARGS.questions,
+    { ...FIRST_ROUND_ARGS.questions[0], title: 'Cache key' },
+  ],
+  findings: [{ ...FINDING_ARGS, title: 'Null check' }],
+};
 
 const SETTLES_EVERY_ITEM_REFUSAL =
   "Every answerable item would be settled: answer the form with answer_round, each answer's notes holding its cite line.";
@@ -1863,7 +1912,10 @@ async function settleAndRelease(routed: ReturnType<typeof startRouted>) {
   const roundId = heldRoundId(routed);
   const passed = await callTool(routed.presenter, 'pass_round', {
     round_id: roundId,
-    items: [{ kind: 'question', index: 1, settle: SETTLE_D58 }],
+    items: [
+      { kind: 'question', index: 1, settle: SETTLE_D58, research: RESEARCH },
+      researched('question', 2),
+    ],
   });
   await flush();
   const shown = shownRounds(routed.harness.sent).at(-1);
@@ -1964,7 +2016,10 @@ describe('presenter route', () => {
     {
       case: 'a caller the round is not held for',
       caller: 'row-other',
-      args: (roundId: string) => ({ round_id: roundId }),
+      args: (roundId: string) => ({
+        round_id: roundId,
+        items: [researched('question', 1)],
+      }),
       expected: (roundId: string) =>
         errorResult(`Round ${roundId} is held for another session's review.`),
       recommend: null,
@@ -1972,7 +2027,7 @@ describe('presenter route', () => {
     {
       case: 'an unknown round',
       caller: PRESENTER,
-      args: () => ({ round_id: 'r-gone' }),
+      args: () => ({ round_id: 'r-gone', items: [researched('question', 1)] }),
       expected: () =>
         errorResult(
           'Round r-gone is not held for review: it was shown, it ended, or no such round is open.',
@@ -1984,7 +2039,10 @@ describe('presenter route', () => {
       caller: PRESENTER,
       args: (roundId: string) => ({
         round_id: roundId,
-        items: [{ kind: 'question', index: 2, recommend: 1 }],
+        items: [
+          researched('question', 1),
+          { kind: 'question', index: 2, recommend: 1, research: RESEARCH },
+        ],
       }),
       expected: () =>
         errorResult('Question 2: is not in the round, which has 1 question.'),
@@ -1995,7 +2053,7 @@ describe('presenter route', () => {
       caller: PRESENTER,
       args: (roundId: string) => ({
         round_id: roundId,
-        items: [{ kind: 'question', index: 1.5 }],
+        items: [{ kind: 'question', index: 1.5, research: RESEARCH }],
       }),
       expected: () => errorResult(PASS_ARGS_REFUSAL),
       recommend: null,
@@ -2007,7 +2065,13 @@ describe('presenter route', () => {
       args: (roundId: string) => ({
         round_id: roundId,
         items: [
-          { kind: 'question', index: 1, settle: { choice: -1, cite: 'D58' } },
+          {
+            kind: 'question',
+            index: 1,
+            settle: { choice: -1, cite: 'D58' },
+            research: RESEARCH,
+          },
+          researched('question', 2),
         ],
       }),
       expected: () => errorResult(PASS_ARGS_REFUSAL),
@@ -2018,7 +2082,14 @@ describe('presenter route', () => {
       caller: PRESENTER,
       args: (roundId: string) => ({
         round_id: roundId,
-        items: [{ kind: 'question', index: 1, settle: SETTLE_D58 }],
+        items: [
+          {
+            kind: 'question',
+            index: 1,
+            settle: SETTLE_D58,
+            research: RESEARCH,
+          },
+        ],
       }),
       expected: () => errorResult(SETTLES_EVERY_ITEM_REFUSAL),
       recommend: null,
@@ -2031,8 +2102,18 @@ describe('presenter route', () => {
       args: (roundId: string) => ({
         round_id: roundId,
         items: [
-          { kind: 'question', index: 1, settle: SETTLE_D58 },
-          { kind: 'question', index: 2, settle: SETTLE_D58 },
+          {
+            kind: 'question',
+            index: 1,
+            settle: SETTLE_D58,
+            research: RESEARCH,
+          },
+          {
+            kind: 'question',
+            index: 2,
+            settle: SETTLE_D58,
+            research: RESEARCH,
+          },
         ],
       }),
       expected: () => errorResult(SETTLES_EVERY_ITEM_REFUSAL),
@@ -2044,7 +2125,10 @@ describe('presenter route', () => {
       round: LOOK_ROUND_ARGS,
       args: (roundId: string) => ({
         round_id: roundId,
-        items: [{ kind: 'question', index: 1, settle: SETTLE_D58 }],
+        items: [
+          { kind: 'question', index: 1, settle: SETTLE_D58 },
+          ...LOOK_ROUND_ITEMS,
+        ],
         looks: [passOf(1)],
       }),
       expected: () =>
@@ -2060,7 +2144,14 @@ describe('presenter route', () => {
       args: (roundId: string) => ({
         round_id: roundId,
         items: [
-          { kind: 'question', index: 1, recommend: 2, settle: SETTLE_D58 },
+          {
+            kind: 'question',
+            index: 1,
+            recommend: 2,
+            settle: SETTLE_D58,
+            research: RESEARCH,
+          },
+          researched('question', 2),
         ],
       }),
       expected: () =>
@@ -2076,8 +2167,18 @@ describe('presenter route', () => {
       args: (roundId: string) => ({
         round_id: roundId,
         items: [
-          { kind: 'question', index: 1, settle: SETTLE_D58 },
-          { kind: 'question', index: 2, settle: SETTLE_D58 },
+          {
+            kind: 'question',
+            index: 1,
+            settle: SETTLE_D58,
+            research: RESEARCH,
+          },
+          {
+            kind: 'question',
+            index: 2,
+            settle: SETTLE_D58,
+            research: RESEARCH,
+          },
           { kind: 'notice', index: 1, settle: SETTLE_D58 },
         ],
       }),
@@ -2089,7 +2190,14 @@ describe('presenter route', () => {
       caller: PRESENTER,
       args: (roundId: string) => ({
         round_id: roundId,
-        items: [{ kind: 'question', index: 1, recommend_action: 'fix_now' }],
+        items: [
+          {
+            kind: 'question',
+            index: 1,
+            recommend_action: 'fix_now',
+            research: RESEARCH,
+          },
+        ],
       }),
       expected: () =>
         errorResult(
@@ -2102,7 +2210,9 @@ describe('presenter route', () => {
       caller: PRESENTER,
       args: (roundId: string) => ({
         round_id: roundId,
-        items: [{ kind: 'question', index: 1, recommend: 2 }],
+        items: [
+          { kind: 'question', index: 1, recommend: 2, research: RESEARCH },
+        ],
       }),
       expected: (roundId: string) =>
         textResult(
@@ -2144,33 +2254,71 @@ describe('presenter route', () => {
     },
   );
 
-  // Breaks if pass_round drops the items, an item's settle or the note, saves
-  // '' for no note, or records the caller's app id in place of its host
-  // session id.
+  // Breaks if pass_round drops the items, an item's settle, its research or
+  // the note, saves '' for no note, or records the caller's app id in place
+  // of its host session id.
   it.each<{ case: string; round?: object; args: object; review: object }>([
     {
       case: 'items and a padded note',
       args: {
-        items: [{ kind: 'question', index: 1, recommend: 2, rationale: 'r' }],
+        items: [
+          {
+            kind: 'question',
+            index: 1,
+            recommend: 2,
+            rationale: 'r',
+            research: RESEARCH,
+          },
+        ],
         note: ' check  ',
       },
       review: {
-        items: [{ kind: 'question', index: 1, recommend: 2, rationale: 'r' }],
+        items: [
+          {
+            kind: 'question',
+            index: 1,
+            recommend: 2,
+            rationale: 'r',
+            research: RESEARCH,
+          },
+        ],
         answers: null,
         note: 'check',
       },
     },
     {
-      case: 'only round_id',
-      args: {},
-      review: { items: [], answers: null, note: null },
+      case: 'research alone',
+      args: { items: [researched('question', 1)] },
+      review: {
+        items: [researched('question', 1)],
+        answers: null,
+        note: null,
+      },
     },
     {
-      case: 'a settle',
+      case: 'a settle beside its research',
       round: TWO_QUESTIONS_ARGS,
-      args: { items: [{ kind: 'question', index: 1, settle: SETTLE_D58 }] },
+      args: {
+        items: [
+          {
+            kind: 'question',
+            index: 1,
+            settle: SETTLE_D58,
+            research: RESEARCH,
+          },
+          researched('question', 2),
+        ],
+      },
       review: {
-        items: [{ kind: 'question', index: 1, settle: SETTLE_D58 }],
+        items: [
+          {
+            kind: 'question',
+            index: 1,
+            settle: SETTLE_D58,
+            research: RESEARCH,
+          },
+          researched('question', 2),
+        ],
         answers: null,
         note: null,
       },
@@ -2202,7 +2350,10 @@ describe('presenter route', () => {
 
     const result = await callTool(routed.presenter, 'pass_round', {
       round_id: roundId,
-      items: [{ kind: 'question', index: 2, recommend: 1 }],
+      items: [
+        researched('question', 1),
+        { kind: 'question', index: 2, recommend: 1, research: RESEARCH },
+      ],
     });
 
     expect(result.isError).toBe(true);
@@ -2259,7 +2410,14 @@ describe('presenter route', () => {
     await flush();
     await callTool(routed.presenter, 'answer_round', {
       round_id: heldRoundId(routed),
-      answers: [{ kind: 'question', index: 1, entry: { choice: 1 } }],
+      answers: [
+        {
+          kind: 'question',
+          index: 1,
+          entry: { choice: 1 },
+          research: RESEARCH,
+        },
+      ],
     });
     await later.result;
 
@@ -2660,8 +2818,18 @@ describe('presenter route', () => {
       args: TWO_QUESTIONS_ARGS,
       repeatDrawn: true,
       answers: [
-        { kind: 'question', index: 1, entry: { choice: 2 } },
-        { kind: 'question', index: 2, entry: { choice: 1 } },
+        {
+          kind: 'question',
+          index: 1,
+          entry: { choice: 2 },
+          research: RESEARCH,
+        },
+        {
+          kind: 'question',
+          index: 2,
+          entry: { choice: 1 },
+          research: RESEARCH,
+        },
       ],
       expected: (roundId: string) =>
         textResult(
@@ -2681,7 +2849,14 @@ describe('presenter route', () => {
     {
       case: 'a memory review',
       args: MEMORY_REVIEW_ARGS,
-      answers: [{ kind: 'memory_review', index: 1, entry: { choice: 2 } }],
+      answers: [
+        {
+          kind: 'memory_review',
+          index: 1,
+          entry: { choice: 2 },
+          research: RESEARCH,
+        },
+      ],
       expected: (roundId: string) =>
         errorResult(
           `Round ${roundId} holds memory review 1, which only the user may answer: call pass_round with your pick as its recommend.`,
@@ -2734,7 +2909,12 @@ describe('presenter route', () => {
       const result = await callTool(routed.presenter, 'answer_round', {
         round_id: roundId,
         answers: answers ?? [
-          { kind: 'question', index: 1, entry: { choice: 2 } },
+          {
+            kind: 'question',
+            index: 1,
+            entry: { choice: 2 },
+            research: RESEARCH,
+          },
         ],
       });
       await flush();
@@ -2769,9 +2949,24 @@ describe('presenter route', () => {
       call: (roundId: string) => ({
         round_id: roundId,
         answers: [
-          { kind: 'question', index: 1, entry: { choice: 2 } },
-          { kind: 'question', index: 2, entry: { choice: 1 } },
-          { kind: 'question', index: 3, entry: { choice: 1 } },
+          {
+            kind: 'question',
+            index: 1,
+            entry: { choice: 2 },
+            research: RESEARCH,
+          },
+          {
+            kind: 'question',
+            index: 2,
+            entry: { choice: 1 },
+            research: RESEARCH,
+          },
+          {
+            kind: 'question',
+            index: 3,
+            entry: { choice: 1 },
+            research: RESEARCH,
+          },
         ],
       }),
       text: "Question 3: is the app's repeat question, which only the user answers. Leave it out of answers: it stays unanswered.",
@@ -2781,7 +2976,9 @@ describe('presenter route', () => {
       args: FIRST_ROUND_ARGS,
       call: (roundId: string) => ({
         round_id: roundId,
-        answers: [{ kind: 'question', index: 1, entry: {} }],
+        answers: [
+          { kind: 'question', index: 1, entry: {}, research: RESEARCH },
+        ],
       }),
       text: 'Question 1: answers nothing: pick a choice, or set not_applicable true.',
     },
@@ -2790,7 +2987,14 @@ describe('presenter route', () => {
       args: { ...FIRST_ROUND_ARGS, notices: [NOTICE_ARGS] },
       call: (roundId: string) => ({
         round_id: roundId,
-        answers: [{ kind: 'notice', index: 1, entry: { choice: 1 } }],
+        answers: [
+          {
+            kind: 'notice',
+            index: 1,
+            entry: { choice: 1 },
+            research: RESEARCH,
+          },
+        ],
       }),
       text: 'Notice 1: takes no answer.',
     },
@@ -2800,8 +3004,18 @@ describe('presenter route', () => {
       call: (roundId: string) => ({
         round_id: roundId,
         answers: [
-          { kind: 'question', index: 1, entry: { choice: 1 } },
-          { kind: 'question', index: 1, entry: { choice: 2 } },
+          {
+            kind: 'question',
+            index: 1,
+            entry: { choice: 1 },
+            research: RESEARCH,
+          },
+          {
+            kind: 'question',
+            index: 1,
+            entry: { choice: 2 },
+            research: RESEARCH,
+          },
         ],
       }),
       text: 'Question 1: is listed twice in answers.',
@@ -2811,7 +3025,9 @@ describe('presenter route', () => {
       args: FIRST_ROUND_ARGS,
       call: (roundId: string) => ({
         round_id: roundId,
-        answers: [{ kind: 'poll', index: 1, entry: { choice: 1 } }],
+        answers: [
+          { kind: 'poll', index: 1, entry: { choice: 1 }, research: RESEARCH },
+        ],
       }),
       text: 'answers names no item kind "poll".',
     },
@@ -2820,7 +3036,14 @@ describe('presenter route', () => {
       args: FIRST_ROUND_ARGS,
       call: (roundId: string) => ({
         round_id: roundId,
-        answers: [{ kind: 'question', index: 3, entry: { choice: 1 } }],
+        answers: [
+          {
+            kind: 'question',
+            index: 3,
+            entry: { choice: 1 },
+            research: RESEARCH,
+          },
+        ],
       }),
       text: 'Question 3: is not in the round, which has 1 question.',
     },
@@ -2828,7 +3051,7 @@ describe('presenter route', () => {
       case: 'answers that are no list',
       args: FIRST_ROUND_ARGS,
       call: (roundId: string) => ({ round_id: roundId, answers: 'all' }),
-      text: 'answer_round takes round_id (string) and answers (list of {kind, index, entry}).',
+      text: 'answer_round takes round_id (string) and answers (list of {kind, index, entry, research}).',
     },
     {
       case: 'a notices-only round',
@@ -2876,7 +3099,14 @@ describe('presenter route', () => {
 
     const result = await callTool(routed.presenter, 'answer_round', {
       round_id: roundId,
-      answers: [{ kind: 'question', index: 1, entry: { choice: 2 } }],
+      answers: [
+        {
+          kind: 'question',
+          index: 1,
+          entry: { choice: 2 },
+          research: RESEARCH,
+        },
+      ],
     });
     await flush();
 
@@ -2905,11 +3135,13 @@ describe('presenter route', () => {
     await callTool(routed.presenter, 'pass_round', {
       round_id: roundId,
       items: [
+        researched('question', 1),
         {
           kind: 'question',
           index: 2,
           recommend: 2,
           rationale: 'Manager pick.',
+          research: RESEARCH,
         },
       ],
     });
@@ -2956,6 +3188,7 @@ describe('presenter route', () => {
           kind: 'question',
           index: 1,
           entry: { choice: 2, dont_ask: true, dont_ask_reason: 'x' },
+          research: RESEARCH,
         },
       ],
     });
@@ -2970,9 +3203,10 @@ describe('presenter route', () => {
     await routed.harness.stop();
   });
 
-  // Breaks if answer_round finishes the round without saving the review, or
+  // Breaks if answer_round finishes the round without saving the review,
   // saves a reviewer's entry other than the one the saved body holds for its
-  // item, which retro reads as the user overriding the reviewer.
+  // item, which retro reads as the user overriding the reviewer, or drops the
+  // answer's research.
   it.each([
     {
       case: 'a question answered with a choice',
@@ -3018,7 +3252,7 @@ describe('presenter route', () => {
 
       await callTool(routed.presenter, 'answer_round', {
         round_id: roundId,
-        answers: [answer],
+        answers: [{ ...answer, research: RESEARCH }],
       });
       await asked.result;
 
@@ -3036,6 +3270,7 @@ describe('presenter route', () => {
             kind: answer.kind,
             index: answer.index,
             entry: body[bodyKey][answer.index - 1],
+            research: RESEARCH,
           },
         ],
         note: null,
@@ -3354,10 +3589,20 @@ describe('presenter route', () => {
     );
     expect(
       await Promise.all([
-        callTool(routed.presenter, 'pass_round', { round_id: formId }),
+        callTool(routed.presenter, 'pass_round', {
+          round_id: formId,
+          items: [researched('question', 1)],
+        }),
         callTool(routed.presenter, 'answer_round', {
           round_id: formId,
-          answers: [{ kind: 'question', index: 1, entry: { choice: 1 } }],
+          answers: [
+            {
+              kind: 'question',
+              index: 1,
+              entry: { choice: 1 },
+              research: RESEARCH,
+            },
+          ],
         }),
         callTool(routed.presenter, 'release_round', { round_id: formId }),
         callTool(routed.presenter, 'return_round', {
@@ -3419,7 +3664,7 @@ describe('presenter route', () => {
   it.each<{
     case: string;
     tool: string;
-    round: object;
+    round: ReviewedRoundArgs;
     args: object;
     seeded: number;
     readFails: string | null;
@@ -3585,7 +3830,10 @@ describe('presenter route', () => {
       round: LOOK_ROUND_ARGS,
       args: {
         looks: [failOf(1)],
-        items: [{ kind: 'question', index: 1, note: 'Fix the title.' }],
+        items: [
+          { ...researched('question', 1), note: 'Fix the title.' },
+          ...LOOK_ROUND_ITEMS,
+        ],
       },
       seeded: 0,
       readFails: null,
@@ -3630,7 +3878,20 @@ describe('presenter route', () => {
       seeded: 0,
       readFails: null,
       expected: () =>
-        'send_back_round takes round_id (string), looks (a list of {index, verdict, regions, checklist}, one per look question, on a form with a look question), optional items (a list of {kind, index, note}) and note (string).',
+        'send_back_round needs research on question 2 "Name". Send one items entry per item with research { searches, findings, outcome }: searches the research searches you ran, findings the finding and decision ids you kept (at least one search when findings is empty), and outcome settled, forked, send_back or no_hits. An entry needs a note only for an item you send back. A look sign-off and the app\'s repeat question need none.',
+    },
+    {
+      case: 'send_back_round, an items entry whose note is no string',
+      tool: 'send_back_round',
+      round: LOOK_ROUND_ARGS,
+      args: {
+        looks: [failOf(1)],
+        items: [{ ...researched('question', 2), note: 2 }],
+      },
+      seeded: 0,
+      readFails: null,
+      expected: () =>
+        'send_back_round takes round_id (string), looks (a list of {index, verdict, regions, checklist}, one per look question, on a form with a look question), items (a list of {kind, index, research, note?}, one per item) and optional note (string).',
     },
     {
       case: 'answer_round, a look round answered whole',
@@ -3638,8 +3899,18 @@ describe('presenter route', () => {
       round: LOOK_ROUND_ARGS,
       args: {
         answers: [
-          { kind: 'question', index: 1, entry: { choice: 1 } },
-          { kind: 'question', index: 2, entry: { choice: 1 } },
+          {
+            kind: 'question',
+            index: 1,
+            entry: { choice: 1 },
+            research: RESEARCH,
+          },
+          {
+            kind: 'question',
+            index: 2,
+            entry: { choice: 1 },
+            research: RESEARCH,
+          },
         ],
       },
       seeded: 0,
@@ -3661,8 +3932,11 @@ describe('presenter route', () => {
       const failing =
         readFails === null ? null : failStoreFiles(routed, 'read', [readFails]);
 
+      const items =
+        tool === 'answer_round' ? {} : { items: researchedItemsOf(round) };
       const result = await callTool(routed.presenter, tool, {
         round_id: roundId,
+        ...items,
         ...args,
       });
       await flush();
@@ -3691,6 +3965,7 @@ describe('presenter route', () => {
     const result = await callTool(routed.presenter, 'send_back_round', {
       round_id: roundId,
       looks: [failOf(1)],
+      items: LOOK_ROUND_ITEMS,
       note: "  Keep the mock's colours. ",
     });
     const payload = payloadOf(await asked.result);
@@ -3757,6 +4032,7 @@ describe('presenter route', () => {
     const result = await callTool(routed.presenter, 'pass_round', {
       round_id: roundId,
       looks: [fail],
+      items: LOOK_ROUND_ITEMS,
     });
     await flush();
 
@@ -3792,6 +4068,7 @@ describe('presenter route', () => {
     const result = await callTool(routed.presenter, 'pass_round', {
       round_id: roundId,
       looks: [{ ...passOf(1), checklist: ['A note on a pass'] }],
+      items: LOOK_ROUND_ITEMS,
     });
     await flush();
 
@@ -3894,7 +4171,10 @@ describe('presenter route', () => {
     const result = await callTool(routed.presenter, 'send_back_round', {
       round_id: roundId,
       note: ' Research the names. ',
-      items: [{ kind: 'question', index: 2, note: '  Cite the folder rule. ' }],
+      items: [
+        researched('question', 1),
+        { ...researched('question', 2), note: '  Cite the folder rule. ' },
+      ],
     });
     const payload = payloadOf(await asked.result);
 
@@ -3945,6 +4225,7 @@ describe('presenter route', () => {
         await callTool(routed.presenter, 'send_back_round', {
           round_id: roundId,
           note: 'Research the names.',
+          items: researchedItemsOf(TWO_QUESTIONS_ARGS),
         }),
       );
       await flush();
@@ -3964,41 +4245,60 @@ describe('presenter route', () => {
   });
 
   // Breaks if send_back_round takes an items entry with a blank note, or a
-  // note on an item that takes no answer, or a refused call ends the round
-  // or writes the store.
+  // note on an item that takes no answer, refuses an entry with research and
+  // no note, or a refused call ends the round or writes the store.
   it.each([
     {
       case: 'a blank note',
-      items: [{ kind: 'question', index: 2, note: '   ' }],
-      text: 'Question 2: has an empty note.',
+      items: [
+        researched('question', 1),
+        { ...researched('question', 2), note: '   ' },
+      ],
+      expected: () => errorResult('Question 2: has an empty note.'),
+      sendsBack: false,
     },
     {
       case: 'a notice',
-      items: [{ kind: 'notice', index: 1, note: 'Say why.' }],
-      text: 'Notice 1: takes no send-back note.',
+      items: [
+        researched('question', 1),
+        researched('question', 2),
+        { kind: 'notice', index: 1, note: 'Say why.' },
+      ],
+      expected: () => errorResult('Notice 1: takes no send-back note.'),
+      sendsBack: false,
     },
-  ])('sendBackRound_FormItems_Refusals: $case', async ({ items, text }) => {
-    const routed = startRouted();
-    const asked = callAskRound(routed.worker, {
-      ...TWO_QUESTIONS_ARGS,
-      notices: [NOTICE_ARGS],
-    });
-    await flush();
-    const roundId = heldRoundId(routed);
+    {
+      case: 'research and no note',
+      items: [researched('question', 1), researched('question', 2)],
+      expected: (roundId: string) => textResult(formSentBackText(roundId, 1)),
+      sendsBack: true,
+    },
+  ])(
+    'sendBackRound_FormItems_Refusals: $case',
+    async ({ items, expected, sendsBack }) => {
+      const routed = startRouted();
+      const asked = callAskRound(routed.worker, {
+        ...TWO_QUESTIONS_ARGS,
+        notices: [NOTICE_ARGS],
+      });
+      await flush();
+      const roundId = heldRoundId(routed);
 
-    const result = await callTool(routed.presenter, 'send_back_round', {
-      round_id: roundId,
-      note: 'Research the names.',
-      items,
-    });
-    await flush();
+      const result = await callTool(routed.presenter, 'send_back_round', {
+        round_id: roundId,
+        note: 'Research the names.',
+        items,
+      });
+      await flush();
 
-    expect(result).toEqual(errorResult(text));
-    expect(heldRoundId(routed)).toBe(roundId);
-    expect(asked.settled()).toBe(false);
-    expect(await storedLines(routed, FORM_SEND_BACKS_PATH)).toEqual([]);
-    await routed.harness.stop();
-  });
+      expect(result).toEqual(expected(roundId));
+      expect(asked.settled()).toBe(sendsBack);
+      expect(await storedLines(routed, FORM_SEND_BACKS_PATH)).toHaveLength(
+        sendsBack ? 1 : 0,
+      );
+      await routed.harness.stop();
+    },
+  );
 
   // Breaks if a look form whose looks all pass is refused a form send-back,
   // drops a look's pass verdict, or counts it toward the look's send-backs.
@@ -4011,6 +4311,7 @@ describe('presenter route', () => {
     const result = await callTool(routed.presenter, 'send_back_round', {
       round_id: roundId,
       looks: [passOf(1)],
+      items: LOOK_ROUND_ITEMS,
       note: 'Research the name.',
     });
 
@@ -4036,6 +4337,7 @@ describe('presenter route', () => {
     const passed = await callTool(routed.presenter, 'pass_round', {
       round_id: nextId,
       looks: [failOf(1)],
+      items: LOOK_ROUND_ITEMS,
     });
 
     expect(passed).toEqual(
@@ -4062,8 +4364,8 @@ describe('presenter route', () => {
       round_id: heldRoundId(routed),
       looks: [failOf(2)],
       items: [
-        { kind: 'question', index: 1, note: 'Re-ask with the folder.' },
-        { kind: 'finding', index: 1, note: 'Cite the cache rule.' },
+        { ...researched('question', 1), note: 'Re-ask with the folder.' },
+        { ...researched('finding', 1), note: 'Cite the cache rule.' },
       ],
     });
 
@@ -4143,6 +4445,7 @@ describe('presenter route', () => {
 
       const result = await callTool(routed.presenter, tool, {
         round_id: roundId,
+        items: LOOK_ROUND_ITEMS,
         ...args,
       });
       await flush();
@@ -4173,6 +4476,7 @@ describe('presenter route', () => {
           recommend: 2,
           rationale: 'The title clips at small widths.',
         },
+        ...LOOK_ROUND_ITEMS,
       ],
       looks: [passOf(1)],
     });
@@ -4239,6 +4543,7 @@ describe('presenter route', () => {
 
       const result = callTool(routed.presenter, tool, {
         round_id: roundId,
+        items: LOOK_ROUND_ITEMS,
         ...args,
       });
       await flush();
@@ -4258,6 +4563,338 @@ describe('presenter route', () => {
         (await storedLines(routed, VERDICTS_PATH)).slice(seeds.length),
       ).toEqual([]);
       expect(await storedLines(routed, FORM_SEND_BACKS_PATH)).toEqual([]);
+      await routed.harness.stop();
+    },
+  );
+
+  // Breaks if a review call goes through with an item that lacks research,
+  // names the items out of kind order, by another noun or title, or in
+  // another tool's words, or saves a review for a refused call.
+  it.each([
+    {
+      case: 'pass_round',
+      tool: 'pass_round',
+      call: (roundId: string) => ({
+        round_id: roundId,
+        items: [researched('question', 1)],
+      }),
+      text: 'pass_round needs research on question 2 "Cache key", finding 1 "Null check". Send one items entry per item with research { searches, findings, outcome }: searches the research searches you ran, findings the finding and decision ids you kept (at least one search when findings is empty), and outcome settled, forked, send_back or no_hits. An entry may carry research alone. A look sign-off and the app\'s repeat question need none.',
+    },
+    {
+      case: 'answer_round',
+      tool: 'answer_round',
+      call: (roundId: string) => ({
+        round_id: roundId,
+        answers: [
+          { ...researched('question', 1), entry: { choice: 1 } },
+          { kind: 'question', index: 2, entry: { choice: 1 } },
+          {
+            kind: 'finding',
+            index: 1,
+            entry: { choice: 1, action: 'fix_now' },
+          },
+        ],
+      }),
+      text: 'answer_round needs research on question 2 "Cache key", finding 1 "Null check". Send research { searches, findings, outcome } beside each answer\'s entry: searches the research searches you ran, findings the finding and decision ids you kept (at least one search when findings is empty), and outcome settled, forked, send_back or no_hits.',
+    },
+    {
+      case: 'send_back_round',
+      tool: 'send_back_round',
+      call: (roundId: string) => ({
+        round_id: roundId,
+        note: 'Research the cache.',
+        items: [researched('question', 1)],
+      }),
+      text: 'send_back_round needs research on question 2 "Cache key", finding 1 "Null check". Send one items entry per item with research { searches, findings, outcome }: searches the research searches you ran, findings the finding and decision ids you kept (at least one search when findings is empty), and outcome settled, forked, send_back or no_hits. An entry needs a note only for an item you send back. A look sign-off and the app\'s repeat question need none.',
+    },
+  ])(
+    'reviewCalls_MissingResearch_RefusesNamingEachItem: $case',
+    async ({ tool, call, text }) => {
+      const routed = startRouted();
+      const asked = callAskRound(routed.worker, CACHE_ROUND_ARGS);
+      await flush();
+      const roundId = heldRoundId(routed);
+
+      const result = await callTool(routed.presenter, tool, call(roundId));
+      await flush();
+
+      expect(result).toEqual(errorResult(text));
+      expect(heldRoundId(routed)).toBe(roundId);
+      expect(asked.settled()).toBe(false);
+      expect(await savedRound(routed, roundId)).toMatchObject({
+        reviewed_by: null,
+        review: null,
+      });
+      await routed.harness.stop();
+    },
+  );
+
+  // Breaks if the research check runs ahead of a refusal that names another
+  // call: a look still owed a send-back, a partial answer, or a blank note.
+  it.each([
+    {
+      case: 'pass_round, a failing look with send-backs left',
+      tool: 'pass_round',
+      round: LOOK_ROUND_ARGS,
+      call: (roundId: string) => ({ round_id: roundId, looks: [failOf(1)] }),
+      text: (roundId: string) =>
+        `Question 1 "Shop popup" failed the look critic with 0 of 2 send-backs used: call send_back_round with round_id ${roundId} so the asking agent fixes it before the user sees it.`,
+    },
+    {
+      case: 'answer_round, a partial answer',
+      tool: 'answer_round',
+      round: TWO_QUESTIONS_ARGS,
+      call: (roundId: string) => ({
+        round_id: roundId,
+        answers: [{ kind: 'question', index: 1, entry: { choice: 2 } }],
+      }),
+      text: () =>
+        "answer_round answers every answerable item or none, and 1 item is left. To leave items to the user, call pass_round instead and send your pick for each item you are sure of as its recommend, with your reason in its rationale: an answer filled in the user's form is only ever the user's own.",
+    },
+    {
+      case: 'send_back_round, a blank note',
+      tool: 'send_back_round',
+      round: TWO_QUESTIONS_ARGS,
+      call: (roundId: string) => ({
+        round_id: roundId,
+        note: 'Research the names.',
+        items: [{ kind: 'question', index: 2, note: '   ' }],
+      }),
+      text: () => 'Question 2: has an empty note.',
+    },
+  ])(
+    'reviewCalls_ExistingRefusalComesBeforeResearch: $case',
+    async ({ tool, round, call, text }) => {
+      const routed = startRouted();
+      callAskRound(routed.worker, round);
+      await flush();
+      const roundId = heldRoundId(routed);
+
+      const result = await callTool(routed.presenter, tool, call(roundId));
+
+      expect(result).toEqual(errorResult(text(roundId)));
+      await routed.harness.stop();
+    },
+  );
+
+  // Breaks if a research of the wrong shape passes, or its refusal loses the
+  // item prefix or names another field.
+  it.each([
+    {
+      case: 'research as text',
+      tool: 'pass_round',
+      research: 'searched the store',
+      text: 'Question 1: research takes exactly searches, findings and outcome.',
+    },
+    {
+      case: 'an extra key',
+      tool: 'pass_round',
+      research: { ...RESEARCH, forked: 'Two names fit.' },
+      text: 'Question 1: research takes exactly searches, findings and outcome.',
+    },
+    {
+      case: 'a blank search',
+      tool: 'pass_round',
+      research: { ...RESEARCH, searches: ['  '] },
+      text: 'Question 1: research.searches must be a list of non-blank strings.',
+    },
+    {
+      case: 'empty searches and findings',
+      tool: 'pass_round',
+      research: { ...RESEARCH, searches: [], findings: [] },
+      text: 'Question 1: research.searches needs at least one search when research.findings is empty.',
+    },
+    {
+      case: 'pass_round, outcome maybe',
+      tool: 'pass_round',
+      research: { ...RESEARCH, outcome: 'maybe' },
+      text: 'Question 1: research.outcome must be settled, forked, send_back or no_hits.',
+    },
+    {
+      case: 'answer_round, outcome maybe',
+      tool: 'answer_round',
+      research: { ...RESEARCH, outcome: 'maybe' },
+      text: 'Question 1: research.outcome must be settled, forked, send_back or no_hits.',
+    },
+    {
+      case: 'send_back_round, outcome maybe',
+      tool: 'send_back_round',
+      research: { ...RESEARCH, outcome: 'maybe' },
+      text: 'Question 1: research.outcome must be settled, forked, send_back or no_hits.',
+    },
+  ])(
+    'reviewCalls_MalformedResearch_RefusesAtTheItem: $case',
+    async ({ tool, research, text }) => {
+      const routed = startRouted();
+      callAskRound(routed.worker);
+      await flush();
+      const roundId = heldRoundId(routed);
+      const entry = { kind: 'question', index: 1, research };
+      const calls: Record<string, object> = {
+        pass_round: { round_id: roundId, items: [entry] },
+        answer_round: {
+          round_id: roundId,
+          answers: [{ ...entry, entry: { choice: 1 } }],
+        },
+        send_back_round: {
+          round_id: roundId,
+          note: 'Research the name.',
+          items: [entry],
+        },
+      };
+
+      const result = await callTool(routed.presenter, tool, calls[tool]);
+
+      expect(result).toEqual(errorResult(text));
+      expect(await savedRound(routed, roundId)).toMatchObject({
+        review: null,
+      });
+      await routed.harness.stop();
+    },
+  );
+
+  // Breaks if a look sign-off, the app's repeat question or a notice is
+  // refused for want of research, or research sent on an exempt item goes
+  // unchecked.
+  it.each<{
+    case: string;
+    round: object;
+    repeatDrawn?: boolean;
+    args: object;
+    expected: (roundId: string) => ToolResult;
+  }>([
+    {
+      case: 'a look sign-off on pass_round',
+      round: LOOK_ROUND_ARGS,
+      args: { looks: [passOf(1)], items: LOOK_ROUND_ITEMS },
+      expected: (roundId: string) => textResult(shownText(roundId)),
+    },
+    {
+      case: "the app's repeat question on pass_round",
+      round: TWO_QUESTIONS_ARGS,
+      repeatDrawn: true,
+      args: { items: [researched('question', 1), researched('question', 2)] },
+      expected: (roundId: string) => textResult(shownText(roundId)),
+    },
+    {
+      case: 'a notice',
+      round: { ...FIRST_ROUND_ARGS, notices: [NOTICE_ARGS] },
+      args: { items: [researched('question', 1)] },
+      expected: (roundId: string) => textResult(shownText(roundId)),
+    },
+    {
+      case: "a look sign-off's research with outcome maybe",
+      round: LOOK_ROUND_ARGS,
+      args: {
+        looks: [passOf(1)],
+        items: [
+          {
+            kind: 'question',
+            index: 1,
+            research: { ...RESEARCH, outcome: 'maybe' },
+          },
+          ...LOOK_ROUND_ITEMS,
+        ],
+      },
+      expected: () =>
+        errorResult(
+          'Question 1: research.outcome must be settled, forked, send_back or no_hits.',
+        ),
+    },
+  ])(
+    'reviewCalls_ExemptItems_NeedNoResearch: $case',
+    async ({ round, repeatDrawn, args, expected }) => {
+      const routed = startRouted(
+        repeatDrawn === true ? { settings: REPEAT_SETTINGS } : {},
+      );
+      if (repeatDrawn === true) {
+        await seedRepeatSource(routed);
+      }
+      callAskRound(routed.worker, round);
+      await flush();
+      const roundId = heldRoundId(routed);
+
+      const result = await callTool(routed.presenter, 'pass_round', {
+        round_id: roundId,
+        ...args,
+      });
+
+      expect(result).toEqual(expected(roundId));
+      await routed.harness.stop();
+    },
+  );
+
+  // Breaks if a send-back saves no research, saves an item's note in the
+  // review, or lets an entry with no note into the rework.
+  it.each([
+    {
+      case: 'a form send-back',
+      round: TWO_QUESTIONS_ARGS,
+      args: {
+        note: 'Research the names.',
+        items: [
+          researched('question', 1),
+          { ...researched('question', 2), note: 'Cite the folder rule.' },
+        ],
+      },
+      reviewItems: [researched('question', 1), researched('question', 2)],
+      reworkItems: [
+        {
+          kind: 'question',
+          index: 2,
+          title: 'Folder',
+          note: 'Cite the folder rule.',
+        },
+      ],
+      note: 'Research the names.',
+    },
+    {
+      case: 'a look send-back',
+      round: LOOK_ROUND_ARGS,
+      args: {
+        looks: [failOf(1)],
+        items: [
+          { ...researched('question', 2), note: 'Re-ask with the folder.' },
+        ],
+      },
+      reviewItems: [researched('question', 2)],
+      reworkItems: [
+        {
+          kind: 'question',
+          index: 1,
+          title: 'Shop popup',
+          checklist: ['Title clipped'],
+          references: ['/refs/shop.png'],
+        },
+        {
+          kind: 'question',
+          index: 2,
+          title: 'Name',
+          note: 'Re-ask with the folder.',
+        },
+      ],
+      note: null,
+    },
+  ])(
+    'sendBackRound_SavesResearchInTheReview: $case',
+    async ({ round, args, reviewItems, reworkItems, note }) => {
+      const routed = startRouted();
+      const asked = callAskRound(routed.worker, round);
+      await flush();
+      const roundId = heldRoundId(routed);
+
+      await callTool(routed.presenter, 'send_back_round', {
+        round_id: roundId,
+        ...args,
+      });
+      const payload = payloadOf(await asked.result);
+
+      expect((payload.rework as { items: unknown }).items).toEqual(reworkItems);
+      expect((await savedRound(routed, roundId)).review).toEqual({
+        items: reviewItems,
+        answers: null,
+        note,
+      });
       await routed.harness.stop();
     },
   );

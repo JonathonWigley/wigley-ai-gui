@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type {
   AgentFormReview,
+  AgentFormReviewAnswer,
   AgentFormReviewItem,
+  ReviewResearch,
 } from '../../contracts/agent-forms';
 import type { Files, WatchOptions } from '../../contracts/files';
 import type { Paths } from '../../contracts/paths';
@@ -18,6 +20,13 @@ import {
 } from './form-store';
 
 const MINE: AgentFormOwnerRef = { sessionId: 's1', projectDir: '/p' };
+
+// A reviewer's research on one item, as a review call saves it.
+const RESEARCH: ReviewResearch = {
+  searches: ['cache key'],
+  findings: [],
+  outcome: 'no_hits',
+};
 const THEIRS: AgentFormOwnerRef = { sessionId: 's2', projectDir: '/p' };
 const ARGS = { heading: 'h' };
 const NONE: ReadonlySet<string> = new Set();
@@ -256,16 +265,39 @@ describe('createFolderFormStore', () => {
 
   // Breaks if a review never reaches the disk, reads back changed, or a
   // later review appends to an earlier one's answers instead of replacing it,
-  // or an item's settle, or its action, is dropped.
+  // or an item's settle, its action, or an item's or answer's research is
+  // dropped.
   it.each<{
     case: string;
     earlier: AgentFormReview[];
     items: AgentFormReviewItem[];
+    answers?: AgentFormReviewAnswer[];
   }>([
     {
       case: 'one pass',
       earlier: [],
       items: [{ kind: 'question', index: 1, recommend: 2 }],
+    },
+    {
+      case: 'items and answers with research',
+      earlier: [],
+      items: [
+        { kind: 'question', index: 1, research: RESEARCH },
+        {
+          kind: 'question',
+          index: 2,
+          settle: { choice: 1, cite: 'D58' },
+          research: { ...RESEARCH, findings: ['D58'], outcome: 'settled' },
+        },
+      ],
+      answers: [
+        {
+          kind: 'question',
+          index: 1,
+          entry: { choice: 2 },
+          research: { ...RESEARCH, outcome: 'forked' },
+        },
+      ],
     },
     {
       case: 'a pass with a question settle and a finding settle',
@@ -293,7 +325,7 @@ describe('createFolderFormStore', () => {
     },
   ])(
     'reviewed_RecordsTheLastReviewAndReadsItBack: $case',
-    async ({ earlier, items }) => {
+    async ({ earlier, items, answers = null }) => {
       const store = storeIn(formsDir);
       const record = store.create(MINE, 'fp', ARGS, null, null);
       for (const review of earlier) {
@@ -303,7 +335,7 @@ describe('createFolderFormStore', () => {
       store.reviewed(record, {
         reviewedBy: 'host-p',
         items,
-        answers: null,
+        answers,
         note: 'n',
       });
       await store.flushed();
@@ -313,7 +345,7 @@ describe('createFolderFormStore', () => {
 
       const expected = {
         reviewed_by: 'host-p',
-        review: { items, answers: null, note: 'n' },
+        review: { items, answers, note: 'n' },
       };
       expect(await savedForm(record.id)).toMatchObject({
         ...expected,
@@ -389,6 +421,87 @@ describe('createFolderFormStore', () => {
           { kind: 'finding', index: 1, settle: { choice: 2, cite: 'D58' } },
         ],
         answers: null,
+        note: null,
+      },
+    },
+    {
+      case: 'a research that is text',
+      file: {
+        review: {
+          items: [{ kind: 'question', index: 1, research: 'searched' }],
+          answers: [
+            {
+              kind: 'question',
+              index: 1,
+              entry: { choice: 2 },
+              research: 'searched',
+            },
+          ],
+          note: null,
+        },
+      },
+      reviewedBy: null,
+      review: {
+        items: [{ kind: 'question', index: 1 }],
+        answers: [{ kind: 'question', index: 1, entry: { choice: 2 } }],
+        note: null,
+      },
+    },
+    {
+      case: 'a research whose outcome is outside the four',
+      file: {
+        review: {
+          items: [
+            {
+              kind: 'question',
+              index: 1,
+              research: { ...RESEARCH, outcome: 'maybe' },
+            },
+          ],
+          answers: [
+            {
+              kind: 'question',
+              index: 1,
+              entry: { choice: 2 },
+              research: { ...RESEARCH, outcome: 'maybe' },
+            },
+          ],
+          note: null,
+        },
+      },
+      reviewedBy: null,
+      review: {
+        items: [{ kind: 'question', index: 1 }],
+        answers: [{ kind: 'question', index: 1, entry: { choice: 2 } }],
+        note: null,
+      },
+    },
+    {
+      case: 'a research whose searches hold a number',
+      file: {
+        review: {
+          items: [
+            {
+              kind: 'question',
+              index: 1,
+              research: { ...RESEARCH, searches: ['cache', 7] },
+            },
+          ],
+          answers: [
+            {
+              kind: 'question',
+              index: 1,
+              entry: { choice: 2 },
+              research: { ...RESEARCH, searches: ['cache', 7] },
+            },
+          ],
+          note: null,
+        },
+      },
+      reviewedBy: null,
+      review: {
+        items: [{ kind: 'question', index: 1 }],
+        answers: [{ kind: 'question', index: 1, entry: { choice: 2 } }],
         note: null,
       },
     },

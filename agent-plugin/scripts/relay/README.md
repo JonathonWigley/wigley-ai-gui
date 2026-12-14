@@ -5,9 +5,9 @@
 - **The two tools** — `ask_round` and `collect_last_round`: their arguments, the question fields `kind`,
   `choice_reasons`, `settle_audit`, `look` and `research`, the grouped finding card, the payload they return with its
   grouped finding answers and settled answers, layouts, what the caller does on each outcome, the wake and the
-  settle-audit line; also the server's eleven form tools, the review tools' `looks`, `pass_round`'s `settle` and
-  `send_back_round` with or without looks, the audio picker's two named there.
-- **Saved forms** — the folder, the file format readers of the saved files read with its `settle`, `settled_by`, `rework`, `probes`,
+  settle-audit line; also the server's eleven form tools, the review tools' `looks` and per-item `research`,
+  `pass_round`'s `settle` and `send_back_round` with or without looks, the audio picker's two named there.
+- **Saved forms** — the folder, the file format readers of the saved files read with its `settle`, `settled_by`, `research`, `rework`, `probes`,
   `repeat_probes`, `settle_audit_due` and `settle_audit_posted` fields, replay, hand-back, restart, and pruning.
 - **Probes** — how the app draws blind, format, settle-audit and repeat cards, which questions and sessions each
   may touch, and the probe settings.
@@ -242,8 +242,9 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   already open, or returns the last finished form's answers again.
   When to call it is under [Outcomes](#outcomes).
 
-- **`pass_round`** — takes `round_id`, optional `items` (per item `kind`, `index`, and a
-  changed `recommend`, `rationale` or `recommend_action`, or a `settle`) and optional `note`, and shows a
+- **`pass_round`** — takes `round_id`, `items` (one entry per item but a look item and the app's repeat question: per
+  item `kind`, `index`, `research`, and a changed `recommend`, `rationale` or `recommend_action`, or a `settle`; an
+  entry may hold `research` alone, and its item keeps the asking agent's recommendation) and optional `note`, and shows a
   form the app holds for the calling session's review in that session, headed
   `Form from <session>`. The user's answers come back to the reviewing session first, while
   its process runs; with its process stopped they go straight to the asking session's
@@ -270,6 +271,16 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   item, on an item with a choice that `approves` an action, on a memory review, on the app's repeat question, and when every answerable
   item would be settled, naming `answer_round`.
 
+  An `items` entry's **`research`** — `{ "searches": ["<query>"], "findings": ["<id>"], "outcome": "<outcome>" }` —
+  records what the reviewer looked up on that item before the call: `searches` the research searches it ran,
+  `findings` the finding and decision ids it kept, and `outcome` the settle test's result, `settled`, `forked`,
+  `send_back` or `no_hits`. The app saves it with the review ([Saved forms](#saved-forms)) and does not check the
+  outcome against the call. The call fails at the item for a `research` that holds other keys than those three or
+  lacks one, a list that is not all non-blank strings, an outcome outside the four, or empty `findings` with empty
+  `searches`; then, naming each item, when any item but a look item and the app's repeat question has no `research`.
+  A refused call saves no review. An entry for a look item or the repeat question may carry `research`: it is
+  checked and saved the same way.
+
   On a form with a look item
   ([`look`](#the-two-tools)) it also takes `looks`: per look item `index` (the 1-based question index), `verdict`
   (`pass` or `fail`), `regions` (the critic's REGIONS line) and `checklist` (strings, required non-empty on `fail`,
@@ -280,10 +291,13 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   checklist line under it. The saved `args` keep the asking agent's text.
 
 - **`send_back_round`** — takes `round_id`, `looks` (as `pass_round` takes it: one entry per look item, required on
-  a form with a look item, left out on a form with none), `note`, and optional `items` (per item `kind`, `index`,
-  1-based within that kind, and `note`, what to research, settle or re-ask for that item; never a look item, whose
-  send-back is its `looks` entry), and ends a form held for the calling session's review back to the asking agent,
-  unanswered: the user never sees it. The asking call returns outcome `rework` ([Outcomes](#outcomes)).
+  a form with a look item, left out on a form with none), `note`, and `items` (one entry per item but a look item and
+  the app's repeat question: per item `kind`, `index`, 1-based within that kind, `research` as `pass_round` takes it,
+  and an optional `note`, what to research, settle or re-ask for that item; never a look item, whose send-back is its
+  `looks` entry), and ends a form held for the calling session's review back to the asking agent, unanswered: the
+  user never sees it. Only an entry with a `note` reaches `rework.items`; a blank `note` is refused. The call fails
+  for a missing or malformed `research` as `pass_round` does. The asking call returns outcome `rework`
+  ([Outcomes](#outcomes)).
   - **A look send-back** holds at least one `fail` in `looks`, and `note` is optional. Each look gets at most two
     send-backs per asking session and look title, counted across forms; the call fails when every failing look has
     spent its two, naming `pass_round`. A form with one failing look spent and another not goes back whole, and the
@@ -294,9 +308,10 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
 
   The app records each `looks` entry: `action` `send_back` for a `fail`, `pass` for a `pass`.
 
-- **`answer_round`** — takes `round_id`, `answers` (per item `kind`, `index` and `entry`,
+- **`answer_round`** — takes `round_id`, `answers` (per item `kind`, `index`, `entry`,
   the answer's `choice`, `action`, `not_applicable` and `notes`; any other field, such as
-  `dont_ask`, is dropped). It answers every answerable item (question or finding) or none, but for the app's repeat
+  `dont_ask`, is dropped; and `research` beside `entry`, as `pass_round` takes it). The call fails for a missing or
+  malformed `research` as `pass_round` does, once the answers are otherwise accepted. It answers every answerable item (question or finding) or none, but for the app's repeat
   question, which it neither needs nor takes an answer for: that stays unanswered, as on a form the user never saw.
   It fails for an answer to the repeat question, for an item with a choice that approves an action, and for a call
   that leaves any item unanswered, naming `pass_round` with the reviewer's picks as recommendations instead,
@@ -510,14 +525,18 @@ reads `user`. `reviewed_by` and
 `review` record the last `pass_round`, `send_back_round` or `answer_round` call the app accepted for the form,
 a later one replacing them; `release_round` and `return_round` leave them as they are.
 `reviewed_by` is the reviewing session's id, the same kind as `session_id`, or `null` when
-that session had none yet. `review` holds `items` (the call's `items`, each with `kind`,
-`index` and the `recommend`, `rationale` and `recommend_action` it set, or its `settle` (`choice`, `action` on a
-finding, `cite`), `[]` when it sent none), `answers` (`null` from `pass_round`; from `answer_round`, each `kind`, `index` and
+that session had none yet. `review` holds `items` (from `pass_round`, the call's `items`, each with `kind`,
+`index`, its `research` as sent (`searches`, `findings`, `outcome`) and the `recommend`, `rationale` and
+`recommend_action` it set, or its `settle` (`choice`, `action` on a finding, `cite`); from `send_back_round`, its
+`items` entries in call order, each `kind`, `index` and `research`, the notes staying in `rework`; `[]` from
+`answer_round`), `answers` (`null` from `pass_round` and `send_back_round`; from `answer_round`, each `kind`, `index`,
+`research` as sent and
 `entry` it answered, the entry exactly as `body` holds it for that item, every field its
 kind reads included — `choice` 0 and `action` `""` when the call sent none — so a reader
-can tell the item still holds the reviewer's answer) and `note` (`pass_round`'s note
+can tell the item still holds the reviewer's answer) and `note` (`pass_round`'s or `send_back_round`'s note
 trimmed, `null` when it sent none or a blank one, and from `answer_round`, which takes no
-note). Both are
+note). An entry for an item the call needed no research on (a look item, the app's repeat question) has no
+`research` when the call sent none, and a file saved before the field existed has none either. Both are
 `null` on a form no reviewing session reviewed, and on a file saved before the fields
 existed. `answered_by` stays `user` on a form passed with settled items: `body` is in the index space of the form the asking agent
 sent and holds each settled item's answer as the asking call returned it, `settled_by` and any `override` included, so a reader of the user's picks skips an

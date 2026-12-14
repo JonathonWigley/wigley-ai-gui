@@ -1,6 +1,6 @@
 # 04 — Determined-fix finding is sent back
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · changes the saved-form fingerprint (`fingerprintContent`), save-data format; follows 01's `approvalWithoutApproves` and the optional `action_reasons` field in `kinds/finding/finding-format.ts`
 Wave: 4 · Depends on: 01, 03
@@ -137,3 +137,5 @@ edit: task 02 owns it.
 Commit: one commit for the group, code, golden, README and skill together.
 
 ## Proof
+
+Commit 30560e680 · proof: diff read: determinedFixFinding appended to ASK_ROUND_RULES, keptInForm on Finding, kept_in_form known field/schema/parse (one line)/fingerprint when present; golden diff is kept_in_form only; typecheck, lint, forms vitest (1799) pass · concerns: None beyond the worker's: oxfmt re-wrap only
