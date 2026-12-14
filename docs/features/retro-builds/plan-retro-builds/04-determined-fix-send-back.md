@@ -1,6 +1,6 @@
 # 04 — Determined-fix finding is sent back
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · changes the saved-form fingerprint (`fingerprintContent`), save-data format; follows 01's `approvalWithoutApproves` and the optional `action_reasons` field in `kinds/finding/finding-format.ts`
 Wave: 4 · Depends on: 01, 03

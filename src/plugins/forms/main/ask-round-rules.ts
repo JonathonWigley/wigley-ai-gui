@@ -1,4 +1,5 @@
 import {
+  type Finding,
   type FormsService,
   type MainItemKind,
   type Question,
@@ -6,6 +7,7 @@ import {
   RoundError,
 } from '../contract';
 import { eitherList } from './kinds/fields';
+import { findingKind } from './kinds/finding/finding-format';
 import {
   GATED_ACTION_WORDS,
   questionKind,
@@ -146,6 +148,48 @@ export const approvalWithoutApproves: AskRoundRule = {
           "user's pick is the approval and no second yes is needed in chat. " +
           'When no choice approves a gated action, send the same question ' +
           'again unchanged: it goes through.',
+      }),
+    ];
+  },
+};
+
+const DETERMINED_FIX_ORIGINS: readonly string[] = ['caused', 'pre_existing'];
+
+function isDeterminedFix(finding: Finding): boolean {
+  const isDefect = DETERMINED_FIX_ORIGINS.includes(finding.origin);
+  const hasOneFixNowChoice =
+    finding.choices.length === 1 && finding.choices[0].action === 'fix_now';
+  const recommendsFixNow = finding.recommend_action === 'fix_now';
+  return isDefect && hasOneFixNowChoice && recommendsFixNow;
+}
+
+// Keeps no memory: a determined fix is refused on every send until it carries
+// kept_in_form or leaves the form.
+export const determinedFixFinding: AskRoundRule = {
+  name: 'determinedFixFinding',
+  refusals: (round) => {
+    const findings = (round.items[findingKind.spec.id] ??
+      []) as readonly Finding[];
+    const sentBack = findings.flatMap((finding, i) =>
+      isDeterminedFix(finding) && finding.keptInForm === undefined
+        ? [`finding ${i + 1} "${finding.title}"`]
+        : [],
+    );
+    if (sentBack.length === 0) {
+      return [];
+    }
+    return [
+      new RoundError({
+        path: { at: 'call' },
+        problem:
+          `sent back ${sentBack.join(', ')}: a caused or pre_existing ` +
+          'finding with one fix_now choice, recommended, is a determined ' +
+          'fix, which you apply rather than ask.',
+        detail:
+          'Apply the fix and send it as an Applied notice instead. When a ' +
+          'deciding.md line keeps the finding in the form, such as one for a ' +
+          'fix that changes what the user or a player sees, set kept_in_form ' +
+          'to that line and send it again.',
       }),
     ];
   },

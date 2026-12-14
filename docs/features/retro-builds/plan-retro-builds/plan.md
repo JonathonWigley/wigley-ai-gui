@@ -202,7 +202,7 @@ Critical path: 01 → 02 → 03 → 04 → 05 → 06 → 07
 - [x] [Stop check on a classifier-denied turn](02-approval-stop.md) — after 01
 
 ### Wave 3
-- [ ] [Agent guard refuses a manager's repo work](03-agent-guard-refusals.md) — after 02
+- [x] [Agent guard refuses a manager's repo work](03-agent-guard-refusals.md) — after 02
 
 ### Wave 4
 - [ ] [Determined-fix finding is sent back](04-determined-fix-send-back.md) — after 01, 03
@@ -224,11 +224,15 @@ Review base: ec8206be4
 ### Groups
 - 01 · hard · 1a0b4116e · diff read: every Produces present; typecheck, lint, oxfmt pass; golden regenerated (approves description only) · concerns: fixture check grep-based; after-end() test row cannot catch a missing memory clear
 - 02 · deep · 0af9deff8 · diff read: approval-stop.ts (APPROVAL_STOP_HOOK, createApprovalStop, approvalReminderText, note/forget/handler), hook.py denied/stop, hooks.json PermissionDenied + 4th Stop hook, start.ts wiring after CHECKLIST_HOOK; typecheck and lint pass · concerns: PermissionDenied tool_name field unchecked live (08 checks); note ignores event type (both clear the mark); README hooks table re-padded
+- 03 · hard · 65c88174e · diff read: AgentGuardDeps, createAgentGuard, GIT_REFUSAL, WRITE_REFUSAL, 11 git subcommands + wigley-push + transport, domain-file commit exemption, InitiativesSnapshot.folders, hook.py routing, hooks.json Bash and edit matchers, manager.md Intent; typecheck, lint, managers vitest (256) and agent-guard unittest pass · concerns: CHANGELOG line worded differently from the plan's pinned text (07 reconciles); start.test runs scriptTree after enterDemo, assumed unscripted runs only log; README hook table rows added (AGENTS.md README rule)
 ### Contract changes
 ### Rulings
 - Gated-word boundary uses Unicode letter/digit classes (\p{L}\p{N}_) — spec did not say ASCII — a non-ASCII letter beside a gated word stops a match · group 01
 - forms SKILL.md approves bullet sits under § Questions, rewritten there; new send-back bullet under § The form · group 01
 - AGENTS.md relay paragraph names workflow.approvalStop so the hook-handler list stays true · group 02
 - No manifest edit: workflow main already depends on chat and sessions · group 02
+- Refusal names the first guarded command that is not an exempt commit · group 03
+- Commit exemption reads the line's cd folder too, withheld for ~, $, : pathspecs, --git-dir/--work-tree/GIT_* · group 03
+- A bash request with missing or relative cwd is malformed and passes · group 03
 ### Review rounds
 ### Test gate

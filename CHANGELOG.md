@@ -10,6 +10,7 @@ changes for the user.
 
 - `ask_round` sends back an approval question with no `approves` choice.
 - A Stop check sends back a turn the auto-mode classifier denied that ends with no form open.
+- `ask_round` sends back a determined-fix finding unless it carries `kept_in_form`.
 
 ### Changed
 

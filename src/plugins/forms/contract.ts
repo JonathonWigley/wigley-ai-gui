@@ -285,6 +285,9 @@ export interface Finding {
   // Why to take a deferral action, drawn under that action's header; the
   // ask_round key is action_reasons.
   actionReasons: Partial<Record<'follow_up' | 'leave_it', string>>;
+  // The one line that keeps a determined fix in the form; the ask_round key is
+  // kept_in_form, and the property is left off when the agent sent none.
+  keptInForm?: string;
   // The layout that draws this item's card, over the round's; null for none.
   layout: string | null;
 }

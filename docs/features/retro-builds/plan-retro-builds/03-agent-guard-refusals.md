@@ -1,6 +1,6 @@
 # 03 — Agent guard refuses a manager's repo work
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · changes the `createAgentGuard` signature and the initiatives snapshot other code reads, and adds the file-system work-tree check
 Wave: 3 · Depends on: 02 (both edit `agent-plugin/hooks/hooks.json`, `src/shared/agent-plugin.test.ts` and `agent-plugin/scripts/relay/README.md`)
@@ -177,3 +177,5 @@ Docs (same commit):
 Commit: one commit for the group.
 
 ## Proof
+
+Commit 65c88174e · proof: diff read: AgentGuardDeps, createAgentGuard, GIT_REFUSAL, WRITE_REFUSAL, 11 git subcommands + wigley-push + transport, domain-file commit exemption, InitiativesSnapshot.folders, hook.py routing, hooks.json Bash and edit matchers, manager.md Intent; typecheck, lint, managers vitest (256) and agent-guard unittest pass · concerns: CHANGELOG line worded differently from the plan's pinned text (07 reconciles); start.test runs scriptTree after enterDemo, assumed unscripted runs only log; README hook table rows added (AGENTS.md README rule)

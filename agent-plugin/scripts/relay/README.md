@@ -160,7 +160,7 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
 
   Every finding carries `title`, `origin`, `impact` (one plain sentence: what goes wrong,
   and for whom), `finding` (what is wrong; for a Decision, what is to decide), `choices`
-  and `recommend_action`, and may carry `recommend`, `action_reasons`, `proof` and
+  and `recommend_action`, and may carry `recommend`, `action_reasons`, `kept_in_form`, `proof` and
   `layout`. A Nit also carries `proof`: why it cannot happen, drawn under Why it's safe.
   Another origin accepts `proof`, and reads an empty or `null` one as none; the default
   layout does not draw it there. A Defect also carries `severity` (`critical`,
@@ -200,6 +200,12 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
     sentence on why to take that deferral action. Only an action the origin offers takes
     an entry (a Nit takes no `follow_up`); any other key fails the call, and `null` reads
     as none. The card shows each entry under its action's header.
+  - **`kept_in_form`** — one line quoting the `deciding.md` line that keeps a determined fix in the form. A determined
+    fix is a `caused` or `pre_existing` finding with exactly one choice, a `fix_now` choice, and `recommend_action`
+    `fix_now`: such a fix is applied and sent as an Applied notice instead, so the call fails for one that does not
+    carry `kept_in_form`, on every send, in every session, a headless one included. The error names every such
+    finding. The field is accepted on every origin; a blank value or one holding a line break fails the call. The card,
+    the review hand-off and the answers do not show it.
 
   The card opens on a verdict the app composes from the origin, the severity and
   `impact`, then shows `finding`, and on a Nit its `proof` under Why it's safe, then its
@@ -590,7 +596,7 @@ keeps its creating call's, and a reader of the saved files places the answers un
 A form is matched by its fingerprint: a hash of its questions, notices, findings and memory reviews,
 every field but `layout`, and never the heading, the overview or the form's `layout`. A
 choice's `action` is hashed only when it is not `fix_now`, so an omitted `action` and
-`fix_now` hash alike; `action_reasons` is hashed only when it holds an entry, a
+`fix_now` hash alike; `action_reasons` is hashed only when it holds an entry, a finding's `kept_in_form` only when present, a
 question's `approves` only when it holds an entry, its `kind`, `choice_reasons`, `settle_audit` and `research` only when present,
 and `recommend` only when sent. Probe draws are not hashed: a re-send keeps the probes its file holds. `proof` is hashed only when sent and not blank; every file
 saved while the tool required `proof` carries it, so its hash stays. A finding using none of them hashes as it did before they

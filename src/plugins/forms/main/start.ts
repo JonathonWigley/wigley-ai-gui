@@ -73,6 +73,7 @@ import { sampleFormOwner } from '../../../shared/agent-forms/demo-form';
 import {
   approvalWithoutApproves,
   type AskRoundRule,
+  determinedFixFinding,
   withAskRoundRules,
 } from './ask-round-rules';
 import {
@@ -133,7 +134,10 @@ type FormsApi = MainApi<
 // How many saved rounds the preview cycles through.
 const PREVIEW_SAVED_ROUNDS = 20;
 
-const ASK_ROUND_RULES: readonly AskRoundRule[] = [approvalWithoutApproves];
+const ASK_ROUND_RULES: readonly AskRoundRule[] = [
+  approvalWithoutApproves,
+  determinedFixFinding,
+];
 
 // The agents' FormsService over the saved-round folder, its calls waiting for
 // the folder's first read, and the layout preview over a FormsService of its

@@ -71,12 +71,14 @@ const SEVERITY_FIELD = 'severity';
 const PROOF_FIELD = 'proof';
 const RECOMMEND_FIELD = 'recommend';
 const ACTION_REASONS_FIELD = 'action_reasons';
+const KEPT_IN_FORM_FIELD = 'kept_in_form';
 const KNOWN_FIELDS = [
   ...FINDING_FIELDS,
   SEVERITY_FIELD,
   PROOF_FIELD,
   RECOMMEND_FIELD,
   ACTION_REASONS_FIELD,
+  KEPT_IN_FORM_FIELD,
   'layout',
 ];
 const CHOICE_FIELDS = ['text', 'reason'];
@@ -203,6 +205,12 @@ function actionReasonsDescription(): string {
     unofferedActionsText()
   );
 }
+
+const KEPT_IN_FORM_DESCRIPTION =
+  'Optional, one line. A caused or pre_existing finding with one fix_now ' +
+  'choice, recommended, is a determined fix: ask_round sends it back, since ' +
+  'you apply such a fix and show it as an Applied notice. To keep one in the ' +
+  'form anyway, quote here the deciding.md line that keeps it with the user.';
 
 // What a finding missing a required field is told it needs.
 function missingFieldsDetail(): string {
@@ -521,6 +529,34 @@ function parseActionReasons(
   return reasons;
 }
 
+// \r, \n, U+2028 and U+2029.
+const LINE_BREAK = /[\r\n\u2028\u2029]/;
+
+// Absent reads as undefined; present, one line of non-blank text, kept as
+// sent.
+function parseKeptInForm(
+  item: JsonObject,
+  at: RoundItemPath,
+): string | undefined {
+  if (!Object.hasOwn(item, KEPT_IN_FORM_FIELD)) {
+    return undefined;
+  }
+  const keptInForm = requireText(
+    item[KEPT_IN_FORM_FIELD],
+    KEPT_IN_FORM_FIELD,
+    at,
+  );
+  if (LINE_BREAK.test(keptInForm)) {
+    throw new RoundError({
+      path: at,
+      problem: 'kept_in_form must be one line; it holds a line break.',
+      detail:
+        'Quote the one deciding.md line that keeps the finding in the form.',
+    });
+  }
+  return keptInForm;
+}
+
 // The recommended choice, which must sit under recommend_action; null, with
 // recommend left out or null, when recommend_action has no choices.
 function parseFindingRecommend(
@@ -608,6 +644,7 @@ function parseFinding(item: unknown, at: RoundItemPath): Finding {
     at,
   );
   const actionReasons = parseActionReasons(item, spec, at);
+  const keptInForm = parseKeptInForm(item, at);
   const recommend = parseFindingRecommend(
     item,
     title,
@@ -627,6 +664,7 @@ function parseFinding(item: unknown, at: RoundItemPath): Finding {
     recommend,
     recommend_action,
     actionReasons,
+    ...(keptInForm !== undefined ? { keptInForm } : {}),
     layout,
   };
 }
@@ -823,6 +861,10 @@ export const findingKind: MainItemKind<
           },
           description: actionReasonsDescription(),
         },
+        kept_in_form: {
+          type: 'string',
+          description: KEPT_IN_FORM_DESCRIPTION,
+        },
         layout: ITEM_LAYOUT_SCHEMA,
       },
     },
@@ -831,8 +873,9 @@ export const findingKind: MainItemKind<
   parse: parseFinding,
   layout: (finding) => finding.layout,
   // A null severity, an empty proof, a fix_now choice action, a null
-  // recommend and empty action_reasons stay out, so a finding using none of
-  // them hashes as one sent before they existed; the layout never joins.
+  // recommend, empty action_reasons and an absent kept_in_form stay out, so a
+  // finding using none of them hashes as one sent before they existed; the
+  // layout never joins.
   fingerprintContent: (finding) => {
     const actionReasons = actionReasonsContent(finding.actionReasons);
     return {
@@ -853,6 +896,9 @@ export const findingKind: MainItemKind<
       recommend_action: finding.recommend_action,
       ...(Object.keys(actionReasons).length > 0
         ? { action_reasons: actionReasons }
+        : {}),
+      ...(finding.keptInForm !== undefined
+        ? { kept_in_form: finding.keptInForm }
         : {}),
     };
   },

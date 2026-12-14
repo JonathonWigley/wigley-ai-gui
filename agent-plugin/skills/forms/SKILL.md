@@ -190,6 +190,9 @@ What becomes a finding is the calling skill's decision. The card opens on the ta
 - **`recommend_action`** and **`recommend`** — the recommended action, and the recommended choice's number when a
   choice carries that action.
 - **`action_reasons`** — one sentence each on why to defer or drop the finding.
+- **`kept_in_form`** — a `caused` or `pre_existing` finding with one `fix_now` choice, recommended, is a determined
+  fix: the agent applies it and shows it as an Applied notice, so `ask_round` sends such a finding back. Send
+  `kept_in_form`, quoting the `deciding.md` line in one line, only when that line keeps the finding with the user.
 
 ## Notices
 

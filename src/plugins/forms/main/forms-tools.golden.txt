@@ -175,6 +175,10 @@
                 },
                 "description": "Why to take a deferral action, drawn under that action's header. Only an action the origin offers takes an entry. Send the entry for the action you recommend when it is a deferral; null reads as none. A Nit offers no follow_up."
               },
+              "kept_in_form": {
+                "type": "string",
+                "description": "Optional, one line. A caused or pre_existing finding with one fix_now choice, recommended, is a determined fix: ask_round sends it back, since you apply such a fix and show it as an Applied notice. To keep one in the form anyway, quote here the deciding.md line that keeps it with the user."
+              },
               "layout": {
                 "type": "string",
                 "description": "The layout that draws this item's card, over the form's layout: a folder name in the app's forms layouts folder."

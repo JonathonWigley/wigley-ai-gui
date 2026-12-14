@@ -13,6 +13,8 @@ useBuiltInFindingOrigins();
 
 const FINDING_1: RoundItemPath = { at: 'item', kind: 'finding', number: 1 };
 
+const KEPT_LINE = 'A change to what a player sees is asked.';
+
 function finding(overrides: Record<string, unknown> = {}) {
   return {
     title: 'Stale cache',
@@ -348,6 +350,57 @@ describe('findingKind.parse', () => {
     );
   });
 
+  const KEPT_IN_FORM_ONE_LINE =
+    'Finding 1: kept_in_form must be one line; it holds a line break. ' +
+    'Quote the one deciding.md line that keeps the finding in the form.';
+
+  // Breaks if kept_in_form is not read, is set when not sent, lets a line
+  // break through anywhere in it, or accepts blank text.
+  it.each<{
+    case: string;
+    raw: Record<string, unknown>;
+    keptInForm?: string;
+    refusal?: string;
+  }>([
+    {
+      case: 'one line, read as keptInForm',
+      raw: finding({ kept_in_form: KEPT_LINE }),
+      keptInForm: KEPT_LINE,
+    },
+    { case: 'not sent, left off', raw: finding() },
+    {
+      case: 'a line break inside',
+      raw: finding({ kept_in_form: 'A change to what a player\nsees.' }),
+      refusal: KEPT_IN_FORM_ONE_LINE,
+    },
+    {
+      case: 'a trailing line break',
+      raw: finding({ kept_in_form: `${KEPT_LINE}\n` }),
+      refusal: KEPT_IN_FORM_ONE_LINE,
+    },
+    {
+      case: 'a line separator',
+      raw: finding({ kept_in_form: `${KEPT_LINE}\u2028More.` }),
+      refusal: KEPT_IN_FORM_ONE_LINE,
+    },
+    {
+      case: 'blank',
+      raw: finding({ kept_in_form: '  ' }),
+      refusal:
+        'Finding 1: kept_in_form must be a non-empty string. Give it the ' +
+        'text you would have written in the reply.',
+    },
+  ])('reads kept_in_form: $case', ({ raw, keptInForm, refusal }) => {
+    if (refusal !== undefined) {
+      expect(parseError(raw)).toBe(refusal);
+      return;
+    }
+    const parsed = findingKind.parse(raw, FINDING_1);
+
+    expect(Object.hasOwn(parsed, 'keptInForm')).toBe(keptInForm !== undefined);
+    expect(parsed.keptInForm).toBe(keptInForm);
+  });
+
   it('leaves recommend null when recommend_action has no choices', () => {
     const raw = findingWithoutRecommend({ recommend_action: 'leave_it' });
 
@@ -630,5 +683,34 @@ describe('findingKind.fingerprintContent', () => {
     expect(contentOf(finding({ layout: 'compact' }))).toBe(
       contentOf(finding()),
     );
+  });
+
+  it('joins kept_in_form only when sent', () => {
+    const content = (raw: unknown) =>
+      findingKind.fingerprintContent(
+        findingKind.parse(raw, FINDING_1),
+      ) as Record<string, unknown>;
+    const without = content(finding());
+
+    expect(without).not.toHaveProperty('kept_in_form');
+    expect(content(finding({ kept_in_form: KEPT_LINE }))).toEqual({
+      ...without,
+      kept_in_form: KEPT_LINE,
+    });
+  });
+
+  // pass_round and saved-form reloads rebuild items from this content.
+  it('kept_in_form survives a fingerprint round trip', () => {
+    const parsed = findingKind.parse(
+      finding({ kept_in_form: KEPT_LINE }),
+      FINDING_1,
+    );
+
+    const reparsed = findingKind.parse(
+      findingKind.fingerprintContent(parsed),
+      FINDING_1,
+    );
+
+    expect(reparsed.keptInForm).toBe(KEPT_LINE);
   });
 });
