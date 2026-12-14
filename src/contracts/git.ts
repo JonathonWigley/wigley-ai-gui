@@ -118,8 +118,8 @@ export interface Git {
   // The modified time of the clone's FETCH_HEAD (ISO); null when never
   // fetched or on any failure. Never rejects.
   lastFetch(root: string): Promise<string | null>;
-  // The file's text in the tree of commit `ref`; null when that tree does not
-  // hold it. Rejects when `ref` names no commit.
+  // The file's text in `ref`, a commit or a tree; null when that tree does
+  // not hold it. Rejects when `ref` names no commit or tree.
   fileAt(root: string, ref: string, path: string): Promise<string | null>;
   // How many commits `to` reaches that `from` does not (`from..to`); 0 when
   // `to` is an ancestor of `from`. Null when either names no commit.

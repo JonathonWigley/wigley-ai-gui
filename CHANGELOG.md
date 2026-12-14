@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- A worker's stop facts no longer report a skipped test for a skip marker (`it.skip(`, `@unittest.skip`) that sits inside a string literal or a comment of a TypeScript, JavaScript, C# or Python test file; a real skipped test still flags.
+
 ## 1.76.0 — 2026-12-10
 
 ### Added

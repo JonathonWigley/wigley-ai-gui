@@ -98,6 +98,7 @@ function fakeGit(
     diffStat: async () => ({ files: 1, added: 1, removed: 0 }),
     changes: async () => [],
     addedLines: async () => [],
+    fileAt: async () => null,
     commitsBetween: async () => [],
     ...overrides,
   };
@@ -629,6 +630,34 @@ describe('createSessionFacts over real clones', () => {
       expect(root?.commits).toEqual([
         { sha: later, subject: 'later', pushed: false },
       ]);
+    },
+  );
+
+  // Breaks when a skip marker inside a string literal or a comment flags a
+  // skipped test, as test fixtures that write test files do.
+  it.skipIf(!gitOnPath)(
+    'counts a skip marker only where it is code',
+    async () => {
+      const clone = await newClone();
+      await commit(clone, 'first', { 'c.test.ts': 'c\n' });
+      const { facts } = sessionIn(clone);
+      writeFileSync(
+        path.join(clone, 'c.test.ts'),
+        [
+          'c',
+          "write('it.skip(', () => {});",
+          '// it.skip( is how a test is skipped',
+          'const body = `',
+          "it.skip('x', () => {});",
+          '`;',
+          "it.skip('real', () => {});",
+          '',
+        ].join('\n'),
+      );
+
+      const [root] = (await facts.factsOf(SESSION, new Map())).roots;
+
+      expect(root?.skippedTests).toEqual(['c.test.ts:7']);
     },
   );
 

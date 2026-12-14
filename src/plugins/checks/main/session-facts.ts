@@ -13,6 +13,7 @@ import type {
   RootFacts,
 } from '../contract';
 import type { CheckRun, CheckRuns, SessionRoot } from './check-runs';
+import { codeLinesOf, syntaxOf } from './code-text';
 
 export interface SessionFactsDeps {
   git: Pick<
@@ -27,6 +28,7 @@ export interface SessionFactsDeps {
     | 'diffStat'
     | 'changes'
     | 'addedLines'
+    | 'fileAt'
     | 'commitsBetween'
   >;
   runs: Pick<CheckRuns, 'recorded'>;
@@ -179,7 +181,11 @@ function deletedTestsOf(
 }
 
 // Each line added to a test file that holds a skip marker of a test files
-// entry matching that file, as `path:line`.
+// entry matching that file, as `path:line`. In a file whose syntax
+// `code-text.ts` knows, a marker counts only in the line's code text, read
+// from the whole file at `contentId`, so a marker inside a string literal or
+// a comment is no skipped test; in any other file, or one that does not read,
+// it counts anywhere on the line.
 async function skippedTestsOf(
   git: FactsGit,
   root: string,
@@ -194,15 +200,41 @@ async function skippedTestsOf(
     )
     .map(({ path }) => path);
   const added = await git.addedLines(root, base, contentId, changedTests);
-  return added
-    .filter(({ path, text }) =>
-      testFiles
-        .filter(({ files }) => matchesAny(files, path))
-        .some(({ skipMarkers }) =>
-          skipMarkers.some((marker) => text.includes(marker)),
-        ),
-    )
-    .map(({ path, line }) => `${path}:${String(line)}`);
+  const markersOf = (path: string) =>
+    testFiles
+      .filter(({ files }) => matchesAny(files, path))
+      .flatMap(({ skipMarkers }) => skipMarkers);
+  const marked = added.filter(({ path, text }) =>
+    markersOf(path).some((marker) => text.includes(marker)),
+  );
+  // Each file a marked line is in, read once, as its code lines; null for a
+  // file with no known syntax or none at `contentId`.
+  const codeLines = new Map<string, Promise<string[] | null>>();
+  const codeLinesIn = (path: string) => {
+    let lines = codeLines.get(path);
+    if (lines === undefined) {
+      const syntax = syntaxOf(path);
+      lines =
+        syntax === null
+          ? Promise.resolve(null)
+          : git
+              .fileAt(root, contentId, path)
+              .then((text) =>
+                text === null ? null : codeLinesOf(text, syntax),
+              );
+      codeLines.set(path, lines);
+    }
+    return lines;
+  };
+  const skipped = await Promise.all(
+    marked.map(async ({ path, line, text }) => {
+      const code = (await codeLinesIn(path))?.[line - 1] ?? text;
+      return markersOf(path).some((marker) => code.includes(marker))
+        ? `${path}:${String(line)}`
+        : null;
+    }),
+  );
+  return skipped.filter((entry) => entry !== null);
 }
 
 // Each applying kind that is required, or has no `paths` and a failed last

@@ -154,7 +154,11 @@ event is built and waited on for 5 s (past that: `Facts not read: timed out.`), 
   the freshness of a check run (a follow-up folds each submodule's id in).
 - `deletedTests`: test files (`testFiles.files`) deleted since `base`, and test files renamed to a path no
   `testFiles.files` glob matches, by their old path.
-- `skippedTests`: lines added since `base` in test files that hold a `skipMarkers` text, as `path:line`.
+- `skippedTests`: lines added since `base` in test files that hold a `skipMarkers` text, as `path:line`. In a
+  TypeScript or JavaScript, C# or Python file the text counts only as code: the file is read whole at the content id
+  and every string literal and comment blanked (`checks/main/code-text.ts`, which maps extensions to syntaxes), so a
+  marker a test writes into a fixture string or names in a comment is no skipped test. In a file of any other
+  extension the text counts anywhere on the line.
 - `commits`: the commits since the HEAD of the worker's last event that needed the manager (since `base` on the
   first), newest first, each with its subject and `pushed`, true when a remote branch holds it.
 
