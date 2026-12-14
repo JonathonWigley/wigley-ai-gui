@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- `ask_round` sends back an approval question with no `approves` choice.
+
 ## 1.77.0 — 2026-12-14
 
 ### Changed

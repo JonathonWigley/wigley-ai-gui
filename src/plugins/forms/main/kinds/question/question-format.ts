@@ -20,6 +20,7 @@ import {
   withoutDontAsk,
 } from '../answer-results';
 import {
+  eitherList,
   fieldsMissing,
   fieldsOutside,
   ITEM_LAYOUT_SCHEMA,
@@ -99,6 +100,16 @@ export const QUESTION_RATIONALE_DESCRIPTION =
   'choice with no label, so it reads on from the choice and does not repeat ' +
   'it.';
 
+// The words that make a choice name a gated action, matched as whole words.
+export const GATED_ACTION_WORDS = [
+  'push',
+  'install',
+  'deploy',
+  'paid run',
+  'schedule',
+  'settings',
+] as const;
+
 const APPROVES_DESCRIPTION =
   'Optional. Tag each choice that approves an action auto mode gates — a ' +
   'push past PR protection, an edit to ' +
@@ -110,7 +121,11 @@ const APPROVES_DESCRIPTION =
   'message, one line per action, then returns the answers, each tagged ' +
   'pick with approval_posted. True: that message is the yes, so ask for no ' +
   'separate chat yes. False: nothing was posted, so ask for the yes in a ' +
-  'one-line chat message before the gated call. One line per action.';
+  'one-line chat message before the gated call. One line per action. ' +
+  'ask_round sends back, once, a question with no approves entry that is ' +
+  'tagged kind approval or whose choice names ' +
+  `${eitherList(GATED_ACTION_WORDS)}; send it again unchanged when no ` +
+  'choice approves a gated action.';
 
 const KIND_DESCRIPTION =
   'Optional. What kind of decision this is: design, architecture, scope, ' +

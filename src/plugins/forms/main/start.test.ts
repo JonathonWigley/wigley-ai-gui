@@ -1405,6 +1405,13 @@ const NO_RESEARCH_ARGS = {
   questions: [NAME_QUESTION],
 };
 
+// NO_RESEARCH_ARGS with its question tagged an approval that no choice
+// carries in approves.
+const APPROVAL_NO_RESEARCH_ARGS = {
+  ...FIRST_ROUND_ARGS,
+  questions: [{ ...NAME_QUESTION, kind: 'approval' }],
+};
+
 const NOTICE_ARGS = {
   title: 'Renamed the helper',
   context: '`_load_cfg` is now `_load_config`.',
@@ -2268,8 +2275,9 @@ describe('presenter route', () => {
   });
 
   // Breaks if a routed worker's question with no research opens, a look or
-  // approves question is refused for want of research, or the check runs
-  // for a worker whose forms no reviewer reads first.
+  // approves question is refused for want of research, the check runs
+  // for a worker whose forms no reviewer reads first, or the ask_round rules
+  // run ahead of it.
   it.each([
     {
       case: 'reviewed and complete',
@@ -2295,6 +2303,13 @@ describe('presenter route', () => {
     {
       case: 'a question with no research',
       args: NO_RESEARCH_ARGS,
+      running: true,
+      refused: true,
+      shownSessions: [] as string[],
+    },
+    {
+      case: 'an approval question with no research',
+      args: APPROVAL_NO_RESEARCH_ARGS,
       running: true,
       refused: true,
       shownSessions: [] as string[],
@@ -2328,6 +2343,25 @@ describe('presenter route', () => {
       await routed.harness.stop();
     },
   );
+
+  // Breaks if the agents' forms tool skips the ask_round rules, runs them only
+  // for a reviewed owner, or keeps refusing the same question sent again.
+  it('askRound_ApprovalWithoutApproves_SentBackOnce', async () => {
+    const routed = startRouted({ route: null });
+
+    const refusal = await callAskRound(routed.worker, APPROVAL_NO_RESEARCH_ARGS)
+      .result;
+    const again = callAskRound(routed.worker, APPROVAL_NO_RESEARCH_ARGS);
+    await flush();
+
+    expect(refusal.isError).toBe(true);
+    expect(refusal.content[0]?.text).toContain(
+      'sent back question 1 "Name": no choice carries approves, yet the question is tagged kind approval or a choice names a gated action (push, install, deploy, paid run, schedule or settings).',
+    );
+    expect(again.settled()).toBe(false);
+    expect(shownRounds(routed.harness.sent)).toHaveLength(1);
+    await routed.harness.stop();
+  });
 
   // Breaks if the user's submit in a running presenting session ends the
   // owner's call at once, sends the copy beside the hand-off, drops the

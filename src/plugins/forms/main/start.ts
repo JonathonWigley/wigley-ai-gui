@@ -71,6 +71,11 @@ import layoutTypes from '../layouts/layout.d.ts?raw';
 import { formsManifest } from '../manifest';
 import { sampleFormOwner } from '../../../shared/agent-forms/demo-form';
 import {
+  approvalWithoutApproves,
+  type AskRoundRule,
+  withAskRoundRules,
+} from './ask-round-rules';
+import {
   askConfirm,
   type ConfirmTracker,
   createConfirmTracker,
@@ -128,6 +133,8 @@ type FormsApi = MainApi<
 // How many saved rounds the preview cycles through.
 const PREVIEW_SAVED_ROUNDS = 20;
 
+const ASK_ROUND_RULES: readonly AskRoundRule[] = [approvalWithoutApproves];
+
 // The agents' FormsService over the saved-round folder, its calls waiting for
 // the folder's first read, and the layout preview over a FormsService of its
 // own whose store is in memory, with the presenter they share, which owns the
@@ -154,8 +161,9 @@ const PREVIEW_SAVED_ROUNDS = 20;
 // after the call, until `signal` aborts. Only the agents' service routes its
 // rounds through `hold`, the review hold over sessions' presenter routes,
 // which writes the rounds and the answers it holds into `held`; `forms` is
-// that service behind the load wait, the layout check and the research check
-// for an owner whose rounds `hold` holds for review; `agents` is the service
+// that service behind the load wait, the layout check, the ask_round rules
+// (ASK_ROUND_RULES) and the research check for an owner whose rounds `hold`
+// holds for review; `agents` is the service
 // before they wrap it, for the review tools and `hasOpenForm`. Only the
 // agents' service reads `sendsAtOnce`. `lookVerdicts` is the look critic's
 // verdict store under the home, for the review tools; `hold` reads its
@@ -317,7 +325,11 @@ function createForms(
   });
   return {
     forms: withResearchRequired(
-      withKnownLayouts(afterLoad(loaded, agentsService), kinds, layoutNames),
+      withAskRoundRules(
+        withKnownLayouts(afterLoad(loaded, agentsService), kinds, layoutNames),
+        kinds,
+        ASK_ROUND_RULES,
+      ),
       kinds,
       (owner) => hold.reviewsFormsOf(owner),
     ),

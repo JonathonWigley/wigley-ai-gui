@@ -39,6 +39,8 @@ look. This skill gives each item's fields and what each holds; the agent's own s
 - Every result that names a form carries its `round_id`.
 - The tool rejects a malformed item with an error that names each field at fault. Fix every field it names and send
   again.
+- `ask_round` also sends some items back once by their shape, such as an approval question with no `approves`. Fix
+  what the error names, or send the item again unchanged when it was right as it was.
 - The full contract — every field, limit, layout, the saved form files and the relay — is
   [`../../scripts/relay/README.md`](../../scripts/relay/README.md). Read it before using a field this skill does not
   name.
@@ -86,14 +88,9 @@ a fact in a choice in the rationale.
 - **`choices`** — 2 to 9. Each opens with one sentence saying what the user would get.
 - **`recommend`** and **`rationale`** — the choice the agent would pick, and why, in a sentence or two. The rationale
   draws under that choice with no label, so it reads on from the choice and does not repeat it.
-- **`approves`** — tag each choice whose pick approves an action the harness gates (in Claude Code, an action auto
-  mode blocks without the user's own approval) with that exact action in plain words, naming the target as the call will
-  ("push `main` to origin past PR protection"), in one line. The card shows the line under the choice. On submit, in
-  a session the app started, the app posts it as the user's own message: into the running turn when a call waits on
-  the form, else in the wake that names the form ([Outcomes](#outcomes)). An answer whose
-  `approval_posted` is true needs no separate approval in chat. One whose `approval_posted` is false posted nothing:
-  ask for the approval in a one-line chat message before the gated call. The line reaches only the session that
-  sent the form: a manager carries an approval for its worker's call to that worker with its forward command
+- **`approves`** — the tool schema says how to tag a choice whose pick approves a gated action, and `ask_round` sends
+  back once a question with no `approves` choice that is tagged `approval` or names a gated action in a choice. The
+  line reaches only the session that sent the form: a manager carries an approval for its worker's call to that worker with its forward command
   (the `auri` manager rules, Forwarding an approval).
 - **`kind`** — tag every question with what it decides. The app reads it to
   decide which probes a question may take ([Probes](#probes)), so a wrong tag puts a test where it does not belong.

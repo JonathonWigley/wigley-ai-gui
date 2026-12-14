@@ -81,6 +81,14 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   `Posts as you: Approved in form: <action>` under it. The card draws the summary, the context, then the choices with the rationale under the
   recommended one, and labels none of them, unless the app draws it as a probe ([Probes](#probes)).
 
+  The call fails, once per question per forms session, for a question with no `approves` entry whose `kind` is
+  `approval` or one of whose choices names `push`, `install`, `deploy`, `paid run`, `schedule` or `settings`: a whole
+  word in any case, with any whitespace inside `paid run`, and no inflection (`pushed`, `installs`, `setting` pass).
+  The error names every such question. The same question sent again unchanged (the same fingerprint content) goes
+  through; a question changed in any fingerprinted field is checked again. The app holds what it sent back in memory
+  only, and forgets it when the forms session ends or the app restarts. The check runs for every session, a headless
+  one included, after the research check: a call missing research for a reviewer is refused for that first.
+
   A question may also carry three optional fields that feed the probes. A question without them is drawn, saved
   and fingerprinted exactly as one sent before they existed.
 
