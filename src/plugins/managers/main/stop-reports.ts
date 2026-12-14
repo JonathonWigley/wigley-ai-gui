@@ -212,7 +212,10 @@ function listText(items: readonly string[], separator: string): string {
   return more > 0 ? `${shown} and ${more} more` : shown;
 }
 
-function checkText({ kind, state, at }: CheckState): string {
+function checkText({ kind, state, at, uncounted }: CheckState): string {
+  if (uncounted !== null && state !== 'passed') {
+    return `${kind} unproven ${clockTime(uncounted.at)}`;
+  }
   if (at === null || state === 'none') {
     return `${kind} ${state}`;
   }

@@ -3,9 +3,25 @@ import type { DependencyKey } from '../../contracts/plugin';
 
 export type CheckStateKind = 'passed' | 'failed' | 'stale' | 'none';
 
+// Why a run of a check command proves nothing: a `|`, `;`, `||` or `&` after
+// it hid its exit code, it carried arguments past a `whole` command's words,
+// or the call ran in the background.
+export type UncountedReason = 'exitHidden' | 'filtered' | 'backgrounded';
+
+// A run of a check command that proved nothing. `check` is the command
+// pattern as written: its program and words (`npm test`).
+export interface UncountedRun {
+  command: string;
+  check: string;
+  at: number;
+  reason: UncountedReason;
+}
+
 // One check kind in one root, with its last run there; `command` and `at` are
 // null for `none`. `paths`: the root's paths changed since its `base` that
 // match the kind's `paths`, in git order; [] for a kind with no `paths`.
+// `uncounted`: the kind's last uncounted run in the root, when it came after
+// its last counted run there.
 export interface CheckState {
   kind: string;
   root: string;
@@ -13,6 +29,7 @@ export interface CheckState {
   command: string | null;
   at: number | null;
   paths: string[];
+  uncounted: UncountedRun | null;
 }
 
 // What git says of one root a session may change, from its `base` to the
