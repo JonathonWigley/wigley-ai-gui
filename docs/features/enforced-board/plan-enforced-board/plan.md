@@ -393,6 +393,10 @@ Review base: 6672b94c5
 - two missed resets of one row send only the later one, at start as mid-run; sent is saved before the send · group 08
 - the install add runs before the close, per the Decision over the test list's order; the drive real-intake switch reads services.agentEnvironment since services.processes has no environment · group 09
 - every non-stale judgement resets the streak, skips included; all pending reads each item's own done and running fields · group 12
+- Review range after the rebase: app b92995802..cbcef9eed (the logged base 6672b94c5 was rewritten by the rebase onto main b92995802), ai 6db1d77c4..8d31b293d; 5 correctness lanes by cluster (ai tools, workflow, board core, stops and wiring, page and docs) and 3 plan-and-design lanes by plan part · main agent
+- check-runs.ts:330 Promise.all([...record.pending]) → Promise.all(record.pending) came from wave 1's lint autofix (cbed315d7); behaviour is the same (Promise.all iterates the Set at once), kept (review #36)
+### Review rounds
+- Round 1 at cbcef9eed: 8 lanes, NEEDS FIXES, 60 findings (16 Important, 44 Minor) + 1 pre-existing; report scratchpad review-cbcef9eedb962e89e6cdea6da05ed07a1985326c.md; every recommendation taken per WigleyRepos.md § Review; no lead-applied edits (all fixes through subagents)
 
 ## Hand-off
 
