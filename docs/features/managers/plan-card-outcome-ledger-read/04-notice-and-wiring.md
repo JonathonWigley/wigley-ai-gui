@@ -1,6 +1,6 @@
 # 04 — Completion notice and wiring over the new sync
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: deep · async stream reads, and the first-line-carries-install ordering across them
 Wave: 3 · Depends on: 01, 03
@@ -66,3 +66,5 @@ Commit:    one commit for the group
 | the app refuses card moves on a ledger name intake does not know, and tells an unreadable ledger's manager once (CHANGELOG claim) | plan | sibling | holds | `03-card-sync-states-and-stream.md` Decisions › unknown, unreadable notice |
 
 ## Proof
+
+Commit b5161a41c, ac27f7036 · proof: diff read matches Decisions; typecheck passed; first npm test failed 2 of 04's new start.test cases (stale fixtures), fixed in ac27f7036: start.test 261 and card-sync.test 59 pass · concerns: no start-level test of boardReadOf aliases/unread or the fallback's null branches; formatting unchecked by the implementer
