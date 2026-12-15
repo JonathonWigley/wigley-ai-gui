@@ -44,6 +44,7 @@ import {
   chatCommandsSlot,
   chatControlsSlot,
   chatEntriesSlot,
+  type ChatProject,
   type ChatMainEvents,
   type ChatMainExports,
   chatQueuedSlot,
@@ -68,7 +69,12 @@ import {
 import { createOpenSessions } from './open-sessions';
 import { registerDemoSteps } from './demo-steps';
 import { createChatPreview } from './preview/chat-preview';
-import { createPoolProviders, projectOf, readProjects } from './projects';
+import {
+  createPoolProviders,
+  extraFolderOwner,
+  projectOf,
+  readProjects,
+} from './projects';
 import { createRecentFolders } from './recent-folders';
 import { createRoleCatalog } from './roles';
 import { chatSelfTestScript, RETURN_FIXTURE_IDENTITY } from './selftest-script';
@@ -646,6 +652,15 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       (sessionId === null ? null : profileOf(sessionId)) ??
       defaultHarnessProfile();
     const launchChecks = createLaunchChecks(services.log);
+    const extraFoldersByProjectProfile = async (
+      project: ChatProject,
+      root: string,
+    ): Promise<readonly string[]> => {
+      const profile = project.profile ?? defaultHarnessProfile();
+      const harness =
+        profile === null ? null : harnessOfProfile(harnesses, profile);
+      return harness === null ? [] : harness.extraFolders(root);
+    };
     sessions.contributeTools(
       [START_SESSION_TOOL],
       startSessionToolSession({
@@ -662,6 +677,15 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         projects: () => projects,
         isAbsolute: (folder) => services.paths.isAbsolute(folder),
         stat: (folder) => services.files.stat(folder),
+        extraFolderOwner: (folder) =>
+          extraFolderOwner(
+            folder,
+            projects,
+            (pool) => poolProvider()?.folders(pool) ?? [],
+            services.homeDir,
+            services.paths,
+            extraFoldersByProjectProfile,
+          ),
         launchRefusal: (input) => launchChecks.refusal(input),
         log: services.log,
       }),

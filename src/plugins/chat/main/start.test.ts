@@ -326,7 +326,8 @@ describe('chat drive actions', () => {
 // returned; the harness declares no start controls.
 // `options.unlistedProfiles` publishes a second, unlisted harness `demo` with
 // those profiles. `options.history` is every saved session's history, [] when
-// not given.
+// not given. `options.extraFolders` is each project folder's extra folders as
+// the harness reports them, none when not given.
 function startChatPart(
   options: {
     list?: () => Promise<HostedProcessInfo[]>;
@@ -339,6 +340,7 @@ function startChatPart(
     projects?: ProjectSetting[];
     files?: Pick<Files, 'list' | 'stat' | 'read'>;
     roleSettings?: { rolesFolder: string; defaultRole: string };
+    extraFolders?: Record<string, string[]>;
   } = {},
 ) {
   const handlers = new Map<string, (...args: unknown[]) => unknown>();
@@ -413,6 +415,8 @@ function startChatPart(
       return spawn;
     },
     startControls: () => [],
+    extraFolders: (projectDir: string) =>
+      Promise.resolve(options.extraFolders?.[projectDir] ?? []),
     history: () => Promise.resolve(options.history ?? []),
     logIn: () => ({ sendCode: () => undefined, cancel: cancelLogIn }),
     attach: (request: AgentStart) => {
@@ -1194,6 +1198,62 @@ describe('chat main part', () => {
         text: 'hi',
         images: [],
       });
+    },
+  );
+
+  it.each([
+    {
+      name: "a folder project's extra folder, read through the default profile",
+      folder: '/home/me/app',
+      refusal: 'project Wigley AI Dev',
+    },
+    {
+      name: "a pool clone's extra folder, read through the project's profile",
+      folder: '/scratch',
+      refusal: 'project New Games',
+    },
+    { name: 'a folder no project grants', folder: '/elsewhere', refusal: null },
+  ])(
+    'startSessionTool_ExtraFolder_RefusesNamingItsProject: $name',
+    async ({ folder, refusal }) => {
+      const chat = startChatPart({
+        projects: [
+          { name: 'Wigley AI Dev', folder: '~/ai' },
+          { name: 'New Games', pool: 'ng', profile: 'work' },
+        ],
+        extraFolders: {
+          '/home/me/ai': ['/home/me/app'],
+          '/pool/ng-2': ['/scratch'],
+        },
+      });
+      chat.exports.addPoolProvider(fakePoolProvider());
+      const contribution = chat.contributions.find(({ tools }) =>
+        tools.some((tool) => tool.name === 'start_session'),
+      );
+
+      const result = await contribution
+        ?.start({
+          id: 'relay-row',
+          info: {
+            sessionId: 'host-relay',
+            projectDir: '/p',
+            harness: 'claude',
+            rowId: null,
+          },
+        })
+        .call(
+          'start_session',
+          { prompt: 'hi', folder },
+          { toolUseId: null, signal: new AbortController().signal },
+        );
+
+      if (refusal === null) {
+        expect(result?.isError ?? false).toBe(false);
+        return;
+      }
+      expect(result?.isError).toBe(true);
+      expect(result?.content[0]?.text).toContain(refusal);
+      expect(chat.starts.count).toBe(0);
     },
   );
 

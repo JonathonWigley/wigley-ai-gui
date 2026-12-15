@@ -67,6 +67,7 @@ import {
   startingControls,
   userMessage,
 } from './claude-controls';
+import { readExtraFolders } from './extra-folders';
 import {
   installedPluginsFile,
   readInstalledPlugins,
@@ -1541,6 +1542,16 @@ export function createClaudeCodeHarness(
       listProjectFolders(
         { files: deps.files, paths: deps.paths, log: deps.log },
         projectsRoot(deps, profileDir),
+      ),
+    extraFolders: (projectDir) =>
+      readExtraFolders(
+        {
+          files: deps.files,
+          paths: deps.paths,
+          homeDir: deps.homeDir,
+          log: deps.log,
+        },
+        projectDir,
       ),
     planUsage: (profileDir) => readProfilePlanUsage(deps, profileDir),
     ask: (request) => askClaude(deps, request),

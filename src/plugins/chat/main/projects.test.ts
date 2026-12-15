@@ -3,7 +3,12 @@ import type { Paths } from '../../../contracts/paths';
 import { posixPaths } from '../../../shared/paths/posix-paths';
 import { windowsPaths } from '../../../shared/paths/windows-paths';
 import type { ChatProject, PoolProvider, ProjectSetting } from '../contract';
-import { createPoolProviders, projectOf, readProjects } from './projects';
+import {
+  createPoolProviders,
+  extraFolderOwner,
+  projectOf,
+  readProjects,
+} from './projects';
 
 function read(raw: readonly ProjectSetting[]) {
   const logged: string[] = [];
@@ -246,6 +251,99 @@ describe('projectOf', () => {
       expect(found?.name ?? null).toBe(expected);
     },
   );
+});
+
+describe('extraFolderOwner', () => {
+  const AI: ChatProject = {
+    kind: 'folder',
+    name: 'Wigley AI Dev',
+    folder: '~/Documents/ai',
+    profile: null,
+  };
+  const NEW_GAMES: ChatProject = {
+    kind: 'pool',
+    name: 'New Games',
+    pool: 'ngp',
+    profile: 'work',
+  };
+  const TOOLS: ChatProject = {
+    kind: 'folder',
+    name: 'Tools',
+    folder: '/Users/u/tools',
+    profile: null,
+  };
+  const poolFolders = (pool: string) =>
+    pool === 'ngp' ? ['/Users/u/dev/ngp', '/Users/u/dev/ngp-2'] : [];
+  // Each root's extra folders: the app clone beside `ai`, a scratch folder
+  // beside the second clone, and the tools project from `ai` too.
+  const EXTRAS: Record<string, string[]> = {
+    '/Users/u/Documents/ai': ['/Users/u/Documents/app', '/Users/u/tools'],
+    '/Users/u/dev/ngp-2': ['/Users/u/scratch'],
+  };
+
+  it.each<{ name: string; folder: string; expected: string | null }>([
+    {
+      name: "a folder project's extra folder",
+      folder: '/Users/u/Documents/app',
+      expected: 'Wigley AI Dev',
+    },
+    {
+      name: 'below an extra folder',
+      folder: '/Users/u/Documents/app/src',
+      expected: 'Wigley AI Dev',
+    },
+    {
+      name: "a pool clone's extra folder",
+      folder: '/Users/u/scratch',
+      expected: 'New Games',
+    },
+    {
+      name: 'an extra folder that is a project of its own',
+      folder: '/Users/u/tools',
+      expected: null,
+    },
+    {
+      name: 'a project folder',
+      folder: '/Users/u/Documents/ai',
+      expected: null,
+    },
+    {
+      name: 'a folder no project knows',
+      folder: '/Users/u/elsewhere',
+      expected: null,
+    },
+  ])(
+    'extraFolderOwner_FindsTheOwningProject: $name',
+    async ({ folder, expected }) => {
+      const found = await extraFolderOwner(
+        folder,
+        [AI, NEW_GAMES, TOOLS],
+        poolFolders,
+        '/Users/u',
+        posixPaths,
+        async (_project, root) => EXTRAS[root] ?? [],
+      );
+
+      expect(found?.name ?? null).toBe(expected);
+    },
+  );
+
+  it('extraFolderOwner_StopsAskingOnceAnOwnerIsFound', async () => {
+    const asked: string[] = [];
+    await extraFolderOwner(
+      '/Users/u/Documents/app',
+      [AI, NEW_GAMES],
+      poolFolders,
+      '/Users/u',
+      posixPaths,
+      async (_project, root) => {
+        asked.push(root);
+        return EXTRAS[root] ?? [];
+      },
+    );
+
+    expect(asked).toEqual(['/Users/u/Documents/ai']);
+  });
 });
 
 describe('createPoolProviders', () => {

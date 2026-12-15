@@ -11,6 +11,12 @@ changes for the user.
 - The forms page's notices stop is gone, and a form that still sends notices is refused.
 - The Factory tab shows only its cards: the notice list and its Revert are gone.
 
+## 1.89.0 — 2026-12-15
+
+### Changed
+
+- An agent's `start_session` refuses to start in a folder that is another project's extra working folder, such as the app clone beside `ai`, and names the project to start in.
+
 ## 1.88.0 — 2026-12-15
 
 ### Changed

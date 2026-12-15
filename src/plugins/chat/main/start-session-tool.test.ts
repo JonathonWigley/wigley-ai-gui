@@ -49,6 +49,13 @@ interface Row {
   // Fragments of the error text.
   errors?: string[];
   statCalled?: boolean;
+  // What `extraFolderOwner` answers, or the error it rejects with; null when
+  // absent.
+  owner?: ChatProject | null | Error;
+  // The folder `extraFolderOwner` was asked about; when given, asked once.
+  ownerAsked?: string;
+  // Whether `extraFolderOwner` was asked; not checked when absent.
+  ownerCalled?: boolean;
   // Fragments of the one log line the call writes.
   logged?: string[];
 }
@@ -278,6 +285,51 @@ const ROWS: Row[] = [
     stat: new Error('disk gone'),
     errors: ['disk gone'],
     logged: ['/caller', 'disk gone'],
+  },
+  {
+    name: "another project's extra folder names the project and starts nothing",
+    args: { prompt: 'go', folder: '/dev/app' },
+    owner: AI_DEV_TOOL,
+    ownerAsked: '/dev/app',
+    errors: ['/dev/app', 'project AI Dev', 'project: "AI Dev"'],
+    checkCalled: false,
+  },
+  {
+    name: "the caller's own folder is checked when no folder is named",
+    args: { prompt: 'go' },
+    owner: NEW_GAMES_TOOL,
+    ownerAsked: '/caller',
+    errors: ['/caller', 'project New Games'],
+  },
+  {
+    name: 'a failed extra-folder read lets the start go on and logs',
+    args: { prompt: 'go' },
+    owner: new Error('settings gone'),
+    logged: ['/caller', 'settings gone'],
+    launched: {
+      projectDir: '/caller',
+      profile: 'home',
+      message: message('go'),
+      headless: false,
+      startedBy: 'caller',
+    },
+    success:
+      'Launched session row-7 in /caller under profile home. A failure to start shows on its row.',
+  },
+  {
+    name: 'a named project asks for no extra folders',
+    args: { prompt: 'go', project: 'AI Dev' },
+    owner: NEW_GAMES_TOOL,
+    ownerCalled: false,
+    launched: {
+      project: 'AI Dev',
+      profile: 'home',
+      message: message('go'),
+      headless: false,
+      startedBy: 'caller',
+    },
+    success:
+      'Launched session row-7 in project AI Dev under profile home. A failure to start shows on its row.',
   },
   {
     name: 'a missing prompt',
@@ -548,6 +600,14 @@ function toolSession(row: Row) {
       ? Promise.reject(answer)
       : Promise.resolve(answer);
   });
+  const extraFolderOwner = vi.fn<
+    (folder: string) => Promise<ChatProject | null>
+  >(() => {
+    const answer = row.owner ?? null;
+    return answer instanceof Error
+      ? Promise.reject(answer)
+      : Promise.resolve(answer);
+  });
   const log = vi.fn<(line: string) => void>();
   const launchRefusal = vi.fn<(input: LaunchCheckInput) => string | null>(
     () => row.refusal ?? null,
@@ -569,6 +629,7 @@ function toolSession(row: Row) {
     projects: () => row.projects ?? [AI_DEV_TOOL, NEW_GAMES_TOOL],
     isAbsolute: (path) => path.startsWith('/'),
     stat,
+    extraFolderOwner,
     launchRefusal,
     log,
   })({
@@ -580,13 +641,28 @@ function toolSession(row: Row) {
       rowId: null,
     },
   });
-  return { launch, roles, stat, launchRefusal, log, session };
+  return {
+    launch,
+    roles,
+    stat,
+    extraFolderOwner,
+    launchRefusal,
+    log,
+    session,
+  };
 }
 
 describe('start_session', () => {
   it.each(ROWS)('$name', async (row) => {
-    const { launch, roles, stat, launchRefusal, log, session } =
-      toolSession(row);
+    const {
+      launch,
+      roles,
+      stat,
+      extraFolderOwner,
+      launchRefusal,
+      log,
+      session,
+    } = toolSession(row);
 
     const result = await session.call(
       START_SESSION_TOOL.name,
@@ -607,6 +683,17 @@ describe('start_session', () => {
     if (row.statCalled === false) {
       expect(stat).not.toHaveBeenCalled();
     }
+    if (row.ownerAsked !== undefined) {
+      expect(extraFolderOwner).toHaveBeenCalledExactlyOnceWith(row.ownerAsked);
+    }
+    if (row.ownerCalled === false) {
+      expect(extraFolderOwner).not.toHaveBeenCalled();
+    }
+    for (const fragment of row.logged ?? []) {
+      expect(log).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining(fragment),
+      );
+    }
     if (row.success !== undefined) {
       expect(result.isError ?? false).toBe(false);
       expect(text).toBe(row.success);
@@ -619,11 +706,6 @@ describe('start_session', () => {
     }
     if (row.launchError === undefined) {
       expect(launch).not.toHaveBeenCalled();
-    }
-    for (const fragment of row.logged ?? []) {
-      expect(log).toHaveBeenCalledExactlyOnceWith(
-        expect.stringContaining(fragment),
-      );
     }
   });
 

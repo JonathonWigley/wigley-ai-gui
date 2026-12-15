@@ -94,6 +94,13 @@ effort, checked against its profile's choices. The start
 runs the same path as the prompt. A call names `folder` or `project`, not both. It may also name a `role` (a folder of the roles folder, such as worker or manager); an unknown name is refused, and left out the session takes the default role. A pool project's session claims no
 clone, so a caller whose work needs a branch names it in the prompt it sends.
 
+`start_session` refuses a folder, named or defaulted to the caller's own, that is one of a project's extra working
+folders (a folder the project's own agent settings add to its sessions, such as the app clone beside `ai`) while no
+project covers it itself, and names the project to start in; it starts nothing and picks no project for the caller.
+Each project's extra folders come from the harness of its profile (`AgentHarness.extraFolders`), read for its folder
+or each pool clone; a failed read counts as none, writes a log line and lets the start go on. The user's own start
+prompt is not checked: the user picks the folder on purpose.
+
 ## Decisions
 
 - **Chat owns projects; unity-pool plugs in.** unity-pool depends on chat, so chat cannot call it. Chat exports
@@ -103,6 +110,9 @@ clone, so a caller whose work needs a branch names it in the prompt it sends.
   work needs, and the pool's own `claim` already moves it to a clone on that branch.
 - **Membership is worked out from the folder, never stored.** It matches how the side bar already groups, and covers
   every session open before projects existed. Renaming a project regroups its sessions.
+- **An agent never starts in another project's extra folder.** Agents started sessions in the app clone, an extra
+  folder of `ai`, so the session missed `ai`'s rules and features. Only a project's own config counts: the user-wide
+  settings grant the New Games clones to every session, and those clones are a project of their own anyway.
 - **A project checks nothing out.** Wigley work lands through per-run worktrees off `main`, and a pool's branch is the
   agent's claim to make, so the app has no branch to set.
 
