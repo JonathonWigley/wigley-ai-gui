@@ -2,18 +2,22 @@
 
 Status: not started
 Type: Task
-Wave: 5 · Depends on: 08
+Wave: 5 · Depends on: 01, 02, 07
 Plan: [plan.md](plan.md)
 
 `wigley:make` walks these in its live session after its test gate. Risk tier: the change rewires every app write to
 the board and a stored ledger format; the suite pins each rule, so the live run covers only the hook-up the suite
 cannot see.
 
-Setup: a scratch domains root (`DECISION_DOMAINS_ROOT`) with one domain whose charter names the drive app's manager
-title, and a scratch `bin` folder first on `PATH` holding a link named `intake` to the ai worktree's
-`wigley-agents/tools/intake/intake`, so the app runs the branch's tool against scratch ledgers, never the user's. Drive
-the app with the `drive` skill (`.agents/skills/drive/SKILL.md`), which says how a launch takes environment. When the
-drive app cannot take that environment, each check below that needs it goes under `Not checked:` in the result.
+Setup: a scratch domains root with one domain whose charter's `manager_session` is `managers seed boss` (the drive
+app's manager title, `DRIVE_MANAGER_TITLE` in `main/drive-actions.ts`), and a scratch `bin` folder holding a link
+named `intake` to the ai worktree's `wigley-agents/tools/intake/intake`. Every drive `start` and `restart` takes the
+prefix `MANAGERS_DRIVE_REAL_INTAKE=1 DECISION_DOMAINS_ROOT=<scratch root> PATH=<scratch bin>:$PATH` (`start.ts`
+around lines 168 and 258-268: without the switch a drive run uses the fixture's stand-in intake), so the app runs the
+branch's tool against scratch ledgers, never the user's. Drive the app with the `drive` skill
+(`.agents/skills/drive/SKILL.md`); before check 1, confirm the app's log holds `drive: real intake on <scratch root>`.
+When the drive app cannot take that environment, each check below that needs it goes under `Not checked:` in the
+result.
 
 Checks:
 

@@ -283,7 +283,7 @@ out. The one place a read gates a send, the reset list, takes a fresh read first
   records each link on the card as `intake link <ledger> <id> --row <rowId>`, so the card's `rows` names its workers
   for any reader; a row the app no longer wants on a card, its worker closed, is unlinked. `cardsOf(row)` and
   `rowsOf(card)` answer both ways, from the wants, never from a read.
-- **Moves**: `cardMovesOf(event, cards)` (`card-moves.ts`) folds one worker event into wants and events for that
+- **Moves**: `cardChangesOf(event, cards)` (`card-moves.ts`) folds one worker event into wants and events for that
   worker's cards. It is pure: the wiring hears the events, the fold decides, and the card sync writes.
 
   | Worker event | Card move |
@@ -357,13 +357,19 @@ finished came back `written`.
 
 ## Refused moves
 
-A move the tool refuses for good (`refused`: a closed, moved or unknown card) reaches the manager that owns the
-ledger as one `card-refused` mailbox event, sent once per refused move: the card, the move in plain words (`link
-worker <title>`, `close on <worker>'s result`, `wait on a review`) and each reason line the tool printed. It leads the
+A move the tool refuses for good (`refused`: a closed, moved or unknown card) that the user's board still expects — a
+worker's link, the close on its result, an install card — reaches the manager that owns the ledger as one
+`card-refused` mailbox event, sent once per refused move: the card, the move in plain words (`link worker <row>`,
+`close it on a worker's result`, `open an install card`) and each reason line the tool printed. It leads the
 manager's next turn (`next-turn`) and wakes no resting manager: the card already holds what the user sees, and the
 manager decides whether to reopen it or let it be. Before this, a refused move was a log line no one read, and a
 skipped one left no trace at all. The sync drops the move after sending, so a refusal is never sent again for the same
-want.
+want. A refused `start`, waits, clear or unlink is logged and its want dropped, with no message: the card closed or
+moved, and the close already cleared its waits.
+
+The wants are the whole truth for the waits the app holds (`answer`, `review`, `input`): once the sync has started, a
+read entry of one of those kinds that no part wants is cleared like any other lacked move, so a mark an older app left
+on a card, or one whose part ended while the app was down, does not stay in Needs you.
 
 ## Relay and pick
 

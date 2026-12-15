@@ -37,7 +37,7 @@ Re-run each at make's preflight.
 | Claim | Command | Result at plan time |
 |---|---|---|
 | App worktree is on `board-card-link`, based on app `origin/main` with enforced-board landed | `git -C /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-board-card-link merge-base --is-ancestor bb447aba6 HEAD && echo ok` | ok; tip c047dba29 |
-| ai worktree is on `board-card-link`, based on ai `origin/main` with enforced-board landed | `git -C /Users/jonathonwigley/Documents/.worktrees/ai-board-card-link merge-base --is-ancestor a0137786b HEAD && echo ok` | ok; tip a80e2011b |
+| ai worktree is on `board-card-link`, based on ai `origin/main` with enforced-board landed | `git -C /Users/jonathonwigley/Documents/.worktrees/ai-board-card-link merge-base --is-ancestor a0137786b HEAD && echo ok` | ok; tip 528fff9e1 |
 | The board writer still holds `isNoOp` and the overlay | `grep -c 'isNoOp\|withOverlay' /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-board-card-link/src/plugins/managers/main/board-writer.ts` | 4 (measured at plan time, re-verify) |
 | intake raises `NoChange` only for link and unlink | `grep -n 'raise NoChange' /Users/jonathonwigley/Documents/.worktrees/ai-board-card-link/wigley-agents/tools/intake/intake` | 2 lines (link, unlink) |
 | The app keeps a per-ledger last-applied renumber seq | `grep -n 'loadedRenamedSeq' /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-board-card-link/src/plugins/managers/main/managers-store.ts` | present |
@@ -46,11 +46,14 @@ Re-run each at make's preflight.
 
 - ai `a80e2011b`: `wigley-agents/tools/intake/README.md` — the write's outcome (`--json`), `unchanged` cases,
   `not-yet`/`refused`, `--since-renumber` (Commands, Ids the app holds), per-kind waits with `--clear-waits`, show JSON
-  version 3, the legacy waits fold.
+  version 3, the legacy waits fold; ai `528fff9e1` aligns its refusal lines and relay's `waits` with the per-kind
+  contract (cold read).
 - app `c047dba29`: `docs/features/managers/design.md` (Initiatives `waits`; The board writer, its rule, outcomes, wants
   and the sync; Card links and moves; renumbered ids; the route gate's want; the completion notice on `written`;
   Refused moves; the reset list's fresh read; the Needs you card's tags) and `AGENTS.md` (the managers entry: board
-  writer, card wants, card sync, card moves, route gate, completion notice, form card waits, reset list, hub tags).
+  writer, card wants, card sync, card moves, route gate, completion notice, form card waits, reset list, hub tags);
+  the plan's own commit updates design.md § Refused moves (which refusals message the manager, the move words, the
+  whole-truth rule) and § Card links and moves (`cardChangesOf`) after the cold read.
 
 ## Mandatory Reads
 
@@ -93,7 +96,16 @@ recommended):
   wrote, and the sync rewrites its wants to it at once.
 - A parked card's pushed result closes it and posts Finished.
 - Waits become one entry per kind (a list); each part sets and clears its own kind; Needs you shows every reason.
-- A final refusal reaches the ledger's manager as one `card-refused` mailbox event per refused move (`next-turn`).
+- A final refusal of a move the user's board still expects — a `link`, a `close` or an `install` — reaches the
+  ledger's manager as one `card-refused` mailbox event per refused move (`next-turn`). A refused `start`, `waits`,
+  `clearWaits` or `unlink` is logged and its want dropped: the card closed or moved, which made it moot.
+- The wants are the whole truth for the held kinds (`answer`, `review`, `input`): after `start()`, a read entry of a
+  held kind that no source wants is lacked as a `clearWaits`, so a mark an older app left, or one whose source ended
+  while the app was down, is cleared like any other. Each source ends its own wants at its end (a worker's close ends
+  that worker's `workerForm` and `stage` wants; the first reconcile ends wants no live form or flow backs).
+- An event's promise resolves on its first outcome; a `not-yet` or `failed` event is still held and resent by the sync,
+  and a later outcome is logged. Events sent before `start()` are held and sent at `start()` in call order. Events are
+  not persisted across a restart.
 - The completion notice and install card follow the `close` outcome: only `written` posts.
 - The reset list reads the ledgers fresh before it sends.
 
@@ -120,9 +132,14 @@ the manager's own `intake` writes.
 - create `main/card-sync.ts`, `main/card-sync.test.ts` — 04 (the one module that turns wants and events into writes and
   acts on outcomes; the sources stay pure of I/O)
 - modify `main/managers-store.ts`, `main/managers-store.test.ts` — 04 (the wants record replaces the cards record)
-- modify `../mailbox/contract.ts`, `../mailbox/main/policy.ts` — 04 (`card-refused`)
+- modify `../mailbox/contract.ts`, `../mailbox/main/policy.ts`, `../mailbox/main/policy.test.ts` — 04 (`card-refused`)
 - modify `main/intake-state.ts`, `main/intake-state.test.ts`, `page/initiatives-model.ts`, `page/hub-sections.ts`,
-  `layouts/layout.d.ts`, `layouts/default/layout.js`, `layouts/default/layout.css`, `page/demo-steps.ts` and their tests — 06
+  `layouts/layout.d.ts`, `layouts/default/layout.js`, `layouts/default/layout.css`, `page/demo-steps.ts` and their
+  tests; `main/selftest-fixture.ts` (its show), `main/initiatives-watch.test.ts`, `main/manager-flow.test.ts`,
+  `page/start.test.ts` (their waits fixtures) — 06
+- modify `main/selftest-fixture.ts` (its write outcome lines) — 07
+- modify `docs/features/mailbox/design.md`, `agent-plugin/skills/mailbox/SKILL.md`, `agent-plugin/rules/manager.md`
+  (`card-refused`) — 08
 - modify `main/card-moves.ts`, `main/form-card-waits.ts`, `main/route-gate.ts`, `main/completion-notice.ts`,
   `main/reset-list.ts` and their tests — 05
 - modify `main/start.ts`, `main/start.test.ts`; delete `main/card-links.ts`, `main/card-links.test.ts` — 07
@@ -140,12 +157,13 @@ export const INITIATIVE_WAITS_KINDS = ['answer', 'review', 'input', 'install', '
 export interface InitiativeWaits { kind: InitiativeWaitsKind; text: string | null }   // unchanged
 export type CardWaits = InitiativeWaits;                                               // unchanged
 export type HeldWaitsKind = 'answer' | 'review' | 'input';
+export interface HeldWaits { kind: HeldWaitsKind; text: string | null }               // a waits the app holds
 Initiative.waits: readonly InitiativeWaits[]                                           // [] for nothing
 export function isUnroutedWaits(waits: InitiativeWaits): boolean                       // one entry
 export function needsYou(initiative: Initiative): boolean   // (open || unrouted) && waits.length > 0
 export type CardMove = { card: CardId } & (
   | { kind: 'start' }
-  | { kind: 'waits'; waits: CardWaits }                // sets that kind only
+  | { kind: 'waits'; waits: HeldWaits }                // sets that kind only
   | { kind: 'clearWaits'; clears: HeldWaitsKind }       // clears that kind only
   | { kind: 'close'; evidence: string }
   | { kind: 'link'; row: string }
@@ -175,7 +193,7 @@ export interface CardWants {
   forget(row: string): void;
   cardsOf(row: string): readonly CardId[];
   rowsOf(card: CardId): readonly string[];
-  setWaits(source: WaitsSource, card: CardId, waits: CardWaits | null): void;
+  setWaits(source: WaitsSource, card: CardId, waits: HeldWaits | null): void;   // an equal want changes nothing
   cardsWaitedBy(source: WaitsSource): readonly CardId[];
   restore(isOpenRow: (row: string) => boolean): void;
   rename(renamed: ReadonlyMap<CardId, CardId>): void;
@@ -192,7 +210,7 @@ export interface CardSync {
 export function createCardSync(deps: {
   writer: Pick<BoardWriter, 'write'>;
   store: Pick<ManagersStore, 'loadedWants' | 'saveWants'>;
-  managerOf(card: CardId): string | null;
+  managerOf(card: CardId): string | null;      // the row id of the manager owning the card's ledger
   mailbox: Pick<MailboxMainExports, 'send'>;   // as send-event.ts takes it
   log: PluginLog;
 }): CardSync & CardWants & Disposable;
@@ -201,10 +219,12 @@ export function createCardSync(deps: {
 export interface WantsRecord {
   rows: Readonly<Record<string, readonly CardId[]>>;              // row → cards wanted, in link order
   unlinks: Readonly<Record<string, readonly CardId[]>>;           // row → cards still to unlink
-  waits: Readonly<Record<CardId, Partial<Record<WaitsSource, CardWaits>>>>;   // card → each source's set want
+  waits: Readonly<Record<CardId, Partial<Record<WaitsSource, HeldWaits>>>>;   // card → each source's set want
   clears: Readonly<Record<CardId, readonly HeldWaitsKind[]>>;     // card → kinds still to clear
 }
-loadedWants(): WantsRecord;   // a file holding the old `cards` field loads it as `rows`
+// stored as `managers.json`'s `wants` field; a file holding only the old `cards` field loads it as `rows`, and
+// `wants` wins when both are present
+loadedWants(): WantsRecord;
 saveWants(wants: WantsRecord): Promise<void>;
 
 // mailbox/contract.ts (04)
@@ -235,7 +255,7 @@ Critical path: 03 → 04 → 05 → 07 → 08
 
 ### Wave 5
 - [ ] [Doc re-read](08-doc-re-read.md) — after 01–07
-- [ ] [Final verification](09-final-verification.md)
+- [ ] [Final verification](09-final-verification.md) — after 01, 02, 07
 
 ## Run log
 
