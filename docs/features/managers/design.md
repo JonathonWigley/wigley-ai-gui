@@ -165,9 +165,11 @@ card of that board, one item of an intake ledger, with the id `<ledger>/I<n>` (`
 - `rows` lists the app row ids of the workers linked to the card (Card links and moves).
 - `until` is `reset` on a card parked until the token reset (The reset list), else null.
 - `origin` is `{ ledger, id, words }` on a relayed card (Relay and pick), else null.
-- `waits` is what the card waits on from the user, `{ kind, text }` with `text` a short line or null, or null for
-  nothing. `kind` is `answer`, `review`, `input`, `pick` (a relayed card's now-or-backlog pick) or `install` (an
-  install or restart, D42). The app derives it from facts and is its only writer (The board writer).
+- `waits` is what the card waits on from the user, one entry per kind: a list of `{ kind, text }` with `text` a short
+  line or null, `[]` for nothing, in the tool's order of kinds. `kind` is `answer`, `review`, `input`, `install` (an
+  install or restart, D42) or `pick` (a relayed card's now-or-backlog pick). A card can wait on several at once, a
+  review and an answer say, and each part of the app sets and clears only its own kind. The app derives each kind from
+  facts and is its only writer (The board writer), apart from `pick`, which the tool sets.
 - `closed` is the time the item closed, epoch ms, or null while it has not (the Done today fold reads it).
 - `unrouted` is true on a captured card the manager left unrouted past the route gate (Capture and the route gate).
 
@@ -185,16 +187,18 @@ card of that board, one item of an intake ledger, with the id `<ledger>/I<n>` (`
 | `done`, `dropped` | no (closed) | Finished with evidence, or dropped on the user's word. |
 | `moved` | neither | Moved to another ledger; `show` leaves it out. |
 
-A card **needs you** when it is open and `waits` is set, or when it is `unrouted`.
+A card **needs you** when it is open and `waits` holds an entry, or when it is `unrouted`. Its Needs you card shows a
+reason tag for each entry, so a card waiting on a review and an answer shows both.
 
 - **One store, the tool's.** The `intake` command (the `ai` repo's tool, not this app) records every change in its
   structured ledger, and the ledger stays the board's one store. The manager writes it with the tool's commands, and
-  the app writes it only through the board writer, which runs the same tool. The app keeps no copy in
+  the app writes it only through the board writer, which runs the same tool and lets it decide every write (The board
+  writer). The app keeps no copy in
   `managers.json`. It reaches the ledger in two places only: `board-writer.ts` for writes and `initiatives-watch.ts`
   for reads.
 - **Reading**: initiatives for a manager row arrive from the intake tool's state. Main finds the `intake` program as
   it finds `claude` (on PATH, else in `~/.local/bin`), runs `intake ledgers --json` at start, and runs
-  `intake show <ledger> --json` (version 2) for each ledger, taking that ledger's items whole. It watches the folder that holds the
+  `intake show <ledger> --json` (version 3) for each ledger, taking that ledger's items whole. It watches the folder that holds the
   ledger folders: a change to a ledger's file runs `show` for it again, a ledger folder added or removed runs
   `ledgers` again, and a watch error or missed events read everything again. A good list names at least one domain
   ledger. A failed `ledgers` run (an exit other than 0, a timeout, output it cannot read), a list that names no domain
@@ -219,9 +223,40 @@ A card **needs you** when it is open and `waits` is set, or when it is `unrouted
 
 ## The board writer
 
-`BoardWriter` (`src/plugins/managers/main/board-writer.ts`) is the one place the app writes cards. It has two calls:
-`capture(ledger, text, source)`, which returns the new card's id, and `apply(moves)`, which takes the `CardMove`s the
-other parts work out. It runs every write as an `intake` command, one at a time.
+`BoardWriter` (`src/plugins/managers/main/board-writer.ts`) is the one place the app runs a card write. It has two
+calls: `capture(ledger, text, source)`, which returns the new card's id, and `write(move)`, which runs one `CardMove`
+and returns the tool's outcome for it. It runs every write as an `intake` command with `--json`, one at a time in call
+order, and decides nothing: it skips no move, keeps no record of what it wrote, and reads no card.
+
+**The rule: the app never decides a ledger write from its own read.** The app's read of a ledger, the last `intake
+show`, lags the ledger: a manager's write, another clone's merge or the app's own earlier write may not be in it yet.
+A decision made from it — skip this move, this card is already closed, this card waits on nothing of ours — goes wrong
+exactly in that window, and silently. Three fixes to the link skip in a row each left such a window (the enforced-board
+review, form 1797348358-0c58874d). So the tool decides every write, under its lock, against the ledger itself, and
+prints a typed outcome (the `ai` repo's `wigley-agents/tools/intake/README.md`, Output, The write's outcome):
+
+| Outcome | Meaning | What the app does |
+|---|---|---|
+| `written` | the tool wrote it | nothing more; an event's follow-on runs (The completion notice) |
+| `unchanged` | the card already held it | nothing |
+| `not-yet` | the card's state refuses it for now: captured, offered, or parked for a waits kind | holds the move and sends it again at the first read that shows the card changed |
+| `refused` | the card can never take it: closed, moved, unknown | sends the manager one `card-refused` event (Refused moves) and drops the move |
+
+A run that fails before an outcome (no program, a timeout, output it cannot read) is logged once and sent again at the
+next read. A read may still decide what the app shows, and when to look again; it never decides whether a write goes
+out. The one place a read gates a send, the reset list, takes a fresh read first (The reset list).
+
+**What the app wants, and the sync.** Two kinds of write reach the board:
+
+- **Fields the app holds**: a card's `rows` and its `answer`, `review` and `input` waits. These are state: each part of
+  the app says what it wants on a card (`CardWants`, `card-wants.ts`, kept in `managers.json` so a restart keeps it),
+  and the card sync (`card-sync.ts`) sends the moves that bring the ledger to it: once when a want changes, and again
+  after every read in which the card lacks what is wanted. A move the ledger already holds comes back `unchanged`, so
+  a resend from a lagging read costs one short run and changes nothing. Each part sets and clears only its own want;
+  the parts keep no record of what they sent.
+- **Events**: `start` (a worker's turn started), `close` (its pushed result) and `install` (an install card). These
+  happen once, so they are sent once, through the same sync, and follow their outcome: `not-yet` holds the event for
+  the card's next change, and a `close`'s outcome decides the completion notice.
 
 - **Why the tool and not the file**: the tool checks each state change, keeps the ledger append-only and commits each
   write. An app that wrote `intake.jsonl` itself would be a second writer with its own idea of the states, and the
@@ -244,19 +279,20 @@ other parts work out. It runs every write as an `intake` command, one at a time.
 ## Card links and moves
 
 - **Links**: a manager names the cards a worker takes on when it starts it, `start_session` with `cards` (a list of
-  card ids). `CardLinks` (`card-links.ts`) keeps each worker row's cards in the managers store, and the board writer
+  card ids). `CardWants` (`card-wants.ts`) keeps each worker row's cards as the rows wanted on them, and the card sync
   records each link on the card as `intake link <ledger> <id> --row <rowId>`, so the card's `rows` names its workers
-  for any reader. `cardsOf(row)` and `rowsOf(card)` answer both ways.
-- **Moves**: `cardMovesOf(event, cards)` (`card-moves.ts`) folds one worker event into moves for that worker's cards.
-  It is pure: the wiring hears the events, the fold decides, and the board writer writes.
+  for any reader; a row the app no longer wants on a card, its worker closed, is unlinked. `cardsOf(row)` and
+  `rowsOf(card)` answer both ways, from the wants, never from a read.
+- **Moves**: `cardMovesOf(event, cards)` (`card-moves.ts`) folds one worker event into wants and events for that
+  worker's cards. It is pure: the wiring hears the events, the fold decides, and the card sync writes.
 
   | Worker event | Card move |
   |---|---|
-  | its first turn starts | `in progress` |
-  | its plan-ready stage is held for review (§ The plan-ready hold) | waits `review` |
-  | a form of its reaches the user | waits `answer`; cleared when the form is answered |
-  | its held stage is sent back | waits cleared, `in progress` |
-  | a `result` whose commits are all pushed (at least one root, none unknown, no unpushed commit since the merge base) | closed, the result as the evidence, then the completion notice |
+  | its turn starts | event `start`: `in progress` |
+  | its plan-ready stage is held for review (§ The plan-ready hold) | wants waits `review` |
+  | a form of its reaches the user | wants waits `answer`; the want ends when the form is answered |
+  | its held stage is sent back | the `review` want ends; event `start` |
+  | a `result` whose commits are all pushed (at least one root, none unknown, no unpushed commit since the merge base) | event `close`, the result as the evidence; on `written`, the completion notice. A parked card closes too |
   | a `result` with an unpushed commit, or with no commits named | nothing: the card stays `in progress` until the manager closes it with `intake close --evidence` once the push lands |
   | a `result` whose `You need to:` line holds an item beginning `install` | also an install card (The completion notice and install cards) |
   | it is closed with no result | nothing: the card stays open for the manager |
@@ -265,9 +301,13 @@ other parts work out. It runs every write as an `intake` command, one at a time.
   while the form is open, so a question the manager asks shows on the card it is about.
 - **Renumbered ids**: when the background pusher's merge renumbers a card id, store-git logs it with a rising `seq`, and
   `intake show --json` reports a ledger's entries as `renamed: [{"seq", "from", "to"}]`, the same list on every show. The
-  app keeps the last `seq` it applied per ledger in `managers.json` and passes each newer entry, one at a time, to the
-  board writer, which hands it to `CardLinks`, which rewrites each linked card id, so a worker keeps its card across a
-  renumber. A show never changes the log, so a manager's own `intake show` cannot hide a renumber from the app.
+  app keeps the last `seq` it applied per ledger in `managers.json` and passes each newer entry, one at a time, to
+  `CardWants`, which rewrites each card id it holds, and to the card sync, which rewrites the moves it holds, so a
+  worker keeps its card across a renumber. A show never changes the log, so a manager's own `intake show` cannot hide a
+  renumber from the app. A renumber the app has not read yet is the tool's to follow: every write passes the last
+  `seq` the app applied as `--since-renumber`, and the tool maps the id forward under its lock before it writes, so a
+  write never lands on the card that took the old id. When the outcome names another id, the sync rewrites its wants
+  to it at once, ahead of the read.
 - **The manager can still reopen** a card the app closed (`intake reopen --why`), when the result did not finish the
   ask.
 
@@ -290,9 +330,10 @@ capture the manager closes as answered or drops never shows. The manager routes 
   lost (managers/D38). Capture makes the record the app's, and the manager's job is only to route it.
 - **The route gate** (`route-gate.ts`, the manager's Stop hook `managers.routeGate`): when a manager's turn ends
   with captured cards still unrouted, the gate blocks the stop with a nudge naming them, at most twice in a row. Past
-  the second nudge the stop goes through, and the gate marks each such card by writing its `waits` as
-  `{ kind: input, text: 'Unrouted: …' }` through `BoardWriter.apply` (`unrouted` is a captured card with `waits` set), which shows it in
-  Needs you with the reason `Unrouted`, so the user sees the ask the manager left.
+  the second nudge the stop goes through, and the gate marks each such card by wanting its `input` waits as
+  `{ kind: input, text: 'Unrouted: …' }` in `CardWants` (`unrouted` is a captured card with such an `input` entry), which shows it in
+  Needs you with the reason `Unrouted`, so the user sees the ask the manager left. The want ends at the first read
+  that shows the card routed, closed or dropped, and the sync clears the entry; a lagging read only delays the clear.
 - **Why two nudges, then the user**: an unbounded gate can hold a manager in a loop, a model call each turn. Hermes
   Kanban bounds the same gate at two nudges, then books the miss, and never nudges a worker that already handed off
   (R44.4). The board books the miss in front of the user.
@@ -301,16 +342,28 @@ capture the manager closes as answered or drops never shows. The manager routes 
 
 ## The completion notice and install cards
 
-- **The completion notice** (`completion-notice.ts`): when a card closes on its worker's result, the app posts a
+- **The completion notice** (`completion-notice.ts`): when a card closes on its worker's result — the `close` event's
+  outcome is `written`, so a card the manager or an earlier result already closed posts nothing — the app posts a
   notice of up to three lines in the manager's chat (`Finished: <cards> — <worker>.`, the result's first line, and
   `An install card waits on you: <item>.` when one opens), drawn through chat's notice entry (an app notice, not a
   `tell_user` message) with `sessions.mark` on the manager's row, and kept across an app restart. The app sees the result arrive, so the notice no longer
   rests on the manager remembering `tell_user` in a turn that worker mail alone started.
 - **Install cards** (managers/D42): a result whose `You need to:` line holds an item beginning with the word
   `install` (items separated by `;`; `installNeededOf(text)` in `completion-notice.ts` reads it, so no other line or
-  message field carries an install) opens a new card linked to the one it finished, waiting on the user (`install`).
+  message field carries an install) opens a new card linked to the one it finished, waiting on the user (`install`), once the close of the card it
+finished came back `written`.
   The app adds it as `intake add <ledger> --request <text> --title <text> --route follow-up --source <card id> --waits install <text> --actor app`, the title being the item with its first letter capitalized (`Install Auri 1.79.0`). It stays in Needs you until the user installs or restarts
   and the manager closes it. A chat line alone was missed once, and an old build ran overnight for about $98.
+
+## Refused moves
+
+A move the tool refuses for good (`refused`: a closed, moved or unknown card) reaches the manager that owns the
+ledger as one `card-refused` mailbox event, sent once per refused move: the card, the move in plain words (`link
+worker <title>`, `close on <worker>'s result`, `wait on a review`) and each reason line the tool printed. It leads the
+manager's next turn (`next-turn`) and wakes no resting manager: the card already holds what the user sees, and the
+manager decides whether to reopen it or let it be. Before this, a refused move was a log line no one read, and a
+skipped one left no trace at all. The sync drops the move after sending, so a refusal is never sent again for the same
+want.
 
 ## Relay and pick
 
@@ -336,7 +389,9 @@ Work the user puts off until a token reset sits on a list the app brings back at
 - **On the list**: the manager parks the card with `intake park <ledger> <id> --until reset --why <text>`. It shows in
   the At token reset fold of the Initiatives section.
 - **At the reset** (`reset-list.ts`): the app knows the plan's reset time from plan usage (`resetsAt`). Once it
-  passes, the app sends the manager one `reset-list` mailbox event naming each card on its list. The kind is
+  passes, the app reads the manager's ledgers again (the watch's `refresh`) and sends the manager one `reset-list`
+  mailbox event naming each card that read shows parked until the reset, so a card the manager just reopened or
+  parked is not missed or listed by a lagging read. The kind is
   `interrupt`, so it starts a resting manager. A reset that passed while the app was closed is sent at the next start:
   the app keeps the time of the last reset it sent, and sends when the latest passed `resetsAt` is newer.
 - **What the manager does**: goes over the list with the user before starting any of it. It starts a card at the
@@ -438,11 +493,12 @@ which every session's hub draws. A manager draws no workflow pane, and Skills an
   request as its tooltip, and a quiet `text-12` line under it inside the card. The groups, in order:
   - **Needs you**: first, while the manager is held (The stop hold), a `Held messages` card with the waiting count:
     `<n> messages wait since your stop` over the quiet line `The manager takes them up once it has dealt with what
-    you stopped`; the hold counts as one in the summary. Then every card that needs you, each with a warning
-    tag ending its first line that names what it waits on (`Answer`, `Review`, `Input`, `Pick now or backlog`,
-    `Install`) or `Unrouted`, a `from <manager title>` line when the card came from another manager's ledger (the ledger's
-    name when no manager row owns it), and
-    the waits' text on its quiet line. With no hold and no such card, a dim `Nothing needs you` line.
+    you stopped`; the hold counts as one in the summary. Then every card that needs you, each with one warning
+    tag per thing it waits on, in the tool's order of kinds, ending its first line (`Answer`, `Review`, `Input`,
+    `Install`, `Pick now or backlog`, or `Unrouted` in place of an unrouted card's `Input`), a `from <manager title>`
+    line when the card came from another manager's ledger (the ledger's name when no manager row owns it), and each
+    waits text on a quiet line of its own, led by its tag's word (`Review: plan ready`) when the card waits on more than
+    one thing. With no hold and no such card, a dim `Nothing needs you` line.
   - **In progress**: every other open card, a new or routed card that waits on nothing included. Its quiet line lists each worker in its `rows` as the worker's status
     dot, title and compact workflow chip (`L Make 4/9`, the chip's `slimBuild`, drawn through sessions'
     `drawSlimParts`, so managers never imports workflow), a click on it running `sessions.selectRow` for it.
