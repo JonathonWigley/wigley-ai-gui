@@ -52,12 +52,14 @@ interface ParsedSource {
 }
 
 // A registered feature: its reader, its strategies and their JSON as last
-// served, and its section problems by source index.
+// served, its section problems by source index, and the strategy its reader
+// last accepted from each plugin, by plugin name.
 interface Feature {
   reader: FeatureReader<unknown>;
   strategies: Strategy<unknown>[];
   json: string;
   problems: Map<number, ConfigProblem>;
+  lastGood: Map<string, Strategy<unknown>>;
 }
 
 const OWN_KEYS = ['version', '$schema'];
@@ -76,6 +78,33 @@ function sectionMessage(
       return `${pluginName}: ${key}${joiner}${reason}`;
     })
     .join('\n');
+}
+
+// The strategy `reader` accepts from `section`, or the reasons it refused it
+// or threw.
+function readSection(
+  reader: FeatureReader<unknown>,
+  section: unknown,
+  source: ContributionSource,
+): { strategy: Strategy<unknown> } | { reasons: readonly string[] } {
+  try {
+    const result = reader.read(section, source);
+    if (result.ok) {
+      return {
+        strategy: {
+          id: source.pluginName,
+          label: strategyLabel(section, source.pluginName),
+          source,
+          value: result.value,
+        },
+      };
+    }
+    return {
+      reasons: result.reasons.length === 0 ? ['refused'] : result.reasons,
+    };
+  } catch (error) {
+    return { reasons: [`reader failed: ${errorText(error)}`] };
+  }
 }
 
 // The file's top-level object, or the problem that keeps every section out.
@@ -143,36 +172,48 @@ export function createRegistry(deps: RegistryDeps): Registry {
   };
 
   // Runs `key`'s reader over every source holding its section, and serves
-  // the strategies when their JSON changed or `isNew`.
+  // the strategies when their JSON changed or `isNew`. A refused section, or
+  // a file that loads no sections, serves the plugin's last good strategy in
+  // its place; a file that loads without the section, or a plugin gone from
+  // the scan, drops it.
   const evaluate = (key: FeatureKey, feature: Feature, isNew: boolean) => {
     const strategies: Strategy<unknown>[] = [];
+    const { lastGood } = feature;
     feature.problems = new Map();
     sources.forEach(({ source, file, parsed }, index) => {
-      if (!('sections' in parsed) || !Object.hasOwn(parsed.sections, key)) {
+      const { pluginName } = source;
+      const held = lastGood.get(pluginName);
+      if ('problem' in parsed) {
+        if (held !== undefined) {
+          strategies.push(held);
+        }
         return;
       }
-      const section = parsed.sections[key];
-      let reasons: readonly string[];
-      try {
-        const result = feature.reader.read(section, source);
-        if (result.ok) {
-          strategies.push({
-            id: source.pluginName,
-            label: strategyLabel(section, source.pluginName),
-            source,
-            value: result.value,
-          });
-          return;
-        }
-        reasons = result.reasons.length === 0 ? ['refused'] : result.reasons;
-      } catch (error) {
-        reasons = [`reader failed: ${errorText(error)}`];
+      if (!Object.hasOwn(parsed.sections, key)) {
+        lastGood.delete(pluginName);
+        return;
       }
-      feature.problems.set(index, {
-        file,
-        message: sectionMessage(source.pluginName, key, reasons),
-      });
+      const read = readSection(feature.reader, parsed.sections[key], source);
+      if ('strategy' in read) {
+        strategies.push(read.strategy);
+        lastGood.set(pluginName, read.strategy);
+        return;
+      }
+      let message = sectionMessage(pluginName, key, read.reasons);
+      if (held !== undefined) {
+        strategies.push(held);
+        message += `\n${pluginName}: ${key}: serving the last good copy`;
+      }
+      feature.problems.set(index, { file, message });
     });
+    const scannedPlugins = new Set(
+      sources.map(({ source }) => source.pluginName),
+    );
+    for (const pluginName of lastGood.keys()) {
+      if (!scannedPlugins.has(pluginName)) {
+        lastGood.delete(pluginName);
+      }
+    }
     const json = JSON.stringify(strategies);
     if (!isNew && json === feature.json) {
       return;
@@ -222,6 +263,7 @@ export function createRegistry(deps: RegistryDeps): Registry {
         strategies: [],
         json: '',
         problems: new Map(),
+        lastGood: new Map(),
       };
       features.set(key, feature);
       evaluate(key, feature, true);

@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- A plugin's `auri.json` section the running app refuses, or a file it cannot load, keeps serving that plugin's last good copy for the app run, so a plugin written for a newer app no longer switches its workflows off.
+
 ## 1.88.0 — 2026-12-15
 
 ### Changed
