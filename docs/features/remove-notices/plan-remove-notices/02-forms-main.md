@@ -1,6 +1,6 @@
 # 02 — Forms main side and contract drop the notice kind
 
-Status: not started
+Status: done
 Type: Task
 Rung: deep · changes the saved form file and the result every agent and the ai repo's readers parse (save/data format), and rewrites the reviewer-settle index logic in `round.ts`. Sized at about 55k tokens of source; the large test files (`round.test.ts`, `start.test.ts`, `review.test.ts`) are edited at the named lines, not read whole. The agent-facing text and the self-test are 13's.
 Wave: 2 · Depends on: 01 (01 stops the page reading the notice types and commands this task deletes)
@@ -272,3 +272,5 @@ Commit: one commit for the group: "Forms main: drop the notice kind, settles lea
 | `mcp-wording.test.ts` `SETTLED_ANSWER` `results: { notice: [] … }` sits at ~768 (corrected from ~766) | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/mcp-wording.test.ts` 761, 768 |
 
 ## Proof
+
+Commit a90cd8878 269468a75 · proof: diff read: Done-when greps hold; wave 2 compile passed: typecheck, oxlint, oxfmt (after 269468a75), forms vitest 1719 passed; fingerprint hashes and tools golden regenerated · concerns: settleEntryOf's 'give the user one plain sentence' refusal text is stale now the user never sees the reason; preview-round lost its only :::tree and :::changes samples; probes isEngaged lost its two-file sum row; summarise's empty-count noun and several refusals (takes no settle/callout/answer) are reachable only through a non-answerable plugin kind; SETTLED_NEXT still names override (13)

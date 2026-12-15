@@ -164,7 +164,7 @@ stops writing.
 - [x] [ai factory: auto tier, no notice queue](09-ai-factory.md)
 
 ### Wave 2
-- [ ] [Forms main side and contract drop the notice kind](02-forms-main.md) — after 01
+- [x] [Forms main side and contract drop the notice kind](02-forms-main.md) — after 01
 - [x] [Factory tracks stop reading notices](12-ai-factory-tracks.md) — after 07
 
 ### Wave 3
@@ -190,6 +190,7 @@ Review base: 062d326c5
 - 08 · standard · 70e873ada · diff read; wave 1 compile passed: py_compile, factory 367 and retro 409 unittests, doc-trial test_claude/test_evidence 78, manifest/version/roles checks · concerns: test_evidence.py 201/203 keep 'notice' by design (ignored-notices row); platform/claude.md wrap slightly uneven
 - 09 · deep · a64987076 · diff read: AUTO/LEGACY_AUTO, queued, MEASURE_COUNTS, TIERS, contract A present; wave 1 compile passed: py_compile, factory 367 and retro 409 unittests, doc-trial test_claude/test_evidence 78, manifest/version/roles checks · concerns: LEGACY_AUTO comment names a past name; factory README and prompts still name the notice surface (for 10)
 - 12 · standard · 61d05090d · diff read; wave 1 compile passed: py_compile, factory 367 and retro 409 unittests, doc-trial test_claude/test_evidence 78, manifest/version/roles checks · concerns: test_cases engagement question uses kind other; test_session_scrub note counts now 2
+- 02 · deep → manager rung: bound hit (soft context); remainder split by the manager into three deep test-file implementers; mcp-wording's last nine edits applied by standard after its same-file bound · a90cd8878 269468a75 · diff read: Done-when greps hold; wave 2 compile passed: typecheck, oxlint, oxfmt (after 269468a75), forms vitest 1719 passed; fingerprint hashes and tools golden regenerated · concerns: settleEntryOf's 'give the user one plain sentence' refusal text is stale now the user never sees the reason; preview-round lost its only :::tree and :::changes samples; probes isEngaged lost its two-file sum row; summarise's empty-count noun and several refusals (takes no settle/callout/answer) are reachable only through a non-answerable plugin kind; SETTLED_NEXT still names override (13)
 ### Contract changes
 ### Rulings
 - ai repo's review base is d9b8958dc (origin/main at preflight); the Review base line holds the app's — both repos run in worktrees on branch remove-notices-make per WigleyRepos.md § Commit and push · main agent
@@ -199,6 +200,11 @@ Review base: 062d326c5
 - 05: decisions.ts CARD_DECISIONS list replaces DECISIONS_OF · group 05
 - 09: report.run_entry takes the measures path so its refusal names the file · group 09
 - 09: legacy notice-tier test rows use ledger.LEGACY_AUTO rather than the literal · group 09
+- 02: the deep implementer hit the soft context bound with source, contract, page and 14 main test files done; on the manager's answer (manager rung), what is left is split across three fresh deep implementers, one each for main/round.test.ts, main/start.test.ts and main/mcp-wording.test.ts; the main agent regenerates forms-tools.golden.txt and recomputes round.test.ts fingerprint hashes at the wave compile
+- 02: selftest-script.ts (13's file) lost its two payload.notices checks as the minimal typecheck fix 02's Decisions allow
+- 02: the mcp-wording.test.ts implementer hit the same-file edit bound (8) from one parallel Edit batch with its nine remaining edits written out exactly; those edits, now mechanical, went to a standard agent applying them in one replace-exact call rather than a step up
+- 02: round.test.ts pins the saved-args notices refusal at parseRound (unknown field), not in form-service.test.ts · group 02
+- 02: settledRound_Refuses keeps the takes-no-settle row through a non-answerable poll kind · group 02
 ### Review rounds
 ### Test gate
 
