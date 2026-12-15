@@ -890,8 +890,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       workerRulesBlocks.ensure(allNodesOf(nodes));
     };
 
-    // The real manager whose domains hold the card's ledger, an alias taken to its ledger, null when more than one
-    // does; when none does, the one real manager of every worker linked to the card, null when there is not one.
+    // A linked row that is no real worker counts as no manager, so it leaves the card without one.
     const managerOfCard = (card: CardId): string | null => {
       const ref = cardRefOf(card);
       if (ref === null) {
@@ -931,7 +930,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // The one board writer and the one card sync; every board write of the part goes through them.
     const writer = createBoardWriter({
       processes,
-      renumberSeqOf: (ledger) => store.loadedRenamedSeq()[ledger] ?? null,
+      renumberSeqOf: (ledger) =>
+        store.loadedRenamedSeq()[
+          Object.hasOwn(listedInitiatives.aliases, ledger)
+            ? listedInitiatives.aliases[ledger]
+            : ledger
+        ] ?? null,
       log,
     });
     const cardSync = createCardSync({

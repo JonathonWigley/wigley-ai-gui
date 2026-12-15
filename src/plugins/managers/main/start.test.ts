@@ -969,17 +969,22 @@ function publishChat(
   return controls;
 }
 
-// What a scripted `intake show` prints: the ledger's items, or `unreadable` for a show that exits 2.
-type ScriptedShow = readonly Record<string, unknown>[] | 'unreadable';
+// What a scripted `intake show` prints: the ledger's items, `unreadable` for a show that exits 2, or `pending` for one
+// that never answers, which leaves its ledger unread.
+type ScriptedShow =
+  | readonly Record<string, unknown>[]
+  | 'unreadable'
+  | 'pending';
 
-// Scripts `intake` to list each of `ledgers` in order as a domain ledger with its manager session, its show answering
-// `items`, settles chat's restore the watch's first list waits for, then runs the minute's rescan a failed list waits
+// Scripts `intake` to list each of `ledgers` in order as a domain ledger with its manager session and the other names
+// it answers to (`aliases`), its show answering `items`, settles chat's restore the watch's first list waits for, then runs the minute's rescan a failed list waits
 // for.
 async function scriptLedgers(
   part: Part,
   ledgers: readonly {
     ledger: string;
     managerSession: string;
+    aliases?: readonly string[];
     items: ScriptedShow;
   }[],
 ) {
@@ -990,11 +995,12 @@ async function scriptLedgers(
     exitedZero(
       JSON.stringify({
         version: 1,
-        ledgers: ledgers.map(({ ledger, managerSession }) => ({
+        ledgers: ledgers.map(({ ledger, managerSession, aliases }) => ({
           ledger,
           kind: 'domain',
           manager_session: managerSession,
           path: `/domains/${ledger}/intake.jsonl`,
+          ...(aliases === undefined ? {} : { aliases }),
         })),
       }),
     ),
@@ -1003,21 +1009,23 @@ async function scriptLedgers(
     processes.script(
       'intake',
       ['show', ledger, '--json'],
-      items === 'unreadable'
-        ? {
-            code: 2,
-            stdout: '',
-            stderr: `intake: cannot read ledger '${ledger}'`,
-            timedOut: false,
-          }
-        : exitedZero(
-            JSON.stringify({
-              version: 3,
-              ledger,
-              manager_session: managerSession,
-              items,
-            }),
-          ),
+      items === 'pending'
+        ? new Promise<ProcessResult>(() => undefined)
+        : items === 'unreadable'
+          ? {
+              code: 2,
+              stdout: '',
+              stderr: `intake: cannot read ledger '${ledger}'`,
+              timedOut: false,
+            }
+          : exitedZero(
+              JSON.stringify({
+                version: 3,
+                ledger,
+                manager_session: managerSession,
+                items,
+              }),
+            ),
     );
   }
   part.restored.resolve();
@@ -4747,6 +4755,10 @@ describe('managersMainPart', () => {
     secondWorker?: true;
     // What the show of `docs` answers, `items` by default.
     docs?: 'unreadable';
+    // The other names `docs` answers to, none by default.
+    docsAliases?: string[];
+    // The cards `n` wants though no manager holds it as a worker, none by default.
+    unlinkedCards?: string[];
     // `other`, listed after `docs` with `Elsewhere`, no row's title, as its manager session; unlisted by default.
     other?: ScriptedShow;
     items?: Record<string, unknown>[];
@@ -4870,6 +4882,52 @@ describe('managersMainPart', () => {
       ],
     },
     {
+      given:
+        "a launch whose link is refused on a card under a listed ledger's alias, the card's workers of two managers",
+      docsAliases: ['old-docs'],
+      cards: ['old-docs/I2'],
+      outcomes: [
+        [
+          ['link', 'old-docs', 'I2', '--row', 'n', ...writeTail(0)],
+          { outcome: 'refused', reasons: ['old-docs/I2 is done'] },
+        ],
+      ],
+      act: (part) =>
+        part.emit(
+          'chat.sessionOpened',
+          openedEvent('n', { startedBy: 'p', cards: ['old-docs/I2'] }),
+        ),
+      writes: [
+        ['link', 'old-docs', 'I2', '--row', 'n', ...writeTail(0)],
+        [
+          'update',
+          'old-docs',
+          'I2',
+          '--state',
+          'in progress',
+          '--actor',
+          'app',
+          ...writeTail(0),
+        ],
+      ],
+      mailed: [
+        [
+          'm',
+          'The app could not link worker n on old-docs/I2:\nold-docs/I2 is done\nThe card stays as the ledger holds it; reopen it or let it be.',
+        ],
+      ],
+    },
+    {
+      given: 'a launch on a listed ledger whose show never answered',
+      other: 'pending',
+      act: (part) =>
+        part.emit(
+          'chat.sessionOpened',
+          openedEvent('n', { startedBy: 'm', cards: ['other/I4'] }),
+        ),
+      writes: [],
+    },
+    {
       given: 'a launch on a ledger intake does not list',
       act: (part) =>
         part.emit(
@@ -4911,6 +4969,17 @@ describe('managersMainPart', () => {
           'chat.sessionOpened',
           openedEvent('n', { startedBy: 'p', cards: ['other/I4'] }),
         ),
+      writes: [],
+      lines: ['card sync: ledger-unreadable on other not sent: no manager'],
+    },
+    {
+      given:
+        'a card on an unreadable ledger no domain holds, linked only by a row that is no real worker',
+      cards: [],
+      unlinkedCards: ['other/I4'],
+      other: 'unreadable',
+      beforeList: true,
+      act: async () => undefined,
       writes: [],
       lines: ['card sync: ledger-unreadable on other not sent: no manager'],
     },
@@ -5527,6 +5596,7 @@ describe('managersMainPart', () => {
         wants: wantsWith({
           w: row.cards ?? [CARD],
           ...(row.secondWorker ? { n: [CARD] } : {}),
+          ...(row.unlinkedCards === undefined ? {} : { n: row.unlinkedCards }),
         }),
       }),
       factsOf,
@@ -5543,6 +5613,7 @@ describe('managersMainPart', () => {
         {
           ledger: 'docs',
           managerSession: 'Docs',
+          aliases: row.docsAliases,
           items: row.docs ?? row.items ?? [],
         },
         ...otherListed,
