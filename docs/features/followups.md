@@ -991,6 +991,23 @@ because the earlier items rewrite many of these tests anyway.
   window was patched once already, so it needs a design look — a ledger-wide latest `updated` from `show --json`, or a
   dropped live read tested against the turn start once the write lands. Source: the task-list-truth re-review.
 
+- **A finished form's answers can miss the agent when a queued call ends without them** — *needs a feature plan*: in
+  `src/shared/agent-forms/form-service.ts`, a form finished while a call for another form waits sends no wake
+  (`endForm`'s `noCallWaits`), counting on that call to hand it back; a queued call that ends on its deadline
+  (`queuedDeadlinePayload`) or a host cancel (`requireLiveCaller`) returns without it, so the answers wait for the
+  agent's next open or collect. Rare: it needs a call queued while the session could not be woken, alive once it can.
+  A repeat: the worker-layer run patched exactly-once delivery three times (a lost wake's hand-back, the replay order,
+  the wake a queued call suppresses), so it needs a design look at one delivery rule — wake on every queued-call exit
+  that leaves an unreturned finished form, or hand unreturned answers back from the deadline payload. Source: the
+  worker-layer cycle-2 re-review.
+
+- **The drive takes a reviewer's send-back of an earlier form as its own form's result** — *needs a look call*: the
+  engine returns an unreturned send-back (`outcome: 'rework'`) plainly to any call's form, with no `earlier_heading`
+  (`form-service.ts` `isSentBack` → `finishedPayload`), so `drive-actions.ts` `isHandedBack` misses it and the drive's
+  open or `answers` stores that rework as its own form's and never opens its form. Only in a drive session whose
+  earlier form a reviewer sent back unreturned. Fix needs a way to recognise the drive's own form (its round id or
+  heading in the payload). Source: the worker-layer cycle-2 re-review.
+
 - **An agent's `chat.send` run posts another session's box as the user's own message** — *needs a look call*:
   `chat.send` and `chat.sendNow` (`src/plugins/chat/manifest.ts`) are page commands with `targets: true` and no risk
   mark, so any agent can send another session's composer box, a draft the user left or text it put there with
