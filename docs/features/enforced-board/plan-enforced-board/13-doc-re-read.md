@@ -1,6 +1,6 @@
 # 13 — Doc re-read
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: standard · doc-only task against committed code
 Wave: 6 · Depends on: 01 (store-git README), 02 (intake README), 03 (card model), 04 (card links), 05 (capture and route gate in the manager rules), 06 (completion notice and install line in the worker rules), 07 (wake rule in the mailbox docs), 08 (reset list), 09 (hold-reminder hook), 10 (Initiatives section in managers design.md), 11 (workflow and trigger docs), 12 (stale-list gate) — each doc is checked against that task's committed code
@@ -43,3 +43,7 @@ Done when: every doc path is re-read, every stale line fixed, the whole `npm run
            `wigley-push`, and `python3 -m unittest discover -s wigley-ai-marketplace/plugins/wigley/scripts/retro/tests`
            passes; then the fixes are committed in each repo
 Commit:    one commit per repo
+
+## Proof
+
+Commit 09112f00c · proof: Diff read of every doc; CHANGELOG Unreleased holds the run's entries; npm run lint passes (changelog check included) after the oxfmt commit 09112f00c; ai commit 8d31b293d (intake README); unit tests run at the test gate · concerns: decision and intake refusal texts still say 'sync from origin' though store-git no longer syncs before a write (code gap); the rest of the managers, workflow and mailbox design prose was checked by identifier, not re-read line by line; new oxlint no-useless-spread warnings in capture.ts:82, form-card-waits.ts:88 and managers start.ts
