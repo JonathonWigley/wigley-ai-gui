@@ -4,7 +4,7 @@ import '../markdown.css';
 import { appended, element } from '../dom';
 import { tag } from './tag';
 
-// One recorded rule up for review. `name` and `record` are plain text;
+// One recorded rule up for review. `name` is plain text;
 // `summary`, each evidence `lead` and `text` are inline markdown; `intro`,
 // `rule`, `ifDiscarded`, `replacement` and `sources` are block markdown.
 // `replacement` null draws no Proposed wording block, `sources` null no
@@ -35,8 +35,8 @@ type BlockClass =
 
 // `article.ui-memory-review-card`: the title, summary and intro, then The
 // rule, Why it looks stale, Proposed wording when given, a row of If
-// discarded beside the Record block's Possibly stale tag, and the Sources folded shut. It draws no
-// choices.
+// discarded beside the Record block's Possibly stale tag, and the Sources
+// folded shut. It draws no choices.
 export function memoryReviewCard(
   input: MemoryReviewCardInput,
   deps: MemoryReviewCardDeps,
