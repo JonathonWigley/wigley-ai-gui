@@ -113,10 +113,7 @@ export function createBoardWriter(deps: {
       return { kind: 'failed', error };
     }
     const args = argsOf(move, ref, deps.renumberSeqOf(ref.ledger));
-    const outcome = await runForOutcome(
-      args,
-      `intake ${args[0]} ${move.card}`,
-    );
+    const outcome = await runForOutcome(args, `intake ${args[0]} ${move.card}`);
     if (outcome.kind === 'failed' && outcome !== stopped) {
       logOnce(outcome.error);
     }

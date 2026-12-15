@@ -165,7 +165,9 @@ export interface Initiative {
 
 // An initiative that is neither open nor unrouted never needs the user, whatever its `waits`.
 export function needsYou(initiative: Initiative): boolean {
-  return (initiative.open || initiative.unrouted) && initiative.waits.length > 0;
+  return (
+    (initiative.open || initiative.unrouted) && initiative.waits.length > 0
+  );
 }
 
 export function needYouCount(initiatives: readonly Initiative[]): number {
