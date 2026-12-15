@@ -1,6 +1,6 @@
 # 02 — The ledger-unreadable mailbox event
 
-Status: not started
+Status: done
 Type: Task
 Rung: hard · adds the `EventData` member 03 consumes; follows the `card-refused` event kind in the same two files
 Wave: 1 · Depends on: none
@@ -38,3 +38,5 @@ Commit:    one commit for the group
 | `ledger` is the ledger's folder name and `reason` the line the board read logged for it | plan | sibling | holds | `01-snapshot-ledger-states.md` Produces 13 and Decisions 18–21: `unreadable: Readonly<Record<string, string>>` keyed by ledger, holding the line `applyShow` logs; `plan.md` 86 `{ kind: 'unreadable'; reason }` |
 
 ## Proof
+
+Commit e1c2aa15b · proof: diff read matches Produces; wave 1 typecheck passed · concerns: none

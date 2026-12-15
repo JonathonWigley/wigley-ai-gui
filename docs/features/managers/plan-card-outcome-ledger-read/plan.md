@@ -134,8 +134,8 @@ No new files. Boundary: no code in the mailbox plugin reads managers types; the 
 Critical path: 02 → 03 → 04 → 05
 
 ### Wave 1
-- [ ] [Ledger states and aliases on the board snapshot](01-snapshot-ledger-states.md)
-- [ ] [The ledger-unreadable mailbox event](02-ledger-unreadable-event.md)
+- [x] [Ledger states and aliases on the board snapshot](01-snapshot-ledger-states.md)
+- [x] [The ledger-unreadable mailbox event](02-ledger-unreadable-event.md)
 
 ### Wave 2
 - [ ] [Card sync: ledger states and the outcome stream](03-card-sync-states-and-stream.md) — after 02
@@ -148,6 +148,16 @@ Critical path: 02 → 03 → 04 → 05
 - [ ] [Final verification](06-final-verification.md)
 
 ## Run log
+
+Review base: 00c67d9ef3fa5d4bc9bc5f518e4719f9aa494b48
+### Groups
+- 02 · hard · e1c2aa15b · diff read matches Produces; wave 1 typecheck passed · concerns: none
+- 01 · hard (one outside-Files ticket ruled: selftest-fixture.test.ts) · 79a5dc478 · diff read matches every Produces; wave 1 typecheck passed · concerns: the list-drop count in takeLedgers is not separately testable (parents always changes too)
+### Rulings
+- 05 also re-reads AGENTS.md's managers architecture line (card sync, completion notice), which describes the uncovered-card rules and firstTried this run removes — the repo's AGENTS.md is the doc a future agent reads first — a stale architecture line misleads every managers change · main agent
+- 01's Files widen to src/plugins/managers/main/selftest-fixture.test.ts: its expected readLedgers entry gains aliases: [] — the missing-aliases-reads-[] Decision changes that exact-equality fixture — none, a test expectation only · main agent
+- An alias naming a listed ledger of any kind is dropped, not only a domain one — a session ledger's own ids must not route to a domain — an alias equal to a session ledger name would not map · group 01 · group 01
+- A nothing outcome publishes when it drops a read or its line changes; only an identical line publishes nothing — the Tests row asks for that — one extra publish per changed stderr · group 01 · group 01
 
 ## Hand-off
 

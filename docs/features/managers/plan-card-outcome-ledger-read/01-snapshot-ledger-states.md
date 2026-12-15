@@ -1,6 +1,6 @@
 # 01 — Ledger states and aliases on the board snapshot
 
-Status: not started
+Status: done
 Type: Task
 Rung: hard · adds snapshot fields 04 consumes
 Wave: 1 · Depends on: none
@@ -63,3 +63,5 @@ Commit:    one commit for the group
 | `npm run typecheck` is the compile check | wigley-ai-gui@main | tree | holds | `package.json` 22: `"typecheck": "tsc --noEmit"` |
 
 ## Proof
+
+Commit 79a5dc478 · proof: diff read matches every Produces; wave 1 typecheck passed · concerns: the list-drop count in takeLedgers is not separately testable (parents always changes too)
