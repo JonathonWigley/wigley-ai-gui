@@ -1450,7 +1450,6 @@ function chatRound(run: number) {
   return {
     heading: ROUND_HEADING,
     overview: 'Opens over the Chat tab until submitted.',
-    notices: [],
     questions: [
       {
         title: 'Back to chat',
