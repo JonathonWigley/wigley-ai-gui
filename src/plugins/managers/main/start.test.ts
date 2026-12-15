@@ -618,6 +618,7 @@ async function startPart(options: PartOptions = {}) {
             holdFoldsUntil(until: Promise<unknown>) {
               foldHolds.push(until);
             },
+            reviewerAtTurnEnd: () => null,
           }) as unknown as WorkflowMainExports,
       ),
       fakeDependency(checksMainKey, (): ChecksMainExports => ({
