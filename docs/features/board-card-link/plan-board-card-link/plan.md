@@ -1,0 +1,248 @@
+# Board card writes the tool decides — plan
+
+Feature: board card link · Implements: none · Ticket: none
+Target: `board-card-link` in wigley-ai-gui and in the `ai` repo, each landed to `main` by `wigley-push` · Written: 2026-12-15
+
+REQUIRED SUB-SKILL: Use wigley:make to implement this plan
+
+## Goal
+
+The app writes a manager's board (the intake ledgers) and, before this plan, decided each write from its last read of
+the ledger, which lags the ledger. A worker missed its card link that way, and three fixes to that skip each left a
+window open. After this plan the `intake` tool decides every write the app makes, under its lock, and prints a typed
+outcome; the app keeps what it wants on each card and sends the difference, never skipping a write on its own read.
+The same fix reaches every place that decided a write from the read: the five card moves, the close-and-announce pick,
+the install card, the form card waits, the reset list, and an id renumbered by another clone's merge. A card also
+waits on one entry per kind, so Needs you shows every reason a card waits on.
+
+## Architecture
+
+- **`ai` repo, `wigley-agents/tools/intake/`** (Python, stdlib only): the write path gains a JSON outcome line,
+  `unchanged` for repeat writes, a `not-yet`/`refused` split, `--since-renumber`, and per-kind waits. Readers of the
+  waits shape follow: `wigley-agents/tools/handoff/handoff` and the retro's
+  `wigley-ai-marketplace/plugins/wigley/scripts/retro/manager_checks/sources.py`.
+- **wigley-ai-gui, `src/plugins/managers/`** (TypeScript): the board writer becomes a plain runner returning the
+  outcome; new `card-wants.ts` (what the app wants on each card, persisted) and `card-sync.ts` (sends the difference,
+  acts on outcomes) replace `card-links.ts` and the writer's skip check and overlay; the parts that made moves become
+  want sources; the read side and the hub take the waits list.
+- **wigley-ai-gui, `src/plugins/mailbox/`**: one new event kind, `card-refused`.
+
+Rollout order: the `ai` branch lands first (`wigley-push` of the ai worktree), then the app. An app that reads intake's
+`show --json` version 3 shows no initiatives against the version 2 tool, and its writes need `--json`.
+
+## Preconditions
+
+Re-run each at make's preflight.
+
+| Claim | Command | Result at plan time |
+|---|---|---|
+| App worktree is on `board-card-link`, based on app `origin/main` with enforced-board landed | `git -C /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-board-card-link merge-base --is-ancestor bb447aba6 HEAD && echo ok` | ok; tip c047dba29 |
+| ai worktree is on `board-card-link`, based on ai `origin/main` with enforced-board landed | `git -C /Users/jonathonwigley/Documents/.worktrees/ai-board-card-link merge-base --is-ancestor a0137786b HEAD && echo ok` | ok; tip a80e2011b |
+| The board writer still holds `isNoOp` and the overlay | `grep -c 'isNoOp\|withOverlay' /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-board-card-link/src/plugins/managers/main/board-writer.ts` | 4 (measured at plan time, re-verify) |
+| intake raises `NoChange` only for link and unlink | `grep -n 'raise NoChange' /Users/jonathonwigley/Documents/.worktrees/ai-board-card-link/wigley-agents/tools/intake/intake` | 2 lines (link, unlink) |
+| The app keeps a per-ledger last-applied renumber seq | `grep -n 'loadedRenamedSeq' /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-board-card-link/src/plugins/managers/main/managers-store.ts` | present |
+
+## Docs written ahead
+
+- ai `a80e2011b`: `wigley-agents/tools/intake/README.md` — the write's outcome (`--json`), `unchanged` cases,
+  `not-yet`/`refused`, `--since-renumber` (Commands, Ids the app holds), per-kind waits with `--clear-waits`, show JSON
+  version 3, the legacy waits fold.
+- app `c047dba29`: `docs/features/managers/design.md` (Initiatives `waits`; The board writer, its rule, outcomes, wants
+  and the sync; Card links and moves; renumbered ids; the route gate's want; the completion notice on `written`;
+  Refused moves; the reset list's fresh read; the Needs you card's tags) and `AGENTS.md` (the managers entry: board
+  writer, card wants, card sync, card moves, route gate, completion notice, form card waits, reset list, hub tags).
+
+## Mandatory Reads
+
+- `/Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-board-card-link/AGENTS.md` (whole; the managers entry, the
+  mailbox entry, Tests, the changelog and README rules)
+- `/Users/jonathonwigley/Documents/.worktrees/ai-board-card-link/AGENTS.md` and `wigley-agents/WigleyRepos.md` (for
+  ai-repo tasks)
+- `docs/features/managers/design.md` § Initiatives through § The reset list (app tasks)
+- `wigley-agents/tools/intake/README.md` (every task: it is the contract between the two repos)
+
+## Design Overview
+
+```
+worker / form / stage / route-gate facts           resultHeard (pushed result)
+        │ setWaits(source, card, waits|null)               │ event close
+        │ link(row, cards) / forget(row)                   ▼
+        ▼                                          ┌──────────────┐  written ─► completion notice ─► event install
+  ┌────────────┐  changed(card)   ┌───────────┐    │              │
+  │ CardWants  │ ───────────────► │ CardSync  │ ◄──┘              
+  │ (persisted)│ ◄─ rename ─────  │           │ ── write(move) ──► BoardWriter ── intake <cmd> --json
+  └────────────┘                  │           │ ◄─ WriteOutcome ──            --since-renumber <seq>
+        ▲ rename                  │           │
+  initiatives watch ── read ────► │ read(): resend what the read lacks; retry not-yet on card change
+     (renamed)                    │ refused ─► mailbox card-refused to the ledger's manager
+                                  └───────────┘
+```
+
+**Decisions** (every one asked or shown in forms `1797348358-0c58874d` and `1797349114-aca3f4ff`, all answered as
+recommended):
+
+- The tool decides every app write under its lock and prints `written`, `unchanged`, `not-yet` or `refused`; the app
+  drops `isNoOp` and the overlay. The app never decides whether a write goes out from its own read; a read may only
+  trigger a resend or a retry.
+- Fields the app holds (`rows`; `answer`, `review`, `input` waits) are wants: each part sets and clears its own,
+  persisted in `managers.json`; the sync sends on a want change and again after each read in which the card lacks it.
+  `start`, `close` and `install` stay events, sent once; `not-yet` holds a move until a read shows the card changed.
+- Scope: all five moves, the close-and-announce pick (H6), the install card (H7), form card waits (H8), the reset list
+  (H9), renumbers (H10).
+- Renumbers: every write passes `--since-renumber <seq>`; the tool maps the id forward; the outcome names the id it
+  wrote, and the sync rewrites its wants to it at once.
+- A parked card's pushed result closes it and posts Finished.
+- Waits become one entry per kind (a list); each part sets and clears its own kind; Needs you shows every reason.
+- A final refusal reaches the ledger's manager as one `card-refused` mailbox event per refused move (`next-turn`).
+- The completion notice and install card follow the `close` outcome: only `written` posts.
+- The reset list reads the ledgers fresh before it sends.
+
+**Out of scope**: the route gate's nudges and the other read-only uses of the read (display, `settleFirstShows`, the
+stop gate, stop reports, the review reminder, capture) — checked in the sweep and fine, since none decides a write;
+the manager's own `intake` writes.
+
+## File Structure
+
+**ai repo** (`/Users/jonathonwigley/Documents/.worktrees/ai-board-card-link`):
+
+- modify `wigley-agents/tools/intake/intake` — 01 (outcome, unchanged, since-renumber), 02 (per-kind waits)
+- modify `wigley-agents/tools/intake/tests/test_intake.py` — 01, 02
+- modify `wigley-agents/tools/handoff/handoff`, `wigley-agents/tools/handoff/tests/test_handoff.py` — 02
+- modify `wigley-ai-marketplace/plugins/wigley/scripts/retro/manager_checks/sources.py` and its tests — 02
+
+**app** (`/Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-board-card-link`), paths under
+`src/plugins/managers/` unless shown:
+
+- modify `contract.ts` — 03: `CardMove`, `Initiative.waits` list, `needsYou`, `isUnroutedWaits`, kinds order
+- modify `main/board-writer.ts`, `main/board-writer.test.ts` — 03
+- create `main/card-wants.ts`, `main/card-wants.test.ts` — 04 (replaces `card-links.ts`: the deletion test fails for
+  a store that also holds waits, so the links move into it)
+- create `main/card-sync.ts`, `main/card-sync.test.ts` — 04 (the one module that turns wants and events into writes and
+  acts on outcomes; the sources stay pure of I/O)
+- modify `main/managers-store.ts`, `main/managers-store.test.ts` — 04 (the wants record replaces the cards record)
+- modify `../mailbox/contract.ts`, `../mailbox/main/policy.ts` — 04 (`card-refused`)
+- modify `main/intake-state.ts`, `main/intake-state.test.ts`, `page/initiatives-model.ts`, `page/hub-sections.ts`,
+  `layouts/layout.d.ts`, `layouts/default/layout.js`, `layouts/default/layout.css`, `page/demo-steps.ts` and their tests — 06
+- modify `main/card-moves.ts`, `main/form-card-waits.ts`, `main/route-gate.ts`, `main/completion-notice.ts`,
+  `main/reset-list.ts` and their tests — 05
+- modify `main/start.ts`, `main/start.test.ts`; delete `main/card-links.ts`, `main/card-links.test.ts` — 07
+- modify `CHANGELOG.md` (`## Unreleased`) — 07
+
+Boundary rules: only `card-sync.ts` calls `BoardWriter.write`, and only `capture.ts` calls `BoardWriter.capture`; no
+module but the watch reads a ledger; the sources (`card-moves`, `form-card-waits`, `route-gate`) call `CardWants` and
+never the writer; the mailbox plugin learns nothing of managers beyond the event's data.
+
+**Shared names** (every task that names one uses it word for word):
+
+```ts
+// contract.ts (03)
+export const INITIATIVE_WAITS_KINDS = ['answer', 'review', 'input', 'install', 'pick'] as const;
+export interface InitiativeWaits { kind: InitiativeWaitsKind; text: string | null }   // unchanged
+export type CardWaits = InitiativeWaits;                                               // unchanged
+export type HeldWaitsKind = 'answer' | 'review' | 'input';
+Initiative.waits: readonly InitiativeWaits[]                                           // [] for nothing
+export function isUnroutedWaits(waits: InitiativeWaits): boolean                       // one entry
+export function needsYou(initiative: Initiative): boolean   // (open || unrouted) && waits.length > 0
+export type CardMove = { card: CardId } & (
+  | { kind: 'start' }
+  | { kind: 'waits'; waits: CardWaits }                // sets that kind only
+  | { kind: 'clearWaits'; clears: HeldWaitsKind }       // clears that kind only
+  | { kind: 'close'; evidence: string }
+  | { kind: 'link'; row: string }
+  | { kind: 'unlink'; row: string }
+  | { kind: 'install'; text: string }
+);
+
+// main/board-writer.ts (03)
+export type WriteOutcome =
+  | { kind: 'written' | 'unchanged'; card: CardId }
+  | { kind: 'not-yet' | 'refused'; card: CardId | null; reasons: readonly string[] }
+  | { kind: 'failed'; error: string };
+export interface BoardWriter {
+  capture(ledger: string, text: string, source: string): Promise<CardId>;
+  write(move: CardMove): Promise<WriteOutcome>;
+}
+export function createBoardWriter(deps: {
+  processes: Pick<ProcessRunner, 'run' | 'resolveProgram'>;
+  renumberSeqOf(ledger: string): number | null;
+  log: PluginLog;
+}): BoardWriter & Disposable;
+
+// main/card-wants.ts (04)
+export type WaitsSource = 'managerForm' | 'workerForm' | 'stage' | 'routeGate';
+export interface CardWants {
+  link(row: string, cards: readonly CardId[]): void;
+  forget(row: string): void;
+  cardsOf(row: string): readonly CardId[];
+  rowsOf(card: CardId): readonly string[];
+  setWaits(source: WaitsSource, card: CardId, waits: CardWaits | null): void;
+  cardsWaitedBy(source: WaitsSource): readonly CardId[];
+  restore(isOpenRow: (row: string) => boolean): void;
+  rename(renamed: ReadonlyMap<CardId, CardId>): void;
+}
+
+// main/card-sync.ts (04)
+export type CardEvent = Extract<CardMove, { kind: 'start' | 'close' | 'install' }>;
+export interface CardSync {
+  event(move: CardEvent): Promise<WriteOutcome>;
+  read(initiativeOf: (card: CardId) => Initiative | undefined): void;
+  rename(renamed: ReadonlyMap<CardId, CardId>): void;
+  start(): void;
+}
+export function createCardSync(deps: {
+  writer: Pick<BoardWriter, 'write'>;
+  store: Pick<ManagersStore, 'loadedWants' | 'saveWants'>;
+  managerOf(card: CardId): string | null;
+  mailbox: Pick<MailboxMainExports, 'send'>;   // as send-event.ts takes it
+  log: PluginLog;
+}): CardSync & CardWants & Disposable;
+
+// main/managers-store.ts (04): replaces CardsRecord, loadedCards and saveCards
+export interface WantsRecord {
+  rows: Readonly<Record<string, readonly CardId[]>>;              // row → cards wanted, in link order
+  unlinks: Readonly<Record<string, readonly CardId[]>>;           // row → cards still to unlink
+  waits: Readonly<Record<CardId, Partial<Record<WaitsSource, CardWaits>>>>;   // card → each source's set want
+  clears: Readonly<Record<CardId, readonly HeldWaitsKind[]>>;     // card → kinds still to clear
+}
+loadedWants(): WantsRecord;   // a file holding the old `cards` field loads it as `rows`
+saveWants(wants: WantsRecord): Promise<void>;
+
+// mailbox/contract.ts (04)
+{ kind: 'card-refused'; card: string; move: string; reasons: string[] }   // EventData member; policy 'next-turn'
+```
+
+## Tasks
+
+> `wigley:make` ticks a box once its group is committed and proved, and sets `Status: done` in the
+> task document in the same change. The run is done when every box is ticked.
+
+Critical path: 03 → 04 → 05 → 07 → 08
+
+### Wave 1
+- [ ] [intake: write outcomes, unchanged writes and renumbered ids](01-intake-write-outcomes.md)
+- [ ] [Board writer: a plain runner returning the tool's outcome](03-board-writer-runner.md)
+
+### Wave 2
+- [ ] [intake: one waits entry per kind](02-intake-waits-per-kind.md) — after 01
+- [ ] [Card wants and the card sync](04-card-wants-and-sync.md) — after 03
+- [ ] [The waits list on the read side and Needs you](06-waits-list-read-side.md) — after 03
+
+### Wave 3
+- [ ] [The sources become wants and events](05-sources-to-wants.md) — after 04
+
+### Wave 4
+- [ ] [Wire the sync into the managers part](07-wire-the-sync.md) — after 04, 05, 06
+
+### Wave 5
+- [ ] [Doc re-read](08-doc-re-read.md) — after 01–07
+- [ ] [Final verification](09-final-verification.md)
+
+## Run log
+
+Review base:
+
+### Groups
+### Contract changes
+### Rulings
+### Review rounds
+### Test gate

@@ -1,0 +1,37 @@
+# 09 — Final verification
+
+Status: not started
+Type: Task
+Wave: 5 · Depends on: 08
+Plan: [plan.md](plan.md)
+
+`wigley:make` walks these in its live session after its test gate. Risk tier: the change rewires every app write to
+the board and a stored ledger format; the suite pins each rule, so the live run covers only the hook-up the suite
+cannot see.
+
+Setup: a scratch domains root (`DECISION_DOMAINS_ROOT`) with one domain whose charter names the drive app's manager
+title, and a scratch `bin` folder first on `PATH` holding a link named `intake` to the ai worktree's
+`wigley-agents/tools/intake/intake`, so the app runs the branch's tool against scratch ledgers, never the user's. Drive
+the app with the `drive` skill (`.agents/skills/drive/SKILL.md`), which says how a launch takes environment. When the
+drive app cannot take that environment, each check below that needs it goes under `Not checked:` in the result.
+
+Checks:
+
+1. **Expected — a worker's link lands while the read lags (the reported bug).** In the drive app, a manager routes a
+   captured card with `intake update … --route worker` and starts a worker on it at once (`managers.seed` or the
+   drive actions); `intake show <domain> --json` then names the worker's row in the card's `rows`, and the app's log
+   shows no skipped link. Low-confidence: wired across three modules with no live test before.
+2. **Expected — Needs you shows two reasons on one card.** With a scratch card waiting on `review` and `answer`
+   (`intake update … --waits review "plan ready" --actor app`, then `--waits answer "which look" --actor app`), the
+   manager's hub draws both tags and both quiet lines as signed off in 06. Capture the group cropped tight at the live
+   window size.
+3. **Low-confidence — a refused move reaches the manager.** Drop a scratch card a worker is linked to (`intake drop`),
+   then end that worker with a pushed result (or call the close path the drive actions expose): the manager's
+   Messages section shows one `card-refused` message naming the card and the reason, and no Finished notice posts.
+4. **Low-confidence — the board survives an app restart mid-want.** With a worker's form open on a card (`answer`
+   wanted), quit and relaunch the drive app: the card still waits on `answer` after the first read, and closing the
+   form clears it.
+
+Dropped (a test pins each): repeat writes unchanged (01 `test_unchanged_writes_print_and_commit_nothing`), renumber
+mapping (01 `test_since_renumber_maps_the_id_forward`, 07 `a renumber read after a link`), legacy waits fold (02),
+not-yet retry (04, 07), the completion notice order (05), the reset list's fresh read (05, 07).
