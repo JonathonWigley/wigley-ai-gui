@@ -34,7 +34,10 @@ plugin reads them).
 
 - wigley-ai-gui `origin/main` at `0ed38b1bf` (Release auri 1.87.0), which already holds the card-outcome-ledger-read
   merge: `git -C ~/Documents/wigley-ai-gui log --oneline -1 origin/main`.
-- ai `origin/main` at `e2cef5bed`: `git -C ~/Documents/ai log --oneline -1 origin/main`.
+- ai `origin/main` at `1b5d55a69` (wigley 3.42.0, this plan's docs written ahead):
+  `git -C ~/Documents/ai log --oneline -1 origin/main`. Its code moved since the premise check read `7195a65a2`
+  (doc-trial `claude.py`, factory `ledger.py`, `report.py`, `test_report.py`); that diff touches no notice line, so the
+  tasks' line numbers in those files are approximate.
 - The inventory of every notice member was taken by grep over both repos at plan time
   (`grep -rni notice` with the exclusions the task documents name); each task re-greps its own area.
 
@@ -169,6 +172,8 @@ stops writing.
 
 ### Wave 4
 - [ ] [Doc re-read](10-doc-re-read.md)
+
+### Wave 5
 - [ ] [Final verification](11-final-verification.md)
 
 ## Run log
@@ -180,5 +185,40 @@ Review base: <sha, written by wigley:make at preflight>
 ### Rulings
 ### Review rounds
 ### Test gate
-</content>
-</invoke>
+
+## Hand-off
+
+Cold read (five readers over all 13 tasks) and premise check (every task, re-checked after each fix round until
+`plan.py waves --check --premises` passed). Gaps closed in the task docs:
+
+- 01: `form-state.test-support.ts` and `round-draft.test.ts` added; `BuiltInCard` narrowing in `layout-resolver.ts`;
+  importer lists of both `notice` builders; five stay-until-02 lines; three old-input rows (held notice item, saved
+  `noticeLine: 2`, `notices` layout part refused).
+- 02: split, with agent-facing text and the self-test moved to new task 13 (sizing); saved args holding `notices` read
+  as unreadable; fingerprint hashes recomputed; every notice fixture in `round.test.ts`, `round-type.test.ts`,
+  `start.test.ts`, `review.test.ts`, `probes.test.ts`, `question-format.test.ts`, `mcp-wording.test.ts` and
+  `layout-preview.test.ts` named; kind-built expectations stay with 02; 01's page stopgaps reverted here.
+- 03: `NOTICE_JSON` / `NOTICE_VALUE` uses; gallery's pool-notice sample excepted from the grep.
+- 05: apply group counts five decisions; the summary screenshot moves to the `x` step; card walk tests replace the
+  notice ones; `factory-model.test.ts` / `factory-state.test.ts` queue and revert rows named.
+- 07 and 12: factory test files are 12's; greps skip `tests/`; old saved-file rows kept as pass/0 cases; the
+  engagement fixtures get a question answered on its recommendation.
+- 08: `CANCELLED_FORM` gains `memory_reviews` in the app's key order; the offline text's owner is 13.
+- 09: rung deep; `run_entry` refuses a bad `offered` row; 15 shipped measures rows.
+- 10 and 11: rewritten with per-repo greps, the history exclusions, and named commands for each live check; 11 runs in
+  its own wave after 10.
+
+One premise stays unverifiable: 09's `claude plugin validate .` is a CLI whose contract is not in the tree.
+
+Notices not yet sent (each settled without asking; the manager reports them in the run's result):
+
+- The notice kind is removed outright; `ask_round` refuses a `notices` field.
+- A reviewer settle is silent to the user; the worker gets `settled_by: 'reviewer'`, and `override` goes.
+- The settle audit draws once per submitted form.
+- The factory's `notice` tier is renamed `auto`; old ledger `notice` entries read as `auto`.
+- Old saved rounds holding notices are ignored; saved args holding `notices` read as unreadable once.
+- The round fingerprint changes with the notice kind gone; the pinned hashes are recomputed.
+- Layouts that define a notices pane are refused.
+- Weekly-review counts move to the closing reply.
+- `CANCELLED_FORM` gains `memory_reviews`, a gap older than this plan.
+- Live `ask_round` / `pass_round` checks run as their unit tests, since the drive has no call for them.

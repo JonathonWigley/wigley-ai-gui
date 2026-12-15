@@ -3,7 +3,7 @@
 Status: not started
 Type: Task
 Rung: standard · live checks with named commands and no code, as the forms self-test in `.agents/skills/drive/SKILL.md` already runs
-Wave: 4 · Depends on: 10 (runs last, after the test gate)
+Wave: 5 · Depends on: 10 (runs last, after the test gate)
 Plan: [plan.md](plan.md)
 
 Live checks, run by `wigley:make` in its live session after the test gate (risk tier: local tools, user-only):
