@@ -1,6 +1,6 @@
 # 05 — Doc re-read
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · doc-only re-read of existing docs
 Wave: 4 · Depends on: 04 (reads its committed code)
@@ -22,3 +22,5 @@ Commit:    one commit for the group
 ## Premises
 
 ## Proof
+
+Commit 669f2c2b9 · proof: diff read: design.md, AGENTS.md managers paragraph and mailbox SKILL.md match the code; oxfmt --check clean on the five docs; the firstTried/coverOf grep is empty apart from two unrelated uses of the word 'uncovered' · concerns: the extended grep hits the plain word 'uncovered' in src/plugins/demo/contract.ts and drive-commands.test.ts, unrelated

@@ -144,7 +144,7 @@ Critical path: 02 → 03 → 04 → 05
 - [x] [Completion notice and wiring over the new sync](04-notice-and-wiring.md) — after 01, 03
 
 ### Wave 4
-- [ ] [Doc re-read](05-doc-re-read.md) — after 04
+- [x] [Doc re-read](05-doc-re-read.md) — after 04
 - [ ] [Final verification](06-final-verification.md)
 
 ## Run log
@@ -155,6 +155,7 @@ Review base: 00c67d9ef3fa5d4bc9bc5f518e4719f9aa494b48
 - 01 · hard (one outside-Files ticket ruled: selftest-fixture.test.ts) · 79a5dc478 · diff read matches every Produces; wave 1 typecheck passed · concerns: the list-drop count in takeLedgers is not separately testable (parents always changes too)
 - 03 · deep · 7097e9b72 · diff read: every Produces present, removed names gone; card-sync.test.ts 59 passed; full compile waits on 04 by plan · concerns: design.md's board-writer section says every caller reads one stream (05 fixes); lastShown rename unobservable; managerOf may get an unparseable id (04 must return null); formatting unchecked
 - 04 · deep → deep: two stale start.test expectations · b5161a41c, ac27f7036 · diff read matches Decisions; typecheck passed; first npm test failed 2 of 04's new start.test cases (stale fixtures), fixed in ac27f7036: start.test 261 and card-sync.test 59 pass · concerns: no start-level test of boardReadOf aliases/unread or the fallback's null branches; formatting unchecked by the implementer
+- 05 · standard · 669f2c2b9 · diff read: design.md, AGENTS.md managers paragraph and mailbox SKILL.md match the code; oxfmt --check clean on the five docs; the firstTried/coverOf grep is empty apart from two unrelated uses of the word 'uncovered' · concerns: the extended grep hits the plain word 'uncovered' in src/plugins/demo/contract.ts and drive-commands.test.ts, unrelated
 ### Rulings
 - 05 also re-reads AGENTS.md's managers architecture line (card sync, completion notice), which describes the uncovered-card rules and firstTried this run removes — the repo's AGENTS.md is the doc a future agent reads first — a stale architecture line misleads every managers change · main agent
 - 01's Files widen to src/plugins/managers/main/selftest-fixture.test.ts: its expected readLedgers entry gains aliases: [] — the missing-aliases-reads-[] Decision changes that exact-equality fixture — none, a test expectation only · main agent
