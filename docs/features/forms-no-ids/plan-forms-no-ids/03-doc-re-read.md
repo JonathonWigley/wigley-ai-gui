@@ -1,6 +1,6 @@
 # 03 — Doc re-read
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · doc-only re-read against committed code
 Wave: 3 · Depends on: 01, 02 (reads their committed code)
@@ -29,3 +29,7 @@ Decisions:
 
 Done when: no `forms-no-ids` planned mark remains (`grep -rn "forms-no-ids" agent-plugin` prints nothing); `npm run lint` passes.
 Commit: one commit for the group
+
+## Proof
+
+Commit 8d974495e · proof: diff read against 01 and 02: planned marks gone (grep forms-no-ids in agent-plugin empty), settle lines name cite and reason, record bullet says the card does not draw it; npm run lint passed · concerns: none

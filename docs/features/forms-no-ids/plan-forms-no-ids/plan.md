@@ -103,7 +103,7 @@ Critical path: 01 → 02 → 03
 - [x] [Memory Review card without the record id](02-memory-card-no-record.md) — after 01
 
 ### Wave 3
-- [ ] [Doc re-read](03-doc-re-read.md) — after 01, 02
+- [x] [Doc re-read](03-doc-re-read.md) — after 01, 02
 - [ ] [Final verification](04-final-verification.md)
 
 ## Run log
@@ -113,6 +113,7 @@ Review base: 2b716aad4
 ### Groups
 - 01 · deep · 5a05bf235 · diff read: Produces reason on AgentFormSettle present; settledRound requireReason live/replay split; typecheck passed · concerns: formatter not run; forms SKILL.md and manager.md settle lines left to 03; replay-without-reason test sits in round-type.test.ts, not form-service.test.ts
 - 02 · standard (compile error back on standard) · 5d2f71c98, c1f6a3e99 · diff read: MemoryReviewCardInput without record in both files, builders stop passing it, doc lines rewritten; typecheck passed after the quoting fix · concerns: doc wording beside the Record block's Possibly stale tag chosen by implementer
+- 03 · standard · 8d974495e · diff read against 01 and 02: planned marks gone (grep forms-no-ids in agent-plugin empty), settle lines name cite and reason, record bullet says the card does not draw it; npm run lint passed · concerns: none
 ### Contract changes
 ### Rulings
 - forms-tools.golden.txt snapshot updated by hand for the new schema — mcp-wording.test.ts compares it — snapshot test fails if wrong · group 01 · group 01
