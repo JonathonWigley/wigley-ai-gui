@@ -5,8 +5,13 @@ export type CheckStateKind = 'passed' | 'failed' | 'stale' | 'none';
 
 // Why a run of a check command proves nothing: a `|`, `;`, `||` or `&` after
 // it hid its exit code, it carried arguments past a `whole` command's words,
-// or the call ran in the background.
-export type UncountedReason = 'exitHidden' | 'filtered' | 'backgrounded';
+// the call ran in the background, or it was piped under pipefail on a line
+// that failed, which a segment after it may have failed.
+export type UncountedReason =
+  | 'exitHidden'
+  | 'filtered'
+  | 'backgrounded'
+  | 'pipeFailed';
 
 // A run of a check command that proved nothing. `check` is the command
 // pattern as written: its program and words (`npm test`).

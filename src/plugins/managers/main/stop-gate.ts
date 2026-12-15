@@ -408,9 +408,11 @@ const UNCOUNTED_FIXES: Readonly<
   exitHidden: (check) =>
     `hid its exit code behind a \`|\`, \`;\`, \`||\` or \`&\`. Run \`${check}\` again with only \`&&\` after it, or start the line with \`set -o pipefail;\` to pipe its output.`,
   filtered: (check) =>
-    `ran part of the check, which counts for nothing. Run the whole \`${check}\` with no arguments past it.`,
+    `ran part of the check, which counts for nothing. Run the whole \`${check}\` with no arguments past it and only \`&&\` after it.`,
   backgrounded: (check) =>
     `ran in the background, so its exit code never arrived. Run \`${check}\` in the foreground.`,
+  pipeFailed: (check) =>
+    `failed under pipefail, and the failure may be a command piped after it. Run \`${check}\` again with only \`&&\` after it to see its own result.`,
 };
 
 // The line for a check not passing: its last uncounted run when it came after the last counted one; else a failed or

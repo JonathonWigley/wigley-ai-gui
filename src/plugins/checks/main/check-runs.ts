@@ -117,12 +117,14 @@ interface LocatedMatch {
 // `replayed` false and its entry in `chat.entries` gets its result: every
 // segment of its input's command that runs a check command, one run per kind
 // and root, the last segment winning. A segment's run counts when the line's
-// exit code speaks for it: as its own (`exit: own`), or through `&&` on a line
-// that passed (`exit: chain`). A segment that may have run but proves nothing
-// records an uncounted run instead: in a background call, with arguments past
-// a `whole` command's words, or with its exit code hidden (`exit: hidden`); a
-// counted run of its kind and root on the same line wins. The run's root is the clone of the folder the line `cd`s into, else
-// of the session's folder; a segment after a `cd` whose folder cannot be read
+// exit code speaks for it: as its own (`exit: own`), or through `&&` or a
+// pipefail `|` on a line that passed (`exit: chain` or `piped`). A segment
+// that ran but proves nothing records an uncounted run instead: in a
+// background call, with arguments past a `whole` command's words, with its
+// exit code hidden (`exit: hidden`), or piped under pipefail on a line that
+// failed; a counted run of its kind and root on the same line wins. The run's
+// root is the clone of the folder the line `cd`s into, else of the session's
+// folder; a segment after a `cd` whose folder cannot be read
 // records nothing. A command with a `repo` counts only in a clone whose
 // origin repo name it is. A subagent's call counts for its session; chat's
 // preview row is left out. A session's roots are its folder's clone, each
@@ -255,7 +257,7 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
           kind: one.command.kind,
           root: one.root,
           command,
-          check: [one.command.program, ...one.command.words].join(' '),
+          check: checkTextOf(one.command),
           at,
           reason,
         };
@@ -457,6 +459,13 @@ async function contentIdOf(
   }
 }
 
+// A check command as a worker would run it: a `.py` program through Python.
+function checkTextOf(command: CheckCommand): string {
+  const isScript = command.program.endsWith('.py');
+  const program = isScript ? `python3 ${command.program}` : command.program;
+  return [program, ...command.words].join(' ');
+}
+
 function runKey(root: string, kind: string): string {
   return `${root}\n${kind}`;
 }
@@ -484,7 +493,10 @@ function verdictOf(
   if (isFilteredRun) {
     return 'filtered';
   }
-  return match.exit === 'hidden' ? 'exitHidden' : 'counted';
+  if (match.exit === 'hidden') {
+    return 'exitHidden';
+  }
+  return match.exit === 'piped' && !linePassed ? 'pipeFailed' : 'counted';
 }
 
 function hasArgumentsPastWords(

@@ -155,7 +155,7 @@ describe('command matching', () => {
       case: 'a pipe after set -o pipefail',
       command: 'set -o pipefail; npm test 2>&1 | tail -5',
       patterns: [TESTS],
-      matches: [match(TESTS, 'npm test 2>&1', 'test', { exit: 'chain' })],
+      matches: [match(TESTS, 'npm test 2>&1', 'test', { exit: 'piped' })],
     },
     {
       case: 'a pipe after a set flag group naming pipefail',
@@ -163,14 +163,40 @@ describe('command matching', () => {
       patterns: [A, C],
       matches: [
         match(A, 'a', '', { exit: 'chain' }),
-        match(C, 'c', '', { exit: 'chain' }),
+        match(C, 'c', '', { exit: 'piped' }),
       ],
     },
     {
       case: "a pipe after zsh's setopt",
       command: 'setopt PIPE_FAIL && npm test | tail',
       patterns: [TESTS],
-      matches: [match(TESTS, 'npm test', 'test', { exit: 'chain' })],
+      matches: [match(TESTS, 'npm test', 'test', { exit: 'piped' })],
+    },
+    {
+      case: 'a piped subshell that sets pipefail',
+      command: '(set -o pipefail; npm test) | tail',
+      patterns: [TESTS],
+      matches: [match(TESTS, 'npm test', 'test', { exit: 'hidden' })],
+    },
+    {
+      case: 'a piped group that sets pipefail',
+      command: '{ set -o pipefail; npm test; } | tail',
+      patterns: [TESTS],
+      matches: [match(TESTS, 'npm test', 'test', { exit: 'hidden' })],
+    },
+    {
+      case: 'a pipeline element that sets pipefail',
+      command: 'set -o pipefail | cat; npm test | tail',
+      patterns: [TESTS],
+      matches: [match(TESTS, 'npm test', 'test', { exit: 'hidden' })],
+    },
+    {
+      case: 'a piped subshell after pipefail',
+      command: 'set -o pipefail; (cd /x && npm test) | tail',
+      patterns: [TESTS],
+      matches: [
+        match(TESTS, 'npm test', 'test', { exit: 'piped', cdFolder: '/x' }),
+      ],
     },
     {
       case: 'a pipe after pipefail is turned off',

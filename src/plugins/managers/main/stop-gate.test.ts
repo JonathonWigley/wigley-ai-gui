@@ -48,7 +48,9 @@ const LIVE_NEVER_RAN_APP_ONE_PATH =
 const TESTS_PIPED_APP =
   'tests is not proven: the last `npm test 2>&1 | tail -3` in app at 14:05 hid its exit code behind a `|`, `;`, `||` or `&`. Run `npm test` again with only `&&` after it, or start the line with `set -o pipefail;` to pipe its output.';
 const TESTS_FILTERED_APP =
-  'tests is not proven: the last `npm test -- a.test.ts` in app at 14:05 ran part of the check, which counts for nothing. Run the whole `npm test` with no arguments past it.';
+  'tests is not proven: the last `npm test -- a.test.ts` in app at 14:05 ran part of the check, which counts for nothing. Run the whole `npm test` with no arguments past it and only `&&` after it.';
+const TESTS_PIPE_FAILED_APP =
+  'tests is not proven: the last `set -o pipefail; npm test | tail` in app at 14:05 failed under pipefail, and the failure may be a command piped after it. Run `npm test` again with only `&&` after it to see its own result.';
 const TESTS_BACKGROUNDED_APP =
   'tests is not proven: the last `npm test` in app at 14:05 ran in the background, so its exit code never arrived. Run `npm test` in the foreground.';
 const BLOCKED_1 = 'Stop blocked 1 of 2 by the worker stop gate.';
@@ -317,6 +319,11 @@ describe('createStopGate', () => {
         how: 'backgrounded',
         run: uncountedTests('npm test', 'backgrounded'),
         line: TESTS_BACKGROUNDED_APP,
+      },
+      {
+        how: 'piped under pipefail on a failing line',
+        run: uncountedTests('set -o pipefail; npm test | tail', 'pipeFailed'),
+        line: TESTS_PIPE_FAILED_APP,
       },
     ].map(({ how, run, line }) => ({
       given: `tests whose last run was ${how}, and a result sent`,

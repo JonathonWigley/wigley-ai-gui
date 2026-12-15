@@ -8,7 +8,7 @@ export interface CommandMatch {
   cdFolder: string | null;
   cdUnreadable: boolean;
   projectPath: string | null;
-  exit: 'own' | 'chain' | 'hidden';
+  exit: 'own' | 'chain' | 'piped' | 'hidden';
 }
 
 type Variables = ReadonlyMap<string, string>;
@@ -16,13 +16,15 @@ type Variables = ReadonlyMap<string, string>;
 // The operator that ends a segment; null at the end of the text.
 type Joiner = '&&' | '||' | '|' | ';' | '&' | '\n' | null;
 
-// A segment's words and joiner, and how many `(` subshells open just before
-// it and close just after it.
+// A segment's words and joiner, how many `(` subshells open just before it
+// and close just after it, and the same for groups of either bracket.
 type Segment = {
   words: string[];
   joiner: Joiner;
   subshellsOpened: number;
   subshellsClosed: number;
+  groupsOpened: number;
+  groupsClosed: number;
 };
 
 // What the segments read so far set for the segments after them: plain
@@ -61,6 +63,7 @@ function segmentsOf(text: string): Segment[] {
   let heredocs: Heredoc[] = [];
   const openGroups: ('(' | '{')[] = [];
   let subshellsOpened = 0;
+  let groupsOpened = 0;
   let afterGroup = false;
   let joinerTaker: Segment | null = null;
 
@@ -72,8 +75,16 @@ function segmentsOf(text: string): Segment[] {
     wordStarted = false;
   };
   const pushSegment = (joiner: Joiner): void => {
-    segments.push({ words, joiner, subshellsOpened, subshellsClosed: 0 });
+    segments.push({
+      words,
+      joiner,
+      subshellsOpened,
+      subshellsClosed: 0,
+      groupsOpened,
+      groupsClosed: 0,
+    });
     subshellsOpened = 0;
+    groupsOpened = 0;
   };
   const endSegment = (joiner: Joiner): void => {
     endWord();
@@ -101,6 +112,9 @@ function segmentsOf(text: string): Segment[] {
       joinerTaker = isTerminated || last.joiner === null ? last : null;
     }
     afterGroup = true;
+    if (last !== undefined) {
+      last.groupsClosed += 1;
+    }
     if (group === '(' && last !== undefined) {
       last.subshellsClosed += 1;
     }
@@ -170,12 +184,14 @@ function segmentsOf(text: string): Segment[] {
     } else if (char === '(' && isSegmentStart) {
       openGroups.push('(');
       subshellsOpened += 1;
+      groupsOpened += 1;
       i += 1;
     } else if (char === ')' && openGroups.at(-1) === '(') {
       closeGroup();
       i += 1;
     } else if (char === '{' && isSegmentStart && endsReservedWord(next)) {
       openGroups.push('{');
+      groupsOpened += 1;
       i += 1;
     } else if (
       char === '}' &&
@@ -321,9 +337,10 @@ function readDoubleQuoted(
 
 // Each segment's `exit`, walked from the line's end: a pipeline's status is
 // its last segment's, and an earlier pipeline's status reaches the line's only
-// through `&&`. Under pipefail (`pipefails[i]`) a pipeline fails when any of
-// its segments fails, so a segment piped into a pipeline whose status reaches
-// the line's is `chain`.
+// through `&&`. Under pipefail (`pipefails[i]`, for the shell that runs the
+// `|` after segment `i`) a pipeline fails when any of its segments fails, so a
+// segment piped into the line's last pipeline is `piped`, and into one `&&`
+// joins to the rest of the line `chain`.
 function exitsOf(
   segments: readonly Segment[],
   pipefails: readonly boolean[],
@@ -339,8 +356,7 @@ function exitsOf(
       exits[i] = pipeline;
     } else if (joiner === '|') {
       pipeline = laterPipeline;
-      const reachesTheLine = pipefails[i] === true && pipeline !== 'hidden';
-      exits[i] = reachesTheLine ? 'chain' : 'hidden';
+      exits[i] = pipefails[i] === true ? pipedExitOf(pipeline) : 'hidden';
     } else if (joiner === '&&') {
       pipeline = laterPipeline === 'hidden' ? 'hidden' : 'chain';
       exits[i] = pipeline;
@@ -351,6 +367,15 @@ function exitsOf(
     laterPipeline = pipeline;
   }
   return exits;
+}
+
+// The exit of a segment piped, under pipefail, into a pipeline with
+// `pipeline`'s exit.
+function pipedExitOf(pipeline: CommandMatch['exit']): CommandMatch['exit'] {
+  if (pipeline === 'own') {
+    return 'piped';
+  }
+  return pipeline === 'chain' ? 'chain' : 'hidden';
 }
 
 // The index of a segment's program word (the words before it are
@@ -477,11 +502,9 @@ function expand(text: string, variables: Variables): string | null {
 }
 
 // Notes in `state` what a segment sets for the segments after it: `cd <dir>`
-// sets the cd folder and `PWD`, `set` and `setopt` may set pipefail, and a
-// segment of only `NAME=value` words, after an optional `export`, sets each
-// name in order.
+// sets the cd folder and `PWD`, and a segment of only `NAME=value` words,
+// after an optional `export`, sets each name in order.
 function noteSegment(words: readonly string[], state: LineState): void {
-  state.pipefail = pipefailAfter(words, state.pipefail);
   if (words[0] !== 'cd') {
     const assignments = words[0] === 'export' ? words.slice(1) : words;
     if (assignments.every((word) => ASSIGNMENT.test(word))) {
@@ -624,14 +647,23 @@ export function matchAllCommands(
   // The state each open subshell will hand back when it closes.
   const outerStates: LineState[] = [];
   const segments = segmentsOf(command);
+  // Per segment, pipefail in the shell that runs the `|` after it.
   const pipefails: boolean[] = [];
+  // Pipefail in the shell around each open group, as the group opened.
+  const groupPipefails: boolean[] = [];
   const matches: { match: CommandMatch; index: number }[] = [];
   segments.forEach((segment, index) => {
     const { words, subshellsOpened, subshellsClosed } = segment;
+    const { groupsOpened, groupsClosed } = segment;
     for (let opened = 0; opened < subshellsOpened; opened += 1) {
       outerStates.push({ ...state, variables: new Map(state.variables) });
     }
-    pipefails.push(state.pipefail);
+    for (let opened = 0; opened < groupsOpened; opened += 1) {
+      groupPipefails.push(state.pipefail);
+    }
+    let pipefailAtJoiner = state.pipefail;
+    const previousJoiner = segments[index - 1]?.joiner ?? null;
+    const isPipelineElement = segment.joiner === '|' || previousJoiner === '|';
     for (const pattern of patterns) {
       const match = matchOf(words, state, pattern);
       if (match !== null) {
@@ -649,9 +681,16 @@ export function matchAllCommands(
       }
     }
     noteSegment(words, state);
+    if (!isPipelineElement) {
+      state.pipefail = pipefailAfter(words, state.pipefail);
+    }
     for (let closed = 0; closed < subshellsClosed; closed += 1) {
       state = outerStates.pop() ?? state;
     }
+    for (let closed = 0; closed < groupsClosed; closed += 1) {
+      pipefailAtJoiner = groupPipefails.pop() ?? pipefailAtJoiner;
+    }
+    pipefails.push(pipefailAtJoiner);
   });
   const exits = exitsOf(segments, pipefails);
   return matches.map(({ match, index }) => ({
@@ -679,10 +718,12 @@ export function matchAllCommands(
 // substitution reads as null. A heredoc's body and a `#` comment match
 // nothing. `exit` is `own` for the line's last segment, `chain` when only `&&`
 // joins (pipelines aside) follow it, and `hidden` when its exit code is lost
-// to a `|`, `;`, `||` or `&`; a `|` loses it only while pipefail is off, an
-// earlier `set -o pipefail` or `setopt pipefail` on the line (outside a
-// subshell that closed) making the piped segment `chain`; `( )` and `{ }`
-// brackets read as if removed.
+// to a `|`, `;`, `||` or `&`; `( )` and `{ }` brackets read as if removed. A
+// `|` loses it only while pipefail is off in the shell that runs the pipe: an
+// earlier `set -o pipefail` or `setopt pipefail` on the line, outside a
+// subshell that closed and a group the pipe follows, makes the piped segment
+// `piped` (its pipeline ends the line: the line's pass is the segment's pass,
+// and its failure may be a later segment's) or `chain` (`&&` follows).
 export function matchCommand(
   command: string,
   patterns: readonly CommandPattern[],

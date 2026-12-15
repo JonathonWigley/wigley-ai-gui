@@ -1282,7 +1282,15 @@ describe('createStopReports', () => {
               rootFacts(LIB, { branch: null, unknown: 'git missing' }),
             ],
             checks: [
-              check('tests', 'passed', localAt(14, 2)),
+              {
+                ...check('tests', 'passed', localAt(14, 2)),
+                uncounted: {
+                  command: 'npm test | tail',
+                  check: 'npm test',
+                  at: localAt(14, 3),
+                  reason: 'exitHidden',
+                },
+              },
               check('live', 'none', null),
               check('typecheck', 'stale', localAt(14, 0)),
               {
