@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.84.0 — 2026-12-15
+
 ### Changed
 
 - A manager hands any question that takes more than a lookup or two to the worker that owns its item, or to a background agent, instead of reading further itself.
