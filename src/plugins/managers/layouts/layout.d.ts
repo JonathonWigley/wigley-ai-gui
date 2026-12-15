@@ -5,7 +5,8 @@
 // Needs you); under its title while it is folded, as the brief build of the row part `managers.cardLine`, the app draws
 // one `cardLine`: the workers the fold hides. In a tagged manager session's hub, as the body of its Initiatives section
 // (chat's side part `managers.initiatives`), the app draws one `initiatives`: the stop hold while one is up, then the
-// initiatives that need the user, grouped by what they wait on, then the Parked fold. The app sets `data-layout-owner="managers"` and
+// cards that need the user, then the cards in progress with their workers, then the folds At token reset, Parked and
+// Done today. The app sets `data-layout-owner="managers"` and
 // `data-layout="<name>"` on the element each part returns, `<name>` being the layout that drew it, so
 // `[data-layout-owner="managers"][data-layout="<name>"] …` in a layout's CSS selects only its own parts.
 //
@@ -18,8 +19,9 @@
 //   `slimBuild`s;
 // - every redraw: on each change of the managers and their links, of the session rows, of the layouts, and of the rows'
 //   activities (the initiatives); of a fold's toggle in the side bar (the card line); of a worker's chat session and
-//   controls, and of the usage snapshot (the line); of the manager's initiatives and of a fold's toggle (the
-//   initiatives); and a one-second tick while a worker's clock runs (the line).
+//   controls, and of the usage snapshot (the line); of the manager's initiatives, of the managers' domains, of a fold's
+//   toggle and at local midnight while Done today holds a card (the initiatives); and a one-second tick while a
+//   worker's clock runs (the line).
 import type { BaseKit, DotStatus } from '../../../shared/page/layout-host/kit';
 
 // A worker's line, each field null while unknown: `model` and `effort` the shown choices of its controls;
@@ -35,7 +37,8 @@ export interface WorkerLineInput {
   text: string;
 }
 
-// A worker that has an initiative: its row, its title, and the tone of the activity its row shows, `idle` for none.
+// A worker linked to a card in progress: its row, its title, and the tone of the activity its row shows, `idle` for
+// none.
 export interface InitiativeWorkerInput {
   rowId: string;
   title: string;
@@ -54,36 +57,51 @@ export interface ManagerCardLineInput {
   workers: readonly CardWorkerInput[];
 }
 
-// What an initiative waits on the user for: an answer, a review, input, a now-or-backlog pick, or an install.
-export type InitiativeWaitsKind =
+// Why a card needs the user: an answer, a review, input, a now-or-backlog pick, an install, or a capture no manager
+// routed.
+export type NeedsYouReason =
   | 'answer'
   | 'review'
   | 'input'
   | 'pick'
-  | 'install';
+  | 'install'
+  | 'unrouted';
 
-// An initiative that needs the user: `title` its short title, the request itself when it has none; `request` the
-// user's request in full; `waitsText` what it waits on in words, null for none; `workers` the manager's workers whose
-// title is its owner, none when no one has it.
-export interface InitiativeInput {
+// A card that needs the user: `id` its item id (`I52`); `title` its short title, the request itself when it has none;
+// `request` the user's request in full; `reason` why it needs the user and `reasonText` that reason in words
+// (`Pick now or backlog`); `from` the line naming the manager a relayed card came from (`from Agent Learning`), null
+// for none; `waitsText` what it waits on in words, null for none.
+export interface NeedsYouCardInput {
+  id: string;
   title: string;
   request: string;
+  reason: NeedsYouReason;
+  reasonText: string;
+  from: string | null;
   waitsText: string | null;
+}
+
+// An open card that waits on nothing: `id`, `title` and `request` as a Needs you card's; `workers` the manager's
+// present workers linked to it, in link order, none when no one has it.
+export interface InProgressCardInput {
+  id: string;
+  title: string;
+  request: string;
   workers: readonly InitiativeWorkerInput[];
 }
 
-// The initiatives that wait on the user for one kind of thing: `title` its head (`Needs your answer`, `Needs your
-// review`, `Needs your input`, `Needs your pick`, `Needs your install`) and `items` in ledger order.
-export interface InitiativeGroupInput {
-  id: InitiativeWaitsKind;
+// A group of cards: `title` its head (`Needs you`, `In progress`) and `items` in ledger order, none for an empty group.
+export interface InitiativeGroupInput<Item> {
   title: string;
-  items: readonly InitiativeInput[];
+  items: readonly Item[];
 }
 
-// The Parked fold: its title (`Parked`), how many it holds, whether it is open, and each held
-// initiative's title.
+export type InitiativeFoldId = 'reset' | 'parked' | 'done';
+
+// A fold: its title (`At token reset`, `Parked`, `Done today`), how many it holds, whether it is open, and each held
+// card's title.
 export interface InitiativeFoldInput {
-  id: 'parked';
+  id: InitiativeFoldId;
   title: string;
   count: number;
   open: boolean;
@@ -99,11 +117,12 @@ export interface HeldInput {
   text: string;
 }
 
-// A manager's initiatives: `held` the stop hold, null while none is up; a group per kind that any initiative needing
-// the user waits on, in the order answer, review, input; then the Parked fold, also at a count of 0.
+// A manager's initiatives: `held` the stop hold, null while none is up; the Needs you and In progress groups; then the
+// folds in the order At token reset, Parked, Done today, each also at a count of 0.
 export interface InitiativesInput {
   held: HeldInput | null;
-  groups: readonly InitiativeGroupInput[];
+  needsYou: InitiativeGroupInput<NeedsYouCardInput>;
+  inProgress: InitiativeGroupInput<InProgressCardInput>;
   folds: readonly InitiativeFoldInput[];
 }
 
@@ -127,7 +146,7 @@ export interface HubKit extends ManagersKit {
 // `id` (`managers.toggleHubFold`).
 export interface InitiativesKit extends HubKit {
   workerChip(parent: HTMLElement, rowId: string): HTMLElement;
-  toggleFold(element: HTMLElement, id: 'parked'): void;
+  toggleFold(element: HTMLElement, id: InitiativeFoldId): void;
 }
 
 // What a part returns: its root, appended to `parent`.

@@ -6,7 +6,12 @@ import {
   needsYou,
 } from '../contract';
 import { intakeOpen } from '../contract.test-support';
-import { initiativesModel } from './initiatives-model';
+import {
+  initiativesModel,
+  localMidnightOf,
+  type NeedsYouReason,
+  nextLocalMidnightOf,
+} from './initiatives-model';
 
 function initiative(
   id: string,
@@ -31,9 +36,20 @@ function initiative(
   };
 }
 
-const LOGIN = { rowId: 'w1', title: 'Fix login' };
-const LOGIN_TOO = { rowId: 'w2', title: 'Fix login' };
-const DOCS = { rowId: 'w3', title: 'Docs pass' };
+// Card `managers/<name>` waiting on nothing, with `fields` over it.
+function card(
+  name: string,
+  state: Initiative['state'],
+  fields: Partial<Initiative> = {},
+): Initiative {
+  return { ...initiative(`managers/${name}`, state, null, null), ...fields };
+}
+
+function waiting(kind: InitiativeWaitsKind): Initiative['waits'] {
+  return { kind, text: null };
+}
+
+const SINCE = new Date(2026, 11, 14).getTime();
 
 describe('needsYou', () => {
   // Breaks if an initiative the tool calls not open needs the user with waits, an open one without waits does,
@@ -86,108 +102,152 @@ describe('needsYou', () => {
 });
 
 describe('initiativesModel', () => {
-  // Breaks if an initiative that does not need the user is grouped, the groups leave their answer, review, input
-  // order, an empty group shows, a worker is matched by anything but its title, or the ledger's order is lost.
+  // Breaks if a card lands in two buckets or a wrong one, a reason is read from `waits` on an unrouted capture, a
+  // hidden capture shows, a worker row outside the manager's present ones is kept or the link order is lost, parked
+  // cards split on anything but `until`, Done today reads `updated` or misses its edge at `since`, or a bucket leaves
+  // ledger order.
   it.each<{
     case: string;
-    initiatives: Initiative[];
-    workers: { rowId: string; title: string }[];
+    cards: Initiative[];
     expected: {
-      groups: [InitiativeWaitsKind, [string, string[]][]][];
-      parked: string[];
+      needsYou?: [string, NeedsYouReason][];
+      inProgress?: [string, string[]][];
+      atReset?: string[];
+      parked?: string[];
+      doneToday?: string[];
     };
   }>([
     {
-      case: 'a worker owns one',
-      initiatives: [initiative('managers/I1', 'in progress', 'Fix login')],
-      workers: [DOCS, LOGIN],
-      expected: { groups: [['answer', [['managers/I1', ['w1']]]]], parked: [] },
-    },
-    {
-      case: 'two workers share an owner title',
-      initiatives: [initiative('managers/I1', 'routed', 'Fix login')],
-      workers: [LOGIN_TOO, DOCS, LOGIN],
-      expected: {
-        groups: [['answer', [['managers/I1', ['w2', 'w1']]]]],
-        parked: [],
-      },
-    },
-    {
-      case: 'no owner: no workers',
-      initiatives: [initiative('managers/I1', 'new')],
-      workers: [LOGIN, DOCS],
-      expected: { groups: [['answer', [['managers/I1', []]]]], parked: [] },
-    },
-    {
-      case: 'owner names no present worker',
-      initiatives: [initiative('managers/I1', 'in progress', 'Gone worker')],
-      workers: [LOGIN, DOCS],
-      expected: { groups: [['answer', [['managers/I1', []]]]], parked: [] },
-    },
-    {
-      case: 'open without waits, parked, done and dropped are in no group',
-      initiatives: [
-        initiative('managers/I1', 'routed', 'Fix login', 'answer'),
-        initiative('managers/I2', 'in progress', 'Docs pass', null),
-        initiative('managers/I3', 'new', null, 'review'),
-        initiative('managers/I4', 'parked', null, 'input'),
-        initiative('managers/I5', 'done', 'Fix login', 'answer'),
-        initiative('managers/I6', 'dropped', null, 'review'),
+      case: 'each reason',
+      cards: [
+        card('I1', 'routed', { waits: waiting('review') }),
+        card('I2', 'offered', { waits: waiting('pick') }),
+        card('I3', 'captured', { waits: waiting('input'), unrouted: true }),
+        card('I4', 'in progress', { waits: waiting('install') }),
       ],
-      workers: [LOGIN, DOCS],
       expected: {
-        groups: [
-          ['answer', [['managers/I1', ['w1']]]],
-          ['review', [['managers/I3', []]]],
+        needsYou: [
+          ['managers/I1', 'review'],
+          ['managers/I2', 'pick'],
+          ['managers/I3', 'unrouted'],
+          ['managers/I4', 'install'],
         ],
-        parked: ['managers/I4'],
       },
     },
     {
-      case: 'groups in kind order, ledger order within',
-      initiatives: [
-        initiative('managers/I3', 'in progress', 'Docs pass', 'input'),
-        initiative('managers/I4', 'new', null, 'review'),
-        initiative('managers/I1', 'new', null, 'answer'),
-        initiative('managers/I2', 'routed', 'Fix login', 'answer'),
-      ],
-      workers: [LOGIN, DOCS],
+      case: 'hidden capture',
+      cards: [card('I1', 'captured', { waits: waiting('input') })],
+      expected: {},
+    },
+    {
+      case: 'workers from rows',
+      cards: [card('I1', 'in progress', { rows: ['w2', 'w9', 'w1'] })],
+      expected: { inProgress: [['managers/I1', ['w2', 'w1']]] },
+    },
+    {
+      case: 'open, no worker',
+      cards: [card('I1', 'new'), card('I2', 'routed')],
       expected: {
-        groups: [
-          [
-            'answer',
-            [
-              ['managers/I1', []],
-              ['managers/I2', ['w1']],
-            ],
-          ],
-          ['review', [['managers/I4', []]]],
-          ['input', [['managers/I3', ['w3']]]],
+        inProgress: [
+          ['managers/I1', []],
+          ['managers/I2', []],
         ],
-        parked: [],
       },
     },
     {
-      case: 'none needs the user',
-      initiatives: [
-        initiative('managers/I1', 'in progress', 'Fix login', null),
-        initiative('managers/I2', 'parked'),
-      ],
-      workers: [LOGIN],
-      expected: { groups: [], parked: ['managers/I2'] },
+      case: 'parked split',
+      cards: [card('I1', 'parked', { until: 'reset' }), card('I2', 'parked')],
+      expected: { atReset: ['managers/I1'], parked: ['managers/I2'] },
     },
-  ])('initiativesModel ($case)', ({ initiatives, workers, expected }) => {
-    const model = initiativesModel(initiatives, workers);
+    {
+      case: 'done today edge',
+      cards: [
+        card('I1', 'done', { closed: SINCE }),
+        card('I2', 'done', { closed: SINCE - 1 }),
+        card('I3', 'dropped'),
+      ],
+      expected: { doneToday: ['managers/I1'] },
+    },
+    {
+      case: 'done yesterday, unlinked today',
+      cards: [
+        card('I1', 'done', {
+          closed: SINCE - 1,
+          updated: new Date(SINCE + 3_600_000).toISOString(),
+        }),
+      ],
+      expected: {},
+    },
+    {
+      case: 'ledger order',
+      cards: [
+        card('I9', 'done', { closed: SINCE + 2 }),
+        card('I5', 'routed', { waits: waiting('answer') }),
+        card('I8', 'parked'),
+        card('I2', 'in progress', { rows: ['w1'] }),
+        card('I7', 'parked', { until: 'reset' }),
+        card('I1', 'offered', { waits: waiting('pick') }),
+        card('I6', 'parked', { until: 'reset' }),
+        card('I3', 'new'),
+        card('I4', 'parked'),
+        card('I10', 'done', { closed: SINCE + 1 }),
+      ],
+      expected: {
+        needsYou: [
+          ['managers/I5', 'answer'],
+          ['managers/I1', 'pick'],
+        ],
+        inProgress: [
+          ['managers/I2', ['w1']],
+          ['managers/I3', []],
+        ],
+        atReset: ['managers/I7', 'managers/I6'],
+        parked: ['managers/I8', 'managers/I4'],
+        doneToday: ['managers/I9', 'managers/I10'],
+      },
+    },
+  ])('initiativesModel ($case)', ({ cards, expected }) => {
+    const model = initiativesModel(cards, ['w1', 'w2'], SINCE);
 
     expect({
-      groups: model.groups.map(({ kind, entries }) => [
-        kind,
-        entries.map(({ initiative: { id }, workerRowIds }) => [
-          id,
-          workerRowIds,
-        ]),
+      needsYou: model.needsYou.map(({ initiative: { id }, reason }) => [
+        id,
+        reason,
       ]),
+      inProgress: model.inProgress.map(
+        ({ initiative: { id }, workerRowIds }) => [id, workerRowIds],
+      ),
+      atReset: model.atReset.map(({ id }) => id),
       parked: model.parked.map(({ id }) => id),
-    }).toEqual(expected);
+      doneToday: model.doneToday.map(({ id }) => id),
+    }).toEqual({
+      needsYou: [],
+      inProgress: [],
+      atReset: [],
+      parked: [],
+      doneToday: [],
+      ...expected,
+    });
   });
+});
+
+// Breaks if the day's start is taken in UTC rather than local time, or `now` at midnight moves to another day.
+it.each<{ case: string; now: number; midnight: number; next: number }>([
+  {
+    case: 'mid-afternoon',
+    now: new Date(2026, 11, 14, 15, 30).getTime(),
+    midnight: new Date(2026, 11, 14).getTime(),
+    next: new Date(2026, 11, 15).getTime(),
+  },
+  {
+    case: 'exactly midnight',
+    now: new Date(2026, 11, 14).getTime(),
+    midnight: new Date(2026, 11, 14).getTime(),
+    next: new Date(2026, 11, 15).getTime(),
+  },
+])('localMidnightOf_And_Next ($case)', ({ now, midnight, next }) => {
+  expect([localMidnightOf(now), nextLocalMidnightOf(now)]).toEqual([
+    midnight,
+    next,
+  ]);
 });

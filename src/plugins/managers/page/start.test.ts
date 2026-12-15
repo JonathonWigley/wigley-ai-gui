@@ -88,12 +88,13 @@ function titledRow(sessionId: string) {
 
 const MANAGER_ENTRY = { answersForms: false };
 
-// Initiative `managers/<name>`, its request `ask <name>`.
+// Initiative `managers/<name>`, its request `ask <name>`, with `fields` over it.
 function initiative(
   name: string,
   state: Initiative['state'],
   owner: string | null = null,
   waits: InitiativeWaits | null = null,
+  fields: Partial<Initiative> = {},
 ): Initiative {
   return {
     id: `managers/${name}`,
@@ -109,6 +110,7 @@ function initiative(
     origin: null,
     closed: null,
     unrouted: false,
+    ...fields,
   };
 }
 
@@ -961,29 +963,53 @@ describe('managersPagePart', () => {
     });
   });
 
-  // Breaks on a fold toggle that reaches another manager's session or none.
-  it('toggleHubFold_WithATarget_FlipsOnlyThatSessionsFold', () => {
-    const test = startOnHarness();
-    test.setRows(['m1', 'm2']);
-    test.setState({
-      managers: { m1: MANAGER_ENTRY, m2: MANAGER_ENTRY },
-      workers: {},
-      ended: {},
-    });
-    test.initiatives.set('m1', [initiative('d1', 'parked')]);
-    test.initiatives.set('m2', [initiative('d2', 'parked')]);
-    const m1 = buildHub(test, 'm1');
-    const m2 = buildHub(test, 'm2');
+  // Breaks on a fold toggle that reaches another manager's session, another fold or none, or on a fold id the hub has
+  // no fold for passing without the error that names the folds.
+  it.each([
+    { arg: 'reset', expected: { m1: ['ask r1'], m2: [], error: null } },
+    { arg: 'parked', expected: { m1: ['ask p1'], m2: [], error: null } },
+    { arg: 'done', expected: { m1: ['ask d1'], m2: [], error: null } },
+    {
+      arg: 'x',
+      expected: { m1: [], m2: [], error: 'no fold x: reset, parked, done' },
+    },
+  ])(
+    'toggleHubFold_WithATarget_FlipsOnlyThatSessionsFold ($arg)',
+    async ({ arg, expected }) => {
+      const test = startOnHarness();
+      test.setRows(['m1', 'm2']);
+      test.setState({
+        managers: { m1: MANAGER_ENTRY, m2: MANAGER_ENTRY },
+        workers: {},
+        ended: {},
+      });
+      // The harness clock reads 0, so a card closed at 0 is done today.
+      const folds = (suffix: string) => [
+        initiative(`r${suffix}`, 'parked', null, null, { until: 'reset' }),
+        initiative(`p${suffix}`, 'parked'),
+        initiative(`d${suffix}`, 'done', null, null, { closed: 0 }),
+      ];
+      test.initiatives.set('m1', folds('1'));
+      test.initiatives.set('m2', folds('2'));
+      const m1 = buildHub(test, 'm1');
+      const m2 = buildHub(test, 'm2');
 
-    void test.harness
-      .started()
-      .commands.toggleHubFold({ arg: 'parked', targetSessionId: 'm1' });
+      const error = await Promise.resolve()
+        .then(() =>
+          test.harness
+            .started()
+            .commands.toggleHubFold({ arg, targetSessionId: 'm1' }),
+        )
+        .then(
+          () => null,
+          (thrown: unknown) => (thrown as Error).message,
+        );
 
-    expect({ m1: foldedTexts(m1), m2: foldedTexts(m2) }).toEqual({
-      m1: ['ask d1'],
-      m2: [],
-    });
-  });
+      expect({ m1: foldedTexts(m1), m2: foldedTexts(m2), error }).toEqual(
+        expected,
+      );
+    },
+  );
 
   // Breaks if a change of the manager's mailbox view leaves the built hub without its hold, or a release leaves it.
   it('initiativesHub_FollowsTheStopHold', () => {
@@ -1006,8 +1032,8 @@ describe('managersPagePart', () => {
     });
   });
 
-  // Breaks on the hub matching a worker of another manager by its title, drawing an open initiative that waits on
-  // nothing, drawing on a session that is no manager, or missing a change of `managers.initiatives`.
+  // Breaks on the hub showing a linked worker of another manager, matching a worker by the card's owner rather than its
+  // rows, drawing on a session that is no manager, or missing a change of `managers.initiatives`.
   it('initiativesHub_MatchesOnlyTheManagersWorkers', () => {
     const test = startOnHarness();
     test.setRows(['m1', 'm2', 'w1', 'w2', 'p1']);
@@ -1020,7 +1046,7 @@ describe('managersPagePart', () => {
     const p1 = buildHub(test, 'p1');
 
     test.initiatives.set('m1', [
-      initiative('a', 'in progress', 'Fix login', REVIEW),
+      initiative('a', 'in progress', null, null, { rows: ['w1', 'w2'] }),
       initiative('b', 'routed', 'Gone boss work', REVIEW),
       initiative('c', 'in progress', 'Fix login'),
     ]);
@@ -1034,9 +1060,44 @@ describe('managersPagePart', () => {
       ]),
       p1: p1.children.length,
     }).toEqual({
-      cards: [['ask a', 'Fix login'], ['ask b']],
+      cards: [['ask b'], ['ask a', 'Fix login'], ['ask c']],
       p1: 0,
     });
+  });
+
+  // Breaks if the from line ignores `managers.domains`, names a row whose domains miss the origin ledger, takes a later
+  // row over the first in row order, or misses a change of the slot.
+  it('initiativesHub_FromLineFollowsTheDomains', () => {
+    const test = startOnHarness();
+    test.setRows(['m1', 'm2']);
+    test.setState({
+      managers: { m1: MANAGER_ENTRY, m2: MANAGER_ENTRY },
+      workers: {},
+      ended: {},
+    });
+    test.domains.set('m2', ['agent-learning']);
+    test.initiatives.set('m1', [
+      initiative('a', 'offered', null, null, {
+        waits: { kind: 'pick', text: null },
+        origin: { ledger: 'agent-learning', id: 'agent-learning/I7', words: 'w' },
+      }),
+    ]);
+    const m1 = buildHub(test, 'm1');
+    const fromText = () =>
+      findAll(m1, 'managers-initiative-from').map((line) => line.textContent);
+
+    const lines = [fromText()];
+    test.domains.set('m2', []);
+    lines.push(fromText());
+    test.domains.set('m2', ['agent-learning']);
+    test.domains.set('m1', ['managers', 'agent-learning']);
+    lines.push(fromText());
+
+    expect(lines).toEqual([
+      ['from Alpha'],
+      ['from agent-learning'],
+      ['from Docs'],
+    ]);
   });
 
   it('refusal_ToastsAndRejects', async () => {

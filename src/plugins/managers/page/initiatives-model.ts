@@ -1,59 +1,81 @@
-import {
-  INITIATIVE_WAITS_KINDS,
-  type Initiative,
-  type InitiativeWaitsKind,
-  needsYou,
-} from '../contract';
+import { type Initiative, type InitiativeWaitsKind, needsYou } from '../contract';
 
-// An initiative that needs the user, and the rows of the workers whose title is its owner.
-export interface InitiativeEntry {
+// Why a card needs the user: what it waits on, or `unrouted` for a capture the route gate gave up on.
+export type NeedsYouReason = InitiativeWaitsKind | 'unrouted';
+
+export interface NeedsYouEntry {
+  initiative: Initiative;
+  reason: NeedsYouReason;
+}
+
+// An open card that waits on nothing, with the rows of the manager's present workers linked to it, in link order.
+export interface InProgressEntry {
   initiative: Initiative;
   workerRowIds: readonly string[];
 }
 
-// The initiatives that wait on the user for one kind of thing.
-export interface InitiativeGroup {
-  kind: InitiativeWaitsKind;
-  entries: readonly InitiativeEntry[];
-}
-
-// A manager's initiatives as its hub shows them; an open one that waits on nothing, a done one and a dropped one are in none.
+// A manager's cards as its hub shows them, each in at most one bucket, every bucket in ledger order.
 export interface InitiativesModel {
-  groups: readonly InitiativeGroup[];
+  needsYou: readonly NeedsYouEntry[];
+  inProgress: readonly InProgressEntry[];
+  atReset: readonly Initiative[];
   parked: readonly Initiative[];
+  doneToday: readonly Initiative[];
 }
 
-// `initiatives` in ledger order: those that need the user grouped by what they wait on, a kind with none left out,
-// each with the rows of `workers` (the manager's own, in their order) whose title equals its owner; then the parked.
-// A done initiative is in none: the side bar shows current work, not a log.
+// `initiatives` in ledger order, bucketed: what needs the user, the open work that waits on nothing with its workers
+// among `workerRowIds` (the manager's own present rows), parked until the token reset, parked otherwise, and done at or
+// after `since`. A captured card that is not unrouted, a dropped or moved one, and one done before `since` are in none.
 export function initiativesModel(
   initiatives: readonly Initiative[],
-  workers: readonly { rowId: string; title: string }[],
+  workerRowIds: readonly string[],
+  since: number,
 ): InitiativesModel {
-  const waiting = initiatives.filter(needsYou);
-  const groups = INITIATIVE_WAITS_KINDS.map((kind) => ({
-    kind,
-    entries: waiting
-      .filter((initiative) => initiative.waits?.kind === kind)
-      .map((initiative) => entryOf(initiative, workers)),
-  })).filter(({ entries }) => entries.length > 0);
+  const present = new Set(workerRowIds);
+  const isParked = ({ state }: Initiative) => state === 'parked';
   return {
-    groups,
-    parked: initiatives.filter(({ state }) => state === 'parked'),
+    needsYou: initiatives.flatMap((initiative) =>
+      needsYou(initiative) && initiative.waits !== null
+        ? [
+            {
+              initiative,
+              reason: initiative.unrouted ? 'unrouted' : initiative.waits.kind,
+            },
+          ]
+        : [],
+    ),
+    inProgress: initiatives
+      .filter((initiative) => initiative.open && !needsYou(initiative))
+      .map((initiative) => ({
+        initiative,
+        workerRowIds: initiative.rows.filter((rowId) => present.has(rowId)),
+      })),
+    atReset: initiatives.filter(
+      (initiative) => isParked(initiative) && initiative.until === 'reset',
+    ),
+    parked: initiatives.filter(
+      (initiative) => isParked(initiative) && initiative.until !== 'reset',
+    ),
+    doneToday: initiatives.filter(
+      ({ state, closed }) =>
+        state === 'done' && closed !== null && closed >= since,
+    ),
   };
 }
 
-function entryOf(
-  initiative: Initiative,
-  workers: readonly { rowId: string; title: string }[],
-): InitiativeEntry {
-  return {
-    initiative,
-    workerRowIds: workers
-      .filter(
-        (worker) =>
-          initiative.owner !== null && worker.title === initiative.owner,
-      )
-      .map((worker) => worker.rowId),
-  };
+// The start of the local calendar day holding `now`.
+export function localMidnightOf(now: number): number {
+  const day = new Date(now);
+  day.setHours(0, 0, 0, 0);
+  return day.getTime();
+}
+
+// The start of the next local calendar day, built from the date parts so a DST day still lands on midnight.
+export function nextLocalMidnightOf(now: number): number {
+  const day = new Date(now);
+  return new Date(
+    day.getFullYear(),
+    day.getMonth(),
+    day.getDate() + 1,
+  ).getTime();
 }

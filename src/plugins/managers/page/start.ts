@@ -66,7 +66,11 @@ import {
   managerCardTags,
 } from './card-line';
 import { registerDemoSteps } from './demo-steps';
-import { createHubSections, type HubFoldId } from './hub-sections';
+import {
+  createHubSections,
+  HUB_FOLD_IDS,
+  isHubFoldId,
+} from './hub-sections';
 import { readManagersLayout } from './layout/read-managers-layout';
 import { workerLineFacts, workerLineText } from './worker-line';
 
@@ -140,10 +144,6 @@ interface HeldCard extends HeldWrapper {
   folded: readonly string[];
 }
 
-function isHubFoldId(arg: string): arg is HubFoldId {
-  return arg === 'parked';
-}
-
 function rowTitle(row: SessionRow): string {
   return editableTitle(row.titles) || row.label;
 }
@@ -199,12 +199,13 @@ function workersText(count: number): string {
 // while it runs), through the `managers.layout` layout. The commands act on the run's target, else its caller's
 // session, else the row in focus, through main, toasting a refusal and rejecting with it; `attach` with `''` opens the
 // manager picker first. Toasts a manager's end when it released any worker. Adds the manager hub's Initiatives section
-// through chat's `addSidePart` (`hub-sections.ts`), redrawn on each change of the managers, `managers.initiatives`, the
-// rows, their activities and the layouts; `toggleHubFold` acts on its run's target, else the focused pane's session
-// (`sessions.active`). Logs the section's counts, each manager's tags, each `at manager` mark and each worker line when
-// they change, the tick's draws aside, and each card's tags and folded workers when they change. Registers the demo
-// step, whose managers main shows, whose workers show workflow's sample flows, and whose first manager's hub shows
-// sample initiatives. Stop clears every tag and activity it set.
+// through chat's `addSidePart` (`hub-sections.ts`), redrawn on each change of the managers, `managers.initiatives`,
+// `managers.domains` (a relayed card's from line names the manager row whose domains hold its origin ledger), the rows,
+// their activities and the layouts, and at local midnight while Done today holds a card; `toggleHubFold` acts on its
+// run's target, else the focused pane's session (`sessions.active`), and flips one of its folds. Logs the section's
+// counts, each manager's tags, each `at manager` mark and each worker line when they change, the tick's draws aside,
+// and each card's tags and folded workers when they change. Registers the demo step, whose managers main shows, whose
+// workers show workflow's sample flows, and whose first manager's hub shows sample initiatives. Stop clears every tag and activity it set.
 export const managersPagePart: PagePart<typeof managersManifest> = {
   manifest: managersManifest,
   start(api: ManagersApi) {
@@ -632,6 +633,16 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         .map((row) => ({ rowId: row.sessionId, title: rowTitle(row) }));
     };
 
+    // The title of the first manager row, in row order, whose domains name `ledger`; null for none.
+    const managerTitleOf = (ledger: string): string | null => {
+      const managerId = [...rows.all().keys()].find(
+        (rowId) =>
+          Object.hasOwn(state().managers, rowId) &&
+          (domains.get(rowId) ?? []).includes(ledger),
+      );
+      return managerId === undefined ? null : titleOf(managerId);
+    };
+
     const hub = createHubSections({
       kit: kitServices,
       layoutParts,
@@ -640,12 +651,15 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       heldOf,
       initiativesOf,
       workersOf: workerRowsOf,
+      managerTitleOf,
       toneOf: (rowId) =>
         topActivity(activities.get(rowId) ?? [])?.tone ?? 'idle',
       titleOf,
       drawSlimParts: (parent, rowId) => sessions.drawSlimParts(parent, rowId),
       runFor: (id, arg, runSessions) =>
         api.commands.runFor(id, arg, runSessions),
+      now: () => services.clock.now(),
+      timers: services.timers,
     });
     chat.addSidePart(hub.initiatives);
     chat.addMessageTool(claudePluginToolName('auri', 'auri', TELL_USER));
@@ -699,7 +713,10 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       followCardTags();
       hub.changed();
     });
-    domains.on(() => followTags());
+    domains.on(() => {
+      followTags();
+      hub.changed();
+    });
     domainPending.on(() => followTags());
     activeSession.on(() => followCardTags());
     harnesses.on(() => followCardTags());
@@ -800,7 +817,6 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       activate: (sessionId) => sessions.activate(sessionId),
       workersOf: (managerId) =>
         workerRowsOf(managerId).map(({ rowId }) => rowId),
-      titleOf,
       showSample: (flow) => workflow.showSample(flow),
       showInitiatives: (managerId, samples) =>
         showSamples(sampleInitiatives, managerId, samples),
@@ -876,7 +892,9 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
             return;
           }
           if (!isHubFoldId(run.arg)) {
-            throw new Error(`no fold ${run.arg}: parked`);
+            throw new Error(
+              `no fold ${run.arg}: ${HUB_FOLD_IDS.join(', ')}`,
+            );
           }
           hub.toggleFold(sessionId, run.arg);
         },

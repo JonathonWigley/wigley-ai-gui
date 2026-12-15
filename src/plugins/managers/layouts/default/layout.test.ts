@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type {
   CardLineKit,
+  InitiativeFoldId,
   InitiativeFoldInput,
+  InitiativeGroupInput,
+  InProgressCardInput,
   ManagerCardLineInput,
   InitiativesInput,
   InitiativesKit,
+  NeedsYouCardInput,
 } from '../layout';
 import layout from './layout.js';
 
@@ -45,6 +49,8 @@ const fakeParts = {
   },
   statusDot: (parent: HTMLElement, status: string) =>
     part(parent, `dot:${status}`),
+  tag: (parent: HTMLElement, text: string, tone = 'neutral') =>
+    part(parent, `tag:${tone}:${text}`),
   workerChip: (parent: HTMLElement, rowId: string) =>
     part(parent, `chip:${rowId}`),
   openWorker(element: HTMLElement, rowId: string) {
@@ -79,43 +85,70 @@ function treeLines(root: FakeElement): string[] {
   return lines;
 }
 
-function fold(count: number, open: boolean): InitiativeFoldInput {
-  const items = Array.from({ length: count }, (_, index) => `parked ${index}`);
-  return { id: 'parked', title: 'Parked', count, open, items };
+function fold(
+  id: InitiativeFoldId,
+  title: string,
+  count: number,
+  open: boolean,
+): InitiativeFoldInput {
+  const items = Array.from({ length: count }, (_, index) => `${id} ${index}`);
+  return { id, title, count, open, items };
 }
 
-// An answer item with waits text and a worker, then a review group of an item with a worker and one with neither.
-const GROUPS: InitiativesInput['groups'] = [
+function needsYou(
+  items: NeedsYouCardInput[],
+): InitiativeGroupInput<NeedsYouCardInput> {
+  return { title: 'Needs you', items };
+}
+
+function inProgress(
+  items: InProgressCardInput[],
+): InitiativeGroupInput<InProgressCardInput> {
+  return { title: 'In progress', items };
+}
+
+// A relayed card with waits text, and a card with neither.
+const NEEDS_YOU_CARDS: NeedsYouCardInput[] = [
   {
-    id: 'answer',
-    title: 'Needs your answer',
-    items: [
-      {
-        title: 'Transport',
-        request: 'Move transport to relay',
-        waitsText: 'which retry policy',
-        workers: [{ rowId: 'w2', title: 'Relay', tone: 'idle' }],
-      },
-    ],
+    id: 'I52',
+    title: 'Retro build',
+    request: 'Check the stop hook in the retro build',
+    reason: 'pick',
+    reasonText: 'Pick now or backlog',
+    from: 'from Agent Learning',
+    waitsText: 'before the weekly retro',
   },
   {
-    id: 'review',
-    title: 'Needs your review',
-    items: [
-      {
-        title: 'Intake',
-        request: 'Build the intake tool',
-        waitsText: null,
-        workers: [{ rowId: 'w1', title: 'Intake Tool Plan', tone: 'running' }],
-      },
-      {
-        title: 'Docs pass',
-        request: 'Write the docs pass',
-        waitsText: null,
-        workers: [],
-      },
-    ],
+    id: 'I47',
+    title: 'Install 1.77.0',
+    request: 'Install the app 1.77.0',
+    reason: 'install',
+    reasonText: 'Install',
+    from: null,
+    waitsText: null,
   },
+];
+
+// A card with a worker, and one with none.
+const IN_PROGRESS_CARDS: InProgressCardInput[] = [
+  {
+    id: 'I29',
+    title: 'Board plan',
+    request: 'Build the enforced board',
+    workers: [{ rowId: 'w1', title: 'Board Plan', tone: 'running' }],
+  },
+  {
+    id: 'I31',
+    title: 'Rules revisit',
+    request: 'Revisit the follow-up rules',
+    workers: [],
+  },
+];
+
+const NO_FOLDS = [
+  fold('reset', 'At token reset', 0, false),
+  fold('parked', 'Parked', 0, false),
+  fold('done', 'Done today', 0, false),
 ];
 
 describe('default managers layout', () => {
@@ -152,66 +185,96 @@ describe('default managers layout', () => {
     });
   });
 
-  // Breaks if the stop hold is not drawn first as a group of one card, a group head joins its label and count or counts wrong, a card loses the request as its tooltip, waits
-  // text draws beside worker rows or a worker row loses its dot, title, chip or click, the empty line goes or hides the
-  // folds, a fold starts open, a zero-count fold draws, or an open fold's items land inside the foot.
+  // Breaks if the stop hold is not drawn first, a group head joins its label and count or counts wrong, a card loses
+  // its id, title, request tooltip or reason chip (or the chip's warning tone), the from line or waits text goes or
+  // swaps, a worker row loses its dot, title, chip or click, the empty line goes or draws beside the hold or a Needs
+  // you card, an empty group draws a head, a fold starts open, a zero-count fold draws, or an open fold's items land
+  // anywhere but under its own row.
   it.each<{ case: string; input: InitiativesInput; expected: string[] }>([
     {
-      case: 'groups of cards: waits text, worker rows, or neither',
-      input: { held: null, groups: GROUPS, folds: [fold(0, false)] },
+      case: 'a Needs you card and an In progress card',
+      input: {
+        held: null,
+        needsYou: needsYou(NEEDS_YOU_CARDS),
+        inProgress: inProgress(IN_PROGRESS_CARDS),
+        folds: NO_FOLDS,
+      },
       expected: [
         'managers-initiative-group div:',
         '  managers-initiative-group-head div:',
-        '     span:Needs your answer',
-        '    managers-initiative-group-count span:1',
-        '  managers-initiative div: title=Move transport to relay',
-        '    managers-initiative-title div:Transport',
-        '    managers-initiative-line div:which retry policy',
+        '     span:Needs you',
+        '    managers-initiative-group-count span:2',
+        '  managers-initiative div: title=Check the stop hook in the retro build',
+        '    managers-initiative-head div:',
+        '      managers-initiative-id span:I52',
+        '      managers-initiative-title span:Retro build',
+        '       tag:warning:Pick now or backlog',
+        '    managers-initiative-from div:from Agent Learning',
+        '    managers-initiative-line div:before the weekly retro',
+        '  managers-initiative div: title=Install the app 1.77.0',
+        '    managers-initiative-head div:',
+        '      managers-initiative-id span:I47',
+        '      managers-initiative-title span:Install 1.77.0',
+        '       tag:warning:Install',
         'managers-initiative-group div:',
         '  managers-initiative-group-head div:',
-        '     span:Needs your review',
+        '     span:In progress',
         '    managers-initiative-group-count span:2',
-        '  managers-initiative div: title=Build the intake tool',
-        '    managers-initiative-title div:Intake',
+        '  managers-initiative div: title=Build the enforced board',
+        '    managers-initiative-head div:',
+        '      managers-initiative-id span:I29',
+        '      managers-initiative-title span:Board plan',
         '    managers-initiative-worker div: (open w1)',
         '       dot:running',
-        '      managers-initiative-worker-title span:Intake Tool Plan',
+        '      managers-initiative-worker-title span:Board Plan',
         '       chip:w1',
-        '  managers-initiative div: title=Write the docs pass',
-        '    managers-initiative-title div:Docs pass',
+        '  managers-initiative div: title=Revisit the follow-up rules',
+        '    managers-initiative-head div:',
+        '      managers-initiative-id span:I31',
+        '      managers-initiative-title span:Rules revisit',
       ],
     },
     {
-      case: 'nothing needs you, then the fold closed with no items',
-      input: { held: null, groups: [], folds: [fold(1, false)] },
+      case: 'nothing needs you, then the folds stacked, an open one listing its items under its own row',
+      input: {
+        held: null,
+        needsYou: needsYou([]),
+        inProgress: inProgress([]),
+        folds: [
+          fold('reset', 'At token reset', 2, true),
+          fold('parked', 'Parked', 1, false),
+          fold('done', 'Done today', 1, true),
+        ],
+      },
       expected: [
         'managers-initiatives-empty div:Nothing needs you',
         'managers-initiative-folds div:',
+        '  managers-initiative-fold div: (toggle reset)',
+        '    managers-initiative-chevron span:▾',
+        '     span:At token reset · 2',
+        '  managers-initiative-folded div:reset 0',
+        '  managers-initiative-folded div:reset 1',
         '  managers-initiative-fold div: (toggle parked)',
         '    managers-initiative-chevron span:▸',
         '     span:Parked · 1',
-      ],
-    },
-    {
-      case: 'an open fold lists its items under the foot',
-      input: { held: null, groups: [], folds: [fold(2, true)] },
-      expected: [
-        'managers-initiatives-empty div:Nothing needs you',
-        'managers-initiative-folds div:',
-        '  managers-initiative-fold div: (toggle parked)',
+        '  managers-initiative-fold div: (toggle done)',
         '    managers-initiative-chevron span:▾',
-        '     span:Parked · 2',
-        'managers-initiative-folded div:parked 0',
-        'managers-initiative-folded div:parked 1',
+        '     span:Done today · 1',
+        '  managers-initiative-folded div:done 0',
       ],
     },
     {
-      case: 'none at all: a zero-count fold left out',
-      input: { held: null, groups: [], folds: [fold(0, true)] },
+      case: 'none at all: zero-count folds and empty groups left out',
+      input: {
+        held: null,
+        needsYou: needsYou([]),
+        inProgress: inProgress([]),
+        folds: NO_FOLDS.map((each) => ({ ...each, open: true })),
+      },
       expected: ['managers-initiatives-empty div:Nothing needs you'],
     },
     {
-      case: 'the hold first, its summary over its text, and no empty line',
+      case: 'the hold first, its summary over its text, then Needs you, and no empty line',
       input: {
         held: {
           title: 'Held messages',
@@ -219,7 +282,8 @@ describe('default managers layout', () => {
           summary: '2 messages wait since your stop',
           text: 'The manager moves on',
         },
-        groups: [],
+        needsYou: needsYou(NEEDS_YOU_CARDS.slice(1)),
+        inProgress: inProgress([]),
         folds: [],
       },
       expected: [
@@ -229,6 +293,38 @@ describe('default managers layout', () => {
         '    managers-initiative-group-count span:2',
         '  managers-initiative div:',
         '    managers-initiative-title div:2 messages wait since your stop',
+        '    managers-initiative-line div:The manager moves on',
+        'managers-initiative-group div:',
+        '  managers-initiative-group-head div:',
+        '     span:Needs you',
+        '    managers-initiative-group-count span:1',
+        '  managers-initiative div: title=Install the app 1.77.0',
+        '    managers-initiative-head div:',
+        '      managers-initiative-id span:I47',
+        '      managers-initiative-title span:Install 1.77.0',
+        '       tag:warning:Install',
+      ],
+    },
+    {
+      case: 'the hold alone: no empty line',
+      input: {
+        held: {
+          title: 'Held messages',
+          count: 1,
+          summary: '1 message waits since your stop',
+          text: 'The manager moves on',
+        },
+        needsYou: needsYou([]),
+        inProgress: inProgress([]),
+        folds: [],
+      },
+      expected: [
+        'managers-initiative-group div:',
+        '  managers-initiative-group-head div:',
+        '     span:Held messages',
+        '    managers-initiative-group-count span:1',
+        '  managers-initiative div:',
+        '    managers-initiative-title div:1 message waits since your stop',
         '    managers-initiative-line div:The manager moves on',
       ],
     },

@@ -2,8 +2,8 @@
 
 // The built-in managers look: a worker's slim line with its running time,
 // context, model and effort, a folded manager card's workers as small dark
-// cards of their title and compact chip, and a manager hub's stop hold and initiatives that need the
-// user, as cards under group heads.
+// cards of their title and compact chip, and a manager hub's stop hold and
+// cards under group heads, then its folds.
 
 /** @type {import('../layout').CompleteLayout} */
 const layout = {
@@ -21,17 +21,12 @@ const layout = {
     return { element };
   },
   // The stop hold first, as a group of one card: its summary over what
-  // clears it. Then each group: its head (label, then count) over a card per
-  // item, the card holding its title over its waits text, else a row per
-  // worker that has it (its dot, title and chip), else nothing, the request as
-  // its tooltip; a dim `Nothing needs you` with no hold and no group. Then a
-  // foot row of each fold that holds any, and the titles of each open one
-  // under it.
+  // clears it. Then Needs you, a dim `Nothing needs you` in its place with no
+  // hold and no card, then In progress, each group with a head (label, then
+  // count) over its cards and drawn only when it holds any. Then each fold
+  // that holds any, as a row with the titles of an open one under it.
   initiatives(parent, input, kit) {
     const element = kit.el(parent, 'div', 'managers-initiatives');
-    if (input.held === null && input.groups.length === 0) {
-      kit.el(element, 'div', 'managers-initiatives-empty', 'Nothing needs you');
-    }
     if (input.held !== null) {
       const groupElement = drawGroupHead(
         element,
@@ -43,32 +38,46 @@ const layout = {
       kit.el(card, 'div', 'managers-initiative-title', input.held.summary);
       kit.el(card, 'div', 'managers-initiative-line', input.held.text);
     }
-    for (const group of input.groups) {
+    const needsYou = input.needsYou.items;
+    if (input.held === null && needsYou.length === 0) {
+      kit.el(element, 'div', 'managers-initiatives-empty', 'Nothing needs you');
+    }
+    if (needsYou.length > 0) {
       const groupElement = drawGroupHead(
         element,
-        group.title,
-        group.items.length,
+        input.needsYou.title,
+        needsYou.length,
         kit,
       );
-      for (const item of group.items) {
-        drawInitiative(groupElement, item, kit);
+      for (const item of needsYou) {
+        drawNeedsYouCard(groupElement, item, kit);
+      }
+    }
+    const inProgress = input.inProgress.items;
+    if (inProgress.length > 0) {
+      const groupElement = drawGroupHead(
+        element,
+        input.inProgress.title,
+        inProgress.length,
+        kit,
+      );
+      for (const item of inProgress) {
+        drawInProgressCard(groupElement, item, kit);
       }
     }
     const folds = input.folds.filter((fold) => fold.count > 0);
     if (folds.length === 0) {
       return { element };
     }
-    const foot = kit.el(element, 'div', 'managers-initiative-folds');
+    const foldsElement = kit.el(element, 'div', 'managers-initiative-folds');
     for (const fold of folds) {
-      const row = kit.el(foot, 'div', 'managers-initiative-fold');
+      const row = kit.el(foldsElement, 'div', 'managers-initiative-fold');
       kit.el(row, 'span', 'managers-initiative-chevron', fold.open ? '▾' : '▸');
       kit.el(row, 'span', '', `${fold.title} · ${fold.count}`);
       kit.toggleFold(row, fold.id);
-    }
-    for (const fold of folds) {
       if (fold.open) {
         for (const item of fold.items) {
-          kit.el(element, 'div', 'managers-initiative-folded', item);
+          kit.el(foldsElement, 'div', 'managers-initiative-folded', item);
         }
       }
     }
@@ -93,18 +102,49 @@ function drawGroupHead(parent, title, count, kit) {
 }
 
 /**
+ * A card appended to `parent`, its request as its tooltip, holding its first
+ * line: the id, then the title taking the rest.
  * @param {HTMLElement} parent
- * @param {import('../layout').InitiativeInput} item
+ * @param {{ id: string, title: string, request: string }} item
  * @param {import('../layout').InitiativesKit} kit
+ * @returns {{ card: HTMLElement, head: HTMLElement }}
  */
-function drawInitiative(parent, item, kit) {
+function drawCard(parent, item, kit) {
   const card = kit.el(parent, 'div', 'managers-initiative');
   card.title = item.request;
-  kit.el(card, 'div', 'managers-initiative-title', item.title);
+  const head = kit.el(card, 'div', 'managers-initiative-head');
+  kit.el(head, 'span', 'managers-initiative-id', item.id);
+  kit.el(head, 'span', 'managers-initiative-title', item.title);
+  return { card, head };
+}
+
+/**
+ * The reason chip ends the first line; the from line, then the waits text,
+ * under it.
+ * @param {HTMLElement} parent
+ * @param {import('../layout').NeedsYouCardInput} item
+ * @param {import('../layout').InitiativesKit} kit
+ */
+function drawNeedsYouCard(parent, item, kit) {
+  const { card, head } = drawCard(parent, item, kit);
+  kit.tag(head, item.reasonText, 'warning');
+  if (item.from !== null) {
+    kit.el(card, 'div', 'managers-initiative-from', item.from);
+  }
   if (item.waitsText !== null) {
     kit.el(card, 'div', 'managers-initiative-line', item.waitsText);
-    return;
   }
+}
+
+/**
+ * A row per worker under the first line: its dot, title and chip, a click
+ * opening its row.
+ * @param {HTMLElement} parent
+ * @param {import('../layout').InProgressCardInput} item
+ * @param {import('../layout').InitiativesKit} kit
+ */
+function drawInProgressCard(parent, item, kit) {
+  const { card } = drawCard(parent, item, kit);
   for (const worker of item.workers) {
     const line = kit.el(card, 'div', 'managers-initiative-worker');
     kit.statusDot(line, worker.tone);

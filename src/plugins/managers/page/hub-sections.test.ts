@@ -17,65 +17,66 @@ import { intakeOpen } from '../contract.test-support';
 import defaultLayout from '../layouts/default/layout.js';
 import type { CompleteLayout, Layout } from '../layouts/layout';
 import { managersManifest } from '../manifest';
-import { createHubSections } from './hub-sections';
+import { createHubSections, type HubFoldId } from './hub-sections';
+import { nextLocalMidnightOf } from './initiatives-model';
 
-// Initiative `managers/<name>`, its request `ask <name>`.
+// The fakes' clock: 15:30 local on 2026-12-14.
+const NOW = new Date(2026, 11, 14, 15, 30).getTime();
+const MIDNIGHT = nextLocalMidnightOf(NOW);
+
+// Initiative `managers/<name>`, its request `ask <name>`, with `fields` over it.
 function initiative(
   name: string,
   state: Initiative['state'],
-  owner: string | null = null,
-  waits: InitiativeWaits | null = null,
-  title: string | null = null,
+  fields: Partial<Initiative> = {},
 ): Initiative {
   return {
     id: `managers/${name}`,
     text: `ask ${name}`,
-    title,
+    title: null,
     state,
     open: intakeOpen(state),
-    owner,
-    waits,
+    owner: null,
+    waits: null,
     updated: '2026-12-02T10:00:00Z',
     rows: [],
     until: null,
     origin: null,
     closed: null,
     unrouted: false,
+    ...fields,
   };
 }
 
-const REVIEW: InitiativeWaits = { kind: 'review', text: null };
-
-function doneOnes(count: number): Initiative[] {
-  return Array.from({ length: count }, (_, index) =>
-    initiative(`d${index + 1}`, 'done'),
-  );
-}
-
-function parkedOnes(count: number): Initiative[] {
-  return Array.from({ length: count }, (_, index) =>
-    initiative(`p${index + 1}`, 'parked'),
-  );
+function waiting(
+  kind: InitiativeWaits['kind'],
+  text: string | null = null,
+): { waits: InitiativeWaits } {
+  return { waits: { kind, text } };
 }
 
 // What the fakes answer: the manager sessions, each held one's waiting count, each manager's workers and initiatives,
-// and each row's tone.
+// each row's tone, the manager title of each ledger, and the clock.
 interface World {
   managers: Set<string>;
   held: Map<string, number>;
   workers: Map<string, { rowId: string; title: string }[]>;
   initiatives: Map<string, Initiative[]>;
   tones: Map<string, ActivityTone>;
+  managerTitles: Map<string, string>;
+  now: number;
 }
 
 // The sections over fakes, the Initiatives part built for each of `sessionIds` in its own frame. Each `drawSlimParts`
 // writes `chip <row>` and is recorded in `chips`; each `runFor` is recorded in `runs`, a fold toggle passed on to the
-// sections.
+// sections; each pending timer is in `timers` with the time it is due.
 function setUp(world: World, sessionIds: readonly string[]) {
   const chips: { rowId: string; isDisposed: boolean }[] = [];
   const runs: [string, unknown, CommandSessions][] = [];
   const summaries = new Map<string, string | null>();
   const logs: string[] = [];
+  const timers = new Map<number, { run: () => void; at: number }>();
+  let nextHandle = 1;
   const log = () => undefined;
   const hub = createHubSections({
     kit: {
@@ -100,6 +101,7 @@ function setUp(world: World, sessionIds: readonly string[]) {
     heldOf: (managerId) => world.held.get(managerId) ?? null,
     initiativesOf: (managerId) => world.initiatives.get(managerId) ?? [],
     workersOf: (managerId) => world.workers.get(managerId) ?? [],
+    managerTitleOf: (ledger) => world.managerTitles.get(ledger) ?? null,
     toneOf: (rowId) => world.tones.get(rowId) ?? 'idle',
     titleOf: (rowId) => rowId,
     drawSlimParts(parent, rowId) {
@@ -116,24 +118,44 @@ function setUp(world: World, sessionIds: readonly string[]) {
       runs.push([id, arg, sessions]);
       const target = sessions.targetSessionId;
       if (id === 'managers.toggleHubFold' && target !== undefined) {
-        hub.toggleFold(target, arg as 'parked');
+        hub.toggleFold(target, arg as HubFoldId);
       }
       return Promise.resolve();
+    },
+    now: () => world.now,
+    timers: {
+      set(run, ms) {
+        const handle = nextHandle++;
+        timers.set(handle, { run, at: world.now + ms });
+        return handle;
+      },
+      clear(handle) {
+        timers.delete(handle);
+      },
     },
   });
   const frames = new Map(
     sessionIds.map((sessionId) => {
       const parent = document.createElement('div');
-      hub.initiatives.build(parent, sessionId, {
+      const built = hub.initiatives.build(parent, sessionId, {
         setSummary: (text) => summaries.set(sessionId, text),
       });
-      return [sessionId, asFake(parent)];
+      return [sessionId, { frame: asFake(parent), built }];
     }),
   );
-  return { hub, world, frames, chips, runs, summaries, logs };
+  return { hub, world, frames, chips, runs, summaries, logs, timers };
 }
 
 type Hub = ReturnType<typeof setUp>;
+
+// Runs each pending timer at the time it is due.
+function fireTimers(hub: Hub) {
+  for (const [handle, { run, at }] of [...hub.timers]) {
+    hub.timers.delete(handle);
+    hub.world.now = at;
+    run();
+  }
+}
 
 // The first element of `className` in `sessionId`'s frame whose text holds `text`.
 function first(
@@ -142,8 +164,8 @@ function first(
   className: string,
   text = '',
 ): FakeElement {
-  const frame = hub.frames.get(sessionId);
-  const found = (frame === undefined ? [] : findAll(frame, className)).find(
+  const held = hub.frames.get(sessionId);
+  const found = (held === undefined ? [] : findAll(held.frame, className)).find(
     (each) => each.textContent.includes(text),
   );
   if (found === undefined) {
@@ -152,32 +174,37 @@ function first(
   return found;
 }
 
-// One body child as text lines: a group as `head <label> <count>` then each card as `card <title> (<tooltip>)` over
-// its `line <text>` or each `worker <dot> <title> [<chip>]`; the folds' foot as a `fold <chevron><text>` each;
-// `item <text>`; or the empty text.
+// One body child as text lines: a group as `head <label> <count>` then each card; the folds as a `fold
+// <chevron><text>` per row and an `item <text>` per title an open one lists; or the empty text.
 function lineTexts(line: FakeElement): string[] {
   const has = (name: string) => line.classList.contains(name);
   if (has('managers-initiative-group')) {
     return line.children.flatMap(groupLineTexts);
   }
   if (has('managers-initiative-folds')) {
-    return line.children.map((fold) => `fold ${fold.textContent}`);
-  }
-  if (has('managers-initiative-folded')) {
-    return [`item ${line.textContent}`];
+    return line.children.map((each) =>
+      each.classList.contains('managers-initiative-fold')
+        ? `fold ${each.textContent}`
+        : `item ${each.textContent}`,
+    );
   }
   return [line.textContent];
 }
 
+// A card as `card <id> <title> [<chip>] (<tooltip>)` (the hold's as `card <summary> (<tooltip>)`) over its from line,
+// each `line <text>` and each `worker <dot> <title> [<chip>]`.
 function groupLineTexts(line: FakeElement): string[] {
   if (line.classList.contains('managers-initiative-group-head')) {
     const [label, count] = line.children;
     return [`head ${label.textContent} ${count.textContent}`];
   }
-  const [title, ...rest] = line.children;
+  const [head, ...rest] = line.children;
   return [
-    `card ${title.textContent} (${line.title})`,
+    `card ${headText(head)} (${line.title})`,
     ...rest.map((each) => {
+      if (each.classList.contains('managers-initiative-from')) {
+        return each.textContent;
+      }
       if (each.classList.contains('managers-initiative-line')) {
         return `line ${each.textContent}`;
       }
@@ -189,11 +216,22 @@ function groupLineTexts(line: FakeElement): string[] {
   ];
 }
 
-// What each frame shows, its summary, the runs and which chips live.
+function headText(head: FakeElement): string {
+  if (!head.classList.contains('managers-initiative-head')) {
+    return head.textContent;
+  }
+  const [id] = findAll(head, 'managers-initiative-id');
+  const [title] = findAll(head, 'managers-initiative-title');
+  const [chip] = findAll(head, 'ui-tag');
+  const chipText = chip === undefined ? '' : ` [${chip.textContent}]`;
+  return `${id.textContent} ${title.textContent}${chipText}`;
+}
+
+// What each frame shows, its summary, the runs, which chips live and when each pending timer is due.
 function capture(hub: Hub) {
   const sections: Record<string, { summary: string | null; body: string[] }> =
     {};
-  for (const [sessionId, frame] of hub.frames) {
+  for (const [sessionId, { frame }] of hub.frames) {
     const [root] = frame.children;
     sections[sessionId] = {
       summary: hub.summaries.get(sessionId) ?? null,
@@ -210,6 +248,7 @@ function capture(hub: Hub) {
     disposedChips: hub.chips
       .filter((chip) => chip.isDisposed)
       .map((chip) => chip.rowId),
+    timers: [...hub.timers.values()].map(({ at }) => at),
   };
 }
 
@@ -222,25 +261,56 @@ function worldOf(overrides: Partial<World>): World {
       [
         'm1',
         [
-          initiative('A', 'in progress', 'Intake Tool Plan', REVIEW, 'Intake'),
-          initiative('B', 'new', null, REVIEW),
-          initiative('C', 'in progress', 'Intake Tool Plan'),
-          initiative('P', 'parked'),
+          initiative('I1', 'in progress', {
+            title: 'Intake',
+            ...waiting('review'),
+            rows: ['w1'],
+          }),
+          initiative('I2', 'routed', { rows: ['w1'] }),
+          initiative('I3', 'new'),
+          initiative('I4', 'parked', { until: 'reset' }),
+          initiative('I5', 'parked'),
+          initiative('I6', 'done', { closed: NOW - 1 }),
         ],
       ],
     ]),
     tones: new Map([['w1', 'running']]),
+    managerTitles: new Map(),
+    now: NOW,
     ...overrides,
   };
 }
 
-// `worldOf`'s m1: two open initiatives waiting on review, one under way that waits on nothing, one parked.
+// `worldOf`'s m1: one card waiting on review, two in progress (one with its worker), and one in each fold.
 const MANAGER_BODY = [
-  'head Needs your review 2',
-  'card Intake (ask A)',
+  'head Needs you 1',
+  'card I1 Intake [Review] (ask I1)',
+  'head In progress 2',
+  'card I2 ask I2 (ask I2)',
   'worker running Intake Tool Plan [chip w1]',
-  'card ask B (ask B)',
+  'card I3 ask I3 (ask I3)',
+  'fold ▸At token reset · 1',
   'fold ▸Parked · 1',
+  'fold ▸Done today · 1',
+];
+
+const FOLD_TITLES: Record<HubFoldId, string> = {
+  reset: 'At token reset',
+  parked: 'Parked',
+  done: 'Done today',
+};
+
+// The lines of fold `id` holding one card titled `item`, open when it is the `opened` fold.
+function foldLines(id: HubFoldId, item: string, opened: HubFoldId): string[] {
+  return id === opened
+    ? [`fold ▾${FOLD_TITLES[id]} · 1`, `item ${item}`]
+    : [`fold ▸${FOLD_TITLES[id]} · 1`];
+}
+
+const HOLD_LINES = [
+  'head Held messages 2',
+  'card 2 messages wait since your stop ()',
+  'line The manager moves on once it judges what you stopped it on closed',
 ];
 
 beforeEach(() => {
@@ -252,10 +322,11 @@ afterEach(() => {
 });
 
 describe('createHubSections', () => {
-  // Breaks if the section shows on a worker or after an untag, an item that waits on nothing or an under-way one is
-  // counted or drawn, a group head loses its count, waits text draws beside worker rows, an untitled item or fold
-  // item loses its request, the empty line goes while folds draw, the fold state leaks across sessions, a click opens
-  // nothing, a change draws nothing, or a chip subscription outlives its draw.
+  // Breaks if the section shows on a worker or after an untag, a card lands in the wrong group or none, a hidden
+  // capture is drawn or counted, a reason chip, the from line or a worker row goes or reads wrong, the hold is not
+  // first or is counted twice, the empty line goes, the fold state leaks across sessions or fold ids, a click opens
+  // nothing, a change draws nothing, a chip subscription outlives its draw, or the midnight timer is left pending, is
+  // never armed, fires at the wrong time or redraws nothing.
   it.each<{
     case: string;
     world: World;
@@ -265,26 +336,33 @@ describe('createHubSections', () => {
     expected: Record<string, unknown>[];
   }>([
     {
-      case: 'a manager draws with summary and log',
+      case: 'a manager draws Needs you, In progress and the folds, with summary and log',
       world: worldOf({}),
       steps: [],
       expected: [
         {
-          sections: { m1: { summary: '2 need you', body: MANAGER_BODY } },
-          logs: ['initiatives m1: 2 need you, 1 parked'],
+          sections: { m1: { summary: '1 need you', body: MANAGER_BODY } },
+          logs: [
+            'initiatives m1: 1 need you, 2 in progress, 1 at token reset, 1 parked, 1 done today',
+          ],
         },
       ],
     },
     {
-      case: 'waits text draws in place of the workers',
+      case: "every reason chip's text",
       world: worldOf({
         initiatives: new Map([
           [
             'm1',
             [
-              initiative('A', 'in progress', 'Intake Tool Plan', {
-                kind: 'answer',
-                text: 'which retry policy',
+              initiative('I1', 'routed', waiting('answer')),
+              initiative('I2', 'routed', waiting('review')),
+              initiative('I3', 'routed', waiting('input')),
+              initiative('I4', 'offered', waiting('pick')),
+              initiative('I5', 'routed', waiting('install')),
+              initiative('I6', 'captured', {
+                ...waiting('input'),
+                unrouted: true,
               }),
             ],
           ],
@@ -295,15 +373,61 @@ describe('createHubSections', () => {
         {
           sections: {
             m1: {
-              summary: '1 need you',
+              summary: '6 need you',
               body: [
-                'head Needs your answer 1',
-                'card ask A (ask A)',
-                'line which retry policy',
+                'head Needs you 6',
+                'card I1 ask I1 [Answer] (ask I1)',
+                'card I2 ask I2 [Review] (ask I2)',
+                'card I3 ask I3 [Input] (ask I3)',
+                'card I4 ask I4 [Pick now or backlog] (ask I4)',
+                'card I5 ask I5 [Install] (ask I5)',
+                'card I6 ask I6 [Unrouted] (ask I6)',
               ],
             },
           },
-          liveChips: [],
+        },
+      ],
+    },
+    {
+      case: "the from line names the origin's manager, else its ledger, over the waits text",
+      world: worldOf({
+        managerTitles: new Map([['agent-learning', 'Agent Learning']]),
+        initiatives: new Map([
+          [
+            'm1',
+            [
+              initiative('I1', 'offered', {
+                ...waiting('pick', 'before the retro'),
+                origin: {
+                  ledger: 'agent-learning',
+                  id: 'agent-learning/I7',
+                  words: 'w',
+                },
+              }),
+              initiative('I2', 'offered', {
+                ...waiting('pick'),
+                origin: { ledger: 'builds', id: 'builds/I3', words: 'w' },
+              }),
+            ],
+          ],
+        ]),
+      }),
+      steps: [],
+      expected: [
+        {
+          sections: {
+            m1: {
+              summary: '2 need you',
+              body: [
+                'head Needs you 2',
+                'card I1 ask I1 [Pick now or backlog] (ask I1)',
+                'from Agent Learning',
+                'line before the retro',
+                'card I2 ask I2 [Pick now or backlog] (ask I2)',
+                'from builds',
+              ],
+            },
+          },
         },
       ],
     },
@@ -314,52 +438,16 @@ describe('createHubSections', () => {
       expected: [
         {
           sections: {
-            m1: {
-              summary: '3 need you',
-              body: [
-                'head Held messages 2',
-                'card 2 messages wait since your stop ()',
-                'line The manager moves on once it judges what you stopped it on closed',
-                ...MANAGER_BODY,
-              ],
-            },
+            m1: { summary: '2 need you', body: [...HOLD_LINES, ...MANAGER_BODY] },
           },
         },
       ],
     },
     {
-      case: 'a held manager with nothing else needing you draws no empty line',
-      world: worldOf({
-        held: new Map([['m1', 1]]),
-        initiatives: new Map([['m1', []]]),
-      }),
-      steps: [],
-      expected: [
-        {
-          sections: {
-            m1: {
-              summary: '1 need you',
-              body: [
-                'head Held messages 1',
-                'card 1 message waits since your stop ()',
-                'line The manager moves on once it judges what you stopped it on closed',
-              ],
-            },
-          },
-        },
-      ],
-    },
-    {
-      case: 'no manager draws nothing',
-      world: worldOf({ managers: new Set() }),
-      steps: [],
-      expected: [{ sections: { m1: { summary: null, body: [] } } }],
-    },
-    {
-      case: 'none needing you: summary null, the empty line, then the Parked fold alone',
+      case: 'nothing needs you: the empty line, then In progress',
       world: worldOf({
         initiatives: new Map([
-          ['m1', [initiative('C', 'in progress'), ...parkedOnes(2)]],
+          ['m1', [initiative('I2', 'routed', { rows: ['w1', 'w9'] })]],
         ]),
       }),
       steps: [],
@@ -368,26 +456,39 @@ describe('createHubSections', () => {
           sections: {
             m1: {
               summary: null,
-              body: ['Nothing needs you', 'fold ▸Parked · 2'],
+              body: [
+                'Nothing needs you',
+                'head In progress 1',
+                'card I2 ask I2 (ask I2)',
+                'worker running Intake Tool Plan [chip w1]',
+              ],
             },
           },
         },
       ],
     },
     {
-      case: 'done initiatives draw no fold and no count',
+      case: 'a hidden capture is neither drawn nor counted',
       world: worldOf({
         initiatives: new Map([
-          ['m1', [initiative('C', 'in progress'), ...doneOnes(2)]],
+          ['m1', [initiative('I1', 'captured', waiting('input'))]],
         ]),
       }),
       steps: [],
       expected: [
         {
           sections: { m1: { summary: null, body: ['Nothing needs you'] } },
-          logs: ['initiatives m1: 0 need you, 0 parked'],
+          logs: [
+            'initiatives m1: 0 need you, 0 in progress, 0 at token reset, 0 parked, 0 done today',
+          ],
         },
       ],
+    },
+    {
+      case: 'no manager draws nothing',
+      world: worldOf({ managers: new Set() }),
+      steps: [],
+      expected: [{ sections: { m1: { summary: null, body: [] } }, timers: [] }],
     },
     {
       case: 'tag then untag shows then hides',
@@ -404,28 +505,31 @@ describe('createHubSections', () => {
       ],
       expected: [
         { sections: { m1: { summary: null, body: [] } } },
-        { sections: { m1: { summary: '2 need you', body: MANAGER_BODY } } },
+        { sections: { m1: { summary: '1 need you', body: MANAGER_BODY } } },
         { sections: { m1: { summary: null, body: [] } }, liveChips: [] },
       ],
     },
-    {
-      case: 'toggle opens one fold of one session',
+    ...(['reset', 'parked', 'done'] as const).map((id) => ({
+      case: `toggle opens one fold of one session (${id})`,
       world: worldOf({
         managers: new Set(['m1', 'm2']),
+        workers: new Map(),
         initiatives: new Map([
           [
             'm1',
             [
-              initiative('p1', 'parked', null, null, 'First parked'),
-              initiative('p2', 'parked'),
+              initiative('I1', 'parked', { until: 'reset', title: 'Reset 1' }),
+              initiative('I2', 'parked', { title: 'Parked 1' }),
+              initiative('I3', 'done', { closed: NOW, title: 'Done 1' }),
             ],
           ],
-          ['m2', parkedOnes(1)],
+          ['m2', [initiative('I4', 'parked', { until: 'reset' })]],
         ]),
       }),
       sessionIds: ['m1', 'm2'],
       steps: [
-        (hub) => first(hub, 'm1', 'managers-initiative-fold', 'Parked').click(),
+        (hub: Hub) =>
+          first(hub, 'm1', 'managers-initiative-fold', FOLD_TITLES[id]).click(),
       ],
       expected: [
         {},
@@ -435,18 +539,56 @@ describe('createHubSections', () => {
               summary: null,
               body: [
                 'Nothing needs you',
-                'fold ▾Parked · 2',
-                'item First parked',
-                'item ask p2',
+                ...foldLines('reset', 'Reset 1', id),
+                ...foldLines('parked', 'Parked 1', id),
+                ...foldLines('done', 'Done 1', id),
               ],
             },
             m2: {
               summary: null,
-              body: ['Nothing needs you', 'fold ▸Parked · 1'],
+              body: ['Nothing needs you', 'fold ▸At token reset · 1'],
             },
           },
         },
       ],
+    })),
+    {
+      case: 'midnight: the timer fires at the next local midnight and the redraw counts zero',
+      world: worldOf({}),
+      steps: [fireTimers],
+      expected: [
+        { timers: [MIDNIGHT] },
+        {
+          sections: {
+            m1: {
+              body: MANAGER_BODY.filter(
+                (line) => line !== 'fold ▸Done today · 1',
+              ),
+            },
+          },
+          logs: [
+            'initiatives m1: 1 need you, 2 in progress, 1 at token reset, 1 parked, 1 done today',
+            'initiatives m1: 1 need you, 2 in progress, 1 at token reset, 1 parked, 0 done today',
+          ],
+          timers: [],
+        },
+      ],
+    },
+    {
+      case: 'rearm: armed once a card closes today, cleared when the last holder disposes',
+      world: worldOf({
+        initiatives: new Map([['m1', [initiative('I1', 'routed')]]]),
+      }),
+      steps: [
+        (hub) => {
+          hub.world.initiatives.set('m1', [
+            initiative('I1', 'done', { closed: NOW }),
+          ]);
+          hub.hub.changed();
+        },
+        (hub) => hub.frames.get('m1')?.built.dispose?.(),
+      ],
+      expected: [{ timers: [] }, { timers: [MIDNIGHT] }, { timers: [] }],
     },
     {
       case: 'an initiatives change redraws',
@@ -454,7 +596,7 @@ describe('createHubSections', () => {
       steps: [
         (hub) => {
           hub.world.initiatives.set('m1', [
-            initiative('E', 'routed', null, { kind: 'input', text: null }),
+            initiative('I7', 'routed', waiting('input')),
           ]);
           hub.hub.changed();
         },
@@ -465,18 +607,19 @@ describe('createHubSections', () => {
           sections: {
             m1: {
               summary: '1 need you',
-              body: ['head Needs your input 1', 'card ask E (ask E)'],
+              body: ['head Needs you 1', 'card I7 ask I7 [Input] (ask I7)'],
             },
           },
           logs: [
-            'initiatives m1: 2 need you, 1 parked',
-            'initiatives m1: 1 need you, 0 parked',
+            'initiatives m1: 1 need you, 2 in progress, 1 at token reset, 1 parked, 1 done today',
+            'initiatives m1: 1 need you, 0 in progress, 0 at token reset, 0 parked, 0 done today',
           ],
+          timers: [],
         },
       ],
     },
     {
-      case: "a worker line's click runs sessions.selectRow with the row id",
+      case: "a worker row's click runs sessions.selectRow with the row id",
       world: worldOf({}),
       steps: [(hub) => first(hub, 'm1', 'managers-initiative-worker').click()],
       expected: [{}, { runs: [['sessions.selectRow', 'w1', {}]] }],
@@ -496,10 +639,13 @@ describe('createHubSections', () => {
       ],
     },
     {
-      case: 'dispose disposes them',
+      case: 'dispose disposes them and clears the timer',
       world: worldOf({}),
       steps: [(hub) => hub.hub.dispose()],
-      expected: [{}, { liveChips: [], disposedChips: ['w1'] }],
+      expected: [
+        { timers: [MIDNIGHT] },
+        { liveChips: [], disposedChips: ['w1'], timers: [] },
+      ],
     },
   ])(
     'hubSections_Initiatives ($case)',

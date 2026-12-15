@@ -7,7 +7,8 @@ import {
   sampleFlow,
   type SessionFlow,
 } from '../../workflow/contract';
-import type { Initiative, InitiativeWaits } from '../contract';
+import { cardIdOf, type Initiative, UNROUTED_PREFIX } from '../contract';
+import { localMidnightOf } from './initiatives-model';
 
 export interface ManagersPageDemoDeps {
   // sessions.showOnly
@@ -16,8 +17,6 @@ export interface ManagersPageDemoDeps {
   activate(sessionId: string): void;
   // The workers linked to the manager whose rows `sessions.rows` holds.
   workersOf(managerId: string): string[];
-  // A row's title.
-  titleOf(rowId: string): string;
   // workflow.showSample
   showSample(flow: SessionFlow): Disposable;
   // Shows `initiatives` in the manager's hub in place of its ledger's until the dispose.
@@ -38,74 +37,84 @@ const INITIATIVES_SECTION = 'managers.initiatives';
 // The messages the first manager's sample stop hold keeps.
 const SAMPLE_HELD = 2;
 
+// The demo manager's ledger, which its sample card ids name.
+const SAMPLE_LEDGER = 'managers';
+const OPEN_STATES: readonly Initiative['state'][] = [
+  'new',
+  'routed',
+  'in progress',
+  'offered',
+];
+
+// Sample card `I<n>` of the demo manager's ledger, its title its request, waiting on nothing unless `fields` say so.
 function sampleInitiative(
   id: string,
-  text: string,
-  title: string | null,
+  title: string,
   state: Initiative['state'],
-  open: boolean,
-  owner: string | null,
-  waits: InitiativeWaits | null,
+  fields: Partial<Initiative> = {},
 ): Initiative {
   return {
-    id,
-    text,
+    id: cardIdOf(SAMPLE_LEDGER, id),
+    text: title,
     title,
     state,
-    open,
-    owner,
-    waits,
+    open: OPEN_STATES.includes(state),
+    owner: null,
+    waits: null,
     updated: '2026-12-02T09:00:00Z',
     rows: [],
     until: null,
     origin: null,
     closed: null,
     unrouted: false,
+    ...fields,
   };
 }
 
-// The first manager's sample initiatives: three open, the first two owned by its first two workers (no one's when it
-// has fewer) and the third by no one, the first waiting on the user's review, the second on an answer it names and the
-// third on nothing; then one parked.
-function sampleInitiatives(workerTitles: readonly string[]): Initiative[] {
-  const ownerAt = (index: number) => workerTitles.at(index) ?? null;
+// The first manager's sample cards, one or more in every group and fold of its hub, worker 1 and 2 being its first two
+// worker rows (left out of `rows` when it has fewer); the last was done the day before `now`, so it shows nowhere.
+function sampleInitiatives(
+  workerIds: readonly string[],
+  now: number,
+): Initiative[] {
+  const rowsAt = (index: number) => workerIds.slice(index, index + 1);
   return [
-    sampleInitiative(
-      'managers/I1',
-      'Remove the TUI',
-      'Remove the TUI',
-      'in progress',
-      true,
-      ownerAt(0),
-      { kind: 'review', text: null },
-    ),
-    sampleInitiative(
-      'managers/I2',
-      'Move transport to relay',
-      'Transport to relay',
-      'routed',
-      true,
-      ownerAt(1),
-      { kind: 'answer', text: 'which retry policy' },
-    ),
-    sampleInitiative(
-      'managers/I3',
-      'Write the ACP adapter',
-      null,
-      'new',
-      true,
-      null,
-      null,
-    ),
-    sampleInitiative(
-      'managers/I4',
-      'Theme the settings page',
-      'Theme the settings page',
-      'parked',
-      false,
-      null,
-      null,
-    ),
+    sampleInitiative('I52', 'Retro build: stop-hook check', 'offered', {
+      waits: { kind: 'pick', text: null },
+      origin: {
+        ledger: 'agent-learning',
+        id: cardIdOf('agent-learning', 'I12'),
+        words: 'check the stop hook in the retro build',
+      },
+    }),
+    sampleInitiative('I29', 'Enforced board plan', 'in progress', {
+      waits: { kind: 'review', text: null },
+      rows: rowsAt(0),
+    }),
+    sampleInitiative('I47', 'Install the app 1.77.0', 'routed', {
+      waits: { kind: 'install', text: null },
+    }),
+    sampleInitiative('I53', 'Check the nightly build logs', 'captured', {
+      waits: {
+        kind: 'input',
+        text: `${UNROUTED_PREFIX}: your manager has not sorted this message yet`,
+      },
+      unrouted: true,
+    }),
+    sampleInitiative('I48', 'Worker status fix', 'in progress', {
+      rows: rowsAt(0),
+    }),
+    sampleInitiative('I31', 'Follow-up rules revisit', 'routed', {
+      rows: rowsAt(1),
+    }),
+    sampleInitiative('I40', 'Queue the weekly retro', 'parked', {
+      until: 'reset',
+    }),
+    sampleInitiative('I41', 'Theme the settings page', 'parked'),
+    sampleInitiative('I45', 'Wake rule fix', 'done', { closed: now }),
+    sampleInitiative('I19', 'Old capture fix', 'done', {
+      closed: localMidnightOf(now) - 1,
+    }),
   ];
 }
 
@@ -167,7 +176,7 @@ export function registerDemoSteps(
     order: 25,
     title: 'Managers',
     caption:
-      "Manager sessions hold their workers in the Managers section, each worker nested under its manager with its workflow chip; a manager's card is one row of its name, profile and Needs you, and folded it lists its workers as small cards. A manager's hub lists what needs you: the messages your stop holds, then the initiatives, with the workers that have them.",
+      "Manager sessions hold their workers in the Managers section, each worker nested under its manager with its workflow chip; a manager's card is one row of its name, profile and Needs you, and folded it lists its workers as small cards. A manager's hub lists what needs you, each with why, then the work in progress with the workers on it, then the folds At token reset, Parked and Done today.",
     files: [
       'src/plugins/managers/page/start.ts',
       'src/plugins/managers/page/hub-sections.ts',
@@ -202,14 +211,14 @@ export function registerDemoSteps(
         const workers = managers.flatMap((managerId) =>
           deps.workersOf(managerId),
         );
-        const bossTitles = deps
-          .workersOf(boss)
-          .map((workerId) => deps.titleOf(workerId));
         samples = [
           ...workers.map((workerId, index) =>
             deps.showSample(workerSample(workerId, index, context)),
           ),
-          deps.showInitiatives(boss, sampleInitiatives(bossTitles)),
+          deps.showInitiatives(
+            boss,
+            sampleInitiatives(deps.workersOf(boss), services.clock.now()),
+          ),
           deps.showHeld(boss, SAMPLE_HELD),
         ];
       };

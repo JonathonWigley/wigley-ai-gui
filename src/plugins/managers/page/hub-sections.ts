@@ -1,3 +1,4 @@
+import type { Timers } from '../../../contracts/ambient';
 import type { CommandId, CommandSessions } from '../../../contracts/commands';
 import type { ActivityTone } from '../../../contracts/contributions';
 import type { Disposable } from '../../../contracts/disposable';
@@ -17,26 +18,41 @@ import type { LayoutParts } from '../../../shared/page/layout-host/layout-parts'
 import { qualify } from '../../../shared/plugin-manifests';
 import type { ChatSidePart, ChatSideSection } from '../../chat/contract';
 import { sessionsSelectRowCommand } from '../../sessions/contract';
-import type { Initiative, InitiativeWaitsKind } from '../contract';
+import type { Initiative } from '../contract';
 import type {
   CompleteLayout,
   HeldInput,
   HubKit,
-  InitiativeFoldInput,
+  InitiativeFoldId,
   InitiativesInput,
+  InitiativeWorkerInput,
   Layout,
   ManagersPart,
 } from '../layouts/layout';
 import { managersManifest } from '../manifest';
-import { initiativesModel } from './initiatives-model';
+import {
+  initiativesModel,
+  type InitiativesModel,
+  localMidnightOf,
+  type NeedsYouReason,
+  nextLocalMidnightOf,
+} from './initiatives-model';
 
-export type HubFoldId = InitiativeFoldInput['id'];
+export type HubFoldId = InitiativeFoldId;
+
+// The hub's folds, in the order they draw.
+export const HUB_FOLD_IDS: readonly HubFoldId[] = ['reset', 'parked', 'done'];
+
+export function isHubFoldId(arg: string): arg is HubFoldId {
+  return (HUB_FOLD_IDS as readonly string[]).includes(arg);
+}
 
 // What the hub sections read. `isManager` answers whether a session is a tagged manager, the demo's included;
 // `heldOf` how many messages a manager's stop hold keeps, null while none is up; `initiativesOf` a manager's
-// initiatives in ledger order; `workersOf` its workers whose rows the side bar holds,
-// in row order, by their titles; `toneOf` the tone of the activity a row shows, `idle` for none; `titleOf` a row's
-// title for the log. `drawSlimParts` is sessions' export, and `runFor` runs a command for a click.
+// initiatives in ledger order; `workersOf` its workers whose rows the side bar holds, in row order, by their titles;
+// `managerTitleOf` the title of the manager row whose domains name a ledger, null for none; `toneOf` the tone of the
+// activity a row shows, `idle` for none; `titleOf` a row's title for the log. `drawSlimParts` is sessions' export,
+// `runFor` runs a command for a click, and `now` and `timers` place the local day Done today shows.
 export interface HubSectionsDeps {
   kit: OwnerKitServices;
   layoutParts: Pick<LayoutParts<Layout, CompleteLayout>, 'draw' | 'pick'>;
@@ -45,6 +61,7 @@ export interface HubSectionsDeps {
   heldOf(managerId: string): number | null;
   initiativesOf(managerId: string): readonly Initiative[];
   workersOf(managerId: string): readonly { rowId: string; title: string }[];
+  managerTitleOf(ledger: string): string | null;
   toneOf(rowId: string): ActivityTone;
   titleOf(rowId: string): string;
   drawSlimParts(parent: HTMLElement, rowId: string): Disposable;
@@ -53,13 +70,15 @@ export interface HubSectionsDeps {
     arg: unknown,
     sessions: CommandSessions,
   ): Promise<unknown>;
+  now(): number;
+  timers: Timers;
 }
 
 // The manager hub's sections, each drawn through the managers layout on a tagged manager's session and nothing on any
 // other session, so chat hides it there. `initiatives` draws the manager's initiatives (the `initiatives` part).
-// `changed` redraws each built section whose input or layout changed since its last draw; `toggleFold` opens or folds
-// one manager session's Parked fold for the app run, doing nothing on a session that is no manager; `dispose`
-// disposes every draw.
+// `changed` redraws each built section whose input or layout changed since its last draw, as local midnight does while
+// a drawn Done today fold holds a card; `toggleFold` opens or folds one of a manager session's folds for the app run,
+// doing nothing on a session that is no manager; `dispose` disposes every draw.
 export interface HubSections {
   initiatives: ChatSidePart;
   changed(): void;
@@ -68,11 +87,12 @@ export interface HubSections {
 }
 
 // What one section draws on a manager session: its input as text to compare draws by, the section's summary, the
-// counts the log shows, and the draw.
+// counts the log shows, how many cards its Done today fold holds, and the draw.
 interface SectionDraw {
   inputText: string;
   summary: string | null;
   logText: string;
+  doneToday: number;
   draw(parent: HTMLElement): DrawnPart<ManagersPart>;
 }
 
@@ -84,8 +104,8 @@ interface SectionKind {
   drawOf(managerId: string): SectionDraw | null;
 }
 
-// A frame chat handed a section's `build` with its session, the part drawn into it last, and the input and layout
-// that draw used, `'hidden'` for a session where it draws nothing.
+// A frame chat handed a section's `build` with its session, the part drawn into it last, the input and layout that
+// draw used, `'hidden'` for a session where it draws nothing, and the Done today cards of that input.
 interface HeldSection {
   kind: SectionKind;
   sessionId: string;
@@ -94,15 +114,22 @@ interface HeldSection {
   drawn: DrawnPart<ManagersPart> | null;
   drawnInput: string | null;
   drawnLayout: unknown;
+  doneToday: number;
 }
 
 const HIDDEN_INPUT = 'hidden';
-const GROUP_TITLES: Record<InitiativeWaitsKind, string> = {
-  answer: 'Needs your answer',
-  review: 'Needs your review',
-  input: 'Needs your input',
-  pick: 'Needs your pick',
-  install: 'Needs your install',
+const REASON_TEXTS: Record<NeedsYouReason, string> = {
+  answer: 'Answer',
+  review: 'Review',
+  input: 'Input',
+  pick: 'Pick now or backlog',
+  install: 'Install',
+  unrouted: 'Unrouted',
+};
+const FOLD_TITLES: Record<HubFoldId, string> = {
+  reset: 'At token reset',
+  parked: 'Parked',
+  done: 'Done today',
 };
 const TOGGLE_HUB_FOLD = qualify(managersManifest.id, 'toggleHubFold');
 
@@ -120,20 +147,20 @@ export function heldInput(waiting: number | null): HeldInput | null {
 }
 
 function needYouOf(input: InitiativesInput): number {
-  const held = input.held === null ? 0 : 1;
-  return input.groups.reduce((sum, { items }) => sum + items.length, held);
+  return (input.held === null ? 0 : 1) + input.needsYou.items.length;
 }
 
-// The Initiatives summary: `<n> need you`, n the stop hold, counted once, and the items across the groups; null at 0.
+// The Initiatives summary: `<n> need you`, n the stop hold, counted once, and the Needs you cards; null at 0.
 function initiativesSummary(input: InitiativesInput): string | null {
   const needYou = needYouOf(input);
   return needYou === 0 ? null : `${needYou} need you`;
 }
 
-// The Initiatives log text: how many need the user and each fold's count.
+// The Initiatives log text: how many need the user, how many are in progress, and each fold's count.
 function initiativesLogText(input: InitiativesInput): string {
   return [
     `${needYouOf(input)} need you`,
+    `${input.inProgress.items.length} in progress`,
     ...input.folds.map(({ title, count }) => `${count} ${title.toLowerCase()}`),
   ].join(', ');
 }
@@ -143,6 +170,17 @@ function initiativeTitle(initiative: Initiative): string {
   return initiative.title ?? initiative.text;
 }
 
+// The item part of a card id (`I52` of `managers/I52`), the whole id when it has no `/`.
+function cardItemId(initiative: Initiative): string {
+  return initiative.id.slice(initiative.id.lastIndexOf('/') + 1);
+}
+
+function foldCardsOf(
+  model: InitiativesModel,
+): Record<HubFoldId, readonly Initiative[]> {
+  return { reset: model.atReset, parked: model.parked, done: model.doneToday };
+}
+
 // Draws the manager hub's sections, logging a manager's counts when they change and each fold toggle.
 export function createHubSections(deps: HubSectionsDeps): HubSections {
   const held = new Set<HeldSection>();
@@ -150,6 +188,8 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
   const openFolds = new Map<string, Set<HubFoldId>>();
   // Each section's log text, as last logged, by `<log label>|<session>`.
   const loggedTexts = new Map<string, string>();
+  // The timer that redraws at local midnight, null while none is pending.
+  let midnightTimer: number | null = null;
 
   const run = (id: CommandId, arg: unknown, sessions: CommandSessions) => {
     deps.runFor(id, arg, sessions).catch((error: unknown) => {
@@ -168,37 +208,55 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
     },
   });
 
-  const initiativesInputOf = (managerId: string): InitiativesInput => {
-    const workers = deps.workersOf(managerId);
-    const titles = new Map(workers.map(({ rowId, title }) => [rowId, title]));
-    const model = initiativesModel(deps.initiativesOf(managerId), workers);
-    const isOpen = (id: HubFoldId) =>
-      openFolds.get(managerId)?.has(id) ?? false;
+  const fromOf = (initiative: Initiative): string | null => {
+    const origin = initiative.origin;
+    if (origin === null) {
+      return null;
+    }
+    return `from ${deps.managerTitleOf(origin.ledger) ?? origin.ledger}`;
+  };
+
+  const initiativesInputOf = (
+    managerId: string,
+    model: InitiativesModel,
+    titles: ReadonlyMap<string, string>,
+  ): InitiativesInput => {
+    const workerOf = (rowId: string): InitiativeWorkerInput => ({
+      rowId,
+      title: titles.get(rowId) ?? rowId,
+      tone: deps.toneOf(rowId),
+    });
+    const foldCards = foldCardsOf(model);
     return {
       held: heldInput(deps.heldOf(managerId)),
-      groups: model.groups.map(({ kind, entries }) => ({
-        id: kind,
-        title: GROUP_TITLES[kind],
-        items: entries.map(({ initiative, workerRowIds }) => ({
+      needsYou: {
+        title: 'Needs you',
+        items: model.needsYou.map(({ initiative, reason }) => ({
+          id: cardItemId(initiative),
           title: initiativeTitle(initiative),
           request: initiative.text,
+          reason,
+          reasonText: REASON_TEXTS[reason],
+          from: fromOf(initiative),
           waitsText: initiative.waits?.text ?? null,
-          workers: workerRowIds.map((rowId) => ({
-            rowId,
-            title: titles.get(rowId) ?? rowId,
-            tone: deps.toneOf(rowId),
-          })),
         })),
+      },
+      inProgress: {
+        title: 'In progress',
+        items: model.inProgress.map(({ initiative, workerRowIds }) => ({
+          id: cardItemId(initiative),
+          title: initiativeTitle(initiative),
+          request: initiative.text,
+          workers: workerRowIds.map(workerOf),
+        })),
+      },
+      folds: HUB_FOLD_IDS.map((id) => ({
+        id,
+        title: FOLD_TITLES[id],
+        count: foldCards[id].length,
+        open: openFolds.get(managerId)?.has(id) ?? false,
+        items: foldCards[id].map(initiativeTitle),
       })),
-      folds: [
-        {
-          id: 'parked',
-          title: 'Parked',
-          count: model.parked.length,
-          open: isOpen('parked'),
-          items: model.parked.map(initiativeTitle),
-        },
-      ],
     };
   };
 
@@ -206,11 +264,22 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
     layoutKey: 'initiatives',
     logLabel: 'initiatives',
     drawOf(managerId) {
-      const input = initiativesInputOf(managerId);
+      const workers = deps.workersOf(managerId);
+      const model = initiativesModel(
+        deps.initiativesOf(managerId),
+        workers.map(({ rowId }) => rowId),
+        localMidnightOf(deps.now()),
+      );
+      const input = initiativesInputOf(
+        managerId,
+        model,
+        new Map(workers.map(({ rowId, title }) => [rowId, title])),
+      );
       return {
         inputText: JSON.stringify(input),
         summary: initiativesSummary(input),
         logText: initiativesLogText(input),
+        doneToday: model.doneToday.length,
         draw: (parent) =>
           deps.layoutParts.draw(
             'initiatives',
@@ -265,7 +334,30 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
     }
   };
 
-  const draw = (holder: HeldSection) => {
+  // Arms the midnight redraw while any held section's last draw holds a Done today card, and clears it once none does.
+  const rearm = () => {
+    const doneToday = [...held].reduce(
+      (sum, holder) => sum + holder.doneToday,
+      0,
+    );
+    if (doneToday === 0) {
+      if (midnightTimer !== null) {
+        deps.timers.clear(midnightTimer);
+        midnightTimer = null;
+      }
+      return;
+    }
+    if (midnightTimer !== null) {
+      return;
+    }
+    const now = deps.now();
+    midnightTimer = deps.timers.set(() => {
+      midnightTimer = null;
+      drawEach([...held]);
+    }, nextLocalMidnightOf(now) - now);
+  };
+
+  const drawSection = (holder: HeldSection) => {
     const shown = deps.isManager(holder.sessionId)
       ? holder.kind.drawOf(holder.sessionId)
       : null;
@@ -279,6 +371,7 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
     clear(holder);
     holder.drawnInput = inputText;
     holder.drawnLayout = layout;
+    holder.doneToday = shown?.doneToday ?? 0;
     if (shown === null) {
       logCounts(holder, null);
       holder.section.setSummary(null);
@@ -287,6 +380,14 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
     holder.drawn = shown.draw(holder.parent);
     holder.section.setSummary(shown.summary);
     logCounts(holder, shown.logText);
+  };
+
+  const draw = (holder: HeldSection) => {
+    try {
+      drawSection(holder);
+    } finally {
+      rearm();
+    }
   };
 
   const drawEach = (holders: readonly HeldSection[]) =>
@@ -306,6 +407,7 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
         drawn: null,
         drawnInput: null,
         drawnLayout: null,
+        doneToday: 0,
       };
       held.add(holder);
       draw(holder);
@@ -314,7 +416,11 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
           held.delete(holder);
           const drawn = holder.drawn;
           holder.drawn = null;
-          drawn?.dispose();
+          try {
+            drawn?.dispose();
+          } finally {
+            rearm();
+          }
         },
       };
     };
@@ -347,11 +453,15 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
     dispose() {
       const holders = [...held];
       held.clear();
-      callEach(holders, (holder) => {
-        const drawn = holder.drawn;
-        holder.drawn = null;
-        drawn?.dispose();
-      });
+      try {
+        callEach(holders, (holder) => {
+          const drawn = holder.drawn;
+          holder.drawn = null;
+          drawn?.dispose();
+        });
+      } finally {
+        rearm();
+      }
     },
   };
 }
