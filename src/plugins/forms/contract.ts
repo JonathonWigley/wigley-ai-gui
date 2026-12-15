@@ -325,6 +325,10 @@ export interface Round {
   // only the items it called out; absent means the round is whole. Outside
   // the fingerprint and the body.
   returned?: ReturnedRound;
+  // The Initiatives card ids (`<ledger>/I<n>`) the form asks about, as the
+  // asking agent named them, duplicates dropped; absent for none. Outside the
+  // fingerprint and the body.
+  cards?: readonly string[];
 }
 
 // A round a reviewer returned with callouts: `whole` the round the user
@@ -987,6 +991,23 @@ export const formsHeldSlot: KeyedSlotKey<
   'main',
   'forms'
 > = { id: 'forms.held', process: 'main', kind: 'keyed' };
+
+// A shown round that names Initiatives cards, keyed in `formsCardsSlot` by
+// its owner's row id.
+export interface RoundCards {
+  roundId: string;
+  heading: string;
+  cards: readonly string[];
+}
+
+// Each agents' round that names cards, keyed by its owner's row id, in show
+// order, from when it shows to the user until it closes; a key with no rounds
+// is deleted.
+export const formsCardsSlot: KeyedSlotKey<
+  readonly RoundCards[],
+  'main',
+  'forms'
+> = { id: 'forms.cards', process: 'main', kind: 'keyed' };
 
 // The page part's exports and events.
 

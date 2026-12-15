@@ -138,6 +138,12 @@ const ROUND_LAYOUT_DESCRIPTION =
   'forms.layout setting draws what neither names. A name the folder lacks ' +
   'fails the call with the names it holds.';
 
+const ROUND_CARDS_DESCRIPTION =
+  'Manager sessions: the ids of the Initiatives cards this form asks the ' +
+  'user about (<ledger>/I<n>, such as managers/I29). Each shows in the ' +
+  "user's Needs you while the form is open with the user, until it is " +
+  'answered or cancelled. Other sessions leave it out.';
+
 const COLLECT_LAST_ROUND_DESCRIPTION =
   "Return a finished form's answers, or re-attach to a form open in the " +
   "app. Takes no required arguments. With 'round_id', it returns that " +
@@ -418,6 +424,11 @@ export function formsTools(kinds: readonly MainItemKind[]): ToolDefinition[] {
               'Inline markdown only.',
           },
           layout: { type: 'string', description: ROUND_LAYOUT_DESCRIPTION },
+          cards: {
+            type: 'array',
+            items: { type: 'string' },
+            description: ROUND_CARDS_DESCRIPTION,
+          },
           ...Object.fromEntries(
             kinds.map((kind) => [kind.spec.argsKey, kind.describe()]),
           ),

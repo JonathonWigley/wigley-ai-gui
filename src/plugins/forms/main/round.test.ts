@@ -280,7 +280,7 @@ describe('parseRound', () => {
       const message = roundError(args);
 
       expect(message).toContain(
-        "'heading', 'overview', 'layout', 'notices', 'findings', " +
+        "'heading', 'overview', 'layout', 'cards', 'notices', 'findings', " +
           "'memory_reviews', and 'questions'",
       );
     },
@@ -334,6 +334,56 @@ describe('parseRound', () => {
       expect(roundError({ heading: 'H', [key]: 'one item' })).toContain(key);
     },
   );
+
+  // Breaks if a malformed card id passes, a duplicate is kept, or an empty
+  // list leaves a `cards` key on the round.
+  it.each<{ case: string; cards: unknown; outcome: unknown }>([
+    { case: 'absent', cards: undefined, outcome: undefined },
+    { case: 'empty', cards: [], outcome: undefined },
+    {
+      case: 'a duplicate',
+      cards: ['managers/I29', 'game/I3', 'managers/I29'],
+      outcome: ['managers/I29', 'game/I3'],
+    },
+    {
+      case: 'not a list',
+      cards: 'managers/I29',
+      outcome:
+        "ask_round's cards must be a list of card ids such as managers/I29.",
+    },
+    {
+      case: 'no I before the number',
+      cards: ['managers/I29', 'managers/29'],
+      outcome:
+        "ask_round's cards entry 2 ('managers/29') is not a card id such as managers/I29.",
+    },
+    {
+      case: 'no ledger',
+      cards: ['I29'],
+      outcome:
+        "ask_round's cards entry 1 ('I29') is not a card id such as managers/I29.",
+    },
+    {
+      case: 'not a string',
+      cards: [7],
+      outcome:
+        "ask_round's cards entry 1 ('7') is not a card id such as managers/I29.",
+    },
+  ])('parseRound_Cards: $case', ({ cards, outcome }) => {
+    const args = {
+      heading: 'H',
+      questions: [question()],
+      ...(cards === undefined ? {} : { cards }),
+    };
+    let parsed: unknown;
+    try {
+      parsed = parseRound(BUILT_IN_KINDS, args).cards;
+    } catch {
+      parsed = roundError(args);
+    }
+
+    expect(parsed).toEqual(outcome);
+  });
 
   it.each([
     {
@@ -1820,6 +1870,15 @@ describe('fingerprint', () => {
     ).toBe(base);
   });
 
+  it('ignores the cards', () => {
+    expect(
+      fingerprint(
+        BUILT_IN_KINDS,
+        parseRound(BUILT_IN_KINDS, args({ cards: ['managers/I29'] })),
+      ),
+    ).toBe(fingerprint(BUILT_IN_KINDS, parseRound(BUILT_IN_KINDS, args())));
+  });
+
   it('changes with the summary', () => {
     const reworded = args({
       questions: [question({ ...BASE_QUESTION, summary: 'Which name loses?' })],
@@ -2725,6 +2784,16 @@ describe('a returned round', () => {
     );
   });
 
+  // Breaks if a round the reviewer returns drops the cards its whole round
+  // names, so they leave the user's Needs you while it shows.
+  it('returnedRound_KeepsTheCards', () => {
+    const whole = { ...shownOf(), cards: ['managers/I29'] };
+
+    expect(
+      returnedRound(BUILT_IN_KINDS, whole, firstBody(), CALLOUTS).cards,
+    ).toEqual(['managers/I29']);
+  });
+
   // Breaks if the returned form's draft loses the user's earlier answer or
   // form note, or takes another item's answer.
   it('shownBodyOf_Returned_DraftsTheEarlierAnswers', () => {
@@ -3543,7 +3612,7 @@ describe('a registered kind', () => {
   it('lists its argsKey after questions in the unknown-field error', () => {
     expect(errorUnder(kinds, { ...args, extra: 1 })).toBe(
       "ask_round got unknown field(s): extra. It takes 'heading', " +
-        "'overview', 'layout', 'notices', 'findings', 'memory_reviews', " +
+        "'overview', 'layout', 'cards', 'notices', 'findings', 'memory_reviews', " +
         "'questions', and 'polls'.",
     );
   });

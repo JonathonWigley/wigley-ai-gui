@@ -4,6 +4,7 @@ import { errorText } from '../../../shared/error-text';
 import type { MailKind, RowMail } from '../../mailbox/contract';
 import type { HookHandler } from '../../sessions/contract';
 import { heldCountText } from './hold-note';
+import type { StopGateEvent } from './stop-gate';
 
 export const COMPLETION_CHECK_HOOK = 'managers.completionCheck';
 
@@ -45,11 +46,7 @@ export interface CompletionCheckDeps {
   log: PluginLog;
 }
 
-// What the tracker hears of a session: a turn that started, a live agent event, and the turn's end.
-export type CompletionCheckEvent =
-  | { type: 'turnStarted'; turn: number }
-  | { type: 'agentEvent'; event: AgentEvent }
-  | { type: 'turnFinished' };
+export type CompletionCheckEvent = StopGateEvent;
 
 export interface CompletionCheck {
   note(sessionId: string, event: CompletionCheckEvent): void;

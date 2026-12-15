@@ -1,3 +1,4 @@
+import type { AgentEvent } from '../../../contracts/agent';
 import type { Timers } from '../../../contracts/ambient';
 import type { Git } from '../../../contracts/git';
 import type { PluginLog } from '../../../contracts/log';
@@ -20,7 +21,6 @@ import type {
   TerminalAction,
 } from '../../mailbox/contract';
 import type { HookHandler } from '../../sessions/contract';
-import type { CompletionCheckEvent } from './completion-check';
 
 export const STOP_GATE_HOOK = 'managers.stopGate';
 
@@ -72,8 +72,14 @@ export interface StopGateDeps {
   log: PluginLog;
 }
 
+// What the gate hears of a session: a turn that started, a live agent event, and the turn's end.
+export type StopGateEvent =
+  | { type: 'turnStarted'; turn: number }
+  | { type: 'agentEvent'; event: AgentEvent }
+  | { type: 'turnFinished' };
+
 export interface StopGate {
-  note(sessionId: string, event: CompletionCheckEvent): void;
+  note(sessionId: string, event: StopGateEvent): void;
   handler: HookHandler;
   // The last outcome of a stop the gate blocked or let through, until an event carrying it is sent.
   outcomeOf(workerId: string): GateOutcome | null;

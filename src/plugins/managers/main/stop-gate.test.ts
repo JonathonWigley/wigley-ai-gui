@@ -17,10 +17,10 @@ import type {
   TerminalAction,
 } from '../../mailbox/contract';
 import type { SessionInfo } from '../../sessions/contract';
-import type { CompletionCheckEvent } from './completion-check';
 import {
   createStopGate,
   SILENT_STOP_LINE,
+  type StopGateEvent,
   sentToManager,
   terminalActionOf,
 } from './stop-gate';
@@ -130,7 +130,7 @@ function sent(
   return { message, receipts: [] };
 }
 
-function wrote(path: string, agentId = MAIN_AGENT_ID): CompletionCheckEvent {
+function wrote(path: string, agentId = MAIN_AGENT_ID): StopGateEvent {
   return {
     type: 'agentEvent',
     event: { type: 'fileWritten', at: 1, agentId, path },
@@ -144,7 +144,7 @@ function wrote(path: string, agentId = MAIN_AGENT_ID): CompletionCheckEvent {
 // through.
 interface Stop {
   at: number;
-  wrote?: CompletionCheckEvent[];
+  wrote?: StopGateEvent[];
   startFacts?: SessionFacts;
   facts: SessionFacts | 'never';
   mail?: RowMail[];

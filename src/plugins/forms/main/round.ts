@@ -38,9 +38,12 @@ import { lookOf, lookQuestions } from './kinds/question/question-look';
 import { isJsonObject, type JsonObject } from '../../../shared/json';
 
 const LAYOUT_PATH: RoundErrorPath = { at: 'field', field: 'layout' };
+const CARDS_PATH: RoundErrorPath = { at: 'field', field: 'cards' };
 
 // The round's own fields, before the kinds' lists.
-const ROUND_OWN_FIELDS = ['heading', 'overview', 'layout'];
+const ROUND_OWN_FIELDS = ['heading', 'overview', 'layout', 'cards'];
+
+const CARD_ID = /^[^/\s]+\/I[1-9][0-9]*$/;
 
 export type FinishedOutcome = RoundEnd['kind'];
 
@@ -182,6 +185,7 @@ export function parseRound(
     });
   }
   const layout = parseLayoutField(args, LAYOUT_PATH);
+  const cards = parseCards(args.cards);
   const items: Record<string, unknown[]> = {};
   const bodyKeys: Record<string, string> = {};
   let itemCount = 0;
@@ -205,7 +209,30 @@ export function parseRound(
     layout,
     items,
     bodyKeys,
+    ...(cards.length > 0 ? { cards } : {}),
   };
+}
+
+// The round's card ids in the order sent, duplicates dropped; [] when absent.
+function parseCards(raw: unknown): string[] {
+  if (raw === undefined) {
+    return [];
+  }
+  if (!Array.isArray(raw)) {
+    throw new RoundError({
+      path: CARDS_PATH,
+      problem: 'cards must be a list of card ids such as managers/I29.',
+    });
+  }
+  raw.forEach((entry: unknown, index) => {
+    if (typeof entry !== 'string' || !CARD_ID.test(entry)) {
+      throw new RoundError({
+        path: CARDS_PATH,
+        problem: `cards entry ${index + 1} ('${String(entry)}') is not a card id such as managers/I29.`,
+      });
+    }
+  });
+  return [...new Set(raw as string[])];
 }
 
 function requireKnownLayout(
@@ -439,6 +466,7 @@ export function returnedRound(
       ? { repeat: { ...repeat, index: repeatAt } }
       : {}),
     returned,
+    ...(whole.cards !== undefined ? { cards: whole.cards } : {}),
   };
 }
 

@@ -31,6 +31,9 @@ look. This skill gives each item's fields and what each holds; the agent's own s
   session the app cannot wake, such as a terminal session, it waits for the answers. It takes `heading` (one line naming
   what the form settles), `overview` (one or two short sentences: the work underway, then what this form focuses
   on), an optional `layout`, and the lists `questions`, `findings`, `memory_reviews` and `notices`. A form holds at least one item.
+- `ask_round` also takes an optional `cards` list. A manager session names in it the Initiatives cards (`managers/I29`)
+  the form asks about, and each shows in the user's Needs you while the form is open, until it is answered or
+  cancelled. Other sessions leave it out.
 - The `auri` server's `collect_last_round` tool takes an optional `round_id`. With `round_id` it returns that form's
   answers once it is finished; while the form is open it returns outcome `open` at once in a session the app started,
   and re-attaches and waits in any other. Without `round_id` it returns the oldest finished form not yet returned,

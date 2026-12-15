@@ -154,7 +154,7 @@ const ERROR_ROWS: ErrorRow[] = [
     args: 'not a dict',
     expected:
       "ask_round takes an object with 'heading', 'overview', 'layout', " +
-      "'notices', 'findings', 'memory_reviews', and 'questions'. Each list " +
+      "'cards', 'notices', 'findings', 'memory_reviews', and 'questions'. Each list " +
       'is optional, but ' +
       'the form needs at least one item.',
   },
@@ -163,7 +163,7 @@ const ERROR_ROWS: ErrorRow[] = [
     args: { heading: 'H', questions: [question()], extra: 1 },
     expected:
       'ask_round got unknown field(s): extra. It takes ' +
-      "'heading', 'overview', 'layout', 'notices', 'findings', " +
+      "'heading', 'overview', 'layout', 'cards', 'notices', 'findings', " +
       "'memory_reviews', and 'questions'.",
   },
   {

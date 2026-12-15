@@ -54,6 +54,7 @@ import type { AgentFormType } from '../../../contracts/agent-forms';
 import {
   type AnswersPayload,
   type FormBody,
+  formsCardsSlot,
   type FormsChannel,
   formsConfirmsSlot,
   type FormsMainExports,
@@ -64,6 +65,7 @@ import {
   LOOK_VERDICTS_FILE,
   type MainItemKind,
   type Round,
+  type RoundCards,
   SAVED_ROUNDS_FOLDER,
 } from '../contract';
 import { FINDING_ORIGIN_SPECS, findingOrigins } from '../finding-origins';
@@ -104,6 +106,7 @@ import { withResearchRequired } from './research-required';
 import { createReviewHold, ownerTitle } from './review';
 import { createReviewTools } from './review-tools';
 import { approvedActionsOfRecord, recommendedBody } from './round';
+import { withRoundCards } from './round-cards';
 import {
   autoAnsweredPayload,
   createRoundType,
@@ -164,7 +167,9 @@ const ASK_ROUND_RULES: readonly AskRoundRule[] = [
 // agents' or the confirm service shows a round of the session, by its app id,
 // after the call, until `signal` aborts. Only the agents' service routes its
 // rounds through `hold`, the review hold over sessions' presenter routes,
-// which writes the rounds and the answers it holds into `held`; `forms` is
+// which writes the rounds and the answers it holds into `held`; it shows
+// through `withRoundCards`, which writes each shown round's cards into
+// `cards`; `forms` is
 // that service behind the load wait, the layout check, the ask_round rules
 // (ASK_ROUND_RULES) and the research check for an owner whose rounds `hold`
 // holds for review; `agents` is the service
@@ -187,6 +192,7 @@ function createForms(
   layoutNames: () => readonly string[],
   tracker: ConfirmTracker,
   held: KeyedSlotWriter<readonly HeldRound[]>,
+  cards: KeyedSlotWriter<readonly RoundCards[]>,
 ): {
   forms: FormsService;
   agents: AgentFormHolds<Round, FormBody> & AgentFormOpenQuery;
@@ -274,7 +280,7 @@ function createForms(
         return record === undefined ? null : savedFormJson(record);
       },
     }),
-    presenter: hold.presenter(agentsShows.presenter),
+    presenter: hold.presenter(withRoundCards(agentsShows.presenter, cards)),
     routing: hold.routing,
     store,
     wake: createChatFormWake(chat, services.log),
@@ -587,6 +593,11 @@ function startOverOrigins(
   for (const ownerId of held.all().keys()) {
     held.delete(ownerId);
   }
+  const cards = api.state.publish(formsCardsSlot);
+  // An earlier start's shown rounds closed with its service.
+  for (const ownerId of cards.all().keys()) {
+    cards.delete(ownerId);
+  }
   // One entry per registration, so a source registered twice is two.
   const openFormSources = new Set<OpenFormSource>();
   const {
@@ -612,6 +623,7 @@ function startOverOrigins(
     layoutNames,
     tracker,
     held,
+    cards,
   );
   const reviewTools = createReviewTools({
     service: agents,

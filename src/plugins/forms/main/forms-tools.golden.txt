@@ -22,6 +22,13 @@
           "type": "string",
           "description": "The layout that draws this form: a folder name in the app's forms layouts folder. An item's own layout wins over it, and the user's forms.layout setting draws what neither names. A name the folder lacks fails the call with the names it holds."
         },
+        "cards": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Manager sessions: the ids of the Initiatives cards this form asks the user about (<ledger>/I<n>, such as managers/I29). Each shows in the user's Needs you while the form is open with the user, until it is answered or cancelled. Other sessions leave it out."
+        },
         "notices": {
           "type": "array",
           "items": {
