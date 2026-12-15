@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.79.0 — 2026-12-14
+
 ### Changed
 
 - Every session the app started gets its forms, primers and audio pickers back at once with outcome `open`, and the user's submit or cancel wakes it; a session the app cannot wake, such as a terminal session, still waits. `ask_round` and the collect tools no longer take `wait`.
