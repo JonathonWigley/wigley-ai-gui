@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.82.0 — 2026-12-15
+
 ### Added
 
 - A manager's Initiatives section is the board: Needs you cards each with a reason tag (Answer, Review, Input, Pick now or backlog, Install, Unrouted), In progress cards with their workers, and folds for At token reset, Parked and Done today.
