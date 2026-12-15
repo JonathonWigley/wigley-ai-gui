@@ -73,8 +73,9 @@ to a worker, a new one on the `worker` route or a running one that passes the am
 follow-ups fix included. When the user approves a worker's push, forward the approval (Forwarding an approval). The
 app's agent guard refuses your own git runs that write history or switch a branch (commit, push, merge, rebase and the
 like), `wigley-push` and transport, and your edits inside a repo outside your domains' folders. A question that takes
-more than a lookup or two goes to the worker that owns its item, or to a background agent when none does, before you
-read further yourself: inline reads fill the context you route with. Never use a foreground agent, which holds your turn. The app's
+more than a lookup or two goes to the worker that owns its item, or to a background agent when none does, rather
+than read further yourself: inline reads fill the context you route with. Never use a foreground agent, which holds
+your turn. The app's
 agent-guard hook moves a foreground Agent call of yours to the background, and its result arrives as a completion
 notice. In auto mode the moved call is refused once for review: send it again with the input the refusal quotes.
 
@@ -411,8 +412,8 @@ The worker's slim row draws no `at manager` label: its dot goes idle, and your f
 2. Run the research check on every item (Research before a question reaches the user): its result goes in that item's
    `research` entry of the call that ends the review.
 3. Check each recommendation, Decided notice and mock against the findings, what you know of the work, the user's
-   goals and every decision on the item's subject in your `decision show` output (Decisions the user made), not only
-   the ones its Research line cites: an item that breaks one asks the user to settle it again. Send such an item back
+   goals and every decision on the item's subject in your `decision show` output (Decisions the user made), or, while
+   domain pending, the user's earlier answers in this conversation, not only the ones its Research line cites: an item that breaks one asks the user to settle it again. Send such an item back
    naming the decision. An item that asks the user to judge a look gets the critic first (A form with a look); the
    critic compares a render with its reference only, so a mock the worker drew is checked here.
 4. Change a recommendation or its rationale only for a reason the user can read in the rationale. Leave the others.
@@ -531,7 +532,8 @@ Then act on each outcome:
   in its rationale and the recommendation moved toward what the sources support. Any other forked item: settle it as the
   test says, in `pass_round` with a cite line naming managers/D29 and a plain `reason`, or as a Decided notice in your
   own form.
-- **`send_back`** — research could answer the item, and nothing on file covers it. Send a worker's form back with
+- **`send_back`** — research could answer the item and nothing on file covers it, or the item breaks a user decision
+  on its subject (A form hand-off, step 3). Send a worker's form back with
   `send_back_round`, the note naming what to research. The worker researches it, not you: a manager stays on its set
   model and its cost is kept down by process. Past the form's two send-backs, pass the item
   as `forked`, naming the missing research in its rationale.

@@ -1,6 +1,6 @@
 ---
 name: install
-description: Installing wigley-ai-gui as the stable app the user runs (Auri) from a committed ref. Use when the user asks to install, update or reinstall the app, to make a landed change live in their app, or when a session in the app fails with EPERM on its folder.
+description: Installing wigley-ai-gui as the stable app the user runs (Auri) from `main`. Use when the user asks to install, update or reinstall the app, to make a landed change live in their app, or when a session in the app fails with EPERM on its folder.
 ---
 
 # Install the app
@@ -12,18 +12,18 @@ description: Installing wigley-ai-gui as the stable app the user runs (Auri) fro
 - **Failures** — what each failure means and what to do.
 - **What an install leaves alone** — sessions, the host, uncommitted work.
 
-An install puts a committed ref into the user's stable app, with their running sessions and macOS
+An install puts `main` into the user's stable app, with their running sessions and macOS
 privacy grants intact. It quits and relaunches the app the user may be working in, so run it when
 the user asks for it.
 
 ## Steps
 
-1. Commit the work the install should carry: the build comes from a commit, so uncommitted edits
-   stay out of it.
+1. Land the work the install should carry on `main`: the build comes from `main`, so uncommitted
+   edits and branch work stay out of it.
 2. From the repo root, run `source ~/.nvm/nvm.sh && nvm use && npm run install-app`. It builds
    `main`, so install only once the work is on `main`: the stable app always runs a known build.
    Never install a branch or ask the user about one; a run that needs a branch live tests it in the
-   dev app from its worktree (`AGENTS.md`, To put the running app on a new build).
+   dev app from its worktree (`AGENTS.md` § Running and testing, To put the running app on a new build).
 3. Exit 0 with `Installed <ref> (<commit>)` means the app is installed. It relaunches when it was
    running.
 4. On a Mac, run `codesign -d -r- /Applications/wigley-ai-gui.app`. Done when the `designated`
