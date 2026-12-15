@@ -1,6 +1,6 @@
 # 10 — Initiatives section: Needs you, In progress and three folds
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · reshapes the managers layout contract and adds a midnight timer to the hub's lifecycle
 Wave: 2 · Depends on: 03

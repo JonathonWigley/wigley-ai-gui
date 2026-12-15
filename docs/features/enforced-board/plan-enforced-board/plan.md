@@ -368,6 +368,7 @@ Review base: 6672b94c5
 - Unreadable renamed logs once, applies nothing and keeps no seq on a first read · group 03 · group 03
 - afterMatch records enteredFrom on a trigger into a finishing or land-slot stage (Decision 10a) · group 11 · group 11
 - workResumed fires only for a turn that started on a finishing stage; carrySince is the turn start · group 11 · group 11
+- 07 waits for worker-layer and stop-gate-plan-hold to land on origin/main rather than building on the peer tip: that tip predates origin's last 8 commits and rebasing it locally conflicts in the peers' own changelog and docs — the peers resolve their own conflicts when wigley-push lands them — 07, 06, 08, 09, 12 start later · main agent
 
 ## Hand-off
 

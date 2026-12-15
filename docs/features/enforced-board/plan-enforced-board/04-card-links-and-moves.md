@@ -1,6 +1,6 @@
 # 04 — Card links and moves
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · carries `cards` from chat's `start_session` across the plugin boundary and persists links in `managers.json` (save data)
 Wave: 2 · Depends on: 03
