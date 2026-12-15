@@ -142,7 +142,7 @@ export function heldInput(waiting: number | null): HeldInput | null {
     title: 'Held messages',
     count: waiting,
     summary: `${waiting} ${waiting === 1 ? 'message waits' : 'messages wait'} since your stop`,
-    text: 'The manager moves on once it judges what you stopped it on closed',
+    text: 'The manager takes them up once it has dealt with what you stopped',
   };
 }
 

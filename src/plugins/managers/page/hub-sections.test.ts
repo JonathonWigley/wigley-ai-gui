@@ -310,7 +310,7 @@ function foldLines(id: HubFoldId, item: string, opened: HubFoldId): string[] {
 const HOLD_LINES = [
   'head Held messages 2',
   'card 2 messages wait since your stop ()',
-  'line The manager moves on once it judges what you stopped it on closed',
+  'line The manager takes them up once it has dealt with what you stopped',
 ];
 
 beforeEach(() => {
