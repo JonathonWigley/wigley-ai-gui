@@ -1,6 +1,6 @@
 # 05 — Capture and the route gate
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: deep · crosses chat's main events, managers and the hook script, with async lifecycle: fire-and-forget captures, a deadline-raced fresh read, and a per-row streak cleared by turn ends, forgets and passing stops
 Wave: 3 · Depends on: 03, 04 (both edit `src/plugins/chat/contract.ts`)
