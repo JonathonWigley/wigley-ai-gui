@@ -23,6 +23,7 @@ import {
   savedAudioPickerHeading,
 } from './picker';
 import { AudioPickerError } from './picker-error';
+import { withCancelledNext } from '../../../shared/agent-forms/cancelled-by';
 
 // The audio picker as an agent form type: `open_audio_picker` opens one and
 // `collect_last_audio_picker` collects it. `parse` checks each file path by
@@ -42,7 +43,12 @@ export function createAudioPickerType(
     savedHeading: savedAudioPickerHeading,
     readBody: readAudioPickerBody,
     prefill: (_form, saved) => saved,
-    payload: audioPickerPayload,
+    payload: (form, outcome, body, _posted, _answeredBy, context) =>
+      withCancelledNext(
+        audioPickerPayload(form, outcome, body),
+        'audio picker',
+        context,
+      ),
     handedBackPayload: audioPickerHandedBackPayload,
     noFormPayload: noAudioPickerPayload,
     notShownPayload: audioPickerNotShownPayload,

@@ -11,6 +11,7 @@ import {
   savedPrimerHeading,
 } from './primer';
 import { PrimerError } from './primer-error';
+import { withCancelledNext } from '../../../shared/agent-forms/cancelled-by';
 
 // The feature primer as an agent form type: `open_primer` opens one and
 // `collect_last_primer` collects it. A primer has no Don't-ask state, so a
@@ -27,7 +28,8 @@ export const primerType: AgentFormType<Primer, PrimerBody, PrimerPayload> = {
   savedHeading: savedPrimerHeading,
   readBody: readPrimerBody,
   prefill: (_primer, saved) => saved,
-  payload: primerPayload,
+  payload: (primer, outcome, body, _posted, _answeredBy, context) =>
+    withCancelledNext(primerPayload(primer, outcome, body), 'primer', context),
   handedBackPayload: primerHandedBackPayload,
   noFormPayload: noPrimerPayload,
   notShownPayload: primerNotShownPayload,

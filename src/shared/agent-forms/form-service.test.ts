@@ -2143,7 +2143,12 @@ describe('routing', () => {
     const id = await sendAtOnce(session, NAMING_ARGS);
     const cancelledBy = { by: 'Managers', reason: 'The plan changed.' };
 
-    cancelOpenForm(service, { round_id: id, reason: ' The plan changed. ' }, 'form', 'Managers');
+    cancelOpenForm(
+      service,
+      { round_id: id, reason: ' The plan changed. ' },
+      'form',
+      'Managers',
+    );
     const collected = await session.collect(id, live());
 
     expect(wakes).toEqual([
@@ -2155,11 +2160,38 @@ describe('routing', () => {
     expect(collected).toMatchObject({ outcome: 'cancelled', cancelledBy });
   });
 
+  // Breaks if the canceller reaches the wake but not a call waiting on the
+  // form, or a later collect that replays it.
+  it('cancel by a command names its canceller to a waiting call and its replay', async () => {
+    const { service, session, asking, id } = openHeld();
+    const cancelledBy = { by: 'Managers', reason: 'Superseded.' };
+
+    service.cancel(id, cancelledBy);
+    const answered = await asking;
+    const replayed = await session.collect(id, live());
+
+    expect(answered).toMatchObject({ outcome: 'cancelled', cancelledBy });
+    expect(replayed).toMatchObject({ outcome: 'cancelled', cancelledBy });
+  });
+
   // Breaks if a cancel command runs with no reason for the asking agent, or
   // names no one when no session ran it.
   it.each([
-    { case: 'a blank reason', reason: '  ', byTitle: 'Managers', cancelled: [], error: 'Give the reason the form is cancelled: the session that asked reads it.' },
-    { case: 'no running session', reason: 'stale', byTitle: null, cancelled: [['r1', { by: 'the app', reason: 'stale' }]], error: null },
+    {
+      case: 'a blank reason',
+      reason: '  ',
+      byTitle: 'Managers',
+      cancelled: [],
+      error:
+        'Give the reason the form is cancelled: the session that asked reads it.',
+    },
+    {
+      case: 'no running session and no full stop',
+      reason: 'stale',
+      byTitle: null,
+      cancelled: [['r1', { by: null, reason: 'stale.' }]],
+      error: null,
+    },
   ])('cancelOpenForm with $case', ({ reason, byTitle, cancelled, error }) => {
     const calls: unknown[] = [];
     const holds = {
@@ -2169,7 +2201,8 @@ describe('routing', () => {
       },
     };
 
-    const run = () => cancelOpenForm(holds, { round_id: 'r1', reason }, 'form', byTitle);
+    const run = () =>
+      cancelOpenForm(holds, { round_id: 'r1', reason }, 'form', byTitle);
 
     if (error === null) {
       run();

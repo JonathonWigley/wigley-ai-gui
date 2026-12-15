@@ -552,7 +552,7 @@ with `run_command`: command `forms.cancelForm`, `arg` `{ "round_id": "<round_id>
 user's popup does not move. The form ends `cancelled`: the call waiting on it returns `cancelled`, or the asking
 session gets the wake. Both name your session as the canceller and carry the reason, so the worker knows the user did
 not cancel it; write the reason for the worker, saying what to do instead ("superseded by the plan change in #2840:
-send nothing until I resume you"). A blank reason, or an id that names no open form, is an error naming it.
+send nothing until I resume you."). A blank reason, or an id that names no open form, is an error naming it.
 
 ## Your own forms
 

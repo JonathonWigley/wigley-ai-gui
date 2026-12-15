@@ -34,9 +34,10 @@ export type AgentFormEndKind = AgentFormAnswerEndKind | 'rework';
 export type AgentFormPayloadOutcome = AgentFormAnswerEndKind | 'draft' | 'open';
 
 // Who cancelled a form through a `cancelForm` command, and why: the running
-// session's title, or `the app` when no session ran it, and the reason it gave.
+// session's title, or null when no session ran it (the user, from the app),
+// and the reason it gave, ending in a full stop.
 export interface AgentFormCanceller {
-  by: string;
+  by: string | null;
   reason: string;
 }
 

@@ -48,10 +48,10 @@ const COMMANDS: CommandInfo[] = [
   {
     id: 'forms.cancelForm',
     plugin: 'forms',
-    label: 'cancel an open form by its round id',
+    label: 'cancel an open form by its round id, with the reason',
     group: 'review',
     runsIn: 'main',
-    arg: 'string',
+    arg: { round_id: 'string', reason: 'string' },
   },
   {
     id: 'sessions.closeSession',
@@ -270,6 +270,7 @@ describe('createAgentCommandTools', () => {
   );
 
   it('run_command runs forms.cancelForm while a confirm waits', async () => {
+    const CANCEL_ARG = { round_id: 'r1', reason: 'superseded' };
     const tools = startTools({
       confirm: () => new Promise<boolean>(() => undefined),
     });
@@ -280,12 +281,12 @@ describe('createAgentCommandTools', () => {
 
     const result = await tools.caller.call(
       'run_command',
-      { command: 'forms.cancelForm', arg: 'r1' },
+      { command: 'forms.cancelForm', arg: CANCEL_ARG },
       context(),
     );
 
     expect(result).toEqual(textResult('Ran forms.cancelForm.'));
-    expect(tools.runFor).toHaveBeenCalledWith('forms.cancelForm', 'r1', {
+    expect(tools.runFor).toHaveBeenCalledWith('forms.cancelForm', CANCEL_ARG, {
       callerSessionId: CALLER,
     });
   });

@@ -35,6 +35,7 @@ import {
   type SavedAgentForm,
   savedFormJson,
 } from './form-store';
+import { cancellerText } from './cancelled-by';
 
 // A saved form as its file's JSON, which a type's `openFields` reads.
 export { savedFormJson };
@@ -654,11 +655,7 @@ function openFormPayload<Form, Body, Payload>(
   unfinished: 'draft' | 'open' = 'draft',
 ): Payload {
   const end = open.end;
-  const context = payloadContext(
-    open.record.id,
-    0,
-    end?.cancelledBy ?? null,
-  );
+  const context = payloadContext(open.record.id, 0, end?.cancelledBy ?? null);
   if (end === null) {
     if (session.ended) {
       throw sessionEndedUnansweredError(session.type);
@@ -922,14 +919,16 @@ function formSentBackUnheardText<Form, Body, Payload>(
 function formCancelledUnheardText<Form, Body, Payload>(
   type: AgentFormType<Form, Body, Payload>,
   open: OpenForm<Form, Body>,
-  { by, reason }: AgentFormCanceller,
+  cancelledBy: AgentFormCanceller,
 ): string {
   const { noun, collectTool } = type;
   const heading = type.heading(open.form);
   const id = open.record.id;
+  const who = cancellerText(cancelledBy);
+  const { reason } = cancelledBy;
   return type.takesRoundIds
-    ? `"${by}" cancelled your ${noun} "${heading}" (round_id ${id}): ${reason} Call ${collectTool} with round_id "${id}" for the answers saved so far.`
-    : `"${by}" cancelled your ${noun} "${heading}": ${reason} Call ${collectTool} for the answers saved so far.`;
+    ? `${who} cancelled your ${noun} "${heading}" (round_id ${id}): ${reason} Call ${collectTool} with round_id "${id}" for the answers saved so far.`
+    : `${who} cancelled your ${noun} "${heading}": ${reason} Call ${collectTool} for the answers saved so far.`;
 }
 
 // The pointer the wake for the open form's `end` sends.
@@ -2535,21 +2534,23 @@ export function createAgentFormService<Form, Body, Payload>(
 
 // Cancels the open form `arg.round_id` names through `holds`, as an agent's
 // `cancelForm` command run does, naming `byTitle` (the running session's
-// title; `the app` when null) and `arg.reason` to the asking session; throws
-// on a blank reason or when no form is open, so the run reports it.
+// title; null when no session ran it) and `arg.reason`, given a closing full
+// stop when it has none, to the asking session; throws on a blank reason or
+// when no form is open, so the run reports it.
 export function cancelOpenForm(
   holds: Pick<AgentFormHolds<unknown, unknown>, 'cancel'>,
   arg: { round_id: string; reason: string },
   noun: string,
   byTitle: string | null,
 ): void {
-  const reason = arg.reason.trim();
-  if (reason === '') {
+  const trimmed = arg.reason.trim();
+  if (trimmed === '') {
     throw new Error(
       `Give the reason the ${noun} is cancelled: the session that asked reads it.`,
     );
   }
-  const cancelledBy = { by: byTitle ?? 'the app', reason };
+  const reason = /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
+  const cancelledBy = { by: byTitle, reason };
   if (holds.cancel(arg.round_id, cancelledBy) === 'not-open') {
     throw new Error(`No open ${noun} ${arg.round_id}.`);
   }

@@ -10,6 +10,8 @@ changes for the user.
 
 ### Changed
 
+- A form, primer or audio picker cancelled by another session's `cancelForm` names that session and its reason in the asking session's wake and collect, rather than reading as the user's cancel; `forms.cancelForm`, `primer.cancelForm` and `audio-picker.cancelForm` take `{ round_id, reason }`.
+- A worker's turn end that holds its plan for its manager's review counts as reported at the stop gate.
 - Every session the app started gets its forms, primers and audio pickers back at once with outcome `open`, and the user's submit or cancel wakes it; a session the app cannot wake, such as a terminal session, still waits. `ask_round` and the collect tools no longer take `wait`.
 - The mailbox refuses a manager's worker's `result` that lacks one of the final result's labelled lines, naming each missing label.
 - The pinned worker rules give the final result's lines, send no `result` at plan ready, and say a ledger write gives up after about a minute.

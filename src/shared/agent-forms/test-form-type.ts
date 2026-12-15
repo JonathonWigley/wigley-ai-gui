@@ -36,7 +36,7 @@ export interface TestPayload {
   formId?: string;
   finishedWaiting?: number;
   // From the payload context, only on a form a `cancelForm` command ended.
-  cancelledBy?: { by: string; reason: string };
+  cancelledBy?: { by: string | null; reason: string };
   // Set only by a test type that reports its submit message posted.
   messagePosted?: boolean;
   // Present only on a form the reviewer sent back.

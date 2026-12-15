@@ -8,6 +8,7 @@ import type {
   RoundRework,
 } from '../contract';
 import type { RoundReason, RoundResult } from './round';
+import { cancelledNext } from '../../../shared/agent-forms/cancelled-by';
 import { capitalised } from '../../../shared/capitalised';
 import { isJsonObject, type JsonObject } from '../../../shared/json';
 import { AUTO_ANSWER_GATE_CLAUSE } from '../../chat/contract';
@@ -206,21 +207,12 @@ function hasSettledAnswer(result: RoundResult): boolean {
   );
 }
 
-// The sentence a collect's `next` opens with on a form a `cancelForm` command
-// ended: who cancelled it and why; '' otherwise.
-function cancelledNextOf(context: AgentFormPayloadContext | null): string {
-  const cancelledBy = context?.cancelledBy;
-  return cancelledBy === undefined
-    ? ''
-    : `"${cancelledBy.by}" cancelled this form, not the user: ${cancelledBy.reason}`;
-}
-
 function nextOf(
   result: RoundResult,
   context: AgentFormPayloadContext | null,
 ): string {
   return [
-    cancelledNextOf(context),
+    cancelledNext('form', context),
     reasonNextOf(result.reason),
     hasSettledAnswer(result) ? SETTLED_NEXT : '',
     moreFinishedOf(context?.finishedWaiting ?? 0),
