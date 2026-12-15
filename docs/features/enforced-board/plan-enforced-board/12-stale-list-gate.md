@@ -1,6 +1,6 @@
 # 12 — Stale-list gate
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · a new Stop hook seam (app handler, hook script, relay wiring) whose streak reads live turn state
 Wave: 5 · Depends on: 05 (both edit `agent-plugin/hooks/hooks.json`, the README hooks table and `agent-plugin/scripts/relay/README.md`), 09 (the same files and `AGENTS.md`; this task adds its rows after 09 renames the completion-check ones), 11 (both modify `src/plugins/workflow/main/start.ts`; it reads 11's `TurnWork.didWork` and `fileWritten.agentId`)
@@ -143,3 +143,7 @@ Done when: `npm run typecheck`, `npm run lint` (its changelog step excepted unti
 `agent-plugin/scripts/stale-list-gate/`, and the live check runs in task 14 (check 8, stale list nudge).
 
 Commit: one commit for the group.
+
+## Proof
+
+Commit ec31fbcda · proof: Diff read: checklist-hook.ts exports ChecklistHookDeps and checklistReplyOf; stale-list-gate.ts exports STALE_LIST_GATE_HOOK, StaleListGateDeps, StaleListGate, createStaleListGate, wired in workflow start.ts; hook.py has STALE_LIST_GATE_HOOK, MODES, decide, is_gated, main; hooks.json Stop entry added; typecheck passes · concerns: a forget during an awaited checklist read can write a closed session's count back; README hooks table row wider than its padding; no start.test row pins the gate's wiring; docs/features/workflow/design.md not updated; hooks.json description lacks a space in 'stale,a manager's'

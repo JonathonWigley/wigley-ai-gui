@@ -347,7 +347,7 @@ that one: the missing-entry failure alone is expected. Task 13's commit makes th
 - [x] [Wire the board into managers](09-managers-wiring.md) — after 03, 04, 05, 06, 07, 08
 
 ### Wave 5
-- [ ] [Stale-list gate](12-stale-list-gate.md) — after 05, 09, 11
+- [x] [Stale-list gate](12-stale-list-gate.md) — after 05, 09, 11
 
 ### Wave 6
 - [ ] [Doc re-read](13-doc-re-read.md) — after every code task
@@ -368,10 +368,12 @@ Review base: 6672b94c5
 - 10 · hard · f22071600 · Diff read; typecheck passes; look signed off by the user in form 1797299377-73d29cfc (choice 1, after one manager send-back) against ref-initiatives-section.png · concerns: demo step's first beat runs before the worker rows exist, so the render needed a reset and step back; docs/features/managers/design.md:432 paraphrases the old Held-messages line (task 13)
 - 08 · deep · 17f4ac591 · Diff read: every Produces line present (reset-list kind and EventData, interrupt delivery, usage in reads.main, loadedResets/saveResets/ResetsRecord, createResetList and resetListText); typecheck passes · concerns: multi-line comments in reset-list.ts; manifest header comment left for 13; a failed resets save is logged and the lists still send
 - 09 · deep · 4089241b9 · Diff read: hold-note.ts exports HOLD_REMINDER_HOOK, holdReminderText and createHoldReminder; start.ts wires board writer, capture, route gate (ROUTE_GATE_HOOK), completion notice with installNeededOf, form card waits and reset list; completion-check files and hook renamed to hold-reminder with no live references left; typecheck passes · concerns: reset list reads the published initiatives slot, so a reset during a demo finds no cards; form card waits are not seeded at start; multi-line comments; new start.test rows rely on microtask order and are unrun; savedState now compares only managers, workers and ended (store writes extra keys since 04)
+- 12 · hard · ec31fbcda · Diff read: checklist-hook.ts exports ChecklistHookDeps and checklistReplyOf; stale-list-gate.ts exports STALE_LIST_GATE_HOOK, StaleListGateDeps, StaleListGate, createStaleListGate, wired in workflow start.ts; hook.py has STALE_LIST_GATE_HOOK, MODES, decide, is_gated, main; hooks.json Stop entry added; typecheck passes · concerns: a forget during an awaited checklist read can write a closed session's count back; README hooks table row wider than its padding; no start.test row pins the gate's wiring; docs/features/workflow/design.md not updated; hooks.json description lacks a space in 'stale,a manager's'
 ### Contract changes
 - LedgerShowRead ok variant: renamed → renamed plus renamedUnread: boolean, entry type exported as LedgerRenumber · why: the pure reader must tell an unreadable renamed from an empty one · consumers: none outside 03 · group 03
 - 07: sentToManager returns [] when startedAt is null (was: all mail); new export planHeldSince(flow, runStartedAt) in stop-reports.ts; report key gains waitsOnOwnWork. Consumers: 06 if it reads mail per run.
 - 08: the row type inside ResetsRecord is the exported interface RowResets { ahead; sent } (same shape); no other task reads it.
+- 12: checklist-hook.ts also exports modeOf, which the stale-list gate reuses rather than copying.
 ### Rulings
 - Review base per repo: app 6672b94c5, ai 27d3ae5d8 (both branches rebased onto origin/main at preflight; app docs commit's worker-stop-gates conflict kept both the new silent-stop line and origin's not-proven line) — origin had moved 8 (app) and 116 (ai) commits — a wrong base widens the review range · main agent
 - Task 07 held: its precondition (reviewerAtTurnEnd on origin/main, peer branch stop-gate-plan-hold) is not met at preflight; 01, 03, 11 start without it — 07 builds on a peer seam not yet landed — 07 and its dependents (06, 08, 09, 12) wait · main agent
@@ -389,6 +391,7 @@ Review base: 6672b94c5
 - sentToManager returns none when startedAt is null (no run heard, no message ends one); planHeldSince exported from stop-reports.ts as the one home of the run-began-the-hold rule; report key gains waitsOnOwnWork so an own-work wait ending at a stall mark is not dropped as a repeat; a gate mail-read miss leaves the stop unjudged; a stop-report mail-read miss counts no terminal action · group 07
 - two missed resets of one row send only the later one, at start as mid-run; sent is saved before the send · group 08
 - the install add runs before the close, per the Decision over the test list's order; the drive real-intake switch reads services.agentEnvironment since services.processes has no environment · group 09
+- every non-stale judgement resets the streak, skips included; all pending reads each item's own done and running fields · group 12
 
 ## Hand-off
 

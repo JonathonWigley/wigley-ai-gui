@@ -1,6 +1,6 @@
 # 13 — Doc re-read
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: standard · doc-only task against committed code
 Wave: 6 · Depends on: 01 (store-git README), 02 (intake README), 03 (card model), 04 (card links), 05 (capture and route gate in the manager rules), 06 (completion notice and install line in the worker rules), 07 (wake rule in the mailbox docs), 08 (reset list), 09 (hold-reminder hook), 10 (Initiatives section in managers design.md), 11 (workflow and trigger docs), 12 (stale-list gate) — each doc is checked against that task's committed code
