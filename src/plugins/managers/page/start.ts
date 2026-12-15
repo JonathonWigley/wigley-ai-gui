@@ -202,7 +202,8 @@ function workersText(count: number): string {
 // run's target, else the focused pane's session (`sessions.active`), and flips one of its folds. Logs the section's
 // counts, each manager's tags, each `at manager` mark and each worker line when they change, the tick's draws aside,
 // and each card's tags and folded workers when they change. Registers the demo step, whose managers main shows, whose
-// workers show workflow's sample flows, and whose first manager's hub shows sample initiatives. Stop clears every tag and activity it set.
+// workers show workflow's sample flows, and whose first manager's hub shows sample initiatives. Stop clears every tag
+// and activity it set.
 export const managersPagePart: PagePart<typeof managersManifest> = {
   manifest: managersManifest,
   start(api: ManagersApi) {

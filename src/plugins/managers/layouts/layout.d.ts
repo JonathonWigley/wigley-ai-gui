@@ -6,9 +6,9 @@
 // one `cardLine`: the workers the fold hides. In a tagged manager session's hub, as the body of its Initiatives section
 // (chat's side part `managers.initiatives`), the app draws one `initiatives`: the stop hold while one is up, then the
 // cards that need the user, then the cards in progress with their workers, then the folds At token reset, Parked and
-// Done today. The app sets `data-layout-owner="managers"` and
-// `data-layout="<name>"` on the element each part returns, `<name>` being the layout that drew it, so
-// `[data-layout-owner="managers"][data-layout="<name>"] …` in a layout's CSS selects only its own parts.
+// Done today. The app sets `data-layout-owner="managers"` and `data-layout="<name>"` on the element each part returns,
+// `<name>` being the layout that drew it, so `[data-layout-owner="managers"][data-layout="<name>"] …` in a layout's CSS
+// selects only its own parts.
 //
 // The app keeps:
 // - the worker line's wrapper, on the slim worker row's second line, and the card line's, in the brief card's foot;

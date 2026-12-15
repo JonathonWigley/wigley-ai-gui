@@ -59,43 +59,44 @@ config problem.
 An array of workflow declarations. Each replaces the app's built-in Checklist flow for a session once one of its
 claimed skills loads (`workflows-and-checklist` skill).
 
-| Workflow field                 | Meaning                                                                                                                                                                     |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`                           | Unique in the plugin; qualified as `<plugin name>:<id>`.                                                                                                                    |
-| `label`, `badge`, `badgeColor` | The workflow's word, the row's letter, and a CSS colour or theme token (default `var(--wg-accent)`).                                                                        |
-| `order`                        | The lowest order wins a skill two workflows claim.                                                                                                                          |
-| `claims`                       | The skills that start this workflow (`acme:small`). Each appears in exactly one stage's `skill` trigger.                                                                    |
-| `flagsUnclaimedWork`           | `true` to show a `No workflow` tag on a session whose turn did agent work without claiming any workflow, while this one is on. Left out: no tag.                            |
-| `groups`                       | Named stage lists for `from`: `{ "planning": ["explore", "plan"] }`. A group name may not equal a stage id.                                                                 |
-| `counters`                     | `{ "<name>": { "counts": "<stage id>", "resetOn": "claim" } }`: adds one each time the flow enters the stage from another; 0 when the workflow's own skill claims the flow. |
-| `fixCycles`                    | `{ "counter": "<name>" }` or `{ "planCounter": "<name>" }`: the run log's fix cycles.                                                                                       |
-| `sidePane`                     | `{ "kind": "checklist" \| "plan", "title": "…" }`.                                                                                                                          |
-| `actions`                      | Actions by id (below).                                                                                                                                                      |
-| `stages`                       | Stage declarations, in stage order.                                                                                                                                         |
+| Workflow field                 | Meaning                                                                                                                                                                                                                     |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                           | Unique in the plugin; qualified as `<plugin name>:<id>`.                                                                                                                                                                    |
+| `label`, `badge`, `badgeColor` | The workflow's word, the row's letter, and a CSS colour or theme token (default `var(--wg-accent)`).                                                                                                                        |
+| `order`                        | The lowest order wins a skill two workflows claim.                                                                                                                                                                          |
+| `claims`                       | The skills that start this workflow (`acme:small`). Each appears in exactly one stage's `skill` trigger.                                                                                                                    |
+| `flagsUnclaimedWork`           | `true` to show a `No workflow` tag on a session whose turn did agent work without claiming any workflow, while this one is on. Left out: no tag.                                                                            |
+| `groups`                       | Named stage lists for `from`: `{ "planning": ["explore", "plan"] }`. A group name may not equal a stage id.                                                                                                                 |
+| `counters`                     | `{ "<name>": { "counts": "<stage id>", "resetOn": "claim" } }`: adds one each time the flow enters the stage from another; 0 when a claimed skill's trigger enters its stage (a reload outside its `from` keeps the count). |
+| `fixCycles`                    | `{ "counter": "<name>" }` or `{ "planCounter": "<name>" }`: the run log's fix cycles.                                                                                                                                       |
+| `sidePane`                     | `{ "kind": "checklist" \| "plan", "title": "…" }`.                                                                                                                                                                          |
+| `actions`                      | Actions by id (below).                                                                                                                                                                                                      |
+| `stages`                       | Stage declarations, in stage order.                                                                                                                                                                                         |
 
-| Stage field                          | Meaning                                                                                                             |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `id`, `label`                        | Unique id; the step's word.                                                                                         |
-| `step`                               | The value `set_workflow_step` enters this stage by. Left out, no report enters it.                                  |
+| Stage field                          | Meaning                                                                                                                                                                                                         |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`, `label`                        | Unique id; the step's word.                                                                                                                                                                                     |
+| `step`                               | The value `set_workflow_step` enters this stage by. Left out, no report enters it.                                                                                                                              |
 | `inStepper`, `slot`                  | Default `true`; stages sharing a slot take one place in the stepper. `land` is reserved for closing stages: entering one records the stage it came from, kept across `land` stages, for `reopens` to return to. |
-| `status`                             | `busy`, `finishing`, `ready` or `none`.                                                                             |
-| `finishes`, `reopens`                | Entering it ends the run; a `planChanged` while busy returns the flow to the stage it came from.                    |
-| `records`                            | Plan counters to snapshot on entry, for `counterRose`.                                                              |
-| `enter`                              | Triggers, in order.                                                                                                 |
-| `progress`, `chipProgress`, `detail` | Templates after the status text, on the row chip, and in the side pane (joined by `·`).                             |
-| `rowActivity`, `unseenActivity`      | `{ "word", "tone", "emphasis"? }` shown on the row while the stage waits, or until the user views a finished turn.  |
-| `actions`, `auto`                    | Action ids, the main one first; an action the countdown runs on entry when `workflow.autoStart` lists the workflow. |
-| `review`                             | Holds a worker at the stage for its manager's review (Review hold, below).                                          |
+| `status`                             | `busy`, `finishing`, `ready` or `none`.                                                                                                                                                                         |
+| `finishes`, `reopens`                | Entering it ends the run; a `planChanged` while busy returns the flow to the stage it came from.                                                                                                                |
+| `records`                            | Plan counters to snapshot on entry, for `counterRose`.                                                                                                                                                          |
+| `enter`                              | Triggers, in order.                                                                                                                                                                                             |
+| `progress`, `chipProgress`, `detail` | Templates after the status text, on the row chip, and in the side pane (joined by `·`).                                                                                                                         |
+| `rowActivity`, `unseenActivity`      | `{ "word", "tone", "emphasis"? }` shown on the row while the stage waits, or until the user views a finished turn.                                                                                              |
+| `actions`, `auto`                    | Action ids, the main one first; an action the countdown runs on entry when `workflow.autoStart` lists the workflow.                                                                                             |
+| `review`                             | Holds a worker at the stage for its manager's review (Review hold, below).                                                                                                                                      |
 
 **Triggers** — `{ "skill": "<skill>" }`, `{ "step": "<step>" }`, `{ "event": "<event>" }` or `{ "tool": "<app tool>" }` (the main agent's call of one of the app's own tools, by its bare name, such as `ask_round`; no `clearsPlan`), each with optional `from`
 (stage ids and group names the flow must be in) and `when` (predicates that must all hold). A `skill` trigger may add
 `clearsPlan` and `planFromArgs`; an `event` trigger may add `clearsPlan`. Stages are tried in order, and the first
 match wins. A `skill` trigger matches while the flow is already in its stage, which re-enters it; a `step`, `event` or
 `tool` trigger does not. A skill in `claims` takes no `when` and a `from` only when it lists the workflow's first stage,
-where a claim lands. A `fileWritten` event and a `tool` trigger match only the main agent's own fact, and never while a
-step the agent reported this turn holds.
+where a claim lands, and each stage that `finishes`, where a re-claim starts a new run. A `fileWritten` event and a
+`tool` trigger match only the main agent's own fact, and never while a step the agent reported this turn holds; a
+`fileWritten` event also matches only a write inside the session's project folder.
 
-**Events** — `turnEnded`, `planChanged`, `planGone`, `fileWritten` (the main agent's file write), or any name an `event` action or a `launch` action's `then` sends.
+**Events** — `turnEnded`, `planChanged`, `planGone`, `fileWritten` (the main agent's file write inside the session's project folder), or any name an `event` action or a `launch` action's `then` sends.
 
 **Predicates** — `idle`, `busy`, `planRead`, `planHasTasks`, `planOpen`, `{ "counterRose": "<plan counter>" }`.
 

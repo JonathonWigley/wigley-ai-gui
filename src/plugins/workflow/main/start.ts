@@ -124,8 +124,7 @@ export const PLAN_READ_WAIT_MS = 5_000;
 // while a registered workflow `flagsUnclaimedWork`, folds `workResumed` at the
 // first work of a live turn that started on a finishing stage, tells each
 // observer every fold, open, close and replay, contributes `set_workflow_step`
-// while a
-// workflow has a reportable stage, which lists every workflow's stages'
+// while a workflow has a reportable stage, which lists every workflow's stages'
 // `reportedAs` and moves a flow only by its own workflow's, watches each open
 // flow's `intake` task ledger and folds each read that changed it as
 // `tasksChanged`, a live one touching the turn's list, folds only the tasks an
@@ -133,37 +132,36 @@ export const PLAN_READ_WAIT_MS = 5_000;
 // writer and folds its re-read as `runWritten`, a task changed in the turn
 // touching the turn's list, writes a saved unwritten switch when its session
 // opens, folds no event before every `holdFoldsUntil` taken at start settles,
-// hands chat the session note naming `intake task` and the step tool, meters each
-// session's active time and spend and appends a line to `runs.jsonl` when a
-// fold enters a stage that finishes its workflow, writes each open session's
-// flow to `workflow.flows`, and offers a drive run a step report, a task
-// list fold and a sample workflow's enable as drive actions. A demo session
-// (an ephemeral open, or a row on the demo harness) opens no flow, so nothing
-// of it reaches `flows.json`; registers the main halves of the
-// `workflow.engine` demo step and the four sample workflows' steps. Exports `addWorkflow`, `signal`, `observe`, and
-// `stageFinishes` for whether a flow sits in a stage that finishes its run.
-// Under the self-test, hands the four sample workflows' scripts, each adding
-// its sample declaration.
-// Registers the `workflows` and `planFormat` readers with contributions, runs
-// the built-in Checklist and Manager flows and every declared workflow
-// `workflow.off` leaves on (published in `workflow.declared`), holds each
-// session's `setBase` base for the app run, folding it into every flow the
-// session opens until its flow goes, folds a `/clear` (chat's
-// `sessionCleared`) as `conversationCleared`, answers the `workflow.checklist`
-// hook and the `workflow.approvalStop` hook (a classifier-denied turn that ends
-// with no form open, sent back once) and the `workflow.staleListGate` hook,
-// runs declared actions for the page and the auto-start countdown, and
-// logs the `autoStart` setting on each settings change. Folds each declared
-// workflow's plan through the plan capability, and once flows load runs its
-// plan watch, `set_workflow_plan` and plan report files. A live turn end of a
-// flow that follows a plan folds once the plan watch read the plan again, so
-// a plan written in the turn is in the flow the turn end folds into, or after
-// `PLAN_READ_WAIT_MS` without it, logged; the session's later agent events and
-// clears fold after it, in arrival order.
-// Holds a flow on a stage that declares `review` for the reviewer its
-// presenter route names (`stage-reviews.ts`): every full fold runs the review
-// step before it is saved, each open, presenter change and the demo's end
-// re-checks reviewers, every main-run action ends the record first, and the
+// hands chat the session note naming `intake task` and the step tool, meters
+// each session's active time and spend and appends a line to `runs.jsonl` when
+// a fold enters a stage that finishes its workflow, writes each open session's
+// flow to `workflow.flows`, and offers a drive run a step report, a task list
+// fold and a sample workflow's enable as drive actions. A demo session (an
+// ephemeral open, or a row on the demo harness) opens no flow, so nothing of it
+// reaches `flows.json`; registers the main halves of the `workflow.engine` demo
+// step and the four sample workflows' steps. Exports `addWorkflow`, `signal`,
+// `observe`, and `stageFinishes` for whether a flow sits in a stage that
+// finishes its run. Under the self-test, hands the four sample workflows'
+// scripts, each adding its sample declaration. Registers the `workflows` and
+// `planFormat` readers with contributions, runs the built-in Checklist and
+// Manager flows and every declared workflow `workflow.off` leaves on (published
+// in `workflow.declared`), holds each session's `setBase` base for the app run,
+// folding it into every flow the session opens until its flow goes, folds a
+// `/clear` (chat's `sessionCleared`) as `conversationCleared`, answers the
+// `workflow.checklist` hook and the `workflow.approvalStop` hook (a
+// classifier-denied turn that ends with no form open, sent back once) and the
+// `workflow.staleListGate` hook, runs declared actions for the page and the
+// auto-start countdown, and logs the `autoStart` setting on each settings
+// change. Folds each declared workflow's plan through the plan capability, and
+// once flows load runs its plan watch, `set_workflow_plan` and plan report
+// files. A live turn end of a flow that follows a plan folds once the plan
+// watch read the plan again, so a plan written in the turn is in the flow the
+// turn end folds into, or after `PLAN_READ_WAIT_MS` without it, logged; the
+// session's later agent events and clears fold after it, in arrival order.
+// Holds a flow on a stage that declares `review` for the reviewer its presenter
+// route names (`stage-reviews.ts`): every full fold runs the review step before
+// it is saved, each open, presenter change and the demo's end re-checks
+// reviewers, every main-run action ends the record first, and the
 // `approveReview`, `sendBackReview` and `handReviewToUser` commands carry the
 // reviewer's decision.
 export const workflowMainPart: MainPart<typeof workflowManifest> = {
@@ -617,9 +615,9 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
 
     // Whether the flow sits in a stage that a busy plan change reopens.
     const stageReopens = (flow: SessionFlow) =>
-      enabled.workflowOf(flow)?.decl.stages.find(
-        (held) => held.id === flow.stage,
-      )?.reopens === true;
+      enabled
+        .workflowOf(flow)
+        ?.decl.stages.find((held) => held.id === flow.stage)?.reopens === true;
 
     // Replaces fields of the session's flow with no fold, keeping the save
     // time.

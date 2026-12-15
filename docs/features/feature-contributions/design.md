@@ -204,7 +204,7 @@ Every installed declared workflow is on unless the user switches it off. The `wo
 | `actions` | object | Actions by action id (Actions). |
 | `stages` | array | Stage declarations in stage order (Stage fields). |
 
-Every skill in `claims` appears in exactly one stage's `skill` trigger: that trigger is where the claim enters, so it carries no `when`, and a `from` only when it lists the workflow's first stage (the first stage whose `enter` holds a `skill` trigger), by id or through a group. A group name equal to a stage id is refused.
+Every skill in `claims` appears in exactly one stage's `skill` trigger: that trigger is where the claim enters, so it carries no `when`, and a `from` only when it lists the workflow's first stage (the first stage whose `enter` holds a `skill` trigger) and each stage that `finishes`, by id or through a group, so a re-claim from a finishing stage starts a new run. A group name equal to a stage id is refused.
 
 ### Stage fields
 
@@ -278,7 +278,7 @@ A trigger is one of four kinds. Each kind takes the optional `from` and `when`:
 - `when` lists predicates. All must hold.
 - `clearsPlan` drops the flow's plan folder and progress when the trigger matches.
 - `planFromArgs` takes the plan folder from the skill's argument, when it names a plan file or a plan folder as `planFormat` defines them.
-- A `tool` trigger matches the main agent's call of one of the app's own tools, by its bare name; it takes no `clearsPlan` and no `planFromArgs`. A `fileWritten` event and a `tool` trigger match only the main agent's own fact, never a subagent's, and never while a step the agent reported this turn holds.
+- A `tool` trigger matches the main agent's call of one of the app's own tools, by its bare name; it takes no `clearsPlan` and no `planFromArgs`. A `fileWritten` event and a `tool` trigger match only the main agent's own fact, never a subagent's, and never while a step the agent reported this turn holds; a `fileWritten` event also matches only a write inside the session's project folder, so a scratchpad write matches nothing.
 
 The engine folds a signal in today's order: the running state, the claim, the checklist, the counters and plan bookkeeping, then the stage triggers. Stages are tried in array order and each stage's triggers in order; the first match wins.
 
@@ -295,7 +295,7 @@ Events:
 | `turnEnded` | the engine, on every main-agent turn end |
 | `planChanged` | the plan capability, when the read plan changes |
 | `planGone` | the plan capability, when the plan folder holds no plan file |
-| `fileWritten` | the engine, on the main agent's file write |
+| `fileWritten` | the engine, on the main agent's file write inside the session's project folder |
 | any other name | an action of kind `event`, or a `launch` action's `then` |
 
 Predicates:
@@ -313,7 +313,7 @@ Every plan predicate is false until the plan is read; only `idle` and `busy` hol
 
 ### Counters
 
-`counters` maps a name to `{ "counts": "<stage id>", "resetOn": "claim" }`. The counter adds one each time the flow enters the stage from another stage, and goes to 0 when the workflow's own skill claims the flow. Medium's fix cycles are `{ "fix": { "counts": "fix", "resetOn": "claim" } }`.
+`counters` maps a name to `{ "counts": "<stage id>", "resetOn": "claim" }`. The counter adds one each time the flow enters the stage from another stage, and goes to 0 when a claimed skill's `skill` trigger enters its stage; a claimed skill loaded again outside that trigger's `from` keeps the count. Medium's fix cycles are `{ "fix": { "counts": "fix", "resetOn": "claim" } }`.
 
 ### Actions
 

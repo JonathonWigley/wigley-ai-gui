@@ -158,7 +158,7 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
 The manager's work sits on one board, **Initiatives**, that the app keeps (managers/D38): nothing the user asks is
 lost, and everything that waits on the user stays in front of the user until it is answered. An **initiative** is one
 card of that board, one item of an intake ledger, with the id `<ledger>/I<n>` (`CardId`, `managers/I29`):
-`Initiative { id, text, title, state, open, owner, waits, updated, rows, until, origin, unrouted }`.
+`Initiative { id, text, title, state, open, owner, waits, updated, rows, until, origin, closed, unrouted }`.
 
 - `text` is the item's `request`, `title` its few-word name or null.
 - `owner` names who has it: a worker's session title, `manager`, or the owner manager on a relayed card.
@@ -168,6 +168,7 @@ card of that board, one item of an intake ledger, with the id `<ledger>/I<n>` (`
 - `waits` is what the card waits on from the user, `{ kind, text }` with `text` a short line or null, or null for
   nothing. `kind` is `answer`, `review`, `input`, `pick` (a relayed card's now-or-backlog pick) or `install` (an
   install or restart, D42). The app derives it from facts and is its only writer (The board writer).
+- `closed` is the time the item closed, epoch ms, or null while it has not (the Done today fold reads it).
 - `unrouted` is true on a captured card the manager left unrouted past the route gate (Capture and the route gate).
 
 **States.** The tool sets `state` and the `open` flag; the app keeps no list of open states, and skips an item missing
@@ -210,8 +211,9 @@ A card **needs you** when it is open and `waits` is set, or when it is `unrouted
   from `show` shows nothing for that ledger; no `intake` program, a `ledgers` run that fails, or a list that names no
   domain ledger shows nothing, logs once, and is tried again once a minute.
 - **Where they show**: the needs-you count on the manager's Manager flow tag, the Needs you Tag on its side bar card,
-  and every card but a captured, dropped or moved one in the Initiatives section of the manager session's hub (The
-  manager's side pane). The sessions side bar shows no card, and a worker row names none: which worker holds a card
+  and, in the Initiatives section of the manager session's hub (The manager's side pane), every card but a captured
+  one that is not unrouted, a dropped or moved one, and one done before today. An unrouted captured card shows in
+  Needs you; a card done today shows in the Done today fold. The sessions side bar shows no card, and a worker row names none: which worker holds a card
   shows only in the Initiatives section (the user kept worker rows as they were, form 1797279012-f875d031).
 - **What counts as one** is the manager's rule, in the pinned manager rules § Intake (`agent-plugin/rules/manager.md`).
 
@@ -271,8 +273,10 @@ other parts work out. It runs every write as an `intake` command, one at a time.
 
 ## Capture and the route gate
 
-Every message the user types into a manager's composer becomes a card in state `captured`: chat's `turnStarted` on a
-manager row runs `BoardWriter.capture` with the message's text and a source reference. A captured card is hidden: it
+Every message the user types into a manager's composer becomes a card in state `captured`: chat's `typedSent` on a
+manager row runs `BoardWriter.capture` with the message's text and a source reference. `typedSent` fires when the
+message is written to the agent, not when chat accepts the send: a queued message captures when it goes out, and one
+pulled back or returned to the box never does. A captured card is hidden: it
 shows nowhere, in the hub or in chat, until the manager routes it. Routed, it is open work and shows like any card; a
 capture the manager closes as answered or drops never shows. The manager routes each capture with `intake update
 --route …`, the manager rules' § Intake steps.
@@ -297,14 +301,15 @@ capture the manager closes as answered or drops never shows. The manager routes 
 
 ## The completion notice and install cards
 
-- **The completion notice** (`completion-notice.ts`): when a card closes on its worker's result, the app posts one
-  line in the manager's chat naming the card and the result, drawn through chat's notice entry (an app notice, not a
+- **The completion notice** (`completion-notice.ts`): when a card closes on its worker's result, the app posts a
+  notice of up to three lines in the manager's chat (`Finished: <cards> — <worker>.`, the result's first line, and
+  `An install card waits on you: <item>.` when one opens), drawn through chat's notice entry (an app notice, not a
   `tell_user` message) with `sessions.mark` on the manager's row, and kept across an app restart. The app sees the result arrive, so the notice no longer
   rests on the manager remembering `tell_user` in a turn that worker mail alone started.
 - **Install cards** (managers/D42): a result whose `You need to:` line holds an item beginning with the word
   `install` (items separated by `;`; `installNeededOf(text)` in `completion-notice.ts` reads it, so no other line or
   message field carries an install) opens a new card linked to the one it finished, waiting on the user (`install`).
-  The app adds it as `intake add <ledger> --route follow-up --source <card id> --waits install <text> --actor app`. It stays in Needs you until the user installs or restarts
+  The app adds it as `intake add <ledger> --request <text> --title "Install: <text>" --route follow-up --source <card id> --waits install <text> --actor app`. It stays in Needs you until the user installs or restarts
   and the manager closes it. A chat line alone was missed once, and an old build ran overnight for about $98.
 
 ## Relay and pick
@@ -435,7 +440,8 @@ which every session's hub draws. A manager draws no workflow pane, and Skills an
     `<n> messages wait since your stop` over the quiet line `The manager takes them up once it has dealt with what
     you stopped`; the hold counts as one in the summary. Then every card that needs you, each with a warning
     tag ending its first line that names what it waits on (`Answer`, `Review`, `Input`, `Pick now or backlog`,
-    `Install`) or `Unrouted`, a `from <manager title>` line when the card came from another manager's ledger, and
+    `Install`) or `Unrouted`, a `from <manager title>` line when the card came from another manager's ledger (the ledger's
+    name when no manager row owns it), and
     the waits' text on its quiet line. With no hold and no such card, a dim `Nothing needs you` line.
   - **In progress**: every other open card, a new or routed card that waits on nothing included. Its quiet line lists each worker in its `rows` as the worker's status
     dot, title and compact workflow chip (`L Make 4/9`, the chip's `slimBuild`, drawn through sessions'
@@ -705,6 +711,10 @@ each event is delivered (§ Delivery there).
   action** is a message it already sends that hands the work on: a `result`, a `blocker` or a `question` to its
   manager, an open form, or a plan hold. The board hears each one and moves the card (Card links and moves), so the
   manager needs no stop event to learn of it.
+  - **The run** is the worker's work since its run start: the turn start chat's `turnStarted` reported. With no turn
+    start heard (the app started or reloaded mid-turn, or the worker's state was forgotten), the run starts when the
+    app first heard the worker, or at its last forget. A turn that only runs an app compaction (a crossing with no
+    message taken in) stays in the run before it, so its end does not begin a new run.
   - A turn end after a terminal action in that run: the `worker-stopped` leads the manager's next turn and never
     starts one.
   - A turn end with no terminal action: the worker's own stop gate (`docs/features/worker-stop-gates/design.md`)
@@ -713,6 +723,9 @@ each event is delivered (§ Delivery there).
   - A turn end while the worker's own subagents or background tasks run (chat's
     `ChatSessionInfo.background` above 0) needs nothing: that wait ends in a turn of the worker's own, whose end is
     heard.
+  - A turn end whose mail to the manager could not be read (the read failed or took over 5 s): the run's terminal
+    action is unknown, so the `worker-stopped` leads the manager's next turn and never starts one. It names no
+    terminal action and its body adds `Mail not read: <reason>.`
   - `worker-ended`: a process that died mid-turn with no terminal action wakes the manager (`interrupt`); any other
     process end leads its next turn. `worker-stalled` stays `interrupt`.
 - **Why so few wakes**: in 3 days managers took 98 worker-stop wakes for $27; 89 needed nothing, at $0.20–0.30 each,
@@ -736,8 +749,9 @@ each event is delivered (§ Delivery there).
   (check states, diff, deleted and skipped tests, commits since the last run-ending `worker-stopped`, whether or not it needed the manager), waited on
   for 5 s and null when the read timed out or failed, which the body's `Facts not read: timed out.` or `Facts not
   read: <error>.` line says; `gate`, the stop gate's outcome since that stop; and `flagged`, this
-  worker's flagged events in a row that needed the manager, which an event that needs none carries unchanged. The body
-  adds a line each after the hook lines, ending on `Flagged stops in a row: <n>.` only when `flagged` is past 0;
+  worker's flagged run-ending events in a row, whether or not they needed the manager. An event that is not run-ending
+  or whose facts read failed carries the streak unchanged. The body adds a line each after the hook lines (a `Mail not
+  read: <reason>.` line when the mail read missed), ending on `Flagged stops in a row: <n>.` only when `flagged` is past 0;
   `worker-ended` and
   `worker-stalled` carry null, null and 0. The rules, wording and flags are in
   `docs/features/worker-stop-gates/design.md` § Worker facts.

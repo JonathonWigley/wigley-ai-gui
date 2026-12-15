@@ -142,8 +142,7 @@ async function readWithin<T>(
   }
 }
 
-// The stop-gate Stop hook of each real manager's worker: blocks a silent, unreported or unchecked stop, at most
-// `MAX_NUDGES` in a row, and keeps the outcome for the manager's event.
+// The stop-gate Stop hook of a real manager's worker: blocks a silent, unreported or unchecked stop up to `MAX_NUDGES`.
 export function createStopGate(deps: StopGateDeps): StopGate {
   const windows = new Map<string, WorkWindow>();
   const baselines = new Map<string, Map<string, Baseline>>();
