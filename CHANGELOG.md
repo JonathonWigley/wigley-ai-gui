@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.85.0 — 2026-12-15
+
 ### Changed
 
 - A game mechanic the task's research answers clearly no longer has to reach the user: the forms settle test settles it like any other functional question.
