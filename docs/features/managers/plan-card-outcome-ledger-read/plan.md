@@ -138,7 +138,7 @@ Critical path: 02 → 03 → 04 → 05
 - [x] [The ledger-unreadable mailbox event](02-ledger-unreadable-event.md)
 
 ### Wave 2
-- [ ] [Card sync: ledger states and the outcome stream](03-card-sync-states-and-stream.md) — after 02
+- [x] [Card sync: ledger states and the outcome stream](03-card-sync-states-and-stream.md) — after 02
 
 ### Wave 3
 - [ ] [Completion notice and wiring over the new sync](04-notice-and-wiring.md) — after 01, 03
@@ -153,11 +153,16 @@ Review base: 00c67d9ef3fa5d4bc9bc5f518e4719f9aa494b48
 ### Groups
 - 02 · hard · e1c2aa15b · diff read matches Produces; wave 1 typecheck passed · concerns: none
 - 01 · hard (one outside-Files ticket ruled: selftest-fixture.test.ts) · 79a5dc478 · diff read matches every Produces; wave 1 typecheck passed · concerns: the list-drop count in takeLedgers is not separately testable (parents always changes too)
+- 03 · deep · 7097e9b72 · diff read: every Produces present, removed names gone; card-sync.test.ts 59 passed; full compile waits on 04 by plan · concerns: design.md's board-writer section says every caller reads one stream (05 fixes); lastShown rename unobservable; managerOf may get an unparseable id (04 must return null); formatting unchecked
 ### Rulings
 - 05 also re-reads AGENTS.md's managers architecture line (card sync, completion notice), which describes the uncovered-card rules and firstTried this run removes — the repo's AGENTS.md is the doc a future agent reads first — a stale architecture line misleads every managers change · main agent
 - 01's Files widen to src/plugins/managers/main/selftest-fixture.test.ts: its expected readLedgers entry gains aliases: [] — the missing-aliases-reads-[] Decision changes that exact-equality fixture — none, a test expectation only · main agent
 - An alias naming a listed ledger of any kind is dropped, not only a domain one — a session ledger's own ids must not route to a domain — an alias equal to a session ledger name would not map · group 01 · group 01
 - A nothing outcome publishes when it drops a read or its line changes; only an identical line publishes nothing — the Tests row asks for that — one extra publish per changed stderr · group 01 · group 01
+- A move on an alias id between reads is written under the alias id (intake resolves aliases) and renamed at the next read, not renamed first — the Decisions rename at each read — if the folder id was meant, about five lines in changed/event · group 03 · group 03
+- Unknown-ledger refusal carries card: null, WriteOutcome's convention for an id naming no item — 04 reads no card off a refused close · group 03 · group 03
+- Want changes during a gap are kept in changedWhileHeld and their pending unlinks and clears go at the first read showing the ledger read — matches the deferred want change — a stale unlink after a long gap · group 03 · group 03
+- A move or event already running when its ledger turns unknown settles by its in-flight outcome, not a refusal — the write already went — none · group 03 · group 03
 
 ## Hand-off
 

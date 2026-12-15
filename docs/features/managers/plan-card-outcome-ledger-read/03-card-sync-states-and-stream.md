@@ -1,6 +1,6 @@
 # 03 — Card sync: ledger states and the outcome stream
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · async event lifecycle across reads, renames and dispose
 Wave: 2 · Depends on: 02
@@ -116,3 +116,5 @@ Commit:    one commit for the group
 | the test setup records mailbox sends and saves for the new assertions | wigley-ai-gui@main | tree | holds | `src/plugins/managers/main/card-sync.test.ts` 37–59, 93 (`saves`, `sends`, `managerOf` fake for `managers/` cards) |
 
 ## Proof
+
+Commit 7097e9b72 · proof: diff read: every Produces present, removed names gone; card-sync.test.ts 59 passed; full compile waits on 04 by plan · concerns: design.md's board-writer section says every caller reads one stream (05 fixes); lastShown rename unobservable; managerOf may get an unparseable id (04 must return null); formatting unchecked

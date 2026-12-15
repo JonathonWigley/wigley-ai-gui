@@ -1,6 +1,6 @@
 # 04 — Completion notice and wiring over the new sync
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: deep · async stream reads, and the first-line-carries-install ordering across them
 Wave: 3 · Depends on: 01, 03
