@@ -1,0 +1,23 @@
+# 05 — Doc re-read
+
+Status: not started
+Type: Task
+Rung: standard · doc-only re-read of existing docs
+Wave: 4 · Depends on: 04 (reads its committed code)
+Plan: [plan.md](plan.md)
+
+Files:     modify `docs/features/managers/design.md` · modify `docs/features/mailbox/design.md` · modify `agent-plugin/rules/manager.md` · modify `agent-plugin/skills/mailbox/SKILL.md`
+Decisions:
+- Check every line commit `609a4e411` wrote in each file above against the committed code of 01–04: field names,
+  event body, when `ledger-unreadable` is sent, the `EventTries` record shape, the unknown-ledger refusal reason, the
+  alias rename. Fix each stale line.
+- Check the rest of `docs/features/managers/design.md` for a line still describing uncovered cards, `firstTried`
+  or "a card no read covers", and fix it.
+- `README.md` names no event kinds (the readme coverage test reads plugin ids, tools, settings, skills and hooks), so
+  it needs no change; confirm with `grep -n "card-refused" README.md`.
+Done when: each doc matches the code; committed
+Commit:    one commit for the group
+
+## Premises
+
+## Proof
