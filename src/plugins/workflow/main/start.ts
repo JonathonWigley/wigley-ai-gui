@@ -51,7 +51,11 @@ import {
 } from '../contract';
 import { createDeclaredActions } from '../declared/actions';
 import { buildMainWorkflow } from '../declared/build-main';
-import { checklistHookHandler } from '../declared/checklist-hook';
+import {
+  type ChecklistHookDeps,
+  checklistHookHandler,
+  checklistReplyOf,
+} from '../declared/checklist-hook';
 import { autoStartSettingsLine, createAutoStart } from '../declared/countdown';
 import {
   createDeclaredRegistry,
@@ -90,6 +94,7 @@ import { createRunWriter } from './run-writer';
 import { sampleLargeSelfTestScript } from './sample-large-selftest-script';
 import { sampleLevelSelfTestScripts } from './sample-selftest-scripts';
 import { SESSION_NOTE } from './session-note';
+import { createStaleListGate, STALE_LIST_GATE_HOOK } from './stale-list-gate';
 import { createStageReviews, type ReviewOutcome } from './stage-reviews';
 import {
   reportedSteps,
@@ -147,7 +152,8 @@ export const PLAN_READ_WAIT_MS = 5_000;
 // session opens until its flow goes, folds a `/clear` (chat's
 // `sessionCleared`) as `conversationCleared`, answers the `workflow.checklist`
 // hook and the `workflow.approvalStop` hook (a classifier-denied turn that ends
-// with no form open, sent back once), runs declared actions for the page and
+// with no form open, sent back once) and the `workflow.staleListGate` hook (a
+// stop blocked at most twice in a row while the task list is stale), runs declared actions for the page and
 // the auto-start countdown, and
 // logs the `autoStart` setting on each settings change. Folds each declared
 // workflow's plan through the plan capability, and once flows load runs its
@@ -752,28 +758,29 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         await actions.run(sessionId, action, callerSessionId);
       }),
     );
+    const checklistDeps: ChecklistHookDeps = {
+      ready,
+      flowOf: (sessionId) => store.get(sessionId),
+      workflowOf: (flow) => enabled.workflowOf(flow),
+      // The claimed run's workflow, else the Checklist flow's.
+      trackingWorkflowOf: (flow) => workflowOf(flow) ?? null,
+      baseWorkflowOf: (flow) =>
+        workflows.all().find((held) => held.id === flow.base?.workflow) ??
+        null,
+      runFinished: (flow) => stageFinishes(flow),
+      planFormatOf,
+      reminderDue: (sessionId) => turnWork.reminderDue(sessionId),
+      formOpen: (sessionId) => forms.hasOpenForm(sessionId),
+      // A check inside a run write reads the new run.
+      refreshTasks: async (sessionId) => {
+        await runWriter.settled(sessionId);
+        await taskLedger.refresh(sessionId);
+      },
+      tasksReadable: (sessionId) => taskLedger.readable(sessionId),
+    };
     sessions.addHookHandler(
       CHECKLIST_HOOK,
-      checklistHookHandler({
-        ready,
-        flowOf: (sessionId) => store.get(sessionId),
-        workflowOf: (flow) => enabled.workflowOf(flow),
-        // The claimed run's workflow, else the Checklist flow's.
-        trackingWorkflowOf: (flow) => workflowOf(flow) ?? null,
-        baseWorkflowOf: (flow) =>
-          workflows.all().find((held) => held.id === flow.base?.workflow) ??
-          null,
-        runFinished: (flow) => stageFinishes(flow),
-        planFormatOf,
-        reminderDue: (sessionId) => turnWork.reminderDue(sessionId),
-        formOpen: (sessionId) => forms.hasOpenForm(sessionId),
-        // A check inside a run write reads the new run.
-        refreshTasks: async (sessionId) => {
-          await runWriter.settled(sessionId);
-          await taskLedger.refresh(sessionId);
-        },
-        tasksReadable: (sessionId) => taskLedger.readable(sessionId),
-      }),
+      checklistHookHandler(checklistDeps),
     );
     // The approval stop check, with the live agent events that clear its marks.
     const approvalStop = createApprovalStop({
@@ -792,6 +799,30 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     events.on('sessions.ended', forgetApprovalStop);
     events.on('chat.sessionClosed', forgetApprovalStop);
     events.on('chat.sessionCleared', forgetApprovalStop);
+    // The stale-list gate, with the live main-agent writes it reads and the turn ends that reset its streak.
+    const staleListGate = createStaleListGate({
+      checklist: (sessionId) =>
+        checklistReplyOf(checklistDeps, sessionId, 'stop'),
+      flowOf: (sessionId) => store.get(sessionId),
+      stageFinishes,
+      didWork: (sessionId) => turnWork.didWork(sessionId),
+      formOpen: (sessionId) => forms.hasOpenForm(sessionId),
+    });
+    sessions.addHookHandler(STALE_LIST_GATE_HOOK, staleListGate.handler);
+    events.on('chat.agentEvent', ({ sessionId, event, replayed }) => {
+      if (!replayed) {
+        staleListGate.note(sessionId, event);
+      }
+    });
+    events.on('chat.turnFinished', ({ sessionId }) =>
+      staleListGate.turnFinished(sessionId),
+    );
+    const forgetStaleListGate = ({ sessionId }: { sessionId: string }) =>
+      staleListGate.forget(sessionId);
+    events.on('sessions.closed', forgetStaleListGate);
+    events.on('sessions.ended', forgetStaleListGate);
+    events.on('chat.sessionClosed', forgetStaleListGate);
+    events.on('chat.sessionCleared', forgetStaleListGate);
     api.layouts.register({ layoutTypes });
     api.onSettingsChanged(() => {
       void ready.then(() => {

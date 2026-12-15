@@ -209,6 +209,13 @@ describe('the agent plugin folder', () => {
       timeout: 5,
     },
     {
+      event: 'Stop',
+      matcher: undefined,
+      script: 'scripts/stale-list-gate/hook.py',
+      mode: 'stop',
+      timeout: 5,
+    },
+    {
       event: 'PreCompact',
       matcher: undefined,
       script: 'scripts/precompact/hook.py',

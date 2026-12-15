@@ -868,6 +868,10 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
     session's main agent (`WIGLEY_SESSION_ROW` set, no `agent_id`), and `stop` asks even when `stop_hook_active` is
     true, since the app keeps the once-per-turn limit. The app clears a turn's mark at the harness's next turn start,
     or once a form the user answers finishes ok after the denial (`docs/features/workflow/design.md`).
+  - the stale-list-gate hook (`scripts/stale-list-gate/hook.py stop`, hook `workflow.staleListGate`, request
+    `{ "mode": "stop" }`), which reads the reply `{ "remind": bool, "text"?: str }` and prints the same block as the
+    hold-reminder hook. It asks only for an app session's main agent (`WIGLEY_SESSION_ROW` set, no `agent_id`), and
+    asks even when `stop_hook_active` is true, since the app keeps the two-block streak.
   - the agent-guard hook (`scripts/agent-guard/hook.py`, hook `managers.agentGuard`), one script on three PreToolUse
     matchers that picks its request by `tool_name`:
     - on `Agent`, request `{ "mode": "agent" }`, reply `{ "background": bool }`: for `background: true` it prints a

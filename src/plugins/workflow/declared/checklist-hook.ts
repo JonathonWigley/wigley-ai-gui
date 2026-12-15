@@ -111,8 +111,7 @@ export function checklistHookReply(
   };
 }
 
-// Answers from the session's flow once `ready`, after `refreshTasks` if due.
-export function checklistHookHandler(deps: {
+export interface ChecklistHookDeps {
   ready: Promise<void>;
   flowOf(sessionId: string): SessionFlow | null;
   workflowOf(flow: SessionFlow): DeclaredWorkflow | null;
@@ -124,29 +123,41 @@ export function checklistHookHandler(deps: {
   formOpen(sessionId: string): boolean;
   refreshTasks(sessionId: string): Promise<void>;
   tasksReadable(sessionId: string): boolean;
-}): HookHandler {
-  return async (session, request) => {
-    await deps.ready;
-    const before = deps.flowOf(session.id);
-    if (before !== null && readsTasksFirst(before, modeOf(request), deps)) {
-      await deps.refreshTasks(session.id);
-    }
-    const flow = deps.flowOf(session.id);
-    const context: ChecklistHookContext =
-      flow === null
-        ? NO_FLOW_CONTEXT
-        : {
-            workflow: deps.workflowOf(flow),
-            tracking: deps.trackingWorkflowOf(flow),
-            base: deps.baseWorkflowOf(flow),
-            runFinished: deps.runFinished(flow),
-            planFormat: deps.planFormatOf(flow),
-            reminderDue: deps.reminderDue(session.id),
-            formOpen: deps.formOpen(session.id),
-            tasksReadable: deps.tasksReadable(session.id),
-          };
-    return { ...checklistHookReply(flow, context) };
-  };
+}
+
+// Answers through `checklistReplyOf` with the request's mode.
+export function checklistHookHandler(deps: ChecklistHookDeps): HookHandler {
+  return async (session, request) => ({
+    ...(await checklistReplyOf(deps, session.id, modeOf(request))),
+  });
+}
+
+// The reply from the session's flow once `ready`, after `refreshTasks` if due.
+export async function checklistReplyOf(
+  deps: ChecklistHookDeps,
+  sessionId: string,
+  mode: unknown,
+): Promise<ChecklistHookReply> {
+  await deps.ready;
+  const before = deps.flowOf(sessionId);
+  if (before !== null && readsTasksFirst(before, mode, deps)) {
+    await deps.refreshTasks(sessionId);
+  }
+  const flow = deps.flowOf(sessionId);
+  const context: ChecklistHookContext =
+    flow === null
+      ? NO_FLOW_CONTEXT
+      : {
+          workflow: deps.workflowOf(flow),
+          tracking: deps.trackingWorkflowOf(flow),
+          base: deps.baseWorkflowOf(flow),
+          runFinished: deps.runFinished(flow),
+          planFormat: deps.planFormatOf(flow),
+          reminderDue: deps.reminderDue(sessionId),
+          formOpen: deps.formOpen(sessionId),
+          tasksReadable: deps.tasksReadable(sessionId),
+        };
+  return checklistHookReply(flow, context);
 }
 
 // Every item `runningItems` picks, numbered by its place in `items`.
@@ -161,7 +172,7 @@ function runningEntries(
   );
 }
 
-function modeOf(request: unknown): unknown {
+export function modeOf(request: unknown): unknown {
   return typeof request === 'object' && request !== null
     ? (request as { mode?: unknown }).mode
     : undefined;
