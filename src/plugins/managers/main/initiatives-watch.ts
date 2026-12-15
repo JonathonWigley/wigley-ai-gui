@@ -52,10 +52,10 @@ export interface InitiativesSnapshot {
   managerSessions: Readonly<Record<string, string | null>>;
   // The folder holding the ledger's file.
   folders: Readonly<Record<string, string>>;
-  // Each listed domain ledger whose last `show` exited 2 or printed a version the app does not read, to the line logged
-  // for it; never one in `ledgers`. A listed domain ledger in neither has not read yet.
+  // Each unreadable listed domain ledger to its logged line, never one in `ledgers`; a listed ledger in neither is
+  // unread.
   unreadable: Readonly<Record<string, string>>;
-  // Each alias of a listed domain ledger to that ledger's name, none naming a listed ledger, the first claim winning.
+  // Each alias to its domain ledger; a name that is itself a listed ledger is never one.
   aliases: Readonly<Record<string, string>>;
   // False before the first good `intake ledgers` list, one naming a domain ledger, and after a failed run or a list
   // naming none: an empty snapshot then says nothing.
@@ -69,14 +69,13 @@ export interface InitiativesSnapshot {
 // it never writes a ledger and never reads its files. It watches each folder holding the ledgers' folders: a change
 // under a ledger's folder shows that ledger again, the folder itself or its `domain.json` changing, or a change naming
 // a folder no ledger has, lists the ledgers again, a watch error rescans, and missed changes list and show every ledger
-// again. A list that changes a domain's parent, manager session, folder or aliases publishes a snapshot. One `show` runs
-// per ledger at a time, and a change during it runs one more after it. A ledger whose `show` exits 2 or answers an
-// unknown version shows nothing and is `unreadable` until a good `show`; any other failed `show` keeps the ledger's last
-// good read, or its `unreadable` line. No `intake` program, a failed `ledgers` run
-// or a list naming no domain ledger shows nothing, is not `listed`, and scans again a minute later. The first list
-// taken or failed makes the snapshot `scanned`. Each line is logged once. The first list waits for `ready` to settle.
-// A good `show` hands each renumber above the ledger's kept seq to `renamed` before it publishes. Every run is killed at
-// `dispose`, and `rescan` after it does nothing.
+// again. A list that changes a domain's parent, manager session, folder or aliases publishes a snapshot. One `show`
+// runs per ledger at a time, and a change during it runs one more after it. A ledger whose `show` exits 2 or answers
+// an unknown version shows nothing; any other failed `show` keeps the ledger's last good read. No `intake` program, a
+// failed `ledgers` run or a list naming no domain ledger shows nothing, is not `listed`, and scans again a minute
+// later. The first list taken or failed makes the snapshot `scanned`. Each line is logged once. The first list waits
+// for `ready` to settle. A good `show` hands each renumber above the ledger's kept seq to `renamed` before it
+// publishes. Every run is killed at `dispose`, and `rescan` after it does nothing.
 //
 // `refresh` shows the named ledgers of the current list again (every listed ledger when none is named), as a change
 // under each would, and resolves with the snapshot once each of those shows settled; before the first list it lists
@@ -151,7 +150,6 @@ export function createInitiativesWatch(deps: {
     string,
     { managerSession: string | null; initiatives: readonly Initiative[] }
   >();
-  // Each domain ledger whose last `show` showed nothing, to the line logged for it.
   const unreadable = new Map<string, string>();
   const logged = new Set<string>();
   let watches: FileWatch[] = [];
@@ -314,26 +312,22 @@ export function createInitiativesWatch(deps: {
     }
   };
 
-  // Takes the new list, forgetting the read or unreadable line of each ledger it no longer lists, and publishes when
-  // that dropped one, a domain's parent, manager session, folder or aliases changed, or it is the first good list since
-  // none or a failed one.
+  // Takes the new list and publishes when a domain's parent, manager session, folder or aliases changed, or it is the
+  // first good list.
   const takeLedgers = (read: readonly IntakeLedger[]) => {
     const { parents, managerSessions, folders, aliases, listed } = snapshot();
     ledgers = read;
     isListed = true;
     hasScanned = true;
-    let dropped = false;
     for (const held of [shown, unreadable]) {
       for (const ledger of [...held.keys()]) {
         if (!isListedDomain(ledger)) {
           held.delete(ledger);
-          dropped = true;
         }
       }
     }
     const after = snapshot();
     if (
-      dropped ||
       !listed ||
       !isSameJson(parents, after.parents) ||
       !isSameJson(managerSessions, after.managerSessions) ||
@@ -746,8 +740,7 @@ function isDomain(entry: { kind: string }): boolean {
   return entry.kind === DOMAIN_LEDGER;
 }
 
-// Each alias of each domain ledger to that ledger's name, in the list's order: an alias naming a listed ledger is
-// dropped, and one two ledgers claim goes to the first.
+// An alias two ledgers claim goes to the first in the list.
 function aliasesOf(ledgers: readonly IntakeLedger[]): Record<string, string> {
   const names = new Set(ledgers.map((entry) => entry.ledger));
   const byAlias = new Map<string, string>();

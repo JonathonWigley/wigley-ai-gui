@@ -741,6 +741,18 @@ describe('createInitiativesWatch', () => {
       publishes: 1,
     },
     {
+      case: 'a changed line publishes the new one',
+      act: ({ processes, change }) => {
+        scriptShow(processes, 'harness', ok(JSON.stringify({ version: 2 })));
+        change('harness/intake.jsonl');
+      },
+      unreadable: {
+        harness: 'intake show harness has version 2; showing nothing',
+      },
+      shown: { factory: ['Request F1'] },
+      publishes: 1,
+    },
+    {
       case: 'a second identical exit 2 publishes nothing',
       act: ({ change }) => change('harness/intake.jsonl'),
       unreadable: { harness: HARNESS_UNKNOWN_LINE },
