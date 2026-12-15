@@ -1,6 +1,6 @@
 # 08 — Token-reset list
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · a timer-driven once-per-reset rule that persists its record in `managers.json` (save data) across app restarts
 Wave: 3 · Depends on: 03, 04 (both edit `src/plugins/managers/main/managers-store.ts`), 07 (both edit the mailbox contract and policy), 10 (both edit `src/plugins/managers/manifest.ts`)
@@ -159,3 +159,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit 17f4ac591 · proof: Diff read: every Produces line present (reset-list kind and EventData, interrupt delivery, usage in reads.main, loadedResets/saveResets/ResetsRecord, createResetList and resetListText); typecheck passes · concerns: multi-line comments in reset-list.ts; manifest header comment left for 13; a failed resets save is logged and the lists still send

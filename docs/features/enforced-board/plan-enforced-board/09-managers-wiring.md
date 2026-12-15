@@ -1,6 +1,6 @@
 # 09 — Wire the board into managers
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · wires five modules into the managers part's lifecycle, its event listeners and its stop, and retires a Stop hook across the app and the agent plugin
 Wave: 4 · Depends on: 03, 04, 05, 06, 07 (07 edits `src/plugins/managers/main/start.ts` first), 08
