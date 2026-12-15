@@ -1,6 +1,6 @@
 # 03 — Large workflow heals a started plan
 
-Status: not started
+Status: done
 Type: Task
 Rung: standard · mirrors the Large change 01 makes in `sample-auri.json`
 Wave: 2 · Depends on: 01
@@ -44,3 +44,5 @@ Commit:    one commit in `ai` for the group
 | `python3 -m json.tool` parses a JSON file and fails on invalid JSON | world | world | holds | Python standard library `json.tool` module |
 
 ## Proof
+
+Commit ai 5b9804bd9 · proof: diff read: only the three files; workflows section equals sample-auri.json (python compare True); json parses · concerns: plugin version on origin/main was 3.43.0, not 3.42.1, so bumped to 3.44.0

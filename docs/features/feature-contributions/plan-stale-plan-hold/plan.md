@@ -121,7 +121,7 @@ Critical path: 01 → 03 → 04
 - [x] [Last good contributions](02-last-good-contributions.md)
 
 ### Wave 2
-- [ ] [Large workflow heals a started plan](03-large-started-plan.md) — after 01
+- [x] [Large workflow heals a started plan](03-large-started-plan.md) — after 01
 
 ### Wave 3
 - [ ] [Doc re-read](04-doc-re-read.md) — after 01, 02, 03
@@ -136,12 +136,14 @@ Review base: 9377d3a34
 ### Groups
 - 01 · hard · 9606c420f · diff read: Produces planStarted and { not } present in contributions.ts; wave typecheck passes; implementer's filtered Vitest (src/plugins/workflow, plugin-types) 1732 pass · concerns: plugin-types.test.ts carries a hand-written mini schema matcher (no JSON Schema validator in the repo); formatting checked by eye
 - 02 · hard · 121ae9973 · diff read: Registry interface unchanged, four evaluate cases as decided; wave typecheck passes · concerns: a feature disposed and registered again (plugin reload) loses its last good copy; two sources sharing a plugin name share one entry
+- 03 · standard · ai 5b9804bd9 · diff read: only the three files; workflows section equals sample-auri.json (python compare True); json parses · concerns: plugin version on origin/main was 3.43.0, not 3.42.1, so bumped to 3.44.0
 ### Contract changes
 ### Rulings
 - auri.schema.json is generated at run time by writePluginTypes (no committed copy; git ls-files finds none), so 01 regenerates nothing: the test compares the written file with auriFileSchema — task 01's 'regenerate the committed schema' line is moot — costs nothing if wrong, the test would show it · main agent
 - 01's implementer may run Vitest filtered to src/plugins/workflow and plugin-types.test.ts: the sample Large change moves rows across suites only a run finds, and Vitest holds no editor — costs a test run repeated at the gate · main agent
 - start.test.ts PLAN unticked with STARTED_PLAN for the make row; sample-large stage coverage runs each source at 0 and 2 ticked — keeps plan ready and the new make triggers covered — a missed moved row would show at the gate · group 01 · group 01
 - reader call moved into a static readSection helper; last good line appended in evaluate, not sectionMessage — style only · group 02 · group 02
+- ai commit waits unpushed in worktree /Users/jonathonwigley/Documents/.worktrees/ai-stale-plan-hold, branch stale-plan-hold, until the user installs the app build carrying 01 and 02 · group 03 · group 03
 ### Review rounds
 ### Test gate
 - known: npm run lint's oxfmt --check fails on agent-plugin/scripts/relay/README.md, unchanged by this run (from 0ffd2deb7 on main); oxlint shows no error in the run's files
