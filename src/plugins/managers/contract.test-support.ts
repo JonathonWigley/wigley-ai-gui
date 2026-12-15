@@ -1,11 +1,6 @@
-import type { Initiative } from './contract';
+import { type Initiative, isOpenState } from './contract';
 
-// The `open` flag the intake tool prints for an item in `state`: true for new, routed, in progress and offered.
+// The `open` flag the intake tool prints for an item in `state`.
 export function intakeOpen(state: Initiative['state']): boolean {
-  return (
-    state === 'new' ||
-    state === 'routed' ||
-    state === 'in progress' ||
-    state === 'offered'
-  );
+  return isOpenState(state);
 }

@@ -2,12 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { fakeTimers } from '../../../shared/fake-timers.test-support';
 import { deferred } from '../../../shared/plugin-part-harness.test-support';
 import type { SessionInfo } from '../../sessions/contract';
-import type { CardMove, Initiative } from '../contract';
-import {
-  createRouteGate,
-  type RouteGateDeps,
-  UNROUTED_WAITS,
-} from './route-gate';
+import { type CardMove, type Initiative, UNROUTED_WAITS } from '../contract';
+import { createRouteGate, type RouteGateDeps } from './route-gate';
 
 const ROW = 'row-m';
 const SESSION = { id: ROW, info: {} as SessionInfo };

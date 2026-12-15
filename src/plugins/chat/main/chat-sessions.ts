@@ -68,6 +68,7 @@ import {
   HEADLESS_NOTE,
   type HistoryLoad,
   type LaunchRequest,
+  type OutgoingMessage,
   type PastSessionRow,
   type PermissionAnswer,
   type PoolProvider,
@@ -207,10 +208,6 @@ export interface ChatSessions {
   isHeadless(sessionId: string): boolean;
   // Whether the held session is unattended; false for a row chat does not hold.
   isUnattended(sessionId: string): boolean;
-  // Whether mail alone started the held session's turns since its shown
-  // activity last went idle, as `readTurnEnd` reads them at the turn's end;
-  // false for a row chat does not hold.
-  isMailOnlyTurn(sessionId: string): boolean;
   // Whether the held session's last process start carried the headless note;
   // the saved flag until its first start in this app run. False for a row
   // chat does not hold.
@@ -408,8 +405,10 @@ export interface ChatSessions {
   // A message with `mail` is written as its text holds it; one that leaves
   // chat untaken (an interrupt, a drop, an entry `notReceived`, a process end,
   // a clear, a close) goes to neither the queue nor the box. A pull-back
-  // refuses it.
-  send(sessionId: string, message: UserMessage): Promise<void>;
+  // refuses it. A `typed` message fires `typedSent` at its write, whether
+  // written at once or from the queue, and none when it leaves the queue
+  // unwritten.
+  send(sessionId: string, message: OutgoingMessage): Promise<void>;
   // While the harness reports the turn running, with no compaction running and
   // no hold up, writes `message` to the agent at once and plainly, never asking
   // it to take the message in now, so the running turn takes it in after its
@@ -542,7 +541,10 @@ export interface ChatSessions {
   // and interrupts as `interrupt` does, writing nothing now. Otherwise sends
   // `message` as `send` does, and a null `message` does nothing. A row waiting
   // on its harness rejects with `send`'s refusal.
-  sendAllNow(sessionId: string, message: UserMessage | null): Promise<void>;
+  sendAllNow(
+    sessionId: string,
+    message: OutgoingMessage | null,
+  ): Promise<void>;
   // Throws `send`'s refusal for a row waiting on its harness, and throws for a
   // session chat no longer holds, that has no running process or that is
   // still attaching, as the process's own `setControl` throws for a
@@ -2225,6 +2227,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
     session.rowOrders.delete(next.id);
     session.reviewWaiters.delete(next.id);
+    tellTypedWritten(session, next);
     return true;
   }
 
@@ -2278,6 +2281,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         .map((queued) => (queued.id === row.id ? sentRow : queued)),
     );
     rekeyReview(session, row.id, sentEntryId);
+    tellTypedWritten(session, row);
     return true;
   }
 
@@ -4438,14 +4442,14 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return attaching.then(() => afterAttach(session, act));
   }
 
-  async function sendMessage(sessionId: string, message: UserMessage) {
+  async function sendMessage(sessionId: string, message: OutgoingMessage) {
     await sendFollowed(sessionId, message, null);
   }
 
   // `send`, with `review` following the message once it queues or is written.
   async function sendFollowed(
     sessionId: string,
-    message: UserMessage,
+    message: OutgoingMessage,
     review: ReviewCall | null,
   ) {
     await afterAttach(held.get(sessionId), () =>
@@ -4455,7 +4459,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   async function sendSettled(
     sessionId: string,
-    message: UserMessage,
+    message: OutgoingMessage,
     review: ReviewCall | null,
   ) {
     const session = held.get(sessionId);
@@ -4504,7 +4508,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // follows the message once it queues or is written.
   async function writeAtIdle(
     session: HeldSession,
-    message: UserMessage | null,
+    message: OutgoingMessage | null,
     sendAgain: () => Promise<void>,
     review: ReviewCall | null = null,
   ) {
@@ -4584,6 +4588,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return;
     }
     deliverStartingTurn(session, message, nextHeldOrder(session), review);
+    tellTypedWritten(session, message);
   }
 
   // The resting row's process start, shared by a clear and every send queued
@@ -4708,7 +4713,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // row; null when `compact` throws, which takes the row back out.
   function holdForCompaction(
     session: HeldSession,
-    message: UserMessage,
+    message: OutgoingMessage,
     reason: string,
   ): QueuedMessage | null {
     const { sessionId } = session;
@@ -4789,7 +4794,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return true;
   }
 
-  async function sendAllNow(sessionId: string, message: UserMessage | null) {
+  async function sendAllNow(
+    sessionId: string,
+    message: OutgoingMessage | null,
+  ) {
     await afterAttach(held.get(sessionId), () =>
       sendAllNowSettled(sessionId, message),
     );
@@ -4797,7 +4805,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   async function sendAllNowSettled(
     sessionId: string,
-    message: UserMessage | null,
+    message: OutgoingMessage | null,
   ) {
     const session = held.get(sessionId);
     if (session === undefined) {
@@ -4978,7 +4986,10 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return row?.sentEntryId ?? null;
   }
 
-  function queue(session: HeldSession, message: UserMessage): QueuedMessage {
+  function queue(
+    session: HeldSession,
+    message: OutgoingMessage,
+  ): QueuedMessage {
     const row = appendQueued(session, message);
     save();
     log(`queued a message in session ${session.sessionId}`);
@@ -4987,7 +4998,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   function appendQueued(
     session: HeldSession,
-    message: UserMessage,
+    message: OutgoingMessage,
     holdReason: string | null = null,
   ): QueuedMessage {
     const row = newQueuedRow(session, message, holdReason);
@@ -4998,7 +5009,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // A row for `message`, stamped next in the order written.
   function newQueuedRow(
     session: HeldSession,
-    message: UserMessage,
+    message: OutgoingMessage,
     holdReason: string | null,
   ): QueuedMessage {
     session.queuedCount += 1;
@@ -5056,6 +5067,18 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       entryId: rowEntryId(entryId, session.processStarts),
     });
     return entryId;
+  }
+
+  // Tells `typedSent` of a message just written to the agent that the user
+  // typed.
+  function tellTypedWritten(session: HeldSession, message: OutgoingMessage) {
+    if (message.typed === true) {
+      deps.emit('typedSent', {
+        sessionId: session.sessionId,
+        text: message.text,
+        images: message.images.length,
+      });
+    }
   }
 
   // Delivers a message that has no queued row, led by `prefixes`, holding it
@@ -6569,13 +6592,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       held.get(sessionId)?.slots.info().activeTime ?? null,
     isHeadless: (sessionId) => held.get(sessionId)?.headless ?? false,
     isUnattended: (sessionId) => held.get(sessionId)?.unattended ?? false,
-    isMailOnlyTurn: (sessionId) => {
-      const session = held.get(sessionId);
-      return (
-        session !== undefined &&
-        tookInMailOnly(session.slots.entries(), session.lastFinishedEntryId)
-      );
-    },
     launchedHeadless: (sessionId) =>
       held.get(sessionId)?.launchHeadless ?? false,
     setHeadless(sessionId, headless) {

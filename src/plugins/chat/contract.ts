@@ -254,6 +254,12 @@ export interface ResumeRequest {
   role?: string;
 }
 
+// A message chat main sends; `typed` marks one the user's own key or click
+// sent from the row's composer, which fires `typedSent` when it is written.
+export interface OutgoingMessage extends UserMessage {
+  typed?: true;
+}
+
 // A message sent while its session's turn ran, held by chat main until the
 // turn ends or the user sends it now; `id` is unique within its session.
 // `sentEntryId` is null while it waits, and once sent now the harness's id of
@@ -262,7 +268,7 @@ export interface ResumeRequest {
 // `holdReason` is non-null on a held row, a send gate's reason: the row waits
 // for its session's compaction and is written when the compaction ends. A
 // session has at most one held row.
-export interface QueuedMessage extends UserMessage {
+export interface QueuedMessage extends OutgoingMessage {
   id: string;
   sentEntryId: string | null;
   holdReason: string | null;
@@ -573,8 +579,8 @@ export interface ChatChannel extends ChannelShape {
     // `mail`. One written before a relaunch or a re-attach comes back without
     // its envelopes, and not at all when it holds only mail. `startedByUser`:
     // the user's own key or click started the send, not an agent's run of the
-    // page command; only such a send that resolves goes into `userTyped` and
-    // fires `typedSent`.
+    // page command; only such a send that resolves goes into `userTyped`, and
+    // it fires `typedSent` once it is written to the agent.
     send(
       sessionId: string,
       message: UserMessage,
@@ -823,9 +829,11 @@ export type HistoryLoad =
 // `userSent`: the user's own message to the row, before it is written or
 // queued.
 // `typedSent`: the user's own message from the row's composer, sent by their
-// own key or click, once chat took the send: its whole text, uncut, and its
-// image count. Never for a message another plugin sends, `byUser` ones
-// included, nor for a send an agent's command run started.
+// own key or click, once it is written to the agent: its whole text, uncut,
+// and its image count. A queued one fires when it goes out; one pulled back,
+// returned to the box or closed with its row before its write fires none.
+// Never for a message another plugin sends, `byUser` ones included, nor for a
+// send an agent's command run started.
 // `turnInterrupted`: the user's interrupt of the row's running turn, before
 // the harness hears it.
 // `unblocked`: the row's `blocked` ended with no turn of its own, at its reset
@@ -966,10 +974,6 @@ export interface ChatMainExports {
   // Whether a session chat owns is unattended (launched with `unattended`
   // true); false for any other session id.
   isUnattended(sessionId: string): boolean;
-  // Whether mail alone started the turns of a session chat owns since its
-  // last turn end, read mid-turn as `turnFinished`'s `mailOnly` reads them at
-  // the end; false for any other session id.
-  isMailOnlyTurn(sessionId: string): boolean;
   // The name a session goes by in a quoted line another plugin writes, by
   // `senderDisplayName`, escaped: its title as a rename starts from, else its
   // side-bar label, else its id.

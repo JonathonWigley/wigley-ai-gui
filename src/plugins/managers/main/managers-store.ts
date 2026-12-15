@@ -31,7 +31,8 @@ export type ResetsRecord = Readonly<
 
 // Every write puts the held state, card links, renumber seqs and resets in the file whole, after every earlier write
 // has settled. Before a good `load` or a `save` the store holds no state, and `saveCards`, `saveRenamedSeq` and
-// `saveResets` only hold their value for the next write: the store never writes a file whose managers it has not read.
+// `saveResets` write nothing and hold their value only until a `load` replaces it: the store never writes a file whose
+// managers it has not read.
 export interface ManagersStore {
   // The saved state; the empty state when the file is missing. Rejects, naming the file, when it holds anything but a
   // managers state. Drops, without error, each link to a row that is no manager and each link of a manager row. A file

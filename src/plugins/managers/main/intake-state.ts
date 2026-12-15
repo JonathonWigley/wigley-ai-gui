@@ -5,7 +5,7 @@ import {
   type Initiative,
   type InitiativeOrigin,
   type InitiativeWaits,
-  UNROUTED_PREFIX,
+  isUnroutedWaits,
 } from '../contract';
 
 // One ledger `intake ledgers --json` lists: `path` is its `intake.jsonl`, `managerSession` is null when the ledger's
@@ -250,7 +250,7 @@ function readItem(
     until: until === 'reset' ? 'reset' : null,
     origin,
     closed,
-    unrouted: isUnrouted(word, waits),
+    unrouted: word === 'captured' && isUnroutedWaits(waits),
   };
 }
 
@@ -362,18 +362,6 @@ function readRenumber(value: unknown): LedgerRenumber | null {
   const isRenumber =
     Number.isInteger(seq) && seq >= 1 && ITEM_ID.test(from) && ITEM_ID.test(to);
   return isRenumber ? { seq, from, to } : null;
-}
-
-// A captured card the route gate gave up routing: its waits is `input` with a text starting `UNROUTED_PREFIX`.
-function isUnrouted(
-  state: Initiative['state'],
-  waits: InitiativeWaits | null,
-): boolean {
-  return (
-    state === 'captured' &&
-    waits?.kind === 'input' &&
-    waits.text?.startsWith(UNROUTED_PREFIX) === true
-  );
 }
 
 function unread(value: unknown, at: string, expected: string): string {

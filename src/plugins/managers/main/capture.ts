@@ -79,7 +79,7 @@ export function createCapture(deps: CaptureDeps): Capture {
     async settled(rowId) {
       const row = inFlight.get(rowId);
       if (row !== undefined) {
-        await Promise.all([...row]);
+        await Promise.all(row);
       }
     },
   };

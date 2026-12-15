@@ -56,7 +56,7 @@ export function cardRefOf(card: CardId): { ledger: string; id: string } | null {
   return groups === undefined ? null : { ledger: groups.ledger, id: groups.id };
 }
 
-// What an initiative can wait on from the user, in the order the hub's Initiatives groups show them.
+// The waits kinds a ledger item may carry.
 export const INITIATIVE_WAITS_KINDS = [
   'answer',
   'review',
@@ -97,13 +97,35 @@ export interface InitiativeOrigin {
 // The start of the waits text the route gate writes on a captured card it gave up routing.
 export const UNROUTED_PREFIX = 'Unrouted';
 
+// What the route gate marks a captured card waiting on once it gave up routing it.
+export const UNROUTED_WAITS: CardWaits = {
+  kind: 'input',
+  text: `${UNROUTED_PREFIX}: your manager has not sorted this message yet`,
+};
+
+// Whether `waits` is the route gate's unrouted mark: `input` with a text starting `UNROUTED_PREFIX`.
+export function isUnroutedWaits(waits: InitiativeWaits | null): boolean {
+  return (
+    waits?.kind === 'input' && waits.text?.startsWith(UNROUTED_PREFIX) === true
+  );
+}
+
+// Whether intake calls an item in `state` open: new, routed, in progress and offered.
+export function isOpenState(state: Initiative['state']): boolean {
+  return (
+    state === 'new' ||
+    state === 'routed' ||
+    state === 'in progress' ||
+    state === 'offered'
+  );
+}
+
 // One ask a manager took on from the user: an item of the intake tool's ledger, `id` its card id, `text` being the
 // item's request, `title` its few-word name and `owner` the session title of who has it, each null when the ledger
 // gives none. `open` is the tool's word on whether the ask is still live, whatever `state` says. `waits` is null while
 // it waits on nothing from the user. `updated` is the tool's ISO time. `rows` are the app rows of the workers linked to
 // it, `until` is `'reset'` on a card parked until the token reset, `origin` is set on a relayed card, and `closed` is
-// the epoch ms of the close that made it done. `unrouted` is true on a captured card whose waits is `input` with a text
-// starting `UNROUTED_PREFIX`.
+// the epoch ms of the close that made it done. `unrouted` is true on a captured card whose waits `isUnroutedWaits`.
 export interface Initiative {
   id: CardId;
   text: string;

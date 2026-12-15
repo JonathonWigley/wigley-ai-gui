@@ -49,6 +49,7 @@ import {
   chatQueuedSlot,
   chatReturnedSlot,
   chatSessionSlot,
+  type OutgoingMessage,
 } from '../contract';
 import layoutTypes from '../layouts/layout.d.ts?raw';
 import { chatManifest } from '../manifest';
@@ -127,6 +128,17 @@ function listHostedProcesses(
       },
     );
   });
+}
+
+// A page send as the user's own words, marked typed when their own key or
+// click started it.
+function outgoingOf(
+  message: UserMessage,
+  startedByUser: boolean,
+): OutgoingMessage {
+  return startedByUser
+    ? { ...message, byUser: true, typed: true }
+    : { ...message, byUser: true };
 }
 
 // The settings the roles catalog reads.
@@ -511,22 +523,13 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       chat.setArchived(hostSessionId, archived),
     );
     api.channel.handle('resume', (request) => chat.resume(request));
-    // A send the user's own key or click started, once chat took it: kept in
-    // `userTyped` and told whole as `typedSent`.
-    const recordTypedSend = (sessionId: string, message: UserMessage) => {
-      chat.recordTyped(sessionId, message.text);
-      api.events.emit('typedSent', {
-        sessionId,
-        text: message.text,
-        images: message.images.length,
-      });
-    };
-    // The page sends the row's box as the user's own words.
+    // The page sends the row's box as the user's own words; a send the user's
+    // own key or click started is kept in `userTyped` once chat took it.
     api.channel.handle('send', async (sessionId, message, startedByUser) => {
       if (!ignoredInPreview('send', sessionId)) {
-        await chat.send(sessionId, { ...message, byUser: true });
+        await chat.send(sessionId, outgoingOf(message, startedByUser));
         if (startedByUser) {
-          recordTypedSend(sessionId, message);
+          chat.recordTyped(sessionId, message.text);
         }
       }
     });
@@ -587,10 +590,10 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         if (!ignoredInPreview('sendAllNow', sessionId)) {
           await chat.sendAllNow(
             sessionId,
-            message === null ? null : { ...message, byUser: true },
+            message === null ? null : outgoingOf(message, startedByUser),
           );
           if (message !== null && startedByUser) {
-            recordTypedSend(sessionId, message);
+            chat.recordTyped(sessionId, message.text);
           }
         }
       },
@@ -779,7 +782,6 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
           : Promise.resolve(null),
       isHeadless: (sessionId) => chat.isHeadless(sessionId),
       isUnattended: (sessionId) => chat.isUnattended(sessionId),
-      isMailOnlyTurn: (sessionId) => chat.isMailOnlyTurn(sessionId),
       senderName,
       launchedHeadless: (sessionId) => chat.launchedHeadless(sessionId),
       defaultProfile,

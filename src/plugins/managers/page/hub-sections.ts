@@ -52,7 +52,8 @@ export function isHubFoldId(arg: string): arg is HubFoldId {
 // initiatives in ledger order; `workersOf` its workers whose rows the side bar holds, in row order, by their titles;
 // `managerTitleOf` the title of the manager row whose domains name a ledger, null for none; `toneOf` the tone of the
 // activity a row shows, `idle` for none; `titleOf` a row's title for the log. `drawSlimParts` is sessions' export,
-// `runFor` runs a command for a click, and `now` and `timers` place the local day Done today shows.
+// `runFor` runs a command for a click, and `now` and `timers` place the local day Done today shows. `pageShown` calls
+// its listener each time the page is shown again, until the dispose.
 export interface HubSectionsDeps {
   kit: OwnerKitServices;
   layoutParts: Pick<LayoutParts<Layout, CompleteLayout>, 'draw' | 'pick'>;
@@ -72,12 +73,13 @@ export interface HubSectionsDeps {
   ): Promise<unknown>;
   now(): number;
   timers: Timers;
+  pageShown(listener: () => void): Disposable;
 }
 
 // The manager hub's sections, each drawn through the managers layout on a tagged manager's session and nothing on any
 // other session, so chat hides it there. `initiatives` draws the manager's initiatives (the `initiatives` part).
-// `changed` redraws each built section whose input or layout changed since its last draw, as local midnight does while
-// a drawn Done today fold holds a card; `toggleFold` opens or folds one of a manager session's folds for the app run,
+// `changed` redraws each built section whose input or layout changed since its last draw, as the page shown again does,
+// and local midnight while a drawn Done today fold holds a card; `toggleFold` opens or folds one of a manager session's folds for the app run,
 // doing nothing on a session that is no manager; `dispose` disposes every draw.
 export interface HubSections {
   initiatives: ChatSidePart;
@@ -428,6 +430,9 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
       };
     };
 
+  // A midnight timer can fire late after the machine slept.
+  const pageShownFollow = deps.pageShown(() => drawEach([...held]));
+
   return {
     initiatives: {
       id: 'managers.initiatives',
@@ -454,6 +459,7 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
       redrawSession(sessionId);
     },
     dispose() {
+      pageShownFollow.dispose();
       const holders = [...held];
       held.clear();
       try {

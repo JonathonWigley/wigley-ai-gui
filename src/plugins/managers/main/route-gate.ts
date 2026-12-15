@@ -7,19 +7,13 @@ import type { HookHandler } from '../../sessions/contract';
 import {
   type CardId,
   type CardMove,
-  type CardWaits,
   type Initiative,
-  UNROUTED_PREFIX,
+  isUnroutedWaits,
+  UNROUTED_WAITS,
 } from '../contract';
 import type { BoardWriter } from './board-writer';
 
 export const ROUTE_GATE_HOOK = 'managers.routeGate';
-
-// What a captured card waits on once the route gate let two nudges about it pass.
-export const UNROUTED_WAITS: CardWaits = {
-  kind: 'input',
-  text: `${UNROUTED_PREFIX}: your manager has not sorted this message yet`,
-};
 
 // The stops in a row the gate blocks before it lets the next one through.
 const MAX_NUDGES = 2;
@@ -164,14 +158,11 @@ export function createRouteGate(deps: RouteGateDeps): RouteGate {
   };
 }
 
-// A move clearing `UNROUTED_WAITS` from each card routed since the gate marked it.
+// A move clearing the unrouted mark from each card routed since the gate marked it.
 function clearMovesOf(cards: readonly Initiative[]): CardMove[] {
   return cards
     .filter(
-      (card) =>
-        card.state !== 'captured' &&
-        card.waits?.kind === UNROUTED_WAITS.kind &&
-        card.waits.text === UNROUTED_WAITS.text,
+      (card) => card.state !== 'captured' && isUnroutedWaits(card.waits),
     )
     .map((card): CardMove => ({
       card: card.id,

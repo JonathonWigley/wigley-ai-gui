@@ -21,13 +21,20 @@ const RUN_TIMEOUT_MS = 30_000;
 // intake's longest title, in code points.
 const TITLE_MAX = 40;
 const NEW_ITEM_LINE = /^(I\d+)(\s|$)/;
+// The states intake links a card in, its settable states.
+const SETTABLE_STATES: readonly Initiative['state'][] = [
+  'new',
+  'routed',
+  'in progress',
+  'parked',
+];
 
 // The one place the app writes the board: every write runs the `intake` tool, one at a time in call order.
 //
 // `capture` opens a hidden captured card in `ledger` and resolves with its card id; it rejects with the reason when the
 // tool does not run, fails or prints no new id. `apply` runs its moves in order, skips each move that would change
-// nothing on the card as last read (with the writer's own earlier writes laid over it until the watch reads the card
-// again), and never rejects: a failed move is logged once and the next one runs. `renamed` passes one renumber on.
+// nothing on the card as last read, or that intake would refuse for the card's state (with the writer's own earlier
+// writes laid over it until the watch reads the card again), and never rejects: a failed move is logged once and the next one runs. `renamed` passes one renumber on.
 // `dispose` stops every run in flight; later calls run nothing, `capture` rejecting.
 export interface BoardWriter {
   capture(ledger: string, text: string, source: string): Promise<CardId>;
@@ -41,9 +48,9 @@ type IntakeRun =
   | { kind: 'notFound' }
   | { kind: 'notRun'; error: string };
 
-// What the writer changed on a card, with the `updated` the card had when the write ran.
+// What the writer changed on a card, with the card as read when the write ran, as JSON.
 interface OverlayEntry {
-  updated: string;
+  read: string;
   changes: Partial<Pick<Initiative, 'state' | 'open' | 'waits' | 'rows'>>;
 }
 
@@ -85,28 +92,28 @@ export function createBoardWriter(deps: {
     }
   };
 
-  // The card as last read with the writer's own writes laid over it; an entry the watch has read past is dropped.
-  const cardNow = (card: CardId): Initiative | null => {
-    const read = deps.initiativeOf(card);
-    const entry = overlay.get(card);
-    if (read === null || entry === undefined) {
+  // `read` with the writer's own writes laid over it; an entry made over any other read of the card is dropped.
+  const withOverlay = (read: Initiative): Initiative => {
+    const entry = overlay.get(read.id);
+    if (entry === undefined) {
       return read;
     }
-    if (entry.updated !== read.updated) {
-      overlay.delete(card);
+    if (entry.read !== JSON.stringify(read)) {
+      overlay.delete(read.id);
       return read;
     }
     return { ...read, ...entry.changes };
   };
 
-  const remember = (card: Initiative, move: CardMove) => {
+  // Lays what `move` changed on `card`, the overlaid view of `read`, over `read` until the watch reads the card again.
+  const remember = (read: Initiative, card: Initiative, move: CardMove) => {
     const changes = changesOf(card, move);
     if (changes === null) {
       return;
     }
-    const held = overlay.get(card.id);
-    overlay.set(card.id, {
-      updated: card.updated,
+    const held = overlay.get(read.id);
+    overlay.set(read.id, {
+      read: JSON.stringify(read),
       changes: { ...held?.changes, ...changes },
     });
   };
@@ -117,7 +124,8 @@ export function createBoardWriter(deps: {
       logOnce(`board move skipped: ${move.card} is no card id`);
       return;
     }
-    const card = cardNow(move.card);
+    const read = deps.initiativeOf(move.card);
+    const card = read === null ? null : withOverlay(read);
     if (isNoOp(move, card)) {
       return;
     }
@@ -129,8 +137,8 @@ export function createBoardWriter(deps: {
     const failure = failureOf(run, `intake ${args[0]} ${move.card}`);
     if (failure !== null) {
       logOnce(failure);
-    } else if (card !== null) {
-      remember(card, move);
+    } else if (read !== null && card !== null) {
+      remember(read, card, move);
     }
   };
 
@@ -200,17 +208,16 @@ export function createBoardWriter(deps: {
   };
 }
 
-// Whether `move` would change nothing on `card`; a card no read knows is written as asked.
+// Whether `move` would change nothing on `card`, or intake would refuse it for the card's state; a card no read knows is
+// written as asked.
 function isNoOp(move: CardMove, card: Initiative | null): boolean {
   if (card === null || move.kind === 'install') {
     return false;
   }
   switch (move.kind) {
     case 'start':
-      return !(
-        card.state === 'new' ||
-        card.state === 'routed' ||
-        card.state === 'parked'
+      return (
+        card.state === 'in progress' || !SETTABLE_STATES.includes(card.state)
       );
     case 'waits': {
       const takesWaits = card.open || card.state === 'captured';
@@ -226,9 +233,11 @@ function isNoOp(move: CardMove, card: Initiative | null): boolean {
     case 'close':
       return !card.open;
     case 'link':
-      return card.rows.includes(move.row);
+      return (
+        card.rows.includes(move.row) || !SETTABLE_STATES.includes(card.state)
+      );
     case 'unlink':
-      return !card.rows.includes(move.row);
+      return !card.rows.includes(move.row) || card.state === 'moved';
   }
 }
 

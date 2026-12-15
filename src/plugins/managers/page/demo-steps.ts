@@ -7,7 +7,12 @@ import {
   sampleFlow,
   type SessionFlow,
 } from '../../workflow/contract';
-import { cardIdOf, type Initiative, UNROUTED_PREFIX } from '../contract';
+import {
+  cardIdOf,
+  type Initiative,
+  isOpenState,
+  UNROUTED_WAITS,
+} from '../contract';
 import { localMidnightOf } from './initiatives-model';
 
 export interface ManagersPageDemoDeps {
@@ -17,6 +22,8 @@ export interface ManagersPageDemoDeps {
   activate(sessionId: string): void;
   // The workers linked to the manager whose rows `sessions.rows` holds.
   workersOf(managerId: string): string[];
+  // Calls `listener` on each change of the managers state or the session rows, until the dispose.
+  workersChanged(listener: () => void): Disposable;
   // workflow.showSample
   showSample(flow: SessionFlow): Disposable;
   // Shows `initiatives` in the manager's hub in place of its ledger's until the dispose.
@@ -39,12 +46,6 @@ const SAMPLE_HELD = 2;
 
 // The demo manager's ledger, which its sample card ids name.
 const SAMPLE_LEDGER = 'managers';
-const OPEN_STATES: readonly Initiative['state'][] = [
-  'new',
-  'routed',
-  'in progress',
-  'offered',
-];
 
 // Sample card `I<n>` of the demo manager's ledger, its title its request, waiting on nothing unless `fields` say so.
 function sampleInitiative(
@@ -58,7 +59,7 @@ function sampleInitiative(
     text: title,
     title,
     state,
-    open: OPEN_STATES.includes(state),
+    open: isOpenState(state),
     owner: null,
     waits: null,
     updated: '2026-12-02T09:00:00Z',
@@ -95,10 +96,7 @@ function sampleInitiatives(
       waits: { kind: 'install', text: null },
     }),
     sampleInitiative('I53', 'Check the nightly build logs', 'captured', {
-      waits: {
-        kind: 'input',
-        text: `${UNROUTED_PREFIX}: your manager has not sorted this message yet`,
-      },
+      waits: UNROUTED_WAITS,
       unrouted: true,
     }),
     sampleInitiative('I48', 'Worker status fix', 'in progress', {
@@ -164,8 +162,8 @@ function workerSample(
 // Step `managers.section`: shows the Managers section alone for the step's length, holding main's demo managers and
 // their workers, and expands the hub's Initiatives section. The beat shows each worker's sample flow, so its entry
 // draws its workflow chip, and the first manager's sample initiatives, then that manager; the next folds that manager,
-// so its card lists its workers as small cards, and stepping back unfolds it. The samples, the fold and the holds end
-// with the stage.
+// so its card lists its workers as small cards, and stepping back unfolds it. Shown samples are shown again when the
+// demo managers' workers change. The samples, the fold and the holds end with the stage.
 export function registerDemoSteps(
   services: PageServices,
   deps: ManagersPageDemoDeps,
@@ -200,17 +198,22 @@ export function registerDemoSteps(
         }
       };
       let samples: Disposable[] = [];
+      // The workers the shown samples were built from, as JSON; null while none are shown.
+      let shownWorkers: string | null = null;
+      const workersNow = () => {
+        const managers = audit === undefined ? [boss] : [boss, audit];
+        return managers.flatMap((managerId) => deps.workersOf(managerId));
+      };
       const disposeSamples = () => {
         const shown = samples;
         samples = [];
+        shownWorkers = null;
         callEach(shown, (sample) => sample.dispose());
       };
       const showSamples = () => {
         disposeSamples();
-        const managers = audit === undefined ? [boss] : [boss, audit];
-        const workers = managers.flatMap((managerId) =>
-          deps.workersOf(managerId),
-        );
+        const workers = workersNow();
+        shownWorkers = JSON.stringify(workers);
         samples = [
           ...workers.map((workerId, index) =>
             deps.showSample(workerSample(workerId, index, context)),
@@ -222,6 +225,14 @@ export function registerDemoSteps(
           deps.showHeld(boss, SAMPLE_HELD),
         ];
       };
+      const workersFollow = deps.workersChanged(() => {
+        const isShownOfOtherWorkers =
+          shownWorkers !== null &&
+          shownWorkers !== JSON.stringify(workersNow());
+        if (isShownOfOtherWorkers) {
+          showSamples();
+        }
+      });
       return {
         beats: [
           {
@@ -242,6 +253,7 @@ export function registerDemoSteps(
         dispose() {
           callEach<() => void>(
             [
+              () => workersFollow.dispose(),
               () => setFolded(false),
               disposeSamples,
               () => hubHold.dispose(),

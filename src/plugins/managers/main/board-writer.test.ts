@@ -204,8 +204,9 @@ describe('createBoardWriter', () => {
     }).toEqual({ starts: true, oneLine: true, fits: true });
   });
 
-  // Breaks if a move that changes nothing on the card still writes, a clear removes waits it does not own, or a card no
-  // read knows, a parked card's start, or waits on a captured card is skipped.
+  // Breaks if a move that changes nothing on the card, or one intake refuses for the card's state, still writes, a clear
+  // removes waits it does not own, or a card no read knows, a parked card's start or link, or waits on a captured card
+  // is skipped.
   it.each<{
     case: string;
     card: Initiative | null;
@@ -259,6 +260,42 @@ describe('createBoardWriter', () => {
       runs: 0,
     },
     {
+      case: 'link on captured',
+      card: card(I7, { state: 'captured', open: false }),
+      move: { card: I7, kind: 'link', row: 'w1' },
+      runs: 0,
+    },
+    {
+      case: 'link on offered',
+      card: card(I7, { state: 'offered' }),
+      move: { card: I7, kind: 'link', row: 'w1' },
+      runs: 0,
+    },
+    {
+      case: 'link on done',
+      card: card(I7, { state: 'done', open: false }),
+      move: { card: I7, kind: 'link', row: 'w1' },
+      runs: 0,
+    },
+    {
+      case: 'unlink on moved',
+      card: card(I7, { state: 'moved', open: false, rows: ['w1'] }),
+      move: { card: I7, kind: 'unlink', row: 'w1' },
+      runs: 0,
+    },
+    {
+      case: 'link on parked',
+      card: card(I7, { state: 'parked', open: false }),
+      move: { card: I7, kind: 'link', row: 'w1' },
+      runs: 1,
+    },
+    {
+      case: 'unlink on done',
+      card: card(I7, { state: 'done', open: false, rows: ['w1'] }),
+      move: { card: I7, kind: 'unlink', row: 'w1' },
+      runs: 1,
+    },
+    {
       case: 'a review clear on a card waiting answer',
       card: card(I7, { waits: { kind: 'answer', text: null } }),
       move: { card: I7, kind: 'waits', waits: null, clears: 'review' },
@@ -297,21 +334,36 @@ describe('createBoardWriter', () => {
   });
 
   // Breaks if two quick starts before the watch re-reads both write, or the writer keeps its own view after the watch
-  // read the card again.
-  it('apply_OverlayHoldsUntilSnapshotMoves', async () => {
-    const { writer, board, runs } = startWriter([card(I7)]);
-
-    await writer.apply([{ card: I7, kind: 'start' }]);
-    await writer.apply([{ card: I7, kind: 'start' }]);
-    const beforeRead = runs.length;
-    board.set(I7, card(I7, { state: 'routed', updated: 'u2' }));
-    await writer.apply([{ card: I7, kind: 'start' }]);
-
-    expect({ beforeRead, afterRead: runs.length }).toEqual({
-      beforeRead: 1,
+  // read the card changed, a change within the same second of `updated` included.
+  it.each<{ case: string; reread: Initiative; afterRead: number }>([
+    {
+      case: 'a read with a later updated',
+      reread: card(I7, { updated: 'u2' }),
       afterRead: 2,
-    });
-  });
+    },
+    {
+      case: 'a read changed within the same updated',
+      reread: card(I7, { state: 'parked', open: false }),
+      afterRead: 2,
+    },
+    { case: 'the same read again', reread: card(I7), afterRead: 1 },
+  ])(
+    'apply_OverlayHoldsUntilTheReadChanges ($case)',
+    async ({ reread, afterRead }) => {
+      const { writer, board, runs } = startWriter([card(I7)]);
+
+      await writer.apply([{ card: I7, kind: 'start' }]);
+      await writer.apply([{ card: I7, kind: 'start' }]);
+      const beforeRead = runs.length;
+      board.set(I7, reread);
+      await writer.apply([{ card: I7, kind: 'start' }]);
+
+      expect({ beforeRead, afterRead: runs.length }).toEqual({
+        beforeRead: 1,
+        afterRead,
+      });
+    },
+  );
 
   // Breaks if a failed move rejects `apply`, stops the moves after it, logs no line or logs it twice, or a missed
   // program lookup is kept.

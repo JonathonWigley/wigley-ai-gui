@@ -11,8 +11,9 @@ import { registerDemoSteps } from './demo-steps';
 // for no rows or title and `none` for no waits, each dropped at its dispose; `toggled` lists each row `toggleFold`
 // folds or unfolds.
 
-function startManagersStep(workers: Readonly<Record<string, string[]>> = {}) {
+function startManagersStep(workers: Record<string, string[]> = {}) {
   const registry = createDemoStepRegistry<DemoStep>();
+  const workerListeners = new Set<() => void>();
   const holds: string[] = [];
   const hubHolds: string[] = [];
   const activated: string[] = [];
@@ -34,6 +35,10 @@ function startManagersStep(workers: Readonly<Record<string, string[]>> = {}) {
     },
     activate: (sessionId) => activated.push(sessionId),
     workersOf: (managerId) => workers[managerId] ?? [],
+    workersChanged(listener) {
+      workerListeners.add(listener);
+      return { dispose: () => workerListeners.delete(listener) };
+    },
     showInitiatives(managerId, shown) {
       const lines = shown.map(
         ({ state, rows, title, waits }) =>
@@ -78,7 +83,24 @@ function startManagersStep(workers: Readonly<Record<string, string[]>> = {}) {
     },
   });
   const [step] = registry.list();
-  return { step, holds, hubHolds, activated, samples, initiatives, toggled };
+  // Sets the manager's workers and tells each listener, as a rows or state change does.
+  const setWorkers = (managerId: string, rowIds: string[]) => {
+    workers[managerId] = rowIds;
+    for (const listener of workerListeners) {
+      listener();
+    }
+  };
+  return {
+    step,
+    holds,
+    hubHolds,
+    activated,
+    samples,
+    initiatives,
+    toggled,
+    setWorkers,
+    workerListeners,
+  };
 }
 
 describe('managers demo steps', () => {
@@ -165,6 +187,45 @@ describe('managers demo steps', () => {
       folded: ['b1'],
       steppedBack: ['b1', 'b1'],
       ended: ['b1', 'b1', 'b1', 'b1'],
+    });
+  });
+
+  // Breaks if samples built before the demo rows arrived stay as built, or the stage keeps listening past its end.
+  it('workersChanged_ShowsTheSamplesAgainWhileTheStageIsUp', async () => {
+    const {
+      step,
+      samples,
+      initiatives,
+      activated,
+      setWorkers,
+      workerListeners,
+    } = startManagersStep({ b1: [] });
+    const stage = await step.enter({
+      scratchDir: '/scratch',
+      sessions: { boss: 'b1' },
+    });
+    await stage.beats[0].show();
+    const shownBefore = [...samples];
+
+    setWorkers('b1', ['w1', 'w2']);
+    const shownAfter = [...samples];
+    const reviewLine = initiatives
+      .flat()
+      .find((line) => line.includes('Enforced board plan'));
+    stage.dispose();
+
+    expect({
+      shownBefore,
+      shownAfter,
+      reviewLine,
+      activated,
+      listenersAfter: workerListeners.size,
+    }).toEqual({
+      shownBefore: [],
+      shownAfter: ['w1', 'w2'],
+      reviewLine: 'b1: in progress w1 Enforced board plan review',
+      activated: ['b1'],
+      listenersAfter: 0,
     });
   });
 

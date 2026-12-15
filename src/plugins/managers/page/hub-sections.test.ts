@@ -76,6 +76,7 @@ function setUp(world: World, sessionIds: readonly string[]) {
   const summaries = new Map<string, string | null>();
   const logs: string[] = [];
   const timers = new Map<number, { run: () => void; at: number }>();
+  const pageShownListeners = new Set<() => void>();
   let nextHandle = 1;
   const log = () => undefined;
   const hub = createHubSections({
@@ -133,6 +134,10 @@ function setUp(world: World, sessionIds: readonly string[]) {
         timers.delete(handle);
       },
     },
+    pageShown(listener) {
+      pageShownListeners.add(listener);
+      return { dispose: () => pageShownListeners.delete(listener) };
+    },
   });
   const frames = new Map(
     sessionIds.map((sessionId) => {
@@ -143,13 +148,25 @@ function setUp(world: World, sessionIds: readonly string[]) {
       return [sessionId, { frame: asFake(parent), built }];
     }),
   );
-  return { hub, world, frames, chips, runs, summaries, logs, timers };
+  return {
+    hub,
+    world,
+    frames,
+    chips,
+    runs,
+    summaries,
+    logs,
+    timers,
+    pageShownListeners,
+  };
 }
 
 type Hub = ReturnType<typeof setUp>;
 
 // Runs each pending timer at the time it is due.
 function fireTimers(hub: Hub) {
+  // A run re-arms its timer, which iterating the live map would run again.
+  // oxlint-disable-next-line unicorn/no-useless-spread
   for (const [handle, { run, at }] of [...hub.timers]) {
     hub.timers.delete(handle);
     hub.world.now = at;
@@ -249,6 +266,7 @@ function capture(hub: Hub) {
       .filter((chip) => chip.isDisposed)
       .map((chip) => chip.rowId),
     timers: [...hub.timers.values()].map(({ at }) => at),
+    pageShownListeners: hub.pageShownListeners.size,
   };
 }
 
@@ -578,6 +596,31 @@ describe('createHubSections', () => {
       ],
     },
     {
+      case: 'midnight passed asleep: the page shown again redraws and clears the late timer',
+      world: worldOf({}),
+      steps: [
+        (hub) => {
+          hub.world.now = MIDNIGHT + 60_000;
+          for (const listener of hub.pageShownListeners) {
+            listener();
+          }
+        },
+      ],
+      expected: [
+        { timers: [MIDNIGHT] },
+        {
+          sections: {
+            m1: {
+              body: MANAGER_BODY.filter(
+                (line) => line !== 'fold ▸Done today · 1',
+              ),
+            },
+          },
+          timers: [],
+        },
+      ],
+    },
+    {
       case: 'rearm: armed once a card closes today, cleared when the last holder disposes',
       world: worldOf({
         initiatives: new Map([['m1', [initiative('I1', 'routed')]]]),
@@ -642,12 +685,17 @@ describe('createHubSections', () => {
       ],
     },
     {
-      case: 'dispose disposes them and clears the timer',
+      case: 'dispose disposes them, clears the timer and stops hearing the page shown',
       world: worldOf({}),
       steps: [(hub) => hub.hub.dispose()],
       expected: [
-        { timers: [MIDNIGHT] },
-        { liveChips: [], disposedChips: ['w1'], timers: [] },
+        { timers: [MIDNIGHT], pageShownListeners: 1 },
+        {
+          liveChips: [],
+          disposedChips: ['w1'],
+          timers: [],
+          pageShownListeners: 0,
+        },
       ],
     },
   ])(

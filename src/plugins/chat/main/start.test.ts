@@ -27,7 +27,6 @@ import {
 } from '../../../shared/fake-agent-harness';
 import { fakeDriveHost } from '../../../shared/fake-drive-host';
 import { createFakeSessionHost } from '../../../shared/fake-session-host';
-import { envelopeLine } from '../../../shared/mail-envelope';
 import { createMemoryFiles } from '../../../shared/memory-files';
 import { posixPaths } from '../../../shared/paths/posix-paths';
 import {
@@ -897,9 +896,9 @@ describe('chat main part', () => {
 
     expect(chat.processSends).toHaveBeenCalledExactlyOnceWith(message);
   });
-  // Breaks if a page send the user started is not recorded and told whole, or
-  // one an agent's command run started, one chat refused, or a message from
-  // elsewhere is.
+  // Breaks if a page send the user started is not recorded and told whole at
+  // its write, or one an agent's command run started, one chat refused, one
+  // still queued or pulled back unwritten, or a message from elsewhere is told.
   it.each<{
     given: string;
     act: (chat: ReturnType<typeof startChatPart>) => Promise<unknown>;
@@ -916,7 +915,7 @@ describe('chat main part', () => {
       typedSent: [{ sessionId: 'row-1', text: 'yes', images: 0 }],
     },
     {
-      given: "the user's page send of 2 001 characters with an image",
+      given: "the user's page send of 2001 characters with an image",
       act: async (chat) =>
         chat.invoke(
           'send',
@@ -938,6 +937,37 @@ describe('chat main part', () => {
       read: 'row-1',
       expected: ['yes'],
       typedSent: [{ sessionId: 'row-1', text: 'yes', images: 0 }],
+    },
+    {
+      given: "the user's page send queued behind a running turn",
+      act: async (chat) => {
+        chat.processEvents[0].activity('working');
+        await chat.invoke('send', 'row-1', { text: 'yes', images: [] }, true);
+      },
+      read: 'row-1',
+      expected: ['yes'],
+    },
+    {
+      given: "the user's queued page send written at the turn's end",
+      act: async (chat) => {
+        chat.processEvents[0].activity('working');
+        await chat.invoke('send', 'row-1', { text: 'yes', images: [] }, true);
+        chat.processEvents[0].activity('idle');
+      },
+      read: 'row-1',
+      expected: ['yes'],
+      typedSent: [{ sessionId: 'row-1', text: 'yes', images: 0 }],
+    },
+    {
+      given: "the user's queued page send pulled back before the turn's end",
+      act: async (chat) => {
+        chat.processEvents[0].activity('working');
+        await chat.invoke('send', 'row-1', { text: 'yes', images: [] }, true);
+        chat.invoke('pullBack', 'row-1', 'queued-1');
+        chat.processEvents[0].activity('idle');
+      },
+      read: 'row-1',
+      expected: ['yes'],
     },
     {
       given: "the user's page sendAllNow with no message",
@@ -1230,41 +1260,6 @@ describe('chat main part', () => {
     });
     expect(result?.isError ?? false).toBe(false);
     expect(chat.exports.isHeadless('row-1')).toBe(true);
-  });
-
-  // Breaks if the export does not read the row's running turn.
-  it('exports_IsMailOnlyTurn_ReadsTheRunningTurn', async () => {
-    const chat = startChatPart();
-    await chat.invoke('start', {
-      projectDir: '/p',
-      harness: 'claude',
-      profile: 'work',
-      role: null,
-    });
-    await settle();
-    const mail = envelopeLine({
-      id: 7,
-      kind: 'result',
-      copy: false,
-      app: false,
-      from: 'Fix login',
-      to: [],
-      time: '14:02',
-      forwarding: false,
-    });
-
-    chat.processEvents[0].activity('working');
-    chat.processEvents[0].entry({
-      kind: 'user',
-      id: 'u1',
-      at: 1000,
-      text: `${mail}\ndone`,
-      images: [],
-      delivery: null,
-      raw: [],
-    });
-
-    expect(chat.exports.isMailOnlyTurn('row-1')).toBe(true);
   });
 
   it.each([{ tool: 'start_session', offline: undefined }])(

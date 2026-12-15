@@ -20,6 +20,7 @@ import type {
 import { createLayoutParts } from '../../../shared/page/layout-host/layout-parts';
 import { listPickerCommands } from '../../../shared/page/list-picker';
 import { createPendingTick } from '../../../shared/pending-tick';
+import { createRegistrations } from '../../../shared/registrations';
 import {
   chatControlsSlot,
   chatPageKey,
@@ -656,6 +657,18 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         api.commands.runFor(id, arg, runSessions),
       now: () => services.clock.now(),
       timers: services.timers,
+      pageShown: (listener) => {
+        // `visibilitychange` bubbles from the document to the window.
+        const shown = () => {
+          if (document.visibilityState === 'visible') {
+            listener();
+          }
+        };
+        window.addEventListener('visibilitychange', shown);
+        return {
+          dispose: () => window.removeEventListener('visibilitychange', shown),
+        };
+      },
     });
     chat.addSidePart(hub.initiatives);
     chat.addMessageTool(claudePluginToolName('auri', 'auri', TELL_USER));
@@ -813,6 +826,12 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       activate: (sessionId) => sessions.activate(sessionId),
       workersOf: (managerId) =>
         workerRowsOf(managerId).map(({ rowId }) => rowId),
+      workersChanged: (listener) => {
+        const follows = createRegistrations();
+        follows.track(stateSlot.on(listener));
+        follows.track(rows.on(listener));
+        return follows;
+      },
       showSample: (flow) => workflow.showSample(flow),
       showInitiatives: (managerId, samples) =>
         showSamples(sampleInitiatives, managerId, samples),
