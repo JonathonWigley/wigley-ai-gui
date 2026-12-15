@@ -347,8 +347,8 @@ afterEach(() => {
 describe('createHubSections', () => {
   // Breaks if the section shows on a worker or after an untag, a card lands in the wrong group or none, a hidden
   // capture is drawn or counted, a reason tag, a waits line, the from line or a worker row goes or reads wrong, a card
-  // waiting on two things counts twice, the hold is not first or is counted twice, the empty line goes, the fold state leaks across sessions or fold ids, a click opens
-  // nothing, a change draws nothing, a chip subscription outlives its draw, or the midnight timer is left pending, is
+  // waiting on two things counts twice, the hold is not first or is counted twice, the empty line goes, the fold state
+  // leaks across sessions or fold ids, a click opens nothing, a change draws nothing, a chip subscription outlives its draw, or the midnight timer is left pending, is
   // never armed, fires at the wrong time or redraws nothing.
   it.each<{
     case: string;

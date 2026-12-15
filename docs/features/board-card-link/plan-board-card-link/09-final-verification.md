@@ -23,11 +23,12 @@ Checks:
 
 1. **Expected — a worker's link lands while the read lags (the reported bug).** In the drive app, a manager routes a
    captured card with `intake update … --route worker` and starts a worker on it at once (`managers.seed` or the
-   drive actions); `intake show <domain> --json` then names the worker's row in the card's `rows`, and the app's log
-   shows no skipped link. Low-confidence: wired across three modules with no live test before.
-2. **Expected — Needs you shows two reasons on one card.** With a scratch card waiting on `review` and `answer`
-   (`intake update … --waits review "plan ready" --actor app`, then `--waits answer "which look" --actor app`), the
-   manager's hub draws both tags and both quiet lines as signed off in 06. Capture the group cropped tight at the live
+   drive actions); `intake show <domain> --json` then names the worker's row in the card's `rows`, written by the
+   app's `link` run. Low-confidence: wired across three modules with no live test before.
+2. **Expected — Needs you shows two reasons on one card.** The app clears an `answer`, `review` or `input` mark no
+   source of its own wants, so set one reason by hand as a kind the app does not hold (`intake update … --waits
+   install "Auri x.y.z" --actor app`) and the other through an app source: a worker linked to the card with a form
+   open (`answer`). The manager's hub draws both tags and both quiet lines as signed off in 06. Capture the group cropped tight at the live
    window size.
 3. **Low-confidence — a refused move reaches the manager.** Drop a scratch card a worker is linked to (`intake drop`),
    then end that worker with a pushed result (or call the close path the drive actions expose): the manager's
@@ -37,5 +38,5 @@ Checks:
    form clears it.
 
 Dropped (a test pins each): repeat writes unchanged (01 `test_unchanged_writes_print_and_commit_nothing`), renumber
-mapping (01 `test_since_renumber_maps_the_id_forward`, 07 `a renumber read after a link`), legacy waits fold (02),
+mapping (01 `test_since_renumber_maps_the_id_forward`, 07 `a failed turn start, then a read renumbering its card`), legacy waits fold (02),
 not-yet retry (04, 07), the completion notice order (05), the reset list's fresh read (05, 07).

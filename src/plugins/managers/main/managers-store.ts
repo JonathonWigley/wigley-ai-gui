@@ -324,8 +324,8 @@ function parseFile(text: string): LoadedFile {
   };
 }
 
-// The managers, links, ended managers, card wants, renumber seqs and resets in `managers.json` in the plugin's data folder,
-// written by one writer, the main part. A file `load` cannot read is the user's state: the part saves nothing after
+// The managers, links, ended managers, card wants, renumber seqs and resets in `managers.json` in the plugin's data
+// folder, written by one writer, the main part. A file `load` cannot read is the user's state: the part saves nothing after
 // such a load.
 export function createManagersStore(data: Files): ManagersStore {
   const writes = createSerialQueue();

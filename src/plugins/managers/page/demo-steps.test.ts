@@ -8,8 +8,8 @@ import { registerDemoSteps } from './demo-steps';
 // expands, in order, each dropped at its dispose; `workers` answers `workersOf`; `samples` lists each sample shown by
 // its session, `<session>:stageless` for one with no checklist to draw, dropped at its dispose; `initiatives` lists
 // each manager's shown initiatives as `<manager>: <state> <rows> <title> <waits kinds>` lines, rows joined by `,` and
-// waits kinds by `+`, `-` for no rows or title and `none` for no waits, each dropped at its dispose; `toggled` lists each row `toggleFold`
-// folds or unfolds.
+// waits kinds by `+`, `-` for no rows or title and `none` for no waits, each dropped at its dispose; `toggled` lists
+// each row `toggleFold` folds or unfolds.
 
 function startManagersStep(workers: Record<string, string[]> = {}) {
   const registry = createDemoStepRegistry<DemoStep>();
@@ -106,8 +106,8 @@ function startManagersStep(workers: Record<string, string[]> = {}) {
 describe('managers demo steps', () => {
   // Breaks on a step that shows every section, shows another session, keeps a hold or a sample past its end, leaves
   // a worker with no sample flow to draw its chip, leaves the hub's Initiatives without a card in each state or a card
-  // waiting on two things, a review card on the first worker's row, a card on the second worker's row or a parked one, or expands any other hub
-  // section.
+  // waiting on two things, a review card on the first worker's row, a card on the second worker's row or a parked
+  // one, or expands any other hub section.
   it('enter_HoldsTheSectionAndShowsEachWorkersSample', async () => {
     const { step, holds, hubHolds, activated, samples, initiatives } =
       startManagersStep({

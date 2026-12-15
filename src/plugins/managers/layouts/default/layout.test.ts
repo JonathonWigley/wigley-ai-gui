@@ -217,9 +217,9 @@ describe('default managers layout', () => {
 
   // Breaks if the stop hold is not drawn first, a group head joins its label and count or counts wrong, a card loses
   // its id, title, request tooltip or a reason tag (or the tag's warning tone), a Needs you head loses its wrapping
-  // class, the from line or a waits line goes or swaps, a lone reason's line is led by its tag's word, one of several is
-  // not, or a line already led is led twice, a worker row loses its dot, title, chip or click, the empty line goes or draws beside the hold or a Needs
-  // you card, an empty group draws a head, a fold starts open, a zero-count fold draws, or an open fold's items land
+  // class, the from line or a waits line goes or swaps, a lone reason's line is led by its tag's word, one of several
+  // is not, or a line already led is led twice, a worker row loses its dot, title, chip or click, the empty line goes
+  // or draws beside the hold or a Needs you card, an empty group draws a head, a fold starts open, a zero-count fold draws, or an open fold's items land
   // anywhere but under its own row.
   it.each<{ case: string; input: InitiativesInput; expected: string[] }>([
     {
