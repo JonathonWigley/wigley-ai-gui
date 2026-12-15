@@ -191,6 +191,36 @@ describe('command matching', () => {
       matches: [match(TESTS, 'npm test', 'test', { exit: 'hidden' })],
     },
     {
+      case: 'a pipe after a piped group that set pipefail',
+      command: '{ set -o pipefail; true; } | tail; npm test | tail',
+      patterns: [TESTS],
+      matches: [match(TESTS, 'npm test', 'test', { exit: 'hidden' })],
+    },
+    {
+      case: 'a pipe after a group piped into that set pipefail',
+      command: 'true | { true; set -o pipefail; }; npm test | tail',
+      patterns: [TESTS],
+      matches: [match(TESTS, 'npm test', 'test', { exit: 'hidden' })],
+    },
+    {
+      case: 'a pipe after pipefail set in the background',
+      command: 'set -o pipefail & npm test | tail',
+      patterns: [TESTS],
+      matches: [match(TESTS, 'npm test', 'test', { exit: 'hidden' })],
+    },
+    {
+      case: 'a pipe after pipefail set on a condition',
+      command: '[ -n "$CI" ] && set -o pipefail; npm test | tail',
+      patterns: [TESTS],
+      matches: [match(TESTS, 'npm test', 'test', { exit: 'hidden' })],
+    },
+    {
+      case: 'the last segment of a pipe under pipefail',
+      command: 'set -o pipefail; false | npm test',
+      patterns: [TESTS],
+      matches: [match(TESTS, 'npm test', 'test', { exit: 'piped' })],
+    },
+    {
       case: 'a piped subshell after pipefail',
       command: 'set -o pipefail; (cd /x && npm test) | tail',
       patterns: [TESTS],

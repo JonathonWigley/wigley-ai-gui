@@ -79,10 +79,10 @@ through a temporary index so the clone's own index is untouched.
 
 The line's exit code speaks for a matching segment only when the segment is last, or only `&&` joins follow it (then
 only a passing line counts); a segment followed by `|`, `;`, `||` or `&` records no counted run, so `npm test | tail`
-proves nothing, and neither does a backgrounded call. Once the shell that runs a pipe has pipefail on (`set -o
-pipefail`, a `set -euo pipefail` flag group, or zsh's `setopt pipefail`, earlier on the line and outside a subshell
-that closed or a group the pipe follows), the `|` no longer hides the exit code: `set -o pipefail; npm test | tail`
-proves a pass. A line records one run per kind and root, its last matching segment winning.
+proves nothing, and neither does a backgrounded call. Once the line turns pipefail on (`set -o pipefail`, a
+`set -euo pipefail` flag group, or zsh's `setopt pipefail`, run unconditionally in the line's own shell: outside any
+group, not after `&&` or `||`, not piped or backgrounded), a `|` no longer hides the exit code: `set -o pipefail; npm
+test | tail` proves a pass, and a failing such line records an uncounted run. A line records one run per kind and root, its last matching segment winning.
 
 A matching segment that ran but proves nothing is kept as an **uncounted run** with its reason: `exitHidden` (its
 exit code hidden by a `|`, `;`, `||` or `&`), `filtered` (arguments past a `whole` command's words), `backgrounded`

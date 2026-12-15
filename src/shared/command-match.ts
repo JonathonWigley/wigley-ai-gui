@@ -340,7 +340,8 @@ function readDoubleQuoted(
 // through `&&`. Under pipefail (`pipefails[i]`, for the shell that runs the
 // `|` after segment `i`) a pipeline fails when any of its segments fails, so a
 // segment piped into the line's last pipeline is `piped`, and into one `&&`
-// joins to the rest of the line `chain`.
+// joins to the rest of the line `chain`; that last pipeline's own last segment
+// is `piped` too, since an earlier segment's failure fails the line.
 function exitsOf(
   segments: readonly Segment[],
   pipefails: readonly boolean[],
@@ -349,6 +350,8 @@ function exitsOf(
   let laterPipeline: CommandMatch['exit'] = 'own';
   for (let i = segments.length - 1; i >= 0; i -= 1) {
     const joiner = segments[i]?.joiner ?? null;
+    const endsPipefailPipe =
+      segments[i - 1]?.joiner === '|' && pipefails[i - 1] === true;
     let pipeline: CommandMatch['exit'];
     if (i === segments.length - 1) {
       const endsTheLine = joiner === null || joiner === ';' || joiner === '\n';
@@ -363,6 +366,9 @@ function exitsOf(
     } else {
       pipeline = 'hidden';
       exits[i] = pipeline;
+    }
+    if (endsPipefailPipe && exits[i] === 'own') {
+      exits[i] = 'piped';
     }
     laterPipeline = pipeline;
   }
@@ -664,6 +670,12 @@ export function matchAllCommands(
     let pipefailAtJoiner = state.pipefail;
     const previousJoiner = segments[index - 1]?.joiner ?? null;
     const isPipelineElement = segment.joiner === '|' || previousJoiner === '|';
+    const isConditional = previousJoiner === '&&' || previousJoiner === '||';
+    const setsLineState =
+      groupPipefails.length === 0 &&
+      !isPipelineElement &&
+      !isConditional &&
+      segment.joiner !== '&';
     for (const pattern of patterns) {
       const match = matchOf(words, state, pattern);
       if (match !== null) {
@@ -681,7 +693,7 @@ export function matchAllCommands(
       }
     }
     noteSegment(words, state);
-    if (!isPipelineElement) {
+    if (setsLineState) {
       state.pipefail = pipefailAfter(words, state.pipefail);
     }
     for (let closed = 0; closed < subshellsClosed; closed += 1) {
@@ -720,9 +732,9 @@ export function matchAllCommands(
 // joins (pipelines aside) follow it, and `hidden` when its exit code is lost
 // to a `|`, `;`, `||` or `&`; `( )` and `{ }` brackets read as if removed. A
 // `|` loses it only while pipefail is off in the shell that runs the pipe: an
-// earlier `set -o pipefail` or `setopt pipefail` on the line, outside a
-// subshell that closed and a group the pipe follows, makes the piped segment
-// `piped` (its pipeline ends the line: the line's pass is the segment's pass,
+// earlier `set -o pipefail` or `setopt pipefail` that ran unconditionally in
+// the line's own shell (outside any group, not after `&&` or `||`, not
+// piped or backgrounded) makes the piped segment `piped` (its pipeline ends the line: the line's pass is the segment's pass,
 // and its failure may be a later segment's) or `chain` (`&&` follows).
 export function matchCommand(
   command: string,

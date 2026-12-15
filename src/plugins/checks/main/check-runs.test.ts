@@ -374,6 +374,24 @@ describe('createCheckRuns', () => {
     );
   });
 
+  it('names a script check as Python runs it', async () => {
+    const script: CheckCommand = {
+      kind: 'tests',
+      program: 'unity.py',
+      words: ['run'],
+    };
+    const { runs, runCall } = setUp([script]);
+
+    runCall(1, 'python3 tools/unity.py run | tail');
+
+    expect((await runs.recorded(SESSION)).uncounted).toEqual([
+      {
+        ...uncountedTestsOf('exitHidden', 'python3 tools/unity.py run | tail'),
+        check: 'python3 unity.py run',
+      },
+    ]);
+  });
+
   it("joins an uncounted run's clone to the session's roots", async () => {
     const { runs, runCall } = setUp(COMMANDS);
     const command = `cd ${OTHER} && npm test | tail`;
