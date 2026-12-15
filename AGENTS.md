@@ -1557,8 +1557,8 @@ name and prints its file and line.
   for the Mac app menu's items): the exe, the bundle and every path keep `wigley-ai-gui`. Under `npm start` the Mac Dock still says Electron, since Electron cannot rename
   the Dock label of an unbundled app.
 
-- `npm run install-app` builds and installs the stable app from a committed ref (`main` unless `--ref` names
-  another). It packages in a build-only worktree beside the git checkout, `.wigley-ai-gui-build`, so neither
+- `npm run install-app` builds and installs the stable app from `main` (the updater passes
+  `--ref origin/main`). It packages in a build-only worktree beside the git checkout, `.wigley-ai-gui-build`, so neither
   uncommitted edits nor the dev app's `.vite/build` are touched, and runs `npm ci` there when its `node_modules` is
   missing or the lockfile changed since the last one; the repo's `postinstall` (`scripts/node-pty-helper-mode.mts`)
   runs with it and makes node-pty's macOS `spawn-helper` executable. It copies the packaged app beside the install while the

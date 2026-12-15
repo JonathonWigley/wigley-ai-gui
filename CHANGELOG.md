@@ -18,6 +18,24 @@ changes for the user.
 
 - A worker's card link, a card's waits, a close on a worker's result, an install card and the reset list no longer go missing when the board's last read lags behind the ledger: intake decides each card write, and the app sends it again until a read shows it.
 
+## 1.85.0 — 2026-12-15
+
+### Changed
+
+- A game mechanic the task's research answers clearly no longer has to reach the user: the forms settle test settles it like any other functional question.
+
+## 1.84.0 — 2026-12-15
+
+### Changed
+
+- A manager hands any question that takes more than a lookup or two to the worker that owns its item, or to a background agent, instead of reading further itself.
+
+## 1.83.0 — 2026-12-15
+
+### Changed
+
+- A manager checks every recommendation, Decided notice and mock in a worker's form against all the user's decisions on that subject, not only the ones the worker cited, and sends a conflicting item back to the worker.
+
 ## 1.82.0 — 2026-12-15
 
 ### Added

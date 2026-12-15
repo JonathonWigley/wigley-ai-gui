@@ -158,7 +158,7 @@ a manager reviews. A question it settles goes out as a Decided notice instead.
 
 3. **Always the user's items.** These go up whatever the research says: a look sign-off (`look`), a question with a choice
    that `approves` an action, a memory review or any other question to keep or discard a possibly stale rule
-   (decision managers/D29), what a player or the user sees or touches (a screen, copy, a key, a mechanic), work that
+   (decision managers/D29), what a player or the user sees or presses (a screen, copy, a key), work that
    crosses into another repo or team, and a question the user already answered in this run. A user decision in force
    that names the case still settles one, except a look sign-off, an `approves` question and a memory review.
 4. **Eliminate.** Strike a choice only where a source that may settle this question rules it out in so many words.
