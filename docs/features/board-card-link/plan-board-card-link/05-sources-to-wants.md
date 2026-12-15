@@ -1,6 +1,6 @@
 # 05 — The sources become wants and events
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: hard · five modules change their outputs from writer calls to wants and events, each against 04's interfaces
 Wave: 3 · Depends on: 04
@@ -129,3 +129,5 @@ ledgers first.
 | H9 includes falling back to the last read when the fresh one fails or passes 2 s | plan | sibling | unverifiable | plan.md 110 and `docs/features/managers/design.md` 391–402 say only that the list reads fresh first; no decision or doc holds the fallback, so it is this task's own call — the plan author or the user settles it, and design.md § The reset list would need the line |
 
 ## Proof
+
+Commit 0cee17af3 · proof: Diff read: every Produces present (cardChangesOf/CardChange, FormCardWaits.reconcile(rounds), CompletionNotice.result, ResetListDeps.cardsOf async); oxfmt and oxlint clean; typecheck errors only start.ts (07). Tests run at the test gate. · concerns: fire-and-forget without catch in completion-notice (relies on CardSync.event never rejecting) and reset-list sendList (a throw from title/sendEvent goes unhandled); notice says an install card waits even when the install event is later refused; reset-list copies CARDS_DEADLINE_MS from route-gate (two homes); form-card-waits tests assert resulting wants, 'nothing changed' row dropped; route-gate 'apply rejects' row deleted

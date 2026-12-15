@@ -249,7 +249,7 @@ Critical path: 03 → 04 → 05 → 07 → 08
 - [x] [The waits list on the read side and Needs you](06-waits-list-read-side.md) — after 03
 
 ### Wave 3
-- [ ] [The sources become wants and events](05-sources-to-wants.md) — after 04
+- [x] [The sources become wants and events](05-sources-to-wants.md) — after 04
 
 ### Wave 4
 - [ ] [Wire the sync into the managers part](07-wire-the-sync.md) — after 04, 05, 06
@@ -268,8 +268,10 @@ Review base: a9085a968
 - 06 · opus-medium · cbefe9781 · Diff read: readLedgerShow version 3, NeedsYouEntry.reasons, NeedsYouReasonInput and reasons in layout.d.ts, managers-needs-you-head class and CSS rule, demo I54 present; typecheck clean on the group's 16 files (remaining errors are 04/05/07 files, as planned); oxfmt and oxlint clean · concerns: hub-sections pairs reasons[index] with waits[index].text by position; start.test.ts (07) still prints version 2 shows; title min-width 33% to tune at the look
 - 02 · opus-high · ai d6c04a64e · Diff read: waits list in kind order, --waits sets one kind, --clear-waits, waits_set/waits_clear event fields, show/due --json version 3 present; handoff and retro folds match; every changed Python file parses; tests and marketplace checks run at the test gate · concerns: handoff full_domain fixture lacked --actor app (likely failing before); retro copies intake's waits fold (two homes); an unknown kind in a hand-edited ledger raises ValueError in WAITS_ORDER.index
 - 04 · opus-high · ada04c7a4 · Diff read: WaitsSource, CardWants, CardEvent, CardSync, createCardSync, WantsRecord, loadedWants, saveWants, card-refused EventData member and next-turn policy present; oxfmt and oxlint clean (two no-useless-spread warnings); typecheck: two errors at card-wants.ts 447-448 (renamed.get possibly undefined), fixed in the read fix pass · concerns: whole-truth rule reached only cards the wants name (ruled: read takes every item); extra exports createWantsState/WantsState/ReadCard/WAITS_SOURCES/isHeldWaitsKind; lacking split into lacking and dropSettled; a held move whose want ended stays held until its card changes; dispose resolves pending events failed
+- 05 · opus-medium · 0cee17af3 · Diff read: every Produces present (cardChangesOf/CardChange, FormCardWaits.reconcile(rounds), CompletionNotice.result, ResetListDeps.cardsOf async); oxfmt and oxlint clean; typecheck errors only start.ts (07). Tests run at the test gate. · concerns: fire-and-forget without catch in completion-notice (relies on CardSync.event never rejecting) and reset-list sendList (a throw from title/sendEvent goes unhandled); notice says an install card waits even when the install event is later refused; reset-list copies CARDS_DEADLINE_MS from route-gate (two homes); form-card-waits tests assert resulting wants, 'nothing changed' row dropped; route-gate 'apply rejects' row deleted
 ### Contract changes
 - 04 → 07: CardSync.read takes readonly Initiative[] (every item of a listed snapshot) in place of initiativeOf, so the whole-truth rule (design.md § Refused moves, 370-372) clears a held-kind mark on a card no want names; 04's implementer reported read(initiativeOf) cannot list such cards. Made by a fix pass on card-sync.ts before 07 starts; 07's Reads line amended.
+- 05 → 07: FormCardWaitsDeps is { isManager, wants } with no log (nothing in the module logs once board.apply went); 07 passes no log to createFormCardWaits.
 ### Rulings
 - ai review base dca4d77ac: the ai branch was rebased onto origin/main d09153db2 at preflight (no plan file touched); docs-ahead commits a80e2011b→72c2261be, 528fff9e1→dca4d77ac — task docs' old SHAs name those commits · main agent
 - an outcome line whose ledger/id form no card id is failed — not the shape · group 03
@@ -279,6 +281,7 @@ Review base: a9085a968
 - input-error rows (and an unknown ledger with --json) join Writing.test_input_errors instead of a new test · group 01
 - the renumber mapping runs first inside the locked write(), before require_unchanged_tree · group 01
 - 02 and 06 ticked on diff read and own-file typecheck: their Done when test runs move to the single test gate at the end, as make runs tests once. The 06 look sign-off went out as form 1797351800-0530d429 (render needs-you-after.png beside needs-you-before.png, both 1x since drive has no scale option); 07 waits on it.
+- 04 fix pass (opus-high): CardSync.read(initiatives) visits wanted cards, event cards and every card with a held-kind mark; renameKeys narrowed; diff read passed, its files typecheck clean. Concerns for review: no test pins 'no save for a card no want names'; the new read row's scripted unchanged(A) renumbers C to A after the writes (assertion holds).
 ### Review rounds
 ### Test gate
 
