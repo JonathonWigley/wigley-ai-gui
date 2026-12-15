@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { CardId, CardMove, Initiative } from '../contract';
+import type { CardId, Initiative } from '../contract';
+import type { WriteOutcome } from './board-writer';
+import type { CardEvent } from './card-sync';
 import {
   createCompletionNotice,
   type CompletionNoticeDeps,
@@ -14,6 +16,8 @@ const RESULT = 'Status: done\nYou need to: nothing\nCommits: a1b2 (pushed)';
 const INSTALL_RESULT =
   'Status: done\nYou need to: review the copy; install Auri 1.79.0\nCommits: a1b2 (pushed)';
 
+const flush = () => new Promise<void>((settle) => setImmediate(settle));
+
 function card(id: CardId, overrides: Partial<Initiative> = {}): Initiative {
   return {
     id,
@@ -22,7 +26,7 @@ function card(id: CardId, overrides: Partial<Initiative> = {}): Initiative {
     state: 'in progress',
     open: true,
     owner: null,
-    waits: null,
+    waits: [],
     updated: '2026-12-14T10:00:00.000Z',
     rows: [WORKER],
     until: null,
@@ -38,18 +42,23 @@ const CARDS: ReadonlyMap<CardId, Initiative> = new Map([
   [I30, card(I30, { title: 'Dock copy' })],
 ]);
 
-// A notice over `cards`, recording each post, mark, board apply and log line in call order; `fail` names the step
-// that throws (or, for `apply`, rejects).
+// A notice over `cards`, recording each post, mark, sync event and log line in call order; `fail` names the step
+// that throws, and each event resolves with `outcome`, or never when it is `never`.
 function setup(
   options: {
     cards?: ReadonlyMap<CardId, Initiative>;
-    fail?: 'post' | 'mark' | 'apply';
+    fail?: 'post' | 'mark';
+    outcome?: WriteOutcome | 'never';
   } = {},
 ) {
   const cards = options.cards ?? CARDS;
+  const outcome: WriteOutcome | 'never' = options.outcome ?? {
+    kind: 'written',
+    card: I29,
+  };
   const posts: { row: string; text: string }[] = [];
   const marks: string[] = [];
-  const moves: CardMove[][] = [];
+  const events: CardEvent[] = [];
   const logs: string[] = [];
   const steps: string[] = [];
   const deps: CompletionNoticeDeps = {
@@ -69,13 +78,13 @@ function setup(
       }
       marks.push(row);
     },
-    board: {
-      apply: async (applied) => {
-        steps.push('apply');
-        if (options.fail === 'apply') {
-          throw new Error('intake failed');
-        }
-        moves.push([...applied]);
+    sync: {
+      event: (move) => {
+        steps.push('event');
+        events.push(move);
+        return outcome === 'never'
+          ? new Promise<WriteOutcome>(() => {})
+          : Promise.resolve(outcome);
       },
     },
     log: (line) => logs.push(line),
@@ -84,14 +93,14 @@ function setup(
     notice: createCompletionNotice(deps),
     posts,
     marks,
-    moves,
+    events,
     logs,
     steps,
   };
 }
 
 describe('createCompletionNotice', () => {
-  // Breaks if a result that closes no card posts, if the mark or the install move is dropped, or if the install card
+  // Breaks if a result that closes no card posts, if the mark or the install event is dropped, or if the install card
   // opens on a card other than the first.
   it.each<{
     case: string;
@@ -99,7 +108,7 @@ describe('createCompletionNotice', () => {
     text: string;
     posts: { row: string; text: string }[];
     marks: string[];
-    moves: CardMove[][];
+    events: CardEvent[];
   }>([
     {
       case: 'one closing card',
@@ -112,7 +121,7 @@ describe('createCompletionNotice', () => {
         },
       ],
       marks: [MANAGER],
-      moves: [],
+      events: [],
     },
     {
       case: 'no closing card',
@@ -120,7 +129,7 @@ describe('createCompletionNotice', () => {
       text: INSTALL_RESULT,
       posts: [],
       marks: [],
-      moves: [],
+      events: [],
     },
     {
       case: 'two closing cards with an install item',
@@ -136,7 +145,7 @@ describe('createCompletionNotice', () => {
         },
       ],
       marks: [MANAGER],
-      moves: [[{ card: I29, kind: 'install', text: 'install Auri 1.79.0' }]],
+      events: [{ card: I29, kind: 'install', text: 'install Auri 1.79.0' }],
     },
   ])(
     'result_PostsForTheClosingCards: $case',
@@ -145,38 +154,19 @@ describe('createCompletionNotice', () => {
       text,
       posts: expectedPosts,
       marks: expectedMarks,
-      moves: expectedMoves,
+      events: expectedEvents,
     }) => {
-      const { notice, posts, marks, moves } = setup();
+      const { notice, posts, marks, events } = setup();
 
       await notice.result(WORKER, { text, managerRow: MANAGER, cards });
 
-      expect({ posts, marks, moves }).toEqual({
+      expect({ posts, marks, events }).toEqual({
         posts: expectedPosts,
         marks: expectedMarks,
-        moves: expectedMoves,
+        events: expectedEvents,
       });
     },
   );
-
-  // Breaks if a rejected install move escapes the notice or goes unlogged.
-  it('result_AnInstallCardThatFailsIsLogged', async () => {
-    const { notice, posts, marks, logs } = setup({ fail: 'apply' });
-
-    await notice.result(WORKER, {
-      text: INSTALL_RESULT,
-      managerRow: MANAGER,
-      cards: [I29],
-    });
-
-    expect(posts).toHaveLength(1);
-    expect(marks).toEqual([MANAGER]);
-    expect(logs).toEqual([
-      expect.stringContaining(
-        'completion notice: install card from managers/I29 not opened:',
-      ),
-    ]);
-  });
 
   // Breaks if a throw of one step skips the steps after it, or goes unlogged.
   it.each<{ fail: 'post' | 'mark'; log: string }>([
@@ -192,41 +182,81 @@ describe('createCompletionNotice', () => {
     });
 
     expect({ steps, logs }).toEqual({
-      steps: ['post', 'mark', 'apply'],
+      steps: ['post', 'mark', 'event'],
       logs: [expect.stringContaining(log)],
     });
   });
 
-  // Breaks if a closed card gets an install card, or the notice still names one it did not open.
+  // Breaks if the install event goes before the notice, a `written` outcome logs, another outcome goes unlogged, a
+  // result with no install item sends an event, or `result` waits on the install write.
   it.each<{
     case: string;
-    source: Initiative | undefined;
-    installs: boolean;
+    text: string;
+    outcome: WriteOutcome | 'never';
+    steps: string[];
+    logs: string[];
   }>([
-    { case: 'in progress', source: card(I29), installs: true },
     {
-      case: 'done',
-      source: card(I29, { state: 'done', open: false }),
-      installs: false,
+      case: 'written',
+      text: INSTALL_RESULT,
+      outcome: { kind: 'written', card: 'managers/I31' },
+      steps: ['post', 'mark', 'event'],
+      logs: [],
     },
-    { case: 'undefined', source: undefined, installs: true },
+    {
+      case: 'unchanged',
+      text: INSTALL_RESULT,
+      outcome: { kind: 'unchanged', card: 'managers/I31' },
+      steps: ['post', 'mark', 'event'],
+      logs: ['completion notice: install card for managers/I29 unchanged'],
+    },
+    {
+      case: 'refused',
+      text: INSTALL_RESULT,
+      outcome: { kind: 'refused', card: I29, reasons: ['card is closed'] },
+      steps: ['post', 'mark', 'event'],
+      logs: ['completion notice: install card for managers/I29 refused'],
+    },
+    {
+      case: 'failed',
+      text: INSTALL_RESULT,
+      outcome: { kind: 'failed', error: 'intake exited 1' },
+      steps: ['post', 'mark', 'event'],
+      logs: ['completion notice: install card for managers/I29 failed'],
+    },
+    {
+      case: 'not-yet',
+      text: INSTALL_RESULT,
+      outcome: { kind: 'not-yet', card: I29, reasons: ['card is newer'] },
+      steps: ['post', 'mark', 'event'],
+      logs: ['completion notice: install card for managers/I29 not-yet'],
+    },
+    {
+      case: 'no install item',
+      text: RESULT,
+      outcome: { kind: 'written', card: 'managers/I31' },
+      steps: ['post', 'mark'],
+      logs: [],
+    },
+    {
+      case: 'an install event that never resolves',
+      text: INSTALL_RESULT,
+      outcome: 'never',
+      steps: ['post', 'mark', 'event'],
+      logs: [],
+    },
   ])(
-    'result_InstallCardOnlyForAnOpenCard: $case',
-    async ({ source, installs }) => {
-      const { notice, posts, moves } = setup({
-        cards: new Map(source === undefined ? [] : [[I29, source]]),
-      });
+    'result_OpensTheInstallCardAfterTheNotice ($case)',
+    async ({ text, outcome, steps: expectedSteps, logs: expectedLogs }) => {
+      const { notice, steps, logs } = setup({ outcome });
 
-      await notice.result(WORKER, {
-        text: INSTALL_RESULT,
-        managerRow: MANAGER,
-        cards: [I29],
-      });
+      await notice.result(WORKER, { text, managerRow: MANAGER, cards: [I29] });
+      await flush();
 
-      expect({
-        moved: moves.length > 0,
-        installLine: posts[0]?.text.includes('An install card waits on you'),
-      }).toEqual({ moved: installs, installLine: installs });
+      expect({ steps, logs }).toEqual({
+        steps: expectedSteps,
+        logs: expectedLogs,
+      });
     },
   );
 

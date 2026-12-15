@@ -2,7 +2,7 @@ import type { PluginLog } from '../../../contracts/log';
 import { cutToCodePoints } from '../../../shared/cut-to-code-points';
 import { errorText } from '../../../shared/error-text';
 import type { CardId, Initiative } from '../contract';
-import type { BoardWriter } from './board-writer';
+import type { CardSync } from './card-sync';
 
 const LABEL_MAX = 60;
 const SUMMARY_MAX = 200;
@@ -17,11 +17,12 @@ export interface CompletionNoticeDeps {
   workerTitle(workerRow: string): string;
   post(managerRow: string, text: string): void;
   mark(managerRow: string): void;
-  board: Pick<BoardWriter, 'apply'>;
+  sync: Pick<CardSync, 'event'>;
   log: PluginLog;
 }
 
-// `cards` are the cards the pushed result closes.
+// `cards` are the cards whose close the pushed result wrote. `result` resolves once the notice is posted, before the
+// install card's write settles.
 export interface CompletionNotice {
   result(
     workerRow: string,
@@ -45,10 +46,7 @@ export function createCompletionNotice(
       if (firstCard === undefined) {
         return;
       }
-      const install = installNeededOf(text);
-      const source = deps.initiative(firstCard);
-      const isSourceOpen = source === undefined || source.open;
-      const installCard = isSourceOpen ? install : null;
+      const installCard = installNeededOf(text);
       const labels = cards.map((card) =>
         cardLabel(card, deps.initiative(card)),
       );
@@ -73,15 +71,15 @@ export function createCompletionNotice(
       if (installCard === null) {
         return;
       }
-      try {
-        await deps.board.apply([
-          { card: firstCard, kind: 'install', text: installCard },
-        ]);
-      } catch (error) {
-        log(
-          `completion notice: install card from ${firstCard} not opened: ${errorText(error)}`,
-        );
-      }
+      void deps.sync
+        .event({ card: firstCard, kind: 'install', text: installCard })
+        .then((outcome) => {
+          if (outcome.kind !== 'written') {
+            log(
+              `completion notice: install card for ${firstCard} ${outcome.kind}`,
+            );
+          }
+        });
     },
   };
 }

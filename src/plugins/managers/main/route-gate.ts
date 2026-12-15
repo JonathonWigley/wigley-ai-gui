@@ -4,14 +4,8 @@ import { cutToCodePoints } from '../../../shared/cut-to-code-points';
 import { errorText } from '../../../shared/error-text';
 import { TIMED_OUT, withinDeadline } from '../../../shared/within-deadline';
 import { type HookHandler, modeOf } from '../../sessions/contract';
-import {
-  type CardId,
-  type CardMove,
-  type Initiative,
-  isUnroutedWaits,
-  UNROUTED_WAITS,
-} from '../contract';
-import type { BoardWriter } from './board-writer';
+import { type CardId, type Initiative, UNROUTED_WAITS } from '../contract';
+import type { CardWants } from './card-wants';
 
 export const ROUTE_GATE_HOOK = 'managers.routeGate';
 
@@ -33,16 +27,16 @@ export interface RouteGateDeps {
   settled(rowId: string): Promise<void>;
   // A fresh read of the cards in the row's own ledgers, taken after the stop.
   cards(rowId: string): Promise<readonly Initiative[]>;
-  board: Pick<BoardWriter, 'apply'>;
+  wants: Pick<CardWants, 'setWaits' | 'cardsWaitedBy'>;
   timers: Timers;
   log: PluginLog;
 }
 
 // Answers the route-gate Stop hook for a real manager's main agent: a stop is blocked while a card in the row's ledgers
 // is still captured and not marked unrouted, at most `MAX_NUDGES` stops in a row. The stop after that goes through and
-// marks each blocking card a block of the streak named with `UNROUTED_WAITS`. Every judged stop also clears that mark
-// from each card routed since. A cards read that fails or takes past `CARDS_DEADLINE_MS` lets the stop through and
-// leaves the streak as it was. `turnFinished` zeroes the row's streak; `forget` drops the row's state.
+// wants each blocking card a block of the streak named marked with `UNROUTED_WAITS`. Every judged stop also ends that
+// want on each card of the read routed since. A cards read that fails or takes past `CARDS_DEADLINE_MS` lets the stop
+// through and leaves the streak as it was. `turnFinished` zeroes the row's streak; `forget` drops the row's state.
 export interface RouteGate {
   handler: HookHandler;
   turnFinished(rowId: string): void;
@@ -72,17 +66,6 @@ export function createRouteGate(deps: RouteGateDeps): RouteGate {
     return deps.cards(rowId);
   };
 
-  const applyMoves = (rowId: string, moves: readonly CardMove[]): void => {
-    if (moves.length === 0) {
-      return;
-    }
-    deps.board.apply(moves).catch((error: unknown) => {
-      deps.log(
-        `route gate: board moves of ${rowId} failed: ${errorText(error)}`,
-      );
-    });
-  };
-
   const judge = (
     rowId: string,
     streak: Streak,
@@ -91,10 +74,9 @@ export function createRouteGate(deps: RouteGateDeps): RouteGate {
     const blocking = cards.filter(
       (card) => card.state === 'captured' && !card.unrouted,
     );
-    const clears = clearMovesOf(cards);
+    endMarksOfRouted(deps.wants, cards);
     if (blocking.length === 0) {
       streaks.delete(rowId);
-      applyMoves(rowId, clears);
       return NO_BLOCK;
     }
     if (streak.nudges < MAX_NUDGES) {
@@ -102,22 +84,18 @@ export function createRouteGate(deps: RouteGateDeps): RouteGate {
       for (const card of blocking) {
         streak.named.add(card.id);
       }
-      applyMoves(rowId, clears);
       const blocked = `Stop blocked ${streak.nudges} of ${MAX_NUDGES} by the route gate.`;
       return {
         remind: true,
         text: [...blocking.map(blockLine), blocked].join('\n'),
       };
     }
-    const marks = blocking
-      .filter((card) => streak.named.has(card.id))
-      .map((card): CardMove => ({
-        card: card.id,
-        kind: 'waits',
-        waits: UNROUTED_WAITS,
-      }));
+    for (const card of blocking) {
+      if (streak.named.has(card.id)) {
+        deps.wants.setWaits('routeGate', card.id, UNROUTED_WAITS);
+      }
+    }
     streaks.delete(rowId);
-    applyMoves(rowId, [...marks, ...clears]);
     return NO_BLOCK;
   };
 
@@ -158,16 +136,19 @@ export function createRouteGate(deps: RouteGateDeps): RouteGate {
   };
 }
 
-// A move clearing the unrouted mark from each card routed since the gate marked it.
-function clearMovesOf(cards: readonly Initiative[]): CardMove[] {
-  return cards
-    .filter((card) => card.state !== 'captured' && isUnroutedWaits(card.waits))
-    .map((card): CardMove => ({
-      card: card.id,
-      kind: 'waits',
-      waits: null,
-      clears: UNROUTED_WAITS.kind,
-    }));
+// Ends the unrouted want on each wanted card `cards` shows routed since; a wanted card the read leaves out keeps it.
+function endMarksOfRouted(
+  wants: RouteGateDeps['wants'],
+  cards: readonly Initiative[],
+): void {
+  const stateOf = new Map(cards.map((card) => [card.id, card.state]));
+  const routed = wants.cardsWaitedBy('routeGate').filter((card) => {
+    const state = stateOf.get(card);
+    return state !== undefined && state !== 'captured';
+  });
+  for (const card of routed) {
+    wants.setWaits('routeGate', card, null);
+  }
 }
 
 // The block line naming a captured card, its text quoted on one line, and the intake call that routes it.

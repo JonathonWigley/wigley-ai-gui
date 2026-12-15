@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PlanRow } from '../../../contracts/agent';
 import { fakeTimers } from '../../../shared/fake-timers.test-support';
+import { deferred } from '../../../shared/plugin-part-harness.test-support';
 import { createSlotStore } from '../../../shared/state/slot-store';
 import type { EventData, SendResult } from '../../mailbox/contract';
 import { type ProfilePlan, usageSnapshotSlot } from '../../usage/contract';
@@ -26,7 +27,7 @@ function card(id: CardId, fields: Partial<Initiative> = {}): Initiative {
     state: 'parked',
     open: false,
     owner: 'Boss',
-    waits: null,
+    waits: [],
     updated: '2026-12-13T09:00:00.000Z',
     rows: [],
     until: 'reset',
@@ -79,6 +80,8 @@ interface Setup {
   // The mailbox's answer to every send: taken, refused with this text, or rejected.
   mailbox?: 'ok' | 'reject' | { refusal: string };
   saveRejects?: boolean;
+  // The fresh read; by default each manager's `cards`, resolved at once.
+  cardsOf?: (managerId: string) => Promise<readonly Initiative[]>;
 }
 
 // The list over a real slot store's `usage.snapshot`, each manager's cards, a fake store and mailbox that record each
@@ -86,7 +89,7 @@ interface Setup {
 function startList(setup: Setup) {
   const slots = createSlotStore(() => undefined);
   const usage = slots.publish(usageSnapshotSlot);
-  const managers = setup.managers ?? {
+  const managers: Record<string, Manager> = setup.managers ?? {
     m: { profile: 'main', cards: [I3, I5, I7] },
   };
   usage.set({ plans: setup.plans, sessions: [] });
@@ -108,7 +111,9 @@ function startList(setup: Setup) {
       },
     },
     usage: slots.read(usageSnapshotSlot, 'test'),
-    cardsOf: (managerId) => managers[managerId]?.cards ?? [],
+    cardsOf:
+      setup.cardsOf ??
+      ((managerId) => Promise.resolve(managers[managerId]?.cards ?? [])),
     managers: () => Object.keys(managers),
     profileOf: (rowId) => managers[rowId]?.profile ?? null,
     mailbox: {
@@ -133,6 +138,7 @@ function startList(setup: Setup) {
   });
   return {
     list,
+    managers,
     sends,
     saves,
     lines,
@@ -161,19 +167,30 @@ function startList(setup: Setup) {
 type List = ReturnType<typeof startList>;
 
 describe('createResetList', () => {
-  // Breaks if the timer is armed for the wrong delay, a card's until or state is not checked, the cards lose slot
-  // order, or the list goes to the wrong row.
+  // Breaks if the timer is armed for the wrong delay, the list is sent before the fresh read lands, a card's until or
+  // state is not checked, the cards lose read order, or the list goes to the wrong row.
   it('reset_ParkedUntilReset_SendsOneListToTheManager', async () => {
+    const read = deferred<readonly Initiative[]>();
     const list = startList({
       now: T - HOUR,
       plans: [plan('main', [row('five_hour', T)])],
+      cardsOf: () => read.promise,
     });
     const armedBefore = list.armedDelays();
 
     await list.reach(T);
+    const sentBeforeRead = list.sends.length;
+    read.resolve([I3, I5, I7]);
+    await flush();
 
-    expect({ armedBefore, sends: list.sends, lines: list.lines }).toEqual({
+    expect({
+      armedBefore,
+      sentBeforeRead,
+      sends: list.sends,
+      lines: list.lines,
+    }).toEqual({
       armedBefore: [HOUR],
+      sentBeforeRead: 0,
       sends: [
         {
           to: ['m'],
@@ -363,20 +380,123 @@ describe('createResetList', () => {
     expect(list.sends.map(({ to }) => to)).toEqual([['m']]);
   });
 
-  // Breaks if a snapshot showing the next resetsAt overwrites a passed one unhandled, or the timer is not re-armed.
+  // Breaks if a snapshot showing the next resetsAt overwrites a passed one unhandled, a reset seen again while its read
+  // is in flight sends again, or the timer is not re-armed.
   it('snapshot_LateTimer_HandlesThePassedResetOnce', async () => {
+    const read = deferred<readonly Initiative[]>();
     const list = startList({
       now: T - HOUR,
       plans: [plan('main', [row('five_hour', T)])],
+      cardsOf: () => read.promise,
     });
     list.setNow(T + 2 * HOUR);
 
     await list.show([plan('main', [row('five_hour', T + 5 * HOUR)])]);
+    await list.show([plan('main', [row('five_hour', T + 5 * HOUR)])]);
+    read.resolve([I3]);
+    await flush();
 
     expect({ sent: list.sentResets(), armed: list.armedDelays() }).toEqual({
       sent: [T],
       armed: [3 * HOUR],
     });
+  });
+
+  // Breaks if a failed or slow fresh read sends nothing or goes unlogged, a later fresh read loses to the last one, a
+  // manager with no earlier read gets a list, or a list goes out after dispose or to a manager gone during the read.
+  it.each<{
+    case: string;
+    // The second reset's read: fresh cards, a rejection, or one that never settles.
+    second: readonly Initiative[] | 'reject' | 'hang';
+    firstRead: boolean;
+    during?: (list: List) => void;
+    sends: (readonly string[])[];
+    lines: string[];
+  }>([
+    {
+      case: 'a rejecting read after an earlier one',
+      second: 'reject',
+      firstRead: true,
+      sends: [['managers/I3'], ['managers/I3']],
+      lines: ['reset list: cards of m not read fresh: intake exited 1'],
+    },
+    {
+      case: 'a read past 2 s after an earlier one',
+      second: 'hang',
+      firstRead: true,
+      sends: [['managers/I3'], ['managers/I3']],
+      lines: ['reset list: cards of m not read fresh: timed out'],
+    },
+    {
+      case: 'a fresh read after an earlier one',
+      second: [I7],
+      firstRead: true,
+      sends: [['managers/I3'], ['managers/I7']],
+      lines: [],
+    },
+    {
+      case: 'a rejecting read with no earlier one',
+      second: 'reject',
+      firstRead: false,
+      sends: [],
+      lines: [
+        'reset list: cards of m not read fresh: intake exited 1',
+        'reset list: cards of m not read fresh: intake exited 1',
+      ],
+    },
+    {
+      case: 'dispose during the read',
+      second: [I7],
+      firstRead: true,
+      during: (list) => list.list.dispose(),
+      sends: [['managers/I3']],
+      lines: [],
+    },
+    {
+      case: 'the manager gone during the read',
+      second: [I7],
+      firstRead: true,
+      during: (list) => {
+        delete list.managers.m;
+      },
+      sends: [['managers/I3']],
+      lines: [],
+    },
+  ])('reset_FreshReadFails ($case)', async (testCase) => {
+    const second = deferred<readonly Initiative[]>();
+    let isFirstRead = true;
+    const list = startList({
+      now: T - HOUR,
+      plans: [plan('main', [row('five_hour', T), row('seven_day', T + HOUR)])],
+      cardsOf: () => {
+        if (!isFirstRead) {
+          return second.promise;
+        }
+        isFirstRead = false;
+        return testCase.firstRead
+          ? Promise.resolve([I3])
+          : Promise.reject(new Error('intake exited 1'));
+      },
+    });
+    await list.reach(T);
+
+    await list.reach(T + HOUR);
+    testCase.during?.(list);
+    if (testCase.second === 'reject') {
+      second.reject(new Error('intake exited 1'));
+    } else if (testCase.second === 'hang') {
+      list.timers.runAfter(2_000);
+    } else {
+      second.resolve(testCase.second);
+    }
+    await flush();
+
+    expect({
+      sends: list.sends.map(({ data }) =>
+        data.kind === 'reset-list' ? data.cards : [],
+      ),
+      lines: list.lines.filter((line) => line.includes('not read fresh')),
+    }).toEqual({ sends: testCase.sends, lines: testCase.lines });
   });
 
   // Breaks if a refusal is not logged with the manager's title, or a refused list is sent again.
@@ -441,6 +561,7 @@ describe('createResetList', () => {
         },
       },
     });
+    await flush();
     const atStart = { sent: list.sentResets(), saved: list.saves.at(-1) };
 
     await list.reach(t2);

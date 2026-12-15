@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { fakeTimers } from '../../../shared/fake-timers.test-support';
 import { deferred } from '../../../shared/plugin-part-harness.test-support';
 import type { SessionInfo } from '../../sessions/contract';
-import { type CardMove, type Initiative, UNROUTED_WAITS } from '../contract';
+import {
+  type CardId,
+  type HeldWaits,
+  type Initiative,
+  UNROUTED_WAITS,
+} from '../contract';
+import type { WaitsSource } from './card-wants';
 import { createRouteGate, type RouteGateDeps } from './route-gate';
 
 const ROW = 'row-m';
@@ -22,7 +28,7 @@ function card(id: string, overrides: Partial<Initiative> = {}): Initiative {
     state: 'captured',
     open: false,
     owner: null,
-    waits: null,
+    waits: [],
     updated: '2026-12-14T10:00:00.000Z',
     rows: [],
     until: null,
@@ -34,7 +40,7 @@ function card(id: string, overrides: Partial<Initiative> = {}): Initiative {
 }
 
 const I31 = card('I31');
-const I31_UNROUTED = card('I31', { waits: UNROUTED_WAITS, unrouted: true });
+const I31_UNROUTED = card('I31', { waits: [UNROUTED_WAITS], unrouted: true });
 const I32 = card('I32', { text: 'move the dock' });
 
 // The block line the gate writes for a captured card, as the manager reads it.
@@ -52,8 +58,21 @@ function lastLineOf(reply: Record<string, unknown>): string | null {
     : null;
 }
 
-function routeGate(overrides: Partial<RouteGateDeps> = {}) {
-  const applied: CardMove[][] = [];
+type SetWaits = [WaitsSource, CardId, HeldWaits | null];
+
+const mark = (id: string): SetWaits => [
+  'routeGate',
+  `managers/${id}`,
+  UNROUTED_WAITS,
+];
+
+// A route gate over a CardWants fake recording each `setWaits` call, its `routeGate` wants starting as `wanted`.
+function routeGate(
+  overrides: Partial<RouteGateDeps> = {},
+  wanted: readonly CardId[] = [],
+) {
+  const calls: SetWaits[] = [];
+  const waitedBy = new Set(wanted);
   const logs: string[] = [];
   let cards: readonly Initiative[] = [];
   let reads = 0;
@@ -65,11 +84,16 @@ function routeGate(overrides: Partial<RouteGateDeps> = {}) {
       reads += 1;
       return Promise.resolve(cards);
     },
-    board: {
-      apply: (moves) => {
-        applied.push([...moves]);
-        return Promise.resolve();
+    wants: {
+      setWaits: (source, card, waits) => {
+        calls.push([source, card, waits]);
+        if (source === 'routeGate' && waits === null) {
+          waitedBy.delete(card);
+        } else if (source === 'routeGate') {
+          waitedBy.add(card);
+        }
       },
+      cardsWaitedBy: (source) => (source === 'routeGate' ? [...waitedBy] : []),
     },
     timers,
     log: (line) => logs.push(line),
@@ -77,7 +101,7 @@ function routeGate(overrides: Partial<RouteGateDeps> = {}) {
   });
   return {
     gate,
-    applied,
+    calls,
     logs,
     runAfter,
     reads: () => reads,
@@ -102,9 +126,7 @@ describe('createRouteGate', () => {
 
     expect(replies.map(lastLineOf)).toEqual([BLOCKED_1, BLOCKED_2, null]);
     expect(replies[2]).toEqual(NO_BLOCK);
-    expect(route.applied).toEqual([
-      [{ card: 'managers/I31', kind: 'waits', waits: UNROUTED_WAITS }],
-    ]);
+    expect(route.calls).toEqual([mark('I31')]);
   });
 
   // Breaks if a routed or already unrouted card blocks, if the line drops the
@@ -190,28 +212,66 @@ describe('createRouteGate', () => {
     expect(lastLineOf(reply)).toBe(BLOCKED_1);
   });
 
-  it('handler_ClearsTheMarkOfARoutedCard', async () => {
-    const route = routeGate();
-    route.setCards([
-      card('I31', { state: 'routed', open: true, waits: UNROUTED_WAITS }),
-      card('I32', {
-        state: 'routed',
-        open: true,
-        waits: { kind: 'answer', text: 'pick' },
-      }),
-    ]);
+  // Breaks if a routed or closed card keeps the mark, or a mark ends on a card the read leaves out, a card still
+  // captured, or a card marked this stop.
+  it.each<{
+    given: string;
+    wanted: CardId[];
+    cards: Initiative[];
+    stops: number;
+    calls: SetWaits[];
+  }>([
+    {
+      given: 'routed',
+      wanted: ['managers/I31'],
+      cards: [card('I31', { state: 'routed', open: true }), I32],
+      stops: 1,
+      calls: [['routeGate', 'managers/I31', null]],
+    },
+    {
+      given: 'closed',
+      wanted: ['managers/I31'],
+      cards: [card('I31', { state: 'done' })],
+      stops: 1,
+      calls: [['routeGate', 'managers/I31', null]],
+    },
+    {
+      given: 'a wanted card absent from the read',
+      wanted: ['managers/I31'],
+      cards: [card('I32', { state: 'routed', open: true })],
+      stops: 1,
+      calls: [],
+    },
+    {
+      given: 'still captured',
+      wanted: ['managers/I31'],
+      cards: [I31_UNROUTED],
+      stops: 1,
+      calls: [],
+    },
+    {
+      given: 'a card marked this stop',
+      wanted: [],
+      cards: [I31],
+      stops: 3,
+      calls: [mark('I31')],
+    },
+  ])(
+    'handler_ClearsTheMarkOfARoutedCard ($given)',
+    async ({ wanted, cards, stops, calls }) => {
+      const route = routeGate({}, wanted);
+      route.setCards(cards);
 
-    const reply = await route.stop();
-    await flush();
+      for (let stop = 0; stop < stops; stop += 1) {
+        await route.stop();
+      }
 
-    expect(reply).toEqual(NO_BLOCK);
-    expect(route.applied).toEqual([
-      [{ card: 'managers/I31', kind: 'waits', waits: null, clears: 'input' }],
-    ]);
-  });
+      expect(route.calls).toEqual(calls);
+    },
+  );
 
   // Breaks if a read that hangs or fails blocks the stop, moves the streak,
-  // writes the board, or if `cards` is read before `settled` resolves.
+  // changes a want, or if `cards` is read before `settled` resolves.
   it.each<{
     given: string;
     failing: Partial<RouteGateDeps>;
@@ -268,7 +328,7 @@ describe('createRouteGate', () => {
       expect(failedReply).toEqual(NO_BLOCK);
       expect(route.logs).toContain(log);
       expect(readsDuringFailure).toBe(readsWhileFailing);
-      expect(route.applied).toEqual([]);
+      expect(route.calls).toEqual([]);
       expect(lastLineOf(next)).toBe(BLOCKED_2);
     },
   );
@@ -297,74 +357,42 @@ describe('createRouteGate', () => {
 
     route.setCards([I31, I32]);
     const third = await route.stop();
-    await flush();
     route.setCards([I31_UNROUTED, I32]);
     const fourth = await route.stop();
 
     expect(third).toEqual(NO_BLOCK);
-    expect(route.applied).toEqual([
-      [{ card: 'managers/I31', kind: 'waits', waits: UNROUTED_WAITS }],
-    ]);
+    expect(route.calls).toEqual([mark('I31')]);
     expect(fourth).toEqual(block(lineFor('I32', 'move the dock'), BLOCKED_1));
   });
 
-  // Breaks if a let-through or a forget leaves the streak counting, or if a
-  // board write that fails at the let-through goes unlogged.
+  // Breaks if a let-through or a forget leaves the streak counting.
   it.each<{
     given: string;
     steps: (readonly Initiative[] | 'forget')[];
-    applyRejects: boolean;
     lastLine: string | null;
-    log: string | null;
   }>([
     {
       given: 'a let-through, then a new capture',
       steps: [[I31], [I31], [I31], [I31_UNROUTED, I32]],
-      applyRejects: false,
       lastLine: BLOCKED_1,
-      log: null,
     },
     {
       given: 'two blocks, then a forget',
       steps: [[I31], [I31], 'forget', [I31]],
-      applyRejects: false,
       lastLine: BLOCKED_1,
-      log: null,
     },
-    {
-      given: 'an apply that rejects at the let-through',
-      steps: [[I31], [I31], [I31]],
-      applyRejects: true,
-      lastLine: null,
-      log: 'route gate: board moves of row-m failed: intake exited 1',
-    },
-  ])(
-    'handler_StreakRows: $given',
-    async ({ steps, applyRejects, lastLine, log }) => {
-      const route = routeGate(
-        applyRejects
-          ? {
-              board: {
-                apply: () => Promise.reject(new Error('intake exited 1')),
-              },
-            }
-          : {},
-      );
-      let reply: Record<string, unknown> = NO_BLOCK;
-      for (const step of steps) {
-        if (step === 'forget') {
-          route.gate.forget(ROW);
-        } else {
-          route.setCards(step);
-          reply = await route.stop();
-        }
+  ])('handler_StreakRows: $given', async ({ steps, lastLine }) => {
+    const route = routeGate();
+    let reply: Record<string, unknown> = NO_BLOCK;
+    for (const step of steps) {
+      if (step === 'forget') {
+        route.gate.forget(ROW);
+      } else {
+        route.setCards(step);
+        reply = await route.stop();
       }
-      await flush();
+    }
 
-      expect(lastLineOf(reply)).toBe(lastLine);
-      if (log !== null) {
-        expect(route.logs).toContain(log);
-      }
-    },
-  );
+    expect(lastLineOf(reply)).toBe(lastLine);
+  });
 });

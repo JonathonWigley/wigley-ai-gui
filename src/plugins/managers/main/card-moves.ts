@@ -1,5 +1,6 @@
 import type { HeldRound } from '../../forms/contract';
-import type { CardId, CardMove } from '../contract';
+import type { CardId, HeldWaits } from '../contract';
+import type { CardEvent } from './card-sync';
 
 // What happened to a linked worker that may move its cards. `pushed` is true when the result's commits are all pushed.
 export type BoardEvent =
@@ -11,14 +12,23 @@ export type BoardEvent =
   | { kind: 'result'; text: string; pushed: boolean }
   | { kind: 'closed' };
 
-// The moves `event` makes on each of `cards`, card after card in `cards` order. A clear names the waits kind its
-// event set, so it leaves another writer's waits alone. A result that is not all pushed and a worker's close move
-// nothing.
-export function cardMovesOf(
+// A worker's waits want on a card, set or ended, or an event the card sync writes once.
+export type CardChange =
+  | {
+      kind: 'wants';
+      source: 'workerForm' | 'stage';
+      card: CardId;
+      waits: HeldWaits | null;
+    }
+  | { kind: 'event'; move: CardEvent };
+
+// The changes `event` makes on each of `cards`, card after card in `cards` order. A result that is not all pushed
+// changes nothing; a worker's close ends both of its wants.
+export function cardChangesOf(
   event: BoardEvent,
   cards: readonly CardId[],
-): CardMove[] {
-  return cards.flatMap((card) => movesOfCard(event, card));
+): CardChange[] {
+  return cards.flatMap((card) => changesOfCard(event, card));
 }
 
 // Whether the worker's open form is in front of the user: open, and held for no review at either stop.
@@ -30,28 +40,48 @@ export function isFormWithUser(
   return hasOpenForm && !isHeldForReview;
 }
 
-function movesOfCard(event: BoardEvent, card: CardId): CardMove[] {
+function changesOfCard(event: BoardEvent, card: CardId): CardChange[] {
   switch (event.kind) {
     case 'turnStarted':
-      return [{ card, kind: 'start' }];
+      return [{ kind: 'event', move: { card, kind: 'start' } }];
     case 'stageHeld':
-      return [{ card, kind: 'waits', waits: { kind: 'review', text: null } }];
+      return [
+        {
+          kind: 'wants',
+          source: 'stage',
+          card,
+          waits: { kind: 'review', text: null },
+        },
+      ];
     case 'stageReleased':
-      return [{ card, kind: 'waits', waits: null, clears: 'review' }];
+      return [{ kind: 'wants', source: 'stage', card, waits: null }];
     case 'sentBack':
       return [
-        { card, kind: 'waits', waits: null, clears: 'review' },
-        { card, kind: 'start' },
+        { kind: 'wants', source: 'stage', card, waits: null },
+        { kind: 'event', move: { card, kind: 'start' } },
       ];
     case 'formWithUser':
-      return event.open
-        ? [{ card, kind: 'waits', waits: { kind: 'answer', text: null } }]
-        : [{ card, kind: 'waits', waits: null, clears: 'answer' }];
+      return [
+        {
+          kind: 'wants',
+          source: 'workerForm',
+          card,
+          waits: event.open ? { kind: 'answer', text: null } : null,
+        },
+      ];
     case 'result':
       return event.pushed
-        ? [{ card, kind: 'close', evidence: event.text }]
+        ? [
+            {
+              kind: 'event',
+              move: { card, kind: 'close', evidence: event.text },
+            },
+          ]
         : [];
     case 'closed':
-      return [];
+      return [
+        { kind: 'wants', source: 'workerForm', card, waits: null },
+        { kind: 'wants', source: 'stage', card, waits: null },
+      ];
   }
 }

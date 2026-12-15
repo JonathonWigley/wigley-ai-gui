@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RoundCards } from '../../forms/contract';
-import type {
-  CardId,
-  CardMove,
-  Initiative,
-  InitiativeWaits,
-} from '../contract';
+import type { CardId, HeldWaits } from '../contract';
+import type { WaitsSource } from './card-wants';
 import { createFormCardWaits } from './form-card-waits';
 
 const M1 = 'row-m1';
@@ -14,65 +10,45 @@ const WORKER = 'row-w';
 const I29 = 'managers/I29';
 const I30 = 'managers/I30';
 
-const flush = () => new Promise<void>((settle) => setImmediate(settle));
-
-function card(id: CardId, waits: InitiativeWaits | null): Initiative {
-  return {
-    id,
-    text: 'fix the dock',
-    title: null,
-    state: 'in progress',
-    open: true,
-    owner: null,
-    waits,
-    updated: '2026-12-14T10:00:00.000Z',
-    rows: [],
-    until: null,
-    origin: null,
-    closed: null,
-    unrouted: false,
-  };
-}
-
 function round(roundId: string, heading: string, cards: CardId[]): RoundCards {
   return { roundId, heading, cards };
 }
 
-// Form card waits over a board fake that lays each applied waits move over the cards, as the watch would read them
-// back, with M1 and M2 managers until `untag`; `rejects` makes the next `apply` reject once.
-function setup(cards: Initiative[] = []) {
-  const board = new Map(cards.map((each) => [each.id, each]));
+type Held = [WaitsSource, CardId, HeldWaits];
+
+// Form card waits over a CardWants fake holding each source's wants, starting from `held`, with M1 and M2 managers
+// until `untag`.
+function setup(held: Held[] = []) {
+  const wants = new Map<string, Held>(
+    held.map((each) => [`${each[0]} ${each[1]}`, each]),
+  );
   const managers = new Set([M1, M2]);
-  const calls: CardMove[][] = [];
-  const logs: string[] = [];
-  let rejects = false;
   const waits = createFormCardWaits({
     isManager: (rowId) => managers.has(rowId),
-    initiative: (id) => board.get(id),
-    board: {
-      apply: async (moves) => {
-        calls.push([...moves]);
-        if (rejects) {
-          rejects = false;
-          throw new Error('intake failed');
-        }
-        for (const move of moves) {
-          if (move.kind === 'waits') {
-            board.set(move.card, card(move.card, move.waits));
-          }
+    wants: {
+      setWaits: (source, card, want) => {
+        if (want === null) {
+          wants.delete(`${source} ${card}`);
+        } else {
+          wants.set(`${source} ${card}`, [source, card, want]);
         }
       },
+      cardsWaitedBy: (source) =>
+        [...wants.values()]
+          .filter(([each]) => each === source)
+          .map(([, card]) => card),
     },
-    log: (line) => logs.push(line),
   });
   return {
     waits,
-    calls,
-    logs,
-    rejectNext: () => {
-      rejects = true;
-    },
-    // Runs one step: a row's rounds changed, its forget, or its manager tag dropped.
+    // Each source's wants, as `source card` → `kind text`.
+    wanted: () =>
+      Object.fromEntries(
+        [...wants].map(([key, [, , want]]) => [
+          key,
+          `${want.kind} ${want.text}`,
+        ]),
+      ),
     run: (step: Step) => {
       if ('forget' in step) {
         waits.forget(step.forget);
@@ -90,79 +66,33 @@ type Step =
   | { forget: string }
   | { untag: string };
 
-const answer = (card: CardId, text: string): CardMove => ({
-  card,
-  kind: 'waits',
-  waits: { kind: 'answer', text },
-});
-const clear = (card: CardId): CardMove => ({
-  card,
-  kind: 'waits',
-  waits: null,
-  clears: 'answer',
-});
-
 describe('createFormCardWaits', () => {
-  // Breaks if a set repeats, a card closed forms no longer name keeps its waits, a card another manager's form still
-  // names is cleared, a worker's rounds count, another kind of waits is overwritten, `forget` leaves cards waiting, or
-  // an untagged manager's forms closing leave its cards waiting.
+  // Breaks if a closed form's card keeps its want, a heading change is not carried, a card another manager's form
+  // still names is ended, the second round's heading is not taken when the first closes, a worker's rounds count, or
+  // an untagged manager's forms closing leave its cards wanted.
   it.each<{
     case: string;
-    cards?: Initiative[];
     before: Step[];
     now: Step;
-    moves: CardMove[] | null;
+    wanted: Record<string, string>;
   }>([
     {
       case: 'a form opens',
       before: [],
       now: { changed: M1, rounds: [round('r1', 'Pick the dock', [I29])] },
-      moves: [answer(I29, 'Pick the dock')],
+      wanted: { [`managerForm ${I29}`]: 'answer Pick the dock' },
+    },
+    {
+      case: 'its heading changes',
+      before: [{ changed: M1, rounds: [round('r1', 'A', [I29])] }],
+      now: { changed: M1, rounds: [round('r1', 'B', [I29])] },
+      wanted: { [`managerForm ${I29}`]: 'answer B' },
     },
     {
       case: 'it closes',
-      before: [{ changed: M1, rounds: [round('r1', 'Pick the dock', [I29])] }],
-      now: { changed: M1, rounds: [] },
-      moves: [clear(I29)],
-    },
-    {
-      case: 'two forms name one card',
-      before: [],
-      now: {
-        changed: M1,
-        rounds: [round('r1', 'A', [I29]), round('r2', 'B', [I29, I30])],
-      },
-      moves: [answer(I29, 'A'), answer(I30, 'B')],
-    },
-    {
-      case: 'one of them closes',
-      before: [
-        {
-          changed: M1,
-          rounds: [round('r1', 'A', [I29]), round('r2', 'B', [I29, I30])],
-        },
-      ],
-      now: { changed: M1, rounds: [round('r2', 'B', [I29, I30])] },
-      moves: [answer(I29, 'B')],
-    },
-    {
-      case: 'nothing changed',
       before: [{ changed: M1, rounds: [round('r1', 'A', [I29])] }],
-      now: { changed: M1, rounds: [round('r1', 'A', [I29])] },
-      moves: null,
-    },
-    {
-      case: 'not a manager',
-      before: [],
-      now: { changed: WORKER, rounds: [round('r1', 'A', [I29])] },
-      moves: null,
-    },
-    {
-      case: 'the card already waits review',
-      cards: [card(I29, { kind: 'review', text: 'Plan ready' })],
-      before: [],
-      now: { changed: M1, rounds: [round('r1', 'A', [I29])] },
-      moves: null,
+      now: { changed: M1, rounds: [] },
+      wanted: {},
     },
     {
       case: "another manager row's form still names it",
@@ -171,16 +101,27 @@ describe('createFormCardWaits', () => {
         { changed: M2, rounds: [round('r2', 'B', [I29])] },
       ],
       now: { changed: M1, rounds: [] },
-      moves: [answer(I29, 'B')],
+      wanted: { [`managerForm ${I29}`]: 'answer B' },
     },
     {
-      case: 'forget of the row',
+      case: 'the first round naming it closes while a second names it',
       before: [
-        { changed: M1, rounds: [round('r1', 'A', [I29])] },
-        { changed: M2, rounds: [round('r2', 'B', [I30])] },
+        {
+          changed: M1,
+          rounds: [round('r1', 'A', [I29]), round('r2', 'B', [I29, I30])],
+        },
       ],
-      now: { forget: M1 },
-      moves: [clear(I29)],
+      now: { changed: M1, rounds: [round('r2', 'B', [I29, I30])] },
+      wanted: {
+        [`managerForm ${I29}`]: 'answer B',
+        [`managerForm ${I30}`]: 'answer B',
+      },
+    },
+    {
+      case: 'not a manager',
+      before: [],
+      now: { changed: WORKER, rounds: [round('r1', 'A', [I29])] },
+      wanted: {},
     },
     {
       case: "an untagged manager row's forms close",
@@ -189,115 +130,76 @@ describe('createFormCardWaits', () => {
         { untag: M1 },
       ],
       now: { changed: M1, rounds: [] },
-      moves: [clear(I29)],
+      wanted: {},
     },
     {
       case: 'an untagged manager row opens a form',
       before: [{ untag: M1 }],
       now: { changed: M1, rounds: [round('r1', 'A', [I29])] },
-      moves: null,
+      wanted: {},
     },
-  ])(
-    'changed_SetsAndClearsAnswerWaits: $case',
-    async ({ cards, before, now, moves }) => {
-      const { calls, run } = setup(cards);
-      for (const step of before) {
-        run(step);
-        await flush();
-      }
-      calls.length = 0;
+  ])('changed_SetsAndClearsAnswerWaits ($case)', ({ before, now, wanted }) => {
+    const { run, wanted: wantedNow } = setup();
+    for (const step of before) {
+      run(step);
+    }
 
-      run(now);
-      await flush();
+    run(now);
 
-      expect(calls).toEqual(moves === null ? [] : [moves]);
-    },
-  );
-
-  // Breaks if a rejected apply escapes, goes unlogged, or leaves the record behind so the same rounds apply again.
-  it('changed_AFailedApplyIsLoggedAndTheRecordAdvances', async () => {
-    const { waits, calls, logs, rejectNext } = setup();
-    const rounds = [round('r1', 'A', [I29])];
-    rejectNext();
-
-    waits.changed(M1, rounds);
-    await flush();
-    waits.changed(M1, rounds);
-    await flush();
-
-    expect({ calls: calls.length, logs }).toEqual({
-      calls: 1,
-      logs: [
-        expect.stringContaining('form card waits: moves of row-m1 failed:'),
-      ],
-    });
+    expect(wantedNow()).toEqual(wanted);
   });
 
-  // Breaks if a restart's leftover `answer` waits on a linked card stays with no form behind it, a card a worker's form
-  // with the user or a manager's open round names is cleared, a worker's round counts, another kind of waits is
-  // cleared, a round's card is not set, or a card already waiting on its round is not taken as applied, so its round's
-  // close leaves it waiting.
+  // Breaks if `forget` leaves the row's cards wanted, or ends the want of a card another row's round still names.
+  it('forget_EndsWantsNoOtherRoundHolds', () => {
+    const { run, wanted } = setup();
+    run({ changed: M1, rounds: [round('r1', 'A', [I29, I30])] });
+    run({ changed: M2, rounds: [round('r2', 'B', [I30])] });
+
+    run({ forget: M1 });
+
+    expect(wanted()).toEqual({ [`managerForm ${I30}`]: 'answer B' });
+  });
+
+  // Breaks if a want left from before the start stays with no round behind it, a manager's open round is not wanted,
+  // a worker's round counts, or another source's want is ended.
   it.each<{
     case: string;
-    cards: Initiative[];
-    rounds?: [string, RoundCards[]][];
-    kept?: CardId[];
-    moves: CardMove[] | null;
-    after?: { step: Step; moves: CardMove[] };
+    held: Held[];
+    rounds: [string, RoundCards[]][];
+    wanted: Record<string, string>;
   }>([
     {
-      case: 'a leftover answer no form names',
-      cards: [card(I29, { kind: 'answer', text: 'A' })],
-      moves: [clear(I29)],
+      case: 'a leftover want no round names',
+      held: [['managerForm', I29, { kind: 'answer', text: 'A' }]],
+      rounds: [],
+      wanted: {},
     },
     {
-      case: "a worker's form with the user",
-      cards: [card(I29, { kind: 'answer', text: null })],
-      kept: [I29],
-      moves: null,
-    },
-    {
-      case: "a manager's open round, the card waiting on it",
-      cards: [card(I29, { kind: 'answer', text: 'A' })],
-      rounds: [[M1, [round('r1', 'A', [I29])]]],
-      moves: null,
-      after: { step: { changed: M1, rounds: [] }, moves: [clear(I29)] },
-    },
-    {
-      case: "a manager's open round, the card not waiting",
-      cards: [card(I29, null)],
-      rounds: [[M1, [round('r1', 'A', [I29])]]],
-      moves: [answer(I29, 'A')],
+      case: "a manager's open round",
+      held: [['managerForm', I29, { kind: 'answer', text: 'A' }]],
+      rounds: [[M1, [round('r1', 'B', [I29, I30])]]],
+      wanted: {
+        [`managerForm ${I29}`]: 'answer B',
+        [`managerForm ${I30}`]: 'answer B',
+      },
     },
     {
       case: "a worker's round",
-      cards: [card(I29, { kind: 'answer', text: 'A' })],
+      held: [['managerForm', I29, { kind: 'answer', text: 'A' }]],
       rounds: [[WORKER, [round('r1', 'A', [I29])]]],
-      moves: [clear(I29)],
+      wanted: {},
     },
     {
-      case: 'a review waits',
-      cards: [card(I29, { kind: 'review', text: 'Plan ready' })],
-      moves: null,
+      case: "another source's want",
+      held: [['workerForm', I29, { kind: 'answer', text: null }]],
+      rounds: [],
+      wanted: { [`workerForm ${I29}`]: 'answer null' },
     },
-  ])(
-    'reconcile_ClearsAnswerWaitsNoFormHolds: $case',
-    async ({ cards, rounds = [], kept = [], moves, after }) => {
-      const { waits, calls, run } = setup(cards);
+  ])('reconcile_EndsWantsNoRoundHolds ($case)', ({ held, rounds, wanted }) => {
+    const { waits, wanted: wantedNow } = setup(held);
 
-      waits.reconcile(new Map(rounds), [I29], new Set(kept));
-      await flush();
-      const reconciled = [...calls];
-      calls.length = 0;
-      if (after !== undefined) {
-        run(after.step);
-        await flush();
-      }
+    waits.reconcile(new Map(rounds));
 
-      expect({ reconciled, after: calls }).toEqual({
-        reconciled: moves === null ? [] : [moves],
-        after: after === undefined ? [] : [after.moves],
-      });
-    },
-  );
+    expect(wantedNow()).toEqual(wanted);
+  });
 });

@@ -4,6 +4,7 @@ import type { SlotReader } from '../../../contracts/state';
 import { resetTimeText } from '../../../shared/clock-text';
 import { cutToCodePoints } from '../../../shared/cut-to-code-points';
 import { errorText } from '../../../shared/error-text';
+import { TIMED_OUT, withinDeadline } from '../../../shared/within-deadline';
 import type { MailboxMainExports } from '../../mailbox/contract';
 import type { UsageSnapshot } from '../../usage/contract';
 import type { Initiative } from '../contract';
@@ -12,6 +13,9 @@ import { sendEvent } from './send-event';
 
 const LABEL_MAX = 200;
 
+// The route gate's bound on a cards read.
+const CARDS_DEADLINE_MS = 2_000;
+
 const NO_RESETS: RowResets = { ahead: null, sent: null };
 
 export interface ResetListDeps {
@@ -19,8 +23,8 @@ export interface ResetListDeps {
   store: Pick<ManagersStore, 'loadedResets' | 'saveResets'>;
   // The usage plugin's snapshot: each profile's plan rows with their `resetsAt`.
   usage: SlotReader<UsageSnapshot>;
-  // A real manager's cards, read over the real state.
-  cardsOf(managerId: string): readonly Initiative[];
+  // A fresh read of a real manager's cards.
+  cardsOf(managerId: string): Promise<readonly Initiative[]>;
   // The real manager rows, as `managers.state` holds them now.
   managers(): readonly string[];
   // A row's profile name (chat's `profileOf`); null when chat holds no such row.
@@ -154,13 +158,43 @@ export function resetListText(
 
 // Sends each manager its cards parked until the reset once per plan usage reset of its profile, at the timer armed for
 // the earliest reset ahead or at a usage snapshot change, and at creation for a reset that passed while the app was
-// closed.
+// closed. The list comes from a fresh cards read, or from the manager's last read when the fresh one fails or takes
+// past `CARDS_DEADLINE_MS`.
 export function createResetList(deps: ResetListDeps): { dispose(): void } {
   const handled = new Set<string>();
+  const lastCards = new Map<string, readonly Initiative[]>();
   let timer: number | null = null;
+  let disposed = false;
 
-  const sendList = (managerId: string, resetAt: number): void => {
-    const cards = deps.cardsOf(managerId).filter(isParkedUntilReset);
+  const readCards = async (
+    managerId: string,
+  ): Promise<readonly Initiative[]> => {
+    let failure: string;
+    try {
+      const read = await withinDeadline(
+        deps.cardsOf(managerId),
+        deps.timers,
+        CARDS_DEADLINE_MS,
+      );
+      if (read !== TIMED_OUT) {
+        lastCards.set(managerId, read);
+        return read;
+      }
+      failure = 'timed out';
+    } catch (error) {
+      failure = errorText(error);
+    }
+    deps.log(`reset list: cards of ${managerId} not read fresh: ${failure}`);
+    return lastCards.get(managerId) ?? [];
+  };
+
+  const sendList = async (managerId: string, resetAt: number) => {
+    const read = await readCards(managerId);
+    const isManagerGone = !deps.managers().includes(managerId);
+    if (disposed || isManagerGone) {
+      return;
+    }
+    const cards = read.filter(isParkedUntilReset);
     if (cards.length === 0) {
       return;
     }
@@ -182,7 +216,7 @@ export function createResetList(deps: ResetListDeps): { dispose(): void } {
         continue;
       }
       handled.add(key);
-      sendList(managerId, resetAt);
+      void sendList(managerId, resetAt);
     }
   };
 
@@ -225,6 +259,7 @@ export function createResetList(deps: ResetListDeps): { dispose(): void } {
 
   return {
     dispose() {
+      disposed = true;
       listener.dispose();
       clearTimer();
     },

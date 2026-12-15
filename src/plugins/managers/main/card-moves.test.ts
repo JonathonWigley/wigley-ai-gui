@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { HeldRound } from '../../forms/contract';
-import type { CardMove } from '../contract';
-import { type BoardEvent, cardMovesOf, isFormWithUser } from './card-moves';
+import {
+  type BoardEvent,
+  type CardChange,
+  cardChangesOf,
+  isFormWithUser,
+} from './card-moves';
 
 const A = 'managers/I12';
 const B = 'auri/I3';
@@ -21,55 +25,83 @@ describe('card moves', () => {
     case: string;
     event: BoardEvent;
     cards: string[];
-    moves: CardMove[];
+    changes: CardChange[];
   }>([
     {
       case: 'a first turn starts each card',
       event: { kind: 'turnStarted' },
       cards: [A, B],
-      moves: [
-        { card: A, kind: 'start' },
-        { card: B, kind: 'start' },
+      changes: [
+        { kind: 'event', move: { card: A, kind: 'start' } },
+        { kind: 'event', move: { card: B, kind: 'start' } },
       ],
     },
     {
-      case: 'a held stage waits on review',
+      case: 'a held stage wants review',
       event: { kind: 'stageHeld' },
-      cards: [A],
-      moves: [
-        { card: A, kind: 'waits', waits: { kind: 'review', text: null } },
+      cards: [A, B],
+      changes: [
+        {
+          kind: 'wants',
+          source: 'stage',
+          card: A,
+          waits: { kind: 'review', text: null },
+        },
+        {
+          kind: 'wants',
+          source: 'stage',
+          card: B,
+          waits: { kind: 'review', text: null },
+        },
       ],
     },
     {
-      case: 'a released stage clears review',
+      case: 'a released stage ends its want',
       event: { kind: 'stageReleased' },
-      cards: [A],
-      moves: [{ card: A, kind: 'waits', waits: null, clears: 'review' }],
+      cards: [A, B],
+      changes: [
+        { kind: 'wants', source: 'stage', card: A, waits: null },
+        { kind: 'wants', source: 'stage', card: B, waits: null },
+      ],
     },
     {
-      case: 'a sent-back stage clears review then starts, card by card',
+      case: 'a sent-back stage ends its want then starts, card by card',
       event: { kind: 'sentBack' },
       cards: [A, B],
-      moves: [
-        { card: A, kind: 'waits', waits: null, clears: 'review' },
-        { card: A, kind: 'start' },
-        { card: B, kind: 'waits', waits: null, clears: 'review' },
-        { card: B, kind: 'start' },
+      changes: [
+        { kind: 'wants', source: 'stage', card: A, waits: null },
+        { kind: 'event', move: { card: A, kind: 'start' } },
+        { kind: 'wants', source: 'stage', card: B, waits: null },
+        { kind: 'event', move: { card: B, kind: 'start' } },
       ],
     },
     {
-      case: 'a form with the user waits on an answer',
+      case: 'a form with the user wants an answer',
       event: { kind: 'formWithUser', open: true },
-      cards: [A],
-      moves: [
-        { card: A, kind: 'waits', waits: { kind: 'answer', text: null } },
+      cards: [A, B],
+      changes: [
+        {
+          kind: 'wants',
+          source: 'workerForm',
+          card: A,
+          waits: { kind: 'answer', text: null },
+        },
+        {
+          kind: 'wants',
+          source: 'workerForm',
+          card: B,
+          waits: { kind: 'answer', text: null },
+        },
       ],
     },
     {
-      case: 'a form gone from the user clears answer',
+      case: 'a form gone from the user ends the form want only',
       event: { kind: 'formWithUser', open: false },
-      cards: [A],
-      moves: [{ card: A, kind: 'waits', waits: null, clears: 'answer' }],
+      cards: [A, B],
+      changes: [
+        { kind: 'wants', source: 'workerForm', card: A, waits: null },
+        { kind: 'wants', source: 'workerForm', card: B, waits: null },
+      ],
     },
     {
       case: 'a pushed result with an install closes each card and installs nothing',
@@ -79,16 +111,22 @@ describe('card moves', () => {
         pushed: true,
       },
       cards: [A, B],
-      moves: [
+      changes: [
         {
-          card: A,
-          kind: 'close',
-          evidence: 'Done; You need to: install Auri 1.79.0',
+          kind: 'event',
+          move: {
+            card: A,
+            kind: 'close',
+            evidence: 'Done; You need to: install Auri 1.79.0',
+          },
         },
         {
-          card: B,
-          kind: 'close',
-          evidence: 'Done; You need to: install Auri 1.79.0',
+          kind: 'event',
+          move: {
+            card: B,
+            kind: 'close',
+            evidence: 'Done; You need to: install Auri 1.79.0',
+          },
         },
       ],
     },
@@ -100,22 +138,27 @@ describe('card moves', () => {
         pushed: false,
       },
       cards: [A, B],
-      moves: [],
+      changes: [],
     },
     {
-      case: 'a worker close moves nothing',
+      case: 'a worker close ends both of its wants',
       event: { kind: 'closed' },
       cards: [A, B],
-      moves: [],
+      changes: [
+        { kind: 'wants', source: 'workerForm', card: A, waits: null },
+        { kind: 'wants', source: 'stage', card: A, waits: null },
+        { kind: 'wants', source: 'workerForm', card: B, waits: null },
+        { kind: 'wants', source: 'stage', card: B, waits: null },
+      ],
     },
     {
-      case: 'no cards move nothing',
+      case: 'no cards change nothing',
       event: { kind: 'turnStarted' },
       cards: [],
-      moves: [],
+      changes: [],
     },
-  ])('cardMovesOf_MapsEachEvent ($case)', ({ event, cards, moves }) => {
-    expect(cardMovesOf(event, cards)).toEqual(moves);
+  ])('cardChangesOf_MapsEachEvent ($case)', ({ event, cards, changes }) => {
+    expect(cardChangesOf(event, cards)).toEqual(changes);
   });
 
   it.each<{
