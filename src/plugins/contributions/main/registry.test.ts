@@ -304,11 +304,16 @@ describe('createRegistry', () => {
   });
 
   // Catches a refused or unloaded section dropping the plugin's last good
-  // copy, a copy lost when the feature is registered again, and a copy
-  // outliving its section, its plugin or the new reader's refusal.
+  // copy, a copy lost when the feature is disposed and registered again
+  // after the refused scan, and a copy outliving its section, its plugin
+  // (also while the feature is off) or the new reader's refusal.
   it.each<{
     name: string;
-    steps: (ScannedSource[] | { register: FeatureReader<unknown> })[];
+    steps: (
+      | ScannedSource[]
+      | { dispose: true }
+      | { register: FeatureReader<unknown> }
+    )[];
     strategies: { id: string; value: unknown }[];
     problems: { plugin: string; message: string }[];
   }>([
@@ -412,11 +417,11 @@ describe('createRegistry', () => {
       problems: [{ plugin: 'p', message: 'p: workflows: x' }],
     },
     {
-      name: 'a refused section after the feature is registered again',
+      name: 'the feature registered again after a refused scan',
       steps: [
         [scanned('p', file({ workflows: { n: 1 } }))],
-        { register: reader('Workflows') },
         [scanned('p', file({ workflows: { bad: ['x'] } }))],
+        { register: reader('Workflows') },
       ],
       strategies: [{ id: 'p', value: { n: 1 } }],
       problems: [
@@ -425,6 +430,18 @@ describe('createRegistry', () => {
           message: 'p: workflows: x\np: workflows: serving the last good copy',
         },
       ],
+    },
+    {
+      name: 'a refused section from a plugin gone while the feature is off',
+      steps: [
+        [scanned('p', file({ workflows: { n: 1 } }))],
+        { dispose: true },
+        [],
+        [scanned('p', file({ workflows: { bad: ['x'] } }))],
+        { register: reader('Workflows') },
+      ],
+      strategies: [],
+      problems: [{ plugin: 'p', message: 'p: workflows: x' }],
     },
     {
       name: 'a held section the newly registered reader refuses',
@@ -446,7 +463,9 @@ describe('createRegistry', () => {
         continue;
       }
       registration.dispose();
-      registration = registry.register('workflows', step.register);
+      if ('register' in step) {
+        registration = registry.register('workflows', step.register);
+      }
     }
 
     expect(

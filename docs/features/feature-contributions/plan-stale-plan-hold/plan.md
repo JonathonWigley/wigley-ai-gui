@@ -148,6 +148,8 @@ Review base: 9377d3a34
 - finding 1 (make's featureRun triggers have no idle) left as the user chose in form 2: a started plan belongs in make whether or not the turn is busy; a busy row pins it — costs a mid-turn Make label if a feature run edits a started plan · main agent
 ### Review rounds
 - implementation review · b9aed97e0 · NEEDS FIXES (2 Important, 4 Minor; wigley repo: every recommendation taken)
+- fix range b9aed97e0..72db024a3 · risk Medium (registry behaviour moves: last good store survives dispose) · re-review correctness
+- re-review (correctness) · 72db024a3 · NEEDS FIXES (1 Important: the re-register test row passes on pre-fix code; determined, test-only)
 ### Test gate
 - known: npm run lint's oxfmt --check fails on agent-plugin/scripts/relay/README.md, unchanged by this run (from 0ffd2deb7 on main); oxlint shows no error in the run's files
 
