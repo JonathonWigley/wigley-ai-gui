@@ -58,10 +58,7 @@ const REPORT: FactoryReport = {
       kind: 'watch',
       report: null,
       runs: [],
-      candidates: [
-        candidate('b'),
-        candidate('unopened'),
-      ],
+      candidates: [candidate('b'), candidate('unopened')],
     },
     {
       name: 'retro',

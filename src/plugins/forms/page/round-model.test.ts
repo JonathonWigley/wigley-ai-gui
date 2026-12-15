@@ -103,7 +103,12 @@ describe('plugin kinds on the rail', () => {
 
   it('gives a kind main sends and the page lacks no stop, and writes its entries back', () => {
     const entries = [{ index: 1, comment: 'seen' }];
-    const mainItem = { title: 'M1', context: '', badge: 'Applied', layout: null };
+    const mainItem = {
+      title: 'M1',
+      context: '',
+      badge: 'Applied',
+      layout: null,
+    };
     const { state } = kindsState(
       [],
       {

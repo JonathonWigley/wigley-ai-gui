@@ -380,11 +380,7 @@ describe('markOf', () => {
 
 describe('summaryLine', () => {
   it('counts each part and leaves out the zero ones', () => {
-    const findings = [
-      finding('a'),
-      finding('b'),
-      finding('c'),
-    ];
+    const findings = [finding('a'), finding('b'), finding('c')];
     const data = factoryState({
       decisions: {
         'retro/a': { decision: 'approve', reason: null },
@@ -467,12 +463,7 @@ describe('confirmSheetOf', () => {
         factories: [
           factory(
             [],
-            [
-              candidate('k'),
-              candidate('a2'),
-              candidate('a1'),
-              candidate('u'),
-            ],
+            [candidate('k'), candidate('a2'), candidate('a1'), candidate('u')],
           ),
         ],
       },

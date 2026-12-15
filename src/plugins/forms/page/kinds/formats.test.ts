@@ -6,9 +6,9 @@ describe('itemLabel', () => {
   const kinds = pageKindTable(BUILT_IN_PAGE_KINDS);
 
   it('gives each kind its own label for one index, each ending in the index', () => {
-    const labels = (
-      ['finding', 'memory_review', 'question'] as const
-    ).map((kind) => itemLabel(kinds, { kind, index: 4 }));
+    const labels = (['finding', 'memory_review', 'question'] as const).map(
+      (kind) => itemLabel(kinds, { kind, index: 4 }),
+    );
 
     expect(new Set(labels).size).toBe(3);
     for (const label of labels) {

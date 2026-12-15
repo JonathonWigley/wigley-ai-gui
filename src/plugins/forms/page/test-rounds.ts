@@ -224,4 +224,3 @@ export function questionAnswers(round: RoundState): readonly ItemAnswer[] {
 export function findingAnswers(round: RoundState): readonly FindingAnswer[] {
   return (round.itemAnswers.finding ?? []) as readonly FindingAnswer[];
 }
-

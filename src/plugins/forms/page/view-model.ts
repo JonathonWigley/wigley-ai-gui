@@ -17,7 +17,7 @@ import type {
   RailFootInput,
   RailHeadInput,
 } from '../layouts/layout';
-import { activeForm, formById } from '../../../shared/page/session-forms';
+import { activeForm } from '../../../shared/page/session-forms';
 import type { FormsAction, FormsState } from './form-state';
 import {
   answerStatus,
