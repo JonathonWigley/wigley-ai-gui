@@ -15,7 +15,10 @@ card (09), so no check uses them. The user's own app is never installed or resta
 
 Setup, before check 1:
 1. Make a scratch git clone with a bare remote under the session scratchpad. It is the domain ledger root, never the
-   user's `~/wigley-agents/domains`.
+   user's `~/wigley-agents/domains`. Create two domains in it with the ai worktree's `decision` tool (its folder first
+   on `PATH`, `DECISION_DOMAINS_ROOT` set to the scratch clone): one whose charter names the manager title
+   `managers seed boss`, so the manager is not domain-pending and capture finds its ledger, and a second for check 5's
+   relay (review #47).
 2. Start the drive run with these in its environment:
    - `PATH` with the ai worktree's `wigley-agents/tools/intake` folder first, so `resolveProgram('intake')` finds the
      new tool and not `~/.local/bin/intake` (the main clone's old tool).
