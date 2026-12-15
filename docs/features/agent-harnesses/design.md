@@ -124,6 +124,10 @@ or output format. Every decision below serves that.
 
 - Each adapter declares its config and plugin-cache roots and its project config folder name (`.claude`), and lists
   a profile's installed plugins (`installedPlugins`) as plain records, so docs parses no harness's file format.
+- Each adapter lists the extra working folders a project's own config grants its sessions (`extraFolders`, Claude's
+  `permissions.additionalDirectories` in the project's `.claude/settings.json` and `settings.local.json`), leaving out
+  folders a profile grants every project, so chat's `start_session` can refuse to start in another project's extra
+  folder (`docs/features/projects/design.md` § Starting from an agent) without reading a harness's files.
 - Docs' write guard and lookups take every registered profile's folder. The docs index file
   (`~/.agents/wigley-docs/config.json`) keeps `claudeConfigDirs` as `docs_index.py`'s own list: the script also runs
   from a terminal, where the app's settings are out of reach. That use is why both lists stay.

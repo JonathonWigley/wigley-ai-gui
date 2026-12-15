@@ -68,7 +68,12 @@ import {
 import { createOpenSessions } from './open-sessions';
 import { registerDemoSteps } from './demo-steps';
 import { createChatPreview } from './preview/chat-preview';
-import { createPoolProviders, projectOf, readProjects } from './projects';
+import {
+  createPoolProviders,
+  extraFolderOwner,
+  projectOf,
+  readProjects,
+} from './projects';
 import { createRecentFolders } from './recent-folders';
 import { createRoleCatalog } from './roles';
 import { chatSelfTestScript, RETURN_FIXTURE_IDENTITY } from './selftest-script';
@@ -662,6 +667,22 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         projects: () => projects,
         isAbsolute: (folder) => services.paths.isAbsolute(folder),
         stat: (folder) => services.files.stat(folder),
+        // Each project's extra folders as the harness of its own profile,
+        // else of chat's default profile, reads them; none without a harness.
+        extraFolderOwner: (folder) =>
+          extraFolderOwner(
+            folder,
+            projects,
+            (pool) => poolProvider()?.folders(pool) ?? [],
+            services.homeDir,
+            services.paths,
+            async (project, root) => {
+              const profile = project.profile ?? defaultHarnessProfile();
+              const harness =
+                profile === null ? null : harnessOfProfile(harnesses, profile);
+              return harness === null ? [] : harness.extraFolders(root);
+            },
+          ),
         launchRefusal: (input) => launchChecks.refusal(input),
         log: services.log,
       }),

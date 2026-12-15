@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- An agent's `start_session` refuses to start in a folder that is another project's extra working folder, such as the app clone beside `ai`, and names the project to start in.
+
 ## 1.87.0 — 2026-12-15
 
 ### Changed
