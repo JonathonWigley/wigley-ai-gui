@@ -789,8 +789,7 @@ describe('collect', () => {
   // Breaks if a session the wake can wake blocks in collect, or a type that
   // takes no round ids, as the primer and the audio picker, gets a draft
   // there instead of `open`.
-  const { takesRoundIds: _takesRoundIds, ...withoutRoundIds } =
-    TEST_FORM_TYPE;
+  const { takesRoundIds: _takesRoundIds, ...withoutRoundIds } = TEST_FORM_TYPE;
   it.each<{
     case: string;
     type: AgentFormType<TestForm, TestBody, TestPayload>;
@@ -1238,9 +1237,7 @@ describe('a send at once', () => {
         shownHeadings,
       );
       if (thenCollects !== undefined) {
-        expect(await session.collect(null, live())).toMatchObject(
-          thenCollects,
-        );
+        expect(await session.collect(null, live())).toMatchObject(thenCollects);
       }
     },
   );
@@ -3758,9 +3755,7 @@ describe('saved forms from an earlier app run', () => {
     nowMs = 2_000_000;
     const newer = saveEarlier(NAMING_ARGS, 'submitted', HALF_BODY);
     const session = startSession();
-    await expect(session.collect(null, live())).rejects.toThrow(
-      /Old review/,
-    );
+    await expect(session.collect(null, live())).rejects.toThrow(/Old review/);
 
     const payload = await session.collect(null, live());
 
@@ -4067,9 +4062,7 @@ describe('a session moved to a new host id', () => {
     await session.collect(null, live());
     moveHost();
 
-    expect((await session.collect(null, live())).outcome).toBe(
-      'no_form',
-    );
+    expect((await session.collect(null, live())).outcome).toBe('no_form');
 
     expect(presenter.closed).toEqual([naming.id, placement.id]);
     expect((await savedFile(naming.id)).outcome).toBe('open');
