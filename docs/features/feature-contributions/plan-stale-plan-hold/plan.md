@@ -124,7 +124,7 @@ Critical path: 01 → 03 → 04
 - [x] [Large workflow heals a started plan](03-large-started-plan.md) — after 01
 
 ### Wave 3
-- [ ] [Doc re-read](04-doc-re-read.md) — after 01, 02, 03
+- [x] [Doc re-read](04-doc-re-read.md) — after 01, 02, 03
 
 ### Wave 4
 - [ ] [Final verification](05-final-verification.md) — after 04
@@ -137,6 +137,7 @@ Review base: 9377d3a34
 - 01 · hard · 9606c420f · diff read: Produces planStarted and { not } present in contributions.ts; wave typecheck passes; implementer's filtered Vitest (src/plugins/workflow, plugin-types) 1732 pass · concerns: plugin-types.test.ts carries a hand-written mini schema matcher (no JSON Schema validator in the repo); formatting checked by eye
 - 02 · hard · 121ae9973 · diff read: Registry interface unchanged, four evaluate cases as decided; wave typecheck passes · concerns: a feature disposed and registered again (plugin reload) loses its last good copy; two sources sharing a plugin name share one entry
 - 03 · standard · ai 5b9804bd9 · diff read: only the three files; workflows section equals sample-auri.json (python compare True); json parses · concerns: plugin version on origin/main was 3.43.0, not 3.42.1, so bumped to 3.44.0
+- 04 · standard · b85b5533c · diff read: each changed line checked against registry.ts and workflows-reader.ts · concerns: design.md's last good end sentence lost an 'or' between 'leaves the scan' and 'its file loads' — for the review
 ### Contract changes
 ### Rulings
 - auri.schema.json is generated at run time by writePluginTypes (no committed copy; git ls-files finds none), so 01 regenerates nothing: the test compares the written file with auriFileSchema — task 01's 'regenerate the committed schema' line is moot — costs nothing if wrong, the test would show it · main agent

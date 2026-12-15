@@ -1,6 +1,6 @@
 # 04 — Doc re-read
 
-Status: not started
+Status: done
 Type: Task
 Rung: standard · edits existing docs against settled code
 Wave: 3 · Depends on: 01 (it reads its committed code), 02 (it reads its committed code), 03 (it reads its committed code)
@@ -15,3 +15,5 @@ Done when: each doc agrees with the code; fixes committed
 Commit:    one commit for the group, or none when nothing changed
 
 ## Proof
+
+Commit b85b5533c · proof: diff read: each changed line checked against registry.ts and workflows-reader.ts · concerns: design.md's last good end sentence lost an 'or' between 'leaves the scan' and 'its file loads' — for the review
