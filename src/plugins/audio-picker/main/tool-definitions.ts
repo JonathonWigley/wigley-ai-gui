@@ -172,7 +172,7 @@ export const AUDIO_PICKER_TOOLS: ToolDefinition[] = [
 // collect_last_audio_picker has none, so it answers that it did not run.
 export const OPEN_AUDIO_PICKER_OFFLINE: OfflineAnswer = {
   result: textResult(
-    "The app is closed, so no audio picker was shown. Take each moment's recommended candidate, wire it as its play, volume and pitch say, and list every pick as a Decided notice in your reply.",
+    "The app is closed, so no audio picker was shown. Take each moment's recommended candidate, wire it as its play, volume and pitch say.",
   ),
   replay: false,
 };

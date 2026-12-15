@@ -454,7 +454,7 @@ describe('audio-picker main part', () => {
       offline: {
         open_audio_picker: {
           result: textResult(
-            "The app is closed, so no audio picker was shown. Take each moment's recommended candidate, wire it as its play, volume and pitch say, and list every pick as a Decided notice in your reply.",
+            "The app is closed, so no audio picker was shown. Take each moment's recommended candidate, wire it as its play, volume and pitch say.",
           ),
           replay: false,
         },
