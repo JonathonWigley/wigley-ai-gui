@@ -240,14 +240,14 @@ prints a typed outcome (the `ai` repo's `wigley-agents/tools/intake/README.md`, 
 |---|---|---|
 | `written` | the tool wrote it | nothing more; an event's follow-on runs (The completion notice) |
 | `unchanged` | the card already held it | nothing |
-| `not-yet` | the card's state refuses it for now: captured, offered, or parked for a waits kind | holds the move and sends it again at the first read that shows the card changed; on a card no read covers, which no read can show changed, at the card's next want change and at every read |
+| `not-yet` | the card's state refuses it for now: captured, offered, or parked for a waits kind | holds the move and sends it again at the first read that shows the card changed |
 | `refused` | the card can never take it: closed, moved, unknown | drops the move; a link, close or install also sends the manager one `card-refused` event (Refused moves), and any other move is logged |
 
 A run that fails before an outcome (no program, a timeout, output it cannot read) is logged once and sent again at the
 next read. A passing failure, such as a wait on the ledger lock or `main is not free`, prints no outcome, so it comes
 back `failed` and is sent again the same way. A failed wants move is sent again by every read that shows the card
-lacking it; a card no read covers is sent its moves at the next read, once. A read may still decide what the app shows, and when to look again; it never decides whether a write goes
-out. The one place a read gates a send, the reset list, takes a fresh read first (The reset list).
+lacking it. A read may still decide what the app shows, when to look again, and whether the app can write to a
+ledger at all (Every card's ledger is read); it never decides whether a write to a read ledger goes out. The one place a read gates a send, the reset list, takes a fresh read first (The reset list).
 
 Each run sets intake's `INTAKE_COMMIT_WAIT` and `INTAKE_LOCK_WAIT` to 20 s, under the writer's 30 s kill of a run, so
 a wait on the ledger lock or for a free main that lasts ends as intake's own exit with no outcome rather than a kill,
@@ -263,18 +263,17 @@ and holds the app's one write queue for 20 s at most.
   sends nothing: the first read after it does, and an event kept waiting for the start goes out after that read's wants. A move the ledger already holds comes back `unchanged`, so a resend
   from a lagging read costs one short run and changes nothing. Each part sets and clears only its own want; the parts
   keep no record of what they sent.
-- **Only a read that covers a card's ledger judges it**: a listed snapshot covers each domain ledger whose `show` read.
-  A card on a ledger no read covers — a non-domain ledger, a domain ledger whose `show` exits 2, an intake older than
-  the app's show version — is sent its moves once per want change (and once at the first read after a start for a
-  change made before it), never at every read, since every read would otherwise resend them all. The exception is a
-  move or event held `not-yet` on such a card: no read can show the card changed, so every read sends it again.
+- **Every card's ledger is read** (Every card's ledger is read, below): the sync judges each card against its
+  ledger's last read, and writes nothing to a ledger it has no read of.
 - **Events**: `start` (a worker's turn started), `close` (its pushed result) and `install` (an install card). These
   happen once, so they are sent once, through the same sync, and follow their outcome: `not-yet` holds the event for
-  the card's next change (on a card no read covers, its next want change or the next read) and `failed` sends it
-  again at the next read. A caller may also hear whether the first try wrote it (`firstTried`), before it settles. The caller waits for the event's settled
-  outcome, `written`, `unchanged` or `refused` (`failed` only when the app stops), so a `close` written on a later try
-  still decides the completion notice. A second caller that joins a held or failed event gets `unchanged` for its
-  `written`, so one written close posts one completion line.
+  the card's next change and `failed` sends it again at the next read. `CardSync.event` returns the event's outcome
+  stream (`EventTries`): one record per try, `{ outcome, isFirst, isLast }`, ending on the try that settles it,
+  `written`, `unchanged` or `refused` (`failed` only when the app stops). Every caller reads the same stream: the
+  completion notice reads each close's first try and its later ones from it, so a `close` written on a later try
+  still decides the notice. A second caller that joins a held or failed event gets a stream that starts at the next
+  try, with no record marked first, and reads `unchanged` for a `written`, so one written close posts one completion
+  line.
 
 - **Why the tool and not the file**: the tool checks each state change, keeps the ledger append-only and commits each
   write. An app that wrote `intake.jsonl` itself would be a second writer with its own idea of the states, and the
@@ -293,6 +292,32 @@ and holds the app's one write queue for 20 s at most.
 - **Fields the manager owns**: the route, the owner, the state it routes, parks or reopens a card to, a close on
   evidence the app cannot see, a relay and the user's pick. The manager rules (`agent-plugin/rules/manager.md`
   § Intake) hold its steps.
+
+## Every card's ledger is read
+
+Cards live only on domain ledgers, and the board read (`InitiativesWatch`) shows every domain ledger `intake ledgers`
+lists, every manager's included. Each listed snapshot hands the card sync every listed ledger with its state, and each
+domain's aliases, so the sync knows where every card it holds stands:
+
+| The card's ledger | What the sync does |
+|---|---|
+| read: its `show` read, now or before (a passing failure keeps the last good read) | judges the card against that read: sends what it lacks, holds a `not-yet` move until the read shows the card changed |
+| not yet read: listed, its first `show` not settled | writes nothing to it; its wants and events go out at the first read of it |
+| unreadable: listed, its `show` exits 2 or prints a version the app does not read | writes nothing to it; its wants and events go out at the first read of it, and the ledger's manager hears once (below) |
+| unknown: no listed ledger or alias names it | refuses each move and event at once, as the tool would (exit 2); a link, close or install sends one `card-refused` event (Refused moves) |
+
+- **Aliases**: a card id written with a domain's old name (`harness/I5`) is renamed to its folder's name
+  (`auri-engine/I5`) at the first listed snapshot that names the alias, as a renumber renames it, so the read of the
+  folder covers it.
+- **Unreadable ledgers**: the first time the sync holds a write for a ledger while it is unreadable, it sends the
+  ledger's manager one `ledger-unreadable` mailbox event (`next-turn`): the ledger, the reason the watch logged, and
+  that the app holds the ledger's card writes until it reads again. A ledger that reads again and later turns
+  unreadable sends one more. The board shows nothing of an unreadable ledger, and its held writes go out at its first
+  good read, so the event only tells the manager why its cards stand still. A whole-board outage (an `intake` whose
+  show version the app does not read) sends one per ledger with a held write.
+- **Why**: a card no read covered once needed its own rules — moves sent once per want change, kept owed after a
+  failure, held moves released at every change and read — and each came from a different review round of the board
+  card link. With every card's ledger in a known state, one rule holds for every card: no read, no write.
 
 ## Card links and moves
 
@@ -384,7 +409,8 @@ capture the manager closes as answered or drops never shows. The manager routes 
 
 A move the tool refuses for good (`refused`: a closed, moved or unknown card) that the user's board still expects — a
 worker's link, the close on its result, an install card — reaches the manager that owns the ledger as one
-`card-refused` mailbox event, sent once per refused move: the card, the move in plain words (`link worker <row>`,
+`card-refused` mailbox event, sent once per refused move — the tool's `refused`, or a card on a ledger no listed
+ledger or alias names (Every card's ledger is read): the card, the move in plain words (`link worker <row>`,
 `close it on a worker's result`, `open an install card`) and each reason line the tool printed. It leads the
 manager's next turn (`next-turn`) and wakes no resting manager: the card already holds what the user sees, and the
 manager decides whether to reopen it or let it be. Before this, a refused move was a log line no one read, and a

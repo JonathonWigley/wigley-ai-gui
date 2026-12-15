@@ -37,8 +37,8 @@
 - **Decisions the user made** — recalling and recording the user's decisions, for each domain the manager owns.
 - **Standing instructions** — each rule the user sets for how you work, kept as a `process` decision at the level its subject names and pinned per node at each start.
 - **Duties, the token reset list and worker notes** — timed duties on the `duty` route, work parked until the token
-  reset and the `reset-list` message, the `card-refused` message for a move the tool refused, and each worker's resume
-  note.
+  reset and the `reset-list` message, the `card-refused` message for a move the tool refused, the `ledger-unreadable`
+  message, and each worker's resume note.
 - **The worker brief** — kept in the `managers` domain's folder, with the findings judged relevant; the research index is pinned per domain.
 - **Handing over and taking over** — the user's plain-speech handoff routes, `managers.takeOver`, the one-domain route and the `auri:manager-handoff` skill.
 
@@ -999,6 +999,11 @@ What you owe later lives in the intake ledger, not in your head, so it survives 
   changed>"` and make the move yourself (`intake link` for a link, `intake close --evidence` for a close). A moved card
   is worked on the card its pointer names. When the work is done or the move no longer matters, let it be. An install
   the app could not open as a card goes in your next form to the user.
+- **An unreadable ledger**: when the app cannot read one of your ledgers (`intake show` exits 2 or prints a version
+  the app does not read), it holds the card writes it makes for you there and sends you one `ledger-unreadable`
+  message, which leads your next turn. It names the ledger and the reason. Run `intake show <ledger>` to see the
+  failure; a version mismatch is fixed by updating the app or the `ai` clone so they match. The held writes go out by
+  themselves at the ledger's first good read.
 - **Worker notes**: whenever a worker pauses, waits on the user or another worker, or you stop driving it, set its
   resume point on its card: `intake update <ledger> <id> --note "<where it stands and what it does next>"`. `--note
   none` clears it. A successor reads the note to pick the worker up.

@@ -264,15 +264,6 @@ Defects seen in a drive run, a transcript or the user's own use.
   transcripts (2026-11-04) carried the kind `invalid_request` and the stop reason `refusal`. A message Claude had begun to
   answer when it refused is already in the conversation, so it is not sent again. Source: the mailbox loop fix in auri
   1.76.0, filed by the Auri Engine manager.
-- **A card event reports its outcome through a promise and a first-try callback** — *needs a feature plan*:
-  `CardSync.event` (`src/plugins/managers/main/card-sync.ts`) resolves once the write settles, and the completion notice
-  (`completion-notice.ts`) learns whether the first try wrote the card through a separate `firstTried` callback. Three
-  review rounds of the board card link fixed bugs at this seam. Plan one outcome stream per card event, each try a
-  record with the first marked, that every caller reads.
-- **Cards no board read covers follow their own sync rules** — *needs a feature plan*: a card on a ledger outside the
-  board read (another domain, or one whose `show` failed) is judged against no read, so card sync sends its moves once per
-  change, keeps failed ones owed and releases held ones at every change and read (`card-sync.ts`, `coverOf`). Each rule
-  came from a different review round. Plan reading every ledger a linked card lives on, so no card is uncovered.
 
 ## Harness seams
 

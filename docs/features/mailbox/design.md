@@ -135,7 +135,7 @@ A pure policy decides, per kind and recipient, how a message is delivered:
 | Delivery | Kinds | What happens |
 |---|---|---|
 | `interrupt` | `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `worker-stalled`, `worker-stopped` and `worker-ended` (when it needs the manager), `form-handoff`, `review-reminder`, `stage-held`, `stage-sent-back`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list` | into the running turn; at idle, sent at once; on a resting row, its process is started with the message as the next prompt |
-| `next-turn` | `note`, `role-changed`, `link-changed`, `standing-changed`, `domain-pending`, `card-refused`, `worker-stopped` and `worker-ended` (when it needs nothing) | leads the recipient's next turn, whatever starts it; never starts a turn |
+| `next-turn` | `note`, `role-changed`, `link-changed`, `standing-changed`, `domain-pending`, `card-refused`, `ledger-unreadable`, `worker-stopped` and `worker-ended` (when it needs nothing) | leads the recipient's next turn, whatever starts it; never starts a turn |
 | `record` | `progress`, `stage-released` | kept in the log and shown to the user; never delivered to the agent |
 
 A message its sender marks `important` is delivered as `interrupt` whatever its kind, to its recipient and to the
@@ -277,6 +277,11 @@ Every message the app sends a session on its own behalf goes through the mailbox
   `move`, the move in plain words (`link worker <row>`, `close it on a worker's result`, `open an install card`); and
   `reasons`, each reason line the tool printed. It starts nothing: the card already shows what the user sees, and the
   manager decides whether to reopen it or let it be.
+  `ledger-unreadable` (`next-turn`) to a ledger's manager, the first time the card sync holds a write for the ledger
+  while its `show` cannot be read, and once more each time it turns unreadable again after a good read
+  (`docs/features/managers/design.md` § Every card's ledger is read). Its `data` holds `ledger`, the ledger's folder
+  name, and `reason`, the line the board read logged. It starts nothing: the held writes go out at the ledger's first
+  good read.
 - `workflow`: `stage-held`, `stage-sent-back` and `stage-released`, the plan-ready hold's events (§ Stage review events).
 - `forms`: `form-handoff` to a manager reviewing a worker's form. The forms review hold reads the `delivered` receipt's
   turn number, and keeps the hold on a `read` receipt too (a manager that took it with `read_messages`), taking the
