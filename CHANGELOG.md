@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- A manager checks every recommendation, Decided notice and mock in a worker's form against all the user's decisions on that subject, not only the ones the worker cited, and sends a conflicting item back to the worker.
+
 ## 1.82.0 — 2026-12-15
 
 ### Added

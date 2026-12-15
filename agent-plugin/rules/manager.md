@@ -409,8 +409,11 @@ The worker's slim row draws no `at manager` label: its dot goes idle, and your f
 1. Read every item, its recommendation and its Research line.
 2. Run the research check on every item (Research before a question reaches the user): its result goes in that item's
    `research` entry of the call that ends the review.
-3. Check each recommendation against the findings, what you know of the work, the user's earlier decisions and the
-   user's goals. An item that asks the user to judge a look gets the critic first (A form with a look).
+3. Check each recommendation, Decided notice and mock against the findings, what you know of the work, the user's
+   goals and every decision on the item's subject in your `decision show` output (Decisions the user made), not only
+   the ones its Research line cites: an item that breaks one asks the user to settle it again. Send such an item back
+   naming the decision. An item that asks the user to judge a look gets the critic first (A form with a look); the
+   critic compares a render with its reference only, so a mock the worker drew is checked here.
 4. Change a recommendation or its rationale only for a reason the user can read in the rationale. Leave the others.
 5. End the review by the outcomes of the check:
    - Any item `send_back`: call `send_back_round` with `round_id` and a `note` naming what to research, settle or
