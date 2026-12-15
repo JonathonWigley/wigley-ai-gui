@@ -1,6 +1,6 @@
 # 13 — Forms agent-facing text and self-test drop the notice
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · string rewrites pinned verbatim below and self-test step deletions, following the clauses beside them in `src/plugins/forms/main/tool-definitions.ts`; no logic changes
 Wave: 3 · Depends on: 02 (02 removes the notice kind and its types; this task rewords the text that describes it and re-pins the self-test)
@@ -152,3 +152,5 @@ Commit: one commit for the group: "Forms: agent-facing text and self-test drop t
 | Every file the Done-when `notice` grep matches today is deleted or edited by 01, 02 or 13 | plan | sibling | holds | the 39 files `git grep -liE notice` finds over the grep's paths are each in 02's or 13's Files (`notice-format.ts` and its test deleted by 02) |
 
 ## Proof
+
+Commit 7077cefeb · proof: diff read (pinned texts match); golden regenerated; wave 3 compile: typecheck, oxlint, oxfmt, forms vitest passed · concerns: kept a j step to land on question 2 before the review group (adjusts the steps per the task's own rule); the fixture's run number moved to its overview so runs still differ; layout-preview.test.ts:61 UNPARSEABLE fixture keeps notices: [] (outside Files, stays unparseable)
