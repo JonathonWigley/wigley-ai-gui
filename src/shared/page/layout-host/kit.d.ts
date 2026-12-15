@@ -198,7 +198,6 @@ export interface MemoryReviewCardInput {
   evidence: { lead: string; text: string }[];
   ifDiscarded: string;
   replacement: string | null;
-  record: string;
   sources: string | null;
 }
 
@@ -359,7 +358,7 @@ export interface BaseKit {
   // and its Sources folded shut.
   findingCard(parent: HTMLElement, input: FindingCardInput): HTMLElement;
   // `article.ui-memory-review-card`: one recorded rule up for review — its title, summary, intro, The rule, Why it looks
-  // stale (a bullet per evidence item), Proposed wording when given, If discarded beside the Record, and its Sources
+  // stale (a bullet per evidence item), Proposed wording when given, If discarded beside the Record block's Possibly stale tag, and its Sources
   // folded shut. It draws no choices.
   memoryReviewCard(
     parent: HTMLElement,

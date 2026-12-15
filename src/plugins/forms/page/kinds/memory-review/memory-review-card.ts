@@ -83,7 +83,6 @@ export const memoryReviewPageKind: PageKind<
           evidence: review.evidence.map(({ lead, text }) => ({ lead, text })),
           ifDiscarded: review.if_discarded,
           replacement: review.replacement,
-          record: review.record,
           sources: review.sources,
         },
         choices: memoryReviewChoices(review).map(({ line }, i) => ({

@@ -144,7 +144,7 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   | `layout`       | no                | as for every item                                                                                 |
 
   The card draws the title, `summary` and `intro`, then The rule, Why it looks stale (the evidence as a bullet list,
-  each `lead` bold), the proposed wording when given, a row of If discarded beside the record id (stacked when
+  each `lead` bold), the proposed wording when given, a row of If discarded beside the Record block's Possibly stale tag (stacked when
   narrow), and Sources. The choices are fixed, in this order: 1 `Keep`, 2 `Discard`, 3 `Replace` (only with
   `replacement`); a memory review sends no `choices`.
 

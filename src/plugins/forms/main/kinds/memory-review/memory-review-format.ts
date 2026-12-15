@@ -72,7 +72,7 @@ const MEMORY_REVIEWS_DESCRIPTION =
   'object per decision record. Each draws as a Memory Review card after the ' +
   'findings and before the questions: Memory Review: <title>, the summary, ' +
   'the intro, the rule, the evidence, the proposed wording when sent, If ' +
-  'discarded beside the record, and the sources. The card offers Keep, ' +
+  'discarded beside Possibly stale, and the sources. The card offers Keep, ' +
   'Discard and, when replacement is sent, Replace; send no choices. ' +
   'Wording: the auri:forms skill.';
 

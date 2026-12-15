@@ -9,6 +9,7 @@ changes for the user.
 ### Changed
 
 - A manager's settle shows the user its plain reason on the Decided notice instead of the research or decision cite; `pass_round`'s settle takes a required `reason`.
+- The Memory Review card no longer shows the rule's decision id; its Record block shows only Possibly stale.
 
 ## 1.80.0 — 2026-12-14
 

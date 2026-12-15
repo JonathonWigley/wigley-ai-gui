@@ -1205,7 +1205,6 @@ function memoryReviewCardSample(kit: BaseKit): HTMLElement {
     ],
     ifDiscarded: 'Workers keep asking the user directly.',
     replacement: 'The manager relays only **approvals**.',
-    record: 'managers/D9',
     sources: '- `managers/D9`, 2026-10-02\n- Session `4f2a`, 2026-12-01',
   });
   kit.memoryReviewCard(frame(), {
@@ -1216,7 +1215,6 @@ function memoryReviewCardSample(kit: BaseKit): HTMLElement {
     evidence: [{ lead: 'Built', text: 'Plans now live in `docs/features/`.' }],
     ifDiscarded: 'Plans stay in the features folder.',
     replacement: null,
-    record: 'agents/D4',
     sources: null,
   });
   return cards;

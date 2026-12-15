@@ -799,7 +799,6 @@ describe('cardOf', () => {
     evidence: [{ lead: 'Built', text: 'T' }],
     ifDiscarded: 'D',
     replacement: null,
-    record: 'managers/D9',
     sources: null,
   };
   it.each<{

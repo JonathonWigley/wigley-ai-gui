@@ -236,7 +236,7 @@ a second stale rule is a second item. The user answers with one of the fixed cho
 `choices`.
 
 The card draws the title as `Memory Review: <title>`, then the `summary` and the `intro`, then The rule, Why it looks
-stale (the evidence as bullets), the proposed wording when given, a row of If discarded beside the record id, and
+stale (the evidence as bullets), the proposed wording when given, a row of If discarded beside the Record block's Possibly stale tag, and
 Sources.
 
 - **`title`** — the short rule name, one line.

@@ -161,7 +161,7 @@ empty, and is never overwritten.
   `replacement` and `sources`, the last two `null` when absent. `cardOf` maps it to the shared
   `memoryReviewCard`'s input, and the default layout's `card` part draws it through `kit.memoryReviewCard`. The card
   opens on the title, the summary and the intro, then The rule; Why it looks stale (the evidence as a bullet list);
-  the proposed wording when given; a row of If discarded beside the Record block (the decision id) that stacks when narrow; and Sources.
+  the proposed wording when given; a row of If discarded beside the Record block (its Possibly stale tag) that stacks when narrow; and Sources.
   The decision area offers **Keep** (`rule_keep`), **Discard** (`rule_discard`), **Replace** (`rule_replace`, drawn and
   accepted only when `replacement` is set) and **Later** (`keep`). `decide` refuses any other decision on such a
   card, and the findings card's three decisions on it. The mini-list marks are `✓` kept, `✕` discarded and `✎` replaced.
