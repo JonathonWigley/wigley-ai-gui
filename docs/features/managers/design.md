@@ -269,10 +269,12 @@ and holds the app's one write queue for 20 s at most.
   happen once, so they are sent once, through the same sync, and follow their outcome: `not-yet` holds the event for
   the card's next change and `failed` sends it again at the next read. `CardSync.event` returns the event's outcome
   stream (`EventTries`): one record per try, `{ outcome, isFirst, isLast }`, ending on the try that settles it,
-  `written`, `unchanged` or `refused` (`failed` only when the app stops). Every caller reads the same stream: the
-  completion notice reads each close's first try and its later ones from it, so a `close` written on a later try
-  still decides the notice. A second caller that joins a held or failed event gets a stream that starts at the next
-  try, with no record marked first, and reads `unchanged` for a `written`, so one written close posts one completion
+  `written`, `unchanged` or `refused` (`failed` only when the app stops, which ends every open stream). Only the
+  sender's first try is marked `isFirst`; a refusal on that first try, on a card no listed ledger names, is one record
+  marked both. Records wait in each caller's buffer, so a caller that never reads loses nothing and blocks nothing:
+  `start.ts` ignores the stream, and the completion notice reads each close's first try and its later ones from it,
+  so a `close` written on a later try still decides the notice. A second caller that joins a held or failed event gets
+  a stream that starts at the next try, with no record marked first, and reads `unchanged` for a `written`, so one written close posts one completion
   line.
 
 - **Why the tool and not the file**: the tool checks each state change, keeps the ledger append-only and commits each
@@ -302,22 +304,22 @@ domain's aliases, so the sync knows where every card it holds stands:
 | The card's ledger | What the sync does |
 |---|---|
 | read: its `show` read, now or before (a passing failure keeps the last good read) | judges the card against that read: sends what it lacks, holds a `not-yet` move until the read shows the card changed |
-| not yet read: listed, its first `show` not settled | writes nothing to it; its wants and events go out at the first read of it |
-| unreadable: listed, its `show` exits 2 or prints a version the app does not read | writes nothing to it; its wants and events go out at the first read of it, and the ledger's manager hears once (below) |
-| unknown: no listed ledger or alias names it | refuses each move and event at once, as the tool would (exit 2); a link, close or install sends one `card-refused` event (Refused moves) |
+| not yet read: listed, its first `show` not settled | writes nothing to it; its wants and events go out at the first read that shows it read |
+| unreadable: listed, its `show` exits 2 or prints a version the app does not read | writes nothing to it; its wants and events go out at the first read that shows it read, and the ledger's manager hears once (below) |
+| unknown: no listed ledger or alias names it, or the card id names none | refuses each move and event at once, as the tool would (exit 2); a link, close or install sends one `card-refused` event (Refused moves) |
 
 - **Aliases**: a card id written with a domain's old name (`harness/I5`) is renamed to its folder's name
-  (`auri-engine/I5`) at the first listed snapshot that names the alias, as a renumber renames it, so the read of the
-  folder covers it.
+  (`auri-engine/I5`) at each listed snapshot, as a renumber renames it, so the read of the folder judges it. A move
+  sent between reads under the alias id is renamed at the next read.
 - **Unreadable ledgers**: the first time the sync holds a write for a ledger while it is unreadable, it sends the
   ledger's manager one `ledger-unreadable` mailbox event (`next-turn`): the ledger, the reason the watch logged, and
   that the app holds the ledger's card writes until it reads again. A ledger that reads again and later turns
   unreadable sends one more. The board shows nothing of an unreadable ledger, and its held writes go out at its first
   good read, so the event only tells the manager why its cards stand still. A whole-board outage (an `intake` whose
-  show version the app does not read) sends one per ledger with a held write.
-- **Why**: a card no read covered once needed its own rules — moves sent once per want change, kept owed after a
-  failure, held moves released at every change and read — and each came from a different review round of the board
-  card link. With every card's ledger in a known state, one rule holds for every card: no read, no write.
+  show version the app does not read) sends one per ledger with a held write. A ledger with no manager is logged
+  once and marked told all the same.
+- **Why**: with every card's ledger in a known state, one rule holds for every card: no read, no write. A card on a
+  ledger the sync cannot read needs no rules of its own.
 
 ## Card links and moves
 
@@ -412,7 +414,8 @@ worker's link, the close on its result, an install card — reaches the manager 
 `card-refused` mailbox event, sent once per refused move — the tool's `refused`, or a card on a ledger no listed
 ledger or alias names (Every card's ledger is read): the card, the move in plain words (`link worker <row>`,
 `close it on a worker's result`, `open an install card`) and each reason line the tool printed. It leads the
-manager's next turn (`next-turn`) and wakes no resting manager: the card already holds what the user sees, and the
+manager's next turn (`next-turn`) and wakes no resting manager. A card on a ledger no domain holds goes to the one
+real manager of its linked workers, and to no one when the workers map to none or to several. It starts nothing: the card already holds what the user sees, and the
 manager decides whether to reopen it or let it be. Before this, a refused move was a log line no one read, and a
 skipped one left no trace at all. The sync drops the move after sending, so a refusal is never sent again for the same
 want. A refused `start`, waits, clear or unlink is logged and its want dropped, with no message: the card closed or
@@ -424,7 +427,7 @@ listed snapshot, not only the cards the wants name. Once it has started, a read 
 ledger that no part wants is cleared like any other lacked move, so a mark an older app left on a card, or one whose
 part ended while the app was down, does not stay in Needs you. A mark on a ledger no own manager owns is left alone:
 the stable and dev apps share the ledgers but not their managers, and each would clear the other's marks. A card the
-snapshot lacks, on a ledger it covers, reads as unread, and the sync sends every move wanted on it.
+snapshot lacks, on a read ledger, reads as unread, and the sync sends every move wanted on it.
 
 ## Relay and pick
 
