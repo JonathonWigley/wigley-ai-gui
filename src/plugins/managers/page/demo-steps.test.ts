@@ -5,11 +5,11 @@ import { createDemoStepRegistry } from '../../../shared/demo-step-registry';
 import { registerDemoSteps } from './demo-steps';
 
 // The step over fakes: `holds` lists each section `showOnly` holds, and `hubHolds` each hub section `showHubForNow`
-// expands, in order, each dropped at its dispose; `workers` answers `workersOf`, and `titleOf` reads a row `w1` as
-// `Title w1`; `samples` lists each sample shown by its session, `<session>:stageless` for one with no checklist to
-// draw, dropped at its dispose; `initiatives` lists each manager's shown initiatives as
-// `<manager>: <state> <owner> <title> <waits kind>` lines, `-` for no owner or title and `none` for no waits, each
-// dropped at its dispose; `toggled` lists each row `toggleFold` folds or unfolds.
+// expands, in order, each dropped at its dispose; `workers` answers `workersOf`; `samples` lists each sample shown by
+// its session, `<session>:stageless` for one with no checklist to draw, dropped at its dispose; `initiatives` lists
+// each manager's shown initiatives as `<manager>: <state> <rows> <title> <waits kind>` lines, rows joined by `,`, `-`
+// for no rows or title and `none` for no waits, each dropped at its dispose; `toggled` lists each row `toggleFold`
+// folds or unfolds.
 
 function startManagersStep(workers: Readonly<Record<string, string[]>> = {}) {
   const registry = createDemoStepRegistry<DemoStep>();
@@ -19,7 +19,10 @@ function startManagersStep(workers: Readonly<Record<string, string[]>> = {}) {
   const samples: string[] = [];
   const initiatives: string[][] = [];
   const toggled: string[] = [];
-  const services = { demoSteps: registry };
+  const services = {
+    demoSteps: registry,
+    clock: { now: () => new Date('2026-12-02T12:00:00').getTime() },
+  };
   registerDemoSteps(services as unknown as PageServices, {
     showOnly(sectionId) {
       holds.push(sectionId);
@@ -31,11 +34,10 @@ function startManagersStep(workers: Readonly<Record<string, string[]>> = {}) {
     },
     activate: (sessionId) => activated.push(sessionId),
     workersOf: (managerId) => workers[managerId] ?? [],
-    titleOf: (rowId) => `Title ${rowId}`,
     showInitiatives(managerId, shown) {
       const lines = shown.map(
-        ({ state, owner, title, waits }) =>
-          `${managerId}: ${state} ${owner ?? '-'} ${title ?? '-'} ${waits?.kind ?? 'none'}`,
+        ({ state, rows, title, waits }) =>
+          `${managerId}: ${state} ${rows.join(',') || '-'} ${title ?? '-'} ${waits?.kind ?? 'none'}`,
       );
       initiatives.push(lines);
       return {
@@ -81,8 +83,9 @@ function startManagersStep(workers: Readonly<Record<string, string[]>> = {}) {
 
 describe('managers demo steps', () => {
   // Breaks on a step that shows every section, shows another session, keeps a hold or a sample past its end, leaves
-  // a worker with no sample flow to draw its chip, leaves the hub's Initiatives without a review item with its
-  // worker's row, an answer item, an open item that waits on nothing or a parked one, or expands any other hub section.
+  // a worker with no sample flow to draw its chip, leaves the hub's Initiatives without a card in each state, a review
+  // card on the first worker's row, a card on the second worker's row or a parked one, or expands any other hub
+  // section.
   it('enter_HoldsTheSectionAndShowsEachWorkersSample', async () => {
     const { step, holds, hubHolds, activated, samples, initiatives } =
       startManagersStep({
@@ -117,10 +120,16 @@ describe('managers demo steps', () => {
       shown: ['w1', 'w2', 'w3'],
       shownInitiatives: [
         [
-          'b1: in progress Title w1 Remove the TUI review',
-          'b1: routed Title w2 Transport to relay answer',
-          'b1: new - - none',
+          'b1: offered - Retro build: stop-hook check pick',
+          'b1: in progress w1 Enforced board plan review',
+          'b1: routed - Install the app 1.77.0 install',
+          'b1: captured - Check the nightly build logs input',
+          'b1: in progress w1 Worker status fix none',
+          'b1: routed w2 Follow-up rules revisit none',
+          'b1: parked - Queue the weekly retro none',
           'b1: parked - Theme the settings page none',
+          'b1: done - Wake rule fix none',
+          'b1: done - Old capture fix none',
         ],
         ['b1: 2 held'],
       ],
