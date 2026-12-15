@@ -160,6 +160,13 @@ export type HookHandler = (
   request: unknown,
 ) => Promise<Record<string, unknown>>;
 
+// The `mode` a hook request names, or undefined when the request is not an object.
+export function modeOf(request: unknown): unknown {
+  return typeof request === 'object' && request !== null
+    ? (request as { mode?: unknown }).mode
+    : undefined;
+}
+
 // The app's one-line answer to a hook hello and its request line.
 export type HookReply =
   | { ok: true; reply: Record<string, unknown> }

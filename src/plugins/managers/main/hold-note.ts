@@ -1,5 +1,5 @@
 import type { SendPrefix } from '../../chat/contract';
-import type { HookHandler } from '../../sessions/contract';
+import { type HookHandler, modeOf } from '../../sessions/contract';
 import { appNoteBlock } from '../../../shared/app-note';
 
 export const HOLD_REMINDER_HOOK = 'managers.holdReminder';
@@ -88,12 +88,6 @@ export function createHoldReminder(deps: HoldReminderDeps): HookHandler {
       ? { remind: true, text: holdReminderText(waiting) }
       : NO_REMINDER;
   };
-}
-
-function modeOf(request: unknown): unknown {
-  return typeof request === 'object' && request !== null
-    ? (request as { mode?: unknown }).mode
-    : undefined;
 }
 
 // The request's `reply`, the main agent's last text of the turn; null when it carries none.

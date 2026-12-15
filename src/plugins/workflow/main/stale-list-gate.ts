@@ -1,7 +1,7 @@
 import { type AgentEvent, MAIN_AGENT_ID } from '../../../contracts/agent';
-import type { HookHandler } from '../../sessions/contract';
+import { type HookHandler, modeOf } from '../../sessions/contract';
 import type { SessionFlow } from '../contract';
-import { type ChecklistHookReply, modeOf } from '../declared/checklist-hook';
+import type { ChecklistHookReply } from '../declared/checklist-hook';
 
 export const STALE_LIST_GATE_HOOK = 'workflow.staleListGate';
 

@@ -20,7 +20,7 @@ import type {
   RowMail,
   TerminalAction,
 } from '../../mailbox/contract';
-import type { HookHandler } from '../../sessions/contract';
+import { type HookHandler, modeOf } from '../../sessions/contract';
 
 export const STOP_GATE_HOOK = 'managers.stopGate';
 
@@ -581,10 +581,4 @@ function recordBaselines(
 // The roots whose facts were read; a root with `unknown` set adds no lines and keeps its baseline.
 function readRoots(facts: SessionFacts): RootFacts[] {
   return facts.roots.filter(({ unknown }) => unknown === null);
-}
-
-function modeOf(request: unknown): unknown {
-  return typeof request === 'object' && request !== null
-    ? (request as { mode?: unknown }).mode
-    : undefined;
 }

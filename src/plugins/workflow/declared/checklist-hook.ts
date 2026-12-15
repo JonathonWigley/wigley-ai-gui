@@ -1,7 +1,7 @@
 // The `workflow.checklist` relay hook: the session's list and its tracking.
 
 import type { PlanFormat } from '../../../contracts/contributions';
-import type { HookHandler } from '../../sessions/contract';
+import { type HookHandler, modeOf } from '../../sessions/contract';
 import {
   type ChecklistItem,
   type DeclaredWorkflow,
@@ -170,12 +170,6 @@ function runningEntries(
       ? [{ id: item.id ?? null, number: index + 1, text: item.text }]
       : [],
   );
-}
-
-export function modeOf(request: unknown): unknown {
-  return typeof request === 'object' && request !== null
-    ? (request as { mode?: unknown }).mode
-    : undefined;
 }
 
 // Whether the answer first reads the ledger: a tracked `stop`, or a gated `edit`.

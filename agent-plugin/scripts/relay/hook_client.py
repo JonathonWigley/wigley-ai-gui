@@ -6,6 +6,7 @@ library only.
 from __future__ import annotations
 
 import json
+import sys
 import time
 
 import endpoint
@@ -86,3 +87,52 @@ def _reply_object(line: bytes) -> dict | None:
         return None
     is_answered = isinstance(answer, dict) and answer.get("ok") is True and isinstance(answer.get("reply"), dict)
     return answer["reply"] if is_answered else None
+
+
+def decide_stop(reply) -> dict | None:
+    """The Stop block for the app's `reply`, or None when it is not `remind: true` with a non-blank `text`."""
+    if not isinstance(reply, dict) or reply.get("remind") is not True:
+        return None
+    text = reply.get("text")
+    if not isinstance(text, str) or not text.strip():
+        return None
+    return {"decision": "block", "reason": text}
+
+
+def is_gated_stop(hook_input: dict, env) -> bool:
+    """Whether a stop asks the app at all: an app session's main agent."""
+    is_app_session = bool(env.get("WIGLEY_SESSION_ROW"))
+    agent_id = hook_input.get("agent_id")
+    is_subagent = isinstance(agent_id, str) and bool(agent_id)
+    return is_app_session and not is_subagent
+
+
+def run_stop_hook(hook_id: str, label: str, argv: list[str], stdin, stdout, env) -> int:
+    """Runs a Stop hook for `argv[0]` (`stop`) on the JSON input in `stdin` (text or bytes): asks the app's `hook_id`
+    handler and prints the block its reply makes, one JSON line or nothing. Always returns 0; an exception is
+    reported on stderr as `label hook: ...` only."""
+    deadline = time.monotonic() + HOOK_DEADLINE_SECONDS
+    try:
+        output = _stop_output(hook_id, argv, stdin, env, deadline)
+    except Exception as error:
+        print(f"{label} hook: {error!r}", file=sys.stderr)
+        return 0
+    if output is not None:
+        stdout.write(json.dumps(output) + "\n")
+    return 0
+
+
+def _stop_output(hook_id: str, argv: list[str], stdin, env, deadline: float) -> dict | None:
+    if not argv or argv[0] != "stop":
+        return None
+    try:
+        hook_input = json.loads(stdin.read())
+    except ValueError:
+        return None
+    if not isinstance(hook_input, dict) or not is_gated_stop(hook_input, env):
+        return None
+    channel = app_channel(env)
+    if channel is None:
+        return None
+    hello = session_hello(hook_id, hook_input, env)
+    return decide_stop(ask_app_reply(channel, hello, {"mode": "stop"}, deadline))

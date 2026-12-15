@@ -3,7 +3,7 @@ import type { PluginLog } from '../../../contracts/log';
 import { cutToCodePoints } from '../../../shared/cut-to-code-points';
 import { errorText } from '../../../shared/error-text';
 import { TIMED_OUT, withinDeadline } from '../../../shared/within-deadline';
-import type { HookHandler } from '../../sessions/contract';
+import { type HookHandler, modeOf } from '../../sessions/contract';
 import {
   type CardId,
   type CardMove,
@@ -183,10 +183,4 @@ function blockLine(card: Initiative): string {
     `The user's message ${card.id} is still captured: "${quote}". Route it before you end the turn: ` +
     `intake update ${ledger} ${id} --route <route> --title "<a few words>" (route answer when it asks for no work).`
   );
-}
-
-function modeOf(request: unknown): unknown {
-  return typeof request === 'object' && request !== null
-    ? (request as { mode?: unknown }).mode
-    : undefined;
 }
