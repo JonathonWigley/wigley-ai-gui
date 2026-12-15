@@ -34,6 +34,7 @@ export const EVENT_KINDS = [
   'stage-sent-back',
   'stage-released',
   'reset-list',
+  'card-refused',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
@@ -203,6 +204,14 @@ export type EventData =
       resetAt: number;
       // The ids of the cards parked until the reset.
       cards: readonly string[];
+    }
+  | {
+      kind: 'card-refused';
+      card: string;
+      // The refused move in plain words, such as `link worker <row>`.
+      move: string;
+      // Each reason line the intake tool printed.
+      reasons: string[];
     };
 
 // One message as stored. `to` holds row ids and `toTitles` their titles at send

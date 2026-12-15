@@ -11,6 +11,7 @@ import {
   createManagersStore,
   MANAGERS_FILE,
   type ManagersStore,
+  type WantsRecord,
 } from './managers-store';
 
 const STATE: ManagersState = {
@@ -50,6 +51,20 @@ function setUp() {
 }
 
 const CARDS = { w: ['managers/I12', 'auri/I3'], x: ['managers/I14'] };
+
+const NO_WANTS: WantsRecord = { rows: {}, unlinks: {}, waits: {}, clears: {} };
+
+const WANTS: WantsRecord = {
+  rows: CARDS,
+  unlinks: { gone: ['managers/I9'] },
+  waits: {
+    'managers/I12': {
+      managerForm: { kind: 'answer', text: 'Pick a name' },
+      stage: { kind: 'review', text: null },
+    },
+  },
+  clears: { 'auri/I3': ['input'] },
+};
 
 // Two row kinds under one profile.
 const RESETS = {
@@ -239,74 +254,119 @@ describe('createManagersStore', () => {
       managers: STATE.managers,
       workers: STATE.workers,
       ended: { old: ENDED },
-      cards: {},
+      wants: NO_WANTS,
       renamedSeq: {},
       resets: {},
     });
   });
 
-  // Breaks if a save drops the links, writes before the managers were read, or a bad entry fails the load.
+  // Breaks if a save drops the wants or writes the old `cards` field, a save writes before the managers were read, the
+  // old links are lost across the upgrade, or a bad entry fails the load.
   it.each<StoreRow>([
     {
-      case: 'save then saveCards writes both',
+      case: 'save then saveWants writes both and a new store reads them',
       saved: null,
       act: async (store) => {
         await store.save(STATE);
-        await store.saveCards(CARDS);
+        await store.saveWants(WANTS);
       },
-      written: { ...STATE, cards: CARDS, renamedSeq: {}, resets: {} },
-      held: CARDS,
+      written: { ...STATE, wants: WANTS, renamedSeq: {}, resets: {} },
+      held: WANTS,
+      reread: WANTS,
     },
     {
-      case: 'saveCards before load writes nothing and resolves',
+      case: 'saveWants before load writes nothing and resolves',
       saved: null,
-      act: (store) => store.saveCards(CARDS),
+      act: (store) => store.saveWants(WANTS),
       written: null,
-      held: CARDS,
+      held: WANTS,
     },
     {
-      case: 'saveCards after a rejected load writes nothing',
+      case: 'saveWants after a rejected load writes nothing',
       saved: 'not json',
       act: async (store) => {
         await store.load().catch(() => undefined);
-        await store.saveCards(CARDS);
+        await store.saveWants(WANTS);
       },
       written: null,
     },
     {
-      case: 'saveCards after a load replaces the loaded map',
+      case: 'saveWants after a load of the old cards writes only wants',
       saved: JSON.stringify({ ...STATE, cards: { v: ['auri/I4'] } }),
       act: async (store) => {
         await store.load();
-        await store.saveCards(CARDS);
+        await store.saveWants(WANTS);
       },
-      written: { ...STATE, cards: CARDS, renamedSeq: {}, resets: {} },
-      held: CARDS,
+      written: { ...STATE, wants: WANTS, renamedSeq: {}, resets: {} },
+      held: WANTS,
     },
     {
-      case: 'a load drops an entry that is no card list',
+      case: 'a file with only the old cards loads them as rows',
+      saved: JSON.stringify({ ...STATE, cards: CARDS }),
+      act: (store) => store.load().then(() => undefined),
+      written: null,
+      held: { ...NO_WANTS, rows: CARDS },
+    },
+    {
+      case: 'wants win over the old cards',
       saved: JSON.stringify({
         ...STATE,
-        cards: {
-          w: ['managers/I3', 7],
-          u: ['no card'],
-          t: 'managers/I5',
-          v: ['auri/I4'],
+        cards: { v: ['auri/I4'] },
+        wants: WANTS,
+      }),
+      act: (store) => store.load().then(() => undefined),
+      written: null,
+      held: WANTS,
+    },
+    {
+      case: 'a load drops a bad id, source or kind',
+      saved: JSON.stringify({
+        ...STATE,
+        wants: {
+          rows: {
+            w: ['managers/I3', 7],
+            u: ['no card'],
+            t: 'managers/I5',
+            v: ['auri/I4'],
+          },
+          unlinks: { g: ['bad id'], h: ['auri/I5'] },
+          waits: {
+            'managers/I12': {
+              managerForm: { kind: 'answer', text: 'Q' },
+              someone: { kind: 'answer', text: 'Q' },
+              stage: { kind: 'pick', text: null },
+              workerForm: { kind: 'answer', text: 7 },
+            },
+            'no card': { managerForm: { kind: 'answer', text: null } },
+            'auri/I6': { routeGate: { kind: 'install', text: 'x' } },
+          },
+          clears: {
+            'auri/I3': ['input', 'install', 'review'],
+            'no card': ['answer'],
+            'auri/I7': ['pick'],
+          },
         },
       }),
       act: (store) => store.load().then(() => undefined),
       written: null,
-      held: { v: ['auri/I4'] },
+      held: {
+        rows: { v: ['auri/I4'] },
+        unlinks: { h: ['auri/I5'] },
+        waits: {
+          'managers/I12': { managerForm: { kind: 'answer', text: 'Q' } },
+        },
+        clears: { 'auri/I3': ['input', 'review'] },
+      },
     },
     {
-      case: 'a file without cards reads none',
+      case: 'a file without wants or cards reads none',
       saved: JSON.stringify(STATE),
       act: (store) => store.load().then(() => undefined),
       written: null,
-      held: {},
+      held: NO_WANTS,
     },
-  ])('cards_RoundTrip ($case)', async (row) => {
-    const result = await runStoreRow(row, (store) => store.loadedCards());
+  ])('wants_RoundTrip ($case)', async (row) => {
+    const result = await runStoreRow(row, (store) => store.loadedWants());
 
     expect(result).toEqual({
       written: row.written,
@@ -326,7 +386,7 @@ describe('createManagersStore', () => {
       },
       written: {
         ...STATE,
-        cards: {},
+        wants: NO_WANTS,
         renamedSeq: { managers: 5 },
         resets: {},
       },
@@ -367,16 +427,16 @@ describe('createManagersStore', () => {
       held: {},
     },
     {
-      case: 'saveCards after saveRenamedSeq keeps the seqs',
+      case: 'saveWants after saveRenamedSeq keeps the seqs',
       saved: JSON.stringify(STATE),
       act: async (store) => {
         await store.load();
         await store.saveRenamedSeq({ managers: 5 });
-        await store.saveCards(CARDS);
+        await store.saveWants(WANTS);
       },
       written: {
         ...STATE,
-        cards: CARDS,
+        wants: WANTS,
         renamedSeq: { managers: 5 },
         resets: {},
       },
@@ -397,13 +457,13 @@ describe('createManagersStore', () => {
   // entry fails the load.
   it.each<StoreRow>([
     {
-      case: 'save then saveResets writes both, cards kept',
-      saved: JSON.stringify({ ...STATE, cards: CARDS }),
+      case: 'save then saveResets writes both, wants kept',
+      saved: JSON.stringify({ ...STATE, wants: WANTS }),
       act: async (store) => {
         await store.load();
         await store.saveResets(RESETS);
       },
-      written: { ...STATE, cards: CARDS, renamedSeq: {}, resets: RESETS },
+      written: { ...STATE, wants: WANTS, renamedSeq: {}, resets: RESETS },
       held: RESETS,
       reread: RESETS,
     },
@@ -475,7 +535,7 @@ describe('createManagersStore', () => {
         managers: {},
         workers: {},
         ended: {},
-        cards: {},
+        wants: NO_WANTS,
         renamedSeq: {},
         resets: {},
       },

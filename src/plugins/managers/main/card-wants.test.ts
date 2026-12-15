@@ -1,0 +1,486 @@
+import { describe, expect, it } from 'vitest';
+import type {
+  CardId,
+  CardMove,
+  HeldWaits,
+  HeldWaitsKind,
+  InitiativeWaits,
+} from '../contract';
+import { createWantsState, type ReadCard, type WantsState } from './card-wants';
+import type { WantsRecord } from './managers-store';
+
+const A = 'managers/I12';
+const B = 'auri/I3';
+const C = 'managers/I14';
+
+const NONE: WantsRecord = { rows: {}, unlinks: {}, waits: {}, clears: {} };
+
+function setUp() {
+  const logs: string[] = [];
+  const wants = createWantsState((line) => {
+    logs.push(line);
+  });
+  return { wants, logs };
+}
+
+function link(card: CardId, row: string): CardMove {
+  return { card, kind: 'link', row };
+}
+
+function unlink(card: CardId, row: string): CardMove {
+  return { card, kind: 'unlink', row };
+}
+
+function waits(card: CardId, want: HeldWaits): CardMove {
+  return { card, kind: 'waits', waits: want };
+}
+
+function clear(card: CardId, kind: HeldWaitsKind): CardMove {
+  return { card, kind: 'clearWaits', clears: kind };
+}
+
+function entry(
+  kind: InitiativeWaits['kind'],
+  text: string | null,
+): InitiativeWaits {
+  return { kind, text };
+}
+
+const ANSWER_Q: HeldWaits = { kind: 'answer', text: 'Q' };
+const UNROUTED: HeldWaits = { kind: 'input', text: 'U' };
+
+// Wants on A: row `w` linked, row `g` forgotten, `managerForm` wanting `answer`, and `routeGate`'s `input` ended.
+function wantsOnA(): WantsState {
+  const { wants } = setUp();
+  wants.link('w', [A]);
+  wants.link('g', [A]);
+  wants.forget('g');
+  wants.setWaits('managerForm', A, ANSWER_Q);
+  wants.setWaits('routeGate', A, UNROUTED);
+  wants.setWaits('routeGate', A, null);
+  return wants;
+}
+
+describe('createWantsState', () => {
+  it.each<{
+    case: string;
+    act: (wants: WantsState) => readonly CardId[];
+    changed: CardId[];
+    record: Partial<WantsRecord>;
+    logs?: string[];
+  }>([
+    {
+      case: 'link adds the cards the row lacks, in order',
+      act: (wants) => {
+        wants.link('w', [A]);
+        return wants.link('w', [B, A, C]);
+      },
+      changed: [B, C],
+      record: { rows: { w: [A, B, C] } },
+    },
+    {
+      case: 'link skips a bad id with a log line',
+      act: (wants) => wants.link('w', [A, 'bad']),
+      changed: [A],
+      record: { rows: { w: [A] } },
+      logs: ['card link skipped: bad is no card id'],
+    },
+    {
+      case: 'forget moves the row’s cards to unlinks',
+      act: (wants) => {
+        wants.link('w', [A, B]);
+        return wants.forget('w');
+      },
+      changed: [A, B],
+      record: { unlinks: { w: [A, B] } },
+    },
+    {
+      case: 'a link again takes the card out of unlinks',
+      act: (wants) => {
+        wants.link('w', [A, B]);
+        wants.forget('w');
+        return wants.link('w', [A]);
+      },
+      changed: [A],
+      record: { rows: { w: [A] }, unlinks: { w: [B] } },
+    },
+    {
+      case: 'forget of a row with no cards changes nothing',
+      act: (wants) => wants.forget('w'),
+      changed: [],
+      record: {},
+    },
+    {
+      case: 'restore keeps an open row, forgets a gone one, keeps unlinks and clears',
+      act: (wants) =>
+        wants.restore(
+          {
+            rows: { k: [A], g: [B] },
+            unlinks: { old: [C] },
+            waits: { [A]: { stage: { kind: 'review', text: null } } },
+            clears: { [C]: ['answer'] },
+          },
+          (row) => row === 'k',
+        ),
+      changed: [A, B, C],
+      record: {
+        rows: { k: [A] },
+        unlinks: { g: [B], old: [C] },
+        waits: { [A]: { stage: { kind: 'review', text: null } } },
+        clears: { [C]: ['answer'] },
+      },
+    },
+    {
+      case: 'restore keeps a current row and want over the saved ones',
+      act: (wants) => {
+        wants.link('w', [A]);
+        wants.setWaits('stage', A, { kind: 'review', text: 'now' });
+        return wants.restore(
+          {
+            ...NONE,
+            rows: { w: [B] },
+            waits: { [A]: { stage: { kind: 'review', text: 'saved' } } },
+          },
+          () => true,
+        );
+      },
+      changed: [A],
+      record: {
+        rows: { w: [A] },
+        waits: { [A]: { stage: { kind: 'review', text: 'now' } } },
+      },
+    },
+  ])('rows_FollowLinkForgetAndRestore ($case)', (row) => {
+    const { wants, logs } = setUp();
+
+    const changed = row.act(wants);
+
+    expect({ changed, record: wants.record(), logs }).toEqual({
+      changed: row.changed,
+      record: { ...NONE, ...row.record },
+      logs: row.logs ?? [],
+    });
+  });
+
+  it.each<{
+    case: string;
+    act: (wants: WantsState) => readonly CardId[];
+    changed: CardId[];
+    moves: CardMove[];
+    logs?: string[];
+  }>([
+    {
+      case: 'managerForm’s heading over workerForm’s null for answer',
+      act: (wants) => {
+        wants.setWaits('workerForm', A, { kind: 'answer', text: null });
+        return wants.setWaits('managerForm', A, {
+          kind: 'answer',
+          text: 'Pick a name',
+        });
+      },
+      changed: [A],
+      moves: [waits(A, { kind: 'answer', text: 'Pick a name' })],
+    },
+    {
+      case: 'two sources, one ending, the other’s entry wanted',
+      act: (wants) => {
+        wants.setWaits('managerForm', A, ANSWER_Q);
+        wants.setWaits('workerForm', A, { kind: 'answer', text: null });
+        return wants.setWaits('managerForm', A, null);
+      },
+      changed: [A],
+      moves: [waits(A, { kind: 'answer', text: null })],
+    },
+    {
+      case: 'an equal want changes nothing',
+      act: (wants) => {
+        wants.setWaits('stage', A, { kind: 'review', text: null });
+        return wants.setWaits('stage', A, { kind: 'review', text: null });
+      },
+      changed: [],
+      moves: [waits(A, { kind: 'review', text: null })],
+    },
+    {
+      case: 'a source switching review to answer queues the review clear',
+      act: (wants) => {
+        wants.setWaits('stage', A, { kind: 'review', text: null });
+        return wants.setWaits('stage', A, ANSWER_Q);
+      },
+      changed: [A],
+      moves: [waits(A, ANSWER_Q), clear(A, 'review')],
+    },
+    {
+      case: 'the last source ending queues the clear',
+      act: (wants) => {
+        wants.setWaits('routeGate', A, UNROUTED);
+        return wants.setWaits('routeGate', A, null);
+      },
+      changed: [A],
+      moves: [clear(A, 'input')],
+    },
+    {
+      case: 'a new set of the kind removes the pending clear',
+      act: (wants) => {
+        wants.setWaits('routeGate', A, UNROUTED);
+        wants.setWaits('routeGate', A, null);
+        return wants.setWaits('managerForm', A, { kind: 'input', text: 'Q' });
+      },
+      changed: [A],
+      moves: [waits(A, { kind: 'input', text: 'Q' })],
+    },
+    {
+      case: 'each kind’s entry, in kind order',
+      act: (wants) => {
+        wants.setWaits('stage', A, { kind: 'review', text: null });
+        return wants.setWaits('workerForm', A, ANSWER_Q);
+      },
+      changed: [A],
+      moves: [waits(A, ANSWER_Q), waits(A, { kind: 'review', text: null })],
+    },
+    {
+      case: 'ending a want no source holds changes nothing',
+      act: (wants) => wants.setWaits('stage', A, null),
+      changed: [],
+      moves: [],
+    },
+    {
+      case: 'a bad id is skipped with a log line',
+      act: (wants) => wants.setWaits('stage', 'bad', ANSWER_Q),
+      changed: [],
+      moves: [],
+      logs: ['card waits skipped: bad is no card id'],
+    },
+  ])('setWaits_WantsTheFirstSourcesEntry ($case)', (row) => {
+    const { wants, logs } = setUp();
+
+    const changed = row.act(wants);
+
+    expect({ changed, moves: wants.movesOf(A), logs }).toEqual({
+      changed: row.changed,
+      moves: row.moves,
+      logs: row.logs ?? [],
+    });
+  });
+
+  it('reads_AnswerFromTheWants', () => {
+    const { wants } = setUp();
+    wants.link('w1', [A]);
+    wants.link('w2', [B, A]);
+    wants.link('w3', [B]);
+    wants.setWaits('workerForm', B, ANSWER_Q);
+    wants.setWaits('workerForm', C, ANSWER_Q);
+    wants.setWaits('stage', A, { kind: 'review', text: null });
+
+    const before = { a: wants.rowsOf(A), b: wants.rowsOf(B) };
+    wants.forget('w1');
+    wants.setWaits('workerForm', C, null);
+
+    expect({
+      before,
+      after: wants.rowsOf(A),
+      cards: wants.cardsOf('w2'),
+      waitedBy: wants.cardsWaitedBy('workerForm'),
+    }).toEqual({
+      before: { a: ['w1', 'w2'], b: ['w2', 'w3'] },
+      after: ['w2'],
+      cards: [B, A],
+      waitedBy: [B],
+    });
+  });
+
+  it.each<{
+    case: string;
+    act: (wants: WantsState) => void;
+    renamed: [CardId, CardId][];
+    isRenamed: boolean;
+    record: Partial<WantsRecord>;
+  }>([
+    {
+      case: 'the old id in rows, unlinks, waits and clears',
+      act: (wants) => {
+        wants.link('w', [A, B]);
+        wants.link('g', [A]);
+        wants.forget('g');
+        wants.setWaits('stage', A, { kind: 'review', text: null });
+        wants.setWaits('routeGate', A, UNROUTED);
+        wants.setWaits('routeGate', A, null);
+      },
+      renamed: [[A, C]],
+      isRenamed: true,
+      record: {
+        rows: { w: [C, B] },
+        unlinks: { g: [C] },
+        waits: { [C]: { stage: { kind: 'review', text: null } } },
+        clears: { [C]: ['input'] },
+      },
+    },
+    {
+      case: 'an id already held keeps its own wants',
+      act: (wants) => {
+        wants.link('w', [A, B, C]);
+        wants.setWaits('stage', A, { kind: 'review', text: 'a' });
+        wants.setWaits('workerForm', A, ANSWER_Q);
+        wants.setWaits('workerForm', A, null);
+        wants.setWaits('managerForm', C, { kind: 'answer', text: 'm' });
+        wants.setWaits('stage', C, { kind: 'review', text: 'c' });
+      },
+      renamed: [[A, C]],
+      isRenamed: true,
+      record: {
+        rows: { w: [B, C] },
+        waits: {
+          [C]: {
+            managerForm: { kind: 'answer', text: 'm' },
+            stage: { kind: 'review', text: 'c' },
+          },
+        },
+      },
+    },
+    {
+      case: 'a chain',
+      act: (wants) => {
+        wants.link('w', [A, B]);
+      },
+      renamed: [
+        [A, B],
+        [B, C],
+      ],
+      isRenamed: true,
+      record: { rows: { w: [B, C] } },
+    },
+    {
+      case: 'a map naming no held card',
+      act: (wants) => {
+        wants.link('w', [B]);
+      },
+      renamed: [[A, C]],
+      isRenamed: false,
+      record: { rows: { w: [B] } },
+    },
+  ])('rename_RewritesEveryHeldId ($case)', (row) => {
+    const { wants } = setUp();
+    row.act(wants);
+
+    const isRenamed = wants.rename(new Map(row.renamed));
+
+    expect({ isRenamed, record: wants.record() }).toEqual({
+      isRenamed: row.isRenamed,
+      record: { ...NONE, ...row.record },
+    });
+  });
+
+  it.each<{ case: string; read: ReadCard | undefined; moves: CardMove[] }>([
+    {
+      case: 'an undefined read lacks every move',
+      read: undefined,
+      moves: [
+        link(A, 'w'),
+        unlink(A, 'g'),
+        waits(A, ANSWER_Q),
+        clear(A, 'input'),
+      ],
+    },
+    {
+      case: 'a read showing every want lacks nothing',
+      read: { rows: ['w'], waits: [entry('answer', 'Q')] },
+      moves: [],
+    },
+    {
+      case: 'the row missing and the unlinked row present',
+      read: { rows: ['g'], waits: [entry('answer', 'Q')] },
+      moves: [link(A, 'w'), unlink(A, 'g')],
+    },
+    {
+      case: 'the wanted entry with another text',
+      read: { rows: ['w'], waits: [entry('answer', 'old')] },
+      moves: [waits(A, ANSWER_Q)],
+    },
+    {
+      case: 'the cleared kind still present',
+      read: { rows: ['w'], waits: [entry('answer', 'Q'), entry('input', 'U')] },
+      moves: [clear(A, 'input')],
+    },
+    {
+      case: 'a held-kind entry no source wants',
+      read: {
+        rows: ['w'],
+        waits: [entry('answer', 'Q'), entry('review', 'R')],
+      },
+      moves: [clear(A, 'review')],
+    },
+    {
+      case: 'an install or pick entry no source wants',
+      read: {
+        rows: ['w'],
+        waits: [
+          entry('answer', 'Q'),
+          entry('install', 'x'),
+          entry('pick', 'y'),
+        ],
+      },
+      moves: [],
+    },
+  ])('lacking_IsWhatTheReadDoesNotShow ($case)', ({ read, moves }) => {
+    const wants = wantsOnA();
+
+    expect(wants.lacking(A, read)).toEqual(moves);
+  });
+
+  it.each<{
+    case: string;
+    read: ReadCard | undefined;
+    sending: CardMove['kind'] | null;
+    isDropped: boolean;
+    record: Partial<WantsRecord>;
+  }>([
+    {
+      case: 'a read showing the unlink and clear done',
+      read: { rows: ['w'], waits: [entry('answer', 'Q')] },
+      sending: null,
+      isDropped: true,
+      record: {},
+    },
+    {
+      case: 'an unlink still being sent stays',
+      read: { rows: ['w'], waits: [entry('answer', 'Q')] },
+      sending: 'unlink',
+      isDropped: true,
+      record: { unlinks: { g: [A] } },
+    },
+    {
+      case: 'a read still showing both',
+      read: {
+        rows: ['w', 'g'],
+        waits: [entry('answer', 'Q'), entry('input', 'U')],
+      },
+      sending: null,
+      isDropped: false,
+      record: { unlinks: { g: [A] }, clears: { [A]: ['input'] } },
+    },
+    {
+      case: 'an undefined read',
+      read: undefined,
+      sending: null,
+      isDropped: false,
+      record: { unlinks: { g: [A] }, clears: { [A]: ['input'] } },
+    },
+  ])('dropSettled_DropsWhatTheReadShowsDone ($case)', (row) => {
+    const wants = wantsOnA();
+
+    const isDropped = wants.dropSettled(
+      A,
+      row.read,
+      (move) => move.kind === row.sending,
+    );
+
+    expect({ isDropped, record: wants.record() }).toEqual({
+      isDropped: row.isDropped,
+      record: {
+        ...NONE,
+        rows: { w: [A] },
+        waits: { [A]: { managerForm: ANSWER_Q } },
+        ...row.record,
+      },
+    });
+  });
+});

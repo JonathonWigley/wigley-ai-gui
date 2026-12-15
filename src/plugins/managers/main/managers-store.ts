@@ -6,13 +6,28 @@ import {
   cardRefOf,
   EMPTY_MANAGERS_STATE,
   type EndedManager,
+  type HeldWaits,
+  type HeldWaitsKind,
   type ManagersState,
 } from '../contract';
+import { isHeldWaitsKind, WAITS_SOURCES, type WaitsSource } from './card-wants';
 
 export const MANAGERS_FILE = 'managers.json';
 
-// Worker row id → the ids of the cards it is linked to, in link order.
-export type CardsRecord = Readonly<Record<string, readonly CardId[]>>;
+// `rows` and `unlinks` are keyed by worker row, `waits` and `clears` by card.
+export interface WantsRecord {
+  rows: Readonly<Record<string, readonly CardId[]>>;
+  unlinks: Readonly<Record<string, readonly CardId[]>>;
+  waits: Readonly<Record<CardId, Partial<Record<WaitsSource, HeldWaits>>>>;
+  clears: Readonly<Record<CardId, readonly HeldWaitsKind[]>>;
+}
+
+const EMPTY_WANTS: WantsRecord = {
+  rows: {},
+  unlinks: {},
+  waits: {},
+  clears: {},
+};
 
 // Ledger name → the `seq` of the last renumber the app applied to its links.
 export type RenamedSeqRecord = Readonly<Record<string, number>>;
@@ -29,8 +44,8 @@ export type ResetsRecord = Readonly<
   Record<string, Readonly<Record<string, RowResets>>>
 >;
 
-// Every write puts the held state, card links, renumber seqs and resets in the file whole, after every earlier write
-// has settled. Before a good `load` or a `save` the store holds no state, and `saveCards`, `saveRenamedSeq` and
+// Every write puts the held state, card wants, renumber seqs and resets in the file whole, after every earlier write
+// has settled. Before a good `load` or a `save` the store holds no state, and `saveWants`, `saveRenamedSeq` and
 // `saveResets` write nothing and hold their value only until a `load` replaces it: the store never writes a file whose
 // managers it has not read.
 export interface ManagersStore {
@@ -38,12 +53,13 @@ export interface ManagersStore {
   // managers state. Drops, without error, each link to a row that is no manager and each link of a manager row. A file
   // saved before ended managers reads none; a key the state does not hold, such as an earlier run's `notifications` or
   // the retired `workerRules` of a manager or an ended manager, whatever its type, is ignored. A good load also holds
-  // the file's card links, renumber seqs and resets, each `{}` when missing, an entry that does not read dropped.
+  // the file's card wants, renumber seqs and resets, each empty when missing, an entry that does not read dropped; a
+  // file with no `wants` but the older `cards` field reads those links as the wants' `rows`.
   load(): Promise<ManagersState>;
   save(state: ManagersState): Promise<void>;
-  // What the last good `load` read or the last `saveCards` was given; `{}` before either.
-  loadedCards(): CardsRecord;
-  saveCards(cards: CardsRecord): Promise<void>;
+  // What the last good `load` read or the last `saveWants` was given; empty before either.
+  loadedWants(): WantsRecord;
+  saveWants(wants: WantsRecord): Promise<void>;
   // What the last good `load` read or the last `saveRenamedSeq` was given; `{}` before either.
   loadedRenamedSeq(): RenamedSeqRecord;
   saveRenamedSeq(seqs: RenamedSeqRecord): Promise<void>;
@@ -54,12 +70,13 @@ export interface ManagersStore {
   settled(): Promise<void>;
 }
 
-// The file as saved: a file written before ended managers has none; `cards`, `renamedSeq` and `resets` are read entry
-// by entry.
+// The file as saved: a file written before ended managers has none; `wants`, the older `cards`, `renamedSeq` and
+// `resets` are read entry by entry.
 interface SavedState {
   managers: Record<string, { answersForms: boolean }>;
   workers: Record<string, string>;
   ended?: Record<string, EndedManager>;
+  wants?: unknown;
   cards?: unknown;
   renamedSeq?: unknown;
   resets?: unknown;
@@ -68,14 +85,14 @@ interface SavedState {
 // What a good load holds.
 interface LoadedFile {
   state: ManagersState;
-  cards: CardsRecord;
+  wants: WantsRecord;
   renamedSeq: RenamedSeqRecord;
   resets: ResetsRecord;
 }
 
 const EMPTY_FILE: LoadedFile = {
   state: EMPTY_MANAGERS_STATE,
-  cards: {},
+  wants: EMPTY_WANTS,
   renamedSeq: {},
   resets: {},
 };
@@ -159,8 +176,8 @@ function isCardList(value: unknown): value is CardId[] {
   );
 }
 
-// The saved card links whose value is a list of card ids; `{}` for anything but an object.
-function cardsOf(saved: unknown): CardsRecord {
+// The saved entries whose value is a list of card ids; `{}` for anything but an object.
+function cardListsOf(saved: unknown): Record<string, readonly CardId[]> {
   if (!isJsonObject(saved)) {
     return {};
   }
@@ -169,6 +186,76 @@ function cardsOf(saved: unknown): CardsRecord {
       isCardList(entry[1]),
     ),
   );
+}
+
+function isHeldKind(value: unknown): value is HeldWaitsKind {
+  return typeof value === 'string' && isHeldWaitsKind(value);
+}
+
+function isHeldWaits(value: unknown): value is HeldWaits {
+  return (
+    isJsonObject(value) &&
+    isHeldKind(value.kind) &&
+    (value.text === null || typeof value.text === 'string')
+  );
+}
+
+// Each saved card's wants of a known source that read, each card kept that has one; `{}` for anything but an object.
+function waitsOf(saved: unknown): WantsRecord['waits'] {
+  if (!isJsonObject(saved)) {
+    return {};
+  }
+  const waits: Record<CardId, Partial<Record<WaitsSource, HeldWaits>>> = {};
+  for (const [card, sources] of Object.entries(saved)) {
+    if (cardRefOf(card) === null || !isJsonObject(sources)) {
+      continue;
+    }
+    const wants: Partial<Record<WaitsSource, HeldWaits>> = {};
+    for (const source of WAITS_SOURCES) {
+      const want = sources[source];
+      if (isHeldWaits(want)) {
+        wants[source] = { kind: want.kind, text: want.text };
+      }
+    }
+    if (Object.keys(wants).length > 0) {
+      waits[card] = wants;
+    }
+  }
+  return waits;
+}
+
+// Each saved card's kinds to clear that are held kinds, each card kept that has one; `{}` for anything but an object.
+function clearsOf(saved: unknown): WantsRecord['clears'] {
+  if (!isJsonObject(saved)) {
+    return {};
+  }
+  const clears: Record<CardId, readonly HeldWaitsKind[]> = {};
+  for (const [card, kinds] of Object.entries(saved)) {
+    const held = Array.isArray(kinds)
+      ? [...new Set(kinds.filter(isHeldKind))]
+      : [];
+    if (cardRefOf(card) !== null && held.length > 0) {
+      clears[card] = held;
+    }
+  }
+  return clears;
+}
+
+// The saved wants, read part by part; with no `wants` field, the older `cards` links read as `rows`.
+function wantsOf(saved: SavedState): WantsRecord {
+  if (saved.wants === undefined) {
+    return { ...EMPTY_WANTS, rows: cardListsOf(saved.cards) };
+  }
+  if (!isJsonObject(saved.wants)) {
+    return EMPTY_WANTS;
+  }
+  const { rows, unlinks, waits, clears } = saved.wants;
+  return {
+    rows: cardListsOf(rows),
+    unlinks: cardListsOf(unlinks),
+    waits: waitsOf(waits),
+    clears: clearsOf(clears),
+  };
 }
 
 // The saved renumber seqs whose value is a whole number; `{}` for anything but an object.
@@ -231,20 +318,20 @@ function parseFile(text: string): LoadedFile {
   }
   return {
     state: withValidLinks(parsed),
-    cards: cardsOf(parsed.cards),
+    wants: wantsOf(parsed),
     renamedSeq: renamedSeqOf(parsed.renamedSeq),
     resets: resetsOf(parsed.resets),
   };
 }
 
-// The managers, links, ended managers, card links, renumber seqs and resets in `managers.json` in the plugin's data folder,
+// The managers, links, ended managers, card wants, renumber seqs and resets in `managers.json` in the plugin's data folder,
 // written by one writer, the main part. A file `load` cannot read is the user's state: the part saves nothing after
 // such a load.
 export function createManagersStore(data: Files): ManagersStore {
   const writes = createSerialQueue();
   // The state the last good `load` read or the last `save` was given; null before either.
   let held: ManagersState | null = null;
-  let cards: CardsRecord = {};
+  let wants: WantsRecord = EMPTY_WANTS;
   let renamedSeq: RenamedSeqRecord = {};
   let resets: ResetsRecord = {};
 
@@ -257,7 +344,7 @@ export function createManagersStore(data: Files): ManagersStore {
         managers: held.managers,
         workers: held.workers,
         ended: held.ended,
-        cards,
+        wants,
         renamedSeq,
         resets,
       },
@@ -272,7 +359,7 @@ export function createManagersStore(data: Files): ManagersStore {
       const text = await readIfPresent(data, MANAGERS_FILE);
       const loaded = text === null ? EMPTY_FILE : parseFile(text);
       held = loaded.state;
-      cards = loaded.cards;
+      wants = loaded.wants;
       renamedSeq = loaded.renamedSeq;
       resets = loaded.resets;
       return loaded.state;
@@ -281,9 +368,9 @@ export function createManagersStore(data: Files): ManagersStore {
       held = state;
       return writeHeld();
     },
-    loadedCards: () => cards,
-    saveCards(next) {
-      cards = next;
+    loadedWants: () => wants,
+    saveWants(next) {
+      wants = next;
       return writeHeld();
     },
     loadedRenamedSeq: () => renamedSeq,

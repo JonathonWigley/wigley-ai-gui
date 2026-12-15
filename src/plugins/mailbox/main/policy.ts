@@ -25,6 +25,7 @@ const DIRECT_DELIVERY: Readonly<Record<MailKind, Delivery>> = {
   'stage-sent-back': 'interrupt',
   'stage-released': 'record',
   'reset-list': 'interrupt',
+  'card-refused': 'next-turn',
 };
 
 const INTERRUPTING_COPY_KINDS: readonly MailKind[] = [

@@ -92,6 +92,8 @@ describe('deliveryOf', () => {
     { kind: 'stage-released', copy: false, expected: 'record' },
     { kind: 'stage-released', copy: true, expected: 'record' },
     { kind: 'reset-list', copy: false, expected: 'interrupt' },
+    { kind: 'card-refused', copy: false, expected: 'next-turn' },
+    { kind: 'card-refused', copy: true, expected: 'next-turn' },
     { kind: 'question', copy: true, expected: 'interrupt' },
     { kind: 'blocker', copy: true, expected: 'interrupt' },
     { kind: 'decision', copy: true, expected: 'interrupt' },
