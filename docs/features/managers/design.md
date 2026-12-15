@@ -414,10 +414,9 @@ worker's link, the close on its result, an install card — reaches the manager 
 `card-refused` mailbox event, sent once per refused move — the tool's `refused`, or a card on a ledger no listed
 ledger or alias names (Every card's ledger is read): the card, the move in plain words (`link worker <row>`,
 `close it on a worker's result`, `open an install card`) and each reason line the tool printed. It leads the
-manager's next turn (`next-turn`) and wakes no resting manager. A card on a ledger no domain holds goes to the one
-real manager of its linked workers, and to no one when the workers map to none or to several. It starts nothing: the card already holds what the user sees, and the
-manager decides whether to reopen it or let it be. Before this, a refused move was a log line no one read, and a
-skipped one left no trace at all. The sync drops the move after sending, so a refusal is never sent again for the same
+manager's next turn (`next-turn`) and wakes no resting manager: the card already holds what the user sees, and the
+manager decides whether to reopen it or let it be. A card on a ledger no domain holds goes to the one real manager of
+its linked workers, and to no one when the workers map to none or to several. The sync drops the move after sending, so a refusal is never sent again for the same
 want. A refused `start`, waits, clear or unlink is logged and its want dropped, with no message: the card closed or
 moved, and the close already cleared its waits.
 
