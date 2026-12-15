@@ -1,6 +1,6 @@
 # 10 — Initiatives section: Needs you, In progress and three folds
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · reshapes the managers layout contract and adds a midnight timer to the hub's lifecycle
 Wave: 2 · Depends on: 03
@@ -220,3 +220,4 @@ Commit: one commit for the group, after the look sign-off
 
 ## Proof
 
+Commit f22071600 · proof: Diff read; typecheck passes; look signed off by the user in form 1797299377-73d29cfc (choice 1, after one manager send-back) against ref-initiatives-section.png · concerns: demo step's first beat runs before the worker rows exist, so the render needed a reset and step back; docs/features/managers/design.md:432 paraphrases the old Held-messages line (task 13)

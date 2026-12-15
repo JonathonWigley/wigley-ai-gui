@@ -1,6 +1,6 @@
 # 08 — Token-reset list
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · a timer-driven once-per-reset rule that persists its record in `managers.json` (save data) across app restarts
 Wave: 3 · Depends on: 03, 04 (both edit `src/plugins/managers/main/managers-store.ts`), 07 (both edit the mailbox contract and policy), 10 (both edit `src/plugins/managers/manifest.ts`)
