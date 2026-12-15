@@ -334,7 +334,7 @@ that one: the missing-entry failure alone is expected. Task 13's commit makes th
 - [x] [Step inference and run switch](11-step-inference.md)
 
 ### Wave 2
-- [ ] [Card fields and commands in intake](02-intake-card-commands.md) — after 01
+- [x] [Card fields and commands in intake](02-intake-card-commands.md) — after 01
 - [x] [Card links and moves](04-card-links-and-moves.md) — after 03
 - [ ] [Completion notice and form cards](06-completion-notice.md) — after 03, 07
 - [ ] [Initiatives section](10-initiatives-section.md) — after 03
@@ -362,6 +362,7 @@ Review base: 6672b94c5
 - 01 · deep · 8f26bfe2e (ai) · diff read: PUSH_MODES, PUSH_ENV, PUSHER_LOCK, PUSH_STATUS, RENUMBERED, push_pending, wait_for_pusher, read_renumbers, write_and_commit present; wigley-push takes writer_lock; py_compile passed · concerns: six decision cases rewired through LAND_ORIGIN_BEFORE_THE_LOCK; decision refusal text still says sync; WigleyRepos.md edited outside the file list; test_pusher_coalesces reads the process list (flake risk); Popen ResourceWarning possible
 - 04 · deep · 079f1322d · diff read: CardLinks, createCardLinks, BoardEvent, cardMovesOf, isFormWithUser, store loadedCards/saveCards/loadedRenamedSeq/saveRenamedSeq, chat cards present; typecheck at e2e5cc7f6 passed · concerns: CardLinks doc comment seven lines; managers.json descriptions in start.ts and manifest.ts omit the new keys (09, 13); every save now writes cards and renamedSeq
 - 05 · deep · e55a1dae9 · diff read: every Produces signature present in chat/contract.ts, chat/main/start.ts, managers/main/capture.ts, managers/main/route-gate.ts, scripts/route-gate/hook.py; npm run typecheck passed in the worktree · concerns: modeOf copied a fourth time and route-gate/hook.py duplicates stop-gate/hook.py bar its id (merging touches 06/07/09/12 files); oxfmt not run; multi-line comments on Capture and RouteGate interfaces; unchecked 2001-char send-with-image test row; AGENTS.md map rows for the new files left to 13; the Stop hook answers nothing until 09 wires it
+- 02 · deep · ai 962b96900 · diff read: capture, link, unlink, relay, pick, park, the --actor app rule, install waits, JSON_VERSION 2 with captured and renamed, the task-start pause and every named constant present in intake; intake and sources.py py_compile clean · concerns: README lacks install, bare origin.id and closed (13 owns); test_closed_time hand-writes a link line after close; in-lock recheck test waits a fixed 1 s; nothing in the retro reads a relay event's to; history prints [] as a captured item's route; relayed-to evidence line follows the README not the task; clone_prefix uses store_git.GIT_TIMEOUT_SECONDS; show --json leaves moved items out; test_relay_origin_follows_renumbers relies on 01's fetch-before-push
 ### Contract changes
 - LedgerShowRead ok variant: renamed → renamed plus renamedUnread: boolean, entry type exported as LedgerRenumber · why: the pure reader must tell an unreadable renamed from an empty one · consumers: none outside 03 · group 03
 ### Rulings
@@ -375,6 +376,7 @@ Review base: 6672b94c5
 - push_pending gains lock_fd and the push subcommand --lock-fd for the background child (contract change, internal) · group 01 · group 01
 - restore saves whenever the current map held rows before the merge; a restored row goes after current rows · group 04 · group 04
 - 05: the route gate's board writes are fire and forget, a failed write logged; a stop whose read outlived a turnFinished or forget passes unchanged; marks and clears go in one apply, marks first; chat's notice export logs and skips the preview row; a card counts as marked only when its waits equals UNROUTED_WAITS · group 05
+- 02: link and park take new, routed, in progress and parked items, unlink every state but moved; park and relay trim their text, relay keeping inner newlines; relay takes captured items too, as the README's relay help says · group 02
 
 ## Hand-off
 

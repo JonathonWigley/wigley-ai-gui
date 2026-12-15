@@ -1,6 +1,6 @@
 # 02 — Card fields and commands in intake
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · changes the ledger's event format and the version 2 JSON the app's board writer and Initiatives section read
 Wave: 2 · Depends on: 01 (its Committing tests assert 01's local write: no sync before the write, the push after it; `show --json` calls 01's `read_renumbers`)
@@ -217,3 +217,4 @@ Commit: one commit for the group, `intake: card fields, capture, link, relay, pi
 
 ## Proof
 
+Commit ai 962b96900 · proof: diff read: capture, link, unlink, relay, pick, park, the --actor app rule, install waits, JSON_VERSION 2 with captured and renamed, the task-start pause and every named constant present in intake; intake and sources.py py_compile clean · concerns: README lacks install, bare origin.id and closed (13 owns); test_closed_time hand-writes a link line after close; in-lock recheck test waits a fixed 1 s; nothing in the retro reads a relay event's to; history prints [] as a captured item's route; relayed-to evidence line follows the README not the task; clone_prefix uses store_git.GIT_TIMEOUT_SECONDS; show --json leaves moved items out; test_relay_origin_follows_renumbers relies on 01's fetch-before-push
