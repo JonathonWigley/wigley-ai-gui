@@ -383,7 +383,7 @@ The primitives, each a builder in `src/shared/page/ui/`:
   - **Why it looks stale**, with a `status-info` left border at `indicator-width`: the evidence as a bullet list,
     each item opening on its lead in bold.
   - **Proposed wording**, only when given, with a `status-success` left border.
-  - **If discarded**, with a `status-attention` left border, beside **Record** (the decision id as a neutral Tag, then a
+  - **If discarded**, with a `status-attention` left border, beside **Record** (a
     `warning` `Possibly stale` Tag): a side-by-side row that stacks when the container is narrow.
   - **Sources**: folded shut, as the FindingCard's.
 

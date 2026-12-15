@@ -1912,7 +1912,11 @@ const SETTLES_EVERY_ITEM_REFUSAL =
   "Every answerable item would be settled: answer the form with answer_round, each answer's notes holding its cite line.";
 
 // A reviewer's settle of a question to its second choice.
-const SETTLE_D58 = { choice: 2, cite: 'D58' };
+const SETTLE_D58 = {
+  choice: 2,
+  cite: 'D58',
+  reason: 'The user chose this for the same case.',
+};
 
 // The repeat question the only probe drawn, on every past blind pick.
 const REPEAT_SETTINGS = {
@@ -2119,7 +2123,45 @@ describe('presenter route', () => {
           {
             kind: 'question',
             index: 1,
-            settle: { choice: -1, cite: 'D58' },
+            settle: { ...SETTLE_D58, choice: -1 },
+            research: RESEARCH,
+          },
+          researched('question', 2),
+        ],
+      }),
+      expected: () => errorResult(PASS_ARGS_REFUSAL),
+      recommend: null,
+    },
+    {
+      case: 'a settle with no reason',
+      caller: PRESENTER,
+      round: TWO_QUESTIONS_ARGS,
+      args: (roundId: string) => ({
+        round_id: roundId,
+        items: [
+          {
+            kind: 'question',
+            index: 1,
+            settle: { choice: 2, cite: 'D58' },
+            research: RESEARCH,
+          },
+          researched('question', 2),
+        ],
+      }),
+      expected: () => errorResult(PASS_ARGS_REFUSAL),
+      recommend: null,
+    },
+    {
+      case: 'a settle whose reason is not a string',
+      caller: PRESENTER,
+      round: TWO_QUESTIONS_ARGS,
+      args: (roundId: string) => ({
+        round_id: roundId,
+        items: [
+          {
+            kind: 'question',
+            index: 1,
+            settle: { ...SETTLE_D58, reason: 7 },
             research: RESEARCH,
           },
           researched('question', 2),

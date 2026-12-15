@@ -629,7 +629,6 @@ function memoryReviewCardOf(
     evidence: review.evidence,
     ifDiscarded: review.if_discarded,
     replacement: review.replacement,
-    record: review.record,
     sources: review.sources,
   };
 }

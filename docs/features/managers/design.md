@@ -561,8 +561,8 @@ row shows it. The demo step's managers are not chat-only.
   rationale, or a settle.
   The form shows in the manager's popup headed `Form from <worker>`, with the manager's recommendations. The worker's
   own round is unchanged, so its re-send still re-attaches.
-- **The per-item settle**: a settle names the manager's pick (and a finding's action) and the cite line of the source it
-  rests on. The settled item leaves the form the user sees and shows on it as a Decided notice from the manager, never
+- **The per-item settle**: a settle names the manager's pick (and a finding's action), the cite line of the source it
+  rests on and a plain `reason`; the Decided notice shows the reason, never the cite. The settled item leaves the form the user sees and shows on it as a Decided notice from the manager, never
   as a filled answer (managers/D13). The shown round carries the settled entries outside the fingerprint, as it carries
   callouts and repeat probes, so the worker's answers stay index-parallel with what it sent and every index-keyed part
   (look indexes, probes, callouts) keeps its item. The worker's call gets the settled item answered with the pick,

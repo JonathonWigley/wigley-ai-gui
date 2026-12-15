@@ -340,12 +340,13 @@ function reviewResearchFrom(value: unknown): ReviewResearch | null {
 
 // A review item's settle: null unless it is an object with an integer
 // `choice` of 0 or more and a string `cite`; an `action` that is not a string
-// is dropped.
+// is dropped, and a `reason` that is not a string reads as '', as a settle
+// saved before `reason` existed does.
 function settleFrom(value: unknown): AgentFormSettle | null {
   if (!isJsonObject(value)) {
     return null;
   }
-  const { choice, action, cite } = value;
+  const { choice, action, cite, reason } = value;
   if (!isWholeNumber(choice) || typeof cite !== 'string') {
     return null;
   }
@@ -353,6 +354,7 @@ function settleFrom(value: unknown): AgentFormSettle | null {
     choice,
     ...(typeof action === 'string' ? { action } : {}),
     cite,
+    reason: typeof reason === 'string' ? reason : '',
   };
 }
 

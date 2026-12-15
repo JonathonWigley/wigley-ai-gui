@@ -1198,10 +1198,12 @@ export function isRepeatQuestion(
 // the item refuses: on a kind the user does not answer, beside a changed
 // recommendation, on the app's repeat question, a look sign-off, an item
 // with an approving choice or an item of a user-only kind, with a blank cite,
-// an action the kind does not take or lacks, or a pick that answers nothing.
+// a blank reason when `requireReason` is set, an action the kind does not take
+// or lacks, or a pick that answers nothing.
 function settleEntryOf(
   round: Round,
   named: NamedItem<SettleItem>,
+  requireReason: boolean,
 ): Record<string, unknown> {
   const { entry, kind, item } = named;
   const { index, settle } = entry;
@@ -1243,9 +1245,16 @@ function settleEntryOf(
   if (settle.cite.trim() === '') {
     throw refusal('has a settle with no cite: name the source it rests on.');
   }
+  if (requireReason && settle.reason.trim() === '') {
+    throw refusal(
+      'has a settle with no reason: give the user one plain sentence on why.',
+    );
+  }
   const isFinding = kind.spec.id === BUILT_IN_KIND_SPECS.finding.id;
   if (!isFinding && settle.action !== undefined) {
-    throw refusal('takes no action in its settle: send choice and cite.');
+    throw refusal(
+      'takes no action in its settle: send choice, cite and reason.',
+    );
   }
   if (isFinding && settle.action === undefined) {
     throw refusal('needs an action in its settle.');
@@ -1295,13 +1304,17 @@ export function itemTitleOf(
 // settled item off its kind's list, one Decided notice per settle after the
 // round's own notices, in `items` order, `settled` listing them, and the
 // repeat question and the probes placed on the shown questions, a probe on a
-// settled question dropped. `round` itself when no entry has a `settle`.
-// Throws a RoundError for a `round` settled already or returned to the user,
-// an entry `itemsNamed` refuses or a settle its item refuses (settleEntryOf).
+// settled question dropped. Each notice shows the settle's reason, never its
+// cite. `round` itself when no entry has a `settle`. Throws a RoundError for a
+// `round` settled already or returned to the user, an entry `itemsNamed`
+// refuses or a settle its item refuses (settleEntryOf), a blank reason only
+// when `options.requireReason` is set: a settle saved before `reason` existed
+// replays with an empty one.
 export function settledRound(
   kinds: readonly MainItemKind[],
   round: Round,
   items: readonly ReviewedItem[],
+  options: { requireReason: boolean },
 ): Round {
   const settles = items.filter(
     (item): item is SettleItem => item.settle !== undefined,
@@ -1330,11 +1343,15 @@ export function settledRound(
   const settled: SettledItem[] = [];
   for (const named of itemsNamed(kinds, round, settles, 'items')) {
     const { entry, kind, item } = named;
-    const read = settleEntryOf(round, named);
+    const read = settleEntryOf(round, named, options.requireReason);
     const pick = settledPickText(read, kind.result(item, read));
+    const reason = entry.settle.reason.trim();
     notices.push({
       title: `${itemTitleOf(kind, item, entry.index)}: ${pick}`,
-      context: `Settled in review: ${pick}. Source: ${entry.settle.cite}`,
+      context:
+        reason === ''
+          ? `Settled in review: ${pick}.`
+          : `Settled in review: ${pick}. ${reason}`,
       badge: 'Decided',
       layout: null,
     });

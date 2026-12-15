@@ -4,7 +4,7 @@ import '../markdown.css';
 import { appended, element } from '../dom';
 import { tag } from './tag';
 
-// One recorded rule up for review. `name` and `record` are plain text;
+// One recorded rule up for review. `name` is plain text;
 // `summary`, each evidence `lead` and `text` are inline markdown; `intro`,
 // `rule`, `ifDiscarded`, `replacement` and `sources` are block markdown.
 // `replacement` null draws no Proposed wording block, `sources` null no
@@ -17,7 +17,6 @@ export interface MemoryReviewCardInput {
   evidence: { lead: string; text: string }[];
   ifDiscarded: string;
   replacement: string | null;
-  record: string;
   sources: string | null;
 }
 
@@ -36,8 +35,8 @@ type BlockClass =
 
 // `article.ui-memory-review-card`: the title, summary and intro, then The
 // rule, Why it looks stale, Proposed wording when given, a row of If
-// discarded beside the Record, and the Sources folded shut. It draws no
-// choices.
+// discarded beside the Record block's Possibly stale tag, and the Sources
+// folded shut. It draws no choices.
 export function memoryReviewCard(
   input: MemoryReviewCardInput,
   deps: MemoryReviewCardDeps,
@@ -81,7 +80,7 @@ export function memoryReviewCard(
     input.ifDiscarded,
     deps,
   );
-  recordBlock(pair, input.record);
+  recordBlock(pair);
   if (input.sources !== null) {
     sourcesDetails(root, input.sources, deps);
   }
@@ -130,10 +129,10 @@ function evidenceBlock(
   deps.markdown(section, items.join('\n')).classList.add('md');
 }
 
-function recordBlock(root: HTMLElement, record: string): void {
+function recordBlock(root: HTMLElement): void {
   const section = block(root, 'ui-finding-card-block--confidence', 'Record');
   const tags = appended(section, element('div', 'ui-memory-review-card-tags'));
-  tags.append(tag(record, 'neutral'), tag('Possibly stale', 'warning'));
+  tags.append(tag('Possibly stale', 'warning'));
 }
 
 // The folded Sources; its summary never takes focus.

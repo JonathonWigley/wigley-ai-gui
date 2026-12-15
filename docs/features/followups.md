@@ -851,6 +851,11 @@ User-facing features, those other work builds on first.
   `domain.json` (`manager_session` the seed manager) under the run home's `wigley-agents/domains/` and point
   `DECISION_DOMAINS_ROOT` at it, as the plan-ready-hold live check did by hand. Source: the plan-ready-hold live check.
 
+- **Forms refuse a record id in what the user reads** — *needs a feature plan*: the app draws no research or
+  decision id itself any more (a settle's notice shows its plain `reason`, the Memory Review card hides `record`), but
+  an agent can still write one into a question, finding or notice. `ask_round` could send back a form whose visible
+  fields hold an id; what counts as an id needs the user's word, since file names such as `R2.png` would match.
+
 ## Code cleanup
 
 Duplication and drift with no user-visible defect.
@@ -1590,3 +1595,8 @@ because the earlier items rewrite many of these tests anyway.
 - **Enforced-board tests not shown failing without their fix** — *agent-ready*: the new `chat-sessions` and `start` rows
   for kept notices were not run against the code before the fix, and check 3c's second result was driven only after a
   restart. Revert each fix in turn, show the row fail, and drive 3c's second result before a restart too.
+- **Gallery fails its minimum-width fit check** — *agent-ready*: `npm run selftest -- --plugin forms`, group
+  `forms: gallery`, step `␣zg fits the minimum width`, fails: the tool-row input and result samples overflow 168px
+  and the finding card's diff sample overflows 294px (`pre.ui-tool-row-input`, `pre.ui-tool-row-result`,
+  `pre.md-diff.ui-finding-card-diff`). Seen on 2026-12-14 in the forms-no-ids run, whose range touched none of those
+  samples.

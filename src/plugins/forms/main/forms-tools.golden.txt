@@ -253,7 +253,7 @@
               "record": {
                 "type": "string",
                 "pattern": "^[a-z0-9][a-z0-9-]*\\/D[1-9][0-9]*$",
-                "description": "The decision id the card reviews, such as managers/D7."
+                "description": "The decision id the card reviews, such as managers/D7. The card does not draw it."
               },
               "replacement": {
                 "type": "string",
@@ -306,7 +306,7 @@
               }
             }
           },
-          "description": "Stale recorded rules for the user to keep, discard or replace, one object per decision record. Each draws as a Memory Review card after the findings and before the questions: Memory Review: <title>, the summary, the intro, the rule, the evidence, the proposed wording when sent, If discarded beside the record, and the sources. The card offers Keep, Discard and, when replacement is sent, Replace; send no choices. Wording: the auri:forms skill."
+          "description": "Stale recorded rules for the user to keep, discard or replace, one object per decision record. Each draws as a Memory Review card after the findings and before the questions: Memory Review: <title>, the summary, the intro, the rule, the evidence, the proposed wording when sent, If discarded beside Possibly stale, and the sources. The card offers Keep, Discard and, when replacement is sent, Replace; send no choices. Wording: the auri:forms skill."
         },
         "questions": {
           "type": "array",
@@ -487,7 +487,7 @@
   },
   {
     "name": "pass_round",
-    "description": "Pass a form another session's agent asked, which the app holds for your review, to the user in this session. The app sends you a message naming each held form's round id, items and recommendations; name the round in round_id. In items, send one entry per answerable item but a look item and the app's repeat question, each carrying research: the searches you ran, the finding and decision ids you kept, and the settle test's outcome (settled, forked, send_back or no_hits). On an entry, change a recommendation where you know better: kind and index (1-based within that kind) name the item; recommend sets the recommended choice of a question, a finding or a memory review, rationale the rationale of a question or a memory review, and recommend_action a finding's recommended action (send recommend too when that action has choices). Or settle an item in the user's place with settle, beside no recommend, rationale or recommend_action: your pick and the cite line of the source it rests on, by the settle test in the auri:forms skill. The settled item leaves the user's form and shows on it as a Decided notice; the asking agent's call gets it answered with your pick, marked settled_by. A look item, an item with a choice that approves an action, a memory review and the app's repeat question are refused, since only the user answers them, and so is a call that would settle every answerable item: answer that form with answer_round. An entry with research alone keeps the asking agent's recommendation. A recommendation shows as the item's Recommended badge, never as a picked answer: the user's form holds only the user's own answers. note draws under the form's overview. The form shows in this session headed 'Form from <session>', and the user's answers come back to you for review before the asking agent gets them (release_round or return_round). Only the session the round is held for may pass it. A form holding a question with a look field needs looks, one entry per look question with the look critic's verdict. A fail is refused while that look has send-backs left: send the form back with send_back_round instead. Once a look has used its 2 send-backs, a fail passes, and the critic's verdict and checklist show under the item's rationale for the user to judge.",
+    "description": "Pass a form another session's agent asked, which the app holds for your review, to the user in this session. The app sends you a message naming each held form's round id, items and recommendations; name the round in round_id. In items, send one entry per answerable item but a look item and the app's repeat question, each carrying research: the searches you ran, the finding and decision ids you kept, and the settle test's outcome (settled, forked, send_back or no_hits). On an entry, change a recommendation where you know better: kind and index (1-based within that kind) name the item; recommend sets the recommended choice of a question, a finding or a memory review, rationale the rationale of a question or a memory review, and recommend_action a finding's recommended action (send recommend too when that action has choices). Or settle an item in the user's place with settle, beside no recommend, rationale or recommend_action: your pick, the cite line of the source it rests on and a plain reason for the user, by the settle test in the auri:forms skill. The settled item leaves the user's form and shows on it as a Decided notice with your reason; the asking agent's call gets it answered with your pick, marked settled_by. A look item, an item with a choice that approves an action, a memory review and the app's repeat question are refused, since only the user answers them, and so is a call that would settle every answerable item: answer that form with answer_round. An entry with research alone keeps the asking agent's recommendation. A recommendation shows as the item's Recommended badge, never as a picked answer: the user's form holds only the user's own answers. note draws under the form's overview. The form shows in this session headed 'Form from <session>', and the user's answers come back to you for review before the asking agent gets them (release_round or return_round). Only the session the round is held for may pass it. A form holding a question with a look field needs looks, one entry per look question with the look critic's verdict. A fail is refused while that look has send-backs left: send the form back with send_back_round instead. Once a look has used its 2 send-backs, a fail passes, and the critic's verdict and checklist show under the item's rationale for the user to judge.",
     "inputSchema": {
       "type": "object",
       "additionalProperties": false,
@@ -575,7 +575,8 @@
                 "additionalProperties": false,
                 "required": [
                   "choice",
-                  "cite"
+                  "cite",
+                  "reason"
                 ],
                 "properties": {
                   "choice": {
@@ -594,7 +595,11 @@
                   },
                   "cite": {
                     "type": "string",
-                    "description": "The cite line of the source the settle rests on: a current finding, a user decision or a line of the user's intent."
+                    "description": "The cite line of the source the settle rests on: a current finding, a user decision or a line of the user's intent. It goes to the asking agent and the saved review, never to the user."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "description": "One plain sentence the user reads on the Decided notice: why this pick, in plain words, with no research or decision id. It may say the pick is research backed."
                   }
                 },
                 "description": "Settles the item in the user's place; send it with no recommend, rationale or recommend_action."

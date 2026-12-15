@@ -85,7 +85,6 @@ const MEMORY_REVIEW: MemoryReviewCardInput = {
   evidence: [{ lead: 'Built', text: 'Workers ask directly.' }],
   ifDiscarded: 'Workers keep asking directly.',
   replacement: null,
-  record: 'managers/D9',
   sources: null,
 };
 

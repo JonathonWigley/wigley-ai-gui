@@ -53,7 +53,6 @@ function cardInput(
     ],
     ifDiscarded: 'Workers keep asking the user directly.',
     replacement: 'The manager relays only approvals.',
-    record: 'managers/D9',
     sources: 'Source text',
     ...overrides,
   };
@@ -214,10 +213,10 @@ describe('memoryReviewCard', () => {
     expect(withoutSources.querySelectorAll('details')).toEqual([]);
   });
 
-  it('memoryReviewCard_Record_DrawsTheIdAndPossiblyStaleTags', () => {
-    const root = drawn(cardInput({ record: 'managers/D9' }));
+  it('memoryReviewCard_Record_DrawsOnlyPossiblyStale', () => {
+    const root = drawn(cardInput());
 
     const [tags] = findAll(root, 'ui-memory-review-card-tags');
-    expect(texts(tags.children)).toEqual(['managers/D9', 'Possibly stale']);
+    expect(texts(tags.children)).toEqual(['Possibly stale']);
   });
 });

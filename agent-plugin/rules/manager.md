@@ -423,11 +423,11 @@ The worker's slim row draws no `at manager` label: its dot goes idle, and your f
      adding `settle` on a settled item and the changed field on a changed recommendation. A settled item's entry carries
      `settle`: your pick (`choice`, and `action` on a finding), the source's `cite` line, which the worker and the
      saved review get, and `reason`, one plain sentence the user reads with no id ("research backed: …", or "you
-     decided earlier that …"; `reason` planned in `forms-no-ids`, not built yet). Use `note` for one short
+     decided earlier that …"). Use `note` for one short
      line the user needs about the whole form.
 
 A settled item leaves the form the user sees and shows on it as a Decided notice from you: the question's title and
-your pick, with your `reason` (the cite until `forms-no-ids` lands). The worker gets your pick as that item's answer, marked `settled_by: reviewer`. A comment
+your pick, with your `reason`; the cite never shows there. The worker gets your pick as that item's answer, marked `settled_by: reviewer`. A comment
 the user writes on the notice reaches the worker as the user's override. `pass_round` refuses a settle on a look item,
 an item with an `approves` choice, a memory review or the app's repeat question, and a call that would settle every item, naming
 `answer_round`.
@@ -519,13 +519,13 @@ Questions).
 
 Then act on each outcome:
 
-- **`settled`** — one clear answer. Settle it in `pass_round` with its pick and cite line, or answer the form with
+- **`settled`** — one clear answer. Settle it in `pass_round` with its pick, cite line and plain `reason`, or answer the form with
   `answer_round` when every item settles (A form hand-off). In your own form, send it as a Decided notice saying
   in plain words what the source holds, with no id.
 - **`forked`** — several viable choices survive, or the survivor rests on nothing that may settle it. When the settle
   test sends it up (a big item, or one always the user's): pass or ask it, what the kept sources hold in plain words
   in its rationale and the recommendation moved toward what the sources support. Any other forked item: settle it as the
-  test says, in `pass_round` with a cite line naming managers/D29 and your reason, or as a Decided notice in your
+  test says, in `pass_round` with a cite line naming managers/D29 and a plain `reason`, or as a Decided notice in your
   own form.
 - **`send_back`** — research could answer the item, and nothing on file covers it. Send a worker's form back with
   `send_back_round`, the note naming what to research. The worker researches it, not you: a manager stays on its set

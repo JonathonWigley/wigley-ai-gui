@@ -156,11 +156,14 @@ export function isReviewResearchOutcome(
 }
 
 // A reviewer's settle of one item: the 1-based `choice` (0 for a finding
-// action without choices), the finding's `action`, and the `cite` its source.
+// action without choices), the finding's `action`, the `cite` its source, and
+// the `reason`, the one plain sentence the user reads on the Decided notice,
+// with no record id.
 export interface AgentFormSettle {
   choice: number;
   action?: string;
   cite: string;
+  reason: string;
 }
 
 // One item the reviewer answered itself: its kind, 1-based index and the

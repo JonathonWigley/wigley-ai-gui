@@ -110,7 +110,8 @@ export function createRoundType(
     readBody: (round, raw) => readFormBody(kinds(), round, raw),
     savedBody: (round, body) => savedBodyOf(kinds(), round, body),
     shownBody: (round, saved) => shownBodyOf(kinds(), round, saved),
-    settledForm: (round, items) => settledRound(kinds(), round, items),
+    settledForm: (round, items) =>
+      settledRound(kinds(), round, items, { requireReason: false }),
     returnedForm: (round, saved, callouts) =>
       savedReturnedRound(kinds(), round, saved, callouts),
     prefill: (_round, saved, finished) =>

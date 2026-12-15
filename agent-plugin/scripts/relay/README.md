@@ -144,9 +144,9 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   | `layout`       | no                | as for every item                                                                                 |
 
   The card draws the title, `summary` and `intro`, then The rule, Why it looks stale (the evidence as a bullet list,
-  each `lead` bold), the proposed wording when given, a row of If discarded beside the record id (stacked when
-  narrow), and Sources. The choices are fixed, in this order: 1 `Keep`, 2 `Discard`, 3 `Replace` (only with
-  `replacement`); a memory review sends no `choices`.
+  each `lead` bold), the proposed wording when given, a row of If discarded beside the Record block's Possibly stale tag
+  (stacked when narrow), and Sources. The choices are fixed, in this order: 1 `Keep`, 2 `Discard`, 3 `Replace` (only
+  with `replacement`); a memory review sends no `choices`.
 
   Each finding object — a review
   finding or deferred item that needs the user's decision — carries `origin`, which sets
@@ -261,14 +261,16 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   look form or a form with a memory review, which `answer_round` refuses; on a form with memory reviews it names
   each one as the user's alone, to send the reviewer's pick for as its `recommend` in `pass_round`.
 
-  An `items` entry with **`settle`** — `{ "choice": <1-based>, "action": "<action>", "cite": "<cite line>" }` —
-  settles that item in the user's place: `choice` is the reviewer's pick (`0` on a finding whose action has no
-  choices, as `answer_round` takes it), `action` (`fix_now`, `follow_up` or
-  `leave_it`) is required on a finding and refused on every other kind, and `cite` is the non-blank cite line of the source
-  the settle rests on. The entry then carries no `recommend`, `rationale` or `recommend_action`. The settled item
+  An `items` entry with **`settle`** — `{ "choice": <1-based>, "action": "<action>", "cite": "<cite line>", "reason":
+  "<one plain sentence>" }` — settles that item in the user's place: `choice` is the reviewer's pick (`0` on a finding
+  whose action has no choices, as `answer_round` takes it), `action` (`fix_now`, `follow_up` or
+  `leave_it`) is required on a finding and refused on every other kind, `cite` is the non-blank cite line of the source
+  the settle rests on, which goes to the asking agent (its answer's `notes`) and the saved review, and `reason`,
+  required and non-blank, is the one plain sentence the user reads on the notice, holding no record id. The entry then
+  carries no `recommend`, `rationale` or `recommend_action`. The settled item
   leaves the form the user sees and shows on it as a `Decided` notice, after the asking agent's notices: title
   `<item title>: <choice text>` (a finding: `<item title>: <action label>`, or `<item title>: <action label> — <choice
-  text>` when its action has choices), context `Settled in review: <pick>. Source: <cite>`. The asking call gets the item answered
+  text>` when its action has choices), context `Settled in review: <pick>. <reason>`. The asking call gets the item answered
   with the pick, marked `settled_by` (below). The call fails for a `settle` on a look
   item, on an item with a choice that `approves` an action, on a memory review, on the app's repeat question, and when every answerable
   item would be settled, naming `answer_round`.
@@ -529,7 +531,8 @@ a later one replacing them; `release_round` and `return_round` leave them as the
 `reviewed_by` is the reviewing session's id, the same kind as `session_id`, or `null` when
 that session had none yet. `review` holds `items` (from `pass_round`, the call's `items`, each with `kind`,
 `index`, its `research` as sent (`searches`, `findings`, `outcome`) and the `recommend`, `rationale` and
-`recommend_action` it set, or its `settle` (`choice`, `action` on a finding, `cite`); from `send_back_round`, its
+`recommend_action` it set, or its `settle` (`choice`, `action` on a finding, `cite`, `reason`, read as `''` in a form
+saved before `reason` existed); from `send_back_round`, its
 `items` entries in call order, each `kind`, `index` and `research`, the notes staying in `rework`; `[]` from
 `answer_round`), `answers` (`null` from `pass_round` and `send_back_round`; from `answer_round`, each `kind`, `index`,
 `research` as sent and
@@ -647,7 +650,8 @@ only when the form holds no questions.
   no form of its own connection reopens the session's newest form when an earlier
   connection left it open and no live session holds it, pre-filled from its file, and
   waits on it as on the open form: the relay's re-sent call after an app quit ends up here.
-  A form a reviewing session had already passed reopens shown to the user, with its settles, never held again.
+  A form a reviewing session had already passed reopens shown to the user, with its settles, never held again; a
+  settle saved before `reason` existed draws its notice as `Settled in review: <pick>.`.
   An open form that no longer parses gets the error result below, naming it left open.
 - **A finished, unreturned form the app can no longer parse** — its `args` fail the app's
   current parser (saved in an older shape): the form is not returned and not marked

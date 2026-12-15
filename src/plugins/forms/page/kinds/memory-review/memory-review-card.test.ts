@@ -137,7 +137,6 @@ describe('memoryReviewPageKind cardInput', () => {
         ],
         ifDiscarded: 'Push if discarded',
         replacement,
-        record: 'managers/D7',
         sources,
       });
       expect(input.choices).toEqual(

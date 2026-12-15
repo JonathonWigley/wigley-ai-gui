@@ -346,7 +346,7 @@ function decisionsReviewCandidates(): FactoryCandidate[] {
           },
           {
             lead: 'Contradicted',
-            text: '`managers/D21` says a worker asks the user directly.',
+            text: 'The rule on worker questions says a worker asks the user directly.',
           },
         ],
         if_discarded:
