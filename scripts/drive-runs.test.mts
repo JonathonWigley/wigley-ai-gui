@@ -15,6 +15,7 @@ import {
 } from '../src/contracts/session-host-protocol.ts';
 import {
   type HostEndDeps,
+  driveAppEnv,
   hostMayBeRunning,
   idleRunIds,
   quitRefusal,
@@ -331,4 +332,23 @@ describe('hostMayBeRunning', () => {
       }
     },
   );
+});
+
+describe('driveAppEnv', () => {
+  const options: StartOptions = {
+    packaged: false,
+    harness: 'fake',
+    systemStats: 'fake',
+    terminals: 'fake',
+    userConfig: false,
+  };
+
+  it('points intake at a folder inside the run home, never the real ledger root', () => {
+    const runDir = path.join(tmpdir(), 'drive-run');
+    const env = driveAppEnv(runDir, options);
+    expect(env.INTAKE_SESSIONS_ROOT).toBe(
+      path.join(runDir, 'home', 'intake-sessions'),
+    );
+    expect(env.WIGLEY_DRIVE_DIR).toBe(runDir);
+  });
 });

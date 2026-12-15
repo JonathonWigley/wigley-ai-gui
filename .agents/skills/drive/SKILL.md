@@ -122,6 +122,9 @@ A run folder holds `home/` (the app's home: config, plugin data, ui-state), `use
 (Chromium's profile), `screenshots/`, `videos/`, `app.log`, and `start.json` and `drive.json`
 (the CLI's records of the start and the running app).
 
+`start` also gives the app `INTAKE_SESSIONS_ROOT=<run>/home/intake-sessions`, so the workflow plugin's
+`intake task` writes stay in the run and never reach the user's `~/.local/state/intake/sessions/`.
+
 `home/` is the app's own idea of home: `start` leaves `HOME` in the app's environment as the CLI's,
 so a child that asks the system for the home reaches the user's. The real `docs_index.py` uses
 `Path.home()`, so a run that swaps it over the stand-in writes the user's

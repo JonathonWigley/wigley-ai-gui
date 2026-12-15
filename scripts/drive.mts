@@ -28,6 +28,7 @@ import {
   hostMayBeRunning,
   idleRunIds,
   isIdleRun,
+  driveAppEnv,
   QUIT_REMOVED_ENTRIES,
   quitRefusal,
   type RunFolder,
@@ -250,11 +251,7 @@ function spawnApp(runDir: string, options: StartOptions): number {
     shell,
     env: {
       ...process.env,
-      WIGLEY_DRIVE_DIR: path.resolve(runDir),
-      WIGLEY_DRIVE_HARNESS: options.harness,
-      WIGLEY_DRIVE_SYSTEM_STATS: options.systemStats,
-      // Unset for a start.json written before `--terminals`, which the app reads as fake.
-      WIGLEY_DRIVE_TERMINALS: options.terminals,
+      ...driveAppEnv(runDir, options),
     },
   });
   closeSync(log);

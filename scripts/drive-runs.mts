@@ -41,6 +41,23 @@ export interface StartOptions {
   userConfig: boolean;
 }
 
+// The environment `start` gives the app on top of the CLI's own. The app's
+// `intake task` writes would otherwise land in the user's real session ledgers
+// (`~/.local/state/intake/sessions/`), so `INTAKE_SESSIONS_ROOT` is a folder in
+// the run's `home/`, which `quit` deletes with it.
+export function driveAppEnv(
+  runDir: string,
+  options: StartOptions,
+): Record<string, string> {
+  return {
+    WIGLEY_DRIVE_DIR: path.resolve(runDir),
+    WIGLEY_DRIVE_HARNESS: options.harness,
+    WIGLEY_DRIVE_SYSTEM_STATS: options.systemStats,
+    WIGLEY_DRIVE_TERMINALS: options.terminals,
+    INTAKE_SESSIONS_ROOT: path.resolve(runDir, 'home', 'intake-sessions'),
+  };
+}
+
 // The ids of `runs` a start of `startingRun` deletes: each other idle run with
 // no live app and no session host that may still be listening.
 export function idleRunIds(
