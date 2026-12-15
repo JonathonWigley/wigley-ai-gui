@@ -52,6 +52,7 @@ import {
   type CardId,
   cardRefOf,
   EMPTY_MANAGERS_STATE,
+  type HeldWaits,
   type Initiative,
   type ManagersChannel,
   type ManagersMainEvents,
@@ -70,7 +71,12 @@ import { managersManifest } from '../manifest';
 import { AGENT_GUARD_HOOK, createAgentGuard } from './agent-guard';
 import { createBoardWriter } from './board-writer';
 import { createCapture } from './capture';
-import { type BoardEvent, cardChangesOf, isFormWithUser } from './card-moves';
+import {
+  type BoardEvent,
+  type CardChange,
+  cardChangesOf,
+  isFormWithUser,
+} from './card-moves';
 import { createCardSync } from './card-sync';
 import { createCompletionNotice } from './completion-notice';
 import { registerDemoSteps } from './demo-steps';
@@ -197,6 +203,18 @@ function isAllPushed(facts: SessionFacts): boolean {
     )
   );
 }
+
+type WorkerWaitsSource = Extract<CardChange, { kind: 'wants' }>['source'];
+
+const WORKER_WAITS_SOURCES: readonly WorkerWaitsSource[] = [
+  'workerForm',
+  'stage',
+];
+
+const WORKER_WAITS: Readonly<Record<WorkerWaitsSource, HeldWaits>> = {
+  workerForm: { kind: 'answer', text: null },
+  stage: { kind: 'review', text: null },
+};
 
 // The board event a stage review's change makes; null for a change that moves no card.
 function reviewEventOf(
@@ -977,19 +995,48 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const workerCardsOf = (rowId: string): readonly CardId[] =>
       Object.hasOwn(real.workers, rowId) ? cardSync.cardsOf(rowId) : [];
 
+    const isFormOpenWithUser = (rowId: string): boolean =>
+      isFormWithUser(held.get(rowId), forms.hasOpenForm(rowId));
+
+    const isWaitingAs = (source: WorkerWaitsSource, rowId: string): boolean => {
+      if (source === 'workerForm') {
+        return isFormOpenWithUser(rowId);
+      }
+      const flow = flows.get(rowId);
+      return flow !== undefined && isHeldForReview(flow);
+    };
+
+    // The want `source` holds on `card` from every real worker linked to it but `exceptRow`, as each stands now.
+    const workerWaitsOn = (
+      source: WorkerWaitsSource,
+      card: CardId,
+      exceptRow: string | null,
+    ): HeldWaits | null => {
+      const isWaited = cardSync
+        .rowsOf(card)
+        .some(
+          (rowId) =>
+            rowId !== exceptRow &&
+            Object.hasOwn(real.workers, rowId) &&
+            isWaitingAs(source, rowId),
+        );
+      return isWaited ? WORKER_WAITS[source] : null;
+    };
+
     // Hands the card sync each change `event` makes on a real worker's cards: a want to set or end, or an event.
     const changeCards = (rowId: string, event: BoardEvent): void => {
       for (const change of cardChangesOf(event, workerCardsOf(rowId))) {
         if (change.kind === 'wants') {
-          cardSync.setWaits(change.source, change.card, change.waits);
+          cardSync.setWaits(
+            change.source,
+            change.card,
+            change.waits ?? workerWaitsOn(change.source, change.card, rowId),
+          );
         } else {
           void cardSync.event(change.move);
         }
       }
     };
-
-    const isFormOpenWithUser = (rowId: string): boolean =>
-      isFormWithUser(held.get(rowId), forms.hasOpenForm(rowId));
 
     const followFormWithUser = (rowId: string): void => {
       changeCards(rowId, {
@@ -1799,36 +1846,23 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       setReal(state);
     });
 
-    // Sets each real worker's form and held-review wants from what holds now, ends each worker want nothing holds, then
-    // reconciles the managers' form wants.
+    // Sets or ends each real worker's form and held-review wants on its cards from what holds now, ends each worker want
+    // on a card no real worker holds, then reconciles the managers' form wants.
     const reconcileFormCardWaits = (): void => {
-      const withForm = new Set<CardId>();
-      const underReview = new Set<CardId>();
+      const linked = new Set<CardId>();
       for (const rowId of Object.keys(real.workers)) {
-        followFormWithUser(rowId);
-        const isWithUser = isFormOpenWithUser(rowId);
-        const flow = flows.get(rowId);
-        const isUnderReview = flow !== undefined && isHeldForReview(flow);
-        if (isUnderReview) {
-          changeCards(rowId, { kind: 'stageHeld' });
-        }
-        for (const card of cardSync.cardsOf(rowId)) {
-          if (isWithUser) {
-            withForm.add(card);
-          }
-          if (isUnderReview) {
-            underReview.add(card);
+        for (const source of WORKER_WAITS_SOURCES) {
+          for (const card of cardSync.cardsOf(rowId)) {
+            cardSync.setWaits(source, card, workerWaitsOn(source, card, null));
+            linked.add(card);
           }
         }
       }
-      for (const card of cardSync.cardsWaitedBy('workerForm')) {
-        if (!withForm.has(card)) {
-          cardSync.setWaits('workerForm', card, null);
-        }
-      }
-      for (const card of cardSync.cardsWaitedBy('stage')) {
-        if (!underReview.has(card)) {
-          cardSync.setWaits('stage', card, null);
+      for (const source of WORKER_WAITS_SOURCES) {
+        for (const card of cardSync.cardsWaitedBy(source)) {
+          if (!linked.has(card)) {
+            cardSync.setWaits(source, card, null);
+          }
         }
       }
       formCardWaits.reconcile(formsCards.all());
@@ -1866,6 +1900,13 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         store,
         usage: api.state.read(usageSnapshotSlot),
         cardsOf: freshDomainCardsOf,
+        listedCardsOf: (managerId) =>
+          initiativesByRow(
+            listedInitiatives,
+            real,
+            [...rows.all().values()],
+            moving,
+          )[managerId] ?? [],
         managers: () => Object.keys(real.managers),
         profileOf: (rowId) => chat.profileOf(rowId),
         mailbox,

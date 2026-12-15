@@ -13,7 +13,7 @@ export const ROUTE_GATE_HOOK = 'managers.routeGate';
 const MAX_NUDGES = 2;
 
 // The hook script gives up 3 s after it starts; this leaves the relay hop its second.
-const CARDS_DEADLINE_MS = 2_000;
+export const CARDS_DEADLINE_MS = 2_000;
 
 // The longest quote of a card's text in a block line, in code points.
 const QUOTE_MAX = 120;

@@ -4706,12 +4706,15 @@ describe('managersMainPart', () => {
   // reaches a demo row, an unlinked or another manager's worker, a copy, dropped or later receipt closes a card, a
   // result is closed unpushed or on facts that never came, a worker's close loses the cards read at the receipt, a
   // notice names a card whose close was not written, a link or event a read still lacks is not sent again, a not-yet
-  // write is sent again before its card changes, or a refused one does not reach the card's manager.
+  // write is sent again before its card changes, a refused one does not reach the card's manager, or one worker's event
+  // ends a want another worker on the card still holds.
   it.each<{
     given: string;
     facts?: 'unpushed' | 'never' | 'rejects' | 'held';
     // The cards the saved wants link to `w`, `[CARD]` by default.
     cards?: string[];
+    // `n` is a worker of `m` too, linked to `CARD`.
+    secondWorker?: true;
     items?: Record<string, unknown>[];
     outcomes?: [string[], ScriptedOutcome][];
     // The act runs once chat's restore settled, before the first list.
@@ -4961,6 +4964,57 @@ describe('managersMainPart', () => {
         linkArgs('I1', 'w'),
         clearArgs('I1', 'answer'),
         unlinkArgs('I1', 'w'),
+      ],
+    },
+    {
+      given:
+        'two workers on one card, one with its form with the user while the other runs a tool',
+      secondWorker: true,
+      act: async (part) => {
+        part.openForms.add('w');
+        await part.emit('chat.agentEvent', toolFinished('w'));
+        await part.emit('chat.agentEvent', toolFinished('n'));
+      },
+      writes: [
+        linkArgs('I1', 'w'),
+        linkArgs('I1', 'n'),
+        waitsArgs('I1', 'answer'),
+      ],
+    },
+    {
+      given:
+        'two workers on one card, one with its form with the user while the other closes',
+      secondWorker: true,
+      act: async (part) => {
+        part.openForms.add('w');
+        await part.emit('chat.agentEvent', toolFinished('w'));
+        part.rows.delete('n');
+        await part.emit('sessions.closed', { sessionId: 'n' });
+      },
+      writes: [
+        linkArgs('I1', 'w'),
+        linkArgs('I1', 'n'),
+        waitsArgs('I1', 'answer'),
+        linkArgs('I1', 'w'),
+        unlinkArgs('I1', 'n'),
+        waitsArgs('I1', 'answer'),
+      ],
+    },
+    {
+      given:
+        'two workers on one card, both held for review while one is released',
+      secondWorker: true,
+      act: async (part) => {
+        const flows = part.state.publish(workflowFlowsSlot);
+        flows.set('w', heldStageFlow('w'));
+        flows.set('n', heldStageFlow('n'));
+        flows.set('n', heldStageFlow('n', { state: 'released' }));
+        await flush();
+      },
+      writes: [
+        linkArgs('I1', 'w'),
+        linkArgs('I1', 'n'),
+        waitsArgs('I1', 'review'),
       ],
     },
     {
@@ -5351,7 +5405,11 @@ describe('managersMainPart', () => {
       roles: { m: 'manager', p: 'manager' },
       file: JSON.stringify({
         ...TWO_MANAGERS,
-        wants: wantsWith({ w: row.cards ?? [CARD] }),
+        workers: row.secondWorker ? { w: 'm', n: 'm' } : TWO_MANAGERS.workers,
+        wants: wantsWith({
+          w: row.cards ?? [CARD],
+          ...(row.secondWorker ? { n: [CARD] } : {}),
+        }),
       }),
       factsOf,
     });
@@ -5513,10 +5571,13 @@ describe('managersMainPart', () => {
   });
 
   // Breaks if a start keeps a linked card's `answer` or `review` waits that no form or held review is behind, or clears
-  // one whose worker's form is still with the user.
+  // one whose worker's form is still with the user, another worker on the card included.
   it.each<{
     given: string;
+    // Whether `w`'s form is with the user.
     isFormOpen: boolean;
+    // `n` is a worker of `m` too, linked to `CARD` with no form open.
+    secondWorker?: true;
     // The saved waits wants, by card and source.
     savedWaits?: Record<string, unknown>;
     waits: { kind: string; text: string | null }[];
@@ -5541,13 +5602,24 @@ describe('managersMainPart', () => {
       waits: [{ kind: 'review', text: null }],
       writes: [clearArgs('I1', 'review')],
     },
+    {
+      given: "two workers on one card, the first's form with the user",
+      isFormOpen: true,
+      secondWorker: true,
+      waits: [{ kind: 'answer', text: 'Pick a name' }],
+      writes: [waitsArgs('I1', 'answer')],
+    },
   ])('boardWiring_StartReconcilesFormWaits: $given', async (row) => {
     const part = await startPart({
       rows: ROWS,
       roles: { m: 'manager' },
       file: JSON.stringify({
         ...LINKED,
-        wants: wantsWith({ w: [CARD] }, row.savedWaits),
+        workers: row.secondWorker ? { w: 'm', n: 'm' } : LINKED.workers,
+        wants: wantsWith(
+          { w: [CARD], ...(row.secondWorker ? { n: [CARD] } : {}) },
+          row.savedWaits,
+        ),
       }),
     });
     if (row.isFormOpen) {

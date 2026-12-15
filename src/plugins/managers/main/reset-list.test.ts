@@ -82,6 +82,8 @@ interface Setup {
   saveRejects?: boolean;
   // The fresh read; by default each manager's `cards`, resolved at once.
   cardsOf?: (managerId: string) => Promise<readonly Initiative[]>;
+  // The cards of the watch's listed snapshot; none by default.
+  listed?: readonly Initiative[];
 }
 
 // The list over a real slot store's `usage.snapshot`, each manager's cards, a fake store and mailbox that record each
@@ -114,6 +116,7 @@ function startList(setup: Setup) {
     cardsOf:
       setup.cardsOf ??
       ((managerId) => Promise.resolve(managers[managerId]?.cards ?? [])),
+    listedCardsOf: () => setup.listed ?? [],
     managers: () => Object.keys(managers),
     profileOf: (rowId) => managers[rowId]?.profile ?? null,
     mailbox: {
@@ -403,12 +406,14 @@ describe('createResetList', () => {
   });
 
   // Breaks if a failed or slow fresh read sends nothing or goes unlogged, a later fresh read loses to the last one, a
-  // manager with no earlier read gets a list, or a list goes out after dispose or to a manager gone during the read.
+  // manager with no earlier read gets other than the listed snapshot's cards, or a list goes out after dispose or to a
+  // manager gone during the read.
   it.each<{
     case: string;
     // The second reset's read: fresh cards, a rejection, or one that never settles.
     second: readonly Initiative[] | 'reject' | 'hang';
     firstRead: boolean;
+    listed?: readonly Initiative[];
     during?: (list: List) => void;
     sends: (readonly string[])[];
     lines: string[];
@@ -445,6 +450,20 @@ describe('createResetList', () => {
       ],
     },
     {
+      case: 'a rejecting read with no earlier one, the listed snapshot holding cards',
+      second: 'reject',
+      firstRead: false,
+      listed: [I3, I5, I7],
+      sends: [
+        ['managers/I3', 'managers/I7'],
+        ['managers/I3', 'managers/I7'],
+      ],
+      lines: [
+        'reset list: cards of m not read fresh: intake exited 1',
+        'reset list: cards of m not read fresh: intake exited 1',
+      ],
+    },
+    {
       case: 'dispose during the read',
       second: [I7],
       firstRead: true,
@@ -468,6 +487,7 @@ describe('createResetList', () => {
     const list = startList({
       now: T - HOUR,
       plans: [plan('main', [row('five_hour', T), row('seven_day', T + HOUR)])],
+      listed: testCase.listed,
       cardsOf: () => {
         if (!isFirstRead) {
           return second.promise;

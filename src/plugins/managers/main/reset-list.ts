@@ -9,12 +9,10 @@ import type { MailboxMainExports } from '../../mailbox/contract';
 import type { UsageSnapshot } from '../../usage/contract';
 import type { Initiative } from '../contract';
 import type { ManagersStore, ResetsRecord, RowResets } from './managers-store';
+import { CARDS_DEADLINE_MS } from './route-gate';
 import { sendEvent } from './send-event';
 
 const LABEL_MAX = 200;
-
-// The route gate's bound on a cards read.
-const CARDS_DEADLINE_MS = 2_000;
 
 const NO_RESETS: RowResets = { ahead: null, sent: null };
 
@@ -25,6 +23,8 @@ export interface ResetListDeps {
   usage: SlotReader<UsageSnapshot>;
   // A fresh read of a real manager's cards.
   cardsOf(managerId: string): Promise<readonly Initiative[]>;
+  // A real manager's cards in the watch's last listed snapshot.
+  listedCardsOf(managerId: string): readonly Initiative[];
   // The real manager rows, as `managers.state` holds them now.
   managers(): readonly string[];
   // A row's profile name (chat's `profileOf`); null when chat holds no such row.
@@ -158,8 +158,8 @@ export function resetListText(
 
 // Sends each manager its cards parked until the reset once per plan usage reset of its profile, at the timer armed for
 // the earliest reset ahead or at a usage snapshot change, and at creation for a reset that passed while the app was
-// closed. The list comes from a fresh cards read, or from the manager's last read when the fresh one fails or takes
-// past `CARDS_DEADLINE_MS`.
+// closed. The list comes from a fresh cards read; when that fails or takes past `CARDS_DEADLINE_MS`, from the manager's
+// last fresh read, or from the watch's last listed snapshot when it has none.
 export function createResetList(deps: ResetListDeps): { dispose(): void } {
   const handled = new Set<string>();
   const lastCards = new Map<string, readonly Initiative[]>();
@@ -185,7 +185,7 @@ export function createResetList(deps: ResetListDeps): { dispose(): void } {
       failure = errorText(error);
     }
     deps.log(`reset list: cards of ${managerId} not read fresh: ${failure}`);
-    return lastCards.get(managerId) ?? [];
+    return lastCards.get(managerId) ?? deps.listedCardsOf(managerId);
   };
 
   const sendList = async (managerId: string, resetAt: number) => {

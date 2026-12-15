@@ -298,6 +298,9 @@ out. The one place a read gates a send, the reset list, takes a fresh read first
   | a `result` whose `You need to:` line holds an item beginning `install` | also an install card (The completion notice and install cards) |
   | it is closed with no result | nothing: the card stays open for the manager |
 
+  A card several workers hold follows every one of them: it waits `answer` while any of their forms is with the user
+  and `review` while any of their stages is held for review, so one worker's event never ends another's want.
+
 - **The manager's own forms**: `ask_round` from a manager takes `cards` too. Those cards wait on the user (`answer`)
   while the form is open, so a question the manager asks shows on the card it is about.
 - **Renumbered ids**: when the background pusher's merge renumbers a card id, store-git logs it with a rising `seq`, and
@@ -401,7 +404,8 @@ Work the user puts off until a token reset sits on a list the app brings back at
   passes, the app reads the manager's ledgers again (the watch's `refresh`) and sends the manager one `reset-list`
   mailbox event naming each card that read shows parked until the reset, so a card the manager just reopened or
   parked is not missed or listed by a lagging read. When that read fails or takes over 2 s, the app logs it and
-  sends from the last cards it read for that manager. The kind is
+  sends from the last cards it read fresh for that manager, or, with none, from that manager's cards in the watch's
+  last listed snapshot. The kind is
   `interrupt`, so it starts a resting manager. A reset that passed while the app was closed is sent at the next start:
   the app keeps the time of the last reset it sent, and sends when the latest passed `resetsAt` is newer.
 - **What the manager does**: goes over the list with the user before starting any of it. It starts a card at the
