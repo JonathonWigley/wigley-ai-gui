@@ -722,8 +722,8 @@ export interface AgentHarness {
   // first; [] when none.
   listProjects(profileDir: string | null): Promise<ProjectFolder[]>;
   // The extra working folders `projectDir`'s own config grants its sessions beyond `projectDir`, as full normalized
-  // paths; folders a profile grants every project are not among them. [] when none, and when the config cannot be
-  // read, which the adapter logs. Never rejects.
+  // paths; folders a profile grants every project are not among them. [] when none; a config file that cannot be read
+  // holds none, which the adapter logs, and the others still count. Never rejects.
   extraFolders(projectDir: string): Promise<string[]>;
   // Runs one poll of `profileDir`'s plan usage, or rejects with the reason.
   planUsage(profileDir: string | null): Promise<PlanUsage>;

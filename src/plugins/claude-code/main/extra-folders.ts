@@ -25,7 +25,10 @@ export async function readExtraFolders(
     try {
       text = await readIfPresent(deps.files, path);
     } catch (error) {
-      deps.log('claude', `extra folders not read: ${errorText(error)}`);
+      deps.log(
+        'claude',
+        `extra folders not read from ${path}: ${errorText(error)}`,
+      );
       continue;
     }
     if (text === null) {

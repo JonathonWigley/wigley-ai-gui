@@ -63,6 +63,30 @@ describe('readExtraFolders', () => {
     },
   );
 
+  it('readExtraFolders_FileUnreadable_LogsItsPathAndReadsTheOther', async () => {
+    const memory = createMemoryFiles();
+    await memory.write(`${PROJECT}/.claude/settings.local.json`, grants('/a'));
+    const shared = `${PROJECT}/.claude/settings.json`;
+    const logged: string[] = [];
+    const folders = await readExtraFolders(
+      {
+        files: {
+          ...memory,
+          read: (path) =>
+            path === shared
+              ? Promise.reject(new Error('EACCES'))
+              : memory.read(path),
+        },
+        paths: posixPaths,
+        homeDir: HOME,
+        log: (_source, message) => logged.push(message),
+      },
+      PROJECT,
+    );
+    expect(folders).toEqual(['/a']);
+    expect(logged).toEqual([`extra folders not read from ${shared}: EACCES`]);
+  });
+
   it('readExtraFolders_FileNotJson_LogsAndReadsTheOther', async () => {
     const { folders, logged } = await readWith({
       [`${PROJECT}/.claude/settings.json`]: '{not json',

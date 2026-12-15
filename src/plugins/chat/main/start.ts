@@ -44,6 +44,7 @@ import {
   chatCommandsSlot,
   chatControlsSlot,
   chatEntriesSlot,
+  type ChatProject,
   type ChatMainEvents,
   type ChatMainExports,
   chatQueuedSlot,
@@ -651,6 +652,15 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       (sessionId === null ? null : profileOf(sessionId)) ??
       defaultHarnessProfile();
     const launchChecks = createLaunchChecks(services.log);
+    const extraFoldersByProjectProfile = async (
+      project: ChatProject,
+      root: string,
+    ): Promise<readonly string[]> => {
+      const profile = project.profile ?? defaultHarnessProfile();
+      const harness =
+        profile === null ? null : harnessOfProfile(harnesses, profile);
+      return harness === null ? [] : harness.extraFolders(root);
+    };
     sessions.contributeTools(
       [START_SESSION_TOOL],
       startSessionToolSession({
@@ -667,8 +677,6 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         projects: () => projects,
         isAbsolute: (folder) => services.paths.isAbsolute(folder),
         stat: (folder) => services.files.stat(folder),
-        // Each project's extra folders as the harness of its own profile,
-        // else of chat's default profile, reads them; none without a harness.
         extraFolderOwner: (folder) =>
           extraFolderOwner(
             folder,
@@ -676,12 +684,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
             (pool) => poolProvider()?.folders(pool) ?? [],
             services.homeDir,
             services.paths,
-            async (project, root) => {
-              const profile = project.profile ?? defaultHarnessProfile();
-              const harness =
-                profile === null ? null : harnessOfProfile(harnesses, profile);
-              return harness === null ? [] : harness.extraFolders(root);
-            },
+            extraFoldersByProjectProfile,
           ),
         launchRefusal: (input) => launchChecks.refusal(input),
         log: services.log,
