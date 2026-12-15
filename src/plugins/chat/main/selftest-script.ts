@@ -32,6 +32,7 @@ import {
   isFakeAgentHarness,
   markRun,
   type RunMark,
+  sendTexts,
 } from '../../../shared/fake-agent-harness';
 import {
   SAMPLE_FLOWCHART_VISUAL,
@@ -127,8 +128,13 @@ interface ChatSelfTestResult {
   // The fixture's permission decision; null when no fake process was found to
   // ask it through.
   permission: PermissionDecision | null;
-  // Null when no fake process was found to join.
-  round: ToolResult | null;
+  // The ask_round call's result, which in a session chat owns returns at
+  // once with outcome open; null when no fake process was found to join.
+  opened: ToolResult | null;
+  // The collect_last_round call's result, made once the app's wake naming the
+  // opened round reached the fake process; null when no wake came before the
+  // process ended, or the open returned no round id.
+  collected: ToolResult | null;
   harnessReturn: HarnessReturnRun;
 }
 
@@ -1377,7 +1383,8 @@ const SCROLLS_ITSELF = [
 ];
 
 // The calls the steps cause on the fixture's fake process, in order.
-const EXPECTED_CALLS: FakeAgentCall[] = [
+// `wakeText` is the app's wake for the submitted form, which names its round id.
+const expectedCalls = (wakeText: string): FakeAgentCall[] => [
   { method: 'send', text: 'hoki', imageCount: 0 },
   { method: 'send', text: 'hello', imageCount: 0 },
   { method: 'send', text: 'one\ntwo', imageCount: 0 },
@@ -1399,6 +1406,7 @@ const EXPECTED_CALLS: FakeAgentCall[] = [
     requestId: 'fake-permission-1',
     decision: { allowed: true, reason: null },
   },
+  { method: 'send', text: wakeText, imageCount: 0 },
   { method: 'send', text: FAKE_TOOL_TEXT, imageCount: 0 },
   { method: 'send', text: FAKE_STEPS_TEXT, imageCount: 0 },
   { method: 'interrupt' },
@@ -1478,8 +1486,48 @@ function selftestProcess(
   return records.at(-1) ?? null;
 }
 
+// A forms tool result's round id, or null when it names none.
+function roundIdOf(result: ToolResult): string | null {
+  const roundId = result.structuredContent?.round_id;
+  return typeof roundId === 'string' ? roundId : null;
+}
+
+// The text the record's process was sent that names `roundId`: the app's wake
+// for that form.
+function wakeTextOf(
+  record: FakeAgentProcessRecord,
+  roundId: string | null,
+): string | undefined {
+  return roundId === null
+    ? undefined
+    : sendTexts(record).find((text) => text.includes(`round_id ${roundId}`));
+}
+
+// The round's problems: the open returns outcome open, the wake reaches the
+// session, and the collect then returns the submitted answers.
+function roundProblems(
+  opened: ToolResult,
+  collected: ToolResult | null,
+): string[] {
+  if (opened.isError === true) {
+    return [`ask_round failed: ${opened.content[0]?.text}`];
+  }
+  const openOutcome = opened.structuredContent?.outcome;
+  if (openOutcome !== 'open') {
+    return [`ask_round outcome ${String(openOutcome)}, not open`];
+  }
+  if (collected === null) {
+    return [`no wake named round ${String(roundIdOf(opened))}`];
+  }
+  if (collected.isError === true) {
+    return [`collect_last_round failed: ${collected.content[0]?.text}`];
+  }
+  const outcome = collected.structuredContent?.outcome;
+  return outcome === 'submitted' ? [] : [`form outcome ${String(outcome)}`];
+}
+
 function fixtureProblems(
-  { harness, permission, round }: ChatSelfTestResult,
+  { harness, permission, opened, collected }: ChatSelfTestResult,
   process: FakeAgentProcessRecord | null,
   projectDir: string,
 ): string[] {
@@ -1493,18 +1541,14 @@ function fixtureProblems(
   if (!isAllowed) {
     problems.push(`permission answer ${JSON.stringify(permission)}`);
   }
-  if (process === null || round === null) {
+  if (process === null || opened === null) {
     problems.push(`no fake process for ${projectDir}`);
     return problems;
   }
-  const outcome = round.structuredContent?.outcome;
-  if (round.isError === true) {
-    problems.push(`ask_round failed: ${round.content[0]?.text}`);
-  } else if (outcome !== 'submitted') {
-    problems.push(`form outcome ${String(outcome)}`);
-  }
+  problems.push(...roundProblems(opened, collected));
+  const wakeText = wakeTextOf(process, roundIdOf(opened)) ?? '(no wake)';
   const calls = JSON.stringify(process.calls);
-  if (calls !== JSON.stringify(EXPECTED_CALLS)) {
+  if (calls !== JSON.stringify(expectedCalls(wakeText))) {
     problems.push(`fake calls ${calls}`);
   }
   if (!process.ended) {
@@ -1606,8 +1650,9 @@ interface SelfTestProjects {
 // permission request through the fake that started the self-test's process,
 // which the steps allow; the
 // answer asks a forms round there over a relay that joins the session, which
-// the steps submit. The result is the decision, the round's reply and the
-// self-test project's folder; problems reads the fake processes, whose records
+// opens at once and the steps submit; the app's wake for the submit reaches
+// the session, and the round is then collected. The result is the decision,
+// the open's and the collect's replies and the self-test project's folder; problems reads the fake processes, whose records
 // the steps keep changing in place, when it runs, reading only the records this
 // run added. The run waits on the session's Chat tab being shown. A
 // fixture send gate, registered here once for every run, holds a send to the
@@ -1699,6 +1744,23 @@ export function chatSelfTestScript(deps: ChatSelfTestDeps): SelfTestScript {
           ),
       `${IMAGES_PROJECT_NAME}'s hold turn never ran`,
     );
+  }
+
+  // Whether the app's wake naming `roundId` reaches `record`'s process, asked
+  // every WAIT_POLL_MS: true once it does, false once the process ends
+  // without it. The steps submit the form well after it opens, so no fixed
+  // timeout fits; the process ends with the steps.
+  async function wokenFor(
+    record: FakeAgentProcessRecord,
+    roundId: string,
+  ): Promise<boolean> {
+    while (wakeTextOf(record, roundId) === undefined) {
+      if (record.ended) {
+        return false;
+      }
+      await new Promise((resolve) => setTimeout(resolve, WAIT_POLL_MS));
+    }
+    return true;
   }
 
   // Asks `holds` every WAIT_POLL_MS until it is true; throws `failure` once
@@ -1817,7 +1879,8 @@ export function chatSelfTestScript(deps: ChatSelfTestDeps): SelfTestScript {
           selftest,
           harness: rowHarness,
           permission: decision,
-          round: null,
+          opened: null,
+          collected: null,
           harnessReturn,
         };
       }
@@ -1828,16 +1891,27 @@ export function chatSelfTestScript(deps: ChatSelfTestDeps): SelfTestScript {
         rowId: id,
       });
       previousRelay = relay;
-      const round = await relay.call(
+      const opened = await relay.call(
         'ask_round',
         chatRound(run),
         toolCallContext(),
       );
+      const roundId = roundIdOf(opened);
+      const isWoken =
+        roundId !== null && (await wokenFor(process, roundId));
+      const collected = isWoken
+        ? await relay.call(
+            'collect_last_round',
+            { round_id: roundId },
+            toolCallContext(),
+          )
+        : null;
       return {
         selftest,
         harness: rowHarness,
         permission: decision,
-        round,
+        opened,
+        collected,
         harnessReturn,
       };
     });
