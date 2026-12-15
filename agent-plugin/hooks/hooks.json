@@ -116,7 +116,7 @@
           },
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/completion-check/hook.py\" stop || true",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/scripts/hold-reminder/hook.py\" stop || true",
             "timeout": 5
           },
           {

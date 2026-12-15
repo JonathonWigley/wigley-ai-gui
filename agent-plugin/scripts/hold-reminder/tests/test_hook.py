@@ -57,7 +57,7 @@ class MainTests(unittest.TestCase):
                 app = self.start_app(f"app-{index}", answer)
                 self.assertEqual(self.run_main(STOP_INPUT, self.env), (0, expected))
                 hello, request = app.next_received()
-                self.assertEqual((hello["hook"], hello["row_id"]), ("managers.completionCheck", "row-7"))
+                self.assertEqual((hello["hook"], hello["row_id"]), ("managers.holdReminder", "row-7"))
                 self.assertEqual(request, {"mode": "stop"})
 
     def test_request_carries_the_last_assistant_text(self):

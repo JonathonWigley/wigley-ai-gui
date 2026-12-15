@@ -847,23 +847,24 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
     `docs/features/feature-contributions/design.md` § The Checklist flow gives the fields' meaning. Its `bash` mode
     asks no app: it denies a subagent's (`agent_id` set) Bash call that writes with `intake task`, since the
     subagent's shell inherits the main agent's `WIGLEY_SESSION_ROW`.
-  - the completion-check hook (`scripts/completion-check/hook.py stop`, hook `managers.completionCheck`, request
-    `{ "mode": "stop" }`), which reads the reply `{ "remind": bool, "text"?: str }` and, for `remind: true` with a
-    non-blank `text`, prints `{"decision": "block", "reason": <text>}` so the manager's turn continues once. It asks
+  - the hold-reminder hook (`scripts/hold-reminder/hook.py stop`, hook `managers.holdReminder`, request
+    `{ "mode": "stop", "reply"?: str }`, `reply` the turn's last assistant text when Claude Code gives one), which
+    reads the reply `{ "remind": bool, "text"?: str }` and, for `remind: true` with a non-blank `text`, prints
+    `{"decision": "block", "reason": <text>}` so the held manager's turn continues once to name the stop hold. It asks
     only for an app session's main agent (`WIGLEY_SESSION_ROW` set, no `agent_id`) on a stop that is not already the
     continuation of a block (`stop_hook_active` not true).
   - the route-gate hook (`scripts/route-gate/hook.py stop`, hook `managers.routeGate`, request `{ "mode": "stop" }`),
-    which reads the reply `{ "remind": bool, "text"?: str }` and prints the same block as the completion-check hook. It
+    which reads the reply `{ "remind": bool, "text"?: str }` and prints the same block as the hold-reminder hook. It
     asks only for an app session's main agent, never for a subagent, and asks even when `stop_hook_active` is true,
     since the gate's second nudge comes on the continuation of the first. The app answers only for a real manager.
   - the stop-gate hook (`scripts/stop-gate/hook.py stop`, hook `managers.stopGate`, request `{ "mode": "stop" }`),
-    which reads the same reply and prints the same block as the completion-check hook. It asks only for an app
+    which reads the same reply and prints the same block as the hold-reminder hook. It asks only for an app
     session's main agent, never for a subagent, and asks even when `stop_hook_active` is true, since the gate's second
     nudge comes on the continuation of the first. The app answers only for a manager's worker.
   - the approval-stop hook (`scripts/approval-stop/hook.py denied|stop`, hook `workflow.approvalStop`, requests
     `{ "mode": "denied", "tool"?: str }` and `{ "mode": "stop" }`), which reads the reply `{ "remind": bool, "text"?: str }`.
     Its `denied` mode runs on Claude Code's `PermissionDenied` event, sends the denied call's `tool_name` as `tool`, and
-    prints nothing. Its `stop` mode prints the same block as the completion-check hook. Both ask only for an app
+    prints nothing. Its `stop` mode prints the same block as the hold-reminder hook. Both ask only for an app
     session's main agent (`WIGLEY_SESSION_ROW` set, no `agent_id`), and `stop` asks even when `stop_hook_active` is
     true, since the app keeps the once-per-turn limit. The app clears a turn's mark at the harness's next turn start,
     or once a form the user answers finishes ok after the denial (`docs/features/workflow/design.md`).

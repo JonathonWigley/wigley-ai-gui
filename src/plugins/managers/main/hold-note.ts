@@ -1,5 +1,13 @@
 import type { SendPrefix } from '../../chat/contract';
+import type { HookHandler } from '../../sessions/contract';
 import { appNoteBlock } from '../../../shared/app-note';
+
+export const HOLD_REMINDER_HOOK = 'managers.holdReminder';
+
+// A reply names the hold when it holds the word `held`.
+const NAMES_THE_HOLD = /\bheld\b/i;
+
+const NO_REMINDER = { remind: false };
 
 // `<n> held message waits` or `<n> held messages wait`.
 export function heldCountText(waiting: number): string {
@@ -44,4 +52,55 @@ export function createHeldPrefix(
           delivered: () => undefined,
         };
   };
+}
+
+// The reminder to a held manager whose reply said nothing of the hold.
+export function holdReminderText(waiting: number): string {
+  return (
+    `Your mailbox is held since the user's stop: ${heldCountText(waiting)}, and this reply does not say so. If the ` +
+    'matter the user stopped you on is closed, call move_on now, tell the user you moved on and ask whether they want ' +
+    `anything more on it. Otherwise end the reply with a line saying ${heldCountText(waiting)}.`
+  );
+}
+
+export interface HoldReminderDeps {
+  // A row in the real state's managers; demo managers are never held.
+  isManager(rowId: string): boolean;
+  // The mailbox's `heldCount`.
+  heldCount(rowId: string): number | null;
+}
+
+// Answers the hold-reminder Stop hook: a stop of a held real manager with mail waiting whose reply, the hook's `reply`,
+// does not name the hold is sent back with `holdReminderText`; every other request, one with no reply included, goes
+// through.
+export function createHoldReminder(deps: HoldReminderDeps): HookHandler {
+  return async (session, request) => {
+    const reply = replyOf(request);
+    const isManagersStop =
+      modeOf(request) === 'stop' && deps.isManager(session.id);
+    if (!isManagersStop || reply === null) {
+      return NO_REMINDER;
+    }
+    const waiting = deps.heldCount(session.id);
+    const hidesWaitingMail =
+      waiting !== null && waiting > 0 && !NAMES_THE_HOLD.test(reply);
+    return hidesWaitingMail
+      ? { remind: true, text: holdReminderText(waiting) }
+      : NO_REMINDER;
+  };
+}
+
+function modeOf(request: unknown): unknown {
+  return typeof request === 'object' && request !== null
+    ? (request as { mode?: unknown }).mode
+    : undefined;
+}
+
+// The request's `reply`, the main agent's last text of the turn; null when it carries none.
+function replyOf(request: unknown): string | null {
+  const reply =
+    typeof request === 'object' && request !== null
+      ? (request as { reply?: unknown }).reply
+      : undefined;
+  return typeof reply === 'string' ? reply : null;
 }

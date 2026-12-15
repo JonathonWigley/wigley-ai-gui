@@ -1,6 +1,6 @@
-"""The manager completion hook for app sessions: `hook.py stop` asks the app's `managers.completionCheck` hook handler,
-with the turn's last assistant text as `reply` when Claude Code gives one, whether the turn that just ended should be
-sent back once (to tell the user, or to name a stop hold), and prints the block the app's reminder text makes. It
+"""The stop hold's reminder hook for app sessions: `hook.py stop` asks the app's `managers.holdReminder` hook handler,
+with the turn's last assistant text as `reply` when Claude Code gives one, whether a held manager's reply named the
+stop hold, so a reply that did not is sent back once, and prints the block the app's reminder text makes. It
 prints one JSON line or nothing, and always exits 0; a session with no app row, a subagent, a repeated
 stop, and a session whose app is away or does not answer within HOOK_DEADLINE_SECONDS get nothing. relay/README.md
 § The relay holds the wire. Standard library only.
@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "relay"))
 import hook_client  # noqa: E402
 from hook_client import HOOK_DEADLINE_SECONDS  # noqa: E402
 
-COMPLETION_CHECK_HOOK = "managers.completionCheck"
+HOLD_REMINDER_HOOK = "managers.holdReminder"
 MODES = ("stop",)
 
 
@@ -49,7 +49,7 @@ def main(argv: list[str], stdin, stdout, env) -> int:
     try:
         output = _hook_output(argv, stdin, env, deadline)
     except Exception as error:
-        print(f"completion-check hook: {error!r}", file=sys.stderr)
+        print(f"hold-reminder hook: {error!r}", file=sys.stderr)
         return 0
     if output is not None:
         stdout.write(json.dumps(output) + "\n")
@@ -68,7 +68,7 @@ def _hook_output(argv: list[str], stdin, env, deadline: float) -> dict | None:
     channel = hook_client.app_channel(env)
     if channel is None:
         return None
-    hello = hook_client.session_hello(COMPLETION_CHECK_HOOK, hook_input, env)
+    hello = hook_client.session_hello(HOLD_REMINDER_HOOK, hook_input, env)
     return decide(hook_client.ask_app_reply(channel, hello, request_of(hook_input), deadline))
 
 

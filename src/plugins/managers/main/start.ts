@@ -8,6 +8,7 @@ import { agentPluginDir } from '../../../shared/agent-plugin';
 import { errorText } from '../../../shared/error-text';
 import { isSameJson } from '../../../shared/json';
 import { createSerialQueue } from '../../../shared/serial-queue';
+import { TIMED_OUT, withinDeadline } from '../../../shared/within-deadline';
 import { agentCommandsMainKey } from '../../agent-commands/contract';
 import {
   type ChatMainEvents,
@@ -16,9 +17,19 @@ import {
   chatMainKey,
   chatSessionSlot,
 } from '../../chat/contract';
-import { checksMainKey } from '../../checks/contract';
-import { formsHeldSlot, formsMainKey } from '../../forms/contract';
-import { mailboxMainKey } from '../../mailbox/contract';
+import { checksMainKey, type SessionFacts } from '../../checks/contract';
+import {
+  formsCardsSlot,
+  formsHeldSlot,
+  formsMainKey,
+} from '../../forms/contract';
+import {
+  type MailboxMainEvents,
+  mailboxMainKey,
+  type Receipt,
+  type RowMail,
+  senderRowOf,
+} from '../../mailbox/contract';
 import {
   editableTitle,
   NEEDS_YOU_ACTIVITY,
@@ -29,6 +40,7 @@ import {
   sessionsRowsSlot,
   topActivity,
 } from '../../sessions/contract';
+import { usageSnapshotSlot } from '../../usage/contract';
 import {
   type FlowBase,
   isHeldForReview,
@@ -37,6 +49,7 @@ import {
   workflowMainKey,
 } from '../../workflow/contract';
 import {
+  type CardId,
   EMPTY_MANAGERS_STATE,
   type Initiative,
   type ManagersChannel,
@@ -54,10 +67,14 @@ import {
 import layoutTypes from '../layouts/layout.d.ts?raw';
 import { managersManifest } from '../manifest';
 import { AGENT_GUARD_HOOK, createAgentGuard } from './agent-guard';
+import { createBoardWriter } from './board-writer';
+import { createCapture } from './capture';
+import { createCardLinks } from './card-links';
+import { type BoardEvent, cardMovesOf, isFormWithUser } from './card-moves';
 import {
-  COMPLETION_CHECK_HOOK,
-  createCompletionCheck,
-} from './completion-check';
+  createCompletionNotice,
+  installNeededOf,
+} from './completion-notice';
 import { registerDemoSteps } from './demo-steps';
 import { createDomainBlocks, type DomainBlocks } from './domain-blocks';
 import {
@@ -71,9 +88,11 @@ import {
 import { createDomainRebind } from './domain-rebind';
 import { nodesOfDomains, type RowNode } from './domain-tree';
 import { addDriveActions, DRIVE_MANAGER_TITLE } from './drive-actions';
+import { createFormCardWaits } from './form-card-waits';
 import { createManagerHooks } from './hooks';
 import {
   createInitiativesWatch,
+  initiativeOf,
   type InitiativesSnapshot,
   initiativesByRow,
   ledgerByRow,
@@ -100,14 +119,20 @@ import {
   toggleAnswers,
   withoutStaleEnded,
 } from './managers-state';
-import { createHeldPrefix } from './hold-note';
+import {
+  createHeldPrefix,
+  createHoldReminder,
+  HOLD_REMINDER_HOOK,
+} from './hold-note';
 import { createManagersStore } from './managers-store';
 import { createMoveOnTool, MOVE_ON, MOVE_ON_TOOLS } from './move-on-tool';
 import { ownsOpenForm } from './owns-open-form';
 import { RESEARCH_INDEX } from './research-index';
 import { createResearchLedgerWatch } from './research-watch';
+import { createResetList } from './reset-list';
 import { createReviewReminder } from './review-reminder';
 import { createRoleNotes } from './role-notes';
+import { createRouteGate, ROUTE_GATE_HOOK } from './route-gate';
 import { createSeedStore } from './seed-store';
 import { withStandInIntake, writeManagersFixture } from './selftest-fixture';
 import { BOSS_TITLE, managersSelfTestScript } from './selftest-script';
@@ -130,13 +155,21 @@ type ManagersApi = MainApi<
   ManagersChannel,
   ManagersMainEvents,
   QualifiedEvents<'chat', ChatMainEvents> &
-    QualifiedEvents<'sessions', SessionsMainEvents>
+    QualifiedEvents<'sessions', SessionsMainEvents> &
+    QualifiedEvents<'mailbox', MailboxMainEvents>
 >;
 
 type ManagersMethod = keyof ManagersChannel['invoke'] & string;
 
 // How long `managers.seed` waits for a row's host session id.
 const HOST_SESSION_ID_WAIT_MS = 10_000;
+
+// How long a worker's result waits for its git facts before it counts as not pushed.
+const RESULT_FACTS_DEADLINE_MS = 5_000;
+
+// The drive run's switch to the `intake` on `PATH`, which takes effect only beside a non-empty `DECISION_DOMAINS_ROOT`.
+const DRIVE_REAL_INTAKE_ENV = 'MANAGERS_DRIVE_REAL_INTAKE';
+const DOMAINS_ROOT_ENV = 'DECISION_DOMAINS_ROOT';
 
 // The app's pinned manager rules: a folder of the `auri` agent plugin and its two files.
 const PINNED_RULES_FOLDER = 'rules';
@@ -155,12 +188,62 @@ function isHeld(state: ManagersState, rowId: string): boolean {
   );
 }
 
-// Keeps the managers, their workers' links and the ended managers in `managers.json` and `managers.state`; the
+// Whether the facts hold a root, no root is unknown and no root holds a commit not pushed since its merge base.
+function isAllPushed(facts: SessionFacts): boolean {
+  return (
+    facts.roots.length > 0 &&
+    facts.roots.every(
+      (root) =>
+        root.unknown === null && root.commits.every((commit) => commit.pushed),
+    )
+  );
+}
+
+// The board event a stage review's change makes: held, sent back, or released from either; null for no change or one
+// that moves no card.
+function reviewEventOf(
+  last: StageReview | null,
+  review: StageReview | null,
+): BoardEvent | null {
+  const from = last?.state ?? null;
+  const to = review?.state ?? null;
+  if (from === to) {
+    return null;
+  }
+  if (to === 'held') {
+    return { kind: 'stageHeld' };
+  }
+  if (to === 'revising') {
+    return { kind: 'sentBack' };
+  }
+  const wasUnderReview = from === 'held' || from === 'revising';
+  return wasUnderReview ? { kind: 'stageReleased' } : null;
+}
+
+// The receipt's message among the row's mail when this is the first receipt the row has for it, so a later receipt of
+// one message, in this run or after a restart, finds nothing; null otherwise.
+function firstReceiptsMail(
+  mail: readonly RowMail[],
+  receipt: Receipt,
+): RowMail | null {
+  const found = mail.find(({ message }) => message.id === receipt.messageId);
+  const first = found?.receipts.find(
+    ({ rowId, copy }) => rowId === receipt.rowId && !copy,
+  );
+  const isFirst =
+    first !== undefined &&
+    first.state === receipt.state &&
+    first.at === receipt.at;
+  return isFirst ? (found ?? null) : null;
+}
+
+// Keeps the managers, their workers' links and the ended managers in `managers.json` and `managers.state`, and in
+// `managers.json` too each worker's cards, the last renumber applied per ledger and the token resets sent; the
 // manifest names what the part does. Its invariants: every change runs one at a time after the file's load, so none
 // lands on the empty state and is lost to the load, and a file it cannot read is never written in that run. The demo
 // step's managers and links replace the real ones in the slot and the presenter route until the step ends, never in
 // the file: a close, the prune, a stop event, the stop gate, a link note, the exemptions, the chat-only rows, the stop
-// hold, the review reminder, an approval's forward, a hand-off and a takeover act on the real
+// hold, the review reminder, an approval's forward, a hand-off, a takeover and every board write act on the real
 // state only, and a page call naming a demo row is refused. Each real manager and each demo manager is on the Manager
 // flow base, a demo manager's with no initiatives, its stage read from the row's top activity in `sessions.activity`
 // among the rest, set only when it changed and taken off when the row stops being a manager or the part stops. A
@@ -176,9 +259,20 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const { services } = api;
     const { log } = services;
     // Under the self-test and in a drive run, `intake` is the fixture's stand-in, whose one domain names the manager
-    // they start, so workers attach with the domain-pending gate in force and the user's ledgers are never read.
-    const driveTitle = api.drive === null ? null : DRIVE_MANAGER_TITLE;
+    // they start, so workers attach with the domain-pending gate in force and the user's ledgers are never read. A
+    // drive run given both the real-intake switch and a domains root runs the `intake` on `PATH` on that root.
+    const domainsRoot = services.agentEnvironment[DOMAINS_ROOT_ENV] ?? '';
+    const drivesRealIntake =
+      services.selfTest === null &&
+      api.drive !== null &&
+      services.agentEnvironment[DRIVE_REAL_INTAKE_ENV] === '1' &&
+      domainsRoot !== '';
+    const driveTitle =
+      api.drive === null || drivesRealIntake ? null : DRIVE_MANAGER_TITLE;
     const fixtureTitle = services.selfTest === null ? driveTitle : BOSS_TITLE;
+    if (drivesRealIntake) {
+      log(`drive: real intake on ${domainsRoot}`);
+    }
     const processes =
       fixtureTitle === null
         ? services.processes
@@ -768,16 +862,42 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       workerRulesBlocks.ensure(allNodesOf(nodes));
     };
 
+    // The one board writer and the one card links record; every board write of the part goes through them.
+    const writer = createBoardWriter({
+      processes,
+      initiativeOf: (card) => initiativeOf(initiatives, card),
+      renamed: (renamed) => cardLinks.rename(renamed),
+      log,
+    });
+    const cardLinks = createCardLinks({
+      store,
+      apply: (moves) => writer.apply(moves),
+      log,
+    });
+    // Settles once the `firstBasesSet` step ran, so the watch's first renumbers find the restored card links.
+    let settleLinksRestored: () => void = () => undefined;
+    const linksRestored = new Promise<void>((resolve) => {
+      settleLinksRestored = resolve;
+    });
+
     const initiativesWatch = createInitiativesWatch({
       processes,
       files: services.files,
       paths: services.paths,
       timers: services.timers,
       log,
-      // No card links are kept yet, so a renumber has nothing to rewrite.
-      renamed: () => undefined,
-      renamedSeq: { of: () => null, set: () => undefined },
-      ready: Promise.resolve(),
+      renamed: (renamed) => writer.renamed(renamed),
+      renamedSeq: {
+        of: (ledger) => store.loadedRenamedSeq()[ledger] ?? null,
+        set: (ledger, seq) => {
+          store
+            .saveRenamedSeq({ ...store.loadedRenamedSeq(), [ledger]: seq })
+            .catch((error: unknown) => {
+              log(`renumber seq not saved: ${errorText(error)}`);
+            });
+        },
+      },
+      ready: linksRestored,
       changed: (snapshot) => {
         initiatives = snapshot;
         // A good list becomes the listed one before anything is published, so the domains slot and the bases follow
@@ -802,6 +922,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         standingNotes.check();
         linkNotes.checkRules();
         followDomainStatus();
+        startResetList();
       },
     });
     // A report filed in the research store reads every domain's research index again.
@@ -836,9 +957,39 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       readManagerNodes();
       followDomainStatus();
     });
-    const heldHeard = held.on(setBases);
+    // The cards the row works on, when it is a real worker holding any; demo workers hold none.
+    const workerCardsOf = (rowId: string): readonly CardId[] =>
+      Object.hasOwn(real.workers, rowId) ? cardLinks.cardsOf(rowId) : [];
+
+    // Writes the moves `event` makes on a real worker's cards.
+    const moveCards = (rowId: string, event: BoardEvent): void => {
+      const cards = workerCardsOf(rowId);
+      if (cards.length > 0) {
+        void writer.apply(cardMovesOf(event, cards));
+      }
+    };
+
+    // Each real worker with cards: whether its form was last read as in front of the user. A first read counts as a
+    // change only when it reads true.
+    const formsWithUser = new Map<string, boolean>();
+    const followFormWithUser = (rowId: string): void => {
+      if (workerCardsOf(rowId).length === 0) {
+        return;
+      }
+      const open = isFormWithUser(held.get(rowId), forms.hasOpenForm(rowId));
+      const last = formsWithUser.get(rowId) ?? false;
+      formsWithUser.set(rowId, open);
+      if (open !== last) {
+        moveCards(rowId, { kind: 'formWithUser', open });
+      }
+    };
+
+    const heldHeard = held.on((rowId) => {
+      setBases();
+      followFormWithUser(rowId);
+    });
     const activitiesHeard = activities.on(setBases);
-    // Each flow's last review record, by session id, so only a review's change sets the bases.
+    // Each flow's last review record, by session id, so only a review's change sets the bases and moves the cards.
     const flowReviews = new Map<string, StageReview | null>();
     for (const [sessionId, flow] of flows.all()) {
       flowReviews.set(sessionId, flow.review);
@@ -853,6 +1004,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }
       if (!isSameJson(last, review)) {
         setBases();
+      }
+      const reviewEvent = reviewEventOf(last, review);
+      if (reviewEvent !== null) {
+        moveCards(sessionId, reviewEvent);
       }
     });
 
@@ -1152,15 +1307,18 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       { mainAgentOnly: true, turnRoles: { [MOVE_ON]: 'reports' } },
     );
 
+    // Marks a manager's row as holding a message for the user: its `tell_user` call, or the app's completion notice.
+    const markManager = (rowId: string): void =>
+      sessions.mark(rowId, {
+        text: `Message from ${sessions.label(rowId) ?? 'a manager'}`,
+        action: 'read it',
+      });
+
     sessions.contributeTools(
       TELL_USER_TOOLS,
       createTellUserTool({
         isManager: isRealManager,
-        mark: (rowId) =>
-          sessions.mark(rowId, {
-            text: `Message from ${sessions.label(rowId) ?? 'a manager'}`,
-            action: 'read it',
-          }),
+        mark: markManager,
       }),
       {
         mainAgentOnly: true,
@@ -1200,9 +1358,27 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
     });
 
-    // An opened row's role is reconciled quietly, since its start carried it; a launch by a manager then links the row.
+    // Links the cards a launch named to the launched row once it is its launcher's real worker, and starts them: the
+    // launch's first message starts its first turn, which may begin before the row opens.
+    const linkLaunchCards = (
+      rowId: string,
+      startedBy: string,
+      cards: readonly CardId[],
+    ): void => {
+      const isLaunchersWorker =
+        Object.hasOwn(real.workers, rowId) && real.workers[rowId] === startedBy;
+      if (!isLaunchersWorker) {
+        log(`cards not linked: ${titleOf(rowId)} has no manager`);
+        return;
+      }
+      cardLinks.link(rowId, cards);
+      moveCards(rowId, { kind: 'turnStarted' });
+    };
+
+    // An opened row's role is reconciled quietly, since its start carried it; a launch by a manager then links the row
+    // and the cards it names.
     api.events.on('chat.sessionOpened', (opened) => {
-      const { sessionId, startedBy } = opened;
+      const { sessionId, startedBy, cards } = opened;
       if (opened.ephemeral !== undefined) {
         return;
       }
@@ -1226,19 +1402,24 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
             sessionId,
           );
         }
+        if (cards !== undefined && cards.length > 0) {
+          linkLaunchCards(sessionId, startedBy, cards);
+        }
       });
     });
 
     // A user close, a connected row's included, chat's own closes and a session's end, which is how a connected
     // session's row goes; the second event of one close finds nothing.
     // The closed row hears no link, role or standing note, and what it was told is forgotten. A worker's close is told
-    // before its link is dropped, so a listener reading `managers.state` still finds the link. A manager's close
-    // records it as ended, unless a takeover is closing it.
+    // before its link is dropped, so a listener reading `managers.state` still finds the link, and its cards hear the
+    // close before they are unlinked. A manager's close records it as ended, unless a takeover is closing it.
     const closed = ({ sessionId }: { sessionId: string }): void => {
       void queued(() => {
         linkNotes.forget(sessionId);
         roleNotes.forget(sessionId);
         standingNotes.forget(sessionId);
+        moveCards(sessionId, { kind: 'closed' });
+        cardLinks.forget(sessionId);
         const ending =
           takenOver.delete(sessionId) || !isRealManager(sessionId)
             ? null
@@ -1305,16 +1486,157 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       now: () => services.clock.now(),
       log,
     });
-    const completionCheck = createCompletionCheck({
+    sessions.addHookHandler(
+      HOLD_REMINDER_HOOK,
+      createHoldReminder({
+        isManager: isRealManager,
+        heldCount: (rowId) => mailbox.heldCount(rowId),
+      }),
+    );
+    const capture = createCapture({
       isManager: isRealManager,
-      isMailOnlyTurn: (sessionId) => chat.isMailOnlyTurn(sessionId),
-      messagesOf: (rowId, until) => mailbox.messagesOf(rowId, until),
-      heldCount: (rowId) => mailbox.heldCount(rowId),
+      ledgerOf: (rowId) => realDomainsOf(rowId)[0] ?? null,
+      hostSessionId: (rowId) => rows.get(rowId)?.hostSessionId ?? null,
+      board: writer,
       now: () => services.clock.now(),
-      reachesUser: (appTool) => sessions.reachesUser(appTool),
       log,
     });
-    sessions.addHookHandler(COMPLETION_CHECK_HOOK, completionCheck.handler);
+    api.events.on('chat.typedSent', ({ sessionId, text, images }) => {
+      void capture.typed(sessionId, text, images);
+    });
+    // The gate reads the cards of the manager's own ledgers fresh, after the stop.
+    const routeGate = createRouteGate({
+      isManager: isRealManager,
+      settled: (rowId) => capture.settled(rowId),
+      cards: async (rowId) => {
+        const ledgers = realDomainsOf(rowId);
+        if (ledgers.length === 0) {
+          return [];
+        }
+        const snapshot = await initiativesWatch.refresh(ledgers);
+        return ledgers.flatMap(
+          (ledger) =>
+            snapshot.ledgers.find((read) => read.ledger === ledger)
+              ?.initiatives ?? [],
+        );
+      },
+      board: writer,
+      timers: services.timers,
+      log,
+    });
+    sessions.addHookHandler(ROUTE_GATE_HOOK, routeGate.handler);
+    const completionNotice = createCompletionNotice({
+      initiative: (card) => initiativeOf(initiatives, card) ?? undefined,
+      workerTitle: titleOf,
+      post: (managerRow, text) => chat.notice(managerRow, text, 'info'),
+      mark: markManager,
+      board: writer,
+      log,
+    });
+    const formCardWaits = createFormCardWaits({
+      isManager: isRealManager,
+      initiative: (card) => initiativeOf(initiatives, card) ?? undefined,
+      board: writer,
+      log,
+    });
+    const formsCards = api.state.read(formsCardsSlot);
+    const formsCardsHeard = formsCards.on((rowId, rounds) => {
+      formCardWaits.changed(rowId, rounds ?? []);
+    });
+
+    // Whether every commit of the worker's result is pushed, from its facts read within the deadline; a deadline or a
+    // failed read counts as not pushed.
+    const resultPushed = async (workerRow: string): Promise<boolean> => {
+      let facts: SessionFacts | typeof TIMED_OUT;
+      try {
+        facts = await withinDeadline(
+          checks.factsOf(workerRow, new Map()),
+          services.timers,
+          RESULT_FACTS_DEADLINE_MS,
+        );
+      } catch (error) {
+        log(
+          `result of ${titleOf(workerRow)}: facts not read: ${errorText(error)}`,
+        );
+        return false;
+      }
+      if (facts === TIMED_OUT) {
+        log(`result of ${titleOf(workerRow)}: facts not read: timed out`);
+        return false;
+      }
+      return isAllPushed(facts);
+    };
+
+    // A linked worker's pushed `result` to its real manager, at the manager's first receipt of it, closes its cards.
+    const resultHeard = async (receipt: Receipt): Promise<void> => {
+      const managerRow = receipt.rowId;
+      const isManagersOwnReceipt =
+        !receipt.copy &&
+        receipt.state !== 'dropped' &&
+        isRealManager(managerRow);
+      if (isStopped || !isManagersOwnReceipt) {
+        return;
+      }
+      let mail: readonly RowMail[];
+      try {
+        mail = await mailbox.messagesOf(managerRow, receipt.at);
+      } catch (error) {
+        log(
+          `result receipt: mail of ${titleOf(managerRow)} not read: ${errorText(error)}`,
+        );
+        return;
+      }
+      const message = firstReceiptsMail(mail, receipt)?.message;
+      if (message?.kind !== 'result') {
+        return;
+      }
+      const workerRow = senderRowOf(message);
+      if (workerRow === null) {
+        return;
+      }
+      const isManagersWorker =
+        Object.hasOwn(real.workers, workerRow) &&
+        real.workers[workerRow] === managerRow;
+      if (!isManagersWorker) {
+        return;
+      }
+      // Read before the facts, so a worker that closes while they are read still has these cards closed.
+      const cards = cardLinks.cardsOf(workerRow);
+      if (cards.length === 0) {
+        return;
+      }
+      const pushed = await resultPushed(workerRow);
+      if (isStopped || !pushed) {
+        return;
+      }
+      const text = message.body;
+      await completionNotice.result(workerRow, {
+        text,
+        pushed,
+        managerRow,
+        cards,
+      });
+      const closing = cards.filter((card) =>
+        cardLinks
+          .rowsOf(card)
+          .every((row) => row === workerRow || rows.get(row) === undefined),
+      );
+      void writer.apply(
+        cardMovesOf(
+          {
+            kind: 'result',
+            text,
+            pushed,
+            installNeeded: installNeededOf(text) !== null,
+          },
+          closing,
+        ),
+      );
+    };
+    api.events.on('mailbox.receipt', (receipt) => {
+      void resultHeard(receipt);
+    });
+
     const stopGate = createStopGate({
       managerOf: (rowId) =>
         Object.hasOwn(real.workers, rowId) ? real.workers[rowId] : undefined,
@@ -1370,23 +1692,26 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }),
     );
     api.events.on('chat.turnStarted', ({ sessionId, turn }) => {
-      completionCheck.note(sessionId, { type: 'turnStarted', turn });
       stopGate.note(sessionId, { type: 'turnStarted', turn });
       reports.started(sessionId);
       reminder.started({ sessionId });
+      moveCards(sessionId, { kind: 'turnStarted' });
     });
     api.events.on('chat.agentEvent', ({ sessionId, event, replayed }) => {
       if (!replayed) {
-        completionCheck.note(sessionId, { type: 'agentEvent', event });
         stopGate.note(sessionId, { type: 'agentEvent', event });
+        if (event.type === 'toolFinished') {
+          followFormWithUser(sessionId);
+        }
       }
     });
-    // Claude Code runs Stop hooks before the turn's result line, so the completion check and the stop gate answer
-    // before this event, and a block continues the same turn. The stop gate hears it before stop reports, which read
-    // its outcome for the turn's event.
+    // Claude Code runs Stop hooks before the turn's result line, so the stop gate, the route gate and the hold reminder
+    // answer before this event, and a block continues the same turn. The stop gate hears it before stop reports, which
+    // read its outcome for the turn's event.
     api.events.on('chat.turnFinished', (event) => {
-      completionCheck.note(event.sessionId, { type: 'turnFinished' });
       stopGate.note(event.sessionId, { type: 'turnFinished' });
+      routeGate.turnFinished(event.sessionId);
+      followFormWithUser(event.sessionId);
       // The user stopped a real manager: the mailbox holds its mail, the reminder below included, until it moves on.
       if (event.stopped && isRealManager(event.sessionId)) {
         mailbox.hold(event.sessionId);
@@ -1398,19 +1723,23 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     });
     const forgetTurns = ({ sessionId }: { sessionId: string }): void => {
       reports.forget(sessionId);
-      completionCheck.forget(sessionId);
       stopGate.forget(sessionId);
     };
     api.events.on('sessions.closed', forgetTurns);
     api.events.on('sessions.ended', forgetTurns);
     api.events.on('chat.sessionClosed', forgetTurns);
     api.events.on('chat.sessionCleared', forgetTurns);
-    // A closed row's waiting model and effort, which nothing else clears for a set, go with it.
-    const forgetControls = ({ sessionId }: { sessionId: string }): void =>
+    // A closed row's waiting model and effort, which nothing else clears for a set, go with it, and so do its route
+    // gate streak, its forms' card waits and its last form-with-user read.
+    const forgetClosedRow = ({ sessionId }: { sessionId: string }): void => {
       managerControls.forget(sessionId);
-    api.events.on('sessions.closed', forgetControls);
-    api.events.on('sessions.ended', forgetControls);
-    api.events.on('chat.sessionClosed', forgetControls);
+      routeGate.forget(sessionId);
+      formCardWaits.forget(sessionId);
+      formsWithUser.delete(sessionId);
+    };
+    api.events.on('sessions.closed', forgetClosedRow);
+    api.events.on('sessions.ended', forgetClosedRow);
+    api.events.on('chat.sessionClosed', forgetClosedRow);
     const controlsHeard = chatControls.on((rowId) =>
       managerControls.controlsChanged(rowId),
     );
@@ -1446,8 +1775,31 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       setReal(state);
     });
 
+    // The token-reset list, made once the managers file loaded, chat's restore settled and the watch's snapshot is
+    // listed, so a reset missed while the app was closed is read against the cards and each manager's profile.
+    let basesSet = false;
+    let resetList: Disposable | null = null;
+    const startResetList = (): void => {
+      if (isStopped || !basesSet || !initiatives.listed || resetList !== null) {
+        return;
+      }
+      resetList = createResetList({
+        store,
+        usage: api.state.read(usageSnapshotSlot),
+        initiatives: api.state.read(managersInitiativesSlot),
+        managers: () => Object.keys(real.managers),
+        profileOf: (rowId) => chat.profileOf(rowId),
+        mailbox,
+        title: titleOf,
+        now: () => services.clock.now(),
+        timers: services.timers,
+        log,
+      });
+    };
+
     // Once the load and chat's restore both settle, reminds each manager of the forms already held for it, drops what
-    // names a row `sessions.rows` no longer holds, a manager's links with it, then reconciles every row chat holds. A
+    // names a row `sessions.rows` no longer holds, a manager's links with it, restores the saved card links (unlinking a
+    // gone row's cards), then reconciles every row chat holds. A
     // connected manager saved by an earlier run is dropped here: sessions clears its rows at app start, and a connected
     // session joins with a new id. Workflow folds no event before it, so a replayed claim never starts a run on a
     // manager row whose base is not set yet.
@@ -1456,14 +1808,20 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         reminder.seed();
       }
       return queued(() => {
-        const kept = keepRows(real, (rowId) => rows.get(rowId) !== undefined);
+        const isOpenRow = (rowId: string): boolean =>
+          rows.get(rowId) !== undefined;
+        const kept = keepRows(real, isOpenRow);
         if (kept.dropped > 0) {
           commit(kept.state);
           log(`dropped ${kept.dropped} links of rows gone since the last run`);
         }
+        cardLinks.restore(isOpenRow);
         reconcile(true);
+        basesSet = true;
+        startResetList();
       });
     });
+    void firstBasesSet.then(settleLinksRestored, settleLinksRestored);
     workflow.holdFoldsUntil(firstBasesSet);
 
     registerDemoSteps(services, {
@@ -1601,10 +1959,13 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         heldHeard.dispose();
         activitiesHeard.dispose();
         flowReviewsHeard.dispose();
+        formsCardsHeard.dispose();
         reports.dispose();
         reminder.dispose();
+        resetList?.dispose();
         await seeds.settled();
         initiativesWatch.dispose();
+        writer.dispose();
         researchWatch.dispose();
         standing.dispose();
         passedDown.dispose();

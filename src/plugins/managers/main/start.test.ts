@@ -35,9 +35,14 @@ import {
   type SendPrefix,
 } from '../../chat/contract';
 import { appNoteBlock } from '../../../shared/app-note';
-import { heldNote } from './hold-note';
+import {
+  HOLD_REMINDER_HOOK,
+  heldNote,
+  holdReminderText,
+} from './hold-note';
 import {
   type FormsMainExports,
+  formsCardsSlot,
   formsHeldSlot,
   formsMainKey,
 } from '../../forms/contract';
@@ -46,9 +51,11 @@ import {
   type MailKind,
   type MailMessage,
   mailboxMainKey,
+  type Receipt,
   type RowMail,
   type SendRequest,
 } from '../../mailbox/contract';
+import { usageSnapshotSlot } from '../../usage/contract';
 import {
   type AgentSession,
   type ContributeToolsOptions,
@@ -87,7 +94,7 @@ import {
 } from '../contract';
 import { intakeOpen } from '../contract.test-support';
 import { AGENT_GUARD_HOOK } from './agent-guard';
-import { COMPLETION_CHECK_HOOK } from './completion-check';
+import { completionText } from './completion-notice';
 import {
   attachRefusal,
   domainPendingNote,
@@ -96,9 +103,67 @@ import {
 import { MANAGERS_FILE } from './managers-store';
 import { taggedNote, UNTAGGED_NOTE } from './role-notes';
 import { standingChangedNote, standingRereadNote } from './standing-notes';
+import { ROUTE_GATE_HOOK } from './route-gate';
 import { managersMainPart } from './start';
 import { SILENT_STOP_LINE, STOP_GATE_HOOK } from './stop-gate';
 import { releaseLine, workerNote, workerRereadNote } from './worker-note';
+
+// The board modules whose `dispose` the stop runs, each recorded by name as it is disposed.
+const disposals = vi.hoisted(() => [] as string[]);
+
+vi.mock('./board-writer', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./board-writer')>();
+  return {
+    ...actual,
+    createBoardWriter: (
+      ...args: Parameters<typeof actual.createBoardWriter>
+    ) => {
+      const writer = actual.createBoardWriter(...args);
+      return {
+        ...writer,
+        dispose: () => {
+          disposals.push('writer');
+          writer.dispose();
+        },
+      };
+    },
+  };
+});
+
+vi.mock('./initiatives-watch', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./initiatives-watch')>();
+  return {
+    ...actual,
+    createInitiativesWatch: (
+      ...args: Parameters<typeof actual.createInitiativesWatch>
+    ) => {
+      const watch = actual.createInitiativesWatch(...args);
+      return {
+        ...watch,
+        dispose: () => {
+          disposals.push('initiativesWatch');
+          watch.dispose();
+        },
+      };
+    },
+  };
+});
+
+vi.mock('./reset-list', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./reset-list')>();
+  return {
+    ...actual,
+    createResetList: (...args: Parameters<typeof actual.createResetList>) => {
+      const list = actual.createResetList(...args);
+      return {
+        dispose: () => {
+          disposals.push('resetList');
+          list.dispose();
+        },
+      };
+    },
+  };
+});
 
 const MANAGERS_PATH = `/data/managers/${MANAGERS_FILE}`;
 
@@ -176,49 +241,11 @@ const AT_MANAGER_SOURCE: RowActivitySource = {
 // A `setBase` call, as [session id, base].
 type BaseCall = [string, FlowBase | null];
 
-// The id of the one `result` message the fake mailbox's `messagesOf` lists for every row.
+// The id of the one `result` message the fake mailbox's `messagesOf` lists for every row until `setMail`.
 const RESULT_MAIL_ID = 9;
 
 // The app tools another plugin marks as reaching the user, as the fake sessions answers them beside managers' own marks.
 const OTHER_TOOLS_REACHING_USER: ReadonlySet<string> = new Set(['ask_round']);
-
-// The `chat.agentEvent`s of manager `m`'s main agent starting `appTool` and finishing it ok.
-function mainCallEvents(
-  appTool: string,
-  replayed: boolean,
-): [string, unknown][] {
-  const agentEvent = (event: unknown) => ({
-    sessionId: 'm',
-    profileDir: null,
-    hostSessionId: 'host-m',
-    event,
-    replayed,
-  });
-  return [
-    [
-      'chat.agentEvent',
-      agentEvent({
-        type: 'toolStarted',
-        at: 1,
-        agentId: MAIN_AGENT_ID,
-        toolUseId: 't1',
-        tool: `mcp__plugin_auri_auri__${appTool}`,
-        summary: '',
-        appTool,
-      }),
-    ],
-    [
-      'chat.agentEvent',
-      agentEvent({
-        type: 'toolFinished',
-        at: 2,
-        agentId: MAIN_AGENT_ID,
-        toolUseId: 't1',
-        ok: true,
-      }),
-    ],
-  ];
-}
 
 // A fake mailbox call: a `send` as [to, kind, body], a `hold` or a `release` as its row id.
 type MailboxCall =
@@ -298,6 +325,7 @@ function openedEvent(
     startedBy?: string;
     ephemeral?: true;
     launchPicks?: Record<string, string>;
+    cards?: string[];
   },
 ) {
   return {
@@ -359,6 +387,10 @@ interface PartOptions {
   held?: Record<string, number>;
   // The checks' `factsOf`; no roots and no checks when not given.
   factsOf?: ChecksMainExports['factsOf'];
+  // `services.agentEnvironment`; empty when not given.
+  environment?: Record<string, string>;
+  // Starts as the self-test's run.
+  selfTest?: boolean;
 }
 
 const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
@@ -378,9 +410,10 @@ const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
 // makes, unless `rolesUnheard`, defaults to `defaultRole`, and gives `MANAGER_RULES` as the `manager` role's rules. The
 // fake chat's `launch` resolves `launched`, its `close` records each call in `closes`, and its `profileOf` reads the
 // row's `chat.session`; the fake sessions' `setTitle` records each call in `titlesSet` and sets the row's user title.
-// The fake sessions keeps each hook handler for `askHook`, the fake chat's `isMailOnlyTurn` is true for every row, and
-// the fake mailbox's `messagesOf` lists one `result` message, `RESULT_MAIL_ID`, for every row, and records each send's
-// `data` by its row in `sentData`.
+// The fake sessions keeps each hook handler for `askHook`, the fake chat's `isMailOnlyTurn` is true for every row and
+// its `notice` records each call in `notices`, the fake forms' `hasOpenForm` reads `openForms`, and the fake mailbox's
+// `messagesOf` lists one `result` message from the app, `RESULT_MAIL_ID`, for every row until `setMail`, and records
+// each send's `data` by its row in `sentData`.
 // `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, …. `lines` leaves out the
 // initiatives watch's `intake` lines, which a start with no `intake` run scripted logs, the standing instructions'
 // `decision` lines, which a manager whose ledger is scripted with no `decision` run logs, the research index's
@@ -446,10 +479,38 @@ async function startPart(options: PartOptions = {}) {
   const restored = deferred<void>();
   const heldRead = deferred<void>();
   const demoSteps = createDemoStepRegistry<DemoMainStep>();
+  // Each chat `notice` call, as [session id, text, tone].
+  const notices: [string, string, string][] = [];
+  const openForms = new Set<string>();
+  let mail: readonly RowMail[] = [
+    {
+      message: {
+        id: RESULT_MAIL_ID,
+        kind: 'result',
+        from: { app: 'test' },
+        to: ['m'],
+      } as unknown as MailMessage,
+      receipts: [
+        {
+          messageId: RESULT_MAIL_ID,
+          rowId: 'm',
+          state: 'delivered',
+          at: 1,
+          turn: 1,
+          copy: false,
+          reason: null,
+        },
+      ],
+    },
+  ];
   const harness = startMainPart(managersMainPart, {
     state,
     drive: options.drive,
-    services: { demoSteps },
+    services: {
+      demoSteps,
+      agentEnvironment: options.environment ?? {},
+      selfTest: options.selfTest === true ? { run: () => undefined } : null,
+    },
     dependencies: [
       fakeDependency(
         sessionsMainKey,
@@ -538,6 +599,9 @@ async function startPart(options: PartOptions = {}) {
             userTyped: (sessionId: string) =>
               sessionId === 'm' ? ['yes, push it to origin'] : [],
             isMailOnlyTurn: () => true,
+            notice: (sessionId: string, text: string, tone: string) => {
+              notices.push([sessionId, text, tone]);
+            },
             addSendPrefix(read: (row: { rowId: string }) => SendPrefix | null) {
               sendPrefixReaders.push(read);
               return consumer.track({
@@ -632,6 +696,7 @@ async function startPart(options: PartOptions = {}) {
               hostSessionId === 'host-m' && roundId === 'r'
                 ? ['push main']
                 : null,
+            hasOpenForm: (sessionId: string) => openForms.has(sessionId),
           }) as unknown as FormsMainExports,
       ),
       fakeDependency(
@@ -655,27 +720,7 @@ async function startPart(options: PartOptions = {}) {
               return 2;
             },
             heldCount: (rowId: string) => options.held?.[rowId] ?? null,
-            messagesOf: async (): Promise<readonly RowMail[]> => [
-              {
-                message: {
-                  id: RESULT_MAIL_ID,
-                  kind: 'result',
-                  from: { app: 'test' },
-                  to: ['m'],
-                } as unknown as MailMessage,
-                receipts: [
-                  {
-                    messageId: RESULT_MAIL_ID,
-                    rowId: 'm',
-                    state: 'delivered',
-                    at: 1,
-                    turn: 1,
-                    copy: false,
-                    reason: null,
-                  },
-                ],
-              },
-            ],
+            messagesOf: async (): Promise<readonly RowMail[]> => mail,
           }) as unknown as MailboxMainExports,
       ),
     ],
@@ -743,6 +788,22 @@ async function startPart(options: PartOptions = {}) {
     closes,
     titlesSet,
     marks,
+    notices,
+    openForms,
+    // What the fake mailbox's `messagesOf` lists from now on.
+    setMail: (next: readonly RowMail[]) => {
+      mail = next;
+    },
+    // Each `intake` run that writes the board, as its args.
+    intakeWrites: () =>
+      harness.processes.runs
+        .filter(
+          ({ command, args }) =>
+            command === 'intake' &&
+            args[0] !== 'ledgers' &&
+            args[0] !== 'show',
+        )
+        .map(({ args }) => args),
     // A role change another path makes, the start prompt's or `start_session`'s.
     changeRole: async (rowId: string, role: string | null) => {
       setRole(rowId, role);
@@ -901,7 +962,7 @@ function publishChat(
 }
 
 // Scripts `intake` to list the one domain ledger `ledger`, whose manager session is `managerSession`, holding `items`,
-// then runs the minute's rescan a start with no `intake` run scripted waits for.
+// settles chat's restore the watch's first list waits for, then runs the minute's rescan a failed list waits for.
 async function scriptLedger(
   part: Part,
   ledger: string,
@@ -936,6 +997,8 @@ async function scriptLedger(
     stderr: '',
     timedOut: false,
   });
+  part.restored.resolve();
+  await flush();
   part.harness.advance(60_000);
   await flush();
 }
@@ -978,8 +1041,8 @@ function exitedZero(stdout: string): ProcessResult {
 }
 
 // Scripts `intake` to list `ledgers` in the order given, each a domain ledger holding no item under `/domains`, with
-// its manager session and parent, then runs the minute's rescan a start with no `intake` run scripted waits for, and
-// lets every show and `decision` read it starts settle.
+// its manager session and parent, settles chat's restore the watch's first list waits for, then runs the minute's
+// rescan a failed list waits for, and lets every show and `decision` read it starts settle.
 async function scriptTree(
   part: Part,
   ledgers: readonly {
@@ -1019,6 +1082,8 @@ async function scriptTree(
       ),
     );
   }
+  part.restored.resolve();
+  await settleRuns();
   part.harness.advance(60_000);
   await settleRuns();
 }
@@ -1179,6 +1244,7 @@ async function rescriptDocsLedger(part: Part, managerSession: string) {
       }),
     ),
   );
+  part.restored.resolve();
   await part.harness.files.write('/domains/docs/domain.json', '{}\n');
   await settleRuns();
 }
@@ -1208,8 +1274,170 @@ function ledgerItem(
   };
 }
 
+// The managers state a saved `managers.json` holds, without its card links, renumber seqs and resets.
 function savedState(text: string | null): unknown {
-  return text === null ? null : (JSON.parse(text) as unknown);
+  if (text === null) {
+    return null;
+  }
+  const { managers, workers, ended } = JSON.parse(text) as ManagersState;
+  return { managers, workers, ended };
+}
+
+// The card links and renumber seqs `managers.json` holds now.
+async function savedCards(part: Part) {
+  const text = await readIfPresent(part.harness.files, MANAGERS_PATH);
+  const { cards, renamedSeq } = JSON.parse(text ?? '{}') as {
+    cards?: unknown;
+    renamedSeq?: unknown;
+  };
+  return { cards, renamedSeq };
+}
+
+type SessionFacts = Awaited<ReturnType<ChecksMainExports['factsOf']>>;
+
+// Facts of one root whose one commit is pushed, or not.
+function factsWith(pushed: boolean): SessionFacts {
+  return {
+    roots: [
+      { unknown: null, commits: [{ sha: 'a1', subject: 'Fix', pushed }] },
+    ],
+    checks: [],
+  } as unknown as SessionFacts;
+}
+
+// Worker `w` linked to card `docs/I1` of the `docs` ledger, which `Docs` (`m`) manages.
+const CARD = 'docs/I1';
+const startArgs = (id: string) => [
+  'update',
+  'docs',
+  id,
+  '--state',
+  'in progress',
+  '--actor',
+  'app',
+];
+const waitsArgs = (id: string, kind: string, text = '') => [
+  'update',
+  'docs',
+  id,
+  '--waits',
+  kind,
+  text,
+  '--actor',
+  'app',
+];
+const clearArgs = (id: string) => [
+  'update',
+  'docs',
+  id,
+  '--waits',
+  'none',
+  '--actor',
+  'app',
+];
+const closeArgs = (id: string, evidence: string) => [
+  'close',
+  'docs',
+  id,
+  '--evidence',
+  evidence,
+  '--actor',
+  'app',
+];
+
+const RESULT_TEXT = 'Fixed the login.';
+const INSTALL_TEXT = 'Fixed the login.\nYou need to: install the app';
+const RESULT_ID = 21;
+
+// A `result` mail from `from`'s agent to `to`, holding `receipts` for `to` in order.
+function resultMail(
+  from: string,
+  to: string,
+  body: string,
+  receipts: readonly Receipt[],
+): RowMail[] {
+  return [
+    {
+      message: {
+        id: RESULT_ID,
+        kind: 'result',
+        from: { agent: { rowId: from } },
+        to: [to],
+        body,
+      } as unknown as MailMessage,
+      receipts,
+    },
+  ];
+}
+
+function receiptOf(
+  state: Receipt['state'],
+  at: number,
+  extra: Partial<Receipt> = {},
+): Receipt {
+  return {
+    messageId: RESULT_ID,
+    rowId: 'm',
+    state,
+    at,
+    turn: 2,
+    copy: false,
+    reason: null,
+    ...extra,
+  };
+}
+
+// A live, ok tool call's finish in the row's main agent.
+function toolFinished(sessionId: string) {
+  return {
+    sessionId,
+    profileDir: null,
+    hostSessionId: `host-${sessionId}`,
+    event: {
+      type: 'toolFinished',
+      at: 2,
+      agentId: MAIN_AGENT_ID,
+      toolUseId: 't1',
+      ok: true,
+    },
+    replayed: false,
+  };
+}
+
+// Scripts `intake` to list the `docs` ledger of `Docs`, holding no item, whose show renumbers its `I29` to `I31` at
+// seq 5.
+function scriptRenamedDocs(part: Part) {
+  const { processes } = part.harness;
+  processes.script(
+    'intake',
+    ['ledgers', '--json'],
+    exitedZero(
+      JSON.stringify({
+        version: 1,
+        ledgers: [
+          {
+            ledger: 'docs',
+            kind: 'domain',
+            manager_session: 'Docs',
+            path: '/domains/docs/intake.jsonl',
+          },
+        ],
+      }),
+    ),
+  );
+  processes.script(
+    'intake',
+    ['show', 'docs', '--json'],
+    exitedZero(
+      JSON.stringify({
+        version: 2,
+        ledger: 'docs',
+        manager_session: 'Docs',
+        items: [],
+        renamed: [{ seq: 5, from: 'I29', to: 'I31' }],
+      }),
+    ),
+  );
 }
 
 describe('managersMainPart', () => {
@@ -3367,6 +3595,7 @@ describe('managersMainPart', () => {
       stderr: 'TreeError: bad domain.json\n',
       timedOut: false,
     });
+    part.restored.resolve();
     part.harness.advance(60_000);
     await settleRuns();
     part.chatSessions.set('w', { running: true } as ChatSessionInfo);
@@ -3693,6 +3922,7 @@ describe('managersMainPart', () => {
     await flush();
     test.setup(part);
 
+    part.restored.resolve();
     part.harness.advance(60_000);
     await settleRuns();
 
@@ -3868,6 +4098,7 @@ describe('managersMainPart', () => {
       timedOut: false,
     });
 
+    part.restored.resolve();
     part.harness.advance(60_000);
     await settleRuns();
 
@@ -4146,52 +4377,777 @@ describe('managersMainPart', () => {
     expect(part.marks).toEqual([['m', { text: row.text, action: 'read it' }]]);
   });
 
-  // Breaks if the completion check is not registered, or chat's taken-in mail, live tool calls, turn ends or clears do
-  // not reach its tracker, the tracker does not read the sessions' reaching-user marks, or a replayed call counts.
-  it.each<{ given: string; after: [string, unknown][]; remind: boolean }>([
-    { given: 'a result taken in', after: [], remind: true },
+  // Breaks if the hold reminder is not registered, does not read the mailbox's held count or the real managers, or the
+  // completion check is still registered beside it.
+  it.each<{
+    given: string;
+    held: Record<string, number>;
+    reply: string;
+    answer: Record<string, unknown>;
+  }>([
     {
-      given: 'a live tell_user call',
-      after: mainCallEvents('tell_user', false),
-      remind: false,
+      given: "a held manager's reply that hides the hold",
+      held: { m: 2 },
+      reply: 'Nothing needs you right now.',
+      answer: { remind: true, text: holdReminderText(2) },
     },
     {
-      given: "a live call of another plugin's tool reaching the user",
-      after: mainCallEvents('ask_round', false),
-      remind: false,
+      given: "a held manager's reply that names the hold",
+      held: { m: 2 },
+      reply: '2 held messages wait.',
+      answer: { remind: false },
     },
     {
-      given: 'a replayed tell_user call',
-      after: mainCallEvents('tell_user', true),
-      remind: true,
+      given: 'a manager with no hold up',
+      held: {},
+      reply: 'Nothing needs you right now.',
+      answer: { remind: false },
     },
-    {
-      given: 'the turn end',
-      after: [
-        [
-          'chat.turnFinished',
-          { sessionId: 'm', how: 'idle', turn: 1, stopped: false },
-        ],
-      ],
-      remind: false,
-    },
-    {
-      given: 'a clear',
-      after: [['chat.sessionCleared', { sessionId: 'm' }]],
-      remind: false,
-    },
-  ])('completionCheck_HearsChatsTurn: $given', async (row) => {
-    const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
-    await part.emit('chat.turnStarted', { sessionId: 'm', turn: 1 });
-    for (const [event, data] of row.after) {
-      await part.emit(event, data);
-    }
-
-    const reply = await part.askHook(COMPLETION_CHECK_HOOK, 'm', {
-      mode: 'stop',
+  ])('holdReminder_HearsChatsStop: $given', async (row) => {
+    const part = await startPart({
+      rows: ROWS,
+      file: JSON.stringify(LINKED),
+      held: row.held,
     });
 
-    expect(reply.remind).toBe(row.remind);
+    const answer = await part.askHook(HOLD_REMINDER_HOOK, 'm', {
+      mode: 'stop',
+      reply: row.reply,
+    });
+
+    expect(answer).toEqual(row.answer);
+    expect(() =>
+      part.askHook('managers.completionCheck', 'm', { mode: 'stop' }),
+    ).toThrow('managers added no hook handler managers.completionCheck');
+  });
+
+  // Breaks if a worker event, a result, a typed message or a manager's form moves the wrong cards or none, a move
+  // reaches a demo row, an unlinked or another manager's worker, a copy, dropped or later receipt closes a card, a
+  // result is closed unpushed or on facts that never came, or a worker's close loses the cards read at the receipt.
+  it.each<{
+    given: string;
+    facts?: 'unpushed' | 'never' | 'rejects' | 'held';
+    act(part: Part, settleFacts: () => void): Promise<unknown>;
+    writes: unknown[][];
+    notices?: unknown[][];
+    lines?: string[];
+  }>([
+    {
+      given: 'a launch with cards',
+      act: (part) =>
+        part.emit(
+          'chat.sessionOpened',
+          openedEvent('n', { startedBy: 'm', cards: ['docs/I2'] }),
+        ),
+      writes: [['link', 'docs', 'I2', '--row', 'n'], startArgs('I2')],
+    },
+    {
+      given: 'a launch with cards by a row that is no real manager',
+      act: (part) =>
+        part.emit(
+          'chat.sessionOpened',
+          openedEvent('n', { startedBy: 'r1', cards: ['docs/I2'] }),
+        ),
+      writes: [],
+      lines: ['cards not linked: New work has no manager'],
+    },
+    {
+      given: "a worker's turn start",
+      act: (part) => part.emit('chat.turnStarted', { sessionId: 'w', turn: 1 }),
+      writes: [startArgs('I1')],
+    },
+    {
+      given: 'a review held',
+      act: async (part) => {
+        part.state.publish(workflowFlowsSlot).set('w', heldStageFlow('w'));
+        await flush();
+      },
+      writes: [waitsArgs('I1', 'review')],
+    },
+    {
+      given: 'a review held, then sent back',
+      act: async (part) => {
+        const flows = part.state.publish(workflowFlowsSlot);
+        flows.set('w', heldStageFlow('w'));
+        flows.set('w', heldStageFlow('w', { state: 'revising' }));
+        await flush();
+      },
+      writes: [waitsArgs('I1', 'review'), clearArgs('I1'), startArgs('I1')],
+    },
+    {
+      given: 'a review sent back, then held again',
+      act: async (part) => {
+        const flows = part.state.publish(workflowFlowsSlot);
+        flows.set('w', heldStageFlow('w', { state: 'revising' }));
+        flows.set('w', heldStageFlow('w'));
+        await flush();
+      },
+      writes: [clearArgs('I1'), startArgs('I1'), waitsArgs('I1', 'review')],
+    },
+    {
+      given: 'a review held, then released',
+      act: async (part) => {
+        const flows = part.state.publish(workflowFlowsSlot);
+        flows.set('w', heldStageFlow('w'));
+        flows.set('w', heldStageFlow('w', { state: 'released' }));
+        await flush();
+      },
+      writes: [waitsArgs('I1', 'review'), clearArgs('I1')],
+    },
+    {
+      given: 'a review held, then gone',
+      act: async (part) => {
+        const flows = part.state.publish(workflowFlowsSlot);
+        flows.set('w', heldStageFlow('w'));
+        flows.set('w', sampleFlow('w', '/p/w', { review: null }));
+        await flush();
+      },
+      writes: [waitsArgs('I1', 'review'), clearArgs('I1')],
+    },
+    {
+      given: 'a review whose state did not change',
+      act: async (part) => {
+        const flows = part.state.publish(workflowFlowsSlot);
+        flows.set('w', heldStageFlow('w'));
+        flows.set('w', heldStageFlow('w', { heldAt: 2 }));
+        await flush();
+      },
+      writes: [waitsArgs('I1', 'review')],
+    },
+    {
+      given: 'a first form read with no form open',
+      act: (part) => part.emit('chat.agentEvent', toolFinished('w')),
+      writes: [],
+    },
+    {
+      given: 'a form with the user, and back',
+      act: async (part) => {
+        part.openForms.add('w');
+        await part.emit('chat.agentEvent', toolFinished('w'));
+        part.openForms.delete('w');
+        await part.emit('chat.agentEvent', toolFinished('w'));
+      },
+      writes: [waitsArgs('I1', 'answer'), clearArgs('I1')],
+    },
+    {
+      given: 'an open form held for review',
+      act: async (part) => {
+        part.openForms.add('w');
+        part.state.publish(formsHeldSlot).set('w', [
+          {
+            roundId: 'r1',
+            presentIn: 'm',
+            stop: 'before-user',
+            heading: 'Pick a name',
+            handedOffTurn: 4,
+          },
+        ]);
+        await part.emit('chat.agentEvent', toolFinished('w'));
+      },
+      writes: [],
+    },
+    {
+      given: "a pushed result's first receipt",
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [closeArgs('I1', RESULT_TEXT)],
+      notices: [
+        ['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)],
+      ],
+    },
+    {
+      given: 'a pushed result naming an install',
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', INSTALL_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [
+        [
+          'add',
+          'docs',
+          '--request',
+          'install the app',
+          '--title',
+          'Install: install the app',
+          '--route',
+          'follow-up',
+          '--source',
+          CARD,
+          '--waits',
+          'install',
+          'install the app',
+          '--actor',
+          'app',
+        ],
+        closeArgs('I1', INSTALL_TEXT),
+      ],
+      notices: [
+        [
+          'm',
+          completionText([CARD], 'Fix login', INSTALL_TEXT, 'install the app'),
+        ],
+      ],
+    },
+    {
+      given: "a pushed result's second receipt",
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', RESULT_TEXT, [
+            receiptOf('delivered', 5),
+            receiptOf('read', 6),
+          ]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+        await settleRuns();
+        await part.emit('mailbox.receipt', receiptOf('read', 6));
+      },
+      writes: [closeArgs('I1', RESULT_TEXT)],
+      notices: [
+        ['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)],
+      ],
+    },
+    {
+      given: 'an unpushed result',
+      facts: 'unpushed',
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [],
+    },
+    {
+      given: 'a result from an unlinked row',
+      act: async (part) => {
+        part.setMail(
+          resultMail('n', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [],
+    },
+    {
+      given: "a result from another manager's worker",
+      act: async (part) => {
+        const receipt = receiptOf('delivered', 5, { rowId: 'p' });
+        part.setMail(resultMail('w', 'p', RESULT_TEXT, [receipt]));
+        await part.emit('mailbox.receipt', receipt);
+      },
+      writes: [],
+    },
+    {
+      given: 'a copy receipt',
+      act: async (part) => {
+        const receipt = receiptOf('delivered', 5, { copy: true });
+        part.setMail(resultMail('w', 'm', RESULT_TEXT, [receipt]));
+        await part.emit('mailbox.receipt', receipt);
+      },
+      writes: [],
+    },
+    {
+      given: 'a dropped first receipt',
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', RESULT_TEXT, [receiptOf('dropped', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('dropped', 5));
+      },
+      writes: [],
+    },
+    {
+      given: 'a result whose facts never settle',
+      facts: 'never',
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+        part.harness.advance(5_000);
+      },
+      writes: [],
+      lines: ['result of Fix login: facts not read: timed out'],
+    },
+    {
+      given: 'a result whose facts read rejects',
+      facts: 'rejects',
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [],
+      lines: ['result of Fix login: facts not read: git broke'],
+    },
+    {
+      given: 'the worker closing while its facts are read',
+      facts: 'held',
+      act: async (part, settleFacts) => {
+        part.setMail(
+          resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+        part.rows.delete('w');
+        await part.emit('sessions.closed', { sessionId: 'w' });
+        settleFacts();
+      },
+      writes: [
+        ['unlink', 'docs', 'I1', '--row', 'w'],
+        closeArgs('I1', RESULT_TEXT),
+      ],
+      notices: [['m', expect.stringContaining(RESULT_TEXT)]],
+    },
+    {
+      given: "a worker's close",
+      act: async (part) => {
+        part.rows.delete('w');
+        await part.emit('sessions.closed', { sessionId: 'w' });
+      },
+      writes: [['unlink', 'docs', 'I1', '--row', 'w']],
+    },
+    {
+      given: "a demo worker's turn start",
+      act: async (part) => {
+        await part.enterDemo();
+        await part.emit('chat.turnStarted', { sessionId: 'd2', turn: 1 });
+      },
+      writes: [],
+    },
+    {
+      given: 'a message typed to a manager',
+      act: (part) =>
+        part.emit('chat.typedSent', {
+          sessionId: 'm',
+          text: 'Ship the docs',
+          images: 0,
+        }),
+      writes: [
+        [
+          'capture',
+          'docs',
+          '--text',
+          'Ship the docs',
+          '--source',
+          expect.stringMatching(/^chat:m@/),
+          '--actor',
+          'app',
+        ],
+      ],
+    },
+    {
+      given: "a manager's form naming cards, then closed",
+      act: async (part) => {
+        const rounds = part.state.publish(formsCardsSlot);
+        rounds.set('m', [
+          { roundId: 'r1', heading: 'Pick a plan', cards: ['docs/I3'] },
+        ]);
+        await flush();
+        rounds.set('m', []);
+        await flush();
+      },
+      writes: [waitsArgs('I3', 'answer', 'Pick a plan'), clearArgs('I3')],
+    },
+  ])('boardWiring_MovesCards: $given', async (row) => {
+    const heldFacts = deferred<SessionFacts>();
+    const factsOf = {
+      pushed: async () => factsWith(true),
+      unpushed: async () => factsWith(false),
+      never: () => new Promise<SessionFacts>(() => undefined),
+      rejects: async (): Promise<SessionFacts> => {
+        throw new Error('git broke');
+      },
+      held: () => heldFacts.promise,
+    }[row.facts ?? 'pushed'];
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager', p: 'manager' },
+      file: JSON.stringify({ ...TWO_MANAGERS, cards: { w: [CARD] } }),
+      factsOf,
+    });
+    await scriptDocsLedger(part, []);
+    await settleRuns();
+    const writesBefore = part.intakeWrites().length;
+
+    await row.act(part, () => heldFacts.resolve(factsWith(true)));
+    await settleRuns();
+
+    expect({
+      writes: part.intakeWrites().slice(writesBefore),
+      notices: part.notices.map(([to, text]) => [to, text]),
+      lines: part
+        .lines()
+        .filter(
+          (line) =>
+            line.startsWith('result of ') ||
+            line.startsWith('cards not linked'),
+        ),
+    }).toEqual({
+      writes: row.writes,
+      notices: row.notices ?? [],
+      lines: row.lines ?? [],
+    });
+  });
+
+  // Breaks if a result's later receipt after a restart is read as its first, closing the cards and posting again.
+  it('boardWiring_ResultReplayAfterRestart', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify({ ...LINKED, cards: { w: [CARD] } }),
+      factsOf: async () => factsWith(true),
+    });
+    part.setMail(
+      resultMail('w', 'm', RESULT_TEXT, [
+        receiptOf('delivered', 5),
+        receiptOf('read', 9),
+      ]),
+    );
+    await scriptDocsLedger(part, []);
+    await settleRuns();
+    const writesBefore = part.intakeWrites().length;
+
+    await part.emit('mailbox.receipt', receiptOf('read', 9));
+    await settleRuns();
+
+    expect({
+      writes: part.intakeWrites().slice(writesBefore),
+      notices: part.notices,
+    }).toEqual({ writes: [], notices: [] });
+  });
+
+  // Breaks if a closed manager's route-gate streak or its forms' card waits outlive the row, so a new row with the same
+  // id starts its stops part-way through a streak and its forms' cards keep waiting on the user.
+  it('boardWiring_RowCloseForgets_AManagerRow', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await scriptDocsLedger(part, [ledgerItem('I5', 'captured')]);
+    part.state
+      .publish(formsCardsSlot)
+      .set('m', [
+        { roundId: 'r1', heading: 'Pick a plan', cards: ['docs/I3'] },
+      ]);
+    await settleRuns();
+    const stop = async () => {
+      const answer = (await part.askHook(ROUTE_GATE_HOOK, 'm', {
+        mode: 'stop',
+      })) as { text?: string };
+      return answer.text?.split('\n').at(-1) ?? null;
+    };
+    const beforeClose = [await stop(), await stop()];
+    const writesBefore = part.intakeWrites().length;
+
+    await part.emit('sessions.closed', { sessionId: 'm' });
+    await settleRuns();
+    const closeWrites = part.intakeWrites().slice(writesBefore);
+    await part.call('toggleManager', 'm');
+    await settleRuns();
+
+    expect({ beforeClose, closeWrites, afterReopen: await stop() }).toEqual({
+      beforeClose: [
+        'Stop blocked 1 of 2 by the route gate.',
+        'Stop blocked 2 of 2 by the route gate.',
+      ],
+      closeWrites: [clearArgs('I3')],
+      afterReopen: 'Stop blocked 1 of 2 by the route gate.',
+    });
+  });
+
+  // Breaks if a closed worker's last form-with-user read outlives the row, so a new row with the same id and an open
+  // form never moves its cards to wait on the user.
+  it('boardWiring_RowCloseForgets_AWorkerRow', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify({ ...LINKED, cards: { w: [CARD] } }),
+    });
+    await scriptDocsLedger(part, []);
+    part.openForms.add('w');
+    await part.emit('chat.agentEvent', toolFinished('w'));
+    const writesBefore = part.intakeWrites().length;
+
+    await part.emit('sessions.closed', { sessionId: 'w' });
+    await part.emit(
+      'chat.sessionOpened',
+      openedEvent('w', { startedBy: 'm', cards: [CARD] }),
+    );
+    await part.emit('chat.agentEvent', toolFinished('w'));
+    await settleRuns();
+
+    expect(part.intakeWrites().slice(writesBefore)).toEqual([
+      ['unlink', 'docs', 'I1', '--row', 'w'],
+      ['link', 'docs', 'I1', '--row', 'w'],
+      startArgs('I1'),
+      waitsArgs('I1', 'answer'),
+    ]);
+  });
+
+  // Breaks if the writer stops before the reset list or the watch, which may still hand it a write.
+  it('dispose_StopsTheWriterLast', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await scriptDocsLedger(part, []);
+    disposals.splice(0);
+
+    await part.harness.stop();
+
+    expect(disposals).toEqual(['resetList', 'initiativesWatch', 'writer']);
+  });
+
+  // Breaks if the watch's first list runs before the managers file loaded or chat's restore settled, so a renumber it
+  // reads reaches no restored card link.
+  it.each<{ given: string; first: 'load' | 'restore' }>([
+    { given: 'the restore settling first', first: 'restore' },
+    { given: 'the load settling first', first: 'load' },
+  ])('watch_WaitsForTheLoadAndRestore: $given', async (row) => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify({
+        ...LINKED,
+        cards: { w: ['docs/I29'] },
+        renamedSeq: { docs: 4 },
+      }),
+      holdsRead: true,
+    });
+    scriptRenamedDocs(part);
+    const settle = {
+      load: () => part.heldRead.resolve(),
+      restore: () => part.restored.resolve(),
+    };
+    const lists = () =>
+      part.harness.processes.runs.filter(
+        ({ command, args }) => command === 'intake' && args[0] === 'ledgers',
+      ).length;
+
+    settle[row.first]();
+    await settleRuns();
+    const listsWithOneSettled = lists();
+    settle[row.first === 'load' ? 'restore' : 'load']();
+    await settleRuns();
+
+    expect({
+      listsWithOneSettled,
+      cards: (await savedCards(part)).cards,
+    }).toEqual({ listsWithOneSettled: 0, cards: { w: ['docs/I31'] } });
+  });
+
+  // Breaks if a drive run without both switches reads the user's ledgers, one with both reads the stand-in, or the
+  // self-test reads the real `intake`.
+  it.each<{
+    given: string;
+    environment: Record<string, string>;
+    selfTest?: boolean;
+    command: string;
+    lines: string[];
+  }>([
+    {
+      given: 'a drive run with both switches',
+      environment: {
+        MANAGERS_DRIVE_REAL_INTAKE: '1',
+        DECISION_DOMAINS_ROOT: '/real-domains',
+      },
+      command: 'intake',
+      lines: ['drive: real intake on /real-domains'],
+    },
+    {
+      given: 'a drive run with only the domains root',
+      environment: { DECISION_DOMAINS_ROOT: '/real-domains' },
+      command: 'python3',
+      lines: [],
+    },
+    {
+      given: 'the self-test with both switches',
+      environment: {
+        MANAGERS_DRIVE_REAL_INTAKE: '1',
+        DECISION_DOMAINS_ROOT: '/real-domains',
+      },
+      selfTest: true,
+      command: 'python3',
+      lines: [],
+    },
+  ])('driveRealIntake: $given', async (row) => {
+    const part = await startPart({
+      drive: true,
+      environment: row.environment,
+      selfTest: row.selfTest,
+    });
+
+    part.restored.resolve();
+    await settleRuns();
+
+    const firstList = part.harness.processes.runs.find(({ args }) =>
+      args.includes('ledgers'),
+    );
+    expect({
+      command: firstList?.command,
+      lines: part.lines().filter((line) => line.startsWith('drive: ')),
+    }).toEqual({ command: row.command, lines: row.lines });
+  });
+
+  // Breaks if a renumber does not reach the saved card links and seq, or one already applied is applied again to a
+  // later link of the old id, on a second show or a start over the saved file.
+  it('renamedIds_ReachTheCardLinks', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify({
+        ...LINKED,
+        cards: { w: ['docs/I29'] },
+        renamedSeq: { docs: 4 },
+      }),
+    });
+    scriptRenamedDocs(part);
+    part.restored.resolve();
+    await settleRuns();
+    const renamed = await savedCards(part);
+
+    await part.emit(
+      'chat.sessionOpened',
+      openedEvent('n', { startedBy: 'm', cards: ['docs/I29'] }),
+    );
+    await part.harness.files.write('/domains/docs/domain.json', '{}\n');
+    await settleRuns();
+    const reshown = await savedCards(part);
+    await part.harness.restart();
+    await settleRuns();
+
+    const both = {
+      cards: { w: ['docs/I31'], n: ['docs/I29'] },
+      renamedSeq: { docs: 5 },
+    };
+    expect({ renamed, reshown, restarted: await savedCards(part) }).toEqual({
+      renamed: { cards: { w: ['docs/I31'] }, renamedSeq: { docs: 5 } },
+      reshown: both,
+      restarted: both,
+    });
+  });
+
+  // Breaks if the route gate judges a stop on the last published snapshot rather than a read taken after the stop.
+  it.each<{
+    given: string;
+    state: Initiative['state'];
+    remind: boolean;
+  }>([
+    {
+      given: 'a capture routed since the last read',
+      state: 'routed',
+      remind: false,
+    },
+    { given: 'a capture still captured', state: 'captured', remind: true },
+  ])('routeGate_ReadsFresh: $given', async (row) => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+    });
+    await scriptDocsLedger(part, [ledgerItem('I5', 'captured')]);
+    part.harness.processes.script(
+      'intake',
+      ['show', 'docs', '--json'],
+      exitedZero(
+        JSON.stringify({
+          version: 2,
+          ledger: 'docs',
+          manager_session: 'Docs',
+          items: [ledgerItem('I5', row.state)],
+        }),
+      ),
+    );
+
+    const answer = (await part.askHook(ROUTE_GATE_HOOK, 'm', {
+      mode: 'stop',
+    })) as { remind: boolean };
+
+    expect(answer.remind).toBe(row.remind);
+  });
+
+  // Breaks if the reset list starts before the watch's snapshot is listed, so a reset missed while the app was closed
+  // is saved as handled with no cards to send, or never starts once it is listed.
+  it('resetList_StartsAfterLoad', async () => {
+    const resets = { work: { session: { ahead: 5_000, sent: null } } };
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify({ ...LINKED, resets }),
+    });
+    part.chatSessions.set('m', {
+      ...RESTING,
+      profile: 'work',
+    } as ChatSessionInfo);
+    part.harness.advance(10_000);
+    const resetMails = () =>
+      part
+        .mailed()
+        .filter(([, kind]) => kind === 'reset-list')
+        .map(([to]) => to);
+    const savedResets = async () =>
+      (
+        JSON.parse(
+          (await readIfPresent(part.harness.files, MANAGERS_PATH)) ?? '{}',
+        ) as { resets?: unknown }
+      ).resets;
+
+    part.restored.resolve();
+    await settleRuns();
+    const beforeListed = { mails: resetMails(), resets: await savedResets() };
+    await scriptDocsLedger(part, [
+      { ...ledgerItem('I7', 'parked'), until: 'reset' },
+    ]);
+    await settleRuns();
+
+    expect({
+      beforeListed,
+      afterListed: { mails: resetMails(), resets: await savedResets() },
+    }).toEqual({
+      beforeListed: { mails: [], resets },
+      afterListed: {
+        mails: ['m'],
+        resets: { work: { session: { ahead: 5_000, sent: 5_000 } } },
+      },
+    });
+  });
+
+  // Breaks if a saved card link is not linked again at the start, or one of a row gone since the last run is kept.
+  it('cardLinks_RestoredAndPrunedAtStart', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify({
+        ...LINKED,
+        cards: { w: [CARD], gone: ['docs/I2'] },
+      }),
+    });
+    await settleRuns();
+    const beforeRestore = part.intakeWrites();
+
+    part.restored.resolve();
+    await settleRuns();
+
+    expect({
+      beforeRestore,
+      writes: part.intakeWrites(),
+      cards: (await savedCards(part)).cards,
+    }).toEqual({
+      beforeRestore: [],
+      writes: [
+        ['link', 'docs', 'I1', '--row', 'w'],
+        ['unlink', 'docs', 'I2', '--row', 'gone'],
+      ],
+      cards: { w: [CARD] },
+    });
   });
 
   // Breaks if a real manager's foreground Agent call is not moved to the background, or a worker's, a demo manager's,
@@ -4303,6 +5259,7 @@ describe('managersMainPart', () => {
     },
   ])('agentGuard_OpensOnlyBeforeTheFirstScan: $given', async (row) => {
     const part = await startPart({ rows: ROWS, file: JSON.stringify(LINKED) });
+    part.restored.resolve();
     if (row.firstScanRuns) {
       part.harness.processes.script(
         'intake',

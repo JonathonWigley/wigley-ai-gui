@@ -176,7 +176,7 @@ describe('the agent plugin folder', () => {
     {
       event: 'Stop',
       matcher: undefined,
-      script: 'scripts/completion-check/hook.py',
+      script: 'scripts/hold-reminder/hook.py',
       mode: 'stop',
       timeout: 5,
     },
