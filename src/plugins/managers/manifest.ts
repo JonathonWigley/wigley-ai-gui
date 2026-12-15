@@ -98,7 +98,7 @@ export const managersManifest = definePlugin({
     ],
     page: ['sessions', 'workflow', 'chat'],
   },
-  reads: { main: [], page: ['forms', 'usage', 'mailbox'] },
+  reads: { main: ['usage'], page: ['forms', 'usage', 'mailbox'] },
   commands: {
     toggleManager: {
       label: 'tag or untag a manager',

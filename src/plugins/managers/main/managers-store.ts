@@ -17,15 +17,27 @@ export type CardsRecord = Readonly<Record<string, readonly CardId[]>>;
 // Ledger name → the `seq` of the last renumber the app applied to its links.
 export type RenamedSeqRecord = Readonly<Record<string, number>>;
 
-// Every write puts the held state, card links and renumber seqs in the file whole, after every earlier write has
-// settled. Before a good `load` or a `save` the store holds no state, and `saveCards` and `saveRenamedSeq` only hold
-// their value for the next write: the store never writes a file whose managers it has not read.
+// One plan row's resets: the latest `resetsAt` seen for it and the latest of its resets handled, epoch ms, each null
+// before the first.
+export interface RowResets {
+  ahead: number | null;
+  sent: number | null;
+}
+
+// Profile name → plan row `kind` → that row's resets.
+export type ResetsRecord = Readonly<
+  Record<string, Readonly<Record<string, RowResets>>>
+>;
+
+// Every write puts the held state, card links, renumber seqs and resets in the file whole, after every earlier write
+// has settled. Before a good `load` or a `save` the store holds no state, and `saveCards`, `saveRenamedSeq` and
+// `saveResets` only hold their value for the next write: the store never writes a file whose managers it has not read.
 export interface ManagersStore {
   // The saved state; the empty state when the file is missing. Rejects, naming the file, when it holds anything but a
   // managers state. Drops, without error, each link to a row that is no manager and each link of a manager row. A file
   // saved before ended managers reads none; a key the state does not hold, such as an earlier run's `notifications` or
   // the retired `workerRules` of a manager or an ended manager, whatever its type, is ignored. A good load also holds
-  // the file's card links and renumber seqs, each `{}` when missing, an entry that does not read dropped.
+  // the file's card links, renumber seqs and resets, each `{}` when missing, an entry that does not read dropped.
   load(): Promise<ManagersState>;
   save(state: ManagersState): Promise<void>;
   // What the last good `load` read or the last `saveCards` was given; `{}` before either.
@@ -34,17 +46,22 @@ export interface ManagersStore {
   // What the last good `load` read or the last `saveRenamedSeq` was given; `{}` before either.
   loadedRenamedSeq(): RenamedSeqRecord;
   saveRenamedSeq(seqs: RenamedSeqRecord): Promise<void>;
+  // What the last good `load` read or the last `saveResets` was given; `{}` before either.
+  loadedResets(): ResetsRecord;
+  saveResets(resets: ResetsRecord): Promise<void>;
   // Resolves once every write asked so far has settled.
   settled(): Promise<void>;
 }
 
-// The file as saved: a file written before ended managers has none; `cards` and `renamedSeq` are read entry by entry.
+// The file as saved: a file written before ended managers has none; `cards`, `renamedSeq` and `resets` are read entry
+// by entry.
 interface SavedState {
   managers: Record<string, { answersForms: boolean }>;
   workers: Record<string, string>;
   ended?: Record<string, EndedManager>;
   cards?: unknown;
   renamedSeq?: unknown;
+  resets?: unknown;
 }
 
 // What a good load holds.
@@ -52,12 +69,14 @@ interface LoadedFile {
   state: ManagersState;
   cards: CardsRecord;
   renamedSeq: RenamedSeqRecord;
+  resets: ResetsRecord;
 }
 
 const EMPTY_FILE: LoadedFile = {
   state: EMPTY_MANAGERS_STATE,
   cards: {},
   renamedSeq: {},
+  resets: {},
 };
 
 function isManagerEntry(value: unknown): boolean {
@@ -163,6 +182,41 @@ function renamedSeqOf(saved: unknown): RenamedSeqRecord {
   );
 }
 
+function isRowResets(value: unknown): value is RowResets {
+  const isTimeOrNull = (at: unknown) => at === null || isWholeNumber(at);
+  return (
+    isJsonObject(value) && isTimeOrNull(value.ahead) && isTimeOrNull(value.sent)
+  );
+}
+
+// The row's `ahead` and `sent` alone, any other key it was saved with dropped.
+function rowResetsFields({ ahead, sent }: RowResets): RowResets {
+  return { ahead, sent };
+}
+
+// The saved resets of each profile that is an object, each row kept whose value reads; `{}` for anything but an object.
+function resetsOf(saved: unknown): ResetsRecord {
+  if (!isJsonObject(saved)) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(saved)
+      .filter((entry): entry is [string, Record<string, unknown>] =>
+        isJsonObject(entry[1]),
+      )
+      .map(([profile, rows]) => [
+        profile,
+        Object.fromEntries(
+          Object.entries(rows)
+            .filter((entry): entry is [string, RowResets] =>
+              isRowResets(entry[1]),
+            )
+            .map(([kind, row]) => [kind, rowResetsFields(row)]),
+        ),
+      ]),
+  );
+}
+
 function parseFile(text: string): LoadedFile {
   const unreadable = new Error(`${MANAGERS_FILE} is not a managers state`);
   let parsed: unknown;
@@ -178,10 +232,11 @@ function parseFile(text: string): LoadedFile {
     state: withValidLinks(parsed),
     cards: cardsOf(parsed.cards),
     renamedSeq: renamedSeqOf(parsed.renamedSeq),
+    resets: resetsOf(parsed.resets),
   };
 }
 
-// The managers, links, ended managers, card links and renumber seqs in `managers.json` in the plugin's data folder,
+// The managers, links, ended managers, card links, renumber seqs and resets in `managers.json` in the plugin's data folder,
 // written by one writer, the main part. A file `load` cannot read is the user's state: the part saves nothing after
 // such a load.
 export function createManagersStore(data: Files): ManagersStore {
@@ -190,6 +245,7 @@ export function createManagersStore(data: Files): ManagersStore {
   let held: ManagersState | null = null;
   let cards: CardsRecord = {};
   let renamedSeq: RenamedSeqRecord = {};
+  let resets: ResetsRecord = {};
 
   const writeHeld = (): Promise<void> => {
     if (held === null) {
@@ -202,6 +258,7 @@ export function createManagersStore(data: Files): ManagersStore {
         ended: held.ended,
         cards,
         renamedSeq,
+        resets,
       },
       null,
       2,
@@ -216,6 +273,7 @@ export function createManagersStore(data: Files): ManagersStore {
       held = loaded.state;
       cards = loaded.cards;
       renamedSeq = loaded.renamedSeq;
+      resets = loaded.resets;
       return loaded.state;
     },
     save(state) {
@@ -230,6 +288,11 @@ export function createManagersStore(data: Files): ManagersStore {
     loadedRenamedSeq: () => renamedSeq,
     saveRenamedSeq(next) {
       renamedSeq = next;
+      return writeHeld();
+    },
+    loadedResets: () => resets,
+    saveResets(next) {
+      resets = next;
       return writeHeld();
     },
     settled: () => writes.settled(),

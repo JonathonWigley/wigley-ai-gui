@@ -24,6 +24,7 @@ const DIRECT_DELIVERY: Readonly<Record<MailKind, Delivery>> = {
   'stage-held': 'interrupt',
   'stage-sent-back': 'interrupt',
   'stage-released': 'record',
+  'reset-list': 'interrupt',
 };
 
 const INTERRUPTING_COPY_KINDS: readonly MailKind[] = [

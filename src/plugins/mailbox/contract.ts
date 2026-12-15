@@ -33,6 +33,7 @@ export const EVENT_KINDS = [
   'stage-held',
   'stage-sent-back',
   'stage-released',
+  'reset-list',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
@@ -201,6 +202,13 @@ export type EventData =
       // The stage id.
       stage: string;
       by: 'user';
+    }
+  | {
+      kind: 'reset-list';
+      // The plan usage reset, epoch ms.
+      resetAt: number;
+      // The ids of the cards parked until the reset.
+      cards: readonly string[];
     };
 
 // One message as stored. `to` holds row ids and `toTitles` their titles at send

@@ -51,6 +51,14 @@ function setUp() {
 
 const CARDS = { w: ['managers/I12', 'auri/I3'], x: ['managers/I14'] };
 
+// Two row kinds under one profile.
+const RESETS = {
+  main: {
+    five_hour: { ahead: 1_700_018_000_000, sent: 1_700_000_000_000 },
+    seven_day: { ahead: 1_700_600_000_000, sent: null },
+  },
+};
+
 interface StoreRow {
   case: string;
   // The file before `act`; null for none.
@@ -233,6 +241,7 @@ describe('createManagersStore', () => {
       ended: { old: ENDED },
       cards: {},
       renamedSeq: {},
+      resets: {},
     });
   });
 
@@ -245,7 +254,7 @@ describe('createManagersStore', () => {
         await store.save(STATE);
         await store.saveCards(CARDS);
       },
-      written: { ...STATE, cards: CARDS, renamedSeq: {} },
+      written: { ...STATE, cards: CARDS, renamedSeq: {}, resets: {} },
       held: CARDS,
     },
     {
@@ -271,7 +280,7 @@ describe('createManagersStore', () => {
         await store.load();
         await store.saveCards(CARDS);
       },
-      written: { ...STATE, cards: CARDS, renamedSeq: {} },
+      written: { ...STATE, cards: CARDS, renamedSeq: {}, resets: {} },
       held: CARDS,
     },
     {
@@ -315,7 +324,12 @@ describe('createManagersStore', () => {
         await store.save(STATE);
         await store.saveRenamedSeq({ managers: 5 });
       },
-      written: { ...STATE, cards: {}, renamedSeq: { managers: 5 } },
+      written: {
+        ...STATE,
+        cards: {},
+        renamedSeq: { managers: 5 },
+        resets: {},
+      },
       held: { managers: 5 },
       reread: { managers: 5 },
     },
@@ -360,7 +374,12 @@ describe('createManagersStore', () => {
         await store.saveRenamedSeq({ managers: 5 });
         await store.saveCards(CARDS);
       },
-      written: { ...STATE, cards: CARDS, renamedSeq: { managers: 5 } },
+      written: {
+        ...STATE,
+        cards: CARDS,
+        renamedSeq: { managers: 5 },
+        resets: {},
+      },
       held: { managers: 5 },
       reread: { managers: 5 },
     },
@@ -368,6 +387,60 @@ describe('createManagersStore', () => {
     const result = await runStoreRow(row, (store) =>
       store.loadedRenamedSeq(),
     );
+
+    expect(result).toEqual({
+      written: row.written,
+      held: row.held,
+      reread: row.reread,
+    });
+  });
+
+  // Breaks if a reset record is lost across a restart, by a links save, written before the managers were read, or a bad
+  // entry fails the load.
+  it.each<StoreRow>([
+    {
+      case: 'save then saveResets writes both, cards kept',
+      saved: JSON.stringify({ ...STATE, cards: CARDS }),
+      act: async (store) => {
+        await store.load();
+        await store.saveResets(RESETS);
+      },
+      written: { ...STATE, cards: CARDS, renamedSeq: {}, resets: RESETS },
+      held: RESETS,
+      reread: RESETS,
+    },
+    {
+      case: 'saveResets before load writes nothing',
+      saved: null,
+      act: (store) => store.saveResets(RESETS),
+      written: null,
+      held: RESETS,
+    },
+    {
+      case: 'a load drops an entry that does not read',
+      saved: JSON.stringify({
+        ...STATE,
+        resets: {
+          main: {
+            five_hour: { ahead: '1700000000000', sent: null },
+            seven_day: { ahead: 1_700_000_000_000, sent: null },
+          },
+          work: 'nope',
+        },
+      }),
+      act: (store) => store.load().then(() => undefined),
+      written: null,
+      held: { main: { seven_day: { ahead: 1_700_000_000_000, sent: null } } },
+    },
+    {
+      case: 'a file without resets reads none',
+      saved: JSON.stringify(STATE),
+      act: (store) => store.load().then(() => undefined),
+      written: null,
+      held: {},
+    },
+  ])('resets_RoundTrip ($case)', async (row) => {
+    const result = await runStoreRow(row, (store) => store.loadedResets());
 
     expect(result).toEqual({
       written: row.written,
@@ -406,6 +479,7 @@ describe('createManagersStore', () => {
         ended: {},
         cards: {},
         renamedSeq: {},
+        resets: {},
       },
     });
   });
