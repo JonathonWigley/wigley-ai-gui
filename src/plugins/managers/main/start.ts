@@ -468,6 +468,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       parents: {},
       managerSessions: {},
       folders: {},
+      unreadable: {},
+      aliases: {},
       listed: false,
       scanned: false,
     };

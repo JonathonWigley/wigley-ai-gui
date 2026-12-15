@@ -75,6 +75,7 @@ describe('the stand-in intake', () => {
             'intake.jsonl',
           ),
           parent: null,
+          aliases: [],
         },
       ],
     });

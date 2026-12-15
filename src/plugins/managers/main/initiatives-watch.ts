@@ -52,6 +52,11 @@ export interface InitiativesSnapshot {
   managerSessions: Readonly<Record<string, string | null>>;
   // The folder holding the ledger's file.
   folders: Readonly<Record<string, string>>;
+  // Each listed domain ledger whose last `show` exited 2 or printed a version the app does not read, to the line logged
+  // for it; never one in `ledgers`. A listed domain ledger in neither has not read yet.
+  unreadable: Readonly<Record<string, string>>;
+  // Each alias of a listed domain ledger to that ledger's name, none naming a listed ledger, the first claim winning.
+  aliases: Readonly<Record<string, string>>;
   // False before the first good `intake ledgers` list, one naming a domain ledger, and after a failed run or a list
   // naming none: an empty snapshot then says nothing.
   listed: boolean;
@@ -64,9 +69,10 @@ export interface InitiativesSnapshot {
 // it never writes a ledger and never reads its files. It watches each folder holding the ledgers' folders: a change
 // under a ledger's folder shows that ledger again, the folder itself or its `domain.json` changing, or a change naming
 // a folder no ledger has, lists the ledgers again, a watch error rescans, and missed changes list and show every ledger
-// again. A list that changes a domain's parent, manager session or folder publishes a snapshot. One `show` runs per
-// ledger at a time, and a change during it runs one more after it. A ledger whose `show` exits 2 or answers an unknown version
-// shows nothing; any other failed `show` keeps the ledger's last good read. No `intake` program, a failed `ledgers` run
+// again. A list that changes a domain's parent, manager session, folder or aliases publishes a snapshot. One `show` runs
+// per ledger at a time, and a change during it runs one more after it. A ledger whose `show` exits 2 or answers an
+// unknown version shows nothing and is `unreadable` until a good `show`; any other failed `show` keeps the ledger's last
+// good read, or its `unreadable` line. No `intake` program, a failed `ledgers` run
 // or a list naming no domain ledger shows nothing, is not `listed`, and scans again a minute later. The first list
 // taken or failed makes the snapshot `scanned`. Each line is logged once. The first list waits for `ready` to settle.
 // A good `show` hands each renumber above the ledger's kept seq to `renamed` before it publishes. Every run is killed at
@@ -145,6 +151,8 @@ export function createInitiativesWatch(deps: {
     string,
     { managerSession: string | null; initiatives: readonly Initiative[] }
   >();
+  // Each domain ledger whose last `show` showed nothing, to the line logged for it.
+  const unreadable = new Map<string, string>();
   const logged = new Set<string>();
   let watches: FileWatch[] = [];
   let watchedRoots: readonly string[] = [];
@@ -178,6 +186,13 @@ export function createInitiativesWatch(deps: {
         .filter(isDomain)
         .map((entry) => [entry.ledger, paths.parent(entry.path)]),
     ),
+    unreadable: Object.fromEntries(
+      ledgers.filter(isDomain).flatMap((entry) => {
+        const line = unreadable.get(entry.ledger);
+        return line === undefined ? [] : [[entry.ledger, line] as const];
+      }),
+    ),
+    aliases: aliasesOf(ledgers),
     listed: isListed,
     scanned: hasScanned,
   });
@@ -267,6 +282,7 @@ export function createInitiativesWatch(deps: {
     isListed = false;
     hasScanned = true;
     shown.clear();
+    unreadable.clear();
     if (!isSameJson(before, snapshot())) {
       publish();
     }
@@ -298,18 +314,21 @@ export function createInitiativesWatch(deps: {
     }
   };
 
-  // Takes the new list, forgetting the read of each ledger it no longer lists, and publishes when that dropped a read
-  // or a domain's parent, manager session or folder changed, or it is the first good list since none or a failed one.
+  // Takes the new list, forgetting the read or unreadable line of each ledger it no longer lists, and publishes when
+  // that dropped one, a domain's parent, manager session, folder or aliases changed, or it is the first good list since
+  // none or a failed one.
   const takeLedgers = (read: readonly IntakeLedger[]) => {
-    const { parents, managerSessions, folders, listed } = snapshot();
+    const { parents, managerSessions, folders, aliases, listed } = snapshot();
     ledgers = read;
     isListed = true;
     hasScanned = true;
     let dropped = false;
-    for (const ledger of [...shown.keys()]) {
-      if (!isListedDomain(ledger)) {
-        shown.delete(ledger);
-        dropped = true;
+    for (const held of [shown, unreadable]) {
+      for (const ledger of [...held.keys()]) {
+        if (!isListedDomain(ledger)) {
+          held.delete(ledger);
+          dropped = true;
+        }
       }
     }
     const after = snapshot();
@@ -318,7 +337,8 @@ export function createInitiativesWatch(deps: {
       !listed ||
       !isSameJson(parents, after.parents) ||
       !isSameJson(managerSessions, after.managerSessions) ||
-      !isSameJson(folders, after.folders)
+      !isSameJson(folders, after.folders) ||
+      !isSameJson(aliases, after.aliases)
     ) {
       publish();
     }
@@ -445,14 +465,19 @@ export function createInitiativesWatch(deps: {
           managerSession: outcome.managerSession,
           initiatives: outcome.initiatives,
         });
+        unreadable.delete(ledger);
         publish();
         return;
-      case 'nothing':
+      case 'nothing': {
         logOnce(outcome.line, outcome.logKey);
-        if (shown.delete(ledger)) {
+        const droppedRead = shown.delete(ledger);
+        const isNewLine = unreadable.get(ledger) !== outcome.line;
+        unreadable.set(ledger, outcome.line);
+        if (droppedRead || isNewLine) {
           publish();
         }
         return;
+      }
       case 'kept':
         logOnce(outcome.line);
         return;
@@ -719,6 +744,21 @@ export function writeByRow<V>(
 
 function isDomain(entry: { kind: string }): boolean {
   return entry.kind === DOMAIN_LEDGER;
+}
+
+// Each alias of each domain ledger to that ledger's name, in the list's order: an alias naming a listed ledger is
+// dropped, and one two ledgers claim goes to the first.
+function aliasesOf(ledgers: readonly IntakeLedger[]): Record<string, string> {
+  const names = new Set(ledgers.map((entry) => entry.ledger));
+  const byAlias = new Map<string, string>();
+  for (const entry of ledgers.filter(isDomain)) {
+    for (const alias of entry.aliases) {
+      if (!names.has(alias) && !byAlias.has(alias)) {
+        byAlias.set(alias, entry.ledger);
+      }
+    }
+  }
+  return Object.fromEntries(byAlias);
 }
 
 // Each distinct folder holding a domain ledger's folder, in the ledgers' order.

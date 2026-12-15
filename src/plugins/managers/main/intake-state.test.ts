@@ -92,8 +92,8 @@ function shown(
 }
 
 describe('readLedgers', () => {
-  // Breaks if a kind is filtered here, a null manager session fails the read, a bad entry passes, the parent is
-  // dropped, or a missing parent leaves the whole list unread.
+  // Breaks if a kind is filtered here, a null manager session fails the read, a bad entry passes, the parent or the
+  // aliases are dropped, or a missing parent or aliases leaves the whole list unread.
   it.each<{ case: string; stdout: string; read: LedgersRead }>([
     {
       case: 'ok',
@@ -118,6 +118,7 @@ describe('readLedgers', () => {
             managerSession: 'Harness',
             path: '/d/harness/intake.jsonl',
             parent: null,
+            aliases: [],
           },
           {
             ledger: 'row-7',
@@ -125,6 +126,7 @@ describe('readLedgers', () => {
             managerSession: null,
             path: '/s/row-7/intake.jsonl',
             parent: null,
+            aliases: [],
           },
         ],
       },
@@ -147,6 +149,7 @@ describe('readLedgers', () => {
             managerSession: 'Harness',
             path: '/d/harness/intake.jsonl',
             parent: 'managers',
+            aliases: [],
           },
           {
             ledger: 'managers',
@@ -154,12 +157,13 @@ describe('readLedgers', () => {
             managerSession: 'Harness',
             path: '/d/harness/intake.jsonl',
             parent: null,
+            aliases: [],
           },
         ],
       },
     },
     {
-      case: 'missing parent reads null',
+      case: 'missing parent reads null, missing aliases []',
       stdout: JSON.stringify({ version: 1, ledgers: [HARNESS] }),
       read: {
         kind: 'ok',
@@ -170,8 +174,48 @@ describe('readLedgers', () => {
             managerSession: 'Harness',
             path: '/d/harness/intake.jsonl',
             parent: null,
+            aliases: [],
           },
         ],
+      },
+    },
+    {
+      case: 'aliases read',
+      stdout: JSON.stringify({
+        version: 1,
+        ledgers: [{ ...HARNESS, ledger: 'auri-engine', aliases: ['harness'] }],
+      }),
+      read: {
+        kind: 'ok',
+        ledgers: [
+          {
+            ledger: 'auri-engine',
+            kind: 'domain',
+            managerSession: 'Harness',
+            path: '/d/harness/intake.jsonl',
+            parent: null,
+            aliases: ['harness'],
+          },
+        ],
+      },
+    },
+    {
+      case: 'aliases not a list is invalid',
+      stdout: JSON.stringify({
+        version: 1,
+        ledgers: [{ ...HARNESS, aliases: 'harness' }],
+      }),
+      read: { kind: 'invalid', reason: 'ledgers.0.aliases is not a list' },
+    },
+    {
+      case: 'an alias not a string is invalid',
+      stdout: JSON.stringify({
+        version: 1,
+        ledgers: [{ ...HARNESS, aliases: [7] }],
+      }),
+      read: {
+        kind: 'invalid',
+        reason: 'ledgers.0.aliases.0 is not a string',
       },
     },
     {

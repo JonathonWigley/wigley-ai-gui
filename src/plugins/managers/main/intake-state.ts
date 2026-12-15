@@ -10,14 +10,16 @@ import {
 } from '../contract';
 
 // One ledger `intake ledgers --json` lists: `path` is its `intake.jsonl`, `managerSession` is null when the ledger's
-// charter names no manager, and `parent` is its parent domain's name, null on a root, on a non-domain ledger and from
-// an `intake` that prints none. `kind` is kept whatever its word, so a reader picks the kinds it shows.
+// charter names no manager, `parent` is its parent domain's name, null on a root, on a non-domain ledger and from an
+// `intake` that prints none, and `aliases` are the other names its charter answers to, `[]` from an `intake` that
+// prints none. `kind` is kept whatever its word, so a reader picks the kinds it shows.
 export interface IntakeLedger {
   ledger: string;
   kind: string;
   managerSession: string | null;
   path: string;
   parent: string | null;
+  aliases: readonly string[];
 }
 
 // Why the output was not read: a version other than the one the command prints, or a shape that version does not
@@ -179,13 +181,36 @@ function readLedger(value: unknown, at: string): IntakeLedger | string {
   if (parent !== undefined && parent !== null && typeof parent !== 'string') {
     return unread(parent, `${at}.parent`, 'a string or null');
   }
+  const aliases = readAliases(value.aliases, `${at}.aliases`);
+  if (typeof aliases === 'string') {
+    return aliases;
+  }
   return {
     ledger,
     kind,
     managerSession,
     path,
     parent: typeof parent === 'string' ? parent : null,
+    aliases,
   };
+}
+
+// The ledger's aliases, none when missing, or the reason the ledger does not read.
+function readAliases(value: unknown, at: string): string[] | string {
+  if (value === undefined) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    return unread(value, at, 'a list');
+  }
+  const aliases: string[] = [];
+  for (const [index, alias] of value.entries()) {
+    if (typeof alias !== 'string') {
+      return unread(alias, `${at}.${index}`, 'a string');
+    }
+    aliases.push(alias);
+  }
+  return aliases;
 }
 
 // The item of `ledger` as an initiative, or the reason it is skipped.

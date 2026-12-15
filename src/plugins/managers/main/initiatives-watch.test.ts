@@ -34,6 +34,7 @@ function ledgerEntry(
   ledger: string,
   kind = 'domain',
   parent: string | null = null,
+  aliases: string[] = [],
 ) {
   return {
     ledger,
@@ -41,6 +42,7 @@ function ledgerEntry(
     manager_session: `${ledger} manager`,
     path: `${ROOT}/${ledger}/intake.jsonl`,
     parent,
+    aliases,
   };
 }
 
@@ -167,6 +169,7 @@ function startWatch(
     observed: () => ({
       runs: processes.runs.map(({ args }) => args.slice(0, -1).join(' ')),
       shown: textsOf(watch.snapshot()),
+      unreadable: watch.snapshot().unreadable,
       logs,
       watched: watches.map(watchedText),
       closed,
@@ -203,6 +206,15 @@ const FAILED_RUN: ProcessResult = {
   timedOut: false,
 };
 
+const HARNESS_UNKNOWN: ProcessResult = {
+  code: 2,
+  stdout: '',
+  stderr: "intake: unknown ledger 'harness'\n",
+  timedOut: false,
+};
+const HARNESS_UNKNOWN_LINE =
+  "intake show harness exited 2: intake: unknown ledger 'harness'; showing nothing";
+
 const scriptShow = (
   processes: FakeProcesses,
   ledger: string,
@@ -218,6 +230,7 @@ describe('createInitiativesWatch', () => {
     act?: (started: Started) => Promise<void> | void;
     runs: string[];
     shown?: Record<string, string[]>;
+    unreadable?: Record<string, string>;
     logs?: string[];
     watched?: string[];
     closed?: number;
@@ -282,19 +295,12 @@ describe('createInitiativesWatch', () => {
     },
     {
       case: 'exit 2 shows nothing, logged once',
-      setup: (processes) =>
-        processes.script('intake', showArgs('harness'), {
-          code: 2,
-          stdout: '',
-          stderr: "intake: unknown ledger 'harness'\n",
-          timedOut: false,
-        }),
+      setup: (processes) => scriptShow(processes, 'harness', HARNESS_UNKNOWN),
       act: ({ change }) => change('harness/intake.jsonl'),
       runs: [...START_RUNS, 'show harness'],
       shown: { factory: ['Request F1'] },
-      logs: [
-        "intake show harness exited 2: intake: unknown ledger 'harness'; showing nothing",
-      ],
+      unreadable: { harness: HARNESS_UNKNOWN_LINE },
+      logs: [HARNESS_UNKNOWN_LINE],
     },
     {
       case: 'version 2 shows nothing, logged once',
@@ -307,6 +313,9 @@ describe('createInitiativesWatch', () => {
       act: ({ change }) => change('harness/intake.jsonl'),
       runs: [...START_RUNS, 'show harness'],
       shown: { factory: ['Request F1'] },
+      unreadable: {
+        harness: 'intake show harness has version 2; showing nothing',
+      },
       logs: ['intake show harness has version 2; showing nothing'],
     },
     {
@@ -469,7 +478,17 @@ describe('createInitiativesWatch', () => {
     },
   ])(
     'initiativesWatch ($case)',
-    async ({ setup, act, runs, shown, logs, watched, closed, aborted }) => {
+    async ({
+      setup,
+      act,
+      runs,
+      shown,
+      unreadable,
+      logs,
+      watched,
+      closed,
+      aborted,
+    }) => {
       const processes = scriptedProcesses();
       setup?.(processes);
       const started = startWatch(processes);
@@ -481,6 +500,7 @@ describe('createInitiativesWatch', () => {
       expect(started.observed()).toEqual({
         runs,
         shown: shown ?? BOTH_SHOWN,
+        unreadable: unreadable ?? {},
         logs: logs ?? [],
         watched: watched ?? ['/d recursive'],
         closed: closed ?? 0,
@@ -565,6 +585,8 @@ describe('createInitiativesWatch', () => {
           parents: {},
           managerSessions: {},
           folders: {},
+          unreadable: {},
+          aliases: {},
           listed: false,
           scanned: true,
         },
@@ -615,12 +637,12 @@ describe('createInitiativesWatch', () => {
     }).toEqual({ held: test.scanned, published: test.scanned });
   });
 
-  // Breaks if a relist that changes only a known ledger's parent or folder waits for an unrelated relist, or for a show
-  // that keeps its last read, before the change is published.
+  // Breaks if a relist that changes only a known ledger's parent, folder or aliases waits for an unrelated relist, or for
+  // a show that keeps its last read, before the change is published.
   it.each<{
     case: string;
     harness: ReturnType<typeof ledgerEntry>;
-    published: Pick<InitiativesSnapshot, 'parents' | 'folders'>;
+    published: Pick<InitiativesSnapshot, 'parents' | 'folders' | 'aliases'>;
   }>([
     {
       case: 'a reparent',
@@ -628,6 +650,7 @@ describe('createInitiativesWatch', () => {
       published: {
         parents: { harness: 'factory', factory: null },
         folders: { harness: `${ROOT}/harness`, factory: `${ROOT}/factory` },
+        aliases: {},
       },
     },
     {
@@ -636,6 +659,16 @@ describe('createInitiativesWatch', () => {
       published: {
         parents: { harness: null, factory: null },
         folders: { harness: '/e/harness', factory: `${ROOT}/factory` },
+        aliases: {},
+      },
+    },
+    {
+      case: 'an added alias',
+      harness: ledgerEntry('harness', 'domain', null, ['old']),
+      published: {
+        parents: { harness: null, factory: null },
+        folders: { harness: `${ROOT}/harness`, factory: `${ROOT}/factory` },
+        aliases: { old: 'harness' },
       },
     },
   ])('relist_MetadataChange_Publishes: $case', async (row) => {
@@ -657,9 +690,140 @@ describe('createInitiativesWatch', () => {
     await settled();
 
     const last = started.published.at(-1);
-    expect({ parents: last?.parents, folders: last?.folders }).toEqual(
-      row.published,
-    );
+    expect({
+      parents: last?.parents,
+      folders: last?.folders,
+      aliases: last?.aliases,
+    }).toEqual(row.published);
+  });
+
+  // Breaks if a ledger stays unreadable after a good show, loses its line on a passing failure, keeps it after the list
+  // drops the ledger, or a second identical exit 2 publishes again.
+  it.each<{
+    case: string;
+    act: (started: Started) => void;
+    unreadable: Record<string, string>;
+    shown: Record<string, string[]>;
+    publishes: number;
+  }>([
+    {
+      case: 'a good show clears it',
+      act: ({ processes, change }) => {
+        scriptShow(processes, 'harness', showResult('harness', 'H1'));
+        change('harness/intake.jsonl');
+      },
+      unreadable: {},
+      shown: BOTH_SHOWN,
+      publishes: 1,
+    },
+    {
+      case: 'a passing failure keeps it',
+      act: ({ processes, change }) => {
+        scriptShow(processes, 'harness', FAILED_RUN);
+        change('harness/intake.jsonl');
+      },
+      unreadable: { harness: HARNESS_UNKNOWN_LINE },
+      shown: { factory: ['Request F1'] },
+      publishes: 0,
+    },
+    {
+      case: 'the list dropping the ledger removes it',
+      act: ({ processes, change }) => {
+        processes.script(
+          'intake',
+          LEDGERS,
+          ledgersResult(ledgerEntry('factory')),
+        );
+        change('harness');
+      },
+      unreadable: {},
+      shown: { factory: ['Request F1'] },
+      publishes: 1,
+    },
+    {
+      case: 'a second identical exit 2 publishes nothing',
+      act: ({ change }) => change('harness/intake.jsonl'),
+      unreadable: { harness: HARNESS_UNKNOWN_LINE },
+      shown: { factory: ['Request F1'] },
+      publishes: 0,
+    },
+  ])('unreadable_FollowsEachShow ($case)', async (row) => {
+    const processes = scriptedProcesses();
+    scriptShow(processes, 'harness', HARNESS_UNKNOWN);
+    const started = startWatch(processes);
+    await settled();
+    const before = started.published.length;
+
+    row.act(started);
+    await settled();
+
+    const held = started.watch.snapshot();
+    expect({
+      unreadable: held.unreadable,
+      shown: textsOf(held),
+      publishes: started.published.length - before,
+      published: started.published.at(-1)?.unreadable,
+    }).toEqual({
+      unreadable: row.unreadable,
+      shown: row.shown,
+      publishes: row.publishes,
+      published: row.unreadable,
+    });
+  });
+
+  // Breaks if an alias is lost, shadows a listed ledger's own name, goes to the second of two ledgers that claim it, or
+  // comes from a non-domain ledger.
+  it.each<{
+    case: string;
+    entries: ReturnType<typeof ledgerEntry>[];
+    aliases: Record<string, string>;
+  }>([
+    {
+      case: 'an alias maps to its ledger',
+      entries: [
+        ledgerEntry('auri-engine', 'domain', null, ['harness']),
+        ledgerEntry('factory'),
+      ],
+      aliases: { harness: 'auri-engine' },
+    },
+    {
+      case: 'an alias naming a listed ledger or its own is dropped',
+      entries: [
+        ledgerEntry('auri-engine', 'domain', null, [
+          'harness',
+          'factory',
+          'auri-engine',
+        ]),
+        ledgerEntry('factory'),
+      ],
+      aliases: { harness: 'auri-engine' },
+    },
+    {
+      case: 'an alias two ledgers claim goes to the first',
+      entries: [
+        ledgerEntry('auri-engine', 'domain', null, ['harness']),
+        ledgerEntry('factory', 'domain', null, ['harness']),
+      ],
+      aliases: { harness: 'auri-engine' },
+    },
+    {
+      case: 'a session ledger maps no alias',
+      entries: [
+        ledgerEntry('auri-engine'),
+        ledgerEntry('row-7', 'session', null, ['old']),
+      ],
+      aliases: {},
+    },
+  ])('aliases_MapEachAliasToItsLedger ($case)', async (row) => {
+    const processes = new FakeProcesses();
+    processes.script('intake', LEDGERS, ledgersResult(...row.entries));
+    for (const { ledger } of row.entries) {
+      scriptShow(processes, ledger, showResult(ledger, 'I1'));
+    }
+    const { watch } = startWatch(processes);
+    await settled();
+
+    expect(watch.snapshot().aliases).toEqual(row.aliases);
   });
 });
 
@@ -1000,6 +1164,8 @@ const SNAPSHOT: InitiativesSnapshot = {
   parents: { harness: null, docs: null },
   managerSessions: { harness: 'Harness', docs: 'label d' },
   folders: { harness: '/d/harness', docs: '/d/docs' },
+  unreadable: {},
+  aliases: {},
   listed: true,
   scanned: true,
 };
@@ -1040,6 +1206,8 @@ const TREE: InitiativesSnapshot = {
     managers: '/d/managers',
     'tiki-smash': '/d/tiki-smash',
   },
+  unreadable: {},
+  aliases: {},
   listed: true,
   scanned: true,
 };
@@ -1053,6 +1221,8 @@ const ROOTS: InitiativesSnapshot = {
   parents: { 'b-root': null, 'a-root': null },
   managerSessions: { 'b-root': 'Roots', 'a-root': 'Roots' },
   folders: { 'b-root': '/d/b-root', 'a-root': '/d/a-root' },
+  unreadable: {},
+  aliases: {},
   listed: true,
   scanned: true,
 };
@@ -1063,6 +1233,8 @@ const UNREAD: InitiativesSnapshot = {
   parents: { harness: null, hidden: null },
   managerSessions: { harness: 'Harness', hidden: 'Harness' },
   folders: { harness: '/d/harness', hidden: '/d/hidden' },
+  unreadable: {},
+  aliases: {},
   listed: true,
   scanned: true,
 };
