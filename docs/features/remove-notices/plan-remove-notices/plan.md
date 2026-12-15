@@ -213,7 +213,9 @@ Review base: 062d326c5
 - review: forms-main's 'old saved args must load' finding contradicts plan.md 85/246 (unreadable once) — the review brief misstated it; plan holds
 ### Review rounds
 - Implementation review at app 972fee7d9 / ai ee291e2d4: NEEDS FIXES, 16 findings to fix (1 critical: daily.md --tier notice), 4 dismissed as plan-decided (unreadable saved args with notices, fingerprint change, per-form audit draw, LEGACY_AUTO read), 3 left, 5 follow-ups; report /tmp/claude-remove-notices/review/review-merged.md; ai rebased onto origin/main (no conflicts) before fixes
+- Fix cycle 1: app ed09a9538, ai 38460fd86 · risk Low: j/k bound to the commands their aliases already ran, two agent-facing strings reworded, the rest tests, docs, wording and the 3.44.0 bump; closed on commit and compile, no re-review
 ### Test gate
+- App: full npm test passed (25359 tests; node-files watcher TempFileEvent cases failed twice under load average ~36 from other sessions and passed on the third full run, src/main/files unchanged by this run), typecheck and lint passed · agent-plugin look-checks 14, look-critic 5, relay 121 (3 skipped) OK · ai factory 367, retro 409, doc-trial 757, check_pointers 26 OK
 
 ## Hand-off
 
