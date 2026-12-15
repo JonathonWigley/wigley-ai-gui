@@ -19,5 +19,5 @@ export function finalResultRefusal(body: string): string | null {
   );
   return missing.length === 0
     ? null
-    : `a worker's result needs the final result's lines: missing ${missing.join(', ')} (the pinned worker rules, \`worker-of-manager.md\`)`;
+    : `a worker's result needs the final result's lines, each label starting its own line: missing ${missing.join(', ')} (the pinned worker rules, \`worker-of-manager.md\`)`;
 }

@@ -326,10 +326,13 @@ function createForms(
     layoutNames,
     log: services.log,
   });
+  // The wake's `canWake` reads chat's rows, so no call runs before chat's
+  // restore reopens them: a restored session's round would wait otherwise.
+  const ready = Promise.all([loaded, chat.restored()]).then(() => undefined);
   return {
     forms: withResearchRequired(
       withAskRoundRules(
-        withKnownLayouts(afterLoad(loaded, agentsService), kinds, layoutNames),
+        withKnownLayouts(afterLoad(ready, agentsService), kinds, layoutNames),
         kinds,
         ASK_ROUND_RULES,
       ),
@@ -510,21 +513,20 @@ export function addDriveActions(
 // and each with its offline answer but collect_last_round, to every agent
 // session; shows each session's rounds on the page, returns a chat session's
 // rounds at once and wakes the session when its round finishes with no call
-// waiting, while any other session's calls wait, registers its layouts
-// and opens the layout preview on the page's ask, registers the `forms.round`
+// waiting, while any other session's calls wait, registers its layouts and
+// opens the layout preview on the page's ask, registers the `forms.round`
 // demo step over the preview's sample service, and refuses a switch-off while
 // an agent's round is open; in the self-test it writes the fixture layouts and
 // hands the driver its script, and in a drive run it adds the drive actions.
-// Its exports
-// register a dependent's item kinds and finding origins, and hand each
-// dependent `confirm`, an Allow or Deny round on the confirm service, in a
-// form session of its own that ends with the session's forms tool session,
+// Its exports register a dependent's item kinds and finding origins, and hand
+// each dependent `confirm`, an Allow or Deny round on the confirm service, in
+// a form session of its own that ends with the session's forms tool session,
 // shown first in the session's route popup and never held, that
 // `forms.confirms` holds while it is open when it has a subject,
-// `confirmSample`, the same round as a demo sample, `approvedActions`, the actions the user's submit of a saved form approved,
-// `hasOpenForm`, whether an agents' round or a registered source's form of
-// the session is open, and `addOpenFormSource`, which registers such a
-// source.
+// `confirmSample`, the same round as a demo sample, `approvedActions`, the
+// actions the user's submit of a saved form approved, `hasOpenForm`, whether
+// an agents' round or a registered source's form of the session is open, and
+// `addOpenFormSource`, which registers such a source.
 export const formsMainPart: MainPart<typeof formsManifest> = {
   manifest: formsManifest,
   start(api: FormsApi) {

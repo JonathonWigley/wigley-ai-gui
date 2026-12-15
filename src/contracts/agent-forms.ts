@@ -330,8 +330,9 @@ export interface AgentFormSession<Payload> {
   // (`submitMessage`), every call of the session starts and returns only once
   // the agent queued that message or the send gave up. A call of a session
   // the wake can wake opens its form beside the open ones and returns at once
-  // with outcome `open`: it waits on no earlier call and no other form, never
-  // hands back, and never counts as waiting on its form.
+  // with outcome `open`: it waits on no earlier call and no other form, and
+  // never counts as waiting on its form. It hands back only a finished form
+  // whose answers no reply carried (a lost wake), and opens nothing then.
   open(
     args: unknown,
     toolUseId: string | null,

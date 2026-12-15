@@ -61,6 +61,7 @@ export function fakeChat(
       ({
         profileOf: sends.profileOf ?? (() => null),
         isHeadless,
+        restored: () => Promise.resolve(),
         send: (sessionId: string, message: UserMessage) => {
           record(sessionId, message, false);
           return Promise.resolve();

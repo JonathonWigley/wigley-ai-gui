@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { FINAL_RESULT_LABELS, finalResultRefusal } from './final-result';
 
@@ -34,6 +35,16 @@ describe('finalResultRefusal', () => {
       missing: 'Paths:',
     },
     {
+      name: 'a bullet before a label (the label must start its line)',
+      body: `${bodyWithout('Status:')}\n- Status: done`,
+      missing: 'Status:',
+    },
+    {
+      name: 'CRLF line endings',
+      body: bodyWithout().split('\n').join('\r\n'),
+      missing: null,
+    },
+    {
       name: 'an unlabelled body',
       body: 'Done.',
       missing: FINAL_RESULT_LABELS.join(', '),
@@ -45,5 +56,18 @@ describe('finalResultRefusal', () => {
     } else {
       expect(refusal).toContain(`missing ${missing} (`);
     }
+  });
+});
+
+describe('the pinned worker rules', () => {
+  it.each(FINAL_RESULT_LABELS)('hold the label %s', (label) => {
+    const rules = readFileSync(
+      new URL(
+        '../../../../agent-plugin/rules/worker-of-manager.md',
+        import.meta.url,
+      ),
+      'utf8',
+    );
+    expect(rules).toContain(label);
   });
 });

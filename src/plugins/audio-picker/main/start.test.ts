@@ -551,7 +551,7 @@ describe('audio-picker main part', () => {
       kind: 'submitted',
       body: {
         answers: [
-          { choice: 1, note: '' },
+          { choice: 2, note: 'Softer, please' },
           { choice: 1, note: '' },
         ],
       },
@@ -567,10 +567,17 @@ describe('audio-picker main part', () => {
       opened: outcomeOf(opened),
       woke: sent.map(({ sessionId, into }) => ({ sessionId, into })),
       collected: outcomeOf(collected),
+      picks: (
+        collected.structuredContent as unknown as AudioPickerPayload
+      ).picks?.map(({ choice, note }) => ({ choice, note })),
     }).toEqual({
       opened: 'open',
       woke: [{ sessionId: 'row-a', into: true }],
       collected: 'submitted',
+      picks: [
+        { choice: 2, note: 'Softer, please' },
+        { choice: 1, note: '' },
+      ],
     });
     await harness.stop();
   });

@@ -50,14 +50,25 @@ export interface AgentFormDriveSessionDefaults {
 }
 
 // A session the drive actions connected, whether it has since ended, and
-// where its latest form stands.
+// where its latest form stands: its open call still running, returned at once
+// with outcome `open` (with the tool input it was sent with), resolved with
+// its answers, or failed.
 interface DriveFormSession {
   connected: AgentFormDriveSession;
   ended: boolean;
   latest:
     | { state: 'pending' }
+    | { state: 'open'; form: unknown }
     | { state: 'resolved'; result: AgentFormToolResult }
     | { state: 'failed'; error: unknown };
+}
+
+// The open tool returned at once, its form still open: a session the app can
+// wake gets its answers later.
+function isOpenOutcome(result: AgentFormToolResult): boolean {
+  return (
+    result.isError !== true && result.structuredContent?.outcome === 'open'
+  );
 }
 
 // Calls the form type's open tool in the session as an agent would, with no
@@ -78,7 +89,9 @@ const SESSION_ARGS_TEXT =
 
 // Adds a form type's two drive actions: `words.openAction` opens a form
 // without waiting for its answers, and `answers` reads the latest form's tool
-// result. The open action reuses the live session it connected before under
+// result. A form whose open call returned outcome `open` is sent again on each
+// `answers`, which returns its answers once the user finished it and `open`
+// before. The open action reuses the live session it connected before under
 // `sessionId`; otherwise it connects that id, which joins an owned session
 // holding it (one `sessions.open` opened, so a round and a primer share one
 // row) or connects a session with no row, which the form's showing adds.
@@ -148,7 +161,12 @@ export function addAgentFormDriveActions(deps: {
         }
       };
       openFixtureForm(session.connected, words.openTool, form).then(
-        (result) => settle({ state: 'resolved', result }),
+        (result) =>
+          settle(
+            isOpenOutcome(result)
+              ? { state: 'open', form }
+              : { state: 'resolved', result },
+          ),
         (error: unknown) => settle({ state: 'failed', error }),
       );
       return { sessionId, rowId: session.connected.session.id };
@@ -168,6 +186,20 @@ export function addAgentFormDriveActions(deps: {
       const { latest } = session;
       if (latest.state === 'failed') {
         throw latest.error;
+      }
+      if (latest.state === 'open') {
+        const result = await openFixtureForm(
+          session.connected,
+          words.openTool,
+          latest.form,
+        );
+        if (isOpenOutcome(result)) {
+          return { pending: true };
+        }
+        if (session.latest === latest) {
+          session.latest = { state: 'resolved', result };
+        }
+        return result;
       }
       return latest.state === 'resolved' ? latest.result : { pending: true };
     },

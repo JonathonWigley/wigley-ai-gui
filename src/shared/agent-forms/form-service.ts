@@ -116,8 +116,7 @@ interface OpenForm<Form, Body> {
   // and re-sends of it queued behind an earlier call. A call queued for
   // another form is not one.
   callers: number;
-  // A call that returned at once opened it, so no host cancel abandons it and
-  // no waiting call hands it back.
+  // A call that returned at once opened it, so no host cancel abandons it.
   atOnce: boolean;
 }
 
@@ -785,40 +784,38 @@ function returnFinishedRecord<Form, Body, Payload>(
   return finished;
 }
 
-// The finished form in the session's open forms that finished first, of
-// those `isCandidate` holds for; null when none is.
+// The finished form in the session's open forms that finished first; null
+// when none is.
 function firstFinishedOpenForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
-  isCandidate: (open: OpenForm<Form, Body>) => boolean,
 ): OpenForm<Form, Body> | null {
   let first: OpenForm<Form, Body> | null = null;
   for (const open of session.openForms.values()) {
     const finishedEarlier =
       first === null || finishedAt(open.record) < finishedAt(first.record);
-    if (open.end !== null && isCandidate(open) && finishedEarlier) {
+    if (open.end !== null && finishedEarlier) {
       first = open;
     }
   }
   return first;
 }
 
-// A finished form whose answers no tool reply has carried, for a waiting
-// call to hand back: the open form, not opened at once, the user finished
-// first after its last reply, else the newest such file not opened at once
-// this session left on disk before an app restart, passing over the files
-// already reported unreadable. A form opened at once is never one: it reaches
-// the agent through its wake and a collect. Throws when that file no longer
-// parses.
+// A finished form whose answers no tool reply has carried, for an open call
+// to hand back: the open form the user finished first after its last reply,
+// else the newest such file this session left on disk before an app restart,
+// passing over the files already reported unreadable. A form opened at once
+// is one too: its wake may never have reached the agent. Throws when that
+// file no longer parses.
 function takeUnreturnedFinished<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
 ): FinishedForm<Form, Body> | null {
-  const open = firstFinishedOpenForm(session, (candidate) => !candidate.atOnce);
+  const open = firstFinishedOpenForm(session);
   if (open !== null && open.end !== null) {
     return settle(session, open, open.end);
   }
   const record = session.store
     .unreturnedFinished(session.info, session.reportedUnreadable)
-    .findLast((candidate) => !candidate.at_once);
+    .at(-1);
   return record === undefined ? null : returnFinishedRecord(session, record);
 }
 
@@ -1053,7 +1050,9 @@ function sendSubmitMessage<Form, Body, Payload>(
 }
 
 // The wake for a form no call will return, with the type's submit `message`
-// after it; only a wake with a message holds every call's return.
+// after it; only a wake with a message holds every call's return. A wake no
+// turn took in leaves the form unreturned, so the session's next open hands
+// it back and its next collect returns it.
 function wakeForFinishedForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   open: OpenForm<Form, Body>,
@@ -1079,8 +1078,9 @@ function wakeForFinishedForm<Form, Body, Payload>(
 // send-back, leaves the window and wakes its waiting calls. A form the user
 // or the reviewer finished that no call will return, made under the
 // session's current host id, wakes the session; the closing session's cancel
-// wakes none. A call queued for another form keeps
-// the wake of a form opened at once, which that call never hands back. With a
+// wakes none. A form opened at once wakes the session even while a call is
+// queued for another form, since that call waits on no form opened at once.
+// With a
 // call waiting, the type's submit message is sent into the session's running
 // turn first, and the waiting calls wake, and every call returns, only once
 // the agent queued it or the send gave up; the answers say which, and the
@@ -1981,8 +1981,10 @@ function startUnqueuedCall<Form, Body, Payload>(
 
 // A call that returns at once, outside the call queue, after the checks
 // every call runs: its own form already open (its answers once finished, else
-// `open`), the user's last submitted answers to its form, else its form
-// opened beside the open ones. It never hands back and never waits.
+// `open`), a finished form no reply has carried (its answers when it is the
+// call's form, else handed back, opening nothing), the user's last submitted
+// answers to its form, else its form opened beside the open ones. It never
+// waits.
 async function openFormAtOnce<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   args: unknown,
@@ -1996,6 +1998,10 @@ async function openFormAtOnce<Form, Body, Payload>(
   );
   if (own !== null) {
     return openFormPayload(session, own, 'open');
+  }
+  const unreturned = unreturnedFinishedPayload(session, formFingerprint);
+  if (unreturned !== null) {
+    return unreturned;
   }
   const last = session.lastFinished;
   if (last !== null && isSubmittedAnswersOf(last, formFingerprint)) {
@@ -2017,13 +2023,14 @@ async function openFormAtOnce<Form, Body, Payload>(
 // the session's forms were made under. Answers the user gave come first: a
 // re-send of the form still unfinished in the window takes the normal path
 // and waits on it, a finished form no reply has carried is returned as the
-// normal path returns it, and a re-send of the form the user last submitted
-// gets those answers again. A form open in the window stays, unless the host
-// moved. A re-send of the form last auto-answered returns its answers again;
-// any other form, a re-send of one the user cancelled included, is saved
+// normal path returns it (its answers for its own re-send, else handed
+// back), and a re-send of the form the user last submitted gets those
+// answers again. A form open in the window stays, unless the host moved. A
+// re-send of the form last auto-answered returns its answers again; any
+// other form, a re-send of one the user cancelled included, is saved
 // answered and returned, and shows nowhere. A call that returns at once
-// (`atOnce`) never waits and never hands back: its own form still open
-// returns `open`, or its answers once finished.
+// (`atOnce`) never waits: its own form still open returns `open`, or its
+// answers once finished.
 async function autoAnswerForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   autoAnswer: AgentFormAutoAnswer<Form, Body, Payload>,
@@ -2044,9 +2051,7 @@ async function autoAnswerForm<Form, Body, Payload>(
   if (resendsUnfinishedOpen) {
     return openFormInTurn(session, args, toolUseId, signal);
   }
-  const unreturned = atOnce
-    ? null
-    : unreturnedFinishedPayload(session, formFingerprint);
+  const unreturned = unreturnedFinishedPayload(session, formFingerprint);
   if (unreturned !== null) {
     return unreturned;
   }

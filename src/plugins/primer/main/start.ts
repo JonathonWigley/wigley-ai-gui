@@ -85,7 +85,7 @@ export function addDriveActions(
 }
 
 // Serves open_primer and collect_last_primer to every agent session once the
-// primer folder's first read settles, saves each primer in the primer folder
+// primer folder's first read and chat's restore settle, saves each primer in the primer folder
 // and shows it on the page, returns a chat session's calls at once and wakes
 // the session when its primer finishes with no call waiting, while any other
 // session's calls wait, registers the primer layouts, and opens the
@@ -139,7 +139,10 @@ export const primerMainPart: MainPart<typeof primerManifest> = {
       defaultDeadlineSeconds,
       timers: services.timers,
     });
-    const primer = afterLoad(loaded, primerForms);
+    const primer = afterLoad(
+      Promise.all([loaded, chat.restored()]).then(() => undefined),
+      primerForms,
+    );
     forms.addOpenFormSource((sessionId) => primerForms.hasOpenForm(sessionId));
     const previewService = createAgentFormService({
       type: primerType,

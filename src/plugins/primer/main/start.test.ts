@@ -349,7 +349,7 @@ describe('primer main part', () => {
   });
 
   // Breaks if a primer of a session chat owns waits for the user, its finish
-  // wakes no session, or the collect after the wake misses the answers.
+  // wakes no session, or the collect after the wake misses the user's edits.
   it('sessionTheAppCanWake_OpenReturnsAtOnceAndTheWakeLeadsToTheAnswers', async () => {
     const sent: { sessionId: string; text: string; into: boolean }[] = [];
     const sessions = toolSessionsFake();
@@ -378,9 +378,13 @@ describe('primer main part', () => {
     const [shown] = harness.sent
       .filter((each) => each.message === 'formShown')
       .map((each) => each.data as { formId: string });
+    const primer = parsePrimer(SAMPLE_PRIMER_ARGS);
+    const edited = readPrimerBody(primer, {
+      entries: [{ id: primer.entries[0].id, comment: 'Only after the demo' }],
+    });
     harness.invoke('finish', shown.formId, {
       kind: 'submitted',
-      body: readPrimerBody(parsePrimer(SAMPLE_PRIMER_ARGS), {}),
+      body: edited,
     });
     await vi.waitFor(() => expect(sent).toHaveLength(1));
     const collected = await toolSession.call(
@@ -393,10 +397,13 @@ describe('primer main part', () => {
       opened: outcomeOf(opened),
       woke: sent.map(({ sessionId, into }) => ({ sessionId, into })),
       collected: outcomeOf(collected),
+      entries: (collected.structuredContent as unknown as PrimerPayload)
+        .entries,
     }).toEqual({
       opened: 'open',
       woke: [{ sessionId: 'row-a', into: true }],
       collected: 'submitted',
+      entries: edited.entries,
     });
     await harness.stop();
   });

@@ -143,7 +143,8 @@ const COLLECT_LAST_ROUND_DESCRIPTION =
   "app. Takes no required arguments. With 'round_id', it returns that " +
   'form. Without it, it returns the oldest finished form whose answers ' +
   "were not yet returned, and its 'next' says how many more wait; with " +
-  'none finished, it does the same for the oldest open form. While the ' +
+  'none finished, it does the same for the oldest open form, and with ' +
+  "none open, it returns the last finished form's answers again. While the " +
   "form is open it returns outcome 'open' at once in a session the app " +
   'started, and re-attaches and waits for the answers in any other. Call ' +
   'this when the app wakes this session for a form, after ask_round ' +

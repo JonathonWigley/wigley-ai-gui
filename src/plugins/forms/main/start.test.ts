@@ -135,6 +135,37 @@ describe('forms drive actions', () => {
     expect(await drive.run('answers', { sessionId: 's' })).toEqual(SUBMITTED);
     await expect(drive.run('answers', {})).rejects.toThrow('sessionId');
   });
+
+  // Breaks if a round the app returned at once reads as answered, or its
+  // answers never reach `answers` once the user finishes it.
+  it('answers sends a round opened at once again until the user finishes it', async () => {
+    const drive = fakeDriveHost();
+    const sessions = fakeSessions();
+    addDriveActions(drive.host, sessions, fakeEndedEvent().on);
+    const round = { heading: 'H', questions: [] };
+    const open = {
+      content: [{ type: 'text' as const, text: 'open' }],
+      structuredContent: { outcome: 'open' },
+    };
+    await drive.run('openRound', { sessionId: 's', round });
+    sessions.answers[0]?.(open);
+    await Promise.resolve();
+    const answerWith = async (result: typeof SUBMITTED) => {
+      const reading = drive.run('answers', { sessionId: 's' });
+      await Promise.resolve();
+      sessions.answers.at(-1)?.(result);
+      return reading;
+    };
+
+    expect(await answerWith(open)).toEqual({ pending: true });
+    expect(await answerWith(SUBMITTED)).toEqual(SUBMITTED);
+    expect(await drive.run('answers', { sessionId: 's' })).toEqual(SUBMITTED);
+    expect(sessions.calls).toEqual([
+      ['ask_round', round],
+      ['ask_round', round],
+      ['ask_round', round],
+    ]);
+  });
 });
 
 // A write the test lands or fails, a register that records each registration

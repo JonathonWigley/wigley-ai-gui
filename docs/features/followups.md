@@ -715,9 +715,9 @@ User-facing features, those other work builds on first.
   blockers, user decisions or destructive actions. Proposed shape:
   `auri:forms` names when an agent may work between collects: work no open question can change, never an edit an
   answer could undo. The wake already tells the session when the user submits. The seam it tests is built (forms-queue plan,
-  `docs/features/forms-queue/`): `ask_round` with `wait: false` returns at once with outcome `open` and a `round_id`,
-  and the wake names that `round_id` for `collect_last_round`. Not built: the `auri:forms` rule that tells ordinary
-  sessions when to send with `wait: false`, and the trial. Test: run three Medium sessions
+  `docs/features/forms-queue/`): `ask_round` returns at once with outcome `open` and a `round_id` wherever the app can wake
+  the session (no `wait` argument), and the wake names that `round_id` for `collect_last_round`. Not built: the
+  `auri:forms` rule on which work may run between collects, and the trial. Test: run three Medium sessions
   whose rounds leave independent work, and compare their wall time and any work an answer undid against runs that
   wait. Adopt it when the time saved holds and nothing needs redoing. Accepted in planning-execution watch
   2026-11-24 (`~/wigley-agents/factories/planning-execution-watch/ledger/INDEX.md`).

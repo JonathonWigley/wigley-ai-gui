@@ -911,10 +911,10 @@ export interface ConfirmRequest {
 // as a sample owned by the app session `sessionId`: it saves no round and
 // wakes no session, publishes nothing, ends its form once answered or aborted,
 // and resolves the user's Allow (true) or Deny (false), false once `signal`
-// aborts. `approvedActions` gives the actions the user's submit approved in the form
-// `roundId` saved for the host session `hostSessionId`, in the form's order;
-// `[]` when the form ended any other way (open, cancelled, answered by a
-// reviewer, auto-answered) or approved nothing; `null` when the store holds
+// aborts. `approvedActions` gives the actions the user's submit approved in
+// the form `roundId` saved for the host session `hostSessionId`, in the form's
+// order; `[]` when the form ended any other way (open, cancelled, answered by
+// a reviewer, auto-answered) or approved nothing; `null` when the store holds
 // no such form for that session. `hasOpenForm` is whether the app session
 // `sessionId` has an agents' round open (shown, held, or its submit held), or
 // any source `addOpenFormSource` registered says it has a form open; a

@@ -59,7 +59,8 @@ BUILT_IN_TOOLS = {"tools": [
      "inputSchema": {"type": "object"}},
     {"name": "collect_last_round",
      "description": ("Return a finished form's answers, or re-attach to the form open in the wigley-ai-gui app."),
-     "inputSchema": {"type": "object", "properties": {"round_id": {"type": "string"}}}},
+     "inputSchema": {"type": "object", "additionalProperties": False,
+                     "properties": {"round_id": {"type": "string"}}}},
     {"name": "open_primer",
      "description": ("Open a feature primer in the wigley-ai-gui app. A session the app started gets outcome 'open' "
                      "at once and is woken when the user finishes; any other session waits for the user's edits. "

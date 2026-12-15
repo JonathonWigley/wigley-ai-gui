@@ -770,10 +770,10 @@ describe('collect', () => {
 
   // Breaks if a map form jumps ahead of an older finished file.
   it('without a round id puts a store file before a later map form', async () => {
-    const earlier = saveEarlier(NAMING_ARGS, 'submitted', HALF_BODY);
-    nowMs = 2_000_000;
     const session = startSession();
     const placement = await sendAtOnce(session, PLACEMENT_ARGS);
+    const earlier = saveEarlier(NAMING_ARGS, 'submitted', HALF_BODY);
+    nowMs = 2_000_000;
     presenter.submit(placement, body('placed'));
 
     expect(await session.collect(null, live())).toMatchObject({
@@ -1124,11 +1124,85 @@ describe('hand-back', () => {
     expect(handed.note).toBe('stop here');
     expect(presenter.shown).toHaveLength(1);
   });
+
+  // Breaks if a session the wake can wake loses the answers of a form whose
+  // wake no turn took in: its next send of another form, or its next collect,
+  // must carry them.
+  it.each<{
+    case: string;
+    finish: (session: AgentFormSession<TestPayload>) => Promise<string>;
+    next: (session: AgentFormSession<TestPayload>) => Promise<TestPayload>;
+    expected: Partial<TestPayload>;
+  }>([
+    {
+      case: 'a form opened at once, then a send at once of another form',
+      finish: async (session) => {
+        const { formId } = await session.open(NAMING_ARGS, null, live());
+        presenter.submit(formId as string, body('named'));
+        return formId as string;
+      },
+      next: (session) => session.open(PLACEMENT_ARGS, null, live()),
+      expected: { outcome: 'submitted', earlier_heading: 'Naming decisions' },
+    },
+    {
+      case: 'a form opened at once, then a collect with no round id',
+      finish: async (session) => {
+        const { formId } = await session.open(NAMING_ARGS, null, live());
+        presenter.submit(formId as string, body('named'));
+        return formId as string;
+      },
+      next: (session) => session.collect(null, live()),
+      expected: { outcome: 'submitted' },
+    },
+    {
+      case: "a waiting call's form past its draft, then a send at once of another form",
+      finish: async (session) => {
+        canWake = false;
+        const naming = await openPastDraft(session);
+        presenter.submit(naming, body('named'));
+        canWake = true;
+        return naming;
+      },
+      next: (session) => session.open(PLACEMENT_ARGS, null, live()),
+      expected: { outcome: 'submitted', earlier_heading: 'Naming decisions' },
+    },
+  ])(
+    "returns a lost wake's answers to the next call: $case",
+    async ({ finish, next, expected }) => {
+      canWake = true;
+      const lostWake: AgentFormWake = {
+        ...wake,
+        formFinishedUnheard: (sessionId, text) => {
+          wakes.push([sessionId, text]);
+          return Promise.resolve(false);
+        },
+      };
+      const session = sessionOf({ wake: lostWake });
+      const naming = await finish(session);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(wakes).toHaveLength(1);
+
+      const payload = await next(session);
+
+      expect(payload).toMatchObject({
+        ...expected,
+        heading: 'Naming decisions',
+        note: 'named',
+        formId: naming,
+      });
+      expect(payload.earlier_heading).toBe(expected.earlier_heading);
+      expect(presenter.shown.map((shown) => shown.form.heading)).toEqual([
+        'Naming decisions',
+      ]);
+      expect((await savedFile(naming)).returned).toBe(true);
+    },
+  );
 });
 
 describe('a send at once', () => {
-  // Breaks if a send at once waits on the queue or a deadline, swallows or
-  // makes a hand-back, or loses a cancelled form on a re-send.
+  // Breaks if a send at once waits on the queue or a deadline, makes a
+  // hand-back with no finished form waiting, or loses a cancelled form on a
+  // re-send.
   it.each<{
     case: string;
     send: () => Promise<{
@@ -1137,7 +1211,6 @@ describe('a send at once', () => {
     }>;
     expected: Partial<TestPayload>;
     shownHeadings: string[];
-    thenCollects?: Partial<TestPayload>;
   }>([
     {
       case: "beside a form open from a waiting call's draft",
@@ -1187,23 +1260,6 @@ describe('a send at once', () => {
       shownHeadings: ['Naming decisions'],
     },
     {
-      case: 'another form finished and not returned',
-      send: async () => {
-        const session = startSession();
-        presenter.submit(await openPastDraft(session), body('named'));
-        canWake = true;
-        const call = session.open(PLACEMENT_ARGS, null, live());
-        return { session, call };
-      },
-      expected: { outcome: 'open', heading: 'Placement decisions' },
-      shownHeadings: ['Naming decisions', 'Placement decisions'],
-      thenCollects: {
-        outcome: 'submitted',
-        heading: 'Naming decisions',
-        note: 'named',
-      },
-    },
-    {
       case: 'its own form cancelled, then sent again',
       send: async () => {
         canWake = true;
@@ -1221,7 +1277,7 @@ describe('a send at once', () => {
     },
   ])(
     'returns at once and opens beside the open forms: $case',
-    async ({ send, expected, shownHeadings, thenCollects }) => {
+    async ({ send, expected, shownHeadings }) => {
       const { session, call } = await send();
       const state = watch(call);
       await vi.advanceTimersByTimeAsync(0);
@@ -1236,19 +1292,16 @@ describe('a send at once', () => {
       expect(presenter.shown.map((shown) => shown.form.heading)).toEqual(
         shownHeadings,
       );
-      if (thenCollects !== undefined) {
-        expect(await session.collect(null, live())).toMatchObject(thenCollects);
-      }
     },
   );
 
-  // Breaks if a waiting call hands back a form that is for collect, before
-  // or after an app quit.
+  // Breaks if a waiting call passes over the answers of a form opened at once
+  // that no reply carried, before or after an app quit.
   it.each([
     { case: 'the form in the open forms', isRestarted: false },
     { case: 'the form saved by an earlier app run', isRestarted: true },
   ])(
-    'a waiting call never hands back a form opened at once: $case',
+    'a waiting call hands back a form opened at once that no reply carried: $case',
     async ({ isRestarted }) => {
       let session = startSession();
       const placement = await sendAtOnce(session, PLACEMENT_ARGS);
@@ -1261,22 +1314,17 @@ describe('a send at once', () => {
         session = startSession();
       }
 
-      const asking = session.open(SCOPE_ARGS, null, live());
-      await vi.advanceTimersByTimeAsync(0);
-      expect(presenter.latest().form.heading).toBe('Scope decisions');
-      presenter.submit(presenter.latest().formId, body('scoped'));
-      const payload = await asking;
+      const payload = await session.open(SCOPE_ARGS, null, live());
 
       expect(payload).toMatchObject({
-        heading: 'Scope decisions',
-        note: 'scoped',
-      });
-      expect(payload).not.toHaveProperty('earlier_heading');
-      expect(await session.collect(null, live())).toMatchObject({
         outcome: 'submitted',
         note: 'placed',
         formId: placement,
+        earlier_heading: 'Placement decisions',
       });
+      expect(presenter.shown.map((shown) => shown.form.heading)).toEqual([
+        'Placement decisions',
+      ]);
     },
   );
 
@@ -1312,13 +1360,14 @@ describe('a send at once', () => {
   });
 
   // Breaks if a waiting call jumps the queue while another form is still
-  // waiting on the user.
+  // waiting on the user, or opens past the answers of the form it waited on.
   it('leaves a waiting call queued behind another form waiting', async () => {
     const session = startSession();
     const naming = session.open(NAMING_ARGS, null, live());
     const namingId = presenter.latest().formId;
     const placement = await sendAtOnce(session, PLACEMENT_ARGS);
-    const scope = watch(session.open(SCOPE_ARGS, null, live()));
+    const scoping = session.open(SCOPE_ARGS, null, live());
+    const scope = watch(scoping);
     await vi.advanceTimersByTimeAsync(0);
     expect(shownIds()).toEqual([namingId, placement]);
 
@@ -1329,11 +1378,15 @@ describe('a send at once', () => {
 
     presenter.submit(placement, body('placed'));
     await vi.advanceTimersByTimeAsync(0);
-    expect(presenter.latest().form.heading).toBe('Scope decisions');
-    expect(scope.settled).toBe(false);
+    expect(shownIds()).toEqual([namingId, placement]);
+    expect(await scoping).toMatchObject({
+      formId: placement,
+      earlier_heading: 'Placement decisions',
+    });
   });
 
-  // Breaks if an at-once call blocks or is handed back under auto-answer.
+  // Breaks if an at-once call blocks under auto-answer, or auto-answers over
+  // the user's answers no reply carried.
   it.each<{
     case: string;
     leave: (session: AgentFormSession<TestPayload>) => Promise<void>;
@@ -1365,11 +1418,29 @@ describe('a send at once', () => {
         presenter.submit(await openPastDraft(session), body('named'));
       },
       args: PLACEMENT_ARGS,
-      expected: { outcome: 'auto_answered', heading: 'Placement decisions' },
-      formIdOf: () => store.all().find((record) => record.auto_answered)?.id,
+      expected: {
+        outcome: 'submitted',
+        heading: 'Naming decisions',
+        note: 'named',
+        earlier_heading: 'Naming decisions',
+      },
+      formIdOf: () => store.newestFor(fingerprintOf(NAMING_ARGS))?.id,
+    },
+    {
+      case: 'a re-send of its own form the user finished, saved by an earlier app run',
+      leave: async () => {
+        saveEarlier(NAMING_ARGS, 'submitted', body('named'));
+      },
+      args: NAMING_ARGS,
+      expected: {
+        outcome: 'submitted',
+        heading: 'Naming decisions',
+        note: 'named',
+      },
+      formIdOf: () => store.newestFor(fingerprintOf(NAMING_ARGS))?.id,
     },
   ])(
-    'with auto-answer on, returns the auto-answer at once: $case',
+    "with auto-answer on, returns at once, the user's answers first: $case",
     async ({ leave, args, expected, formIdOf }) => {
       const session = sessionOf({ autoAnswer: AUTO_ANSWER_AT_ONCE });
       await leave(session);
@@ -1383,7 +1454,7 @@ describe('a send at once', () => {
       expect(state.settled).toBe(true);
       const payload = await call;
       expect(payload).toMatchObject({ ...expected, formId: formIdOf() });
-      expect(payload).not.toHaveProperty('earlier_heading');
+      expect(payload.earlier_heading).toBe(expected.earlier_heading);
     },
   );
 
@@ -1737,11 +1808,16 @@ describe('the wake', () => {
     });
     presenter.cancel(await sendAtOnce(session, NAMING_ARGS), body('stop'));
 
-    void session.open(SCOPE_ARGS, null, live());
+    const asking = session.open(SCOPE_ARGS, null, live());
+    const state = watch(asking);
     await vi.advanceTimersByTimeAsync(0);
 
     expect(wakes).toHaveLength(1);
-    expect(presenter.latest().form.heading).toBe('Scope decisions');
+    expect(state.settled).toBe(true);
+    expect(await asking).toMatchObject({
+      outcome: 'cancelled',
+      earlier_heading: 'Naming decisions',
+    });
   });
 
   // Breaks if the agent is asked again for an approval it already has.

@@ -21,6 +21,7 @@ import {
   type MailRef,
 } from '../contract';
 import { deliveredText } from './delivered-text';
+import { FINAL_RESULT_LABELS } from './final-result';
 import type { MailboxService } from './mailbox-service';
 import { type RecipientRow, resolveRecipients } from './recipients';
 
@@ -42,8 +43,7 @@ const SUBAGENT_WORD = 'subagent';
 
 const SEND_TOOL: ToolDefinition = {
   name: SEND_MESSAGE_TOOL,
-  description:
-    "Sends a message to other agent sessions through the app's mailbox. to names sessions by title, as the side bar shows it, in any project, or by row id; a title held by several open sessions is refused with the candidates. kind is one of question, answer, blocker, handoff, result, decision, progress, note: an answer needs replyTo; progress is kept and shown to the user but never delivered. important marks a message its recipient (or the manager a copy goes to) needs now. forwardOf passes a message on unchanged after your own body. A question may set answerBy (minutes) and onNoAnswer (what you will do without an answer); past answerBy the mailbox tells you and the manager. Reporting lines apply: a subagent writes only to its own session; a worker writes to its manager and its manager's other workers, and the manager gets a copy; a manager writes to its workers and to sessions with no manager. A worker's result needs the final result's labelled lines (Status:, You need to:, Commits:, Checks:, Decided alone:, Follow-ups:, Paths:). key makes a retry send once. Returns the message id, or why it was refused.",
+  description: `Sends a message to other agent sessions through the app's mailbox. to names sessions by title, as the side bar shows it, in any project, or by row id; a title held by several open sessions is refused with the candidates. kind is one of question, answer, blocker, handoff, result, decision, progress, note: an answer needs replyTo; progress is kept and shown to the user but never delivered. important marks a message its recipient (or the manager a copy goes to) needs now. forwardOf passes a message on unchanged after your own body. A question may set answerBy (minutes) and onNoAnswer (what you will do without an answer); past answerBy the mailbox tells you and the manager. Reporting lines apply: a subagent writes only to its own session; a worker writes to its manager and its manager's other workers, and the manager gets a copy; a manager writes to its workers and to sessions with no manager. A worker's result needs the final result's labelled lines, each label starting its own line (${FINAL_RESULT_LABELS.join(', ')}). key makes a retry send once. Returns the message id, or why it was refused.`,
   inputSchema: {
     type: 'object',
     properties: {

@@ -16,12 +16,12 @@ export interface ChatFormWakeTarget {
   ): Promise<number | null>;
 }
 
-// Wakes a session chat owns, and no other. Sends each message as a user
-// message to such a session, marked `byUser` since it carries the user's
-// answers; any other session gets nothing. A send that rejects is logged. A
-// wake goes into the running turn, or starts a turn when none runs, and
-// reports whether a turn took it in. A message sent before the answers goes
-// into the running turn, so the agent takes it in with them.
+// Wakes a session chat owns, and no other: sends each message to it as a
+// user message marked `byUser`, since it carries the user's answers. A send
+// that rejects is logged. A wake goes into the running turn, or starts a turn
+// when none runs, and reports whether a turn took it in. A message sent
+// before the answers goes into the running turn, so the agent takes it in
+// with them.
 export function createChatFormWake(
   chat: ChatFormWakeTarget,
   log: PluginLog,

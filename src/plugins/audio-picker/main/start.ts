@@ -104,7 +104,7 @@ export function addDriveActions(
 }
 
 // Serves open_audio_picker and collect_last_audio_picker to every agent session
-// once the picker folder's first read settles, checking each listed file exists
+// once the picker folder's first read and chat's restore settle, checking each listed file exists
 // before a picker opens; saves each picker in the picker folder and shows it on
 // the page; serves the page the bytes of the files an open picker lists;
 // returns a chat session's calls at once and wakes the session when its
@@ -167,7 +167,10 @@ export const audioPickerMainPart: MainPart<typeof audioPickerManifest> = {
       timers: services.timers,
       autoAnswer: audioPickerAutoAnswer((id) => chat.isHeadless(id)),
     });
-    const service = afterLoad(loaded, pickerForms);
+    const service = afterLoad(
+      Promise.all([loaded, chat.restored()]).then(() => undefined),
+      pickerForms,
+    );
     forms.addOpenFormSource((sessionId) => pickerForms.hasOpenForm(sessionId));
     const soundsDir = sampleSoundsDir(api.dataFolder, services.paths);
     const writeSounds = () => writeSampleSounds(api.data);
