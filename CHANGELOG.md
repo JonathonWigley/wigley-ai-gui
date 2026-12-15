@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Removed
+
+- The forms page has no notices stop, and the Factory tab shows only its cards: the notice list and its Revert are gone, and a form that still sends notices is refused.
+
 ## 1.88.0 — 2026-12-15
 
 ### Changed

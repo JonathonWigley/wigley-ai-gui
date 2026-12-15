@@ -1,6 +1,6 @@
 # 10 — Doc re-read
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · a doc-only task over the docs written ahead, each checked against committed code, as `agent-plugin/scripts/relay/README.md` already describes `relay.py`
 Wave: 4 · Depends on: 01 (reads its committed code), 02 (reads its committed code), 03 (reads its committed code), 04 (reads its committed code), 05 (reads its committed code), 06 (reads its committed code), 07 (reads its committed code), 08 (reads its committed code), 09 (reads its committed code), 12 (reads its committed code), 13 (reads its committed code)

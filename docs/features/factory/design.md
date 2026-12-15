@@ -166,7 +166,7 @@ empty, and is never overwritten.
   accepted only when `replacement` is set) and **Later** (`keep`). `decide` refuses any other decision on such a
   card, and the findings card's three decisions on it. The mini-list marks are `✓` kept, `✕` discarded and `✎` replaced.
   A card whose `memory_review` cannot be built falls back to the findings card, and the report adds a blocker.
-- A change of the `auto` tier (renamed from `notice`; planned in `remove-notices`, not built yet) commits without the user and appears in no list: no card, no Revert, no
+- A change of the `auto` tier commits without the user and appears in no list: no card, no Revert, no
   decision, and no count in the end lines. The commit is the record.
 - After the last finding, a summary with **Next task ›** and **Apply**.
 - A failed decision shows its error on its card and is undecided again.

@@ -311,7 +311,7 @@ agent.
 ## Settle audit
 
 After a form is submitted, the app sometimes posts a line into the running turn that starts `Settle audit due:`, at
-most once per submitted form (the once-per-form draw is planned in `remove-notices`, not built yet). It asks for one
+most once per submitted form. It asks for one
 test of a call the agent would have made alone.
 
 1. Take the next call the agent would settle without asking, and send it as a question instead.

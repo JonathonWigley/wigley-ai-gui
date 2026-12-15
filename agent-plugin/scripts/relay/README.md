@@ -223,7 +223,7 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   control by itself, so a caller never describes them as questions or choices. A press
   comes back on the answer (see [Don't ask me this](#dont-ask-me-this)).
   Use `findings` for review findings still open, `memory_reviews` for a recorded rule that looks stale, and
-  `questions` for any other open decision. A form carries no notices: what is already handled stays out of it.
+  `questions` for any other open decision.
 
 - **`collect_last_round`** — takes no required arguments, only an optional `round_id`.
   With `round_id` it returns that form's answers once it is finished; while it is open, it
@@ -527,8 +527,7 @@ note). An entry for an item the call needed no research on (a look item, the app
 `null` on a form no reviewing session reviewed, and on a file saved before the fields
 existed. `answered_by` stays `user` on a form passed with settled items: `body` is in the index space of the form the asking agent
 sent and holds each settled item's answer as the asking call returned it, `settled_by` included, so a reader of the
-user's picks skips an answer carrying `settled_by`. A settled answer carries no `override` (planned in `remove-notices`,
-not built yet). `sent_back` lists each
+user's picks skips an answer carrying `settled_by`. A settled answer carries no `override`. `sent_back` lists each
 time a reviewing session sent the user's answers back with `return_round`, oldest first:
 `at` (epoch seconds), `body` (the whole answer set the user had submitted, in the asking
 agent's index space like `body`) and `callouts` (as the reviewing session sent them, numbered
@@ -690,7 +689,7 @@ The forms settings, each a rate or cap with an off switch (`forms.<key>` in `set
 | `probeFormatEnabled`        | `true`  | Format probes on or off.                                               |
 | `probeFormatRate`           | `0.5`   | The chance a format probe draws the `reasons_all` arm.                 |
 | `probeSettleAuditEnabled`   | `true`  | The settle-audit line and its question card on or off.                 |
-| `probeSettleAuditRate`      | `0.05`  | The chance a submitted form makes an audit due (drawn once per form: planned in `remove-notices`, not built yet). |
+| `probeSettleAuditRate`      | `0.05`  | The chance a submitted form makes an audit due (drawn once per form). |
 | `probeSettleAuditMaxPerDay` | `1`     | Settle-audit lines a day, across every session.                        |
 | `probeRepeatEnabled`        | `true`  | Repeat cards on or off.                                                |
 | `probeRepeatShare`          | `0.05`  | The share of past blind probes asked again.                            |

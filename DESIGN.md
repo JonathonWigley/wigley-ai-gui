@@ -713,8 +713,8 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   - **Walk:** a header (`‹ Factory` in `fg-link`, `/`, the task name in semibold, and the edge prompt `⌃H ‹ <n> of <m>
     › ⌃L`) over a Split: the findings mini-list at the start (`240px` at first, `160px` least) and the card at the end.
     A mini-list item is a mark then the title, the kind under it in `text-12` `fg-tertiary`; the marks are `●` for the
-    cursor item (its title semibold), `✓` approved in `status-success`, `✕` rejected and `↶` reverted in
-    `status-error`, `↻` kept watching in `fg-secondary`, `✓` seen in `fg-tertiary`, `!` a failed apply in
+    cursor item (its title semibold), `✓` approved in `status-success`, `✕` rejected in
+    `status-error`, `↻` kept watching in `fg-secondary`, `!` a failed apply in
     `status-error`, and `○` undecided in `fg-tertiary`. The card holds the title (`text-14` semibold), `<kind> · from
     <N> sessions` in `fg-tertiary`, then the FindingCard primitive (Primitives, above) drawing the finding's `card`. A
     failed apply draws an `error` Card above the decision area. The decision area sits over a `border-default` rule: `Your
