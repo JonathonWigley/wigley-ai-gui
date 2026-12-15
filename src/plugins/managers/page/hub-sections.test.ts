@@ -438,7 +438,10 @@ describe('createHubSections', () => {
       expected: [
         {
           sections: {
-            m1: { summary: '2 need you', body: [...HOLD_LINES, ...MANAGER_BODY] },
+            m1: {
+              summary: '2 need you',
+              body: [...HOLD_LINES, ...MANAGER_BODY],
+            },
           },
         },
       ],

@@ -71,10 +71,7 @@ import { createBoardWriter } from './board-writer';
 import { createCapture } from './capture';
 import { createCardLinks } from './card-links';
 import { type BoardEvent, cardMovesOf, isFormWithUser } from './card-moves';
-import {
-  createCompletionNotice,
-  installNeededOf,
-} from './completion-notice';
+import { createCompletionNotice, installNeededOf } from './completion-notice';
 import { registerDemoSteps } from './demo-steps';
 import { createDomainBlocks, type DomainBlocks } from './domain-blocks';
 import {

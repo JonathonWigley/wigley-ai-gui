@@ -1,4 +1,8 @@
-import { type Initiative, type InitiativeWaitsKind, needsYou } from '../contract';
+import {
+  type Initiative,
+  type InitiativeWaitsKind,
+  needsYou,
+} from '../contract';
 
 // Why a card needs the user: what it waits on, or `unrouted` for a capture the route gate gave up on.
 export type NeedsYouReason = InitiativeWaitsKind | 'unrouted';

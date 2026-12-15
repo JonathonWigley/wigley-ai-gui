@@ -384,9 +384,7 @@ describe('createManagersStore', () => {
       reread: { managers: 5 },
     },
   ])('renamedSeq_RoundTrip ($case)', async (row) => {
-    const result = await runStoreRow(row, (store) =>
-      store.loadedRenamedSeq(),
-    );
+    const result = await runStoreRow(row, (store) => store.loadedRenamedSeq());
 
     expect(result).toEqual({
       written: row.written,

@@ -765,8 +765,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       // The claimed run's workflow, else the Checklist flow's.
       trackingWorkflowOf: (flow) => workflowOf(flow) ?? null,
       baseWorkflowOf: (flow) =>
-        workflows.all().find((held) => held.id === flow.base?.workflow) ??
-        null,
+        workflows.all().find((held) => held.id === flow.base?.workflow) ?? null,
       runFinished: (flow) => stageFinishes(flow),
       planFormatOf,
       reminderDue: (sessionId) => turnWork.reminderDue(sessionId),

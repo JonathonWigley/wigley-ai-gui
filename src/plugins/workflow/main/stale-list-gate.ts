@@ -121,9 +121,7 @@ function staleLine(
 }
 
 function closeLine(running: Running): string {
-  const ids = running
-    .map((entry) => entry.id ?? `#${entry.number}`)
-    .join(', ');
+  const ids = running.map((entry) => entry.id ?? `#${entry.number}`).join(', ');
   return (
     `Your task list still shows ${ids} running, but this run reached its close. Mark each finished task done ` +
     '(`intake task done <id>`) and drop the rest (`intake task drop <id> --why <reason>`).'

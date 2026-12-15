@@ -11,9 +11,10 @@ const CARD = 'managers/I7';
 
 const flush = () => new Promise<void>((settle) => setImmediate(settle));
 
-function captureFor(
-  overrides: Partial<CaptureDeps> = {},
-): { deps: CaptureDeps; logs: string[] } {
+function captureFor(overrides: Partial<CaptureDeps> = {}): {
+  deps: CaptureDeps;
+  logs: string[];
+} {
   const logs: string[] = [];
   const deps: CaptureDeps = {
     isManager: (rowId) => rowId === ROW || rowId === OTHER_ROW,

@@ -35,11 +35,7 @@ import {
   type SendPrefix,
 } from '../../chat/contract';
 import { appNoteBlock } from '../../../shared/app-note';
-import {
-  HOLD_REMINDER_HOOK,
-  heldNote,
-  holdReminderText,
-} from './hold-note';
+import { HOLD_REMINDER_HOOK, heldNote, holdReminderText } from './hold-note';
 import {
   type FormsMainExports,
   formsCardsSlot,
@@ -799,9 +795,7 @@ async function startPart(options: PartOptions = {}) {
       harness.processes.runs
         .filter(
           ({ command, args }) =>
-            command === 'intake' &&
-            args[0] !== 'ledgers' &&
-            args[0] !== 'show',
+            command === 'intake' && args[0] !== 'ledgers' && args[0] !== 'show',
         )
         .map(({ args }) => args),
     // A role change another path makes, the start prompt's or `start_session`'s.
@@ -4555,9 +4549,7 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
       writes: [closeArgs('I1', RESULT_TEXT)],
-      notices: [
-        ['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)],
-      ],
+      notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
     },
     {
       given: 'a pushed result naming an install',
@@ -4608,9 +4600,7 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('read', 6));
       },
       writes: [closeArgs('I1', RESULT_TEXT)],
-      notices: [
-        ['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)],
-      ],
+      notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
     },
     {
       given: 'an unpushed result',

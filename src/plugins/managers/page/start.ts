@@ -66,11 +66,7 @@ import {
   managerCardTags,
 } from './card-line';
 import { registerDemoSteps } from './demo-steps';
-import {
-  createHubSections,
-  HUB_FOLD_IDS,
-  isHubFoldId,
-} from './hub-sections';
+import { createHubSections, HUB_FOLD_IDS, isHubFoldId } from './hub-sections';
 import { readManagersLayout } from './layout/read-managers-layout';
 import { workerLineFacts, workerLineText } from './worker-line';
 
@@ -892,9 +888,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
             return;
           }
           if (!isHubFoldId(run.arg)) {
-            throw new Error(
-              `no fold ${run.arg}: ${HUB_FOLD_IDS.join(', ')}`,
-            );
+            throw new Error(`no fold ${run.arg}: ${HUB_FOLD_IDS.join(', ')}`);
           }
           hub.toggleFold(sessionId, run.arg);
         },

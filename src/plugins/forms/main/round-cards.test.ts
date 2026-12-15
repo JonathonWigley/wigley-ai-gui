@@ -42,9 +42,7 @@ function presented(
   };
 }
 
-type Step =
-  | { show: PresentedAgentForm<Round, unknown> }
-  | { close: string };
+type Step = { show: PresentedAgentForm<Round, unknown> } | { close: string };
 
 describe('withRoundCards', () => {
   // Breaks if the slot keys on the showing session, writes a round with no
@@ -124,50 +122,49 @@ describe('withRoundCards', () => {
       },
       writes: 1,
     },
-  ])('withRoundCards_HoldsEachShownRoundsCardsUntilItCloses: $case', ({
-    steps,
-    slot,
-    writes,
-  }) => {
-    const store = createSlotStore(() => undefined).publish(formsCardsSlot);
-    let written = 0;
-    const inner: string[] = [];
-    const presenter: AgentFormPresenter<Round, unknown> = {
-      show: (form) => inner.push(`show ${form.formId}`),
-      close: (formId) => inner.push(`close ${formId}`),
-    };
-    const wrapped = withRoundCards(presenter, {
-      get: (key) => store.get(key),
-      all: () => store.all(),
-      set: (key, value) => {
-        written += 1;
-        store.set(key, value);
-      },
-      delete: (key) => {
-        written += 1;
-        store.delete(key);
-      },
-      dispose: () => store.dispose(),
-    });
+  ])(
+    'withRoundCards_HoldsEachShownRoundsCardsUntilItCloses: $case',
+    ({ steps, slot, writes }) => {
+      const store = createSlotStore(() => undefined).publish(formsCardsSlot);
+      let written = 0;
+      const inner: string[] = [];
+      const presenter: AgentFormPresenter<Round, unknown> = {
+        show: (form) => inner.push(`show ${form.formId}`),
+        close: (formId) => inner.push(`close ${formId}`),
+      };
+      const wrapped = withRoundCards(presenter, {
+        get: (key) => store.get(key),
+        all: () => store.all(),
+        set: (key, value) => {
+          written += 1;
+          store.set(key, value);
+        },
+        delete: (key) => {
+          written += 1;
+          store.delete(key);
+        },
+        dispose: () => store.dispose(),
+      });
 
-    for (const step of steps) {
-      if ('show' in step) {
-        wrapped.show(step.show, NO_LISTENER);
-      } else {
-        wrapped.close(step.close);
+      for (const step of steps) {
+        if ('show' in step) {
+          wrapped.show(step.show, NO_LISTENER);
+        } else {
+          wrapped.close(step.close);
+        }
       }
-    }
 
-    expect({
-      slot: Object.fromEntries(store.all()),
-      writes: written,
-      inner,
-    }).toEqual({
-      slot,
-      writes,
-      inner: steps.map((step) =>
-        'show' in step ? `show ${step.show.formId}` : `close ${step.close}`,
-      ),
-    });
-  });
+      expect({
+        slot: Object.fromEntries(store.all()),
+        writes: written,
+        inner,
+      }).toEqual({
+        slot,
+        writes,
+        inner: steps.map((step) =>
+          'show' in step ? `show ${step.show.formId}` : `close ${step.close}`,
+        ),
+      });
+    },
+  );
 });

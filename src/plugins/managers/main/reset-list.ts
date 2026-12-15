@@ -104,7 +104,8 @@ function reviewResets(
       const reviewed = reviewRow(before, shownRows.get(kind) ?? null, now);
       rows[kind] = reviewed.row;
       const isRowChanged =
-        reviewed.row.ahead !== before.ahead || reviewed.row.sent !== before.sent;
+        reviewed.row.ahead !== before.ahead ||
+        reviewed.row.sent !== before.sent;
       changed ||= isRowChanged;
       if (reviewed.due !== null) {
         due.push({ profile, resetAt: reviewed.due });

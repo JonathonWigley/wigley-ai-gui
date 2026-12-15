@@ -81,7 +81,11 @@ function movesTo(
   for (const [card, heading] of target) {
     const isApplied = applied.get(card) === heading;
     if (!isApplied && waitsIsOurs(deps.initiative(card), applied.get(card))) {
-      moves.push({ card, kind: 'waits', waits: { kind: 'answer', text: heading } });
+      moves.push({
+        card,
+        kind: 'waits',
+        waits: { kind: 'answer', text: heading },
+      });
       applied.set(card, heading);
     }
   }

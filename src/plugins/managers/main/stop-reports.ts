@@ -592,8 +592,7 @@ export function createStopReports(deps: StopReportsDeps): {
       planHeld: deps.planHeld(workerId, runStartedAt),
     });
     const run = { terminal, needsManager: needsManagerOf(stop, terminal) };
-    const turnRead =
-      read === null ? null : { read, gate, earlier, isCurrent };
+    const turnRead = read === null ? null : { read, gate, earlier, isCurrent };
     sendStop(workerId, managerId, stop, run, turnRead);
   }
 

@@ -240,17 +240,20 @@ describe('createResetList', () => {
       given: 'an open card',
       cards: [card('managers/I9', { state: 'in progress', open: true })],
     },
-  ])('reset_NothingParkedUntilReset_SendsNothing ($given)', async ({ cards }) => {
-    const list = startList({
-      now: T - HOUR,
-      plans: [plan('main', [row('five_hour', T)])],
-      managers: { m: { profile: 'main', cards } },
-    });
+  ])(
+    'reset_NothingParkedUntilReset_SendsNothing ($given)',
+    async ({ cards }) => {
+      const list = startList({
+        now: T - HOUR,
+        plans: [plan('main', [row('five_hour', T)])],
+        managers: { m: { profile: 'main', cards } },
+      });
 
-    await list.reach(T);
+      await list.reach(T);
 
-    expect(list.sends).toEqual([]);
-  });
+      expect(list.sends).toEqual([]);
+    },
+  );
 
   // Breaks if a reset handled before a restart sends again, a missed one is never sent, an older missed one is sent
   // beside the later, `sent` is not saved, or a stored reset still ahead is handled early or left unarmed.
@@ -440,7 +443,10 @@ describe('createResetList', () => {
       now: T,
       plans: [plan('main', [row('a', null), row('b', t2)])],
       stored: {
-        main: { a: { ahead: t1, sent: t1 - DAY }, b: { ahead: t2, sent: null } },
+        main: {
+          a: { ahead: t1, sent: t1 - DAY },
+          b: { ahead: t2, sent: null },
+        },
       },
     });
     const atStart = { sent: list.sentResets(), saved: list.saves.at(-1) };

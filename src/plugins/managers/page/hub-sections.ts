@@ -351,10 +351,13 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
       return;
     }
     const now = deps.now();
-    midnightTimer = deps.timers.set(() => {
-      midnightTimer = null;
-      drawEach([...held]);
-    }, nextLocalMidnightOf(now) - now);
+    midnightTimer = deps.timers.set(
+      () => {
+        midnightTimer = null;
+        drawEach([...held]);
+      },
+      nextLocalMidnightOf(now) - now,
+    );
   };
 
   const drawSection = (holder: HeldSection) => {

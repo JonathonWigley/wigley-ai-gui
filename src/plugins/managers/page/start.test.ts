@@ -1079,7 +1079,11 @@ describe('managersPagePart', () => {
     test.initiatives.set('m1', [
       initiative('a', 'offered', null, null, {
         waits: { kind: 'pick', text: null },
-        origin: { ledger: 'agent-learning', id: 'agent-learning/I7', words: 'w' },
+        origin: {
+          ledger: 'agent-learning',
+          id: 'agent-learning/I7',
+          words: 'w',
+        },
       }),
     ]);
     const m1 = buildHub(test, 'm1');

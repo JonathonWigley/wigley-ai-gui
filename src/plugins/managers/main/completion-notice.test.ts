@@ -166,19 +166,16 @@ describe('createCompletionNotice', () => {
       marks: [MANAGER],
       moves: [[{ card: I29, kind: 'install', text: 'install Auri 1.79.0' }]],
     },
-  ])('result_PostsOnlyForAPushedResultOfALinkedWorker: $case', async ({
-    managerRow,
-    cards,
-    pushed,
-    text,
-    ...expected
-  }) => {
-    const { notice, posts, marks, moves } = setup();
+  ])(
+    'result_PostsOnlyForAPushedResultOfALinkedWorker: $case',
+    async ({ managerRow, cards, pushed, text, ...expected }) => {
+      const { notice, posts, marks, moves } = setup();
 
-    await notice.result(WORKER, { text, pushed, managerRow, cards });
+      await notice.result(WORKER, { text, pushed, managerRow, cards });
 
-    expect({ posts, marks, moves }).toEqual(expected);
-  });
+      expect({ posts, marks, moves }).toEqual(expected);
+    },
+  );
 
   // Breaks if a rejected install move escapes the notice or goes unlogged.
   it('result_AnInstallCardThatFailsIsLogged', async () => {
@@ -233,35 +230,41 @@ describe('createCompletionNotice', () => {
       installs: false,
     },
     { case: 'undefined', source: undefined, installs: true },
-  ])('result_InstallCardOnlyForAnOpenCard: $case', async ({
-    source,
-    installs,
-  }) => {
-    const { notice, posts, moves } = setup({
-      cards: new Map(source === undefined ? [] : [[I29, source]]),
-    });
+  ])(
+    'result_InstallCardOnlyForAnOpenCard: $case',
+    async ({ source, installs }) => {
+      const { notice, posts, moves } = setup({
+        cards: new Map(source === undefined ? [] : [[I29, source]]),
+      });
 
-    await notice.result(WORKER, {
-      text: INSTALL_RESULT,
-      pushed: true,
-      managerRow: MANAGER,
-      cards: [I29],
-    });
+      await notice.result(WORKER, {
+        text: INSTALL_RESULT,
+        pushed: true,
+        managerRow: MANAGER,
+        cards: [I29],
+      });
 
-    expect({
-      moved: moves.length > 0,
-      installLine: posts[0]?.text.includes('An install card waits on you'),
-    }).toEqual({ moved: installs, installLine: installs });
-  });
+      expect({
+        moved: moves.length > 0,
+        installLine: posts[0]?.text.includes('An install card waits on you'),
+      }).toEqual({ moved: installs, installLine: installs });
+    },
+  );
 
   // Breaks if a card's label loses its title, cuts its text at the wrong length, drops an unknown card's id, joins
   // cards wrongly, or the summary line is not the first non-blank line cut to its length.
-  it.each<{ case: string; cards: [CardId, Initiative | undefined][]; text: string; expected: string }>([
+  it.each<{
+    case: string;
+    cards: [CardId, Initiative | undefined][];
+    text: string;
+    expected: string;
+  }>([
     {
       case: 'a titled card',
       cards: [[I29, card(I29, { title: 'Dock fix' })]],
       text: 'Status: done',
-      expected: 'Finished: Dock fix (managers/I29) — Dock worker.\nStatus: done',
+      expected:
+        'Finished: Dock fix (managers/I29) — Dock worker.\nStatus: done',
     },
     {
       case: 'an untitled card with 70 characters of text',
@@ -297,28 +300,36 @@ describe('createCompletionNotice', () => {
       text: `\n  ${'b'.repeat(250)}\nStatus: done`,
       expected: `Finished: Dock fix (managers/I29) — Dock worker.\n${'b'.repeat(199)}…`,
     },
-  ])('completionText_LabelsEachCard: $case', async ({ cards, text, expected }) => {
-    const known = new Map(
-      cards.filter((entry): entry is [CardId, Initiative] => entry[1] !== undefined),
-    );
-    const { notice, posts } = setup({ cards: known });
+  ])(
+    'completionText_LabelsEachCard: $case',
+    async ({ cards, text, expected }) => {
+      const known = new Map(
+        cards.filter(
+          (entry): entry is [CardId, Initiative] => entry[1] !== undefined,
+        ),
+      );
+      const { notice, posts } = setup({ cards: known });
 
-    await notice.result(WORKER, {
-      text,
-      pushed: true,
-      managerRow: MANAGER,
-      cards: cards.map(([id]) => id),
-    });
+      await notice.result(WORKER, {
+        text,
+        pushed: true,
+        managerRow: MANAGER,
+        cards: cards.map(([id]) => id),
+      });
 
-    expect(posts.map((post) => post.text)).toEqual([expected]);
-  });
+      expect(posts.map((post) => post.text)).toEqual([expected]);
+    },
+  );
 });
 
 describe('installNeededOf', () => {
   // Breaks if the label is matched case-sensitively, a list or bold mark hides it, a non-first install item wins,
   // `installer` counts as `install`, or a line other than `You need to:` is read.
   it.each<{ text: string; expected: string | null }>([
-    { text: 'You need to: install Auri 1.79.0', expected: 'install Auri 1.79.0' },
+    {
+      text: 'You need to: install Auri 1.79.0',
+      expected: 'install Auri 1.79.0',
+    },
     {
       text: '- **You need to:** review the copy; Install the app from main ',
       expected: 'Install the app from main',

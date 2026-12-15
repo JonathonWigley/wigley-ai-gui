@@ -74,9 +74,7 @@ function setup(cards: Initiative[] = []) {
   };
 }
 
-type Step =
-  | { changed: string; rounds: RoundCards[] }
-  | { forget: string };
+type Step = { changed: string; rounds: RoundCards[] } | { forget: string };
 
 const answer = (card: CardId, text: string): CardMove => ({
   card,
@@ -169,28 +167,26 @@ describe('createFormCardWaits', () => {
       now: { forget: M1 },
       moves: [clear(I29)],
     },
-  ])('changed_SetsAndClearsAnswerWaits: $case', async ({
-    cards,
-    before,
-    now,
-    moves,
-  }) => {
-    const { waits, calls } = setup(cards);
-    const run = (step: Step) =>
-      'forget' in step
-        ? waits.forget(step.forget)
-        : waits.changed(step.changed, step.rounds);
-    for (const step of before) {
-      run(step);
+  ])(
+    'changed_SetsAndClearsAnswerWaits: $case',
+    async ({ cards, before, now, moves }) => {
+      const { waits, calls } = setup(cards);
+      const run = (step: Step) =>
+        'forget' in step
+          ? waits.forget(step.forget)
+          : waits.changed(step.changed, step.rounds);
+      for (const step of before) {
+        run(step);
+        await flush();
+      }
+      calls.length = 0;
+
+      run(now);
       await flush();
-    }
-    calls.length = 0;
 
-    run(now);
-    await flush();
-
-    expect(calls).toEqual(moves === null ? [] : [moves]);
-  });
+      expect(calls).toEqual(moves === null ? [] : [moves]);
+    },
+  );
 
   // Breaks if a rejected apply escapes, goes unlogged, or leaves the record behind so the same rounds apply again.
   it('changed_AFailedApplyIsLoggedAndTheRecordAdvances', async () => {
@@ -205,7 +201,9 @@ describe('createFormCardWaits', () => {
 
     expect({ calls: calls.length, logs }).toEqual({
       calls: 1,
-      logs: [expect.stringContaining('form card waits: moves of row-m1 failed:')],
+      logs: [
+        expect.stringContaining('form card waits: moves of row-m1 failed:'),
+      ],
     });
   });
 });

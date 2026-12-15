@@ -230,7 +230,11 @@ describe('createStaleListGate', () => {
     },
     {
       given: {
-        items: [done('T1'), done('T2'), { text: 'C', done: false, running: true }],
+        items: [
+          done('T1'),
+          done('T2'),
+          { text: 'C', done: false, running: true },
+        ],
         stageFinishes: true,
         didWork: false,
       },
