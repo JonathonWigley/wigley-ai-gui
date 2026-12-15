@@ -73,9 +73,7 @@ function startWriter(cards: readonly Initiative[] = []) {
     },
     initiativeOf: (id) => board.get(id) ?? null,
     renamed: (map) => {
-      renamed.push(
-        [...map].map(([from, to]) => `${from} → ${to}`).join(', '),
-      );
+      renamed.push([...map].map(([from, to]) => `${from} → ${to}`).join(', '));
     },
     log: (line) => logs.push(line),
   });
@@ -193,7 +191,8 @@ describe('createBoardWriter', () => {
   // Breaks if the install title keeps the text's line breaks or runs of spaces, or passes intake's 40 code points.
   it('apply_RunsEachMoveAsIntakeArgs (a long install title is one line, cut to 40 code points)', async () => {
     const { writer, runs } = startWriter();
-    const text = '  install\n  Auri 1.79.0 from the release branch of the app  ';
+    const text =
+      '  install\n  Auri 1.79.0 from the release branch of the app  ';
 
     await writer.apply([{ card: I7, kind: 'install', text }]);
 

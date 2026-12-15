@@ -332,6 +332,7 @@ subject belongs to; `intake move <from> <id> --to <domain>` moves one filed in t
    push lands); `intake reopen --why` when the user corrects work that was closed, or a result the app closed on does
    not hold up. A self-report of progress is not evidence. Only the user drops a card: `intake drop` takes the user's
    words and where they said them.
+
 4. **Replies** carry no intake block. The user sees the cards that wait on them in the app, and asks you for status
    when they want it: then print `intake show <ledger>` for each domain.
 5. **No task list of its own.** A manager with a domain keeps no session task list: its initiatives are its list. A

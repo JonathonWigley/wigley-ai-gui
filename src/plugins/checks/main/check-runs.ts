@@ -327,7 +327,7 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
       if (record === undefined) {
         return { roots: [], runs: [], uncounted: [] };
       }
-      await Promise.all([...record.pending]);
+      await Promise.all(record.pending);
       const lastCounted = new Map<string, number>();
       for (const { run, order } of record.runs) {
         const key = runKey(run.root, run.kind);

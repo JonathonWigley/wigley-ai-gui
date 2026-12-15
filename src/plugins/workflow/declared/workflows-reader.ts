@@ -682,8 +682,7 @@ function listsStage(from: unknown, stageId: string, groups: unknown): boolean {
   return from.some((name) => {
     const members = isJsonObject(groups) ? groups[name] : undefined;
     return (
-      name === stageId ||
-      (isStringArray(members) && members.includes(stageId))
+      name === stageId || (isStringArray(members) && members.includes(stageId))
     );
   });
 }

@@ -236,10 +236,7 @@ export function createInitiativesWatch(deps: {
 
   // Hands each renumber of `ledger` above its kept seq to `renamed`, one per call, and keeps the highest applied; on
   // the ledger's first read it applies none and keeps the highest listed, 0 for none.
-  const applyRenamed = (
-    ledger: string,
-    renamed: readonly LedgerRenumber[],
-  ) => {
+  const applyRenamed = (ledger: string, renamed: readonly LedgerRenumber[]) => {
     const highest = Math.max(0, ...renamed.map(({ seq }) => seq));
     const kept = deps.renamedSeq.of(ledger);
     if (kept === null) {
@@ -248,9 +245,7 @@ export function createInitiativesWatch(deps: {
     }
     for (const { seq, from, to } of renamed) {
       if (seq > kept) {
-        deps.renamed(
-          new Map([[cardIdOf(ledger, from), cardIdOf(ledger, to)]]),
-        );
+        deps.renamed(new Map([[cardIdOf(ledger, from), cardIdOf(ledger, to)]]));
       }
     }
     if (highest > kept) {
@@ -586,9 +581,7 @@ export function createInitiativesWatch(deps: {
     (scan === null && retryTimer === null) ||
     scan?.listing === true;
 
-  const refresh = (
-    asked?: readonly string[],
-  ): Promise<InitiativesSnapshot> => {
+  const refresh = (asked?: readonly string[]): Promise<InitiativesSnapshot> => {
     if (disposed) {
       return Promise.resolve(snapshot());
     }

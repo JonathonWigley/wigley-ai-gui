@@ -83,9 +83,7 @@ export function foldFlow(
   applyStageRules(staged, signal, current);
   const after = current.afterStage?.(fielded, staged, signal) ?? staged;
   const isClaimedByAnother = next.workflow !== workflowBeforeClaim;
-  const replayed = isClaimedByAnother
-    ? replayTurnFacts(after, current)
-    : after;
+  const replayed = isClaimedByAnother ? replayTurnFacts(after, current) : after;
   const reported = markedStepReport(replayed, signal);
   return sameFlow(flow, reported) ? flow : reported;
 }

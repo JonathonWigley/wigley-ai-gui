@@ -84,8 +84,7 @@ export function createTurnWork(deps: {
     },
     worked: (sessionId) => turns.get(sessionId)?.worked ?? false,
     didWork: (sessionId) => turns.get(sessionId)?.didWork ?? false,
-    didResumeWork: (sessionId) =>
-      turns.get(sessionId)?.didResumeWork ?? false,
+    didResumeWork: (sessionId) => turns.get(sessionId)?.didResumeWork ?? false,
     reminderDue: (sessionId) => {
       const turn = turns.get(sessionId);
       if (turn === undefined) {
