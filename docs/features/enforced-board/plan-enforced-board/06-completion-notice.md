@@ -1,6 +1,6 @@
 # 06 — Completion notice and form cards
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: hard · adds the forms `cards` input and `forms.cards` slot and the completion notice that 09 wires
 Wave: 2 · Depends on: 03, 07 (both edit `src/plugins/managers/main/stop-gate.ts`; 07 changes the gate's nudge first)
