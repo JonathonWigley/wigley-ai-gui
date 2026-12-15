@@ -246,7 +246,7 @@
               "record": {
                 "type": "string",
                 "pattern": "^[a-z0-9][a-z0-9-]*\\/D[1-9][0-9]*$",
-                "description": "The decision id the card reviews, such as managers/D7."
+                "description": "The decision id the card reviews, such as managers/D7. The card does not draw it."
               },
               "replacement": {
                 "type": "string",
@@ -299,7 +299,7 @@
               }
             }
           },
-          "description": "Stale recorded rules for the user to keep, discard or replace, one object per decision record. Each draws as a Memory Review card after the findings and before the questions: Memory Review: <title>, the summary, the intro, the rule, the evidence, the proposed wording when sent, If discarded beside the record, and the sources. The card offers Keep, Discard and, when replacement is sent, Replace; send no choices. Wording: the auri:forms skill."
+          "description": "Stale recorded rules for the user to keep, discard or replace, one object per decision record. Each draws as a Memory Review card after the findings and before the questions: Memory Review: <title>, the summary, the intro, the rule, the evidence, the proposed wording when sent, If discarded beside Possibly stale, and the sources. The card offers Keep, Discard and, when replacement is sent, Replace; send no choices. Wording: the auri:forms skill."
         },
         "questions": {
           "type": "array",

@@ -119,6 +119,8 @@ Review base: 2b716aad4
 - forms-tools.golden.txt snapshot updated by hand for the new schema — mcp-wording.test.ts compares it — snapshot test fails if wrong · group 01 · group 01
 - replay-with-no-reason check pinned in round-type.test.ts through the real roundType, since form-service.test.ts uses stand-in form types that never call settledRound — no service-level test of an old save · group 01 · group 01
 ### Review rounds
+- implementation review · 12f0919d5 · NEEDS FIXES (5 determined findings, 1 recommendation taken)
+- fix range after implementation review · tier Low — string, doc and snapshot edits, one refusal message; no re-review
 ### Test gate
 
 ## Hand-off

@@ -3356,7 +3356,7 @@ describe('settledRound', () => {
         settle: { choice: 1, action: 'fix_now', cite: 'R1', reason: REASON },
       },
       kind: 'question',
-      problem: 'takes no action in its settle: send choice and cite.',
+      problem: 'takes no action in its settle: send choice, cite and reason.',
     },
     {
       case: 'a memory review',

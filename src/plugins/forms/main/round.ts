@@ -1224,7 +1224,9 @@ function settleEntryOf(
   }
   const isFinding = kind.spec.id === BUILT_IN_KIND_SPECS.finding.id;
   if (!isFinding && settle.action !== undefined) {
-    throw refusal('takes no action in its settle: send choice and cite.');
+    throw refusal(
+      'takes no action in its settle: send choice, cite and reason.',
+    );
   }
   if (isFinding && settle.action === undefined) {
     throw refusal('needs an action in its settle.');

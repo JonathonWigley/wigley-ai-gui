@@ -334,7 +334,8 @@ export const memoryReviewKind: MainItemKind<
         record: {
           type: 'string',
           pattern: RECORD_PATTERN.source,
-          description: 'The decision id the card reviews, such as managers/D7.',
+          description:
+            'The decision id the card reviews, such as managers/D7. The card does not draw it.',
         },
         replacement: {
           type: 'string',
