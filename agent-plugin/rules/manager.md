@@ -704,7 +704,7 @@ peer worker's unlanded branch, managers/D27 is the rule instead.
 
 ## A worker's escalation ticket
 
-A worker running `wigley:make` hands up a group its plan cannot settle as an escalation ticket: a `question` when its
+A worker running a plan's make step hands up a group its plan cannot settle as an escalation ticket: a `question` when its
 other groups go on meanwhile, a `blocker` when none can. The ticket's fields and what each holds are in the `wigley`
 plugin's `skills/make/escalation.md` § Ticket. Answer it in the turn it arrives: the worker's group, or its whole run,
 waits on you.
