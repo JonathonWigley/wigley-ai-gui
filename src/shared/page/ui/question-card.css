@@ -1,7 +1,7 @@
 /* A read-only forms question card, in forms' own values: the head, the
    headline, the context, a hairline over the choices, each choice's number in
    a ring (accent on the recommended one) with its reasons under its text, a
-   finding's groups, then the notice lines. No hover, selection or key hints. */
+   finding's groups. No hover, selection or key hints. */
 .ui-question-card-head {
   align-items: center;
   display: flex;
@@ -101,34 +101,4 @@
 .ui-question-card-group-reason {
   color: var(--wg-fg-secondary);
   margin-left: calc(var(--wg-icon-button-sm) + var(--wg-space-2) * 2);
-}
-
-.ui-question-card-notices {
-  display: flex;
-  flex-direction: column;
-  gap: var(--wg-space-2);
-  list-style: none;
-  margin: var(--wg-space-3) 0 0;
-  padding: 0;
-}
-
-.ui-question-card-notice {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--wg-space-2);
-  min-width: 0;
-}
-
-.ui-question-card-notice-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ui-question-card-notice-context {
-  color: var(--wg-fg-secondary);
-  flex-basis: 100%;
 }

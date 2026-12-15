@@ -252,12 +252,6 @@ export interface KitQuestionChoice {
   reason: string | null;
   action: KitFindingAction | null;
 }
-// `context` is block markdown; '' draws none.
-export interface KitNoticeLine {
-  badge: string;
-  title: string;
-  context: string;
-}
 // `headline` is inline markdown, `context` and `rationale` block markdown; an empty string, a null, or an empty
 // list draws nothing. `recommendAction` and `actionReasons` are a finding's: the recommended action, and the reason
 // given per deferral action.
@@ -270,7 +264,6 @@ export interface KitQuestionCardInput {
     Partial<Record<'follow_up' | 'leave_it', string>>
   > | null;
   choices: readonly KitQuestionChoice[];
-  notices: readonly KitNoticeLine[];
 }
 
 // Every part appends itself to `parent` and returns what it appended, except where its comment says otherwise.
@@ -378,8 +371,8 @@ export interface BaseKit {
   // Each tool's name with its count, most used first, ties in order of first use: `names` is one entry per call, in call
   // order. The step line's own ordering, for any line or dock that counts tools.
   toolCounts(names: readonly string[]): [string, number][];
-  // `div.ui-question-card`: a read-only forms question, its headline, context, numbered choices with their reasons and
-  // notice lines; a finding's choices drawn in a group per action.
+  // `div.ui-question-card`: a read-only forms question, its headline, context, numbered choices with their reasons; a
+  // finding's choices drawn in a group per action.
   questionCard(parent: HTMLElement, input: KitQuestionCardInput): HTMLElement;
   // `1 step` or `<count> steps`: the step line's own count wording, for any line that names a step count.
   stepCount(count: number): string;
