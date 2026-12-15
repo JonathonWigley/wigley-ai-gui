@@ -125,6 +125,23 @@ vi.mock('./board-writer', async (importOriginal) => {
   };
 });
 
+vi.mock('./card-sync', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./card-sync')>();
+  return {
+    ...actual,
+    createCardSync: (...args: Parameters<typeof actual.createCardSync>) => {
+      const sync = actual.createCardSync(...args);
+      return {
+        ...sync,
+        dispose: () => {
+          disposals.push('cardSync');
+          sync.dispose();
+        },
+      };
+    },
+  };
+});
+
 vi.mock('./initiatives-watch', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./initiatives-watch')>();
   return {
@@ -980,7 +997,7 @@ async function scriptLedger(
   processes.script('intake', ['show', ledger, '--json'], {
     code: 0,
     stdout: JSON.stringify({
-      version: 2,
+      version: 3,
       ledger,
       manager_session: managerSession,
       items,
@@ -1065,7 +1082,7 @@ async function scriptTree(
       ['show', ledger, '--json'],
       exitedZero(
         JSON.stringify({
-          version: 2,
+          version: 3,
           ledger,
           manager_session: managerSession,
           items: [],
@@ -1228,7 +1245,7 @@ async function rescriptDocsLedger(part: Part, managerSession: string) {
     ['show', 'docs', '--json'],
     exitedZero(
       JSON.stringify({
-        version: 2,
+        version: 3,
         ledger: 'docs',
         manager_session: managerSession,
         items: [],
@@ -1244,11 +1261,11 @@ const STANDING_LINES =
   'D32 [push] Push only when the user asks — why: pushes reach the team — user 2026-12-01\n' +
   'D33 [merge] Merge with --no-ff — why: keeps the history — user 2026-12-02 (until 2026-12-31)';
 
-// One ledger item owned by `Fix login`, in `state`, waiting on the user as `waits` says (none by default).
+// One ledger item owned by `Fix login`, in `state`, waiting on the user for each of `waits` (none by default).
 function ledgerItem(
   id: string,
   state: Initiative['state'],
-  waits: { kind: string; text: string | null } | null = null,
+  waits: readonly { kind: string; text: string | null }[] = [],
 ) {
   return {
     id,
@@ -1274,14 +1291,22 @@ function savedState(text: string | null): unknown {
   return { managers, workers, ended };
 }
 
-// The card links and renumber seqs `managers.json` holds now.
+// The card wants and renumber seqs `managers.json` holds now.
 async function savedCards(part: Part) {
   const text = await readIfPresent(part.harness.files, MANAGERS_PATH);
-  const { cards, renamedSeq } = JSON.parse(text ?? '{}') as {
-    cards?: unknown;
+  const { wants, renamedSeq } = JSON.parse(text ?? '{}') as {
+    wants?: unknown;
     renamedSeq?: unknown;
   };
-  return { cards, renamedSeq };
+  return { wants, renamedSeq };
+}
+
+// Saved card wants linking each row to its `rows` cards, with the `waits` wants given and no unlink or clear pending.
+function wantsWith(
+  rows: Record<string, readonly string[]>,
+  waits: Record<string, unknown> = {},
+) {
+  return { rows, unlinks: {}, waits, clears: {} };
 }
 
 type SessionFacts = Awaited<ReturnType<ChecksMainExports['factsOf']>>;
@@ -1298,7 +1323,28 @@ function factsWith(pushed: boolean): SessionFacts {
 
 // Worker `w` linked to card `docs/I1` of the `docs` ledger, which `Docs` (`m`) manages.
 const CARD = 'docs/I1';
-const startArgs = (id: string) => [
+// A card write's last args; a first show listing no renumber keeps seq 0 for its ledger.
+const writeTail = (seq: number | null) => [
+  ...(seq === null ? [] : ['--since-renumber', String(seq)]),
+  '--json',
+];
+const linkArgs = (id: string, row: string) => [
+  'link',
+  'docs',
+  id,
+  '--row',
+  row,
+  ...writeTail(0),
+];
+const unlinkArgs = (id: string, row: string) => [
+  'unlink',
+  'docs',
+  id,
+  '--row',
+  row,
+  ...writeTail(0),
+];
+const startArgs = (id: string, seq: number | null = 0) => [
   'update',
   'docs',
   id,
@@ -1306,6 +1352,7 @@ const startArgs = (id: string) => [
   'in progress',
   '--actor',
   'app',
+  ...writeTail(seq),
 ];
 const waitsArgs = (id: string, kind: string, text?: string) => [
   'update',
@@ -1316,15 +1363,17 @@ const waitsArgs = (id: string, kind: string, text?: string) => [
   ...(text === undefined ? [] : [text]),
   '--actor',
   'app',
+  ...writeTail(0),
 ];
-const clearArgs = (id: string) => [
+const clearArgs = (id: string, kind: string) => [
   'update',
   'docs',
   id,
-  '--waits',
-  'none',
+  '--clear-waits',
+  kind,
   '--actor',
   'app',
+  ...writeTail(0),
 ];
 const closeArgs = (id: string, evidence: string) => [
   'close',
@@ -1334,7 +1383,98 @@ const closeArgs = (id: string, evidence: string) => [
   evidence,
   '--actor',
   'app',
+  ...writeTail(0),
 ];
+// The install card `CARD`'s result opens for `text`, titled `title`.
+const installArgs = (text: string, title: string) => [
+  'add',
+  'docs',
+  '--request',
+  text,
+  '--title',
+  title,
+  '--route',
+  'follow-up',
+  '--source',
+  CARD,
+  '--waits',
+  'install',
+  text,
+  '--actor',
+  'app',
+  '--json',
+];
+
+// `CARD` as a read shows it once `w`'s link is written.
+const CARD_OF_W = { ...ledgerItem('I1', 'in progress'), rows: ['w'] };
+
+// What a scripted card write answers: intake's outcome line, or a run that rejects.
+type ScriptedOutcome =
+  | 'written'
+  | 'unchanged'
+  | { outcome: 'not-yet' | 'refused'; reasons: string[] }
+  | 'failed';
+
+// Scripts the write `args` to answer `outcome` on item `id`; intake exits 1 on not-yet and refused.
+function scriptWrite(
+  part: Part,
+  args: string[],
+  outcome: ScriptedOutcome,
+  id: string = args[2],
+) {
+  const { processes } = part.harness;
+  if (outcome === 'failed') {
+    processes.script('intake', args, new Error('intake broke'));
+    return;
+  }
+  const { kind, reasons } =
+    typeof outcome === 'string'
+      ? { kind: outcome, reasons: [] }
+      : { kind: outcome.outcome, reasons: outcome.reasons };
+  const isWritten = kind === 'written' || kind === 'unchanged';
+  processes.script('intake', args, {
+    code: isWritten ? 0 : 1,
+    stdout: JSON.stringify({
+      version: 1,
+      outcome: kind,
+      ledger: args[1],
+      id,
+      events: [],
+      reasons,
+    }),
+    stderr: '',
+    timedOut: false,
+  });
+}
+
+let docsLedgerWrites = 0;
+
+// Shows `docs` again holding `items` and listing `renamed`, and settles the card writes the read sends.
+async function reshowDocs(
+  part: Part,
+  items: readonly Record<string, unknown>[],
+  renamed: readonly { seq: number; from: string; to: string }[] = [],
+) {
+  part.harness.processes.script(
+    'intake',
+    ['show', 'docs', '--json'],
+    exitedZero(
+      JSON.stringify({
+        version: 3,
+        ledger: 'docs',
+        manager_session: 'Docs',
+        items,
+        renamed,
+      }),
+    ),
+  );
+  docsLedgerWrites += 1;
+  await part.harness.files.write(
+    '/domains/docs/intake.jsonl',
+    `${String(docsLedgerWrites)}\n`,
+  );
+  await settleRuns();
+}
 
 const RESULT_TEXT = 'Fixed the login.';
 const INSTALL_TEXT = 'Fixed the login.\nYou need to: install the app';
@@ -1438,7 +1578,7 @@ function scriptRenamedDocs(part: Part) {
     ['show', 'docs', '--json'],
     exitedZero(
       JSON.stringify({
-        version: 2,
+        version: 3,
         ledger: 'docs',
         manager_session: 'Docs',
         items: [],
@@ -4562,17 +4702,24 @@ describe('managersMainPart', () => {
     expect(answer).toEqual(row.answer);
   });
 
-  // Breaks if a worker event, a result, a typed message or a manager's form moves the wrong cards or none, a move
+  // Breaks if a worker event, a result, a typed message or a manager's form sends the wrong card writes or none, a write
   // reaches a demo row, an unlinked or another manager's worker, a copy, dropped or later receipt closes a card, a
-  // result is closed unpushed or on facts that never came, a worker's close loses the cards read at the receipt, or a
-  // later result of the worker posts a second notice for a card already closed.
+  // result is closed unpushed or on facts that never came, a worker's close loses the cards read at the receipt, a
+  // notice names a card whose close was not written, a link or event a read still lacks is not sent again, a not-yet
+  // write is sent again before its card changes, or a refused one does not reach the card's manager.
   it.each<{
     given: string;
     facts?: 'unpushed' | 'never' | 'rejects' | 'held';
+    // The cards the saved wants link to `w`, `[CARD]` by default.
+    cards?: string[];
     items?: Record<string, unknown>[];
+    outcomes?: [string[], ScriptedOutcome][];
+    // The act runs once chat's restore settled, before the first list.
+    beforeList?: true;
     act(part: Part, settleFacts: () => void): Promise<unknown>;
     writes: unknown[][];
     notices?: unknown[][];
+    mailed?: unknown[][];
     lines?: string[];
   }>([
     {
@@ -4582,7 +4729,108 @@ describe('managersMainPart', () => {
           'chat.sessionOpened',
           openedEvent('n', { startedBy: 'm', cards: ['docs/I2'] }),
         ),
-      writes: [['link', 'docs', 'I2', '--row', 'n'], startArgs('I2')],
+      writes: [linkArgs('I2', 'n'), startArgs('I2')],
+    },
+    {
+      given: 'a launch whose link the read still lacks',
+      items: [CARD_OF_W, ledgerItem('I2', 'captured')],
+      outcomes: [
+        [linkArgs('I2', 'n'), 'written'],
+        [startArgs('I2'), 'written'],
+      ],
+      act: async (part) => {
+        await part.emit(
+          'chat.sessionOpened',
+          openedEvent('n', { startedBy: 'm', cards: ['docs/I2'] }),
+        );
+        await settleRuns();
+        scriptWrite(part, linkArgs('I2', 'n'), 'unchanged');
+        await reshowDocs(part, [CARD_OF_W, ledgerItem('I2', 'captured')]);
+        await reshowDocs(part, [
+          CARD_OF_W,
+          { ...ledgerItem('I2', 'captured'), rows: ['n'] },
+        ]);
+      },
+      writes: [linkArgs('I2', 'n'), startArgs('I2'), linkArgs('I2', 'n')],
+    },
+    {
+      given: 'a launch whose link comes back not-yet',
+      items: [CARD_OF_W],
+      outcomes: [
+        [linkArgs('I1', 'w'), 'written'],
+        [
+          linkArgs('I1', 'n'),
+          { outcome: 'not-yet', reasons: ['docs/I1 changed since the read'] },
+        ],
+        [startArgs('I1'), 'written'],
+      ],
+      act: async (part) => {
+        await part.emit(
+          'chat.sessionOpened',
+          openedEvent('n', { startedBy: 'm', cards: [CARD] }),
+        );
+        await settleRuns();
+        await reshowDocs(part, [CARD_OF_W]);
+        await reshowDocs(part, [
+          { ...CARD_OF_W, updated: '2026-12-02T11:00:00Z' },
+        ]);
+      },
+      writes: [
+        linkArgs('I1', 'w'),
+        linkArgs('I1', 'n'),
+        startArgs('I1'),
+        linkArgs('I1', 'n'),
+      ],
+    },
+    {
+      given: 'a launch whose link is refused',
+      outcomes: [
+        [
+          linkArgs('I2', 'n'),
+          { outcome: 'refused', reasons: ['docs/I2 is done'] },
+        ],
+      ],
+      act: (part) =>
+        part.emit(
+          'chat.sessionOpened',
+          openedEvent('n', { startedBy: 'm', cards: ['docs/I2'] }),
+        ),
+      writes: [linkArgs('I2', 'n'), startArgs('I2')],
+      mailed: [
+        [
+          'm',
+          'The app could not link worker n on docs/I2:\ndocs/I2 is done\nThe card stays as the ledger holds it; reopen it or let it be.',
+        ],
+      ],
+    },
+    {
+      given:
+        "a launch whose link is refused on a ledger no manager's domain holds",
+      outcomes: [
+        [
+          ['link', 'other', 'I4', '--row', 'n', '--json'],
+          { outcome: 'refused', reasons: ['other/I4 is done'] },
+        ],
+      ],
+      act: (part) =>
+        part.emit(
+          'chat.sessionOpened',
+          openedEvent('n', { startedBy: 'm', cards: ['other/I4'] }),
+        ),
+      writes: [
+        ['link', 'other', 'I4', '--row', 'n', '--json'],
+        [
+          'update',
+          'other',
+          'I4',
+          '--state',
+          'in progress',
+          '--actor',
+          'app',
+          '--json',
+        ],
+      ],
+      lines: ['card sync: card-refused on other/I4 not sent: no manager'],
     },
     {
       given: 'a launch with cards by a row that is no real manager',
@@ -4605,7 +4853,7 @@ describe('managersMainPart', () => {
         part.state.publish(workflowFlowsSlot).set('w', heldStageFlow('w'));
         await flush();
       },
-      writes: [waitsArgs('I1', 'review')],
+      writes: [linkArgs('I1', 'w'), waitsArgs('I1', 'review')],
     },
     {
       given: 'a review held, then sent back',
@@ -4615,7 +4863,12 @@ describe('managersMainPart', () => {
         flows.set('w', heldStageFlow('w', { state: 'revising' }));
         await flush();
       },
-      writes: [waitsArgs('I1', 'review'), clearArgs('I1'), startArgs('I1')],
+      writes: [
+        linkArgs('I1', 'w'),
+        waitsArgs('I1', 'review'),
+        clearArgs('I1', 'review'),
+        startArgs('I1'),
+      ],
     },
     {
       given: 'a review sent back, then held again',
@@ -4625,7 +4878,7 @@ describe('managersMainPart', () => {
         flows.set('w', heldStageFlow('w'));
         await flush();
       },
-      writes: [clearArgs('I1'), startArgs('I1'), waitsArgs('I1', 'review')],
+      writes: [startArgs('I1'), linkArgs('I1', 'w'), waitsArgs('I1', 'review')],
     },
     {
       given: 'a review held, then released',
@@ -4635,7 +4888,11 @@ describe('managersMainPart', () => {
         flows.set('w', heldStageFlow('w', { state: 'released' }));
         await flush();
       },
-      writes: [waitsArgs('I1', 'review'), clearArgs('I1')],
+      writes: [
+        linkArgs('I1', 'w'),
+        waitsArgs('I1', 'review'),
+        clearArgs('I1', 'review'),
+      ],
     },
     {
       given: 'a review held, then gone',
@@ -4645,7 +4902,11 @@ describe('managersMainPart', () => {
         flows.set('w', sampleFlow('w', '/p/w', { review: null }));
         await flush();
       },
-      writes: [waitsArgs('I1', 'review'), clearArgs('I1')],
+      writes: [
+        linkArgs('I1', 'w'),
+        waitsArgs('I1', 'review'),
+        clearArgs('I1', 'review'),
+      ],
     },
     {
       given: 'a review whose state did not change',
@@ -4655,7 +4916,7 @@ describe('managersMainPart', () => {
         flows.set('w', heldStageFlow('w', { heldAt: 2 }));
         await flush();
       },
-      writes: [waitsArgs('I1', 'review')],
+      writes: [linkArgs('I1', 'w'), waitsArgs('I1', 'review')],
     },
     {
       given: 'a first form read with no form open',
@@ -4670,7 +4931,37 @@ describe('managersMainPart', () => {
         part.openForms.delete('w');
         await part.emit('chat.agentEvent', toolFinished('w'));
       },
-      writes: [waitsArgs('I1', 'answer'), clearArgs('I1')],
+      writes: [
+        linkArgs('I1', 'w'),
+        waitsArgs('I1', 'answer'),
+        linkArgs('I1', 'w'),
+        clearArgs('I1', 'answer'),
+      ],
+    },
+    {
+      given: 'a form read open twice',
+      act: async (part) => {
+        part.openForms.add('w');
+        await part.emit('chat.agentEvent', toolFinished('w'));
+        await part.emit('chat.agentEvent', toolFinished('w'));
+      },
+      writes: [linkArgs('I1', 'w'), waitsArgs('I1', 'answer')],
+    },
+    {
+      given: 'a worker closing with its form with the user',
+      act: async (part) => {
+        part.openForms.add('w');
+        await part.emit('chat.agentEvent', toolFinished('w'));
+        part.rows.delete('w');
+        await part.emit('sessions.closed', { sessionId: 'w' });
+      },
+      writes: [
+        linkArgs('I1', 'w'),
+        waitsArgs('I1', 'answer'),
+        linkArgs('I1', 'w'),
+        clearArgs('I1', 'answer'),
+        unlinkArgs('I1', 'w'),
+      ],
     },
     {
       given: 'an open form held for review',
@@ -4691,6 +4982,7 @@ describe('managersMainPart', () => {
     },
     {
       given: "a pushed result's first receipt",
+      outcomes: [[closeArgs('I1', RESULT_TEXT), 'written']],
       act: async (part) => {
         part.setMail(
           resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
@@ -4702,6 +4994,7 @@ describe('managersMainPart', () => {
     },
     {
       given: 'a pushed result naming an install',
+      outcomes: [[closeArgs('I1', INSTALL_TEXT), 'written']],
       act: async (part) => {
         part.setMail(
           resultMail('w', 'm', INSTALL_TEXT, [receiptOf('delivered', 5)]),
@@ -4709,24 +5002,8 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
       writes: [
-        [
-          'add',
-          'docs',
-          '--request',
-          'install the app',
-          '--title',
-          'Install the app',
-          '--route',
-          'follow-up',
-          '--source',
-          CARD,
-          '--waits',
-          'install',
-          'install the app',
-          '--actor',
-          'app',
-        ],
         closeArgs('I1', INSTALL_TEXT),
+        installArgs('install the app', 'Install the app'),
       ],
       notices: [
         [
@@ -4737,6 +5014,7 @@ describe('managersMainPart', () => {
     },
     {
       given: "a pushed result's second receipt",
+      outcomes: [[closeArgs('I1', RESULT_TEXT), 'written']],
       act: async (part) => {
         part.setMail(
           resultMail('w', 'm', RESULT_TEXT, [
@@ -4752,7 +5030,9 @@ describe('managersMainPart', () => {
       notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
     },
     {
-      given: 'two pushed results in a row, with no ledger re-read between',
+      given:
+        'two pushed results in a row, the second close coming back unchanged',
+      outcomes: [[closeArgs('I1', RESULT_TEXT), 'written']],
       act: async (part) => {
         const first = receiptOf('delivered', 5);
         const second = receiptOf('delivered', 6, { messageId: RESULT_ID + 1 });
@@ -4763,21 +5043,153 @@ describe('managersMainPart', () => {
           { ...later, message: { ...later.message, id: RESULT_ID + 1 } },
         ]);
         await part.emit('mailbox.receipt', first);
+        await settleRuns();
+        scriptWrite(part, closeArgs('I1', RESULT_TEXT), 'unchanged');
         await part.emit('mailbox.receipt', second);
       },
-      writes: [closeArgs('I1', RESULT_TEXT)],
+      writes: [closeArgs('I1', RESULT_TEXT), closeArgs('I1', RESULT_TEXT)],
       notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
     },
     {
-      given: 'a pushed result for a card already closed',
+      given: 'a pushed result naming an install for a card already closed',
       items: [ledgerItem('I1', 'done')],
+      outcomes: [[closeArgs('I1', INSTALL_TEXT), 'unchanged']],
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', INSTALL_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [closeArgs('I1', INSTALL_TEXT)],
+    },
+    {
+      given: 'a pushed result for a parked card',
+      items: [ledgerItem('I1', 'parked')],
+      outcomes: [[closeArgs('I1', RESULT_TEXT), 'written']],
       act: async (part) => {
         part.setMail(
           resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
-      writes: [],
+      writes: [closeArgs('I1', RESULT_TEXT)],
+      notices: [
+        [
+          'm',
+          completionText(
+            ['Write the guide (docs/I1)'],
+            'Fix login',
+            RESULT_TEXT,
+            null,
+          ),
+        ],
+      ],
+    },
+    {
+      given: 'a pushed result whose close is refused',
+      outcomes: [
+        [
+          closeArgs('I1', RESULT_TEXT),
+          { outcome: 'refused', reasons: ['docs/I1 was reopened'] },
+        ],
+      ],
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [closeArgs('I1', RESULT_TEXT)],
+      mailed: [
+        [
+          'm',
+          "The app could not close it on a worker's result on docs/I1:\ndocs/I1 was reopened\nThe card stays as the ledger holds it; reopen it or let it be.",
+        ],
+      ],
+    },
+    {
+      given: 'a pushed result over two cards, one close coming back not-yet',
+      cards: [CARD, 'docs/I2'],
+      outcomes: [
+        [closeArgs('I1', RESULT_TEXT), 'written'],
+        [
+          closeArgs('I2', RESULT_TEXT),
+          { outcome: 'not-yet', reasons: ['docs/I2 changed since the read'] },
+        ],
+      ],
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [closeArgs('I1', RESULT_TEXT), closeArgs('I2', RESULT_TEXT)],
+      notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
+    },
+    {
+      given: 'a pushed result before the first list',
+      beforeList: true,
+      outcomes: [[closeArgs('I1', RESULT_TEXT), 'written']],
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [linkArgs('I1', 'w'), closeArgs('I1', RESULT_TEXT)],
+      notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
+    },
+    {
+      given: 'a turn start after the result closed the card',
+      outcomes: [
+        [closeArgs('I1', RESULT_TEXT), 'written'],
+        [startArgs('I1'), { outcome: 'refused', reasons: ['docs/I1 is done'] }],
+      ],
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+        await settleRuns();
+        await part.emit('chat.turnStarted', { sessionId: 'w', turn: 2 });
+      },
+      writes: [closeArgs('I1', RESULT_TEXT), startArgs('I1')],
+      notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
+      lines: ['card sync: start on docs/I1 refused: docs/I1 is done'],
+    },
+    {
+      given: 'a failed turn start, then a read',
+      items: [CARD_OF_W],
+      outcomes: [[startArgs('I1'), 'failed']],
+      act: async (part) => {
+        await part.emit('chat.turnStarted', { sessionId: 'w', turn: 1 });
+        await settleRuns();
+        scriptWrite(part, startArgs('I1'), 'written');
+        await reshowDocs(part, [CARD_OF_W]);
+      },
+      writes: [startArgs('I1'), startArgs('I1')],
+      lines: ['card sync: start on docs/I1 later written'],
+    },
+    {
+      given: 'a failed turn start, then a read renumbering its card',
+      outcomes: [
+        [linkArgs('I29', 'n'), 'written'],
+        [startArgs('I31', 5), 'written'],
+      ],
+      act: async (part) => {
+        await part.emit(
+          'chat.sessionOpened',
+          openedEvent('n', { startedBy: 'm', cards: ['docs/I29'] }),
+        );
+        await settleRuns();
+        await reshowDocs(
+          part,
+          [CARD_OF_W, { ...ledgerItem('I31', 'in progress'), rows: ['n'] }],
+          [{ seq: 5, from: 'I29', to: 'I31' }],
+        );
+      },
+      writes: [linkArgs('I29', 'n'), startArgs('I29'), startArgs('I31', 5)],
+      lines: ['card sync: start on docs/I31 later written'],
     },
     {
       given: 'an unpushed result',
@@ -4856,6 +5268,7 @@ describe('managersMainPart', () => {
     {
       given: 'the worker closing while its facts are read',
       facts: 'held',
+      outcomes: [[closeArgs('I1', RESULT_TEXT), 'written']],
       act: async (part, settleFacts) => {
         part.setMail(
           resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
@@ -4865,10 +5278,7 @@ describe('managersMainPart', () => {
         await part.emit('sessions.closed', { sessionId: 'w' });
         settleFacts();
       },
-      writes: [
-        ['unlink', 'docs', 'I1', '--row', 'w'],
-        closeArgs('I1', RESULT_TEXT),
-      ],
+      writes: [unlinkArgs('I1', 'w'), closeArgs('I1', RESULT_TEXT)],
       notices: [['m', expect.stringContaining(RESULT_TEXT)]],
     },
     {
@@ -4877,7 +5287,7 @@ describe('managersMainPart', () => {
         part.rows.delete('w');
         await part.emit('sessions.closed', { sessionId: 'w' });
       },
-      writes: [['unlink', 'docs', 'I1', '--row', 'w']],
+      writes: [unlinkArgs('I1', 'w')],
     },
     {
       given: "a demo worker's turn start",
@@ -4905,6 +5315,7 @@ describe('managersMainPart', () => {
           expect.stringMatching(/^chat:m@/),
           '--actor',
           'app',
+          '--json',
         ],
       ],
     },
@@ -4919,7 +5330,10 @@ describe('managersMainPart', () => {
         rounds.set('m', []);
         await flush();
       },
-      writes: [waitsArgs('I3', 'answer', 'Pick a plan'), clearArgs('I3')],
+      writes: [
+        waitsArgs('I3', 'answer', 'Pick a plan'),
+        clearArgs('I3', 'answer'),
+      ],
     },
   ])('boardWiring_MovesCards: $given', async (row) => {
     const heldFacts = deferred<SessionFacts>();
@@ -4935,29 +5349,53 @@ describe('managersMainPart', () => {
     const part = await startPart({
       rows: ROWS,
       roles: { m: 'manager', p: 'manager' },
-      file: JSON.stringify({ ...TWO_MANAGERS, cards: { w: [CARD] } }),
+      file: JSON.stringify({
+        ...TWO_MANAGERS,
+        wants: wantsWith({ w: row.cards ?? [CARD] }),
+      }),
       factsOf,
     });
-    await scriptDocsLedger(part, row.items ?? []);
-    await settleRuns();
+    for (const [args, outcome] of row.outcomes ?? []) {
+      scriptWrite(part, args, outcome);
+    }
+    const listDocs = async () => {
+      await scriptDocsLedger(part, row.items ?? []);
+      await settleRuns();
+    };
+    if (row.beforeList === true) {
+      part.restored.resolve();
+      await settleRuns();
+    } else {
+      await listDocs();
+    }
     const writesBefore = part.intakeWrites().length;
 
     await row.act(part, () => heldFacts.resolve(factsWith(true)));
+    if (row.beforeList === true) {
+      await listDocs();
+    }
     await settleRuns();
 
     expect({
       writes: part.intakeWrites().slice(writesBefore),
       notices: part.notices.map(([to, text]) => [to, text]),
+      mailed: part
+        .mailed()
+        .flatMap(([to, kind, body]) =>
+          kind === 'card-refused' ? [[to, body]] : [],
+        ),
       lines: part
         .lines()
         .filter(
           (line) =>
             line.startsWith('result of ') ||
-            line.startsWith('cards not linked'),
+            line.startsWith('cards not linked') ||
+            line.startsWith('card sync: '),
         ),
     }).toEqual({
       writes: row.writes,
       notices: row.notices ?? [],
+      mailed: row.mailed ?? [],
       lines: row.lines ?? [],
     });
   });
@@ -4967,7 +5405,7 @@ describe('managersMainPart', () => {
     const part = await startPart({
       rows: ROWS,
       roles: { m: 'manager' },
-      file: JSON.stringify({ ...LINKED, cards: { w: [CARD] } }),
+      file: JSON.stringify({ ...LINKED, wants: wantsWith({ w: [CARD] }) }),
       factsOf: async () => factsWith(true),
     });
     part.setMail(
@@ -5024,70 +5462,107 @@ describe('managersMainPart', () => {
         'Stop blocked 1 of 2 by the route gate.',
         'Stop blocked 2 of 2 by the route gate.',
       ],
-      closeWrites: [clearArgs('I3')],
+      closeWrites: [clearArgs('I3', 'answer')],
       afterReopen: 'Stop blocked 1 of 2 by the route gate.',
     });
   });
 
-  // Breaks if a closed worker's last form-with-user read outlives the row, so a new row with the same id and an open
-  // form never moves its cards to wait on the user.
+  // Breaks if a closed worker's form want outlives the row, so a new row with the same id and an open form never sets
+  // its cards waiting on the user again.
   it('boardWiring_RowCloseForgets_AWorkerRow', async () => {
     const part = await startPart({
       rows: ROWS,
       roles: { m: 'manager' },
-      file: JSON.stringify({ ...LINKED, cards: { w: [CARD] } }),
+      file: JSON.stringify({ ...LINKED, wants: wantsWith({ w: [CARD] }) }),
     });
+    for (const args of [
+      linkArgs('I1', 'w'),
+      unlinkArgs('I1', 'w'),
+      startArgs('I1'),
+      waitsArgs('I1', 'answer'),
+      clearArgs('I1', 'answer'),
+    ]) {
+      scriptWrite(part, args, 'written');
+    }
     await scriptDocsLedger(part, []);
+    await settleRuns();
     part.openForms.add('w');
     await part.emit('chat.agentEvent', toolFinished('w'));
+    await settleRuns();
     const writesBefore = part.intakeWrites().length;
 
     await part.emit('sessions.closed', { sessionId: 'w' });
+    await settleRuns();
     await part.emit(
       'chat.sessionOpened',
       openedEvent('w', { startedBy: 'm', cards: [CARD] }),
     );
+    await settleRuns();
     await part.emit('chat.agentEvent', toolFinished('w'));
     await settleRuns();
 
     expect(part.intakeWrites().slice(writesBefore)).toEqual([
-      ['unlink', 'docs', 'I1', '--row', 'w'],
-      ['link', 'docs', 'I1', '--row', 'w'],
+      linkArgs('I1', 'w'),
+      clearArgs('I1', 'answer'),
+      unlinkArgs('I1', 'w'),
+      linkArgs('I1', 'w'),
       startArgs('I1'),
+      linkArgs('I1', 'w'),
       waitsArgs('I1', 'answer'),
     ]);
   });
 
-  // Breaks if a start keeps a linked card's `answer` waits that no form is behind, or clears one whose worker's form is
-  // still with the user.
-  it.each<{ given: string; isFormOpen: boolean; writes: unknown[][] }>([
+  // Breaks if a start keeps a linked card's `answer` or `review` waits that no form or held review is behind, or clears
+  // one whose worker's form is still with the user.
+  it.each<{
+    given: string;
+    isFormOpen: boolean;
+    // The saved waits wants, by card and source.
+    savedWaits?: Record<string, unknown>;
+    waits: { kind: string; text: string | null }[];
+    writes: unknown[][];
+  }>([
     {
       given: 'no form behind the waits',
       isFormOpen: false,
-      writes: [clearArgs('I1')],
+      waits: [{ kind: 'answer', text: 'Pick a name' }],
+      writes: [clearArgs('I1', 'answer')],
     },
     {
       given: "the worker's form with the user",
       isFormOpen: true,
+      waits: [{ kind: 'answer', text: 'Pick a name' }],
       writes: [waitsArgs('I1', 'answer')],
+    },
+    {
+      given: 'a saved review want with no review held',
+      isFormOpen: false,
+      savedWaits: { [CARD]: { stage: { kind: 'review', text: null } } },
+      waits: [{ kind: 'review', text: null }],
+      writes: [clearArgs('I1', 'review')],
     },
   ])('boardWiring_StartReconcilesFormWaits: $given', async (row) => {
     const part = await startPart({
       rows: ROWS,
       roles: { m: 'manager' },
-      file: JSON.stringify({ ...LINKED, cards: { w: [CARD] } }),
+      file: JSON.stringify({
+        ...LINKED,
+        wants: wantsWith({ w: [CARD] }, row.savedWaits),
+      }),
     });
     if (row.isFormOpen) {
       part.openForms.add('w');
     }
 
-    await scriptDocsLedger(part, [
-      ledgerItem('I1', 'in progress', { kind: 'answer', text: 'Pick a name' }),
-    ]);
+    await scriptDocsLedger(part, [ledgerItem('I1', 'in progress', row.waits)]);
     await settleRuns();
 
     expect(
-      part.intakeWrites().filter((args) => args.includes('--waits')),
+      part
+        .intakeWrites()
+        .filter(
+          (args) => args.includes('--waits') || args.includes('--clear-waits'),
+        ),
     ).toEqual(row.writes);
   });
 
@@ -5103,7 +5578,12 @@ describe('managersMainPart', () => {
 
     await part.harness.stop();
 
-    expect(disposals).toEqual(['resetList', 'initiativesWatch', 'writer']);
+    expect(disposals).toEqual([
+      'resetList',
+      'initiativesWatch',
+      'cardSync',
+      'writer',
+    ]);
   });
 
   // Breaks if the watch's first list runs before the managers file loaded or chat's restore settled, so a renumber it
@@ -5117,7 +5597,7 @@ describe('managersMainPart', () => {
       roles: { m: 'manager' },
       file: JSON.stringify({
         ...LINKED,
-        cards: { w: ['docs/I29'] },
+        wants: wantsWith({ w: ['docs/I29'] }),
         renamedSeq: { docs: 4 },
       }),
       holdsRead: true,
@@ -5140,8 +5620,11 @@ describe('managersMainPart', () => {
 
     expect({
       listsWithOneSettled,
-      cards: (await savedCards(part)).cards,
-    }).toEqual({ listsWithOneSettled: 0, cards: { w: ['docs/I31'] } });
+      wants: (await savedCards(part)).wants,
+    }).toEqual({
+      listsWithOneSettled: 0,
+      wants: wantsWith({ w: ['docs/I31'] }),
+    });
   });
 
   // Breaks if a drive run without both switches reads the user's ledgers, one with both reads the stand-in, or the
@@ -5203,15 +5686,15 @@ describe('managersMainPart', () => {
     }).toEqual({ command: row.command, lines: row.lines });
   });
 
-  // Breaks if a renumber does not reach the saved card links and seq, or one already applied is applied again to a
+  // Breaks if a renumber does not reach the saved card wants and seq, or one already applied is applied again to a
   // later link of the old id, on a second show or a start over the saved file.
-  it('renamedIds_ReachTheCardLinks', async () => {
+  it('renamedIds_ReachTheCardWants', async () => {
     const part = await startPart({
       rows: ROWS,
       roles: { m: 'manager' },
       file: JSON.stringify({
         ...LINKED,
-        cards: { w: ['docs/I29'] },
+        wants: wantsWith({ w: ['docs/I29'] }),
         renamedSeq: { docs: 4 },
       }),
     });
@@ -5231,11 +5714,14 @@ describe('managersMainPart', () => {
     await settleRuns();
 
     const both = {
-      cards: { w: ['docs/I31'], n: ['docs/I29'] },
+      wants: wantsWith({ w: ['docs/I31'], n: ['docs/I29'] }),
       renamedSeq: { docs: 5 },
     };
     expect({ renamed, reshown, restarted: await savedCards(part) }).toEqual({
-      renamed: { cards: { w: ['docs/I31'] }, renamedSeq: { docs: 5 } },
+      renamed: {
+        wants: wantsWith({ w: ['docs/I31'] }),
+        renamedSeq: { docs: 5 },
+      },
       reshown: both,
       restarted: both,
     });
@@ -5265,7 +5751,7 @@ describe('managersMainPart', () => {
       ['show', 'docs', '--json'],
       exitedZero(
         JSON.stringify({
-          version: 2,
+          version: 3,
           ledger: 'docs',
           manager_session: 'Docs',
           items: [ledgerItem('I5', row.state)],
@@ -5333,33 +5819,74 @@ describe('managersMainPart', () => {
     });
   });
 
-  // Breaks if a saved card link is not linked again at the start, or one of a row gone since the last run is kept.
-  it('cardLinks_RestoredAndPrunedAtStart', async () => {
+  // Breaks if the reset list sends the cards of the last published read rather than of a read taken at the reset.
+  it('resetList_ReadsTheCardsFresh', async () => {
+    const resets = { work: { session: { ahead: 100_000, sent: null } } };
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify({ ...LINKED, resets }),
+    });
+    part.chatSessions.set('m', {
+      ...RESTING,
+      profile: 'work',
+    } as ChatSessionInfo);
+    await scriptDocsLedger(part, [ledgerItem('I7', 'in progress')]);
+    await settleRuns();
+    part.harness.processes.script(
+      'intake',
+      ['show', 'docs', '--json'],
+      exitedZero(
+        JSON.stringify({
+          version: 3,
+          ledger: 'docs',
+          manager_session: 'Docs',
+          items: [
+            ledgerItem('I7', 'in progress'),
+            { ...ledgerItem('I8', 'parked'), until: 'reset' },
+          ],
+        }),
+      ),
+    );
+
+    part.harness.advance(40_000);
+    await settleRuns();
+
+    expect(
+      part.sentData.flatMap(([to, data]) => {
+        const sent = data as { kind?: string; cards?: unknown } | null;
+        return sent?.kind === 'reset-list' ? [[to, sent.cards]] : [];
+      }),
+    ).toEqual([['m', ['docs/I8']]]);
+  });
+
+  // Breaks if a card write is sent before the first list, a saved card link is not sent again at the start, or a link of
+  // a row gone since the last run is kept rather than unlinked.
+  it('cardWants_RestoredAndPrunedAtStart', async () => {
     const part = await startPart({
       rows: ROWS,
       roles: { m: 'manager' },
       file: JSON.stringify({
         ...LINKED,
-        cards: { w: [CARD], gone: ['docs/I2'] },
+        wants: wantsWith({ w: [CARD], gone: ['docs/I2'] }),
       }),
     });
-    await settleRuns();
-    const beforeRestore = part.intakeWrites();
-
+    scriptWrite(part, unlinkArgs('I2', 'gone'), 'written');
     part.restored.resolve();
+    await settleRuns();
+    const beforeList = part.intakeWrites();
+
+    await scriptDocsLedger(part, []);
     await settleRuns();
 
     expect({
-      beforeRestore,
+      beforeList,
       writes: part.intakeWrites(),
-      cards: (await savedCards(part)).cards,
+      wants: (await savedCards(part)).wants,
     }).toEqual({
-      beforeRestore: [],
-      writes: [
-        ['link', 'docs', 'I1', '--row', 'w'],
-        ['unlink', 'docs', 'I2', '--row', 'gone'],
-      ],
-      cards: { w: [CARD] },
+      beforeList: [],
+      writes: [linkArgs('I1', 'w'), unlinkArgs('I2', 'gone')],
+      wants: wantsWith({ w: [CARD] }),
     });
   });
 
@@ -5710,7 +6237,7 @@ describe('managersMainPart', () => {
               state: 'in progress',
               open: true,
               owner: 'Fix login',
-              waits: null,
+              waits: [],
               updated: '2026-12-02T10:00:00Z',
               rows: [],
               until: null,
@@ -5770,7 +6297,7 @@ describe('managersMainPart', () => {
       given: 'an initiatives change resets it',
       run: (part) =>
         scriptDocsLedger(part, [
-          ledgerItem('I1', 'in progress', { kind: 'answer', text: null }),
+          ledgerItem('I1', 'in progress', [{ kind: 'answer', text: null }]),
           ledgerItem('I2', 'done'),
         ]),
       calls: [

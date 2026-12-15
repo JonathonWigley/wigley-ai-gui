@@ -64,7 +64,8 @@ export function withStandInIntake<
 // Answers `ledgers --json` (version 1) and `show <ledger> --json` (version 3) as `intake` does, for the one fixture
 // domain; `show` of any other ledger exits 2, as `intake` does for a ledger it does not know. Every write command exits
 // 0 and appends its argument list as one JSON line to `writes.jsonl` beside the ledger, changing nothing `show` prints;
-// `capture` prints `I<n> add`, n one more than the captures already written.
+// `capture`, `add`, `update`, `close`, `link` and `unlink` print intake's version 1 `written` outcome line, on the id
+// they name, or for `capture` and `add` on `I<n>`, n one more than the captures and adds already written.
 function standInIntake(ledgerPath: string, managerTitle: string): string {
   return `import json
 import os
@@ -75,6 +76,8 @@ PATH = ${JSON.stringify(ledgerPath)}
 WRITES = os.path.join(os.path.dirname(PATH), "writes.jsonl")
 MANAGER = ${JSON.stringify(managerTitle)}
 WRITE_COMMANDS = {"capture", "link", "unlink", "update", "close", "add", "relay", "pick", "park"}
+OUTCOME_COMMANDS = {"capture", "add", "update", "close", "link", "unlink"}
+NEW_ID_COMMANDS = {"capture", "add"}
 
 
 def written():
@@ -99,11 +102,15 @@ def main(args):
                           "renamed": []}))
         return 0
     if args and args[0] in WRITE_COMMANDS:
-        captures = sum(1 for each in written() if each[:1] == ["capture"])
+        made = sum(1 for each in written() if each[:1] and each[0] in NEW_ID_COMMANDS)
         with open(WRITES, "a", encoding="utf-8") as lines:
             lines.write(json.dumps(args) + "\\n")
-        if args[0] == "capture":
-            print("I" + str(captures + 1) + " add")
+        if args[0] in OUTCOME_COMMANDS:
+            is_new = args[0] in NEW_ID_COMMANDS
+            item = "I" + str(made + 1) if is_new else args[2]
+            print(json.dumps({"version": 1, "outcome": "written", "ledger": args[1],
+                              "id": item, "events": ["add" if is_new else args[0]],
+                              "reasons": []}))
         return 0
     print("self-test intake: unknown command " + " ".join(args), file=sys.stderr)
     return 1

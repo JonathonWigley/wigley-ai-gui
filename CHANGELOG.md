@@ -6,6 +6,18 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- A card write that intake refuses for good, a worker's link, a close on a worker's result or an install card, reaches the card's manager as a message.
+
+### Changed
+
+- A card in Needs you shows every reason it waits on, one tag and line for each.
+
+### Fixed
+
+- A worker's card link, a card's waits, a close on a worker's result, an install card and the reset list no longer go missing when the board's last read lags behind the ledger: intake decides each card write, and the app sends it again until a read shows it.
+
 ## 1.82.0 — 2026-12-15
 
 ### Added

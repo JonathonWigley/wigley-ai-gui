@@ -89,17 +89,26 @@ describe('the stand-in intake', () => {
     });
   });
 
-  // Breaks if a capture prints no new id or repeats one, so the board writer's capture rejects in every self-test, or
-  // a write leaves no record of its arguments.
-  it('GIVEN the fixture WHEN capture runs twice THEN it prints I1 add then I2 add and writes.jsonl holds both argument lists', async () => {
+  // Breaks if a capture prints no new id or repeats one, so the board writer's capture rejects in every self-test, a
+  // card write prints no outcome line, so every board write fails, or a write leaves no record of its arguments.
+  it('GIVEN the fixture WHEN two captures and a link run THEN each prints its written outcome, the captures I1 then I2, and writes.jsonl holds every argument list', async () => {
     const program = await intake();
     const first = ['capture', MANAGERS_FIXTURE_DOMAIN, '--text', 'one'];
     const second = ['capture', MANAGERS_FIXTURE_DOMAIN, '--text', 'two'];
+    const link = ['link', MANAGERS_FIXTURE_DOMAIN, 'I1', '--row', 'r1'];
+    const outcome = (id: string, event: string) => ({
+      version: 1,
+      outcome: 'written',
+      ledger: MANAGERS_FIXTURE_DOMAIN,
+      id,
+      events: [event],
+      reasons: [],
+    });
 
-    const printed = [
-      (await run(program, first)).stdout.trim(),
-      (await run(program, second)).stdout.trim(),
-    ];
+    const printed: unknown[] = [];
+    for (const args of [first, second, link]) {
+      printed.push(JSON.parse((await run(program, args)).stdout) as unknown);
+    }
     const writes = readFileSync(
       join(
         home,
@@ -114,8 +123,12 @@ describe('the stand-in intake', () => {
       .map((line) => JSON.parse(line) as unknown);
 
     expect({ printed, writes }).toEqual({
-      printed: ['I1 add', 'I2 add'],
-      writes: [first, second],
+      printed: [
+        outcome('I1', 'add'),
+        outcome('I2', 'add'),
+        outcome('I1', 'link'),
+      ],
+      writes: [first, second, link],
     });
   });
 
