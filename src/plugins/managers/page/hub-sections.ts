@@ -237,9 +237,9 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
           id: cardItemId(initiative),
           title: initiativeTitle(initiative),
           request: initiative.text,
-          reasons: initiative.waits.map(({ text }, index) => ({
-            reason: reasons[index],
-            reasonText: REASON_TEXTS[reasons[index]],
+          reasons: reasons.map(({ reason, waits: { text } }) => ({
+            reason,
+            reasonText: REASON_TEXTS[reason],
             waitsText: text,
           })),
           from: fromOf(initiative),

@@ -2,14 +2,13 @@ import type { HeldRound } from '../../forms/contract';
 import type { CardId, HeldWaits } from '../contract';
 import type { CardEvent } from './card-sync';
 
-// What happened to a linked worker that may move its cards. `pushed` is true when the result's commits are all pushed.
+// What happened to a linked worker that may move its cards.
 export type BoardEvent =
   | { kind: 'turnStarted' }
   | { kind: 'stageHeld' }
   | { kind: 'stageReleased' }
   | { kind: 'sentBack' }
   | { kind: 'formWithUser'; open: boolean }
-  | { kind: 'result'; text: string; pushed: boolean }
   | { kind: 'closed' };
 
 // A worker's waits want on a card, set or ended, or an event the card sync writes once.
@@ -22,8 +21,8 @@ export type CardChange =
     }
   | { kind: 'event'; move: CardEvent };
 
-// The changes `event` makes on each of `cards`, card after card in `cards` order. A result that is not all pushed
-// changes nothing; a worker's close ends both of its wants.
+// The changes `event` makes on each of `cards`, card after card in `cards` order; a worker's close ends both of its
+// wants.
 export function cardChangesOf(
   event: BoardEvent,
   cards: readonly CardId[],
@@ -69,15 +68,6 @@ function changesOfCard(event: BoardEvent, card: CardId): CardChange[] {
           waits: event.open ? { kind: 'answer', text: null } : null,
         },
       ];
-    case 'result':
-      return event.pushed
-        ? [
-            {
-              kind: 'event',
-              move: { card, kind: 'close', evidence: event.text },
-            },
-          ]
-        : [];
     case 'closed':
       return [
         { kind: 'wants', source: 'workerForm', card, waits: null },

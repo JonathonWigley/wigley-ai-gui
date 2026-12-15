@@ -110,12 +110,7 @@ describe('the stand-in intake', () => {
       printed.push(JSON.parse((await run(program, args)).stdout) as unknown);
     }
     const writes = readFileSync(
-      join(
-        home,
-        'dev/managers-fixture/domains',
-        MANAGERS_FIXTURE_DOMAIN,
-        'writes.jsonl',
-      ),
+      join(home, 'dev/managers-fixture/writes.jsonl'),
       'utf8',
     )
       .split('\n')

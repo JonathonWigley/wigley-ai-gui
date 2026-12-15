@@ -104,43 +104,6 @@ describe('card moves', () => {
       ],
     },
     {
-      case: 'a pushed result with an install closes each card and installs nothing',
-      event: {
-        kind: 'result',
-        text: 'Done; You need to: install Auri 1.79.0',
-        pushed: true,
-      },
-      cards: [A, B],
-      changes: [
-        {
-          kind: 'event',
-          move: {
-            card: A,
-            kind: 'close',
-            evidence: 'Done; You need to: install Auri 1.79.0',
-          },
-        },
-        {
-          kind: 'event',
-          move: {
-            card: B,
-            kind: 'close',
-            evidence: 'Done; You need to: install Auri 1.79.0',
-          },
-        },
-      ],
-    },
-    {
-      case: 'a result not all pushed leaves the cards in progress',
-      event: {
-        kind: 'result',
-        text: 'Done',
-        pushed: false,
-      },
-      cards: [A, B],
-      changes: [],
-    },
-    {
       case: 'a worker close ends both of its wants',
       event: { kind: 'closed' },
       cards: [A, B],

@@ -8,6 +8,8 @@ const FIXTURE_DIR = 'dev/managers-fixture';
 const SCRIPT_FILE = `${FIXTURE_DIR}/intake`;
 // The folder holding the fixture's one domain folder, which the initiatives watch watches.
 const DOMAINS_DIR = `${FIXTURE_DIR}/domains`;
+// The stand-in's write log, outside the watched domains folder so a write does not wake the initiatives watch.
+const WRITES_FILE = `${FIXTURE_DIR}/writes.jsonl`;
 
 // The one domain the stand-in `intake` lists.
 export const MANAGERS_FIXTURE_DOMAIN = 'managers-selftest';
@@ -35,7 +37,10 @@ export async function writeManagersFixture(
     `${JSON.stringify({ manager_session: managerTitle, parent: null }, null, 2)}\n`,
   );
   const script = paths.join(homeDir, SCRIPT_FILE);
-  await files.write(script, standInIntake(ledgerPath, managerTitle));
+  await files.write(
+    script,
+    standInIntake(ledgerPath, paths.join(homeDir, WRITES_FILE), managerTitle),
+  );
   return script;
 }
 
@@ -63,17 +68,21 @@ export function withStandInIntake<
 
 // Answers `ledgers --json` (version 1) and `show <ledger> --json` (version 3) as `intake` does, for the one fixture
 // domain; `show` of any other ledger exits 2, as `intake` does for a ledger it does not know. Every write command exits
-// 0 and appends its argument list as one JSON line to `writes.jsonl` beside the ledger, changing nothing `show` prints;
-// `capture`, `add`, `update`, `close`, `link` and `unlink` print intake's version 1 `written` outcome line, on the id
+// 0 and appends its argument list as one JSON line to `writes.jsonl` beside the domains folder, changing nothing
+// `show` prints; `capture`, `add`, `update`, `close`, `link` and `unlink` print intake's version 1 `written` outcome line, on the id
 // they name, or for `capture` and `add` on `I<n>`, n one more than the captures and adds already written.
-function standInIntake(ledgerPath: string, managerTitle: string): string {
+function standInIntake(
+  ledgerPath: string,
+  writesPath: string,
+  managerTitle: string,
+): string {
   return `import json
 import os
 import sys
 
 LEDGER = ${JSON.stringify(MANAGERS_FIXTURE_DOMAIN)}
 PATH = ${JSON.stringify(ledgerPath)}
-WRITES = os.path.join(os.path.dirname(PATH), "writes.jsonl")
+WRITES = ${JSON.stringify(writesPath)}
 MANAGER = ${JSON.stringify(managerTitle)}
 WRITE_COMMANDS = {"capture", "link", "unlink", "update", "close", "add", "relay", "pick", "park"}
 OUTCOME_COMMANDS = {"capture", "add", "update", "close", "link", "unlink"}

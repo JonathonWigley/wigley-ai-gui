@@ -9,10 +9,16 @@ import {
 // Why a card needs the user: what it waits on, or `unrouted` for a capture the route gate gave up on.
 export type NeedsYouReason = InitiativeWaitsKind | 'unrouted';
 
-// A card that needs the user, with one reason per entry of its `waits`, in that list's order.
+// One entry of a card's `waits` with the reason it shows.
+export interface NeedsYouReasonEntry {
+  reason: NeedsYouReason;
+  waits: InitiativeWaits;
+}
+
+// A card that needs the user, with one reason entry per entry of its `waits`, in that list's order.
 export interface NeedsYouEntry {
   initiative: Initiative;
-  reasons: readonly NeedsYouReason[];
+  reasons: readonly NeedsYouReasonEntry[];
 }
 
 // An open card that waits on nothing, with the rows of the manager's present workers linked to it, in link order.
@@ -46,9 +52,10 @@ export function initiativesModel(
         ? [
             {
               initiative,
-              reasons: initiative.waits.map((waits) =>
-                reasonOf(initiative, waits),
-              ),
+              reasons: initiative.waits.map((waits) => ({
+                reason: reasonOf(initiative, waits),
+                waits,
+              })),
             },
           ]
         : [],

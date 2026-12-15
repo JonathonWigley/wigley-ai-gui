@@ -118,7 +118,7 @@ describe('initiativesModel', () => {
     case: string;
     cards: Initiative[];
     expected: {
-      needsYou?: [string, NeedsYouReason[]][];
+      needsYou?: [string, [NeedsYouReason, InitiativeWaitsKind][]][];
       inProgress?: [string, string[]][];
       atReset?: string[];
       parked?: string[];
@@ -138,10 +138,10 @@ describe('initiativesModel', () => {
       ],
       expected: {
         needsYou: [
-          ['managers/I1', ['review']],
-          ['managers/I2', ['pick']],
-          ['managers/I3', ['unrouted']],
-          ['managers/I4', ['install']],
+          ['managers/I1', [['review', 'review']]],
+          ['managers/I2', [['pick', 'pick']]],
+          ['managers/I3', [['unrouted', 'input']]],
+          ['managers/I4', [['install', 'install']]],
         ],
       },
     },
@@ -157,9 +157,21 @@ describe('initiativesModel', () => {
       ],
       expected: {
         needsYou: [
-          ['managers/I1', ['answer', 'review']],
-          ['managers/I2', ['answer', 'unrouted']],
-          ['managers/I3', ['input']],
+          [
+            'managers/I1',
+            [
+              ['answer', 'answer'],
+              ['review', 'review'],
+            ],
+          ],
+          [
+            'managers/I2',
+            [
+              ['answer', 'answer'],
+              ['unrouted', 'input'],
+            ],
+          ],
+          ['managers/I3', [['input', 'input']]],
         ],
       },
     },
@@ -241,7 +253,7 @@ describe('initiativesModel', () => {
     expect({
       needsYou: model.needsYou.map(({ initiative: { id }, reasons }) => [
         id,
-        reasons,
+        reasons.map(({ reason, waits }) => [reason, waits.kind]),
       ]),
       inProgress: model.inProgress.map(
         ({ initiative: { id }, workerRowIds }) => [id, workerRowIds],
