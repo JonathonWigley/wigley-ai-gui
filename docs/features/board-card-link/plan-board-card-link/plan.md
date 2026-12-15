@@ -204,7 +204,7 @@ export interface CardWants {
 export type CardEvent = Extract<CardMove, { kind: 'start' | 'close' | 'install' }>;
 export interface CardSync {
   event(move: CardEvent): Promise<WriteOutcome>;
-  read(initiativeOf: (card: CardId) => Initiative | undefined): void;
+  read(initiatives: readonly Initiative[]): void;   // every item of a listed snapshot (ruling after 04)
   rename(renamed: ReadonlyMap<CardId, CardId>): void;
   start(): void;
 }
@@ -245,7 +245,7 @@ Critical path: 03 → 04 → 05 → 07 → 08
 
 ### Wave 2
 - [x] [intake: one waits entry per kind](02-intake-waits-per-kind.md) — after 01
-- [ ] [Card wants and the card sync](04-card-wants-and-sync.md) — after 03
+- [x] [Card wants and the card sync](04-card-wants-and-sync.md) — after 03
 - [x] [The waits list on the read side and Needs you](06-waits-list-read-side.md) — after 03
 
 ### Wave 3
@@ -267,7 +267,9 @@ Review base: a9085a968
 - 01 · deep · ai 6ca3d0d84 · diff read: --json, --since-renumber, NotYetLine, item_id on Refusal/NoChange present; py_compile and test parse pass; tests run at the test gate · concerns: test_json_outcome_line rows share one ledger in order; Refusal.outcome() with no lines would say not-yet (unreachable); JSON reasons are ASCII-escaped
 - 06 · opus-medium · cbefe9781 · Diff read: readLedgerShow version 3, NeedsYouEntry.reasons, NeedsYouReasonInput and reasons in layout.d.ts, managers-needs-you-head class and CSS rule, demo I54 present; typecheck clean on the group's 16 files (remaining errors are 04/05/07 files, as planned); oxfmt and oxlint clean · concerns: hub-sections pairs reasons[index] with waits[index].text by position; start.test.ts (07) still prints version 2 shows; title min-width 33% to tune at the look
 - 02 · opus-high · ai d6c04a64e · Diff read: waits list in kind order, --waits sets one kind, --clear-waits, waits_set/waits_clear event fields, show/due --json version 3 present; handoff and retro folds match; every changed Python file parses; tests and marketplace checks run at the test gate · concerns: handoff full_domain fixture lacked --actor app (likely failing before); retro copies intake's waits fold (two homes); an unknown kind in a hand-edited ledger raises ValueError in WAITS_ORDER.index
+- 04 · opus-high · ada04c7a4 · Diff read: WaitsSource, CardWants, CardEvent, CardSync, createCardSync, WantsRecord, loadedWants, saveWants, card-refused EventData member and next-turn policy present; oxfmt and oxlint clean (two no-useless-spread warnings); typecheck: two errors at card-wants.ts 447-448 (renamed.get possibly undefined), fixed in the read fix pass · concerns: whole-truth rule reached only cards the wants name (ruled: read takes every item); extra exports createWantsState/WantsState/ReadCard/WAITS_SOURCES/isHeldWaitsKind; lacking split into lacking and dropSettled; a held move whose want ended stays held until its card changes; dispose resolves pending events failed
 ### Contract changes
+- 04 → 07: CardSync.read takes readonly Initiative[] (every item of a listed snapshot) in place of initiativeOf, so the whole-truth rule (design.md § Refused moves, 370-372) clears a held-kind mark on a card no want names; 04's implementer reported read(initiativeOf) cannot list such cards. Made by a fix pass on card-sync.ts before 07 starts; 07's Reads line amended.
 ### Rulings
 - ai review base dca4d77ac: the ai branch was rebased onto origin/main d09153db2 at preflight (no plan file touched); docs-ahead commits a80e2011b→72c2261be, 528fff9e1→dca4d77ac — task docs' old SHAs name those commits · main agent
 - an outcome line whose ledger/id form no card id is failed — not the shape · group 03

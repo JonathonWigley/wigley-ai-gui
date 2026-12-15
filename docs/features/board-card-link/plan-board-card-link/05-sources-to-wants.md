@@ -1,6 +1,6 @@
 # 05 — The sources become wants and events
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: hard · five modules change their outputs from writer calls to wants and events, each against 04's interfaces
 Wave: 3 · Depends on: 04

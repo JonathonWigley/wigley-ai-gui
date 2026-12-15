@@ -1,6 +1,6 @@
 # 04 — Card wants and the card sync
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · async writes, persistence across restarts, and a resend loop that must settle
 Wave: 2 · Depends on: 03
@@ -159,3 +159,5 @@ waits sending a message fails its row.
 | form 1797349114-aca3f4ff Q2: refused move reaches the manager through the mailbox, once per refused move | world | world | holds | round file: Q2 "A move intake refuses for good", choice 1 (recommended), settled by the reviewer (manager) citing managers/D29, not the user directly; narrowing to link/close/install is from the cold read, recorded in design.md § Refused moves |
 
 ## Proof
+
+Commit ada04c7a4 · proof: Diff read: WaitsSource, CardWants, CardEvent, CardSync, createCardSync, WantsRecord, loadedWants, saveWants, card-refused EventData member and next-turn policy present; oxfmt and oxlint clean (two no-useless-spread warnings); typecheck: two errors at card-wants.ts 447-448 (renamed.get possibly undefined), fixed in the read fix pass · concerns: whole-truth rule reached only cards the wants name (ruled: read takes every item); extra exports createWantsState/WantsState/ReadCard/WAITS_SOURCES/isHeldWaitsKind; lacking split into lacking and dropSettled; a held move whose want ended stays held until its card changes; dispose resolves pending events failed

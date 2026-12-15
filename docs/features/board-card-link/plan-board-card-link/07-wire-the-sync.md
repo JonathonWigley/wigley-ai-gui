@@ -36,7 +36,8 @@ Commit:    one commit for the group
   one does. Every `cardLinks.*` call becomes `cardSync.*` (`link`, `cardsOf`, `rowsOf`, `forget`, `restore`). The
   watch's `renamed` dep calls `cardSync.rename`.
 - **Reads.** In the watch's `changed` callback, after `initiatives = snapshot` and only for a `listed` snapshot, call
-  `cardSync.read((card) => initiativeOf(snapshot, card) ?? undefined)`.
+  `cardSync.read(snapshot.ledgers.flatMap(({ initiatives }) => initiatives))` (the read takes every item, so the
+  whole-truth rule reaches cards no want names: Run log ruling after 04).
 - **Start of sync.** In the `firstBasesSet` step, `cardSync.restore(isOpenRow)` as `cardLinks.restore` was; in
   `settleFirstShows`'s queued step, after `reconcileFormCardWaits()`, call `cardSync.start()`. Events before it are
   held by the sync (04); if the first list never succeeds, no write goes out until it does.
