@@ -411,10 +411,6 @@ plugin features need.
   a command that resolved, so the ok text of `workflow.approveReview` and `workflow.sendBackReview`
   (`src/plugins/workflow/main/stage-reviews.ts`, which carries the send-backs left) is lost. Give `run_command` a
   result channel for a command's text. Source: the plan-ready-hold review.
-- **The worker stop gate never sees checks run in a worktree** — *needs a feature plan*: during the retro-builds run
-  in `wigley-ai-gui-retro-builds`, `agent-plugin/scripts/stop-gate/hook.py` blocked every stop with "tests, pytests,
-  typecheck, lint never ran" though `npm test`, `npm run typecheck`, `npm run lint` and the Python tests had passed
-  there, plain `cd <worktree> && npm run …` calls included. Open: how the gate attributes a run to a worktree.
 
 ## Platform and packaging
 
