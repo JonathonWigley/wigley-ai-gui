@@ -1,6 +1,6 @@
 # 07 — Wire the sync into the managers part
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · rewires the part's start, restore and result handling across async events, restarts and renumbers
 Wave: 4 · Depends on: 04, 05, 06 (06: the typecheck is first green here, over 06's read-side types)
@@ -195,3 +195,5 @@ that pinned the overlay, and rewrite the `boardWiring_MovesCards` "Breaks if" co
 | a refused move reaches the manager through the mailbox | world | world | holds | `~/.agents/wigley-forms/rounds/1797349114-aca3f4ff.json` question 2 choice 1 (settled by reviewer) (carried from the last check) |
 
 ## Proof
+
+Commit f5cc681e8 · proof: Diff read: card sync wired in place of card links, read takes every item, FormCardWaits gets {isManager, wants}, closes via sync events with notice for written; repo typecheck green (wave compile); oxfmt clean, oxlint only no-useless-spread warnings. Tests and selftest at the test gate. · concerns: edited selftest-fixture.test.ts outside the Files line (asserted the old output); start.test.ts writes worked out by hand, four timing rows likeliest to fail (not-yet link, result before first list, renumber resend, resetList_ReadsTheCardsFresh); two workers sharing a card can end each other's workerForm/stage want (one want per source per card); every want change resends the card's link (extra intake run); BoardEvent 'result' kind has no caller now
