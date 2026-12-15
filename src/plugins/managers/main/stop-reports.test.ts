@@ -502,7 +502,8 @@ const DROPPED_LINE =
 
 // A stop reports module over fakes the test can change between calls: the worker's manager (null once unlinked), its
 // running subagents and tasks, its held rounds, its entries, its flow in a real `workflow.flows` slot, the manager's
-// mail, the stall minutes, real run starts from a part started at NOW, and timers that run only when the test fires them.
+// mail, the stall minutes, real run starts from a part started at NOW, and timers that run only when the test fires
+// them.
 function reportsFixture(
   options: {
     managerRunning?: boolean;

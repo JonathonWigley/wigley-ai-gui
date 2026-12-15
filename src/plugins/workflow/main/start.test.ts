@@ -224,6 +224,40 @@ function handTime() {
   };
 }
 
+// Memory files whose stats of `path` wait while `holdAs` names a batch, each
+// kept in that batch until the test runs it.
+function heldStatFiles(path: string) {
+  const files = createMemoryFiles();
+  const batches = new Map<string, (() => void)[]>();
+  const held = {
+    holdAs: null as string | null,
+    files: {
+      ...files,
+      stat: async (at: string) => {
+        const batch = held.holdAs;
+        if (batch !== null && at === path) {
+          await new Promise<void>((release) => {
+            batches.set(batch, [...(batches.get(batch) ?? []), release]);
+          });
+        }
+        return files.stat(at);
+      },
+    } satisfies MemoryFiles,
+    waiting: (batch: string) => batches.get(batch)?.length ?? 0,
+    // Lets `batch` run to its end, each stat it starts next held in it too.
+    async run(batch: string) {
+      held.holdAs = batch;
+      let next = batches.get(batch)?.shift();
+      while (next !== undefined) {
+        next();
+        await settled();
+        next = batches.get(batch)?.shift();
+      }
+    },
+  };
+  return held;
+}
+
 function session(id: string, hostSessionId: string): AgentSession {
   return {
     id,
@@ -3290,8 +3324,14 @@ describe('workflowMainPart › the sample Large', () => {
   });
 
   // Breaks: work on a closed run that restores its plan folder taken as new
-  // work before the plan watch reads it, or a closed run kept through new work.
-  it.each<{ name: string; restoresThePlan: boolean; expected: object }>([
+  // work before the plan watch reads it, a plan read begun before the write
+  // letting the work fold, or a closed run kept through new work.
+  it.each<{
+    name: string;
+    restoresThePlan: boolean;
+    readBeforeWriteSettlesLate?: boolean;
+    expected: object;
+  }>([
     {
       name: 'a write restoring the plan reopens the run',
       restoresThePlan: true,
@@ -3302,10 +3342,17 @@ describe('workflowMainPart › the sample Large', () => {
       restoresThePlan: false,
       expected: { workflow: CHECKLIST_WORKFLOW_ID, stage: CHECKLIST_STAGE },
     },
+    {
+      name: 'a code write waits past a read begun before it',
+      restoresThePlan: false,
+      readBeforeWriteSettlesLate: true,
+      expected: { workflow: CHECKLIST_WORKFLOW_ID, stage: CHECKLIST_STAGE },
+    },
   ])(
     'workResumed_OnAReopeningStage_WaitsForThePlanRead ($name)',
-    async ({ restoresThePlan, expected }) => {
-      const workflow = startWithLarge();
+    async ({ restoresThePlan, readBeforeWriteSettlesLate, expected }) => {
+      const planStats = heldStatFiles(PLAN_DIR);
+      const workflow = startWithLarge({ project: planStats.files });
       await workflow.project.write(PLAN_FILE, PLAN);
       await workflow.openS1();
       await workflow.agentEvent(skill('wigley:make', PLAN_DIR));
@@ -3313,6 +3360,8 @@ describe('workflowMainPart › the sample Large', () => {
       await settled();
       expect(workflow.lastFlow()?.stage).toBe('closed');
       const path = restoresThePlan ? PLAN_FILE : '/r/a.ts';
+      const late = readBeforeWriteSettlesLate === true;
+      planStats.holdAs = late ? 'earlier' : null;
 
       await workflow.agentEvent({ type: 'turnStarted', at: TURN_START });
       await workflow.agentEvent({
@@ -3323,6 +3372,7 @@ describe('workflowMainPart › the sample Large', () => {
       if (restoresThePlan) {
         await workflow.project.write(PLAN_FILE, PLAN);
       }
+      planStats.holdAs = late ? 'write' : null;
       await workflow.agentEvent({
         type: 'fileWritten',
         at: TURN_START,
@@ -3330,6 +3380,15 @@ describe('workflowMainPart › the sample Large', () => {
         path,
       });
       await settled();
+      if (late) {
+        expect([
+          planStats.waiting('earlier'),
+          planStats.waiting('write'),
+        ]).toEqual([1, 1]);
+        await planStats.run('earlier');
+        expect(workflow.lastFlow()?.stage).toBe('closed');
+        await planStats.run('write');
+      }
 
       expect(workflow.lastFlow()).toMatchObject(expected);
     },

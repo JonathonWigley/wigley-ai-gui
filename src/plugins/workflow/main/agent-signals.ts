@@ -34,8 +34,11 @@ export function signalOf(
           type: 'fileWritten',
           path: event.path,
           agentId: event.agentId,
-          inWorkFolder: [flow.projectDir, ...workFolders].some((folder) =>
-            paths.isInside(event.path, folder),
+          inWorkFolder: isInWorkFolder(
+            event.path,
+            flow.projectDir,
+            workFolders,
+            paths,
           ),
         },
       ];
@@ -69,6 +72,18 @@ export function signalOf(
     default:
       return [];
   }
+}
+
+// Whether `path` lies in `projectDir` or one of `workFolders`.
+export function isInWorkFolder(
+  path: string,
+  projectDir: string,
+  workFolders: readonly string[],
+  paths: Pick<Paths, 'isInside'>,
+): boolean {
+  return [projectDir, ...workFolders].some((folder) =>
+    paths.isInside(path, folder),
+  );
 }
 
 // `args` read as a path: null when empty, kept when absolute, otherwise

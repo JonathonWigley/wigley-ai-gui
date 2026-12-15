@@ -6175,7 +6175,8 @@ describe('createChatSessions branch', () => {
   });
 
   // Breaks if the workflow build trigger loses a write in a linked worktree or
-  // a sibling pool clone, or chat answers for a row it does not hold.
+  // a sibling pool clone, a folder comes back twice, or chat answers for a row
+  // it does not hold.
   it.each([
     {
       case: 'a held row with a linked worktree',
@@ -6189,7 +6190,7 @@ describe('createChatSessions branch', () => {
       row: ROW_ID,
       linked: [],
       clones: { ng: [PROJECT_DIR, '/work/app-2'] },
-      expected: [PROJECT_DIR, PROJECT_DIR, '/work/app-2'],
+      expected: [PROJECT_DIR, '/work/app-2'],
     },
     {
       case: 'a pool that holds no clone of the project',

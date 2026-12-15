@@ -212,8 +212,8 @@ export interface ChatSessions {
   // the saved flag until its first start in this app run. False for a row
   // chat does not hold.
   launchedHeadless(sessionId: string): boolean;
-  // `ChatMainExports.workFolders` of the held session; [] for a row chat does
-  // not hold.
+  // `ChatMainExports.workFolders` of the held session, each folder once; []
+  // for a row chat does not hold.
   workFoldersOf(sessionId: string): readonly string[];
   // Sets the held session's headless flag, publishes it in `chat.session` and
   // saves; the value it already holds changes nothing. Logs and does nothing
@@ -6619,9 +6619,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       }
       const { projectDir } = session.slots.info();
       return [
-        projectDir,
-        ...session.worktreeRoots,
-        ...poolClonesHolding(projectDir),
+        ...new Set([
+          projectDir,
+          ...session.worktreeRoots,
+          ...poolClonesHolding(projectDir),
+        ]),
       ];
     },
     setHeadless(sessionId, headless) {

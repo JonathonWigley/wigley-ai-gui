@@ -25,12 +25,12 @@ interface Given {
   runStart?: RunStart | null;
 }
 
-// One step: a hook request, a stop with a forget while it reads the list, a file write heard from `agentId`, a claim
-// starting a run, a turn end, or a forget.
+// One step: a hook request, a stop with a forget while it reads the list, a file write heard from `agentId` at `path`,
+// a claim starting a run, a turn end, or a forget.
 type Step =
   | { request: unknown }
   | { stopThenForget: true }
-  | { write: number; agentId?: string }
+  | { write: number; agentId?: string; path?: string }
   | { claim: number }
   | { turnFinished: true }
   | { forget: true };
@@ -107,9 +107,9 @@ function replyOf(given: Given): ChecklistHookReply {
 
 describe('createStaleListGate', () => {
   // Breaks if a rule's condition flips or is skipped, a skip (untracked, plan, no open item, form, subagent, other
-  // mode) is dropped, resumed work waiting for its fold reads as the run's close, a write outside the run or a
-  // subagent's write counts, the streak passes its cap or misses a reset (turn end, forget, let through), a forget
-  // during the list read is undone, or the close line drops a running entry with no id.
+  // mode) is dropped, resumed work waiting for its fold reads as the run's close, a write outside the run, outside a
+  // work folder or by a subagent counts, the streak passes its cap or misses a reset (turn end, forget, let through),
+  // a forget during the list read is undone, or the close line drops a running entry with no id.
   it.each<{ given: Given; steps: Step[]; replies: Record<string, unknown>[] }>([
     {
       given: BUILD_ALL_PENDING,
@@ -171,6 +171,11 @@ describe('createStaleListGate', () => {
     {
       given: BUILD_ALL_PENDING,
       steps: [{ write: 300, agentId: 'sub' }, stop],
+      replies: [NO_BLOCK],
+    },
+    {
+      given: BUILD_ALL_PENDING,
+      steps: [{ write: 300, path: '/scratch/notes.md' }, stop],
       replies: [NO_BLOCK],
     },
     {
@@ -278,6 +283,7 @@ describe('createStaleListGate', () => {
         pendingResumedWork: () => given.resumedWorkPending ?? false,
         didWork: () => given.didWork,
         formOpen: () => given.formOpen ?? false,
+        inWorkFolder: (_sessionId, path) => path.startsWith('/p/'),
       });
 
       const session = { id: SESSION_ID, info: {} as SessionInfo };
@@ -294,7 +300,7 @@ describe('createStaleListGate', () => {
             type: 'fileWritten',
             at: step.write,
             agentId: step.agentId ?? MAIN_AGENT_ID,
-            path: '/p/a.ts',
+            path: step.path ?? '/p/a.ts',
           });
         } else if ('claim' in step) {
           flow = { ...flow, runStart: runFrom(step.claim) };

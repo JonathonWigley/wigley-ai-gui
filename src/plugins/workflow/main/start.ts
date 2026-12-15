@@ -82,7 +82,7 @@ import { createPlanFold } from '../plan/plan-fold';
 import { PLAN_RUNS_FOLDER } from '../plan/plan-reports';
 import { planIsList, planTasksMoved } from '../running-items';
 import { createStageList } from '../stage-list';
-import { signalOf } from './agent-signals';
+import { isInWorkFolder, signalOf } from './agent-signals';
 import { APPROVAL_STOP_HOOK, createApprovalStop } from './approval-stop';
 import { registerDemoSteps } from './demo-steps';
 import { addDriveActions } from './drive-actions';
@@ -809,6 +809,18 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       pendingResumedWork: (sessionId) => resumedWorkWaits(sessionId),
       didWork: (sessionId) => turnWork.didWork(sessionId),
       formOpen: (sessionId) => forms.hasOpenForm(sessionId),
+      inWorkFolder: (sessionId, path) => {
+        const flow = store.get(sessionId);
+        return (
+          flow !== null &&
+          isInWorkFolder(
+            path,
+            flow.projectDir,
+            chat.workFolders(sessionId),
+            services.paths,
+          )
+        );
+      },
     });
     sessions.addHookHandler(STALE_LIST_GATE_HOOK, staleListGate.handler);
     events.on('chat.agentEvent', ({ sessionId, event, replayed }) => {
@@ -1052,12 +1064,12 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     const readPlanAfterWrite = (sessionId: string) => {
       const resumedTurn = turnsStartedFinished.get(sessionId);
       const flow = store.get(sessionId);
-      const isFirstWrite =
+      const startsThePlanRead =
         resumedTurn !== undefined &&
         !resumedTurn.planReadStarted &&
         flow !== null &&
         wroteInTurn(flow);
-      const reading = isFirstWrite
+      const reading = startsThePlanRead
         ? (planCapability?.readPlanNow(sessionId) ?? null)
         : null;
       if (resumedTurn === undefined || reading === null) {
@@ -1149,7 +1161,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         flow,
         fromCurrentHost,
         services.paths,
-        chat.workFolders(sessionId),
+        event.type === 'fileWritten' ? chat.workFolders(sessionId) : [],
       );
       for (const [index, signal] of signals.entries()) {
         const endsALiveTurn = signal.type === 'turnEnded' && !replayed;

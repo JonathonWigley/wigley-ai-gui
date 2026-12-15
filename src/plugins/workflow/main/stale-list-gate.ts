@@ -10,10 +10,13 @@ export interface StaleListGateDeps {
   checklist(sessionId: string): Promise<ChecklistHookReply>;
   flowOf(sessionId: string): SessionFlow | null;
   stageFinishes(flow: SessionFlow): boolean;
-  // Work in a turn that started on a finishing stage waits for its fold.
+  // Whether work in a live turn that started on a finishing stage still waits
+  // for its `workResumed` fold.
   pendingResumedWork(sessionId: string): boolean;
   didWork(sessionId: string): boolean;
   formOpen(sessionId: string): boolean;
+  // Whether `path` lies in a folder the session works in.
+  inWorkFolder(sessionId: string, path: string): boolean;
 }
 
 export interface StaleListGate {
@@ -36,7 +39,7 @@ type Running = ChecklistHookReply['running'];
 // `MAX_NUDGES` times in a row while its task list is stale.
 export function createStaleListGate(deps: StaleListGateDeps): StaleListGate {
   const nudges = new Map<string, number>();
-  // Each session's latest live main-agent file write, epoch ms.
+  // Each session's latest live main-agent write in a work folder, epoch ms.
   const lastWrites = new Map<string, number>();
   // Each session's token, dropped by a forget or turn end mid-judgement.
   const tokens = new Map<string, object>();
@@ -69,7 +72,11 @@ export function createStaleListGate(deps: StaleListGateDeps): StaleListGate {
 
   return {
     note(sessionId, event) {
-      if (event.type === 'fileWritten' && event.agentId === MAIN_AGENT_ID) {
+      const isWorkFolderWrite =
+        event.type === 'fileWritten' &&
+        event.agentId === MAIN_AGENT_ID &&
+        deps.inWorkFolder(sessionId, event.path);
+      if (isWorkFolderWrite) {
         lastWrites.set(
           sessionId,
           Math.max(event.at, lastWrites.get(sessionId) ?? event.at),
