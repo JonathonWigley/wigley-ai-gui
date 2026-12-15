@@ -1,6 +1,6 @@
 # 06 — Agent-plugin scripts stop reading notices
 
-Status: not started
+Status: done
 Type: Batch
 Rung: standard · removes one list key from three stdlib Python scripts and their unittest fixtures, each following the shape of its neighbouring keys (`findings`, `memory_reviews` in `ITEM_FIELDS`, `agent-plugin/scripts/look-checks/looks.py`)
 Wave: 1 · Depends on: none
@@ -97,3 +97,5 @@ Commit:    one commit for the group
 | the script code at 343c78b89 matches origin/main 0ed38b1bf | wigley-ai-gui@main | tree | holds | `git diff --name-only 343c78b89 0ed38b1bf -- agent-plugin/scripts`: only `relay/README.md` and `look-checks/README.md` differ |
 
 ## Proof
+
+Commit a87978200 · proof: diff read after fix; look-checks 14, look-critic 5, relay 121 unittests pass · concerns: none

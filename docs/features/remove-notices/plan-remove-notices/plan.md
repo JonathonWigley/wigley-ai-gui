@@ -154,18 +154,18 @@ Land the ai branch before or with the app branch: after 03, Labels refuses a `ki
 stops writing.
 
 ### Wave 1
-- [ ] [Forms page and shared card UI drop the notice](01-forms-page.md)
-- [ ] [Shared card UI, gallery and labels drop the notice](03-shared-card-ui.md)
-- [ ] [Headless and worker-note text](04-headless-text.md)
-- [ ] [App Factory plugin: auto tier, no notice list](05-app-factory.md)
-- [ ] [Agent-plugin scripts stop reading notices](06-plugin-scripts.md)
-- [ ] [Retro scripts stop reading notices](07-retro-scripts.md)
-- [ ] [doc-trial stops reading notices](08-doc-trial.md)
-- [ ] [ai factory: auto tier, no notice queue](09-ai-factory.md)
+- [x] [Forms page and shared card UI drop the notice](01-forms-page.md)
+- [x] [Shared card UI, gallery and labels drop the notice](03-shared-card-ui.md)
+- [x] [Headless and worker-note text](04-headless-text.md)
+- [x] [App Factory plugin: auto tier, no notice list](05-app-factory.md)
+- [x] [Agent-plugin scripts stop reading notices](06-plugin-scripts.md)
+- [x] [Retro scripts stop reading notices](07-retro-scripts.md)
+- [x] [doc-trial stops reading notices](08-doc-trial.md)
+- [x] [ai factory: auto tier, no notice queue](09-ai-factory.md)
 
 ### Wave 2
 - [ ] [Forms main side and contract drop the notice kind](02-forms-main.md) — after 01
-- [ ] [Factory tracks stop reading notices](12-ai-factory-tracks.md) — after 07
+- [x] [Factory tracks stop reading notices](12-ai-factory-tracks.md) — after 07
 
 ### Wave 3
 - [ ] [Forms agent-facing text and self-test drop the notice](13-forms-agent-text.md) — after 02
@@ -178,11 +178,27 @@ stops writing.
 
 ## Run log
 
-Review base: <sha, written by wigley:make at preflight>
+Review base: 062d326c5
 
 ### Groups
+- 01 · hard → deep: bound hit (soft call and context bounds before the test files) · ed2ee6e48 71b1084d1 · diff read: Produces present, no notice names left in source; wave 1 compile passed: app typecheck, oxlint and oxfmt (after lint fix 71b1084d1; changelog entry pending wave 4) · concerns: round-model and read-layout added rows put notice on several lines each by design; layout-cards rollback test now on the question card (unrun); unused formById import fixed in 71b1084d1
+- 03 · standard · 21dda8bea · diff read; wave 1 compile passed: app typecheck, oxlint and oxfmt (after lint fix 71b1084d1; changelog entry pending wave 4) · concerns: EvidenceFormItem and LabelsSampleFormItem became plain types; prettier wrap fixed by oxfmt pass
+- 04 · standard → standard: pinned text mismatch · fa99ee9dc 4acac0594 · diff read after fix (pinned texts match); wave 1 compile passed: app typecheck, oxlint and oxfmt (after lint fix 71b1084d1; changelog entry pending wave 4) · concerns: none
+- 05 · hard · aaba71d72 · diff read: contract A, pinned selftest expects and Done-when greps hold; wave 1 compile passed: app typecheck, oxlint and oxfmt (after lint fix 71b1084d1; changelog entry pending wave 4) · concerns: factory-view.test.ts still seeds 'retro/n1' (no longer in the fixture) in 7 places as a placeholder decision
+- 06 · standard → standard: pinned text mismatch · a87978200 · diff read after fix; look-checks 14, look-critic 5, relay 121 unittests pass · concerns: none
+- 07 · standard · cc1799a24 · diff read; wave 1 compile passed: py_compile, factory 367 and retro 409 unittests, doc-trial test_claude/test_evidence 78, manifest/version/roles checks · concerns: none
+- 08 · standard · 70e873ada · diff read; wave 1 compile passed: py_compile, factory 367 and retro 409 unittests, doc-trial test_claude/test_evidence 78, manifest/version/roles checks · concerns: test_evidence.py 201/203 keep 'notice' by design (ignored-notices row); platform/claude.md wrap slightly uneven
+- 09 · deep · a64987076 · diff read: AUTO/LEGACY_AUTO, queued, MEASURE_COUNTS, TIERS, contract A present; wave 1 compile passed: py_compile, factory 367 and retro 409 unittests, doc-trial test_claude/test_evidence 78, manifest/version/roles checks · concerns: LEGACY_AUTO comment names a past name; factory README and prompts still name the notice surface (for 10)
+- 12 · standard · 61d05090d · diff read; wave 1 compile passed: py_compile, factory 367 and retro 409 unittests, doc-trial test_claude/test_evidence 78, manifest/version/roles checks · concerns: test_cases engagement question uses kind other; test_session_scrub note counts now 2
 ### Contract changes
 ### Rulings
+- ai repo's review base is d9b8958dc (origin/main at preflight); the Review base line holds the app's — both repos run in worktrees on branch remove-notices-make per WigleyRepos.md § Commit and push · main agent
+- 01: nextLine/prevLine dispatch nextItem/prevItem directly; moveLine gone · group 01
+- 01: notices-stop test rows re-pointed to questions/findings where the rule survives, deleted where they pinned only the notices stop · group 01
+- 05: markOf drops its unused candidate parameter · group 05
+- 05: decisions.ts CARD_DECISIONS list replaces DECISIONS_OF · group 05
+- 09: report.run_entry takes the measures path so its refusal names the file · group 09
+- 09: legacy notice-tier test rows use ledger.LEGACY_AUTO rather than the literal · group 09
 ### Review rounds
 ### Test gate
 

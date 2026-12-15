@@ -1,6 +1,6 @@
 # 04 — Headless and worker-note text
 
-Status: not started
+Status: done
 Type: Batch
 Rung: standard · three string edits to agent-facing text, each pinned verbatim below, with their tests' literals following the same strings, as `src/plugins/managers/main/worker-note.test.ts` already pins the note's lines
 Wave: 1 · Depends on: none
@@ -86,3 +86,5 @@ Commit:    one commit for the group
 | plan.md § Where each notice payload goes has rows "Headless auto-picked answers" and "A manager's settle" | plan | sibling | holds | `plan.md` § Design Overview table |
 
 ## Proof
+
+Commit fa99ee9dc 4acac0594 · proof: diff read after fix (pinned texts match); wave 1 compile passed: app typecheck, oxlint and oxfmt (after lint fix 71b1084d1; changelog entry pending wave 4) · concerns: none

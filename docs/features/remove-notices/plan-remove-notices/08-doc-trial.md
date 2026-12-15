@@ -1,6 +1,6 @@
 # 08 — doc-trial stops reading notices
 
-Status: not started
+Status: done
 Type: Batch
 Rung: standard · removes one item kind from doc-trial's evidence parser and renderer, following the `question` kind beside it in `_ask_round_items` (`wigley-agents/tools/doc-trial/doctrial/evidence.py`), plus two doc lines pinned below
 Wave: 1 · Depends on: none
@@ -116,3 +116,5 @@ Commit:    one commit for the group
 | the "don't ask" quotes in test_calibrate, test_labels_command, test_pool, test_suite and README (about line 1580) do not match `notice` | ai@main | tree | holds | `wigley-agents/tools/doc-trial/tests/test_calibrate.py` 343, `wigley-agents/tools/doc-trial/tests/test_labels_command.py` 171-264, `wigley-agents/tools/doc-trial/tests/test_pool.py` 198/211, `wigley-agents/tools/doc-trial/tests/test_suite.py` 1007, `wigley-agents/tools/doc-trial/README.md` 1580 |
 
 ## Proof
+
+Commit 70e873ada · proof: diff read; wave 1 compile passed: py_compile, factory 367 and retro 409 unittests, doc-trial test_claude/test_evidence 78, manifest/version/roles checks · concerns: test_evidence.py 201/203 keep 'notice' by design (ignored-notices row); platform/claude.md wrap slightly uneven

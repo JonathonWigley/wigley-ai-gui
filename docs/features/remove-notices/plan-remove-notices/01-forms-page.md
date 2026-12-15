@@ -1,6 +1,6 @@
 # 01 — Forms page drops the notice
 
-Status: not started
+Status: done
 Type: Task
 Rung: hard · one causal chain (the notices rail stop, its line cursor, pane, card and commands) across about 20 interacting page files, plus the page-facing contract and manifest members 02 builds on
 Wave: 1 · Depends on: none
@@ -298,3 +298,5 @@ Commit:    one commit for the group
 | The notice kind goes entirely; layouts carry no backwards compatibility | plan | sibling | holds | `plan.md` 78–83 |
 
 ## Proof
+
+Commit ed2ee6e48 71b1084d1 · proof: diff read: Produces present, no notice names left in source; wave 1 compile passed: app typecheck, oxlint and oxfmt (after lint fix 71b1084d1; changelog entry pending wave 4) · concerns: round-model and read-layout added rows put notice on several lines each by design; layout-cards rollback test now on the question card (unrun); unused formById import fixed in 71b1084d1

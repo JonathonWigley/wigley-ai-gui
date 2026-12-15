@@ -1,6 +1,6 @@
 # 09 — ai factory: auto tier, no notice queue or counts
 
-Status: not started
+Status: done
 Type: Batch
 Rung: deep · crosses ai to app through stored ledger and report data formats: the ledger's stored tier, a CLI flag, the `queued` output, the measures row shape and report contract A that 05 consumes, with legacy ledger values read through
 Wave: 1 · Depends on: none
@@ -130,3 +130,5 @@ Commit:    one commit for the group: "factory: rename the notice tier to auto, d
 | Failures in `test_tracks.py`, `test_cases.py`, `test_session_scrub.py`, `test_graders.py` are 12's to fix | plan | sibling | holds | `12-ai-factory-tracks.md` Files list those four tests; `plan.md` 165 "Factory tracks stop reading notices — after 07" |
 
 ## Proof
+
+Commit a64987076 · proof: diff read: AUTO/LEGACY_AUTO, queued, MEASURE_COUNTS, TIERS, contract A present; wave 1 compile passed: py_compile, factory 367 and retro 409 unittests, doc-trial test_claude/test_evidence 78, manifest/version/roles checks · concerns: LEGACY_AUTO comment names a past name; factory README and prompts still name the notice surface (for 10)

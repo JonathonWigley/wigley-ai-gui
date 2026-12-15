@@ -1,6 +1,6 @@
 # 07 — Retro scripts stop reading notices
 
-Status: not started
+Status: done
 Type: Batch
 Rung: standard · removes readers against settled decisions, following the finding and memory-review readers beside them in `picks.py`; no lifecycle, async or new interface
 Wave: 1 · Depends on: none
@@ -204,3 +204,5 @@ Commit:    one commit in ai for the group: "retro: stop reading form notices (pi
 | The factory suite fails in `test_tracks`, `test_cases`, `test_session_scrub`, `test_graders` until 12 lands | ai@main | tree | holds | `wigley-ai-marketplace/plugins/wigley/scripts/factory/tests/test_tracks.py` 55, 187, 197 call removed members; the other three fixtures reach engagement through a notice comment (rows above) |
 
 ## Proof
+
+Commit cc1799a24 · proof: diff read; wave 1 compile passed: py_compile, factory 367 and retro 409 unittests, doc-trial test_claude/test_evidence 78, manifest/version/roles checks · concerns: none

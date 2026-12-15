@@ -1,6 +1,6 @@
 # 12 — ai factory tracks, cases and session scrub stop reading notices
 
-Status: not started
+Status: done
 Type: Batch
 Rung: standard · removes one signal and one record source under 07's picks.py change, following tracks.py's own `_grouped` rows; every choice is pinned below
 Wave: 2 · Depends on: 07 (its tests read 07's picks.py, which no longer has load_notices, Notice or notice-comment engagement)
@@ -81,3 +81,5 @@ Commit:    one commit for the group: "factory tracks: drop the Decided-notice ov
 | 09 leaves `test_tracks.py`, `test_cases.py`, `test_session_scrub.py`, `test_graders.py` to this task and has landed before it | plan | sibling | holds | `09-ai-factory.md` Done when: "which 12 owns"; 09 is Wave 1, this task Wave 2 after 07 (`plan.md` 165) |
 
 ## Proof
+
+Commit 61d05090d · proof: diff read; wave 1 compile passed: py_compile, factory 367 and retro 409 unittests, doc-trial test_claude/test_evidence 78, manifest/version/roles checks · concerns: test_cases engagement question uses kind other; test_session_scrub note counts now 2

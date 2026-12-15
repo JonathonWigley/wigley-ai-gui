@@ -1,6 +1,6 @@
 # 05 — App Factory plugin: auto tier, no notice list
 
-Status: not started
+Status: done
 Type: Batch
 Rung: hard · removes a decision kind and a report field across contract, main, page and layout, with the selftest walk re-pinned; no single existing instance covers it
 Wave: 1 · Depends on: none
@@ -129,3 +129,5 @@ Commit:    one commit for the group: "Factory tab: list cards only, drop the not
 | Done when: the `revert\|Leave it applied\|canRevert\|noticeReason\|passedNotice` grep prints only the fixture's card `risk` prose and the kept `revert on a card` case in `decisions.test.ts` (~145–148) | wigley-ai-gui@main | tree | holds | today's hits: `src/plugins/factory/main/selftest-fixture.ts` 163 (kept) and 213 (pointer candidate, goes); `src/plugins/factory/main/decisions.test.ts` 145–148 (kept; 148's refusal becomes `revert is not a decision.`), 163–166, 183–185, 249–251 (deleted cases); `src/plugins/factory/main/selftest-script.ts` 93, 111, 113, 195 (notice steps and the `notice` group, going); `src/plugins/factory/main/start.test.ts` 413; `src/plugins/factory/page/factory-model.test.ts` 361–363, 439, 443; `src/plugins/factory/page/factory-state.test.ts` 257, 296, 574; `src/plugins/factory/page/factory-view.test.ts` 239–257; source hits in `contract.ts`, `decisions.ts`, `factory-model.ts`, `factory-view.ts`, `layout.d.ts`, `layout.js` — each removed by a named Decision or Tests item |
 
 ## Proof
+
+Commit aaba71d72 · proof: diff read: contract A, pinned selftest expects and Done-when greps hold; wave 1 compile passed: app typecheck, oxlint and oxfmt (after lint fix 71b1084d1; changelog entry pending wave 4) · concerns: factory-view.test.ts still seeds 'retro/n1' (no longer in the fixture) in 7 places as a placeholder decision

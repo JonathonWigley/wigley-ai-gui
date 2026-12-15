@@ -1,6 +1,6 @@
 # 03 — Shared question card, gallery and Labels drop the notice
 
-Status: not started
+Status: done
 Type: Batch
 Rung: standard · removes one input field and its drawing from the shared question card and its two callers (gallery, Labels), following the card's existing shape; every choice is pinned below
 Wave: 1 · Depends on: none
@@ -151,3 +151,5 @@ Commit:    one commit for the group
 | Done when: after the edits, the `git grep -n -i notice` over the named paths prints only the "a notice form item" row and `untestedFindingCard`'s unity-pool notice sample (~959–968) | wigley-ai-gui@main | tree | holds | every hit at b4058b8ea outside question-card.* and doc-trial-cli.test.ts is a line What goes or Tests removes, apart from `src/plugins/gallery/page/gallery-view.ts` 959, 961, 963, 968 |
 
 ## Proof
+
+Commit 21dda8bea · proof: diff read; wave 1 compile passed: app typecheck, oxlint and oxfmt (after lint fix 71b1084d1; changelog entry pending wave 4) · concerns: EvidenceFormItem and LabelsSampleFormItem became plain types; prettier wrap fixed by oxfmt pass
