@@ -59,7 +59,7 @@ hjkl is the direction in every layer; the modifier picks the verb.
 - **Raw key** acts on the focused scope: `j`/`k` move, `Enter` acts (on a docs tree row it opens
   the doc and focuses it), `Esc` backs out or closes (in a box's normal mode it leaves the box, on a
   doc it focuses the docs tree, and in the doc editor it closes the editor as `:q` does), `/` filters, `gg`/`G` first and last,
-  `y`/`n` confirm (in chat `y` copies with a range open, else allows the waiting permission under the cursor, else the oldest waiting one, else copies; `n` denies the same one), `i`/`a` enter the box (in forms `o` too), `za` opens or closes a forms notice line, as vim's fold toggle, `e` edits the doc's section at the top of sight. `gh` opens Docs mode's Main page, from any docs view. `gt`/`gT` step to the next and previous form in a form popup, as vim's tab keys. On a docs list page `j`/`k` move the row and `l`/`Enter` open it. Letters are mnemonic verbs.
+  `y`/`n` confirm (in chat `y` copies with a range open, else allows the waiting permission under the cursor, else the oldest waiting one, else copies; `n` denies the same one), `i`/`a` enter the box (in forms `o` too), `e` edits the doc's section at the top of sight. `gh` opens Docs mode's Main page, from any docs view. `gt`/`gT` step to the next and previous form in a form popup, as vim's tab keys. On a docs list page `j`/`k` move the row and `l`/`Enter` open it. Letters are mnemonic verbs.
 - **Shift or uppercase** is a variant or a bigger step of the lowercase key: `G` beside `gg`, `A`
   create by path beside `a`, `J`/`K` by message beside `j`/`k` by block, `R` rescan. Chat's `V` is vim's line select
   instead, since `v` opens visuals, and on a blind question card in forms `K` (also `<Leader>ak`) is Keep, holding the
@@ -135,7 +135,7 @@ hjkl is the direction in every layer; the modifier picks the verb.
   `docs/features/factory/design.md` § Keys: on the overview and in the walk `j`/`k` or the arrows move, `gg`/`G` go to
   the top and bottom; on the overview `Enter` reviews the cursor task, `R` runs the report again,
   `o` opens the task's report and `gs` its run's session; in a task's walk `h`/`l` move between the findings list and
-  the card, `Ctrl+h`/`Ctrl+l` the previous and next finding (in the summary `Ctrl+h` returns to the last finding), `a` approve, `x` reject (on a notice, revert), `r` replace (a Memory Review card with proposed wording only; on that card `a`, `x` and `w` read Keep, Discard and Later), `w` keep
+  the card, `Ctrl+h`/`Ctrl+l` the previous and next finding (in the summary `Ctrl+h` returns to the last finding), `a` approve, `x` reject, `r` replace (a Memory Review card with proposed wording only; on that card `a`, `x` and `w` read Keep, Discard and Later), `w` keep
   watching and `i` the reason box (`Enter` saves it, `Esc` drops it); after the last finding `Enter` opens the next
   task; `Cmd+Enter` opens the apply sheet from the overview, the walk and the summary, and applies from it, where `y` applies too and `n`
   or `Esc` goes back; on the running and done sheets `gs` opens the apply session and `Enter` or `Esc` closes the sheet. `Esc` steps back one view. The Sessions list's cursor row also takes `s` favorite its project,
@@ -235,13 +235,11 @@ files).
 1. Pick the layer from what the action does.
 2. When Rider, Neovim or tmux already has a key for the same concept, use that key.
 3. Check it against every bind in its scope and in every scope that overlaps it.
-4. Give an action reachable from a text box a leader route. Forms' `za` takes none: a notice line closed from
-   inside its own comment box would drop the box's focus, so from a box the route is `Esc`, then `za`.
+4. Give an action reachable from a text box a leader route.
 5. Put a leader action in the group its concept belongs to, never in a group of its own: a session action goes
    under `b`, a mode under `k`, a show-or-hide under `v`. A new group needs at least two actions, a name in the
    keymap file's `groups`, and its row in the table above. Settings mode's Leader menu page edits the user's
    tree in `keymap.json`, and its group names, the same way.
-6. A key that steps 1 to 3 settle is picked without asking and shown as a Decided notice
-   (`~/wigley-agents/decisions.md` § Decided notices), in place of the key question that
+6. A key that steps 1 to 3 settle is picked without asking, in place of the key question that
    `decisions.md` § Architecture › Keys leaves open. A key that conflicts with an existing bind or moves one
    is asked.

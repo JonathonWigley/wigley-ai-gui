@@ -10,6 +10,12 @@ changes for the user.
 
 - An agent's `start_session` refuses to start in a folder that is another project's extra working folder, such as the app clone beside `ai`, and names the project to start in.
 
+## 1.88.0 — 2026-12-15
+
+### Changed
+
+- Agents stop sending notices: a call they settle alone rides one line in the question it bears on, and a manager's settle no longer shows in your form.
+
 ## 1.87.0 — 2026-12-15
 
 ### Changed

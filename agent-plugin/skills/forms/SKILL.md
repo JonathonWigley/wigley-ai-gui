@@ -1,15 +1,14 @@
 ---
 name: forms
-description: "Asking the user through a form in the Auri app: the `auri` server's `ask_round` and `collect_last_round` tools, the fields each question, finding, memory review and notice holds, what to do on each outcome, headless sessions, and the written fallback. Use when asking the user a question, sending review findings, memory reviews or notices, reading a form's answers, or when the forms tool is missing."
+description: "Asking the user through a form in the Auri app: the `auri` server's `ask_round` and `collect_last_round` tools, the fields each question, finding and memory review holds, what to do on each outcome, headless sessions, and the written fallback. Use when asking the user a question, sending review findings or memory reviews, reading a form's answers, or when the forms tool is missing."
 ---
 
 **Contents**
 
-- **The form** — what a form holds, the two tools, and the full contract's place.
+- **The form** — what a form holds, the two tools, the full contract's place, and where calls made alone go.
 - **Questions** — the summary, the rundown in `context`, mocks and visuals, the `look` field of a look sign-off, sources, change lists, choices, the rationale, `approves`, `kind`, `choice_reasons` and `research`, and the settle test run on every question before a form goes
   out.
 - **Findings** — the text of each finding field.
-- **Notices** — the title and context of each badge.
 - **Memory reviews** — when to send one, each field, the fixed choices, and the `record` and `verdict` in the result.
 - **Outcomes** — what the caller does on each `outcome`, the wake, and failed calls.
 - **Reading answers** — status values, notes, Don't ask me this, blank items, and an answer a manager settled.
@@ -18,7 +17,7 @@ description: "Asking the user through a form in the Auri app: the `auri` server'
 - **Headless** — a session that runs to completion with no form.
 - **Written fallback** — the same form asked in a reply when no popup can show it.
 
-A **form** is one batch of questions, findings, memory reviews and notices the agent sends to the user. The Auri app shows it in a
+A **form** is one batch of questions, findings and memory reviews the agent sends to the user. The Auri app shows it in a
 popup over the session, the user answers there, and the answers come back as the tool result. A good form holds, in
 the popup itself, everything the user needs to answer each item, with a mock of each option when a question decides a
 look. This skill gives each item's fields and what each holds; the agent's own style guidance words the text in them.
@@ -30,7 +29,7 @@ look. This skill gives each item's fields and what each holds; the agent's own s
   session's other open forms, and the app wakes the session when the user finishes it (Outcomes, The wake). In a
   session the app cannot wake, such as a terminal session, it waits for the answers. It takes `heading` (one line naming
   what the form settles), `overview` (one or two short sentences: the work underway, then what this form focuses
-  on), an optional `layout`, and the lists `questions`, `findings`, `memory_reviews` and `notices`. A form holds at least one item.
+  on), an optional `layout`, and the lists `questions`, `findings` and `memory_reviews`. A form holds at least one item.
 - `ask_round` also takes an optional `cards` list. A manager session names in it the Initiatives cards (`managers/I29`)
   the form asks about, and each shows in the user's Needs you while the form is open, until it is answered or
   cancelled. Other sessions leave it out.
@@ -40,7 +39,7 @@ look. This skill gives each item's fields and what each holds; the agent's own s
   one form per call, and its `next` names how many more finished forms wait; with none waiting, it does the same for
   the oldest open form, or returns the last finished form's answers again.
 - Every result that names a form carries its `round_id`.
-- Every field the user sees — a summary, context, choice, rationale, finding, memory review or notice, folds included
+- Every field the user sees — a summary, context, choice, rationale, finding or memory review, folds included
   — names no record id: no research finding, decision, intake or message id (`R68`, `R70.5`, `managers/D48`) and no
   cite line. The user cannot tell what an id points to. Say in plain words what the finding or decision holds, and say
   a point is research backed where research stands behind it. Ids go only in the fields agents read: `research`, and
@@ -55,8 +54,14 @@ look. This skill gives each item's fields and what each holds; the agent's own s
   name.
 
 Use `questions` for an open decision, `findings` for a review finding or deferred item the user decides, and
-`memory_reviews` for a recorded rule that looks stale, and
-`notices` for what is already handled: a fix the agent made, or a decision it took alone.
+`memory_reviews` for a recorded rule that looks stale.
+
+A form carries only what the user answers, since the user reads forms and nothing beside them:
+
+- A call the agent makes alone shows as one line in the `context` of the open question it bears on, or nowhere.
+- A fix the agent applied, or handed to another session, shows nowhere: its commit is the record.
+- News the user must act on while a form is open goes in that form as a question, never in the chat the open form
+  covers. Other news waits for the run's closing summary.
 
 ## Questions
 
@@ -134,7 +139,7 @@ The user decides the big questions and wants every other one answered without as
 recorded decision, or research done for the task at hand, already answers a question it points to one clear answer
 for, so that question is not asked again. Older research found by search was gathered for some other case, so on a big
 question it only informs the recommendation. Run this test on every question before a form goes out, and on every item
-a manager reviews. A question it settles goes out as a Decided notice instead.
+a manager reviews. A question it settles is settled without asking.
 
 1. **Size.** A question is **big** when it is design, architecture or user-facing, or when its answer has a widespread
    or long-term impact or is hard to change. Every other question is **small**: a functional, low-level choice.
@@ -170,9 +175,9 @@ a manager reviews. A question it settles goes out as a Decided notice instead.
    the agent's judgement and the user's intent (decision managers/D29).
 5. **Nothing filed.** When nothing on file bears on a question research could answer, research it, file the report
    in the research store, and run the test again: that report is task research.
-6. **Act.** A question with one clear answer goes out as a Decided notice: its title is the decision, its context
-   says in plain words what the source holds (research backed, or the user's earlier decision), with no id. A manager settles a worker's item with `pass_round` instead, and the app draws the
-   notice from its `reason` (the manager rules, A form hand-off). A forked small question goes out as a Decided notice whose context gives the agent's reason. A forked
+6. **Act.** A question with one clear answer, and a forked small question, are settled without asking; the call
+   shows only as a line in the context of an open question it bears on (The form). A manager settles a worker's item
+   with `pass_round` (the manager rules, A form hand-off). A forked
    question that goes up goes in the form with its `research` field, its
    rationale saying in plain words what the kept sources hold, and its recommendation moved toward what they support.
 
@@ -201,35 +206,8 @@ What becomes a finding is the calling skill's decision. The card opens on the ta
   choice carries that action.
 - **`action_reasons`** — one sentence each on why to defer or drop the finding.
 - **`kept_in_form`** — a `caused` or `pre_existing` finding with one `fix_now` choice, recommended, is a determined
-  fix: the agent applies it and shows it as an Applied notice, so `ask_round` sends such a finding back. Send
+  fix: the agent applies it without asking, so `ask_round` sends such a finding back. Send
   `kept_in_form`, quoting the `deciding.md` line in one line, only when that line keeps the finding with the user.
-
-## Notices
-
-- **`badge`** — `Applied` (the default: a fix already done), `Dispatched` (a fix still in flight) or `Decided` (a
-  decision the agent took alone).
-- **`title`** — one line saying what changed, never a commit ref or "already done". On a Decided notice, the
-  decision itself.
-- **`context` on an Applied or Dispatched notice** — a `:::tree` block and nothing else: a line naming each place,
-  the changes under it indented two spaces, each starting `+` added, `~` changed or `x` removed, saying what the user
-  now gets. A notice touching one place may use a `:::changes` block instead. A Dispatched notice's
-  lines describe the intended change.
-
-  ```
-  title: Card jumps fixed; relay 0.4.0
-  context:
-  :::tree
-  Form
-    ~ Card jump opens the answer box, cursor in it
-  Relay
-    ~ Version 0.4.0
-  :::
-  ```
-
-- **`context` on a Decided notice** — one line: what was decided and why. A comment on it overrides the
-  decision.
-
-Notices ride in a form already being sent. With no form to send, they go in the reply.
 
 ## Memory reviews
 
@@ -274,7 +252,7 @@ but never settle it with `pass_round` or answer it with `answer_round`, and the 
 | `cancelled`         | Leaves the form closed and reports what it settled.                                                                                                                                                                                                                                                                                                                        |
 | `rework`            | A manager sent the form back before the user saw it. Renders each look item in `rework` again against its references and fixes every checklist line; for the `note` and each other item's `note`, researches and settles what it names (The settle test). Then sends a new form with `ask_round` ([`../../rules/worker-of-manager.md`](../../rules/worker-of-manager.md)). |
 | `needs_manual_open` | Sends the same form again with `ask_round` once. On a second one, tells the user the `summary`'s reason and asks the form in the reply (Written fallback).                                                                                                                                                                                                                 |
-| `auto_answered`     | Reads each pick as its own, lists each as a Decided notice in the reply, and sends no more forms while the session stays headless (Headless).                                                                                                                                                                                                                              |
+| `auto_answered`     | Reads each pick as its own, and sends no more forms while the session stays headless (Headless).                                                                                                                                                                                                                                                                           |
 | `no_round`          | Sends the same form again with `ask_round`; the user's saved answers fill in.                                                                                                                                                                                                                                                                                              |
 
 - Only a call that waits returns `draft`, in a session the app cannot wake, and the `draft` row above holds for
@@ -304,8 +282,7 @@ but never settle it with `pass_round` or answer it with `answer_round`, and the 
 - A correction in a note applies to the work already done as well as the work ahead.
 - Never answer a form's items with one default for the whole set.
 - An answer carrying `settled_by: "reviewer"` is a manager's settle, not the user's pick: the manager took the item
-  off the form by the settle test and showed it to the user as a Decided notice. Its `notes` hold the cite. An
-  `override` on it is the user's comment on that notice, and it overrides the settle: act on the comment.
+  off the form by the settle test, and the user never saw it. Its `notes` hold the cite. Act on it as on any answer.
 - A manager that returned the form to the user with callouts showed the user only the items it questioned; the
   answers still cover every item, each held-back one as the user first gave it.
 
@@ -314,7 +291,7 @@ but never settle it with `pass_round` or answer it with `answer_round`, and the 
 The app turns a few questions into **probes**, cards drawn another way so the user's picks can test the agent's
 skills later: a blind card that hides the recommendation until the user picks, a card with a reason under every
 choice, and now and then an old question asked again. The app alone chooses them, by chance, from its settings and
-each question's `kind`, and only in a session where the user has written notes or notice comments on at least two items of earlier forms (cancelled,
+each question's `kind`, and only in a session where the user has written notes on at least two items of earlier forms (cancelled,
 open and auto-answered forms count for nothing). Write every form the same whether or not a probe may come;
 never ask for, steer toward or avoid one.
 
@@ -333,9 +310,11 @@ agent.
 
 ## Settle audit
 
-The app sometimes posts a line into the running turn that starts `Settle audit due:`. It asks for one test of a decision the agent would have taken alone.
+After a form is submitted, the app sometimes posts a line into the running turn that starts `Settle audit due:`, at
+most once per submitted form (the once-per-form draw is planned in `remove-notices`, not built yet). It asks for one
+test of a call the agent would have made alone.
 
-1. Take the next decision that would go out as a Decided notice, and send it as a question in that notice's place.
+1. Take the next call the agent would settle without asking, and send it as a question instead.
 2. Write its choices as the decision the agent would take and two or three real alternatives, each a choice the user
    could reasonably pick.
 3. Set `recommend` and `rationale` as on any question, and set `settle_audit`: `would_pick` is the number of the
@@ -344,7 +323,7 @@ The app sometimes posts a line into the running turn that starts `Settle audit d
 4. Tag `kind` as on any question.
 
 The app shows the question blind, so the user picks before seeing the agent's choice. Act on the user's pick: a pick
-other than `would_pick` overrides the decision. Send one audit per line; later decisions go out as Decided notices as
+other than `would_pick` overrides the decision. Send one audit per line; later calls are settled without asking as
 usual.
 
 ## Headless
@@ -359,8 +338,7 @@ form answers that form only. Call `set_headless` with `headless: false` when the
   `This session is headless`, or from an `ask_round` result with outcome `auto_answered`. A form result whose `note`
   reads `headless` is a request to turn it on, not a report that it is on.
 - While headless, send no form. A form sent anyway comes back `auto_answered`, and is read the same way.
-- Each pick that would have gone to the user takes its recommendation and is listed in the reply as a Decided notice,
-  so the user can overrule any one afterward.
+- Each pick that would have gone to the user takes its recommendation.
 - An auto-answered pick never approves an action tagged with `approves`: the reply names what the action needs, and
   the turn ends there.
 - When the user turns headless off from the chip, the next workflow tool result carries the line
@@ -385,5 +363,4 @@ wording the popup would show. Say once, in one line, that the popup was unavaila
 ```
 
 A finding takes the same shape, with its severity and `impact` under the title and its `finding` in place of the
-context, and a `nit`'s `proof` after it. A notice is one line, its badge and its title (`**Applied:** <title>`); a
-Decided notice adds its context line after the title.
+context, and a `nit`'s `proof` after it.

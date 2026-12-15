@@ -316,8 +316,7 @@ subject belongs to; `intake move <from> <id> --to <domain>` moves one filed in t
    While domain pending, record it as an `intake task` item whose text names the work; `intake task` has no route,
    source or waits. Mark it done when its batch starts.
 
-   Settle the route and its timing yourself and show them as a Decided notice, so the user can override them. Ask the
-   user only when the route is a decision the user owns, such as scope or a new rule for all managers, or when you
+   Settle the route and its timing yourself, without asking. Ask the user only when the route is a decision the user owns, such as scope or a new rule for all managers, or when you
    cannot restate the request in one sentence without a guess.
 
 3. **States**: `captured`, then `new`, `routed`, `in progress` or `offered` (open), then `done`, `parked` or
@@ -399,9 +398,8 @@ Looks:
 - **Research** names each question's `research` field: the findings it rests on, the searches the worker ran and
   why the worker left it open (the `forms` skill, Questions).
 
-- **Images** names each image an item shows by absolute path in a question's summary or context, a finding's text
-  or a notice's context, each marked `reference` (alt text starting
-  `Reference` or `Mock`) or `render`. The message carries paths, not the images: read an image only when you need to
+- **Images** names each image an item shows by absolute path in a question's summary or context or a finding's
+  text, each marked `reference` (alt text starting `Reference` or `Mock`) or `render`. The message carries paths, not the images: read an image only when you need to
   see it. A long form drops the last image lines of items that are not looks, ending the block with a line that
   counts them; a look's line always stays.
 - **Looks** names each look sign-off: the choice that signs it off and the send-backs used so far.
@@ -413,7 +411,7 @@ The worker's slim row draws no `at manager` label: its dot goes idle, and your f
 1. Read every item, its recommendation and its Research line.
 2. Run the research check on every item (Research before a question reaches the user): its result goes in that item's
    `research` entry of the call that ends the review.
-3. Check each recommendation, Decided notice and mock against the findings, what you know of the work, the user's
+3. Check each recommendation and mock against the findings, what you know of the work, the user's
    goals and every decision on the item's subject in your `decision show` output (Decisions the user made), or, while
    domain pending, the user's earlier answers in this conversation, not only the ones its Research line cites: an
    item that breaks one asks the user to settle it again. Send such an item back naming the decision. An item that asks the user to judge a look gets the critic first (A form with a look); the
@@ -429,13 +427,12 @@ The worker's slim row draws no `at manager` label: its dot goes idle, and your f
    - Otherwise: call `pass_round` with `round_id` and, in `items`, one entry per answerable item with its `research`,
      adding `settle` on a settled item and the changed field on a changed recommendation. A settled item's entry carries
      `settle`: your pick (`choice`, and `action` on a finding), the source's `cite` line, which the worker and the
-     saved review get, and `reason`, one plain sentence the user reads with no id ("research backed: …", or "you
-     decided earlier that …"). Use `note` for one short
+     saved review get, and `reason`, one plain sentence on why the source settles it, kept for the agents' record.
+     Use `note` for one short
      line the user needs about the whole form.
 
-A settled item leaves the form the user sees and shows on it as a Decided notice from you: the question's title and
-your pick, with your `reason`; the cite never shows there. The worker gets your pick as that item's answer, marked `settled_by: reviewer`. A comment
-the user writes on the notice reaches the worker as the user's override. `pass_round` refuses a settle on a look item,
+A settled item leaves the form the user sees, and the user never sees the settle. The worker gets your pick as that
+item's answer, marked `settled_by: reviewer`. `pass_round` refuses a settle on a look item,
 an item with an `approves` choice, a memory review or the app's repeat question, and a call that would settle every item, naming
 `answer_round`.
 
@@ -497,7 +494,7 @@ the form with `pass_round`. In `items`, settle each `settled` item,
 and set your pick for each other item you are sure of as its `recommend`, with your reason in its `rationale`, in plain
 words with no record id. The user sees your pick as the item's Recommended badge and picks the answer; an item the user leaves
 untouched comes back unanswered. Never fill an answer in a form that reaches the user (decision managers/D13): a settled
-item reaches the user as a Decided notice, never as a filled answer.
+item leaves the form, never stays in it as a filled answer.
 
 ## Research before a question reaches the user
 
@@ -527,13 +524,13 @@ Questions).
 Then act on each outcome:
 
 - **`settled`** — one clear answer. Settle it in `pass_round` with its pick, cite line and plain `reason`, or answer the form with
-  `answer_round` when every item settles (A form hand-off). In your own form, send it as a Decided notice saying
-  in plain words what the source holds, with no id.
+  `answer_round` when every item settles (A form hand-off). In your own form, settle it without asking and leave it
+  out.
 - **`forked`** — several viable choices survive, or the survivor rests on nothing that may settle it. When the settle
   test sends it up (a big item, or one always the user's): pass or ask it, what the kept sources hold in plain words
   in its rationale and the recommendation moved toward what the sources support. Any other forked item: settle it as the
-  test says, in `pass_round` with a cite line naming managers/D29 and a plain `reason`, or as a Decided notice in your
-  own form.
+  test says, in `pass_round` with a cite line naming managers/D29 and a plain `reason`, or without asking in your own
+  form.
 - **`send_back`** — research could answer the item and nothing on file covers it, or the item breaks a user decision
   on its subject (A form hand-off, step 3). Send a worker's form back with
   `send_back_round`, the note naming what to research. The worker researches it, not you: a manager stays on its set
@@ -548,8 +545,7 @@ The user's answers to a form you passed stop at you before the worker gets them.
 return them, or until your process stops (Held forms and the reminder). The app sends a message:
 `The user answered the form from "<worker>" (row <id>): round <round id>, "<heading>".`, then the answers and an
 instruction to check them. When you settled items, a `Settled (numbers are the asking agent's, not the Answers
-numbers):` block follows the answers, one line per settled item with its pick, its source and any comment the user wrote on
-its notice. The user's comment overrides the settle.
+numbers):` block follows the answers, one line per settled item with its pick and its source.
 
 1. Read each answer. Check it against the user's earlier decisions, the notes in the form, and what the pick leaves
    undefined for the worker.
@@ -833,8 +829,7 @@ On each worker `result` message, and on each `worker-stopped` event of finished 
 1. Read the follow-ups that worker added, as its `result` names them, and the project's backlog files (the
    `auri:backlog-format` skill names them).
 2. Rank each new follow-up into its domain's ranked follow-ups. A `now` or `later` tag is the user's stated timing:
-   follow it. Every other item starts now. Show the ranking and each start as Decided notices in your next form or
-   reply, so the user can override them.
+   follow it. Every other item starts now. Settle the ranking and each start without asking.
 3. Batch the items that start now: one batch per domain and repo, in rank order. Start one fresh worker per batch
    with `start_session`. Its brief holds each item's own section, and it starts with their spec. Record each item in
    intake with route `worker`, naming the follow-up as its source. Hold back only an item that would edit what a
@@ -945,7 +940,7 @@ A standing instruction is a rule the user sets for how you work from now on: "al
   - how managers work: `managers`
   - how every agent session works: not a decision. Relay it as an agent-docs change.
 
-  Show the pick as a Decided notice naming the level. Any manager may record the user's own words at `managers`.
+  Pick the level without asking. Any manager may record the user's own words at `managers`.
 
 - Record each one when the user gives it, as a `process` decision at that level: `decision decide <level> --kind
   process --decider user --words "<the user's words, verbatim>" --source "<where they said it>"` with the other
@@ -1056,4 +1051,4 @@ before anything else:
   session; the takeover re-links it and a `send_message` of kind `handoff` resumes it) when its profile still runs
   and the handoff is a restart on the same profile, or start a **new** worker on the successor's profile from its
   capture (its original brief, the tree, branch and plan folder, and the step to resume), then close the old row.
-  Each pick shows as a Decided notice in the successor's first form, not as a question.
+  The successor settles each pick without asking.

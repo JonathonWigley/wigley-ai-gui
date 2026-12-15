@@ -156,7 +156,7 @@ empty, and is never overwritten.
 - On a findings card, Approve, Reject and Keep watching save the decision and open the next finding; an optional reason goes with it.
 - **A Memory Review card** draws in place of the findings card for a candidate that carries a `memory_review` object
   (a stale recorded rule, from the decisions-review factory; `FactoryMemoryReview` in `contract.ts`, read through
-  `memoryReviewOf(candidate)`, which is `null` on a notice). The report holds its fields as the kind's own: `title`,
+  `memoryReviewOf(candidate)`, which is `null` on a candidate with none). The report holds its fields as the kind's own: `title`,
   `summary`, `intro`, `rule`, `evidence` (`{lead, text}` rows), `if_discarded`, `record` (`<domain>/D<n>`),
   `replacement` and `sources`, the last two `null` when absent. `cardOf` maps it to the shared
   `memoryReviewCard`'s input, and the default layout's `card` part draws it through `kit.memoryReviewCard`. The card
@@ -166,10 +166,8 @@ empty, and is never overwritten.
   accepted only when `replacement` is set) and **Later** (`keep`). `decide` refuses any other decision on such a
   card, and the findings card's three decisions on it. The mini-list marks are `✓` kept, `✕` discarded and `✎` replaced.
   A card whose `memory_review` cannot be built falls back to the findings card, and the report adds a blocker.
-- A notice — an item committed without the user — opens the same card with **Revert this change** in place of the
-  three decisions, and the report's `notice_reason`, a full phrase, drawn as is above them. Moving past a notice
-  without reverting it saves `keep` on it: seen, leave it applied, so Apply clears it. A notice the user never
-  opened has no decision and stays out of the decisions file. A notice whose status is `rejected` shows no Revert.
+- A change of the `auto` tier (renamed from `notice`; planned in `remove-notices`, not built yet) commits without the user and appears in no list: no card, no Revert, no
+  decision, and no count in the end lines. The commit is the record.
 - After the last finding, a summary with **Next task ›** and **Apply**.
 - A failed decision shows its error on its card and is undecided again.
 
@@ -198,7 +196,7 @@ empty, and is never overwritten.
   finishes with "apply session lost" when chat no longer holds the row, finishes when the row rests idle with every step
   reported, and otherwise waits on the row's turn end, close or crash.
 - `decide` and `undecide` refuse a finding the report does not list, a decision the finding does not take (a card
-  takes approve, reject and keep; a Memory Review card takes rule_keep, rule_discard, rule_replace (with proposed wording) and keep; a notice takes revert and keep), a revert of a notice whose status is `rejected`, and a
+  takes approve, reject and keep; a Memory Review card takes rule_keep, rule_discard, rule_replace (with proposed wording) and keep), and a
   finding a running apply carries. `decide` clears the finding's failure.
 
 ## The sample hold
@@ -231,7 +229,7 @@ publishes the real state and runs the report again.
 
 `docs/keymap.md` holds the binds. In short: `j`/`k` and arrows, `gg`/`G`, Enter to review, `R` run the report again, `o` the
 task's report, `gs` the run's session, `h`/`l` between the list and the card, `⌃H`/`⌃L` between findings, `a` approve,
-`x` reject (revert on a notice), `w` keep watching, `r` replace (a Memory Review card with proposed wording; there `a`, `x` and `w` read Keep, Discard and Later), `i` a reason, `⌘↩` open the apply sheet and apply from it, `y`/`n`
+`x` reject, `w` keep watching, `r` replace (a Memory Review card with proposed wording; there `a`, `x` and `w` read Keep, Discard and Later), `i` a reason, `⌘↩` open the apply sheet and apply from it, `y`/`n`
 on the confirm sheet, Esc back, and `Space k f` opens the tab. Every action is a command, and every key shows as a hint beside what it acts on.
 
 ## Seams

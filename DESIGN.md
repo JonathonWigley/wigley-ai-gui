@@ -418,9 +418,7 @@ The primitives, each a builder in `src/shared/page/ui/`:
   `section.ui-question-card-group` per action (`data-action`), in order of each action's first choice, then each
   action only its recommendation or a reason names, then the choices with no action, headerless: a SectionHeader
   (`Fix now`, `Follow-up`, `Leave it`), the action's reason, then its choices, numbered on across groups; the
-  recommended action's group carries `is-recommended` and an `accent` `Recommended` Tag in its header. Notice lines
-  follow, each a Tag of its badge (`Applied` `success`, `Dispatched` `running`, any other `neutral`) and its title
-  ellipsized on one line, its context under them in `fg-secondary`. No hover fill, selected state or key hint.
+  recommended action's group carries `is-recommended` and an `accent` `Recommended` Tag in its header. No hover fill, selected state or key hint.
 
 - **FloatingPanel** (`floatingPanel`, opened with `openFloatingPanel`): the L3 glass panel.
 - **Dialog** (`createDialog`): a modal over the `scrim`, its panel, title and actions row drawn by the opener's
@@ -722,8 +720,7 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
     failed apply draws an `error` Card above the decision area. The decision area sits over a `border-default` rule: `Your
     decision`, the Buttons `Approve`, `Reject` and `Keep watching` with their `a`, `x` and `w` control hints (the held
     decision `primary`, the rest `secondary`), the reason box in an InputFrame with its `i` box hint, and `Deciding
-    opens the next finding` in `fg-tertiary`. A notice draws a `danger` `Revert this change` Button and a `secondary`
-    `Leave it applied` Button in their place (`Seen` alone on a notice with nothing to revert). A decisions-review
+    opens the next finding` in `fg-tertiary`. A decisions-review
     proposal carries a `memory_review` and draws the MemoryReviewCard primitive (Primitives, above) in place of the
     FindingCard, under the kind line alone: no finding title, the card draws its own `Memory Review: <name>` heading;
     its decision area holds `Keep`, `Discard`, `Replace` (only with proposed wording) and `Later`, with `a`, `x`, `r`

@@ -54,12 +54,12 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
 - **`ask_round`** — takes `heading` (one line naming what the form settles), `overview`
   (one or two short, low-detail sentences: the work underway, then what this form
   focuses on), an optional `layout` (a layout name, see [Layouts](#layouts)), `questions`,
-  `findings`, `memory_reviews` and `notices` (lists of any length) opens the form
+  `findings` and `memory_reviews` (lists of any length) opens the form
   in the app, and returns at once with outcome `open` in a session the app started, or waits for the answers in any
   other (below). The overview
   draws under the heading, through inline markdown only. A form needs at least one
-  question, finding, memory review or notice, and may carry any mix of the four; the app shows findings
-  first, then memory reviews, then questions, then every notice together on one page. How each item's text is
+  question, finding or memory review, and may carry any mix of the three; the app shows findings
+  first, then memory reviews, then questions. How each item's text is
   worded is the `auri` plugin's forms skill. Each question object carries six required fields —
   `title` (the item's name in the rail), `summary` (the card's headline: what the user is asked
   to decide and why), `context`, `choices` (2 to 9 strings, one per number key), `recommend`
@@ -203,7 +203,7 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
     as none. The card shows each entry under its action's header.
   - **`kept_in_form`** — one line quoting the `deciding.md` line that keeps a determined fix in the form. A determined
     fix is a `caused` or `pre_existing` finding with exactly one choice, a `fix_now` choice, and `recommend_action`
-    `fix_now`: such a fix is applied and sent as an Applied notice instead, so the call fails for one that does not
+    `fix_now`: such a fix is applied without asking instead, so the call fails for one that does not
     carry `kept_in_form`, on every send, in every session, a headless one included. The error names every such
     finding. The field is accepted on every origin; a blank value or one holding a line break fails the call. The card,
     the review hand-off and the answers do not show it.
@@ -222,16 +222,8 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   draws the not-applicable control, the Notes box, the form note and a Don't ask me this
   control by itself, so a caller never describes them as questions or choices. A press
   comes back on the answer (see [Don't ask me this](#dont-ask-me-this)).
-  Each notice object carries two required fields, `title` and `context` — no choices, no
-  recommendation, nothing to decide — and two optional fields: `layout`, and `badge`,
-  one of `"Applied"` (the default, a fix already done), `"Dispatched"` (a fix still in flight)
-  or `"Decided"` (a decision the agent took alone, its `title` the decision and its
-  `context` one line of what and why), no other value accepted. A notice is a finding already fixed or
-  otherwise settled before the form opened. The form's notices share one page, after every
-  finding and question: each is one line, its badge and title, that opens to its context and one
-  optional comment box. Use `findings` for review
-  findings still open, `memory_reviews` for a recorded rule that looks stale, `questions` for any other open decision, and `notices` for what is
-  already handled, a fix the agent made or a decision it took alone included.
+  Use `findings` for review findings still open, `memory_reviews` for a recorded rule that looks stale, and
+  `questions` for any other open decision. A form carries no notices: what is already handled stays out of it.
 
 - **`collect_last_round`** — takes no required arguments, only an optional `round_id`.
   With `round_id` it returns that form's answers once it is finished; while it is open, it
@@ -255,7 +247,7 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   runs; it then sends the reviewing session a message naming the round and its items, each question's or memory review's
   `research` field as `findings <ids> · searches "<query>"; "<query>" · forked: <line>` (`Research:`, an item without one
   left out), each image the items show by
-  absolute path in a question's `summary` or `context`, a finding's `finding`, a memory review's markdown fields or a notice's `context` (`Images:`), and
+  absolute path in a question's `summary` or `context`, a finding's `finding`, or a memory review's markdown fields (`Images:`), and
   each look item with its send-backs used (`Looks:`). Its `Next:` line names `pass_round`, `answer_round` and
   `send_back_round` on a form with no look item or memory review, and `pass_round` and `send_back_round` on a
   look form or a form with a memory review, which `answer_round` refuses; on a form with memory reviews it names
@@ -266,11 +258,9 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   whose action has no choices, as `answer_round` takes it), `action` (`fix_now`, `follow_up` or
   `leave_it`) is required on a finding and refused on every other kind, `cite` is the non-blank cite line of the source
   the settle rests on, which goes to the asking agent (its answer's `notes`) and the saved review, and `reason`,
-  required and non-blank, is the one plain sentence the user reads on the notice, holding no record id. The entry then
-  carries no `recommend`, `rationale` or `recommend_action`. The settled item
-  leaves the form the user sees and shows on it as a `Decided` notice, after the asking agent's notices: title
-  `<item title>: <choice text>` (a finding: `<item title>: <action label>`, or `<item title>: <action label> — <choice
-  text>` when its action has choices), context `Settled in review: <pick>. <reason>`. The asking call gets the item answered
+  required and non-blank, is one plain sentence on why the source settles it, kept in the saved review for the agents'
+  record. The entry then carries no `recommend`, `rationale` or `recommend_action`. The settled item
+  leaves the form the user sees, and the user never sees the settle. The asking call gets the item answered
   with the pick, marked `settled_by` (below). The call fails for a `settle` on a look
   item, on an item with a choice that `approves` an action, on a memory review, on the app's repeat question, and when every answerable
   item would be settled, naming `answer_round`.
@@ -366,8 +356,7 @@ Both tools return the same payload shape: `outcome`, `round_id` (the form's id, 
 payload that names a form), `summary`, `note`, `next`, an
 `answers` array that is index-parallel with the questions sent, a `memory_reviews` array
 that is index-parallel with the memory reviews sent (`[]` when the form held none), a `findings` array that
-is index-parallel with the findings sent, and a `notices` array that is index-parallel
-with the notices sent. Each answer, and each entry in `memory_reviews` and `findings`, carries `index`, `title`,
+is index-parallel with the findings sent. Each answer, and each entry in `memory_reviews` and `findings`, carries `index`, `title`,
 `status`, `choice`, `choice_text`, and `took_recommendation`, plus `notes` when
 the user wrote some, and `dont_ask` (`true`) when the user pressed Don't ask me this on
 that item, with `dont_ask_reason` beside it when the reason box held text. `status`
@@ -387,22 +376,16 @@ true, and a finding also gets `took_action_recommendation` true. An answer to a 
 settle audit also carries `probe` (`blind` or `settle_audit`) and `first_pick` (the 1-based choice the user made
 before the agent's pick was shown, `null` while none is recorded); its `choice` is the final pick. The repeat card's answer is
 never in the payload. Each entry in `memory_reviews` also carries `record` (the item's decision id) and, once the user picked,
-`verdict`: `keep`, `discard` or `replace`; its `choice_text` is the bare label. Each notice carries `index`, `title`, `badge`
-(echoing what the caller sent or the default), and `comment` when the user wrote one — nothing else, since a notice has no
-decision to report. A notice never appears in `answers`, never counts toward `summary`'s
-counts, and never blocks or delays any outcome. A handed-back result (see
+`verdict`: `keep`, `discard` or `replace`; its `choice_text` is the bare label. A handed-back result (see
 [Saved forms](#saved-forms)) also carries `earlier_heading`.
 
 An item a reviewing session settled with `pass_round`'s `settle` stays in its place in `answers` or `findings`,
 index-parallel with what the asking agent sent. It reads `answered`, with the reviewer's `choice` (and `action` on a
 finding), `choice_text`, `took_recommendation` (and `took_action_recommendation`) against the asking agent's own
 recommendation, `notes` holding the settle's cite line, and `settled_by` (`"reviewer"`), which no other answer
-carries. When the user commented on the item's Decided notice, the comment comes back on that item as `override`, the
-user's own text overriding the settle; the key is absent otherwise. The settled item's notice never appears in
-`notices`.
+carries.
 
-The free-text keys — an answer's `notes` and `dont_ask_reason`, a notice's
-`comment`, and the form's `note` — are omitted when empty, so an absent key means the
+The free-text keys — an answer's `notes` and `dont_ask_reason`, and the form's `note` — are omitted when empty, so an absent key means the
 box was left blank; every other key is always present, except `dont_ask`, which appears
 only on a pressed answer. `notes` is the user's own free text and is **never
 required**: the app refuses no submit over an empty box. It holds the user's own answer,
@@ -423,7 +406,7 @@ folder there is ignored.
 
 A card comes from the first layout that defines its kind among the item's `layout`, the
 form's `layout`, the user's `forms.layout` setting and `default`; the head, rail, review
-and notices panes come the same way without the item. A name with no folder holding
+panes come the same way without the item. A name with no folder holding
 `layout.js` fails the call, and the error lists the names the folder holds:
 `Finding 2: layout 'compact' is not in the layouts folder, which holds 'default' and
 'wide'. Write compact/layout.js there first, or leave layout out.`
@@ -431,9 +414,9 @@ and notices panes come the same way without the item. A name with no folder hold
 - Name a layout only when the form's look matters; a form with no `layout` draws in
   the user's own layout.
 - For a look no layout has, write a new layout folder before the call (an unknown name
-  fails it), name it in the form or the item, and list each layout written or changed in
-  a notice on that form: the notice's `title` names the layout, its `context` the file
-  path. The user then sees the file while its look is on screen.
+  fails it), name it in the form or the item, and name each layout written or changed, with
+  its file path, in one line of the `context` of a question in that form. The user then sees the file while its look
+  is on screen.
 - A re-send keeps the layouts the form opened with, since layout names stay out of the
   fingerprint ([Saved forms](#saved-forms)).
 
@@ -449,7 +432,7 @@ and notices panes come the same way without the item. A name with no folder hold
 | `cancelled`         | The user stopped the form on purpose.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Leaves the form closed and reports what it settled.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `rework`            | The reviewing session sent the form back with `send_back_round`; the user never saw it. `rework` holds `items` (each item sent back: `kind` (`question`, `finding` or `memory_review`), `index`, `title`, and for a failed look `checklist` and `references`, the reference image paths, or for any other item its `note`), `note` (the reviewer's, or `null` on a look send-back without one) and `send_backs` (`used` after this one, at most 2: the highest per-look count on a look send-back, the form's count on a form send-back; `of` 2). | Renders each failed look again against its references and fixes every checklist line; researches and settles what `note` and each other item's `note` name (the forms skill § Questions, The settle test). Then sends a new form with `ask_round`.                                                                                                                                                                                                                                                                                      |
 | `needs_manual_open` | The relay could not start the app, so no form exists; `summary` gives the reason.                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Sends the same form again with `ask_round` once — the relay tries the start again. On a second `needs_manual_open`, tells the user the reason in `summary` and asks the form's questions, findings and memory reviews in the reply. Never calls `collect_last_round` for it.                                                                                                                                                                                                                                                            |
-| `auto_answered`     | The session is headless: the app showed no form and answered every question, finding and memory review with its recommendation.                                                                                                                                                                                                                                                                                                                                                                                                                   | Reads the answers as its own picks, lists each as a Decided notice in the reply, and sends no more forms while the session stays headless (the `auri` plugin's forms skill § Headless). `collect_last_round` returns the same result again.                                                                                                                                                                                                                                                                                             |
+| `auto_answered`     | The session is headless: the app showed no form and answered every question, finding and memory review with its recommendation.                                                                                                                                                                                                                                                                                                                                                                                                                   | Reads the answers as its own picks, and sends no more forms while the session stays headless (the `auri` plugin's forms skill § Headless). `collect_last_round` returns the same result again.                                                                                                                                                                                                                                                                                                                                          |
 | `no_round`          | No form is open for this session and no finished answers wait for it: the form was never sent, a restart lost it, or its call was cancelled. A draft may still be saved.                                                                                                                                                                                                                                                                                                                                                                          | Sends the same form again with `ask_round`; the user's saved answers fill in. Never calls `collect_last_round` for it, which holds nothing to return, and never tells the user a form is open that was not sent.                                                                                                                                                                                                                                                                                                                        |
 
 The `draft` rule binds every call that waits. No hook holds it: the prose does, for forms and primers alike
@@ -473,14 +456,13 @@ or a reviewer's send-back, arrive. For a call that waits it is a safety net for 
 form opened gets no wake, and a session the app did not start, such as a terminal session, gets
 no message.
 
-**The settle-audit line.** When a submitted form's Decided notices draw a settle audit ([Probes](#probes)) while a
-call waits on the form, the app posts one line into the session's running turn, in the same message as any
-`Approved in form:` line and after it:
-`Settle audit due: ask your next Decided notice as a question with settle_audit set (auri:forms § Settle audit).`
-The caller does what the `auri` plugin's forms skill § Settle audit says. Only a session the app's chat owns gets
+**The settle-audit line.** When a submitted form draws a settle audit ([Probes](#probes)) while a call waits on the
+form, the app posts one line into the session's running turn, in the same message as any `Approved in form:` line and
+after it. The line starts `Settle audit due:`, asks for the next call the agent would settle alone as a question with
+`settle_audit` set, and names the forms skill § Settle audit. The caller does what the `auri` plugin's forms skill § Settle audit says. Only a session the app's chat owns gets
 the line.
 
-`needs_manual_open` and `no_round` carry empty `answers`, `memory_reviews`, `findings` and `notices`.
+`needs_manual_open` and `no_round` carry empty `answers`, `memory_reviews` and `findings`.
 
 A result carrying `earlier_heading` holds the answers to that earlier form, not to the
 form just sent: the caller reads them as the earlier form's answers, then sends its
@@ -520,7 +502,7 @@ The file is the contract with retro's readers (readers of the saved files, such 
 which read it as plain JSON. Each file holds `id` (`<epoch>-<8 hex>`),
 `fingerprint`, `outcome` (`open`, `submitted`, `cancelled` or `rework`), `returned`, `auto_answered`, `session_id`,
 `project_dir`, `tool_use_id`, `created` and `updated` (epoch seconds), `args` (the
-`ask_round` arguments as sent: `heading`, `overview`, `questions`, `notices`, and
+`ask_round` arguments as sent: `heading`, `overview`, `questions`, and
 `findings`, `memory_reviews` and `layout` when the call carried them), `body`, `answered_by`, `reviewed_by`,
 `review`, `sent_back` and `rework`.
 `answered_by` is `user`, or `reviewer` on a form a reviewing session answered with
@@ -544,8 +526,9 @@ note). An entry for an item the call needed no research on (a look item, the app
 `research` when the call sent none, and a file saved before the field existed has none either. Both are
 `null` on a form no reviewing session reviewed, and on a file saved before the fields
 existed. `answered_by` stays `user` on a form passed with settled items: `body` is in the index space of the form the asking agent
-sent and holds each settled item's answer as the asking call returned it, `settled_by` and any `override` included, so a reader of the user's picks skips an
-answer carrying `settled_by` unless it holds an `override`. `sent_back` lists each
+sent and holds each settled item's answer as the asking call returned it, `settled_by` included, so a reader of the
+user's picks skips an answer carrying `settled_by`. A settled answer carries no `override` (planned in `remove-notices`,
+not built yet). `sent_back` lists each
 time a reviewing session sent the user's answers back with `return_round`, oldest first:
 `at` (epoch seconds), `body` (the whole answer set the user had submitted, in the asking
 agent's index space like `body`) and `callouts` (as the reviewing session sent them, numbered
@@ -603,7 +586,6 @@ one reader of the probe fields; the app's saved-form tests pin the names.
   entries ([The two tools](#the-two-tools)). A file saved before finding answers carried
   an `action` has none: a reader treats it as none, and that file's choice labels carry
   the action they paired with a solution.
-- `notice_comments` — one entry per notice: `index` (1-based) and `comment`.
 
 A file saved before questions carried a `summary` holds `question` in its place in `args`, and
 the app reads it as the summary.
@@ -617,7 +599,7 @@ the request's `_meta["claudecode/toolUseId"]`, or `null` when the host sends non
 re-send that re-attaches, replays or hands back an earlier form adds no id: the file
 keeps its creating call's, and a reader of the saved files places the answers under that call.
 
-A form is matched by its fingerprint: a hash of its questions, notices, findings and memory reviews,
+A form is matched by its fingerprint: a hash of its questions, findings and memory reviews,
 every field but `layout`, and never the heading, the overview or the form's `layout`. A
 choice's `action` is hashed only when it is not `fix_now`, so an omitted `action` and
 `fix_now` hash alike; `action_reasons` is hashed only when it holds an entry, a finding's `kept_in_form` only when present, a
@@ -650,8 +632,8 @@ only when the form holds no questions.
   no form of its own connection reopens the session's newest form when an earlier
   connection left it open and no live session holds it, pre-filled from its file, and
   waits on it as on the open form: the relay's re-sent call after an app quit ends up here.
-  A form a reviewing session had already passed reopens shown to the user, with its settles, never held again; a
-  settle saved before `reason` existed draws its notice as `Settled in review: <pick>.`.
+  A form a reviewing session had already passed reopens shown to the user, its settled items left out, never held
+  again.
   An open form that no longer parses gets the error result below, naming it left open.
 - **A finished, unreturned form the app can no longer parse** — its `args` fail the app's
   current parser (saved in an older shape): the form is not returned and not marked
@@ -694,7 +676,7 @@ the settle-audit flow.
 - **Never probed** — a question with `approves`, of kind `approval`, `factual`, `unblock` or `other`, or with no
   kind; a headless session; a session that is not engaged. A session is engaged when its earlier submitted saved forms
   hold at least two items carrying the user's text: notes on an answer to a question the form sent, finding notes,
-  notice comments, or a form note counted once per form. Cancelled and open forms and `auto_answered` forms count for
+  or a form note counted once per form. Cancelled and open forms and `auto_answered` forms count for
   nothing, and a form with no `session_id` is never engaged. Engagement, the daily caps and the repeat draw read the
   host's session id (the saved files' `session_id`).
 
@@ -708,7 +690,7 @@ The forms settings, each a rate or cap with an off switch (`forms.<key>` in `set
 | `probeFormatEnabled`        | `true`  | Format probes on or off.                                               |
 | `probeFormatRate`           | `0.5`   | The chance a format probe draws the `reasons_all` arm.                 |
 | `probeSettleAuditEnabled`   | `true`  | The settle-audit line and its question card on or off.                 |
-| `probeSettleAuditRate`      | `0.05`  | The chance each Decided notice in a submitted form makes an audit due. |
+| `probeSettleAuditRate`      | `0.05`  | The chance a submitted form makes an audit due (drawn once per form: planned in `remove-notices`, not built yet). |
 | `probeSettleAuditMaxPerDay` | `1`     | Settle-audit lines a day, across every session.                        |
 | `probeRepeatEnabled`        | `true`  | Repeat cards on or off.                                                |
 | `probeRepeatShare`          | `0.05`  | The share of past blind probes asked again.                            |
@@ -722,7 +704,7 @@ the draw; the saved propensity is the clamped rate.
 ## What the markdown fields render
 
 `context` and `rationale`, a finding's `finding`, `proof` and each choice's
-`reason`, and a notice's `context` render as markdown in the app; a question's `summary`, a
+`reason` render as markdown in the app; a question's `summary`, a
 choice's text and the overview render inline markdown only. A caller may write:
 
 - paragraphs, with `**bold**`, `*italic*` and inline `` `code` ``
@@ -959,8 +941,7 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
   `tools.listChanged`. A tool call whose start failed
   returns outcome `needs_manual_open`, its `summary` carrying the start's reason, and a
   `permission_prompt` call a deny carrying the same reason (see Boundary rules); the next
-  call tries the start again. A tool that opens no form carries no `answers`, `memory_reviews`, `findings` or
-  `notices`, and its `next` names that tool: call it again once the app is back, or tell
+  call tries the start again. A tool that opens no form carries no `answers`, `memory_reviews` or `findings`, and its `next` names that tool: call it again once the app is back, or tell
   the user it did not run.
 - **App refuses the hello.** When the app answers `ok: false` — the first line is not a
   JSON hello, a hello field has the wrong type, its relay protocol differs from the

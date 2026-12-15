@@ -14,7 +14,7 @@ This hook stops a form whose images cannot be judged before the form opens, so t
 
 `hook.py` runs on `PreToolUse` for the `auri` server's `ask_round` tool. It reads the markdown fields of the form's
 questions (`summary`, `context`), findings (`finding`), memory reviews (`summary`, `intro`, `rule`, `evidence`,
-`if_discarded`, `replacement`, `sources`) and notices (`context`) for images, markdown `![alt](path)` and `<img>` alike,
+`if_discarded`, `replacement`, `sources`) for images, markdown `![alt](path)` and `<img>` alike,
 whose path is absolute after `~` expansion. A field that holds a list, such as a memory review's `evidence`, is read
 through the `text` of each of its items. When a check fails, it denies the call with one line per
 failure under a short opening line, and the agent fixes the images and sends the form again. The checks live in
@@ -36,7 +36,7 @@ It runs for every caller, subagents included.
   mostly margin. It skips an image whose item shows another, non-reference image (its crops).
 
 An image whose alt text starts with `Reference` or `Mock` gets only the missing and empty checks. Failures list in
-form order: questions, then findings, then memory reviews, then notices. A once-per-heading check denies a heading once: the resend of the
+form order: questions, then findings, then memory reviews. A once-per-heading check denies a heading once: the resend of the
 same form passes, since the stale and uncropped checks may be wrong, and the reason says so when only those fired.
 The reason keeps under Claude Code's 10,000-character cap on hook text: whole failure lines past it are dropped and
 counted as `… <k> more`.
@@ -58,6 +58,6 @@ counted as `… <k> more`.
 The hook always exits 0, and prints nothing when:
 
 - the form passes every check
-- the hook input is not JSON, or its `tool_input` holds no `questions`, `findings`, `memory_reviews` or `notices` list
+- the hook input is not JSON, or its `tool_input` holds no `questions`, `findings` or `memory_reviews` list
 - a check cannot read an image: that image is skipped
 - any other error occurs, with one line on stderr
