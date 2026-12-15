@@ -103,10 +103,9 @@ class LooksTestCase(unittest.TestCase):
         os.utime(path, (older, older))
         return path
 
-    def form(self, questions=None, findings=None, notices=None, heading="Look check", memory_reviews=None) -> dict:
+    def form(self, questions=None, findings=None, heading="Look check", memory_reviews=None) -> dict:
         tool_input = {"heading": heading}
-        for key, items in (("questions", questions), ("findings", findings), ("memory_reviews", memory_reviews),
-                           ("notices", notices)):
+        for key, items in (("questions", questions), ("findings", findings), ("memory_reviews", memory_reviews)):
             if items is not None:
                 tool_input[key] = items
         return {"session_id": "session-1", "transcript_path": str(self.transcript), "tool_input": tool_input}
@@ -201,18 +200,17 @@ class ImageCheckTests(LooksTestCase):
                 path = make_path()
                 state_dir = self.folder / f"state-{name}"
                 context = " ".join([f"![{alt}]({path})", *(make_beside() for make_beside in beside)])
-                reason = self.deny(self.form(notices=[{"title": "n", "context": context}]), state_dir)
+                reason = self.deny(self.form(findings=[{"title": "n", "finding": context}]), state_dir)
                 if check is None:
                     self.assertIsNone(reason)
                 else:
                     self.assertTrue(reason.splitlines()[1].startswith(f"{path}: {check} ("), reason)
 
     def test_deny_reason_shape(self):
-        missing = [self.folder / f"{name}.png" for name in ("question", "finding", "memory-review", "notice")]
+        missing = [self.folder / f"{name}.png" for name in ("question", "finding", "memory-review")]
         reason = self.deny(self.form(questions=[question(f"![a]({missing[0]})")],
                                      findings=[{"title": "f", "finding": f"![a]({missing[1]})"}],
-                                     memory_reviews=[{"title": "m", "summary": f"![a]({missing[2]})"}],
-                                     notices=[{"title": "n", "context": f"![a]({missing[3]})"}]))
+                                     memory_reviews=[{"title": "m", "summary": f"![a]({missing[2]})"}]))
         lines = reason.splitlines()
         self.assertEqual(lines[0], OPENING)
         self.assertEqual([line.split(": ")[0] for line in lines[1:]], [str(path) for path in missing])
