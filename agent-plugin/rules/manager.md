@@ -393,11 +393,13 @@ The worker's slim row draws no `at manager` label: its dot goes idle, and your f
      `answer_round` (Answering a form), since `pass_round` refuses a call that settles every item.
    - Otherwise: call `pass_round` with `round_id` and, in `items`, one entry per answerable item with its `research`,
      adding `settle` on a settled item and the changed field on a changed recommendation. A settled item's entry carries
-     `settle`: your pick (`choice`, and `action` on a finding) and the source's `cite` line. Use `note` for one short
+     `settle`: your pick (`choice`, and `action` on a finding), the source's `cite` line, which the worker and the
+     saved review get, and `reason`, one plain sentence the user reads with no id ("research backed: …", or "you
+     decided earlier that …"; `reason` planned in `forms-no-ids`, not built yet). Use `note` for one short
      line the user needs about the whole form.
 
 A settled item leaves the form the user sees and shows on it as a Decided notice from you: the question's title and
-your pick, with the cite. The worker gets your pick as that item's answer, marked `settled_by: reviewer`. A comment
+your pick, with your `reason` (the cite until `forms-no-ids` lands). The worker gets your pick as that item's answer, marked `settled_by: reviewer`. A comment
 the user writes on the notice reaches the worker as the user's override. `pass_round` refuses a settle on a look item,
 an item with an `approves` choice, a memory review or the app's repeat question, and a call that would settle every item, naming
 `answer_round`.
@@ -457,8 +459,8 @@ The worker's call then returns your answers at once, marked `answered_by: review
 When any item does not qualify — it is forked and the settle test sends it up, it is big and rests on your judgement
 with the switch off, or it has an `approves` choice or is a memory review, which `answer_round` always refuses — pass
 the form with `pass_round`. In `items`, settle each `settled` item,
-and set your pick for each other item you are sure of as its `recommend`, with your reason and any cite line in its
-`rationale`. The user sees your pick as the item's Recommended badge and picks the answer; an item the user leaves
+and set your pick for each other item you are sure of as its `recommend`, with your reason in its `rationale`, in plain
+words with no record id. The user sees your pick as the item's Recommended badge and picks the answer; an item the user leaves
 untouched comes back unanswered. Never fill an answer in a form that reaches the user (decision managers/D13): a settled
 item reaches the user as a Decided notice, never as a filled answer.
 
@@ -490,11 +492,11 @@ Questions).
 Then act on each outcome:
 
 - **`settled`** — one clear answer. Settle it in `pass_round` with its pick and cite line, or answer the form with
-  `answer_round` when every item settles (A form hand-off). In your own form, send it as a Decided notice with the
-  cite line.
+  `answer_round` when every item settles (A form hand-off). In your own form, send it as a Decided notice saying
+  in plain words what the source holds, with no id.
 - **`forked`** — several viable choices survive, or the survivor rests on nothing that may settle it. When the settle
-  test sends it up (a big item, or one always the user's): pass or ask it, each kept source's cite line in its
-  rationale and the recommendation moved toward what the sources support. Any other forked item: settle it as the
+  test sends it up (a big item, or one always the user's): pass or ask it, what the kept sources hold in plain words
+  in its rationale and the recommendation moved toward what the sources support. Any other forked item: settle it as the
   test says, in `pass_round` with a cite line naming managers/D29 and your reason, or as a Decided notice in your
   own form.
 - **`send_back`** — research could answer the item, and nothing on file covers it. Send a worker's form back with

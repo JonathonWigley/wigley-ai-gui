@@ -37,6 +37,11 @@ look. This skill gives each item's fields and what each holds; the agent's own s
   one form per call, and its `next` names how many more finished forms wait; with none waiting, it does the same for
   the oldest open form, or returns the last finished form's answers again.
 - Every result that names a form carries its `round_id`.
+- Every field the user sees — a summary, context, choice, rationale, finding, memory review or notice, folds included
+  — names no record id: no research finding, decision, intake or message id (`R68`, `R70.5`, `managers/D48`) and no
+  cite line. The user cannot tell what an id points to. Say in plain words what the finding or decision holds, and say
+  a point is research backed where research stands behind it. Ids go only in the fields agents read: `research`, and
+  a reviewer's settle `cite`.
 - The tool rejects a malformed item with an error that names each field at fault. Fix every field it names and send
   again.
 - `ask_round` also sends some items back by their shape. An approval question with no `approves` comes back once:
@@ -83,7 +88,8 @@ a fact in a choice in the rationale.
     the order of the choices. The app draws it in place.
   - Put each mock or visual in the `context`, never in the chat: the open form covers the chat. An image on disk goes in by its absolute path (`visuals` skill, Images).
   - Put the evidence last, in a `:::details Sources` block: paths, lines, quotes, command output. It stays
-    collapsed, so the rundown above it names a place in words.
+    collapsed, so the rundown above it names a place in words. Research stays out of it: the rundown says the point
+    is research backed, and the ids go in `research`.
   - A question about concrete changes — a diff to review, edits to approve — opens its rundown with a `:::changes`
     block, or a `:::tree` block grouped by place when the changes span several places.
 - **`choices`** — 2 to 9. Each opens with one sentence saying what the user would get.
@@ -107,8 +113,8 @@ a fact in a choice in the rationale.
   choice, in the order of `choices`: why one would pick that choice. Write each as fairly as the recommended one's,
   since the app may show every line to test whether reasons help the user decide. Leave it out on other kinds.
 - **`research`** — the evidence behind a question that stays open after the settle test (below). The manager reads
-  it to judge whether the question had to reach the user; the user's card does not draw it, so cite lines still go in
-  the `context` and `rationale`.
+  it to judge whether the question had to reach the user; the user's card does not draw it, so the ids live here alone: the
+  `context` and `rationale` give what each finding says in plain words, and say the point is research backed.
   - `findings` — the ids of the research findings and user decisions the question rests on (`R30.4`, `managers/D32`),
     a task-research finding written with a `task:` prefix (`task:R38.2`; The settle test, step 2). May be empty.
   - `searches` — each search run for the question, as its query. At least one when `findings` is empty. With no
@@ -162,10 +168,10 @@ a manager reviews. A question it settles goes out as a Decided notice instead.
 5. **Nothing filed.** When nothing on file bears on a question research could answer, research it, file the report
    in the research store, and run the test again: that report is task research.
 6. **Act.** A question with one clear answer goes out as a Decided notice: its title is the decision, its context
-   names the source's cite line. A manager settles a worker's item with `pass_round` instead, and the app draws the
+   says in plain words what the source holds (research backed, or the user's earlier decision), with no id. A manager settles a worker's item with `pass_round` instead, and the app draws the
    notice (the manager rules, A form hand-off). A forked small question goes out as a Decided notice whose context gives the agent's reason. A forked
-   question that goes up goes in the form with its `research` field, each
-   kept source's cite line in its rationale, and its recommendation moved toward what the sources support.
+   question that goes up goes in the form with its `research` field, its
+   rationale saying in plain words what the kept sources hold, and its recommendation moved toward what they support.
 
 ## Findings
 
@@ -243,7 +249,7 @@ Sources.
 - **`record`** — the decision id, such as `managers/D7`.
 - **`replacement`** — the proposed new wording. Leave it out when no wording is proposed; the Replace choice exists
   only when it is present.
-- **`sources`** — where the evidence came from; the card folds them.
+- **`sources`** — where the evidence came from, in plain words with no record id; the card folds them.
 - **`recommend`** and **`rationale`** — the recommended choice's number and why. `3` needs a `replacement`.
 - **`research`** — as on a question.
 
