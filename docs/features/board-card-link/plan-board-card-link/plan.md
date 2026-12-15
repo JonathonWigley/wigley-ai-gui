@@ -240,7 +240,7 @@ saveWants(wants: WantsRecord): Promise<void>;
 Critical path: 03 → 04 → 05 → 07 → 08
 
 ### Wave 1
-- [ ] [intake: write outcomes, unchanged writes and renumbered ids](01-intake-write-outcomes.md)
+- [x] [intake: write outcomes, unchanged writes and renumbered ids](01-intake-write-outcomes.md)
 - [x] [Board writer: a plain runner returning the tool's outcome](03-board-writer-runner.md)
 
 ### Wave 2
@@ -264,12 +264,16 @@ Review base: a9085a968
 
 ### Groups
 - 03 · hard · 499b4c01c, 3596e9347 · diff read: every Produces present in contract.ts/board-writer.ts; tsc shows no error in 03's files (87 elsewhere, owned by 05-07); oxfmt applied, oxlint clean · concerns: multi-line doc comments on WriteOutcome/BoardWriter/createBoardWriter (writing-code § Comments); readOutcome narrows unknown; failure tests assert the logged line, not each wording
+- 01 · deep · ai 6ca3d0d84 · diff read: --json, --since-renumber, NotYetLine, item_id on Refusal/NoChange present; py_compile and test parse pass; tests run at the test gate · concerns: test_json_outcome_line rows share one ledger in order; Refusal.outcome() with no lines would say not-yet (unreachable); JSON reasons are ASCII-escaped
 ### Contract changes
 ### Rulings
 - ai review base dca4d77ac: the ai branch was rebased onto origin/main d09153db2 at preflight (no plan file touched); docs-ahead commits a80e2011b→72c2261be, 528fff9e1→dca4d77ac — task docs' old SHAs name those commits · main agent
 - an outcome line whose ledger/id form no card id is failed — not the shape · group 03
 - the returned card uses the line's ledger folder, not the caller's alias (capture too) · group 03
 - a capture whose outcome is unchanged rejects (intake never returns it for capture) · group 03
+- a repeat amend update reads stage/test kept on the item (not ITEM_FIELDS, so show/move unchanged) rather than scanning events — same answer as the latest event carrying stage · group 01
+- input-error rows (and an unknown ledger with --json) join Writing.test_input_errors instead of a new test · group 01
+- the renumber mapping runs first inside the locked write(), before require_unchanged_tree · group 01
 ### Review rounds
 ### Test gate
 

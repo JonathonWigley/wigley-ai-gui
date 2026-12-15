@@ -1,6 +1,6 @@
 # 06 — The waits list on the read side and Needs you
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · changes a layout contract and the hub's look, which the user signs off
 Wave: 2 · Depends on: 03

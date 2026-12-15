@@ -1,6 +1,6 @@
 # 02 — intake: one waits entry per kind
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · changes a stored data format whose old events must replay identically, and two readers in other tools
 Wave: 2 · Depends on: 01

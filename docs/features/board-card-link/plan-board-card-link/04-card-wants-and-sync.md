@@ -1,6 +1,6 @@
 # 04 — Card wants and the card sync
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · async writes, persistence across restarts, and a resend loop that must settle
 Wave: 2 · Depends on: 03

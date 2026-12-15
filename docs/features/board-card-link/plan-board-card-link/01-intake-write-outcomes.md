@@ -1,6 +1,6 @@
 # 01 — intake: write outcomes, unchanged writes and renumbered ids
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · changes the write path's exit and output contract under the store-git lock, and maps ids through the renumber log
 Wave: 1 · Depends on: none
@@ -137,3 +137,5 @@ fails the repeat-close row; mapping that ignores seq order fails the chained row
 | 02 owns the per-kind waits shape, so 01 keeps `waits` single-valued | plan | sibling | holds | `plan.md` File Structure (intake 01 outcome, 02 per-kind waits); `02-intake-waits-per-kind.md` listed for per-kind waits |
 
 ## Proof
+
+Commit ai 6ca3d0d84 · proof: diff read: --json, --since-renumber, NotYetLine, item_id on Refusal/NoChange present; py_compile and test parse pass; tests run at the test gate · concerns: test_json_outcome_line rows share one ledger in order; Refusal.outcome() with no lines would say not-yet (unreachable); JSON reasons are ASCII-escaped
