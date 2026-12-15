@@ -496,6 +496,38 @@ const ROWS: Row[] = [
     errors: ['/gone'],
     checkCalled: false,
   },
+  {
+    name: 'named cards ride the request',
+    args: { prompt: 'go', cards: ['managers/I29', 'auri/I3'] },
+    launched: {
+      projectDir: '/caller',
+      profile: 'home',
+      message: message('go'),
+      headless: false,
+      startedBy: 'caller',
+      cards: ['managers/I29', 'auri/I3'],
+    },
+    success:
+      'Launched session row-7 in /caller under profile home. A failure to start shows on its row.',
+  },
+  ...[[], null].map((cards) => ({
+    name: `cards ${JSON.stringify(cards)} pass none`,
+    args: { prompt: 'go', cards },
+    launched: {
+      projectDir: '/caller',
+      profile: 'home',
+      message: message('go'),
+      headless: false,
+      startedBy: 'caller',
+    },
+    success:
+      'Launched session row-7 in /caller under profile home. A failure to start shows on its row.',
+  })),
+  ...['x', [''], [' ']].map((cards) => ({
+    name: `cards ${JSON.stringify(cards)} fail`,
+    args: { prompt: 'go', cards },
+    errors: ['cards must be a list of card ids, such as managers/I29.'],
+  })),
 ];
 
 function toolSession(row: Row) {

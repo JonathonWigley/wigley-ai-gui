@@ -21,7 +21,7 @@ import type {
 export const START_SESSION_TOOL: ToolDefinition = {
   name: 'start_session',
   description:
-    "Start a new, independent chat session in the Auri app with `prompt` as its first message. It opens in the background as a new row in the side bar, without taking focus. It is a full agent session running the user's whole agent setup, not a lightweight subagent: even a one-word prompt spends tens of thousands of tokens of the user's plan, so start one only when the work needs its own session. It runs on the agent harness of the profile it starts under: this session's harness when the app started this session, else the app's default harness. It runs on its own: its output does not come back here, and this tool cannot message or end it. Name where it starts with `folder` or `project`, not both; with neither it starts in this session's folder when there is one. `folder` must be an absolute path to a folder that exists. `project` names one of the app's projects: a folder project starts in its folder, and a Unity pool project starts in the pool's lowest-numbered clone and claims no clone, so name the branch in `prompt` when the work needs one. `profile` defaults to the project's own profile when it has one, else to this session's when the app started this session, else to the first profile of the app's default harness; a named profile wins over a project's own. `model` and `effort` set the model and effort the session starts on, from its profile's choices; left out, the profile's defaults. Name them on the call whenever the work should run on a particular model: a model asked for in the prompt does nothing. `role` picks the role the new session starts as; left out, it takes the default role. Returns the new session's id, with the profile it starts under and the model and effort the call named.",
+    "Start a new, independent chat session in the Auri app with `prompt` as its first message. It opens in the background as a new row in the side bar, without taking focus. It is a full agent session running the user's whole agent setup, not a lightweight subagent: even a one-word prompt spends tens of thousands of tokens of the user's plan, so start one only when the work needs its own session. It runs on the agent harness of the profile it starts under: this session's harness when the app started this session, else the app's default harness. It runs on its own: its output does not come back here, and this tool cannot message or end it. Name where it starts with `folder` or `project`, not both; with neither it starts in this session's folder when there is one. `folder` must be an absolute path to a folder that exists. `project` names one of the app's projects: a folder project starts in its folder, and a Unity pool project starts in the pool's lowest-numbered clone and claims no clone, so name the branch in `prompt` when the work needs one. `profile` defaults to the project's own profile when it has one, else to this session's when the app started this session, else to the first profile of the app's default harness; a named profile wins over a project's own. `model` and `effort` set the model and effort the session starts on, from its profile's choices; left out, the profile's defaults. Name them on the call whenever the work should run on a particular model: a model asked for in the prompt does nothing. `role` picks the role the new session starts as; left out, it takes the default role. `cards` names the cards the session works on; the app links the session to them. Returns the new session's id, with the profile it starts under and the model and effort the call named.",
   inputSchema: {
     type: 'object',
     properties: {
@@ -58,6 +58,12 @@ export const START_SESSION_TOOL: ToolDefinition = {
         type: 'string',
         description:
           "The role the new session starts as: a role folder name in the app's roles folder, such as worker or manager. Left out, the default role.",
+      },
+      cards: {
+        type: 'array',
+        items: { type: 'string' },
+        description:
+          "Ids of the Initiatives cards the new session works on, each `<ledger>/I<n>` (managers/I29), `<ledger>` being the ledger name `intake ledgers` lists, not an alias; a manager's worker is linked to them.",
       },
     },
     required: ['prompt'],
@@ -132,6 +138,7 @@ interface StartSessionArgs {
   role?: unknown;
   model?: unknown;
   effort?: unknown;
+  cards?: unknown;
 }
 
 // The arguments that name a start control, each with the control role it names.
@@ -152,6 +159,10 @@ function isNonBlankString(value: unknown): value is string {
 
 function isAbsent(value: unknown): value is undefined | null {
   return value === undefined || value === null;
+}
+
+function isCardList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(isNonBlankString);
 }
 
 // The named profile, which wins over the project's own; else the project's,
@@ -252,6 +263,22 @@ async function chooseRole(
   return { role: named };
 }
 
+// The card ids the call names, [] when absent. Only the shape is checked: what
+// a card id is belongs to managers.
+function chooseCards(
+  named: unknown,
+): { cards: readonly string[] } | { problem: string } {
+  if (isAbsent(named)) {
+    return { cards: [] };
+  }
+  if (!isCardList(named)) {
+    return {
+      problem: 'cards must be a list of card ids, such as managers/I29.',
+    };
+  }
+  return { cards: named };
+}
+
 function chooseProject(named: StartSessionArgs): ProjectChoice {
   const isFolderNamed = !isAbsent(named.folder);
   const isProjectNamed = !isAbsent(named.project);
@@ -297,7 +324,8 @@ async function chooseFolder(
 // argument, a check's refusal or a failed launch is an error result, and a bad
 // argument or a refusal starts nothing. A failed launch or a rejected
 // stat also writes a log line. A call naming a project stats no folder. The
-// request names the caller's row as its `startedBy`.
+// request names the caller's row as its `startedBy`, and the call's cards
+// when it names one or more.
 async function startSession(
   deps: StartSessionToolDeps,
   session: AgentSession,
@@ -320,6 +348,10 @@ async function startSession(
   if ('problem' in controls) {
     return errorResult(controls.problem);
   }
+  const cards = chooseCards(named.cards);
+  if ('problem' in cards) {
+    return errorResult(cards.problem);
+  }
   const role = await chooseRole(deps, named.role);
   if ('problem' in role) {
     return errorResult(role.problem);
@@ -332,6 +364,7 @@ async function startSession(
     message: { text: named.prompt, images: [] },
     headless: deps.isHeadless(session.id),
     startedBy: session.id,
+    ...(cards.cards.length === 0 ? {} : { cards: cards.cards }),
   };
   const startsOn = controlsText(named);
   let request: LaunchRequest;

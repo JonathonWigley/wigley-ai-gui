@@ -121,6 +121,8 @@ export interface RoleEntry {
 // (`start_session` sets its caller's). It reaches only this row's
 // `sessionOpened`; chat does not save it, and a prepared launch
 // (`prepareLaunch`) ignores it.
+// `cards`: the ids of the Initiatives cards the session works on, as
+// `start_session` names them; kept and dropped as `startedBy` is.
 // `controls`: the first process's values, by control id; each later start in
 // the row passes them again. An id the harness does not declare is refused.
 // `ephemeral`: the session leaves no trace a later app run shows — chat writes
@@ -144,6 +146,7 @@ export type LaunchRequest = StartTarget & {
   instructions?: readonly string[];
   owner?: string;
   startedBy?: string;
+  cards?: readonly string[];
   ephemeral?: true;
   // The first process's controls, by control id; the row keeps them as its
   // picks. Left out, the harness defaults.
@@ -758,9 +761,11 @@ export type HistoryLoad =
 // the host id, after its slots exist and the sessions row holds that id; it
 // fires none, nor `sessionClosed`, when the row closes first. A row `launch`
 // opened from a request with a `startedBy` carries it; every other
-// `sessionOpened` has no `startedBy` key. A new row whose launch named
-// controls other than the permission mode carries them as `launchPicks`, by
-// control id; every other `sessionOpened` has no `launchPicks` key.
+// `sessionOpened` has no `startedBy` key. One whose request named cards
+// carries them as `cards`; every other has no `cards` key. A new row whose
+// launch named controls other than the permission mode carries them as
+// `launchPicks`, by control id; every other `sessionOpened` has no
+// `launchPicks` key.
 // `sessionClosed`: chat closing a row it holds, before its state goes, with the
 // titles, `sent` and `headless` it had. A quit or relaunch fires none.
 // `sessionCleared`: a clear moving a row to a new host id, once the fresh
@@ -832,6 +837,7 @@ export interface ChatMainEvents extends EventShape {
     profile: string;
     origin: SessionOrigin;
     startedBy?: string;
+    cards?: readonly string[];
     launchPicks?: Readonly<Record<string, string>>;
     ephemeral?: true;
   };

@@ -12400,6 +12400,37 @@ describe('createChatSessions lifecycle events', () => {
       opened: [{ ...OPENED_NEW, origin: 'launched', startedBy: 'row-starter' }],
     },
     {
+      given: 'a launch with a starter and cards',
+      list: [],
+      open: (test: ReturnType<typeof setUp>) =>
+        test.chat.launch({
+          ...TARGET,
+          message: IDLE_SEND,
+          startedBy: 'row-starter',
+          cards: ['managers/I29', 'auri/I3'],
+        }),
+      opened: [
+        {
+          ...OPENED_NEW,
+          origin: 'launched',
+          startedBy: 'row-starter',
+          cards: ['managers/I29', 'auri/I3'],
+        },
+      ],
+    },
+    {
+      given: 'a launch with an empty card list',
+      list: [],
+      open: (test: ReturnType<typeof setUp>) =>
+        test.chat.launch({
+          ...TARGET,
+          message: IDLE_SEND,
+          startedBy: 'row-starter',
+          cards: [],
+        }),
+      opened: [{ ...OPENED_NEW, origin: 'launched', startedBy: 'row-starter' }],
+    },
+    {
       // Breaks if a launch's named model or effort is lost before the
       // managers' tag, or its mode is reported as a pick.
       given: 'a launch naming controls',

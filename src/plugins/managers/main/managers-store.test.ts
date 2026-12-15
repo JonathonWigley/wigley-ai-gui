@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { readIfPresent } from '../../../contracts/files';
 import { createMemoryFiles } from '../../../shared/memory-files';
 import { deferred } from '../../../shared/plugin-part-harness.test-support';
 import {
@@ -6,7 +7,11 @@ import {
   type EndedManager,
   type ManagersState,
 } from '../contract';
-import { createManagersStore, MANAGERS_FILE } from './managers-store';
+import {
+  createManagersStore,
+  MANAGERS_FILE,
+  type ManagersStore,
+} from './managers-store';
 
 const STATE: ManagersState = {
   managers: {
@@ -42,6 +47,50 @@ const flush = () => new Promise((settle) => setImmediate(settle));
 function setUp() {
   const data = createMemoryFiles();
   return { data, store: createManagersStore(data) };
+}
+
+const CARDS = { w: ['managers/I12', 'auri/I3'], x: ['managers/I14'] };
+
+interface StoreRow {
+  case: string;
+  // The file before `act`; null for none.
+  saved: string | null;
+  act: (store: ManagersStore) => Promise<void>;
+  // The file `act` left, parsed; null when `act` left the file as it was.
+  written: unknown;
+  // What the store's own read gives after `act`; checked only when given.
+  held?: unknown;
+  // What a new store's read gives after it loads the file; checked only when given.
+  reread?: unknown;
+}
+
+async function runStoreRow(
+  row: StoreRow,
+  read: (store: ManagersStore) => unknown,
+): Promise<{ written: unknown; held: unknown; reread: unknown }> {
+  const { data, store } = setUp();
+  if (row.saved !== null) {
+    await data.write(MANAGERS_FILE, row.saved);
+  }
+
+  await row.act(store);
+  await store.settled();
+
+  const text = await readIfPresent(data, MANAGERS_FILE);
+  const isUnchanged = text === row.saved;
+  const written =
+    isUnchanged || text === null ? null : (JSON.parse(text) as unknown);
+  let reread: unknown;
+  if (row.reread !== undefined) {
+    const fresh = createManagersStore(data);
+    await fresh.load();
+    reread = read(fresh);
+  }
+  return {
+    written,
+    held: row.held === undefined ? undefined : read(store),
+    reread,
+  };
 }
 
 describe('createManagersStore', () => {
@@ -182,6 +231,148 @@ describe('createManagersStore', () => {
       managers: STATE.managers,
       workers: STATE.workers,
       ended: { old: ENDED },
+      cards: {},
+      renamedSeq: {},
+    });
+  });
+
+  // Breaks if a save drops the links, writes before the managers were read, or a bad entry fails the load.
+  it.each<StoreRow>([
+    {
+      case: 'save then saveCards writes both',
+      saved: null,
+      act: async (store) => {
+        await store.save(STATE);
+        await store.saveCards(CARDS);
+      },
+      written: { ...STATE, cards: CARDS, renamedSeq: {} },
+      held: CARDS,
+    },
+    {
+      case: 'saveCards before load writes nothing and resolves',
+      saved: null,
+      act: (store) => store.saveCards(CARDS),
+      written: null,
+      held: CARDS,
+    },
+    {
+      case: 'saveCards after a rejected load writes nothing',
+      saved: 'not json',
+      act: async (store) => {
+        await store.load().catch(() => undefined);
+        await store.saveCards(CARDS);
+      },
+      written: null,
+    },
+    {
+      case: 'saveCards after a load replaces the loaded map',
+      saved: JSON.stringify({ ...STATE, cards: { v: ['auri/I4'] } }),
+      act: async (store) => {
+        await store.load();
+        await store.saveCards(CARDS);
+      },
+      written: { ...STATE, cards: CARDS, renamedSeq: {} },
+      held: CARDS,
+    },
+    {
+      case: 'a load drops an entry that is no card list',
+      saved: JSON.stringify({
+        ...STATE,
+        cards: {
+          w: ['managers/I3', 7],
+          u: ['no card'],
+          t: 'managers/I5',
+          v: ['auri/I4'],
+        },
+      }),
+      act: (store) => store.load().then(() => undefined),
+      written: null,
+      held: { v: ['auri/I4'] },
+    },
+    {
+      case: 'a file without cards reads none',
+      saved: JSON.stringify(STATE),
+      act: (store) => store.load().then(() => undefined),
+      written: null,
+      held: {},
+    },
+  ])('cards_RoundTrip ($case)', async (row) => {
+    const result = await runStoreRow(row, (store) => store.loadedCards());
+
+    expect(result).toEqual({
+      written: row.written,
+      held: row.held,
+      reread: row.reread,
+    });
+  });
+
+  // Breaks if a seq is lost across a restart, by a links save, or written before the managers were read.
+  it.each<StoreRow>([
+    {
+      case: 'save then saveRenamedSeq writes both and a new store reads it',
+      saved: null,
+      act: async (store) => {
+        await store.save(STATE);
+        await store.saveRenamedSeq({ managers: 5 });
+      },
+      written: { ...STATE, cards: {}, renamedSeq: { managers: 5 } },
+      held: { managers: 5 },
+      reread: { managers: 5 },
+    },
+    {
+      case: 'saveRenamedSeq before load writes nothing',
+      saved: null,
+      act: (store) => store.saveRenamedSeq({ managers: 5 }),
+      written: null,
+      held: { managers: 5 },
+    },
+    {
+      case: 'saveRenamedSeq after a rejected load writes nothing',
+      saved: 'not json',
+      act: async (store) => {
+        await store.load().catch(() => undefined);
+        await store.saveRenamedSeq({ managers: 5 });
+      },
+      written: null,
+    },
+    {
+      case: 'a load drops an entry that is no whole number',
+      saved: JSON.stringify({
+        ...STATE,
+        renamedSeq: { managers: 4, auri: 'x', docs: 1.5, art: -1 },
+      }),
+      act: (store) => store.load().then(() => undefined),
+      written: null,
+      held: { managers: 4 },
+    },
+    {
+      case: 'a file without renamedSeq reads none',
+      saved: JSON.stringify(STATE),
+      act: (store) => store.load().then(() => undefined),
+      written: null,
+      held: {},
+    },
+    {
+      case: 'saveCards after saveRenamedSeq keeps the seqs',
+      saved: JSON.stringify(STATE),
+      act: async (store) => {
+        await store.load();
+        await store.saveRenamedSeq({ managers: 5 });
+        await store.saveCards(CARDS);
+      },
+      written: { ...STATE, cards: CARDS, renamedSeq: { managers: 5 } },
+      held: { managers: 5 },
+      reread: { managers: 5 },
+    },
+  ])('renamedSeq_RoundTrip ($case)', async (row) => {
+    const result = await runStoreRow(row, (store) =>
+      store.loadedRenamedSeq(),
+    );
+
+    expect(result).toEqual({
+      written: row.written,
+      held: row.held,
+      reread: row.reread,
     });
   });
 
@@ -209,7 +400,13 @@ describe('createManagersStore', () => {
       file: JSON.parse(await data.read(MANAGERS_FILE)) as unknown,
     }).toEqual({
       writesWhileFirstHeld: 1,
-      file: { managers: {}, workers: {}, ended: {} },
+      file: {
+        managers: {},
+        workers: {},
+        ended: {},
+        cards: {},
+        renamedSeq: {},
+      },
     });
   });
 });
