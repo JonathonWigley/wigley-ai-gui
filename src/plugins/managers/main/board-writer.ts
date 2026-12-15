@@ -33,8 +33,9 @@ const SETTABLE_STATES: readonly Initiative['state'][] = [
 //
 // `capture` opens a hidden captured card in `ledger` and resolves with its card id; it rejects with the reason when the
 // tool does not run, fails or prints no new id. `apply` runs its moves in order, skips each move that would change
-// nothing on the card as last read, or that intake would refuse for the card's state (with the writer's own earlier
-// writes laid over it until the watch reads the card again), and never rejects: a failed move is logged once and the next one runs. `renamed` passes one renumber on.
+// nothing on the card as last read (with the writer's own earlier writes laid over it until a read of the card
+// changes), or that intake would refuse for the card's state, and never rejects: a failed move is logged once and the
+// next one runs. `renamed` passes one renumber on.
 // `dispose` stops every run in flight; later calls run nothing, `capture` rejecting.
 export interface BoardWriter {
   capture(ledger: string, text: string, source: string): Promise<CardId>;
@@ -105,7 +106,7 @@ export function createBoardWriter(deps: {
     return { ...read, ...entry.changes };
   };
 
-  // Lays what `move` changed on `card`, the overlaid view of `read`, over `read` until the watch reads the card again.
+  // Lays what `move` changed on `card`, the overlaid view of `read`, over `read` until a read of the card changes.
   const remember = (read: Initiative, card: Initiative, move: CardMove) => {
     const changes = changesOf(card, move);
     if (changes === null) {
@@ -208,8 +209,8 @@ export function createBoardWriter(deps: {
   };
 }
 
-// Whether `move` would change nothing on `card`, or intake would refuse it for the card's state; a card no read knows is
-// written as asked.
+// Whether `move` would change nothing on `card`, or intake would refuse it for the card's state; a card no read knows
+// is written as asked.
 function isNoOp(move: CardMove, card: Initiative | null): boolean {
   if (card === null || move.kind === 'install') {
     return false;

@@ -79,8 +79,8 @@ export interface HubSectionsDeps {
 // The manager hub's sections, each drawn through the managers layout on a tagged manager's session and nothing on any
 // other session, so chat hides it there. `initiatives` draws the manager's initiatives (the `initiatives` part).
 // `changed` redraws each built section whose input or layout changed since its last draw, as the page shown again does,
-// and local midnight while a drawn Done today fold holds a card; `toggleFold` opens or folds one of a manager session's folds for the app run,
-// doing nothing on a session that is no manager; `dispose` disposes every draw.
+// and local midnight while a drawn Done today fold holds a card; `toggleFold` opens or folds one of a manager session's
+// folds for the app run, doing nothing on a session that is no manager; `dispose` disposes every draw.
 export interface HubSections {
   initiatives: ChatSidePart;
   changed(): void;

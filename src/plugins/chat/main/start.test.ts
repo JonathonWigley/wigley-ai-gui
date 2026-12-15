@@ -939,6 +939,21 @@ describe('chat main part', () => {
       typedSent: [{ sessionId: 'row-1', text: 'yes', images: 0 }],
     },
     {
+      given: "the user's page sendAllNow written into a running turn",
+      act: async (chat) => {
+        chat.processEvents[0].activity('working');
+        await chat.invoke(
+          'sendAllNow',
+          'row-1',
+          { text: 'yes', images: [] },
+          true,
+        );
+      },
+      read: 'row-1',
+      expected: ['yes'],
+      typedSent: [{ sessionId: 'row-1', text: 'yes', images: 0 }],
+    },
+    {
       given: "the user's page send queued behind a running turn",
       act: async (chat) => {
         chat.processEvents[0].activity('working');
