@@ -3200,6 +3200,45 @@ async function startAtPlanReady(
 }
 
 describe('workflowMainPart › stage review', () => {
+  // Breaks when the stop gate, which asks before the turn ends, cannot see
+  // the plan hold that turn end makes, and blocks a plan-ready worker.
+  it.each([
+    { name: 'a reviewer', reviewer: 'm1', expected: 'm1' },
+    { name: 'no reviewer', reviewer: null, expected: null },
+  ])(
+    'ReviewerAtTurnEnd_FeatureTurnWithAPlanBeforeItsEnd_NamesTheHold_$name',
+    async ({ reviewer, expected }) => {
+      const workflow = startWithLarge({ autoStart: AUTO_START });
+      if (reviewer !== null) {
+        workflow.presenters.set('s1', reviewer);
+      }
+      await workflow.openS1();
+      await workflow.agentEvent(skill('wigley:feature', ''), 'h1');
+      await workflow.agentEvent({ type: 'turnStarted', at: 1 }, 'h1');
+      await workflow.project.write(PLAN_FILE, PLAN);
+      await workflow.agentEvent(
+        { type: 'fileWritten', at: 1, agentId: 'main', path: PLAN_FILE },
+        'h1',
+      );
+      await settled();
+      const before = workflow.lastFlow();
+
+      const held = workflow.exported().reviewerAtTurnEnd('s1');
+
+      expect(held).toBe(expected);
+      expect(workflow.lastFlow()).toBe(before);
+      expect(before?.review ?? null).toBeNull();
+    },
+  );
+
+  it('ReviewerAtTurnEnd_HeldOrUnknown_NamesTheHoldOrNull', async () => {
+    const workflow = await startAtPlanReady('m1');
+    await settled();
+
+    expect(workflow.exported().reviewerAtTurnEnd('s1')).toBe('m1');
+    expect(workflow.exported().reviewerAtTurnEnd('nobody')).toBeNull();
+  });
+
   it.each([
     {
       name: 'ReviewStage_FoldIn_HoldsSendsStageHeldAndStartsNoCountdown',

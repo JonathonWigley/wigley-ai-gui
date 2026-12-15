@@ -141,6 +141,8 @@ interface Stop {
   facts: SessionFacts | 'never';
   mail?: RowMail[];
   ownsForm?: boolean;
+  // The reviewer the worker's turn end would hold its flow for.
+  heldFor?: string;
   background?: number;
   checked?: [number, number];
   noTurnStart?: true;
@@ -561,6 +563,31 @@ describe('createStopGate', () => {
       ],
     },
     {
+      given: 'a write whose turn end holds the plan for its manager',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          heldFor: MANAGER,
+          blocked: null,
+        },
+      ],
+    },
+    {
+      given: 'a write whose turn end holds the plan for another reviewer',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          heldFor: 'row-other',
+          blocked: [UNREPORTED_APP, BLOCKED_1],
+        },
+      ],
+      outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
+    },
+    {
       given: 'a write while its own subagent still runs',
       steps: [
         {
@@ -786,6 +813,7 @@ describe('createStopGate', () => {
     let clock = 0;
     let checkedNow: number | null = null;
     let ownsForm = false;
+    let heldFor: string | null = null;
     let background = 0;
     let factsAnswer: SessionFacts | 'never' = facts([]);
     let factsCalls = 0;
@@ -806,6 +834,7 @@ describe('createStopGate', () => {
           ? Promise.reject(new Error('mailbox stopped'))
           : Promise.resolve(rowId === MANAGER ? [...mail] : []),
       ownsOpenForm: () => ownsForm,
+      reviewerAtTurnEnd: () => heldFor,
       background: () => background,
       checked: () => checkedNow,
       git: {
@@ -845,6 +874,7 @@ describe('createStopGate', () => {
       clock = step.at;
       checkedNow = step.checked?.[0] ?? null;
       ownsForm = step.ownsForm ?? false;
+      heldFor = step.heldFor ?? null;
       background = step.background ?? 0;
       mail.push(...(step.mail ?? []));
       factsAnswer = step.startFacts ?? facts([]);

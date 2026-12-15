@@ -43,6 +43,8 @@ export interface StopGateDeps {
   factsOf: ChecksMainExports['factsOf'];
   messagesOf(rowId: string, until: number): Promise<readonly RowMail[]>;
   ownsOpenForm(rowId: string): boolean;
+  // The reviewer the row's flow is held for once its turn ends now; null when it would not be held.
+  reviewerAtTurnEnd(rowId: string): string | null;
   // The row's own subagents and background tasks still running.
   background(rowId: string): number;
   // The plan boxes the row's flow has ticked; null with no plan read.
@@ -232,9 +234,12 @@ export function createStopGate(deps: StopGateDeps): StopGate {
       window.checkedAtStart !== null &&
       checkedNow !== null &&
       checkedNow > window.checkedAtStart;
+    const heldForItsManager =
+      deps.reviewerAtTurnEnd(workerId) === deps.managerOf(workerId);
     const accountedFor =
       read.sent.length > 0 ||
       deps.ownsOpenForm(workerId) ||
+      heldForItsManager ||
       deps.background(workerId) > 0 ||
       tickedPlanBox;
     const askedForHelp = read.sent.some(({ kind }) => HELP_KINDS.has(kind));

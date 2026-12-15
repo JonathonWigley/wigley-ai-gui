@@ -1317,6 +1317,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       factsOf: (sessionId, since) => checks.factsOf(sessionId, since),
       messagesOf: (rowId, until) => mailbox.messagesOf(rowId, until),
       ownsOpenForm: (rowId) => ownsOpenForm(held, sessions, rowId),
+      reviewerAtTurnEnd: (rowId) => workflow.reviewerAtTurnEnd(rowId),
       background: (rowId) => chatSessions.get(rowId)?.background ?? 0,
       checked: (rowId) => flows.get(rowId)?.plan?.progress?.checked ?? null,
       git: services.git,

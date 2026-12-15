@@ -304,6 +304,30 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       runMeter.finished(sessionId);
     };
 
+    // The flow `signal` folds `before` into, its stage review included. Pure:
+    // stores and tells nothing.
+    function foldWhole(
+      before: SessionFlow,
+      signal: WorkflowSignal,
+    ): SessionFlow {
+      return reviews.afterFold(
+        before,
+        foldFlow(before, signal, workflows.all()),
+        signal,
+      );
+    }
+
+    // The reviewer a turn end now would hold the session's flow for, by the
+    // fold a real turn end takes; null when it holds nothing.
+    function reviewerAtTurnEnd(sessionId: string): string | null {
+      const before = store.get(sessionId);
+      if (before === null) {
+        return null;
+      }
+      const { review } = foldWhole(before, { type: 'turnEnded' });
+      return review?.state === 'held' ? review.reviewer : null;
+    }
+
     // The one change path every full fold takes.
     function apply(
       sessionId: string,
@@ -314,11 +338,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       if (before === null) {
         return;
       }
-      const after = reviews.afterFold(
-        before,
-        foldFlow(before, signal, workflows.all()),
-        signal,
-      );
+      const after = foldWhole(before, signal);
       if (after !== before) {
         putFlow(after, origin);
         if (!isClaimed(before) && isClaimed(after)) {
@@ -1149,6 +1169,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         signal: (sessionId, signal, origin) => apply(sessionId, signal, origin),
         flowOf: (sessionId) => store.get(sessionId),
         flows: () => store.all(),
+        reviewerAtTurnEnd,
         setBase,
         stageFinishes,
         ready,
