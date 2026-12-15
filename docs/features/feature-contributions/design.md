@@ -214,7 +214,7 @@ Every skill in `claims` appears in exactly one stage's `skill` trigger: that tri
 | `label` | string | The step's word: `Make`. |
 | `step` | string | The value `set_workflow_step` names this stage by. Left out, no report enters it. |
 | `inStepper` | boolean | Default `true`. |
-| `slot` | string | Stages that share a slot take one place in the stepper. |
+| `slot` | string | Stages that share a slot take one place in the stepper. `land` is reserved for a run's closing stages: a trigger into a `land`-slot stage records the stage it came from, as a `finishes` stage does, and one `land`-slot stage entered from another keeps the first's, so a `reopens` stage entered through `land` returns to the stage before it. |
 | `status` | string | `busy` (running while busy, else paused), `finishing` (running while busy, else done), `ready`, `none`. |
 | `finishes` | boolean | Entering it finishes the run and writes the run log line. |
 | `reopens` | boolean | A finishing stage only: a `planChanged` while the flow is here and busy returns the flow to the stage it entered this one from. |
@@ -878,7 +878,7 @@ interface SessionFlow {           // fields added to today's
   checklistReported: boolean;
   plan: PlanState | null;
   counters: Record<string, number>;
-  enteredFrom: StageId | null;    // the stage a finishing stage was entered from
+  enteredFrom: StageId | null;    // the stage a finishing or `land`-slot stage was entered from
   countdownEndsAt: number | null;
   review: StageReview | null;     // the hold on the current stage, when its declaration has `review`
   reviewSendBacks: Readonly<Record<string, number>>;  // send-backs used, per rendered subject

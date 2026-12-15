@@ -267,7 +267,7 @@ export interface SessionFlow {
   plan: PlanState | null;
   // The declared workflow's counters by name.
   counters: Record<string, number>;
-  // The stage a finishing stage was entered from.
+  // The stage a finishing or `land`-slot stage was entered from.
   enteredFrom: StageId | null;
   // When the auto-start countdown runs its action, epoch ms; null for none.
   countdownEndsAt: number | null;

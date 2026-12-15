@@ -1,7 +1,7 @@
 // The main half of a declared workflow: its claim, its stages from their
 // triggers, its counters and plan bookkeeping, and its fix cycles.
 
-import type { ReviewDecl, StageDecl } from '../../../contracts/contributions';
+import type { ReviewDecl } from '../../../contracts/contributions';
 import type { Paths } from '../../../contracts/paths';
 import {
   type DeclaredWorkflow,
@@ -16,16 +16,18 @@ import {
 import type { PlanFold } from './plan-fold';
 import { renderReviewSubject } from './review-subject';
 import {
+  claimLandingStage,
   matchTrigger,
   startsPlanFromArgs,
   type TriggerMatch,
 } from './triggers';
 
 // `deps.planFold` keeps the flow's plan; an engine with no plan capability
-// passes `NO_PLAN_FOLD`. `deps.paths` joins a review subject's `{plan.file}`.
+// passes `NO_PLAN_FOLD`. `deps.paths` joins a review subject's `{plan.file}`
+// and tells a write inside the project.
 export function buildMainWorkflow(
   workflow: DeclaredWorkflow,
-  deps: { planFold: PlanFold; paths: Pick<Paths, 'join'> },
+  deps: { planFold: PlanFold; paths: Pick<Paths, 'join' | 'isInside'> },
 ): MainWorkflow {
   const { planFold, paths } = deps;
   const { decl } = workflow;
@@ -41,7 +43,7 @@ export function buildMainWorkflow(
         ? undefined
         : mainStageReview(stage.review, workflow, paths),
     enter: (flow, signal) =>
-      matchTrigger(flow, signal, workflow)?.stage.id === stage.id
+      matchTrigger(flow, signal, workflow, paths)?.stage.id === stage.id
         ? stage.id
         : null,
   }));
@@ -50,7 +52,7 @@ export function buildMainWorkflow(
     label: decl.label,
     order: decl.order,
     claims,
-    firstStage: firstStageOf(decl.stages),
+    firstStage: claimLandingStage(decl.stages).id,
     stages,
     flagsUnclaimedWork: decl.flagsUnclaimedWork === true,
     foldFields(flow, signal) {
@@ -65,7 +67,8 @@ export function buildMainWorkflow(
       const resetsCounters =
         signal.type === 'skillStarted' &&
         claims(signal) &&
-        decl.counters !== undefined;
+        decl.counters !== undefined &&
+        entersBySkill(matchTrigger(flow, signal, workflow, paths));
       if (plan === flow.plan && !stopsCountdown && !resetsCounters) {
         return flow;
       }
@@ -79,7 +82,7 @@ export function buildMainWorkflow(
       };
     },
     afterStage(before, next, signal) {
-      const match = matchTrigger(before, signal, workflow);
+      const match = matchTrigger(before, signal, workflow, paths);
       return match === null && next.stage === before.stage
         ? next
         : afterMatch(before, next, match, workflow);
@@ -111,14 +114,14 @@ function mainStageReview(
   };
 }
 
-// The first stage holding a `skill` trigger, where a claim lands before the
-// same fold's stage rules enter the claimed skill's stage; the first stage
-// for a workflow that claims nothing.
-function firstStageOf(stages: readonly StageDecl[]): string {
-  const claimed = stages.find((stage) =>
-    stage.enter.some((trigger) => 'skill' in trigger),
+// Whether `match` enters its stage by a `skill` trigger: a claim that starts
+// a run, never a reload outside the trigger's `from`.
+function entersBySkill(match: TriggerMatch | null): boolean {
+  return (
+    match !== null &&
+    typeof match.trigger === 'object' &&
+    'skill' in match.trigger
   );
-  return (claimed ?? stages[0]).id;
 }
 
 // Each counter `resetOn: claim` at 0, the others as they are.
@@ -135,15 +138,10 @@ function claimResetCounters(
   return reset;
 }
 
-// The stepper slot of a run's closing stages.
+// The reserved slot of closing stages: entering one keeps `enteredFrom`.
 const LAND_SLOT = 'land';
 
-// What the stage rules' match does to the rest of the flow: `clearsPlan`
-// drops the plan, a stage change stops the countdown and counts into a
-// counter's stage, a trigger into a finishing or `land`-slot stage keeps
-// where it came from (from a `land`-slot stage, the stage that one was
-// entered from), and a trigger into a `records` stage snapshots its plan
-// counters.
+// The flow's plan, counters, `enteredFrom` and snapshots after `match`.
 function afterMatch(
   before: SessionFlow,
   next: SessionFlow,

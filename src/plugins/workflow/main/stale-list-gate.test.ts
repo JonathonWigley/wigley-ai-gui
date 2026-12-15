@@ -24,9 +24,11 @@ interface Given {
   runStart?: RunStart | null;
 }
 
-// One step: a hook request, a file write heard from `agentId`, a claim starting a run, a turn end, or a forget.
+// One step: a hook request, a stop with a forget while it reads the list, a file write heard from `agentId`, a claim
+// starting a run, a turn end, or a forget.
 type Step =
   | { request: unknown }
+  | { stopThenForget: true }
   | { write: number; agentId?: string }
   | { claim: number }
   | { turnFinished: true }
@@ -105,7 +107,8 @@ function replyOf(given: Given): ChecklistHookReply {
 describe('createStaleListGate', () => {
   // Breaks if a rule's condition flips or is skipped, a skip (untracked, plan, no open item, form, subagent, other
   // mode) is dropped, a write outside the run or a subagent's write counts, the streak passes its cap or misses a
-  // reset (turn end, forget, let through), or the close line drops a running entry with no id.
+  // reset (turn end, forget, let through), a forget during the list read is undone, or the close line drops a running
+  // entry with no id.
   it.each<{ given: Given; steps: Step[]; replies: Record<string, unknown>[] }>([
     {
       given: BUILD_ALL_PENDING,
@@ -224,6 +227,15 @@ describe('createStaleListGate', () => {
       replies: [blocked(ALL_PENDING_LINE, 1), blocked(NONE_RUNNING_LINE, 1)],
     },
     {
+      given: { ...BUILD_ALL_PENDING, didWork: true },
+      steps: [mainWrite, stop, { stopThenForget: true }, stop],
+      replies: [
+        blocked(ALL_PENDING_LINE, 1),
+        NO_BLOCK,
+        blocked(NONE_RUNNING_LINE, 1),
+      ],
+    },
+    {
       given: BUILD_ALL_PENDING,
       steps: [mainWrite, { request: { mode: 'denied' } }],
       replies: [NO_BLOCK],
@@ -256,15 +268,15 @@ describe('createStaleListGate', () => {
         formOpen: () => given.formOpen ?? false,
       });
 
+      const session = { id: SESSION_ID, info: {} as SessionInfo };
       const heard: Record<string, unknown>[] = [];
       for (const step of steps) {
         if ('request' in step) {
-          heard.push(
-            await gate.handler(
-              { id: SESSION_ID, info: {} as SessionInfo },
-              step.request,
-            ),
-          );
+          heard.push(await gate.handler(session, step.request));
+        } else if ('stopThenForget' in step) {
+          const reply = gate.handler(session, { mode: 'stop' });
+          gate.forget(SESSION_ID);
+          heard.push(await reply);
         } else if ('write' in step) {
           gate.note(SESSION_ID, {
             type: 'fileWritten',

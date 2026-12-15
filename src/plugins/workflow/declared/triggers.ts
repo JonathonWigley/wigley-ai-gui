@@ -9,6 +9,7 @@ import type {
   TriggerDecl,
   WorkflowDecl,
 } from '../../../contracts/contributions';
+import type { Paths } from '../../../contracts/paths';
 import {
   type DeclaredWorkflow,
   isBusy,
@@ -24,16 +25,12 @@ export interface TriggerMatch {
   trigger: TriggerDecl | 'reopen';
 }
 
-// The stage `signal` moves `flow` to in `workflow`, null for none: first the
-// reopen rule, then each stage in array order and its triggers in order, the
-// first match winning. A `skill` trigger matches while the flow is in its
-// stage; a `step`, `event` or `tool` trigger does not. A `fileWritten` event
-// trigger or a `tool` trigger matches only the main agent's fact, and never
-// while a step the agent reported this turn holds.
+// The stage `signal` moves `flow` to in `workflow`, null for none.
 export function matchTrigger(
   flow: SessionFlow,
   signal: WorkflowSignal,
   workflow: DeclaredWorkflow,
+  paths: Pick<Paths, 'isInside'>,
 ): TriggerMatch | null {
   const { decl } = workflow;
   const reopened = reopenedStage(flow, signal, decl);
@@ -42,13 +39,29 @@ export function matchTrigger(
   }
   for (const stage of decl.stages) {
     const trigger = stage.enter.find((each) =>
-      triggerMatches(each, stage, flow, signal, decl),
+      triggerMatches(each, stage, flow, signal, decl, paths),
     );
     if (trigger !== undefined) {
       return { stage, trigger };
     }
   }
   return null;
+}
+
+// The stage a claim lands on: the first holding a `skill` trigger, else the
+// first.
+export function claimLandingStage<Stage extends { enter?: unknown }>(
+  stages: readonly Stage[],
+): Stage {
+  const claimed = stages.find(
+    (stage) =>
+      Array.isArray(stage.enter) &&
+      stage.enter.some(
+        (trigger) =>
+          typeof trigger === 'object' && trigger !== null && 'skill' in trigger,
+      ),
+  );
+  return claimed ?? stages[0];
 }
 
 // Whether every one of `predicates` holds for `flow`; true for none.
@@ -126,12 +139,13 @@ function triggerMatches(
   flow: SessionFlow,
   signal: WorkflowSignal,
   decl: WorkflowDecl,
+  paths: Pick<Paths, 'isInside'>,
 ): boolean {
   const isInStage = flow.stage === stage.id;
   const signalMatches =
     'skill' in trigger
       ? startsSkill(signal, trigger.skill)
-      : !isInStage && nonSkillMatches(trigger, flow, signal, decl);
+      : !isInStage && nonSkillMatches(trigger, flow, signal, decl, paths);
   return (
     signalMatches &&
     isFrom(trigger.from, flow, decl) &&
@@ -144,6 +158,7 @@ function nonSkillMatches(
   flow: SessionFlow,
   signal: WorkflowSignal,
   decl: WorkflowDecl,
+  paths: Pick<Paths, 'isInside'>,
 ): boolean {
   if ('step' in trigger) {
     return (
@@ -165,7 +180,8 @@ function nonSkillMatches(
       return (
         !flow.stepReportedInTurn &&
         signal.type === 'fileWritten' &&
-        signal.agentId === MAIN_AGENT_ID
+        signal.agentId === MAIN_AGENT_ID &&
+        paths.isInside(signal.path, flow.projectDir)
       );
     case 'turnEnded':
     case 'planChanged':

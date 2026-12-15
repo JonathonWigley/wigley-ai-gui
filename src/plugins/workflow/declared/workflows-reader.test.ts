@@ -260,11 +260,21 @@ describe('workflowsReader', () => {
       name: "a claimed skill's from without the stage a claim lands on",
       section: largeWith((decl) => {
         stage(decl, PRIMER).enter = [
-          { skill: 'wigley:feature-primer', from: ['idle'] },
+          { skill: 'wigley:feature-primer', from: ['idle', 'closed'] },
         ];
       }),
       reason:
-        '[0].stages[1].enter[0]: the claimed skill wigley:feature-primer takes a from only when it lists primer, where a claim lands',
+        '[0].stages[1].enter[0]: the claimed skill wigley:feature-primer takes a from only when it lists where a claim lands and each finishing stage, and it leaves out primer',
+    },
+    {
+      name: "a claimed skill's from without a finishing stage",
+      section: largeWith((decl) => {
+        stage(decl, PRIMER).enter = [
+          { skill: 'wigley:feature-primer', from: ['primer', 'idle'] },
+        ];
+      }),
+      reason:
+        '[0].stages[1].enter[0]: the claimed skill wigley:feature-primer takes a from only when it lists where a claim lands and each finishing stage, and it leaves out closed',
     },
     {
       name: "a claimed skill's trigger with when",
@@ -351,17 +361,17 @@ describe('workflowsReader', () => {
       }),
     },
     {
-      name: "a claimed skill's from listing the stage a claim lands on",
+      name: "a claimed skill's from listing the stage a claim lands on and the finishing stage",
       section: largeWith((decl) => {
         stage(decl, PRIMER).enter = [
-          { skill: 'wigley:feature-primer', from: ['primer', 'idle'] },
+          { skill: 'wigley:feature-primer', from: ['primer', 'closed'] },
         ];
       }),
     },
     {
-      name: "a claimed skill's from naming a group holding that stage",
+      name: "a claimed skill's from naming a group holding those stages",
       section: largeWith((decl) => {
-        decl.groups = { ...decl.groups, start: ['primer', 'idle'] };
+        decl.groups = { ...decl.groups, start: ['primer', 'closed'] };
         stage(decl, PRIMER).enter = [
           { skill: 'wigley:feature-primer', from: ['start'] },
         ];

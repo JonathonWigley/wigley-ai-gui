@@ -48,18 +48,11 @@ export function newFlow(sessionId: string, projectDir: string): SessionFlow {
   };
 }
 
-// Applies `signal` to `flow`: the running state and the turn's facts, resumed
-// work on a finished run, the claim of the first of `workflows` that claims it
-// (the caller keeps them sorted by `order`), the checklist, then, of the
-// current workflow alone, `foldFields`, each stage's `enter` in array order,
-// the first non-null answer winning, and `afterStage`; a claim by another
-// workflow then replays the turn's facts through the claimer's stage rules and
-// `afterStage`, and a step report that moved the flow marks the turn. A flow
-// whose workflow has no entry in `workflows` takes the running state, the
-// claim and the checklist only, so a ledger read never waits on a workflow. A
-// `baseSet` moves the base and nothing else, and no other signal moves it.
-// Returns `flow` itself when no field changed, otherwise a new flow; never
-// mutates `flow`.
+// Applies `signal` to `flow` across `workflows`, which the caller keeps sorted
+// by `order`. A flow whose workflow has no entry in `workflows` takes the
+// running state, the claim and the checklist only; a `baseSet` moves the base
+// alone. Returns `flow` itself when no field changed, otherwise a new flow;
+// never mutates `flow`.
 export function foldFlow(
   flow: SessionFlow,
   signal: WorkflowSignal,
@@ -188,8 +181,7 @@ function keepTurnFact(next: SessionFlow, fact: TurnFact): void {
   }
 }
 
-// New work on a stage that finishes its run starts a new run on the Checklist
-// flow; on any other stage it changes nothing.
+// Resumed work on a finishing stage starts a new run on the Checklist flow.
 function applyResumedWork(
   next: SessionFlow,
   signal: WorkflowSignal,

@@ -110,9 +110,9 @@ const appTool = (tool: string): WorkflowSignal => ({
   tool,
 });
 
-const written = (agentId: string): WorkflowSignal => ({
+const written = (agentId: string, path = '/r/a.ts'): WorkflowSignal => ({
   type: 'fileWritten',
-  path: '/r/a.ts',
+  path,
   agentId,
 });
 
@@ -167,6 +167,13 @@ describe('buildMainWorkflow › trigger rules', () => {
       workflow: SMALL,
       flow: smallIn('scope'),
       signal: written('a1'),
+      expected: { stage: 'scope' },
+    },
+    {
+      name: 'a fileWritten trigger does not match a write outside the project',
+      workflow: SMALL,
+      flow: smallIn('scope'),
+      signal: written('main', '/tmp/brief.md'),
       expected: { stage: 'scope' },
     },
     {

@@ -100,6 +100,7 @@ import { FLOWS_FILE } from './flow-store';
 import { RUNS_FILE, type RunLogLine } from './run-log';
 import { SESSION_NOTE } from './session-note';
 import { PLAN_READ_WAIT_MS, workflowMainPart } from './start';
+import { STALE_LIST_GATE_HOOK } from './stale-list-gate';
 import { SET_WORKFLOW_STEP_TOOL } from './step-tool';
 import { TASK_LEDGER_DEBOUNCE_MS } from './task-ledger-watch';
 
@@ -1957,6 +1958,24 @@ describe('workflowMainPart', () => {
       replayed: true,
       expected: { workflow: 'stub', stage: 'done' },
     },
+    {
+      name: 'a main-agent file write alone starts a new run',
+      finishedBeforeTheTurn: true,
+      events: [
+        { type: 'fileWritten', at: 6_000, agentId: 'main', path: '/r/a.ts' },
+      ],
+      expected: {
+        workflow: CHECKLIST_WORKFLOW_ID,
+        stage: CHECKLIST_STAGE,
+        runStart: {
+          seq: 2,
+          label: 'new work',
+          kind: 'workflow',
+          carrySince: TURN_START,
+          written: true,
+        },
+      },
+    },
   ])(
     'workResumed_FoldsOnlyAtTheFirstWorkOfATurnStartedFinished ($name)',
     async ({ finishedBeforeTheTurn, events, replayed = false, expected }) => {
@@ -2601,6 +2620,94 @@ describe('workflowMainPart', () => {
 
     expect(await ask({ mode: 'stop' })).toEqual(reply);
   });
+
+  // Breaks: the stale-list gate unregistered, fed a replayed write, judging a
+  // list read outside stop mode, or deaf to a turn end or a row's close.
+  it.each<{
+    given: string;
+    replayed?: boolean;
+    between: (workflow: ReturnType<typeof startWorkflowPart>) => unknown;
+    blocks: (number | null)[];
+  }>([
+    { given: 'a live write', between: () => undefined, blocks: [1, 2] },
+    {
+      given: 'a replayed write',
+      replayed: true,
+      between: () => undefined,
+      blocks: [null, null],
+    },
+    {
+      given: 'a turn end between the stops',
+      between: (workflow) =>
+        workflow.emit('chat.turnFinished', {
+          sessionId: 's1',
+          how: 'idle',
+          turn: 1,
+          stopped: false,
+          mailOnly: false,
+          mailTurnReply: null,
+          mailIds: [],
+        }),
+      blocks: [1, 1],
+    },
+    {
+      given: 'sessions.closed between the stops',
+      between: (workflow) =>
+        workflow.emit('sessions.closed', { sessionId: 's1' }),
+      blocks: [1, null],
+    },
+    {
+      given: 'chat.sessionClosed between the stops',
+      between: (workflow) =>
+        workflow.emit('chat.sessionClosed', {
+          sessionId: 's1',
+          hostSessionId: 'h1',
+          projectDir: '/r',
+          profile: 'personal',
+          titles: { user: null, agent: null, firstMessage: 'hi' },
+          sent: true,
+          headless: false,
+          reason: 'user',
+        }),
+      blocks: [1, null],
+    },
+    {
+      given: 'chat.sessionCleared between the stops',
+      between: (workflow) => workflow.clearConversation(),
+      blocks: [1, null],
+    },
+  ])(
+    'staleListGate_HearsTheSessionsWrites ($given)',
+    async ({ replayed = false, between, blocks }) => {
+      const workflow = startSmallAndMedium();
+      workflow.scriptTasks([]);
+      await workflow.openS1();
+      await workflow.agentEvent(skill('x:small', ''));
+      await workflow.changeTasks([T1_PENDING]);
+      await workflow.agentEvent({ type: 'turnStarted', at: 1 });
+      await workflow.agentEvent(
+        { type: 'fileWritten', at: 10_000, agentId: 'main', path: '/r/a.ts' },
+        'h1',
+        replayed,
+      );
+      const stop = async () => {
+        const reply = (await workflow.hooks.get(STALE_LIST_GATE_HOOK)?.(
+          session('s1', 'h1'),
+          { mode: 'stop' },
+        )) as { remind: boolean; text?: string } | undefined;
+        const blocked = reply?.text?.match(/Stop blocked (\d) of 2/);
+        return blocked === null || blocked === undefined
+          ? null
+          : Number(blocked[1]);
+      };
+
+      const first = await stop();
+      await between(workflow);
+      const second = await stop();
+
+      expect([first, second]).toEqual(blocks);
+    },
+  );
 });
 
 // The steps `set_workflow_step` offers now, none when the tool is gone.
@@ -2928,11 +3035,16 @@ describe('workflowMainPart › the sample Large', () => {
       const saved = JSON.parse(await workflow.data.read(FLOWS_FILE)) as {
         flows: { hostSessionId: string; flow: SessionFlow; savedAt: number }[];
       };
-      // flows.json holds no base.
+      // flows.json holds no base and none of the turn's step facts.
       expect(saved.flows).toEqual([
         {
           hostSessionId: 'h1',
-          flow: { ...ready, base: undefined },
+          flow: {
+            ...ready,
+            base: undefined,
+            stepReportedInTurn: undefined,
+            turnFacts: undefined,
+          },
           savedAt: START,
         },
       ]);
@@ -3174,6 +3286,52 @@ describe('workflowMainPart › the sample Large', () => {
 
     expect(await runLines(workflow)).toHaveLength(1);
   });
+
+  // Breaks: work on a closed run that restores its plan folder taken as new
+  // work before the plan watch reads it, or a closed run kept through new work.
+  it.each<{ name: string; restoresThePlan: boolean; expected: object }>([
+    {
+      name: 'a write restoring the plan reopens the run',
+      restoresThePlan: true,
+      expected: { workflow: LARGE_ID, stage: 'make' },
+    },
+    {
+      name: 'a code write starts new work',
+      restoresThePlan: false,
+      expected: { workflow: CHECKLIST_WORKFLOW_ID, stage: CHECKLIST_STAGE },
+    },
+  ])(
+    'workResumed_OnAReopeningStage_WaitsForThePlanRead ($name)',
+    async ({ restoresThePlan, expected }) => {
+      const workflow = startWithLarge();
+      await workflow.project.write(PLAN_FILE, PLAN);
+      await workflow.openS1();
+      await workflow.agentEvent(skill('wigley:make', PLAN_DIR));
+      workflow.project.remove(PLAN_DIR);
+      await settled();
+      expect(workflow.lastFlow()?.stage).toBe('closed');
+      const path = restoresThePlan ? PLAN_FILE : '/r/a.ts';
+
+      await workflow.agentEvent({ type: 'turnStarted', at: TURN_START });
+      await workflow.agentEvent({
+        ...EDIT_STARTED,
+        tool: 'Write',
+        summary: path,
+      });
+      if (restoresThePlan) {
+        await workflow.project.write(PLAN_FILE, PLAN);
+      }
+      await workflow.agentEvent({
+        type: 'fileWritten',
+        at: TURN_START,
+        agentId: 'main',
+        path,
+      });
+      await settled();
+
+      expect(workflow.lastFlow()).toMatchObject(expected);
+    },
+  );
 
   it('UnclaimedWork_ClaimedInTurn_StaysFalse', async () => {
     const workflow = startWithLarge();

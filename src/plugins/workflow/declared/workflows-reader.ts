@@ -23,6 +23,7 @@ import {
 import type { FeatureReader, Strategy } from '../../contributions/contract';
 import { CHECKLIST_WORKFLOW, type DeclaredWorkflow } from '../contract';
 import { isTemplateVariable, templateVariables } from './templates';
+import { claimLandingStage } from './triggers';
 
 // A workflow or action id: it travels in a command's short id.
 const ID_PATTERN = /^[A-Za-z][A-Za-z0-9]*$/;
@@ -621,9 +622,8 @@ function checkPredicates(predicates: unknown, path: string, reasons: string[]) {
   });
 }
 
-// Every claimed skill sits in exactly one stage's `skill` trigger, which takes
-// no `when`, and a `from` only when it lists the first stage, by id or through
-// a group, so a claim always enters that stage.
+// Every claimed skill sits in exactly one stage's `skill` trigger, with no
+// `when` and any `from` listing the claim's stage and each finishing stage.
 function checkClaims(
   claims: unknown,
   stages: readonly unknown[],
@@ -635,6 +635,7 @@ function checkClaims(
     reasons.push(`${path}.claims: not an array of skill names`);
     return;
   }
+  const fromMustList = claimFromStageIds(stages);
   claims.forEach((skill, index) => {
     const triggers = skillTriggers(stages, skill, path);
     if (triggers.length !== 1) {
@@ -647,31 +648,29 @@ function checkClaims(
     if (trigger.when !== undefined) {
       reasons.push(`${triggerPath}: the claimed skill ${skill} takes no when`);
     }
-    const firstStage = firstClaimStageId(stages);
-    const listsTheFirstStage =
-      trigger.from === undefined ||
-      listsStage(trigger.from, firstStage, groups);
-    if (!listsTheFirstStage) {
+    const { from } = trigger;
+    const unlisted =
+      from === undefined
+        ? []
+        : fromMustList.filter((id) => !listsStage(from, id, groups));
+    if (unlisted.length > 0) {
       reasons.push(
-        `${triggerPath}: the claimed skill ${skill} takes a from only when it lists ${firstStage}, where a claim lands`,
+        `${triggerPath}: the claimed skill ${skill} takes a from only when it lists where a claim lands and each finishing stage, and it leaves out ${unlisted.join(', ')}`,
       );
     }
   });
 }
 
-// The id of the first stage holding a `skill` trigger, where a claim lands,
-// else of the first stage, as the main half picks it; '' for neither.
-function firstClaimStageId(stages: readonly unknown[]): string {
+// The ids a claimed skill's `from` lists: the stage a claim lands on, where a
+// new run starts, and each stage that finishes, where a re-claim starts one.
+function claimFromStageIds(stages: readonly unknown[]): string[] {
   const objects = stages.filter(isJsonObject);
-  const claimed = objects.find(
-    (stage) =>
-      Array.isArray(stage.enter) &&
-      stage.enter.some(
-        (trigger) => isJsonObject(trigger) && trigger.skill !== undefined,
-      ),
-  );
-  const id = (claimed ?? objects[0])?.id;
-  return typeof id === 'string' ? id : '';
+  const landing: JsonObject | undefined = claimLandingStage(objects);
+  const finishing = objects.filter((stage) => stage.finishes === true);
+  const ids = [landing, ...finishing].map((stage) => stage?.id);
+  return [
+    ...new Set(ids.filter((id): id is string => typeof id === 'string')),
+  ];
 }
 
 // Whether `from` names `stageId` or a group of `groups` holding it.

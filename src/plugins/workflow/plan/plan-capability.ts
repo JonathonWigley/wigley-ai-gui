@@ -63,6 +63,7 @@ const ACTIVITY_SIGNALS: ReadonlySet<string> = new Set([
   'turnEnded',
   'subagentStarted',
   'subagentFinished',
+  'fileWritten',
 ]);
 
 export interface PlanCapability extends Disposable {
@@ -122,10 +123,11 @@ export function startPlanCapability(deps: PlanCapabilityDeps): PlanCapability {
   };
 
   // A finished run's watch closed with its `planGone`: each turn or subagent
-  // start or end checks the plan again and follows it, which reopens a closed
-  // watch, so a plan folder a branch switch brought back is read while the
-  // run still works, however many boundaries passed idle. A turn end whose
-  // plan was read before it folded checks no further.
+  // start or end, and each file write, checks the plan again and follows it,
+  // which reopens a closed watch, so a plan folder a branch switch or a write
+  // brought back is read while the run still works, however many boundaries
+  // passed idle. A turn end whose plan was read before it folded checks no
+  // further.
   const followPlan = (
     { sessionId, before, after, signal }: FoldEvent,
     workflow: DeclaredWorkflow,

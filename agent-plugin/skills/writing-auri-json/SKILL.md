@@ -77,7 +77,7 @@ claimed skills loads (`workflows-and-checklist` skill).
 | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
 | `id`, `label`                        | Unique id; the step's word.                                                                                         |
 | `step`                               | The value `set_workflow_step` enters this stage by. Left out, no report enters it.                                  |
-| `inStepper`, `slot`                  | Default `true`; stages sharing a slot take one place in the stepper.                                                |
+| `inStepper`, `slot`                  | Default `true`; stages sharing a slot take one place in the stepper. `land` is reserved for closing stages: entering one records the stage it came from, kept across `land` stages, for `reopens` to return to. |
 | `status`                             | `busy`, `finishing`, `ready` or `none`.                                                                             |
 | `finishes`, `reopens`                | Entering it ends the run; a `planChanged` while busy returns the flow to the stage it came from.                    |
 | `records`                            | Plan counters to snapshot on entry, for `counterRose`.                                                              |

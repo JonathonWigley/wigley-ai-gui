@@ -6,7 +6,7 @@ import { type ChecklistHookReply, modeOf } from '../declared/checklist-hook';
 export const STALE_LIST_GATE_HOOK = 'workflow.staleListGate';
 
 export interface StaleListGateDeps {
-  // The checklist hook's `stop` reply, the ledger read again first on a tracked list.
+  // The checklist hook's `stop` reply, the ledger read again first.
   checklist(sessionId: string): Promise<ChecklistHookReply>;
   flowOf(sessionId: string): SessionFlow | null;
   stageFinishes(flow: SessionFlow): boolean;
@@ -30,13 +30,19 @@ const NO_BLOCK = { remind: false };
 
 type Running = ChecklistHookReply['running'];
 
-// Answers the stale-list Stop hook: a main agent's stop is blocked at most `MAX_NUDGES` times in a row while its task
-// list shows tasks running past the run's close, every task pending after a main-agent write in the run, or no task
-// running while the turn works.
+// Answers the stale-list Stop hook: a main agent's stop is blocked at most
+// `MAX_NUDGES` times in a row while its task list is stale.
 export function createStaleListGate(deps: StaleListGateDeps): StaleListGate {
   const nudges = new Map<string, number>();
   // Each session's latest live main-agent file write, epoch ms.
   const lastWrites = new Map<string, number>();
+  // Each session's token, dropped by a forget or turn end mid-judgement.
+  const tokens = new Map<string, object>();
+  const tokenOf = (sessionId: string) => {
+    const token = tokens.get(sessionId) ?? {};
+    tokens.set(sessionId, token);
+    return token;
+  };
 
   const judge = async (sessionId: string): Promise<string | null> => {
     const reply = await deps.checklist(sessionId);
@@ -70,16 +76,22 @@ export function createStaleListGate(deps: StaleListGateDeps): StaleListGate {
     },
     turnFinished(sessionId) {
       nudges.delete(sessionId);
+      tokens.delete(sessionId);
     },
     forget(sessionId) {
       nudges.delete(sessionId);
       lastWrites.delete(sessionId);
+      tokens.delete(sessionId);
     },
     handler: async (session, request) => {
       if (modeOf(request) !== 'stop') {
         return NO_BLOCK;
       }
+      const token = tokenOf(session.id);
       const line = await judge(session.id);
+      if (tokens.get(session.id) !== token) {
+        return NO_BLOCK;
+      }
       const count = nudges.get(session.id) ?? 0;
       if (line === null || count >= MAX_NUDGES) {
         nudges.delete(session.id);
@@ -128,7 +140,8 @@ function closeLine(running: Running): string {
   );
 }
 
-// Whether the main agent's latest write falls in the flow's current run: any write when no run switch is recorded.
+// Whether the main agent's latest write falls in the flow's current run; any
+// write when no run switch is recorded.
 function wroteInRun(lastWrite: number | undefined, flow: SessionFlow): boolean {
   if (lastWrite === undefined) {
     return false;

@@ -549,29 +549,66 @@ describe('sample workflows › Medium fix cycles', () => {
     expect(medium.fixCycles?.(flow)).toBe(2);
   });
 
-  it.each([
+  // Breaks: an entry to fix uncounted or counted twice, or a reload of
+  // wigley:medium mid-run that zeroes the count.
+  it.each<{
+    name: string;
+    from: string;
+    fix: number;
+    signals: WorkflowSignal[];
+    stage: string;
+    cycles: number;
+  }>([
     {
       name: 'review then fix',
       from: 'review',
       fix: 0,
-      steps: ['fix'],
+      signals: [step('fix')],
+      stage: 'fix',
       cycles: 1,
     },
     {
       name: 'fix, review, fix',
       from: 'fix',
       fix: 1,
-      steps: ['review', 'fix'],
+      signals: [step('review'), step('fix')],
+      stage: 'fix',
       cycles: 2,
     },
-    { name: 'fix then fix', from: 'fix', fix: 1, steps: ['fix'], cycles: 1 },
-  ])('fixCycles: $name', ({ from, fix, steps, cycles }) => {
+    {
+      name: 'fix then fix',
+      from: 'fix',
+      fix: 1,
+      signals: [step('fix')],
+      stage: 'fix',
+      cycles: 1,
+    },
+    {
+      name: 'a wigley:medium reload in fix',
+      from: 'fix',
+      fix: 2,
+      signals: [skill('wigley:medium')],
+      stage: 'fix',
+      cycles: 2,
+    },
+    {
+      name: 'a second Medium ask after done',
+      from: 'done',
+      fix: 2,
+      signals: [skill('wigley:medium')],
+      stage: 'interview',
+      cycles: 0,
+    },
+  ])('fixCycles: $name', ({ from, fix, signals, stage, cycles }) => {
     const flow = foldMedium(
       flowOf(MEDIUM.id, from, { counters: { fix } }),
-      steps.map(step),
+      signals,
     );
 
-    expect(medium.fixCycles?.(flow)).toBe(cycles);
+    expect({ stage: flow.stage, cycles: medium.fixCycles?.(flow) }).toEqual({
+      stage,
+      cycles,
+    });
   });
 
   it('fixCycles_OtherStep_KeepsTheCount', () => {
@@ -586,14 +623,6 @@ describe('sample workflows › Medium fix cycles', () => {
     });
   });
 
-  it('fixCycles_SecondMediumAsk_CountsFromZero', () => {
-    const after = foldMedium(
-      flowOf(MEDIUM.id, 'done', { counters: { fix: 2 } }),
-      [skill('wigley:medium')],
-    );
-
-    expect(medium.fixCycles?.(after)).toBe(0);
-  });
 });
 
 describe('sample workflows › page halves', () => {

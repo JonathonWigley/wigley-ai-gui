@@ -122,10 +122,9 @@ export const PLAN_READ_WAIT_MS = 5_000;
 // events would have, folds a re-attach's replay only past the flow's last save,
 // marks a live turn with agent work on the Checklist flow as unclaimed work
 // while a registered workflow `flagsUnclaimedWork`, folds `workResumed` at the
-// first work (a call `TurnWork.didResumeWork` counts, or a main-agent file
-// write) of a live turn that started on a stage that finishes, while the stage
-// still finishes, tells each observer every
-// fold, open, close and replay, contributes `set_workflow_step` while a
+// first work of a live turn that started on a finishing stage, tells each
+// observer every fold, open, close and replay, contributes `set_workflow_step`
+// while a
 // workflow has a reportable stage, which lists every workflow's stages'
 // `reportedAs` and moves a flow only by its own workflow's, watches each open
 // flow's `intake` task ledger and folds each read that changed it as
@@ -152,9 +151,8 @@ export const PLAN_READ_WAIT_MS = 5_000;
 // session opens until its flow goes, folds a `/clear` (chat's
 // `sessionCleared`) as `conversationCleared`, answers the `workflow.checklist`
 // hook and the `workflow.approvalStop` hook (a classifier-denied turn that ends
-// with no form open, sent back once) and the `workflow.staleListGate` hook (a
-// stop blocked at most twice in a row while the task list is stale), runs declared actions for the page and
-// the auto-start countdown, and
+// with no form open, sent back once) and the `workflow.staleListGate` hook,
+// runs declared actions for the page and the auto-start countdown, and
 // logs the `autoStart` setting on each settings change. Folds each declared
 // workflow's plan through the plan capability, and once flows load runs its
 // plan watch, `set_workflow_plan` and plan report files. A live turn end of a
@@ -586,7 +584,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     const planFormatOf = (flow: SessionFlow) =>
       enabled.workflowOf(flow)?.planFormat ?? null;
 
-    // Folds a plan signal; a changed box or running task touches the turn's list.
+    // Folds a plan signal, touching the turn's list or settling resumed work.
     const applyPlanSignal = (
       sessionId: string,
       signal: WorkflowSignal,
@@ -603,7 +601,25 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       ) {
         turnWork.touchList(sessionId);
       }
+      const isPlanRead =
+        signal.type === 'planChanged' || signal.type === 'planGone';
+      const resumedTurn = turnsStartedFinished.get(sessionId);
+      if (
+        isPlanRead &&
+        resumedTurn !== undefined &&
+        after !== null &&
+        wroteInTurn(after)
+      ) {
+        resumedTurn.planReadAfterWrite = true;
+        foldResumedWork(sessionId, clock.now(), false);
+      }
     };
+
+    // Whether the flow sits in a stage that a busy plan change reopens.
+    const stageReopens = (flow: SessionFlow) =>
+      enabled.workflowOf(flow)?.decl.stages.find(
+        (held) => held.id === flow.stage,
+      )?.reopens === true;
 
     // Replaces fields of the session's flow with no fold, keeping the save
     // time.
@@ -798,7 +814,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     events.on('sessions.ended', forgetApprovalStop);
     events.on('chat.sessionClosed', forgetApprovalStop);
     events.on('chat.sessionCleared', forgetApprovalStop);
-    // The stale-list gate, with the live main-agent writes it reads and the turn ends that reset its streak.
+    // The stale-list gate, with the live writes it reads and its streak resets.
     const staleListGate = createStaleListGate({
       checklist: (sessionId) =>
         checklistReplyOf(checklistDeps, sessionId, 'stop'),
@@ -935,9 +951,11 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         waitBehind(sessionId, folding);
       }
     };
-    // Sessions whose current live turn started on a stage that finishes its
-    // run and has not resumed work yet.
-    const turnsStartedFinished = new Set<string>();
+    // Live turns started on a finishing stage with no resumed work folded yet.
+    const turnsStartedFinished = new Map<
+      string,
+      { planReadAfterWrite: boolean }
+    >();
     events.on('sessions.hostSessionChanged', ({ id, info }) => {
       const hostSessionId = info.sessionId;
       void whenReady(
@@ -989,24 +1007,29 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       const startsFinished =
         signal.type === 'turnStarted' && flow !== null && stageFinishes(flow);
       if (startsFinished) {
-        turnsStartedFinished.add(sessionId);
+        turnsStartedFinished.set(sessionId, { planReadAfterWrite: false });
       } else if (signal.type === 'turnStarted' || signal.type === 'turnEnded') {
         turnsStartedFinished.delete(sessionId);
       }
     };
 
-    // Folds `workResumed` at the first work of a live turn that started on a
-    // finishing stage, while the stage still finishes; a Bash call alone is no
-    // such work.
-    const foldResumedWork = (sessionId: string, at: number) => {
+    // Folds `workResumed` at a turn's first work on a finishing stage.
+    const foldResumedWork = (
+      sessionId: string,
+      at: number,
+      turnEnds: boolean,
+    ) => {
       const flow = store.get(sessionId);
-      if (flow === null || !turnsStartedFinished.has(sessionId)) {
+      const resumedTurn = turnsStartedFinished.get(sessionId);
+      if (flow === null || resumedTurn === undefined) {
         return;
       }
-      const wroteAFile = flow.turnFacts.some(
-        (fact) => fact.type === 'fileWritten',
-      );
-      if (!turnWork.didResumeWork(sessionId) && !wroteAFile) {
+      if (!turnWork.didResumeWork(sessionId) && !wroteInTurn(flow)) {
+        return;
+      }
+      const waitsForThePlanRead =
+        stageReopens(flow) && !turnEnds && !resumedTurn.planReadAfterWrite;
+      if (waitsForThePlanRead) {
         return;
       }
       turnsStartedFinished.delete(sessionId);
@@ -1064,12 +1087,12 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         });
       });
 
-    // Folds the agent event's signals in order, then a live event's resumed
-    // work. A live turn end waits for the
-    // plan watch's read of the plan its flow follows, within the wait limit,
-    // then folds with the signals after it: returns that wait, else null once
-    // all folded. A read that fails is logged by the plan watch, and the turn
-    // end still folds; a read past the limit signals its plan when it lands.
+    // Folds the agent event's signals in order, a live event's resumed work
+    // last and a live turn end's first. A live turn end waits for the plan
+    // watch's read of the plan its flow follows, within the wait limit, then
+    // folds with the signals after it: returns that wait, else null once all
+    // folded. A read that fails is logged by the plan watch, and the turn end
+    // still folds; a read past the limit signals its plan when it lands.
     const foldAgentEvent = ({
       sessionId,
       hostSessionId,
@@ -1089,25 +1112,28 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       const fromCurrentHost = store.hostIdOf(sessionId) === hostSessionId;
       const signals = signalOf(event, flow, fromCurrentHost, services.paths);
       for (const [index, signal] of signals.entries()) {
-        const planRead =
-          signal.type === 'turnEnded' && !replayed
-            ? (planCapability?.readPlanBeforeTurnEnd(sessionId) ?? null)
-            : null;
+        const endsALiveTurn = signal.type === 'turnEnded' && !replayed;
+        const planRead = endsALiveTurn
+          ? (planCapability?.readPlanBeforeTurnEnd(sessionId) ?? null)
+          : null;
         if (planRead !== null) {
           return planReadOrWaitLimit(sessionId, planRead).then(() => {
             if (isStopped || store.get(sessionId) === null) {
               return;
             }
+            foldResumedWork(sessionId, event.at, true);
             for (const rest of signals.slice(index)) {
               foldAgentSignal(sessionId, rest, event.at, replayed);
             }
-            foldResumedWork(sessionId, event.at);
           });
+        }
+        if (endsALiveTurn) {
+          foldResumedWork(sessionId, event.at, true);
         }
         foldAgentSignal(sessionId, signal, event.at, replayed);
       }
       if (!replayed) {
-        foldResumedWork(sessionId, event.at);
+        foldResumedWork(sessionId, event.at, false);
       }
       return null;
     };
@@ -1270,3 +1296,8 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     };
   },
 };
+
+// Whether the main agent wrote a file in the flow's current turn.
+function wroteInTurn(flow: SessionFlow): boolean {
+  return flow.turnFacts.some((fact) => fact.type === 'fileWritten');
+}

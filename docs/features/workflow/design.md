@@ -77,7 +77,7 @@ and the level-skill checks from `main/level-selftest-script.ts`.
 | cold read | the agent reports `cold_read` in a feature run | Cold read, running or paused | `Cold read · running` | none | Open plan, once a plan is written |
 | plan ready | in explore, interview, plan or cold read, a turn ends or the plan changes while the session's `plan-*/plan.md` holds a box under Tasks and no turn or subagent runs | Make, ready; held for the manager's review while a manager presents the worker (§ Review hold) | `Make · ready`, `Make · plan approval` or `Make · revising` | Clear & make (Cancel during the countdown), Make in new session | Open plan |
 | make | `wigley:make` starts in primer, idle, a feature run, make or closed (or claims the flow from another workflow); the agent reports `make` in review or fix | Make, running or paused | `Make · running 3/8`, counting every box but the final verification task, which make runs after its review | none | Resume make, Open plan |
-| review | `wigley:review` starts in make or fix; the agent reports `review` in make or fix; or, in make, the plan's Run log gains a review round logged after make started (Resume make from review stays in make until the next round) | Review, running or paused | `Review · running · round 2` | none | Resume make, Open plan |
+| review | `wigley:review` starts in make or fix; the agent reports `review` in make or fix; or, in make, the plan's Run log gains a review round logged after make started (Resume make from review, fix or land keeps the stage until make reports its step) | Review, running or paused | `Review · running · round 2` | none | Resume make, Open plan |
 | fix | the agent reports `fix` in make or review | Fix, running or paused | `Fix · running · cycle 2` | none | Resume make, Open plan |
 | land | `wigley:wrap-up` starts, or the agent reports `close`, in make, review or fix: the run's test gate, live checks and wrap-up before the plan folder goes | Close, running or paused | `Close · running` | none | Open plan |
 | closed | in make, review, fix or land, a plan folder that was read goes missing (`wigley:make` naming a folder not written yet waits in make for its `plan.md`) | Close, running while a turn or subagent runs, then done | `Close · done · 9/9` | Retro | Dismiss |
@@ -85,7 +85,8 @@ and the level-skill checks from `main/level-selftest-script.ts`.
 A **feature run** is the stages explore, interview, plan, cold read and plan ready. A report moves the flow only from
 one of them. A session in no workflow starts at no stage: Large's flow enters idle only through a handed-off plan or
 Dismiss. `wigley:make` starting claims the flow for Large when another workflow or none holds it, and moves a Large flow
-to make from primer, idle, a feature run, make or closed; a reload in review, fix or land keeps the stage. `land` shares
+to make from primer, idle, a feature run, make or closed; a reload in review, fix or land keeps the stage, so Resume
+make from review, fix or land keeps the stage until make reports its step. `land` shares
 its trail slot with closed, so the trail ends at one Close. A standalone `wigley:explore` or `wigley:review` shows its level and trail through the level
 skill that started the run.
 
@@ -102,7 +103,7 @@ Running means the flow is busy: a turn or a subagent at any depth runs. A permis
 - **Dismiss** returns a closed session to idle. A closed session also leaves on its next flow skill, and goes back to
   the stage it closed from (make, review or fix) when its plan folder is read again while its turn or a subagent
   runs: the folder left with a branch switch or checkout and came back, so the run never ended. A closed session reads
-  its plan folder again at each turn or subagent start or end.
+  its plan folder again at each turn or subagent start or end and each file write.
 
 The last `plan.md` written in a session is its plan. `wigley:make`'s argument names the plan when it is a plan
 folder. Only the main agent moves the stage, with one exception: a subagent's write of a `plan-*/plan.md` names the
@@ -312,15 +313,17 @@ else on the flow's identity (`movedUpFrom` stays), and its stage rules may resta
 skill, the lowest `order` wins (Small 10, Medium 20, Large 30, Spike 40).
 
 A claimed skill's trigger takes no `when`, and a `from` only when it lists the workflow's first stage (the first stage
-holding a `skill` trigger, where a claim from another workflow lands), so a claim always enters it. The wigley
-plugin's level skills list their first stage and their finishing stages, so a reload mid-run (after a compaction, or a
-brief that tells the agent to read the skill again) keeps the stage, and a new ask after a finished run starts over.
+holding a `skill` trigger, where a claim from another workflow lands) and each stage that `finishes`, so a claim always
+enters the first stage and a new ask after a finished run starts over. A reload mid-run (after a compaction, or a
+brief that tells the agent to read the skill again) from a stage the `from` leaves out keeps the stage and its
+`resetOn: claim` counters: those reset only when the claimed skill's trigger enters its stage.
 
 **Inferred steps.** Agents often leave steps unreported, so the app also moves the stage on facts it already sees.
 Each is a trigger in `auri.json`, read by `declared/triggers.ts`:
 
-- `{ "event": "fileWritten" }` matches the main agent's file write. Small, Medium and Spike enter Make on the first
-  write from their first stage.
+- `{ "event": "fileWritten" }` matches the main agent's file write inside the session's project folder, so a brief
+  written to a scratchpad outside it moves nothing. Small, Medium and Spike enter Make on the first write from their
+  first stage.
 - `{ "tool": "<app tool>" }` matches the main agent's call of one of the app's own tools, by its bare name. A form
   (`ask_round`) enters Interview: Spike's from make or review, a new ask's interview, and Large's from explore.
 - `wigley:review` and `wigley:wrap-up` are `skill` triggers: review enters Review, and wrap-up enters Close (`land`),
@@ -377,8 +380,11 @@ earlier run's unticked tasks in the task ledger.
 A claim and resumed work switch a base row's run as any session's: only a `/clear` leaves a base row's run as it is.
 
 **Resumed work.** Main notes, at each live turn start, whether the flow's stage `finishes`. At the turn's first work
-(`TurnWork.didWork`: a main-agent `work` tool call the harness did not mark `readsOnly`), when that holds and the stage
-still finishes, it folds `workResumed` with the turn's start time. The fold returns the flow to the Checklist flow
+(`TurnWork.didResumeWork`: a main-agent `work` tool call the harness did not mark `readsOnly`, other than `Bash`; or a
+main-agent file write in `flow.turnFacts`), when that holds and the stage still finishes, it folds `workResumed` with
+the turn's start time. On a stage that `reopens`, the fold waits for the plan watch's read after the turn's first
+main-agent file write, or for the turn's end (after its plan read): work that restores the plan folder reopens the run
+to the stage it closed from rather than starting new work. The fold returns the flow to the Checklist flow
 (its stage, no plan, empty counters, `movedUpFrom` null, `checklistReported` false) and switches the run, so the new
 work gets a fresh list carrying the tasks added since the turn began, and the turn's end tags it `No workflow` as any
 unclaimed work. A turn that only reads (a question answered, a subagent's result read) keeps the finished run. A level
