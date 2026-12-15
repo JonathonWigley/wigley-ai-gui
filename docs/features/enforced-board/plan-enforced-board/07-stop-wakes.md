@@ -1,6 +1,6 @@
 # 07 — Worker stops wake only on silence
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · changes when a resting manager starts, across stop-reports' async settle and stall paths, the mailbox event contract and the delivery policy
 Wave: 1 · Depends on: none
@@ -192,3 +192,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit 8dbca7301 · proof: Diff read: every Produces line present in contract.ts, policy.ts, stop-reports.ts and stop-gate.ts; start.ts wires reports.started and planHeld; typecheck passes · concerns: design.md 126-140 (worker-stop-gates) still counts a ticked plan box and only its own manager's hold, words the silent line differently; worker-ended records saved before this change carry no needsManager; multi-line comments (createStopReports, StoppedWorker/EventData, TerminalAction, terminalActionOf, missingOf, closeWindow); no start.test row pins reports.started or planHeld wiring; an open form while own work runs now arms the stall timer; facts and mail deadlines both 2000 ms
