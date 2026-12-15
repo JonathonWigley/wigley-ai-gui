@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.90.0 — 2026-12-15
+
 ### Removed
 
 - The forms page's notices stop is gone, and a form that still sends notices is refused.
