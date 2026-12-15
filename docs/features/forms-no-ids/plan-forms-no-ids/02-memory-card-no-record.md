@@ -1,6 +1,6 @@
 # 02 — The Memory Review card draws no record id
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · removes one input field; follows `findingCard`'s input pattern in `src/shared/page/ui/finding-card.ts`
 Wave: 2 · Depends on: 01 (both edit `agent-plugin/scripts/relay/README.md` and `CHANGELOG.md`)
@@ -69,3 +69,7 @@ Tests:
 
 Done when: compiles; the test gate runs the tests above; `npm run lint` passes.
 Commit: one commit for the group
+
+## Proof
+
+Commit 5d2f71c98, c1f6a3e99 · proof: diff read: MemoryReviewCardInput without record in both files, builders stop passing it, doc lines rewritten; typecheck passed after the quoting fix · concerns: doc wording beside the Record block's Possibly stale tag chosen by implementer

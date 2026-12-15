@@ -1,6 +1,6 @@
 # 03 — Doc re-read
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · doc-only re-read against committed code
 Wave: 3 · Depends on: 01, 02 (reads their committed code)
