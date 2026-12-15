@@ -2,6 +2,7 @@
 // from its triggers (docs/features/feature-contributions/design.md § Triggers).
 // Pure.
 
+import { MAIN_AGENT_ID } from '../../../contracts/agent';
 import type {
   PredicateDecl,
   StageDecl,
@@ -26,7 +27,9 @@ export interface TriggerMatch {
 // The stage `signal` moves `flow` to in `workflow`, null for none: first the
 // reopen rule, then each stage in array order and its triggers in order, the
 // first match winning. A `skill` trigger matches while the flow is in its
-// stage; a `step` or `event` trigger does not.
+// stage; a `step`, `event` or `tool` trigger does not. A `fileWritten` event
+// trigger or a `tool` trigger matches only the main agent's fact, and never
+// while a step the agent reported this turn holds.
 export function matchTrigger(
   flow: SessionFlow,
   signal: WorkflowSignal,
@@ -128,7 +131,7 @@ function triggerMatches(
   const signalMatches =
     'skill' in trigger
       ? startsSkill(signal, trigger.skill)
-      : !isInStage && nonSkillMatches(trigger, signal, decl);
+      : !isInStage && nonSkillMatches(trigger, flow, signal, decl);
   return (
     signalMatches &&
     isFrom(trigger.from, flow, decl) &&
@@ -138,6 +141,7 @@ function triggerMatches(
 
 function nonSkillMatches(
   trigger: Exclude<TriggerDecl, { skill: string }>,
+  flow: SessionFlow,
   signal: WorkflowSignal,
   decl: WorkflowDecl,
 ): boolean {
@@ -149,7 +153,20 @@ function nonSkillMatches(
       )
     );
   }
+  if ('tool' in trigger) {
+    return (
+      !flow.stepReportedInTurn &&
+      signal.type === 'appToolCalled' &&
+      signal.tool === trigger.tool
+    );
+  }
   switch (trigger.event) {
+    case 'fileWritten':
+      return (
+        !flow.stepReportedInTurn &&
+        signal.type === 'fileWritten' &&
+        signal.agentId === MAIN_AGENT_ID
+      );
     case 'turnEnded':
     case 'planChanged':
     case 'planGone':

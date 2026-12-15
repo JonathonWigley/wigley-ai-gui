@@ -85,6 +85,37 @@ function largeWithSecondExploreTrigger(): DeclaredWorkflow {
   return workflow;
 }
 
+const SMALL = sampleDeclared('small');
+
+function smallIn(stage: string, fields: Partial<SessionFlow> = {}) {
+  return { ...newFlow('s1', '/r'), workflow: SMALL.id, stage, ...fields };
+}
+
+// The Large example with `make` also entered on any `ask_round` call.
+function largeWithMakeToolTrigger(): DeclaredWorkflow {
+  const workflow = sampleDeclared('large');
+  const make = workflow.decl.stages.find(({ id }) => id === 'make');
+  make?.enter.push({ tool: 'ask_round' });
+  return workflow;
+}
+
+// A plan holding one review round that make's entry has not recorded.
+const ROUND_UNRECORDED = samplePlan(
+  progress({ counters: { reviewRounds: 1 } }),
+  { snapshots: { reviewRounds: 0 } },
+);
+
+const appTool = (tool: string): WorkflowSignal => ({
+  type: 'appToolCalled',
+  tool,
+});
+
+const written = (agentId: string): WorkflowSignal => ({
+  type: 'fileWritten',
+  path: '/r/a.ts',
+  agentId,
+});
+
 describe('buildMainWorkflow › trigger rules', () => {
   it.each<{
     name: string;
@@ -94,10 +125,68 @@ describe('buildMainWorkflow › trigger rules', () => {
     expected: Partial<SessionFlow>;
   }>([
     {
-      name: 'an own skill re-enters its stage and clears the plan again',
+      name: 'an own skill outside its from keeps the stage and the plan',
       flow: largeIn('explore'),
       signal: skill('wigley:feature'),
-      expected: { stage: 'explore', plan: null },
+      expected: { stage: 'explore', plan: samplePlan(progress({})) },
+    },
+    {
+      name: 'a tool trigger matches a main call of its tool',
+      flow: largeIn('explore'),
+      signal: appTool('ask_round'),
+      expected: { stage: 'interview' },
+    },
+    {
+      name: 'a tool trigger does not match another tool',
+      flow: largeIn('explore'),
+      signal: appTool('send_message'),
+      expected: { stage: 'explore' },
+    },
+    {
+      name: 'a tool trigger does not match after a step report this turn',
+      flow: largeIn('explore', { stepReportedInTurn: true }),
+      signal: appTool('ask_round'),
+      expected: { stage: 'explore' },
+    },
+    {
+      name: 'a tool trigger does not match in its own stage',
+      workflow: largeWithMakeToolTrigger(),
+      flow: largeIn('make', { plan: ROUND_UNRECORDED }),
+      signal: appTool('ask_round'),
+      expected: { stage: 'make', plan: ROUND_UNRECORDED },
+    },
+    {
+      name: "a fileWritten trigger matches the main agent's write",
+      workflow: SMALL,
+      flow: smallIn('scope'),
+      signal: written('main'),
+      expected: { stage: 'build' },
+    },
+    {
+      name: "a fileWritten trigger does not match a subagent's write",
+      workflow: SMALL,
+      flow: smallIn('scope'),
+      signal: written('a1'),
+      expected: { stage: 'scope' },
+    },
+    {
+      name: 'a fileWritten trigger does not match after a step report this turn',
+      workflow: SMALL,
+      flow: smallIn('scope', { stepReportedInTurn: true }),
+      signal: written('main'),
+      expected: { stage: 'scope' },
+    },
+    {
+      name: 'land keeps the stage it was entered from',
+      flow: largeIn('review'),
+      signal: skill('wigley:wrap-up'),
+      expected: { stage: 'land', enteredFrom: 'review' },
+    },
+    {
+      name: 'closed entered from land keeps where land was entered from',
+      flow: largeIn('land', { enteredFrom: 'review' }),
+      signal: { type: 'planGone' },
+      expected: { stage: 'closed', enteredFrom: 'review' },
     },
     {
       name: 'a step trigger does not match in its own stage',
@@ -245,7 +334,7 @@ describe('buildMainWorkflow › trigger rules', () => {
 });
 
 describe('buildMainWorkflow › counters', () => {
-  it('TwoFixesFromReview_CountTwo_AndANewClaimResets', () => {
+  it('TwoFixesFromReview_CountTwo_AndANewRunResets', () => {
     const medium = sampleDeclared('medium');
     const inReview: SessionFlow = {
       ...newFlow('s1', '/r'),
@@ -260,7 +349,9 @@ describe('buildMainWorkflow › counters', () => {
       step('fix'),
     ]);
     const fixStage = medium.decl.stages.find(({ id }) => id === 'fix');
-    const restarted = folds(medium, twice, [skill('wigley:medium')]);
+    const restarted = folds(medium, { ...twice, stage: 'done' }, [
+      skill('wigley:medium'),
+    ]);
 
     expect(twice.counters).toEqual({ fix: 2 });
     expect(renderTemplate(fixStage?.progress ?? '', twice)).toBe(' · cycle 2');

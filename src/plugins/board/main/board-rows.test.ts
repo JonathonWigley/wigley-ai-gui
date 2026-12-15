@@ -95,6 +95,8 @@ function flow(
     base: null,
     review: null,
     reviewSendBacks: {},
+    stepReportedInTurn: false,
+    turnFacts: [],
     ...fields,
   };
 }

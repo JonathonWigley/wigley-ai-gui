@@ -148,7 +148,8 @@ export type TriggerDecl =
       from?: string[];
       when?: PredicateDecl[];
       clearsPlan?: true;
-    };
+    }
+  | { tool: string; from?: string[]; when?: PredicateDecl[] };
 
 export type PredicateDecl =
   | (typeof NAMED_PREDICATES)[number]

@@ -257,14 +257,46 @@ describe('workflowsReader', () => {
       reason: '[0].flagsUnclaimedWork: not true',
     },
     {
-      name: "a claimed skill's trigger with from",
+      name: "a claimed skill's from without the stage a claim lands on",
       section: largeWith((decl) => {
         stage(decl, PRIMER).enter = [
           { skill: 'wigley:feature-primer', from: ['idle'] },
         ];
       }),
       reason:
-        '[0].stages[1].enter[0]: the claimed skill wigley:feature-primer takes no from and no when',
+        '[0].stages[1].enter[0]: the claimed skill wigley:feature-primer takes a from only when it lists primer, where a claim lands',
+    },
+    {
+      name: "a claimed skill's trigger with when",
+      section: largeWith((decl) => {
+        stage(decl, PRIMER).enter = [
+          { skill: 'wigley:feature-primer', when: ['idle'] },
+        ];
+      }),
+      reason:
+        '[0].stages[1].enter[0]: the claimed skill wigley:feature-primer takes no when',
+    },
+    {
+      name: 'a tool trigger with a step',
+      section: largeWith((decl) => {
+        stage(decl, INTERVIEW).enter.push({
+          tool: 'ask_round',
+          step: 'interview',
+        } as never);
+      }),
+      reason:
+        '[0].stages[3].enter[2]: not exactly one of skill, step, event and tool',
+    },
+    {
+      name: 'a tool trigger with clearsPlan',
+      section: largeWith((decl) => {
+        stage(decl, INTERVIEW).enter.push({
+          tool: 'ask_round',
+          clearsPlan: true,
+        } as never);
+      }),
+      reason:
+        '[0].stages[3].enter[2].clearsPlan: a tool trigger takes no clearsPlan',
     },
     {
       name: 'an empty key',
@@ -310,6 +342,29 @@ describe('workflowsReader', () => {
       name: 'a review with no subject',
       section: largeReviewWith((review) => {
         delete review.subject;
+      }),
+    },
+    {
+      name: 'a tool trigger',
+      section: largeWith((decl) => {
+        stage(decl, MAKE).enter.push({ tool: 'ask_round', from: ['review'] });
+      }),
+    },
+    {
+      name: "a claimed skill's from listing the stage a claim lands on",
+      section: largeWith((decl) => {
+        stage(decl, PRIMER).enter = [
+          { skill: 'wigley:feature-primer', from: ['primer', 'idle'] },
+        ];
+      }),
+    },
+    {
+      name: "a claimed skill's from naming a group holding that stage",
+      section: largeWith((decl) => {
+        decl.groups = { ...decl.groups, start: ['primer', 'idle'] };
+        stage(decl, PRIMER).enter = [
+          { skill: 'wigley:feature-primer', from: ['start'] },
+        ];
       }),
     },
   ])('Read_$name_Passes', ({ section }) => {

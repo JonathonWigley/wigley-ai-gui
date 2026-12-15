@@ -96,7 +96,11 @@ const CLAIMED: WorkflowSignal = {
   argsPath: null,
 };
 
-const FILE_WRITTEN: WorkflowSignal = { type: 'fileWritten', path: '/r/a.ts' };
+const FILE_WRITTEN: WorkflowSignal = {
+  type: 'fileWritten',
+  path: '/r/a.ts',
+  agentId: 'main',
+};
 
 describe('createRunWriter', () => {
   // Breaks: a failed write never retried, retried on every agent event, or

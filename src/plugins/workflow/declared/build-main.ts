@@ -135,10 +135,15 @@ function claimResetCounters(
   return reset;
 }
 
+// The stepper slot of a run's closing stages.
+const LAND_SLOT = 'land';
+
 // What the stage rules' match does to the rest of the flow: `clearsPlan`
 // drops the plan, a stage change stops the countdown and counts into a
-// counter's stage, a trigger into a finishing stage keeps where it came from,
-// and a trigger into a `records` stage snapshots its plan counters.
+// counter's stage, a trigger into a finishing or `land`-slot stage keeps
+// where it came from (from a `land`-slot stage, the stage that one was
+// entered from), and a trigger into a `records` stage snapshots its plan
+// counters.
 function afterMatch(
   before: SessionFlow,
   next: SessionFlow,
@@ -161,8 +166,12 @@ function afterMatch(
     after.countdownEndsAt = null;
     after.counters = countedInto(next.counters, next.stage, workflow);
   }
-  if (changed && byTrigger && entered?.finishes === true) {
-    after.enteredFrom = before.stage;
+  const left = workflow.decl.stages.find((stage) => stage.id === before.stage);
+  const leftALandStage = left?.slot === LAND_SLOT;
+  const recordsWhereFrom =
+    entered?.finishes === true || entered?.slot === LAND_SLOT;
+  if (changed && byTrigger && recordsWhereFrom) {
+    after.enteredFrom = leftALandStage ? before.enteredFrom : before.stage;
   }
   if (byTrigger && match.stage.records !== undefined && after.plan !== null) {
     after.plan = snapshotted(after.plan, match.stage.records);

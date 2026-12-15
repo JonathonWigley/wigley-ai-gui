@@ -777,6 +777,9 @@ const activeFor = (totalMs: number): ActiveTime => ({ totalMs, since: null });
 
 const FINISH: WorkflowSignal = { type: 'stepReported', step: 'done' };
 
+// A live turn's start, five seconds in.
+const TURN_START = 5_000;
+
 // A workflow that claims `x:stub` and finishes on `FINISH`, or on a turn's end.
 function finishingWorkflow(fields: Partial<MainWorkflow> = {}): MainWorkflow {
   return stubWorkflow({
@@ -1353,8 +1356,8 @@ describe('workflowMainPart', () => {
   });
 
   // Breaks: a replayed claim folded before the manager part set the row's
-  // base, closing the manager's ledger.
-  it('HoldFoldsUntil_AReplayedClaimBeforeTheBase_WritesNoRun', async () => {
+  // base.
+  it('HoldFoldsUntil_AReplayedClaimBeforeTheBase_FoldsUnderTheBase', async () => {
     const workflow = startSmallAndMedium();
     let releaseHold: () => void = () => undefined;
     workflow.exported().holdFoldsUntil(
@@ -1371,8 +1374,11 @@ describe('workflowMainPart', () => {
     releaseHold();
     await settled();
 
-    expect(workflow.taskRuns()).toEqual([]);
-    expect(workflow.lastFlow()?.base).toEqual(MANAGING);
+    expect(workflow.taskRuns()).toEqual([runArgs('Small')]);
+    expect(workflow.lastFlow()).toMatchObject({
+      base: MANAGING,
+      workflow: 'small',
+    });
   });
 
   // Breaks: a switch decided before a restart and never written.
@@ -1402,17 +1408,19 @@ describe('workflowMainPart', () => {
     });
   });
 
-  // Breaks: a manager's ledger closed by a claim or a clear.
-  it('RunSwitch_FlowWithABase_WritesNoRun', async () => {
+  // Breaks: a manager's claim that writes no run, or a manager's ledger closed
+  // by a clear.
+  it('RunSwitch_FlowWithABase_WritesTheClaimsRunAndNoClearRun', async () => {
     const workflow = startSmallAndMedium();
     workflow.scriptTasks([]);
+    workflow.scriptRun('Small', RUN_STARTED);
     await workflow.openS1();
     workflow.exported().setBase('s1', MANAGING);
 
     await workflow.agentEvent(skill('x:small', ''));
     await workflow.clearConversation();
 
-    expect(workflow.taskRuns()).toEqual([]);
+    expect(workflow.taskRuns()).toEqual([runArgs('Small')]);
   });
 
   it('StepTool_LaunchedHeadlessTurnedOffBeforeTheFirstCall_OffNoteOnTheFirstResult', async () => {
@@ -1898,6 +1906,83 @@ describe('workflowMainPart', () => {
       workflow: CHECKLIST_WORKFLOW_ID,
     });
   });
+
+  // Breaks: a finished run kept through new work, or a new run started by a
+  // read, a shell call, a replay or work on a run that finished mid-turn.
+  it.each<{
+    name: string;
+    finishedBeforeTheTurn: boolean;
+    events: AgentEvent[];
+    replayed?: boolean;
+    expected: Partial<SessionFlow>;
+  }>([
+    {
+      name: 'an edit on a finished run starts a new run',
+      finishedBeforeTheTurn: true,
+      events: [EDIT_STARTED],
+      expected: {
+        workflow: CHECKLIST_WORKFLOW_ID,
+        stage: CHECKLIST_STAGE,
+        runStart: {
+          seq: 2,
+          label: 'new work',
+          kind: 'workflow',
+          carrySince: TURN_START,
+          written: true,
+        },
+      },
+    },
+    {
+      name: 'a read only keeps it finished',
+      finishedBeforeTheTurn: true,
+      events: [{ ...EDIT_STARTED, tool: 'Read', readsOnly: true }],
+      expected: { workflow: 'stub', stage: 'done' },
+    },
+    {
+      name: 'a shell call only keeps it finished',
+      finishedBeforeTheTurn: true,
+      events: [{ ...EDIT_STARTED, tool: 'Bash' }],
+      expected: { workflow: 'stub', stage: 'done' },
+    },
+    {
+      name: 'work after a finish mid-turn keeps it finished',
+      finishedBeforeTheTurn: false,
+      events: [{ ...EDIT_STARTED, tool: 'Bash' }, EDIT_STARTED],
+      expected: { workflow: 'stub', stage: 'done' },
+    },
+    {
+      name: 'a replayed turn keeps it finished',
+      finishedBeforeTheTurn: true,
+      events: [EDIT_STARTED],
+      replayed: true,
+      expected: { workflow: 'stub', stage: 'done' },
+    },
+  ])(
+    'workResumed_FoldsOnlyAtTheFirstWorkOfATurnStartedFinished ($name)',
+    async ({ finishedBeforeTheTurn, events, replayed = false, expected }) => {
+      const workflow = startWorkflowPart();
+      workflow.exported().addWorkflow(finishingWorkflow());
+      workflow.scriptTasks([]);
+      workflow.scriptRun('Stub', RUN_STARTED);
+      workflow.scriptRun('new work', RUN_STARTED, '1970-01-01T00:00:05Z');
+      await workflow.openS1();
+      await workflow.agentEvent(skill('x:stub', ''));
+      if (finishedBeforeTheTurn) {
+        workflow.exported().signal('s1', FINISH, 'live');
+      }
+      const turnStarted: AgentEvent = { type: 'turnStarted', at: TURN_START };
+      await workflow.agentEvent(turnStarted, 'h1', replayed);
+      if (!finishedBeforeTheTurn) {
+        workflow.exported().signal('s1', FINISH, 'live');
+      }
+
+      for (const event of events) {
+        await workflow.agentEvent(event, 'h1', replayed);
+      }
+
+      expect(workflow.lastFlow()).toMatchObject(expected);
+    },
+  );
 
   // Breaks: a base set before the row opens lost, as no flow held it yet.
   it('setBase_BeforeTheFlowOpens_AppliesWhenItOpens', async () => {

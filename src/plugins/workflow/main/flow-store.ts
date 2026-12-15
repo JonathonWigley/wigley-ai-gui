@@ -20,7 +20,8 @@ export const FLOWS_FILE = 'flows.json';
 // The open sessions' flows, and every flow saved in `flows.json`, keyed by
 // host session id (a row id is fresh on each launch). `load` reads the file
 // once; a flow read from it runs no turn and no subagent, holds no task ledger
-// read (the file never holds one), takes the new flow's value for each field it
+// read (the file never holds one), no step report and no fact of a turn (the
+// file holds neither), takes the new flow's value for each field it
 // lacks, holds no `runStart` when the saved one is of another shape, and sits
 // on the Checklist flow, keeping only its checklist, its `runStart` and running
 // state, when it was saved with no workflow or on a retired level id.
@@ -77,10 +78,13 @@ interface SavedFlow {
   savedAt: number;
 }
 
-// A flow as `flows.json` holds it, with no base: a file written before the
-// Checklist flow saves a flow of no workflow as null, and `runStart` is checked
-// only as the flow loads.
-type FileFlow = Omit<SessionFlow, 'workflow' | 'base' | 'runStart'> & {
+// A flow as `flows.json` holds it, with no base and none of the turn's step
+// report and facts: a file written before the Checklist flow saves a flow of no
+// workflow as null, and `runStart` is checked only as the flow loads.
+type FileFlow = Omit<
+  SessionFlow,
+  'workflow' | 'base' | 'runStart' | 'stepReportedInTurn' | 'turnFacts'
+> & {
   workflow: WorkflowId | null;
   runStart?: unknown;
 };
@@ -171,6 +175,8 @@ export function createFlowStore(deps: {
             turnRunning: false,
             turnStartedAt: null,
             runningSubagents: [],
+            stepReportedInTurn: false,
+            turnFacts: [],
           },
           savedAt: savedAt ?? clock.now(),
         });
@@ -243,7 +249,12 @@ export function createFlowStore(deps: {
 }
 
 function fileFlowOf(flow: SessionFlow): FileFlow {
-  const { base: _base, ...fields } = flow;
+  const {
+    base: _base,
+    stepReportedInTurn: _stepReportedInTurn,
+    turnFacts: _turnFacts,
+    ...fields
+  } = flow;
   return { ...fields, taskLedger: null };
 }
 

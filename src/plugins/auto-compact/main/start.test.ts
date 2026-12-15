@@ -60,6 +60,8 @@ const WAITING_FLOW: SessionFlow = {
   base: null,
   review: null,
   reviewSendBacks: {},
+  stepReportedInTurn: false,
+  turnFacts: [],
 };
 
 // The part on the harness, over a chat that records what is registered and

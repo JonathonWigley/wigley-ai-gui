@@ -119,10 +119,12 @@ describe('createTurnWork', () => {
   it.each<{
     name: string;
     steps: (AgentEvent | typeof TOUCH_LIST)[];
+    didWork: boolean;
     reminderDue: boolean;
   }>([
     {
       name: 'reports calls only',
+      didWork: false,
       steps: [
         TURN_STARTED,
         appToolStarted('read_messages'),
@@ -132,6 +134,7 @@ describe('createTurnWork', () => {
     },
     {
       name: 'Read, Grep and Glob calls only',
+      didWork: false,
       steps: [
         TURN_STARTED,
         readToolStarted('Read'),
@@ -142,6 +145,7 @@ describe('createTurnWork', () => {
     },
     {
       name: 'a Read, then a Bash call',
+      didWork: true,
       steps: [
         TURN_STARTED,
         readToolStarted('Read'),
@@ -151,11 +155,13 @@ describe('createTurnWork', () => {
     },
     {
       name: 'ask_round only',
+      didWork: false,
       steps: [TURN_STARTED, appToolStarted('ask_round')],
       reminderDue: false,
     },
     {
       name: 'an Edit, then a reply',
+      didWork: true,
       steps: [
         TURN_STARTED,
         toolStarted(MAIN_AGENT_ID, 'Edit'),
@@ -165,6 +171,7 @@ describe('createTurnWork', () => {
     },
     {
       name: 'a Bash call, then ask_round',
+      didWork: true,
       steps: [
         TURN_STARTED,
         toolStarted(MAIN_AGENT_ID, 'Bash'),
@@ -174,6 +181,7 @@ describe('createTurnWork', () => {
     },
     {
       name: 'ask_round, then an Edit',
+      didWork: true,
       steps: [
         TURN_STARTED,
         appToolStarted('ask_round'),
@@ -183,6 +191,7 @@ describe('createTurnWork', () => {
     },
     {
       name: 'an Edit and an intake task write that touches the list',
+      didWork: true,
       steps: [
         TURN_STARTED,
         toolStarted(MAIN_AGENT_ID, 'Edit'),
@@ -193,11 +202,13 @@ describe('createTurnWork', () => {
     },
     {
       name: "a subagent's Bash call only",
+      didWork: false,
       steps: [TURN_STARTED, toolStarted('sub-1', 'Bash')],
       reminderDue: false,
     },
     {
       name: 'an Edit, then ask_round, then send_message',
+      didWork: true,
       steps: [
         TURN_STARTED,
         toolStarted(MAIN_AGENT_ID, 'Edit'),
@@ -208,21 +219,25 @@ describe('createTurnWork', () => {
     },
     {
       name: 'a reply only',
+      didWork: false,
       steps: [TURN_STARTED, usage(MAIN_AGENT_ID)],
       reminderDue: false,
     },
     {
       name: 'a new turnStarted after a working turn',
+      didWork: false,
       steps: [TURN_STARTED, toolStarted(MAIN_AGENT_ID, 'Edit'), TURN_STARTED],
       reminderDue: false,
     },
     {
       name: 'touchList before any tool call, then an Edit',
+      didWork: true,
       steps: [TURN_STARTED, TOUCH_LIST, toolStarted(MAIN_AGENT_ID, 'Edit')],
       reminderDue: false,
     },
     {
       name: 'touchList in one turn, then turnStarted and an Edit',
+      didWork: true,
       steps: [
         TURN_STARTED,
         TOUCH_LIST,
@@ -231,19 +246,62 @@ describe('createTurnWork', () => {
       ],
       reminderDue: true,
     },
-  ])('reminderDue: $name → $reminderDue', ({ steps, reminderDue }) => {
+  ])(
+    'didWork and reminderDue: $name → $didWork, $reminderDue',
+    ({ steps, didWork, reminderDue }) => {
+      const turnWork = createTurnWork({ roleOf });
+
+      for (const step of steps) {
+        if (step === TOUCH_LIST) {
+          turnWork.touchList('s1');
+        } else {
+          turnWork.note('s1', step);
+        }
+      }
+
+      expect({
+        didWork: turnWork.didWork('s1'),
+        reminderDue: turnWork.reminderDue('s1'),
+        other: [turnWork.didWork('s2'), turnWork.reminderDue('s2')],
+      }).toEqual({ didWork, reminderDue, other: [false, false] });
+    },
+  );
+
+  // Breaks: a shell call counted as resuming work, so a `git log` on a
+  // finished run starts a new one.
+  it.each<{ name: string; events: AgentEvent[]; didResumeWork: boolean }>([
+    {
+      name: 'a Bash call only',
+      events: [TURN_STARTED, toolStarted(MAIN_AGENT_ID, 'Bash')],
+      didResumeWork: false,
+    },
+    {
+      name: 'a Bash call, then an Edit',
+      events: [
+        TURN_STARTED,
+        toolStarted(MAIN_AGENT_ID, 'Bash'),
+        toolStarted(MAIN_AGENT_ID, 'Edit'),
+      ],
+      didResumeWork: true,
+    },
+    {
+      name: 'a Write only',
+      events: [TURN_STARTED, toolStarted(MAIN_AGENT_ID, 'Write')],
+      didResumeWork: true,
+    },
+    {
+      name: 'a readsOnly Read only',
+      events: [TURN_STARTED, readToolStarted('Read')],
+      didResumeWork: false,
+    },
+  ])('didResumeWork: $name → $didResumeWork', ({ events, didResumeWork }) => {
     const turnWork = createTurnWork({ roleOf });
 
-    for (const step of steps) {
-      if (step === TOUCH_LIST) {
-        turnWork.touchList('s1');
-      } else {
-        turnWork.note('s1', step);
-      }
+    for (const event of events) {
+      turnWork.note('s1', event);
     }
 
-    expect(turnWork.reminderDue('s1')).toBe(reminderDue);
-    expect(turnWork.reminderDue('s2')).toBe(false);
+    expect(turnWork.didResumeWork('s1')).toBe(didResumeWork);
   });
 
   it('forget drops the session', () => {

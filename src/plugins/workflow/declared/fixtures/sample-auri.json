@@ -15,7 +15,9 @@
           "id": "scope",
           "label": "Explore",
           "status": "busy",
-          "enter": [{ "skill": "wigley:small" }]
+          "enter": [
+            { "skill": "wigley:small", "from": ["scope", "done", "answered"] }
+          ]
         },
         {
           "id": "build",
@@ -23,14 +25,20 @@
           "step": "make",
           "status": "busy",
           "progress": " {checklist}",
-          "enter": [{ "step": "make" }]
+          "enter": [
+            { "step": "make" },
+            { "event": "fileWritten", "from": ["scope"] }
+          ]
         },
         {
           "id": "check",
           "label": "Review",
           "step": "review",
           "status": "busy",
-          "enter": [{ "step": "review" }]
+          "enter": [
+            { "step": "review" },
+            { "skill": "wigley:review", "from": ["scope", "build"] }
+          ]
         },
         {
           "id": "land",
@@ -38,7 +46,10 @@
           "step": "close",
           "slot": "land",
           "status": "busy",
-          "enter": [{ "step": "close" }]
+          "enter": [
+            { "step": "close" },
+            { "skill": "wigley:wrap-up", "from": ["scope", "build", "check"] }
+          ]
         },
         {
           "id": "done",
@@ -76,8 +87,12 @@
         {
           "id": "interview",
           "label": "Interview",
+          "step": "interview",
           "status": "busy",
-          "enter": [{ "skill": "wigley:medium" }]
+          "enter": [
+            { "skill": "wigley:medium", "from": ["interview", "done"] },
+            { "step": "interview" }
+          ]
         },
         {
           "id": "build",
@@ -85,14 +100,20 @@
           "step": "make",
           "status": "busy",
           "progress": " {checklist}",
-          "enter": [{ "step": "make" }]
+          "enter": [
+            { "step": "make" },
+            { "event": "fileWritten", "from": ["interview"] }
+          ]
         },
         {
           "id": "review",
           "label": "Review",
           "step": "review",
           "status": "busy",
-          "enter": [{ "step": "review" }]
+          "enter": [
+            { "step": "review" },
+            { "skill": "wigley:review", "from": ["interview", "build", "fix"] }
+          ]
         },
         {
           "id": "fix",
@@ -108,7 +129,13 @@
           "step": "close",
           "slot": "land",
           "status": "busy",
-          "enter": [{ "step": "close" }]
+          "enter": [
+            { "step": "close" },
+            {
+              "skill": "wigley:wrap-up",
+              "from": ["interview", "build", "review", "fix"]
+            }
+          ]
         },
         {
           "id": "done",
@@ -207,7 +234,11 @@
           "detail": ["{plan.title}"],
           "actions": ["openPlan"],
           "enter": [
-            { "skill": "wigley:feature", "clearsPlan": true },
+            {
+              "skill": "wigley:feature",
+              "clearsPlan": true,
+              "from": ["primer", "idle", "closed"]
+            },
             { "step": "explore", "from": ["featureRun"] }
           ]
         },
@@ -218,7 +249,10 @@
           "status": "busy",
           "detail": ["{plan.title}"],
           "actions": ["openPlan"],
-          "enter": [{ "step": "interview", "from": ["featureRun"] }]
+          "enter": [
+            { "step": "interview", "from": ["featureRun"] },
+            { "tool": "ask_round", "from": ["explore"] }
+          ]
         },
         {
           "id": "plan",
@@ -274,17 +308,26 @@
         {
           "id": "make",
           "label": "Make",
+          "step": "make",
           "slot": "make",
           "status": "busy",
           "records": ["reviewRounds"],
           "progress": " {plan.build}",
           "detail": ["{plan.build}", "wave {plan.wave}", "{plan.title}"],
           "actions": ["resumeMake", "openPlan"],
-          "enter": [{ "skill": "wigley:make", "planFromArgs": true }]
+          "enter": [
+            {
+              "skill": "wigley:make",
+              "planFromArgs": true,
+              "from": ["primer", "idle", "featureRun", "make", "closed"]
+            },
+            { "step": "make", "from": ["review", "fix"] }
+          ]
         },
         {
           "id": "review",
           "label": "Review",
+          "step": "review",
           "status": "busy",
           "progress": " · round {plan.counter.reviewRounds}",
           "detail": [
@@ -299,7 +342,8 @@
               "event": "planChanged",
               "from": ["make"],
               "when": [{ "counterRose": "reviewRounds" }]
-            }
+            },
+            { "step": "review", "from": ["make", "fix"] }
           ]
         },
         {
@@ -317,8 +361,21 @@
           "enter": [{ "step": "fix", "from": ["make", "review"] }]
         },
         {
+          "id": "land",
+          "label": "Close",
+          "step": "close",
+          "slot": "land",
+          "status": "busy",
+          "actions": ["openPlan"],
+          "enter": [
+            { "skill": "wigley:wrap-up", "from": ["make", "review", "fix"] },
+            { "step": "close", "from": ["make", "review", "fix"] }
+          ]
+        },
+        {
           "id": "closed",
           "label": "Close",
+          "slot": "land",
           "status": "finishing",
           "finishes": true,
           "reopens": true,
@@ -333,7 +390,7 @@
           "enter": [
             {
               "event": "planGone",
-              "from": ["make", "review", "fix"],
+              "from": ["make", "review", "fix", "land"],
               "when": ["planRead"]
             }
           ]
@@ -355,7 +412,11 @@
           "label": "Interview",
           "step": "interview",
           "status": "busy",
-          "enter": [{ "skill": "wigley:spike" }, { "step": "interview" }]
+          "enter": [
+            { "skill": "wigley:spike", "from": ["interview", "done"] },
+            { "step": "interview" },
+            { "tool": "ask_round", "from": ["build", "check"] }
+          ]
         },
         {
           "id": "build",
@@ -363,14 +424,20 @@
           "step": "make",
           "status": "busy",
           "progress": " {checklist}",
-          "enter": [{ "step": "make" }]
+          "enter": [
+            { "step": "make" },
+            { "event": "fileWritten", "from": ["interview"] }
+          ]
         },
         {
           "id": "check",
           "label": "Review",
           "step": "review",
           "status": "busy",
-          "enter": [{ "step": "review" }]
+          "enter": [
+            { "step": "review" },
+            { "skill": "wigley:review", "from": ["interview", "build"] }
+          ]
         },
         {
           "id": "land",
@@ -378,7 +445,13 @@
           "step": "close",
           "slot": "land",
           "status": "busy",
-          "enter": [{ "step": "close" }]
+          "enter": [
+            { "step": "close" },
+            {
+              "skill": "wigley:wrap-up",
+              "from": ["interview", "build", "check"]
+            }
+          ]
         },
         {
           "id": "done",

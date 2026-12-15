@@ -43,9 +43,16 @@ const HELD_REVIEW: StageReview = {
   handOff: { messageId: 12, takenInTurn: 3 },
 };
 
-// `flow` as flows.json holds it: with no base.
-function onFile(flow: SessionFlow): Omit<SessionFlow, 'base'> {
-  const { base: _base, ...fields } = flow;
+// `flow` as flows.json holds it: with no base and none of the turn's fields.
+function onFile(
+  flow: SessionFlow,
+): Omit<SessionFlow, 'base' | 'stepReportedInTurn' | 'turnFacts'> {
+  const {
+    base: _base,
+    stepReportedInTurn: _stepReportedInTurn,
+    turnFacts: _turnFacts,
+    ...fields
+  } = flow;
   return fields;
 }
 
@@ -651,5 +658,29 @@ describe('createFlowStore', () => {
       reopened: null,
       logs: [],
     });
+  });
+
+  // Breaks: a step report or a turn fact written to flows.json, so a restart
+  // blocks the next turn's inferred steps or replays an old turn's facts.
+  it('flowStore_SaveAndLoad_DropsTheTurnFields', async () => {
+    const first = await loadStore(null);
+    first.store.put({
+      ...first.store.open('s1', 'h1', '/r'),
+      stepReportedInTurn: true,
+      turnFacts: [{ type: 'fileWritten', path: '/r/a.ts', agentId: 'main' }],
+    });
+    const written = await first.saved();
+
+    const second = await loadStore(JSON.stringify(written));
+    const loaded = second.store.open('s2', 'h1', '/r');
+
+    expect({
+      written: written.flows.map(
+        (entry) =>
+          'stepReportedInTurn' in entry.flow || 'turnFacts' in entry.flow,
+      ),
+      stepReportedInTurn: loaded.stepReportedInTurn,
+      turnFacts: loaded.turnFacts,
+    }).toEqual({ written: [false], stepReportedInTurn: false, turnFacts: [] });
   });
 });

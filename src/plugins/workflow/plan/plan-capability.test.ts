@@ -340,7 +340,11 @@ describe('startPlanCapability', () => {
 
     await subject.signal({ type: 'turnStarted', at: 1 });
     await subject.project.write(PLAN_FILE, PLAN_TICKED);
-    await subject.signal({ type: 'fileWritten', path: PLAN_FILE });
+    await subject.signal({
+      type: 'fileWritten',
+      path: PLAN_FILE,
+      agentId: 'main',
+    });
 
     expect(subject.lastFlow()?.plan?.progress).toEqual(progressOf(PLAN_TICKED));
     expect(subject.lastFlow()?.stage).toBe('make');
@@ -493,6 +497,7 @@ describe('startPlanCapability', () => {
     await subject.signal({
       type: 'fileWritten',
       path: '/r/docs/plan-a/plan.md',
+      agentId: 'main',
     });
     await subject.project.write('/r/docs/plan-a/plan.md', PLAN_TICKED);
     await settled();
@@ -509,7 +514,11 @@ describe('startPlanCapability', () => {
     await subject.project.write(PLAN_FILE, PLAN);
     await subject.open();
 
-    await subject.signal({ type: 'fileWritten', path: PLAN_FILE });
+    await subject.signal({
+      type: 'fileWritten',
+      path: PLAN_FILE,
+      agentId: 'main',
+    });
 
     expect(subject.lastFlow()).toMatchObject({
       workflow: CHECKLIST_WORKFLOW_ID,

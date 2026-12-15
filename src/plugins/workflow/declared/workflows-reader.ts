@@ -158,7 +158,7 @@ function checkWorkflow(
       checkStage(stage, `${path}.stages[${index}]`, names, reasons);
     }
   });
-  checkClaims(workflow.claims, stages, path, reasons);
+  checkClaims(workflow.claims, stages, workflow.groups, path, reasons);
 }
 
 // The stage ids, each checked to be a unique non-empty string.
@@ -557,19 +557,20 @@ function checkTrigger(
     reasons.push(`${path}: not an object`);
     return;
   }
-  const kinds = (['skill', 'step', 'event'] as const).filter(
+  const kinds = (['skill', 'step', 'event', 'tool'] as const).filter(
     (kind) => trigger[kind] !== undefined,
   );
   if (kinds.length !== 1) {
-    reasons.push(`${path}: not exactly one of skill, step and event`);
+    reasons.push(`${path}: not exactly one of skill, step, event and tool`);
     return;
   }
   const [kind] = kinds;
   checkNonEmptyString(trigger[kind], `${path}.${kind}`, reasons);
   checkTrueFlag(trigger.clearsPlan, `${path}.clearsPlan`, reasons);
   checkTrueFlag(trigger.planFromArgs, `${path}.planFromArgs`, reasons);
-  if (kind === 'step' && trigger.clearsPlan !== undefined) {
-    reasons.push(`${path}.clearsPlan: a step trigger takes no clearsPlan`);
+  const takesNoClearsPlan = kind === 'step' || kind === 'tool';
+  if (takesNoClearsPlan && trigger.clearsPlan !== undefined) {
+    reasons.push(`${path}.clearsPlan: a ${kind} trigger takes no clearsPlan`);
   }
   if (kind !== 'skill' && trigger.planFromArgs !== undefined) {
     reasons.push(`${path}.planFromArgs: only a skill trigger takes it`);
@@ -621,10 +622,12 @@ function checkPredicates(predicates: unknown, path: string, reasons: string[]) {
 }
 
 // Every claimed skill sits in exactly one stage's `skill` trigger, which takes
-// no `from` and no `when`, so a claim always enters that stage.
+// no `when`, and a `from` only when it lists the first stage, by id or through
+// a group, so a claim always enters that stage.
 function checkClaims(
   claims: unknown,
   stages: readonly unknown[],
+  groups: unknown,
   path: string,
   reasons: string[],
 ): void {
@@ -641,11 +644,47 @@ function checkClaims(
       return;
     }
     const [{ trigger, triggerPath }] = triggers;
-    if (trigger.from !== undefined || trigger.when !== undefined) {
+    if (trigger.when !== undefined) {
+      reasons.push(`${triggerPath}: the claimed skill ${skill} takes no when`);
+    }
+    const firstStage = firstClaimStageId(stages);
+    const listsTheFirstStage =
+      trigger.from === undefined ||
+      listsStage(trigger.from, firstStage, groups);
+    if (!listsTheFirstStage) {
       reasons.push(
-        `${triggerPath}: the claimed skill ${skill} takes no from and no when`,
+        `${triggerPath}: the claimed skill ${skill} takes a from only when it lists ${firstStage}, where a claim lands`,
       );
     }
+  });
+}
+
+// The id of the first stage holding a `skill` trigger, where a claim lands,
+// else of the first stage, as the main half picks it; '' for neither.
+function firstClaimStageId(stages: readonly unknown[]): string {
+  const objects = stages.filter(isJsonObject);
+  const claimed = objects.find(
+    (stage) =>
+      Array.isArray(stage.enter) &&
+      stage.enter.some(
+        (trigger) => isJsonObject(trigger) && trigger.skill !== undefined,
+      ),
+  );
+  const id = (claimed ?? objects[0])?.id;
+  return typeof id === 'string' ? id : '';
+}
+
+// Whether `from` names `stageId` or a group of `groups` holding it.
+function listsStage(from: unknown, stageId: string, groups: unknown): boolean {
+  if (!isStringArray(from)) {
+    return false;
+  }
+  return from.some((name) => {
+    const members = isJsonObject(groups) ? groups[name] : undefined;
+    return (
+      name === stageId ||
+      (isStringArray(members) && members.includes(stageId))
+    );
   });
 }
 

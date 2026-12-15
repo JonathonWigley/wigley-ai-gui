@@ -129,25 +129,33 @@ const FOLD_ROWS: {
         snapshots: { reviewRounds: 1 },
       }),
     ),
-    signal: { type: 'fileWritten', path: '/r/docs/features/y/plan-b/plan.md' },
+    signal: {
+      type: 'fileWritten',
+      path: '/r/docs/features/y/plan-b/plan.md',
+      agentId: 'main',
+    },
     expected: planWith({ dir: '/r/docs/features/y/plan-b' }),
   },
   {
     name: 'fileWritten of the same plan keeps progress',
     flow: flowWith(planWith({ dir: PLAN_X, progress: PROGRESS })),
-    signal: { type: 'fileWritten', path: `${PLAN_X}/plan.md` },
+    signal: { type: 'fileWritten', path: `${PLAN_X}/plan.md`, agentId: 'main' },
     expected: UNCHANGED,
   },
   {
     name: 'fileWritten of a non-plan file changes nothing',
     flow: flowWith(planWith({ dir: PLAN_X, progress: PROGRESS })),
-    signal: { type: 'fileWritten', path: '/r/src/a.ts' },
+    signal: { type: 'fileWritten', path: '/r/src/a.ts', agentId: 'main' },
     expected: UNCHANGED,
   },
   {
     name: 'fileWritten with backslash separators',
     flow: flowWith(null),
-    signal: { type: 'fileWritten', path: 'C:\\r\\plan-a\\plan.md' },
+    signal: {
+      type: 'fileWritten',
+      path: 'C:\\r\\plan-a\\plan.md',
+      agentId: 'main',
+    },
     expected: planWith({ dir: 'C:\\r\\plan-a' }),
   },
   {
@@ -390,7 +398,11 @@ const FOLD_ROWS: {
         progress: PROGRESS,
       }),
     ),
-    signal: { type: 'fileWritten', path: `${PLAN_IN_REPO}/plan.md` },
+    signal: {
+      type: 'fileWritten',
+      path: `${PLAN_IN_REPO}/plan.md`,
+      agentId: 'main',
+    },
     expected: planWith({ dir: PLAN_IN_REPO }),
   },
   {
@@ -403,7 +415,11 @@ const FOLD_ROWS: {
         progress: PROGRESS,
       }),
     ),
-    signal: { type: 'fileWritten', path: `${PLAN_IN_WORKTREE}/plan.md` },
+    signal: {
+      type: 'fileWritten',
+      path: `${PLAN_IN_WORKTREE}/plan.md`,
+      agentId: 'main',
+    },
     expected: UNCHANGED,
   },
   {
@@ -415,7 +431,7 @@ const FOLD_ROWS: {
   {
     name: 'a null plan a signal leaves unread stays null',
     flow: flowWith(null),
-    signal: { type: 'fileWritten', path: '/r/src/a.ts' },
+    signal: { type: 'fileWritten', path: '/r/src/a.ts', agentId: 'main' },
     expected: UNCHANGED,
   },
 ];
@@ -453,7 +469,7 @@ describe('createPlanFold', () => {
     expect(
       fold.fold(
         flow,
-        { type: 'fileWritten', path: '/r/plan-a/plan.md' },
+        { type: 'fileWritten', path: '/r/plan-a/plan.md', agentId: 'main' },
         workflow,
         false,
       ),
@@ -469,7 +485,7 @@ describe('createPlanFold', () => {
     expect(
       createPlanFold().fold(
         flow,
-        { type: 'fileWritten', path: '/r/docs/plan-/plan.md' },
+        { type: 'fileWritten', path: '/r/docs/plan-/plan.md', agentId: 'main' },
         planWorkflowFixture(),
         false,
       ),
@@ -523,7 +539,7 @@ describe('createPlanFold', () => {
     expect(
       createPlanFold().fold(
         flow,
-        { type: 'fileWritten', path: '/r/plan-a/plan.md' },
+        { type: 'fileWritten', path: '/r/plan-a/plan.md', agentId: 'main' },
         workflow,
         false,
       ),

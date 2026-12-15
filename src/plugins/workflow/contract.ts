@@ -286,6 +286,10 @@ export interface SessionFlow {
   review: StageReview | null;
   // Send-backs used, by rendered review subject.
   reviewSendBacks: Readonly<Record<string, number>>;
+  // The agent's step report moved the flow this turn. Not saved.
+  stepReportedInTurn: boolean;
+  // The turn's facts a late claim replays, in order. Not saved.
+  turnFacts: readonly TurnFact[];
 }
 
 export type WorkflowSignal =
@@ -297,7 +301,12 @@ export type WorkflowSignal =
       args: string;
       argsPath: string | null;
     }
-  | { type: 'fileWritten'; path: string }
+  | { type: 'fileWritten'; path: string; agentId: string }
+  // The main agent called the app tool `tool` (bare name).
+  | { type: 'appToolCalled'; tool: string }
+  // Work in a turn that started on a finishing stage; `at` is the turn's
+  // start, epoch ms.
+  | { type: 'workResumed'; at: number }
   // From `set_workflow_step`: the agent says the session moved to this stage.
   | { type: 'stepReported'; step: StageId }
   // A ledger read, dropped items left out; `live` is false for a watch's first.
@@ -328,6 +337,12 @@ export type WorkflowSignal =
   | { type: 'event'; event: string }
   // From `setBase`: the session's base, null for none.
   | { type: 'baseSet'; base: FlowBase | null };
+
+// A fact of the turn a late claim replays through the claimer's stage rules.
+export type TurnFact = Extract<
+  WorkflowSignal,
+  { type: 'fileWritten' | 'appToolCalled' }
+>;
 
 // The one signal a workflow claims.
 export type SkillStartedSignal = Extract<
@@ -418,6 +433,8 @@ export function sampleFlow(
     base: null,
     review: null,
     reviewSendBacks: {},
+    stepReportedInTurn: false,
+    turnFacts: [],
     ...fields,
   };
 }

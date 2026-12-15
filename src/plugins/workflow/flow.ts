@@ -2,6 +2,7 @@
 // then the current workflow's fields and stage rules, or the base alone. Pure:
 // no I/O, no clock, no DOM.
 
+import { MAIN_AGENT_ID } from '../../contracts/agent';
 import {
   CHECKLIST_STAGE,
   CHECKLIST_WORKFLOW_ID,
@@ -10,11 +11,15 @@ import {
   type MainWorkflow,
   type RunStart,
   type SessionFlow,
+  type TurnFact,
   type WorkflowSignal,
 } from './contract';
 
 // The label of the run a `/clear` starts.
 const CLEAR_RUN_LABEL = 'clear';
+
+// The label of the run new work after a finished run starts.
+const RESUMED_RUN_LABEL = 'new work';
 
 export function newFlow(sessionId: string, projectDir: string): SessionFlow {
   return {
@@ -38,17 +43,23 @@ export function newFlow(sessionId: string, projectDir: string): SessionFlow {
     base: null,
     review: null,
     reviewSendBacks: {},
+    stepReportedInTurn: false,
+    turnFacts: [],
   };
 }
 
-// Applies `signal` to `flow`: the running state, the claim of the first of
-// `workflows` that claims it (the caller keeps them sorted by `order`), the
-// checklist, then, of the current workflow alone, `foldFields`, each stage's `enter` in array order, the first non-null answer winning, and
-// `afterStage`. A flow whose workflow has no entry in `workflows` takes the
-// running state, the claim and the checklist only, so a ledger read never
-// waits on a workflow. A `baseSet` moves the base and nothing else, and no other
-// signal moves it. Returns `flow` itself when no field changed, otherwise a new
-// flow; never mutates `flow`.
+// Applies `signal` to `flow`: the running state and the turn's facts, resumed
+// work on a finished run, the claim of the first of `workflows` that claims it
+// (the caller keeps them sorted by `order`), the checklist, then, of the
+// current workflow alone, `foldFields`, each stage's `enter` in array order,
+// the first non-null answer winning, and `afterStage`; a claim by another
+// workflow then replays the turn's facts through the claimer's stage rules and
+// `afterStage`, and a step report that moved the flow marks the turn. A flow
+// whose workflow has no entry in `workflows` takes the running state, the
+// claim and the checklist only, so a ledger read never waits on a workflow. A
+// `baseSet` moves the base and nothing else, and no other signal moves it.
+// Returns `flow` itself when no field changed, otherwise a new flow; never
+// mutates `flow`.
 export function foldFlow(
   flow: SessionFlow,
   signal: WorkflowSignal,
@@ -59,6 +70,8 @@ export function foldFlow(
   }
   const next: SessionFlow = { ...flow };
   applyBookkeeping(next, signal);
+  applyResumedWork(next, signal, workflows);
+  const workflowBeforeClaim = next.workflow;
   applyClaim(next, signal, workflows);
   applyTasks(next, signal);
   const current = workflows.find((workflow) => workflow.id === next.workflow);
@@ -69,7 +82,12 @@ export function foldFlow(
   const staged: SessionFlow = { ...fielded };
   applyStageRules(staged, signal, current);
   const after = current.afterStage?.(fielded, staged, signal) ?? staged;
-  return sameFlow(flow, after) ? flow : after;
+  const isClaimedByAnother = next.workflow !== workflowBeforeClaim;
+  const replayed = isClaimedByAnother
+    ? replayTurnFacts(after, current)
+    : after;
+  const reported = markedStepReport(replayed, signal);
+  return sameFlow(flow, reported) ? flow : reported;
 }
 
 // Applies only what `signal` says about the running turn and subagents: every
@@ -129,6 +147,17 @@ function applyRunningState(next: SessionFlow, signal: WorkflowSignal): void {
 
 function applyBookkeeping(next: SessionFlow, signal: WorkflowSignal): void {
   applyRunningState(next, signal);
+  const startsTheTurnOver =
+    signal.type === 'turnStarted' ||
+    signal.type === 'cleared' ||
+    signal.type === 'conversationCleared';
+  if (startsTheTurnOver) {
+    next.stepReportedInTurn = false;
+    next.turnFacts = [];
+  }
+  if (signal.type === 'fileWritten' || signal.type === 'appToolCalled') {
+    keepTurnFact(next, signal);
+  }
   if (signal.type === 'cleared') {
     next.turnRunning = false;
     next.turnStartedAt = null;
@@ -146,9 +175,48 @@ function applyBookkeeping(next: SessionFlow, signal: WorkflowSignal): void {
   }
 }
 
+// Keeps the main agent's first file write of the turn and each app tool not
+// kept yet.
+function keepTurnFact(next: SessionFlow, fact: TurnFact): void {
+  const isKept =
+    fact.type === 'fileWritten'
+      ? fact.agentId === MAIN_AGENT_ID &&
+        !next.turnFacts.some((kept) => kept.type === 'fileWritten')
+      : !next.turnFacts.some(
+          (kept) => kept.type === 'appToolCalled' && kept.tool === fact.tool,
+        );
+  if (isKept) {
+    next.turnFacts = [...next.turnFacts, fact];
+  }
+}
+
+// New work on a stage that finishes its run starts a new run on the Checklist
+// flow; on any other stage it changes nothing.
+function applyResumedWork(
+  next: SessionFlow,
+  signal: WorkflowSignal,
+  workflows: readonly MainWorkflow[],
+): void {
+  if (signal.type !== 'workResumed' || !stageFinishes(next, workflows)) {
+    return;
+  }
+  switchRun(next, RESUMED_RUN_LABEL, 'workflow', signal.at);
+  next.workflow = CHECKLIST_WORKFLOW_ID;
+  next.stage = CHECKLIST_STAGE;
+  next.movedUpFrom = null;
+  next.plan = null;
+  next.counters = {};
+  next.enteredFrom = null;
+  next.countdownEndsAt = null;
+  next.checklistReported = false;
+  next.stepReportedInTurn = false;
+}
+
 // A claim starts, moves up or continues a run, and may switch the ledger's run:
-// a claim on a clear run, an own claim included, switches to the claimer's run.
-// The first claim of the session or after a `/clear` carries the turn's tasks.
+// a claim on a clear run, an own claim included, switches to the claimer's run,
+// with or without a base. The first claim of the session or after a `/clear`
+// carries the turn's tasks. A claim by another workflow drops the turn's step
+// report.
 function applyClaim(
   next: SessionFlow,
   signal: WorkflowSignal,
@@ -167,8 +235,7 @@ function applyClaim(
   const finishedItsRun = stageFinishes(next, workflows);
   const startsNewRun = finishedItsRun || isOnTheChecklistFlow;
   const isFirstClaim = isOnTheChecklistFlow || isOnAClearRun;
-  const switchesRun =
-    next.base === null && (!isOwnClaim || finishedItsRun || isOnAClearRun);
+  const switchesRun = !isOwnClaim || finishedItsRun || isOnAClearRun;
   next.checklistReported = false;
   if (switchesRun) {
     const carrySince = isFirstClaim
@@ -191,6 +258,35 @@ function applyClaim(
   next.enteredFrom = null;
   next.countdownEndsAt = null;
   next.unclaimedWork = false;
+  next.stepReportedInTurn = false;
+}
+
+// The flow after each of its turn's facts, in order, through `workflow`'s
+// stage rules and `afterStage`.
+function replayTurnFacts(
+  flow: SessionFlow,
+  workflow: MainWorkflow,
+): SessionFlow {
+  let replayed = flow;
+  for (const fact of flow.turnFacts) {
+    const staged: SessionFlow = { ...replayed };
+    applyStageRules(staged, fact, workflow);
+    replayed = workflow.afterStage?.(replayed, staged, fact) ?? staged;
+  }
+  return replayed;
+}
+
+// `flow` marked as moved by the agent's report this turn when `signal` reports
+// the stage it now holds.
+function markedStepReport(
+  flow: SessionFlow,
+  signal: WorkflowSignal,
+): SessionFlow {
+  const reportHolds =
+    signal.type === 'stepReported' && flow.stage === signal.step;
+  return reportHolds && !flow.stepReportedInTurn
+    ? { ...flow, stepReportedInTurn: true }
+    : flow;
 }
 
 function stageFinishes(
@@ -305,7 +401,8 @@ function sameIds(a: readonly string[], b: readonly string[]): boolean {
 }
 
 // `checklist` and `taskLedger` compare by reference, `runStart`, `plan`,
-// `counters`, `base`, `review` and `reviewSendBacks` by their JSON.
+// `counters`, `base`, `review`, `reviewSendBacks` and `turnFacts` by their
+// JSON.
 function sameFlow(a: SessionFlow, b: SessionFlow): boolean {
   return (
     a.sessionId === b.sessionId &&
@@ -327,6 +424,8 @@ function sameFlow(a: SessionFlow, b: SessionFlow): boolean {
     sameIds(a.runningSubagents, b.runningSubagents) &&
     JSON.stringify(a.base) === JSON.stringify(b.base) &&
     JSON.stringify(a.review) === JSON.stringify(b.review) &&
-    JSON.stringify(a.reviewSendBacks) === JSON.stringify(b.reviewSendBacks)
+    JSON.stringify(a.reviewSendBacks) === JSON.stringify(b.reviewSendBacks) &&
+    a.stepReportedInTurn === b.stepReportedInTurn &&
+    JSON.stringify(a.turnFacts) === JSON.stringify(b.turnFacts)
   );
 }

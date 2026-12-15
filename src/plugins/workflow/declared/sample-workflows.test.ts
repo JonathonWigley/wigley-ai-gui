@@ -6,6 +6,7 @@ import {
   type ChecklistItem,
   type MainWorkflow,
   type PageWorkflow,
+  type PlanProgress,
   type SessionFlow,
   type SkillStartedSignal,
   type WorkflowDraw,
@@ -16,7 +17,11 @@ import { buildMainWorkflow } from './build-main';
 import { buildPageWorkflow } from './build-page';
 import { NO_PLAN_FOLD } from './plan-fold';
 import { planFormatReader } from './plan-format-reader';
-import { SAMPLE_SOURCE } from './sample-fixtures.test-support';
+import {
+  SAMPLE_SOURCE,
+  samplePlan,
+  taskLine,
+} from './sample-fixtures.test-support';
 import {
   SAMPLE_AURI_FILE,
   type SampleWorkflowId,
@@ -231,7 +236,7 @@ const LEVEL_RULES: {
     { from: 'check', signal: step('build'), stage: 'build' },
     { from: 'done', signal: skill('wigley:small'), stage: 'scope' },
     { from: 'build', signal: step('review'), stage: 'build' },
-    { from: 'build', signal: skill('wigley:review'), stage: 'build' },
+    { from: 'build', signal: skill('wigley:review'), stage: 'check' },
     { from: 'build', signal: { type: 'turnEnded' } as const, stage: 'build' },
   ].map((row) => ({ workflow: SMALL.id, ...row })),
   {
@@ -256,7 +261,7 @@ const LEVEL_RULES: {
     { from: 'interview', signal: step('done'), stage: 'done' },
     { from: 'done', signal: skill('wigley:medium'), stage: 'interview' },
     { from: 'build', signal: { type: 'turnEnded' } as const, stage: 'build' },
-    { from: 'build', signal: skill('wigley:review'), stage: 'build' },
+    { from: 'build', signal: skill('wigley:review'), stage: 'review' },
     { from: 'build', signal: step('check'), stage: 'build' },
   ].map((row) => ({ workflow: MEDIUM.id, ...row })),
   {
@@ -281,7 +286,7 @@ const LEVEL_RULES: {
     { from: 'done', signal: skill('wigley:spike'), stage: 'interview' },
     { from: 'build', signal: step('interview'), stage: 'interview' },
     { from: 'build', signal: step('review'), stage: 'build' },
-    { from: 'build', signal: skill('wigley:review'), stage: 'build' },
+    { from: 'build', signal: skill('wigley:review'), stage: 'check' },
     { from: 'build', signal: { type: 'turnEnded' } as const, stage: 'build' },
   ].map((row) => ({ workflow: SPIKE.id, ...row })),
 ];
@@ -317,7 +322,7 @@ describe('sample workflows › Small, Medium and Spike stages', () => {
       id: 'medium' as const,
       order: 20,
       firstStage: 'interview',
-      reported: ['make', 'review', 'fix', 'close', 'done'],
+      reported: ['interview', 'make', 'review', 'fix', 'close', 'done'],
       finishing: ['done'],
     },
     {
@@ -406,6 +411,121 @@ describe('sample workflows › Small, Medium and Spike stages', () => {
     const flow = flowOf(MEDIUM.id, 'fix', { counters });
 
     expect(pageStageOf('medium', 'fix').statusProgress?.(flow)).toBe(progress);
+  });
+});
+
+const MAIN_WRITE: WorkflowSignal = {
+  type: 'fileWritten',
+  path: '/r/a.ts',
+  agentId: 'main',
+};
+
+const ASK_ROUND: WorkflowSignal = { type: 'appToolCalled', tool: 'ask_round' };
+
+const PROGRESS: PlanProgress = {
+  title: 'Spec',
+  checked: 1,
+  total: 2,
+  wave: 1,
+  counters: {},
+  tasks: [taskLine('t1', true), taskLine('t2', false)],
+};
+
+const READ_PLAN = samplePlan(PROGRESS);
+
+describe('sample workflows › inferred steps', () => {
+  // Breaks: a skill, write or app tool that moves no stage, a reload that
+  // restarts its run, or a close that forgets the stage it reopens to.
+  it.each<{
+    name: string;
+    flow: SessionFlow;
+    signals: WorkflowSignal[];
+    stages: string[];
+  }>([
+    {
+      name: 'Small runs on its skills and a write',
+      flow: NEW_FLOW,
+      signals: [
+        skill('wigley:small'),
+        MAIN_WRITE,
+        skill('wigley:review'),
+        skill('wigley:wrap-up'),
+      ],
+      stages: ['scope', 'build', 'check', 'land'],
+    },
+    {
+      name: 'Medium builds on a write and stays on ask_round',
+      flow: NEW_FLOW,
+      signals: [skill('wigley:medium'), MAIN_WRITE, ASK_ROUND],
+      stages: ['interview', 'build', 'build'],
+    },
+    {
+      name: 'Spike interviews on ask_round from build',
+      flow: flowOf(SPIKE.id, 'build'),
+      signals: [ASK_ROUND],
+      stages: ['interview'],
+    },
+    {
+      name: 'Large interviews on ask_round from explore',
+      flow: flowOf(LARGE.id, 'explore', { plan: READ_PLAN }),
+      signals: [ASK_ROUND],
+      stages: ['interview'],
+    },
+    {
+      name: 'Large closes from make through review and land',
+      flow: flowOf(LARGE.id, 'make', { plan: READ_PLAN }),
+      signals: [step('review'), skill('wigley:wrap-up'), { type: 'planGone' }],
+      stages: ['review', 'land', 'closed'],
+    },
+    {
+      name: 'Large reopens to review after closing through land',
+      flow: flowOf(LARGE.id, 'review', { plan: READ_PLAN, turnRunning: true }),
+      signals: [
+        skill('wigley:wrap-up'),
+        { type: 'planGone' },
+        { type: 'planChanged', progress: PROGRESS },
+      ],
+      stages: ['land', 'closed', 'review'],
+    },
+    {
+      name: 'a Small reload in build keeps build',
+      flow: flowOf(SMALL.id, 'build'),
+      signals: [skill('wigley:small')],
+      stages: ['build'],
+    },
+    {
+      name: 'a Small reload in done starts at scope',
+      flow: flowOf(SMALL.id, 'done'),
+      signals: [skill('wigley:small')],
+      stages: ['scope'],
+    },
+    {
+      name: 'a make reload in review keeps review',
+      flow: flowOf(LARGE.id, 'review', { plan: READ_PLAN }),
+      signals: [skill('wigley:make')],
+      stages: ['review'],
+    },
+  ])('inferredSteps: $name', ({ flow, signals, stages }) => {
+    const seen: string[] = [];
+    signals.reduce((current, signal) => {
+      const next = fold(current, signal);
+      seen.push(next.stage);
+      return next;
+    }, flow);
+
+    expect(seen).toEqual(stages);
+  });
+
+  // Breaks: a feature reload mid-make that clears the plan it follows.
+  it('inferredSteps_AFeatureReloadInMake_KeepsTheStageAndPlan', () => {
+    const flow = flowOf(LARGE.id, 'make', { plan: READ_PLAN });
+
+    const after = fold(flow, skill('wigley:feature'));
+
+    expect({ stage: after.stage, plan: after.plan }).toEqual({
+      stage: 'make',
+      plan: READ_PLAN,
+    });
   });
 });
 

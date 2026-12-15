@@ -6,17 +6,25 @@ export interface TurnWork {
   note(sessionId: string, event: AgentEvent): void;
   // A tool call, or a reply (only `usage` shows one); the first `usage` after a compaction is no reply.
   worked(sessionId: string): boolean;
-  // A `work` tool call (no `appTool` counts as `work`) the harness did not mark `readsOnly`, and no `touchList`.
+  // A `work` call (no `appTool` is `work`) the harness did not mark readsOnly.
+  didWork(sessionId: string): boolean;
+  // As `didWork`, leaving out `Bash`: a shell call alone resumes no run.
+  didResumeWork(sessionId: string): boolean;
+  // `didWork`, and no `touchList`.
   reminderDue(sessionId: string): boolean;
   // Marks that the session's current turn changed its list.
   touchList(sessionId: string): void;
   forget(sessionId: string): void;
 }
 
+// The harness's shell tool, whose calls do not resume a finished run.
+const SHELL_TOOL = 'Bash';
+
 interface SessionTurn {
   worked: boolean;
   afterCompaction: boolean;
   didWork: boolean;
+  didResumeWork: boolean;
   listTouched: boolean;
 }
 
@@ -25,6 +33,7 @@ function newTurn(): SessionTurn {
     worked: false,
     afterCompaction: false,
     didWork: false,
+    didResumeWork: false,
     listTouched: false,
   };
 }
@@ -56,7 +65,12 @@ export function createTurnWork(deps: {
           if (event.agentId === MAIN_AGENT_ID) {
             const role =
               event.appTool === undefined ? 'work' : deps.roleOf(event.appTool);
-            noteMainTool(turnOf(sessionId), role, event.readsOnly === true);
+            noteMainTool(
+              turnOf(sessionId),
+              role,
+              event.readsOnly === true,
+              event.tool === SHELL_TOOL,
+            );
           }
           break;
         case 'usage':
@@ -69,6 +83,9 @@ export function createTurnWork(deps: {
       }
     },
     worked: (sessionId) => turns.get(sessionId)?.worked ?? false,
+    didWork: (sessionId) => turns.get(sessionId)?.didWork ?? false,
+    didResumeWork: (sessionId) =>
+      turns.get(sessionId)?.didResumeWork ?? false,
     reminderDue: (sessionId) => {
       const turn = turns.get(sessionId);
       if (turn === undefined) {
@@ -89,10 +106,12 @@ function noteMainTool(
   turn: SessionTurn,
   role: TurnRole,
   readsOnly: boolean,
+  isShell: boolean,
 ): void {
   turn.worked = true;
   if (role === 'work' && !readsOnly) {
     turn.didWork = true;
+    turn.didResumeWork ||= !isShell;
   }
 }
 

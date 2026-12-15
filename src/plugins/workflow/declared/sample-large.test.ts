@@ -266,11 +266,17 @@ describe('sample Large › stage rules', () => {
       stage: 'primer',
     },
     // make
-    ...['planReady', 'idle', 'review', 'fix', 'closed'].map((from) => ({
+    ...['planReady', 'idle', 'closed'].map((from) => ({
       name: `wigley:make from ${from}`,
       from,
       signal: skillStarted('wigley:make'),
       stage: 'make',
+    })),
+    ...['review', 'fix'].map((from) => ({
+      name: `wigley:make reloaded in ${from} keeps the stage`,
+      from,
+      signal: skillStarted('wigley:make'),
+      stage: from,
     })),
   ])('$name', ({ from, signal, stage }) => {
     expect(fold(flowIn(from), signal).stage).toBe(stage);
@@ -343,7 +349,9 @@ describe('sample Large › stage rules', () => {
     {
       name: 'fileWritten of a plan.md waits for the turn end',
       flow: { turnRunning: true },
-      signals: [{ type: 'fileWritten', path: `${PLAN_DIR}/plan.md` }],
+      signals: [
+        { type: 'fileWritten', path: `${PLAN_DIR}/plan.md`, agentId: 'main' },
+      ],
       stage: 'explore',
     },
     {
@@ -422,13 +430,13 @@ describe('sample Large › stage rules', () => {
       stages: ['make'],
     },
     {
-      name: 'Resume make from review waits for a round logged after it',
+      name: 'a make step from review waits for a round logged after it',
       from: 'planReady',
       signals: [
         roundsRead(0),
         skillStarted('wigley:make'),
         roundsRead(1),
-        skillStarted('wigley:make'),
+        step('make'),
         roundsRead(1, 6),
         roundsRead(2, 6),
       ],
@@ -579,7 +587,7 @@ describe('sample Large › a reported step', () => {
         'wigley:review',
         'other:make',
       ].map((skill) => skillStarted(skill)),
-      { type: 'fileWritten', path: `${PLAN_DIR}/plan.md` },
+      { type: 'fileWritten', path: `${PLAN_DIR}/plan.md`, agentId: 'main' },
       { type: 'turnStarted', at: 1 },
       TURN_ENDED,
       { type: 'subagentStarted', agentId: 'a1' },
@@ -649,7 +657,7 @@ describe('sample Large › foldFlow over Large', () => {
     },
     {
       name: 'wigley:feature drops the plan',
-      flow: flowIn(IN_C, { plan: planX(READ) }),
+      flow: flowIn('idle', { plan: planX(READ) }),
       signal: skillStarted('wigley:feature'),
       expected: { stage: 'explore', plan: null },
     },
@@ -666,14 +674,14 @@ describe('sample Large › foldFlow over Large', () => {
       expected: { stage: 'explore', plan: planX(READ) },
     },
     {
-      name: 're-entering a clearsPlan stage drops the plan',
+      name: 'wigley:feature reloaded in explore keeps the stage and the plan',
       flow: flowIn('explore', { plan: planX(READ) }),
       signal: skillStarted('wigley:feature'),
-      expected: { stage: 'explore', plan: null },
+      expected: { stage: 'explore', plan: planX(READ) },
     },
     {
       name: "entering make records the plan's review rounds",
-      flow: flowIn(IN_C, { plan: planX(READ) }),
+      flow: flowIn('idle', { plan: planX(READ) }),
       signal: skillStarted('wigley:make'),
       expected: { stage: 'make', plan: planX(READ, { reviewRounds: 1 }) },
     },
@@ -685,7 +693,7 @@ describe('sample Large › foldFlow over Large', () => {
     },
     {
       name: 'entering make with the plan unread records none',
-      flow: flowIn(IN_C, { plan: planX(null, { reviewRounds: 2 }) }),
+      flow: flowIn('idle', { plan: planX(null, { reviewRounds: 2 }) }),
       signal: skillStarted('wigley:make'),
       expected: { stage: 'make', plan: planX(null) },
     },

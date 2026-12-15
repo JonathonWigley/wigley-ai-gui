@@ -21,6 +21,18 @@ function skill(args: string, agentId = 'main'): AgentEvent {
   };
 }
 
+function appTool(agentId: string, tool?: string): AgentEvent {
+  return {
+    type: 'toolStarted',
+    at: 1,
+    agentId,
+    toolUseId: 't1',
+    tool: tool === undefined ? 'Read' : `mcp__plugin_auri_auri__${tool}`,
+    summary: '',
+    ...(tool === undefined ? {} : { appTool: tool }),
+  };
+}
+
 const ROWS: {
   name: string;
   event: AgentEvent;
@@ -100,14 +112,14 @@ const ROWS: {
     event: { type: 'fileWritten', at: 1, agentId: 'a1', path: '/r/x.md' },
     flow: FLOW,
     fromCurrentHost: true,
-    expected: [{ type: 'fileWritten', path: '/r/x.md' }],
+    expected: [{ type: 'fileWritten', path: '/r/x.md', agentId: 'a1' }],
   },
   {
     name: 'main fileWritten gives its path',
     event: { type: 'fileWritten', at: 1, agentId: 'main', path: '/r/x.md' },
     flow: FLOW,
     fromCurrentHost: true,
-    expected: [{ type: 'fileWritten', path: '/r/x.md' }],
+    expected: [{ type: 'fileWritten', path: '/r/x.md', agentId: 'main' }],
   },
   {
     name: 'turnStarted carries its time',
@@ -197,15 +209,22 @@ const ROWS: {
     expected: [],
   },
   {
-    name: 'toolStarted gives nothing',
-    event: {
-      type: 'toolStarted',
-      at: 1,
-      agentId: 'main',
-      toolUseId: 't1',
-      tool: 'Read',
-      summary: '',
-    },
+    name: 'a main toolStarted with no app tool gives nothing',
+    event: appTool('main'),
+    flow: FLOW,
+    fromCurrentHost: true,
+    expected: [],
+  },
+  {
+    name: 'a main app toolStarted gives appToolCalled',
+    event: appTool('main', 'ask_round'),
+    flow: FLOW,
+    fromCurrentHost: true,
+    expected: [{ type: 'appToolCalled', tool: 'ask_round' }],
+  },
+  {
+    name: "a subagent's app toolStarted gives nothing",
+    event: appTool('a1', 'ask_round'),
     flow: FLOW,
     fromCurrentHost: true,
     expected: [],

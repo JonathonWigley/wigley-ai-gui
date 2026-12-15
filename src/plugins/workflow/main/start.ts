@@ -116,7 +116,10 @@ export const PLAN_READ_WAIT_MS = 5_000;
 // by host session id, opens at start each row chat already holds as its open
 // events would have, folds a re-attach's replay only past the flow's last save,
 // marks a live turn with agent work on the Checklist flow as unclaimed work
-// while a registered workflow `flagsUnclaimedWork`, tells each observer every
+// while a registered workflow `flagsUnclaimedWork`, folds `workResumed` at the
+// first work (a call `TurnWork.didResumeWork` counts, or a main-agent file
+// write) of a live turn that started on a stage that finishes, while the stage
+// still finishes, tells each observer every
 // fold, open, close and replay, contributes `set_workflow_step` while a
 // workflow has a reportable stage, which lists every workflow's stages'
 // `reportedAs` and moves a flow only by its own workflow's, watches each open
@@ -902,6 +905,9 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         waitBehind(sessionId, folding);
       }
     };
+    // Sessions whose current live turn started on a stage that finishes its
+    // run and has not resumed work yet.
+    const turnsStartedFinished = new Set<string>();
     events.on('sessions.hostSessionChanged', ({ id, info }) => {
       const hostSessionId = info.sessionId;
       void whenReady(
@@ -911,6 +917,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
               store.rekey(id, hostSessionId);
             }
             turnWork.forget(id);
+            turnsStartedFinished.delete(id);
             runMeter.cleared(id);
             apply(id, { type: 'cleared' }, 'live');
             return null;
@@ -924,6 +931,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         () =>
           foldInOrder(sessionId, () => {
             turnWork.forget(sessionId);
+            turnsStartedFinished.delete(sessionId);
             apply(
               sessionId,
               { type: 'conversationCleared', at: clock.now() },
@@ -937,6 +945,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     events.on('sessions.ended', ({ sessionId }) => {
       void whenReady(() => {
         turnWork.forget(sessionId);
+        turnsStartedFinished.delete(sessionId);
         runMeter.forget(sessionId);
         bases.delete(sessionId);
         closeLedgerWatch(sessionId);
@@ -944,6 +953,42 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         store.drop(sessionId);
       }, undefined);
     });
+    // Notes a live turn that starts on a finishing stage; its end drops it.
+    const noteTurnStart = (sessionId: string, signal: WorkflowSignal) => {
+      const flow = store.get(sessionId);
+      const startsFinished =
+        signal.type === 'turnStarted' && flow !== null && stageFinishes(flow);
+      if (startsFinished) {
+        turnsStartedFinished.add(sessionId);
+      } else if (signal.type === 'turnStarted' || signal.type === 'turnEnded') {
+        turnsStartedFinished.delete(sessionId);
+      }
+    };
+
+    // Folds `workResumed` at the first work of a live turn that started on a
+    // finishing stage, while the stage still finishes; a Bash call alone is no
+    // such work.
+    const foldResumedWork = (sessionId: string, at: number) => {
+      const flow = store.get(sessionId);
+      if (flow === null || !turnsStartedFinished.has(sessionId)) {
+        return;
+      }
+      const wroteAFile = flow.turnFacts.some(
+        (fact) => fact.type === 'fileWritten',
+      );
+      if (!turnWork.didResumeWork(sessionId) && !wroteAFile) {
+        return;
+      }
+      turnsStartedFinished.delete(sessionId);
+      if (stageFinishes(flow)) {
+        apply(
+          sessionId,
+          { type: 'workResumed', at: flow.turnStartedAt ?? at },
+          'live',
+        );
+      }
+    };
+
     // Folds one signal of an agent event; a turn end also marks unclaimed work
     // and tells the turn-end listeners.
     const foldAgentSignal = (
@@ -956,6 +1001,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         applyReplayed(sessionId, signal, at);
       } else {
         apply(sessionId, signal, 'live');
+        noteTurnStart(sessionId, signal);
       }
       if (signal.type === 'turnEnded') {
         if (!replayed) {
@@ -988,7 +1034,8 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         });
       });
 
-    // Folds the agent event's signals in order. A live turn end waits for the
+    // Folds the agent event's signals in order, then a live event's resumed
+    // work. A live turn end waits for the
     // plan watch's read of the plan its flow follows, within the wait limit,
     // then folds with the signals after it: returns that wait, else null once
     // all folded. A read that fails is logged by the plan watch, and the turn
@@ -1024,9 +1071,13 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
             for (const rest of signals.slice(index)) {
               foldAgentSignal(sessionId, rest, event.at, replayed);
             }
+            foldResumedWork(sessionId, event.at);
           });
         }
         foldAgentSignal(sessionId, signal, event.at, replayed);
+      }
+      if (!replayed) {
+        foldResumedWork(sessionId, event.at);
       }
       return null;
     };

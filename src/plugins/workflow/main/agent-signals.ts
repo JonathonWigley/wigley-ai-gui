@@ -26,8 +26,14 @@ export function signalOf(
           ]
         : [];
     case 'fileWritten':
-      // Every agent's: a workflow decides which paths it reads.
-      return [{ type: 'fileWritten', path: event.path }];
+      // Every agent's: the plan capability reads a subagent's plan write too.
+      return [
+        { type: 'fileWritten', path: event.path, agentId: event.agentId },
+      ];
+    case 'toolStarted':
+      return event.agentId === MAIN_AGENT_ID && event.appTool !== undefined
+        ? [{ type: 'appToolCalled', tool: event.appTool }]
+        : [];
     case 'turnStarted':
       return [{ type: 'turnStarted', at: event.at }];
     case 'turnEnded':

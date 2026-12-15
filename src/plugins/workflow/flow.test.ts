@@ -11,6 +11,7 @@ import {
   type RunStart,
   type SessionFlow,
   startsSkill,
+  type TurnFact,
   type WorkflowSignal,
 } from './contract';
 import { foldFlow, markUnclaimedWork, newFlow } from './flow';
@@ -460,6 +461,20 @@ describe('foldFlow', () => {
         runningSubagents: [],
       },
     },
+    {
+      name: 'a new turn fact is a change',
+      flow: flowWith({}),
+      signal: { type: 'appToolCalled', tool: 'ask_round' },
+      expected: { turnFacts: [{ type: 'appToolCalled', tool: 'ask_round' }] },
+    },
+    {
+      name: 'a turn fact already kept changes nothing',
+      flow: flowWith({
+        turnFacts: [{ type: 'appToolCalled', tool: 'ask_round' }],
+      }),
+      signal: { type: 'appToolCalled', tool: 'ask_round' },
+      expected: UNCHANGED,
+    },
   ])('the running state: $name', ({ flow, signal, expected }) => {
     const folded = foldFlow(flow, signal, []);
 
@@ -595,6 +610,25 @@ const WORKFLOW_RUN_LABELLED_CLEAR: RunStart = {
   written: true,
 };
 
+const ON_CHECKLIST = {
+  workflow: CHECKLIST_WORKFLOW_ID,
+  stage: CHECKLIST_STAGE,
+};
+
+const RESUMED_AT = 1_000;
+
+// Small finishes in done and answered, Large in closed.
+const RESUMING = [
+  workflow('small', 10, 'wigley:small', 'scope', [
+    { id: 'build', order: 10, enter: reportedBuild },
+    { id: 'done', order: 20, finishes: true, enter: NO_RULE },
+    { id: 'answered', order: 30, finishes: true, enter: NO_RULE },
+  ]),
+  workflow('large', 30, 'wigley:feature', 'explore', [
+    { id: 'closed', order: 10, finishes: true, enter: NO_RULE },
+  ]),
+];
+
 describe('foldFlow on a run switch', () => {
   // Breaks: a switch missed or made against a rule row, a seq that does not
   // count up, a first claim that carries only from the claim, a later claim
@@ -646,7 +680,13 @@ describe('foldFlow on a run switch', () => {
       name: "a base and the current workflow's own claim from a finished stage",
       flow: flowWith({ workflow: 'small', stage: 'done', base: MANAGING }),
       signal: skill('wigley:small'),
-      expected: { runStart: null },
+      expected: { runStart: decided(1, 'Small') },
+    },
+    {
+      name: 'a base and a claim on the Checklist flow',
+      flow: flowWith({ base: MANAGING, turnStartedAt: 5_000 }),
+      signal: skill('wigley:small'),
+      expected: { runStart: decided(1, 'Small', 5_000), workflow: 'small' },
     },
     {
       name: 'another workflow claims after a written seq 3',
@@ -691,7 +731,7 @@ describe('foldFlow on a run switch', () => {
       name: "a base and another workflow's claim",
       flow: flowWith({ ...SMALL_AT_BUILD, base: MANAGING }),
       signal: skill('wigley:medium'),
-      expected: { runStart: null, workflow: 'medium' },
+      expected: { runStart: decided(1, 'Medium'), workflow: 'medium' },
     },
     {
       name: 'a base and conversationCleared',
@@ -716,6 +756,269 @@ describe('foldFlow on a run switch', () => {
     },
   ])('foldFlow_RunSwitch: $name', ({ flow, signal, expected }) => {
     expect(foldFlow(flow, signal, WORKFLOWS)).toMatchObject(expected);
+  });
+
+  // Breaks: resumed work that starts no run on a finishing stage, starts one
+  // mid-run, carries since the wrong time, drops the base, or keeps a field of
+  // the finished run.
+  it.each<{
+    name: string;
+    flow: SessionFlow;
+    expected: Partial<SessionFlow> | typeof UNCHANGED;
+  }>([
+    {
+      name: 'Small in done',
+      flow: flowWith({
+        workflow: 'small',
+        stage: 'done',
+        checklistReported: true,
+      }),
+      expected: {
+        ...ON_CHECKLIST,
+        runStart: decided(1, 'new work', RESUMED_AT),
+        checklistReported: false,
+      },
+    },
+    {
+      name: 'Small in build',
+      flow: flowWith(SMALL_AT_BUILD),
+      expected: UNCHANGED,
+    },
+    {
+      name: 'Small in done with a base',
+      flow: flowWith({ workflow: 'small', stage: 'done', base: MANAGING }),
+      expected: {
+        ...ON_CHECKLIST,
+        runStart: decided(1, 'new work', RESUMED_AT),
+        base: MANAGING,
+      },
+    },
+    {
+      name: "Small in done with the run's fields set",
+      flow: flowWith({
+        workflow: 'small',
+        stage: 'done',
+        movedUpFrom: 'medium',
+        plan: {
+          dir: '/r/plan-a',
+          reported: true,
+          unreportedDir: null,
+          progress: null,
+          snapshots: {},
+        },
+        counters: { n: 1 },
+        enteredFrom: 'build',
+        countdownEndsAt: 5_000,
+      }),
+      expected: {
+        ...ON_CHECKLIST,
+        movedUpFrom: null,
+        plan: null,
+        counters: {},
+        enteredFrom: null,
+        countdownEndsAt: null,
+      },
+    },
+    {
+      name: 'Small in answered',
+      flow: flowWith({ workflow: 'small', stage: 'answered' }),
+      expected: {
+        ...ON_CHECKLIST,
+        runStart: decided(1, 'new work', RESUMED_AT),
+      },
+    },
+    {
+      name: 'Large in closed',
+      flow: flowWith({ workflow: 'large', stage: 'closed' }),
+      expected: {
+        ...ON_CHECKLIST,
+        runStart: decided(1, 'new work', RESUMED_AT),
+      },
+    },
+  ])('foldFlow_WorkResumed: $name', ({ flow, expected }) => {
+    const folded = foldFlow(
+      flow,
+      { type: 'workResumed', at: RESUMED_AT },
+      RESUMING,
+    );
+
+    if (expected === UNCHANGED) {
+      expect(folded).toBe(flow);
+    } else {
+      expect(folded).toMatchObject(expected);
+    }
+  });
+});
+
+// Enters `id` on a step report of it, or on a `fact` while in a `from` stage.
+function inferred(
+  id: string,
+  order: number,
+  fact: (signal: WorkflowSignal) => boolean,
+  from: readonly string[],
+): MainStage {
+  return {
+    id,
+    order,
+    enter: (flow, signal) => {
+      const isReported = signal.type === 'stepReported' && signal.step === id;
+      const isInferred = fact(signal) && from.includes(flow.stage);
+      return isReported || isInferred ? id : null;
+    },
+  };
+}
+
+const isMainWrite = (signal: WorkflowSignal): boolean =>
+  signal.type === 'fileWritten' && signal.agentId === 'main';
+
+const isAskRound = (signal: WorkflowSignal): boolean =>
+  signal.type === 'appToolCalled' && signal.tool === 'ask_round';
+
+const MAIN_WRITE_A: TurnFact = {
+  type: 'fileWritten',
+  path: '/r/a.ts',
+  agentId: 'main',
+};
+
+const ASK_ROUND: TurnFact = { type: 'appToolCalled', tool: 'ask_round' };
+
+const INFERRING = [
+  workflow('small', 10, 'wigley:small', 'scope', [
+    inferred('build', 10, isMainWrite, ['scope']),
+    { id: 'done', order: 20, finishes: true, enter: NO_RULE },
+  ]),
+  workflow('spike', 15, 'wigley:spike', 'interview', [
+    inferred('build', 10, isMainWrite, ['interview']),
+    inferred('interview', 20, isAskRound, ['build']),
+  ]),
+  workflow('medium', 20, 'wigley:medium', 'interview', [
+    inferred('build', 10, isMainWrite, ['interview']),
+  ]),
+];
+
+const SPIKE_AT_BUILD = { workflow: 'spike', stage: 'build' };
+
+describe('foldFlow on inferred facts', () => {
+  // Breaks: a step report not marked, a mark or a fact kept past its turn, a
+  // subagent's write or a repeat kept, a late claim that skips the facts, an
+  // own claim that replays them, or a claim that keeps another's report.
+  it.each<{
+    name: string;
+    flow: SessionFlow;
+    signals: WorkflowSignal[];
+    expected: Partial<SessionFlow>;
+  }>([
+    {
+      name: 'a step report marks the turn',
+      flow: flowWith({ workflow: 'spike', stage: 'interview' }),
+      signals: [{ type: 'stepReported', step: 'build' }],
+      expected: { stage: 'build', stepReportedInTurn: true },
+    },
+    {
+      name: 'a report of the stage held marks the turn',
+      flow: flowWith(SPIKE_AT_BUILD),
+      signals: [{ type: 'stepReported', step: 'build' }],
+      expected: { stage: 'build', stepReportedInTurn: true },
+    },
+    {
+      name: 'turnStarted drops the mark and the facts',
+      flow: flowWith({
+        ...SPIKE_AT_BUILD,
+        stepReportedInTurn: true,
+        turnFacts: [MAIN_WRITE_A],
+      }),
+      signals: [{ type: 'turnStarted', at: 1 }],
+      expected: { stepReportedInTurn: false, turnFacts: [] },
+    },
+    {
+      name: "the main agent's first write and each app tool once",
+      flow: flowWith({}),
+      signals: [
+        MAIN_WRITE_A,
+        { type: 'fileWritten', path: '/r/b.ts', agentId: 'main' },
+        { type: 'fileWritten', path: '/r/c.ts', agentId: 'a1' },
+        ASK_ROUND,
+        ASK_ROUND,
+      ],
+      expected: { turnFacts: [MAIN_WRITE_A, ASK_ROUND] },
+    },
+    {
+      name: 'a claim on the Checklist flow replays a write',
+      flow: flowWith({ turnFacts: [MAIN_WRITE_A] }),
+      signals: [skill('wigley:small')],
+      expected: { workflow: 'small', stage: 'build' },
+    },
+    {
+      name: 'a claim replays the facts in order',
+      flow: flowWith({ turnFacts: [ASK_ROUND, MAIN_WRITE_A] }),
+      signals: [skill('wigley:spike')],
+      expected: { workflow: 'spike', stage: 'build' },
+    },
+    {
+      name: 'a move-up replays a write',
+      flow: flowWith({ ...SMALL_AT_BUILD, turnFacts: [MAIN_WRITE_A] }),
+      signals: [skill('wigley:medium')],
+      expected: { workflow: 'medium', stage: 'build' },
+    },
+    {
+      name: 'an own claim replays nothing',
+      flow: flowWith({
+        workflow: 'small',
+        stage: 'scope',
+        turnFacts: [MAIN_WRITE_A],
+      }),
+      signals: [skill('wigley:small')],
+      expected: { workflow: 'small', stage: 'scope' },
+    },
+    {
+      name: 'cleared drops the mark and the facts',
+      flow: flowWith({
+        ...SPIKE_AT_BUILD,
+        stepReportedInTurn: true,
+        turnFacts: [MAIN_WRITE_A],
+      }),
+      signals: [{ type: 'cleared' }],
+      expected: { stepReportedInTurn: false, turnFacts: [] },
+    },
+    {
+      name: 'conversationCleared drops the mark and the facts',
+      flow: flowWith({
+        ...SPIKE_AT_BUILD,
+        stepReportedInTurn: true,
+        turnFacts: [MAIN_WRITE_A],
+      }),
+      signals: [CONVERSATION_CLEARED],
+      expected: { stepReportedInTurn: false, turnFacts: [] },
+    },
+    {
+      name: 'workResumed drops the mark',
+      flow: flowWith({
+        workflow: 'small',
+        stage: 'done',
+        stepReportedInTurn: true,
+      }),
+      signals: [{ type: 'workResumed', at: 1 }],
+      expected: { stepReportedInTurn: false },
+    },
+    {
+      name: "another workflow's claim drops the mark",
+      flow: flowWith({ ...SMALL_AT_BUILD, stepReportedInTurn: true }),
+      signals: [skill('wigley:medium')],
+      expected: { stepReportedInTurn: false },
+    },
+    {
+      name: 'an own claim keeps the mark',
+      flow: flowWith({ ...SMALL_AT_BUILD, stepReportedInTurn: true }),
+      signals: [skill('wigley:small')],
+      expected: { stepReportedInTurn: true },
+    },
+  ])('foldFlow_InferredFacts: $name', ({ flow, signals, expected }) => {
+    const folded = signals.reduce(
+      (each, signal) => foldFlow(each, signal, INFERRING),
+      flow,
+    );
+
+    expect(folded).toMatchObject(expected);
   });
 });
 
