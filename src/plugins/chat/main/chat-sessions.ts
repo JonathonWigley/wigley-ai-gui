@@ -541,10 +541,7 @@ export interface ChatSessions {
   // and interrupts as `interrupt` does, writing nothing now. Otherwise sends
   // `message` as `send` does, and a null `message` does nothing. A row waiting
   // on its harness rejects with `send`'s refusal.
-  sendAllNow(
-    sessionId: string,
-    message: OutgoingMessage | null,
-  ): Promise<void>;
+  sendAllNow(sessionId: string, message: OutgoingMessage | null): Promise<void>;
   // Throws `send`'s refusal for a row waiting on its harness, and throws for a
   // session chat no longer holds, that has no running process or that is
   // still attaching, as the process's own `setControl` throws for a

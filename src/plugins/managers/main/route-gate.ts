@@ -161,9 +161,7 @@ export function createRouteGate(deps: RouteGateDeps): RouteGate {
 // A move clearing the unrouted mark from each card routed since the gate marked it.
 function clearMovesOf(cards: readonly Initiative[]): CardMove[] {
   return cards
-    .filter(
-      (card) => card.state !== 'captured' && isUnroutedWaits(card.waits),
-    )
+    .filter((card) => card.state !== 'captured' && isUnroutedWaits(card.waits))
     .map((card): CardMove => ({
       card: card.id,
       kind: 'waits',

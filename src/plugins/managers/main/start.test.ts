@@ -2129,7 +2129,10 @@ describe('managersMainPart', () => {
     if (row.planHeldAt !== undefined) {
       part.state
         .publish(workflowFlowsSlot)
-        .set('w', heldStageFlow('w', { reviewer: 'n', heldAt: row.planHeldAt }));
+        .set(
+          'w',
+          heldStageFlow('w', { reviewer: 'n', heldAt: row.planHeldAt }),
+        );
     }
     if (row.resultAt !== undefined) {
       part.setMail(workerResultMail(row.resultAt));

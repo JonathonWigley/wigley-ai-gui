@@ -299,7 +299,12 @@ describe('createTurnWork', () => {
         didResumeWork: turnWork.didResumeWork('s1'),
         reminderDue: turnWork.reminderDue('s1'),
         other: [turnWork.didWork('s2'), turnWork.reminderDue('s2')],
-      }).toEqual({ didWork, didResumeWork, reminderDue, other: [false, false] });
+      }).toEqual({
+        didWork,
+        didResumeWork,
+        reminderDue,
+        other: [false, false],
+      });
     },
   );
 

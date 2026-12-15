@@ -397,6 +397,7 @@ Review base: 6672b94c5
 - check-runs.ts:330 Promise.all([...record.pending]) → Promise.all(record.pending) came from wave 1's lint autofix (cbed315d7); behaviour is the same (Promise.all iterates the Set at once), kept (review #36)
 ### Review rounds
 - Round 1 at cbcef9eed: 8 lanes, NEEDS FIXES, 60 findings (16 Important, 44 Minor) + 1 pre-existing; report scratchpad review-cbcef9eedb962e89e6cdea6da05ed07a1985326c.md; every recommendation taken per WigleyRepos.md § Review; no lead-applied edits (all fixes through subagents)
+- Fix cycle 1: app 8349a001e..5bed31385 (8dfba04eb, d26c6fc69, cf4045300, 5bed31385) plus prose-only 1aad0fda0; ai 8d31b293d..c76d45ab5. Risk High (background push and pusher fork, stop gating and wake rules, run starts, capture timing): re-review, correctness lane only.
 
 ## Hand-off
 

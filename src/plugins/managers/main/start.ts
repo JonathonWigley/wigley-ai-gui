@@ -1619,9 +1619,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         managerRow,
         cards: closing,
       });
-      void writer.apply(
-        cardMovesOf({ kind: 'result', text, pushed }, closing),
-      );
+      void writer.apply(cardMovesOf({ kind: 'result', text, pushed }, closing));
     };
     api.events.on('mailbox.receipt', (receipt) => {
       void resultHeard(receipt);

@@ -668,9 +668,7 @@ function claimFromStageIds(stages: readonly unknown[]): string[] {
   const landing: JsonObject | undefined = claimLandingStage(objects);
   const finishing = objects.filter((stage) => stage.finishes === true);
   const ids = [landing, ...finishing].map((stage) => stage?.id);
-  return [
-    ...new Set(ids.filter((id): id is string => typeof id === 'string')),
-  ];
+  return [...new Set(ids.filter((id): id is string => typeof id === 'string'))];
 }
 
 // Whether `from` names `stageId` or a group of `groups` holding it.

@@ -622,7 +622,6 @@ describe('sample workflows › Medium fix cycles', () => {
       cycles: 1,
     });
   });
-
 });
 
 describe('sample workflows › page halves', () => {

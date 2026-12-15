@@ -981,7 +981,8 @@ describe('createStopGate', () => {
       },
     },
     {
-      given: 'a stop with no turn start heard and a result since the part started',
+      given:
+        'a stop with no turn start heard and a result since the part started',
       steps: [
         {
           at: at(1),
