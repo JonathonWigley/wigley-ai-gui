@@ -309,7 +309,8 @@ row shows it. The demo step's managers are not chat-only.
   hook's line.
 - **The agent-forms service** keeps every rule keyed on the owning session: the owner's open forms, the deadline,
   re-attach, hand-back, the wake and the `Approved in form:` line into the worker's own turn. An owner holds several
-  open forms, since every send returns at once (outcome `open`). The wake and its `Approved in form:` lines carry the user's word, so they stay on chat's user path. Only the popup moves: a presented form carries both `sessionId` (the popup's session) and
+  open forms, since every send of a session the app can wake returns at once (outcome `open`); a session the app
+  cannot wake waits, and its waiting call waits until no form of its owner is open. The wake and its `Approved in form:` lines carry the user's word, so they stay on chat's user path. Only the popup moves: a presented form carries both `sessionId` (the popup's session) and
   `ownerSessionId`.
 - **Popup order**: a session's popup holds several forms, one active at a time. An Allow prompt leads (below), then
   the forms oldest first, the manager's own forms and its workers' forms in one order. The user moves between them
@@ -436,7 +437,7 @@ row shows it. The demo step's managers are not chat-only.
   worker's call at once with the manager's answers, marked as the reviewer's (the saved field `answered_by` is `'user'`
   or `'reviewer'`).
 - **The manager's own forms never block** (decision managers/D1): every `ask_round` returns at once, a manager's as
-  every session's, with outcome `open` and the form's `round_id`, so worker hand-offs and stop events reach the manager while the
+  every app-started session's, with outcome `open` and the form's `round_id`, so worker hand-offs and stop events reach the manager while the
   user answers. When the user finishes a form, the wake names its round id, and the manager collects it with
   `collect_last_round` and that round id.
 - **The send rule and the reminder sit behind the managers plugin's seam**: the forms plugin knows no manager. It

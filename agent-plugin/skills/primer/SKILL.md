@@ -21,8 +21,8 @@ the same time, each in its own popup.
 
 ## open_primer
 
-The `auri` server's `open_primer` tool opens the primer and returns at once with outcome `open`. The app wakes the
-session when the user submits or cancels it, and `collect_last_primer` then returns the edited checklist.
+The `auri` server's `open_primer` tool opens the primer. In a session the app started it returns at once with outcome
+`open`, and the app wakes the session when the user submits or cancels it; in any other it waits for the user.
 
 - `feature` — `name` and `slug` required (`slug` is lowercase letters, digits and dashes); `spec` and `summary`
   optional.

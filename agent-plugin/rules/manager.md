@@ -555,7 +555,7 @@ session gets the wake. An id that names no open form is an error naming it.
 ## Your own forms
 
 Your own `ask_round` never holds your turn: every send returns at once with outcome `open` and the form's
-`round_id`, as in every session, so form hand-offs, worker events and workers' messages reach you while the user answers. Several of your
+`round_id`, as in every session the app started, so form hand-offs, worker events and workers' messages reach you while the user answers. Several of your
 forms can be open at once: the user moves between them in your popup.
 
 Keep managing. When the user submits or cancels a form, the app wakes this

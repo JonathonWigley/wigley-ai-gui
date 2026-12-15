@@ -8,7 +8,7 @@ changes for the user.
 
 ### Changed
 
-- Every session's forms, primers and audio pickers return at once with outcome `open`, and the user's submit or cancel wakes the session; `ask_round` and the collect tools no longer take `wait`, and no call hands back a `draft`.
+- Every session the app started gets its forms, primers and audio pickers back at once with outcome `open`, and the user's submit or cancel wakes it; a session the app cannot wake, such as a terminal session, still waits. `ask_round` and the collect tools no longer take `wait`.
 - The mailbox refuses a manager's worker's `result` that lacks one of the final result's labelled lines, naming each missing label.
 - The pinned worker rules give the final result's lines, send no `result` at plan ready, and say a ledger write gives up after about a minute.
 
