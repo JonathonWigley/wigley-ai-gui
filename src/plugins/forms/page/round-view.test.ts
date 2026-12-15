@@ -36,7 +36,6 @@ import {
   apply,
   finding,
   initialState,
-  notice,
   presentedRound,
   question,
 } from './test-rounds';
@@ -307,35 +306,6 @@ describe('round view rebuild', () => {
     expect(focused.focusOptions).toHaveLength(2);
   });
 
-  it('rebuild_OpenNoticeLine_KeepsItOpenItsCursorAndItsFocusedBox', () => {
-    const { boxes, round, view } = roundViewSetup(
-      bareLayout,
-      undefined,
-      presentedRound('r1', {
-        questions: [question('Alpha')],
-        notices: [notice('Heads up'), notice('Also')],
-      }),
-      (shown) => ({
-        ...shown,
-        focus: 1,
-        openNotices: [false, true],
-        noticeLine: 2,
-      }),
-    );
-    const comment: BoxRef = {
-      roundId: 'r1',
-      target: { field: 'comment', item: { kind: 'notice', index: 2 } },
-    };
-    boxes.focus(comment);
-
-    view.rebuild(round);
-
-    expect(boxes.active()).toEqual(comment);
-    const line = findAll(asFake(view.element), 'notice-line')[1];
-    expect(line.classList.contains('is-open')).toBe(true);
-    expect(line.classList.contains('is-cursor')).toBe(true);
-  });
-
   it('rebuild_DisposesTheFirstBuildsAnchors', () => {
     const { round, view, anchors } = roundViewSetup();
     // A rebuild keeps the split, and with it the split's resize prompt.
@@ -562,41 +532,6 @@ describe('round view setLayouts', () => {
       }
     },
   );
-
-  it('setLayouts_NoticeCardChanged_RedrawsOnlyTheNoticesPane', () => {
-    const noticeLayout = (): Layout => ({
-      cards: {
-        notice: (parent, _input, kit) => ({
-          element: kit.el(parent, 'div', 'n-card'),
-        }),
-      },
-    });
-    const { view, round, layouts } = roundViewSetup(
-      bareLayout,
-      undefined,
-      presentedRound('r1', {
-        questions: [question('Alpha')],
-        notices: [{ ...notice('Heads up'), layout: 'n' }],
-      }),
-      undefined,
-      [['n', noticeLayout()]],
-    );
-    const [noticesBefore] = findAll(asFake(view.element), 'notices');
-    const before = drawnParts(view);
-
-    view.setLayouts(reloaded(layouts, 'n', noticeLayout()), round);
-
-    const [noticesAfter] = findAll(asFake(view.element), 'notices');
-    expect(noticesAfter).not.toBe(noticesBefore);
-    expect(
-      keepsEveryOtherPart(
-        before,
-        noticesBefore,
-        drawnParts(view),
-        noticesAfter,
-      ),
-    ).toBe(true);
-  });
 
   it('setLayouts_RailHeadChanged_PlacesTheSaveStatusAndDisposesTheOldAnchors', () => {
     const railHeadLayout = (): Layout => ({ railHead: defaultLayout.railHead });

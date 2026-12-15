@@ -13,7 +13,6 @@ const FUNCTION_PARTS: Record<Exclude<keyof Layout, 'cards'>, true> = {
   railFoot: true,
   pager: true,
   review: true,
-  notices: true,
   dialogFrame: true,
   confirmBody: true,
   tabStrip: true,
@@ -22,7 +21,6 @@ const FUNCTION_PARTS: Record<Exclude<keyof Layout, 'cards'>, true> = {
 const CARD_KINDS: Record<Exclude<keyof LayoutCards, 'kinds'>, true> = {
   question: true,
   finding: true,
-  notice: true,
   other: true,
 };
 

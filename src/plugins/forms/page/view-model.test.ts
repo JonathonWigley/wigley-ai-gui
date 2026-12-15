@@ -10,7 +10,6 @@ import {
   finding,
   formsWith,
   initialState,
-  notice,
   presentedRound,
   question,
 } from './test-rounds';
@@ -34,8 +33,8 @@ import { useBuiltInFindingOrigins } from '../finding-origins.test-support';
 
 useBuiltInFindingOrigins();
 
-// Questions Alpha (recommend 2), Beta (recommend 2), Gamma; no notices, so
-// rail position = question position.
+// Questions Alpha (recommend 2), Beta (recommend 2), Gamma: rail position =
+// question position.
 function roundAfter(...actions: FormsAction[]): RoundState {
   const start = initialState(
     [
@@ -402,8 +401,7 @@ describe('railDotStatus', () => {
     expect(railDotStatus('untouched', false)).toBe('idle');
   });
 
-  it('shows the notices stop and a stop of a kind with no answer as idle', () => {
-    expect(railDotStatus('notices', true)).toBe('idle');
+  it('shows a stop of a kind with no answer as idle', () => {
     expect(railDotStatus('none', true)).toBe('idle');
   });
 });
@@ -412,7 +410,6 @@ describe('rail entries', () => {
   const presented = presentedRound('r1', {
     findings: [finding('Leak')],
     questions: [question('Alpha'), question('Beta')],
-    notices: [notice('Heads up'), notice('Also')],
   });
   const round = apply(initialState([], presented.sessionId), {
     type: 'formShown',
@@ -432,12 +429,6 @@ describe('rail entries', () => {
       label: '2',
       title: 'Beta',
     },
-    {
-      case: 'the notices stop',
-      item: { kind: 'notices' } as const,
-      label: 'N',
-      title: 'Notices · 2',
-    },
   ])('railEntryLabel and railEntryTitle: $case', ({ item, label, title }) => {
     expect(railEntryLabel(round, item)).toBe(label);
     expect(railEntryTitle(round, item)).toBe(title);
@@ -445,20 +436,20 @@ describe('rail entries', () => {
 });
 
 describe('pagerInput', () => {
-  // Rail positions: 0 = question Alpha, 1 = the notices stop.
+  // Rail positions: 0 = finding Leak, 1 = question Alpha.
   const state = initialState(
     [
       presentedRound('r1', {
+        findings: [finding('Leak')],
         questions: [question('Alpha')],
-        notices: [notice('Heads up')],
       }),
     ],
     'r1-session',
   );
 
   it.each([
-    { case: 'question 1', focus: 0, text: '1 of 2', index: 0 },
-    { case: 'the notices stop', focus: 1, text: 'N of 2', index: 1 },
+    { case: 'finding 1', focus: 0, text: 'F1 of 2', index: 0 },
+    { case: 'question 1', focus: 1, text: '1 of 2', index: 1 },
   ])(
     'pagerInput reads $text at $index of 2 on $case',
     ({ focus, text, index }) => {
@@ -643,7 +634,7 @@ describe('railPickAction', () => {
 });
 
 describe('sessionTitle', () => {
-  // presentedRound('r1') has two questions and no notices.
+  // presentedRound('r1') has two questions.
   function titleAfter(...actions: FormsAction[]): string {
     const round = activeForm(stateAfter(...actions));
     if (round === null) {
@@ -737,24 +728,6 @@ describe('pickRailItem', () => {
     pickRailItem(deps, 'forms', { kind: 'question', index: 2 }, 1, 1);
 
     expect(logs).toEqual([]);
-  });
-
-  it('logs a click on the notices stop as a jump to notices', () => {
-    const { deps, logs } = picker(
-      initialState(
-        [
-          presentedRound('r1', {
-            questions: [question('Alpha')],
-            notices: [notice('Heads up')],
-          }),
-        ],
-        'r1-session',
-      ),
-    );
-
-    pickRailItem(deps, 'forms', { kind: 'notices' }, 1, undefined);
-
-    expect(logs).toEqual(['jumped to notices']);
   });
 
   it('logs nothing and dispatches nothing under the cancel prompt', () => {

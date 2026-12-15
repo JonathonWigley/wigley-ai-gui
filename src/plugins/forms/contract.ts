@@ -193,20 +193,6 @@ export const formsToggleDontAskAtCommand: CommandKey<
   'forms.toggleDontAskAt'
 > = { id: 'forms.toggleDontAskAt' };
 
-// Moves the line cursor onto the 1-based notice, which focuses the notices
-// stop, then opens or closes that line, as a click on the line's head does.
-export const formsToggleNoticeAtCommand: CommandKey<
-  number,
-  'forms.toggleNoticeAt'
-> = { id: 'forms.toggleNoticeAt' };
-
-// Moves the line cursor onto the 1-based notice, which focuses the notices
-// stop, and nothing more.
-export const formsFocusNoticeAtCommand: CommandKey<
-  number,
-  'forms.focusNoticeAt'
-> = { id: 'forms.focusNoticeAt' };
-
 // Focuses the item at the rail position, and nothing more.
 export const formsFocusItemCommand: CommandKey<number, 'forms.focusItem'> = {
   id: 'forms.focusItem',
@@ -836,9 +822,8 @@ export interface PageKind<Item = unknown, Answer = unknown, Input = unknown> {
   reduce: KindReduce<Item, Answer>;
   boxes: KindBoxes<Answer>;
   cardInput: KindCardInput<Item, Input>;
-  // The kind's place among rail stops, ascending, ties in registration order;
-  // null only for `notice`, whose items draw on the notices stop.
-  railOrder: number | null;
+  // The kind's place among rail stops, ascending, ties in registration order.
+  railOrder: number;
 }
 
 // Round sources (MCP now, the wigley harness next) reach round logic only here.
@@ -1098,9 +1083,8 @@ export interface FormsReviewColumn {
 // `addCardPart` and `addReviewColumn` throw on an id already added; each
 // `Disposable` removes its part or column, and adding or removing one redraws
 // every open round, keeping its answers. `registerKind` throws, registering
-// nothing, on an id already registered, the id `notices`, a null `railOrder`
-// on any id but `notice`, or a `reduce.pick` given when `spec.answerable` is
-// false or missing when it is true; its `Disposable` removes the kind, and
+// nothing, on an id already registered or a `reduce.pick` given when
+// `spec.answerable` is false or missing when it is true; its `Disposable` removes the kind, and
 // each change re-derives every open round, keeping a departed kind's draft
 // entries in its body. `registerFindingOrigin` takes the spec main registers,
 // with main's checks; each register or dispose redraws every open round,
@@ -1120,14 +1104,12 @@ export const formsPageKey: DependencyKey<FormsPageExports, 'page', 'forms'> = {
 };
 
 // Where an open round's page left it: the focused rail position, the review
-// cursor's row, the notices stop's line cursor (1-based, 0 with no notices),
-// and the view with the view its Cancel prompt returns to, both kept from the
-// round the page last showed as active. `confirm` is the review's Cancel
-// prompt, which leaves the session open.
+// cursor's row, and the view with the view its Cancel prompt returns to, both
+// kept from the round the page last showed as active. `confirm` is the
+// review's Cancel prompt, which leaves the session open.
 export interface RoundPlace {
   focus: number;
   reviewRow: number;
-  noticeLine: number;
   view: 'forms' | 'review' | 'confirm';
   confirmReturnView: 'forms' | 'review';
 }

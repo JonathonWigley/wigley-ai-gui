@@ -7,10 +7,10 @@ describe('itemLabel', () => {
 
   it('gives each kind its own label for one index, each ending in the index', () => {
     const labels = (
-      ['finding', 'memory_review', 'notice', 'question'] as const
+      ['finding', 'memory_review', 'question'] as const
     ).map((kind) => itemLabel(kinds, { kind, index: 4 }));
 
-    expect(new Set(labels).size).toBe(4);
+    expect(new Set(labels).size).toBe(3);
     for (const label of labels) {
       expect(label.endsWith('4')).toBe(true);
     }

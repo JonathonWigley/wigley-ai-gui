@@ -3,7 +3,6 @@ import type {
   AnswerEntry,
   FindingAnswerEntry,
   FormBody,
-  Notice,
   PresentedRound,
   Question,
 } from '../contract';
@@ -30,15 +29,6 @@ export function question(title: string, choiceCount = 3): Question {
     recommend: 1,
     rationale: `${title} rationale`,
     approves: [],
-    layout: null,
-  };
-}
-
-export function notice(title: string): Notice {
-  return {
-    title,
-    context: `${title} context`,
-    badge: 'Applied',
     layout: null,
   };
 }
@@ -114,25 +104,15 @@ export function active(state: FormsState): RoundState {
   return round;
 }
 
-// Rail positions: 0 = question Q1, 1 = question Q2, 2 = the notices stop.
+// Rail positions: 0 = question Q1, 1 = question Q2.
 export function mixedRound(body: FormBody | null = null): FormsState {
-  return initialState(
-    [presented('r1', { notices: [notice('N1')] }, body)],
-    'r1-session',
-  );
+  return initialState([presented('r1', {}, body)], 'r1-session');
 }
 
-// Rail positions: 0 = finding F1, 1 = question Q1, 2 = question Q2, 3 = the
-// notices stop.
+// Rail positions: 0 = finding F1, 1 = question Q1, 2 = question Q2.
 export function findingRound(body: FormBody | null = null): FormsState {
   return initialState(
-    [
-      presented(
-        'r1',
-        { notices: [notice('N1')], findings: [finding('F1')] },
-        body,
-      ),
-    ],
+    [presented('r1', { findings: [finding('F1')] }, body)],
     'r1-session',
   );
 }

@@ -470,7 +470,6 @@ export const defaultKeymap = {
     { keys: 'd', scope: 'forms.forms', command: 'forms.toggleDontAsk' },
     { keys: 'a', scope: 'forms.forms', command: 'forms.editNotes' },
     { keys: 'o', scope: 'forms.forms', command: 'forms.editNotes' },
-    { keys: 'za', scope: 'forms.forms', command: 'forms.toggleNotice' },
     {
       keys: '<CR>',
       scope: 'forms.forms',

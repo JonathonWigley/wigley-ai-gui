@@ -33,7 +33,6 @@ import {
 import {
   answerableItems,
   focusedItem,
-  isNoticesStop,
   kindItems,
   type RailItem,
   railItems,
@@ -120,10 +119,10 @@ export function reviewRows(round: RoundState): ReviewRow[] {
 }
 
 // The dot a rail entry shows for its item's status: answered is success, an
-// untouched item the review flags is warning, and every other item, the
-// notices stop and a stop of a kind with no answer (`none`) included, is idle.
+// untouched item the review flags is warning, and every other item, a stop of
+// a kind with no answer (`none`) included, is idle.
 export function railDotStatus(
-  status: AnswerStatus | 'notices' | 'none',
+  status: AnswerStatus | 'none',
   isFlagged: boolean,
 ): DotStatus {
   if (status === 'answered') {
@@ -204,21 +203,13 @@ export function pagerInput(round: RoundState): PagerInput {
   };
 }
 
-// The rail entry's label: an item's number, the notice kind's rail prefix
-// (`N`) for the notices stop.
+// The rail entry's label: the item's number.
 export function railEntryLabel(round: RoundState, item: RailItem): string {
-  return isNoticesStop(item)
-    ? requireKind(round.kinds, { kind: 'notice', index: 1 }).cardInput
-        .railPrefix
-    : itemLabel(round.kinds, item);
+  return itemLabel(round.kinds, item);
 }
 
-// The rail entry's title: an item's title, `Notices · <count>` for the
-// notices stop.
+// The rail entry's title: the item's title.
 export function railEntryTitle(round: RoundState, item: RailItem): string {
-  if (isNoticesStop(item)) {
-    return `Notices · ${kindItems(round.round, 'notice').length}`;
-  }
   const kindItem = kindItems(round.round, item.kind)[item.index - 1];
   return requireKind(round.kinds, item).cardInput.title(kindItem);
 }
@@ -255,45 +246,14 @@ export function reviewRowsChanged(
   );
 }
 
-// How a log line names a rail stop, e.g. `finding 2`, or `notices`.
+// How a log line names a rail stop, e.g. `finding 2`.
 export function itemName(item: RailItem): string {
-  return isNoticesStop(item) ? 'notices' : `${item.kind} ${item.index}`;
+  return `${item.kind} ${item.index}`;
 }
 
 // The log line a jump to `item` writes, by key or by rail click.
 export function jumpedToLine(item: RailItem): string {
   return `jumped to ${itemName(item)}`;
-}
-
-// The log line a notice line's open or close writes; `notice` is 1-based.
-export function noticeToggledLine(notice: number, isOpen: boolean): string {
-  return `${isOpen ? 'opened' : 'closed'} notice ${notice}`;
-}
-
-// Opens or closes notice line `notice` on round `formId`, and logs it when that
-// line's open state changed.
-export function toggleNoticeLine(
-  deps: {
-    dispatch(action: FormsAction): void;
-    getState(): FormsState;
-    log: PluginLog;
-  },
-  formId: string,
-  notice: number,
-): void {
-  const isOpenOn = (state: FormsState) =>
-    formById(state, formId)?.openNotices[notice - 1];
-  const wasOpen = isOpenOn(deps.getState());
-  deps.dispatch({ type: 'toggleNotice', notice });
-  const isOpen = isOpenOn(deps.getState());
-  if (isOpen !== undefined && isOpen !== wasOpen) {
-    deps.log(noticeToggledLine(notice, isOpen));
-  }
-}
-
-// The log line a move of the notices stop's line cursor writes.
-export function lineCursorLine(notice: number): string {
-  return `line cursor on notice ${notice}`;
 }
 
 // Whether going from `before` to `after` moved the view or the active round's
@@ -330,8 +290,8 @@ export function pickRailItem(
   }
 }
 
-// Each rail position's review row; undefined at the notices stop and at a
-// stop of a kind with no answer, which have none.
+// Each rail position's review row; undefined at a stop of a kind with no
+// answer, which has none.
 export function reviewRowsByRailPosition(
   round: RoundState,
 ): (number | undefined)[] {
@@ -343,8 +303,8 @@ export function reviewRowsByRailPosition(
 }
 
 // What clicking a rail item does: focus it in the forms view; in the review,
-// jump to its row's item, as Enter on the row does, or show the notices page,
-// which has no row; null under the confirm, whose scrim takes the pointer, and
+// jump to its row's item, as Enter on the row does, or show the item of a
+// stop with no row; null under the confirm, whose scrim takes the pointer, and
 // with no round.
 export function railPickAction(
   view: FormsScreen,

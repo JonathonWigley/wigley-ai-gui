@@ -9,12 +9,11 @@ import {
   entry,
   findingRound,
   mixedRound,
-  notice,
   presented,
   question,
   run,
 } from './form-state.test-support';
-import { focusedItem, type RoundState } from './round-model';
+import { focusedItem } from './round-model';
 import { apply, finding, initialState, questionAnswers } from './test-rounds';
 import { useBuiltInFindingOrigins } from '../finding-origins.test-support';
 
@@ -55,15 +54,6 @@ describe('initialState', () => {
       expected: { kind: 'finding', index: 1 },
     },
     {
-      case: 'notices only',
-      state: () =>
-        initialState(
-          [presented('r1', { notices: [notice('N1')], questions: [] })],
-          'r1-session',
-        ),
-      expected: { kind: 'notices' },
-    },
-    {
       case: 'no items',
       state: () =>
         initialState([presented('r1', { questions: [] })], 'r1-session'),
@@ -76,7 +66,7 @@ describe('initialState', () => {
 
 describe('item navigation', () => {
   it('moves one rail item at a time and stops at both ends', () => {
-    const start = mixedRound();
+    const start = findingRound();
     expect(apply(start, { type: 'prevItem' })).toBe(start);
 
     const end = run(
@@ -85,14 +75,14 @@ describe('item navigation', () => {
       { type: 'nextItem' },
       { type: 'nextItem' },
     );
-    expect(focusedItem(active(end))).toEqual({ kind: 'notices' });
+    expect(focusedItem(active(end))).toEqual({ kind: 'question', index: 2 });
 
     const back = apply(end, { type: 'prevItem' });
-    expect(focusedItem(active(back))).toEqual({ kind: 'question', index: 2 });
+    expect(focusedItem(active(back))).toEqual({ kind: 'question', index: 1 });
   });
 
   it('firstItem and lastItem focus the rail ends', () => {
-    const middle = apply(mixedRound(), { type: 'nextItem' });
+    const middle = apply(findingRound(), { type: 'nextItem' });
 
     const last = apply(middle, { type: 'lastItem' });
     const first = apply(last, { type: 'firstItem' });
@@ -102,133 +92,16 @@ describe('item navigation', () => {
       first: focusedItem(active(first)),
       firstAgain: apply(first, { type: 'firstItem' }) === first,
     }).toEqual({
-      last: { kind: 'notices' },
-      first: { kind: 'question', index: 1 },
+      last: { kind: 'question', index: 2 },
+      first: { kind: 'finding', index: 1 },
       firstAgain: true,
     });
   });
 
   it('focusItem ignores a position outside the rail', () => {
     const state = mixedRound();
-    expect(apply(state, { type: 'focusItem', item: 3 })).toBe(state);
+    expect(apply(state, { type: 'focusItem', item: 2 })).toBe(state);
     expect(apply(state, { type: 'focusItem', item: -1 })).toBe(state);
-  });
-});
-
-describe('notice lines', () => {
-  // Rail positions: 0 = question Q1, 1 = the notices stop.
-  const threeNotices = (...actions: FormsAction[]) =>
-    run(
-      initialState(
-        [
-          presented('r1', {
-            questions: [question('Q1')],
-            notices: [notice('N1'), notice('N2'), notice('N3')],
-          }),
-        ],
-        'r1-session',
-      ),
-      ...actions,
-    );
-  const onStop: FormsAction = { type: 'focusItem', item: 1 };
-  const down: FormsAction = { type: 'moveNoticeLine', delta: 1 };
-
-  it.each<{
-    action: string;
-    case: string;
-    before: FormsAction[];
-    act: FormsAction;
-    expected: Partial<RoundState> | 'unchanged';
-  }>([
-    {
-      action: 'toggleNotice 2',
-      case: 'opens a closed line',
-      before: [],
-      act: { type: 'toggleNotice', notice: 2 },
-      expected: { openNotices: [false, true, false] },
-    },
-    {
-      action: 'toggleNotice 2',
-      case: 'closes an open line',
-      before: [{ type: 'toggleNotice', notice: 2 }],
-      act: { type: 'toggleNotice', notice: 2 },
-      expected: { openNotices: [false, false, false] },
-    },
-    {
-      action: 'toggleNotice 0',
-      case: 'changes nothing',
-      before: [],
-      act: { type: 'toggleNotice', notice: 0 },
-      expected: 'unchanged',
-    },
-    {
-      action: 'toggleNotice 4',
-      case: 'changes nothing',
-      before: [],
-      act: { type: 'toggleNotice', notice: 4 },
-      expected: 'unchanged',
-    },
-    {
-      action: 'moveNoticeLine 1',
-      case: 'moves from line 1 to line 2',
-      before: [onStop],
-      act: down,
-      expected: { noticeLine: 2 },
-    },
-    {
-      action: 'moveNoticeLine -1',
-      case: 'changes nothing on line 1',
-      before: [onStop],
-      act: { type: 'moveNoticeLine', delta: -1 },
-      expected: 'unchanged',
-    },
-    {
-      action: 'moveNoticeLine 1',
-      case: 'changes nothing on line 3',
-      before: [onStop, down, down],
-      act: down,
-      expected: 'unchanged',
-    },
-    {
-      action: 'moveNoticeLine 1',
-      case: 'changes nothing with the question focused',
-      before: [],
-      act: down,
-      expected: 'unchanged',
-    },
-    {
-      action: 'focusNotice 3',
-      case: 'focuses the stop with the cursor on line 3',
-      before: [{ type: 'toggleNotice', notice: 2 }],
-      act: { type: 'focusNotice', notice: 3 },
-      expected: {
-        focus: 1,
-        noticeLine: 3,
-        openNotices: [false, true, false],
-      },
-    },
-    {
-      action: 'focusNotice 4',
-      case: 'changes nothing',
-      before: [],
-      act: { type: 'focusNotice', notice: 4 },
-      expected: 'unchanged',
-    },
-    {
-      action: 'toggleNotice 1',
-      case: 'changes nothing in the review view',
-      before: [{ type: 'openReview' }],
-      act: { type: 'toggleNotice', notice: 1 },
-      expected: 'unchanged',
-    },
-  ])('$action $case', ({ before, act, expected }) => {
-    const state = threeNotices(...before);
-    const next = apply(state, act);
-    if (expected === 'unchanged') {
-      expect(next).toBe(state);
-    } else {
-      expect(active(next)).toMatchObject(expected);
-    }
   });
 });
 
@@ -324,12 +197,11 @@ describe('review', () => {
     expect(apply(forms, { type: 'reviewTop' })).toBe(forms);
   });
 
-  // Rail positions: 0 finding F1, 1 question Q1, 2 the notices stop.
-  function noticeFindingQuestion(): FormsState {
+  // Rail positions: 0 finding F1, 1 question Q1.
+  function findingQuestion(): FormsState {
     return initialState(
       [
         presented('r1', {
-          notices: [notice('N1')],
           findings: [finding('F1')],
           questions: [question('Q1')],
         }),
@@ -339,33 +211,21 @@ describe('review', () => {
   }
 
   it('jumps from a finding row to the finding in the forms view', () => {
-    const opened = apply(noticeFindingQuestion(), { type: 'openReview' });
+    const opened = apply(findingQuestion(), { type: 'openReview' });
     const onFinding = apply(opened, { type: 'reviewJump', row: 0 });
     expect(onFinding.view).toBe('forms');
     expect(active(onFinding).focus).toBe(0);
     expect(active(apply(opened, { type: 'reviewJump', row: 1 })).focus).toBe(1);
   });
 
-  it('jumps from the notices stop in the rail to the notices page, keeping the review cursor', () => {
-    const state = run(
-      noticeFindingQuestion(),
-      { type: 'openReview' },
-      { type: 'reviewNext' },
-      { type: 'reviewJumpItem', item: 2 },
-    );
-    expect(state.view).toBe('forms');
-    expect(focusedItem(active(state))).toEqual({ kind: 'notices' });
-    expect(active(state).reviewRow).toBe(1);
-  });
-
   it('ignores a rail jump outside the review', () => {
-    const state = noticeFindingQuestion();
-    expect(apply(state, { type: 'reviewJumpItem', item: 2 })).toBe(state);
+    const state = findingQuestion();
+    expect(apply(state, { type: 'reviewJumpItem', item: 1 })).toBe(state);
   });
 
   it('ignores a rail jump to a position outside the rail', () => {
-    const opened = apply(noticeFindingQuestion(), { type: 'openReview' });
-    expect(apply(opened, { type: 'reviewJumpItem', item: 3 })).toBe(opened);
+    const opened = apply(findingQuestion(), { type: 'openReview' });
+    expect(apply(opened, { type: 'reviewJumpItem', item: 2 })).toBe(opened);
     expect(apply(opened, { type: 'reviewJumpItem', item: -1 })).toBe(opened);
   });
 
@@ -696,14 +556,9 @@ describe('saveState', () => {
 
   it('navigation and views are not edits', () => {
     const state = run(
-      initialState(
-        [presented('r1', { notices: [notice('N1'), notice('N2')] })],
-        'r1-session',
-      ),
+      initialState([presented('r1')], 'r1-session'),
       { type: 'nextItem' },
-      { type: 'focusNotice', notice: 1 },
-      { type: 'toggleNotice', notice: 1 },
-      { type: 'moveNoticeLine', delta: 1 },
+      { type: 'focusItem', item: 0 },
       { type: 'openReview' },
     );
     expect(saveState(active(state))).toBe('saved');
@@ -732,17 +587,32 @@ describe('placeRestored', () => {
   const REVIEW_ROW_TWO: RoundPlace = {
     focus: 1,
     reviewRow: 1,
-    noticeLine: 0,
     view: 'review',
     confirmReturnView: 'review',
   };
 
   it.each([
-    { case: 'the active round', formId: 'r1', view: 'review' },
-    { case: 'a background round', formId: 'r2', view: 'forms' },
+    {
+      case: 'the active round',
+      formId: 'r1',
+      place: REVIEW_ROW_TWO,
+      view: 'review',
+    },
+    {
+      case: 'a background round',
+      formId: 'r2',
+      place: REVIEW_ROW_TWO,
+      view: 'forms',
+    },
+    {
+      case: 'the active round, its saved place holding a field it does not read',
+      formId: 'r1',
+      place: { ...REVIEW_ROW_TWO, noticeLine: 2 },
+      view: 'review',
+    },
   ])(
     'restores focus and review row, and the view only on $case',
-    ({ formId, view }) => {
+    ({ formId, place, view }) => {
       const state = initialState(
         [presented('r1'), presented('r2')],
         'r1-session',
@@ -751,7 +621,7 @@ describe('placeRestored', () => {
       const restored = apply(state, {
         type: 'placeRestored',
         formId,
-        place: REVIEW_ROW_TWO,
+        place,
       });
 
       const round = restored.forms.find((form) => form.formId === formId)!;
@@ -760,40 +630,6 @@ describe('placeRestored', () => {
         reviewRow: 1,
       });
       expect(restored.view).toBe(view);
-    },
-  );
-
-  it.each([
-    { case: 'a line inside the notices', notices: 3, saved: 2, line: 2 },
-    { case: 'a line past the last notice', notices: 2, saved: 5, line: 2 },
-    { case: 'line 0 on a round with notices', notices: 2, saved: 0, line: 1 },
-    {
-      case: 'a line on a round without notices',
-      notices: 0,
-      saved: 2,
-      line: 0,
-    },
-  ])(
-    'restores the notice line held to the notices: $case',
-    ({ notices, saved, line }) => {
-      const state = initialState(
-        [
-          presented('r1', {
-            notices: Array.from({ length: notices }, (_, i) =>
-              notice(`N${i + 1}`),
-            ),
-          }),
-        ],
-        'r1-session',
-      );
-
-      const restored = apply(state, {
-        type: 'placeRestored',
-        formId: 'r1',
-        place: { ...REVIEW_ROW_TWO, noticeLine: saved },
-      });
-
-      expect(active(restored).noticeLine).toBe(line);
     },
   );
 
@@ -807,7 +643,6 @@ describe('placeRestored', () => {
     expect(roundPlace(state, background)).toEqual({
       focus: background.focus,
       reviewRow: background.reviewRow,
-      noticeLine: background.noticeLine,
       view: 'forms',
       confirmReturnView: 'review',
     });

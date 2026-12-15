@@ -9,20 +9,20 @@ import {
   findingEntry,
   findingRound,
   mixedRound,
-  notice,
   presented,
   question,
   run,
 } from './form-state.test-support';
+import { poll, pollPageKind } from './kinds/plugin-page-kind.test-support';
 import { answerStatus, progress, unansweredItem } from './round-answers';
-import { focusedItem, railPosition } from './round-model';
+import { focusedItem } from './round-model';
 import {
   apply,
   BLIND,
   finding,
   findingAnswers,
+  formsWith,
   initialState,
-  noticeComments,
   probedRound,
   type ProbeDraw,
   questionAnswers,
@@ -48,12 +48,6 @@ function twoFixRound(): FormsState {
 }
 
 const FORMAT: ProbeDraw = { probe: 'format', arm: 'reasons_all' };
-
-// Focuses the round's notices stop.
-function onNotices(state: FormsState): FormsState {
-  const item = railPosition(active(state), { kind: 'notices' });
-  return apply(state, { type: 'focusItem', item });
-}
 
 describe('choose', () => {
   const onQ1 = apply(mixedRound(), { type: 'focusItem', item: 0 });
@@ -118,11 +112,6 @@ describe('choose', () => {
       { type: 'choose', number: 3 },
     );
     expect(questionAnswers(active(state))[0].choice).toBe(3);
-  });
-
-  it('does nothing on the notices stop', () => {
-    const state = onNotices(mixedRound());
-    expect(apply(state, { type: 'choose', number: 1 })).toBe(state);
   });
 
   it('does nothing on a question marked not applicable', () => {
@@ -443,11 +432,6 @@ describe('toggleNotApplicable', () => {
       notApplicable: true,
     });
   });
-
-  it('does nothing on the notices stop', () => {
-    const state = onNotices(mixedRound());
-    expect(apply(state, { type: 'toggleNotApplicable' })).toBe(state);
-  });
 });
 
 describe('toggleDontAsk', () => {
@@ -486,11 +470,6 @@ describe('toggleDontAsk', () => {
     );
     expect(questionAnswers(active(state))[0].dontAsk).toBe(true);
   });
-
-  it('does nothing on the notices stop', () => {
-    const state = onNotices(mixedRound());
-    expect(apply(state, { type: 'toggleDontAsk' })).toBe(state);
-  });
 });
 
 describe('setText', () => {
@@ -521,11 +500,6 @@ describe('setText', () => {
         edit({ field: 'dontAskReason', item: { kind: 'question', index: 1 } }),
       )[0].dontAskReason,
     ).toBe('typed');
-    expect(
-      noticeComments(
-        edit({ field: 'comment', item: { kind: 'notice', index: 1 } }),
-      ),
-    ).toEqual(['typed']);
     expect(edit({ field: 'note' }).note).toBe('typed');
   });
 
@@ -640,34 +614,6 @@ describe('unansweredItem', () => {
     });
   });
 
-  it('runs from the first or last question with the notices stop focused', () => {
-    const round = active(
-      onNotices(
-        initialState(
-          [
-            presented('r1', {
-              notices: [notice('N1')],
-              questions: [
-                question('Alpha'),
-                question('Beta'),
-                question('Gamma'),
-              ],
-            }),
-          ],
-          'r1-session',
-        ),
-      ),
-    );
-    expect(unansweredItem(round, 1)).toEqual({
-      kind: 'question',
-      index: 1,
-    });
-    expect(unansweredItem(round, -1)).toEqual({
-      kind: 'question',
-      index: 3,
-    });
-  });
-
   it('counts notes text alone as an answer', () => {
     const round = threeQuestions(
       ...[1, 2, 3].map((index): FormsAction => ({
@@ -681,18 +627,25 @@ describe('unansweredItem', () => {
   });
 
   it('searches findings before questions', () => {
+    // Rail positions: 0 = finding F1, 1 = question Q1, 2 = poll P1, which
+    // takes no answer and is focused.
+    const forms = formsWith([
+      pollPageKind('poll', { railOrder: 30, answerable: false }),
+    ]);
     const round = active(
-      onNotices(
-        initialState(
+      forms.apply(
+        forms.initialState(
           [
             presented('r1', {
-              notices: [notice('N1')],
               findings: [finding('F1')],
               questions: [question('Q1')],
+              items: { poll: [poll('P1')] },
+              bodyKeys: { poll: 'poll_answers' },
             }),
           ],
           'r1-session',
         ),
+        { type: 'focusItem', item: 2 },
       ),
     );
     expect(unansweredItem(round, 1)).toEqual({ kind: 'finding', index: 1 });

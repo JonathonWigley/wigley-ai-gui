@@ -9,8 +9,6 @@
 //   `data-status`), `answerControls` and `textBox` (each box left out is
 //   appended at the end of the card), and `contributedParts` (other plugins'
 //   parts are appended after those boxes)
-// - notice card: `textBox` (the comment box is appended at the end) and
-//   `contributedParts` (appended after it)
 // - `other` card and `kinds` cards (a plugin kind's, and forms' Memory
 //   Review kind's, which this layout defines as `kinds.memory_review`):
 //   `itemHead`, `answerControls` and `textBox` (each box left out is appended
@@ -19,8 +17,6 @@
 //   the next layout in the chain defining it
 // - rail: `entry` (a rail without entries scrolls nothing into view)
 // - railHead: `saveStatus` (placed at the end of the part's root)
-// - notices pane: `line` (each line left out is appended at the end of the
-//   pane)
 // - review: `roundNote` (appended at the end of the pane), and every other
 //   part, which then draws nothing
 // - confirmBody: either button (a button left out is appended at the end of
@@ -30,14 +26,6 @@
 // the context, the choices and the rationale follow with no label. The finding
 // card opens on its verdict (tags and impact), then the finding text with no
 // label; only a Nit draws its proof, under "Why it's safe".
-
-// A notice's badge tone; a badge not listed here is neutral.
-/** @type {Record<string, import('../layout').TagTone>} */
-const NOTICE_TONES = {
-  Applied: 'success',
-  Dispatched: 'running',
-  Decided: 'neutral',
-};
 
 /** @type {import('../layout').CompleteLayout} */
 const layout = {
@@ -65,14 +53,6 @@ const layout = {
       }
       const answer = kit.choiceGroups(card, 'all');
       kit.answerControls(answer);
-      return { element: card };
-    },
-    // The body of the notice's line: the line's head draws the badge and the
-    // title.
-    notice(parent, input, kit) {
-      const card = kit.el(parent, 'div', 'item notice');
-      kit.markdown(card, input.context, 'context-body md');
-      kit.textBox(card, 'comment');
       return { element: card };
     },
     // A plugin kind's card when no layout has a `kinds` builder for it: its
@@ -149,17 +129,6 @@ const layout = {
     }
     kit.formEdge(row, 'end');
     return { element: row };
-  },
-  notices(parent, input, kit) {
-    const pane = kit.el(parent, 'section', 'notices');
-    const list = kit.el(pane, 'div', 'notice-lines');
-    for (const notice of input.notices) {
-      const head = kit.line(list, notice.index);
-      kit.tag(head, notice.badge, NOTICE_TONES[notice.badge] ?? 'neutral');
-      const title = kit.el(head, 'span', 'notice-line-title', notice.title);
-      title.title = notice.title;
-    }
-    return { element: pane };
   },
   review(parent, input, kit) {
     const pane = kit.el(parent, 'div', 'review-pane');

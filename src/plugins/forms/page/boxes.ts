@@ -8,7 +8,6 @@ import type { FormsAction, FormsState } from './form-state';
 import { kindAnswer } from './round-answers';
 import {
   focusedItem,
-  isNoticesStop,
   railPosition,
   type RoundItem,
   type RoundState,
@@ -68,8 +67,8 @@ export function roundViewBoxes(state: FormsState, roundId: string): BoxRef[] {
     : boxesInView(round, sessionPaneView(state, roundId, 'forms'));
 }
 
-// The forms view shows the focused item's shown boxes, or on the notices stop
-// the open lines' shown boxes; the review only the round note.
+// The forms view shows the focused item's shown boxes; the review only the
+// round note.
 function boxesInView(round: RoundState, view: FormsState['view']): BoxRef[] {
   switch (view) {
     case 'forms':
@@ -83,15 +82,7 @@ function boxesInView(round: RoundState, view: FormsState['view']): BoxRef[] {
 
 function itemBoxes(round: RoundState): BoxRef[] {
   const focused = focusedItem(round);
-  if (focused === null) {
-    return [];
-  }
-  if (isNoticesStop(focused)) {
-    return round.openNotices.flatMap((isOpen, i) =>
-      isOpen ? shownItemBoxes(round, { kind: 'notice', index: i + 1 }) : [],
-    );
-  }
-  return shownItemBoxes(round, focused);
+  return focused === null ? [] : shownItemBoxes(round, focused);
 }
 
 // The item's boxes its kind's `boxes.shown` gives for its answer; none for a
@@ -128,9 +119,8 @@ export function shownBox(state: FormsState, fields: BoxField[]): BoxRef | null {
   );
 }
 
-// Focuses the box's item in the active round, or for a box of a kind with no
-// rail order (`notice`) puts the notices stop's line cursor on its item; null
-// for the round note, a box of another round, or an item the round lacks.
+// Focuses the box's item in the active round; null for the round note, a box
+// of another round, or an item the round's rail lacks.
 export function focusActionFor(
   state: FormsState,
   box: BoxRef,
@@ -142,15 +132,6 @@ export function focusActionFor(
   }
   if (!('item' in target)) {
     return null;
-  }
-  const kind = round.kinds.get(target.item.kind);
-  if (kind === undefined) {
-    return null;
-  }
-  if (kind.railOrder === null) {
-    const { index } = target.item;
-    const isNotice = index >= 1 && index <= round.openNotices.length;
-    return isNotice ? { type: 'focusNotice', notice: index } : null;
   }
   const item = railPosition(round, target.item);
   return item < 0 ? null : { type: 'focusItem', item };

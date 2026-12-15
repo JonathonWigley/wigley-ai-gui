@@ -38,7 +38,7 @@ export function registerDemoSteps(
     order: 10,
     title: 'Forms',
     caption:
-      'Forms: an agent asks its questions, findings and notices in one form',
+      'Forms: an agent asks its questions and findings in one form',
     files: [
       'src/plugins/forms/main/start.ts',
       'src/plugins/forms/main/round-type.ts',

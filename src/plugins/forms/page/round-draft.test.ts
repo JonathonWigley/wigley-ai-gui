@@ -20,7 +20,6 @@ import {
   findingEntry,
   findingRound,
   mixedRound,
-  notice,
   POLL_PARTS,
   presented,
   question,
@@ -41,7 +40,6 @@ import {
   initialState,
   nit,
   NO_LOG,
-  noticeComments,
   presentedRound,
   questionAnswers,
 } from './test-rounds';
@@ -72,7 +70,7 @@ describe('restoring a draft', () => {
     expect(restored.leads).toBe(kept);
   });
 
-  it('restores choices, text, dont ask, notice comments and the note', () => {
+  it('restores choices, text, dont ask and the note', () => {
     const round = active(
       mixedRound(
         draft({
@@ -85,7 +83,6 @@ describe('restoring a draft', () => {
               dont_ask_reason: 'settled',
             }),
           ],
-          notice_comments: [{ index: 1, comment: 'look again' }],
         }),
       ),
     );
@@ -97,36 +94,8 @@ describe('restoring a draft', () => {
       dontAsk: true,
       dontAskReason: 'settled',
     });
-    expect(noticeComments(round)).toEqual(['look again']);
     expect(round.note).toBe('overall');
   });
-
-  it.each([
-    { case: 'no notices', notices: [], comments: [], open: [], line: 0 },
-    {
-      case: 'three notices, the second with a comment',
-      notices: [notice('N1'), notice('N2'), notice('N3')],
-      comments: [
-        { index: 1, comment: '' },
-        { index: 2, comment: 'see 2' },
-        { index: 3, comment: '' },
-      ],
-      open: [false, true, false],
-      line: 1,
-    },
-  ])(
-    'opens each notice with a restored comment, the cursor on line 1: $case',
-    ({ notices, comments, open, line }) => {
-      const state = initialState(
-        [presented('r1', { notices }, draft({ notice_comments: comments }))],
-        'r1-session',
-      );
-      expect(active(state)).toMatchObject({
-        openNotices: open,
-        noticeLine: line,
-      });
-    },
-  );
 
   it('keeps the choice of an answer marked not applicable', () => {
     const round = active(
@@ -382,17 +351,11 @@ describe('restoring a draft', () => {
 });
 
 describe('buildBody', () => {
-  it('writes every question and notice with its 1-based index', () => {
+  it('writes every question with its 1-based index', () => {
     const state = run(
       mixedRound(),
       { type: 'focusItem', item: 1 },
       { type: 'choose', number: 3 },
-      {
-        type: 'setText',
-        formId: 'r1',
-        target: { field: 'comment', item: { kind: 'notice', index: 1 } },
-        value: 'check this',
-      },
       {
         type: 'setText',
         formId: 'r1',
@@ -404,7 +367,7 @@ describe('buildBody', () => {
       note: 'the note',
       answers: [entry(1, {}), entry(2, { choice: 3 })],
       finding_answers: [],
-      notice_comments: [{ index: 1, comment: 'check this' }],
+      notice_comments: [],
     });
   });
 
@@ -566,7 +529,6 @@ describe('saved shapes', () => {
             {
               questions: [question('Q1')],
               findings: [finding('F1')],
-              notices: [notice('N1')],
             },
             body,
           ),
@@ -589,7 +551,6 @@ describe('saved shapes', () => {
       action: 'fix_now',
       notes: 'f notes',
     });
-    expect(noticeComments(round)).toEqual(['look again']);
     expect(round.note).toBe('overall');
   });
 
@@ -602,7 +563,6 @@ describe('saved shapes', () => {
             {
               questions: [question('Q1')],
               findings: [finding('F1')],
-              notices: [notice('N1')],
             },
             body,
           ),

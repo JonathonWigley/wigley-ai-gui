@@ -16,7 +16,6 @@ import {
   apply,
   finding,
   initialState,
-  notice,
   presentedRound,
   question,
 } from './test-rounds';
@@ -28,7 +27,6 @@ const DEMO_SESSION = 'r1-session';
 const ROUND_PARTS = {
   findings: [finding('F1'), finding('F2'), finding('F3')],
   questions: [question('Q1'), question('Q2')],
-  notices: [notice('N1'), notice('N2'), notice('N3')],
   items: { memory_review: [memoryReview('M1')] },
   bodyKeys: { memory_review: MEMORY_REVIEW_KIND_SPEC.bodyKey },
 };

@@ -19,8 +19,8 @@ import {
   finding,
   formsWith,
   initialState,
-  notice,
   presentedRound,
+  question,
 } from '../test-rounds';
 import { recordingAnchors } from '../../../../shared/page/layout-host/test-layouts';
 import { buildLayoutCard, recordingDeps } from './layout-cards';
@@ -179,8 +179,7 @@ describe('buildLayoutCard', () => {
 
   it('buildLayoutCard_WithRollback_RecordsItsDispose', () => {
     const presented = presentedRound('r1', {
-      questions: [],
-      notices: [notice('Heads up')],
+      questions: [question('Alpha')],
     });
     const round = apply(initialState([], presented.sessionId), {
       type: 'formShown',
@@ -193,7 +192,7 @@ describe('buildLayoutCard', () => {
       { name: 'default', layout: defaultLayout },
       asHtml(new FakeElement('div')),
       round,
-      { kind: 'notice', index: 1 },
+      { kind: 'question', index: 1 },
       0,
       deps,
       {
@@ -208,8 +207,8 @@ describe('buildLayoutCard', () => {
     expect(undos).toEqual([drawn.dispose]);
     expect(deps.releaseBox).toHaveBeenCalledTimes(1);
     expect(deps.releaseBox).toHaveBeenCalledWith({
-      field: 'comment',
-      item: { kind: 'notice', index: 1 },
+      field: 'notes',
+      item: { kind: 'question', index: 1 },
     });
   });
 

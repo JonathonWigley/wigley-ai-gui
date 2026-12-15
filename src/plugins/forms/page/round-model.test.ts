@@ -10,7 +10,6 @@ import {
 import {
   active,
   draft,
-  notice,
   POLL_PARTS,
   presented,
   question,
@@ -26,38 +25,21 @@ import { finding, initialState, NO_LOG, type RoundParts } from './test-rounds';
 useBuiltInFindingOrigins();
 
 describe('railItems', () => {
-  it.each([
-    {
-      case: 'the findings, then the questions, then the notices stop',
-      notices: [notice('N1'), notice('N2')],
-      expected: [
-        { kind: 'finding', index: 1 },
-        { kind: 'finding', index: 2 },
-        { kind: 'question', index: 1 },
-        { kind: 'notices' },
-      ],
-    },
-    {
-      case: 'no notices stop for a round without notices',
-      notices: [],
-      expected: [
-        { kind: 'finding', index: 1 },
-        { kind: 'finding', index: 2 },
-        { kind: 'question', index: 1 },
-      ],
-    },
-  ])('lists $case', ({ notices, expected }) => {
+  it('lists the findings, then the questions', () => {
     const state = initialState(
       [
         presented('r1', {
           questions: [question('Q1')],
-          notices,
           findings: [finding('F1'), finding('F2')],
         }),
       ],
       'r1-session',
     );
-    expect(railItems(active(state))).toEqual(expected);
+    expect(railItems(active(state))).toEqual([
+      { kind: 'finding', index: 1 },
+      { kind: 'finding', index: 2 },
+      { kind: 'question', index: 1 },
+    ]);
   });
 });
 
@@ -117,6 +99,24 @@ describe('plugin kinds on the rail', () => {
 
     expect(railItems(round)).not.toContainEqual({ kind: 'poll', index: 1 });
     expect(buildBody(round).poll_answers).toEqual(entries);
+  });
+
+  it('gives a kind main sends and the page lacks no stop, and writes its entries back', () => {
+    const entries = [{ index: 1, comment: 'seen' }];
+    const mainItem = { title: 'M1', context: '', badge: 'Applied', layout: null };
+    const { state } = kindsState(
+      [],
+      {
+        questions: [question('Q1')],
+        items: { notice: [mainItem] },
+        bodyKeys: { notice: 'notice_comments' },
+      },
+      { ...draft({}), notice_comments: entries },
+    );
+    const round = active(state);
+
+    expect(railItems(round)).toEqual([{ kind: 'question', index: 1 }]);
+    expect(buildBody(round).notice_comments).toEqual(entries);
   });
 
   it.each([
