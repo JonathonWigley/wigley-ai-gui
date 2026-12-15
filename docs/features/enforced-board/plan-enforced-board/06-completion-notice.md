@@ -1,6 +1,6 @@
 # 06 — Completion notice and form cards
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: hard · adds the forms `cards` input and `forms.cards` slot and the completion notice that 09 wires
 Wave: 2 · Depends on: 03, 07 (both edit `src/plugins/managers/main/stop-gate.ts`; 07 changes the gate's nudge first)
@@ -202,3 +202,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit d1cb60b01 · proof: Diff read: every Produces line present (completion-notice.ts, form-card-waits.ts, StopGateEvent in stop-gate.ts with the completion-check alias, Round.cards, RoundCards, formsCardsSlot, withRoundCards wired in the review hold, ask_round cards schema and golden); typecheck passes · concerns: kinds/registry.ts reserves cards as an args key and mcp-wording/round tests pinned field lists now naming cards (outside the file list); SKILL.md cards bullet placed after the first ask_round bullet since no wait bullet exists; AGENTS.md map rows for the new files left to 13; completion-text label rows tested through result()
