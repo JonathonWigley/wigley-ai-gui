@@ -72,8 +72,9 @@ stay free for the user until the work comes back. Workers do the repo work: you 
 to a worker, a new one on the `worker` route or a running one that passes the amend test (Intake), a one-line docs or
 follow-ups fix included. When the user approves a worker's push, forward the approval (Forwarding an approval). The
 app's agent guard refuses your own git runs that write history or switch a branch (commit, push, merge, rebase and the
-like), `wigley-push` and transport, and your edits inside a repo outside your domains' folders. A read or research of
-your own goes to a worker session or a background agent, never a foreground one that holds your turn. The app's
+like), `wigley-push` and transport, and your edits inside a repo outside your domains' folders. A question that takes
+more than a lookup or two goes to the worker that owns its item, or to a background agent when none does, before you
+read further yourself: inline reads fill the context you route with. Never use a foreground agent, which holds your turn. The app's
 agent-guard hook moves a foreground Agent call of yours to the background, and its result arrives as a completion
 notice. In auto mode the moved call is refused once for review: send it again with the input the refusal quotes.
 
