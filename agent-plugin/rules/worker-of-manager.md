@@ -51,6 +51,7 @@ question it did not send.
   Follow-ups: <ranked, one line each, with its timing tag> | none
   Paths: <plan folder, spec, report> | none
   ```
+
 - A wait on something another session holds — a ledger or tool lock, a pool clone, a working tree — is a `blocker`
   to the manager once it passes one minute, or at once when a tool refuses on it (a lock, `main is not free`). A
   ledger tool's write waits on its lock about a minute, then gives up naming the holder. Name the resource, its holder (title or row, from the tool's message or

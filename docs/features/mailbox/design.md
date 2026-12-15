@@ -96,9 +96,9 @@ pure module:
 - A message that crosses into another manager's workers goes to that manager.
 - A refusal names whom to write to instead.
 
-A worker's `result` holds the final result's labelled lines, in order: `Status:`, `You need to:`, `Commits:`,
-`Checks:`, `Decided alone:`, `Follow-ups:` and `Paths:` (the pinned worker rules give each line's content). One
-that lacks a label is refused, naming each missing label. The check runs beside the reporting-line check, since only
+A worker's `result` holds the final result's labelled lines: `Status:`, `You need to:`, `Commits:`,
+`Checks:`, `Decided alone:`, `Follow-ups:` and `Paths:` (the pinned worker rules give each line's content and
+order). One in which a label does not start a line is refused, naming each missing label; the order is not checked. The check runs beside the reporting-line check, since only
 the reporting lines know the sender is a worker; an app event and a subagent's message are never checked.
 
 App senders are not checked: the app writes to whichever session its event concerns.
