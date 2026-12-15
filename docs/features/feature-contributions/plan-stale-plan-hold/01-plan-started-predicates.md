@@ -1,6 +1,6 @@
 # 01 — Plan-started and not predicates
 
-Status: not started
+Status: done
 Type: Batch
 Rung: hard · extends the `PredicateDecl` contract that 03's `auri.json` consumes
 Wave: 1 · Depends on: none
@@ -63,3 +63,5 @@ Commit:    one commit for the group
 | `npm run typecheck` exists | wigley-ai-gui@stale-plan-hold | tree | holds | `package.json` 22: `"typecheck": "tsc --noEmit"` |
 
 ## Proof
+
+Commit 9606c420f · proof: diff read: Produces planStarted and { not } present in contributions.ts; wave typecheck passes; implementer's filtered Vitest (src/plugins/workflow, plugin-types) 1732 pass · concerns: plugin-types.test.ts carries a hand-written mini schema matcher (no JSON Schema validator in the repo); formatting checked by eye

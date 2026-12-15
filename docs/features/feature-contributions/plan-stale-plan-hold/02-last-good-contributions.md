@@ -1,6 +1,6 @@
 # 02 — Last good contributions
 
-Status: not started
+Status: done
 Type: Task
 Rung: hard · changes what every feature's served strategies are when a plugin's section is refused
 Wave: 1 · Depends on: none
@@ -63,3 +63,5 @@ Commit:    one commit for the group
 | Design doc already describes last good as the task does | wigley-ai-gui@stale-plan-hold | tree | holds | `docs/features/feature-contributions/design.md` 100 |
 
 ## Proof
+
+Commit 121ae9973 · proof: diff read: Registry interface unchanged, four evaluate cases as decided; wave typecheck passes · concerns: a feature disposed and registered again (plugin reload) loses its last good copy; two sources sharing a plugin name share one entry
