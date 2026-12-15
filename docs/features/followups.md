@@ -1009,6 +1009,12 @@ Duplication and drift with no user-visible defect.
 Defects with no path to the user today, checks waiting on a live window, and test cleanup. Test cleanup goes last
 because the earlier items rewrite many of these tests anyway.
 
+- **A result pushed before the first board read can hold the Finished line through an outage** — *agent-ready*: the
+  completion notice (`src/plugins/managers/main/completion-notice.ts`) skips waiting on a close only when
+  `isLedgerHeld` says its ledger is unread or unreadable, and before the first read no ledger state is known, so it
+  waits on that close's first try. When that first read then shows the ledger unreadable, the batched Finished line and
+  its install card wait for the whole outage. Take the batch cut-off from the sync (the first read after the result)
+  rather than one look at the ledger. Source: the card-outcome-ledger-read re-review.
 - **A queued typed message loses its typed flag across an app restart** — *agent-ready*: a message typed while a turn
   runs is queued with a typed flag, but the flag is not saved with the queue, so after an app restart the message sends
   as not typed (chat, `src/plugins/chat/main/chat-sessions.ts`). Save the flag with the queued message.
