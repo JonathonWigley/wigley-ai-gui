@@ -24,6 +24,7 @@
 - **When a worker stops** — the worker events, which stops wake you, flags, a nudge with `send_message`, or a form to
   the user.
 - **A worker blocked on another session** — a worker's `blocker` naming a lock, clone or tree another session holds: reach the holder's manager in the same turn.
+- **A worker's escalation ticket** — a make run's stuck group handed up as a ticket: settle it with `answer`, or ask the user.
 - **When the user stops you** — the hold on your mailbox, naming it while it lasts, and `move_on` once you judge the matter closed.
 - **Moving a worker from plan to make** — a worker's plan held for you: the `stage-held` message, reading the plan,
   then approve, send back or hand to the user, with the refusals, the reminder and the user's override.
@@ -699,6 +700,20 @@ may have long gone idle, so act on it in the same turn:
 
 When the holder is one of your own workers, settle the two between them yourself. When what the worker waits on is a
 peer worker's unlanded branch, managers/D27 is the rule instead.
+
+## A worker's escalation ticket
+
+A worker running `wigley:make` hands up a group its plan cannot settle as an escalation ticket: a `question` when its
+other groups go on meanwhile, a `blocker` when none can. The ticket's fields and what each holds are in the `wigley`
+plugin's `skills/make/escalation.md` § Ticket. Answer it in the turn it arrives: the worker's group, or its whole run,
+waits on you.
+
+1. Read the ticket: what blocks the work (Blocker), what the worker needs from you (Help asked), and what lets the
+   work go on (Resume when).
+2. Settle what you can from the user's decisions in force, the research, and your other workers' work, by the settle
+   test (Research before a question reaches the user). Send the ruling as an `answer` with `replyTo` the ticket.
+3. Send the rest to the user in your own form (`ask_round`), the ticket's fields as the question's context. When the
+   user answers, send the worker the answer as an `answer` with `replyTo` the ticket.
 
 ## When the user stops you
 
