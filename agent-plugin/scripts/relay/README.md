@@ -682,19 +682,19 @@ the settle-audit flow.
 
 The forms settings, each a rate or cap with an off switch (`forms.<key>` in `settings.json`):
 
-| Key                         | Default | Means                                                                  |
-| --------------------------- | ------- | ---------------------------------------------------------------------- |
-| `probeBlindEnabled`         | `true`  | Blind probes on or off.                                                |
-| `probeBlindRate`            | `0.1`   | The chance an eligible question is drawn blind.                        |
-| `probeBlindMaxPerDay`       | `3`     | Blind probes a day.                                                    |
-| `probeFormatEnabled`        | `true`  | Format probes on or off.                                               |
-| `probeFormatRate`           | `0.5`   | The chance a format probe draws the `reasons_all` arm.                 |
-| `probeSettleAuditEnabled`   | `true`  | The settle-audit line and its question card on or off.                 |
+| Key                         | Default | Means                                                                                                             |
+| --------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| `probeBlindEnabled`         | `true`  | Blind probes on or off.                                                                                           |
+| `probeBlindRate`            | `0.1`   | The chance an eligible question is drawn blind.                                                                   |
+| `probeBlindMaxPerDay`       | `3`     | Blind probes a day.                                                                                               |
+| `probeFormatEnabled`        | `true`  | Format probes on or off.                                                                                          |
+| `probeFormatRate`           | `0.5`   | The chance a format probe draws the `reasons_all` arm.                                                            |
+| `probeSettleAuditEnabled`   | `true`  | The settle-audit line and its question card on or off.                                                            |
 | `probeSettleAuditRate`      | `0.05`  | The chance a submitted form makes an audit due (drawn once per form: planned in `remove-notices`, not built yet). |
-| `probeSettleAuditMaxPerDay` | `1`     | Settle-audit lines a day, across every session.                        |
-| `probeRepeatEnabled`        | `true`  | Repeat cards on or off.                                                |
-| `probeRepeatShare`          | `0.05`  | The share of past blind probes asked again.                            |
-| `probeRepeatMaxPerDay`      | `1`     | Repeat cards a day.                                                    |
+| `probeSettleAuditMaxPerDay` | `1`     | Settle-audit lines a day, across every session.                                                                   |
+| `probeRepeatEnabled`        | `true`  | Repeat cards on or off.                                                                                           |
+| `probeRepeatShare`          | `0.05`  | The share of past blind probes asked again.                                                                       |
+| `probeRepeatMaxPerDay`      | `1`     | Repeat cards a day.                                                                                               |
 
 A form holds at most one blind probe; that cap is fixed, not a setting. The settle-audit cap limits the lines the app
 posts, not the question the agent then sends. The daily caps count the probes in saved forms across every session, by
