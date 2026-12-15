@@ -1,6 +1,6 @@
 # 06 — The waits list on the read side and Needs you
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · changes a layout contract and the hub's look, which the user signs off
 Wave: 2 · Depends on: 03
@@ -137,3 +137,5 @@ Commit:    one commit for the group
 | The managers demo step can be rendered through the `drive` skill | wigley-ai-gui@board-card-link | tree | holds | `.agents/skills/drive/SKILL.md` 3, 173–174 (`screenshot`); `docs/features/demo/design.md` 82, 144 (steps run in a drive run, `demo.goTo`); `src/plugins/managers/page/demo-steps.ts` 172 (`managers.section`) |
 
 ## Proof
+
+Commit cbefe9781 · proof: Diff read: readLedgerShow version 3, NeedsYouEntry.reasons, NeedsYouReasonInput and reasons in layout.d.ts, managers-needs-you-head class and CSS rule, demo I54 present; typecheck clean on the group's 16 files (remaining errors are 04/05/07 files, as planned); oxfmt and oxlint clean · concerns: hub-sections pairs reasons[index] with waits[index].text by position; start.test.ts (07) still prints version 2 shows; title min-width 33% to tune at the look

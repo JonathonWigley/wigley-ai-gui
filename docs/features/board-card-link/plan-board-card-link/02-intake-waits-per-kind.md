@@ -1,6 +1,6 @@
 # 02 — intake: one waits entry per kind
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · changes a stored data format whose old events must replay identically, and two readers in other tools
 Wave: 2 · Depends on: 01
@@ -161,3 +161,5 @@ Rule rows:
 | per-kind waits (a list, each part sets and clears its own kind) was decided in a form | plan | sibling | holds | round `1797349114-aca3f4ff` question 1, choice 1 (recommended), answered by the user, no notes |
 
 ## Proof
+
+Commit ai d6c04a64e · proof: Diff read: waits list in kind order, --waits sets one kind, --clear-waits, waits_set/waits_clear event fields, show/due --json version 3 present; handoff and retro folds match; every changed Python file parses; tests and marketplace checks run at the test gate · concerns: handoff full_domain fixture lacked --actor app (likely failing before); retro copies intake's waits fold (two homes); an unknown kind in a hand-edited ledger raises ValueError in WAITS_ORDER.index

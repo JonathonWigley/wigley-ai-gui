@@ -244,9 +244,9 @@ Critical path: 03 → 04 → 05 → 07 → 08
 - [x] [Board writer: a plain runner returning the tool's outcome](03-board-writer-runner.md)
 
 ### Wave 2
-- [ ] [intake: one waits entry per kind](02-intake-waits-per-kind.md) — after 01
+- [x] [intake: one waits entry per kind](02-intake-waits-per-kind.md) — after 01
 - [ ] [Card wants and the card sync](04-card-wants-and-sync.md) — after 03
-- [ ] [The waits list on the read side and Needs you](06-waits-list-read-side.md) — after 03
+- [x] [The waits list on the read side and Needs you](06-waits-list-read-side.md) — after 03
 
 ### Wave 3
 - [ ] [The sources become wants and events](05-sources-to-wants.md) — after 04
@@ -265,6 +265,8 @@ Review base: a9085a968
 ### Groups
 - 03 · hard · 499b4c01c, 3596e9347 · diff read: every Produces present in contract.ts/board-writer.ts; tsc shows no error in 03's files (87 elsewhere, owned by 05-07); oxfmt applied, oxlint clean · concerns: multi-line doc comments on WriteOutcome/BoardWriter/createBoardWriter (writing-code § Comments); readOutcome narrows unknown; failure tests assert the logged line, not each wording
 - 01 · deep · ai 6ca3d0d84 · diff read: --json, --since-renumber, NotYetLine, item_id on Refusal/NoChange present; py_compile and test parse pass; tests run at the test gate · concerns: test_json_outcome_line rows share one ledger in order; Refusal.outcome() with no lines would say not-yet (unreachable); JSON reasons are ASCII-escaped
+- 06 · opus-medium · cbefe9781 · Diff read: readLedgerShow version 3, NeedsYouEntry.reasons, NeedsYouReasonInput and reasons in layout.d.ts, managers-needs-you-head class and CSS rule, demo I54 present; typecheck clean on the group's 16 files (remaining errors are 04/05/07 files, as planned); oxfmt and oxlint clean · concerns: hub-sections pairs reasons[index] with waits[index].text by position; start.test.ts (07) still prints version 2 shows; title min-width 33% to tune at the look
+- 02 · opus-high · ai d6c04a64e · Diff read: waits list in kind order, --waits sets one kind, --clear-waits, waits_set/waits_clear event fields, show/due --json version 3 present; handoff and retro folds match; every changed Python file parses; tests and marketplace checks run at the test gate · concerns: handoff full_domain fixture lacked --actor app (likely failing before); retro copies intake's waits fold (two homes); an unknown kind in a hand-edited ledger raises ValueError in WAITS_ORDER.index
 ### Contract changes
 ### Rulings
 - ai review base dca4d77ac: the ai branch was rebased onto origin/main d09153db2 at preflight (no plan file touched); docs-ahead commits a80e2011b→72c2261be, 528fff9e1→dca4d77ac — task docs' old SHAs name those commits · main agent
@@ -274,6 +276,7 @@ Review base: a9085a968
 - a repeat amend update reads stage/test kept on the item (not ITEM_FIELDS, so show/move unchanged) rather than scanning events — same answer as the latest event carrying stage · group 01
 - input-error rows (and an unknown ledger with --json) join Writing.test_input_errors instead of a new test · group 01
 - the renumber mapping runs first inside the locked write(), before require_unchanged_tree · group 01
+- 02 and 06 ticked on diff read and own-file typecheck: their Done when test runs move to the single test gate at the end, as make runs tests once. The 06 look sign-off went out as form 1797351800-0530d429 (render needs-you-after.png beside needs-you-before.png, both 1x since drive has no scale option); 07 waits on it.
 ### Review rounds
 ### Test gate
 
