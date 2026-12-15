@@ -26,11 +26,13 @@ type Segment = {
 };
 
 // What the segments read so far set for the segments after them: plain
-// variables, `PWD` among them as the cd folder, and whether a `cd` ran.
+// variables, `PWD` among them as the cd folder, whether a `cd` ran, and
+// whether the shell's pipefail option is on.
 interface LineState {
   variables: Map<string, string>;
   cdFolder: string | null;
   cdSeen: boolean;
+  pipefail: boolean;
 }
 
 const VARIABLE = /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/g;
@@ -319,8 +321,13 @@ function readDoubleQuoted(
 
 // Each segment's `exit`, walked from the line's end: a pipeline's status is
 // its last segment's, and an earlier pipeline's status reaches the line's only
-// through `&&`.
-function exitsOf(segments: readonly Segment[]): CommandMatch['exit'][] {
+// through `&&`. Under pipefail (`pipefails[i]`) a pipeline fails when any of
+// its segments fails, so a segment piped into a pipeline whose status reaches
+// the line's is `chain`.
+function exitsOf(
+  segments: readonly Segment[],
+  pipefails: readonly boolean[],
+): CommandMatch['exit'][] {
   const exits: CommandMatch['exit'][] = [];
   let laterPipeline: CommandMatch['exit'] = 'own';
   for (let i = segments.length - 1; i >= 0; i -= 1) {
@@ -332,7 +339,8 @@ function exitsOf(segments: readonly Segment[]): CommandMatch['exit'][] {
       exits[i] = pipeline;
     } else if (joiner === '|') {
       pipeline = laterPipeline;
-      exits[i] = 'hidden';
+      const reachesTheLine = pipefails[i] === true && pipeline !== 'hidden';
+      exits[i] = reachesTheLine ? 'chain' : 'hidden';
     } else if (joiner === '&&') {
       pipeline = laterPipeline === 'hidden' ? 'hidden' : 'chain';
       exits[i] = pipeline;
@@ -469,9 +477,11 @@ function expand(text: string, variables: Variables): string | null {
 }
 
 // Notes in `state` what a segment sets for the segments after it: `cd <dir>`
-// sets the cd folder and `PWD`, and a segment of only `NAME=value` words,
-// after an optional `export`, sets each name in order.
+// sets the cd folder and `PWD`, `set` and `setopt` may set pipefail, and a
+// segment of only `NAME=value` words, after an optional `export`, sets each
+// name in order.
 function noteSegment(words: readonly string[], state: LineState): void {
+  state.pipefail = pipefailAfter(words, state.pipefail);
   if (words[0] !== 'cd') {
     const assignments = words[0] === 'export' ? words.slice(1) : words;
     if (assignments.every((word) => ASSIGNMENT.test(word))) {
@@ -486,6 +496,35 @@ function noteSegment(words: readonly string[], state: LineState): void {
   } else {
     state.variables.set('PWD', state.cdFolder);
   }
+}
+
+// Whether pipefail is on after a segment: bash's `set -o pipefail` (the `o`
+// in a flag group such as `-euo` too) turns it on and `set +o pipefail` off;
+// zsh's `setopt` and `unsetopt` take the option name in any case, with
+// underscores, and a `no` prefix inverts it.
+function pipefailAfter(words: readonly string[], pipefail: boolean): boolean {
+  const [command, ...args] = words;
+  if (command === 'set') {
+    let on = pipefail;
+    args.forEach((arg, index) => {
+      const namesOption = /^[-+][a-zA-Z]*o[a-zA-Z]*$/.test(arg);
+      if (namesOption && args[index + 1] === 'pipefail') {
+        on = arg.startsWith('-');
+      }
+    });
+    return on;
+  }
+  if (command !== 'setopt' && command !== 'unsetopt') {
+    return pipefail;
+  }
+  let on = pipefail;
+  for (const arg of args) {
+    const name = arg.toLowerCase().replaceAll('_', '');
+    if (name === 'pipefail' || name === 'nopipefail') {
+      on = (command === 'setopt') === (name === 'pipefail');
+    }
+  }
+  return on;
 }
 
 // The folder `cd <dir>` leaves the line in, as written: a relative `dir`
@@ -580,29 +619,32 @@ export function matchAllCommands(
     variables: new Map(),
     cdFolder: null,
     cdSeen: false,
+    pipefail: false,
   };
   // The state each open subshell will hand back when it closes.
   const outerStates: LineState[] = [];
   const segments = segmentsOf(command);
-  const exits = exitsOf(segments);
-  const matches: CommandMatch[] = [];
+  const pipefails: boolean[] = [];
+  const matches: { match: CommandMatch; index: number }[] = [];
   segments.forEach((segment, index) => {
     const { words, subshellsOpened, subshellsClosed } = segment;
     for (let opened = 0; opened < subshellsOpened; opened += 1) {
       outerStates.push({ ...state, variables: new Map(state.variables) });
     }
+    pipefails.push(state.pipefail);
     for (const pattern of patterns) {
       const match = matchOf(words, state, pattern);
       if (match !== null) {
-        matches.push({
+        const found: CommandMatch = {
           pattern,
           words,
           positionals: match.positionals,
           cdFolder: state.cdFolder,
           cdUnreadable: state.cdSeen && state.cdFolder === null,
           projectPath: match.projectPath,
-          exit: exits[index] ?? 'hidden',
-        });
+          exit: 'hidden',
+        };
+        matches.push({ match: found, index });
         break;
       }
     }
@@ -611,7 +653,11 @@ export function matchAllCommands(
       state = outerStates.pop() ?? state;
     }
   });
-  return matches;
+  const exits = exitsOf(segments, pipefails);
+  return matches.map(({ match, index }) => ({
+    ...match,
+    exit: exits[index] ?? 'hidden',
+  }));
 }
 
 // The last segment of a Bash command's text that runs a pattern in
@@ -633,7 +679,10 @@ export function matchAllCommands(
 // substitution reads as null. A heredoc's body and a `#` comment match
 // nothing. `exit` is `own` for the line's last segment, `chain` when only `&&`
 // joins (pipelines aside) follow it, and `hidden` when its exit code is lost
-// to a `|`, `;`, `||` or `&`; `( )` and `{ }` brackets read as if removed.
+// to a `|`, `;`, `||` or `&`; a `|` loses it only while pipefail is off, an
+// earlier `set -o pipefail` or `setopt pipefail` on the line (outside a
+// subshell that closed) making the piped segment `chain`; `( )` and `{ }`
+// brackets read as if removed.
 export function matchCommand(
   command: string,
   patterns: readonly CommandPattern[],

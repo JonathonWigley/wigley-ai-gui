@@ -8,7 +8,7 @@ changes for the user.
 
 ### Fixed
 
-- The worker stop gate says a check is not proven, naming the run and how to make it count, when the worker piped or filtered it or ran it in the background, in place of "never ran".
+- The worker stop gate says a check is not proven, naming the run and how to make it count, when the worker piped or filtered it or ran it in the background, in place of "never ran". A piped check counts once the line sets pipefail (`set -o pipefail;`).
 
 ## 1.78.0 — 2026-12-14
 
