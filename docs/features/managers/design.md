@@ -93,8 +93,9 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
   `Manager "<title>" ended: <n> workers back in their projects`. A manager row's close also keeps its ended record
   for a successor (Handoff).
 - **Where they are kept**: the `managers` plugin's data (`managers.json`), keyed by row id, and the main slot
-  `managers.state`. The file holds `managers`, `workers` and `ended`, and beside them `cards` (each worker row's card
-  ids, Initiatives), `renamedSeq` (the last renumber applied per ledger) and `resets` (the plan usage resets already
+  `managers.state`. The file holds `managers`, `workers` and `ended`, and beside them `wants` (what the app wants on each card: each worker row's
+  cards and each part's waits, The board writer; a file with only the older `cards` field reads those links as the wants'
+  rows), `renamedSeq` (the last renumber applied per ledger) and `resets` (the plan usage resets already
   sent, per profile and plan row, The reset list). Chat rows keep their id through `/clear` and a relaunch, so links do too. A connected row (a
   terminal session) gets a new id each app run, so its links end at the relaunch; a link whose row is gone once
   chat's restore settles is dropped.
@@ -193,8 +194,8 @@ reason tag for each entry, so a card waiting on a review and an answer shows bot
 - **One store, the tool's.** The `intake` command (the `ai` repo's tool, not this app) records every change in its
   structured ledger, and the ledger stays the board's one store. The manager writes it with the tool's commands, and
   the app writes it only through the board writer, which runs the same tool and lets it decide every write (The board
-  writer). The app keeps no copy in
-  `managers.json`. It reaches the ledger in two places only: `board-writer.ts` for writes and `initiatives-watch.ts`
+  writer). The app keeps no copy of the ledger in
+  `managers.json`, only its wants (The board writer). It reaches the ledger in two places only: `board-writer.ts` for writes and `initiatives-watch.ts`
   for reads.
 - **Reading**: initiatives for a manager row arrive from the intake tool's state. Main finds the `intake` program as
   it finds `claude` (on PATH, else in `~/.local/bin`), runs `intake ledgers --json` at start, and runs
@@ -240,7 +241,7 @@ prints a typed outcome (the `ai` repo's `wigley-agents/tools/intake/README.md`, 
 | `written` | the tool wrote it | nothing more; an event's follow-on runs (The completion notice) |
 | `unchanged` | the card already held it | nothing |
 | `not-yet` | the card's state refuses it for now: captured, offered, or parked for a waits kind | holds the move and sends it again at the first read that shows the card changed |
-| `refused` | the card can never take it: closed, moved, unknown | sends the manager one `card-refused` event (Refused moves) and drops the move |
+| `refused` | the card can never take it: closed, moved, unknown | drops the move; a link, close or install also sends the manager one `card-refused` event (Refused moves), and any other move is logged |
 
 A run that fails before an outcome (no program, a timeout, output it cannot read) is logged once and sent again at the
 next read. A read may still decide what the app shows, and when to look again; it never decides whether a write goes
@@ -367,9 +368,11 @@ skipped one left no trace at all. The sync drops the move after sending, so a re
 want. A refused `start`, waits, clear or unlink is logged and its want dropped, with no message: the card closed or
 moved, and the close already cleared its waits.
 
-The wants are the whole truth for the waits the app holds (`answer`, `review`, `input`): once the sync has started, a
-read entry of one of those kinds that no part wants is cleared like any other lacked move, so a mark an older app left
-on a card, or one whose part ended while the app was down, does not stay in Needs you.
+The wants are the whole truth for the waits the app holds (`answer`, `review`, `input`). The sync takes every item of a
+listed snapshot, not only the cards the wants name. Once it has started, a read entry of one of those kinds that no part
+wants is cleared like any other lacked move, so a mark an older app left on a card, or one whose part ended while the
+app was down, does not stay in Needs you. A card the snapshot lacks reads as unread, and the sync sends every move
+wanted on it.
 
 ## Relay and pick
 

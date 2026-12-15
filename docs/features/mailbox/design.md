@@ -64,9 +64,9 @@ mailbox's own terms.
   never words in its body.
 - **Kinds.** An agent sends one of: `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `progress`,
   `note`. The app sends typed events: `worker-stopped`, `worker-ended`, `worker-stalled`, `form-handoff`,
-  `review-reminder`, `stage-held`, `stage-sent-back`, `stage-released`, `role-changed`, `link-changed`, `standing-changed`, `domain-pending`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list`. Each event kind has a typed `data` record
+  `review-reminder`, `stage-held`, `stage-sent-back`, `stage-released`, `role-changed`, `link-changed`, `standing-changed`, `domain-pending`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list`, `card-refused`. Each event kind has a typed `data` record
   (the worker's row and stage for a stop, the round id for a hand-off, the build and outcome for a build, the cards
-  for a reset list), so a check joins events by field rather than by reading text.
+  for a reset list, the card and move for a refused card move), so a check joins events by field rather than by reading text.
 - **Message.** `{ id, at, from, to, kind, subject, body, refs, important, replyTo?, forwardOf?, answerBy?, onNoAnswer?, key?, data? }`.
   `important` is the sender's mark that a message needs its recipient, or the manager a copy goes to, now.
   `subject` is the body's first line, cut to 200 characters, and is what a list shows. `refs` name files, branches,
@@ -135,7 +135,7 @@ A pure policy decides, per kind and recipient, how a message is delivered:
 | Delivery | Kinds | What happens |
 |---|---|---|
 | `interrupt` | `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `worker-stalled`, `worker-stopped` and `worker-ended` (when it needs the manager), `form-handoff`, `review-reminder`, `stage-held`, `stage-sent-back`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list` | into the running turn; at idle, sent at once; on a resting row, its process is started with the message as the next prompt |
-| `next-turn` | `note`, `role-changed`, `link-changed`, `standing-changed`, `domain-pending`, `worker-stopped` and `worker-ended` (when it needs nothing) | leads the recipient's next turn, whatever starts it; never starts a turn |
+| `next-turn` | `note`, `role-changed`, `link-changed`, `standing-changed`, `domain-pending`, `card-refused`, `worker-stopped` and `worker-ended` (when it needs nothing) | leads the recipient's next turn, whatever starts it; never starts a turn |
 | `record` | `progress`, `stage-released` | kept in the log and shown to the user; never delivered to the agent |
 
 A message its sender marks `important` is delivered as `interrupt` whatever its kind, to its recipient and to the
@@ -271,6 +271,12 @@ Every message the app sends a session on its own behalf goes through the mailbox
   the reset (`docs/features/managers/design.md` § The reset list). Its `data` holds `resetAt`, the reset's epoch ms,
   and `cards`, each card's id (`<ledger>/I<n>`); the body lists each card with its title and asks the manager to go
   over them with the user before starting any (managers/D44).
+  `card-refused` (`next-turn`) to the manager that owns a card's ledger, once per refused move the user's board still
+  expects: a worker's link, the close on its result or an install card, which the intake tool refused for good
+  (`docs/features/managers/design.md` § Refused moves). Its `data` holds `card`, the card's id (`<ledger>/I<n>`);
+  `move`, the move in plain words (`link worker <row>`, `close it on a worker's result`, `open an install card`); and
+  `reasons`, each reason line the tool printed. It starts nothing: the card already shows what the user sees, and the
+  manager decides whether to reopen it or let it be.
 - `workflow`: `stage-held`, `stage-sent-back` and `stage-released`, the plan-ready hold's events (§ Stage review events).
 - `forms`: `form-handoff` to a manager reviewing a worker's form. The forms review hold reads the `delivered` receipt's
   turn number, and keeps the hold on a `read` receipt too (a manager that took it with `read_messages`), taking the

@@ -36,7 +36,8 @@
 - **Decisions the user made** — recalling and recording the user's decisions, for each domain the manager owns.
 - **Standing instructions** — each rule the user sets for how you work, kept as a `process` decision at the level its subject names and pinned per node at each start.
 - **Duties, the token reset list and worker notes** — timed duties on the `duty` route, work parked until the token
-  reset and the `reset-list` message, and each worker's resume note.
+  reset and the `reset-list` message, the `card-refused` message for a move the tool refused, and each worker's resume
+  note.
 - **The worker brief** — kept in the `managers` domain's folder, with the findings judged relevant; the research index is pinned per domain.
 - **Handing over and taking over** — the user's plain-speech handoff routes, `managers.takeOver`, the one-domain route and the `auri:manager-handoff` skill.
 
@@ -969,6 +970,14 @@ What you owe later lives in the intake ledger, not in your head, so it survives 
   your turn. Review the list with the user in a form that names the cards in `cards`, and start a card only on the
   user's pick, or at once where the user said to start it at the reset: `intake reopen <ledger> <id> --why "<the
   user's pick>"`, then route it.
+- **A refused card move**: when the intake tool refuses a move the app makes for you for good (the card is closed,
+  moved or unknown), the app sends you one `card-refused` message, which leads your next turn and wakes no resting
+  manager. It names the card, the move (`link worker <row>`, `close it on a worker's result` or `open an install card`)
+  and the tool's reasons. The card stays as the ledger holds it, and the app does not send the move again. Read the
+  card with `intake show <ledger>`. When the work goes on, reopen it with `intake reopen <ledger> <id> --why "<what
+  changed>"` and make the move yourself (`intake link` for a link, `intake close --evidence` for a close). A moved card
+  is worked on the card its pointer names. When the work is done or the move no longer matters, let it be. An install
+  the app could not open as a card goes in your next form to the user.
 - **Worker notes**: whenever a worker pauses, waits on the user or another worker, or you stop driving it, set its
   resume point on its card: `intake update <ledger> <id> --note "<where it stands and what it does next>"`. `--note
   none` clears it. A successor reads the note to pick the worker up.
