@@ -67,8 +67,8 @@ the sync interface for the wiring. Internally keep the pure state in `card-wants
   read shows the card where it was unread) sends it again. A move already running is skipped the same way.
 - After `start`, each wants call that changed cards sends those cards' moves at once — all of `movesOf` but the held
   ones, not the lacking subset — and saves the record.
-- `read(initiativeOf)`: for each card in the wants, send `lacking(card, initiativeOf(card))` but the held and running
-  moves; and release the held moves whose card's `updated` changed, as above.
+- `read(initiatives)` (every item of a listed snapshot; Run log ruling after 04): for each card in the wants, and each
+  card showing a held-kind mark, send `lacking(card, <its read>)` but the held and running moves; and release the held moves whose card's `updated` changed, as above.
 - Outcomes: `written`/`unchanged` — a pending unlink or clear leaves the record; when the outcome's card differs from
   the move's, `rename` the old id to the new one at once. `not-yet` — hold the move. `refused` — drop the want behind it
   (a set source want ends, a link drops that row's card, a pending unlink or clear leaves the record); for a `link`

@@ -51,6 +51,7 @@ export interface WantsState {
   // Every card the wants name, in the order first named.
   cards(): CardId[];
   movesOf(card: CardId): CardMove[];
+  // On a card no want names, only a clear of each held-kind entry `read` shows.
   lacking(card: CardId, read: ReadCard | undefined): CardMove[];
   // Drops each pending unlink and clear `read` shows done whose move `isSending` rejects.
   dropSettled(
@@ -440,15 +441,17 @@ function renameKeys<V>(
   renamed: ReadonlyMap<CardId, CardId>,
   merged: (into: V, from: V) => V,
 ): boolean {
-  const moving = [...values].filter(([card]) => renamed.has(card));
+  const moving = [...values].flatMap(([card, value]) => {
+    const to = renamed.get(card);
+    return to === undefined ? [] : [{ card, to, value }];
+  });
   if (moving.length === 0) {
     return false;
   }
-  for (const [card] of moving) {
+  for (const { card } of moving) {
     values.delete(card);
   }
-  for (const [card, value] of moving) {
-    const to = renamed.get(card);
+  for (const { to, value } of moving) {
     const held = values.get(to);
     values.set(to, held === undefined ? value : merged(held, value));
   }

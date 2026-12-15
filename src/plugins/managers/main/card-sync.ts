@@ -4,7 +4,11 @@ import { errorText } from '../../../shared/error-text';
 import type { MailboxMainExports } from '../../mailbox/contract';
 import type { CardId, CardMove, Initiative } from '../contract';
 import type { BoardWriter, WriteOutcome } from './board-writer';
-import { type CardWants, createWantsState } from './card-wants';
+import {
+  type CardWants,
+  createWantsState,
+  isHeldWaitsKind,
+} from './card-wants';
 import type { ManagersStore } from './managers-store';
 import { sendEvent } from './send-event';
 
@@ -16,7 +20,8 @@ export type CardEvent = Extract<
 // Nothing is written before `start`; `event` resolves with the event's first outcome, whatever it is.
 export interface CardSync {
   event(move: CardEvent): Promise<WriteOutcome>;
-  read(initiativeOf: (card: CardId) => Initiative | undefined): void;
+  // `initiatives` is every item of a listed snapshot: a card it lacks reads as unread and is sent every move it wants.
+  read(initiatives: readonly Initiative[]): void;
   rename(renamed: ReadonlyMap<CardId, CardId>): void;
   start(): void;
 }
@@ -256,19 +261,15 @@ export function createCardSync(deps: {
     }
   };
 
-  const read = (initiativeOf: (card: CardId) => Initiative | undefined) => {
+  const read = (initiatives: readonly Initiative[]) => {
     if (!started || disposed) {
       return;
     }
-    const reads = new Map<CardId, Initiative | undefined>();
-    const readOf = (card: CardId) => {
-      if (!reads.has(card)) {
-        reads.set(card, initiativeOf(card));
-      }
-      return reads.get(card);
-    };
+    const reads = new Map<CardId, Initiative>(
+      initiatives.map((initiative) => [initiative.id, initiative]),
+    );
     const isChanged = (card: CardId, updated: string | null) => {
-      const shown = readOf(card);
+      const shown = reads.get(card);
       return shown !== undefined && shown.updated !== updated;
     };
     for (const pending of [...held]) {
@@ -282,16 +283,26 @@ export function createCardSync(deps: {
         (pending.state === 'held' &&
           isChanged(pending.move.card, pending.updated)),
     );
-    const cards = wants.cards();
-    for (const card of [...cards, ...events.map(({ move }) => move.card)]) {
-      const shown = readOf(card);
+    // A held-kind mark no want names is cleared, so its card is visited too.
+    const heldMarked = initiatives
+      .filter(({ waits }) => waits.some(({ kind }) => isHeldWaitsKind(kind)))
+      .map(({ id }) => id);
+    const cards = [
+      ...new Set([
+        ...wants.cards(),
+        ...events.map(({ move }) => move.card),
+        ...heldMarked,
+      ]),
+    ];
+    for (const card of cards) {
+      const shown = reads.get(card);
       if (shown !== undefined) {
         lastUpdated.set(card, shown.updated);
       }
     }
     let isRecordChanged = false;
     for (const card of cards) {
-      const shown = readOf(card);
+      const shown = reads.get(card);
       if (wants.dropSettled(card, shown, isSending)) {
         isRecordChanged = true;
       }

@@ -25,8 +25,8 @@ const REFUSED_LINE =
 
 const NONE: WantsRecord = { rows: {}, unlinks: {}, waits: {}, clears: {} };
 
-// Reads keyed by card; a card a read lacks reads as undefined.
-type Reads = Partial<Record<CardId, Initiative>>;
+// One listed snapshot's items keyed by their card; a card it lacks reads as undefined.
+type Reads = Readonly<Record<CardId, Initiative>>;
 
 // A card sync over a store holding `saved`; each write answers the next of `script`, `written` on its own card once the
 // script runs out.
@@ -68,7 +68,7 @@ function setUp(saved: WantsRecord = NONE) {
     },
   });
   const read = async (reads: Reads) => {
-    sync.read((card) => reads[card]);
+    sync.read(Object.values(reads));
     await flush();
   };
   const forgetCalls = () => {
@@ -261,6 +261,17 @@ describe('createCardSync', () => {
         },
       ],
       writes: [[clear(A, 'review')]],
+    },
+    {
+      case: 'a held-kind mark on a card no want names is cleared, a pick left',
+      reads: [
+        {
+          [A]: shown(A, { rows: ['w'] }),
+          [C]: shown(C, { waits: [{ kind: 'review', text: 'R' }] }),
+          [X]: shown(X, { waits: [{ kind: 'pick', text: 'P' }] }),
+        },
+      ],
+      writes: [[clear(C, 'review')]],
     },
     {
       case: 'a card the read lacks is sent every move',
