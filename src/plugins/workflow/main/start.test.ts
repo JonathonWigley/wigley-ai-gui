@@ -3231,12 +3231,40 @@ describe('workflowMainPart › stage review', () => {
     },
   );
 
-  it('ReviewerAtTurnEnd_HeldOrUnknown_NamesTheHoldOrNull', async () => {
+  // Breaks when a hold from an earlier turn, which sends the manager nothing
+  // new, excuses a later turn's unreported work at the stop gate.
+  it('ReviewerAtTurnEnd_AlreadyHeldOrUnknown_Null', async () => {
     const workflow = await startAtPlanReady('m1');
     await settled();
 
-    expect(workflow.exported().reviewerAtTurnEnd('s1')).toBe('m1');
+    expect(workflow.lastFlow()?.review?.state).toBe('held');
+    expect(workflow.exported().reviewerAtTurnEnd('s1')).toBeNull();
     expect(workflow.exported().reviewerAtTurnEnd('nobody')).toBeNull();
+  });
+
+  // Breaks when a send-back's revision, which the turn end holds again, is
+  // not counted as reported.
+  it('ReviewerAtTurnEnd_RevisingAfterASendBack_NamesTheHold', async () => {
+    const workflow = await startAtPlanReady('m1');
+    await workflow.commands.sendBackReview({
+      arg: 'split task 3',
+      targetSessionId: 's1',
+      callerSessionId: 'm1',
+    });
+    await settled();
+
+    expect(workflow.lastFlow()?.review?.state).toBe('revising');
+    expect(workflow.exported().reviewerAtTurnEnd('s1')).toBe('m1');
+  });
+
+  // Breaks when the preview names a reviewer while the demo runs, where a
+  // real turn end holds nothing.
+  it('ReviewerAtTurnEnd_WhileTheDemoRuns_Null', async () => {
+    const workflow = await startAtPlanReady('m1', { demo: true });
+    await settled();
+
+    expect(workflow.lastFlow()?.review).toBeNull();
+    expect(workflow.exported().reviewerAtTurnEnd('s1')).toBeNull();
   });
 
   it.each([

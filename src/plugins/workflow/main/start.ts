@@ -317,15 +317,20 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       );
     }
 
-    // The reviewer a turn end now would hold the session's flow for, by the
-    // fold a real turn end takes; null when it holds nothing.
+    // The reviewer a turn end now would begin a hold for, by the fold a real
+    // turn end takes and the test the review's hand-off sends on; null when it
+    // begins none, a hold from an earlier turn included.
     function reviewerAtTurnEnd(sessionId: string): string | null {
       const before = store.get(sessionId);
       if (before === null) {
         return null;
       }
       const { review } = foldWhole(before, { type: 'turnEnded' });
-      return review?.state === 'held' ? review.reviewer : null;
+      const holdBegins =
+        review?.state === 'held' &&
+        (before.review?.state !== 'held' ||
+          before.review.heldAt !== review.heldAt);
+      return holdBegins ? review.reviewer : null;
     }
 
     // The one change path every full fold takes.

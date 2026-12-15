@@ -735,10 +735,12 @@ export interface WorkflowMainExports {
   ): void;
   flowOf(sessionId: string): SessionFlow | null;
   flows(): readonly SessionFlow[];
-  // The reviewer the session's flow would be held for if its turn ended now: a
-  // stage already held or under revision, or one a turn end enters, such as a
-  // plan ready for its manager's review. Null when the turn end holds nothing,
-  // or the session has no flow. Folds nothing into the real flow.
+  // The reviewer the session's turn end now would begin a hold for, and so
+  // send the stage's hand-off to: a stage the turn end enters, such as a plan
+  // ready for its manager's review, or one held again after a send-back. Null
+  // when it begins none: a hold from an earlier turn, which tells the reviewer
+  // nothing new, a turn end that holds nothing, or a session with no flow.
+  // Folds nothing into the real flow.
   reviewerAtTurnEnd(sessionId: string): string | null;
   // Puts the session on `base` over its claimed run, or takes it off with null:
   // held for the app run, given to a flow that opens later, never saved.

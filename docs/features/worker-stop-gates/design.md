@@ -126,8 +126,9 @@ finished turn answers no block and records nothing.
 - **Unreported change.** The work changed a root — an agent wrote a file in it, or the root's HEAD or content moved
   off the window's baseline — and ends with none of: a message to the manager from the worker's main agent since the
   window began, an open form the worker owns, its own subagents or background tasks still running, a plan box ticked
-  since then, or a stage the turn's end holds for its manager's review (a plan ready: the workflow plugin's
-  `reviewerAtTurnEnd`, since the hold comes after the stop).
+  since then, or a hold for its manager's review that the turn's end begins (a plan ready, or a revision held again:
+  the workflow plugin's `reviewerAtTurnEnd`, since the hold comes after the stop; a hold from an earlier turn tells
+  the manager nothing new and does not count).
 - **Check not passing.** A required kind's state is `failed`, `stale` or `none` in a root the work changed, and the
   worker sent the manager no `blocker` or `question` since then (a worker that asks for help may stop with a failing
   check).
