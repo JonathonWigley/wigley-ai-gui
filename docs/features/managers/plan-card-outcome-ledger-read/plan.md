@@ -21,7 +21,7 @@ Replace two seams of the app's card writing that each needed fixes in several re
 All in `src/plugins/managers/main/` and the mailbox plugin's contract and policy:
 
 - `intake-state.ts` reads each listed ledger's `aliases`; `initiatives-watch.ts` publishes, beside the good reads, each
-  listed ledger whose show reads nothing (`unreadable`, with the logged line) and an alias → folder map.
+  listed ledger whose show reads nothing (`unreadable`, with the logged line) and an alias → ledger-name map.
 - `start.ts` builds the card sync's `BoardRead` from the snapshot: every listed ledger with its state, the aliases, the
   owned set. Its `managerOfCard` falls back to the linked workers' manager for a card on an unknown ledger.
 - `card-sync.ts` judges each card by its ledger's state, renames alias card ids to folder ids at a read, sends the
@@ -95,17 +95,20 @@ Decisions:
   (the want dropped through `wants.refused`, `card-refused` for link, close and install). It is decided once per want
   change and once per read that finds the card still wanted.
 - `ledger-unreadable` goes to `managerOf(<a card on the ledger>)` the first time a write is held for the ledger while
-  it is unreadable; the sync remembers the ledger as told until a read shows it `read`. No manager: logged.
+  it is unreadable (a read, want change or event finding any wanted card there); the sync remembers the ledger as
+  told until a read shows it `read`. No manager: logged once, the ledger marked told all the same. The first good
+  read after a gap releases every held move and event on the ledger.
 - `EventTries` is an `AsyncIterable<EventTry>`, `EventTry = { outcome: WriteOutcome; isFirst: boolean; isLast:
   boolean }`. The sender's first try is the only record with `isFirst`. `not-yet` and `failed` tries are records with
   `isLast: false`; the settling try has `isLast: true`. A joining caller's stream starts at the next try and reads
   `unchanged` for `written`. Dispose ends every open stream with `{ outcome: STOPPED, isFirst: false, isLast: true }`.
-  An unknown-ledger refusal is one record, `isFirst: true, isLast: true`. Records are buffered per stream, so a
+  An unknown-ledger refusal on a first try is one record, `isFirst: true, isLast: true`. Records are buffered per stream, so a
   caller that never reads (`start.ts`) loses nothing and blocks nothing.
 - The completion notice's behaviour is unchanged: one Finished line for every close whose first record is
   `isFirst` and `written`, one line per close that settles `written` later, no install card while stopping.
-- `managerOfCard` in `start.ts`: the domain owner as today; when no listed ledger owner is found, the one real manager
-  of the card's linked worker rows (`cardSync.rowsOf` → `real.workers`), null when none or several.
+- `managerOfCard` in `start.ts`: the domain owner as today; when no manager's domain holds the ledger, the one real
+  manager of the card's linked worker rows (`cardSync.rowsOf` → `real.workers`), null when a row is unmapped, the rows
+  map to several managers, or none is linked. Two owners stay null.
 
 Out of scope: the intake tool, `BoardWriter`, `CardWants`' rules, the board's display of an unreadable ledger.
 
@@ -118,7 +121,7 @@ Modified:
 - `src/plugins/mailbox/contract.ts`, `src/plugins/mailbox/main/policy.ts`, `policy.test.ts` — `ledger-unreadable`
 - `src/plugins/managers/main/card-sync.ts`, `card-sync.test.ts` — ledger states, `EventTries`
 - `src/plugins/managers/main/completion-notice.ts`, `completion-notice.test.ts` — reads the stream
-- `src/plugins/managers/main/start.ts` — `boardReadOf`, `managerOfCard`
+- `src/plugins/managers/main/start.ts`, `start.test.ts` — the snapshot literal (01), `boardReadOf`, `managerOfCard` (04)
 - `CHANGELOG.md` — one `### Changed` line under `## Unreleased`
 
 No new files. Boundary: no code in the mailbox plugin reads managers types; the event's data is plain strings.
@@ -145,3 +148,37 @@ Critical path: 02 → 03 → 04 → 05
 - [ ] [Final verification](06-final-verification.md)
 
 ## Run log
+
+## Hand-off
+
+Cold read (two Sonnet readers over 01–02 and 03–05) and premise check (one Opus reader per code task: 01 16/16 hold,
+02 9/10, 03 31/32, 04 26/27) found these gaps; each is closed in the task named.
+
+- 01: a missing `aliases` reads as `[]` like `parent` (was `invalid`, which would blank the board on an older `intake`
+  and break every ledger fixture); a non-list or non-string element stays `invalid`.
+- 01: `start.ts`'s snapshot literal and the watch tests' snapshot literals gain `unreadable` and `aliases`, so wave 1
+  compiles.
+- 01: `aliases` maps to the ledger name (card-id prefix), not the `folders` path; domain ledgers only; a real name
+  beats an alias; a doubly claimed alias goes to the first in list order; an alias-only relist publishes.
+- 01: `unreadable` clears in `showNothingAndRetry` and on a list drop; tests for `kept`, drop and a repeated exit 2.
+- 02: rung raised to hard (03 consumes its `EventData` member); the `card-refused` comment premise corrected.
+- `docs/features/mailbox/design.md` kinds list and data sentence gained `ledger-unreadable` (fixed in the docs-ahead
+  commit's file, committed with this hand-off).
+- 03: the state lookup resolves aliases first, so an alias id between reads is never refused; an unparseable card id
+  is refused with no write; `owned` counts only for a `read` ledger; restored wants on an unlisted ledger are refused.
+- 03: "a write is held" pinned (a read, want change or event finding any wanted card on the ledger); no-manager marks
+  the ledger told (one log line per outage); the first good read after a gap releases every held move and event;
+  `isFirst` only on the sender's first record; `sendEvent` gets its `notSent` callback; added test rows.
+- 04: rung raised to deep; `start.test.ts` joins its files, with the `other/I4` case split into a listed-unowned and an
+  unlisted ledger plus cases for the unreadable mail and the fallback; `managerOfCard` falls back only on zero owners,
+  any unmapped row giving null, worded the same in plan.md; the CHANGELOG `### Changed` heading is added by the task.
+- 05: code and the Decisions win over a doc; Done when greps the removed names.
+
+Notices not yet sent (for the manager's review):
+
+- Decided: `managerOfCard` falls back to the single real manager of the card's linked workers when no domain holds
+  the card's ledger, so an unknown-ledger refusal still reaches someone.
+- Decided: the unreadable notice goes once per outage, at the first held write, and the no-manager case logs once.
+- Decided: a missing `aliases` in `intake ledgers --json` reads as none rather than invalid.
+- Decided: a card restored from the saved record onto a ledger the first read does not list is refused at once.
+- Decided: no live check; the change is main-process logic pinned by unit tests (06 names what stays unchecked).

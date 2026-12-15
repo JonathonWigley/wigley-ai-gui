@@ -64,9 +64,9 @@ mailbox's own terms.
   never words in its body.
 - **Kinds.** An agent sends one of: `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `progress`,
   `note`. The app sends typed events: `worker-stopped`, `worker-ended`, `worker-stalled`, `form-handoff`,
-  `review-reminder`, `stage-held`, `stage-sent-back`, `stage-released`, `role-changed`, `link-changed`, `standing-changed`, `domain-pending`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list`, `card-refused`. Each event kind has a typed `data` record
+  `review-reminder`, `stage-held`, `stage-sent-back`, `stage-released`, `role-changed`, `link-changed`, `standing-changed`, `domain-pending`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list`, `card-refused`, `ledger-unreadable`. Each event kind has a typed `data` record
   (the worker's row and stage for a stop, the round id for a hand-off, the build and outcome for a build, the cards
-  for a reset list, the card and move for a refused card move), so a check joins events by field rather than by reading text.
+  for a reset list, the card and move for a refused card move, the ledger and reason for an unreadable ledger), so a check joins events by field rather than by reading text.
 - **Message.** `{ id, at, from, to, kind, subject, body, refs, important, replyTo?, forwardOf?, answerBy?, onNoAnswer?, key?, data? }`.
   `important` is the sender's mark that a message needs its recipient, or the manager a copy goes to, now.
   `subject` is the body's first line, cut to 200 characters, and is what a list shows. `refs` name files, branches,
