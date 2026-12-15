@@ -481,6 +481,7 @@ function recordingWake() {
   const unheard: [string, string][] = [];
   let release = (_isQueued: boolean) => {};
   const wake: AgentFormWake = {
+    canWake: () => false,
     formFinishedUnheard: (sessionId, text) => {
       unheard.push([sessionId, text]);
       return Promise.resolve(true);
@@ -629,7 +630,7 @@ describe('approval message on submit', () => {
     await pending;
 
     presenter.submit(presenter.latest().formId, twoAnswers({ choice: 1 }));
-    const collected = await session.collect(false, null, live());
+    const collected = await session.collect(null, live());
 
     expect(recorded.sentAhead).toEqual([]);
     expect(recorded.unheard).toHaveLength(1);
@@ -710,7 +711,7 @@ describe('layouts a round names', () => {
   it('returns the answers of a saved round whose layout left the folder', async () => {
     saveEarlier({ ...NAMING_ARGS, layout: 'gone' }, 'submitted', HALF_BODY);
 
-    const payload = await startSession().collect(true, null, live());
+    const payload = await startSession().collect(null, live());
 
     expect(payload.outcome).toBe('submitted');
   });
@@ -735,7 +736,7 @@ describe('saved rounds from an earlier app run', () => {
     store.finish(record, 'submitted', HALF_BODY);
     const session = startSession();
 
-    const failed = session.collect(true, null, live());
+    const failed = session.collect(null, live());
 
     await expect(failed).rejects.toThrow('Old review');
     await expect(failed).rejects.toThrow(`${record.id}.json`);

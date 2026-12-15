@@ -24,6 +24,7 @@ import {
 import { sessionsMainPart } from '../../sessions/main/start';
 import {
   type AudioPickerPayload,
+  COLLECT_AUDIO_PICKER_TOOL,
   OPEN_AUDIO_PICKER_TOOL,
   type PresentedAudioPicker,
   SAVED_PICKERS_FOLDER,
@@ -513,6 +514,64 @@ describe('audio-picker main part', () => {
         }),
       ]),
     );
+    await harness.stop();
+  });
+
+  // Breaks if a picker of a session chat owns waits for the user, its finish
+  // wakes no session, or the collect after the wake misses the picks.
+  it('sessionTheAppCanWake_OpenReturnsAtOnceAndTheWakeLeadsToThePicks', async () => {
+    const sent: { sessionId: string; text: string; into: boolean }[] = [];
+    const sessions = toolSessionsFake();
+    const harness = startMainPart(audioPickerMainPart, {
+      dependencies: [
+        fakeChat(undefined, { sent, profileOf: () => 'claude' }),
+        sessions.dependency,
+        fakeForms().dependency,
+      ],
+      drive: true,
+      services: {
+        homeDir,
+        alerts: { setOpenCount() {} },
+        git: { originRepoName: () => Promise.resolve(null) } as never,
+      },
+    });
+    await driveActionsAdded(harness);
+    const toolSession = sessions.connect('row-a');
+    const outcomeOf = (result: ToolResult) =>
+      (result.structuredContent as unknown as AudioPickerPayload).outcome;
+    const context = { toolUseId: null, signal: new AbortController().signal };
+
+    const opened = await toolSession.call(
+      OPEN_AUDIO_PICKER_TOOL,
+      samplePickerArgs(SOUNDS_DIR, posixPaths),
+      context,
+    );
+    const [shown] = shownPickers(harness);
+    harness.invoke('finish', shown.formId, {
+      kind: 'submitted',
+      body: {
+        answers: [
+          { choice: 1, note: '' },
+          { choice: 1, note: '' },
+        ],
+      },
+    });
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    const collected = await toolSession.call(
+      COLLECT_AUDIO_PICKER_TOOL,
+      {},
+      context,
+    );
+
+    expect({
+      opened: outcomeOf(opened),
+      woke: sent.map(({ sessionId, into }) => ({ sessionId, into })),
+      collected: outcomeOf(collected),
+    }).toEqual({
+      opened: 'open',
+      woke: [{ sessionId: 'row-a', into: true }],
+      collected: 'submitted',
+    });
     await harness.stop();
   });
 });

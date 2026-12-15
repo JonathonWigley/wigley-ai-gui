@@ -31,7 +31,7 @@ The tool contract, the payload and the outcomes are stated once, in wigley-ai-ma
                                                      primer main: tool session
                                                                │
                                      src/shared/agent-forms: AgentFormService(primerType)
-                                       │ open forms per session (the primer's send waits, so one shows),
+                                       │ open forms per session (at once where the app can wake the session),
                                        │ deadline, re-attach, hand-back, pre-fill, saved files
                          ┌─────────────┴──────────────┐
                 folder store                    channel presenter
@@ -45,8 +45,9 @@ The tool contract, the payload and the outcomes are stated once, in wigley-ai-ma
   a new form from a saved one, and build each reply payload. Forms becomes the round type; the primer is the second
   type. The two adapters make the seam real.
 - **Independent per session.** A session may hold one open round and one open primer at once; each service keeps
-  its own open form. A second `open_primer` while one is open waits behind it, as a second round does, rather than
-  closing the first.
+  its own open forms. In a session the app started, `open_primer` returns at once with outcome `open` and the app wakes
+  the session when the user finishes, as `ask_round` does. In any other session the call waits, and a second
+  `open_primer` while one is open waits behind it, as a second round does, rather than closing the first.
 - **The primer plugin** (`src/plugins/primer/`) holds the port of the old `primer.py` rules (parse, read the body back,
   the summary and next texts), its two tool definitions, fixtures, the words its drive actions take and its self-test
   script, and its page. Its main part wires the shared tool session and the shared drive actions

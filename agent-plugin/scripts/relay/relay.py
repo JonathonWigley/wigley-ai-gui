@@ -52,32 +52,32 @@ OFFLINE_LEFT_OUT = APP_IS_CLOSED + ": {tool} did not run."
 OFFLINE_NO_TOOL = APP_IS_CLOSED + ": this call named no tool, so it did not run."
 BUILT_IN_TOOLS = {"tools": [
     {"name": "ask_round",
-     "description": ("Open a form of questions, findings, memory reviews and notices in the wigley-ai-gui app and "
-                     "wait for the answers. The app is not running, so this is a stand-in for its full "
-                     "description."),
+     "description": ("Open a form of questions, findings, memory reviews and notices in the wigley-ai-gui app. "
+                     "A session the app started gets outcome 'open' at once and is woken when the user finishes; "
+                     "any other session waits for the answers. The app is not running, so this is a stand-in for "
+                     "its full description."),
      "inputSchema": {"type": "object"}},
     {"name": "collect_last_round",
-     "description": ("Re-attach to the form open in the wigley-ai-gui app, or return the last finished form's "
-                     "answers again."),
-     "inputSchema": {"type": "object", "properties": {"wait": {"type": "boolean"}}}},
+     "description": ("Return a finished form's answers, or re-attach to the form open in the wigley-ai-gui app."),
+     "inputSchema": {"type": "object", "properties": {"round_id": {"type": "string"}}}},
     {"name": "open_primer",
-     "description": ("Open a feature primer in the wigley-ai-gui app and wait for the user's edits. The app is not "
-                     "running, so this is a stand-in for its full description."),
+     "description": ("Open a feature primer in the wigley-ai-gui app. A session the app started gets outcome 'open' "
+                     "at once and is woken when the user finishes; any other session waits for the user's edits. "
+                     "The app is not running, so this is a stand-in for its full description."),
      "inputSchema": {"type": "object"}},
     {"name": "collect_last_primer",
-     "description": ("Re-attach to the primer open in the wigley-ai-gui app, or return the last finished primer's "
-                     "edits again."),
-     "inputSchema": {"type": "object", "additionalProperties": False,
-                     "properties": {"wait": {"type": "boolean"}}}},
+     "description": ("Return the last finished primer's edits, or re-attach to the primer open in the "
+                     "wigley-ai-gui app."),
+     "inputSchema": {"type": "object", "additionalProperties": False, "properties": {}}},
     {"name": "open_audio_picker",
-     "description": ("Open an audio picker in the wigley-ai-gui app and wait for the user's choices. The app is not "
-                     "running, so this is a stand-in for its full description."),
+     "description": ("Open an audio picker in the wigley-ai-gui app. A session the app started gets outcome 'open' "
+                     "at once and is woken when the user finishes; any other session waits for the user's "
+                     "choices. The app is not running, so this is a stand-in for its full description."),
      "inputSchema": {"type": "object"}},
     {"name": "collect_last_audio_picker",
-     "description": ("Re-attach to the audio picker open in the wigley-ai-gui app, or return the last finished audio "
-                     "picker's choices again."),
-     "inputSchema": {"type": "object", "additionalProperties": False,
-                     "properties": {"wait": {"type": "boolean"}}}},
+     "description": ("Return the last finished audio picker's choices, or re-attach to the audio picker open in "
+                     "the wigley-ai-gui app."),
+     "inputSchema": {"type": "object", "additionalProperties": False, "properties": {}}},
 ]}
 
 

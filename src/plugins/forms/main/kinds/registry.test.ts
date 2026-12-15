@@ -31,7 +31,6 @@ describe('createKindRegistry', () => {
     { case: 'argsKey heading', kind: poll({ argsKey: 'heading' }) },
     { case: 'argsKey overview', kind: poll({ argsKey: 'overview' }) },
     { case: 'argsKey layout', kind: poll({ argsKey: 'layout' }) },
-    { case: 'argsKey wait', kind: poll({ argsKey: 'wait' }) },
     { case: 'argsKey round_id', kind: poll({ argsKey: 'round_id' }) },
     { case: 'bodyKey note', kind: poll({ bodyKey: 'note' }) },
     { case: 'resultKey outcome', kind: poll({ resultKey: 'outcome' }) },

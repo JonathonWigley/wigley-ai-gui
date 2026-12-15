@@ -155,7 +155,7 @@ export const PREVIEW_ROUND_ARGS: Record<string, unknown> = {
         '- `FormsSession.open`:\n\n' +
         '```ts\n' +
         'interface FormsSession {\n' +
-        '  open(args: unknown, toolUseId: string | null, signal: AbortSignal, options?: AgentFormOpenOptions): Promise<AnswersPayload>;\n' +
+        '  open(args: unknown, toolUseId: string | null, signal: AbortSignal): Promise<AnswersPayload>;\n' +
         '}\n' +
         '```\n' +
         ':::',

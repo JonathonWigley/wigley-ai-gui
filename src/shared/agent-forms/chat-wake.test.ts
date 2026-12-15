@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { UserMessage } from '../../contracts/agent';
-import { type ChatFormWakeTarget, createChatFormWake } from './chat-wake';
+import {
+  type ChatFormWakeTarget,
+  createChatFormWake,
+  NO_FORM_WAKE,
+} from './chat-wake';
 
 const TEXT = 'The user submitted the round "Naming" in the forms app.';
 const APPROVAL = 'Approved in form: push main past PR protection';
@@ -36,6 +40,28 @@ function fakeChat(
 }
 
 describe('createChatFormWake', () => {
+  // Breaks if a session the wake cannot reach returns its forms at once, so
+  // their answers never arrive, or a session chat owns still waits.
+  it.each([
+    {
+      wake: 'chat, a session with a profile',
+      profile: 'claude',
+      isWakeable: true,
+    },
+    { wake: 'chat, a session without one', profile: null, isWakeable: false },
+    { wake: 'NO_FORM_WAKE', profile: 'claude', isWakeable: false },
+  ])(
+    'canWake answers $isWakeable for $wake',
+    ({ wake, profile, isWakeable }) => {
+      const subject =
+        wake === 'NO_FORM_WAKE'
+          ? NO_FORM_WAKE
+          : createChatFormWake(fakeChat(profile), () => {});
+
+      expect(subject.canWake('s1')).toBe(isWakeable);
+    },
+  );
+
   // Breaks if the wake reports a send no turn took in as heard, so an
   // approval is marked posted the agent never saw, or if it reaches a
   // session chat does not own.

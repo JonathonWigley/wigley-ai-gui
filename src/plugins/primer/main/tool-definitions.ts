@@ -8,7 +8,11 @@ import {
 
 const OPEN_PRIMER_DESCRIPTION =
   "Open the primer form in the wigley-ai-gui app's primer popup, " +
-  "pre-filled with the agent's triage, and wait for the user's answers. " +
+  "pre-filled with the agent's triage. In a session the app started it " +
+  "returns at once with outcome 'open': carry on with work no answer can " +
+  'change, then end the turn; the app wakes this session when the user ' +
+  'submits or cancels the primer, and then call collect_last_primer. In ' +
+  "any other session it waits for the user's answers. " +
   "Send the primer rows (group 'primer') and then any standing tasks " +
   "(group 'standing'); each entry carries its work items. The auri:primer " +
   'skill holds the steps. The form lets the user set ' +
@@ -19,23 +23,28 @@ const OPEN_PRIMER_DESCRIPTION =
   "opens pre-filled with the user's saved answers. When the result carries " +
   "'earlier_heading', those answers belong to an earlier primer you never " +
   "received; read them, then send your primer again. On outcome 'draft', " +
-  "call collect_last_primer. Outcome 'needs_manual_open' means the relay " +
+  'which only a call that waits returns, call collect_last_primer, again ' +
+  "after every 'draft'. Outcome 'needs_manual_open' means the relay " +
   'could not start the app and no primer exists: send the same primer again ' +
   'with open_primer once, which tries the start again; if it comes back a ' +
   "second time, tell the user the reason in its 'summary'. " +
   'collect_last_primer is never the answer to it. While the user is still ' +
-  'answering another primer of this session, an open_primer for a different ' +
-  'primer waits until the user submits or cancels that primer in the app; if ' +
+  'answering another primer of this session, an open_primer that waits, for ' +
+  'a different primer, waits until the user submits or cancels that primer ' +
+  'in the app; if ' +
   "its deadline passes first, it returns a 'draft' whose 'next' says the " +
   'primer was not opened: send it again with open_primer, not ' +
   'collect_last_primer.';
 
 const COLLECT_LAST_PRIMER_DESCRIPTION =
-  'Re-attach to the primer already open in the app and wait for the ' +
-  "answers, or return the last finished primer's answers again. Takes no " +
-  "required arguments. Call this after open_primer returns outcome 'draft', " +
-  "and after any failure that lost the answers. Outcome 'no_primer' means " +
-  'no primer is open and no finished answers are waiting: send the primer ' +
+  "Return the finished primer's answers, or the last finished primer's " +
+  'answers again. While the primer is still open it returns outcome ' +
+  "'open' at once in a session the app started, and re-attaches and waits " +
+  'for the answers in any other. Takes no arguments. Call this when the ' +
+  'app wakes this session for a primer, after open_primer returns outcome ' +
+  "'draft', and after any failure that lost the answers. Outcome " +
+  "'no_primer' means no primer is open and no finished answers are " +
+  'waiting: send the primer ' +
   "again with open_primer, and the user's saved answers fill in.";
 
 const ENTRY_SCHEMA = {
@@ -114,14 +123,7 @@ export const PRIMER_TOOLS: ToolDefinition[] = [
     inputSchema: {
       type: 'object',
       additionalProperties: false,
-      properties: {
-        wait: {
-          type: 'boolean',
-          default: true,
-          description:
-            'false returns the current draft at once instead of waiting.',
-        },
-      },
+      properties: {},
     },
   },
 ];

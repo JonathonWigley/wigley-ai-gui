@@ -911,11 +911,7 @@ export interface ConfirmRequest {
 // as a sample owned by the app session `sessionId`: it saves no round and
 // wakes no session, publishes nothing, ends its form once answered or aborted,
 // and resolves the user's Allow (true) or Deny (false), false once `signal`
-// aborts. `sendsAtOnce` adds a rule to the agents' forms service: a session
-// any registered rule returns true for sends every form at once, as with
-// `wait: false`; its `Disposable` removes that one registration, and the
-// consumer's stop removes its rules. A rule's throw fails the agent's call.
-// `approvedActions` gives the actions the user's submit approved in the form
+// aborts. `approvedActions` gives the actions the user's submit approved in the form
 // `roundId` saved for the host session `hostSessionId`, in the form's order;
 // `[]` when the form ended any other way (open, cancelled, answered by a
 // reviewer, auto-answered) or approved nothing; `null` when the store holds
@@ -939,7 +935,6 @@ export interface FormsMainExports {
     request: ConfirmRequest,
     signal: AbortSignal,
   ): Promise<boolean>;
-  sendsAtOnce(rule: (sessionId: string) => boolean): Disposable;
   approvedActions(
     hostSessionId: string,
     roundId: string,

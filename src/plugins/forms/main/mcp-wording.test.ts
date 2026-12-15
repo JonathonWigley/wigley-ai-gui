@@ -875,9 +875,9 @@ const PAYLOAD_ROWS: PayloadRow[] = [
       round_id: 'f1',
       summary: "The form 'Cache review' is open in the user's popup.",
       next:
-        'Carry on with work no answer can change. When the user submits or ' +
-        'cancels, the app wakes this session with the round_id; then call ' +
-        'collect_last_round with that round_id.',
+        'Carry on with work no answer can change, then end the turn. When the ' +
+        'user submits or cancels, the app wakes this session with the ' +
+        'round_id; then call collect_last_round with that round_id.',
       answers: [],
       memory_reviews: [],
       findings: [],

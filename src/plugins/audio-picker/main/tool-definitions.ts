@@ -15,8 +15,12 @@ import {
 } from '../contract';
 
 const OPEN_AUDIO_PICKER_DESCRIPTION =
-  "Open the audio picker in the wigley-ai-gui app's picker popup and wait " +
-  "for the user's picks, as on a form. Call it once you have a " +
+  "Open the audio picker in the wigley-ai-gui app's picker popup. In a " +
+  "session the app started it returns at once with outcome 'open': carry " +
+  'on with work no pick can change, then end the turn; the app wakes this ' +
+  'session when the user submits or cancels the picker, and then call ' +
+  'collect_last_audio_picker. In any other session it waits for the ' +
+  "user's picks, as on a form. Call it once you have a " +
   'shortlist of candidate sounds, before wiring any sound; the ' +
   'auri:audio-picker skill holds the steps. One picker ' +
   'covers every moment of the feature. Each moment lists 1 to ' +
@@ -31,7 +35,8 @@ const OPEN_AUDIO_PICKER_DESCRIPTION =
   'semitones each play picks from. The result holds one pick per moment: ' +
   "'choice' is the 1-based candidate the user chose, and 0 means None of " +
   "these: search again with that pick's note, then open a new picker for " +
-  "those moments only. On outcome 'draft', call collect_last_audio_picker. " +
+  "those moments only. On outcome 'draft', which only a call that waits " +
+  'returns, call collect_last_audio_picker. ' +
   "Outcome 'auto_answered' means no one chose: the session is headless and " +
   'each pick is your own recommendation. Re-sending a picker is safe: the ' +
   'same picker re-attaches to the one still open, returns the picks of the ' +
@@ -42,9 +47,11 @@ const OPEN_AUDIO_PICKER_DESCRIPTION =
   "app and no picker exists: do what its 'next' says.";
 
 const COLLECT_AUDIO_PICKER_DESCRIPTION =
-  'Re-attach to the audio picker already open in the app and wait for the ' +
-  "picks, or return the last finished picker's picks again. Takes no " +
-  'required arguments. Call this after open_audio_picker returns outcome ' +
+  "Return the finished picker's picks, or the last finished picker's picks " +
+  "again. While the picker is still open it returns outcome 'open' at once " +
+  'in a session the app started, and re-attaches and waits for the picks ' +
+  'in any other. Takes no arguments. Call this when the app wakes this ' +
+  'session for a picker, after open_audio_picker returns outcome ' +
   "'draft', and after any failure that lost the picks. Outcome " +
   "'no_audio_picker' means no picker is open and no finished picks are " +
   'waiting: send the picker again with open_audio_picker, and the ' +
@@ -154,14 +161,7 @@ export const AUDIO_PICKER_TOOLS: ToolDefinition[] = [
     inputSchema: {
       type: 'object',
       additionalProperties: false,
-      properties: {
-        wait: {
-          type: 'boolean',
-          default: true,
-          description:
-            'false returns the current draft at once instead of waiting.',
-        },
-      },
+      properties: {},
     },
   },
 ];

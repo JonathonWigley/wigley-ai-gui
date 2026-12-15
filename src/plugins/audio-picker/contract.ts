@@ -80,6 +80,7 @@ export const COLLECT_AUDIO_PICKER_TOOL = 'collect_last_audio_picker';
 export type AudioPickerOutcome =
   | 'submitted'
   | 'draft'
+  | 'open'
   | 'cancelled'
   | 'auto_answered'
   | 'no_audio_picker';

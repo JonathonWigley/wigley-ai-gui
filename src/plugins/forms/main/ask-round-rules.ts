@@ -52,15 +52,14 @@ export function withAskRoundRules(
         memory: new Set<string>(),
       }));
       return {
-        open: (args, toolUseId, signal, options) => {
+        open: (args, toolUseId, signal) => {
           const refusal = firstRefusal(kinds(), args, checks);
           if (refusal !== null) {
             return Promise.reject(refusal);
           }
-          return session.open(args, toolUseId, signal, options);
+          return session.open(args, toolUseId, signal);
         },
-        collect: (wait, roundId, signal) =>
-          session.collect(wait, roundId, signal),
+        collect: (roundId, signal) => session.collect(roundId, signal),
         end: () => session.end(),
       };
     },

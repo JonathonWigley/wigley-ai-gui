@@ -33,9 +33,9 @@ const NEXT_ON_DRAFT =
   'round_id to keep waiting. Do not re-ask these questions.';
 
 const NEXT_ON_OPEN =
-  'Carry on with work no answer can change. When the user submits or ' +
-  'cancels, the app wakes this session with the round_id; then call ' +
-  `${ROUND_COLLECT_TOOL} with that round_id.`;
+  'Carry on with work no answer can change, then end the turn. When the ' +
+  'user submits or cancels, the app wakes this session with the round_id; ' +
+  `then call ${ROUND_COLLECT_TOOL} with that round_id.`;
 
 const NEXT_ON_AUTO_ANSWERED =
   'This session is headless until a tool result says the session is no ' +

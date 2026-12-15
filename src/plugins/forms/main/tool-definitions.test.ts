@@ -37,13 +37,9 @@ describe('formsTools', () => {
     });
   });
 
-  // Breaks if a forms tool's optional flag becomes required or takes the
-  // wrong type.
-  it.each([
-    { name: 'ask_round', key: 'wait', type: 'boolean' },
-    { name: 'collect_last_round', key: 'wait', type: 'boolean' },
-    { name: 'collect_last_round', key: 'round_id', type: 'string' },
-  ])(
+  // Breaks if a forms tool's optional argument becomes required or takes
+  // the wrong type.
+  it.each([{ name: 'collect_last_round', key: 'round_id', type: 'string' }])(
     'formsTools_OptionalArgument_IsTypedAndNotRequired: $name $key',
     ({ name, key, type }) => {
       const tool = formsTools(BUILT_IN_KINDS).find(

@@ -94,8 +94,12 @@ let presenter: ScriptedFormPresenter<TestForm, TestBody>;
 let store: AgentFormStore;
 // Each `(sessionId, text)` the service woke its session with.
 let wakes: [string, string][];
+// Whether the test wakes can wake their session, so each call it makes
+// returns at once; false at the start of every test.
+let canWake: boolean;
 
 const wake: AgentFormWake = {
+  canWake: () => canWake,
   formFinishedUnheard: (sessionId, text) => {
     wakes.push([sessionId, text]);
     return Promise.resolve(true);
@@ -110,7 +114,6 @@ function newService(
     type?: AgentFormType<TestForm, TestBody, TestPayload>;
     wake?: AgentFormWake;
     log?: PluginLog;
-    sendsAtOnce?: (sessionId: string) => boolean;
     autoAnswer?: AgentFormAutoAnswer<TestForm, TestBody, TestPayload>;
     clock?: { now: () => number };
   } = {},
@@ -234,12 +237,19 @@ async function openPastDraft(session: AgentFormSession<TestPayload>) {
   return naming.formId;
 }
 
-// Sends `args` with `wait` false, returning the id of the form it shows.
+// Sends `args` in a call that returns at once, its wake able to wake the
+// session for that call alone, returning the id of the form it shows.
 async function sendAtOnce(
   session: AgentFormSession<TestPayload>,
   args: unknown,
 ): Promise<string> {
-  await session.open(args, null, live(), { wait: false });
+  const before = canWake;
+  canWake = true;
+  try {
+    await session.open(args, null, live());
+  } finally {
+    canWake = before;
+  }
   return presenter.latest().formId;
 }
 
@@ -259,6 +269,7 @@ beforeEach(() => {
   files = createMemoryFiles({ now: () => nowMs });
   hexCount = 0;
   wakes = [];
+  canWake = false;
   presenter = new ScriptedFormPresenter();
   store = newStore();
 });
@@ -506,7 +517,7 @@ describe('the soft deadline', () => {
 
 describe('collect', () => {
   it('returns no_form when nothing was sent', async () => {
-    const payload = await startSession().collect(true, null, live());
+    const payload = await startSession().collect(null, live());
 
     expect(payload.outcome).toBe('no_form');
   });
@@ -518,7 +529,7 @@ describe('collect', () => {
     await expireDeadline();
     expect((await first).outcome).toBe('draft');
 
-    const second = session.collect(true, null, live());
+    const second = session.collect(null, live());
     presenter.submit(shown.formId, body('choice 1'));
 
     expect((await second).outcome).toBe('submitted');
@@ -528,7 +539,7 @@ describe('collect', () => {
   it('wakes two calls waiting on one form with the same answers, marking the file returned', async () => {
     const session = startSession();
     const asking = session.open(NAMING_ARGS, null, live());
-    const collecting = session.collect(true, null, live());
+    const collecting = session.collect(null, live());
     const shown = presenter.latest();
 
     presenter.submit(shown.formId, body('choice 1'));
@@ -547,22 +558,23 @@ describe('collect', () => {
     presenter.submit(presenter.latest().formId, body('choice 2'));
     const first = await pending;
 
-    expect(await session.collect(true, null, live())).toEqual(first);
+    expect(await session.collect(null, live())).toEqual(first);
     expect(presenter.shown).toHaveLength(1);
   });
 
-  it('with wait false returns the open form at once', async () => {
+  it('returns the open form at once in a session the wake can wake', async () => {
     const session = startSession();
     void session.open(NAMING_ARGS, null, live());
     presenter.draft(presenter.latest().formId, body('still checking'));
 
-    const payload = await session.collect(false, null, live());
+    canWake = true;
+    const payload = await session.collect(null, live());
 
     expect(payload.outcome).toBe('open');
     expect(payload.note).toBe('still checking');
   });
 
-  it('with wait false reports a form the user submitted after its draft', async () => {
+  it('reports a form the user submitted after its draft', async () => {
     const session = startSession();
     const first = session.open(NAMING_ARGS, null, live());
     const shown = presenter.latest();
@@ -570,7 +582,7 @@ describe('collect', () => {
     await first;
     presenter.submit(shown.formId, body('done'));
 
-    const payload = await session.collect(false, null, live());
+    const payload = await session.collect(null, live());
 
     expect(payload.outcome).toBe('submitted');
     expect(payload.note).toBe('done');
@@ -602,7 +614,7 @@ describe('collect', () => {
       collect: async () => {
         const session = startSession();
         const formId = await sendAtOnce(session, NAMING_ARGS);
-        return { call: session.collect(true, formId, live()), formId };
+        return { call: session.collect(formId, live()), formId };
       },
       waits: true,
       expected: (formId) => ({
@@ -612,20 +624,12 @@ describe('collect', () => {
       }),
     },
     {
-      case: 'an open form in a session that sends at once, open at once',
+      case: 'an open form in a session the wake can wake, open and not draft',
       collect: async () => {
-        const session = sessionOf({ sendsAtOnce: () => true });
-        const formId = await sendAtOnce(session, NAMING_ARGS);
-        return { call: session.collect(true, formId, live()), formId };
-      },
-      expected: (formId) => ({ outcome: 'open', formId }),
-    },
-    {
-      case: 'an open form with wait false, open and not draft',
-      collect: async () => {
+        canWake = true;
         const session = startSession();
         const formId = await sendAtOnce(session, NAMING_ARGS);
-        return { call: session.collect(false, formId, live()), formId };
+        return { call: session.collect(formId, live()), formId };
       },
       expected: (formId) => ({ outcome: 'open', formId }),
     },
@@ -635,7 +639,7 @@ describe('collect', () => {
         const session = startSession();
         const formId = await sendAtOnce(session, NAMING_ARGS);
         presenter.submit(formId, body('done'));
-        return { call: session.collect(true, formId, live()), formId };
+        return { call: session.collect(formId, live()), formId };
       },
       expected: (formId) => ({ outcome: 'submitted', note: 'done', formId }),
     },
@@ -649,8 +653,8 @@ describe('collect', () => {
         await asking;
         const placement = await sendAtOnce(session, PLACEMENT_ARGS);
         presenter.submit(placement, body('later'));
-        await session.collect(false, placement, live());
-        return { call: session.collect(true, formId, live()), formId };
+        await session.collect(placement, live());
+        return { call: session.collect(formId, live()), formId };
       },
       expected: (formId) => ({ outcome: 'submitted', note: 'done', formId }),
     },
@@ -658,8 +662,9 @@ describe('collect', () => {
       case: 'a form an earlier app run left open, reopened',
       collect: async () => {
         const formId = saveEarlier(NAMING_ARGS, 'open', HALF_BODY).id;
+        canWake = true;
         return {
-          call: startSession().collect(false, formId, live()),
+          call: startSession().collect(formId, live()),
           formId,
         };
       },
@@ -671,7 +676,8 @@ describe('collect', () => {
         const leftOpen = saveEarlier(NAMING_ARGS, 'open', HALF_BODY).id;
         const session = startSession();
         const formId = await sendAtOnce(session, NAMING_ARGS);
-        return { call: session.collect(false, leftOpen, live()), formId };
+        canWake = true;
+        return { call: session.collect(leftOpen, live()), formId };
       },
       expected: (formId) => ({ outcome: 'open', formId }),
     },
@@ -682,7 +688,8 @@ describe('collect', () => {
         const other = service.startSession({ id: 'app-2', info: SESSION });
         const formId = await sendAtOnce(other, NAMING_ARGS);
         const session = service.startSession({ id: 'app-1', info: SESSION });
-        return { call: session.collect(false, formId, live()), formId };
+        canWake = true;
+        return { call: session.collect(formId, live()), formId };
       },
       expected: () => ({ outcome: 'no_form' }),
     },
@@ -697,10 +704,10 @@ describe('collect', () => {
           null,
         ).id;
         const session = startSession();
-        await expect(session.collect(false, formId, live())).rejects.toThrow(
+        await expect(session.collect(formId, live())).rejects.toThrow(
           /Old review/,
         );
-        return { call: session.collect(false, formId, live()), formId };
+        return { call: session.collect(formId, live()), formId };
       },
       expected: () => ({ outcome: 'no_form' }),
     },
@@ -712,7 +719,7 @@ describe('collect', () => {
           projectDir: SESSION.projectDir,
         }).id;
         return {
-          call: startSession().collect(false, formId, live()),
+          call: startSession().collect(formId, live()),
           formId,
         };
       },
@@ -748,12 +755,12 @@ describe('collect', () => {
       nowMs = 2_000_000;
       presenter.submit(second, body('second'));
 
-      expect(await session.collect(false, null, live())).toMatchObject({
+      expect(await session.collect(null, live())).toMatchObject({
         formId: first,
         note: 'first',
         finishedWaiting: 1,
       });
-      expect(await session.collect(false, null, live())).toMatchObject({
+      expect(await session.collect(null, live())).toMatchObject({
         formId: second,
         note: 'second',
         finishedWaiting: 0,
@@ -769,34 +776,35 @@ describe('collect', () => {
     const placement = await sendAtOnce(session, PLACEMENT_ARGS);
     presenter.submit(placement, body('placed'));
 
-    expect(await session.collect(false, null, live())).toMatchObject({
+    expect(await session.collect(null, live())).toMatchObject({
       formId: earlier.id,
       finishedWaiting: 1,
     });
-    expect(await session.collect(false, null, live())).toMatchObject({
+    expect(await session.collect(null, live())).toMatchObject({
       formId: placement,
       finishedWaiting: 0,
     });
   });
 
-  // Breaks if a type that takes no round ids gets an `open` it cannot word.
-  it('with wait false and no takesRoundIds returns draft, as now', async () => {
-    const { takesRoundIds: _takesRoundIds, ...withoutRoundIds } =
-      TEST_FORM_TYPE;
-    const session = sessionOf({ type: withoutRoundIds });
-    void session.open(NAMING_ARGS, null, live());
-
-    expect((await session.collect(false, null, live())).outcome).toBe('draft');
-  });
-
-  // Breaks if a session that sends at once blocks in collect.
-  it.each([{ wait: true }, { wait: false }])(
-    'in a session that sends at once returns the open form at once whatever wait says: wait $wait',
-    async ({ wait }) => {
-      const session = sessionOf({ sendsAtOnce: () => true });
+  // Breaks if a session the wake can wake blocks in collect, or a type that
+  // takes no round ids, as the primer and the audio picker, gets a draft
+  // there instead of `open`.
+  const { takesRoundIds: _takesRoundIds, ...withoutRoundIds } =
+    TEST_FORM_TYPE;
+  it.each<{
+    case: string;
+    type: AgentFormType<TestForm, TestBody, TestPayload>;
+  }>([
+    { case: 'a type that takes round ids', type: TEST_FORM_TYPE },
+    { case: 'a type that takes no round ids', type: withoutRoundIds },
+  ])(
+    'in a session the wake can wake returns the open form at once: $case',
+    async ({ type }) => {
+      canWake = true;
+      const session = sessionOf({ type });
       const naming = await sendAtOnce(session, NAMING_ARGS);
 
-      const collecting = session.collect(wait, null, live());
+      const collecting = session.collect(null, live());
       const state = watch(collecting);
       await vi.advanceTimersByTimeAsync(0);
 
@@ -897,7 +905,7 @@ describe('a call the host cancels', () => {
     await expireDeadline();
     await asking;
     const host = new AbortController();
-    const collecting = session.collect(true, null, host.signal);
+    const collecting = session.collect(null, host.signal);
 
     host.abort();
     await collecting;
@@ -913,7 +921,7 @@ describe('a call the host cancels', () => {
     host.abort();
     await asking;
 
-    const payload = await session.collect(true, null, live());
+    const payload = await session.collect(null, live());
 
     expect(payload.outcome).toBe('no_form');
     expect(presenter.shown).toHaveLength(1);
@@ -938,7 +946,7 @@ describe('a call the host cancels', () => {
     const host = new AbortController();
     const asking = session.open(NAMING_ARGS, null, host.signal);
     const naming = presenter.latest();
-    const collecting = session.collect(true, null, live());
+    const collecting = session.collect(null, live());
 
     host.abort();
     await asking;
@@ -1097,7 +1105,7 @@ describe('hand-back', () => {
     await submitAfterDraft(session, 'choice 2');
     const handed = await session.open(PLACEMENT_ARGS, null, live());
 
-    const replayed = await session.collect(true, null, live());
+    const replayed = await session.collect(null, live());
 
     expect(replayed).toEqual(handed);
     expect(replayed.earlier_heading).toBe('Naming decisions');
@@ -1133,22 +1141,22 @@ describe('a send at once', () => {
     thenCollects?: Partial<TestPayload>;
   }>([
     {
-      case: "wait false beside a form open from a waiting call's draft",
+      case: "beside a form open from a waiting call's draft",
       send: async () => {
         const session = startSession();
         await openPastDraft(session);
-        const call = session.open(PLACEMENT_ARGS, null, live(), {
-          wait: false,
-        });
+        canWake = true;
+        const call = session.open(PLACEMENT_ARGS, null, live());
         return { session, call };
       },
       expected: { outcome: 'open', heading: 'Placement decisions' },
       shownHeadings: ['Naming decisions', 'Placement decisions'],
     },
     {
-      case: 'a session that sends at once, with no options',
+      case: 'beside another form opened at once',
       send: async () => {
-        const session = sessionOf({ sendsAtOnce: () => true });
+        canWake = true;
+        const session = startSession();
         await session.open(NAMING_ARGS, null, live());
         return { session, call: session.open(PLACEMENT_ARGS, null, live()) };
       },
@@ -1158,9 +1166,10 @@ describe('a send at once', () => {
     {
       case: 'a re-send of its own unfinished form',
       send: async () => {
+        canWake = true;
         const session = startSession();
-        await sendAtOnce(session, NAMING_ARGS);
-        const call = session.open(NAMING_ARGS, null, live(), { wait: false });
+        await session.open(NAMING_ARGS, null, live());
+        const call = session.open(NAMING_ARGS, null, live());
         return { session, call };
       },
       expected: { outcome: 'open', heading: 'Naming decisions' },
@@ -1169,9 +1178,10 @@ describe('a send at once', () => {
     {
       case: 'a re-send of its own finished form',
       send: async () => {
+        canWake = true;
         const session = startSession();
         presenter.submit(await sendAtOnce(session, NAMING_ARGS), body('done'));
-        const call = session.open(NAMING_ARGS, null, live(), { wait: false });
+        const call = session.open(NAMING_ARGS, null, live());
         return { session, call };
       },
       expected: { outcome: 'submitted', note: 'done' },
@@ -1182,9 +1192,8 @@ describe('a send at once', () => {
       send: async () => {
         const session = startSession();
         presenter.submit(await openPastDraft(session), body('named'));
-        const call = session.open(PLACEMENT_ARGS, null, live(), {
-          wait: false,
-        });
+        canWake = true;
+        const call = session.open(PLACEMENT_ARGS, null, live());
         return { session, call };
       },
       expected: { outcome: 'open', heading: 'Placement decisions' },
@@ -1198,12 +1207,14 @@ describe('a send at once', () => {
     {
       case: 'its own form cancelled, then sent again',
       send: async () => {
+        canWake = true;
         const session = startSession();
         presenter.cancel(await sendAtOnce(session, NAMING_ARGS), body('half'));
-        expect(
-          await session.open(NAMING_ARGS, null, live(), { wait: false }),
-        ).toMatchObject({ outcome: 'cancelled', note: 'half' });
-        const call = session.open(NAMING_ARGS, null, live(), { wait: false });
+        expect(await session.open(NAMING_ARGS, null, live())).toMatchObject({
+          outcome: 'cancelled',
+          note: 'half',
+        });
+        const call = session.open(NAMING_ARGS, null, live());
         return { session, call };
       },
       expected: { outcome: 'open', note: 'finished: half' },
@@ -1227,7 +1238,7 @@ describe('a send at once', () => {
         shownHeadings,
       );
       if (thenCollects !== undefined) {
-        expect(await session.collect(false, null, live())).toMatchObject(
+        expect(await session.collect(null, live())).toMatchObject(
           thenCollects,
         );
       }
@@ -1264,7 +1275,7 @@ describe('a send at once', () => {
         note: 'scoped',
       });
       expect(payload).not.toHaveProperty('earlier_heading');
-      expect(await session.collect(false, null, live())).toMatchObject({
+      expect(await session.collect(null, live())).toMatchObject({
         outcome: 'submitted',
         note: 'placed',
         formId: placement,
@@ -1293,7 +1304,7 @@ describe('a send at once', () => {
     const session = startSession();
     const placement = await sendAtOnce(session, PLACEMENT_ARGS);
     const host = new AbortController();
-    const collecting = session.collect(true, placement, host.signal);
+    const collecting = session.collect(placement, host.signal);
     await vi.advanceTimersByTimeAsync(0);
 
     host.abort();
@@ -1366,8 +1377,9 @@ describe('a send at once', () => {
       const session = sessionOf({ autoAnswer: AUTO_ANSWER_AT_ONCE });
       await leave(session);
       autoAnswerOn = true;
+      canWake = true;
 
-      const call = session.open(args, null, live(), { wait: false });
+      const call = session.open(args, null, live());
       const state = watch(call);
       await vi.advanceTimersByTimeAsync(0);
 
@@ -1440,9 +1452,10 @@ function approvalType() {
 }
 
 // A wake that records each text in `wakes` and settles each send with
-// `heard`.
+// `heard`, and can wake its session while `canWake` holds.
 function wakeHeard(heard: () => Promise<boolean>): AgentFormWake {
   return {
+    canWake: () => canWake,
     formFinishedUnheard: (sessionId, text) => {
       wakes.push([sessionId, text]);
       return heard();
@@ -1490,7 +1503,7 @@ describe('the wake', () => {
       case: 'submitted while a collect call waits',
       finishWithCallsAround: async (session) => {
         const formId = await openPastDraft(session);
-        void session.collect(true, null, live());
+        void session.collect(null, live());
         presenter.submit(formId, body('choice 1'));
       },
       expected: () => [],
@@ -1518,8 +1531,7 @@ describe('the wake', () => {
       case: 'opened at once, submitted with a call for another form queued',
       finishWithCallsAround: async (session) => {
         await openPastDraft(session);
-        await session.open(PLACEMENT_ARGS, null, live(), { wait: false });
-        const placement = presenter.latest().formId;
+        const placement = await sendAtOnce(session, PLACEMENT_ARGS);
         void session.open(SCOPE_ARGS, null, live());
         presenter.submit(placement, body('choice 1'));
       },
@@ -1530,9 +1542,8 @@ describe('the wake', () => {
     {
       case: 'opened at once, submitted while a collect on it waits',
       finishWithCallsAround: async (session) => {
-        await session.open(NAMING_ARGS, null, live(), { wait: false });
-        const formId = presenter.latest().formId;
-        void session.collect(true, formId, live());
+        const formId = await sendAtOnce(session, NAMING_ARGS);
+        void session.collect(formId, live());
         presenter.submit(formId, body('choice 1'));
       },
       expected: () => [],
@@ -1581,7 +1592,7 @@ describe('the wake', () => {
       const naming = await sendAtOnce(session, NAMING_ARGS);
 
       presenter.submit(naming, body('done'));
-      const collected = await session.collect(false, naming, live());
+      const collected = await session.collect(naming, live());
 
       expect(wakes).toEqual([
         [
@@ -1612,7 +1623,7 @@ describe('the wake', () => {
     const naming = await sendAtOnce(session, NAMING_ARGS);
     presenter.submit(naming, body('done'));
 
-    const collecting = session.collect(false, null, live());
+    const collecting = session.collect(null, live());
     const state = watch(collecting);
     await vi.advanceTimersByTimeAsync(MESSAGE_QUEUE_TIMEOUT_MS - 1);
     expect(state.settled).toBe(false);
@@ -1675,7 +1686,8 @@ describe('the wake', () => {
         type,
         wake: { ...wakeHeard(late), sendBeforeAnswers: late },
       });
-      void session.open(NAMING_ARGS, null, live(), { wait: waits });
+      canWake = !waits;
+      void session.open(NAMING_ARGS, null, live());
       await vi.advanceTimersByTimeAsync(0);
       const naming = presenter.latest().formId;
       presenter.submit(naming, body('done'));
@@ -1705,7 +1717,7 @@ describe('the wake', () => {
     const naming = await sendAtOnce(session, NAMING_ARGS);
     presenter.submit(naming, body('done'));
 
-    const collecting = session.collect(false, naming, live());
+    const collecting = session.collect(naming, live());
     await vi.advanceTimersByTimeAsync(MESSAGE_QUEUE_TIMEOUT_MS);
     expect(await collecting).toMatchObject({
       formId: naming,
@@ -1713,7 +1725,7 @@ describe('the wake', () => {
     });
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect(await session.collect(false, naming, live())).toMatchObject({
+    expect(await session.collect(naming, live())).toMatchObject({
       formId: naming,
       messagePosted: true,
     });
@@ -1744,12 +1756,12 @@ describe('the wake', () => {
     });
     const naming = await sendAtOnce(session, NAMING_ARGS);
     presenter.submit(naming, body('done'));
-    await session.collect(false, naming, live());
+    await session.collect(naming, live());
     const placement = await sendAtOnce(session, PLACEMENT_ARGS);
     presenter.submit(placement, body('later'));
-    await session.collect(false, placement, live());
+    await session.collect(placement, live());
 
-    expect(await session.collect(false, naming, live())).toMatchObject({
+    expect(await session.collect(naming, live())).toMatchObject({
       outcome: 'submitted',
       formId: naming,
       messagePosted: true,
@@ -2209,7 +2221,7 @@ describe('routing', () => {
         `Your form "Naming decisions" (round_id ${id}) was answered in the forms app. Call collect_last_form with round_id "${id}" for its answers.`,
       ],
     ]);
-    expect(await session.collect(false, null, live())).toEqual({
+    expect(await session.collect(null, live())).toEqual({
       outcome: 'submitted',
       heading: 'Naming decisions',
       note: 'done',
@@ -2266,7 +2278,7 @@ describe('routing', () => {
           SESSION,
           'reviewer',
         );
-        return startSession().collect(false, null, live());
+        return startSession().collect(null, live());
       },
       expected: {
         outcome: 'submitted',
@@ -2279,7 +2291,7 @@ describe('routing', () => {
       case: "a later app run finds the user's answers unreturned on disk",
       returnAnswers: () => {
         saveEarlier(NAMING_ARGS, 'submitted', body('done'), SESSION, 'user');
-        return startSession().collect(false, null, live());
+        return startSession().collect(null, live());
       },
       expected: {
         outcome: 'submitted',
@@ -2298,7 +2310,8 @@ describe('routing', () => {
     const earlier = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
     const { session, held } = startRouted(HELD_ROUTE);
 
-    const payload = await session.collect(false, null, live());
+    canWake = true;
+    const payload = await session.collect(null, live());
 
     expect(presenter.shown).toEqual([]);
     expect(held).toEqual([
@@ -2696,25 +2709,46 @@ describe('routing', () => {
       expect(wakes).toEqual([]);
     });
 
-    it('sendBack_NoCallWaiting_WakesWithTheSentBackText', async () => {
-      const { id } = await sentBackUnwaited();
+    // Breaks if a form no call waits on is sent back without a wake, as one
+    // whose call returned at once.
+    it.each([
+      {
+        case: 'its open call returned a draft',
+        isAtOnce: false,
+        outcome: 'draft',
+      },
+      {
+        case: 'its session returns every call at once',
+        isAtOnce: true,
+        outcome: 'open',
+      },
+    ])(
+      'sendBack_NoCallWaiting_WakesWithTheSentBackText: $case',
+      async ({ isAtOnce, outcome }) => {
+        canWake = isAtOnce;
+        const { service, asking, id } = openHeld();
+        await expireDeadline();
+        expect((await asking).outcome).toBe(outcome);
 
-      expect(wakes).toEqual([
-        [
-          'app-1',
-          `Your form "Naming decisions" (round_id ${id}) was sent back unanswered by its reviewer. Call collect_last_form with round_id "${id}" for what to fix.`,
-        ],
-      ]);
-    });
+        service.sendBack(id, REVIEW, REWORK);
+
+        expect(wakes).toEqual([
+          [
+            'app-1',
+            `Your form "Naming decisions" (round_id ${id}) was sent back unanswered by its reviewer. Call collect_last_form with round_id "${id}" for what to fix.`,
+          ],
+        ]);
+      },
+    );
 
     // Breaks if a collect reads a rework end through the answer hooks, leaves
     // it unreturned, or a replay loses the rework.
     it('sendBack_CollectAfterWake_ReturnsReworkThenAgain', async () => {
       const { session, id } = await sentBackUnwaited();
 
-      expect(await session.collect(true, id, live())).toEqual(reworkOf(id));
+      expect(await session.collect(id, live())).toEqual(reworkOf(id));
       expect(store.ownedForm(SESSION, id)?.returned).toBe(true);
-      expect(await session.collect(true, id, live())).toEqual(reworkOf(id));
+      expect(await session.collect(id, live())).toEqual(reworkOf(id));
     });
 
     // Breaks if a re-send after the rework was returned replays it forever
@@ -2768,11 +2802,11 @@ describe('routing', () => {
         rework,
       );
 
-      expect(await startSession().collect(true, record.id, live())).toEqual(
+      expect(await startSession().collect(record.id, live())).toEqual(
         reworkOf(record.id, rework),
       );
       expect(store.ownedForm(SESSION, record.id)?.returned).toBe(true);
-      expect(await startSession().collect(true, record.id, live())).toEqual(
+      expect(await startSession().collect(record.id, live())).toEqual(
         reworkOf(record.id, rework),
       );
     });
@@ -3029,7 +3063,7 @@ describe('routing', () => {
         }
         const session = sessionOf({ type: BODY_HOOKS_TYPE });
 
-        const payload = await session.collect(false, record.id, live());
+        const payload = await session.collect(record.id, live());
 
         expect(payload).toMatchObject({
           outcome: 'submitted',
@@ -3087,7 +3121,7 @@ describe('routing', () => {
         store.sentBack(record, body('b'), ['second']);
         const session = sessionOf({ type });
 
-        void session.collect(true, record.id, live());
+        void session.collect(record.id, live());
         await vi.advanceTimersByTimeAsync(0);
 
         expect(presenter.latest()).toMatchObject({
@@ -3104,7 +3138,7 @@ describe('routing', () => {
         type: { ...BODY_HOOKS_TYPE, returnedForm: RETURNED_FORM },
       });
 
-      void session.collect(true, record.id, live());
+      void session.collect(record.id, live());
       await vi.advanceTimersByTimeAsync(0);
 
       expect(held).toEqual([]);
@@ -3126,7 +3160,7 @@ describe('routing', () => {
         store.reviewed(record, SETTLE_REVIEW);
         const session = sessionOf({ type: BODY_HOOKS_TYPE });
 
-        void session.collect(true, byId ? record.id : null, live());
+        void session.collect(byId ? record.id : null, live());
         await vi.advanceTimersByTimeAsync(0);
 
         expect(presenter.latest()).toMatchObject({
@@ -3163,7 +3197,7 @@ describe('routing', () => {
           type: INDEX_HOOKS_TYPE,
         });
 
-        void session.collect(true, byId ? record.id : null, live());
+        void session.collect(byId ? record.id : null, live());
         await vi.advanceTimersByTimeAsync(0);
 
         expect(held).toEqual([]);
@@ -3247,7 +3281,8 @@ describe('a call made while another form is open', () => {
     expect(presenter.shown).toHaveLength(1);
     expect(presenter.closed).toEqual([]);
     expect(store.newestFor(PLACEMENT_FINGERPRINT)).toBeNull();
-    const stillOpen = await session.collect(false, null, live());
+    canWake = true;
+    const stillOpen = await session.collect(null, live());
     expect(stillOpen.outcome).toBe('open');
     expect(stillOpen.heading).toBe('Naming decisions');
     expect((await savedFile(naming.formId)).outcome).toBe('open');
@@ -3302,7 +3337,7 @@ describe('a call made while another form is open', () => {
       presenter.submit(naming.formId, body('choice 1'));
       // Collected in the submit's own tick, before the woken call runs, so the
       // call opens its form instead of handing this one back.
-      const collected = await session.collect(true, null, live());
+      const collected = await session.collect(null, live());
       await vi.advanceTimersByTimeAsync(0);
 
       expect(collected.outcome).toBe('submitted');
@@ -3514,7 +3549,9 @@ describe('a call made while another form is open', () => {
           }),
         },
       }).startSession({ id: 'app-1', info: SESSION });
-      expect((await session.collect(false, null, live())).outcome).toBe('open');
+      canWake = true;
+      expect((await session.collect(null, live())).outcome).toBe('open');
+      canWake = false;
       expect(shownIds()).toEqual([naming.id, placement.id]);
       return { session, naming, placement };
     }
@@ -3624,8 +3661,8 @@ describe('saved forms from an earlier app run', () => {
     const earlier = saveEarlier(NAMING_ARGS, 'submitted', HALF_BODY);
     const session = startSession();
 
-    const first = await session.collect(true, null, live());
-    const second = await session.collect(true, null, live());
+    const first = await session.collect(null, live());
+    const second = await session.collect(null, live());
 
     expect(first.outcome).toBe('submitted');
     expect(first.note).toBe('half done');
@@ -3658,7 +3695,7 @@ describe('saved forms from an earlier app run', () => {
       projectDir: '/work/wigley',
     });
 
-    expect((await startSession().collect(true, null, live())).outcome).toBe(
+    expect((await startSession().collect(null, live())).outcome).toBe(
       'no_form',
     );
   });
@@ -3695,7 +3732,7 @@ describe('saved forms from an earlier app run', () => {
     const record = saveUnparseable();
     const session = startSession();
 
-    const failed = session.collect(true, null, live());
+    const failed = session.collect(null, live());
 
     await expect(failed).rejects.toThrow(/Old review/);
     await expect(failed).rejects.toThrow(`${record.id}.json`);
@@ -3708,9 +3745,9 @@ describe('saved forms from an earlier app run', () => {
   it('passes over a reported unparseable form on the next call, still unreturned', async () => {
     const record = saveUnparseable();
     const session = startSession();
-    await session.collect(true, null, live()).catch(() => {});
+    await session.collect(null, live()).catch(() => {});
 
-    const payload = await session.collect(true, null, live());
+    const payload = await session.collect(null, live());
 
     expect(payload.outcome).toBe('no_form');
     expect((await savedFile(record.id)).returned).toBe(false);
@@ -3721,11 +3758,11 @@ describe('saved forms from an earlier app run', () => {
     nowMs = 2_000_000;
     const newer = saveEarlier(NAMING_ARGS, 'submitted', HALF_BODY);
     const session = startSession();
-    await expect(session.collect(true, null, live())).rejects.toThrow(
+    await expect(session.collect(null, live())).rejects.toThrow(
       /Old review/,
     );
 
-    const payload = await session.collect(true, null, live());
+    const payload = await session.collect(null, live());
 
     expect(payload.outcome).toBe('submitted');
     expect(payload.note).toBe('half done');
@@ -3785,7 +3822,7 @@ describe("the user's answers on disk", () => {
       body: { note: 'done' },
     });
 
-    await session.collect(true, null, live());
+    await session.collect(null, live());
     expect((await savedFile(shown.formId)).returned).toBe(true);
   });
 
@@ -3846,7 +3883,7 @@ describe('a session that ends', () => {
     { call: 'the open call', wait: () => opening },
     {
       call: 'a collect call',
-      wait: (session) => session.collect(true, null, live()),
+      wait: (session) => session.collect(null, live()),
     },
   ])(
     'closes its open form, keeps its answers and rejects $call naming the open tool',
@@ -3911,7 +3948,8 @@ describe('a session that ends', () => {
   it('closes every open form', async () => {
     const { naming, placement } = saveTwoLeftOpen();
     const session = startSession();
-    await session.collect(false, null, live());
+    canWake = true;
+    await session.collect(null, live());
 
     session.end();
 
@@ -3963,7 +4001,7 @@ describe('a session moved to a new host id', () => {
         presenter.submit(shown.formId, body('choice 1'));
       }
 
-      const collected = await session.collect(false, null, live());
+      const collected = await session.collect(null, live());
 
       expect(collected.outcome).toBe('no_form');
       expect(await savedFile(shown.formId)).toMatchObject({
@@ -4015,7 +4053,7 @@ describe('a session moved to a new host id', () => {
     const queued = session.open(PLACEMENT_ARGS, null, live());
     moveHost();
 
-    void session.collect(false, null, live());
+    void session.collect(null, live());
 
     await expect(queued).rejects.toThrow(/new host id.*open_form/);
     expect(presenter.shown).toHaveLength(1);
@@ -4025,10 +4063,11 @@ describe('a session moved to a new host id', () => {
   it('closes every reopened form, leaving each file open on disk', async () => {
     const { naming, placement } = saveTwoLeftOpen();
     const { session, moveHost } = startMovableSession();
-    await session.collect(false, null, live());
+    canWake = true;
+    await session.collect(null, live());
     moveHost();
 
-    expect((await session.collect(false, null, live())).outcome).toBe(
+    expect((await session.collect(null, live())).outcome).toBe(
       'no_form',
     );
 
@@ -4122,7 +4161,7 @@ describe('auto-answer', () => {
     const { session } = startAutoSession();
     await session.open(NAMING_ARGS, null, live());
 
-    const collected = await session.collect(false, null, live());
+    const collected = await session.collect(null, live());
     const resent = await session.open(NAMING_ARGS, null, live());
 
     expect(collected).toEqual(autoAnswered(NAMING_ARGS));
@@ -4158,16 +4197,17 @@ describe('auto-answer', () => {
   it('collects the open form while one is open, and the auto-answered payload once none is', async () => {
     const { session } = startAutoSession();
     await session.open(PLACEMENT_ARGS, null, live());
-    const beforeAnyForm = await session.collect(false, null, live());
+    const beforeAnyForm = await session.collect(null, live());
     autoAnswerOn = false;
     const asking = session.open(NAMING_ARGS, null, live());
     autoAnswerOn = true;
     await session.open(PLACEMENT_ARGS, null, live());
 
-    const whileOpen = await session.collect(false, null, live());
+    canWake = true;
+    const whileOpen = await session.collect(null, live());
     presenter.submit(presenter.latest().formId, body('mine'));
     await asking;
-    const afterSubmit = await session.collect(false, null, live());
+    const afterSubmit = await session.collect(null, live());
 
     expect(beforeAnyForm).toEqual(autoAnswered(PLACEMENT_ARGS));
     expect(whileOpen).toMatchObject({
@@ -4380,7 +4420,7 @@ describe('a collect after an app quit', () => {
   it('reopens the form an earlier run left open, pre-filled, and returns its answers', async () => {
     const earlier = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
 
-    const pending = startSession().collect(true, null, live());
+    const pending = startSession().collect(null, live());
     const shown = presenter.latest();
     presenter.submit(shown.formId, body('choice 1'));
     const payload = await pending;
@@ -4392,10 +4432,11 @@ describe('a collect after an app quit', () => {
     expect((await savedFile(earlier.id)).returned).toBe(true);
   });
 
-  it('with wait false shows the form and returns it open at once', async () => {
+  it('in a session the wake can wake shows the form and returns it open at once', async () => {
     saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
+    canWake = true;
 
-    const payload = await startSession().collect(false, null, live());
+    const payload = await startSession().collect(null, live());
 
     expect(payload.outcome).toBe('open');
     expect(payload.note).toBe('half done');
@@ -4405,7 +4446,7 @@ describe('a collect after an app quit', () => {
   it('reopens every form an earlier run left open, and waits on the oldest', async () => {
     const { naming, placement } = saveTwoLeftOpen();
 
-    const pending = startSession().collect(true, null, live());
+    const pending = startSession().collect(null, live());
     const collected = watch(pending);
     await vi.advanceTimersByTimeAsync(0);
 
@@ -4424,8 +4465,9 @@ describe('a collect after an app quit', () => {
     const older = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
     nowMs = 2_000_000;
     store.markReturned(saveEarlier(PLACEMENT_ARGS, 'submitted', HALF_BODY));
+    canWake = true;
 
-    const payload = await startSession().collect(false, null, live());
+    const payload = await startSession().collect(null, live());
 
     expect(payload).toMatchObject({
       outcome: 'open',
@@ -4438,8 +4480,9 @@ describe('a collect after an app quit', () => {
     const older = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
     nowMs = 2_000_000;
     const newer = saveEarlier(NAMING_ARGS, 'open', HALF_BODY);
+    canWake = true;
 
-    await startSession().collect(false, null, live());
+    await startSession().collect(null, live());
 
     expect(shownIds()).toEqual([newer.id]);
     expect((await savedFile(older.id)).outcome).toBe('open');
@@ -4459,11 +4502,11 @@ describe('a collect after an app quit', () => {
     const last = saveEarlier(PLACEMENT_ARGS, 'open', HALF_BODY);
     const session = startSession();
 
-    await expect(session.collect(true, null, live())).rejects.toThrow(
+    await expect(session.collect(null, live())).rejects.toThrow(
       `${unreadable.id}.json) was left open with no answer`,
     );
     expect(shownIds()).toEqual([first.id]);
-    const waiting = session.collect(true, null, live());
+    const waiting = session.collect(null, live());
     const collected = watch(waiting);
     await vi.advanceTimersByTimeAsync(0);
     expect(collected.settled).toBe(false);
@@ -4475,10 +4518,10 @@ describe('a collect after an app quit', () => {
     });
 
     const nextConnection = startSession();
-    await expect(nextConnection.collect(true, null, live())).rejects.toThrow(
+    await expect(nextConnection.collect(null, live())).rejects.toThrow(
       `${unreadable.id}.json)`,
     );
-    void nextConnection.collect(true, null, live());
+    void nextConnection.collect(null, live());
     expect(shownIds()).toEqual([first.id, last.id]);
   });
 
@@ -4495,7 +4538,7 @@ describe('a collect after an app quit', () => {
   ])('reopens nothing when $case', async ({ save }) => {
     save();
 
-    const payload = await startSession().collect(true, null, live());
+    const payload = await startSession().collect(null, live());
 
     expect(payload.outcome).toBe('no_form');
     expect(presenter.shown).toEqual([]);
@@ -4506,7 +4549,7 @@ describe('a collect after an app quit', () => {
     const other = service.startSession({ id: 'app-2', info: SESSION });
     void holder.open(NAMING_ARGS, null, live());
 
-    const payload = await other.collect(true, null, live());
+    const payload = await other.collect(null, live());
 
     expect(payload.outcome).toBe('no_form');
     expect(presenter.shown).toHaveLength(1);
@@ -4521,7 +4564,7 @@ describe('a collect after an app quit', () => {
       null,
     );
 
-    await expect(startSession().collect(true, null, live())).rejects.toThrow(
+    await expect(startSession().collect(null, live())).rejects.toThrow(
       `${record.id}.json) was left open with no answer`,
     );
     expect(presenter.shown).toEqual([]);
@@ -4567,7 +4610,7 @@ describe('the detach at an app quit', () => {
 
     service.detach();
     const opened = watch(session.open(NAMING_ARGS, null, live()));
-    const collected = watch(session.collect(true, null, live()));
+    const collected = watch(session.collect(null, live()));
     await vi.advanceTimersByTimeAsync(0);
 
     expect(opened.settled).toBe(false);
@@ -4613,7 +4656,7 @@ describe('hasOpenForm', () => {
       isOpen: false,
     },
     {
-      case: 'a wait: false form open',
+      case: 'a form opened at once',
       routing: SHOWN_HERE,
       arrange: async ({ own }) => {
         await sendAtOnce(own, NAMING_ARGS);
@@ -4867,7 +4910,7 @@ describe("the type's fields hooks", () => {
       setup: async () => {
         saveEarlierWithFields(NAMING_ARGS, 'open', { marks: ['saved'] });
       },
-      act: (session) => session.collect(true, null, live()),
+      act: (session) => session.collect(null, live()),
       expected: 0,
       shownMarks: ['saved'],
     },
@@ -5091,6 +5134,7 @@ describe("the type's fields hooks", () => {
       const recorded = recordingSubmitHooks();
       const session = hookedSession(recorded.hooks, {
         wake: {
+          canWake: () => canWake,
           formFinishedUnheard: () => Promise.resolve(isHeard === true),
           sendBeforeAnswers: () => Promise.resolve(isQueued),
         },

@@ -313,7 +313,7 @@ describe('withAudioFileCheck', () => {
     {
       name: 'collect_last_audio_picker',
       tool: COLLECT_AUDIO_PICKER_TOOL,
-      args: { wait: false },
+      args: {},
       aborted: false,
       stats: 0,
     },
@@ -363,11 +363,7 @@ describe('withAudioFileCheck', () => {
     const context = { toolUseId: null, signal: live() };
 
     void session.call(OPEN_AUDIO_PICKER_TOOL, ONE_FILE_ARGS, context);
-    const collected = session.call(
-      COLLECT_AUDIO_PICKER_TOOL,
-      { wait: false },
-      context,
-    );
+    const collected = session.call(COLLECT_AUDIO_PICKER_TOOL, {}, context);
     await Promise.resolve();
     await Promise.resolve();
     expect(inner.call).not.toHaveBeenCalled();

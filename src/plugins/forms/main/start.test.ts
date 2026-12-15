@@ -575,84 +575,34 @@ describe('forms main part', () => {
     await harness.stop();
   });
 
-  // Breaks if the rule does not reach the agents' service, leaks into
-  // confirm, a disposal removes another registration, or a rule outlives its
-  // consumer.
+  // Breaks if a round of a session chat owns waits, a round of any other
+  // session returns before its answers, or a confirm returns at once.
   it.each([
     {
-      case: 'a true rule',
-      register: [true],
-      dispose: [],
+      case: 'a session chat owns',
+      profile: 'claude',
       ask: 'agent',
       opens: true,
     },
     {
-      case: 'a false rule',
-      register: [false],
-      dispose: [],
+      case: 'a session chat does not own',
+      profile: null,
       ask: 'agent',
       opens: false,
     },
     {
-      case: 'a disposed true rule',
-      register: [true],
-      dispose: [0],
-      ask: 'agent',
-      opens: false,
-    },
-    {
-      case: 'two rules, the true one disposed',
-      register: [true, false],
-      dispose: [0],
-      ask: 'agent',
-      opens: false,
-    },
-    {
-      case: 'two rules, the false one disposed',
-      register: [true, false],
-      dispose: [1],
-      ask: 'agent',
-      opens: true,
-    },
-    {
-      case: 'one function twice, one disposed',
-      register: ['same', 'same'],
-      dispose: [0],
-      ask: 'agent',
-      opens: true,
-    },
-    {
-      case: 'the consumer stopped',
-      register: [true],
-      dispose: 'consumer',
-      ask: 'agent',
-      opens: false,
-    },
-    {
-      case: 'confirm with a true rule',
-      register: [true],
-      dispose: [],
+      case: 'a confirm in a session chat owns',
+      profile: 'claude',
       ask: 'confirm',
       opens: false,
     },
   ] as const)(
-    'sendsAtOnce_RuleNamesSession_OpenReturnsAtOnce: $case',
-    async ({ register, dispose, ask, opens }) => {
-      const { harness, sessions, forms, consumer } = startWithToolSessions();
-      const toolSession = sessions.connect('app-a');
-      const same = (sessionId: string) => sessionId === 'app-a';
-      const handles = register.map((rule) =>
-        forms.sendsAtOnce(
-          rule === 'same' ? same : (sessionId) => rule && sessionId === 'app-a',
-        ),
+    'askRound_SessionTheAppCanWake_ReturnsAtOnce: $case',
+    async ({ profile, ask, opens }) => {
+      const { harness, sessions, forms } = startWithToolSessions(
+        fakeChat(undefined, { profileOf: () => profile }),
       );
-      if (dispose === 'consumer') {
-        consumer.dispose();
-      } else {
-        for (const index of dispose) {
-          handles[index]?.dispose();
-        }
-      }
+      const toolSession = sessions.connect('app-a');
 
       let isSettled = false;
       const asked =
@@ -822,11 +772,12 @@ describe('forms main part', () => {
     await harness.stop();
   });
 
-  // Breaks if `wait` reaches the saved args, a payload loses its round_id,
-  // collect by round_id returns another form, or the more-finished count is
-  // off.
-  it('askRound_WaitFalse_OpensAtOnceAndCollectsByRoundId', async () => {
-    const { harness, sessions } = startWithToolSessions();
+  // Breaks if a payload loses its round_id, collect by round_id returns
+  // another form, or the more-finished count is off.
+  it('askRound_SessionTheAppCanWake_OpensAtOnceAndCollectsByRoundId', async () => {
+    const { harness, sessions } = startWithToolSessions(
+      fakeChat(undefined, { profileOf: () => 'claude' }),
+    );
     const toolSession = sessions.connect('app-a');
     const second = {
       ...FIRST_ROUND_ARGS,
@@ -837,15 +788,8 @@ describe('forms main part', () => {
     };
 
     const opened = [
-      payloadOf(
-        await callTool(toolSession, 'ask_round', {
-          ...FIRST_ROUND_ARGS,
-          wait: false,
-        }),
-      ),
-      payloadOf(
-        await callTool(toolSession, 'ask_round', { ...second, wait: false }),
-      ),
+      payloadOf(await callTool(toolSession, 'ask_round', FIRST_ROUND_ARGS)),
+      payloadOf(await callTool(toolSession, 'ask_round', second)),
     ];
     const shown = shownRounds(harness.sent);
     for (const round of shown) {
@@ -861,19 +805,6 @@ describe('forms main part', () => {
     const named = payloadOf(
       await callTool(toolSession, 'collect_last_round', {
         round_id: shown[1]?.formId,
-      }),
-    );
-    const savedArgs = await Promise.all(
-      shown.map(async (round) => {
-        const path = posixPaths.join(
-          '/home/user',
-          SAVED_ROUNDS_FOLDER,
-          `${round.formId}.json`,
-        );
-        const file = JSON.parse(await harness.files.read(path)) as {
-          args: Record<string, unknown>;
-        };
-        return file.args;
       }),
     );
 
@@ -896,9 +827,6 @@ describe('forms main part', () => {
       round_id: shown[1]?.formId,
       next: '',
     });
-    for (const args of savedArgs) {
-      expect(args).not.toHaveProperty('wait');
-    }
     await harness.stop();
   });
 
@@ -1043,7 +971,6 @@ describe('forms main part', () => {
     const toolSession = sessions.connect('app-a');
     const asked = callTool(toolSession, 'ask_round', FIRST_ROUND_ARGS);
     await flush();
-    harness.advance(formsMainPart.manifest.settings.deadlineSeconds * 1000);
     await asked;
 
     const allowed = forms.confirm('app-a', CONFIRM_REQUEST, live(), null);
@@ -3317,10 +3244,12 @@ describe('presenter route', () => {
       copies: [],
     },
   ])('answerCopy_ $case', async ({ route, kind, copies }) => {
+    // The worker alone has no chat profile, so its call waits and its
+    // finish wakes no session beside the copy.
     const routed = startRouted({
       route,
       running: false,
-      profileOf: () => 'p',
+      profileOf: (sessionId) => (sessionId === WORKER ? null : 'p'),
     });
     const asked = callAskRound(routed.worker);
     await flush();

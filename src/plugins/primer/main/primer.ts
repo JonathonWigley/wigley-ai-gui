@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
-import type { AgentFormAnswerEndKind } from '../../../contracts/agent-forms';
+import type {
+  AgentFormAnswerEndKind,
+  AgentFormPayloadOutcome,
+} from '../../../contracts/agent-forms';
 import { isJsonObject, type JsonObject } from '../../../shared/json';
 import {
   MAX_PRIMER_ENTRIES,
@@ -23,6 +26,11 @@ const AGENT_GROUPS: readonly PrimerGroup[] = ['primer', 'standing'];
 const NEXT_ON_DRAFT =
   'The user has not submitted yet. Call collect_last_primer to keep waiting. ' +
   'Do not open a second primer.';
+
+const NEXT_ON_OPEN =
+  'Carry on with work no answer can change, then end the turn. When the ' +
+  'user submits or cancels, the app wakes this session; then call ' +
+  'collect_last_primer.';
 
 const NEXT_ON_CANCELLED =
   'The user cancelled the primer. Write nothing, and ask the user how to ' +
@@ -311,8 +319,9 @@ function summarise(entries: PrimerEntry[], stillOpen: boolean): string {
   return stillOpen ? `${line} The form is still open.` : line;
 }
 
-const NEXT_BY_OUTCOME: Record<AgentFormAnswerEndKind | 'draft', string> = {
+const NEXT_BY_OUTCOME: Record<AgentFormPayloadOutcome, string> = {
   draft: NEXT_ON_DRAFT,
+  open: NEXT_ON_OPEN,
   cancelled: NEXT_ON_CANCELLED,
   submitted: '',
 };
@@ -320,13 +329,14 @@ const NEXT_BY_OUTCOME: Record<AgentFormAnswerEndKind | 'draft', string> = {
 // The tool result for a primer that ran: the user's feature and entries.
 export function primerPayload(
   primer: Primer,
-  outcome: AgentFormAnswerEndKind | 'draft',
+  outcome: AgentFormPayloadOutcome,
   body: PrimerBody,
 ): PrimerPayload {
   const read = readPrimerBody(primer, body);
+  const isStillOpen = outcome === 'draft' || outcome === 'open';
   return {
     outcome,
-    summary: summarise(read.entries, outcome === 'draft'),
+    summary: summarise(read.entries, isStillOpen),
     next: NEXT_BY_OUTCOME[outcome],
     feature: read.feature,
     entries: read.entries,

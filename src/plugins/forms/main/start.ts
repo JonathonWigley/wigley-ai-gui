@@ -169,7 +169,8 @@ const ASK_ROUND_RULES: readonly AskRoundRule[] = [
 // (ASK_ROUND_RULES) and the research check for an owner whose rounds `hold`
 // holds for review; `agents` is the service
 // before they wrap it, for the review tools and `hasOpenForm`. Only the
-// agents' service reads `sendsAtOnce`. `lookVerdicts` is the look critic's
+// agents' service wakes a session chat owns, so only its rounds return at
+// once there. `lookVerdicts` is the look critic's
 // verdict store under the home, for the review tools; `hold` reads its
 // send-back counts for a look round's hand-off. `formSendBacks` is the form
 // send-back store under the home, for the review tools.
@@ -186,7 +187,6 @@ function createForms(
   layoutNames: () => readonly string[],
   tracker: ConfirmTracker,
   held: KeyedSlotWriter<readonly HeldRound[]>,
-  sendsAtOnce: (sessionId: string) => boolean,
 ): {
   forms: FormsService;
   agents: AgentFormHolds<Round, FormBody> & AgentFormOpenQuery;
@@ -283,7 +283,6 @@ function createForms(
     clock: services.clock,
     log: services.log,
     autoAnswer,
-    sendsAtOnce,
   });
   const confirmForms = createAgentFormService({
     type: roundType,
@@ -509,8 +508,9 @@ export function addDriveActions(
 // Registers the built-in finding origins and item kinds and serves its round
 // and review tools, their schema following the registered origins and kinds
 // and each with its offline answer but collect_last_round, to every agent
-// session; shows each session's rounds on the page, wakes a round's chat
-// session when the round finishes with no call waiting, registers its layouts
+// session; shows each session's rounds on the page, returns a chat session's
+// rounds at once and wakes the session when its round finishes with no call
+// waiting, while any other session's calls wait, registers its layouts
 // and opens the layout preview on the page's ask, registers the `forms.round`
 // demo step over the preview's sample service, and refuses a switch-off while
 // an agent's round is open; in the self-test it writes the fixture layouts and
@@ -521,9 +521,7 @@ export function addDriveActions(
 // form session of its own that ends with the session's forms tool session,
 // shown first in the session's route popup and never held, that
 // `forms.confirms` holds while it is open when it has a subject,
-// `confirmSample`, the same round as a demo sample, `sendsAtOnce`, a rule
-// that makes the sessions it names send every agents' form at once,
-// `approvedActions`, the actions the user's submit of a saved form approved,
+// `confirmSample`, the same round as a demo sample, `approvedActions`, the actions the user's submit of a saved form approved,
 // `hasOpenForm`, whether an agents' round or a registered source's form of
 // the session is open, and `addOpenFormSource`, which registers such a
 // source.
@@ -587,9 +585,7 @@ function startOverOrigins(
   for (const ownerId of held.all().keys()) {
     held.delete(ownerId);
   }
-  // One entry per registration, so a rule registered twice is two.
-  const atOnceRules = new Set<{ rule: (sessionId: string) => boolean }>();
-  // One entry per registration, as with `atOnceRules`.
+  // One entry per registration, so a source registered twice is two.
   const openFormSources = new Set<OpenFormSource>();
   const {
     forms,
@@ -614,7 +610,6 @@ function startOverOrigins(
     layoutNames,
     tracker,
     held,
-    (sessionId) => [...atOnceRules].some((entry) => entry.rule(sessionId)),
   );
   const reviewTools = createReviewTools({
     service: agents,
@@ -741,15 +736,6 @@ function startOverOrigins(
         } finally {
           formSession.end();
         }
-      },
-      sendsAtOnce: (rule) => {
-        const entry = { rule };
-        atOnceRules.add(entry);
-        return consumer.track({
-          dispose: () => {
-            atOnceRules.delete(entry);
-          },
-        });
       },
       approvedActions,
       hasOpenForm: (sessionId) =>

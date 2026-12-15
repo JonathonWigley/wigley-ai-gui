@@ -270,7 +270,10 @@ export interface AgentFormPresenter<Form, Body> {
 // after the answers return; true once the agent queued it, false when it
 // could not join the running turn and was not sent, or the send failed
 // (logged). It never rejects.
+// `canWake`: whether `formFinishedUnheard` can reach the session, so its
+// calls need not wait for the answers.
 export interface AgentFormWake {
+  canWake(sessionId: string): boolean;
   formFinishedUnheard(sessionId: string, text: string): Promise<boolean>;
   sendBeforeAnswers(sessionId: string, text: string): Promise<boolean>;
 }
@@ -304,14 +307,10 @@ export interface AgentFormChannel<Form, Body> extends ChannelShape {
   messages: AgentFormMessages<Form, Body>;
 }
 
-// `wait` false returns the call at once with its form open; absent means true.
-export interface AgentFormOpenOptions {
-  wait?: boolean;
-}
-
-// One connected session; a session can hold several open forms of a type; a
-// call that waits opens its form only once no other form of the session is
-// unfinished.
+// One connected session; a session can hold several open forms of a type.
+// A session the service's wake can wake (`AgentFormWake.canWake`, read at each
+// call) returns every call at once; in any other a call waits, and opens its
+// form only once no other form of the session is unfinished.
 export interface AgentFormSession<Payload> {
   // `args` is the raw tool input; invalid input rejects with the error the
   // type's `parse` threw. A call runs only after every earlier call has
@@ -329,31 +328,25 @@ export interface AgentFormSession<Payload> {
   // and returns the auto-answer's answers at once, and an open form stays.
   // After a user's submit whose type sends a message ahead of the answers
   // (`submitMessage`), every call of the session starts and returns only once
-  // the agent queued that message or the send gave up. A call with `wait`
-  // false, or any call of a session `sendsAtOnce` names, opens its form beside
-  // the open ones and returns at once with outcome `open`: it waits on no
-  // earlier call and no other form, never hands back, and never counts as
-  // waiting on its form.
+  // the agent queued that message or the send gave up. A call of a session
+  // the wake can wake opens its form beside the open ones and returns at once
+  // with outcome `open`: it waits on no earlier call and no other form, never
+  // hands back, and never counts as waiting on its form.
   open(
     args: unknown,
     toolUseId: string | null,
     signal: AbortSignal,
-    options?: AgentFormOpenOptions,
   ): Promise<Payload>;
   // With `roundId`, the form of that id: one open in the session (waited on,
-  // or returned at once with `wait` false or in a `sendsAtOnce` session), the
-  // last finished one, then the owner's saved form of that id (finished: its
+  // or returned at once with outcome `open` in a session the wake can wake),
+  // the last finished one, then the owner's saved form of that id (finished: its
   // answers, again once returned; left open and held by no live session:
   // reopened); else no form. Without it: the oldest finished form not yet
   // returned, by finish time, counting the rest; else the oldest open form;
   // else the last finished form again; else every saved form an earlier
   // connection left unanswered and no live session holds, reopened, the oldest
   // attached to as an open form.
-  collect(
-    wait: boolean,
-    roundId: string | null,
-    signal: AbortSignal,
-  ): Promise<Payload>;
+  collect(roundId: string | null, signal: AbortSignal): Promise<Payload>;
   // The session disconnected: its open forms close, and every call waiting to
   // open a form or on an unanswered one rejects; answers stay saved.
   end(): void;
@@ -375,8 +368,8 @@ export interface AgentFormType<Form, Body, Payload> {
   collectTool: string;
   // The word for one form in texts and logs: 'form', 'primer'.
   noun: string;
-  // The open tool takes `wait` and the collect tool takes `round_id`, and the
-  // wake names the form's `round_id`.
+  // The collect tool takes `round_id`, and the wake names the form's
+  // `round_id`.
   takesRoundIds?: true;
   // The model-facing text of an error `parse` threw for a malformed call, or
   // null when `error` is not one; the tool session returns the text as the

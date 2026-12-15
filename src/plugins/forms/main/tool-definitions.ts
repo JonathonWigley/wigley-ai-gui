@@ -43,9 +43,11 @@ export function askRoundDescription(kinds: readonly MainItemKind[]): string {
     .join(', ');
   return (
     'Ask the user interview questions and review findings as one form in ' +
-    'the wigley-ai-gui app. The call waits for the answers by default; with ' +
-    "'wait' false, or in a session the app makes send at once, it returns at " +
-    "once with outcome 'open' and the form's 'round_id'. Send every item whose " +
+    'the wigley-ai-gui app. In a session the app started, which the app can ' +
+    "wake, the call returns at once with outcome 'open' and the form's " +
+    "'round_id': carry on with work no answer can change, then end the turn. " +
+    'In a session the app cannot wake, such as a terminal session, the call ' +
+    'waits for the answers. Send every item whose ' +
     "prerequisites are already settled in one call. How each item's text is " +
     'worded: the auri:forms skill. The app draws the ' +
     "not-applicable control, the Notes box, the form note and the Don't ask " +
@@ -112,8 +114,9 @@ export function askRoundDescription(kinds: readonly MainItemKind[]): string {
     'with ask_round once, which tries the start again; if it comes back a ' +
     "second time, tell the user the reason in its 'summary' and ask the " +
     "form's items in your reply. collect_last_round is " +
-    'never the answer to it. While the user is still answering another ' +
-    'form of this session, ' +
+    "never the answer to it. On outcome 'draft', which only a call that " +
+    "waits returns, call collect_last_round, again after every 'draft'. " +
+    'While the user is still answering another form of this session, ' +
     'an ask_round that waits, for a different form, waits until the user ' +
     'submits or cancels that form in the app; if its deadline passes first, ' +
     "it returns a 'draft' whose 'next' says the form was not opened: send it " +
@@ -136,15 +139,15 @@ const ROUND_LAYOUT_DESCRIPTION =
   'fails the call with the names it holds.';
 
 const COLLECT_LAST_ROUND_DESCRIPTION =
-  'Re-attach to a form open in the app and wait for the answers, or return ' +
-  "a finished form's answers. Takes no required arguments. With 'round_id', " +
-  'it returns that form. Without it, it returns the oldest finished form ' +
-  "whose answers were not yet returned, and its 'next' says how many more " +
-  'wait; with none finished, it re-attaches to the oldest open form. In a ' +
-  'session the app makes send at once, it never waits: an open form returns ' +
-  "outcome 'open'. Call this after ask_round returns outcome 'draft', after " +
-  'the app wakes this session for a form sent at once, and after any ' +
-  'failure that lost the answers. ' +
+  "Return a finished form's answers, or re-attach to a form open in the " +
+  "app. Takes no required arguments. With 'round_id', it returns that " +
+  'form. Without it, it returns the oldest finished form whose answers ' +
+  "were not yet returned, and its 'next' says how many more wait; with " +
+  'none finished, it does the same for the oldest open form. While the ' +
+  "form is open it returns outcome 'open' at once in a session the app " +
+  'started, and re-attaches and waits for the answers in any other. Call ' +
+  'this when the app wakes this session for a form, after ask_round ' +
+  "returns outcome 'draft', and after any failure that lost the answers. " +
   "Outcome 'no_round' means no form is open and no finished answers are " +
   "waiting: send the form again with ask_round, and the user's saved " +
   "answers fill in. After an 'auto_answered' form it returns that result " +
@@ -414,13 +417,6 @@ export function formsTools(kinds: readonly MainItemKind[]): ToolDefinition[] {
               'Inline markdown only.',
           },
           layout: { type: 'string', description: ROUND_LAYOUT_DESCRIPTION },
-          wait: {
-            type: 'boolean',
-            default: true,
-            description:
-              "false returns at once with outcome 'open' and the form's " +
-              'round_id instead of waiting for the answers.',
-          },
           ...Object.fromEntries(
             kinds.map((kind) => [kind.spec.argsKey, kind.describe()]),
           ),
@@ -434,12 +430,6 @@ export function formsTools(kinds: readonly MainItemKind[]): ToolDefinition[] {
         type: 'object',
         additionalProperties: false,
         properties: {
-          wait: {
-            type: 'boolean',
-            default: true,
-            description:
-              "false returns at once instead of waiting: an open form returns outcome 'open'.",
-          },
           round_id: {
             type: 'string',
             description:

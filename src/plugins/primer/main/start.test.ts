@@ -14,9 +14,11 @@ import {
   SUBMITTED,
   toolSessionsFake,
 } from '../../agent-form-fakes.test-support';
+import type { ToolResult } from '../../sessions/contract';
 import { sessionsMainPart } from '../../sessions/main/start';
-import { SAVED_PRIMERS_FOLDER } from '../contract';
+import { type PrimerPayload, SAVED_PRIMERS_FOLDER } from '../contract';
 import { SAMPLE_PRIMER_ARGS } from './fixtures';
+import { parsePrimer, readPrimerBody } from './primer';
 import { addDriveActions, primerMainPart } from './start';
 
 describe('primer drive actions', () => {
@@ -342,6 +344,59 @@ describe('primer main part', () => {
     expect({ whileOpen, answered: forms.hasOpenForm('row-a') }).toEqual({
       whileOpen: [true, false],
       answered: false,
+    });
+    await harness.stop();
+  });
+
+  // Breaks if a primer of a session chat owns waits for the user, its finish
+  // wakes no session, or the collect after the wake misses the answers.
+  it('sessionTheAppCanWake_OpenReturnsAtOnceAndTheWakeLeadsToTheAnswers', async () => {
+    const sent: { sessionId: string; text: string; into: boolean }[] = [];
+    const sessions = toolSessionsFake();
+    const harness = startMainPart(primerMainPart, {
+      dependencies: [
+        fakeChat(undefined, { sent, profileOf: () => 'claude' }),
+        sessions.dependency,
+        fakeForms().dependency,
+      ],
+      services: {
+        homeDir: '/home/user',
+        alerts: { setOpenCount() {} },
+        git: { originRepoName: () => Promise.resolve(null) } as never,
+      },
+    });
+    const toolSession = sessions.connect('row-a');
+    const outcomeOf = (result: ToolResult) =>
+      (result.structuredContent as unknown as PrimerPayload).outcome;
+    const context = { toolUseId: null, signal: new AbortController().signal };
+
+    const opened = await toolSession.call(
+      'open_primer',
+      SAMPLE_PRIMER_ARGS,
+      context,
+    );
+    const [shown] = harness.sent
+      .filter((each) => each.message === 'formShown')
+      .map((each) => each.data as { formId: string });
+    harness.invoke('finish', shown.formId, {
+      kind: 'submitted',
+      body: readPrimerBody(parsePrimer(SAMPLE_PRIMER_ARGS), {}),
+    });
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    const collected = await toolSession.call(
+      'collect_last_primer',
+      {},
+      context,
+    );
+
+    expect({
+      opened: outcomeOf(opened),
+      woke: sent.map(({ sessionId, into }) => ({ sessionId, into })),
+      collected: outcomeOf(collected),
+    }).toEqual({
+      opened: 'open',
+      woke: [{ sessionId: 'row-a', into: true }],
+      collected: 'submitted',
     });
     await harness.stop();
   });

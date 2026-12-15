@@ -21,7 +21,7 @@ const WIRE_KEYS: readonly WireKey[] = ['argsKey', 'bodyKey', 'resultKey'];
 // The keys a round's own fields hold beside the kinds' lists: the ask_round
 // call's, the saved body's and the tool result's.
 const RESERVED_KEYS: Readonly<Record<WireKey, readonly string[]>> = {
-  argsKey: ['heading', 'overview', 'layout', 'wait', 'round_id'],
+  argsKey: ['heading', 'overview', 'layout', 'round_id'],
   bodyKey: ['note'],
   resultKey: [
     'outcome',

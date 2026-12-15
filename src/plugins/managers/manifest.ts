@@ -7,8 +7,8 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // either row or the end of a connected session, sends a manager a stop, stall or end event through the mailbox each
 // time one of its workers stops, the mailbox only recording a stop that needs no manager, blocks a worker's stop at
 // most twice in a row through the `stop-gate` Stop hook while the work since its last stop that went through changed a
-// clone and reported nothing to its manager, or left a check the change needs failed, stale or never run, makes each
-// manager's forms return at once without waiting for the user, forwards into a manager's own worker, as the user's own
+// clone and reported nothing to its manager, or left a check the change needs failed, stale or never run, forwards
+// into a manager's own worker, as the user's own
 // message, an approval the user gave that manager in its form or typed in its chat, when the source holds it, reminds a
 // manager once, through the mailbox, of each worker form held for its review that a finished turn of it took in and
 // left unreviewed, gives each worker a note naming its manager, with the worker rules of each node on its manager's
@@ -58,8 +58,7 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // (`hold`, `release`). It names `checks` for a worker's check runs and git facts at its stop (`factsOf`). It names
 // `agent-commands` for the exemptions that let a manager run its worker's stage action, and close its idle worker, with
 // no Allow. Main names `workflow` for a manager's Manager flow base and a worker's stage and its workflow's declared
-// stages, and `forms` for the send rule its `sendsAtOnce` takes, the actions the user approved in a manager's form
-// (`approvedActions`), and the `forms.held` slot: the held rounds of a worker and of a manager's review, which the
+// stages, and `forms` for the actions the user approved in a manager's form (`approvedActions`), and the `forms.held` slot: the held rounds of a worker and of a manager's review, which the
 // reminder reads; the page names `sessions` too for the rows' slim parts that draw a worker's chip in the hub
 // (`drawSlimParts`), `workflow` for the demo step's sample flows on the workers, and `chat` for the hub sections
 // (`addSidePart`), the demo's hub holds, the hub header's `Answers forms` and Domain tags (`setHeaderTag`), and a

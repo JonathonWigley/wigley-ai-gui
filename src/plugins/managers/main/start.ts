@@ -160,7 +160,7 @@ function isHeld(state: ManagersState, rowId: string): boolean {
 // lands on the empty state and is lost to the load, and a file it cannot read is never written in that run. The demo
 // step's managers and links replace the real ones in the slot and the presenter route until the step ends, never in
 // the file: a close, the prune, a stop event, the stop gate, a link note, the exemptions, the chat-only rows, the stop
-// hold, the forms send rule, the review reminder, an approval's forward, a hand-off and a takeover act on the real
+// hold, the review reminder, an approval's forward, a hand-off and a takeover act on the real
 // state only, and a page call naming a demo row is refused. Each real manager and each demo manager is on the Manager
 // flow base, a demo manager's with no initiatives, its stage read from the row's top activity in `sessions.activity`
 // among the rest, set only when it changed and taken off when the row stops being a manager or the part stops. A
@@ -230,8 +230,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       Object.hasOwn(real.managers, rowId);
 
     const forms = api.dependency(formsMainKey);
-    // A real manager's forms return at once; before the file loads, none do.
-    forms.sendsAtOnce(isRealManager);
 
     // The Answers forms switch line reads the published state when a hand-off is written.
     const hooks = createManagerHooks({

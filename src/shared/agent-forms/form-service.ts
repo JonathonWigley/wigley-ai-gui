@@ -42,7 +42,8 @@ export interface AgentFormServiceDeps<Form, Body, Payload> {
   type: AgentFormType<Form, Body, Payload>;
   presenter: AgentFormPresenter<Form, Body>;
   store: AgentFormStore;
-  // Told when the user finishes a form no call will return.
+  // Told when the user finishes a form no call will return. Every call of a
+  // session it can wake returns at once; read at each open and collect.
   wake: AgentFormWake;
   // Reads the soft deadline when the host names none, at each use.
   defaultDeadlineSeconds(): number;
@@ -64,9 +65,6 @@ export interface AgentFormServiceDeps<Form, Body, Payload> {
   // `openFields`, `shownForm`, `fieldsAfterSave`, `submitMessage` or
   // `submitMessageSent`.
   log?: PluginLog;
-  // Whether every open call of the session, by the app's id, returns at once
-  // and no collect waits; read at each open and collect. Absent means never.
-  sendsAtOnce?: (sessionId: string) => boolean;
 }
 
 // Who ended a form: the user in a popup, the closing session's cancel, or the
@@ -165,7 +163,6 @@ interface SessionContext<Form, Body, Payload> {
   timers: Timers;
   autoAnswer: AgentFormAutoAnswer<Form, Body, Payload> | null;
   routing: AgentFormRouting<Form, Body> | null;
-  sendsAtOnce: (sessionId: string) => boolean;
   // Null when the deps carry none, which only a type with no
   // `fieldsAfterSave` or `submitMessageSent` may.
   clock: Clock | null;
@@ -673,25 +670,11 @@ function openFormPayload<Form, Body, Payload>(
   );
 }
 
-// Whether the session's calls never wait: `sendsAtOnce` names it.
-function sendsAtOnce<Form, Body, Payload>(
+// Whether the session's calls never wait: its wake can bring it the answers.
+function returnsAtOnce<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
 ): boolean {
-  return session.sendsAtOnce(session.sessionId);
-}
-
-// The open form's payload for a call that does not wait on it: its answers
-// once finished, else `open` for a type that takes round ids and a draft for
-// any other.
-function unwaitedPayload<Form, Body, Payload>(
-  session: SessionContext<Form, Body, Payload>,
-  open: OpenForm<Form, Body>,
-): Payload {
-  return openFormPayload(
-    session,
-    open,
-    session.type.takesRoundIds ? 'open' : 'draft',
-  );
+  return session.wake.canWake(session.sessionId);
 }
 
 function waitForEndOrDeadline<Form, Body>(
@@ -1843,16 +1826,16 @@ function openFormInTurn<Form, Body, Payload>(
   return asking;
 }
 
-// A collect's payload for the open form: at once when `wait` is false or the
-// session sends at once, else waiting on it up to the deadline.
+// A collect's payload for the open form: in a session that returns at once,
+// its answers once finished, else `open`; in any other, waiting on it up to
+// the deadline.
 function attachToOpenForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   open: OpenForm<Form, Body>,
-  wait: boolean,
   signal: AbortSignal,
 ): Promise<Payload> {
-  if (!wait || sendsAtOnce(session)) {
-    return Promise.resolve(unwaitedPayload(session, open));
+  if (returnsAtOnce(session)) {
+    return Promise.resolve(openFormPayload(session, open, 'open'));
   }
   return presentOpen(session, open, sessionDeadlineSeconds(session), signal);
 }
@@ -1882,12 +1865,11 @@ function returnedAgainPayload<Form, Body, Payload>(
 async function collectFormById<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   formId: string,
-  wait: boolean,
   signal: AbortSignal,
 ): Promise<Payload> {
   const open = session.openForms.get(formId);
   if (open !== undefined) {
-    return attachToOpenForm(session, open, wait, signal);
+    return attachToOpenForm(session, open, signal);
   }
   const last = session.lastFinished;
   if (last?.formId === formId) {
@@ -1911,7 +1893,7 @@ async function collectFormById<Form, Body, Payload>(
   // One form per fingerprint is open, as reopenFormsLeftOpen keeps it.
   const sameForm = openFormWithFingerprint(session, record.fingerprint);
   if (sameForm !== null) {
-    return attachToOpenForm(session, sameForm, wait, signal);
+    return attachToOpenForm(session, sameForm, signal);
   }
   const form = savedShownForm(session, record);
   const reopened = openForm(
@@ -1920,7 +1902,7 @@ async function collectFormById<Form, Body, Payload>(
     record,
     savedBodyRead(session.type, form, record.body),
   );
-  return attachToOpenForm(session, reopened, wait, signal);
+  return attachToOpenForm(session, reopened, signal);
 }
 
 // The finished form that finished first and no reply has carried, in the
@@ -1949,7 +1931,6 @@ function returnFirstUnreturnedFinished<Form, Body, Payload>(
 // forms an earlier connection left open, reopened; else no form.
 async function collectLastForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
-  wait: boolean,
   signal: AbortSignal,
 ): Promise<Payload> {
   const finished = returnFirstUnreturnedFinished(session);
@@ -1958,7 +1939,7 @@ async function collectLastForm<Form, Body, Payload>(
   }
   const open = oldestOpenForm(session);
   if (open !== null) {
-    return attachToOpenForm(session, open, wait, signal);
+    return attachToOpenForm(session, open, signal);
   }
   const last = session.lastFinished;
   if (last !== null) {
@@ -1968,19 +1949,18 @@ async function collectLastForm<Form, Body, Payload>(
   if (firstReopened === undefined) {
     return session.type.noFormPayload();
   }
-  return attachToOpenForm(session, firstReopened, wait, signal);
+  return attachToOpenForm(session, firstReopened, signal);
 }
 
 function collectForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
-  wait: boolean,
   roundId: string | null,
   signal: AbortSignal,
 ): Promise<Payload> {
   leaveFormsOfPastHost(session);
   return roundId === null
-    ? collectLastForm(session, wait, signal)
-    : collectFormById(session, roundId, wait, signal);
+    ? collectLastForm(session, signal)
+    : collectFormById(session, roundId, signal);
 }
 
 // The checks a call outside the call queue runs first: its args parsed and
@@ -2175,7 +2155,6 @@ function startSession<Form, Body, Payload>(
     timers: deps.timers,
     autoAnswer: deps.autoAnswer ?? null,
     routing: deps.routing ?? null,
-    sendsAtOnce: deps.sendsAtOnce ?? (() => false),
     clock: deps.clock ?? null,
     // Only a hook's failure logs, and requireHookDeps refuses such hooks
     // without a log, so the no-op is never reached.
@@ -2192,11 +2171,11 @@ function startSession<Form, Body, Payload>(
   };
   liveSessions.add(session);
   return {
-    open: (args, toolUseId, signal, options) =>
+    open: (args, toolUseId, signal) =>
       answerUnlessDetached(detach, () => {
         const { autoAnswer } = session;
         return afterHeldAnswers(session, () => {
-          const atOnce = options?.wait === false || sendsAtOnce(session);
+          const atOnce = returnsAtOnce(session);
           if (autoAnswer?.isOn(session.sessionId)) {
             return autoAnswerForm(
               session,
@@ -2212,11 +2191,9 @@ function startSession<Form, Body, Payload>(
             : openFormInTurn(session, args, toolUseId, signal);
         });
       }),
-    collect: (wait, roundId, signal) =>
+    collect: (roundId, signal) =>
       answerUnlessDetached(detach, () =>
-        afterHeldAnswers(session, () =>
-          collectForm(session, wait, roundId, signal),
-        ),
+        afterHeldAnswers(session, () => collectForm(session, roundId, signal)),
       ),
     end: () => endSession(session),
   };
@@ -2527,10 +2504,10 @@ export function afterLoad<Payload>(
     startSession: (owner) => {
       const session = service.startSession(owner);
       return {
-        open: (args, toolUseId, signal, options) =>
-          loaded.then(() => session.open(args, toolUseId, signal, options)),
-        collect: (wait, roundId, signal) =>
-          loaded.then(() => session.collect(wait, roundId, signal)),
+        open: (args, toolUseId, signal) =>
+          loaded.then(() => session.open(args, toolUseId, signal)),
+        collect: (roundId, signal) =>
+          loaded.then(() => session.collect(roundId, signal)),
         end: () => session.end(),
       };
     },

@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
-import type { AgentFormAnswerEndKind } from '../../../contracts/agent-forms';
+import type {
+  AgentFormAnswerEndKind,
+  AgentFormPayloadOutcome,
+} from '../../../contracts/agent-forms';
 import type { Paths } from '../../../contracts/paths';
 import { isJsonObject, type JsonObject } from '../../../shared/json';
 import {
@@ -43,6 +46,11 @@ const NEXT_ON_DRAFT =
   'The user has not sent the picks yet. Call collect_last_audio_picker to ' +
   'keep waiting. Do not open a second picker.';
 
+const NEXT_ON_OPEN =
+  'Carry on with work no pick can change, then end the turn. When the user ' +
+  'submits or cancels, the app wakes this session; then call ' +
+  'collect_last_audio_picker.';
+
 const NEXT_ON_CANCELLED =
   'The user cancelled the audio picker: wire nothing, and ask the user how ' +
   'to proceed.';
@@ -58,9 +66,10 @@ const NEXT_ON_NO_AUDIO_PICKER =
   "the same picker again with open_audio_picker: the user's saved answers " +
   'fill in.';
 
-const NEXT_BY_OUTCOME: Record<AgentFormAnswerEndKind | 'draft', string> = {
+const NEXT_BY_OUTCOME: Record<AgentFormPayloadOutcome, string> = {
   submitted: NEXT_ON_SUBMITTED,
   draft: NEXT_ON_DRAFT,
+  open: NEXT_ON_OPEN,
   cancelled: NEXT_ON_CANCELLED,
 };
 
@@ -359,13 +368,14 @@ function summarise(picks: AudioPick[], stillOpen: boolean): string {
 // The tool result for a picker that ran: one pick per moment, in form order.
 export function audioPickerPayload(
   form: AudioPickerForm,
-  outcome: AgentFormAnswerEndKind | 'draft',
+  outcome: AgentFormPayloadOutcome,
   body: AudioPickerBody,
 ): AudioPickerPayload {
   const picks = picksOf(form, body);
+  const isStillOpen = outcome === 'draft' || outcome === 'open';
   return {
     outcome,
-    summary: summarise(picks, outcome === 'draft'),
+    summary: summarise(picks, isStillOpen),
     next: NEXT_BY_OUTCOME[outcome],
     picks,
   };

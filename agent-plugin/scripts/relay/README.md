@@ -233,10 +233,10 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   findings still open, `memory_reviews` for a recorded rule that looks stale, `questions` for any other open decision, and `notices` for what is
   already handled, a fix the agent made or a decision it took alone included.
 
-- **`collect_last_round`** — takes no required arguments: an optional `round_id` and an
-  optional `wait` boolean (`false` returns at once instead of waiting: an open form
-  returns outcome 'open'). With `round_id` it re-attaches to that form while it is open, or
-  returns its answers once it is finished. Without `round_id` it returns the oldest finished
+- **`collect_last_round`** — takes no required arguments, only an optional `round_id`.
+  With `round_id` it returns that form's answers once it is finished; while it is open, it
+  returns outcome `open` at once in a session the app started, or re-attaches and waits in
+  any other. Without `round_id` it returns the oldest finished
   form of the session not yet returned, one form per call; when more finished forms wait,
   its `next` ends with `<n> more finished forms wait: call collect_last_round again.`
   (`1 more finished form waits: …` at one). With none waiting, it re-attaches to the form
@@ -755,20 +755,21 @@ user ticks the tasks the feature needs and edits the work items, and the edited 
 back as the tool result. The primer shares the forms' lifecycle: the deadline, re-send,
 hand-back, restart and the saved files behave as [Outcomes](#outcomes) and
 [Saved forms](#saved-forms) say, with the primer's names in place of the form's. A
-session holds one open primer beside its open forms, each kind in its own popup. A primer
-send always waits: `open_primer` takes no `wait` argument.
+session holds one open primer beside its open forms, each kind in its own popup. As with
+`ask_round`, a session the app started gets outcome `open` at once and is woken when the
+user finishes, and any other session's call waits.
 
 - **`open_primer`** — takes `feature` (`name` and `slug` required; `spec` and `summary`
   optional; `slug` is lowercase letters, digits and dashes) and `entries` (1 to 60
-  objects), opens the primer in the app, and waits for the user. Each entry carries `id`
+  objects), opens the primer in the app, and returns or waits as above. Each entry carries `id`
   (the row number as a string, or a standing task's slug, unique in the call), `task`,
   `need` (`yes`, `no` or `unclear`) and `items` (1 to 20 non-empty strings, the work
   items), and may carry `group` (`primer`, the default, or `standing`), `number`, `area`,
   `question`, `evidence`, `probes` and `pointer`. A malformed call fails with an error that
   names the field and what it must hold.
-- **`collect_last_primer`** — takes an optional `wait` boolean (`false` returns the current
-  draft at once) and re-attaches to the open primer, or returns the last finished primer
-  again.
+- **`collect_last_primer`** — takes no arguments. It returns the finished primer's edits,
+  or the last finished primer again; while the primer is open, it returns outcome `open` at
+  once in a session the app started, or re-attaches and waits in any other.
 
 Both tools return `outcome`, `summary`, `next`, `feature` and `entries`, and
 `earlier_heading` on a handed-back primer. `feature` holds `name`, `slug`, `spec`,
@@ -940,7 +941,8 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
   `tools/list` itself, from `tools.json` in the endpoint folder (the tool list the app
   writes on every start) or, when that file is missing, a built-in list of the six form
   tools: there `ask_round`, `open_primer` and `open_audio_picker` take any object, since their real schemas
-  are the app's, and the collect tools take a `wait` flag. The handshake answer advertises
+  are the app's, `collect_last_round` takes a `round_id`, and the other collect tools take
+  no arguments. The handshake answer advertises
   `tools.listChanged`. A tool call whose start failed
   returns outcome `needs_manual_open`, its `summary` carrying the start's reason, and a
   `permission_prompt` call a deny carrying the same reason (see Boundary rules); the next

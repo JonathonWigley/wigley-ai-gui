@@ -18,21 +18,22 @@
 The `audio-sourcing` skill ends its shortlist with candidates the agent cannot hear. The picker lets the user hear
 them. The agent opens one popup in the app over its session. The popup lists every moment of the feature that needs
 a sound, each with its candidates. The user plays each candidate the way the agent plans to play it in the game,
-chooses one per moment (or None of these, with a note) and sends. The agent waits on the picker as it waits on a
-forms round, and wires only what the user chose.
+chooses one per moment (or None of these, with a note) and sends. The agent gets the picks as it gets a forms
+round's answers, and wires only what the user chose.
 
 A good outcome: the user picks by ear, in one sitting, for the whole feature, and the agent wires nothing the user
 did not choose. A session with no app keeps the skill's chat list.
 
 The audio picker is the third agent form type, after forms' round and the feature primer. It runs on the shared
-form stack in `src/shared/agent-forms/` (several open forms per session, with a waiting call queued behind them; the picker only waits, so it shows one; deadline, re-attach, hand-back), so it behaves
+form stack in `src/shared/agent-forms/` (several open forms per session, returned at once where the app can wake the session and otherwise with a waiting call queued behind them; deadline, re-attach, hand-back), so it behaves
 like a round in every lifecycle respect. A session can hold a round and a picker at once.
 
 ## Tool contract
 
 Two MCP tools, contributed through sessions' `contributeTools`:
 
-- `open_audio_picker` opens the picker and waits for the user.
+- `open_audio_picker` opens the picker. In a session the app started it returns at once with outcome `open`, and the
+  app wakes the session when the user sends; in any other session it waits for the user.
 - `collect_last_audio_picker` returns the last picker's payload, as `collect_last_round` does for a round.
 
 Arguments are snake_case (`loudness_lufs`, `drive_url`). Main's parse turns them into the camelCase form the
@@ -51,6 +52,7 @@ The payload holds an `outcome` and the user's `picks`, one per moment: the chose
 None of these, and the moment's note. The `outcome` is one of:
 
 - `submitted`, `draft` and `cancelled`, as a forms round returns them
+- `open`, at once in a session the app started, while the picker waits on the user
 - `auto_answered`, for a headless session
 - `no_audio_picker`, from `collect_last_audio_picker` when no picker is open and no finished picks wait
 - `needs_manual_open`, from the `wigley-forms` relay only, when it cannot start the app

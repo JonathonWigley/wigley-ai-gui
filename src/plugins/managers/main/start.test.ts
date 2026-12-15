@@ -372,8 +372,7 @@ const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
 // `chatOnlyChanges`, and a fake mailbox that records each `send`, `hold` and `release` in `mailbox`, in call order,
 // each send taken and each release resolving 2, and a fake agent-commands that holds each exemption added until
 // its registration's dispose, and a fake workflow that records each `setBase` call in `baseCalls`, and a fake forms
-// that records each `sendsAtOnce` rule in `atOnceRules`, with whether its registration was disposed, and whose
-// `approvedActions` gives `push main` for form `r` of `host-m`. `riskyReason` asks them in the order added, the first
+// whose `approvedActions` gives `push main` for form `r` of `host-m`. `riskyReason` asks them in the order added, the first
 // reason winning. Both `changed()` counts start at 0 after a restart. The fake chat keeps each row's role, records each
 // `setRole` call in `setRoles` and tells the role listeners of a change, as `setRole` does for a change another path
 // makes, unless `rolesUnheard`, defaults to `defaultRole`, and gives `MANAGER_RULES` as the `manager` role's rules. The
@@ -444,10 +443,6 @@ async function startPart(options: PartOptions = {}) {
   let changes = 0;
   const baseCalls: BaseCall[] = [];
   const foldHolds: Promise<unknown>[] = [];
-  const atOnceRules: {
-    rule: (sessionId: string) => boolean;
-    disposed: boolean;
-  }[] = [];
   const restored = deferred<void>();
   const heldRead = deferred<void>();
   const demoSteps = createDemoStepRegistry<DemoMainStep>();
@@ -630,21 +625,12 @@ async function startPart(options: PartOptions = {}) {
       })),
       fakeDependency(
         formsMainKey,
-        (consumer) =>
+        () =>
           ({
             approvedActions: async (hostSessionId: string, roundId: string) =>
               hostSessionId === 'host-m' && roundId === 'r'
                 ? ['push main']
                 : null,
-            sendsAtOnce(rule: (sessionId: string) => boolean) {
-              const registration = { rule, disposed: false };
-              atOnceRules.push(registration);
-              return consumer.track({
-                dispose: () => {
-                  registration.disposed = true;
-                },
-              });
-            },
           }) as unknown as FormsMainExports,
       ),
       fakeDependency(
@@ -786,7 +772,6 @@ async function startPart(options: PartOptions = {}) {
     toolOptions: (name: string) =>
       contributed.find(({ tools }) => tools.some((tool) => tool.name === name))
         ?.options,
-    atOnceRules,
     slot: () => slot.get(),
     // Whether some live chat-only reader marks the row.
     isChatOnly: (rowId: string) =>
@@ -1967,36 +1952,6 @@ describe('managersMainPart', () => {
           ),
         ],
       ],
-    });
-  });
-
-  // Breaks if the send rule is not registered, names a worker or a demo manager, or outlives the part.
-  it('sendsAtOnce_ManagerRow_RuleTrue', async () => {
-    const part = await startPart({
-      rows: [...ROWS, ...DEMO_ROWS],
-      file: JSON.stringify(LINKED),
-    });
-    await flush();
-    await part.enterDemo();
-    const rules = part.atOnceRules.filter(({ disposed }) => !disposed);
-    const sendsAtOnce = (rowId: string) =>
-      rules.some(({ rule }) => rule(rowId));
-    const rows = {
-      manager: sendsAtOnce('m'),
-      worker: sendsAtOnce('w'),
-      demoManager: sendsAtOnce('d1'),
-    };
-
-    await part.harness.stop();
-
-    expect({
-      registered: rules.length,
-      rows,
-      disposedAtStop: rules.every(({ disposed }) => disposed),
-    }).toEqual({
-      registered: 1,
-      rows: { manager: true, worker: false, demoManager: false },
-      disposedAtStop: true,
     });
   });
 

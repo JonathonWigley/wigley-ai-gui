@@ -14,7 +14,7 @@
 - **Forms through a manager** — the presenter route, its hook points, the open forms and popup order, the review
   hold until reviewed and its reminder, the research field, `pass_round` and its per-item settle, the look guard and
   `send_back_round` with or without a look, the hold on the user's answers, the answers switch, and the managers
-  plugin's seam for the send rule and the reminder.
+  plugin's seam for the reminder.
 - **The plan-ready hold** — a worker's stage held for its manager: the hand-off, the reminder, Reviewing and the three
   commands.
 - **Model and effort** — what a tag sets on a manager's session.
@@ -440,7 +440,7 @@ row shows it. The demo step's managers are not chat-only.
   every app-started session's, with outcome `open` and the form's `round_id`, so worker hand-offs and stop events reach the manager while the
   user answers. When the user finishes a form, the wake names its round id, and the manager collects it with
   `collect_last_round` and that round id.
-- **The send rule and the reminder sit behind the managers plugin's seam**: the forms plugin knows no manager. It
+- **The reminder sits behind the managers plugin's seam**: the forms plugin knows no manager. It
   publishes the `forms.held` slot with each hold's `handedOffTurn`. The `managers` plugin reads `forms.held` at each manager turn end to send the reminder. Forms and manager
   wakes stay app features (decision D5), but because the manager-facing parts read only these two seams, a manager
   on the harness side can take them over later without a change to forms.
