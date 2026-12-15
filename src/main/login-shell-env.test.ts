@@ -106,9 +106,20 @@ async function isRunningAfter(pid: number, limitMs: number): Promise<boolean> {
 }
 
 describe('readLoginShellEnv', () => {
+  // The cap of a row that expects the cap to end the read.
   const CAP_MS = 1000;
-  // Well short of how long each stand-in holds the read open without the cap.
-  const SETTLE_LIMIT_MS = 3000;
+  // The cap of a row that expects the variables. Such a read settles at the end
+  // marker, about 200 ms after the spawn on an idle machine and several times
+  // that under a full suite's load, so its cap sits far past both.
+  const READ_CAP_MS = 10_000;
+  // How long each stand-in that never prints the end marker holds the read
+  // open without the cap.
+  const HOLD_S = 30;
+  // Each row's limit: past either cap under load, and well short of HOLD_S, so
+  // a row passes only when the end marker or the cap ended the read.
+  const SETTLE_LIMIT_MS = 20_000;
+  // How long a killed process may take to be reaped under load.
+  const REAP_LIMIT_MS = 5000;
   let folder: string;
 
   beforeEach(() => {
@@ -133,11 +144,12 @@ describe('readLoginShellEnv', () => {
     async () => {
       const shell = standInShell(`printf '%s' '${START}/a:/b${SEP}/s${END}'`);
 
-      expect(await readLoginShellEnv(shell, CAP_MS)).toEqual({
+      expect(await readLoginShellEnv(shell, READ_CAP_MS)).toEqual({
         path: '/a:/b',
         sshAuthSock: '/s',
       });
     },
+    SETTLE_LIMIT_MS,
   );
 
   it.skipIf(!hasPosixShell)(
@@ -152,22 +164,22 @@ describe('readLoginShellEnv', () => {
     SETTLE_LIMIT_MS,
   );
 
+  // The child outlives the cap, so a read that waited for stdout to close
+  // would end at the cap with no variables.
   it.skipIf(!hasPosixShell)(
     'reads the variables at the end marker while a child holds stdout open, then kills the child',
     async () => {
       const pidFile = path.join(folder, 'child.pid');
       const shell = standInShell(
-        `sleep 5 &\necho $! > '${pidFile}'\nprintf '%s' '${START}/a${SEP}/s${END}'`,
+        `sleep ${HOLD_S} &\necho $! > '${pidFile}'\nprintf '%s' '${START}/a${SEP}/s${END}'`,
       );
-      const startedAt = Date.now();
 
-      expect(await readLoginShellEnv(shell, CAP_MS)).toEqual({
+      expect(await readLoginShellEnv(shell, READ_CAP_MS)).toEqual({
         path: '/a',
         sshAuthSock: '/s',
       });
-      expect(Date.now() - startedAt).toBeLessThan(CAP_MS);
       const childPid = Number(readFileSync(pidFile, 'utf8'));
-      expect(await isRunningAfter(childPid, 500)).toBe(false);
+      expect(await isRunningAfter(childPid, REAP_LIMIT_MS)).toBe(false);
     },
     SETTLE_LIMIT_MS,
   );
@@ -177,12 +189,12 @@ describe('readLoginShellEnv', () => {
     async () => {
       const pidFile = path.join(folder, 'child.pid');
       const shell = standInShell(
-        `sleep 5 &\necho $! > '${pidFile}'\nprintf '%s' '${START}/a${SEP}/s'`,
+        `sleep ${HOLD_S} &\necho $! > '${pidFile}'\nprintf '%s' '${START}/a${SEP}/s'`,
       );
 
       expect(await readLoginShellEnv(shell, CAP_MS)).toEqual(NONE);
       const childPid = Number(readFileSync(pidFile, 'utf8'));
-      expect(await isRunningAfter(childPid, 500)).toBe(false);
+      expect(await isRunningAfter(childPid, REAP_LIMIT_MS)).toBe(false);
     },
     SETTLE_LIMIT_MS,
   );
@@ -192,7 +204,7 @@ describe('readLoginShellEnv', () => {
     async () => {
       const pidFile = path.join(folder, 'shell.pid');
       const shell = standInShell(
-        `echo $$ > '${pidFile}'\nprintf '%s' '${START}/a'\nexec sleep 5`,
+        `echo $$ > '${pidFile}'\nprintf '%s' '${START}/a'\nexec sleep ${HOLD_S}`,
       );
       const realKill = process.kill.bind(process);
       const kill = vi

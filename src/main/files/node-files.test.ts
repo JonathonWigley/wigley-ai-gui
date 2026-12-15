@@ -15,7 +15,11 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { isMissingFile } from '../../contracts/files';
+import {
+  type FileWatch,
+  isMissingFile,
+  type WatchOptions,
+} from '../../contracts/files';
 import type { OsName } from '../../contracts/platform';
 import { describeFilesContract } from '../../shared/files-contract.test-support';
 import { osPlatform } from '../../shared/os-platform';
@@ -74,6 +78,49 @@ let root: string;
 
 function waitMs(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// The file `liveWatch` writes until its watch reports it.
+const LIVE_PROBE = 'watch-live-probe.txt';
+
+// A watch on `root`, resolved once it is live, whose reports after the
+// probe's first land in `reports`. On macOS a watch's FSEvents stream starts
+// some time after `watch` returns and drops every change made before then,
+// so a test that acts at once loses its events under load; a change made just
+// before `watch` may instead be reported once the stream runs, ahead of the
+// probe, so what came before the probe's report is dropped. The probe is
+// written again each time the wait asks, spaced past the quiet window, so a
+// write the stream dropped is retried and the next one's report is not held
+// back by it.
+async function liveWatch(
+  options?: WatchOptions,
+): Promise<{ watch: FileWatch; reports: string[] }> {
+  const reports: string[] = [];
+  let isLive = false;
+  const watch = files.watch(
+    root,
+    (changed) => {
+      if (changed !== LIVE_PROBE) {
+        reports.push(changed);
+      } else if (!isLive) {
+        isLive = true;
+        reports.length = 0;
+      }
+    },
+    options,
+  );
+  let writes = 0;
+  await vi.waitFor(
+    () => {
+      if (!isLive) {
+        writes += 1;
+        writeFileSync(path.join(root, LIVE_PROBE), String(writes));
+        throw new Error(`watch not live after ${writes} probe writes`);
+      }
+    },
+    { timeout: 5000, interval: 3 * QUIET_MS },
+  );
+  return { watch, reports };
 }
 
 beforeEach(() => {
@@ -266,9 +313,8 @@ describe('createNodeFiles', () => {
     expect(isMissingFile(error)).toBe(false);
   });
 
-  it('watch_TwoWritesInABurst_ReportsOnce', { timeout: 10000 }, async () => {
-    const reports: string[] = [];
-    const watch = files.watch(root, (changed) => reports.push(changed));
+  it('watch_TwoWritesInABurst_ReportsOnce', { timeout: 15000 }, async () => {
+    const { watch, reports } = await liveWatch();
     try {
       const file = path.join(root, 'z.txt');
       await files.write(file, 'first');
@@ -329,15 +375,14 @@ describe('createNodeFiles', () => {
     },
   ])(
     'watch_TempFileEvent_ReportsItsTargetOnceWhenPresent: $name',
-    { timeout: 10000 },
+    { timeout: 15000 },
     async ({ targetBefore, act, reports: expected }) => {
       const target = path.join(root, 'tasks.json');
       const temp = path.join(root, '.tasks.json.0a1b2c3d.tmp');
       if (targetBefore) {
         writeFileSync(target, 'old');
       }
-      const reports: string[] = [];
-      const watch = files.watch(root, (changed) => reports.push(changed));
+      const { watch, reports } = await liveWatch();
       try {
         act(temp, target);
         // Reported after every earlier event, so the wait covers them.
@@ -358,13 +403,10 @@ describe('createNodeFiles', () => {
 
   it(
     'watch_NotRecursive_ReportsOnlyTheFolderOwnEntries',
-    { timeout: 10000 },
+    { timeout: 15000 },
     async () => {
       mkdirSync(path.join(root, 'sub'));
-      const reports: string[] = [];
-      const watch = files.watch(root, (changed) => reports.push(changed), {
-        recursive: false,
-      });
+      const { watch, reports } = await liveWatch({ recursive: false });
       try {
         await files.write(path.join(root, 'sub', 'a.txt'), 'nested');
         await files.write(path.join(root, 'b.txt'), 'direct');

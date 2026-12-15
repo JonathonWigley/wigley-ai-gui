@@ -1648,11 +1648,11 @@ interface SelfTestProjects {
 // second project's, the images project's, whose box it fills with two
 // returned images, then the self-test's, whose Chat tab it shows. Raises one
 // permission request through the fake that started the self-test's process,
-// which the steps allow; the
-// answer asks a forms round there over a relay that joins the session, which
-// opens at once and the steps submit; the app's wake for the submit reaches
-// the session, and the round is then collected. The result is the decision,
-// the open's and the collect's replies and the self-test project's folder; problems reads the fake processes, whose records
+// which the steps allow; the answer asks a forms round there over a relay
+// that joins the session, which opens at once and the steps submit; the app's
+// wake for the submit reaches the session, and the round is then collected.
+// The result is the decision, the open's and the collect's replies and the
+// self-test project's folder; problems reads the fake processes, whose records
 // the steps keep changing in place, when it runs, reading only the records this
 // run added. The run waits on the session's Chat tab being shown. A
 // fixture send gate, registered here once for every run, holds a send to the
@@ -1897,8 +1897,7 @@ export function chatSelfTestScript(deps: ChatSelfTestDeps): SelfTestScript {
         toolCallContext(),
       );
       const roundId = roundIdOf(opened);
-      const isWoken =
-        roundId !== null && (await wokenFor(process, roundId));
+      const isWoken = roundId !== null && (await wokenFor(process, roundId));
       const collected = isWoken
         ? await relay.call(
             'collect_last_round',

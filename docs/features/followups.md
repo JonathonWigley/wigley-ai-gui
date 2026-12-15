@@ -1101,9 +1101,6 @@ because the earlier items rewrite many of these tests anyway.
 - **A resumed row's role may reach it twice** — *agent-ready*, unchecked theory: `resume`'s `withResumedRole`
   (`chat-sessions.ts`) sets the role on an open row, and managers applies the change later on its queue; if a send
   starts the resting row first, `applyRole` finds it running and owes a role note its start already carried.
-- **node-files' temp-file watch test is flaky in the full suite** — *agent-ready*:
-  `watch_TempFileEvent_ReportsItsTargetOnceWhenPresent` (`src/main/files/node-files.test.ts`) fails a different row in
-  each full `npm test` (`expected [] to deeply equal [ 'tasks.json' ]`) and passes 73/73 alone: a timing window.
 
 - **Auto-retro's queue emptied on a drive restart with kept sessions** — *agent-ready*: in a drive run under the fake
   harness, a `restart` that kept sessions emptied `plugin-data/auto-retro/queue.json` about 3 s into the start, with no
@@ -1169,12 +1166,6 @@ because the earlier items rewrite many of these tests anyway.
   before it reaches disk. Stream the CLI's stdout to the file instead, which needs a streaming run on the
   `ProcessRunner` contract and a streaming write on the files contract. Source: the builds redesign review,
   recommendation R2.
-
-- **A file-watch test fails about one run in three** — *agent-ready*: `createNodeFiles >
-  watch_TempFileEvent_ReportsItsTargetOnceWhenPresent` (`src/main/files/node-files.test.ts:332`, case "target and temp
-  file in one window") got `[]` where it expects `['tasks.json']`: once in a full `npm test` and once in three runs of
-  the file alone. Seen in the shareable-app plan's final verification. Find which watch event the window misses before
-  widening any timeout.
 
 - **`npm run selftest` fails 4 scheduling key steps on `main`** — *agent-ready*: 4 `[keys] unplaced` scheduling binds
   (`a` `scheduling.newTask` in `scheduling.list`; `i`, `<Tab>`, `<S-Tab>` in `scheduling.editor`,
@@ -1490,11 +1481,6 @@ because the earlier items rewrite many of these tests anyway.
   Options: `createTab` tears down what it built when a step throws and rethrows, or `hold` sets the tab in `tabs`
   before building it, so `dispose` reaches a partly built tab (and `tearDownTab` then copes with null `box`/`host`).
   Add a row where `rebuild` throws on arrival, then stop, and assert every registration was released.
-- **node-files watch rows flake under load** — *agent-ready*: `src/main/files/node-files.test.ts` has a
-  `watch_TempFileEvent_ReportsItsTargetOnceWhenPresent` table. Different rows fail at random: "target and temp file in
-  one window", "temp file only, target present" and "temp file then rename". They fail on `main` as well, 2 of 5 runs
-  alone and once in a full suite run, with no change to the watcher. They depend on real file-system event timing.
-  Options: drive the watcher with a fake event source, or widen the window the rows wait on.
 - **Every session open runs a Docs index load** — *needs a feature plan*: each session's Docs tab (docs-session-tab) is
   shown as its row opens, before the Chat tab takes over. Its first-show load (`showFirstTime`, `hasRun` in
   `src/plugins/docs/page/docs-view.ts`) therefore runs a `docs_index.py` index read and a status fetch for every session

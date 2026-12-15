@@ -86,7 +86,9 @@ function contractProblems(
   return problems;
 }
 
-describe('layout contracts in the user folder', () => {
+// Each row type-checks a whole TypeScript program: under a second alone,
+// several under a full suite's load.
+describe('layout contracts in the user folder', { timeout: 30_000 }, () => {
   it('every owner contract type-checks beside kit.d.ts', () => {
     const contracts = ownerContracts();
 
