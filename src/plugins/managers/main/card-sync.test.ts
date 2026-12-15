@@ -9,7 +9,13 @@ import {
   type Initiative,
 } from '../contract';
 import type { WriteOutcome } from './board-writer';
-import { type CardEvent, createCardSync } from './card-sync';
+import {
+  type CardEvent,
+  createCardSync,
+  type EventTries,
+  type EventTry,
+  type LedgerState,
+} from './card-sync';
 import type { WantsRecord } from './managers-store';
 
 const flush = () => new Promise((settle) => setImmediate(settle));
@@ -18,16 +24,36 @@ const A = 'managers/I12';
 const C = 'managers/I14';
 // A card whose ledger no manager owns.
 const X = 'auri/I3';
+// A card on a ledger no read lists.
+const G = 'gone/I4';
+// A card under its domain's old name, and the same card under its folder's.
+const H = 'harness/I5';
+const F = 'auri-engine/I5';
 const MANAGER = 'row-m';
 const REASONS = ['managers/I12 is done'];
 const EVIDENCE = 'Pushed the fix.';
 const REFUSED_LINE =
   'The card stays as the ledger holds it; reopen it or let it be.';
+const UNREADABLE_REASON = 'intake show printed version 9';
 
 const NONE: WantsRecord = { rows: {}, unlinks: {}, waits: {}, clears: {} };
 
+const NO_ITEMS: LedgerState = { kind: 'read', initiatives: [] };
+
 // One listed snapshot's items keyed by their card; a card it lacks reads as undefined.
 type Reads = Readonly<Record<CardId, Initiative>>;
+
+// The states a read lists over the read ledgers its items sit on, null dropping a ledger, and its aliases.
+interface ReadOptions {
+  states?: Readonly<Record<string, LedgerState | null>>;
+  aliases?: Readonly<Record<string, string>>;
+}
+
+const UNREAD: ReadOptions = { states: { managers: { kind: 'unread' } } };
+const UNREADABLE: ReadOptions = {
+  states: { managers: { kind: 'unreadable', reason: UNREADABLE_REASON } },
+};
+const ALIAS = { harness: 'auri-engine' };
 
 // A card sync over a store holding `saved`; each write answers the next of `script`, `written` on its own card once the
 // script runs out.
@@ -54,11 +80,11 @@ function setUp(saved: WantsRecord = NONE) {
           : Promise.resolve();
       },
     },
-    managerOf: (card) => (card.startsWith('managers/') ? MANAGER : null),
+    managerOf: (card) => (card.startsWith('auri/') ? null : MANAGER),
     mailbox: {
       send: async (request): Promise<SendResult> => {
         if (request.data === null) {
-          throw new Error('a plain mail, not a card-refused');
+          throw new Error('a plain mail, not an app event');
         }
         sends.push({ to: request.to, body: request.body, data: request.data });
         return { ok: true, id: sends.length, receipts: Promise.resolve([]) };
@@ -68,18 +94,32 @@ function setUp(saved: WantsRecord = NONE) {
       logs.push(line);
     },
   });
-  // Reads `reads` as one snapshot covering `managers`, the one owned ledger, and each ledger a card of it sits on.
-  const read = async (reads: Reads) => {
-    const ledgers = new Map<string, Initiative[]>([['managers', []]]);
+  // Reads `reads` as one snapshot: `managers`, the one owned ledger, `auri` and each ledger an item sits on read, then
+  // `options` over them.
+  const read = async (reads: Reads, options: ReadOptions = {}) => {
+    const ledgers = new Map<string, LedgerState>([
+      ['managers', NO_ITEMS],
+      ['auri', NO_ITEMS],
+    ]);
     for (const item of Object.values(reads)) {
       const ledger = cardRefOf(item.id)?.ledger ?? '';
-      ledgers.set(ledger, [...(ledgers.get(ledger) ?? []), item]);
+      const state = ledgers.get(ledger);
+      const initiatives = state?.kind === 'read' ? state.initiatives : [];
+      ledgers.set(ledger, {
+        kind: 'read',
+        initiatives: [...initiatives, item],
+      });
+    }
+    for (const [ledger, state] of Object.entries(options.states ?? {})) {
+      if (state === null) {
+        ledgers.delete(ledger);
+      } else {
+        ledgers.set(ledger, state);
+      }
     }
     sync.read({
-      ledgers: [...ledgers].map(([ledger, initiatives]) => ({
-        ledger,
-        initiatives,
-      })),
+      ledgers,
+      aliases: new Map(Object.entries(options.aliases ?? {})),
       owned: new Set(['managers']),
     });
     await flush();
@@ -94,6 +134,31 @@ function setUp(saved: WantsRecord = NONE) {
 }
 
 type Setup = ReturnType<typeof setUp>;
+
+// One step of a scenario: a read or a want change, flushed.
+type Step = (setup: Setup) => Promise<void>;
+
+// The writes each step ran, in step order.
+async function writesOfSteps(
+  setup: Setup,
+  steps: readonly Step[],
+): Promise<CardMove[][]> {
+  const perStep: CardMove[][] = [];
+  for (const step of steps) {
+    const before = setup.writes.length;
+    await step(setup);
+    perStep.push(setup.writes.slice(before));
+  }
+  return perStep;
+}
+
+async function triesOf(tries: EventTries): Promise<EventTry[]> {
+  const records: EventTry[] = [];
+  for await (const record of tries) {
+    records.push(record);
+  }
+  return records;
+}
 
 function written(card: CardId): WriteOutcome {
   return { kind: 'written', card };
@@ -111,8 +176,26 @@ function refused(card: CardId): WriteOutcome {
   return { kind: 'refused', card, reasons: REASONS };
 }
 
+// What the sync answers for a card it cannot write to any ledger.
+function unknownLedger(reason: string): WriteOutcome {
+  return { kind: 'refused', card: null, reasons: [reason] };
+}
+
 const FAILED: WriteOutcome = { kind: 'failed', error: 'intake timed out' };
 const STOPPED: WriteOutcome = { kind: 'failed', error: 'card sync stopped' };
+const STOPPED_TRY: EventTry = {
+  outcome: STOPPED,
+  isFirst: false,
+  isLast: true,
+};
+
+function firstTry(outcome: WriteOutcome, isLast: boolean): EventTry {
+  return { outcome, isFirst: true, isLast };
+}
+
+function laterTry(outcome: WriteOutcome, isLast: boolean): EventTry {
+  return { outcome, isFirst: false, isLast };
+}
 
 function link(card: CardId, row: string): CardMove {
   return { card, kind: 'link', row };
@@ -158,16 +241,44 @@ function shown(
   };
 }
 
-function refusal(card: CardId, move: string) {
+function refusal(
+  card: CardId,
+  move: string,
+  reasons: readonly string[] = REASONS,
+) {
   return {
     to: [MANAGER],
     body: [
       `The app could not ${move} on ${card}:`,
-      ...REASONS,
+      ...reasons,
       REFUSED_LINE,
     ].join('\n'),
-    data: { kind: 'card-refused', card, move, reasons: REASONS },
+    data: { kind: 'card-refused', card, move, reasons },
   };
+}
+
+// A mailbox event to the manager, its body left out.
+interface Mail {
+  to: readonly string[];
+  data: EventData;
+}
+
+function refusedMail(card: CardId, move: string, reason: string): Mail {
+  return {
+    to: [MANAGER],
+    data: { kind: 'card-refused', card, move, reasons: [reason] },
+  };
+}
+
+function unreadableMail(ledger: string): Mail {
+  return {
+    to: [MANAGER],
+    data: { kind: 'ledger-unreadable', ledger, reason: UNREADABLE_REASON },
+  };
+}
+
+function mailsOf(setup: Setup): Mail[] {
+  return setup.sends.map(({ to, data }) => ({ to, data }));
 }
 
 async function started(setup: Setup) {
@@ -181,7 +292,7 @@ describe('createCardSync', () => {
   it('sync_HoldsEverythingUntilStart', async () => {
     const { sync, writes, read } = setUp();
     sync.link('w', [A]);
-    const outcome = sync.event(close(A));
+    const tries = sync.event(close(A));
     await read({ [A]: shown(A) });
     const before = [...writes];
 
@@ -190,17 +301,21 @@ describe('createCardSync', () => {
     const atStart = [...writes];
     await read({ [A]: shown(A) });
 
-    expect({ before, atStart, after: writes, outcome: await outcome }).toEqual({
+    expect({
+      before,
+      atStart,
+      after: writes,
+      tries: await triesOf(tries),
+    }).toEqual({
       before: [],
       atStart: [],
       after: [link(A, 'w'), close(A)],
-      outcome: written(A),
+      tries: [firstTry(written(A), true)],
     });
   });
 
-  // Breaks if a want change resends what the card's last read shows, sends less than every move with no read, drops a
-  // pending clear the last read predates, resends a held move on a covered card or keeps one held on a card no read
-  // covers, or skips a card no read covers.
+  // Breaks if a want change resends what the card's last read shows, writes before the first read, drops a pending
+  // clear the last read predates, or resends a held move.
   it.each<{
     case: string;
     given: (setup: Setup) => void;
@@ -211,10 +326,10 @@ describe('createCardSync', () => {
     isSaved: boolean;
   }>([
     {
-      case: 'a new link with no read yet sends every move of the card',
+      case: 'a want change before the first read sends nothing',
       given: ({ sync }) => sync.link('v', [A]),
       act: ({ sync }) => sync.link('w', [A]),
-      writes: [link(A, 'v'), link(A, 'w')],
+      writes: [],
       isSaved: true,
     },
     {
@@ -262,25 +377,6 @@ describe('createCardSync', () => {
       writes: [],
       isSaved: false,
     },
-    {
-      case: 'a card no read covers is sent every move',
-      given: ({ sync }) => sync.link('w', [X]),
-      read: {},
-      act: ({ sync }) => sync.setWaits('stage', X, REVIEW),
-      writes: [link(X, 'w'), waits(X, REVIEW)],
-      isSaved: true,
-    },
-    {
-      case: 'a held not-yet move on a card no read covers is resent',
-      given: ({ sync, script }) => {
-        script.push(notYet(X));
-        sync.link('w', [X]);
-      },
-      read: {},
-      act: ({ sync }) => sync.setWaits('stage', X, REVIEW),
-      writes: [link(X, 'w'), waits(X, REVIEW)],
-      isSaved: true,
-    },
   ])('wantChange_SendsWhatTheLastReadLacks ($case)', async (row) => {
     const setup = setUp();
     row.given(setup);
@@ -299,15 +395,12 @@ describe('createCardSync', () => {
     });
   });
 
-  // Breaks if the sync sends only on a want change, trusting the first answer over a read that lags it; judges a card
-  // against a read that does not cover its ledger; clears a stray mark on a ledger this app's managers do not own; or
-  // keeps a not-yet move held on a card no read covers past the next read.
+  // Breaks if the sync sends only on a want change, trusting the first answer over a read that lags it, or clears a
+  // stray mark on a ledger this app's managers do not own.
   it.each<{
     case: string;
     // The card `w` is linked to, A by default.
     card?: CardId;
-    // The outcomes the writes answer, in order.
-    script?: WriteOutcome[];
     reads: Reads[];
     writes: CardMove[][];
   }>([
@@ -377,35 +470,8 @@ describe('createCardSync', () => {
       ],
       writes: [[]],
     },
-    {
-      case: 'a card no read covers is sent its moves at the first read only',
-      card: X,
-      reads: [{}, {}, { [X]: shown(X) }],
-      writes: [[link(X, 'w')], [], [link(X, 'w')]],
-    },
-    {
-      case: 'a failed move on a card no read covers is sent again at the next read only',
-      card: X,
-      script: [FAILED],
-      reads: [{}, {}, {}],
-      writes: [[link(X, 'w')], [link(X, 'w')], []],
-    },
-    {
-      case: 'a not-yet move on a card no read covers is sent again at each read until written',
-      card: X,
-      script: [notYet(X), notYet(X)],
-      reads: [{}, {}, {}, {}],
-      writes: [[link(X, 'w')], [link(X, 'w')], [link(X, 'w')], []],
-    },
-    {
-      case: 'a ledger dropping out of the read stops the resends',
-      card: X,
-      reads: [{ [X]: shown(X) }, {}],
-      writes: [[link(X, 'w')], []],
-    },
   ])('read_ResendsWhatTheReadLacks ($case)', async (row) => {
     const setup = setUp();
-    setup.script.push(...(row.script ?? []));
     setup.sync.link('w', [row.card ?? A]);
     await started(setup);
 
@@ -417,6 +483,282 @@ describe('createCardSync', () => {
     }
 
     expect(writes).toEqual(row.writes);
+  });
+
+  // Breaks if a card on an unread or unreadable ledger is written, its held writes never go out at the ledger's first
+  // read, a failed event is resent to an unreadable ledger, a manager hears of an unread ledger or of one outage twice,
+  // or a card on no listed ledger or with no card id is written rather than refused.
+  it.each<{
+    case: string;
+    // Before the start.
+    given?: (setup: Setup) => void;
+    script?: WriteOutcome[];
+    steps: Step[];
+    writes: CardMove[][];
+    sends: Mail[];
+    logs?: string[];
+    cards: CardId[];
+  }>([
+    {
+      case: 'read: the card is sent what the read lacks',
+      given: ({ sync }) => sync.link('w', [A]),
+      steps: [({ read }) => read({})],
+      writes: [[link(A, 'w')]],
+      sends: [],
+      cards: [A],
+    },
+    {
+      case: 'unread: held with no notice, sent at the first read',
+      given: ({ sync }) => sync.link('w', [A]),
+      steps: [
+        ({ read }) => read({}, UNREAD),
+        ({ read }) => read({}, UNREAD),
+        ({ read }) => read({}),
+      ],
+      writes: [[], [], [link(A, 'w')]],
+      sends: [],
+      cards: [A],
+    },
+    {
+      case: 'unreadable: held with one notice, sent at the first read',
+      given: ({ sync }) => sync.link('w', [A]),
+      steps: [
+        ({ read }) => read({}, UNREADABLE),
+        ({ read }) => read({}, UNREADABLE),
+        ({ read }) => read({}),
+      ],
+      writes: [[], [], [link(A, 'w')]],
+      sends: [unreadableMail('managers')],
+      cards: [A],
+    },
+    {
+      case: 'unreadable: a want change keeps its pending unlink for the first read, though that read lacks the link',
+      steps: [
+        async ({ sync, read }) => {
+          sync.link('w', [A]);
+          await read({});
+        },
+        ({ read }) => read({}, UNREADABLE),
+        async ({ sync }) => {
+          sync.forget('w');
+          await flush();
+        },
+        ({ read }) => read({ [A]: shown(A) }),
+      ],
+      writes: [[link(A, 'w')], [], [], [unlink(A, 'w')]],
+      sends: [unreadableMail('managers')],
+      cards: [],
+    },
+    {
+      case: 'unreadable: a failed event is held, not resent',
+      given: ({ sync }) => void sync.event(close(A)),
+      script: [FAILED],
+      steps: [
+        ({ read }) => read({}),
+        ({ read }) => read({}, UNREADABLE),
+        ({ read }) => read({}),
+      ],
+      writes: [[close(A)], [], [close(A)]],
+      sends: [unreadableMail('managers')],
+      logs: [`card sync: close on ${A} later written`],
+      cards: [],
+    },
+    {
+      case: 'unreadable with no manager: the no-manager line logs once over two reads',
+      given: ({ sync }) => sync.link('w', [X]),
+      steps: [
+        ({ read }) =>
+          read({}, { states: { auri: { kind: 'unreadable', reason: 'R' } } }),
+        ({ read }) =>
+          read({}, { states: { auri: { kind: 'unreadable', reason: 'R' } } }),
+      ],
+      writes: [[], []],
+      sends: [],
+      logs: ['card sync: ledger-unreadable on auri not sent: no manager'],
+      cards: [X],
+    },
+    {
+      case: 'unknown: refused at the read with no write',
+      given: ({ sync }) => sync.link('w', [G]),
+      steps: [({ read }) => read({}), ({ read }) => read({})],
+      writes: [[], []],
+      sends: [
+        refusedMail(G, 'link worker w', 'no domain ledger is named gone'),
+      ],
+      cards: [],
+    },
+    {
+      case: 'unknown: refused at the want change with no write',
+      steps: [
+        ({ read }) => read({}),
+        async ({ sync }) => {
+          sync.link('w', [G]);
+          await flush();
+        },
+      ],
+      writes: [[], []],
+      sends: [
+        refusedMail(G, 'link worker w', 'no domain ledger is named gone'),
+      ],
+      cards: [],
+    },
+    {
+      case: 'an id that names no card is refused with no write',
+      given: ({ sync }) =>
+        void sync.event({
+          card: 'managers-I12',
+          kind: 'close',
+          evidence: EVIDENCE,
+        }),
+      steps: [({ read }) => read({})],
+      writes: [[]],
+      sends: [
+        refusedMail(
+          'managers-I12',
+          "close it on a worker's result",
+          'managers-I12 is not a card id',
+        ),
+      ],
+      cards: [],
+    },
+  ])('read_JudgesEachCardByItsLedgerState ($case)', async (row) => {
+    const setup = setUp();
+    setup.script.push(...(row.script ?? []));
+    row.given?.(setup);
+    await started(setup);
+
+    const writes = await writesOfSteps(setup, row.steps);
+
+    expect({
+      writes,
+      sends: mailsOf(setup),
+      logs: setup.logs,
+      cards: setup.sync.cardsOf('w'),
+    }).toEqual({
+      writes: row.writes,
+      sends: row.sends,
+      logs: row.logs ?? [],
+      cards: row.cards,
+    });
+  });
+
+  // Breaks if the told mark outlives a good read, so a second outage goes unheard, or is never set, so every read of
+  // one outage tells again.
+  it('unreadable_TellsTheManagerOncePerOutage', async () => {
+    const setup = setUp();
+    setup.sync.link('w', [A]);
+    await started(setup);
+
+    await setup.read({}, UNREADABLE);
+    await setup.read({}, UNREADABLE);
+    await setup.read({});
+    await setup.read({}, UNREADABLE);
+
+    expect(mailsOf(setup)).toEqual([
+      unreadableMail('managers'),
+      unreadableMail('managers'),
+    ]);
+  });
+
+  // Breaks if a card held under a domain's old name keeps it past a read naming the alias, so the folder's read never
+  // covers it; a rename skips the held moves or the waiting events; the record saves once per renamed card; or a card
+  // on an alias between reads is refused as on no ledger.
+  it.each<{
+    case: string;
+    // Before the start.
+    given?: (setup: Setup) => void;
+    script?: WriteOutcome[];
+    steps: Step[];
+    writes: CardMove[][];
+    saves: WantsRecord['rows'][];
+    cards: CardId[];
+  }>([
+    {
+      case: 'a want and a waiting event',
+      given: ({ sync }) => {
+        sync.link('w', [H]);
+        void sync.event(close(H));
+      },
+      steps: [
+        ({ read }) =>
+          read({}, { aliases: ALIAS, states: { 'auri-engine': NO_ITEMS } }),
+      ],
+      writes: [[link(F, 'w'), close(F)]],
+      saves: [{ w: [F] }],
+      cards: [F],
+    },
+    {
+      case: 'a held move',
+      given: ({ sync }) => sync.link('w', [H]),
+      script: [notYet(H)],
+      steps: [
+        ({ read }) => read({ [H]: shown(H, { updated: 't1' }) }),
+        ({ read }) =>
+          read({ [F]: shown(F, { updated: 't1' }) }, { aliases: ALIAS }),
+        ({ read }) =>
+          read({ [F]: shown(F, { updated: 't2' }) }, { aliases: ALIAS }),
+      ],
+      writes: [[link(H, 'w')], [], [link(F, 'w')]],
+      saves: [{ w: [F] }],
+      cards: [F],
+    },
+    {
+      case: 'a link on an alias id after a read',
+      steps: [
+        ({ read }) =>
+          read({}, { aliases: ALIAS, states: { 'auri-engine': NO_ITEMS } }),
+        async ({ sync }) => {
+          sync.link('w', [H]);
+          await flush();
+        },
+        ({ read }) =>
+          read({ [F]: shown(F, { rows: ['w'] }) }, { aliases: ALIAS }),
+      ],
+      writes: [[], [link(H, 'w')], []],
+      saves: [{ w: [H] }, { w: [F] }],
+      cards: [F],
+    },
+  ])('read_RenamesAliasCardsToTheirFolder ($case)', async (row) => {
+    const setup = setUp();
+    setup.script.push(...(row.script ?? []));
+    row.given?.(setup);
+    await started(setup);
+    setup.saves.length = 0;
+
+    const writes = await writesOfSteps(setup, row.steps);
+
+    expect({
+      writes,
+      saves: setup.saves.map(({ rows }) => rows),
+      sends: setup.sends,
+      cards: setup.sync.cardsOf('w'),
+    }).toEqual({
+      writes: row.writes,
+      saves: row.saves,
+      sends: [],
+      cards: row.cards,
+    });
+  });
+
+  // Breaks if a held event is judged by `updated` across a gap the ledger could not be read in, so a card that changed
+  // and changed back, or whose change the outage hid, never gets its close.
+  it('read_ReleasesHeldWritesAfterAGap', async () => {
+    const setup = setUp();
+    setup.script.push(notYet(A));
+    await started(setup);
+    await setup.read({ [A]: shown(A, { updated: 't1' }) });
+    const tries = setup.sync.event(close(A));
+    await flush();
+
+    const writes = await writesOfSteps(setup, [
+      ({ read }) => read({}, UNREADABLE),
+      ({ read }) => read({ [A]: shown(A, { updated: 't1' }) }),
+    ]);
+
+    expect({ writes, tries: await triesOf(tries) }).toEqual({
+      writes: [[], [close(A)]],
+      tries: [firstTry(notYet(A), false), laterTry(written(A), true)],
+    });
   });
 
   it.each<{
@@ -540,50 +882,43 @@ describe('createCardSync', () => {
     });
   });
 
-  // Breaks if an event resolves on a not-yet or failed try the sync sends again, a later outcome never reaches it, an
-  // event held on a card no read covers is never sent again, or a caller hears its first try other than once, as
-  // written only when that try wrote it.
+  // Breaks if a stream ends on a not-yet or failed try the sync sends again, a later try never reaches it, a record
+  // other than the sender's first is marked first, a joiner hears a written close as written, or a card on no listed
+  // ledger is written rather than refused.
   it.each<{
     case: string;
     event: CardEvent;
     script: WriteOutcome[];
     // An event of the same card and kind sent once the first outcome came back.
     second?: CardEvent;
-    reads: Reads[];
-    // Links `w` to the event's card after the reads.
-    wantChange?: true;
-    outcomes: WriteOutcome[];
-    // What each event's `firstTried` heard.
-    firstTries: boolean[][];
+    // Run once the events are sent.
+    after?: Step;
+    // Each event's stream, in the order sent.
+    tries: EventTry[][];
     writes: CardMove[];
     sends?: ReturnType<typeof refusal>[];
     logs?: string[];
   }>([
     {
-      case: 'written',
+      case: 'written on the first try',
       event: close(A),
       script: [written(A)],
-      reads: [],
-      outcomes: [written(A)],
-      firstTries: [[true]],
+      tries: [[firstTry(written(A), true)]],
       writes: [close(A)],
     },
     {
       case: 'unchanged',
       event: close(A),
       script: [unchanged(A)],
-      reads: [],
-      outcomes: [unchanged(A)],
-      firstTries: [[false]],
+      tries: [[firstTry(unchanged(A), true)]],
       writes: [close(A)],
     },
     {
       case: 'a refused close',
       event: close(A),
       script: [refused(A)],
-      reads: [{ [A]: shown(A, { updated: 't1' }) }],
-      outcomes: [refused(A)],
-      firstTries: [[false]],
+      after: ({ read }) => read({ [A]: shown(A, { updated: 't1' }) }),
+      tries: [[firstTry(refused(A), true)]],
       writes: [close(A)],
       sends: [refusal(A, "close it on a worker's result")],
     },
@@ -591,9 +926,7 @@ describe('createCardSync', () => {
       case: 'a refused install',
       event: { card: A, kind: 'install', text: 'install Auri 1.79.0' },
       script: [refused(A)],
-      reads: [],
-      outcomes: [refused(A)],
-      firstTries: [[false]],
+      tries: [[firstTry(refused(A), true)]],
       writes: [{ card: A, kind: 'install', text: 'install Auri 1.79.0' }],
       sends: [refusal(A, 'open an install card')],
     },
@@ -601,53 +934,59 @@ describe('createCardSync', () => {
       case: 'a refused start is logged',
       event: { card: A, kind: 'start' },
       script: [refused(A)],
-      reads: [],
-      outcomes: [refused(A)],
-      firstTries: [[false]],
+      tries: [[firstTry(refused(A), true)]],
       writes: [{ card: A, kind: 'start' }],
       logs: [`card sync: start on ${A} refused: ${REASONS[0]}`],
+    },
+    {
+      case: 'a close on no listed ledger is refused with no write',
+      event: close(G),
+      script: [],
+      tries: [
+        [firstTry(unknownLedger('no domain ledger is named gone'), true)],
+      ],
+      writes: [],
+      sends: [
+        refusal(G, "close it on a worker's result", [
+          'no domain ledger is named gone',
+        ]),
+      ],
     },
     {
       case: 'not-yet, then a later written on a changed card',
       event: close(A),
       script: [notYet(A), written(A)],
-      reads: [
-        { [A]: shown(A, { updated: 't1' }) },
-        { [A]: shown(A, { updated: 't1' }) },
-      ],
-      outcomes: [written(A)],
-      firstTries: [[false]],
+      after: async ({ read }) => {
+        await read({ [A]: shown(A, { updated: 't1' }) });
+        await read({ [A]: shown(A, { updated: 't1' }) });
+      },
+      tries: [[firstTry(notYet(A), false), laterTry(written(A), true)]],
       writes: [close(A), close(A)],
       logs: [`card sync: close on ${A} later written`],
     },
     {
-      case: 'not-yet on a card no read covers, resent at the next read',
+      case: 'not-yet, then the next read drops the ledger',
       event: close(X),
-      script: [notYet(X), written(X)],
-      reads: [{}],
-      outcomes: [written(X)],
-      firstTries: [[false]],
-      writes: [close(X), close(X)],
-      logs: [`card sync: close on ${X} later written`],
-    },
-    {
-      case: 'not-yet on a card no read covers, resent at its next want change',
-      event: close(X),
-      script: [notYet(X), written(X)],
-      reads: [],
-      wantChange: true,
-      outcomes: [written(X)],
-      firstTries: [[false]],
-      writes: [close(X), close(X), link(X, 'w')],
-      logs: [`card sync: close on ${X} later written`],
+      script: [notYet(X)],
+      after: ({ read }) => read({}, { states: { auri: null } }),
+      tries: [
+        [
+          firstTry(notYet(X), false),
+          laterTry(unknownLedger('no domain ledger is named auri'), true),
+        ],
+      ],
+      writes: [close(X)],
+      logs: [
+        `card sync: close on ${X} later refused`,
+        `card sync: card-refused on ${X} not sent: no manager`,
+      ],
     },
     {
       case: 'failed, then resent at the next read',
       event: close(A),
       script: [FAILED, written(A)],
-      reads: [{}],
-      outcomes: [written(A)],
-      firstTries: [[false]],
+      after: ({ read }) => read({}),
+      tries: [[firstTry(FAILED, false), laterTry(written(A), true)]],
       writes: [close(A), close(A)],
       logs: [`card sync: close on ${A} later written`],
     },
@@ -655,9 +994,19 @@ describe('createCardSync', () => {
       case: 'failed again at each read, logged once',
       event: close(A),
       script: [FAILED, FAILED, FAILED, written(A)],
-      reads: [{}, {}, {}],
-      outcomes: [written(A)],
-      firstTries: [[false]],
+      after: async ({ read }) => {
+        await read({});
+        await read({});
+        await read({});
+      },
+      tries: [
+        [
+          firstTry(FAILED, false),
+          laterTry(FAILED, false),
+          laterTry(FAILED, false),
+          laterTry(written(A), true),
+        ],
+      ],
       writes: [close(A), close(A), close(A), close(A)],
       logs: [
         `card sync: close on ${A} later failed`,
@@ -665,50 +1014,38 @@ describe('createCardSync', () => {
       ],
     },
     {
-      case: 'a second close joins a held one',
+      case: 'a second close joins a held one and reads unchanged',
       event: close(A),
       script: [notYet(A), written(A)],
       second: close(A),
-      reads: [{ [A]: shown(A, { updated: 't1' }) }],
-      outcomes: [written(A), unchanged(A)],
-      firstTries: [[false], [false]],
+      after: ({ read }) => read({ [A]: shown(A, { updated: 't1' }) }),
+      tries: [
+        [firstTry(notYet(A), false), laterTry(written(A), true)],
+        [laterTry(unchanged(A), true)],
+      ],
       writes: [close(A), close(A)],
       logs: [`card sync: close on ${A} later written`],
     },
-  ])('event_ResolvesOnceItSettles ($case)', async (row) => {
+  ])('event_StreamsEachTryWithTheFirstMarked ($case)', async (row) => {
     const setup = setUp();
     setup.script.push(...row.script);
     await started(setup);
+    await setup.read({});
 
-    const firstTries: boolean[][] = [];
-    const sent = (event: CardEvent) => {
-      const heard: boolean[] = [];
-      firstTries.push(heard);
-      return setup.sync.event(event, {
-        firstTried: (isWritten) => heard.push(isWritten),
-      });
-    };
-    const outcomes = [sent(row.event)];
+    const streams = [setup.sync.event(row.event)];
     await flush();
     if (row.second !== undefined) {
-      outcomes.push(sent(row.second));
+      streams.push(setup.sync.event(row.second));
     }
-    for (const reads of row.reads) {
-      await setup.read(reads);
-    }
-    if (row.wantChange) {
-      setup.sync.link('w', [row.event.card]);
-    }
+    await row.after?.(setup);
 
     expect({
-      outcomes: await Promise.all(outcomes),
-      firstTries,
+      tries: await Promise.all(streams.map(triesOf)),
       writes: setup.writes,
       sends: setup.sends,
       logs: setup.logs,
     }).toEqual({
-      outcomes: row.outcomes,
-      firstTries: row.firstTries,
+      tries: row.tries,
       writes: row.writes,
       sends: row.sends ?? [],
       logs: row.logs ?? [],
@@ -733,51 +1070,71 @@ describe('createCardSync', () => {
     });
   });
 
-  // Breaks if a stopped sync leaves a caller waiting on an event it will never send.
+  // Breaks if a stopped sync leaves a caller's stream open on an event it will never send.
   it.each<{
     case: string;
     isStarted: boolean;
     script: WriteOutcome[];
     // The events sent in order, each after the one before has been answered.
     sent: CardEvent[];
-    outcomes: WriteOutcome[];
+    // Sends the events after the dispose.
+    isSentAfter?: true;
+    tries: EventTry[][];
   }>([
     {
       case: 'an event waiting for the start',
       isStarted: false,
       script: [],
       sent: [close(A)],
-      outcomes: [STOPPED],
+      tries: [[STOPPED_TRY]],
     },
     {
       case: 'a second close joining a held one',
       isStarted: true,
       script: [notYet(A)],
       sent: [close(A), close(A)],
-      outcomes: [STOPPED, STOPPED],
+      tries: [[firstTry(notYet(A), false), STOPPED_TRY], [STOPPED_TRY]],
     },
     {
       case: 'a failed event awaiting its resend',
       isStarted: true,
       script: [FAILED],
       sent: [close(A)],
-      outcomes: [STOPPED],
+      tries: [[firstTry(FAILED, false), STOPPED_TRY]],
     },
-  ])('dispose_ResolvesWhatIsOwedFailed ($case)', async (row) => {
+    {
+      case: 'an event sent after the dispose',
+      isStarted: true,
+      script: [],
+      sent: [close(A)],
+      isSentAfter: true,
+      tries: [[STOPPED_TRY]],
+    },
+  ])('dispose_EndsEveryOpenStreamFailed ($case)', async (row) => {
     const setup = setUp();
     setup.script.push(...row.script);
     if (row.isStarted) {
       await started(setup);
+      await setup.read({});
     }
-    const outcomes: Promise<WriteOutcome>[] = [];
-    for (const event of row.sent) {
-      outcomes.push(setup.sync.event(event));
-      await flush();
+    const sendAll = async () => {
+      const streams: EventTries[] = [];
+      for (const event of row.sent) {
+        streams.push(setup.sync.event(event));
+        await flush();
+      }
+      return streams;
+    };
+    let streams: EventTries[];
+    if (row.isSentAfter) {
+      setup.sync.dispose();
+      streams = await sendAll();
+    } else {
+      streams = await sendAll();
+      setup.sync.dispose();
     }
 
-    setup.sync.dispose();
-
-    expect(await Promise.all(outcomes)).toEqual(row.outcomes);
+    expect(await Promise.all(streams.map(triesOf))).toEqual(row.tries);
   });
 
   // Breaks if a held move or event keeps the old id, so the renumbered card never gets it.
@@ -787,7 +1144,7 @@ describe('createCardSync', () => {
     setup.sync.link('w', [A]);
     await started(setup);
     await setup.read({});
-    void setup.sync.event(close(A));
+    setup.sync.event(close(A));
     await flush();
     setup.forgetCalls();
 

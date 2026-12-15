@@ -5,6 +5,7 @@ import type { MailboxMainExports } from '../../mailbox/contract';
 import {
   type CardId,
   type CardMove,
+  cardIdOf,
   cardRefOf,
   type Initiative,
   isHeldWaitsKind,
@@ -19,23 +20,36 @@ export type CardEvent = Extract<
   { kind: 'start' | 'close' | 'install' }
 >;
 
-// One listed snapshot: every ledger whose show read, with its items, and the ledgers this app's own managers own.
+// A listed ledger as one snapshot holds it: its show read, its first show not settled, or its show failing.
+export type LedgerState =
+  | { kind: 'read'; initiatives: readonly Initiative[] }
+  | { kind: 'unread' }
+  | { kind: 'unreadable'; reason: string };
+
+// One listed snapshot: every listed ledger by folder name, each domain's old name to its folder, and the ledgers this
+// app's own managers own.
 export interface BoardRead {
-  ledgers: readonly { ledger: string; initiatives: readonly Initiative[] }[];
+  ledgers: ReadonlyMap<string, LedgerState>;
+  aliases: ReadonlyMap<string, string>;
   owned: ReadonlySet<string>;
 }
 
-// `firstTried` hears, before the event resolves, whether its first try came back `written`; a joining call hears false.
-export interface EventOptions {
-  firstTried?: (isWritten: boolean) => void;
+// One try of an event as one caller hears it.
+export interface EventTry {
+  outcome: WriteOutcome;
+  isFirst: boolean;
+  isLast: boolean;
 }
 
-// Nothing is written before `start`; the first read after it sends what each card lacks, then the events kept waiting.
+// One caller's tries of an event, buffered until read; it ends after the `isLast` record.
+export type EventTries = AsyncIterable<EventTry>;
+
+// Nothing is written before `start` and the first read after it; a card is written only while its ledger reads.
 export interface CardSync {
-  // Resolves once the event settles `written`, `unchanged` or `refused`, or `failed` at dispose; a caller that joined
-  // an event another caller sent gets `unchanged` for its `written`.
-  event(move: CardEvent, options?: EventOptions): Promise<WriteOutcome>;
-  // A card is judged only against a read covering its ledger; strays are cleared only on an owned ledger.
+  // The sender hears every try, the first marked; a caller joining a held or failed event hears from its next try,
+  // `written` as `unchanged`; dispose ends every open stream on `failed`.
+  event(move: CardEvent): EventTries;
+  // Strays are cleared only on an owned ledger.
   read(board: BoardRead): void;
   rename(renamed: ReadonlyMap<CardId, CardId>): void;
   start(): void;
@@ -43,8 +57,24 @@ export interface CardSync {
 
 const STOPPED: WriteOutcome = { kind: 'failed', error: 'card sync stopped' };
 
+const STOPPED_TRY: EventTry = {
+  outcome: STOPPED,
+  isFirst: false,
+  isLast: true,
+};
+
 const REFUSED_LINE =
   'The card stays as the ledger holds it; reopen it or let it be.';
+
+const UNREADABLE_LINE =
+  'The app holds its card writes and sends them at its first good read.';
+
+// Where a card's ledger stands at the last read, its ledger named by folder; `unknown` carries the refusal's reason.
+type CardLedger =
+  | { kind: 'read'; ledger: string; isOwned: boolean }
+  | { kind: 'unread'; ledger: string }
+  | { kind: 'unreadable'; ledger: string; reason: string }
+  | { kind: 'unknown'; reason: string };
 
 // `updated` is the card's last read time when a `not-yet` held the move, null when unread.
 interface Pending {
@@ -52,18 +82,21 @@ interface Pending {
   updated: string | null;
 }
 
-// A caller still owed an event's settled outcome; `firstTried` null once told or when it joined.
+interface TriesBuffer {
+  stream: EventTries;
+  push(record: EventTry): void;
+}
+
+// A caller hearing an event's tries; a joined caller did not send it.
 interface Waiter {
-  resolve: (outcome: WriteOutcome) => void;
+  tries: TriesBuffer;
   isJoined: boolean;
-  firstTried: ((isWritten: boolean) => void) | null;
 }
 
 interface PendingEvent {
   move: CardEvent;
   state: 'waiting' | 'running' | 'held' | 'failed';
   updated: string | null;
-  // The first waiter sent the event, the rest joined it.
   waiters: Waiter[];
   isResent: boolean;
   // The outcome kind of the last `later` line, so a repeat of it logs once.
@@ -82,11 +115,13 @@ export function createCardSync(deps: {
   const running: Pending[] = [];
   const held: Pending[] = [];
   const events: PendingEvent[] = [];
-  // Every item of the last read, and each ledger it covered with whether this app's managers own it.
+  let lastRead: BoardRead | null = null;
+  // Every item of the last read's read ledgers.
   const lastShown = new Map<CardId, Initiative>();
-  const covered = new Map<string, boolean>();
-  // Cards whose wants changed before the start; the first read sends one no read covers its moves.
-  const owed = new Set<CardId>();
+  // Cards whose wants changed while their ledger was unread or unreadable; its first read sends their pending ends.
+  const changedWhileHeld = new Set<CardId>();
+  // The unreadable ledgers whose manager has heard so, until a read shows them read.
+  const told = new Set<string>();
   let started = false;
   let disposed = false;
 
@@ -123,18 +158,97 @@ export function createCardSync(deps: {
     });
   };
 
-  // Whether this app's managers own the ledger of `card`; undefined when the last read did not cover it.
-  const coverOf = (card: CardId): boolean | undefined => {
-    const ledger = cardRefOf(card)?.ledger;
-    return ledger === undefined ? undefined : covered.get(ledger);
+  // The ledger of `card` at the last read, an alias taken to its folder; null before the first read.
+  const ledgerOf = (card: CardId): CardLedger | null => {
+    if (lastRead === null) {
+      return null;
+    }
+    const ref = cardRefOf(card);
+    if (ref === null) {
+      return { kind: 'unknown', reason: `${card} is not a card id` };
+    }
+    const ledger = lastRead.aliases.get(ref.ledger) ?? ref.ledger;
+    const state = lastRead.ledgers.get(ledger);
+    if (state === undefined) {
+      return { kind: 'unknown', reason: `no domain ledger is named ${ledger}` };
+    }
+    switch (state.kind) {
+      case 'read':
+        return { kind: 'read', ledger, isOwned: lastRead.owned.has(ledger) };
+      case 'unread':
+        return { kind: 'unread', ledger };
+      case 'unreadable':
+        return { kind: 'unreadable', ledger, reason: state.reason };
+    }
   };
 
-  // What `card` lacks against its last read: every move it wants when no read covers it or the read lacks it.
-  const lackingOf = (card: CardId): CardMove[] => {
-    const isOwned = coverOf(card);
-    return isOwned === undefined
-      ? wants.movesOf(card)
-      : wants.lacking(card, lastShown.get(card), isOwned);
+  const isOnReadLedger = (card: CardId) => ledgerOf(card)?.kind === 'read';
+
+  const shownOf = (card: CardId): Initiative | undefined => {
+    const folderId =
+      lastRead === null ? null : folderIdOf(card, lastRead.aliases);
+    return lastShown.get(folderId ?? card);
+  };
+
+  const lackingOf = (card: CardId, isOwned: boolean): CardMove[] =>
+    wants.lacking(card, shownOf(card), isOwned);
+
+  // A write held for an unreadable ledger tells the manager of `card`, once until a read shows the ledger read.
+  const writeHeld = (
+    card: CardId,
+    ledger: Extract<CardLedger, { kind: 'unread' | 'unreadable' }>,
+  ) => {
+    if (ledger.kind !== 'unreadable' || told.has(ledger.ledger)) {
+      return;
+    }
+    told.add(ledger.ledger);
+    const row = deps.managerOf(card);
+    if (row === null) {
+      log(
+        `card sync: ledger-unreadable on ${ledger.ledger} not sent: no manager`,
+      );
+      return;
+    }
+    const body = [
+      `The app cannot read the ledger ${ledger.ledger}:`,
+      ledger.reason,
+      UNREADABLE_LINE,
+    ].join('\n');
+    sendEvent(
+      deps.mailbox,
+      row,
+      body,
+      {
+        kind: 'ledger-unreadable',
+        ledger: ledger.ledger,
+        reason: ledger.reason,
+      },
+      (reason) =>
+        log(`card sync: ledger-unreadable to ${row} not sent: ${reason}`),
+    );
+  };
+
+  // Settles every move the card wants and every event on it `refused`, as the tool refuses a ledger it cannot name.
+  const refuseCard = (card: CardId, reason: string) => {
+    const outcome = refusalOf(reason);
+    for (const pending of [...held]) {
+      if (pending.move.card === card) {
+        removeItem(held, pending);
+      }
+    }
+    const isRunning = (move: CardMove) =>
+      running.some((each) => isSameMove(each.move, move));
+    for (const move of wants.movesOf(card)) {
+      if (!isRunning(move)) {
+        moveAnswered(move, outcome);
+      }
+    }
+    const cardEvents = events.filter(
+      (pending) => pending.move.card === card && pending.state !== 'running',
+    );
+    for (const pending of cardEvents) {
+      eventAnswered(pending, outcome);
+    }
   };
 
   // A pending unlink or clear goes out whatever the last read shows, since it may predate the move it ends.
@@ -143,30 +257,24 @@ export function createCardSync(deps: {
       return;
     }
     save();
-    if (!started) {
-      for (const card of cards) {
-        owed.add(card);
+    for (const card of cards) {
+      const ledger = ledgerOf(card);
+      if (ledger === null) {
+        continue;
       }
-      return;
-    }
-    releaseUncovered(cards);
-    send(cards.flatMap((card) => [...lackingOf(card), ...wants.endsOf(card)]));
-  };
-
-  // No read can release what a card no read covers holds, so each want change of the card does.
-  const releaseUncovered = (cards: readonly CardId[]) => {
-    const isUncovered = (card: CardId) =>
-      cards.includes(card) && coverOf(card) === undefined;
-    for (const pending of [...held]) {
-      if (isUncovered(pending.move.card)) {
-        removeItem(held, pending);
+      switch (ledger.kind) {
+        case 'read':
+          send([...lackingOf(card, ledger.isOwned), ...wants.endsOf(card)]);
+          break;
+        case 'unread':
+        case 'unreadable':
+          changedWhileHeld.add(card);
+          writeHeld(card, ledger);
+          break;
+        case 'unknown':
+          refuseCard(card, ledger.reason);
+          break;
       }
-    }
-    const heldEvents = events.filter(
-      (pending) => pending.state === 'held' && isUncovered(pending.move.card),
-    );
-    for (const pending of heldEvents) {
-      sendEventOf(pending);
     }
   };
 
@@ -230,16 +338,13 @@ export function createCardSync(deps: {
         refused(move, outcome.reasons);
         return;
       case 'failed':
-        if (coverOf(move.card) === undefined) {
-          owed.add(move.card);
-        }
         return;
     }
   };
 
   const hold = (move: CardMove) => {
     if (!held.some((each) => isSameMove(each.move, move))) {
-      held.push({ move, updated: lastShown.get(move.card)?.updated ?? null });
+      held.push({ move, updated: shownOf(move.card)?.updated ?? null });
     }
   };
 
@@ -252,11 +357,23 @@ export function createCardSync(deps: {
     });
   };
 
-  const settle = (pending: PendingEvent, outcome: WriteOutcome) => {
-    removeItem(events, pending);
-    for (const waiter of pending.waiters.splice(0)) {
-      tellFirstTry(waiter, false);
-      waiter.resolve(waiter.isJoined ? joinedOutcomeOf(outcome) : outcome);
+  // Sends the event while its card's ledger reads, keeps it waiting while it does not, and refuses it on no ledger.
+  const tryEvent = (pending: PendingEvent) => {
+    const ledger = ledgerOf(pending.move.card);
+    if (ledger === null) {
+      return;
+    }
+    switch (ledger.kind) {
+      case 'read':
+        sendEventOf(pending);
+        return;
+      case 'unread':
+      case 'unreadable':
+        writeHeld(pending.move.card, ledger);
+        return;
+      case 'unknown':
+        eventAnswered(pending, refusalOf(ledger.reason));
+        return;
     }
   };
 
@@ -266,27 +383,30 @@ export function createCardSync(deps: {
       pending.lastLogged = outcome.kind;
       log(`card sync: ${moveText(move)} on ${move.card} later ${outcome.kind}`);
     }
-    if (!pending.isResent) {
-      for (const waiter of pending.waiters) {
-        tellFirstTry(waiter, outcome.kind === 'written');
-      }
+    const isLast = isSettling(outcome);
+    for (const waiter of pending.waiters) {
+      waiter.tries.push({
+        outcome: waiter.isJoined ? joinedOutcomeOf(outcome) : outcome,
+        isFirst: !pending.isResent && !waiter.isJoined,
+        isLast,
+      });
     }
     pending.isResent = true;
     switch (outcome.kind) {
       case 'written':
       case 'unchanged':
-        settle(pending, outcome);
+        removeItem(events, pending);
         followRenumber(move, outcome.card);
         return;
       case 'not-yet':
         pending.state = 'held';
-        pending.updated = lastShown.get(move.card)?.updated ?? null;
+        pending.updated = shownOf(move.card)?.updated ?? null;
         return;
       case 'failed':
         pending.state = 'failed';
         return;
       case 'refused':
-        settle(pending, outcome);
+        removeItem(events, pending);
         refused(move, outcome.reasons);
         return;
     }
@@ -306,8 +426,8 @@ export function createCardSync(deps: {
       if (shown !== undefined) {
         lastShown.set(to, shown);
       }
-      if (owed.delete(from)) {
-        owed.add(to);
+      if (changedWhileHeld.delete(from)) {
+        changedWhileHeld.add(to);
       }
     }
     if (isWantsRenamed) {
@@ -315,58 +435,131 @@ export function createCardSync(deps: {
     }
   };
 
+  // Every card held under a domain's old name takes its folder's name, in one rename so the record saves once.
+  const renameAliases = (aliases: ReadonlyMap<string, string>) => {
+    const cards = [
+      ...wants.cards(),
+      ...[...running, ...held, ...events].map(({ move }) => move.card),
+      ...lastShown.keys(),
+      ...changedWhileHeld,
+    ];
+    const renamed = new Map<CardId, CardId>();
+    for (const card of cards) {
+      const folderId = folderIdOf(card, aliases);
+      if (folderId !== null) {
+        renamed.set(card, folderId);
+      }
+    }
+    if (renamed.size > 0) {
+      rename(renamed);
+    }
+  };
+
+  // The ledgers `board` reads that the last read held unread or unreadable; the `updated` of a card on them says
+  // nothing across the gap.
+  const readAfterGapOf = (board: BoardRead): Set<string> => {
+    const gapped = new Set<string>();
+    for (const [ledger, state] of board.ledgers) {
+      const wasKind = lastRead?.ledgers.get(ledger)?.kind;
+      const wasHeld = wasKind === 'unread' || wasKind === 'unreadable';
+      if (state.kind === 'read' && wasHeld) {
+        gapped.add(ledger);
+      }
+    }
+    return gapped;
+  };
+
+  // The cards on an owned read ledger carrying a held-kind mark, so a mark no want names is cleared.
+  const heldMarkedOf = (board: BoardRead): CardId[] => {
+    const marked: CardId[] = [];
+    for (const [ledger, state] of board.ledgers) {
+      if (state.kind === 'read' && board.owned.has(ledger)) {
+        marked.push(
+          ...state.initiatives
+            .filter(({ waits }) =>
+              waits.some(({ kind }) => isHeldWaitsKind(kind)),
+            )
+            .map(({ id }) => id),
+        );
+      }
+    }
+    return marked;
+  };
+
   const read = (board: BoardRead) => {
     if (!started || disposed) {
       return;
     }
+    renameAliases(board.aliases);
+    const gapped = readAfterGapOf(board);
+    lastRead = board;
     lastShown.clear();
-    covered.clear();
-    for (const { ledger, initiatives } of board.ledgers) {
-      covered.set(ledger, board.owned.has(ledger));
-      for (const initiative of initiatives) {
-        lastShown.set(initiative.id, initiative);
+    for (const [ledger, state] of board.ledgers) {
+      if (state.kind === 'read') {
+        told.delete(ledger);
+        for (const initiative of state.initiatives) {
+          lastShown.set(initiative.id, initiative);
+        }
       }
     }
-    const isChanged = (card: CardId, updated: string | null) => {
-      const shown = lastShown.get(card);
-      return shown !== undefined && shown.updated !== updated;
+    const isReleased = (card: CardId, updated: string | null) => {
+      const ledger = ledgerOf(card);
+      if (ledger === null || ledger.kind !== 'read') {
+        return false;
+      }
+      const shown = shownOf(card);
+      const isChanged = shown !== undefined && shown.updated !== updated;
+      return isChanged || gapped.has(ledger.ledger);
     };
-    // A card no read covers never shows changed, so every read releases what it holds.
-    const isReleased = (card: CardId, updated: string | null) =>
-      coverOf(card) === undefined || isChanged(card, updated);
     for (const pending of [...held]) {
-      const { card } = pending.move;
-      if (isReleased(card, pending.updated)) {
+      if (isReleased(pending.move.card, pending.updated)) {
         removeItem(held, pending);
-        owed.add(card);
       }
     }
     const resent = events.filter(
       (pending) =>
-        pending.state === 'failed' ||
+        (pending.state === 'failed' && isOnReadLedger(pending.move.card)) ||
         (pending.state === 'held' &&
           isReleased(pending.move.card, pending.updated)),
     );
-    // A held-kind mark no want names is cleared on an owned ledger, so its card is visited too.
-    const heldMarked = board.ledgers
-      .filter(({ ledger }) => board.owned.has(ledger))
-      .flatMap(({ initiatives }) => initiatives)
-      .filter(({ waits }) => waits.some(({ kind }) => isHeldWaitsKind(kind)))
-      .map(({ id }) => id);
-    const cards = [...new Set([...wants.cards(), ...heldMarked])];
+    const cards = new Set([
+      ...wants.cards(),
+      ...held.map(({ move }) => move.card),
+      ...events
+        .filter(({ state }) => state !== 'running')
+        .map(({ move }) => move.card),
+      ...changedWhileHeld,
+      ...heldMarkedOf(board),
+    ]);
     let isRecordChanged = false;
     for (const card of cards) {
-      // A card no read covers is sent its moves once per want change, not at every read.
-      if (coverOf(card) === undefined && !owed.has(card)) {
+      const ledger = ledgerOf(card);
+      if (ledger === null) {
         continue;
       }
-      if (wants.dropSettled(card, lastShown.get(card), isSending)) {
-        isRecordChanged = true;
+      switch (ledger.kind) {
+        case 'read':
+          if (changedWhileHeld.delete(card)) {
+            send(wants.endsOf(card));
+          }
+          if (wants.dropSettled(card, shownOf(card), isSending)) {
+            isRecordChanged = true;
+          }
+          send(lackingOf(card, ledger.isOwned));
+          break;
+        case 'unread':
+        case 'unreadable':
+          writeHeld(card, ledger);
+          break;
+        case 'unknown':
+          changedWhileHeld.delete(card);
+          refuseCard(card, ledger.reason);
+          break;
       }
-      send(lackingOf(card));
     }
-    owed.clear();
-    const waiting = events.filter(({ state }) => state === 'waiting');
+    const waiting = events.filter(
+      ({ state, move }) => state === 'waiting' && isOnReadLedger(move.card),
+    );
     for (const pending of [...waiting, ...resent]) {
       sendEventOf(pending);
     }
@@ -393,38 +586,39 @@ export function createCardSync(deps: {
     },
     rename,
     read,
-    event(move, options) {
-      const firstTried = options?.firstTried ?? null;
+    event(move) {
+      const tries = createTriesBuffer();
       if (disposed) {
-        firstTried?.(false);
-        return Promise.resolve(STOPPED);
+        tries.push(STOPPED_TRY);
+        return tries.stream;
       }
-      return new Promise((resolve) => {
-        const joined = started
-          ? events.find(
-              (pending) =>
-                (pending.state === 'held' || pending.state === 'failed') &&
-                isSameEvent(pending.move, move),
-            )
-          : undefined;
-        if (joined !== undefined) {
-          firstTried?.(false);
-          joined.waiters.push({ resolve, isJoined: true, firstTried: null });
-          return;
+      const joined = events.find(
+        (pending) =>
+          (pending.state === 'held' || pending.state === 'failed') &&
+          isSameEvent(pending.move, move),
+      );
+      if (joined !== undefined) {
+        joined.waiters.push({ tries, isJoined: true });
+        const ledger = ledgerOf(move.card);
+        const isHeld =
+          ledger !== null &&
+          (ledger.kind === 'unread' || ledger.kind === 'unreadable');
+        if (isHeld) {
+          writeHeld(move.card, ledger);
         }
-        const pending: PendingEvent = {
-          move,
-          state: 'waiting',
-          updated: null,
-          waiters: [{ resolve, isJoined: false, firstTried }],
-          isResent: false,
-          lastLogged: null,
-        };
-        events.push(pending);
-        if (started) {
-          sendEventOf(pending);
-        }
-      });
+        return tries.stream;
+      }
+      const pending: PendingEvent = {
+        move,
+        state: 'waiting',
+        updated: null,
+        waiters: [{ tries, isJoined: false }],
+        isResent: false,
+        lastLogged: null,
+      };
+      events.push(pending);
+      tryEvent(pending);
+      return tries.stream;
     },
     start() {
       if (started || disposed) {
@@ -435,16 +629,68 @@ export function createCardSync(deps: {
     dispose() {
       disposed = true;
       for (const pending of events) {
-        for (const waiter of pending.waiters.splice(0)) {
-          tellFirstTry(waiter, false);
-          waiter.resolve(STOPPED);
+        for (const waiter of pending.waiters) {
+          waiter.tries.push(STOPPED_TRY);
         }
       }
       events.length = 0;
       held.length = 0;
-      owed.clear();
+      changedWhileHeld.clear();
+      told.clear();
     },
   };
+}
+
+// Holds each record until its caller reads it, so a caller that never reads blocks nothing.
+function createTriesBuffer(): TriesBuffer {
+  const buffered: EventTry[] = [];
+  let reader: ((record: EventTry) => void) | null = null;
+  const next = () =>
+    new Promise<EventTry>((resolve) => {
+      reader = resolve;
+    });
+  return {
+    stream: {
+      async *[Symbol.asyncIterator]() {
+        let record: EventTry;
+        do {
+          record = buffered.shift() ?? (await next());
+          yield record;
+        } while (!record.isLast);
+      },
+    },
+    push(record) {
+      if (reader === null) {
+        buffered.push(record);
+        return;
+      }
+      const read = reader;
+      reader = null;
+      read(record);
+    },
+  };
+}
+
+// What the tool answers a write to a ledger it cannot name; no item backs the card.
+function refusalOf(reason: string): WriteOutcome {
+  return { kind: 'refused', card: null, reasons: [reason] };
+}
+
+function isSettling(outcome: WriteOutcome): boolean {
+  return outcome.kind !== 'not-yet' && outcome.kind !== 'failed';
+}
+
+// `card` under its folder's name when its ledger is a key of `aliases`; null when it is not.
+function folderIdOf(
+  card: CardId,
+  aliases: ReadonlyMap<string, string>,
+): CardId | null {
+  const ref = cardRefOf(card);
+  if (ref === null) {
+    return null;
+  }
+  const folder = aliases.get(ref.ledger);
+  return folder === undefined ? null : cardIdOf(folder, ref.id);
 }
 
 // The move in the words a `card-refused` event gives it; null for a move whose refusal is only logged.
@@ -520,12 +766,6 @@ function joinedOutcomeOf(outcome: WriteOutcome): WriteOutcome {
   return outcome.kind === 'written'
     ? { kind: 'unchanged', card: outcome.card }
     : outcome;
-}
-
-function tellFirstTry(waiter: Waiter, isWritten: boolean): void {
-  const { firstTried } = waiter;
-  waiter.firstTried = null;
-  firstTried?.(isWritten);
 }
 
 function removeItem<T>(items: T[], item: T): void {
