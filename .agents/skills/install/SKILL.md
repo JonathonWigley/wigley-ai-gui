@@ -21,7 +21,9 @@ the user asks for it.
 1. Commit the work the install should carry: the build comes from a commit, so uncommitted edits
    stay out of it.
 2. From the repo root, run `source ~/.nvm/nvm.sh && nvm use && npm run install-app`. It builds
-   `main`; `npm run install-app -- --ref <ref>` builds another ref.
+   `main`, so install only once the work is on `main`: the stable app always runs a known build.
+   Never install a branch or ask the user about one; a run that needs a branch live tests it in the
+   dev app from its worktree (`AGENTS.md`, To put the running app on a new build).
 3. Exit 0 with `Installed <ref> (<commit>)` means the app is installed. It relaunches when it was
    running.
 4. On a Mac, run `codesign -d -r- /Applications/wigley-ai-gui.app`. Done when the `designated`
