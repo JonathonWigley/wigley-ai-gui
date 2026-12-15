@@ -332,10 +332,10 @@ export function createCardSync(deps: {
         hold(move);
         return;
       case 'refused':
+        refused(move, outcome.reasons);
         if (wants.refused(move)) {
           save();
         }
-        refused(move, outcome.reasons);
         return;
       case 'failed':
         return;

@@ -79,7 +79,7 @@ import {
   WORKER_WAITS_SOURCES,
   type WorkerWaitsSource,
 } from './card-moves';
-import { type BoardRead, createCardSync } from './card-sync';
+import { type BoardRead, createCardSync, type LedgerState } from './card-sync';
 import { createCompletionNotice } from './completion-notice';
 import { registerDemoSteps } from './demo-steps';
 import { createDomainBlocks, type DomainBlocks } from './domain-blocks';
@@ -240,6 +240,27 @@ function firstReceiptsMail(
     first.state === receipt.state &&
     first.at === receipt.at;
   return isFirst ? (found ?? null) : null;
+}
+
+// Each listed domain ledger's state: read with its items, unreadable with its logged line, else not yet read.
+function ledgerStatesOf(
+  snapshot: InitiativesSnapshot,
+): Map<string, LedgerState> {
+  const states = new Map<string, LedgerState>();
+  for (const ledger of Object.keys(snapshot.parents)) {
+    const read = snapshot.ledgers.find((each) => each.ledger === ledger);
+    if (read !== undefined) {
+      states.set(ledger, { kind: 'read', initiatives: read.initiatives });
+    } else if (Object.hasOwn(snapshot.unreadable, ledger)) {
+      states.set(ledger, {
+        kind: 'unreadable',
+        reason: snapshot.unreadable[ledger],
+      });
+    } else {
+      states.set(ledger, { kind: 'unread' });
+    }
+  }
+  return states;
 }
 
 // Keeps the managers, their workers' links and the ended managers in `managers.json` and `managers.state`, and in
@@ -869,21 +890,37 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       workerRulesBlocks.ensure(allNodesOf(nodes));
     };
 
-    // The real manager whose domains hold the card's ledger; null when none or more than one does.
+    // The real manager whose domains hold the card's ledger, an alias taken to its ledger, null when more than one
+    // does; when none does, the one real manager of every worker linked to the card, null when there is not one.
     const managerOfCard = (card: CardId): string | null => {
       const ref = cardRefOf(card);
       if (ref === null) {
         return null;
       }
+      const ledger = Object.hasOwn(listedInitiatives.aliases, ref.ledger)
+        ? listedInitiatives.aliases[ref.ledger]
+        : ref.ledger;
       const owners = Object.entries(
         ledgerByRow(listedInitiatives, real, [...rows.all().values()], moving),
-      ).filter(([, ledgers]) => ledgers.includes(ref.ledger));
-      return owners.length === 1 ? owners[0][0] : null;
+      ).filter(([, ledgers]) => ledgers.includes(ledger));
+      if (owners.length > 0) {
+        return owners.length === 1 ? owners[0][0] : null;
+      }
+      const workersManagers = new Set(
+        cardSync
+          .rowsOf(card)
+          .map((rowId) =>
+            Object.hasOwn(real.workers, rowId) ? real.workers[rowId] : null,
+          ),
+      );
+      const [manager] = workersManagers;
+      return workersManagers.size === 1 ? manager : null;
     };
 
     // The snapshot as the card sync reads it, owned ledgers being those a real manager row of this app owns.
     const boardReadOf = (snapshot: InitiativesSnapshot): BoardRead => ({
-      ledgers: snapshot.ledgers,
+      ledgers: ledgerStatesOf(snapshot),
+      aliases: new Map(Object.entries(snapshot.aliases)),
       owned: new Set(
         Object.values(
           ledgerByRow(snapshot, real, [...rows.all().values()], moving),

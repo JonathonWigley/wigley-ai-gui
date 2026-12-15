@@ -163,6 +163,7 @@ Review base: 00c67d9ef3fa5d4bc9bc5f518e4719f9aa494b48
 - Unknown-ledger refusal carries card: null, WriteOutcome's convention for an id naming no item — 04 reads no card off a refused close · group 03 · group 03
 - Want changes during a gap are kept in changedWhileHeld and their pending unlinks and clears go at the first read showing the ledger read — matches the deferred want change — a stale unlink after a long gap · group 03 · group 03
 - A move or event already running when its ledger turns unknown settles by its in-flight outcome, not a refusal — the write already went — none · group 03 · group 03
+- 04's Files widen to card-sync.ts for one swap: moveAnswered's refused case tells the manager before it drops the refused link's want, so managerOfCard's linked-worker fallback still sees the row — the plan's Decisions send a refused link's card-refused to the worker's manager — the refused worker's own row now counts for the fallback · main agent
 
 ## Hand-off
 

@@ -969,46 +969,71 @@ function publishChat(
   return controls;
 }
 
-// Scripts `intake` to list the one domain ledger `ledger`, whose manager session is `managerSession`, holding `items`,
-// settles chat's restore the watch's first list waits for, then runs the minute's rescan a failed list waits for.
-async function scriptLedger(
+// What a scripted `intake show` prints: the ledger's items, or `unreadable` for a show that exits 2.
+type ScriptedShow = readonly Record<string, unknown>[] | 'unreadable';
+
+// Scripts `intake` to list each of `ledgers` in order as a domain ledger with its manager session, its show answering
+// `items`, settles chat's restore the watch's first list waits for, then runs the minute's rescan a failed list waits
+// for.
+async function scriptLedgers(
+  part: Part,
+  ledgers: readonly {
+    ledger: string;
+    managerSession: string;
+    items: ScriptedShow;
+  }[],
+) {
+  const { processes } = part.harness;
+  processes.script(
+    'intake',
+    ['ledgers', '--json'],
+    exitedZero(
+      JSON.stringify({
+        version: 1,
+        ledgers: ledgers.map(({ ledger, managerSession }) => ({
+          ledger,
+          kind: 'domain',
+          manager_session: managerSession,
+          path: `/domains/${ledger}/intake.jsonl`,
+        })),
+      }),
+    ),
+  );
+  for (const { ledger, managerSession, items } of ledgers) {
+    processes.script(
+      'intake',
+      ['show', ledger, '--json'],
+      items === 'unreadable'
+        ? {
+            code: 2,
+            stdout: '',
+            stderr: `intake: cannot read ledger '${ledger}'`,
+            timedOut: false,
+          }
+        : exitedZero(
+            JSON.stringify({
+              version: 3,
+              ledger,
+              manager_session: managerSession,
+              items,
+            }),
+          ),
+    );
+  }
+  part.restored.resolve();
+  await flush();
+  part.harness.advance(60_000);
+  await flush();
+}
+
+// `scriptLedgers` of the one domain ledger `ledger`, whose manager session is `managerSession`, holding `items`.
+function scriptLedger(
   part: Part,
   ledger: string,
   managerSession: string,
   items: readonly Record<string, unknown>[],
 ) {
-  const { processes } = part.harness;
-  processes.script('intake', ['ledgers', '--json'], {
-    code: 0,
-    stdout: JSON.stringify({
-      version: 1,
-      ledgers: [
-        {
-          ledger,
-          kind: 'domain',
-          manager_session: managerSession,
-          path: `/domains/${ledger}/intake.jsonl`,
-        },
-      ],
-    }),
-    stderr: '',
-    timedOut: false,
-  });
-  processes.script('intake', ['show', ledger, '--json'], {
-    code: 0,
-    stdout: JSON.stringify({
-      version: 3,
-      ledger,
-      manager_session: managerSession,
-      items,
-    }),
-    stderr: '',
-    timedOut: false,
-  });
-  part.restored.resolve();
-  await flush();
-  part.harness.advance(60_000);
-  await flush();
+  return scriptLedgers(part, [{ ledger, managerSession, items }]);
 }
 
 // `scriptLedger` of the `docs` ledger, whose manager session is `Docs` (row `m`'s title).
@@ -4709,8 +4734,10 @@ describe('managersMainPart', () => {
   // result is closed unpushed or on facts that never came, a worker's close loses the cards read at the receipt, a
   // notice names a card whose close was not written, a close written on a later try posts no notice, a link or event a
   // read still lacks is not sent again, a want change resends what the card's last read shows, a not-yet write is sent
-  // again before its card changes, a refused one does not reach the card's manager, or one worker's event ends a want
-  // another worker on the card still holds.
+  // again before its card changes, a refused one does not reach the card's manager or, on a ledger no domain holds, its
+  // linked worker's manager, a card on an unlisted ledger is written, a card on an unreadable one is written or its
+  // manager hears of it more than once, a card whose workers report to two managers mails either, or one worker's event
+  // ends a want another worker on the card still holds.
   it.each<{
     given: string;
     facts?: 'unpushed' | 'never' | 'rejects' | 'held';
@@ -4718,6 +4745,10 @@ describe('managersMainPart', () => {
     cards?: string[];
     // `n` is a worker of `m` too, linked to `CARD`.
     secondWorker?: true;
+    // What the show of `docs` answers, `items` by default.
+    docs?: 'unreadable';
+    // `other`, listed after `docs` with `Elsewhere`, no row's title, as its manager session; unlisted by default.
+    other?: ScriptedShow;
     items?: Record<string, unknown>[];
     outcomes?: [string[], ScriptedOutcome][];
     // The act runs once chat's restore settled, before the first list.
@@ -4805,7 +4836,8 @@ describe('managersMainPart', () => {
     },
     {
       given:
-        "a launch whose link is refused on a ledger no manager's domain holds",
+        "a launch whose link is refused on a listed ledger no manager's domain holds",
+      other: [],
       outcomes: [
         [
           ['link', 'other', 'I4', '--row', 'n', '--json'],
@@ -4830,7 +4862,60 @@ describe('managersMainPart', () => {
           '--json',
         ],
       ],
-      lines: ['card sync: card-refused on other/I4 not sent: no manager'],
+      mailed: [
+        [
+          'm',
+          'The app could not link worker n on other/I4:\nother/I4 is done\nThe card stays as the ledger holds it; reopen it or let it be.',
+        ],
+      ],
+    },
+    {
+      given: 'a launch on a ledger intake does not list',
+      act: (part) =>
+        part.emit(
+          'chat.sessionOpened',
+          openedEvent('n', { startedBy: 'm', cards: ['other/I4'] }),
+        ),
+      writes: [],
+      mailed: [
+        [
+          'm',
+          'The app could not link worker n on other/I4:\nno domain ledger is named other\nThe card stays as the ledger holds it; reopen it or let it be.',
+        ],
+      ],
+      lines: [
+        'card sync: start on other/I4 refused: no domain ledger is named other',
+      ],
+    },
+    {
+      given: 'a launch on a ledger whose show exits 2',
+      docs: 'unreadable',
+      act: (part) =>
+        part.emit(
+          'chat.sessionOpened',
+          openedEvent('n', { startedBy: 'm', cards: ['docs/I2'] }),
+        ),
+      writes: [],
+      mailed: [
+        [
+          'm',
+          "The app cannot read the ledger docs:\nintake show docs exited 2: intake: cannot read ledger 'docs'; showing nothing\nThe app holds its card writes and sends them at its first good read.",
+        ],
+      ],
+    },
+    {
+      given:
+        'a card on an unreadable ledger no domain holds, linked by workers of two managers',
+      cards: ['other/I4'],
+      other: 'unreadable',
+      beforeList: true,
+      act: (part) =>
+        part.emit(
+          'chat.sessionOpened',
+          openedEvent('n', { startedBy: 'p', cards: ['other/I4'] }),
+        ),
+      writes: [],
+      lines: ['card sync: ledger-unreadable on other not sent: no manager'],
     },
     {
       given: 'a launch with cards by a row that is no real manager',
@@ -5452,8 +5537,19 @@ describe('managersMainPart', () => {
     for (const [args, outcome] of row.outcomes ?? []) {
       scriptWrite(part, args, outcome);
     }
+    const otherListed =
+      row.other === undefined
+        ? []
+        : [{ ledger: 'other', managerSession: 'Elsewhere', items: row.other }];
     const listDocs = async () => {
-      await scriptDocsLedger(part, row.items ?? []);
+      await scriptLedgers(part, [
+        {
+          ledger: 'docs',
+          managerSession: 'Docs',
+          items: row.docs ?? row.items ?? [],
+        },
+        ...otherListed,
+      ]);
       await settleRuns();
     };
     if (row.beforeList === true) {
@@ -5476,7 +5572,9 @@ describe('managersMainPart', () => {
       mailed: part
         .mailed()
         .flatMap(([to, kind, body]) =>
-          kind === 'card-refused' ? [[to, body]] : [],
+          kind === 'card-refused' || kind === 'ledger-unreadable'
+            ? [[to, body]]
+            : [],
         ),
       lines: part
         .lines()

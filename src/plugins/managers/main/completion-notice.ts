@@ -2,8 +2,7 @@ import type { PluginLog } from '../../../contracts/log';
 import { cutToCodePoints } from '../../../shared/cut-to-code-points';
 import { errorText } from '../../../shared/error-text';
 import type { CardId, Initiative } from '../contract';
-import type { WriteOutcome } from './board-writer';
-import type { CardSync } from './card-sync';
+import type { CardSync, EventTries, EventTry } from './card-sync';
 
 const LABEL_MAX = 60;
 const SUMMARY_MAX = 200;
@@ -74,13 +73,13 @@ export function createCompletionNotice(
     if (install === null || card === undefined) {
       return;
     }
-    void deps.sync
-      .event({ card, kind: 'install', text: install })
-      .then((outcome) => {
-        if (outcome.kind !== 'written') {
-          log(`completion notice: install card for ${card} ${outcome.kind}`);
-        }
-      });
+    void settledTryOf(
+      deps.sync.event({ card, kind: 'install', text: install }),
+    ).then(({ outcome }) => {
+      if (outcome.kind !== 'written') {
+        log(`completion notice: install card for ${card} ${outcome.kind}`);
+      }
+    });
   };
 
   return {
@@ -92,19 +91,25 @@ export function createCompletionNotice(
         const opens = deps.isStopping() ? null : install;
         postFinished(workerRow, managerRow, lineCards, text, opens);
       };
-      const closes = cards.map((card) => sendClose(deps.sync, card, text));
-      const firstTries = await Promise.all(
-        closes.map(({ firstTry }) => firstTry),
-      );
-      const firstWritten = cards.filter((_, at) => firstTries[at]);
+      const closes = cards.map((card) => {
+        const tries = deps.sync.event({ card, kind: 'close', evidence: text });
+        return tries[Symbol.asyncIterator]();
+      });
+      const firstTries = await Promise.all(closes.map(nextTryOf));
+      const isFirstWritten = (at: number) =>
+        firstTries[at].isFirst && firstTries[at].outcome.kind === 'written';
+      const firstWritten = cards.filter((_, at) => isFirstWritten(at));
       if (firstWritten.length > 0) {
         post(firstWritten);
       }
       await Promise.all(
-        closes.map(async ({ card, settled }, at) => {
-          const outcome = await settled;
-          if (!firstTries[at] && outcome.kind === 'written') {
-            post([card]);
+        closes.map(async (tries, at) => {
+          if (isFirstWritten(at)) {
+            return;
+          }
+          const { outcome } = await lastTryOf(tries, firstTries[at]);
+          if (outcome.kind === 'written') {
+            post([cards[at]]);
           }
         }),
       );
@@ -112,27 +117,29 @@ export function createCompletionNotice(
   };
 }
 
-// A card's sent close: `firstTry` whether its first try wrote it, `settled` its settled outcome.
-interface SentClose {
-  card: CardId;
-  firstTry: Promise<boolean>;
-  settled: Promise<WriteOutcome>;
+async function nextTryOf(tries: AsyncIterator<EventTry>): Promise<EventTry> {
+  const next = await tries.next();
+  if (next.done === true) {
+    throw new Error('an event stream ended before its last try');
+  }
+  return next.value;
 }
 
-function sendClose(
-  sync: Pick<CardSync, 'event'>,
-  card: CardId,
-  text: string,
-): SentClose {
-  let heard: (isWritten: boolean) => void = () => undefined;
-  const firstTry = new Promise<boolean>((resolve) => {
-    heard = resolve;
-  });
-  const settled = sync.event(
-    { card, kind: 'close', evidence: text },
-    { firstTried: heard },
-  );
-  return { card, firstTry, settled };
+// The try that settles the event, read on from `record`.
+async function lastTryOf(
+  tries: AsyncIterator<EventTry>,
+  record: EventTry,
+): Promise<EventTry> {
+  let last = record;
+  while (!last.isLast) {
+    last = await nextTryOf(tries);
+  }
+  return last;
+}
+
+async function settledTryOf(tries: EventTries): Promise<EventTry> {
+  const iterator = tries[Symbol.asyncIterator]();
+  return lastTryOf(iterator, await nextTryOf(iterator));
 }
 
 // The first item of the result's `You need to:` line whose first word is `install`; null when no line or item is.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CardId, Initiative } from '../contract';
 import type { WriteOutcome } from './board-writer';
-import type { CardEvent } from './card-sync';
+import type { CardEvent, EventTry } from './card-sync';
 import {
   createCompletionNotice,
   type CompletionNoticeDeps,
@@ -17,6 +17,26 @@ const INSTALL_RESULT =
   'Status: done\nYou need to: review the copy; install Auri 1.79.0\nCommits: a1b2 (pushed)';
 
 const flush = () => new Promise<void>((settle) => setImmediate(settle));
+
+const NOT_YET: WriteOutcome = {
+  kind: 'not-yet',
+  card: I29,
+  reasons: ['the item changed since it was read'],
+};
+
+// One outcome or promised outcome per try, the last settling the event.
+type TriesScript = readonly (WriteOutcome | Promise<WriteOutcome>)[];
+
+// The sender's stream of `script`, each try heard once its outcome settles.
+async function* triesOf(script: TriesScript): AsyncGenerator<EventTry> {
+  for (const [at, outcome] of script.entries()) {
+    yield {
+      outcome: await outcome,
+      isFirst: at === 0,
+      isLast: at === script.length - 1,
+    };
+  }
+}
 
 function card(id: CardId, overrides: Partial<Initiative> = {}): Initiative {
   return {
@@ -51,23 +71,21 @@ function install(id: CardId): CardEvent {
 }
 
 // A notice over `cards`, recording each post, mark, sync event and log line in call order; `fail` names the step
-// that throws, and `stopping` is the app's stop. Each close settles as `closes` holds for its card, `written` by
-// default: an outcome is its first try's, a promise settles a first try that did not write it. Each install settles
-// with `install`, or never when it is `never`.
+// that throws, and `stopping` is the app's stop. Each close tries as `closes` scripts for its card, `written` on its
+// first try by default. Each install tries as `install` scripts, `written` on its first try by default.
 function setup(
   options: {
     cards?: ReadonlyMap<CardId, Initiative>;
     fail?: 'post' | 'mark';
     stopping?: true;
-    closes?: ReadonlyMap<CardId, WriteOutcome | Promise<WriteOutcome>>;
-    install?: WriteOutcome | 'never';
+    closes?: ReadonlyMap<CardId, TriesScript>;
+    install?: TriesScript;
   } = {},
 ) {
   const cards = options.cards ?? CARDS;
-  const installOutcome: WriteOutcome | 'never' = options.install ?? {
-    kind: 'written',
-    card: 'managers/I31',
-  };
+  const installTries: TriesScript = options.install ?? [
+    { kind: 'written', card: 'managers/I31' },
+  ];
   const posts: { row: string; text: string }[] = [];
   const marks: string[] = [];
   const events: CardEvent[] = [];
@@ -92,25 +110,17 @@ function setup(
     },
     isStopping: () => options.stopping === true,
     sync: {
-      event: (move, eventOptions) => {
+      event: (move) => {
         steps.push(move.kind);
         events.push(move);
         if (move.kind === 'close') {
-          const close: WriteOutcome | Promise<WriteOutcome> =
-            options.closes?.get(move.card) ?? {
-              kind: 'written',
-              card: move.card,
-            };
-          if (close instanceof Promise) {
-            eventOptions?.firstTried?.(false);
-            return close;
-          }
-          eventOptions?.firstTried?.(close.kind === 'written');
-          return Promise.resolve(close);
+          return triesOf(
+            options.closes?.get(move.card) ?? [
+              { kind: 'written', card: move.card },
+            ],
+          );
         }
-        return installOutcome === 'never'
-          ? new Promise<WriteOutcome>(() => {})
-          : Promise.resolve(installOutcome);
+        return triesOf(installTries);
       },
     },
     log: (line) => logs.push(line),
@@ -133,7 +143,7 @@ describe('createCompletionNotice', () => {
     case: string;
     cards: CardId[];
     text: string;
-    // An outcome is the close's first try; `later` settles a first try that did not write it.
+    // An outcome is the close's first try; `later` settles a `not-yet` first try.
     closes?: [CardId, WriteOutcome | { later: WriteOutcome }][];
     posts: { row: string; text: string }[];
     marks: string[];
@@ -255,12 +265,10 @@ describe('createCompletionNotice', () => {
     }) => {
       const { notice, posts, marks, events } = setup({
         closes: new Map(
-          (closes ?? []).map(
-            ([id, close]): [CardId, WriteOutcome | Promise<WriteOutcome>] => [
-              id,
-              'later' in close ? Promise.resolve(close.later) : close,
-            ],
-          ),
+          (closes ?? []).map(([id, close]): [CardId, TriesScript] => [
+            id,
+            'later' in close ? [NOT_YET, close.later] : [close],
+          ]),
         ),
       });
 
@@ -281,9 +289,12 @@ describe('createCompletionNotice', () => {
       closes: new Map([
         [
           I29,
-          new Promise<WriteOutcome>((resolve) => {
-            settleI29 = resolve;
-          }),
+          [
+            NOT_YET,
+            new Promise<WriteOutcome>((resolve) => {
+              settleI29 = resolve;
+            }),
+          ],
         ],
       ]),
     });
@@ -356,11 +367,12 @@ describe('createCompletionNotice', () => {
   });
 
   // Breaks if the install event goes before the notice, a `written` outcome logs, another outcome goes unlogged, a
-  // result with no install item sends an event, or `result` waits on the install write.
+  // try before the last one logs, a result with no install item sends an event, or `result` waits on the install write.
   it.each<{
     case: string;
     text: string;
-    install: WriteOutcome | 'never';
+    // An outcome is the install's first try; `later` settles a `not-yet` first try.
+    install: WriteOutcome | { later: WriteOutcome } | 'never';
     steps: string[];
     logs: string[];
   }>([
@@ -393,6 +405,22 @@ describe('createCompletionNotice', () => {
       logs: ['completion notice: install card for managers/I29 failed'],
     },
     {
+      case: 'written on a later try',
+      text: INSTALL_RESULT,
+      install: { later: { kind: 'written', card: 'managers/I31' } },
+      steps: ['close', 'post', 'mark', 'install'],
+      logs: [],
+    },
+    {
+      case: 'refused on a later try',
+      text: INSTALL_RESULT,
+      install: {
+        later: { kind: 'refused', card: I29, reasons: ['card is closed'] },
+      },
+      steps: ['close', 'post', 'mark', 'install'],
+      logs: ['completion notice: install card for managers/I29 refused'],
+    },
+    {
       case: 'no install item',
       text: RESULT,
       install: { kind: 'written', card: 'managers/I31' },
@@ -414,7 +442,14 @@ describe('createCompletionNotice', () => {
       steps: expectedSteps,
       logs: expectedLogs,
     }) => {
-      const { notice, steps, logs } = setup({ install: outcome });
+      const { notice, steps, logs } = setup({
+        install:
+          outcome === 'never'
+            ? [new Promise<WriteOutcome>(() => {})]
+            : 'later' in outcome
+              ? [NOT_YET, outcome.later]
+              : [outcome],
+      });
 
       await notice.result(WORKER, { text, managerRow: MANAGER, cards: [I29] });
       await flush();
