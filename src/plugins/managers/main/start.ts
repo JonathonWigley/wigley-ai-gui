@@ -953,6 +953,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       readManagerNodes();
       followDomainStatus();
     });
+    // The cards a pushed result closed in this app run: the ledger snapshot learns of each close only at its re-read.
+    const closedByThisRun = new Set<CardId>();
     // The cards the row works on, when it is a real worker holding any; demo workers hold none.
     const workerCardsOf = (rowId: string): readonly CardId[] =>
       Object.hasOwn(real.workers, rowId) ? cardLinks.cardsOf(rowId) : [];
@@ -961,6 +963,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const moveCards = (rowId: string, event: BoardEvent): void => {
       const cards = workerCardsOf(rowId);
       if (cards.length > 0) {
+        // A move after a close (a turn that starts again) reopens the cards: a later result closes them again.
+        for (const card of cards) {
+          closedByThisRun.delete(card);
+        }
         void writer.apply(cardMovesOf(event, cards));
       }
     };
@@ -1606,9 +1612,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         return;
       }
       // A card already closed (a later result of the same worker) closes again on nothing and posts no second notice;
-      // a card no read knows is closed as asked, as the writer does.
+      // a card no read knows is closed as asked, as the writer does. The snapshot changes only when the watch re-reads
+      // the ledger, so a card this run closed is skipped too: a second result before the re-read closes nothing again.
       const closing = cards.filter(
         (card) =>
+          !closedByThisRun.has(card) &&
           initiativeOf(initiatives, card)?.open !== false &&
           cardLinks
             .rowsOf(card)
@@ -1616,6 +1624,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       );
       if (closing.length === 0) {
         return;
+      }
+      for (const card of closing) {
+        closedByThisRun.add(card);
       }
       const text = message.body;
       await completionNotice.result(workerRow, {

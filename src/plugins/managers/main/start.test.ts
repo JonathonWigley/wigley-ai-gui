@@ -4752,6 +4752,23 @@ describe('managersMainPart', () => {
       notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
     },
     {
+      given: 'two pushed results in a row, with no ledger re-read between',
+      act: async (part) => {
+        const first = receiptOf('delivered', 5);
+        const second = receiptOf('delivered', 6, { messageId: RESULT_ID + 1 });
+        const [mail] = resultMail('w', 'm', RESULT_TEXT, [first]);
+        const [later] = resultMail('w', 'm', RESULT_TEXT, [second]);
+        part.setMail([
+          mail,
+          { ...later, message: { ...later.message, id: RESULT_ID + 1 } },
+        ]);
+        await part.emit('mailbox.receipt', first);
+        await part.emit('mailbox.receipt', second);
+      },
+      writes: [closeArgs('I1', RESULT_TEXT)],
+      notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
+    },
+    {
       given: 'a pushed result for a card already closed',
       items: [ledgerItem('I1', 'done')],
       act: async (part) => {

@@ -13459,7 +13459,12 @@ describe('createChatSessions restored entries', () => {
 
   // Breaks if a kept notice is not saved with its row, or an app restart's restored conversation loses it or places
   // it out of time order: a restart rebuilds the chat from the harness's history, which holds no app notice.
-  it.each([
+  it.each<{
+    given: string;
+    at: number;
+    order: string[];
+    isSameRun?: true;
+  }>([
     {
       given: 'kept before the history',
       at: FAKE_HISTORY_AT - 1,
@@ -13475,6 +13480,12 @@ describe('createChatSessions restored entries', () => {
       at: FAKE_HISTORY_AT + 5000,
       order: ['user', 'assistant', 'kept'],
     },
+    {
+      given: 'kept, then the first history read in the same app run',
+      at: FAKE_HISTORY_AT + 500,
+      order: ['user', 'assistant', 'kept'],
+      isSameRun: true,
+    },
   ])('keptNotice_RestartRestoresItInTimeOrder: $given', async (row) => {
     const before = setUp();
     restoreOne(before, record(PAST_ONE.sessionId, { sent: true }), []);
@@ -13482,10 +13493,12 @@ describe('createChatSessions restored entries', () => {
     before.setNow(row.at);
     before.chat.keptNotice(ROW_ID, 'Finished: Dock fix', 'info');
     const saved = before.saved.last();
-    const after = setUp();
+    const after = row.isSameRun ? before : setUp();
 
-    after.chat.restore(saved ?? NOTHING_SAVED, []);
-    await flush();
+    if (!row.isSameRun) {
+      after.chat.restore(saved ?? NOTHING_SAVED, []);
+      await flush();
+    }
     await after.chat.loadHistory(ROW_ID);
 
     const keptId = `app-kept-notice-${row.at}-1`;
@@ -13509,6 +13522,47 @@ describe('createChatSessions restored entries', () => {
         raw: [],
       },
     });
+  });
+
+  // Breaks if a skipped record's kept notices are dropped when a row takes over its host id: the row would lose the
+  // notices its earlier run kept.
+  it('keptNotice_SkippedRecordCarriesOntoTheRowThatTakesOver', async () => {
+    const test = setUp();
+    const hostId = PAST_ONE.sessionId;
+    const kept = {
+      id: 'app-kept-notice-7-1',
+      at: 7,
+      text: 'Finished: Dock fix',
+      tone: 'info' as const,
+    };
+    test.chat.recordOpenHostId(connected('row-relay', hostId));
+    test.chat.restore(
+      {
+        // A skipped record stays saved only while it holds a queued message.
+        sessions: [
+          record(hostId, {
+            queued: [{ text: 'saved', images: [] }],
+            keptNotices: [kept],
+          }),
+        ],
+        selectedHostSessionId: null,
+      },
+      [],
+    );
+    test.chat.sessionEnded('row-relay');
+
+    await test.chat.resume({
+      projectDir: '/w/app',
+      profile: 'work',
+      hostSessionId: hostId,
+      title: PAST_ONE.title,
+    });
+    test.chat.keptNotice(test.chat.sessions()[0].sessionId, 'Later', 'info');
+
+    expect(test.saved.last()?.sessions[0].keptNotices).toEqual([
+      kept,
+      expect.objectContaining({ text: 'Later' }),
+    ]);
   });
 
   // Breaks if a clear keeps the old conversation's kept notices, which a restart would then show in the new one.

@@ -48,11 +48,12 @@ export interface StartOptions {
 export function driveAppEnv(
   runDir: string,
   options: StartOptions,
-): Record<string, string> {
+): Record<string, string | undefined> {
   return {
     WIGLEY_DRIVE_DIR: path.resolve(runDir),
     WIGLEY_DRIVE_HARNESS: options.harness,
     WIGLEY_DRIVE_SYSTEM_STATS: options.systemStats,
+    // Unset for a start.json written before `--terminals`, which the app reads as fake.
     WIGLEY_DRIVE_TERMINALS: options.terminals,
     INTAKE_SESSIONS_ROOT: path.resolve(runDir, 'home', 'intake-sessions'),
   };
