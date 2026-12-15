@@ -2,7 +2,7 @@
 
 Status: not started
 Type: Batch
-Rung: standard · three string edits to agent-facing text, each pinned verbatim below, with their tests' literals following the same strings
+Rung: standard · three string edits to agent-facing text, each pinned verbatim below, with their tests' literals following the same strings, as `src/plugins/managers/main/worker-note.test.ts` already pins the note's lines
 Wave: 1 · Depends on: none
 Plan: [plan.md](plan.md)
 
@@ -68,5 +68,21 @@ Done when:
 Commit:    one commit for the group
 
 ## Premises
+
+| Premise | Tree | Kind | Verdict | Evidence |
+|---|---|---|---|---|
+| `src/plugins/chat/contract.ts` exports `HEADLESS_NOTE` with today's text `… take each item's recommended pick and list every pick as a Decided notice in your reply. ${AUTO_ANSWER_GATE_CLAUSE}` | wigley-ai-gui@main | tree | holds | `src/plugins/chat/contract.ts` 42–46 |
+| `AUTO_ANSWER_GATE_CLAUSE` is the constant above `HEADLESS_NOTE` and names no notice | wigley-ai-gui@main | tree | holds | `src/plugins/chat/contract.ts` 34–38 |
+| forms' auto-answered result ends on `AUTO_ANSWER_GATE_CLAUSE` too | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/mcp-wording.ts` 14, 41–45 (`NEXT_ON_AUTO_ANSWERED`) |
+| `HEADLESS_NOTE` is what `set_headless` returns and what a session starting headless gets | wigley-ai-gui@main | tree | holds | `src/plugins/chat/main/set-headless-tool.ts` 59; `src/plugins/chat/main/chat-sessions.ts` 3668 (also used by `src/plugins/workflow/contract.ts` 936 and `src/plugins/workflow/main/headless-line.ts` 55, which hold no literal of its text) |
+| `OPEN_AUDIO_PICKER_OFFLINE.result` in `src/plugins/audio-picker/main/tool-definitions.ts` holds today's text `… Take each moment's recommended candidate, wire it as its play, volume and pitch say, and list every pick as a Decided notice in your reply.` | wigley-ai-gui@main | tree | holds | `src/plugins/audio-picker/main/tool-definitions.ts` 173–178 |
+| `start.test.ts` case around line 457 asserts the audio-picker offline answer as a literal | wigley-ai-gui@main | tree | holds | `src/plugins/audio-picker/main/start.test.ts` 442–457 |
+| the first `fallbackLines` entry in `worker-note.ts` reads `… settle single items from research as Decided notices and pass the rest to the user, …`, the rest unchanged from `send_back_round:` | wigley-ai-gui@main | tree | holds | `src/plugins/managers/main/worker-note.ts` 12–13 |
+| `worker-note.test.ts` `FALLBACK` (line 15) holds the first line as a literal with `"Docs"` as title | wigley-ai-gui@main | tree | holds | `src/plugins/managers/main/worker-note.test.ts` 14–15 |
+| `set-headless-tool.test.ts` and `chat-sessions.test.ts` import `HEADLESS_NOTE` from `../contract` and hold no literal of its text | wigley-ai-gui@main | tree | holds | `src/plugins/chat/main/set-headless-tool.test.ts` 2; `src/plugins/chat/main/chat-sessions.test.ts` 69; neither matches `headless until` or `Decided notice` |
+| forms' copies (`ask_round` offline answer, `NEXT_ON_AUTO_ANSWERED`) exist and are 02's | wigley-ai-gui@main / plan | tree+sibling | holds | `src/plugins/forms/main/tool-definitions.ts` 615; `src/plugins/forms/main/mcp-wording.ts` 41–45; `02-forms-main.md` 88–90 promises both |
+| outside `src/plugins/forms/` and `src/contracts/agent-forms.ts`, the only `.ts` hits for `Decided notice` under `src` are this task's five files, so the Done-when grep goes empty after the three edits | wigley-ai-gui@main | tree | holds | `git grep "Decided notice"` at 343c78b89: `src/plugins/chat/contract.ts` 45, `src/plugins/audio-picker/main/tool-definitions.ts` 175, `src/plugins/audio-picker/main/start.test.ts` 457, `src/plugins/managers/main/worker-note.ts` 13, `src/plugins/managers/main/worker-note.test.ts` 15; no non-`.ts` hit outside forms |
+| `npm run typecheck`, `npm run lint` and `npm test` (vitest, path filters) exist | wigley-ai-gui@main | tree | holds | `package.json` 17, 22, 23 |
+| plan.md § Where each notice payload goes has rows "Headless auto-picked answers" and "A manager's settle" | plan | sibling | holds | `plan.md` § Design Overview table |
 
 ## Proof

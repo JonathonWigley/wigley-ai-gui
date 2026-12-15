@@ -34,7 +34,8 @@ Produces:  `QuestionCardInput` in `src/shared/page/ui/question-card.ts` with no 
 ## What goes
 
 - **Question card** (`question-card.ts`): `NoticeLine`, `QuestionCardInput.notices`, `NOTICE_TONES`,
-  `appendNotices` and its call; the header comment (line ~72) drops "and notice lines". `question-card.css`: the
+  `appendNotices` and its call, and the `type TagTone` import (line 5), whose only use is `NOTICE_TONES`; the header
+  comment (line ~72) drops "and notice lines". `question-card.css`: the
   `.ui-question-card-notices`, `.ui-question-card-notice`, `.ui-question-card-notice-title` and
   `.ui-question-card-notice-context` rules, and "then the notice lines" in the header comment.
 - **Kit contract** (`kit.d.ts`): `KitNoticeLine`, `KitQuestionCardInput.notices`; the `questionCard` comment becomes
@@ -92,9 +93,11 @@ Change:
 - `judge-model.test.ts`: `conversationEntries_MapsEvidence_AFormKeepsEveryQuestionNoticeAndField` becomes
   `conversationEntries_MapsEvidence_AFormKeepsEveryQuestionAndField`; the `NOTICE` fixture and its expected `notices`
   go.
-- `doc-trial-cli.test.ts`: `NOTICE_JSON` / `NOTICE_VALUE` leave the form-item fixtures (~100, ~161). In the
-  failure table that starts at "a refusal" (~586): row "a form question with no rationale" (~825) drops
-  `NOTICE_JSON` from its items; row "a notice with no context" (~880) becomes "a notice form item", whose items are
+- `doc-trial-cli.test.ts`: `NOTICE_JSON` (defined ~99) and `NOTICE_VALUE` (defined ~262) go, and every use drops it
+  from its items or expected value: ~161, ~331, the success case at ~1142 / ~1177, and the failure rows "a form
+  question with no rationale" (~829), "an unknown recommend_action" (~842), "a choice with no recommended" (~859) and
+  "a choice with no action" (~873) (measured at plan time, re-verify with `grep -n 'NOTICE_JSON\|NOTICE_VALUE'`). In
+  the failure table that starts at "a refusal" (~586): row "a notice with no context" (~880) becomes "a notice form item", whose items are
   `[FORM_QUESTION_JSON, { kind: 'notice', badge: 'Decided', title: 'x', context: '' }]` and whose `kind: Error`
   message names `evidence[3].form.items[1].kind` in the shape the neighbouring rows use (the exact wording is
   `requireWord`'s, read from the code).
@@ -106,12 +109,44 @@ Change:
 - `npm run typecheck` and `npm run lint` pass.
 - `npm test -- src/shared/page src/plugins/gallery src/plugins/labels` passes.
 - `git grep -n -i notice -- src/shared/page/ui/question-card.ts src/shared/page/ui/question-card.css src/shared/page/ui/question-card.test.ts src/shared/page/layout-host src/plugins/gallery src/plugins/labels`
-  prints only the "a notice form item" row in `doc-trial-cli.test.ts`. (`src/shared/page/ui/memory-review-card*` is
+  prints only the "a notice form item" row in `doc-trial-cli.test.ts` and the unity-pool notice sample in
+  `src/plugins/gallery/page/gallery-view.ts` `untestedFindingCard` (~959-968, another mechanism, out of scope). (`src/shared/page/ui/memory-review-card*` is
   left out of the grep on purpose: its "Decided" lead is a memory review's, not a notice.)
 - Live checks: none of its own; 11 (Final verification) covers the run.
 
 Commit:    one commit for the group
 
 ## Premises
+
+| Premise | Tree | Kind | Verdict | Evidence |
+|---|---|---|---|---|
+| All 16 files under Files exist | wigley-ai-gui@main | tree | holds | each `git show 343c78b89:<path>` resolves |
+| `NoticeLine` and `QuestionCardInput.notices` in question-card.ts | wigley-ai-gui@main | tree | holds | `src/shared/page/ui/question-card.ts` 20–24, 37 |
+| `NOTICE_TONES` in question-card.ts | wigley-ai-gui@main | tree | holds | `src/shared/page/ui/question-card.ts` 59–63; its only `TagTone` use, so the `type TagTone` import on line 5 is left unused once it goes (not listed under What goes) |
+| `appendNotices` and its call | wigley-ai-gui@main | tree | holds | `src/shared/page/ui/question-card.ts` 100–102 (call), 248–275 (function) |
+| Header comment ~72 says "and notice lines" | wigley-ai-gui@main | tree | holds | `src/shared/page/ui/question-card.ts` 71–73 |
+| CSS rules `.ui-question-card-notices`, `-notice`, `-notice-title`, `-notice-context` and "then the notice lines" in the header | wigley-ai-gui@main | tree | holds | `src/shared/page/ui/question-card.css` 4, 106, 115, 123, 131 |
+| `KitNoticeLine` and `KitQuestionCardInput.notices` in kit.d.ts | wigley-ai-gui@main | tree | holds | `src/shared/page/layout-host/kit.d.ts` 256–260, 273 |
+| `questionCard` comment in kit.d.ts names notice lines | wigley-ai-gui@main | tree | holds | `src/shared/page/layout-host/kit.d.ts` 381–383 |
+| Gallery `questionCardSample` has two `notices` inputs and a comment naming "two notices" | wigley-ai-gui@main | tree | holds | `src/plugins/gallery/page/gallery-view.ts` 1127–1128, 1158, 1187 |
+| `EvidenceFormItem` has a `{ kind: 'notice'; … }` variant (~110) | wigley-ai-gui@main | tree | holds | `src/plugins/labels/contract.ts` 110 |
+| `FORM_ITEM_KINDS` is `['question', 'notice']` and `readFormItem` has a notice branch | wigley-ai-gui@main | tree | holds | `src/plugins/labels/main/doc-trial-cli.ts` 122–125, 606–613 |
+| A `kind: 'notice'` item then fails the existing `requireWord` check | wigley-ai-gui@main | tree | holds | `src/plugins/labels/main/doc-trial-cli.ts` 604, 787–797: `requireWord` throws `MissingField(at)`, the same error the neighbouring rows' "printed a reply missing <at>" messages come from |
+| selftest-fixture notice variant (~63), comment (~238), summary (~250), sample notice item (~304) | wigley-ai-gui@main | tree | holds | `src/plugins/labels/main/selftest-fixture.ts` 63, 238, 250, 303–308 |
+| `formInput` in judge-model.ts builds `{ questions, notices }` | wigley-ai-gui@main | tree | holds | `src/plugins/labels/page/judge-model.ts` 207–235 |
+| Labels `layout.d.ts` imports `KitNoticeLine` and has `FormInput.notices` | wigley-ai-gui@main | tree | holds | `src/plugins/labels/layouts/layout.d.ts` 3, 227, 237 |
+| Labels `formCards` draws notices (on the last card, or a count card with no question) | wigley-ai-gui@main | tree | holds | `src/plugins/labels/layouts/default/layout.js` 372–397; `FormInput.questions` items carry no `notices`, so passing a question as is fits `KitQuestionCardInput` once `notices` goes |
+| No other caller passes `notices` to `questionCard` | wigley-ai-gui@main | tree | holds | `git grep "questionCard("` lists only `src/shared/page/layout-host/base-kit.ts` 334 (pass-through), gallery, the Labels layout and tests; no other file imports `NoticeLine` or `KitNoticeLine` |
+| The forms layout's `NOTICE_TONES` is 01's | plan | sibling | holds | `01-forms-page.md` Files lists `src/plugins/forms/layouts/default/layout.js`; line 108 removes `NOTICE_TONES` |
+| doc-trial stops writing `kind: 'notice'` items (08) | plan | sibling | holds | `08-doc-trial.md` Produces and What goes: `_ask_round_items` returns `kind: "question"` items only; old notices yield none |
+| question-card.test row "notices with and without context" and test name `questionCard_Input_DrawsHeadHeadlineContextChoicesNotices` | wigley-ai-gui@main | tree | holds | `src/shared/page/ui/question-card.test.ts` 275, 303 |
+| Row "the plain question" has a `notices` input and four `ul.ui-question-card-notices` lines; row "an empty context and no notices"; `card()` default `notices: []` (~52) | wigley-ai-gui@main | tree | holds | `src/shared/page/ui/question-card.test.ts` 52, 108–125, 128 |
+| base-kit.test question input has `notices: []` (~77) | wigley-ai-gui@main | tree | holds | `src/shared/page/layout-host/base-kit.test.ts` 77 |
+| kit-builders.test-d imports `NoticeLine`, `KitNoticeLine` and has the `expectTypeOf<KitNoticeLine>` line | wigley-ai-gui@main | tree | holds | `src/shared/page/layout-host/kit-builders.test-d.ts` 8, 21, 44 |
+| judge-model.test has `conversationEntries_MapsEvidence_AFormKeepsEveryQuestionNoticeAndField`, a `NOTICE` fixture and expected `notices` | wigley-ai-gui@main | tree | holds | `src/plugins/labels/page/judge-model.test.ts` 88–93, 190–192, 217 |
+| doc-trial-cli.test: `NOTICE_JSON` / `NOTICE_VALUE` sit at ~100 and ~161, and the rows to change are "a form question with no rationale" (~825) and "a notice with no context" (~880) | wigley-ai-gui@main | tree | false | `src/plugins/labels/main/doc-trial-cli.test.ts`: `NOTICE_JSON` is defined at 99 and used at 161, 829, 842, 859, 873, 885 and 1142; `NOTICE_VALUE` is defined at 262 and used at 331 and 1177. The rows "an unknown recommend_action" (842), "a choice with no recommended" (859), "a choice with no action" (873) and the success case at 1142/1177 also pass the notice and are not named in Tests |
+| Failure table starts at "a refusal" (~586); row "a notice with no context" message names `evidence[3].form.items[1].context` | wigley-ai-gui@main | tree | holds | `src/plugins/labels/main/doc-trial-cli.test.ts` 586, 881–888 |
+| selftest-fixture.test `show_Example_HoldsItsEvidenceAndItsJudgeText` expects a notice item (~319) | wigley-ai-gui@main | tree | holds | `src/plugins/labels/main/selftest-fixture.test.ts` 285 (test), 319 (notice item) |
+| Done when: the `git grep -n -i notice` over the named paths prints only the "a notice form item" row | wigley-ai-gui@main | tree | false | `src/plugins/gallery/page/gallery-view.ts` 959, 961, 963, 968: `untestedFindingCard`'s sample text ("Name the clone in every pool notice.", "pool notice: names the holder", "A notice left the clone out…") matches and stays, since it is a unity-pool notice sample and out of scope |
 
 ## Proof

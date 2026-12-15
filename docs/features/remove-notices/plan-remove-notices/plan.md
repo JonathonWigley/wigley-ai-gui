@@ -117,7 +117,7 @@ Shared names more than one task uses:
 - **Factory tier value** `auto` (was `notice`), in `factory.json` `kinds[].tier`, the ai ledger's entries, and the
   app Factory plugin's reader (05 and 09 agree on it). A ledger line with `tier: "notice"` reads as `auto`.
 - **Saved round files** (`~/.agents/wigley-forms/rounds/*.json`): after 02 they hold no `notices` or
-  `notice_comments`; `settle_audit_due` and `settle_audit_posted` stay. Readers in 06, 07, 08 and 09 drop every read
+  `notice_comments`; `settle_audit_due` and `settle_audit_posted` stay. Readers in 06, 07, 08, 09 and 12 drop every read
   of the two notice fields and keep the settle-audit fields.
 - **Forms result shape** returned to agents: no `notices`, no `notice_comments`; a settled entry holds
   `settled_by: 'reviewer'` and no `override`.
@@ -127,7 +127,7 @@ Shared names more than one task uses:
   `notices` count; `reviewed.md` and `ledger.py review --clear --listed` go; the schema string stays
   `factory.report/2`; the CLI flag is `--tier auto`.
 - **Offline answer of `ask_round`** (the app closed, no form shown), in `src/plugins/forms/main/tool-definitions.ts`
-  (02) and quoted in doc-trial's `platform/claude.md` (08): `The app is closed, so no form was shown. Take each item's
+  (13) and quoted in doc-trial's `platform/claude.md` (08): `The app is closed, so no form was shown. Take each item's
   recommended pick.`
 - **doc-trial evidence**: with notice items gone, `evidence_sha` changes for old transcripts whose forms held notices,
   so a regrade re-judges them (accepted: no backwards compatibility). Evidence `form.items[].kind` is `question` only:
@@ -144,7 +144,11 @@ No new files.
 > `wigley:make` ticks a box once its group is committed and proved, and sets `Status: done` in the
 > task document in the same change. The run is done when every box is ticked.
 
-Critical path: 01 → 02 → 10
+Critical path: 01 → 02 → 13 → 10 → 11
+
+The ai factory suite fails between 07's commit and 12's (12 restores it); the test gate runs after every group.
+Land the ai branch before or with the app branch: after 03, Labels refuses a `kind: 'notice'` evidence item, which 08
+stops writing.
 
 ### Wave 1
 - [ ] [Forms page and shared card UI drop the notice](01-forms-page.md)
@@ -161,6 +165,9 @@ Critical path: 01 → 02 → 10
 - [ ] [Factory tracks stop reading notices](12-ai-factory-tracks.md) — after 07
 
 ### Wave 3
+- [ ] [Forms agent-facing text and self-test drop the notice](13-forms-agent-text.md) — after 02
+
+### Wave 4
 - [ ] [Doc re-read](10-doc-re-read.md)
 - [ ] [Final verification](11-final-verification.md)
 
