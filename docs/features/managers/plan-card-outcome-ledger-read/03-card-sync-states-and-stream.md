@@ -1,6 +1,6 @@
 # 03 — Card sync: ledger states and the outcome stream
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · async event lifecycle across reads, renames and dispose
 Wave: 2 · Depends on: 02
