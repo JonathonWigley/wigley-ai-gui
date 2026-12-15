@@ -77,7 +77,7 @@ import {
   cardChangesOf,
   isFormWithUser,
 } from './card-moves';
-import { createCardSync } from './card-sync';
+import { type BoardRead, createCardSync } from './card-sync';
 import { createCompletionNotice } from './completion-notice';
 import { registerDemoSteps } from './demo-steps';
 import { createDomainBlocks, type DomainBlocks } from './domain-blocks';
@@ -234,11 +234,6 @@ function reviewEventOf(
   }
   const wasUnderReview = from === 'held' || from === 'revising';
   return wasUnderReview ? { kind: 'stageReleased' } : null;
-}
-
-// Every item of every ledger the snapshot read.
-function everyItemOf(snapshot: InitiativesSnapshot): Initiative[] {
-  return snapshot.ledgers.flatMap((ledger) => ledger.initiatives);
 }
 
 // The receipt's message among the row's mail when this is the row's first receipt of it; null otherwise.
@@ -894,6 +889,16 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       return owners.length === 1 ? owners[0][0] : null;
     };
 
+    // The snapshot as the card sync reads it, owned ledgers being those a real manager row of this app owns.
+    const boardReadOf = (snapshot: InitiativesSnapshot): BoardRead => ({
+      ledgers: snapshot.ledgers,
+      owned: new Set(
+        Object.values(
+          ledgerByRow(snapshot, real, [...rows.all().values()], moving),
+        ).flat(),
+      ),
+    });
+
     // The one board writer and the one card sync; every board write of the part goes through them.
     const writer = createBoardWriter({
       processes,
@@ -939,7 +944,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         if (snapshot.listed) {
           listedInitiatives = snapshot;
           domainRebind.listed();
-          cardSync.read(everyItemOf(snapshot));
+          cardSync.read(boardReadOf(snapshot));
         }
         publishInitiatives();
         setBases();
@@ -1630,8 +1635,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       return isAllPushed(facts);
     };
 
-    // A linked worker's pushed `result` to its real manager, at the manager's first receipt of it, closes its cards and
-    // posts the completion notice for the cards whose close was written.
+    // A linked worker's pushed `result` to its real manager, at the manager's first receipt of it, closes its cards
+    // through the completion notice, which posts a card's notice once its close is written.
     const resultHeard = async (receipt: Receipt): Promise<void> => {
       const managerRow = receipt.rowId;
       const isManagersOwnReceipt =
@@ -1679,22 +1684,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           .rowsOf(card)
           .every((row) => row === workerRow || rows.get(row) === undefined),
       );
-      const text = message.body;
-      const outcomes = await Promise.all(
-        closing.map((card) =>
-          cardSync.event({ card, kind: 'close', evidence: text }),
-        ),
-      );
-      if (isStopped) {
-        return;
-      }
-      const written = closing.filter(
-        (_card, at) => outcomes[at].kind === 'written',
-      );
       await completionNotice.result(workerRow, {
-        text,
+        text: message.body,
         managerRow,
-        cards: written,
+        cards: closing,
       });
     };
     api.events.on('mailbox.receipt', (receipt) => {
@@ -1890,7 +1883,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           reconcileFormCardWaits();
           cardSync.start();
           // The sync drops every read before its start.
-          cardSync.read(everyItemOf(listedInitiatives));
+          cardSync.read(boardReadOf(listedInitiatives));
           resetList = startResetList();
         });
       });

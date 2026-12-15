@@ -21,8 +21,8 @@ export interface CompletionNoticeDeps {
   log: PluginLog;
 }
 
-// `cards` are the cards whose close the pushed result wrote. `result` resolves once the notice is posted, before the
-// install card's write settles.
+// `cards` are the cards the pushed result closes. `result` resolves once every close settled, before the install card's
+// write settles.
 export interface CompletionNotice {
   result(
     workerRow: string,
@@ -34,52 +34,69 @@ export interface CompletionNotice {
   ): Promise<void>;
 }
 
-// The app's completion line in the manager's chat for a linked worker's pushed result, and the install card its
-// `You need to:` line asks for; nothing when the result closes no card.
+// Closes each card on a linked worker's pushed result and posts the app's completion line in the manager's chat once
+// that close is written, on its first try or later; the first line posted opens the install card the result's
+// `You need to:` line asks for.
 export function createCompletionNotice(
   deps: CompletionNoticeDeps,
 ): CompletionNotice {
   const { log } = deps;
+
+  const postFinished = (
+    workerRow: string,
+    managerRow: string,
+    card: CardId,
+    text: string,
+    install: string | null,
+  ) => {
+    const line = completionText(
+      cardLabel(card, deps.initiative(card)),
+      deps.workerTitle(workerRow),
+      text,
+      install,
+    );
+    try {
+      deps.post(managerRow, line);
+    } catch (error) {
+      log(
+        `completion notice: not posted to ${managerRow}: ${errorText(error)}`,
+      );
+    }
+    try {
+      deps.mark(managerRow);
+    } catch (error) {
+      log(`completion notice: ${managerRow} not marked: ${errorText(error)}`);
+    }
+    if (install === null) {
+      return;
+    }
+    void deps.sync
+      .event({ card, kind: 'install', text: install })
+      .then((outcome) => {
+        if (outcome.kind !== 'written') {
+          log(`completion notice: install card for ${card} ${outcome.kind}`);
+        }
+      });
+  };
+
   return {
     async result(workerRow, { text, managerRow, cards }) {
-      const [firstCard] = cards;
-      if (firstCard === undefined) {
-        return;
-      }
-      const installCard = installNeededOf(text);
-      const labels = cards.map((card) =>
-        cardLabel(card, deps.initiative(card)),
-      );
-      const line = completionText(
-        labels,
-        deps.workerTitle(workerRow),
-        text,
-        installCard,
-      );
-      try {
-        deps.post(managerRow, line);
-      } catch (error) {
-        log(
-          `completion notice: not posted to ${managerRow}: ${errorText(error)}`,
-        );
-      }
-      try {
-        deps.mark(managerRow);
-      } catch (error) {
-        log(`completion notice: ${managerRow} not marked: ${errorText(error)}`);
-      }
-      if (installCard === null) {
-        return;
-      }
-      void deps.sync
-        .event({ card: firstCard, kind: 'install', text: installCard })
-        .then((outcome) => {
+      let installOwed = installNeededOf(text);
+      await Promise.all(
+        cards.map(async (card) => {
+          const outcome = await deps.sync.event({
+            card,
+            kind: 'close',
+            evidence: text,
+          });
           if (outcome.kind !== 'written') {
-            log(
-              `completion notice: install card for ${firstCard} ${outcome.kind}`,
-            );
+            return;
           }
-        });
+          const install = installOwed;
+          installOwed = null;
+          postFinished(workerRow, managerRow, card, text, install);
+        }),
+      );
     },
   };
 }
@@ -105,7 +122,7 @@ export function installNeededOf(text: string): string | null {
 }
 
 export function completionText(
-  labels: readonly string[],
+  label: string,
   worker: string,
   resultText: string,
   install: string | null,
@@ -115,9 +132,11 @@ export function completionText(
     .map((line) => line.trim())
     .find((line) => line !== '');
   return [
-    `Finished: ${labels.join('; ')} — ${worker}.`,
+    `Finished: ${label} — ${worker}.`,
     ...(summary === undefined ? [] : [cutToCodePoints(summary, SUMMARY_MAX)]),
-    ...(install === null ? [] : [`An install card waits on you: ${install}.`]),
+    ...(install === null
+      ? []
+      : [`An install card is being opened: ${install}.`]),
   ].join('\n');
 }
 

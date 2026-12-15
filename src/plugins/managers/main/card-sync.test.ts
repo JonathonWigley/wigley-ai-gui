@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { EventData, SendResult } from '../../mailbox/contract';
-import type {
-  CardId,
-  CardMove,
-  HeldWaits,
-  HeldWaitsKind,
-  Initiative,
+import {
+  type CardId,
+  type CardMove,
+  cardRefOf,
+  type HeldWaits,
+  type HeldWaitsKind,
+  type Initiative,
 } from '../contract';
 import type { WriteOutcome } from './board-writer';
 import { type CardEvent, createCardSync } from './card-sync';
@@ -67,8 +68,20 @@ function setUp(saved: WantsRecord = NONE) {
       logs.push(line);
     },
   });
+  // Reads `reads` as one snapshot covering `managers`, the one owned ledger, and each ledger a card of it sits on.
   const read = async (reads: Reads) => {
-    sync.read(Object.values(reads));
+    const ledgers = new Map<string, Initiative[]>([['managers', []]]);
+    for (const item of Object.values(reads)) {
+      const ledger = cardRefOf(item.id)?.ledger ?? '';
+      ledgers.set(ledger, [...(ledgers.get(ledger) ?? []), item]);
+    }
+    sync.read({
+      ledgers: [...ledgers].map(([ledger, initiatives]) => ({
+        ledger,
+        initiatives,
+      })),
+      owned: new Set(['managers']),
+    });
     await flush();
   };
   const forgetCalls = () => {
@@ -163,7 +176,8 @@ async function started(setup: Setup) {
 }
 
 describe('createCardSync', () => {
-  // Breaks if a want change or an event writes before the wiring's restore and first reconcile are done.
+  // Breaks if a want change or an event writes before the wiring's restore and first reconcile are done, or the start
+  // sends a want ahead of the first read.
   it('sync_HoldsEverythingUntilStart', async () => {
     const { sync, writes, read } = setUp();
     sync.link('w', [A]);
@@ -173,33 +187,60 @@ describe('createCardSync', () => {
 
     sync.start();
     await flush();
+    const atStart = [...writes];
+    await read({ [A]: shown(A) });
 
-    expect({ before, after: writes, outcome: await outcome }).toEqual({
+    expect({ before, atStart, after: writes, outcome: await outcome }).toEqual({
       before: [],
-      after: [link(A, 'w'), close(A)],
+      atStart: [close(A)],
+      after: [close(A), link(A, 'w')],
       outcome: written(A),
     });
   });
 
+  // Breaks if a want change resends what the card's last read shows, sends less than every move with no read, drops a
+  // pending clear the last read predates, resends a held move, or skips a card no read covers.
   it.each<{
     case: string;
     given: (setup: Setup) => void;
+    // A read after the start, before the act.
+    read?: Reads;
     act: (setup: Setup) => void;
     writes: CardMove[];
     isSaved: boolean;
   }>([
     {
-      case: 'a new link sends the card’s other link too',
+      case: 'a new link with no read yet sends every move of the card',
       given: ({ sync }) => sync.link('v', [A]),
       act: ({ sync }) => sync.link('w', [A]),
       writes: [link(A, 'v'), link(A, 'w')],
       isSaved: true,
     },
     {
-      case: 'a waits want sends with the link',
+      case: 'a new link sends only what the last read lacks',
+      given: ({ sync }) => sync.link('v', [A]),
+      read: { [A]: shown(A, { rows: ['v'] }) },
+      act: ({ sync }) => sync.link('w', [A]),
+      writes: [link(A, 'w')],
+      isSaved: true,
+    },
+    {
+      case: 'a waits want the last read lacks',
       given: ({ sync }) => sync.link('w', [A]),
+      read: { [A]: shown(A, { rows: ['w'] }) },
       act: ({ sync }) => sync.setWaits('stage', A, REVIEW),
-      writes: [link(A, 'w'), waits(A, REVIEW)],
+      writes: [waits(A, REVIEW)],
+      isSaved: true,
+    },
+    {
+      case: 'an ended want sends its clear though the last read lacks the mark',
+      given: ({ sync }) => {
+        sync.link('w', [A]);
+        sync.setWaits('stage', A, REVIEW);
+      },
+      read: { [A]: shown(A, { rows: ['w'] }) },
+      act: ({ sync }) => sync.setWaits('stage', A, null),
+      writes: [clear(A, 'review')],
       isSaved: true,
     },
     {
@@ -208,6 +249,7 @@ describe('createCardSync', () => {
         script.push(notYet(A));
         sync.link('w', [A]);
       },
+      read: {},
       act: ({ sync }) => sync.setWaits('stage', A, REVIEW),
       writes: [waits(A, REVIEW)],
       isSaved: true,
@@ -219,10 +261,21 @@ describe('createCardSync', () => {
       writes: [],
       isSaved: false,
     },
-  ])('wantChange_SendsEveryMoveOfTheCard ($case)', async (row) => {
+    {
+      case: 'a card no read covers is sent every move',
+      given: ({ sync }) => sync.link('w', [X]),
+      read: {},
+      act: ({ sync }) => sync.setWaits('stage', X, REVIEW),
+      writes: [link(X, 'w'), waits(X, REVIEW)],
+      isSaved: true,
+    },
+  ])('wantChange_SendsWhatTheLastReadLacks ($case)', async (row) => {
     const setup = setUp();
     row.given(setup);
     await started(setup);
+    if (row.read !== undefined) {
+      await setup.read(row.read);
+    }
     setup.forgetCalls();
 
     row.act(setup);
@@ -234,8 +287,15 @@ describe('createCardSync', () => {
     });
   });
 
-  // Breaks if the sync sends only on a want change, trusting the first answer over a read that lags it.
-  it.each<{ case: string; reads: Reads[]; writes: CardMove[][] }>([
+  // Breaks if the sync sends only on a want change, trusting the first answer over a read that lags it; judges a card
+  // against a read that does not cover its ledger; or clears a stray mark on a ledger this app's managers do not own.
+  it.each<{
+    case: string;
+    // The card `w` is linked to, A by default.
+    card?: CardId;
+    reads: Reads[];
+    writes: CardMove[][];
+  }>([
     {
       case: 'a lagging read resends once, then the read shows it',
       reads: [{ [A]: shown(A) }, { [A]: shown(A, { rows: ['w'] }) }],
@@ -279,9 +339,44 @@ describe('createCardSync', () => {
       reads: [{}],
       writes: [[link(A, 'w')]],
     },
+    {
+      case: 'a held-kind mark on a ledger no own manager owns is left',
+      reads: [
+        {
+          [A]: shown(A, { rows: ['w'] }),
+          [X]: shown(X, { waits: [{ kind: 'review', text: 'R' }] }),
+        },
+      ],
+      writes: [[]],
+    },
+    {
+      case: 'a stray mark on a wanted card of a ledger no own manager owns is left',
+      card: X,
+      reads: [
+        {
+          [X]: shown(X, {
+            rows: ['w'],
+            waits: [{ kind: 'answer', text: 'Q' }],
+          }),
+        },
+      ],
+      writes: [[]],
+    },
+    {
+      case: 'a card no read covers is sent its moves at the first read only',
+      card: X,
+      reads: [{}, {}, { [X]: shown(X) }],
+      writes: [[link(X, 'w')], [], [link(X, 'w')]],
+    },
+    {
+      case: 'a ledger dropping out of the read stops the resends',
+      card: X,
+      reads: [{ [X]: shown(X) }, {}],
+      writes: [[link(X, 'w')], []],
+    },
   ])('read_ResendsWhatTheReadLacks ($case)', async (row) => {
     const setup = setUp();
-    setup.sync.link('w', [A]);
+    setup.sync.link('w', [row.card ?? A]);
     await started(setup);
 
     const writes: CardMove[][] = [];
@@ -396,6 +491,8 @@ describe('createCardSync', () => {
     setup.script.push(...row.script);
 
     await started(setup);
+    // The first read sends what each card lacks.
+    await setup.read({});
     for (const reads of row.reads) {
       await setup.read(reads);
     }
@@ -413,6 +510,7 @@ describe('createCardSync', () => {
     });
   });
 
+  // Breaks if an event resolves on a not-yet or failed try the sync sends again, or a later outcome never reaches it.
   it.each<{
     case: string;
     event: CardEvent;
@@ -476,7 +574,7 @@ describe('createCardSync', () => {
         { [A]: shown(A, { updated: 't1' }) },
         { [A]: shown(A, { updated: 't1' }) },
       ],
-      outcomes: [notYet(A)],
+      outcomes: [written(A)],
       writes: [close(A), close(A)],
       logs: [`card sync: close on ${A} later written`],
     },
@@ -485,7 +583,7 @@ describe('createCardSync', () => {
       event: close(A),
       script: [FAILED, written(A)],
       reads: [{}],
-      outcomes: [FAILED],
+      outcomes: [written(A)],
       writes: [close(A), close(A)],
       logs: [`card sync: close on ${A} later written`],
     },
@@ -494,7 +592,7 @@ describe('createCardSync', () => {
       event: close(A),
       script: [FAILED, FAILED, FAILED, written(A)],
       reads: [{}, {}, {}],
-      outcomes: [FAILED],
+      outcomes: [written(A)],
       writes: [close(A), close(A), close(A), close(A)],
       logs: [
         `card sync: close on ${A} later failed`,
@@ -507,11 +605,11 @@ describe('createCardSync', () => {
       script: [notYet(A), written(A)],
       second: close(A),
       reads: [{ [A]: shown(A, { updated: 't1' }) }],
-      outcomes: [notYet(A), written(A)],
+      outcomes: [written(A), written(A)],
       writes: [close(A), close(A)],
       logs: [`card sync: close on ${A} later written`],
     },
-  ])('event_ResolvesWithItsFirstOutcome ($case)', async (row) => {
+  ])('event_ResolvesOnceItSettles ($case)', async (row) => {
     const setup = setUp();
     setup.script.push(...row.script);
     await started(setup);
@@ -577,7 +675,14 @@ describe('createCardSync', () => {
       isStarted: true,
       script: [notYet(A)],
       sent: [close(A), close(A)],
-      outcomes: [notYet(A), STOPPED],
+      outcomes: [STOPPED, STOPPED],
+    },
+    {
+      case: 'a failed event awaiting its resend',
+      isStarted: true,
+      script: [FAILED],
+      sent: [close(A)],
+      outcomes: [STOPPED],
     },
   ])('dispose_ResolvesWhatIsOwedFailed ($case)', async (row) => {
     const setup = setUp();
@@ -602,6 +707,7 @@ describe('createCardSync', () => {
     setup.script.push(notYet(A), notYet(A));
     setup.sync.link('w', [A]);
     await started(setup);
+    await setup.read({});
     void setup.sync.event(close(A));
     await flush();
     setup.forgetCalls();
@@ -632,6 +738,7 @@ describe('createCardSync', () => {
         setup.script.push(refused(A));
         setup.sync.link('w', [A]);
         await started(setup);
+        await setup.read({});
       },
       rows: {},
       logs: [],
@@ -679,6 +786,7 @@ describe('createCardSync', () => {
     setup.sync.restore(() => true);
 
     await started(setup);
+    await setup.read({});
 
     expect({ writes: setup.writes, last: setup.saves.at(-1) }).toEqual({
       writes: [unlink(A, 'g'), clear(A, 'input')],

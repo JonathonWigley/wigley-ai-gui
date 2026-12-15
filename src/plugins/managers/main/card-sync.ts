@@ -5,6 +5,7 @@ import type { MailboxMainExports } from '../../mailbox/contract';
 import {
   type CardId,
   type CardMove,
+  cardRefOf,
   type Initiative,
   isHeldWaitsKind,
 } from '../contract';
@@ -18,11 +19,18 @@ export type CardEvent = Extract<
   { kind: 'start' | 'close' | 'install' }
 >;
 
-// Nothing is written before `start`; `event` resolves with the event's first outcome, whatever it is.
+// One listed snapshot: every ledger whose show read, with its items, and the ledgers this app's own managers own.
+export interface BoardRead {
+  ledgers: readonly { ledger: string; initiatives: readonly Initiative[] }[];
+  owned: ReadonlySet<string>;
+}
+
+// Nothing is written before `start`, and the first read after it sends what each card lacks.
 export interface CardSync {
+  // Resolves once the event settles `written`, `unchanged` or `refused`, or `failed` at dispose.
   event(move: CardEvent): Promise<WriteOutcome>;
-  // `initiatives` is every item of a listed snapshot: a card it lacks reads as unread and is sent every move it wants.
-  read(initiatives: readonly Initiative[]): void;
+  // A card is judged only against a read covering its ledger; strays are cleared only on an owned ledger.
+  read(board: BoardRead): void;
   rename(renamed: ReadonlyMap<CardId, CardId>): void;
   start(): void;
 }
@@ -42,7 +50,7 @@ interface PendingEvent {
   move: CardEvent;
   state: 'waiting' | 'running' | 'held' | 'failed';
   updated: string | null;
-  // Each caller still owed the event's next outcome.
+  // Each caller still owed the event's settled outcome.
   waiters: ((outcome: WriteOutcome) => void)[];
   isResent: boolean;
   // The outcome kind of the last `later` line, so a repeat of it logs once.
@@ -61,7 +69,11 @@ export function createCardSync(deps: {
   const running: Pending[] = [];
   const held: Pending[] = [];
   const events: PendingEvent[] = [];
-  const lastUpdated = new Map<CardId, string>();
+  // Every item of the last read, and each ledger it covered with whether this app's managers own it.
+  const lastShown = new Map<CardId, Initiative>();
+  const covered = new Map<string, boolean>();
+  // Cards whose wants changed before the start; the first read sends one no read covers its moves.
+  const owed = new Set<CardId>();
   let started = false;
   let disposed = false;
 
@@ -98,14 +110,33 @@ export function createCardSync(deps: {
     });
   };
 
+  // Whether this app's managers own the ledger of `card`; undefined when the last read did not cover it.
+  const coverOf = (card: CardId): boolean | undefined => {
+    const ledger = cardRefOf(card)?.ledger;
+    return ledger === undefined ? undefined : covered.get(ledger);
+  };
+
+  // What `card` lacks against its last read: every move it wants when no read covers it or the read lacks it.
+  const lackingOf = (card: CardId): CardMove[] => {
+    const isOwned = coverOf(card);
+    return isOwned === undefined
+      ? wants.movesOf(card)
+      : wants.lacking(card, lastShown.get(card), isOwned);
+  };
+
+  // A pending unlink or clear goes out whatever the last read shows, since it may predate the move it ends.
   const changed = (cards: readonly CardId[]) => {
     if (cards.length === 0 || disposed) {
       return;
     }
     save();
-    if (started) {
-      send(cards.flatMap((card) => wants.movesOf(card)));
+    if (!started) {
+      for (const card of cards) {
+        owed.add(card);
+      }
+      return;
     }
+    send(cards.flatMap((card) => [...lackingOf(card), ...wants.endsOf(card)]));
   };
 
   const tellManager = (
@@ -174,7 +205,7 @@ export function createCardSync(deps: {
 
   const hold = (move: CardMove) => {
     if (!held.some((each) => isSameMove(each.move, move))) {
-      held.push({ move, updated: lastUpdated.get(move.card) ?? null });
+      held.push({ move, updated: lastShown.get(move.card)?.updated ?? null });
     }
   };
 
@@ -187,11 +218,15 @@ export function createCardSync(deps: {
     });
   };
 
-  const eventAnswered = (pending: PendingEvent, outcome: WriteOutcome) => {
-    const { move } = pending;
+  const settle = (pending: PendingEvent, outcome: WriteOutcome) => {
+    removeItem(events, pending);
     for (const resolve of pending.waiters.splice(0)) {
       resolve(outcome);
     }
+  };
+
+  const eventAnswered = (pending: PendingEvent, outcome: WriteOutcome) => {
+    const { move } = pending;
     if (pending.isResent && pending.lastLogged !== outcome.kind) {
       pending.lastLogged = outcome.kind;
       log(`card sync: ${moveText(move)} on ${move.card} later ${outcome.kind}`);
@@ -200,18 +235,18 @@ export function createCardSync(deps: {
     switch (outcome.kind) {
       case 'written':
       case 'unchanged':
-        removeItem(events, pending);
+        settle(pending, outcome);
         followRenumber(move, outcome.card);
         return;
       case 'not-yet':
         pending.state = 'held';
-        pending.updated = lastUpdated.get(move.card) ?? null;
+        pending.updated = lastShown.get(move.card)?.updated ?? null;
         return;
       case 'failed':
         pending.state = 'failed';
         return;
       case 'refused':
-        removeItem(events, pending);
+        settle(pending, outcome);
         refused(move, outcome.reasons);
         return;
     }
@@ -226,10 +261,13 @@ export function createCardSync(deps: {
       pending.move = renamedMove(pending.move, renamed);
     }
     for (const [from, to] of renamed) {
-      const updated = lastUpdated.get(from);
-      lastUpdated.delete(from);
-      if (updated !== undefined) {
-        lastUpdated.set(to, updated);
+      const shown = lastShown.get(from);
+      lastShown.delete(from);
+      if (shown !== undefined) {
+        lastShown.set(to, shown);
+      }
+      if (owed.delete(from)) {
+        owed.add(to);
       }
     }
     if (isWantsRenamed) {
@@ -237,15 +275,20 @@ export function createCardSync(deps: {
     }
   };
 
-  const read = (initiatives: readonly Initiative[]) => {
+  const read = (board: BoardRead) => {
     if (!started || disposed) {
       return;
     }
-    const reads = new Map<CardId, Initiative>(
-      initiatives.map((initiative) => [initiative.id, initiative]),
-    );
+    lastShown.clear();
+    covered.clear();
+    for (const { ledger, initiatives } of board.ledgers) {
+      covered.set(ledger, board.owned.has(ledger));
+      for (const initiative of initiatives) {
+        lastShown.set(initiative.id, initiative);
+      }
+    }
     const isChanged = (card: CardId, updated: string | null) => {
-      const shown = reads.get(card);
+      const shown = lastShown.get(card);
       return shown !== undefined && shown.updated !== updated;
     };
     for (const pending of [...held]) {
@@ -259,31 +302,25 @@ export function createCardSync(deps: {
         (pending.state === 'held' &&
           isChanged(pending.move.card, pending.updated)),
     );
-    // A held-kind mark no want names is cleared, so its card is visited too.
-    const heldMarked = initiatives
+    // A held-kind mark no want names is cleared on an owned ledger, so its card is visited too.
+    const heldMarked = board.ledgers
+      .filter(({ ledger }) => board.owned.has(ledger))
+      .flatMap(({ initiatives }) => initiatives)
       .filter(({ waits }) => waits.some(({ kind }) => isHeldWaitsKind(kind)))
       .map(({ id }) => id);
-    const cards = [
-      ...new Set([
-        ...wants.cards(),
-        ...events.map(({ move }) => move.card),
-        ...heldMarked,
-      ]),
-    ];
-    for (const card of cards) {
-      const shown = reads.get(card);
-      if (shown !== undefined) {
-        lastUpdated.set(card, shown.updated);
-      }
-    }
+    const cards = [...new Set([...wants.cards(), ...heldMarked])];
     let isRecordChanged = false;
     for (const card of cards) {
-      const shown = reads.get(card);
-      if (wants.dropSettled(card, shown, isSending)) {
+      // A card no read covers is sent its moves once per want change, not at every read.
+      if (coverOf(card) === undefined && !owed.has(card)) {
+        continue;
+      }
+      if (wants.dropSettled(card, lastShown.get(card), isSending)) {
         isRecordChanged = true;
       }
-      send(wants.lacking(card, shown));
+      send(lackingOf(card));
     }
+    owed.clear();
     for (const pending of resent) {
       sendEventOf(pending);
     }
@@ -345,7 +382,6 @@ export function createCardSync(deps: {
         return;
       }
       started = true;
-      send(wants.cards().flatMap((card) => wants.movesOf(card)));
       for (const pending of events) {
         if (pending.state === 'waiting') {
           sendEventOf(pending);
@@ -361,6 +397,7 @@ export function createCardSync(deps: {
       }
       events.length = 0;
       held.length = 0;
+      owed.clear();
     },
   };
 }

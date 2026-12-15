@@ -235,8 +235,8 @@ describe('initiativesModel', () => {
       ],
       expected: {
         needsYou: [
-          ['managers/I5', ['answer']],
-          ['managers/I1', ['pick']],
+          ['managers/I5', [['answer', 'answer']]],
+          ['managers/I1', [['pick', 'pick']]],
         ],
         inProgress: [
           ['managers/I2', ['w1']],

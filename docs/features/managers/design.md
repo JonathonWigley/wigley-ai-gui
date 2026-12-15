@@ -244,20 +244,29 @@ prints a typed outcome (the `ai` repo's `wigley-agents/tools/intake/README.md`, 
 | `refused` | the card can never take it: closed, moved, unknown | drops the move; a link, close or install also sends the manager one `card-refused` event (Refused moves), and any other move is logged |
 
 A run that fails before an outcome (no program, a timeout, output it cannot read) is logged once and sent again at the
-next read. A read may still decide what the app shows, and when to look again; it never decides whether a write goes
+next read. A passing failure, such as a wait on the ledger lock or `main is not free`, prints no outcome, so it comes
+back `failed` and is sent again the same way. A read may still decide what the app shows, and when to look again; it never decides whether a write goes
 out. The one place a read gates a send, the reset list, takes a fresh read first (The reset list).
 
 **What the app wants, and the sync.** Two kinds of write reach the board:
 
 - **Fields the app holds**: a card's `rows` and its `answer`, `review` and `input` waits. These are state: each part of
   the app says what it wants on a card (`CardWants`, `card-wants.ts`, kept in `managers.json` so a restart keeps it),
-  and the card sync (`card-sync.ts`) sends the moves that bring the ledger to it: once when a want changes, and again
-  after every read in which the card lacks what is wanted. A move the ledger already holds comes back `unchanged`, so
-  a resend from a lagging read costs one short run and changes nothing. Each part sets and clears only its own want;
-  the parts keep no record of what they sent.
+  and the card sync (`card-sync.ts`) sends the moves that bring the ledger to it. When a want changes, it sends what
+  the card's last read lacks (every move when the card has no read yet) and any pending unlink or clear, since the
+  last read may predate the move it ends; after every read, it sends what that read shows the card lacks. The start
+  sends nothing: the first read after it does. A move the ledger already holds comes back `unchanged`, so a resend
+  from a lagging read costs one short run and changes nothing. Each part sets and clears only its own want; the parts
+  keep no record of what they sent.
+- **Only a read that covers a card's ledger judges it**: a listed snapshot covers each domain ledger whose `show` read.
+  A card on a ledger no read covers — a non-domain ledger, a domain ledger whose `show` exits 2, an intake older than
+  the app's show version — is sent its moves once per want change (and once at the first read after a start for a
+  change made before it), never at every read, since every read would otherwise resend them all.
 - **Events**: `start` (a worker's turn started), `close` (its pushed result) and `install` (an install card). These
   happen once, so they are sent once, through the same sync, and follow their outcome: `not-yet` holds the event for
-  the card's next change, and a `close`'s outcome decides the completion notice.
+  the card's next change and `failed` sends it again at the next read. The caller waits for the event's settled
+  outcome, `written`, `unchanged` or `refused` (`failed` only when the app stops), so a `close` written on a later try
+  still decides the completion notice.
 
 - **Why the tool and not the file**: the tool checks each state change, keeps the ledger append-only and commits each
   write. An app that wrote `intake.jsonl` itself would be a second writer with its own idea of the states, and the
@@ -293,7 +302,7 @@ out. The one place a read gates a send, the reset list, takes a fresh read first
   | its plan-ready stage is held for review (§ The plan-ready hold) | wants waits `review` |
   | a form of its reaches the user | wants waits `answer`; the want ends when the form is answered |
   | its held stage is sent back | the `review` want ends; event `start` |
-  | a `result` whose commits are all pushed (at least one root, none unknown, no unpushed commit since the merge base) | event `close`, the result as the evidence; on `written`, the completion notice. A parked card closes too |
+  | a `result` whose commits are all pushed (at least one root, none unknown, no unpushed commit since the merge base) | event `close`, the result as the evidence; once it is `written`, on the first try or a later one, the completion notice. A parked card closes too |
   | a `result` with an unpushed commit, or with no commits named | nothing: the card stays `in progress` until the manager closes it with `intake close --evidence` once the push lands |
   | a `result` whose `You need to:` line holds an item beginning `install` | also an install card (The completion notice and install cards) |
   | it is closed with no result | nothing: the card stays open for the manager |
@@ -346,16 +355,17 @@ capture the manager closes as answered or drops never shows. The manager routes 
 
 ## The completion notice and install cards
 
-- **The completion notice** (`completion-notice.ts`): when a card closes on its worker's result — the `close` event's
-  outcome is `written`, so a card the manager or an earlier result already closed posts nothing — the app posts a
-  notice of up to three lines in the manager's chat (`Finished: <cards> — <worker>.`, the result's first line, and
-  `An install card waits on you: <item>.` when one opens), drawn through chat's notice entry (an app notice, not a
+- **The completion notice** (`completion-notice.ts`): it sends each card's `close`, and when a card closes on its
+  worker's result — the `close` event settles `written`, on its first try or a later one, so a card the manager or an
+  earlier result already closed posts nothing — the app posts that card's notice of up to three lines in the manager's
+  chat (`Finished: <card> — <worker>.`, the result's first line, and on the first card's notice
+  `An install card is being opened: <item>.` when the result asks for one), drawn through chat's notice entry (an app notice, not a
   `tell_user` message) with `sessions.mark` on the manager's row, and kept across an app restart. The app sees the result arrive, so the notice no longer
   rests on the manager remembering `tell_user` in a turn that worker mail alone started.
 - **Install cards** (managers/D42): a result whose `You need to:` line holds an item beginning with the word
   `install` (items separated by `;`; `installNeededOf(text)` in `completion-notice.ts` reads it, so no other line or
-  message field carries an install) opens a new card linked to the one it finished, waiting on the user (`install`), once the close of the card it
-finished came back `written`.
+  message field carries an install) opens a new card linked to the one it finished, waiting on the user (`install`), on
+  the first card whose close comes back `written`, with that card's notice.
   The app adds it as `intake add <ledger> --request <text> --title <text> --route follow-up --source <card id> --waits install <text> --actor app`, the title being the item with its first letter capitalized (`Install Auri 1.79.0`). It stays in Needs you until the user installs or restarts
   and the manager closes it. A chat line alone was missed once, and an old build ran overnight for about $98.
 
@@ -371,11 +381,13 @@ skipped one left no trace at all. The sync drops the move after sending, so a re
 want. A refused `start`, waits, clear or unlink is logged and its want dropped, with no message: the card closed or
 moved, and the close already cleared its waits.
 
-The wants are the whole truth for the waits the app holds (`answer`, `review`, `input`). The sync takes every item of a
-listed snapshot, not only the cards the wants name. Once it has started, a read entry of one of those kinds that no part
-wants is cleared like any other lacked move, so a mark an older app left on a card, or one whose part ended while the
-app was down, does not stay in Needs you. A card the snapshot lacks reads as unread, and the sync sends every move
-wanted on it.
+The wants are the whole truth for the waits the app holds (`answer`, `review`, `input`) on the ledgers this app's own
+managers own: the ledgers whose domain's manager is one of its real manager rows. The sync takes every item of a
+listed snapshot, not only the cards the wants name. Once it has started, a read entry of one of those kinds on an owned
+ledger that no part wants is cleared like any other lacked move, so a mark an older app left on a card, or one whose
+part ended while the app was down, does not stay in Needs you. A mark on a ledger no own manager owns is left alone:
+the stable and dev apps share the ledgers but not their managers, and each would clear the other's marks. A card the
+snapshot lacks, on a ledger it covers, reads as unread, and the sync sends every move wanted on it.
 
 ## Relay and pick
 

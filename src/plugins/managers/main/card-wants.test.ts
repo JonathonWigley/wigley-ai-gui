@@ -410,7 +410,15 @@ describe('createWantsState', () => {
     });
   });
 
-  it.each<{ case: string; read: ReadCard | undefined; moves: CardMove[] }>([
+  // Breaks if a want the read shows is resent, one it lacks is not, or a stray held-kind entry is cleared on a ledger
+  // whose strays are not this app's to clear.
+  it.each<{
+    case: string;
+    read: ReadCard | undefined;
+    // Whether a held-kind entry no want names is cleared; true by default.
+    clearsStrays?: false;
+    moves: CardMove[];
+  }>([
     {
       case: 'an undefined read lacks every move',
       read: undefined,
@@ -450,6 +458,19 @@ describe('createWantsState', () => {
       moves: [clear(A, 'review')],
     },
     {
+      case: 'a held-kind entry no source wants, strays not cleared',
+      read: {
+        rows: ['w'],
+        waits: [
+          entry('answer', 'Q'),
+          entry('review', 'R'),
+          entry('input', 'U'),
+        ],
+      },
+      clearsStrays: false,
+      moves: [clear(A, 'input')],
+    },
+    {
       case: 'an install or pick entry no source wants',
       read: {
         rows: ['w'],
@@ -461,10 +482,20 @@ describe('createWantsState', () => {
       },
       moves: [],
     },
-  ])('lacking_IsWhatTheReadDoesNotShow ($case)', ({ read, moves }) => {
+  ])(
+    'lacking_IsWhatTheReadDoesNotShow ($case)',
+    ({ read, clearsStrays, moves }) => {
+      const wants = wantsOnA();
+
+      expect(wants.lacking(A, read, clearsStrays ?? true)).toEqual(moves);
+    },
+  );
+
+  // Breaks if a pending unlink or clear is left out, or a link or waits want is taken for one.
+  it('endsOf_IsThePendingUnlinksAndClears', () => {
     const wants = wantsOnA();
 
-    expect(wants.lacking(A, read)).toEqual(moves);
+    expect(wants.endsOf(A)).toEqual([unlink(A, 'g'), clear(A, 'input')]);
   });
 
   it.each<{

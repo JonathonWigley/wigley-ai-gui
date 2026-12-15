@@ -52,8 +52,14 @@ export interface WantsState {
   // Every card the wants name, in the order first named.
   cards(): CardId[];
   movesOf(card: CardId): CardMove[];
-  // On a card no want names, only a clear of each held-kind entry `read` shows.
-  lacking(card: CardId, read: ReadCard | undefined): CardMove[];
+  // The pending unlink and clear moves of `card`.
+  endsOf(card: CardId): CardMove[];
+  // With `clearsStrays`, also a clear of each held-kind entry `read` shows that no want names.
+  lacking(
+    card: CardId,
+    read: ReadCard | undefined,
+    clearsStrays: boolean,
+  ): CardMove[];
   // Drops each pending unlink and clear `read` shows done whose move `isSending` rejects.
   dropSettled(
     card: CardId,
@@ -109,19 +115,25 @@ export function createWantsState(log: PluginLog): WantsState {
     return ending.length > 0 || isClearDropped;
   };
 
-  const movesOf = (card: CardId): CardMove[] => [
-    ...rowsOf(card).map((row): CardMove => ({ card, kind: 'link', row })),
-    ...holdersOf(unlinks, card).map((row): CardMove => ({
+  const unlinksOf = (card: CardId): CardMove[] =>
+    holdersOf(unlinks, card).map((row): CardMove => ({
       card,
       kind: 'unlink',
       row,
-    })),
-    ...wantedOf(card).map((want) => waitsMove(card, want)),
-    ...(clears.get(card) ?? []).map((kind): CardMove => ({
+    }));
+
+  const clearsOf = (card: CardId): CardMove[] =>
+    (clears.get(card) ?? []).map((kind): CardMove => ({
       card,
       kind: 'clearWaits',
       clears: kind,
-    })),
+    }));
+
+  const movesOf = (card: CardId): CardMove[] => [
+    ...rowsOf(card).map((row): CardMove => ({ card, kind: 'link', row })),
+    ...unlinksOf(card),
+    ...wantedOf(card).map((want) => waitsMove(card, want)),
+    ...clearsOf(card),
   ];
 
   const isWanted = (card: CardId, kind: HeldWaitsKind) =>
@@ -262,7 +274,8 @@ export function createWantsState(log: PluginLog): WantsState {
         .map(([card]) => card),
     cards,
     movesOf,
-    lacking(card, read) {
+    endsOf: (card) => [...unlinksOf(card), ...clearsOf(card)],
+    lacking(card, read, clearsStrays) {
       if (read === undefined) {
         return movesOf(card);
       }
@@ -273,6 +286,7 @@ export function createWantsState(log: PluginLog): WantsState {
         .filter(isHeldWaitsKind)
         .filter(
           (kind) =>
+            clearsStrays &&
             !wanted.some((want) => want.kind === kind) &&
             !pending.includes(kind),
         );

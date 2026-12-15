@@ -1407,6 +1407,8 @@ const installArgs = (text: string, title: string) => [
 
 // `CARD` as a read shows it once `w`'s link is written.
 const CARD_OF_W = { ...ledgerItem('I1', 'in progress'), rows: ['w'] };
+// `CARD` as a read shows it once the links of `w` and `n` are written.
+const CARD_OF_W_AND_N = { ...CARD_OF_W, rows: ['w', 'n'] };
 
 // What a scripted card write answers: intake's outcome line, or a run that rejects.
 type ScriptedOutcome =
@@ -4705,9 +4707,10 @@ describe('managersMainPart', () => {
   // Breaks if a worker event, a result, a typed message or a manager's form sends the wrong card writes or none, a write
   // reaches a demo row, an unlinked or another manager's worker, a copy, dropped or later receipt closes a card, a
   // result is closed unpushed or on facts that never came, a worker's close loses the cards read at the receipt, a
-  // notice names a card whose close was not written, a link or event a read still lacks is not sent again, a not-yet
-  // write is sent again before its card changes, a refused one does not reach the card's manager, or one worker's event
-  // ends a want another worker on the card still holds.
+  // notice names a card whose close was not written, a close written on a later try posts no notice, a link or event a
+  // read still lacks is not sent again, a want change resends what the card's last read shows, a not-yet write is sent
+  // again before its card changes, a refused one does not reach the card's manager, or one worker's event ends a want
+  // another worker on the card still holds.
   it.each<{
     given: string;
     facts?: 'unpushed' | 'never' | 'rejects' | 'held';
@@ -4760,7 +4763,6 @@ describe('managersMainPart', () => {
       given: 'a launch whose link comes back not-yet',
       items: [CARD_OF_W],
       outcomes: [
-        [linkArgs('I1', 'w'), 'written'],
         [
           linkArgs('I1', 'n'),
           { outcome: 'not-yet', reasons: ['docs/I1 changed since the read'] },
@@ -4778,12 +4780,7 @@ describe('managersMainPart', () => {
           { ...CARD_OF_W, updated: '2026-12-02T11:00:00Z' },
         ]);
       },
-      writes: [
-        linkArgs('I1', 'w'),
-        linkArgs('I1', 'n'),
-        startArgs('I1'),
-        linkArgs('I1', 'n'),
-      ],
+      writes: [linkArgs('I1', 'n'), startArgs('I1'), linkArgs('I1', 'n')],
     },
     {
       given: 'a launch whose link is refused',
@@ -4952,6 +4949,7 @@ describe('managersMainPart', () => {
     },
     {
       given: 'a worker closing with its form with the user',
+      items: [CARD_OF_W],
       act: async (part) => {
         part.openForms.add('w');
         await part.emit('chat.agentEvent', toolFinished('w'));
@@ -4959,9 +4957,7 @@ describe('managersMainPart', () => {
         await part.emit('sessions.closed', { sessionId: 'w' });
       },
       writes: [
-        linkArgs('I1', 'w'),
         waitsArgs('I1', 'answer'),
-        linkArgs('I1', 'w'),
         clearArgs('I1', 'answer'),
         unlinkArgs('I1', 'w'),
       ],
@@ -4970,21 +4966,19 @@ describe('managersMainPart', () => {
       given:
         'two workers on one card, one with its form with the user while the other runs a tool',
       secondWorker: true,
+      items: [CARD_OF_W_AND_N],
       act: async (part) => {
         part.openForms.add('w');
         await part.emit('chat.agentEvent', toolFinished('w'));
         await part.emit('chat.agentEvent', toolFinished('n'));
       },
-      writes: [
-        linkArgs('I1', 'w'),
-        linkArgs('I1', 'n'),
-        waitsArgs('I1', 'answer'),
-      ],
+      writes: [waitsArgs('I1', 'answer')],
     },
     {
       given:
         'two workers on one card, one with its form with the user while the other closes',
       secondWorker: true,
+      items: [CARD_OF_W_AND_N],
       act: async (part) => {
         part.openForms.add('w');
         await part.emit('chat.agentEvent', toolFinished('w'));
@@ -4992,10 +4986,7 @@ describe('managersMainPart', () => {
         await part.emit('sessions.closed', { sessionId: 'n' });
       },
       writes: [
-        linkArgs('I1', 'w'),
-        linkArgs('I1', 'n'),
         waitsArgs('I1', 'answer'),
-        linkArgs('I1', 'w'),
         unlinkArgs('I1', 'n'),
         waitsArgs('I1', 'answer'),
       ],
@@ -5004,6 +4995,7 @@ describe('managersMainPart', () => {
       given:
         'two workers on one card, both held for review while one is released',
       secondWorker: true,
+      items: [CARD_OF_W_AND_N],
       act: async (part) => {
         const flows = part.state.publish(workflowFlowsSlot);
         flows.set('w', heldStageFlow('w'));
@@ -5011,11 +5003,7 @@ describe('managersMainPart', () => {
         flows.set('n', heldStageFlow('n', { state: 'released' }));
         await flush();
       },
-      writes: [
-        linkArgs('I1', 'w'),
-        linkArgs('I1', 'n'),
-        waitsArgs('I1', 'review'),
-      ],
+      writes: [waitsArgs('I1', 'review')],
     },
     {
       given: 'an open form held for review',
@@ -5044,7 +5032,7 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
       writes: [closeArgs('I1', RESULT_TEXT)],
-      notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
+      notices: [['m', completionText(CARD, 'Fix login', RESULT_TEXT, null)]],
     },
     {
       given: 'a pushed result naming an install',
@@ -5062,7 +5050,7 @@ describe('managersMainPart', () => {
       notices: [
         [
           'm',
-          completionText([CARD], 'Fix login', INSTALL_TEXT, 'install the app'),
+          completionText(CARD, 'Fix login', INSTALL_TEXT, 'install the app'),
         ],
       ],
     },
@@ -5081,7 +5069,7 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('read', 6));
       },
       writes: [closeArgs('I1', RESULT_TEXT)],
-      notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
+      notices: [['m', completionText(CARD, 'Fix login', RESULT_TEXT, null)]],
     },
     {
       given:
@@ -5102,7 +5090,7 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', second);
       },
       writes: [closeArgs('I1', RESULT_TEXT), closeArgs('I1', RESULT_TEXT)],
-      notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
+      notices: [['m', completionText(CARD, 'Fix login', RESULT_TEXT, null)]],
     },
     {
       given: 'a pushed result naming an install for a card already closed',
@@ -5131,7 +5119,7 @@ describe('managersMainPart', () => {
         [
           'm',
           completionText(
-            ['Write the guide (docs/I1)'],
+            'Write the guide (docs/I1)',
             'Fix login',
             RESULT_TEXT,
             null,
@@ -5176,9 +5164,57 @@ describe('managersMainPart', () => {
           resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+        await settleRuns();
+        scriptWrite(part, closeArgs('I2', RESULT_TEXT), 'written');
+        await reshowDocs(part, [
+          { ...ledgerItem('I1', 'done'), rows: ['w'] },
+          { ...ledgerItem('I2', 'in progress'), rows: ['w'] },
+        ]);
       },
-      writes: [closeArgs('I1', RESULT_TEXT), closeArgs('I2', RESULT_TEXT)],
-      notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
+      writes: [
+        closeArgs('I1', RESULT_TEXT),
+        closeArgs('I2', RESULT_TEXT),
+        closeArgs('I2', RESULT_TEXT),
+      ],
+      notices: [
+        ['m', completionText(CARD, 'Fix login', RESULT_TEXT, null)],
+        [
+          'm',
+          completionText(
+            'Write the guide (docs/I2)',
+            'Fix login',
+            RESULT_TEXT,
+            null,
+          ),
+        ],
+      ],
+      lines: ['card sync: close on docs/I2 later written'],
+    },
+    {
+      given: 'a pushed result whose close fails, then is written at a read',
+      outcomes: [[closeArgs('I1', RESULT_TEXT), 'failed']],
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+        await settleRuns();
+        scriptWrite(part, closeArgs('I1', RESULT_TEXT), 'written');
+        await reshowDocs(part, [CARD_OF_W]);
+      },
+      writes: [closeArgs('I1', RESULT_TEXT), closeArgs('I1', RESULT_TEXT)],
+      notices: [
+        [
+          'm',
+          completionText(
+            'Write the guide (docs/I1)',
+            'Fix login',
+            RESULT_TEXT,
+            null,
+          ),
+        ],
+      ],
+      lines: ['card sync: close on docs/I1 later written'],
     },
     {
       given: 'a pushed result before the first list',
@@ -5190,8 +5226,8 @@ describe('managersMainPart', () => {
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
-      writes: [linkArgs('I1', 'w'), closeArgs('I1', RESULT_TEXT)],
-      notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
+      writes: [closeArgs('I1', RESULT_TEXT), linkArgs('I1', 'w')],
+      notices: [['m', completionText(CARD, 'Fix login', RESULT_TEXT, null)]],
     },
     {
       given: 'a turn start after the result closed the card',
@@ -5208,7 +5244,7 @@ describe('managersMainPart', () => {
         await part.emit('chat.turnStarted', { sessionId: 'w', turn: 2 });
       },
       writes: [closeArgs('I1', RESULT_TEXT), startArgs('I1')],
-      notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
+      notices: [['m', completionText(CARD, 'Fix login', RESULT_TEXT, null)]],
       lines: ['card sync: start on docs/I1 refused: docs/I1 is done'],
     },
     {
@@ -5932,8 +5968,8 @@ describe('managersMainPart', () => {
     ).toEqual([['m', ['docs/I8']]]);
   });
 
-  // Breaks if a card write is sent before the first list, a saved card link is not sent again at the start, or a link of
-  // a row gone since the last run is kept rather than unlinked.
+  // Breaks if a card write is sent before the first list, a saved card link the first read lacks is not sent again, or a
+  // link of a row gone since the last run is kept rather than unlinked.
   it('cardWants_RestoredAndPrunedAtStart', async () => {
     const part = await startPart({
       rows: ROWS,
