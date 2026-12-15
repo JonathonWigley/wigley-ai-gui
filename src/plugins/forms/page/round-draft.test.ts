@@ -572,11 +572,7 @@ describe('saved shapes', () => {
     const built = buildBody(round);
 
     expect(built).toEqual(body);
-    expect(Object.keys(built)).toEqual([
-      'note',
-      'answers',
-      'finding_answers',
-    ]);
+    expect(Object.keys(built)).toEqual(['note', 'answers', 'finding_answers']);
     expect(Object.keys(built.answers[0])).toEqual([
       'index',
       'choice',

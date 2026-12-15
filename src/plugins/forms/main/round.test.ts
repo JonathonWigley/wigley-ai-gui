@@ -1798,10 +1798,7 @@ describe('fingerprint', () => {
       expect(
         fingerprint(
           BUILT_IN_KINDS,
-          parseRound(
-            BUILT_IN_KINDS,
-            args({ questions: [question(tagged)] }),
-          ),
+          parseRound(BUILT_IN_KINDS, args({ questions: [question(tagged)] })),
         ),
       ).toBe(
         'd36ceea188fd21852c644de4ade782b0745c239f28e78db513989fd96fd3e3ad',

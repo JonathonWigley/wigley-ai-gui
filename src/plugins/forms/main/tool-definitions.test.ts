@@ -191,9 +191,7 @@ describe('askRoundDescription', () => {
   it('askRoundDescription_NamesEachRegisteredKind', () => {
     const description = askRoundDescription([...BUILT_IN_KINDS, pollKind]);
 
-    expect(description).toContain(
-      'finding, memory review, question or poll',
-    );
+    expect(description).toContain('finding, memory review, question or poll');
     expect(description).toContain("polls in 'polls'");
   });
 });

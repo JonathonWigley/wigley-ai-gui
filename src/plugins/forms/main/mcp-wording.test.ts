@@ -162,7 +162,8 @@ const ERROR_ROWS: ErrorRow[] = [
   {
     name: 'a round with no items',
     args: { heading: 'H' },
-    expected: 'ask_round needs at least one finding, memory review or question.',
+    expected:
+      'ask_round needs at least one finding, memory review or question.',
   },
   {
     name: 'an unknown round layout',
