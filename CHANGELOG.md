@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.86.0 — 2026-12-15
+
 ### Added
 
 - A card write that intake refuses for good, a worker's link, a close on a worker's result or an install card, reaches the card's manager as a message.
