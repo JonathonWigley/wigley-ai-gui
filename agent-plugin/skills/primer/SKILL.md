@@ -21,7 +21,8 @@ the same time, each in its own popup.
 
 ## open_primer
 
-The `auri` server's `open_primer` tool opens the primer and waits for the user.
+The `auri` server's `open_primer` tool opens the primer and returns at once with outcome `open`. The app wakes the
+session when the user submits or cancels it, and `collect_last_primer` then returns the edited checklist.
 
 - `feature` — `name` and `slug` required (`slug` is lowercase letters, digits and dashes); `spec` and `summary`
   optional.
@@ -55,7 +56,7 @@ primer.
 - A primer is never `auto_answered`: in a headless session it waits on the user like any other.
 - `no_primer` takes the place of `no_round`.
 - Call the `auri` server's `collect_last_primer` tool where the form outcomes table names `collect_last_round`, and
-  `open_primer` where it names `ask_round`. `collect_last_primer` takes an optional `wait` boolean.
+  `open_primer` where it names `ask_round`.
 
 A `needs_manual_open` reply carries no `feature` or `entries`.
 

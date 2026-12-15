@@ -18,7 +18,8 @@ good picker holds 2 to 5 real candidates per moment, each set up as the released
 
 ## open_audio_picker
 
-The `auri` server's `open_audio_picker` tool opens the picker and waits for the user's picks.
+The `auri` server's `open_audio_picker` tool opens the picker and returns at once with outcome `open`. The app wakes
+the session when the user submits or cancels it, and `collect_last_audio_picker` then returns the picks.
 
 - `heading` — one line naming what the picker settles; `overview` — optional.
 - `moments` — 1 to 20. Each carries `title`, `reason` (what the sound is for), `recommend` (the 1-based candidate you
@@ -41,7 +42,7 @@ search again with that pick's note, then open a new picker for those moments onl
 
 `outcome` takes the form outcome values (`forms` skill, Outcomes), with the picker's names:
 
-- On `draft`, call the `auri` server's `collect_last_audio_picker` tool, which takes an optional `wait` boolean.
+- On the wake, call the `auri` server's `collect_last_audio_picker` tool.
 - `auto_answered` means no one chose: the session is headless, and each pick is your own recommendation.
 - `no_audio_picker` means no picker is open and no finished picks wait: send the picker again with
   `open_audio_picker`, and the user's saved answers fill in.

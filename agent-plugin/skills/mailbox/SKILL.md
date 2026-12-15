@@ -76,7 +76,9 @@ Each of these calls for a message, with its kind:
 - **Blocked**: a `blocker` to the session that can clear it, naming what blocks and what clears it.
 - **Work or findings another session takes up**, or leaving a tree that holds uncommitted or unpushed work: a
   `handoff` to that session, with refs, saying what is committed, what is pushed and what remains.
-- **Finished work** a session waits on: a `result`, naming its commits and whether each is pushed.
+- **Finished work** a session waits on: a `result`, naming its commits and whether each is pushed. A manager's
+  worker writes it as the final result's labelled lines its pinned rules give, and the app refuses one that lacks a
+  label, naming each missing one.
 - **A choice that changes what others assume** — a renamed seam, a moved file, a changed order: a `decision`, with a
   ref to what it changes.
 - **Progress from a background subagent or worker**: a `progress` message to the session that started it, at each

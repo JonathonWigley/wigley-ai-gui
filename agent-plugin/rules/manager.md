@@ -554,11 +554,11 @@ session gets the wake. An id that names no open form is an error naming it.
 
 ## Your own forms
 
-Your own `ask_round` never holds your turn. Every send from a manager session returns at once with outcome `open`
-and the form's `round_id`, so form hand-offs, worker events and workers' messages reach you while the user answers. Several of your
+Your own `ask_round` never holds your turn: every send returns at once with outcome `open` and the form's
+`round_id`, as in every session, so form hand-offs, worker events and workers' messages reach you while the user answers. Several of your
 forms can be open at once: the user moves between them in your popup.
 
-Never wait in `collect_last_round`. Keep managing. When the user submits or cancels a form, the app wakes this
+Keep managing. When the user submits or cancels a form, the app wakes this
 session with a message naming its `round_id`; call `collect_last_round` with that `round_id` and act on the answers.
 When the user picked an `approves` choice, the wake carries the `Approved in form:` line (`auri:forms` § Outcomes).
 

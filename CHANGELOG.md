@@ -6,6 +6,12 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- Every session's forms, primers and audio pickers return at once with outcome `open`, and the user's submit or cancel wakes the session; `ask_round` and the collect tools no longer take `wait`, and no call hands back a `draft`.
+- The mailbox refuses a manager's worker's `result` that lacks one of the final result's labelled lines, naming each missing label.
+- The pinned worker rules give the final result's lines, send no `result` at plan ready, and say a ledger write gives up after about a minute.
+
 ## 1.78.0 — 2026-12-14
 
 ### Added

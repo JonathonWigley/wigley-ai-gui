@@ -25,16 +25,15 @@ look. This skill gives each item's fields and what each holds; the agent's own s
 
 ## The form
 
-- The `auri` server's `ask_round` tool sends a form and waits for the answers. It takes `heading` (one line naming
+- The `auri` server's `ask_round` tool sends a form and returns at once with outcome `open` and the form's
+  `round_id`. The form stays open in the user's popup beside the session's other open forms, and the app wakes the
+  session when the user finishes it (Outcomes, The wake). It takes `heading` (one line naming
   what the form settles), `overview` (one or two short sentences: the work underway, then what this form focuses
   on), an optional `layout`, and the lists `questions`, `findings`, `memory_reviews` and `notices`. A form holds at least one item.
-- `ask_round` also takes an optional `wait` boolean, `true` when left out. With `wait: false` the call returns at
-  once with outcome `open` and the form's `round_id`, and the form stays open in the user's popup beside the
-  session's other open forms. Every send from a manager session returns at once this way, whatever `wait` says.
-- The `auri` server's `collect_last_round` tool takes an optional `round_id` and an optional `wait` boolean. With
-  `round_id` it re-attaches to that form while it is open, or returns its answers once it is finished. Without
-  `round_id` it returns the oldest finished form not yet returned, one form per call, and its `next` names how many
-  more finished forms wait; with none waiting, it re-attaches to the oldest open form (in a session that sends at once, it never waits), or returns the last finished form's
+- The `auri` server's `collect_last_round` tool takes an optional `round_id` and never waits. With `round_id` it
+  returns that form's answers once it is finished, or outcome `open` while it is still open. Without `round_id` it
+  returns the oldest finished form not yet returned, one form per call, and its `next` names how many more finished
+  forms wait; with none waiting, it returns outcome `open` for the oldest open form, or the last finished form's
   answers again.
 - Every result that names a form carries its `round_id`.
 - The tool rejects a malformed item with an error that names each field at fault. Fix every field it names and send
@@ -260,22 +259,20 @@ but never settle it with `pass_round` or answer it with `answer_round`, and the 
 | `outcome`           | The caller                                                                                                                                                                                                                                                                                                                                                                 |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `submitted`         | Reads the answers.                                                                                                                                                                                                                                                                                                                                                         |
-| `open`              | The form is open and no call waits on it (`wait: false`, or a manager session). Carries on with work no answer can change. When the wake names the form's `round_id`, calls `collect_last_round` with that `round_id`.                                                                                                                                                     |
-| `draft`             | Calls `collect_last_round`, again after every `draft`, however many come back in a row: a draft is the user still writing. A `draft` whose `next` says the form was not opened has no answers: send the same form again with `ask_round`.                                                                                                                                  |
+| `open`              | The form is open in the user's popup. Carries on with work no answer can change, then ends the turn. When the wake names the form's `round_id`, calls `collect_last_round` with that `round_id`.                                                                                                                                                     |
 | `cancelled`         | Leaves the form closed and reports what it settled.                                                                                                                                                                                                                                                                                                                        |
-| `rework`            | A manager sent the form back before the user saw it. Renders each look item in `rework` again against its references and fixes every checklist line; for the `note` and each other item's `note`, researches and settles what it names (The settle test). Then sends a new form with `ask_round` ([`../../rules/worker-of-manager.md`](../../rules/worker-of-manager.md)). |
+| `rework`            | A manager sent the form back before the user saw it, and the wake named it. Renders each look item in `rework` again against its references and fixes every checklist line; for the `note` and each other item's `note`, researches and settles what it names (The settle test). Then sends a new form with `ask_round` ([`../../rules/worker-of-manager.md`](../../rules/worker-of-manager.md)). |
 | `needs_manual_open` | Sends the same form again with `ask_round` once. On a second one, tells the user the `summary`'s reason and asks the form in the reply (Written fallback).                                                                                                                                                                                                                 |
 | `auto_answered`     | Reads each pick as its own, lists each as a Decided notice in the reply, and sends no more forms while the session stays headless (Headless).                                                                                                                                                                                                                              |
 | `no_round`          | Sends the same form again with `ask_round`; the user's saved answers fill in.                                                                                                                                                                                                                                                                                              |
 
-- Only a call that waits returns `draft`, and the `draft` row above holds for each such call.
 - A result carrying `earlier_heading` holds the answers to that earlier form. Read them as that form's answers,
   then send the current form again. A call that returns `open` never carries `earlier_heading`.
-- **The wake.** In a session the app started, a submit or cancel that no call waits for sends the session a message
+- **The wake.** In a session the app started, every submit or cancel, and a manager's send-back, sends the session a message
   naming the form's `round_id`: `The user submitted the form "<heading>" (round_id <id>) in the forms app. Call
   collect_last_round with round_id "<id>" for its answers.` Call `collect_last_round` with that `round_id`. When the
-  user picked an `approves` choice, the `Approved in form:` line follows on the lines after it. For a form that
-  returned `open`, the wake is how its answers arrive.
+  user picked an `approves` choice, the `Approved in form:` line follows on the lines after it. The wake is how
+  every form's answers arrive.
 - **Cancelling a form.** Any agent cancels an open form by its `round_id` with no Allow: the `auri` server's
   `run_command`, command `forms.cancelForm` (`primer.cancelForm`, `audio-picker.cancelForm`), `arg` the `round_id`.
   It ends the form `cancelled` wherever it shows or is held, as the user's cancel would.

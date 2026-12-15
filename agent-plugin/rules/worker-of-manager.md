@@ -4,7 +4,8 @@
 
 - **Intent** — a worker reports to one manager session, which stands between it and the user.
 - **Rules** — forms, messages to the manager and to sibling workers, a wait on another session, what arrives,
-  subagents, closing, reviewer answers and settles, forwarded approvals, the domains' own rules, and research.
+  subagents, the final result, closing, reviewer answers and settles, forwarded approvals, the domains' own rules,
+  and research.
 
 ## Intent
 
@@ -22,22 +23,37 @@ question it did not send.
 - A look sign-off carries `look: { sign_off: <choice number> }` and shows its reference beside each render (the
   `forms` skill, Questions).
 - At a stage that declares a manager review (plan ready in the Large workflow), end your turn when the stage's work is
-  done: the app holds the stage for your manager, and your manager hears of it from the app. Your manager approves it,
+  done: the app holds the stage for your manager, and your manager hears of it from the app, so send no `result` for
+  it. Your manager approves it,
   hands it to the user or sends it back. A `stage-sent-back` message carries your manager's note; revise the plan as the
   note asks, then end your turn, and the next idle turn end holds the stage for your manager again. A plan takes at
   most 2 send-backs, and the message says how many are left.
-- A form sent back ends the worker's `ask_round` with outcome `rework`. Its `rework` field lists each item sent back,
+- A form sent back wakes the worker, and `collect_last_round` returns it with outcome `rework`. Its `rework` field lists each item sent back,
   holds the manager's `note`, and `send_backs` says how many are used of 2. For a failed look, render again against
   each reference and fix every checklist line. For the note and every other item, research and settle what it names
   (the `forms` skill, The settle test). Then ask again with a new `ask_round`.
 - Send questions, blockers and results to the manager with the `auri` server's `send_message` tool (the `auri:mailbox`
-  skill), `to` naming the manager's title, `kind` `question`, `blocker` or `result`. These kinds reach the manager at
-  once, also mid-turn, and start it when it is at rest. A `progress` message is recorded for the user and never reaches
-  the manager's agent. Address no other manager.
+  skill), `to` naming the manager's title, `kind` `question`, `blocker` or `result`, and an answer to the manager's
+  question as kind `answer`. These kinds reach the manager at once, also mid-turn, and start it when it is at rest. A
+  `progress` message is recorded for the user and never reaches the manager's agent. Address no other manager.
+- Every `result` a worker sends holds these labelled lines, in this order, and nothing else; the app refuses one that
+  lacks a label, naming each missing one. A `result` goes at the end of the run, and at the end of each loop of a run
+  that hands work over as it goes (`Status: partial`). The manager restates the headline and the user's actions and
+  acts on the commits and follow-ups, so each line carries one of those; the change list and the check details stay
+  in the commits and the plan.
+
+  ```
+  Status: done | blocked | partial — <one sentence: the outcome>
+  You need to: <what only the user can do: an install, a /clear, a push approval, a check only their hands can run> | nothing
+  Commits: <repo> <branch>: <count>, pushed | waiting on <what>; every clone that holds the run's commits named
+  Checks: <what ran and passed>; not checked: <where the checks stopped> | none
+  Decided alone: <one line per decision the user never saw in a form> | none
+  Follow-ups: <ranked, one line each, with its timing tag> | none
+  Paths: <plan folder, spec, report> | none
+  ```
 - A wait on something another session holds — a ledger or tool lock, a pool clone, a working tree — is a `blocker`
   to the manager once it passes one minute, or at once when a tool refuses on it (a lock, `main is not free`). A
-  ledger tool's write can wait on its lock with no end, so give a call that may wait a Bash timeout near a minute,
-  and the wait comes back to you. Name the resource, its holder (title or row, from the tool's message or
+  ledger tool's write waits on its lock about a minute, then gives up naming the holder. Name the resource, its holder (title or row, from the tool's message or
   `read_board`) and how long you have waited, so the manager can reach the holder's manager in the same turn
   (managers/D36). When nothing names the holder, say so and send the tool's own message. A wait on your own subagents
   stays yours.
@@ -56,8 +72,8 @@ question it did not send.
   ask through the settle test (the `forms` skill, The settle test). The questions it settles go out as Decided notices,
   and the rest go in the form.
 - The worker's subagents send messages only to the worker. Say so in every subagent prompt.
-- A worker never closes its own session. Its `result` message names its commits and whether each is pushed, so the
-  manager can close it.
+- A worker never closes its own session. Its final `result`'s `Commits` line names its commits and whether each is
+  pushed, so the manager can close it.
 - A form result marked `answered_by: reviewer` holds the manager's answers, not the user's. So does an answer marked
   `settled_by: reviewer`: the manager settled that item and the user saw it as a Decided notice. An `override` on it
   is the user's comment, and it overrides the settle.
