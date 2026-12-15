@@ -1,6 +1,6 @@
 import type { Timers } from '../../../contracts/ambient';
 import type { PluginLog } from '../../../contracts/log';
-import type { KeyedSlotReader, SlotReader } from '../../../contracts/state';
+import type { SlotReader } from '../../../contracts/state';
 import { resetTimeText } from '../../../shared/clock-text';
 import { cutToCodePoints } from '../../../shared/cut-to-code-points';
 import { errorText } from '../../../shared/error-text';
@@ -19,7 +19,8 @@ export interface ResetListDeps {
   store: Pick<ManagersStore, 'loadedResets' | 'saveResets'>;
   // The usage plugin's snapshot: each profile's plan rows with their `resetsAt`.
   usage: SlotReader<UsageSnapshot>;
-  initiatives: KeyedSlotReader<readonly Initiative[]>;
+  // A real manager's cards, read over the real state.
+  cardsOf(managerId: string): readonly Initiative[];
   // The real manager rows, as `managers.state` holds them now.
   managers(): readonly string[];
   // A row's profile name (chat's `profileOf`); null when chat holds no such row.
@@ -159,9 +160,7 @@ export function createResetList(deps: ResetListDeps): { dispose(): void } {
   let timer: number | null = null;
 
   const sendList = (managerId: string, resetAt: number): void => {
-    const cards = (deps.initiatives.get(managerId) ?? []).filter(
-      isParkedUntilReset,
-    );
+    const cards = deps.cardsOf(managerId).filter(isParkedUntilReset);
     if (cards.length === 0) {
       return;
     }

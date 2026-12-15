@@ -77,7 +77,6 @@ describe('card moves', () => {
         kind: 'result',
         text: 'Done; You need to: install Auri 1.79.0',
         pushed: true,
-        installNeeded: true,
       },
       cards: [A, B],
       moves: [
@@ -99,7 +98,6 @@ describe('card moves', () => {
         kind: 'result',
         text: 'Done',
         pushed: false,
-        installNeeded: false,
       },
       cards: [A, B],
       moves: [],

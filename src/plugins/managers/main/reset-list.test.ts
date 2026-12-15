@@ -4,11 +4,7 @@ import { fakeTimers } from '../../../shared/fake-timers.test-support';
 import { createSlotStore } from '../../../shared/state/slot-store';
 import type { EventData, SendResult } from '../../mailbox/contract';
 import { type ProfilePlan, usageSnapshotSlot } from '../../usage/contract';
-import {
-  type CardId,
-  type Initiative,
-  managersInitiativesSlot,
-} from '../contract';
+import type { CardId, Initiative } from '../contract';
 import type { ResetsRecord } from './managers-store';
 import { createResetList, resetListText } from './reset-list';
 
@@ -85,18 +81,14 @@ interface Setup {
   saveRejects?: boolean;
 }
 
-// The list over a real slot store's `usage.snapshot` and `managers.initiatives`, a fake store and mailbox that record
-// each save and send, and a clock and timers the test moves. Manager `m` on `main` holds I3, I5 and I7 by default.
+// The list over a real slot store's `usage.snapshot`, each manager's cards, a fake store and mailbox that record each
+// save and send, and a clock and timers the test moves. Manager `m` on `main` holds I3, I5 and I7 by default.
 function startList(setup: Setup) {
   const slots = createSlotStore(() => undefined);
   const usage = slots.publish(usageSnapshotSlot);
-  const initiatives = slots.publish(managersInitiativesSlot);
   const managers = setup.managers ?? {
     m: { profile: 'main', cards: [I3, I5, I7] },
   };
-  for (const [managerId, { cards }] of Object.entries(managers)) {
-    initiatives.set(managerId, cards);
-  }
   usage.set({ plans: setup.plans, sessions: [] });
   let held = setup.stored ?? {};
   const saves: ResetsRecord[] = [];
@@ -116,7 +108,7 @@ function startList(setup: Setup) {
       },
     },
     usage: slots.read(usageSnapshotSlot, 'test'),
-    initiatives: slots.read(managersInitiativesSlot, 'test'),
+    cardsOf: (managerId) => managers[managerId]?.cards ?? [],
     managers: () => Object.keys(managers),
     profileOf: (rowId) => managers[rowId]?.profile ?? null,
     mailbox: {

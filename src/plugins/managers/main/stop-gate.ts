@@ -64,6 +64,8 @@ export interface StopGateDeps {
   background(rowId: string): number;
   // The plan boxes the row's flow has ticked; null with no plan read.
   checked(rowId: string): number | null;
+  // When the row's run began (`RunStarts`).
+  runStartOf(rowId: string): number;
   git: Pick<Git, 'topLevel'>;
   paths: Pick<Paths, 'isAbsolute' | 'parent'>;
   title(rowId: string): string;
@@ -74,7 +76,7 @@ export interface StopGateDeps {
 
 // What the gate hears of a session: a turn that started, a live agent event, and the turn's end.
 export type StopGateEvent =
-  | { type: 'turnStarted'; turn: number }
+  | { type: 'turnStarted' }
   | { type: 'agentEvent'; event: AgentEvent }
   | { type: 'turnFinished' };
 
@@ -97,8 +99,8 @@ interface Baseline {
 
 // One worker's work since its last stop that went through.
 interface WorkWindow {
-  // `now()` at the window's first turn start; null before it.
-  startedAt: number | null;
+  // The window's first turn start was heard.
+  isStarted: boolean;
   checkedAtStart: number | null;
   // The baselines read the window's stops wait on, taken at its first turn start; null when none was running.
   baselinesRead: Promise<void> | null;
@@ -140,10 +142,8 @@ async function readWithin<T>(
   }
 }
 
-// Answers the stop-gate Stop hook for each worker of a real manager: a stop is blocked while the run ended with no
-// terminal action and none of the worker's own subagents or background tasks runs, or the work since the worker's last
-// stop that went through changed a root and reported nothing, or left a check the change needs failed, stale or never
-// run, at most `MAX_NUDGES` stops in a row; the next goes through with its outcome kept for the manager's event.
+// The stop-gate Stop hook of each real manager's worker: blocks a silent, unreported or unchecked stop, at most
+// `MAX_NUDGES` in a row, and keeps the outcome for the manager's event.
 export function createStopGate(deps: StopGateDeps): StopGate {
   const windows = new Map<string, WorkWindow>();
   const baselines = new Map<string, Map<string, Baseline>>();
@@ -155,7 +155,7 @@ export function createStopGate(deps: StopGateDeps): StopGate {
     let window = windows.get(workerId);
     if (window === undefined) {
       window = {
-        startedAt: null,
+        isStarted: false,
         checkedAtStart: null,
         baselinesRead: null,
         writtenRoots: new Map(),
@@ -232,8 +232,7 @@ export function createStopGate(deps: StopGateDeps): StopGate {
     );
   };
 
-  // The stop went through: the next turn starts a new window, judged against the roots as they are now, read again
-  // when this stop's facts were not read.
+  // The stop went through: the next window is judged against the roots as they are now.
   const closeWindow = (workerId: string, facts: SessionFacts | null): void => {
     windows.delete(workerId);
     if (facts === null) {
@@ -261,7 +260,7 @@ export function createStopGate(deps: StopGateDeps): StopGate {
   // A window's first turn start: its stops wait on a closing read not yet taken, else on the worker's first read of
   // its roots when it has no baselines yet.
   const startWindow = (workerId: string, window: WorkWindow): void => {
-    window.startedAt = deps.now();
+    window.isStarted = true;
     window.checkedAtStart = deps.checked(workerId);
     const closingRead = closingReads.get(workerId);
     closingReads.delete(workerId);
@@ -276,8 +275,7 @@ export function createStopGate(deps: StopGateDeps): StopGate {
     }
   };
 
-  // The silent line when the run ended with no terminal action and none of the worker's own work runs, then the
-  // lines of the work read, none when it was not read.
+  // The block's lines: the silent line, then the work's lines when its read came back.
   const missingOf = (
     workerId: string,
     window: WorkWindow,
@@ -356,7 +354,7 @@ export function createStopGate(deps: StopGateDeps): StopGate {
       }
       if (event.type === 'turnStarted') {
         const window = windowOf(sessionId);
-        if (window.startedAt === null) {
+        if (!window.isStarted) {
           startWindow(sessionId, window);
         }
         return;
@@ -418,7 +416,7 @@ export function createStopGate(deps: StopGateDeps): StopGate {
           mail.value,
           session.id,
           managerId,
-          window.startedAt,
+          deps.runStartOf(session.id),
         ),
       });
     },
@@ -437,16 +435,13 @@ export function createStopGate(deps: StopGateDeps): StopGate {
   };
 }
 
-// The messages the worker's main agent sent the manager at or after `startedAt`; none while no start was heard.
+// The messages the worker's main agent sent the manager at or after `startedAt`.
 export function sentToManager(
   mail: readonly RowMail[],
   workerId: string,
   managerId: string,
-  startedAt: number | null,
+  startedAt: number,
 ): MailMessage[] {
-  if (startedAt === null) {
-    return [];
-  }
   return mail
     .map(({ message }) => message)
     .filter(

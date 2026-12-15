@@ -91,23 +91,19 @@ function setup(
 }
 
 describe('createCompletionNotice', () => {
-  // Breaks if a result posts without a manager, a linked card or a full push, if the mark or the install move is
-  // dropped, or if the install card opens on a card other than the first.
+  // Breaks if a result that closes no card posts, if the mark or the install move is dropped, or if the install card
+  // opens on a card other than the first.
   it.each<{
     case: string;
-    managerRow: string | undefined;
     cards: CardId[];
-    pushed: boolean;
     text: string;
     posts: { row: string; text: string }[];
     marks: string[];
     moves: CardMove[][];
   }>([
     {
-      case: 'linked, pushed',
-      managerRow: MANAGER,
+      case: 'one closing card',
       cards: [I29],
-      pushed: true,
       text: RESULT,
       posts: [
         {
@@ -119,40 +115,16 @@ describe('createCompletionNotice', () => {
       moves: [],
     },
     {
-      case: 'not pushed',
-      managerRow: MANAGER,
-      cards: [I29],
-      pushed: false,
-      text: INSTALL_RESULT,
-      posts: [],
-      marks: [],
-      moves: [],
-    },
-    {
-      case: 'no cards',
-      managerRow: MANAGER,
+      case: 'no closing card',
       cards: [],
-      pushed: true,
       text: INSTALL_RESULT,
       posts: [],
       marks: [],
       moves: [],
     },
     {
-      case: 'no manager',
-      managerRow: undefined,
-      cards: [I29],
-      pushed: true,
-      text: INSTALL_RESULT,
-      posts: [],
-      marks: [],
-      moves: [],
-    },
-    {
-      case: 'with an install item',
-      managerRow: MANAGER,
+      case: 'two closing cards with an install item',
       cards: [I29, I30],
-      pushed: true,
       text: INSTALL_RESULT,
       posts: [
         {
@@ -167,13 +139,23 @@ describe('createCompletionNotice', () => {
       moves: [[{ card: I29, kind: 'install', text: 'install Auri 1.79.0' }]],
     },
   ])(
-    'result_PostsOnlyForAPushedResultOfALinkedWorker: $case',
-    async ({ managerRow, cards, pushed, text, ...expected }) => {
+    'result_PostsForTheClosingCards: $case',
+    async ({
+      cards,
+      text,
+      posts: expectedPosts,
+      marks: expectedMarks,
+      moves: expectedMoves,
+    }) => {
       const { notice, posts, marks, moves } = setup();
 
-      await notice.result(WORKER, { text, pushed, managerRow, cards });
+      await notice.result(WORKER, { text, managerRow: MANAGER, cards });
 
-      expect({ posts, marks, moves }).toEqual(expected);
+      expect({ posts, marks, moves }).toEqual({
+        posts: expectedPosts,
+        marks: expectedMarks,
+        moves: expectedMoves,
+      });
     },
   );
 
@@ -183,7 +165,6 @@ describe('createCompletionNotice', () => {
 
     await notice.result(WORKER, {
       text: INSTALL_RESULT,
-      pushed: true,
       managerRow: MANAGER,
       cards: [I29],
     });
@@ -206,7 +187,6 @@ describe('createCompletionNotice', () => {
 
     await notice.result(WORKER, {
       text: INSTALL_RESULT,
-      pushed: true,
       managerRow: MANAGER,
       cards: [I29],
     });
@@ -239,7 +219,6 @@ describe('createCompletionNotice', () => {
 
       await notice.result(WORKER, {
         text: INSTALL_RESULT,
-        pushed: true,
         managerRow: MANAGER,
         cards: [I29],
       });
@@ -312,7 +291,6 @@ describe('createCompletionNotice', () => {
 
       await notice.result(WORKER, {
         text,
-        pushed: true,
         managerRow: MANAGER,
         cards: cards.map(([id]) => id),
       });

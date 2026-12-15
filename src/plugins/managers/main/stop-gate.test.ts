@@ -198,6 +198,8 @@ function blockOf(lines: string[] | null): Record<string, unknown> {
 // Runs `row`'s steps through a gate over fakes and checks its replies, kept outcome, log and `factsOf` calls.
 async function expectGateRun(row: GateRow): Promise<void> {
   let clock = 0;
+  // The run's start (`RunStarts`): the part's start until a turn start is heard.
+  let runStart = 0;
   let checkedNow: number | null = null;
   let ownsForm = false;
   let heldFor: string | null = null;
@@ -239,6 +241,7 @@ async function expectGateRun(row: GateRow): Promise<void> {
     },
     paths: posixPaths,
     title: (rowId) => (rowId === WORKER ? 'Worker' : rowId),
+    runStartOf: () => runStart,
     now: () => clock,
     timers,
     log: (line) => logs.push(line),
@@ -271,7 +274,8 @@ async function expectGateRun(row: GateRow): Promise<void> {
     mail.push(...(step.mail ?? []));
     factsAnswer = step.startFacts ?? facts([]);
     if (step.noTurnStart !== true) {
-      gate.note(WORKER, { type: 'turnStarted', turn: 1 });
+      runStart = clock;
+      gate.note(WORKER, { type: 'turnStarted' });
     }
     for (const event of step.wrote ?? []) {
       gate.note(WORKER, event);
@@ -320,8 +324,9 @@ describe('createStopGate', () => {
   // misplaces `and more`, a blocker or question stops exempting checks, the nudge count misses its cap or its reset at
   // a pass or a forget, the outcome is not kept, not cleared by the event that carried it or cleared by an earlier one,
   // lines leave root order, an unknown root adds lines, a failed read or one across a forget blocks or records
-  // anything, a later window reads its roots again at its start, or a turn that finished with its window open leaves
-  // the window open, its baselines unread or its block standing as not let through.
+  // anything, a later window reads its roots again at its start, a turn that finished with its window open leaves
+  // the window open, its baselines unread or its block standing as not let through, or a report sent since the part
+  // started stops counting when no turn start was heard.
   it.each<GateRow>([
     {
       given:
@@ -959,7 +964,6 @@ describe('createStopGate', () => {
           noTurnStart: true,
           wrote: [wrote(`${APP}/src/a.ts`)],
           facts: APP_ONLY,
-          mail: [sent('result', at(1))],
           blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
         },
         TURN_FINISHED,
@@ -975,6 +979,19 @@ describe('createStopGate', () => {
         letThrough: false,
         missing: [SILENT_STOP_LINE, UNREPORTED_APP],
       },
+    },
+    {
+      given: 'a stop with no turn start heard and a result since the part started',
+      steps: [
+        {
+          at: at(1),
+          noTurnStart: true,
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          mail: [sent('result', at(1))],
+          blocked: null,
+        },
+      ],
     },
     {
       given: 'two turns whose stops went through, each turn finished',
@@ -1190,11 +1207,11 @@ describe('terminalActionOf', () => {
 });
 
 describe('sentToManager', () => {
-  // Breaks if the run's start is not inclusive, mail from before it counts, or mail counts with no start heard.
+  // Breaks if the run's start is not inclusive or mail from before it counts.
   it.each<{
     given: string;
     sentAt: number;
-    startedAt: number | null;
+    startedAt: number;
     counts: boolean;
   }>([
     {
@@ -1209,7 +1226,6 @@ describe('sentToManager', () => {
       startedAt: at(2),
       counts: false,
     },
-    { given: 'no start heard', sentAt: at(2), startedAt: null, counts: false },
   ])('sentToManager_CountsFromTheRunsStart: $given', (row) => {
     const mail = sent('result', row.sentAt);
 

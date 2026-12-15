@@ -71,7 +71,7 @@ import { createBoardWriter } from './board-writer';
 import { createCapture } from './capture';
 import { createCardLinks } from './card-links';
 import { type BoardEvent, cardMovesOf, isFormWithUser } from './card-moves';
-import { createCompletionNotice, installNeededOf } from './completion-notice';
+import { createCompletionNotice } from './completion-notice';
 import { registerDemoSteps } from './demo-steps';
 import { createDomainBlocks, type DomainBlocks } from './domain-blocks';
 import {
@@ -130,6 +130,7 @@ import { createResetList } from './reset-list';
 import { createReviewReminder } from './review-reminder';
 import { createRoleNotes } from './role-notes';
 import { createRouteGate, ROUTE_GATE_HOOK } from './route-gate';
+import { createRunStarts } from './run-starts';
 import { createSeedStore } from './seed-store';
 import { withStandInIntake, writeManagersFixture } from './selftest-fixture';
 import { BOSS_TITLE, managersSelfTestScript } from './selftest-script';
@@ -140,7 +141,7 @@ import {
 } from './standing-instructions';
 import { createStandingNotes } from './standing-notes';
 import { createStopGate, STOP_GATE_HOOK } from './stop-gate';
-import { createStopReports, planHeldSince } from './stop-reports';
+import { createStopReports } from './stop-reports';
 import { setWorkerModel } from './set-worker-model';
 import { createTakeOver } from './take-over';
 import { createTellUserTool, TELL_USER_TOOLS } from './tell-user-tool';
@@ -196,8 +197,7 @@ function isAllPushed(facts: SessionFacts): boolean {
   );
 }
 
-// The board event a stage review's change makes: held, sent back, or released from either; null for no change or one
-// that moves no card.
+// The board event a stage review's change makes; null for a change that moves no card.
 function reviewEventOf(
   last: StageReview | null,
   review: StageReview | null,
@@ -217,8 +217,7 @@ function reviewEventOf(
   return wasUnderReview ? { kind: 'stageReleased' } : null;
 }
 
-// The receipt's message among the row's mail when this is the first receipt the row has for it, so a later receipt of
-// one message, in this run or after a restart, finds nothing; null otherwise.
+// The receipt's message among the row's mail when this is the row's first receipt of it; null otherwise.
 function firstReceiptsMail(
   mail: readonly RowMail[],
   receipt: Receipt,
@@ -919,7 +918,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         standingNotes.check();
         linkNotes.checkRules();
         followDomainStatus();
-        startResetList();
+        settleFirstShows();
       },
     });
     // A report filed in the research store reads every domain's research index again.
@@ -1606,34 +1605,29 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       if (isStopped || !pushed) {
         return;
       }
-      const text = message.body;
-      await completionNotice.result(workerRow, {
-        text,
-        pushed,
-        managerRow,
-        cards,
-      });
       const closing = cards.filter((card) =>
         cardLinks
           .rowsOf(card)
           .every((row) => row === workerRow || rows.get(row) === undefined),
       );
+      if (closing.length === 0) {
+        return;
+      }
+      const text = message.body;
+      await completionNotice.result(workerRow, {
+        text,
+        managerRow,
+        cards: closing,
+      });
       void writer.apply(
-        cardMovesOf(
-          {
-            kind: 'result',
-            text,
-            pushed,
-            installNeeded: installNeededOf(text) !== null,
-          },
-          closing,
-        ),
+        cardMovesOf({ kind: 'result', text, pushed }, closing),
       );
     };
     api.events.on('mailbox.receipt', (receipt) => {
       void resultHeard(receipt);
     });
 
+    const runStarts = createRunStarts({ now: () => services.clock.now() });
     const stopGate = createStopGate({
       managerOf: (rowId) =>
         Object.hasOwn(real.workers, rowId) ? real.workers[rowId] : undefined,
@@ -1643,6 +1637,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       reviewerAtTurnEnd: (rowId) => workflow.reviewerAtTurnEnd(rowId),
       background: (rowId) => chatSessions.get(rowId)?.background ?? 0,
       checked: (rowId) => flows.get(rowId)?.plan?.progress?.checked ?? null,
+      runStartOf: (rowId) => runStarts.of(rowId).at,
       git: services.git,
       paths: services.paths,
       title: titleOf,
@@ -1665,8 +1660,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       stallMinutes: () => api.settings().stallMinutes,
       factsOf: (sessionId, since) => checks.factsOf(sessionId, since),
       gate: stopGate,
-      planHeld: (workerId, runStartedAt) =>
-        planHeldSince(flows.get(workerId), runStartedAt),
+      runStartOf: (workerId) => runStarts.of(workerId),
       log,
     });
     sessions.addHookHandler(
@@ -1688,14 +1682,19 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         homeDir: services.homeDir,
       }),
     );
-    api.events.on('chat.turnStarted', ({ sessionId, turn }) => {
-      stopGate.note(sessionId, { type: 'turnStarted', turn });
+    api.events.on('chat.turnStarted', ({ sessionId }) => {
+      runStarts.turnStarted(sessionId);
+      stopGate.note(sessionId, { type: 'turnStarted' });
       reports.started(sessionId);
       reminder.started({ sessionId });
       moveCards(sessionId, { kind: 'turnStarted' });
     });
+    api.events.on('chat.messageSent', ({ sessionId }) => {
+      runStarts.messageSent(sessionId);
+    });
     api.events.on('chat.agentEvent', ({ sessionId, event, replayed }) => {
       if (!replayed) {
+        runStarts.agentEvent(sessionId, event);
         stopGate.note(sessionId, { type: 'agentEvent', event });
         if (event.type === 'toolFinished') {
           followFormWithUser(sessionId);
@@ -1715,12 +1714,14 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         log(`held on stop: ${titleOf(event.sessionId)}`);
       }
       reports.finished(event);
+      runStarts.turnFinished(event.sessionId);
       reminder.finished(event);
       managerControls.finished(event);
     });
     const forgetTurns = ({ sessionId }: { sessionId: string }): void => {
       reports.forget(sessionId);
       stopGate.forget(sessionId);
+      runStarts.forget(sessionId);
     };
     api.events.on('sessions.closed', forgetTurns);
     api.events.on('sessions.ended', forgetTurns);
@@ -1772,18 +1773,57 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       setReal(state);
     });
 
-    // The token-reset list, made once the managers file loaded, chat's restore settled and the watch's snapshot is
-    // listed, so a reset missed while the app was closed is read against the cards and each manager's profile.
+    // Clears the app's `answer` waits a restart left with no form behind them: every real worker's form is read
+    // again, and each linked card that no open form names loses its `answer` waits.
+    const reconcileFormCardWaits = (): void => {
+      const kept = new Set<CardId>();
+      const linked: CardId[] = [];
+      for (const rowId of Object.keys(real.workers)) {
+        followFormWithUser(rowId);
+        const cards = cardLinks.cardsOf(rowId);
+        linked.push(...cards);
+        if (formsWithUser.get(rowId) === true) {
+          for (const card of cards) {
+            kept.add(card);
+          }
+        }
+      }
+      formCardWaits.reconcile(formsCards.all(), linked, kept);
+    };
+
+    // Once the managers file loaded, chat's restore settled and a listed snapshot's shows settled, so each manager's
+    // cards are read: starts the token-reset list, which reads a reset missed while the app was closed against them,
+    // and reconciles the form card waits.
     let basesSet = false;
+    let isFirstShowsAsked = false;
     let resetList: Disposable | null = null;
-    const startResetList = (): void => {
-      if (isStopped || !basesSet || !initiatives.listed || resetList !== null) {
+    const settleFirstShows = (): void => {
+      if (isStopped || !basesSet || isFirstShowsAsked) {
         return;
       }
-      resetList = createResetList({
+      isFirstShowsAsked = true;
+      void initiativesWatch.refresh().then((snapshot) => {
+        if (!snapshot.listed) {
+          isFirstShowsAsked = false;
+          return;
+        }
+        void queued(() => {
+          if (isStopped || resetList !== null) {
+            return;
+          }
+          reconcileFormCardWaits();
+          resetList = startResetList();
+        });
+      });
+    };
+    const startResetList = (): Disposable =>
+      createResetList({
         store,
         usage: api.state.read(usageSnapshotSlot),
-        initiatives: api.state.read(managersInitiativesSlot),
+        cardsOf: (managerId) =>
+          initiativesByRow(initiatives, real, [...rows.all().values()], moving)[
+            managerId
+          ] ?? [],
         managers: () => Object.keys(real.managers),
         profileOf: (rowId) => chat.profileOf(rowId),
         mailbox,
@@ -1792,7 +1832,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         timers: services.timers,
         log,
       });
-    };
 
     // Once the load and chat's restore both settle, reminds each manager of the forms already held for it, drops what
     // names a row `sessions.rows` no longer holds, a manager's links with it, restores the saved card links (unlinking a
@@ -1815,7 +1854,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         cardLinks.restore(isOpenRow);
         reconcile(true);
         basesSet = true;
-        startResetList();
+        settleFirstShows();
       });
     });
     void firstBasesSet.then(settleLinksRestored, settleLinksRestored);

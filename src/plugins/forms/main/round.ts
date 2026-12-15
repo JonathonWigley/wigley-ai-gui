@@ -228,7 +228,7 @@ function parseCards(raw: unknown): string[] {
     if (typeof entry !== 'string' || !CARD_ID.test(entry)) {
       throw new RoundError({
         path: CARDS_PATH,
-        problem: `cards entry ${index + 1} ('${String(entry)}') is not a card id such as managers/I29.`,
+        problem: `cards entry ${index + 1} (${JSON.stringify(entry)}) is not a card id such as managers/I29.`,
       });
     }
   });

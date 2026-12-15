@@ -1,15 +1,14 @@
 import type { HeldRound } from '../../forms/contract';
 import type { CardId, CardMove } from '../contract';
 
-// What happened to a linked worker that may move its cards. `pushed` is true when the result's commits are all pushed;
-// `installNeeded` is the completion notice's to act on, never a card move.
+// What happened to a linked worker that may move its cards. `pushed` is true when the result's commits are all pushed.
 export type BoardEvent =
   | { kind: 'turnStarted' }
   | { kind: 'stageHeld' }
   | { kind: 'stageReleased' }
   | { kind: 'sentBack' }
   | { kind: 'formWithUser'; open: boolean }
-  | { kind: 'result'; text: string; pushed: boolean; installNeeded: boolean }
+  | { kind: 'result'; text: string; pushed: boolean }
   | { kind: 'closed' };
 
 // The moves `event` makes on each of `cards`, card after card in `cards` order. A clear names the waits kind its

@@ -28,10 +28,10 @@ import {
   workflowFlowsSlot,
 } from '../../workflow/contract';
 import { createManagerHooks } from './hooks';
+import { createRunStarts } from './run-starts';
 import {
   createStopReports,
   lastReplyLines,
-  planHeldSince,
   type StopWait,
   stopReportText,
 } from './stop-reports';
@@ -248,7 +248,7 @@ function needsManager(body: string): SendCall {
   ];
 }
 
-function answered(body: string, terminal: TerminalAction): SendCall {
+function answered(body: string, terminal: TerminalAction | null): SendCall {
   return [
     'row-m',
     'worker-stopped',
@@ -502,7 +502,7 @@ const DROPPED_LINE =
 
 // A stop reports module over fakes the test can change between calls: the worker's manager (null once unlinked), its
 // running subagents and tasks, its held rounds, its entries, its flow in a real `workflow.flows` slot, the manager's
-// mail, the stall minutes, and timers that run only when the test fires them.
+// mail, the stall minutes, real run starts first heard at NOW, and timers that run only when the test fires them.
 function reportsFixture(
   options: {
     managerRunning?: boolean;
@@ -553,7 +553,8 @@ function reportsFixture(
   };
   let nextHandle = 1;
   const flowsRead = store.read(workflowFlowsSlot, 'test');
-  const reports = createStopReports({
+  const runStarts = createRunStarts({ now: () => fake.now });
+  const stopReports = createStopReports({
     state: () => {
       const workers: Record<string, string> =
         fake.managerId === null ? {} : { 'row-w': fake.managerId };
@@ -646,10 +647,21 @@ function reportsFixture(
         }
       },
     },
-    planHeld: (workerId, runStartedAt) =>
-      planHeldSince(flowsRead.get(workerId), runStartedAt),
+    runStartOf: (workerId) => runStarts.of(workerId),
     log: (line) => log.push(line),
   });
+  // A turn start and a forget reach the run starts too, as the part wires them.
+  const reports: typeof stopReports = {
+    ...stopReports,
+    started: (workerId) => {
+      runStarts.turnStarted(workerId);
+      stopReports.started(workerId);
+    },
+    forget: (workerId) => {
+      stopReports.forget(workerId);
+      runStarts.forget(workerId);
+    },
+  };
   // Runs every pending timer once, as if its time came.
   const fireTimers = (): void => {
     const pending = [...fake.timers];
@@ -1125,6 +1137,7 @@ describe('createStopReports', () => {
     }
     if (row.before === 'rested') {
       reports.finished({ sessionId: 'row-w', how: 'rested' });
+      await flush();
     }
     fake.background = row.backgroundAtStallTime;
     fake.now = NOW + 30 * 60_000;
@@ -1514,6 +1527,8 @@ describe('createStopReports', () => {
       }
       reports.finished(WORKER_IDLE);
       if (step.timesOut === true) {
+        // The mail read settles first, so only the facts read runs out its deadline.
+        await flush();
         fireTimers();
       }
       await flush();
@@ -1535,13 +1550,20 @@ describe('createStopReports', () => {
     );
   });
 
-  // Breaks if commits are not read from the last event's HEADs, or if an event the manager's agent never gets (held)
-  // or one whose facts timed out moves them.
+  // Breaks if commits are not read from the last event's HEADs, if an event the manager's agent never gets (held)
+  // or one whose facts timed out moves them, or if a stop that sent a result does not.
   it.each<{
     given: string;
+    first?: { result: true };
     second: { background?: number; timesOut?: true };
     since: [string, string][][];
   }>([
+    {
+      given: 'a result stop, then silent stops',
+      first: { result: true },
+      second: {},
+      since: [[], [[APP, 'head-1']], [[APP, 'head-2']]],
+    },
     {
       given: 'two events',
       second: {},
@@ -1559,9 +1581,14 @@ describe('createStopReports', () => {
     },
   ])('finished_ReadsCommitsSinceTheLastEventsHeads: $given', async (row) => {
     const { reports, fake, fireTimers } = reportsFixture();
-    const stops: (typeof row)['second'][] = [{}, row.second, {}];
+    const stops: ((typeof row)['second'] & { result?: true })[] = [
+      row.first ?? {},
+      row.second,
+      {},
+    ];
 
     for (const [index, stop] of stops.entries()) {
+      fake.mail = stop.result === true ? [workerMail('result', NOW)] : [];
       fake.entries = [
         { ...assistant(MAIN_AGENT_ID, 'Done.'), id: `reply-${index}` },
       ];
@@ -1744,9 +1771,9 @@ describe('createStopReports', () => {
     });
   });
 
-  // Breaks if the stop's terminal action misses a result, blocker or question sent in the run, counts one sent before
-  // the run's start or with no start heard, misses a plan hold the run began or counts one from before it, or if a stop
-  // with one still wakes the manager.
+  // Breaks if the stop's terminal action misses a result, blocker or question sent in the run or, with no start heard,
+  // since the app first heard the worker, counts one sent before that, misses a plan hold the run began or any hold
+  // when no start was heard, counts one from before a heard start, or if a stop with one still wakes the manager.
   it.each<{
     given: string;
     // Whether the worker's turn start was heard at NOW.
@@ -1803,7 +1830,27 @@ describe('createStopReports', () => {
       given: 'a result and no turn start heard',
       started: false,
       mail: [workerMail('result', NOW)],
+      sends: [
+        answered(
+          stopReportText({ ...BASE_REPORT, terminal: RESULT_41 }),
+          RESULT_41,
+        ),
+      ],
+    },
+    {
+      given: 'a result from before the app first heard the worker',
+      started: false,
+      mail: [workerMail('result', NOW - 1)],
       sends: [needsManager(REPORT)],
+    },
+    {
+      given: 'a plan hold from before the app first heard the worker',
+      started: false,
+      flow: {
+        ...HELD_FLOW,
+        review: { ...HELD_REVIEW, reviewer: 'row-n', heldAt: NOW - 1 },
+      },
+      sends: [answered(PLAN_HOLD_FLOW_REPORT, PLAN_HOLD)],
     },
     {
       given: 'a result sent in the run while its own work runs',
@@ -1850,11 +1897,68 @@ describe('createStopReports', () => {
     expect(sends()).toEqual(row.sends);
   });
 
+  // Breaks if a forget leaves the run's start standing, so mail from before it ends a later stop's run, or if a result
+  // sent after the forget, or after the next turn start, is missed.
+  it.each<{
+    given: string;
+    startsAgain?: true;
+    resultAt: number;
+    sends: SendCall[];
+  }>([
+    {
+      given: 'a stop with no start heard and a result sent before the forget',
+      resultAt: NOW,
+      sends: [needsManager(REPORT)],
+    },
+    {
+      given: 'a stop with no start heard and a result sent after the forget',
+      resultAt: NOW + 15,
+      sends: [
+        answered(
+          stopReportText({ ...BASE_REPORT, terminal: RESULT_41 }),
+          RESULT_41,
+        ),
+      ],
+    },
+    {
+      given: 'a turn start, then a result',
+      startsAgain: true,
+      resultAt: NOW + 20,
+      sends: [
+        answered(
+          stopReportText({ ...BASE_REPORT, terminal: RESULT_41 }),
+          RESULT_41,
+        ),
+      ],
+    },
+    {
+      given: 'a turn start after a result sent since the forget',
+      startsAgain: true,
+      resultAt: NOW + 15,
+      sends: [needsManager(REPORT)],
+    },
+  ])('forget_ClearsTheRun: $given', async (row) => {
+    const { reports, sends, fake } = reportsFixture();
+    reports.started('row-w');
+    fake.now = NOW + 10;
+    reports.forget('row-w');
+    fake.now = NOW + 20;
+    if (row.startsAgain === true) {
+      reports.started('row-w');
+    }
+    fake.mail = [workerMail('result', row.resultAt)];
+
+    reports.finished(WORKER_IDLE);
+    await flush();
+
+    expect(sends()).toEqual(row.sends);
+  });
+
   // Breaks if a process end wakes the manager when no turn ran or a run ended with a terminal action, or stays quiet
   // when it ended mid-turn with none.
   it.each<{
     given: string;
-    run: 'mid-turn' | 'after its turn end';
+    run: 'mid-turn' | 'after its turn end' | 'no turn heard';
     mail?: RowMail[];
     send: SendCall;
   }>([
@@ -1882,10 +1986,17 @@ describe('createStopReports', () => {
       run: 'after its turn end',
       send: ended(RESTED_REPORT),
     },
+    {
+      given: "with no turn heard since the row's creation",
+      run: 'no turn heard',
+      send: ended(RESTED_REPORT),
+    },
   ])('finished_ProcessEnd_NeedsTheManagerMidTurn: $given', async (row) => {
     const { reports, sends, fake } = reportsFixture();
     fake.mail = row.mail ?? [];
-    reports.started('row-w');
+    if (row.run !== 'no turn heard') {
+      reports.started('row-w');
+    }
     if (row.run === 'after its turn end') {
       reports.finished(WORKER_IDLE);
       await flush();
@@ -1897,23 +2008,24 @@ describe('createStopReports', () => {
     expect(sends().at(-1)).toEqual(row.send);
   });
 
-  // Breaks if a mail read that fails or never settles blocks the stop, or counts a terminal action it never read.
+  // Breaks if a mail read that fails or never settles blocks the stop, reads as a silent stop that wakes the manager,
+  // or leaves out why the mail was not read.
   it.each<{
     given: string;
     mailWait: () => Promise<readonly RowMail[]>;
-    line: string;
+    reason: string;
   }>([
     {
       given: 'a read that rejects',
       mailWait: () => Promise.reject(new Error('mailbox closed')),
-      line: 'stop report: mail of Docs audit not read: mailbox closed',
+      reason: 'mailbox closed',
     },
     {
       given: 'a read that never settles',
       mailWait: () => new Promise(() => {}),
-      line: 'stop report: mail of Docs audit not read: timed out',
+      reason: 'timed out',
     },
-  ])('finished_MailNotRead_NeedsTheManager: $given', async (row) => {
+  ])('finished_MailNotRead_SaysSoWithNoWake: $given', async (row) => {
     const { reports, sends, log, fake, fireTimers } = reportsFixture();
     fake.mailWait = row.mailWait();
     reports.started('row-w');
@@ -1924,8 +2036,19 @@ describe('createStopReports', () => {
     await flush();
 
     expect({ sends: sends(), log }).toEqual({
-      sends: [needsManager(REPORT)],
-      log: [row.line, SENT_LINE],
+      sends: [
+        answered(
+          stopReportText({
+            ...BASE_REPORT,
+            factLines: [`Mail not read: ${row.reason}.`],
+          }),
+          null,
+        ),
+      ],
+      log: [
+        `stop report: mail of Docs audit not read: ${row.reason}`,
+        SENT_LINE,
+      ],
     });
   });
 

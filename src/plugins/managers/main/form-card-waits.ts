@@ -12,8 +12,15 @@ export interface FormCardWaitsDeps {
 }
 
 // `changed` takes a row's open rounds that name cards, as `forms.cards` holds them; `forget` drops the row's rounds.
+// `reconcile` takes every row's rounds after a start, and clears the `answer` waits of each of `linked` that no
+// manager's round names and `kept` leaves out.
 export interface FormCardWaits {
   changed(rowId: string, rounds: readonly RoundCards[]): void;
+  reconcile(
+    rounds: ReadonlyMap<string, readonly RoundCards[]>,
+    linked: readonly CardId[],
+    kept: ReadonlySet<CardId>,
+  ): void;
   forget(rowId: string): void;
 }
 
@@ -25,26 +32,51 @@ export function createFormCardWaits(deps: FormCardWaitsDeps): FormCardWaits {
   // The waits text this module last applied to each card.
   const applied = new Map<CardId, string>();
 
+  const apply = (moves: readonly CardMove[], of: string) => {
+    if (moves.length === 0) {
+      return;
+    }
+    deps.board.apply(moves).catch((error: unknown) => {
+      log(`form card waits: moves of ${of} failed: ${errorText(error)}`);
+    });
+  };
+
   const replace = (rowId: string, rounds: readonly RoundCards[]) => {
     if (rounds.length === 0) {
       roundsByRow.delete(rowId);
     } else {
       roundsByRow.set(rowId, rounds);
     }
-    const moves = movesTo(deps, applied, targetOf(roundsByRow));
-    if (moves.length === 0) {
-      return;
-    }
-    deps.board.apply(moves).catch((error: unknown) => {
-      log(`form card waits: moves of ${rowId} failed: ${errorText(error)}`);
-    });
+    apply(movesTo(deps, applied, targetOf(roundsByRow)), rowId);
   };
 
   return {
     changed(rowId, rounds) {
-      if (deps.isManager(rowId)) {
+      const isTrackedRowsEnd = rounds.length === 0 && roundsByRow.has(rowId);
+      if (deps.isManager(rowId) || isTrackedRowsEnd) {
         replace(rowId, rounds);
       }
+    },
+    reconcile(rounds, linked, kept) {
+      roundsByRow.clear();
+      for (const [rowId, rowRounds] of rounds) {
+        if (deps.isManager(rowId) && rowRounds.length > 0) {
+          roundsByRow.set(rowId, rowRounds);
+        }
+      }
+      const target = targetOf(roundsByRow);
+      adoptApplied(deps, applied, target);
+      const moves = movesTo(deps, applied, target);
+      for (const card of new Set(linked)) {
+        const isStale =
+          deps.initiative(card)?.waits?.kind === 'answer' &&
+          !target.has(card) &&
+          !kept.has(card);
+        if (isStale) {
+          moves.push({ card, kind: 'waits', waits: null, clears: 'answer' });
+        }
+      }
+      apply(moves, 'the start');
     },
     forget(rowId) {
       if (roundsByRow.has(rowId)) {
@@ -71,6 +103,20 @@ function targetOf(
   return target;
 }
 
+// Takes as applied each card of `target` that already waits `answer` on its round's heading.
+function adoptApplied(
+  deps: Pick<FormCardWaitsDeps, 'initiative'>,
+  applied: Map<CardId, string>,
+  target: ReadonlyMap<CardId, string>,
+): void {
+  for (const [card, heading] of target) {
+    const waits = deps.initiative(card)?.waits ?? null;
+    if (waits?.kind === 'answer' && waits.text === heading) {
+      applied.set(card, heading);
+    }
+  }
+}
+
 // The sets and clears that bring `applied` to `target`, updating `applied` as they are made.
 function movesTo(
   deps: Pick<FormCardWaitsDeps, 'initiative'>,
@@ -89,7 +135,7 @@ function movesTo(
       applied.set(card, heading);
     }
   }
-  for (const card of [...applied.keys()]) {
+  for (const card of applied.keys()) {
     if (!target.has(card)) {
       moves.push({ card, kind: 'waits', waits: null, clears: 'answer' });
       applied.delete(card);

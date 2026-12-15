@@ -355,19 +355,25 @@ describe('parseRound', () => {
       case: 'no I before the number',
       cards: ['managers/I29', 'managers/29'],
       outcome:
-        "ask_round's cards entry 2 ('managers/29') is not a card id such as managers/I29.",
+        'ask_round\'s cards entry 2 ("managers/29") is not a card id such as managers/I29.',
     },
     {
       case: 'no ledger',
       cards: ['I29'],
       outcome:
-        "ask_round's cards entry 1 ('I29') is not a card id such as managers/I29.",
+        'ask_round\'s cards entry 1 ("I29") is not a card id such as managers/I29.',
     },
     {
       case: 'not a string',
       cards: [7],
       outcome:
-        "ask_round's cards entry 1 ('7') is not a card id such as managers/I29.",
+        "ask_round's cards entry 1 (7) is not a card id such as managers/I29.",
+    },
+    {
+      case: 'an object',
+      cards: [{ id: 'managers/I29' }],
+      outcome:
+        'ask_round\'s cards entry 1 ({"id":"managers/I29"}) is not a card id such as managers/I29.',
     },
   ])('parseRound_Cards: $case', ({ cards, outcome }) => {
     const args = {

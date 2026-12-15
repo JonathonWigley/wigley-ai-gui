@@ -406,8 +406,7 @@ const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
 // makes, unless `rolesUnheard`, defaults to `defaultRole`, and gives `MANAGER_RULES` as the `manager` role's rules. The
 // fake chat's `launch` resolves `launched`, its `close` records each call in `closes`, and its `profileOf` reads the
 // row's `chat.session`; the fake sessions' `setTitle` records each call in `titlesSet` and sets the row's user title.
-// The fake sessions keeps each hook handler for `askHook`, the fake chat's `isMailOnlyTurn` is true for every row and
-// its `notice` records each call in `notices`, the fake forms' `hasOpenForm` reads `openForms`, and the fake mailbox's
+// The fake sessions keeps each hook handler for `askHook`, the fake chat's `notice` records each call in `notices`, the fake forms' `hasOpenForm` reads `openForms`, and the fake mailbox's
 // `messagesOf` lists one `result` message from the app, `RESULT_MAIL_ID`, for every row until `setMail`, and records
 // each send's `data` by its row in `sentData`.
 // `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, …. `lines` leaves out the
@@ -594,7 +593,6 @@ async function startPart(options: PartOptions = {}) {
             },
             userTyped: (sessionId: string) =>
               sessionId === 'm' ? ['yes, push it to origin'] : [],
-            isMailOnlyTurn: () => true,
             notice: (sessionId: string, text: string, tone: string) => {
               notices.push([sessionId, text, tone]);
             },
@@ -1364,6 +1362,23 @@ function resultMail(
   ];
 }
 
+// A `result` the worker `w`'s main agent sent its manager `m` at `at`.
+function workerResultMail(at: number): RowMail[] {
+  return [
+    {
+      message: {
+        id: RESULT_ID,
+        at,
+        kind: 'result',
+        from: { agent: { rowId: 'w', agentId: null } },
+        to: ['m'],
+        body: 'Done.',
+      } as unknown as MailMessage,
+      receipts: [],
+    },
+  ];
+}
+
 function receiptOf(
   state: Receipt['state'],
   at: number,
@@ -2018,6 +2033,138 @@ describe('managersMainPart', () => {
         expect.stringMatching(/^Worker "[\s\S]*\n> Done\.\n/),
       ],
     ]);
+  });
+
+  // Breaks if the stop report's run is not the one chat's events mark: a result sent mid-turn, or with no turn start
+  // heard since the app started, is missed, one from before the turn counts, a plan hold the run began is missed, or an
+  // app compaction's crossing starts a new run whose stop wakes the manager again.
+  it.each<{
+    given: string;
+    turnStartAt?: number;
+    resultAt?: number;
+    planHeldAt?: number;
+    compactsAfter?: true;
+    stops: unknown[];
+  }>([
+    {
+      given: 'a result sent mid-turn',
+      turnStartAt: 1_000,
+      resultAt: 1_500,
+      stops: [
+        {
+          needsManager: false,
+          terminal: { on: 'result', message: RESULT_ID },
+          waitingOn: null,
+        },
+      ],
+    },
+    {
+      given: 'a result from before the turn',
+      turnStartAt: 1_000,
+      resultAt: 500,
+      stops: [{ needsManager: true, terminal: null, waitingOn: null }],
+    },
+    {
+      given: 'a result and no turn start heard since the app started',
+      resultAt: 1_500,
+      stops: [
+        {
+          needsManager: false,
+          terminal: { on: 'result', message: RESULT_ID },
+          waitingOn: null,
+        },
+      ],
+    },
+    {
+      given: "a plan hold for another manager's review begun in the run",
+      turnStartAt: 1_000,
+      planHeldAt: 1_500,
+      stops: [
+        { needsManager: false, terminal: { on: 'plan-hold' }, waitingOn: null },
+      ],
+    },
+    {
+      given: 'an app compaction crossing after a result',
+      turnStartAt: 1_000,
+      resultAt: 1_500,
+      compactsAfter: true,
+      stops: [
+        {
+          needsManager: false,
+          terminal: { on: 'result', message: RESULT_ID },
+          waitingOn: null,
+        },
+      ],
+    },
+  ])('stopReport_TerminalActionOfTheRun: $given', async (row) => {
+    const part = await startPart({
+      rows: ['m', 'w'],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    let clock = 0;
+    const moveTo = (at: number): void => {
+      part.harness.advance(at - clock);
+      clock = at;
+    };
+    const compaction = (type: 'compactionStarted' | 'compactionEnded') => ({
+      sessionId: 'w',
+      event:
+        type === 'compactionStarted'
+          ? { type, at: clock, trigger: 'app' }
+          : {
+              type,
+              at: clock,
+              trigger: 'app',
+              outcome: 'done',
+              beforeTokens: null,
+              durationMs: null,
+            },
+      replayed: false,
+    });
+    if (row.turnStartAt !== undefined) {
+      moveTo(row.turnStartAt);
+      await part.emit('chat.turnStarted', { sessionId: 'w', turn: 1 });
+    }
+    if (row.planHeldAt !== undefined) {
+      part.state
+        .publish(workflowFlowsSlot)
+        .set('w', heldStageFlow('w', { reviewer: 'n', heldAt: row.planHeldAt }));
+    }
+    if (row.resultAt !== undefined) {
+      part.setMail(workerResultMail(row.resultAt));
+    }
+    moveTo(2_000);
+    await part.emit('chat.turnFinished', { sessionId: 'w', how: 'idle' });
+    await flush();
+    if (row.compactsAfter === true) {
+      moveTo(3_000);
+      await part.emit('chat.agentEvent', compaction('compactionStarted'));
+      await part.emit('chat.turnStarted', { sessionId: 'w', turn: 2 });
+      await part.emit('chat.agentEvent', compaction('compactionEnded'));
+      await part.emit('chat.turnFinished', { sessionId: 'w', how: 'idle' });
+      await flush();
+    }
+
+    expect(
+      part.sentData.flatMap(([, data]) => {
+        const stop = data as {
+          kind?: string;
+          needsManager?: boolean;
+          terminal?: unknown;
+          waitingOn?: unknown;
+        } | null;
+        return stop?.kind === 'worker-stopped'
+          ? [
+              {
+                needsManager: stop.needsManager,
+                terminal: stop.terminal,
+                waitingOn: stop.waitingOn,
+              },
+            ]
+          : [];
+      }),
+    ).toEqual(row.stops);
   });
 
   // Breaks if `chat.turnFinished` does not reach the stop gate, or reaches it after the stop report reads its outcome,
@@ -3060,7 +3207,7 @@ describe('managersMainPart', () => {
     rowId: string;
     startedBy: string | null;
     roles?: Record<string, string>;
-    note: 'worker' | 'manager rules' | null;
+    note: 'worker' | 'manager rules' | 'pending manager rules' | null;
   }>([
     { given: 'a linked worker', rowId: 'w', startedBy: null, note: 'worker' },
     {
@@ -3074,7 +3221,7 @@ describe('managersMainPart', () => {
       rowId: 'n',
       startedBy: 'm',
       roles: { m: 'manager', n: 'manager' },
-      note: 'manager rules',
+      note: 'pending manager rules',
     },
     {
       given: 'a row a plain row launched',
@@ -3082,7 +3229,7 @@ describe('managersMainPart', () => {
       startedBy: 'p',
       note: null,
     },
-    { given: 'a manager', rowId: 'm', startedBy: null, note: null },
+    { given: 'a manager', rowId: 'm', startedBy: null, note: 'manager rules' },
     { given: 'an unlinked row', rowId: 'p', startedBy: null, note: null },
   ])(
     'rowInstructions_WorkerNote: $given',
@@ -3108,6 +3255,7 @@ describe('managersMainPart', () => {
           null,
         ),
         'manager rules': PINNED_MANAGER_READ,
+        'pending manager rules': `${PINNED_MANAGER_READ}\n\n${domainPendingNote('New work')}`,
       };
 
       expect(part.rowNote({ rowId, startedBy })).toBe(
@@ -4371,8 +4519,7 @@ describe('managersMainPart', () => {
     expect(part.marks).toEqual([['m', { text: row.text, action: 'read it' }]]);
   });
 
-  // Breaks if the hold reminder is not registered, does not read the mailbox's held count or the real managers, or the
-  // completion check is still registered beside it.
+  // Breaks if the hold reminder is not registered, or does not read the mailbox's held count or the real managers.
   it.each<{
     given: string;
     held: Record<string, number>;
@@ -4403,6 +4550,7 @@ describe('managersMainPart', () => {
       file: JSON.stringify(LINKED),
       held: row.held,
     });
+    await flush();
 
     const answer = await part.askHook(HOLD_REMINDER_HOOK, 'm', {
       mode: 'stop',
@@ -4410,9 +4558,6 @@ describe('managersMainPart', () => {
     });
 
     expect(answer).toEqual(row.answer);
-    expect(() =>
-      part.askHook('managers.completionCheck', 'm', { mode: 'stop' }),
-    ).toThrow('managers added no hook handler managers.completionCheck');
   });
 
   // Breaks if a worker event, a result, a typed message or a manager's form moves the wrong cards or none, a move
@@ -4959,6 +5104,12 @@ describe('managersMainPart', () => {
       lines: [],
     },
     {
+      given: 'a drive run with only the real-intake switch',
+      environment: { MANAGERS_DRIVE_REAL_INTAKE: '1' },
+      command: 'python3',
+      lines: [],
+    },
+    {
       given: 'the self-test with both switches',
       environment: {
         MANAGERS_DRIVE_REAL_INTAKE: '1',
@@ -5064,12 +5215,16 @@ describe('managersMainPart', () => {
     expect(answer.remind).toBe(row.remind);
   });
 
-  // Breaks if the reset list starts before the watch's snapshot is listed, so a reset missed while the app was closed
-  // is saved as handled with no cards to send, or never starts once it is listed.
-  it('resetList_StartsAfterLoad', async () => {
+  // Breaks if the reset list starts before the watch's snapshot is listed and shown, so a reset missed while the app
+  // was closed is saved as handled with no cards to send, never starts once it is listed, or reads a running demo's
+  // state in place of the real cards.
+  it.each<{ given: string; demo?: true }>([
+    { given: 'the real state' },
+    { given: 'a demo running at the reset', demo: true },
+  ])('resetList_StartsAfterLoad: $given', async (row) => {
     const resets = { work: { session: { ahead: 5_000, sent: null } } };
     const part = await startPart({
-      rows: ROWS,
+      rows: row.demo === true ? [...ROWS, ...DEMO_ROWS] : ROWS,
       roles: { m: 'manager' },
       file: JSON.stringify({ ...LINKED, resets }),
     });
@@ -5093,6 +5248,9 @@ describe('managersMainPart', () => {
     part.restored.resolve();
     await settleRuns();
     const beforeListed = { mails: resetMails(), resets: await savedResets() };
+    if (row.demo === true) {
+      await part.enterDemo();
+    }
     await scriptDocsLedger(part, [
       { ...ledgerItem('I7', 'parked'), until: 'reset' },
     ]);

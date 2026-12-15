@@ -27,6 +27,7 @@ import type { SessionsMainExports } from '../../sessions/contract';
 import { isHeldForReview, type SessionFlow } from '../../workflow/contract';
 import type { ManagersState } from '../contract';
 import { ownsOpenForm } from './owns-open-form';
+import type { RunStart } from './run-starts';
 import { sendEvent } from './send-event';
 import { type StopGate, sentToManager, terminalActionOf } from './stop-gate';
 
@@ -332,15 +333,22 @@ type FactsRead =
   | { facts: SessionFacts; notRead: null }
   | { facts: null; notRead: string };
 
+// The worker's mail to its manager in the run, or why it was not read; `sent` is empty then.
+interface MailRead {
+  sent: readonly MailMessage[];
+  notRead: string | null;
+}
+
 // The lines a `worker-stopped` body adds after its hook lines: the root facts, each kind one line per root and
 // prefixed with the root's label when there are several, or why they were not read; then the gate, each root whose
 // facts are unknown, and the flagged streak.
 function factLines(report: {
   read: FactsRead;
+  mailNotRead: string | null;
   gate: GateOutcome | null;
   flagged: number;
 }): string[] {
-  const { read, gate, flagged } = report;
+  const { read, mailNotRead, gate, flagged } = report;
   const { facts } = read;
   const lines: string[] = [];
   if (facts === null) {
@@ -358,6 +366,7 @@ function factLines(report: {
       }
     }
   }
+  lines.push(...mailLines(mailNotRead));
   if (gate !== null) {
     lines.push(gateText(gate));
   }
@@ -370,6 +379,10 @@ function factLines(report: {
     lines.push(`Flagged stops in a row: ${flagged}.`);
   }
   return lines;
+}
+
+function mailLines(mailNotRead: string | null): string[] {
+  return mailNotRead === null ? [] : [`Mail not read: ${mailNotRead}.`];
 }
 
 // Flagged: a check not passing, a deleted or skipped test, or a stop the gate let through.
@@ -402,10 +415,12 @@ function headsAfter(
 
 const NO_FACTS = { facts: null, gate: null, flagged: 0 } as const;
 
-// What a finished turn or a process end found: what ended the run, and whether the stop needs the manager.
+// What a finished turn or a process end found: what ended the run, whether the stop needs the manager, and why the
+// worker's mail was not read, when it was not.
 interface RunEnd {
   terminal: TerminalAction | null;
   needsManager: boolean;
+  mailNotRead: string | null;
 }
 
 // Whether `stop` needs the manager: a finished turn whose run ended with no terminal action and waits on no own work,
@@ -470,9 +485,7 @@ export interface StopReportsDeps {
   stallMinutes(): number;
   factsOf: ChecksMainExports['factsOf'];
   gate: Pick<StopGate, 'outcomeOf' | 'eventSent'>;
-  // Whether the worker's settled flow is held for review by a hold that began at or after `runStartedAt`; any hold
-  // when it is null.
-  planHeld(workerId: string, runStartedAt: number | null): boolean;
+  runStartOf(workerId: string): RunStart;
   log: PluginLog;
 }
 
@@ -485,24 +498,7 @@ interface Reported {
 
 const NOTHING_REPORTED: Reported = { heads: new Map(), flagged: 0 };
 
-// Sends a worker's manager a stop event through the mailbox each time the worker's turn finishes or its process ends,
-// with the `turn-end` lines of the worker's presenter route; the mailbox starts or waits for the manager as its state
-// asks. A run is the worker's turn from its last `started` to its end; the worker's main agent's `result`, `blocker` or
-// `question` to its manager in the run, an open form of its own or a plan hold the run began is its terminal action
-// (`terminalActionOf`). A finished turn is a `worker-stopped` that needs the manager when its run ended with no terminal
-// action and none of its own subagents or background tasks still runs; any other is a `worker-stopped` that needs no
-// manager. A process end is a `worker-ended`, which needs the manager when it ended mid-turn with no terminal action. A
-// `worker-stopped` or `worker-stalled` that would repeat the worker's last one to that manager (the same stop, stage,
-// last reply, last message sent to it, terminal action and need of the manager) is dropped. A wait on the worker's own
-// work starts a clock at its first held end, which runs across later held turns: at each `stallMinutes` mark a worker
-// idle and still waiting sends a `worker-stalled`, one that owns an open form or is held for its manager's review is
-// left be with no next mark, and a wait found ended there sends the run's `worker-stopped`. A finished turn is decided
-// once the worker's flow folds its end, or after `STOP_REPORT_SETTLE_MS` on the flow as it stands. A flow held for its
-// own manager's review sends nothing, at a turn end or a stall mark, since the hold's hand-off already reached the
-// manager, and counts as reported, so the same stop is not sent once the hold ends. A `worker-stopped` carries the
-// worker's facts, read since the HEADs of its last sent run-ending one and waited on for `FACTS_WAIT_MS` beside the mail
-// read, the gate's outcome and the flagged streak; a run-ending one that was sent moves those HEADs and the streak, and
-// hands the gate the outcome it carried. A worker forgotten or unlinked while its stop is read sends nothing.
+// Sends a worker's manager a stop event at each turn end, process end and stall mark, dropping a repeat of the last.
 export function createStopReports(deps: StopReportsDeps): {
   started(sessionId: string): void;
   finished(event: { sessionId: string; how: 'idle' | 'rested' }): void;
@@ -510,8 +506,6 @@ export function createStopReports(deps: StopReportsDeps): {
   dispose(): void;
 } {
   const { log } = deps;
-  // The clock's ms at each worker's last turn start, by worker row id.
-  const runStarts = new Map<string, number>();
   // The workers whose turn started with no end heard since.
   const running = new Set<string>();
   // Each waiting worker's stall timer and the clock's ms when its wait began, by worker row id.
@@ -568,14 +562,14 @@ export function createStopReports(deps: StopReportsDeps): {
     }
     const workerTitle = deps.title(workerId);
     const generation = generations.get(workerId) ?? 0;
-    const runStartedAt = runStarts.get(workerId) ?? null;
+    const runStart = deps.runStartOf(workerId);
     const earlier = reported.get(workerId) ?? NOTHING_REPORTED;
     const gate = stop.how === 'idle' ? deps.gate.outcomeOf(workerId) : null;
-    const [read, sent] = await Promise.all([
+    const [read, mail] = await Promise.all([
       stop.how === 'idle'
         ? readFacts(workerId, workerTitle, earlier.heads)
         : null,
-      readSent(workerId, workerTitle, managerId, runStartedAt),
+      readSent(workerId, workerTitle, managerId, runStart.at),
     ]);
     const isCurrent = (): boolean =>
       (generations.get(workerId) ?? 0) === generation &&
@@ -587,11 +581,19 @@ export function createStopReports(deps: StopReportsDeps): {
       return;
     }
     const terminal = terminalActionOf({
-      sent,
+      sent: mail.sent,
       ownsOpenForm: ownsOpenForm(deps.held, deps.sessions, workerId),
-      planHeld: deps.planHeld(workerId, runStartedAt),
+      planHeld: planHeldSince(
+        deps.flows.get(workerId),
+        runStart.known ? runStart.at : null,
+      ),
     });
-    const run = { terminal, needsManager: needsManagerOf(stop, terminal) };
+    const isMailRead = mail.notRead === null;
+    const run = {
+      terminal,
+      needsManager: isMailRead && needsManagerOf(stop, terminal),
+      mailNotRead: mail.notRead,
+    };
     const turnRead = read === null ? null : { read, gate, earlier, isCurrent };
     sendStop(workerId, managerId, stop, run, turnRead);
   }
@@ -677,7 +679,7 @@ export function createStopReports(deps: StopReportsDeps): {
       sendEvent(
         deps.mailbox,
         managerId,
-        textOf([]),
+        textOf(mailLines(run?.mailNotRead ?? null)),
         stopEvent(stop, { ...stopped, ...NO_FACTS }, run),
         notSent,
       );
@@ -694,7 +696,14 @@ export function createStopReports(deps: StopReportsDeps): {
     sendEvent(
       deps.mailbox,
       managerId,
-      textOf(factLines({ read, gate, flagged })),
+      textOf(
+        factLines({
+          read,
+          mailNotRead: run?.mailNotRead ?? null,
+          gate,
+          flagged,
+        }),
+      ),
       stopEvent(stop, { ...stopped, facts, gate, flagged }, run),
       notSent,
       () => {
@@ -711,14 +720,17 @@ export function createStopReports(deps: StopReportsDeps): {
     );
   }
 
-  // The worker's main agent's mail to its manager since `runStartedAt`, waited on for `FACTS_WAIT_MS`; none when the
-  // read timed out or failed.
+  // The worker's main agent's mail to its manager since `runStartedAt`, waited on for `FACTS_WAIT_MS`.
   async function readSent(
     workerId: string,
     workerTitle: string,
     managerId: string,
-    runStartedAt: number | null,
-  ): Promise<readonly MailMessage[]> {
+    runStartedAt: number,
+  ): Promise<MailRead> {
+    const notRead = (reason: string): MailRead => {
+      log(`stop report: mail of ${workerTitle} not read: ${reason}`);
+      return { sent: [], notRead: reason };
+    };
     try {
       const mail = await withinDeadline(
         deps.mailbox.messagesOf(managerId, deps.now()),
@@ -726,13 +738,14 @@ export function createStopReports(deps: StopReportsDeps): {
         FACTS_WAIT_MS,
       );
       if (mail === TIMED_OUT) {
-        log(`stop report: mail of ${workerTitle} not read: timed out`);
-        return [];
+        return notRead('timed out');
       }
-      return sentToManager(mail, workerId, managerId, runStartedAt);
+      return {
+        sent: sentToManager(mail, workerId, managerId, runStartedAt),
+        notRead: null,
+      };
     } catch (error) {
-      log(`stop report: mail of ${workerTitle} not read: ${errorText(error)}`);
-      return [];
+      return notRead(errorText(error));
     }
   }
 
@@ -871,7 +884,6 @@ export function createStopReports(deps: StopReportsDeps): {
 
   return {
     started(workerId) {
-      runStarts.set(workerId, deps.now());
       running.add(workerId);
     },
     finished({ sessionId: workerId, how }) {
@@ -902,7 +914,6 @@ export function createStopReports(deps: StopReportsDeps): {
       clearStallTimer(workerId);
       lastReported.delete(workerId);
       reported.delete(workerId);
-      runStarts.delete(workerId);
       running.delete(workerId);
       generations.set(workerId, (generations.get(workerId) ?? 0) + 1);
     },

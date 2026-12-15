@@ -77,15 +77,9 @@ export interface GateOutcome {
 }
 
 // The worker a `worker-stopped`, `worker-ended` or `worker-stalled` event is
-// about. `facts`, `gate` and `flagged` are set on a `worker-stopped` only, else
-// null, null and 0. `facts` is null when the read timed out or failed. `gate`
-// is null when the gate never blocked since the last sent run-ending event
-// (a `worker-stopped` whose `waitingOn` is null). `flagged` counts this
-// worker's run-ending events in a row that were flagged, this one included: an
-// event is flagged while a check is not passing or a deleted or skipped test
-// lasts, on every event, or when the gate let its stop through. An event that
-// waits on own work or whose facts timed out carries the earlier streak
-// without counting itself.
+// about. `facts` (null when not read), `gate` (null when the gate blocked no
+// stop since the last run-ending event) and `flagged` (the flagged run-ending
+// events in a row) are set on a `worker-stopped` only, else null, null and 0.
 export interface StoppedWorker {
   rowId: string;
   title: string;
@@ -107,9 +101,9 @@ export type TerminalAction =
   | { on: 'open-form' }
   | { on: 'plan-hold' };
 
-// Each event kind's typed record. A `worker-stopped` needs the manager exactly
-// when `terminal` and `waitingOn` are both null; a `worker-ended` exactly when
-// the process ended mid-turn and `terminal` is null.
+// Each event kind's typed record. `needsManager` is false whenever the
+// worker's mail was not read, else true on a `worker-stopped` whose `terminal`
+// and `waitingOn` are null and on a `worker-ended` mid-turn with no `terminal`.
 export type EventData =
   | {
       kind: 'worker-stopped';

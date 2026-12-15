@@ -21,28 +21,28 @@ export interface CompletionNoticeDeps {
   log: PluginLog;
 }
 
+// `cards` are the cards the pushed result closes.
 export interface CompletionNotice {
   result(
     workerRow: string,
     result: {
       text: string;
-      pushed: boolean;
-      managerRow: string | undefined;
+      managerRow: string;
       cards: readonly CardId[];
     },
   ): Promise<void>;
 }
 
 // The app's completion line in the manager's chat for a linked worker's pushed result, and the install card its
-// `You need to:` line asks for.
+// `You need to:` line asks for; nothing when the result closes no card.
 export function createCompletionNotice(
   deps: CompletionNoticeDeps,
 ): CompletionNotice {
   const { log } = deps;
   return {
-    async result(workerRow, { text, pushed, managerRow, cards }) {
+    async result(workerRow, { text, managerRow, cards }) {
       const [firstCard] = cards;
-      if (managerRow === undefined || firstCard === undefined || !pushed) {
+      if (firstCard === undefined) {
         return;
       }
       const install = installNeededOf(text);
