@@ -15,7 +15,8 @@ Files:     modify `src/plugins/forms/main/tool-definitions.ts` · `src/plugins/f
            test `src/plugins/forms/main/forms-tools.golden.txt` (regenerated) · `src/plugins/forms/main/tool-definitions.test.ts` ·
            `src/plugins/forms/main/mcp-wording.test.ts` · `src/plugins/forms/main/ask-round-rules.test.ts` ·
            `src/plugins/forms/main/research-required.test.ts` · `src/plugins/forms/main/kinds/question/question-format.test.ts` ·
-           `src/plugins/forms/main/kinds/finding/finding-format.test.ts` · `src/plugins/forms/main/start.test.ts`
+           `src/plugins/forms/main/kinds/finding/finding-format.test.ts` · `src/plugins/forms/main/start.test.ts` ·
+           `src/plugins/forms/main/round.test.ts` (the `NEXT_ON_AUTO_ANSWERED` expectation ~2240-2251 only)
 Trees:     wigley-ai-gui@main
 Consumes:  from 02, the main side with no notice kind: no `Notice*` types, `BUILT_IN_KINDS` of finding, memory review and
            question, `AnswerResult` with no `override`, every test fixture already free of `notices`/`notice_comments`.
@@ -28,7 +29,8 @@ Decisions: (plan.md § Decisions and § Design Overview)
     `The app is closed, so no form was shown. Take each item's recommended pick.`
   - `mcp-wording.ts` `NEXT_ON_AUTO_ANSWERED`: the auto-picked answers are shown nowhere, so the text ends
     `…answered every item with its recommendation. Build no more forms. ${AUTO_ANSWER_GATE_CLAUSE}` (the
-    "list every pick as a Decided notice in your reply" clause goes).
+    "list every pick as a Decided notice in your reply" clause goes). `round.test.ts` ~2240-2251 asserts this text
+    verbatim and takes the new wording.
   - `mcp-wording.ts` `NEXT_ON_FORM_REWORK`: `…by the settle test in the auri:forms skill: settle each item it settles
     without asking and leave it out of the form. Then send the form again…`.
   - `mcp-wording.ts` `SETTLED_NEXT`: `…settle that kind of item yourself the same way, without asking, while it is a
@@ -104,5 +106,49 @@ Live: the self-test runs in task 11 (Final verification).
 Commit: one commit for the group: "Forms: agent-facing text and self-test drop the notice".
 
 ## Premises
+
+| Premise | Tree | Kind | Verdict | Evidence |
+|---|---|---|---|---|
+| The seven source files and eight test files in Files exist | wigley-ai-gui@main | tree | holds | all present at b4058b8ea under `src/plugins/forms/main/` |
+| `ASK_ROUND_OFFLINE` exists in `tool-definitions.ts`, exported, and its text ends on the "list every pick as a Decided notice" clause | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/tool-definitions.ts` 613–618 (an `OfflineAnswer` whose `result` is `textResult(...)`); used at `src/plugins/forms/main/start.ts` 647 |
+| plan.md § File Structure pins the offline text `The app is closed, so no form was shown. Take each item's recommended pick.` and names 13 as its writer | plan | sibling | holds | `plan.md` 129–131 |
+| 08 quotes the same offline text | plan | sibling | holds | `08-doc-trial.md` 38 (same string; 08 still attributes it to 02, at 38 and its premise row 99) |
+| `NEXT_ON_AUTO_ANSWERED` in `mcp-wording.ts` ends `…Build no more forms, and list every pick as a Decided notice in your reply. ${AUTO_ANSWER_GATE_CLAUSE}` | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/mcp-wording.ts` 41–45; `AUTO_ANSWER_GATE_CLAUSE` imported at 14 from `src/plugins/chat/contract.ts` 34 |
+| `NEXT_ON_FORM_REWORK` holds `…by the settle test in the auri:forms skill: send each item it settles as a Decided notice. Then send the form again…` | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/mcp-wording.ts` 59–64 |
+| `SETTLED_NEXT` holds `…settle that kind of item yourself the same way and send it as a Decided notice, while it is a small question or the same source settles it.` plus an `override` sentence | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/mcp-wording.ts` 71–76 |
+| The `mcp-wording.ts` comment at :289 lists `answers, memory_reviews, findings, notices` | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/mcp-wording.ts` 289 |
+| ask_round description holds the `Pass 'notices' … nothing to decide.` passage followed by `Never bundle a decided fix into a question or a finding.` | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/tool-definitions.ts` 83–89 |
+| ask_round layout sentence ends `…list each layout file you wrote or changed in a notice on that form.` | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/tool-definitions.ts` 93–95 |
+| ask_round Don't-ask sentence ends `…for the rest of the session and show each such decision as a 'Decided' notice.` | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/tool-definitions.ts` 109–111 |
+| pass_round description (:181) says the settled item `shows on it as a Decided notice with your reason`, and the settle lead-in says `a plain reason for the user` | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/tool-definitions.ts` 179–182 |
+| `settle.reason` field description (:393) reads `One plain sentence the user reads on the Decided notice: …` | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/tool-definitions.ts` 390–395 |
+| `QUESTIONS_DESCRIPTION` says `after the findings and before the notices page` | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/kinds/question/question-format.ts` 73–77 |
+| `SETTLE_AUDIT_DESCRIPTION` says `the Decided notice you would have sent, asked as a question` | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/kinds/question/question-format.ts` 140–144 |
+| `finding-format.ts` :129 says `A finding already fixed or decided goes in notices instead; …` | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/kinds/finding/finding-format.ts` 128–130 (`FINDINGS_DESCRIPTION`) |
+| `KEPT_IN_FORM_DESCRIPTION` (:212) says `you apply such a fix and show it as an Applied notice` | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/kinds/finding/finding-format.ts` 209–213 |
+| `ask-round-rules.ts` :180 detail begins `Apply the fix and send it as an Applied notice instead. When a deciding.md line keeps …` | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/ask-round-rules.ts` 179–183 |
+| `research-required.ts` :96 says `Or settle the item by the settle test in the auri:forms skill and send it as a Decided notice.` | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/research-required.ts` 95–96 |
+| Self-test fixture rounds `fixtureRound`, `secondRound`, `presentingRound`, `layoutsRound` carry `notices`; `unknownLayoutRound` holds only a notice titled `Never shows` | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/selftest-script.ts` 1114–1124, 1216, 1245, 1274–1280, 1306–1318 |
+| `secondRound`'s questions carry `title, summary, context, choices, recommend, rationale` to copy | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/selftest-script.ts` 1205–1220 |
+| `SELFTEST_LAYOUT` has a `notice` card with a comment clause about it, and a step expects `'[forms] layout selftest notice card failed: notice card has no notes box'` | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/selftest-script.ts` 93–124, 946–952 |
+| `SELFTEST_USER_LAYOUT` today defines only a `notice` card throwing `selftest user throw`, with the step expecting `…selftest-user notice card failed…` and its "its notice takes the setting's layout" why | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/selftest-script.ts` 143–155, 958–967 |
+| The fixture form holds a finding for the user layout's `finding` card to draw | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/selftest-script.ts` 1125–1130 (`fixtureRound` findings) |
+| Preview steps with screenshots `preview-notices` and `preview-notice` exist | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/selftest-script.ts` 248–261 |
+| Round-layout steps exist: third `j` "…reaches the notices stop", `Enter` `round-layout-notice`, `k, 1` "k on the first notice line…", then the clear step `'[forms] cleared the choice on question 2'` | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/selftest-script.ts` 910–933 |
+| After dropping the third `j`, focus sits on question 2 so `1` logs `[forms] chose 1 on question 2` | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/selftest-script.ts` 904–909 (second `j` shows question 2) and 968–985 (later `k, 2` step assumes focus on question 2) |
+| `NOTICE_COMMENT_STEPS` exists with its group entry at :1697 | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/selftest-script.ts` 999–1029, 1696–1700 |
+| The `j` step "Leaves the focus where the notice comments group starts" exists | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/selftest-script.ts` 992–996 |
+| Payload checks on `payload.notices` sit at :1446–1451 | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/selftest-script.ts` 1446–1451 |
+| `'.notice-line-title'` is in `SCROLLS_ITSELF` | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/selftest-script.ts` 1104–1109 (its comment at 1103 also names "a notice line's title") |
+| The Ctrl+k step at ~1041 and the preview group `why` at ~1618 name notices | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/selftest-script.ts` 1041, 1618 |
+| 01 keeps `forms.nextLine`, `forms.prevLine` and `forms.acceptRecommendation` under those names | plan | sibling | holds | `01-forms-page.md` 65, 132–133, 140–141 (labels change, command names stay) |
+| The card-kit throw for a missing box stays at `page/layout/card-kit.ts:476` | wigley-ai-gui@main | tree | holds | `src/plugins/forms/page/layout/card-kit.ts` 474–477 |
+| 02 removes the notice kind: no `Notice*` types, `BUILT_IN_KINDS` of finding, memory review, question; `AnswerResult` with no `override` | plan | sibling | holds | `02-forms-main.md` 38–39, 48, 52–53 |
+| 02 leaves every test fixture free of `notices`/`notice_comments` and leaves expected agent-facing text to 13 | plan | sibling | holds | `02-forms-main.md` 80–82, 143–147 |
+| The listed test files hold every expected string that quotes a reworded clause | wigley-ai-gui@main | tree | false | `src/plugins/forms/main/round.test.ts` 2240–2251 asserts `NEXT_ON_AUTO_ANSWERED` verbatim (`…Build no more forms, and list every pick as a Decided notice in your reply. …`); `round.test.ts` is not in 13's Files, and 02 (`02-forms-main.md` 147) leaves expected agent-facing text to 13. The other literals are in listed files: `mcp-wording.test.ts` 745–750, 1015–1025, 1115–1122; `start.test.ts` 434 |
+| `forms-tools.golden.txt` is a file snapshot written by `mcp-wording.test.ts` `publishes the round tools as today` | wigley-ai-gui@main | tree | holds | `src/plugins/forms/main/mcp-wording.test.ts` 1226–1233 |
+| `npm test` is `vitest run`; `typecheck` and `lint` scripts exist | wigley-ai-gui@main | tree | holds | `package.json` 17, 22, 23 |
+| `src/shared/agent-forms` exists for the Done-when greps | wigley-ai-gui@main | tree | holds | `git ls-tree` at b4058b8ea lists `src/shared/agent-forms` |
+| Every file the Done-when `notice` grep matches today is deleted or edited by 01, 02 or 13 | plan | sibling | holds | the 39 files `git grep -liE notice` finds over the grep's paths are each in 02's or 13's Files (`notice-format.ts` and its test deleted by 02) |
 
 ## Proof
