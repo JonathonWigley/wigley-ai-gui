@@ -188,7 +188,15 @@ export const primerMainPart: MainPart<typeof primerManifest> = {
     }
     return {
       commands: {
-        cancelForm: ({ arg }) => cancelOpenForm(primerForms, arg, 'primer'),
+        cancelForm: ({ arg, callerSessionId }) =>
+          cancelOpenForm(
+            primerForms,
+            arg,
+            'primer',
+            callerSessionId === undefined
+              ? null
+              : ownerTitle(sessions, callerSessionId),
+          ),
       },
       mayStop: () => presenter.mayStop(),
       dispose: (stop) => {

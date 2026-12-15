@@ -915,6 +915,26 @@ const PAYLOAD_ROWS: PayloadRow[] = [
       ...ANSWERED_LISTS,
     },
   },
+  // Breaks if a form a cancel command ended reads as the user's cancel: its
+  // next names the canceller and the reason, ahead of the waiting count.
+  {
+    name: 'a round a cancel command ended',
+    payload: () =>
+      roundType.payload(sampleRound(), 'cancelled', ANSWERED, false, 'user', {
+        formId: 'round-3',
+        finishedWaiting: 1,
+        cancelledBy: { by: 'Managers', reason: 'The plan changed.' },
+      }),
+    expected: {
+      outcome: 'cancelled',
+      round_id: 'round-3',
+      summary: ANSWERED_SUMMARY,
+      next:
+        '"Managers" cancelled this form, not the user: The plan changed. ' +
+        '1 more finished form waits: call collect_last_round again.',
+      ...ANSWERED_LISTS,
+    },
+  },
   {
     name: "an earlier round's answers with its round_id",
     payload: () =>

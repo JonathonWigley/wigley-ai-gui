@@ -22,6 +22,7 @@ import { createMemoryFiles, type MemoryFiles } from '../memory-files';
 import { posixPaths } from '../paths/posix-paths';
 import {
   afterLoad,
+  cancelOpenForm,
   createAgentFormService,
   MESSAGE_QUEUE_TIMEOUT_MS,
 } from './form-service';
@@ -2120,15 +2121,62 @@ describe('routing', () => {
   ])('cancel ends $case by its id', async ({ open }) => {
     const { service, asking, id } = open();
 
-    const first = service.cancel(id);
-    const again = service.cancel(id);
+    const first = service.cancel(id, null);
+    const again = service.cancel(id, null);
 
     expect({ first, again, outcome: (await asking).outcome }).toEqual({
       first: 'cancelled',
       again: 'not-open',
       outcome: 'cancelled',
     });
-    expect(service.cancel('no-such-form')).toBe('not-open');
+    expect(service.cancel('no-such-form', null)).toBe('not-open');
+  });
+
+  // Breaks if a cancel command's canceller and reason reach neither the wake
+  // nor the collect, so the asking agent reads it as the user's cancel.
+  it('cancel by a command names its canceller and reason in the wake and the collect', async () => {
+    const service = newService(globalTimers, {
+      log: () => {},
+      clock: { now: () => nowMs },
+    });
+    const session = service.startSession({ id: 'app-1', info: SESSION });
+    const id = await sendAtOnce(session, NAMING_ARGS);
+    const cancelledBy = { by: 'Managers', reason: 'The plan changed.' };
+
+    cancelOpenForm(service, { round_id: id, reason: ' The plan changed. ' }, 'form', 'Managers');
+    const collected = await session.collect(id, live());
+
+    expect(wakes).toEqual([
+      [
+        'app-1',
+        `"Managers" cancelled your form "Naming decisions" (round_id ${id}): The plan changed. Call collect_last_form with round_id "${id}" for the answers saved so far.`,
+      ],
+    ]);
+    expect(collected).toMatchObject({ outcome: 'cancelled', cancelledBy });
+  });
+
+  // Breaks if a cancel command runs with no reason for the asking agent, or
+  // names no one when no session ran it.
+  it.each([
+    { case: 'a blank reason', reason: '  ', byTitle: 'Managers', cancelled: [], error: 'Give the reason the form is cancelled: the session that asked reads it.' },
+    { case: 'no running session', reason: 'stale', byTitle: null, cancelled: [['r1', { by: 'the app', reason: 'stale' }]], error: null },
+  ])('cancelOpenForm with $case', ({ reason, byTitle, cancelled, error }) => {
+    const calls: unknown[] = [];
+    const holds = {
+      cancel: (formId: string, by: unknown) => {
+        calls.push([formId, by]);
+        return 'cancelled' as const;
+      },
+    };
+
+    const run = () => cancelOpenForm(holds, { round_id: 'r1', reason }, 'form', byTitle);
+
+    if (error === null) {
+      run();
+    } else {
+      expect(run).toThrow(error);
+    }
+    expect(calls).toEqual(cancelled);
   });
 
   it.each([

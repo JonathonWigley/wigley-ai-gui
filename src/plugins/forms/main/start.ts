@@ -695,7 +695,15 @@ function startOverOrigins(
   }
   return {
     commands: {
-      cancelForm: ({ arg }) => cancelOpenForm(agents, arg, 'form'),
+      cancelForm: ({ arg, callerSessionId }) =>
+        cancelOpenForm(
+          agents,
+          arg,
+          'form',
+          callerSessionId === undefined
+            ? null
+            : ownerTitle(sessions, callerSessionId),
+        ),
     },
     mayStop: () => presenter.mayStop(),
     exports: (consumer): FormsMainExports => ({

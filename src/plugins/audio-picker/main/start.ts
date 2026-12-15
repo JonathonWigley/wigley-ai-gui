@@ -254,8 +254,15 @@ export const audioPickerMainPart: MainPart<typeof audioPickerManifest> = {
       );
     return {
       commands: {
-        cancelForm: ({ arg }) =>
-          cancelOpenForm(pickerForms, arg, 'audio picker'),
+        cancelForm: ({ arg, callerSessionId }) =>
+          cancelOpenForm(
+            pickerForms,
+            arg,
+            'audio picker',
+            callerSessionId === undefined
+              ? null
+              : ownerTitle(sessions, callerSessionId),
+          ),
       },
       mayStop: () => presenter.mayStop(),
       dispose: (stop) => {

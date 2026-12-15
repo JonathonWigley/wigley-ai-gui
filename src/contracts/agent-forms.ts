@@ -33,12 +33,22 @@ export type AgentFormEndKind = AgentFormAnswerEndKind | 'rework';
 // form is open and the call returned at once without its answers.
 export type AgentFormPayloadOutcome = AgentFormAnswerEndKind | 'draft' | 'open';
 
+// Who cancelled a form through a `cancelForm` command, and why: the running
+// session's title, or `the app` when no session ran it, and the reason it gave.
+export interface AgentFormCanceller {
+  by: string;
+  reason: string;
+}
+
 // `formId` is the form's saved id, the forms `round_id`. `finishedWaiting` is
 // how many other finished forms of the session wait for a collect; above 0
-// only on a collect that names no form.
+// only on a collect that names no form. `cancelledBy` is present only on a
+// form a `cancelForm` command ended, while the session that asked still holds
+// it in memory.
 export interface AgentFormPayloadContext {
   formId: string;
   finishedWaiting: number;
+  cancelledBy?: AgentFormCanceller;
 }
 
 export interface AgentFormEnd<Body> {
@@ -228,8 +238,12 @@ export interface AgentFormHolds<Form, Body> {
   // held), cancelled with the answers saved last, as the user's cancel would:
   // a waiting call returns it, and with none waiting its session gets the
   // wake. `not-open` for a form no live session holds open, and after the
-  // service's `detach`.
-  cancel(formId: string): 'cancelled' | 'not-open';
+  // service's `detach`. `cancelledBy` names who cancelled it and why, in the
+  // wake and the payload, so the asking agent does not read it as the user's.
+  cancel(
+    formId: string,
+    cancelledBy: AgentFormCanceller | null,
+  ): 'cancelled' | 'not-open';
 }
 
 export interface AgentFormOpenQuery {

@@ -69,10 +69,10 @@ export const audioPickerManifest = definePlugin({
       runsIn: 'page',
     },
     cancelForm: {
-      label: 'cancel an open audio picker by its round id',
+      label: 'cancel an open audio picker by its round id, with the reason',
       group: 'send',
       runsIn: 'main',
-      arg: 'string',
+      arg: { round_id: 'string', reason: 'string' },
     },
     dismissConfirm: {
       label: 'keep the audio picker',

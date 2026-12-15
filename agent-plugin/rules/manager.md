@@ -16,7 +16,7 @@
 - **Research before a question reaches the user** — the settle test on every item and every draft for another agent, the `research` entry every review call carries per item, and the action for each outcome.
 - **The user's answers** — `release_round`, `return_round`, the answer copy and `answered_by`.
 - **Held forms and the reminder** — a held form waits for your review, and the one reminder a turn end sends.
-- **Cancelling a form** — `forms.cancelForm` and its siblings, by `round_id`, with no Allow.
+- **Cancelling a form** — `forms.cancelForm` and its siblings, by `round_id` and a reason the worker reads, with no Allow.
 - **Your own forms** — sends that return at once, and collecting each form when the wake names it.
 - **Forwarding an approval** — carrying the user's approval from your form or chat to the worker that makes the call.
 - **When a worker stops** — the worker events, a nudge with `send_message`, or a form to the user.
@@ -547,10 +547,12 @@ one: the worker waits until you do.
 ## Cancelling a form
 
 Cancel any open form by its `round_id`, yours or a worker's, held for you, passed to the user or with its answers held,
-with `run_command`: command `forms.cancelForm`, `arg` the `round_id`. A primer is `primer.cancelForm` and an audio
-picker `audio-picker.cancelForm`, each with its own `round_id`. No Allow is asked and the user's popup does not move.
-The form ends `cancelled`, as the user's cancel would: the call waiting on it returns `cancelled`, or the asking
-session gets the wake. An id that names no open form is an error naming it.
+with `run_command`: command `forms.cancelForm`, `arg` `{ "round_id": "<round_id>", "reason": "<why>" }`. A primer is
+`primer.cancelForm` and an audio picker `audio-picker.cancelForm`, with the same `arg`. No Allow is asked and the
+user's popup does not move. The form ends `cancelled`: the call waiting on it returns `cancelled`, or the asking
+session gets the wake. Both name your session as the canceller and carry the reason, so the worker knows the user did
+not cancel it; write the reason for the worker, saying what to do instead ("superseded by the plan change in #2840:
+send nothing until I resume you"). A blank reason, or an id that names no open form, is an error naming it.
 
 ## Your own forms
 

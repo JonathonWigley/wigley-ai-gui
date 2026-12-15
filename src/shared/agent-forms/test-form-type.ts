@@ -35,6 +35,8 @@ export interface TestPayload {
   // From the payload context, on every payload that names a form.
   formId?: string;
   finishedWaiting?: number;
+  // From the payload context, only on a form a `cancelForm` command ended.
+  cancelledBy?: { by: string; reason: string };
   // Set only by a test type that reports its submit message posted.
   messagePosted?: boolean;
   // Present only on a form the reviewer sent back.
@@ -76,6 +78,9 @@ function testPayload(
     note: body.note,
     formId: context.formId,
     finishedWaiting: context.finishedWaiting,
+    ...(context.cancelledBy === undefined
+      ? {}
+      : { cancelledBy: context.cancelledBy }),
   };
   return answeredBy === 'reviewer' ? { ...payload, answeredBy } : payload;
 }

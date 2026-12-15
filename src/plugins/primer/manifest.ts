@@ -105,10 +105,10 @@ export const primerManifest = definePlugin({
       runsIn: 'page',
     },
     cancelForm: {
-      label: 'cancel an open primer by its round id',
+      label: 'cancel an open primer by its round id, with the reason',
       group: 'review',
       runsIn: 'main',
-      arg: 'string',
+      arg: { round_id: 'string', reason: 'string' },
     },
     dismissConfirm: {
       label: 'keep the primer',

@@ -278,8 +278,9 @@ but never settle it with `pass_round` or answer it with `answer_round`, and the 
   user picked an `approves` choice, the `Approved in form:` line follows on the lines after it. For a form that
   returned `open`, the wake is how its answers arrive.
 - **Cancelling a form.** Any agent cancels an open form by its `round_id` with no Allow: the `auri` server's
-  `run_command`, command `forms.cancelForm` (`primer.cancelForm`, `audio-picker.cancelForm`), `arg` the `round_id`.
-  It ends the form `cancelled` wherever it shows or is held, as the user's cancel would.
+  `run_command`, command `forms.cancelForm` (`primer.cancelForm`, `audio-picker.cancelForm`), `arg`
+  `{ "round_id": "<round_id>", "reason": "<why>" }`. It ends the form `cancelled` wherever it shows or is held, and
+  the asking agent's wake and collect name the canceller and the reason, so it does not read as the user's cancel.
 - A call that fails, or a reply that was lost, is not an absent tool: call `collect_last_round` first and read its
   outcome by the table, since the lost reply may have handed back an earlier form.
 

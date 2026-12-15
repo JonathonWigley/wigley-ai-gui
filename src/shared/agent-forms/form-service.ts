@@ -3,6 +3,7 @@ import {
   type AgentFormAnswerEndKind,
   type AgentFormAnsweredBy,
   type AgentFormAutoAnswer,
+  type AgentFormCanceller,
   type AgentFormEndKind,
   type AgentFormHolds,
   type AgentFormListener,
@@ -80,6 +81,8 @@ interface FormFinish<Body> {
   // What the reviewer sent the form back with on a `rework` end; null on an
   // answer end.
   rework: unknown;
+  // Who cancelled it through a `cancelForm` command, and why; null otherwise.
+  cancelledBy: AgentFormCanceller | null;
 }
 
 // A user's submit held for review: the session it waits for, and the answers.
@@ -131,6 +134,9 @@ interface FinishedForm<Form, Body> {
   answeredBy: AgentFormAnsweredBy;
   // As the end that finished it held it.
   rework: unknown;
+  // As the end that finished it held it; null for a form read back from its
+  // file, which does not save it.
+  cancelledBy: AgentFormCanceller | null;
   fingerprint: string;
   // An open call for another form returned it with `earlier_heading`, so a
   // replay keeps that framing.
@@ -325,8 +331,11 @@ function prefillDraft<Form, Body, Payload>(
 function payloadContext(
   formId: string,
   finishedWaiting = 0,
+  cancelledBy: AgentFormCanceller | null = null,
 ): AgentFormPayloadContext {
-  return { formId, finishedWaiting };
+  return cancelledBy === null
+    ? { formId, finishedWaiting }
+    : { formId, finishedWaiting, cancelledBy };
 }
 
 function noReworkPayloadError<Form, Body, Payload>(
@@ -358,7 +367,11 @@ function finishedPayload<Form, Body, Payload>(
   finished: FinishedForm<Form, Body>,
   finishedWaiting = 0,
 ): Payload {
-  const context = payloadContext(finished.formId, finishedWaiting);
+  const context = payloadContext(
+    finished.formId,
+    finishedWaiting,
+    finished.cancelledBy,
+  );
   if (finished.outcome === 'rework') {
     return reworkPayloadOf(type, finished.form, finished.rework, context);
   }
@@ -408,7 +421,7 @@ function handedBackFinishedPayload<Form, Body, Payload>(
   type: AgentFormType<Form, Body, Payload>,
   finished: FinishedForm<Form, Body>,
 ): Payload {
-  const context = payloadContext(finished.formId);
+  const context = payloadContext(finished.formId, 0, finished.cancelledBy);
   if (finished.outcome === 'rework') {
     return reworkPayloadOf(type, finished.form, finished.rework, context);
   }
@@ -612,6 +625,7 @@ function settle<Form, Body, Payload>(
     messagePosted: end.messagePosted,
     answeredBy: end.answeredBy,
     rework: end.rework,
+    cancelledBy: end.cancelledBy,
     fingerprint: open.record.fingerprint,
     handedBack: false,
     autoAnswered: false,
@@ -640,7 +654,11 @@ function openFormPayload<Form, Body, Payload>(
   unfinished: 'draft' | 'open' = 'draft',
 ): Payload {
   const end = open.end;
-  const context = payloadContext(open.record.id);
+  const context = payloadContext(
+    open.record.id,
+    0,
+    end?.cancelledBy ?? null,
+  );
   if (end === null) {
     if (session.ended) {
       throw sessionEndedUnansweredError(session.type);
@@ -767,6 +785,7 @@ function finishedFromRecord<Form, Body, Payload>(
     messagePosted: record.message_posted,
     answeredBy: record.answered_by,
     rework: record.rework,
+    cancelledBy: null,
     fingerprint: record.fingerprint,
     handedBack: false,
     autoAnswered: record.auto_answered,
@@ -898,6 +917,21 @@ function formSentBackUnheardText<Form, Body, Payload>(
     : `Your ${noun} "${heading}" was sent back unanswered by its reviewer. Call ${collectTool} for what to fix.`;
 }
 
+// The same pointer for a form a `cancelForm` command ended, naming who ran it
+// and why, so the agent does not read it as the user's cancel.
+function formCancelledUnheardText<Form, Body, Payload>(
+  type: AgentFormType<Form, Body, Payload>,
+  open: OpenForm<Form, Body>,
+  { by, reason }: AgentFormCanceller,
+): string {
+  const { noun, collectTool } = type;
+  const heading = type.heading(open.form);
+  const id = open.record.id;
+  return type.takesRoundIds
+    ? `"${by}" cancelled your ${noun} "${heading}" (round_id ${id}): ${reason} Call ${collectTool} with round_id "${id}" for the answers saved so far.`
+    : `"${by}" cancelled your ${noun} "${heading}": ${reason} Call ${collectTool} for the answers saved so far.`;
+}
+
 // The pointer the wake for the open form's `end` sends.
 function wakeLineOf<Form, Body, Payload>(
   type: AgentFormType<Form, Body, Payload>,
@@ -905,6 +939,9 @@ function wakeLineOf<Form, Body, Payload>(
   end: FormFinish<Body>,
   endedBy: FormEndedBy,
 ): string {
+  if (end.cancelledBy !== null) {
+    return formCancelledUnheardText(type, open, end.cancelledBy);
+  }
   if (end.kind === 'rework') {
     return formSentBackUnheardText(type, open);
   }
@@ -1096,6 +1133,7 @@ function endForm<Form, Body, Payload>(
   body: Body,
   endedBy: FormEndedBy,
   rework: unknown = null,
+  cancelledBy: AgentFormCanceller | null = null,
 ): void {
   const answeredBy: AgentFormAnsweredBy =
     endedBy === 'reviewer' ? 'reviewer' : 'user';
@@ -1105,6 +1143,7 @@ function endForm<Form, Body, Payload>(
     messagePosted: false,
     answeredBy,
     rework,
+    cancelledBy,
   };
   open.end = end;
   open.latestBody = body;
@@ -2083,6 +2122,7 @@ async function autoAnswerForm<Form, Body, Payload>(
     messagePosted: false,
     answeredBy: 'user',
     rework: null,
+    cancelledBy: null,
     fingerprint: formFingerprint,
     handedBack: false,
     autoAnswered: true,
@@ -2469,7 +2509,7 @@ export function createAgentFormService<Form, Body, Payload>(
       returnSubmit(owned, form, callouts);
       return 'shown';
     },
-    cancel: (formId) => {
+    cancel: (formId, cancelledBy) => {
       const owned = detach.detached
         ? null
         : findOpenForm(liveSessions, formId, () => true);
@@ -2478,23 +2518,40 @@ export function createAgentFormService<Form, Body, Payload>(
       }
       const { session, open } = owned;
       open.heldSubmit = null;
-      endForm(session, open, 'cancelled', open.latestBody, 'user');
+      endForm(
+        session,
+        open,
+        'cancelled',
+        open.latestBody,
+        'user',
+        null,
+        cancelledBy,
+      );
       return 'cancelled';
     },
     hasOpenForm: (ownerId) => ownerHasOpenForm(liveSessions, ownerId),
   };
 }
 
-// Cancels the open form `formId` names through `holds`, as an agent's
-// `cancelForm` command run does; throws naming the form when none is open, so
-// the run reports it.
+// Cancels the open form `arg.round_id` names through `holds`, as an agent's
+// `cancelForm` command run does, naming `byTitle` (the running session's
+// title; `the app` when null) and `arg.reason` to the asking session; throws
+// on a blank reason or when no form is open, so the run reports it.
 export function cancelOpenForm(
   holds: Pick<AgentFormHolds<unknown, unknown>, 'cancel'>,
-  formId: string,
+  arg: { round_id: string; reason: string },
   noun: string,
+  byTitle: string | null,
 ): void {
-  if (holds.cancel(formId) === 'not-open') {
-    throw new Error(`No open ${noun} ${formId}.`);
+  const reason = arg.reason.trim();
+  if (reason === '') {
+    throw new Error(
+      `Give the reason the ${noun} is cancelled: the session that asked reads it.`,
+    );
+  }
+  const cancelledBy = { by: byTitle ?? 'the app', reason };
+  if (holds.cancel(arg.round_id, cancelledBy) === 'not-open') {
+    throw new Error(`No open ${noun} ${arg.round_id}.`);
   }
 }
 

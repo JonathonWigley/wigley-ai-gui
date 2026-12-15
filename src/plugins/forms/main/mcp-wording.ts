@@ -206,11 +206,24 @@ function hasSettledAnswer(result: RoundResult): boolean {
   );
 }
 
-function nextOf(result: RoundResult, finishedWaiting: number): string {
+// The sentence a collect's `next` opens with on a form a `cancelForm` command
+// ended: who cancelled it and why; '' otherwise.
+function cancelledNextOf(context: AgentFormPayloadContext | null): string {
+  const cancelledBy = context?.cancelledBy;
+  return cancelledBy === undefined
+    ? ''
+    : `"${cancelledBy.by}" cancelled this form, not the user: ${cancelledBy.reason}`;
+}
+
+function nextOf(
+  result: RoundResult,
+  context: AgentFormPayloadContext | null,
+): string {
   return [
+    cancelledNextOf(context),
     reasonNextOf(result.reason),
     hasSettledAnswer(result) ? SETTLED_NEXT : '',
-    moreFinishedOf(finishedWaiting),
+    moreFinishedOf(context?.finishedWaiting ?? 0),
   ]
     .filter((part) => part !== '')
     .join(' ');
@@ -296,7 +309,7 @@ export function roundPayload(
     payload.round_id = context.formId;
   }
   payload.summary = summaryOf(kinds, result);
-  payload.next = nextOf(result, context?.finishedWaiting ?? 0);
+  payload.next = nextOf(result, context);
   for (const kind of kinds.toReversed()) {
     payload[kind.spec.resultKey] = result.results[kind.spec.id] ?? [];
   }

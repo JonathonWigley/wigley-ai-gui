@@ -119,8 +119,8 @@ The set:
 `chat.send` and `chat.interrupt` are not risky. Neither are `chat.denyPermission`, `chat.denyEntry`
 and `chat.submitReason`, since a deny is the safe direction, nor any cancel of an agent form (`forms.confirmCancel`,
 `forms.cancelForm` and the primer's and audio picker's): a form is the agent's own tool, so any agent may end one.
-`<type>.cancelForm` (`arg` the form's round id) cancels that open form wherever it shows or is held, with no popup
-focus; `confirmCancel` acts on the popup's focused form under its cancel prompt.
+`<type>.cancelForm` (`arg` `{ round_id, reason }`) cancels that open form wherever it shows or is held, with no popup
+focus, and the asking agent's wake and collect name the running session and the reason; `confirmCancel` acts on the popup's focused form under its cancel prompt.
 
 An Allow round leads its popup and takes it from the form shown there. Its close gives the popup back: the form it
 displaced is picked again in the view it had, unless the user picked another form meanwhile
