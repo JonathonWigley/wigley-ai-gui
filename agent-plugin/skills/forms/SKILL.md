@@ -169,7 +169,7 @@ a manager reviews. A question it settles goes out as a Decided notice instead.
    in the research store, and run the test again: that report is task research.
 6. **Act.** A question with one clear answer goes out as a Decided notice: its title is the decision, its context
    says in plain words what the source holds (research backed, or the user's earlier decision), with no id. A manager settles a worker's item with `pass_round` instead, and the app draws the
-   notice (the manager rules, A form hand-off). A forked small question goes out as a Decided notice whose context gives the agent's reason. A forked
+   notice from its `reason` (the manager rules, A form hand-off). A forked small question goes out as a Decided notice whose context gives the agent's reason. A forked
    question that goes up goes in the form with its `research` field, its
    rationale saying in plain words what the kept sources hold, and its recommendation moved toward what they support.
 
@@ -246,7 +246,7 @@ Possibly stale tag, and Sources.
 - **`evidence`** — 1 to 9 items, each `{lead, text}`: a plain `lead` of 1 to 32 characters (the card draws it bold)
   and a `text` of inline markdown saying why the rule looks stale.
 - **`if_discarded`** — what changes for the user if the record goes.
-- **`record`** — the decision id, such as `managers/D7`.
+- **`record`** — the decision id, such as `managers/D7`. It is for the agent: the card does not draw it.
 - **`replacement`** — the proposed new wording. Leave it out when no wording is proposed; the Replace choice exists
   only when it is present.
 - **`sources`** — where the evidence came from, in plain words with no record id; the card folds them.
