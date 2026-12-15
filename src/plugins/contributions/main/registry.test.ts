@@ -66,6 +66,11 @@ function reader(label: string): FeatureReader<unknown> {
   };
 }
 
+const refusingReader: FeatureReader<unknown> = {
+  label: 'Refusing',
+  read: () => ({ ok: false, reasons: ['refuses all'] }),
+};
+
 // A registry over a map-backed slot, recording each problem list and log line.
 function setUp() {
   const slot = new Map<string, FeatureStrategies>();
@@ -299,16 +304,17 @@ describe('createRegistry', () => {
   });
 
   // Catches a refused or unloaded section dropping the plugin's last good
-  // copy, and a copy outliving its section or its plugin.
+  // copy, a copy lost when the feature is registered again, and a copy
+  // outliving its section, its plugin or the new reader's refusal.
   it.each<{
     name: string;
-    scans: ScannedSource[][];
+    steps: (ScannedSource[] | { register: FeatureReader<unknown> })[];
     strategies: { id: string; value: unknown }[];
     problems: { plugin: string; message: string }[];
   }>([
     {
       name: 'a refused section after a good one',
-      scans: [
+      steps: [
         [scanned('p', file({ workflows: { n: 1 } }))],
         [scanned('p', file({ workflows: { bad: ['x', 'y'] } }))],
       ],
@@ -323,7 +329,7 @@ describe('createRegistry', () => {
     },
     {
       name: 'a file without the section after a refused one',
-      scans: [
+      steps: [
         [scanned('p', file({ workflows: { n: 1 } }))],
         [scanned('p', file({ workflows: { bad: ['x'] } }))],
         [scanned('p', file({}))],
@@ -333,7 +339,7 @@ describe('createRegistry', () => {
     },
     {
       name: 'a file that is not JSON after a good one',
-      scans: [
+      steps: [
         [scanned('p', file({ workflows: { n: 1 } }))],
         [scanned('p', BROKEN_TEXT)],
       ],
@@ -347,19 +353,19 @@ describe('createRegistry', () => {
     },
     {
       name: 'the plugin gone after a good scan',
-      scans: [[scanned('p', file({ workflows: { n: 1 } }))], []],
+      steps: [[scanned('p', file({ workflows: { n: 1 } }))], []],
       strategies: [],
       problems: [],
     },
     {
       name: 'a refused section on the first scan',
-      scans: [[scanned('p', file({ workflows: { bad: ['x'] } }))]],
+      steps: [[scanned('p', file({ workflows: { bad: ['x'] } }))]],
       strategies: [],
       problems: [{ plugin: 'p', message: 'p: workflows: x' }],
     },
     {
       name: 'a reader that throws after a good scan',
-      scans: [
+      steps: [
         [scanned('p', file({ workflows: { n: 1 } }))],
         [scanned('p', file({ workflows: 'throw' }))],
       ],
@@ -374,7 +380,7 @@ describe('createRegistry', () => {
     },
     {
       name: 'one of two plugins refused',
-      scans: [
+      steps: [
         [
           scanned('p', file({ workflows: { n: 1 } })),
           scanned('q', file({ workflows: { n: 2 } })),
@@ -397,7 +403,7 @@ describe('createRegistry', () => {
     },
     {
       name: 'a refused section from a plugin back after leaving',
-      scans: [
+      steps: [
         [scanned('p', file({ workflows: { n: 1 } }))],
         [],
         [scanned('p', file({ workflows: { bad: ['x'] } }))],
@@ -405,12 +411,42 @@ describe('createRegistry', () => {
       strategies: [],
       problems: [{ plugin: 'p', message: 'p: workflows: x' }],
     },
+    {
+      name: 'a refused section after the feature is registered again',
+      steps: [
+        [scanned('p', file({ workflows: { n: 1 } }))],
+        { register: reader('Workflows') },
+        [scanned('p', file({ workflows: { bad: ['x'] } }))],
+      ],
+      strategies: [{ id: 'p', value: { n: 1 } }],
+      problems: [
+        {
+          plugin: 'p',
+          message: 'p: workflows: x\np: workflows: serving the last good copy',
+        },
+      ],
+    },
+    {
+      name: 'a held section the newly registered reader refuses',
+      steps: [
+        [scanned('p', file({ workflows: { n: 1 } }))],
+        { register: refusingReader },
+        [scanned('p', file({ workflows: { n: 2 } }))],
+      ],
+      strategies: [],
+      problems: [{ plugin: 'p', message: 'p: workflows: refuses all' }],
+    },
   ])('serves the last good copy for $name', (row) => {
     const { registry, lastProblems } = setUp();
-    registry.register('workflows', reader('Workflows'));
+    let registration = registry.register('workflows', reader('Workflows'));
 
-    for (const scan of row.scans) {
-      registry.scanned(scan);
+    for (const step of row.steps) {
+      if (Array.isArray(step)) {
+        registry.scanned(step);
+        continue;
+      }
+      registration.dispose();
+      registration = registry.register('workflows', step.register);
     }
 
     expect(

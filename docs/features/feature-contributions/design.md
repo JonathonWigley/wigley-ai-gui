@@ -97,7 +97,13 @@ The registry parses the file and checks `version`. Each feature's reader validat
 - An unreadable file, a file that is not JSON, or a wrong `version`: one problem for the file, and no section of it loads.
 - A section its reader refuses: one problem per refused section, naming the feature key and the reader's reasons. The plugin's other sections still load.
 
-A refused section (a reader that throws counts as refusing), or a file that loads no sections (the file problems above), keeps serving the plugin's **last good** strategy for that key: the value its reader last accepted from that plugin, held per feature and plugin name. A refused section's problem gets a last line `<plugin>: <key>: serving the last good copy`; a file problem's message is unchanged. A plugin's `auri.json` can run ahead of the installed app, using a trigger or predicate the running build does not read yet; dropping the section would stop every workflow the plugin declares until the app is updated. A last good copy ends when its plugin leaves the scan its file loads with the section left out, or the feature is registered again. It is held in memory for the app run, so an app that starts with a section it refuses serves nothing for it.
+A refused section (a reader that throws counts as refusing), or a file that loads no sections (the file problems above), keeps serving the plugin's **last good** strategy for that key. A plugin's `auri.json` can run ahead of the installed app, using a trigger or predicate the running build does not read yet; dropping the section would stop every workflow the plugin declares until the app is updated.
+
+- **Held**: the raw section a reader last accepted from that plugin, with the source it was read from, per feature key and plugin name. The registry holds it for the app run, apart from any registration, so a feature that stops and registers again (the workflow plugin switched off and on, a hot reload) still has it. An app that starts with a section it refuses serves nothing for it.
+- **Served**: the held section is read again through the feature's current reader, and the result is served with the held source and the held section's label. When that reader refuses it too, the plugin serves nothing for the key.
+- **Problem line**: a refused section's problem gets a last line `<plugin>: <key>: serving the last good copy` only when a last good strategy is served; a file problem's message is unchanged.
+- **Ends**: when its plugin leaves the scan, or its file loads with the section left out.
+- **Old root**: the held source keeps the `root` it was read from. After a plugin updates into a new install folder with a section the app refuses, a strategy that resolves files against `source.root` points at the old install.
 
 Each problem is served as a config problem whose `file` is the full path of the `auri.json` and whose `message` starts with the plugin name: `wigley: workflows[2].stages[4].enter[0]: "from" names no stage or group: featureRn`. The title bar badge and toast show it as they show any config problem (`ConfigProblemsService`, Names and types). A fixed file clears its problems on the next scan.
 
@@ -122,7 +128,7 @@ interface ContributionsMainExports {
 - A reader gets the raw section and the source. It returns the validated value or its reasons. A reader is pure: it reads no file. A reader that needs a file under the plugin (the live-view probe) resolves the path against `source.root` and leaves the read to the feature.
 - The value is JSON, because it travels in a slot. `JsonSlot<V>` makes the call compile only when `V` is JSON-safe; `V` is not bound to `JsonValue` itself, since an interface value such as `WorkflowDecl[]` does not extend that recursive type.
 - `ready` resolves after the first scan settles. A feature reads `strategies` after `ready`, or hears `onChanged`.
-- Dispose of the registration removes the feature's strategies from the slot and its problems from the served config.
+- Dispose of the registration removes the feature's strategies from the slot and its problems from the served config. The registry keeps the feature's last good sections (Validation).
 
 ### Slot
 
