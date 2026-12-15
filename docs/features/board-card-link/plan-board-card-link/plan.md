@@ -282,6 +282,7 @@ Review base: a9085a968
 - the renumber mapping runs first inside the locked write(), before require_unchanged_tree · group 01
 - 02 and 06 ticked on diff read and own-file typecheck: their Done when test runs move to the single test gate at the end, as make runs tests once. The 06 look sign-off went out as form 1797351800-0530d429 (render needs-you-after.png beside needs-you-before.png, both 1x since drive has no scale option); 07 waits on it.
 - 04 fix pass (opus-high): CardSync.read(initiatives) visits wanted cards, event cards and every card with a held-kind mark; renameKeys narrowed; diff read passed, its files typecheck clean. Concerns for review: no test pins 'no save for a card no want names'; the new read row's scripted unchanged(A) renumbers C to A after the writes (assertion holds).
+- 06 look sign-off: form 1797352002-07ebac90 answered, signed off (wrap any tag that doesn't fit under the title). 07 premise re-check at c434c1907: 63 hold, 0 false.
 ### Review rounds
 ### Test gate
 
