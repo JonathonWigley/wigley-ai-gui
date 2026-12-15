@@ -1,6 +1,6 @@
 # 03 — Board writer: a plain runner returning the tool's outcome
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds the `WriteOutcome` and `CardMove` contracts that 04, 05, 06 and 07 consume
 Wave: 1 · Depends on: none
@@ -116,3 +116,5 @@ Rewrite `board-writer.test.ts` around the outcome (`writing-tests` § One test p
 | `writing-tests` § One test per behaviour exists to follow | ai@board-card-link | tree | holds | `wigley-ai-marketplace/plugins/wigley/skills/writing-tests/SKILL.md` exists (read from the main `ai` clone; section not opened) |
 
 ## Proof
+
+Commit 499b4c01c, 3596e9347 · proof: diff read: every Produces present in contract.ts/board-writer.ts; tsc shows no error in 03's files (87 elsewhere, owned by 05-07); oxfmt applied, oxlint clean · concerns: multi-line doc comments on WriteOutcome/BoardWriter/createBoardWriter (writing-code § Comments); readOutcome narrows unknown; failure tests assert the logged line, not each wording

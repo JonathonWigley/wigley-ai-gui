@@ -241,7 +241,7 @@ Critical path: 03 → 04 → 05 → 07 → 08
 
 ### Wave 1
 - [ ] [intake: write outcomes, unchanged writes and renumbered ids](01-intake-write-outcomes.md)
-- [ ] [Board writer: a plain runner returning the tool's outcome](03-board-writer-runner.md)
+- [x] [Board writer: a plain runner returning the tool's outcome](03-board-writer-runner.md)
 
 ### Wave 2
 - [ ] [intake: one waits entry per kind](02-intake-waits-per-kind.md) — after 01
@@ -263,9 +263,13 @@ Critical path: 03 → 04 → 05 → 07 → 08
 Review base: a9085a968
 
 ### Groups
+- 03 · hard · 499b4c01c, 3596e9347 · diff read: every Produces present in contract.ts/board-writer.ts; tsc shows no error in 03's files (87 elsewhere, owned by 05-07); oxfmt applied, oxlint clean · concerns: multi-line doc comments on WriteOutcome/BoardWriter/createBoardWriter (writing-code § Comments); readOutcome narrows unknown; failure tests assert the logged line, not each wording
 ### Contract changes
 ### Rulings
 - ai review base dca4d77ac: the ai branch was rebased onto origin/main d09153db2 at preflight (no plan file touched); docs-ahead commits a80e2011b→72c2261be, 528fff9e1→dca4d77ac — task docs' old SHAs name those commits · main agent
+- an outcome line whose ledger/id form no card id is failed — not the shape · group 03
+- the returned card uses the line's ledger folder, not the caller's alias (capture too) · group 03
+- a capture whose outcome is unchanged rejects (intake never returns it for capture) · group 03
 ### Review rounds
 ### Test gate
 
