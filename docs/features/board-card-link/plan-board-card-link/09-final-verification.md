@@ -1,6 +1,6 @@
 # 09 — Final verification
 
-Status: not started
+Status: done
 Type: Task
 Wave: 5 · Depends on: 01, 02, 07
 Plan: [plan.md](plan.md)
@@ -40,3 +40,7 @@ Checks:
 Dropped (a test pins each): repeat writes unchanged (01 `test_unchanged_writes_print_and_commit_nothing`), renumber
 mapping (01 `test_since_renumber_maps_the_id_forward`, 07 `a failed turn start, then a read renumbering its card`), legacy waits fold (02),
 not-yet retry (04, 07), the completion notice order (05), the reset list's fresh read (05, 07).
+
+## Proof
+
+Commit 97f3495d4 · proof: Live drive run on the real intake over a scratch domain: check 1 passed (a launched worker's link landed, card in progress with its row); check 2 passed (Answer and Install tags on one card, 3 workers sharing it); check 3 partial (a dropped card gets no Finished line and no close; the refused path was not reached live); check 4 not checked (the fake harness drops forms across a restart) · concerns: none

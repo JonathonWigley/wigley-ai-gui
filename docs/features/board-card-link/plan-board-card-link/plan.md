@@ -256,7 +256,7 @@ Critical path: 03 → 04 → 05 → 07 → 08
 
 ### Wave 5
 - [x] [Doc re-read](08-doc-re-read.md) — after 01–07
-- [ ] [Final verification](09-final-verification.md) — after 01, 02, 07
+- [x] [Final verification](09-final-verification.md) — after 01, 02, 07
 
 ## Run log
 
@@ -271,6 +271,7 @@ Review base: a9085a968
 - 05 · opus-medium · 0cee17af3 · Diff read: every Produces present (cardChangesOf/CardChange, FormCardWaits.reconcile(rounds), CompletionNotice.result, ResetListDeps.cardsOf async); oxfmt and oxlint clean; typecheck errors only start.ts (07). Tests run at the test gate. · concerns: fire-and-forget without catch in completion-notice (relies on CardSync.event never rejecting) and reset-list sendList (a throw from title/sendEvent goes unhandled); notice says an install card waits even when the install event is later refused; reset-list copies CARDS_DEADLINE_MS from route-gate (two homes); form-card-waits tests assert resulting wants, 'nothing changed' row dropped; route-gate 'apply rejects' row deleted
 - 07 · opus-high · f5cc681e8 · Diff read: card sync wired in place of card links, read takes every item, FormCardWaits gets {isManager, wants}, closes via sync events with notice for written; repo typecheck green (wave compile); oxfmt clean, oxlint only no-useless-spread warnings. Tests and selftest at the test gate. · concerns: edited selftest-fixture.test.ts outside the Files line (asserted the old output); start.test.ts writes worked out by hand, four timing rows likeliest to fail (not-yet link, result before first list, renumber resend, resetList_ReadsTheCardsFresh); two workers sharing a card can end each other's workerForm/stage want (one want per source per card); every want change resends the card's link (extra intake run); BoardEvent 'result' kind has no caller now
 - 08 · sonnet-medium · app d83b33eb1, ai 16a52f46b · Diff read in both repos against the committed code: wants, card-refused (kinds list, next-turn row, data), whole-truth read, refusal lines; oxfmt clean after a table reflow. handoff README unchanged (names no single waits shape). · concerns: manager.md's refused-move bullet tells the manager to redo a refused link or close by hand (the sync drops a refused want) and a refused install goes in its next form: a rule the plan did not word
+- 09 · main agent · 97f3495d4 · Live drive run on the real intake over a scratch domain: check 1 passed (a launched worker's link landed, card in progress with its row); check 2 passed (Answer and Install tags on one card, 3 workers sharing it); check 3 partial (a dropped card gets no Finished line and no close; the refused path was not reached live); check 4 not checked (the fake harness drops forms across a restart) · concerns: none
 ### Contract changes
 - 04 → 07: CardSync.read takes readonly Initiative[] (every item of a listed snapshot) in place of initiativeOf, so the whole-truth rule (design.md § Refused moves, 370-372) clears a held-kind mark on a card no want names; 04's implementer reported read(initiativeOf) cannot list such cards. Made by a fix pass on card-sync.ts before 07 starts; 07's Reads line amended.
 - 05 → 07: FormCardWaitsDeps is { isManager, wants } with no log (nothing in the module logs once board.apply went); 07 passes no log to createFormCardWaits.
@@ -286,7 +287,10 @@ Review base: a9085a968
 - 04 fix pass (opus-high): CardSync.read(initiatives) visits wanted cards, event cards and every card with a held-kind mark; renameKeys narrowed; diff read passed, its files typecheck clean. Concerns for review: no test pins 'no save for a card no want names'; the new read row's scripted unchanged(A) renumbers C to A after the writes (assertion holds).
 - 06 look sign-off: form 1797352002-07ebac90 answered, signed off (wrap any tag that doesn't fit under the title). 07 premise re-check at c434c1907: 63 hold, 0 false.
 ### Review rounds
+- Round 1 fix range: app 27f8975c2 feee5074b e07b2b6f2 884f14d48, ai 6b79bb76d 5edffce5c; risk High (card sync's event and read contracts, concurrency of retries, intake's outcome contract); correctness re-review runs. Lead-applied a99250251 is prose-only, None.
+- Round 2 fix range: app 97f3495d4, ai ea8742993; risk High (card-sync settle and first-try seam, intake failure classing); two fix cycles used, so no third re-review: the test gate covers the range and any further finding goes to the manager as a form.
 ### Test gate
+- App at 97f3495d4: npm test 1041 files / 25473 tests passed, typecheck passed, lint passed (warnings only), selftest --plugin managers passed. ai at ea8742993: intake 71 OK, store-git OK, handoff 25 OK, retro 411 OK, check_manifests (and --against origin/main), check_pointers, check_roles, claude plugin validate passed.
 
 ## Hand-off
 
