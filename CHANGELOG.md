@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.86.1 — 2026-12-15
+
 ### Fixed
 
 - The manager rules' model example and amend test agree with the current spike-model decision and settle test.
