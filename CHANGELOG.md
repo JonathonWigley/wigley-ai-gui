@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.81.0 — 2026-12-14
+
 ### Changed
 
 - A manager's settle shows the user its plain reason on the Decided notice instead of the research or decision cite; `pass_round`'s settle takes a required `reason`.
