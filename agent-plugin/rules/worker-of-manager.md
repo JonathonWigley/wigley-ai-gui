@@ -37,10 +37,10 @@ question it did not send.
   question as kind `answer`. These kinds reach the manager at once, also mid-turn, and start it when it is at rest. A
   `progress` message is recorded for the user and never reaches the manager's agent. Address no other manager.
 - Every `result` a worker sends holds these labelled lines, in this order, and nothing else, each label starting its own
-  line (no bullet or other text before it); the app refuses one that lacks a label, naming each missing one. A `result` goes at the end of the run, and at the end of each loop of a run
-  that hands work over as it goes (`Status: partial`). The manager restates the headline and the user's actions and
-  acts on the commits and follow-ups, so each line carries one of those; the change list and the check details stay
-  in the commits and the plan.
+  line (no bullet or other text before it); the app refuses one that lacks a label, naming each missing one. A `result`
+  goes at the end of the run, and at the end of each loop of a run that hands work over as it goes (`Status: partial`).
+  The manager restates the headline and the user's actions and acts on the commits and follow-ups, so each line carries
+  one of those; the change list and the check details stay in the commits and the plan.
 
   ```
   Status: done | blocked | partial — <one sentence: the outcome>

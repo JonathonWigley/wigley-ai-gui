@@ -66,6 +66,17 @@ import {
 } from './start';
 
 describe('forms drive actions', () => {
+  // The open tool's result for a round it returned at once, still open.
+  const OPEN_RESULT = {
+    content: [{ type: 'text' as const, text: 'open' }],
+    structuredContent: { outcome: 'open' },
+  };
+  // The open tool's result handing back an earlier round's answers.
+  const HANDED_BACK_RESULT = {
+    content: [{ type: 'text' as const, text: 'earlier' }],
+    structuredContent: { outcome: 'submitted', earlier_heading: 'Earlier' },
+  };
+
   it('openRound connects a session with the fixture defaults', async () => {
     const drive = fakeDriveHost();
     const sessions = fakeSessions();
@@ -130,7 +141,7 @@ describe('forms drive actions', () => {
       pending: true,
     });
     sessions.answers[0]?.(SUBMITTED);
-    await Promise.resolve();
+    await flush();
 
     expect(await drive.run('answers', { sessionId: 's' })).toEqual(SUBMITTED);
     await expect(drive.run('answers', {})).rejects.toThrow('sessionId');
@@ -143,21 +154,17 @@ describe('forms drive actions', () => {
     const sessions = fakeSessions();
     addDriveActions(drive.host, sessions, fakeEndedEvent().on);
     const round = { heading: 'H', questions: [] };
-    const open = {
-      content: [{ type: 'text' as const, text: 'open' }],
-      structuredContent: { outcome: 'open' },
-    };
     await drive.run('openRound', { sessionId: 's', round });
-    sessions.answers[0]?.(open);
-    await Promise.resolve();
+    sessions.answers[0]?.(OPEN_RESULT);
+    await flush();
     const answerWith = async (result: typeof SUBMITTED) => {
       const reading = drive.run('answers', { sessionId: 's' });
-      await Promise.resolve();
+      await flush();
       sessions.answers.at(-1)?.(result);
       return reading;
     };
 
-    expect(await answerWith(open)).toEqual({ pending: true });
+    expect(await answerWith(OPEN_RESULT)).toEqual({ pending: true });
     expect(await answerWith(SUBMITTED)).toEqual(SUBMITTED);
     expect(await drive.run('answers', { sessionId: 's' })).toEqual(SUBMITTED);
     expect(sessions.calls).toEqual([
@@ -165,6 +172,61 @@ describe('forms drive actions', () => {
       ['ask_round', round],
       ['ask_round', round],
     ]);
+  });
+
+  // Breaks if the drive reports an earlier round's handed-back answers as its
+  // own round's, or leaves its own round unopened after a hand-back.
+  it.each([
+    {
+      case: 'on the open call',
+      results: [HANDED_BACK_RESULT, OPEN_RESULT, SUBMITTED],
+    },
+    {
+      case: 'on a re-send',
+      results: [OPEN_RESULT, HANDED_BACK_RESULT, SUBMITTED],
+    },
+  ])(
+    'a hand-back sends the round again and answers reports only its own: $case',
+    async ({ results }) => {
+      const drive = fakeDriveHost();
+      const sessions = fakeSessions();
+      addDriveActions(drive.host, sessions, fakeEndedEvent().on);
+      const round = { heading: 'H', questions: [] };
+      await drive.run('openRound', { sessionId: 's', round });
+      let reading: Promise<unknown> | null = null;
+      for (const [index, result] of results.entries()) {
+        await flush();
+        sessions.answers[index]?.(result);
+        await flush();
+        if (result === OPEN_RESULT) {
+          reading = drive.run('answers', { sessionId: 's' });
+        }
+      }
+
+      expect(await reading).toEqual(SUBMITTED);
+      expect(sessions.calls).toEqual(results.map(() => ['ask_round', round]));
+    },
+  );
+
+  // Breaks if two answers reads in flight each send the round again, so the
+  // later one opens a duplicate once the first returned the user's answers.
+  it('answers reads in flight share one re-send of a round opened at once', async () => {
+    const drive = fakeDriveHost();
+    const sessions = fakeSessions();
+    addDriveActions(drive.host, sessions, fakeEndedEvent().on);
+    await drive.run('openRound', { sessionId: 's' });
+    sessions.answers[0]?.(OPEN_RESULT);
+    await flush();
+
+    const reads = [
+      drive.run('answers', { sessionId: 's' }),
+      drive.run('answers', { sessionId: 's' }),
+    ];
+    await flush();
+    sessions.answers[1]?.(SUBMITTED);
+
+    expect(await Promise.all(reads)).toEqual([SUBMITTED, SUBMITTED]);
+    expect(sessions.calls).toHaveLength(2);
   });
 });
 
@@ -858,6 +920,37 @@ describe('forms main part', () => {
       round_id: shown[1]?.formId,
       next: '',
     });
+    await harness.stop();
+  });
+
+  // Breaks if a call reaches the service before chat's restore settles, when
+  // canWake would read a chat row not yet restored and the call would wait.
+  it('askRound_ChatRestorePending_WaitsThenOpensAtOnce', async () => {
+    let restore: () => void = () => undefined;
+    const restored = new Promise<void>((resolve) => {
+      restore = resolve;
+    });
+    const { harness, sessions } = startWithToolSessions(
+      fakeChat(undefined, { profileOf: () => 'claude', restored }),
+    );
+    const toolSession = sessions.connect('app-a');
+    let isReturned = false;
+    const asking = callTool(toolSession, 'ask_round', FIRST_ROUND_ARGS).then(
+      (result) => {
+        isReturned = true;
+        return result;
+      },
+    );
+    await flush();
+    const beforeRestore = {
+      isReturned,
+      shown: shownRounds(harness.sent).length,
+    };
+
+    restore();
+
+    expect(beforeRestore).toEqual({ isReturned: false, shown: 0 });
+    expect(payloadOf(await asking)).toMatchObject({ outcome: 'open' });
     await harness.stop();
   });
 

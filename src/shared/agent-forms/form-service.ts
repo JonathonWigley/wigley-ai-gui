@@ -577,12 +577,13 @@ function openFormWithFingerprint<Form, Body, Payload>(
 }
 
 // Whether a form a hand-back takes before a replay is open: any open form but
-// one a call that returned at once opened.
+// an unfinished one a call that returned at once opened, which the agent sent
+// to stay open. A finished one is handed back like any other.
 function holdsFormAheadOfReplay<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
 ): boolean {
   for (const open of session.openForms.values()) {
-    if (!open.atOnce) {
+    if (!open.atOnce || open.end !== null) {
       return true;
     }
   }
@@ -1075,20 +1076,18 @@ function wakeForFinishedForm<Form, Body, Payload>(
 
 // The user's submit or cancel, the reviewer's submit or send-back, or a cancel
 // for the closing session: the form ends with `body`, and with `rework` on a
-// send-back, leaves the window and wakes its waiting calls. A form the user
-// or the reviewer finished that no call will return, made under the
-// session's current host id, wakes the session; the closing session's cancel
-// wakes none. A form opened at once wakes the session even while a call is
-// queued for another form, since that call waits on no form opened at once.
-// With a
-// call waiting, the type's submit message is sent into the session's running
-// turn first, and the waiting calls wake, and every call returns, only once
-// the agent queued it or the send gave up; the answers say which, and the
-// type's `submitMessageSent` fields are merged into the file before the calls
-// wake. With no call waiting the message rides the wake instead. The store
-// logs a failed finish write rather than throwing, so the answers still reach
-// the waiting calls. The type's `fieldsAfterSave` updates the file's fields
-// first.
+// send-back, leaves the window and wakes its waiting calls. A form the user or
+// the reviewer finished that no call will return, made under the session's
+// current host id, wakes the session; the closing session's cancel wakes none.
+// A call queued for another form keeps the wake of any form, one opened at once
+// included: that call hands it back. With a call waiting, the type's submit
+// message is sent into the session's running turn first, and the waiting calls
+// wake, and every call returns, only once the agent queued it or the send gave
+// up; the answers say which, and the type's `submitMessageSent` fields are
+// merged into the file before the calls wake. With no call waiting the message
+// rides the wake instead. The store logs a failed finish write rather than
+// throwing, so the answers still reach the waiting calls. The type's
+// `fieldsAfterSave` updates the file's fields first.
 function endForm<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   open: OpenForm<Form, Body>,
@@ -1117,8 +1116,7 @@ function endForm<Form, Body, Payload>(
     rework,
   );
   closeInWindow(open, session.presenter);
-  const noCallWaits =
-    open.callers === 0 && (open.atOnce || session.askTurn === null);
+  const noCallWaits = open.callers === 0 && session.askTurn === null;
   const madeUnderCurrentHost = session.formsHostId === session.info.sessionId;
   const wakesSession =
     noCallWaits && madeUnderCurrentHost && endedBy !== 'sessionClose';

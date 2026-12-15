@@ -49,16 +49,23 @@ export interface AgentFormDriveSessionDefaults {
   harness: string;
 }
 
+// A form the open tool returned at once with outcome `open`: the tool input it
+// was sent with, and the re-send `answers` has in flight, null when none.
+interface DriveOpenForm {
+  state: 'open';
+  form: unknown;
+  resending: Promise<AgentFormToolResult> | null;
+}
+
 // A session the drive actions connected, whether it has since ended, and
 // where its latest form stands: its open call still running, returned at once
-// with outcome `open` (with the tool input it was sent with), resolved with
-// its answers, or failed.
+// still open, resolved with its answers, or failed.
 interface DriveFormSession {
   connected: AgentFormDriveSession;
   ended: boolean;
   latest:
     | { state: 'pending' }
-    | { state: 'open'; form: unknown }
+    | DriveOpenForm
     | { state: 'resolved'; result: AgentFormToolResult }
     | { state: 'failed'; error: unknown };
 }
@@ -68,6 +75,15 @@ interface DriveFormSession {
 function isOpenOutcome(result: AgentFormToolResult): boolean {
   return (
     result.isError !== true && result.structuredContent?.outcome === 'open'
+  );
+}
+
+// The open tool handed back an earlier form's answers and opened nothing:
+// every form type's hand-back carries `earlier_heading`.
+function isHandedBack(result: AgentFormToolResult): boolean {
+  return (
+    result.isError !== true &&
+    result.structuredContent?.earlier_heading !== undefined
   );
 }
 
@@ -84,14 +100,42 @@ export function openFixtureForm(
   });
 }
 
+// Sends `form` as an agent obeying the open tool would: a result handing back
+// an earlier form's answers opened nothing, so the form is sent again until a
+// result is its own. Each hand-back returns one earlier form, so this ends.
+// `onOwn` hears that result, or `onError` the failure, in the tick its call
+// settles.
+function sendOwnForm(
+  session: AgentFormToolSession,
+  openTool: string,
+  form: unknown,
+  onOwn: (result: AgentFormToolResult) => void,
+  onError: (error: unknown) => void,
+): void {
+  const send = () => {
+    openFixtureForm(session, openTool, form).then((result) => {
+      if (isHandedBack(result)) {
+        send();
+      } else {
+        onOwn(result);
+      }
+    }, onError);
+  };
+  send();
+}
+
 const SESSION_ARGS_TEXT =
   'sessionId?: string, projectDir?: string | null, harness?: string';
 
 // Adds a form type's two drive actions: `words.openAction` opens a form
 // without waiting for its answers, and `answers` reads the latest form's tool
 // result. A form whose open call returned outcome `open` is sent again on each
-// `answers`, which returns its answers once the user finished it and `open`
-// before. The open action reuses the live session it connected before under
+// `answers`, which returns its answers once the user finished it and
+// `{ pending: true }` before; a second `answers` while a re-send is in flight
+// shares it, since a re-send after the first returned the finished form would
+// open the form again. An open or re-send handed an earlier form's answers
+// sends the form again, as the tool tells an agent to, and never reports
+// those answers as its form's. The open action reuses the live session it connected before under
 // `sessionId`; otherwise it connects that id, which joins an owned session
 // holding it (one `sessions.open` opened, so a round and a primer share one
 // row) or connects a session with no row, which the form's showing adds.
@@ -160,14 +204,17 @@ export function addAgentFormDriveActions(deps: {
           session.latest = latest;
         }
       };
-      openFixtureForm(session.connected, words.openTool, form).then(
+      sendOwnForm(
+        session.connected,
+        words.openTool,
+        form,
         (result) =>
           settle(
             isOpenOutcome(result)
-              ? { state: 'open', form }
+              ? { state: 'open', form, resending: null }
               : { state: 'resolved', result },
           ),
-        (error: unknown) => settle({ state: 'failed', error }),
+        (error) => settle({ state: 'failed', error }),
       );
       return { sessionId, rowId: session.connected.session.id };
     },
@@ -188,18 +235,27 @@ export function addAgentFormDriveActions(deps: {
         throw latest.error;
       }
       if (latest.state === 'open') {
-        const result = await openFixtureForm(
-          session.connected,
-          words.openTool,
-          latest.form,
-        );
-        if (isOpenOutcome(result)) {
-          return { pending: true };
-        }
-        if (session.latest === latest) {
-          session.latest = { state: 'resolved', result };
-        }
-        return result;
+        latest.resending ??= new Promise<AgentFormToolResult>(
+          (resolve, reject) =>
+            sendOwnForm(
+              session.connected,
+              words.openTool,
+              latest.form,
+              resolve,
+              reject,
+            ),
+        )
+          .then((result) => {
+            if (!isOpenOutcome(result) && session.latest === latest) {
+              session.latest = { state: 'resolved', result };
+            }
+            return result;
+          })
+          .finally(() => {
+            latest.resending = null;
+          });
+        const result = await latest.resending;
+        return isOpenOutcome(result) ? { pending: true } : result;
       }
       return latest.state === 'resolved' ? latest.result : { pending: true };
     },

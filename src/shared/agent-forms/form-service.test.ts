@@ -1015,26 +1015,14 @@ describe('re-sending a form', () => {
     expect((await savedFile(shown.formId)).tool_use_id).toBe('toolu_first');
   });
 
-  // Breaks if the re-send opens the form again for a second answer, as when a
-  // finished form opened at once, which no hand-back takes, blocks the replay.
-  it.each<{
-    case: string;
-    beside: (session: AgentFormSession<TestPayload>) => Promise<void>;
-  }>([
-    { case: 'alone', beside: async () => {} },
-    {
-      case: 'beside a finished, uncollected form opened at once',
-      beside: async (session) => {
-        const placement = await sendAtOnce(session, PLACEMENT_ARGS);
-        presenter.submit(placement, body('later'));
-      },
-    },
-  ])('replays the form just submitted: $case', async ({ beside }) => {
+  // Breaks if the re-send opens the form again for a second answer. A
+  // finished form opened at once that no reply carried is handed back first:
+  // the hand-back table's re-send row.
+  it('replays the form just submitted', async () => {
     const session = startSession();
     const pending = session.open(NAMING_ARGS, null, live());
     presenter.submit(presenter.latest().formId, body('choice 2'));
     const first = await pending;
-    await beside(session);
 
     expect(await session.open(NAMING_ARGS, null, live())).toEqual(first);
     const namingShown = presenter.shown.filter(
@@ -1166,6 +1154,24 @@ describe('hand-back', () => {
       next: (session) => session.open(PLACEMENT_ARGS, null, live()),
       expected: { outcome: 'submitted', earlier_heading: 'Naming decisions' },
     },
+    {
+      case: 'a form opened at once, then a waiting re-send of the form last submitted',
+      finish: async (session) => {
+        canWake = false;
+        const placing = session.open(PLACEMENT_ARGS, null, live());
+        presenter.submit(presenter.latest().formId, body('placed'));
+        await placing;
+        canWake = true;
+        const { formId } = await session.open(NAMING_ARGS, null, live());
+        presenter.submit(formId as string, body('named'));
+        return formId as string;
+      },
+      next: (session) => {
+        canWake = false;
+        return session.open(PLACEMENT_ARGS, null, live());
+      },
+      expected: { outcome: 'submitted', earlier_heading: 'Naming decisions' },
+    },
   ])(
     "returns a lost wake's answers to the next call: $case",
     async ({ finish, next, expected }) => {
@@ -1181,6 +1187,7 @@ describe('hand-back', () => {
       const naming = await finish(session);
       await vi.advanceTimersByTimeAsync(0);
       expect(wakes).toHaveLength(1);
+      const shownBefore = presenter.shown.length;
 
       const payload = await next(session);
 
@@ -1191,9 +1198,7 @@ describe('hand-back', () => {
         formId: naming,
       });
       expect(payload.earlier_heading).toBe(expected.earlier_heading);
-      expect(presenter.shown.map((shown) => shown.form.heading)).toEqual([
-        'Naming decisions',
-      ]);
+      expect(presenter.shown).toHaveLength(shownBefore);
       expect((await savedFile(naming)).returned).toBe(true);
     },
   );
@@ -1603,9 +1608,7 @@ describe('the wake', () => {
         void session.open(SCOPE_ARGS, null, live());
         presenter.submit(placement, body('choice 1'));
       },
-      expected: ([, placement]) => [
-        ['app-1', wakeText('submitted', 'Placement decisions', placement)],
-      ],
+      expected: () => [],
     },
     {
       case: 'opened at once, submitted while a collect on it waits',

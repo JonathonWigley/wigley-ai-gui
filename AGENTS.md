@@ -1270,9 +1270,9 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   command in chat's manifest (raw `m`, `e`, `o` in the chat scope; `<Leader>cm`, `<Leader>ce`, `<Leader>co` in the
   composer box, where raw keys are vim's); `c` (`<Leader>cc` in the box) lists every control, so a new adapter's
   controls are reachable before they get a key.
-- **An agent form type** — a kind of form an agent opens and gets answers from, forms' round, the feature primer and the audio
-  picker — is an `AgentFormType` (`src/contracts/agent-forms.ts`): how to parse the agent's args, fingerprint them, read
-  the page's body back and build each reply payload, and optionally its submit message (`submitMessage`,
+- **An agent form type** — a kind of form an agent opens and gets answers from, forms' round, the feature primer and the
+  audio picker — is an `AgentFormType` (`src/contracts/agent-forms.ts`): how to parse the agent's args, fingerprint
+  them, read the page's body back and build each reply payload, and optionally its submit message (`submitMessage`,
   `submitMessageSent`) and its own saved fields (`openFields`, `shownForm`, `fieldsAfterSave`), how a saved body and a
   reviewer's settles map onto the form the user is shown (`savedBody`, `shownBody`, `settledForm`), and the payload of a
   form a reviewer sent back (`reworkPayload`). Its plugin hands the type to the shared service in

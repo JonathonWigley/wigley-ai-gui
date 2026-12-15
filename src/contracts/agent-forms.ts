@@ -332,7 +332,8 @@ export interface AgentFormSession<Payload> {
   // the wake can wake opens its form beside the open ones and returns at once
   // with outcome `open`: it waits on no earlier call and no other form, and
   // never counts as waiting on its form. It hands back only a finished form
-  // whose answers no reply carried (a lost wake), and opens nothing then.
+  // whose answers no reply carried (its wake lost or not yet collected), and
+  // opens nothing then.
   open(
     args: unknown,
     toolUseId: string | null,

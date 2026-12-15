@@ -712,15 +712,15 @@ User-facing features, those other work builds on first.
   unanswered question, do everything that doesn't depend on the answer (Prompting Claude Fable 5.1). The new part is
   asking without blocking: OpenAI's GPT-6.2 Astra prompting guide (approx. 2026-11-17, undated) asks questions
   asynchronously (`request_user_input_async`) while working on other parts, and stops only for scope changes,
-  blockers, user decisions or destructive actions. Proposed shape:
-  `auri:forms` names when an agent may work between collects: work no open question can change, never an edit an
-  answer could undo. The wake already tells the session when the user submits. The seam it tests is built (forms-queue plan,
-  `docs/features/forms-queue/`): `ask_round` returns at once with outcome `open` and a `round_id` wherever the app can wake
-  the session (no `wait` argument), and the wake names that `round_id` for `collect_last_round`. Not built: the
-  `auri:forms` rule on which work may run between collects, and the trial. Test: run three Medium sessions
-  whose rounds leave independent work, and compare their wall time and any work an answer undid against runs that
-  wait. Adopt it when the time saved holds and nothing needs redoing. Accepted in planning-execution watch
-  2026-11-24 (`~/wigley-agents/factories/planning-execution-watch/ledger/INDEX.md`).
+  blockers, user decisions or destructive actions. Proposed shape: `auri:forms` names when an agent may work between
+  collects: work no open question can change, never an edit an answer could undo. The wake already tells the session
+  when the user submits. The seam it tests is built (forms-queue plan, `docs/features/forms-queue/`): `ask_round`
+  returns at once with outcome `open` and a `round_id` wherever the app can wake the session (no `wait` argument), and
+  the wake names that `round_id` for `collect_last_round`. Not built: the `auri:forms` rule on which work may run
+  between collects, and the trial. Test: run three Medium sessions whose rounds leave independent work, and compare
+  their wall time and any work an answer undid against runs that wait. Adopt it when the time saved holds and nothing
+  needs redoing. Accepted in planning-execution watch 2026-11-24
+  (`~/wigley-agents/factories/planning-execution-watch/ledger/INDEX.md`).
 - **Slack sweep flags a thread where the user is out of their own area** — *needs a feature plan*: the Work plugin's
   Slack sweep (`sweepMessage` in `src/plugins/work/main/job-text.ts`) reads the user's threads but says nothing when
   one shows the user is lost: the other person reverses or corrects something already built, is guessing themselves,
