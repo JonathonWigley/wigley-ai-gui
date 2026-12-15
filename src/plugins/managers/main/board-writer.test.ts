@@ -83,8 +83,8 @@ function startWriter(cards: readonly Initiative[] = []) {
 const I7 = 'managers/I7';
 
 describe('createBoardWriter', () => {
-  // Breaks if a move kind runs the wrong command or flag, `in progress` is split, a null waits text is dropped, or the
-  // install card loses its source, route or waits.
+  // Breaks if a move kind runs the wrong command or flag, `in progress` is split, a null waits text is sent as the empty
+  // text intake refuses, or the install card loses its source, route or waits, or its title repeats the item's verb.
   it.each<{ case: string; move: CardMove; args: string[] }>([
     {
       case: 'start',
@@ -120,16 +120,7 @@ describe('createBoardWriter', () => {
     {
       case: 'waits with a null text',
       move: { card: I7, kind: 'waits', waits: { kind: 'review', text: null } },
-      args: [
-        'update',
-        'managers',
-        'I7',
-        '--waits',
-        'review',
-        '',
-        '--actor',
-        'app',
-      ],
+      args: ['update', 'managers', 'I7', '--waits', 'review', '--actor', 'app'],
     },
     {
       case: 'waits null',
@@ -168,7 +159,7 @@ describe('createBoardWriter', () => {
         '--request',
         'install Auri 1.79.0',
         '--title',
-        'Install: install Auri 1.79.0',
+        'Install Auri 1.79.0',
         '--route',
         'follow-up',
         '--source',
@@ -198,7 +189,7 @@ describe('createBoardWriter', () => {
 
     const title = runs[0]?.[runs[0].indexOf('--title') + 1] ?? '';
     expect({
-      starts: title.startsWith('Install: install Auri 1.79.0 from'),
+      starts: title.startsWith('Install Auri 1.79.0 from the release'),
       oneLine: !title.includes('\n') && !title.includes('  '),
       fits: Array.from(title).length <= 40,
     }).toEqual({ starts: true, oneLine: true, fits: true });

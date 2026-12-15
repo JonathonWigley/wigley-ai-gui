@@ -1050,7 +1050,9 @@ export interface ChatMainExports {
   // included, are not in it.
   userTyped(sessionId: string): readonly string[];
   // Adds a notice entry to the chat of a session chat holds, as the channel's
-  // `notice` does; logs and adds nothing for any other session id.
+  // `notice` does, and saves it with the row: after an app restart it shows
+  // again, placed by time in the conversation the row reads back, until a
+  // clear. Logs and adds nothing for any other session id.
   notice(sessionId: string, text: string, tone: 'info' | 'error'): void;
   // Sets a control of a session chat holds as the user's pick in the chat picker does. A row whose process runs:
   // as the channel's setControl, its throws included, and the pick is the user's once a controls report holds it.

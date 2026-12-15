@@ -1307,13 +1307,13 @@ const startArgs = (id: string) => [
   '--actor',
   'app',
 ];
-const waitsArgs = (id: string, kind: string, text = '') => [
+const waitsArgs = (id: string, kind: string, text?: string) => [
   'update',
   'docs',
   id,
   '--waits',
   kind,
-  text,
+  ...(text === undefined ? [] : [text]),
   '--actor',
   'app',
 ];
@@ -4564,10 +4564,12 @@ describe('managersMainPart', () => {
 
   // Breaks if a worker event, a result, a typed message or a manager's form moves the wrong cards or none, a move
   // reaches a demo row, an unlinked or another manager's worker, a copy, dropped or later receipt closes a card, a
-  // result is closed unpushed or on facts that never came, or a worker's close loses the cards read at the receipt.
+  // result is closed unpushed or on facts that never came, a worker's close loses the cards read at the receipt, or a
+  // later result of the worker posts a second notice for a card already closed.
   it.each<{
     given: string;
     facts?: 'unpushed' | 'never' | 'rejects' | 'held';
+    items?: Record<string, unknown>[];
     act(part: Part, settleFacts: () => void): Promise<unknown>;
     writes: unknown[][];
     notices?: unknown[][];
@@ -4713,7 +4715,7 @@ describe('managersMainPart', () => {
           '--request',
           'install the app',
           '--title',
-          'Install: install the app',
+          'Install the app',
           '--route',
           'follow-up',
           '--source',
@@ -4748,6 +4750,17 @@ describe('managersMainPart', () => {
       },
       writes: [closeArgs('I1', RESULT_TEXT)],
       notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
+    },
+    {
+      given: 'a pushed result for a card already closed',
+      items: [ledgerItem('I1', 'done')],
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [],
     },
     {
       given: 'an unpushed result',
@@ -4908,7 +4921,7 @@ describe('managersMainPart', () => {
       file: JSON.stringify({ ...TWO_MANAGERS, cards: { w: [CARD] } }),
       factsOf,
     });
-    await scriptDocsLedger(part, []);
+    await scriptDocsLedger(part, row.items ?? []);
     await settleRuns();
     const writesBefore = part.intakeWrites().length;
 

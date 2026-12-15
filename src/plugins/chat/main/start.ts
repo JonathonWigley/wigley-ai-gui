@@ -802,7 +802,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         return chat.sendForReview(sessionId, message);
       },
       userTyped: (sessionId) => chat.userTyped(sessionId),
-      notice: (sessionId, text, tone) => chat.notice(sessionId, text, tone),
+      notice: (sessionId, text, tone) => chat.keptNotice(sessionId, text, tone),
       pickControl: (sessionId, controlId, value) =>
         chat.pickControl(sessionId, controlId, value),
       clear: async (sessionId) => {

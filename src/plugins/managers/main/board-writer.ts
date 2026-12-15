@@ -278,7 +278,7 @@ function argsOf(move: CardMove, ref: { ledger: string; id: string }): string[] {
             id,
             '--waits',
             move.waits.kind,
-            move.waits.text ?? '',
+            ...(move.waits.text === null ? [] : [move.waits.text]),
             '--actor',
             'app',
           ];
@@ -317,10 +317,12 @@ function argsOf(move: CardMove, ref: { ledger: string; id: string }): string[] {
   }
 }
 
-// `Install: ` and the text on one line, cut to intake's title limit.
+// The text on one line, its first letter capitalized, cut to intake's title limit. The text is the result's install
+// item, which already starts with the verb: `install Auri 1.79.0` is titled `Install Auri 1.79.0`.
 function installTitle(text: string): string {
   const oneLine = text.replace(/\s+/g, ' ').trim();
-  return cutToCodePoints(`Install: ${oneLine}`, TITLE_MAX);
+  const title = oneLine.charAt(0).toUpperCase() + oneLine.slice(1);
+  return cutToCodePoints(title, TITLE_MAX);
 }
 
 // The line naming why the run failed, `name` its command and card; null for a run that exited 0.

@@ -1605,10 +1605,14 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       if (isStopped || !pushed) {
         return;
       }
-      const closing = cards.filter((card) =>
-        cardLinks
-          .rowsOf(card)
-          .every((row) => row === workerRow || rows.get(row) === undefined),
+      // A card already closed (a later result of the same worker) closes again on nothing and posts no second notice;
+      // a card no read knows is closed as asked, as the writer does.
+      const closing = cards.filter(
+        (card) =>
+          initiativeOf(initiatives, card)?.open !== false &&
+          cardLinks
+            .rowsOf(card)
+            .every((row) => row === workerRow || rows.get(row) === undefined),
       );
       if (closing.length === 0) {
         return;

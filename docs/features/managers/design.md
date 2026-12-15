@@ -309,7 +309,7 @@ capture the manager closes as answered or drops never shows. The manager routes 
 - **Install cards** (managers/D42): a result whose `You need to:` line holds an item beginning with the word
   `install` (items separated by `;`; `installNeededOf(text)` in `completion-notice.ts` reads it, so no other line or
   message field carries an install) opens a new card linked to the one it finished, waiting on the user (`install`).
-  The app adds it as `intake add <ledger> --request <text> --title "Install: <text>" --route follow-up --source <card id> --waits install <text> --actor app`. It stays in Needs you until the user installs or restarts
+  The app adds it as `intake add <ledger> --request <text> --title <text> --route follow-up --source <card id> --waits install <text> --actor app`, the title being the item with its first letter capitalized (`Install Auri 1.79.0`). It stays in Needs you until the user installs or restarts
   and the manager closes it. A chat line alone was missed once, and an old build ran overnight for about $98.
 
 ## Relay and pick

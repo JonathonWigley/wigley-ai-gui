@@ -157,8 +157,9 @@ export const FAKE_ASK_REPLY =
 // The account every profile is signed in as until `logOut`.
 const FAKE_ACCOUNT = 'fake@example.invalid';
 const SIGNED_OUT: AccountStatus = { signedIn: false, account: null };
-// The `at` of a fake past session's first history entry.
-const FAKE_HISTORY_AT = 1767236645000;
+// The `at` of a fake past session's first history entry; its second is a
+// second later.
+export const FAKE_HISTORY_AT = 1767236645000;
 
 // A tool call a fake process raises a permission request for.
 export interface FakePermissionCall {
