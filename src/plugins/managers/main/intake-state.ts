@@ -1,8 +1,11 @@
 import { isJsonObject, type JsonObject } from '../../../shared/json';
 import {
+  cardIdOf,
   INITIATIVE_WAITS_KINDS,
   type Initiative,
+  type InitiativeOrigin,
   type InitiativeWaits,
+  UNROUTED_PREFIX,
 } from '../contract';
 
 // One ledger `intake ledgers --json` lists: `path` is its `intake.jsonl`, `managerSession` is null when the ledger's
@@ -16,8 +19,8 @@ export interface IntakeLedger {
   parent: string | null;
 }
 
-// Why the output was not read: a version other than 1, or a shape version 1 does not allow, the reason naming the
-// first field path it could not read (`ledgers.2.path`).
+// Why the output was not read: a version other than the one the command prints, or a shape that version does not
+// allow, the reason naming the first field path it could not read (`ledgers.2.path`).
 export type IntakeUnread =
   | { kind: 'unknownVersion'; version: unknown }
   | { kind: 'invalid'; reason: string };
@@ -26,7 +29,17 @@ export type LedgersRead =
   | { kind: 'ok'; ledgers: IntakeLedger[] }
   | IntakeUnread;
 
-// `skipped` holds the reason each unreadable item was left out, so the rest of the ledger still reads.
+// One renumber of an item id the ledger's store made, `from` and `to` bare item ids (`I12`), `seq` rising across the
+// renumber log.
+export interface LedgerRenumber {
+  seq: number;
+  from: string;
+  to: string;
+}
+
+// `skipped` holds the reason each unreadable item was left out, so the rest of the ledger still reads. `renamed` is the
+// ledger's renumbers in the tool's order; `renamedUnread` is true when the tool printed a `renamed` that is no list of
+// renumbers, which then reads as none.
 export type LedgerShowRead =
   | {
       kind: 'ok';
@@ -34,22 +47,29 @@ export type LedgerShowRead =
       managerSession: string | null;
       initiatives: Initiative[];
       skipped: string[];
+      renamed: readonly LedgerRenumber[];
+      renamedUnread: boolean;
     }
   | IntakeUnread;
 
 const STATES: readonly Initiative['state'][] = [
+  'captured',
   'new',
   'routed',
   'in progress',
-  'done',
+  'offered',
   'parked',
+  'done',
   'dropped',
+  'moved',
 ];
+
+const ITEM_ID = /^I\d+$/;
 
 // Reads `intake ledgers --json`, version 1 only, every ledger whatever its kind, in the tool's order.
 export function readLedgers(stdout: string): LedgersRead {
-  const output = readVersionOne(stdout);
-  if (output.kind !== 'one') {
+  const output = readVersion(stdout, 1);
+  if (output.kind !== 'read') {
     return output;
   }
   const { ledgers } = output.fields;
@@ -67,14 +87,16 @@ export function readLedgers(stdout: string): LedgersRead {
   return { kind: 'ok', ledgers: read };
 }
 
-// Reads `intake show <ledger> --json`, version 1 only: each item in the tool's order, closed ones included, its
-// `request` as the text, an empty or missing `owner` or `title` as null, and a missing `waits` or `waits.text` as null,
-// an empty text too. An item with an unknown state word, an `open` that is no boolean, a request that is no string, an
-// owner or title that is neither null nor a string, a `waits` that is neither null nor an object of a known kind and a
-// string or null text, or an id or update time that is no string is skipped.
+// Reads `intake show <ledger> --json`, version 2 only: each item in the tool's order, closed ones included, its card id
+// `<ledger>/<id>`, its `request` as the text, an empty or missing `owner` or `title` as null, a missing `waits` or
+// `waits.text` as null, an empty text too, missing `rows` as none, and a missing or null `until`, `origin` or `closed`
+// as null. An item with an unknown state word, an `open` that is no boolean, a request that is no string, an owner or
+// title that is neither null nor a string, a `waits` that is neither null nor an object of a known kind and a string or
+// null text, `rows` that are no array of strings, an `until` other than `reset`, an `origin` that is no object of
+// string `ledger`, `id` and `words`, a `closed` that is no time, or an id or update time that is no string is skipped.
 export function readLedgerShow(stdout: string): LedgerShowRead {
-  const output = readVersionOne(stdout);
-  if (output.kind !== 'one') {
+  const output = readVersion(stdout, 2);
+  if (output.kind !== 'read') {
     return output;
   }
   const { ledger, items } = output.fields;
@@ -94,19 +116,29 @@ export function readLedgerShow(stdout: string): LedgerShowRead {
   const initiatives: Initiative[] = [];
   const skipped: string[] = [];
   for (const [index, item] of items.entries()) {
-    const initiative = readItem(item, `items.${index}`);
+    const initiative = readItem(item, ledger, `items.${index}`);
     if (typeof initiative === 'string') {
       skipped.push(initiative);
     } else {
       initiatives.push(initiative);
     }
   }
-  return { kind: 'ok', ledger, managerSession, initiatives, skipped };
+  const renamed = readRenamed(output.fields.renamed);
+  return {
+    kind: 'ok',
+    ledger,
+    managerSession,
+    initiatives,
+    skipped,
+    renamed: renamed ?? [],
+    renamedUnread: renamed === null,
+  };
 }
 
-function readVersionOne(
+function readVersion(
   stdout: string,
-): { kind: 'one'; fields: JsonObject } | IntakeUnread {
+  version: number,
+): { kind: 'read'; fields: JsonObject } | IntakeUnread {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);
@@ -116,10 +148,10 @@ function readVersionOne(
   if (!isJsonObject(parsed)) {
     return { kind: 'invalid', reason: 'not a JSON object' };
   }
-  if (parsed.version !== 1) {
+  if (parsed.version !== version) {
     return { kind: 'unknownVersion', version: parsed.version };
   }
-  return { kind: 'one', fields: parsed };
+  return { kind: 'read', fields: parsed };
 }
 
 // The ledger, or the reason it does not read.
@@ -153,8 +185,12 @@ function readLedger(value: unknown, at: string): IntakeLedger | string {
   };
 }
 
-// The item as an initiative, or the reason it is skipped.
-function readItem(value: unknown, at: string): Initiative | string {
+// The item of `ledger` as an initiative, or the reason it is skipped.
+function readItem(
+  value: unknown,
+  ledger: string,
+  at: string,
+): Initiative | string {
   if (!isJsonObject(value)) {
     return unread(value, at, 'an object');
   }
@@ -185,8 +221,24 @@ function readItem(value: unknown, at: string): Initiative | string {
   if (typeof updated !== 'string') {
     return unread(updated, `${at}.updated`, 'a string');
   }
+  const rows = readRows(value.rows, `${at}.rows`);
+  if (typeof rows === 'string') {
+    return rows;
+  }
+  const { until } = value;
+  if (until !== undefined && until !== null && until !== 'reset') {
+    return `${at}.until is not "reset" or null`;
+  }
+  const origin = readOrigin(value.origin, `${at}.origin`);
+  if (typeof origin === 'string') {
+    return origin;
+  }
+  const closed = readClosed(value.closed, `${at}.closed`);
+  if (typeof closed === 'string') {
+    return closed;
+  }
   return {
-    id,
+    id: cardIdOf(ledger, id),
     text: request,
     title: typeof title === 'string' && title !== '' ? title : null,
     state: word,
@@ -194,6 +246,11 @@ function readItem(value: unknown, at: string): Initiative | string {
     owner: typeof owner === 'string' && owner !== '' ? owner : null,
     waits,
     updated,
+    rows,
+    until: until === 'reset' ? 'reset' : null,
+    origin,
+    closed,
+    unrouted: isUnrouted(word, waits),
   };
 }
 
@@ -224,6 +281,99 @@ function readWaits(
     kind: word,
     text: typeof text === 'string' && text !== '' ? text : null,
   };
+}
+
+// The rows linked to the item, none when missing, or the reason it is skipped.
+function readRows(value: unknown, at: string): string[] | string {
+  if (value === undefined) {
+    return [];
+  }
+  if (
+    Array.isArray(value) &&
+    value.every((row): row is string => typeof row === 'string')
+  ) {
+    return value;
+  }
+  return `${at} is not an array of strings`;
+}
+
+// The relayed card's origin, null when missing or null, or the reason the item is skipped.
+function readOrigin(
+  value: unknown,
+  at: string,
+): InitiativeOrigin | null | string {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (!isJsonObject(value)) {
+    return `${at} is not an object of string ledger, id and words`;
+  }
+  const { ledger, id, words } = value;
+  if (
+    typeof ledger !== 'string' ||
+    typeof id !== 'string' ||
+    typeof words !== 'string'
+  ) {
+    return `${at} is not an object of string ledger, id and words`;
+  }
+  return { ledger, id, words };
+}
+
+// The close time in epoch ms, null when missing or null, or the reason the item is skipped.
+function readClosed(value: unknown, at: string): number | null | string {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  const time = typeof value === 'string' ? Date.parse(value) : Number.NaN;
+  return Number.isNaN(time) ? `${at} is not a time` : time;
+}
+
+// The renumbers, none when missing, or null when `value` is no list of renumbers.
+function readRenamed(value: unknown): LedgerRenumber[] | null {
+  if (value === undefined) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const renamed: LedgerRenumber[] = [];
+  for (const entry of value) {
+    const renumber = readRenumber(entry);
+    if (renumber === null) {
+      return null;
+    }
+    renamed.push(renumber);
+  }
+  return renamed;
+}
+
+function readRenumber(value: unknown): LedgerRenumber | null {
+  if (!isJsonObject(value)) {
+    return null;
+  }
+  const { seq, from, to } = value;
+  if (
+    typeof seq !== 'number' ||
+    typeof from !== 'string' ||
+    typeof to !== 'string'
+  ) {
+    return null;
+  }
+  const isRenumber =
+    Number.isInteger(seq) && seq >= 1 && ITEM_ID.test(from) && ITEM_ID.test(to);
+  return isRenumber ? { seq, from, to } : null;
+}
+
+// A captured card the route gate gave up routing: its waits is `input` with a text starting `UNROUTED_PREFIX`.
+function isUnrouted(
+  state: Initiative['state'],
+  waits: InitiativeWaits | null,
+): boolean {
+  return (
+    state === 'captured' &&
+    waits?.kind === 'input' &&
+    waits.text?.startsWith(UNROUTED_PREFIX) === true
+  );
 }
 
 function unread(value: unknown, at: string, expected: string): string {

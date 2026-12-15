@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -84,6 +84,38 @@ describe('the stand-in intake', () => {
       managerSession: TITLE,
       initiatives: [],
       skipped: [],
+      renamed: [],
+      renamedUnread: false,
+    });
+  });
+
+  // Breaks if a capture prints no new id or repeats one, so the board writer's capture rejects in every self-test, or
+  // a write leaves no record of its arguments.
+  it('GIVEN the fixture WHEN capture runs twice THEN it prints I1 add then I2 add and writes.jsonl holds both argument lists', async () => {
+    const program = await intake();
+    const first = ['capture', MANAGERS_FIXTURE_DOMAIN, '--text', 'one'];
+    const second = ['capture', MANAGERS_FIXTURE_DOMAIN, '--text', 'two'];
+
+    const printed = [
+      (await run(program, first)).stdout.trim(),
+      (await run(program, second)).stdout.trim(),
+    ];
+    const writes = readFileSync(
+      join(
+        home,
+        'dev/managers-fixture/domains',
+        MANAGERS_FIXTURE_DOMAIN,
+        'writes.jsonl',
+      ),
+      'utf8',
+    )
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => JSON.parse(line) as unknown);
+
+    expect({ printed, writes }).toEqual({
+      printed: ['I1 add', 'I2 add'],
+      writes: [first, second],
     });
   });
 

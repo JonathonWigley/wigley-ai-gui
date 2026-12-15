@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Initiative } from '../contract';
 import {
+  type LedgerRenumber,
   type LedgersRead,
   type LedgerShowRead,
   readLedgerShow,
@@ -32,18 +33,29 @@ function item(id: string, fields: Record<string, unknown> = {}) {
   };
 }
 
-function showText(items: unknown, version: unknown = 1): string {
+function showText(
+  items: unknown,
+  version: unknown = 2,
+  ledger = 'harness',
+  fields: Record<string, unknown> = {},
+): string {
   return JSON.stringify({
     version,
-    ledger: 'harness',
+    ledger,
     manager_session: 'Harness',
     items,
+    ...fields,
   });
 }
 
-function initiative(id: string, fields: Partial<Initiative> = {}): Initiative {
+// The initiative of item `id` of `ledger`, its card id `<ledger>/<id>`, with `fields` over the defaults.
+function initiative(
+  id: string,
+  fields: Partial<Initiative> = {},
+  ledger = 'harness',
+): Initiative {
   return {
-    id,
+    id: `${ledger}/${id}`,
     text: `Request ${id}`,
     title: null,
     state: 'routed',
@@ -51,6 +63,11 @@ function initiative(id: string, fields: Partial<Initiative> = {}): Initiative {
     owner: null,
     waits: null,
     updated: '2026-12-02T10:00:00Z',
+    rows: [],
+    until: null,
+    origin: null,
+    closed: null,
+    unrouted: false,
     ...fields,
   };
 }
@@ -58,13 +75,19 @@ function initiative(id: string, fields: Partial<Initiative> = {}): Initiative {
 function shown(
   initiatives: Initiative[],
   skipped: string[] = [],
+  ledger = 'harness',
+  renamed: { renamed: LedgerRenumber[]; renamedUnread: boolean } = {
+    renamed: [],
+    renamedUnread: false,
+  },
 ): LedgerShowRead {
   return {
     kind: 'ok',
-    ledger: 'harness',
+    ledger,
     managerSession: 'Harness',
     initiatives,
     skipped,
+    ...renamed,
   };
 }
 
@@ -206,11 +229,6 @@ describe('readLedgerShow', () => {
       ]),
     },
     {
-      case: 'version 2',
-      stdout: showText([item('I1')], 2),
-      read: { kind: 'unknownVersion', version: 2 },
-    },
-    {
       case: 'not JSON',
       stdout: 'Traceback (most recent call last):',
       read: { kind: 'invalid', reason: 'not JSON' },
@@ -218,7 +236,7 @@ describe('readLedgerShow', () => {
     {
       case: 'items missing',
       stdout: JSON.stringify({
-        version: 1,
+        version: 2,
         ledger: 'harness',
         manager_session: 'Harness',
       }),
@@ -230,7 +248,7 @@ describe('readLedgerShow', () => {
       read: shown(
         [initiative('I2')],
         [
-          'items.0.state is not one of new, routed, in progress, done, parked, dropped',
+          'items.0.state is not one of captured, new, routed, in progress, offered, parked, done, dropped, moved',
         ],
       ),
     },
@@ -325,13 +343,221 @@ describe('readLedgerShow', () => {
       read: shown(
         [initiative('I4')],
         [
-          'items.0.waits.kind is not one of answer, review, input',
+          'items.0.waits.kind is not one of answer, review, input, pick, install',
           'items.1.waits is not an object or null',
           'items.2.waits.text is not a string or null',
         ],
       ),
     },
   ])('readLedgerShow ($case)', ({ stdout, read }) => {
+    expect(readLedgerShow(stdout)).toEqual(read);
+  });
+
+  const managers = (
+    items: unknown[],
+    fields: Record<string, unknown> = {},
+  ): string => showText(items, 2, 'managers', fields);
+  const card = (id: string, fields: Partial<Initiative> = {}): Initiative =>
+    initiative(id, fields, 'managers');
+  const UNROUTED = { kind: 'input', text: 'Unrouted: x' } as const;
+
+  // Breaks if the card id is not `<ledger>/<id>`, a version 1 show still reads, `unrouted` holds for any waits but the
+  // route gate's or on an open card, a new field's default or bad value passes through, or a bad `renamed` drops the
+  // items.
+  it.each<{ case: string; stdout: string; read: LedgerShowRead }>([
+    {
+      case: 'captured with the unrouted waits',
+      stdout: managers([
+        item('I7', { state: 'captured', open: false, waits: UNROUTED }),
+      ]),
+      read: shown(
+        [
+          card('I7', {
+            state: 'captured',
+            open: false,
+            waits: UNROUTED,
+            unrouted: true,
+          }),
+        ],
+        [],
+        'managers',
+      ),
+    },
+    {
+      case: 'captured with other waits, or none, is not unrouted',
+      stdout: managers([
+        item('I7', {
+          state: 'captured',
+          open: false,
+          waits: { kind: 'input', text: 'other' },
+        }),
+        item('I8', { state: 'captured', open: false }),
+      ]),
+      read: shown(
+        [
+          card('I7', {
+            state: 'captured',
+            open: false,
+            waits: { kind: 'input', text: 'other' },
+          }),
+          card('I8', { state: 'captured', open: false }),
+        ],
+        [],
+        'managers',
+      ),
+    },
+    {
+      case: 'the unrouted waits on an open card is not unrouted',
+      stdout: managers([item('I7', { waits: UNROUTED })]),
+      read: shown([card('I7', { waits: UNROUTED })], [], 'managers'),
+    },
+    {
+      case: 'moved reads, not open',
+      stdout: managers([item('I7', { state: 'moved', open: false })]),
+      read: shown(
+        [card('I7', { state: 'moved', open: false })],
+        [],
+        'managers',
+      ),
+    },
+    {
+      case: 'closed reads as epoch ms, missing as null',
+      stdout: managers([
+        item('I7', {
+          state: 'done',
+          open: false,
+          closed: '2026-12-14T10:00:00Z',
+        }),
+        item('I8', { closed: null }),
+      ]),
+      read: shown(
+        [
+          card('I7', {
+            state: 'done',
+            open: false,
+            closed: Date.UTC(2026, 11, 14, 10, 0, 0),
+          }),
+          card('I8'),
+        ],
+        [],
+        'managers',
+      ),
+    },
+    {
+      case: 'offered waiting on a pick, with rows',
+      stdout: managers([
+        item('I7', {
+          state: 'offered',
+          waits: { kind: 'pick', text: 'now or backlog' },
+          rows: ['w1', 'w2'],
+        }),
+      ]),
+      read: shown(
+        [
+          card('I7', {
+            state: 'offered',
+            waits: { kind: 'pick', text: 'now or backlog' },
+            rows: ['w1', 'w2'],
+          }),
+        ],
+        [],
+        'managers',
+      ),
+    },
+    {
+      case: 'parked until reset',
+      stdout: managers([
+        item('I7', { state: 'parked', open: false, until: 'reset' }),
+      ]),
+      read: shown(
+        [card('I7', { state: 'parked', open: false, until: 'reset' })],
+        [],
+        'managers',
+      ),
+    },
+    {
+      case: 'relayed with its origin',
+      stdout: managers([
+        item('I7', {
+          origin: { ledger: 'harness', id: 'harness/I3', words: 'do it' },
+        }),
+      ]),
+      read: shown(
+        [
+          card('I7', {
+            origin: { ledger: 'harness', id: 'harness/I3', words: 'do it' },
+          }),
+        ],
+        [],
+        'managers',
+      ),
+    },
+    {
+      case: 'missing rows, until and origin read as defaults',
+      stdout: managers([
+        item('I7', { rows: undefined, until: undefined, origin: undefined }),
+      ]),
+      read: shown([card('I7')], [], 'managers'),
+    },
+    {
+      case: 'a bad closed, rows, until or origin is skipped',
+      stdout: managers([
+        item('I1', { rows: 'x' }),
+        item('I2', { until: 'later' }),
+        item('I3', { origin: { ledger: 1 } }),
+        item('I4', { closed: 7 }),
+        item('I5'),
+      ]),
+      read: shown(
+        [card('I5')],
+        [
+          'items.0.rows is not an array of strings',
+          'items.1.until is not "reset" or null',
+          'items.2.origin is not an object of string ledger, id and words',
+          'items.3.closed is not a time',
+        ],
+        'managers',
+      ),
+    },
+    {
+      case: 'version 1',
+      stdout: showText([item('I7')], 1, 'managers'),
+      read: { kind: 'unknownVersion', version: 1 },
+    },
+    {
+      case: 'renamed kept',
+      stdout: managers([item('I7')], {
+        renamed: [{ seq: 3, from: 'I12', to: 'I14' }],
+      }),
+      read: shown([card('I7')], [], 'managers', {
+        renamed: [{ seq: 3, from: 'I12', to: 'I14' }],
+        renamedUnread: false,
+      }),
+    },
+    {
+      case: 'renamed missing reads none',
+      stdout: managers([item('I7')]),
+      read: shown([card('I7')], [], 'managers'),
+    },
+    {
+      case: 'renamed not a list reads none, items still read',
+      stdout: managers([item('I7')], { renamed: { I12: 'I14' } }),
+      read: shown([card('I7')], [], 'managers', {
+        renamed: [],
+        renamedUnread: true,
+      }),
+    },
+    {
+      case: 'a renumber with a bad seq reads none, items still read',
+      stdout: managers([item('I7')], {
+        renamed: [{ seq: 'x', from: 'I12', to: 'I14' }],
+      }),
+      read: shown([card('I7')], [], 'managers', {
+        renamed: [],
+        renamedUnread: true,
+      }),
+    },
+  ])('readLedgerShow_ReadsVersionTwo ($case)', ({ stdout, read }) => {
     expect(readLedgerShow(stdout)).toEqual(read);
   });
 });

@@ -54,8 +54,13 @@ export interface ManagerCardLineInput {
   workers: readonly CardWorkerInput[];
 }
 
-// What an initiative waits on the user for: an answer, a review, or input.
-export type InitiativeWaitsKind = 'answer' | 'review' | 'input';
+// What an initiative waits on the user for: an answer, a review, input, a now-or-backlog pick, or an install.
+export type InitiativeWaitsKind =
+  | 'answer'
+  | 'review'
+  | 'input'
+  | 'pick'
+  | 'install';
 
 // An initiative that needs the user: `title` its short title, the request itself when it has none; `request` the
 // user's request in full; `waitsText` what it waits on in words, null for none; `workers` the manager's workers whose
@@ -68,7 +73,7 @@ export interface InitiativeInput {
 }
 
 // The initiatives that wait on the user for one kind of thing: `title` its head (`Needs your answer`, `Needs your
-// review`, `Needs your input`) and `items` in ledger order.
+// review`, `Needs your input`, `Needs your pick`, `Needs your install`) and `items` in ledger order.
 export interface InitiativeGroupInput {
   id: InitiativeWaitsKind;
   title: string;

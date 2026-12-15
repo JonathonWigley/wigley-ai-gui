@@ -61,15 +61,27 @@ export function withStandInIntake<
   };
 }
 
-// Answers `ledgers --json` and `show <ledger> --json` as `intake` version 1 does, for the one fixture domain; `show` of
-// any other ledger exits 2, as `intake` does for a ledger it does not know.
+// Answers `ledgers --json` (version 1) and `show <ledger> --json` (version 2) as `intake` does, for the one fixture
+// domain; `show` of any other ledger exits 2, as `intake` does for a ledger it does not know. Every write command exits
+// 0 and appends its argument list as one JSON line to `writes.jsonl` beside the ledger, changing nothing `show` prints;
+// `capture` prints `I<n> add`, n one more than the captures already written.
 function standInIntake(ledgerPath: string, managerTitle: string): string {
   return `import json
+import os
 import sys
 
 LEDGER = ${JSON.stringify(MANAGERS_FIXTURE_DOMAIN)}
 PATH = ${JSON.stringify(ledgerPath)}
+WRITES = os.path.join(os.path.dirname(PATH), "writes.jsonl")
 MANAGER = ${JSON.stringify(managerTitle)}
+WRITE_COMMANDS = {"capture", "link", "unlink", "update", "close", "add", "relay", "pick", "park"}
+
+
+def written():
+    if not os.path.exists(WRITES):
+        return []
+    with open(WRITES, encoding="utf-8") as lines:
+        return [json.loads(line) for line in lines if line.strip()]
 
 
 def main(args):
@@ -82,8 +94,16 @@ def main(args):
         if args[1] != LEDGER:
             print("self-test intake: unknown ledger " + args[1], file=sys.stderr)
             return 2
-        print(json.dumps({"version": 1, "ledger": LEDGER,
-                          "manager_session": MANAGER, "items": []}))
+        print(json.dumps({"version": 2, "ledger": LEDGER,
+                          "manager_session": MANAGER, "items": [],
+                          "renamed": []}))
+        return 0
+    if args and args[0] in WRITE_COMMANDS:
+        captures = sum(1 for each in written() if each[:1] == ["capture"])
+        with open(WRITES, "a", encoding="utf-8") as lines:
+            lines.write(json.dumps(args) + "\\n")
+        if args[0] == "capture":
+            print("I" + str(captures + 1) + " add")
         return 0
     print("self-test intake: unknown command " + " ".join(args), file=sys.stderr)
     return 1

@@ -928,7 +928,7 @@ async function scriptLedger(
   processes.script('intake', ['show', ledger, '--json'], {
     code: 0,
     stdout: JSON.stringify({
-      version: 1,
+      version: 2,
       ledger,
       manager_session: managerSession,
       items,
@@ -1011,7 +1011,7 @@ async function scriptTree(
       ['show', ledger, '--json'],
       exitedZero(
         JSON.stringify({
-          version: 1,
+          version: 2,
           ledger,
           manager_session: managerSession,
           items: [],
@@ -1172,7 +1172,7 @@ async function rescriptDocsLedger(part: Part, managerSession: string) {
     ['show', 'docs', '--json'],
     exitedZero(
       JSON.stringify({
-        version: 1,
+        version: 2,
         ledger: 'docs',
         manager_session: managerSession,
         items: [],
@@ -1201,6 +1201,10 @@ function ledgerItem(
     open: intakeOpen(state),
     waits,
     updated: '2026-12-02T10:00:00Z',
+    rows: [],
+    until: null,
+    origin: null,
+    closed: null,
   };
 }
 
@@ -4530,7 +4534,7 @@ describe('managersMainPart', () => {
           'm',
           [
             {
-              id: 'I1',
+              id: 'docs/I1',
               text: 'Write the guide',
               title: null,
               state: 'in progress',
@@ -4538,6 +4542,11 @@ describe('managersMainPart', () => {
               owner: 'Fix login',
               waits: null,
               updated: '2026-12-02T10:00:00Z',
+              rows: [],
+              until: null,
+              origin: null,
+              closed: null,
+              unrouted: false,
             },
           ],
         ],

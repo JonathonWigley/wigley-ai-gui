@@ -9,12 +9,15 @@ import { deferred } from '../../../shared/plugin-part-harness.test-support';
 import { createSlotStore } from '../../../shared/state/slot-store';
 import type { SessionRow } from '../../sessions/contract';
 import {
+  type CardId,
+  cardIdOf,
   type Initiative,
   type ManagersState,
   managersInitiativesSlot,
 } from '../contract';
 import {
   createInitiativesWatch,
+  initiativeOf,
   type InitiativesSnapshot,
   initiativesByRow,
   ledgerByRow,
@@ -51,9 +54,18 @@ function ledgersResult(...entries: ReturnType<typeof ledgerEntry>[]) {
 
 // `show` of `ledger` holding one routed item per id, its text `Request <id>`.
 function showResult(ledger: string, ...ids: string[]) {
+  return renamedShowResult(ledger, [], ...ids);
+}
+
+// `showResult` that also reports `renamed`.
+function renamedShowResult(
+  ledger: string,
+  renamed: readonly { seq: number; from: string; to: string }[],
+  ...ids: string[]
+) {
   return ok(
     JSON.stringify({
-      version: 1,
+      version: 2,
       ledger,
       manager_session: `${ledger} manager`,
       items: ids.map((id) => ({
@@ -64,6 +76,7 @@ function showResult(ledger: string, ...ids: string[]) {
         open: true,
         updated: '2026-12-02T10:00:00Z',
       })),
+      renamed,
     }),
   );
 }
@@ -81,7 +94,15 @@ function scriptedProcesses() {
   return processes;
 }
 
-function startWatch(processes: FakeProcesses) {
+// The watch over `processes`, its first list held until `ready` settles, its kept renumber seqs read from and written
+// to `keptSeqs`.
+function startWatch(
+  processes: FakeProcesses,
+  {
+    ready = Promise.resolve(),
+    keptSeqs = new Map<string, number>(),
+  }: { ready?: Promise<unknown>; keptSeqs?: Map<string, number> } = {},
+) {
   const timers = fakeTimers();
   const watches: {
     folder: string;
@@ -98,6 +119,8 @@ function startWatch(processes: FakeProcesses) {
   const signals: AbortSignal[] = [];
   const logs: string[] = [];
   const published: InitiativesSnapshot[] = [];
+  // Each `renamed` call as `<old> → <new>` per entry, and `published <n>` at each `changed`, in order.
+  const events: string[] = [];
   const watch = createInitiativesWatch({
     processes: {
       resolveProgram: (name) => processes.resolveProgram(name),
@@ -112,13 +135,30 @@ function startWatch(processes: FakeProcesses) {
     paths: posixPaths,
     timers: timers.timers,
     log: (line) => logs.push(line),
-    changed: (snapshot) => published.push(snapshot),
+    changed: (snapshot) => {
+      published.push(snapshot);
+      events.push(`published ${published.length}`);
+    },
+    renamed: (renamed) => {
+      events.push(
+        [...renamed].map(([from, to]) => `${from} → ${to}`).join(', '),
+      );
+    },
+    renamedSeq: {
+      of: (ledger) => keptSeqs.get(ledger) ?? null,
+      set: (ledger, seq) => {
+        keptSeqs.set(ledger, seq);
+      },
+    },
+    ready,
   });
   return {
     watch,
     timers,
     processes,
     logs,
+    events,
+    keptSeqs,
     // Each snapshot `changed` heard, in order.
     published,
     // A change the OS reports under the root, relative to it.
@@ -155,6 +195,19 @@ function textsOf(snapshot: InitiativesSnapshot): Record<string, string[]> {
 
 const START_RUNS = ['ledgers', 'show harness', 'show factory'];
 const BOTH_SHOWN = { harness: ['Request H1'], factory: ['Request F1'] };
+
+const FAILED_RUN: ProcessResult = {
+  code: 1,
+  stdout: '',
+  stderr: 'ValueError: bad line\n',
+  timedOut: false,
+};
+
+const scriptShow = (
+  processes: FakeProcesses,
+  ledger: string,
+  result: ProcessResult | Promise<ProcessResult>,
+) => processes.script('intake', showArgs(ledger), result);
 
 describe('createInitiativesWatch', () => {
   // Breaks if a change reruns every ledger, a slow old read overwrites a newer one, or a missing tool is never tried
@@ -244,17 +297,17 @@ describe('createInitiativesWatch', () => {
       ],
     },
     {
-      case: 'version 2 shows nothing, logged once',
+      case: 'version 1 shows nothing, logged once',
       setup: (processes) =>
         processes.script(
           'intake',
           showArgs('harness'),
-          ok(JSON.stringify({ version: 2 })),
+          ok(JSON.stringify({ version: 1 })),
         ),
       act: ({ change }) => change('harness/intake.jsonl'),
       runs: [...START_RUNS, 'show harness'],
       shown: { factory: ['Request F1'] },
-      logs: ['intake show harness has version 2; showing nothing'],
+      logs: ['intake show harness has version 1; showing nothing'],
     },
     {
       case: 'no program retries in a minute',
@@ -339,7 +392,7 @@ describe('createInitiativesWatch', () => {
         processes.script(
           'intake',
           showArgs('harness'),
-          ok('{"version": 1, "le'),
+          ok('{"version": 2, "le'),
         );
         change('harness/intake.jsonl');
       },
@@ -480,13 +533,6 @@ describe('createInitiativesWatch', () => {
     });
   });
 
-  const FAILED_RUN: ProcessResult = {
-    code: 1,
-    stdout: '',
-    stderr: 'ValueError: bad line\n',
-    timedOut: false,
-  };
-
   // Breaks if a failed `ledgers` run or a list naming no domain ledger, after every show failed, leaves the published
   // parents and owners behind the empty snapshot the watch holds, or publishes it as a good list.
   it.each<{ given: string; list: ProcessResult }>([
@@ -617,6 +663,290 @@ describe('createInitiativesWatch', () => {
   });
 });
 
+describe('the watch around the board writer', () => {
+  // Breaks if the first list runs before `ready` settles, waits forever on a rejected `ready`, or runs after a
+  // dispose that came first.
+  it.each<{
+    case: string;
+    act: (ready: ReturnType<typeof deferred<void>>, started: Started) => void;
+    runs: string[];
+  }>([
+    {
+      case: 'ready resolves: the list runs',
+      act: (ready) => ready.resolve(),
+      runs: START_RUNS,
+    },
+    {
+      case: 'ready rejects: the list runs',
+      act: (ready) => ready.reject(new Error('managers.json not read')),
+      runs: START_RUNS,
+    },
+    {
+      case: 'dispose before ready settles: no run after',
+      act: (ready, { watch }) => {
+        watch.dispose();
+        ready.resolve();
+      },
+      runs: [],
+    },
+  ])('ready_HoldsTheFirstList ($case)', async ({ act, runs }) => {
+    const ready = deferred<void>();
+    const started = startWatch(scriptedProcesses(), { ready: ready.promise });
+    await settled();
+    const held = {
+      runs: started.observed().runs,
+      listed: started.watch.snapshot().listed,
+    };
+
+    act(ready, started);
+    await settled();
+
+    expect({ held, runs: started.observed().runs }).toEqual({
+      held: { runs: [], listed: false },
+      runs,
+    });
+  });
+
+  // Breaks if a renumber at or below the kept seq is applied again, one above it is missed or applied after the
+  // snapshot is published, a chain is applied out of order or as one map, the first read applies history or fails to
+  // baseline, or one ledger's kept seq gates another's.
+  it.each<{
+    case: string;
+    renamed: Record<string, { seq: number; from: string; to: string }[]>;
+    kept: Record<string, number>;
+    events: string[];
+    keptAfter: Record<string, number>;
+  }>([
+    {
+      case: 'an entry above the kept seq',
+      renamed: {
+        managers: [
+          { seq: 2, from: 'I10', to: 'I11' },
+          { seq: 3, from: 'I12', to: 'I14' },
+        ],
+      },
+      kept: { managers: 2 },
+      events: ['published 1', 'managers/I12 → managers/I14', 'published 2'],
+      keptAfter: { managers: 3 },
+    },
+    {
+      case: 'the same show again, the kept seq reloaded',
+      renamed: { managers: [{ seq: 3, from: 'I12', to: 'I14' }] },
+      kept: { managers: 3 },
+      events: ['published 1', 'published 2'],
+      keptAfter: { managers: 3 },
+    },
+    {
+      case: 'no kept seq: none applied, the highest kept',
+      renamed: {
+        managers: [
+          { seq: 1, from: 'I10', to: 'I11' },
+          { seq: 2, from: 'I12', to: 'I14' },
+        ],
+      },
+      kept: {},
+      events: ['published 1', 'published 2'],
+      keptAfter: { managers: 2 },
+    },
+    {
+      case: 'no kept seq and no renumber: 0 kept',
+      renamed: { managers: [] },
+      kept: {},
+      events: ['published 1', 'published 2'],
+      keptAfter: { managers: 0 },
+    },
+    {
+      case: 'a chain over two entries, one call each in seq order',
+      renamed: {
+        managers: [
+          { seq: 1, from: 'I12', to: 'I13' },
+          { seq: 2, from: 'I13', to: 'I14' },
+        ],
+      },
+      kept: { managers: 0 },
+      events: [
+        'published 1',
+        'managers/I12 → managers/I13',
+        'managers/I13 → managers/I14',
+        'published 2',
+      ],
+      keptAfter: { managers: 2 },
+    },
+    {
+      case: 'no renumber with a kept seq',
+      renamed: { managers: [] },
+      kept: { managers: 4 },
+      events: ['published 1', 'published 2'],
+      keptAfter: { managers: 4 },
+    },
+    {
+      case: 'two ledgers, each against its own kept seq',
+      renamed: {
+        managers: [{ seq: 2, from: 'I1', to: 'I2' }],
+        harness: [
+          { seq: 5, from: 'I3', to: 'I4' },
+          { seq: 6, from: 'I7', to: 'I8' },
+        ],
+      },
+      kept: { managers: 1, harness: 5 },
+      events: [
+        'published 1',
+        'managers/I1 → managers/I2',
+        'published 2',
+        'harness/I7 → harness/I8',
+        'published 3',
+      ],
+      keptAfter: { managers: 2, harness: 6 },
+    },
+  ])('renamed_AppliedBySeq ($case)', async (row) => {
+    const processes = new FakeProcesses();
+    processes.script(
+      'intake',
+      LEDGERS,
+      ledgersResult(...Object.keys(row.renamed).map((l) => ledgerEntry(l))),
+    );
+    for (const [ledger, renamed] of Object.entries(row.renamed)) {
+      processes.script(
+        'intake',
+        showArgs(ledger),
+        renamedShowResult(ledger, renamed, 'I20'),
+      );
+    }
+    const keptSeqs = new Map(Object.entries(row.kept));
+    const started = startWatch(processes, { keptSeqs });
+    await settled();
+
+    expect({
+      events: started.events,
+      kept: Object.fromEntries(keptSeqs),
+    }).toEqual({ events: row.events, kept: row.keptAfter });
+  });
+
+  // Breaks if `refresh` resolves before the shows it asked for settle, shows a ledger it was not asked for or the list
+  // lacks, resolves on a show that started before it, waits forever on a rescan, a failed list or a dispose, or runs
+  // before the first list.
+  it.each<{
+    case: string;
+    listFirst?: boolean;
+    act: (
+      started: Started & { ready: ReturnType<typeof deferred<void>> },
+    ) => Promise<InitiativesSnapshot>;
+    runs: string[];
+    shown: Record<string, string[]>;
+  }>([
+    {
+      case: 'every ledger, no run in flight',
+      act: ({ processes, watch }) => {
+        scriptShow(processes, 'harness', showResult('harness', 'H2'));
+        scriptShow(processes, 'factory', showResult('factory', 'F2'));
+        return watch.refresh();
+      },
+      runs: [...START_RUNS, 'show harness', 'show factory'],
+      shown: { harness: ['Request H2'], factory: ['Request F2'] },
+    },
+    {
+      case: 'one named ledger of two',
+      act: ({ processes, watch }) => {
+        scriptShow(processes, 'harness', showResult('harness', 'H2'));
+        return watch.refresh(['harness']);
+      },
+      runs: [...START_RUNS, 'show harness'],
+      shown: { harness: ['Request H2'], factory: ['Request F1'] },
+    },
+    {
+      case: 'a named ledger the list lacks',
+      act: ({ watch }) => watch.refresh(['art']),
+      runs: START_RUNS,
+      shown: BOTH_SHOWN,
+    },
+    {
+      case: 'a show in flight: one more run after it, resolved by that one',
+      act: async ({ processes, change, watch }) => {
+        const held = deferred<ProcessResult>();
+        scriptShow(processes, 'harness', held.promise);
+        change('harness/intake.jsonl');
+        await settled();
+        const refreshed = watch.refresh(['harness']);
+        scriptShow(processes, 'harness', showResult('harness', 'H3'));
+        held.resolve(showResult('harness', 'H2'));
+        return refreshed;
+      },
+      runs: [...START_RUNS, 'show harness', 'show harness'],
+      shown: { harness: ['Request H3'], factory: ['Request F1'] },
+    },
+    {
+      case: 'before the first list: lists, then shows',
+      listFirst: false,
+      act: ({ ready, watch }) => {
+        const refreshed = watch.refresh();
+        ready.resolve();
+        return refreshed;
+      },
+      runs: START_RUNS,
+      shown: BOTH_SHOWN,
+    },
+    {
+      case: 'a rescan replaces the list: the last snapshot',
+      act: ({ processes, watch }) => {
+        scriptShow(processes, 'harness', deferred<ProcessResult>().promise);
+        const refreshed = watch.refresh(['harness']);
+        watch.rescan();
+        return refreshed;
+      },
+      runs: [...START_RUNS, 'show harness', ...START_RUNS],
+      shown: BOTH_SHOWN,
+    },
+    {
+      case: 'the list fails: the last snapshot',
+      act: async ({ processes, change, watch }) => {
+        scriptShow(processes, 'harness', deferred<ProcessResult>().promise);
+        const refreshed = watch.refresh(['harness']);
+        processes.script('intake', LEDGERS, FAILED_RUN);
+        change('art');
+        await settled();
+        return refreshed;
+      },
+      runs: [...START_RUNS, 'show harness', 'ledgers'],
+      shown: {},
+    },
+    {
+      case: 'dispose: the last snapshot',
+      act: ({ processes, watch }) => {
+        scriptShow(processes, 'harness', deferred<ProcessResult>().promise);
+        const refreshed = watch.refresh(['harness']);
+        watch.dispose();
+        return refreshed;
+      },
+      runs: [...START_RUNS, 'show harness'],
+      shown: BOTH_SHOWN,
+    },
+    {
+      case: 'after dispose: at once, no run',
+      act: ({ watch }) => {
+        watch.dispose();
+        return watch.refresh();
+      },
+      runs: START_RUNS,
+      shown: BOTH_SHOWN,
+    },
+  ])('refresh_ShowsEveryLedgerAgain ($case)', async (row) => {
+    const ready = deferred<void>();
+    const started = startWatch(scriptedProcesses(), { ready: ready.promise });
+    if (row.listFirst !== false) {
+      ready.resolve();
+      await settled();
+    }
+
+    const refreshed = await row.act({ ...started, ready });
+    await settled();
+
+    expect({
+      runs: started.observed().runs,
+      shown: textsOf(refreshed),
+    }).toEqual({ runs: row.runs, shown: row.shown });
+  });
+});
+
 function row(sessionId: string, user: string | null): SessionRow {
   return {
     sessionId,
@@ -633,16 +963,22 @@ function row(sessionId: string, user: string | null): SessionRow {
   };
 }
 
-function initiative(id: string): Initiative {
+// The routed initiative of card `card`.
+function initiative(card: CardId): Initiative {
   return {
-    id,
-    text: `Request ${id}`,
+    id: card,
+    text: `Request ${card}`,
     title: null,
     state: 'routed',
     open: true,
     owner: null,
     waits: null,
     updated: '2026-12-02T10:00:00Z',
+    rows: [],
+    until: null,
+    origin: null,
+    closed: null,
+    unrouted: false,
   };
 }
 
@@ -652,13 +988,13 @@ const SNAPSHOT: InitiativesSnapshot = {
       ledger: 'harness',
       kind: 'domain',
       managerSession: 'Harness',
-      initiatives: [initiative('H1'), initiative('H2')],
+      initiatives: [initiative('harness/I1'), initiative('harness/I2')],
     },
     {
       ledger: 'docs',
       kind: 'domain',
       managerSession: 'label d',
-      initiatives: [initiative('D1')],
+      initiatives: [initiative('docs/I1')],
     },
   ],
   parents: { harness: null, docs: null },
@@ -677,7 +1013,7 @@ function domainLedger(
     ledger,
     kind: 'domain',
     managerSession,
-    initiatives: ids.map(initiative),
+    initiatives: ids.map((id) => initiative(cardIdOf(ledger, id))),
   };
 }
 
@@ -685,9 +1021,9 @@ function domainLedger(
 // folder name as `intake ledgers` sorts them: the child first.
 const TREE: InitiativesSnapshot = {
   ledgers: [
-    domainLedger('auri-engine', 'Work Harness', 'A1', 'A2'),
-    domainLedger('managers', 'Work Harness', 'M1'),
-    domainLedger('tiki-smash', 'Tiki Smash', 'T1'),
+    domainLedger('auri-engine', 'Work Harness', 'I1', 'I2'),
+    domainLedger('managers', 'Work Harness', 'I1'),
+    domainLedger('tiki-smash', 'Tiki Smash', 'I1'),
   ],
   parents: {
     'auri-engine': 'managers',
@@ -711,8 +1047,8 @@ const TREE: InitiativesSnapshot = {
 // Two roots of one title, listed out of name order.
 const ROOTS: InitiativesSnapshot = {
   ledgers: [
-    domainLedger('b-root', 'Roots', 'B1'),
-    domainLedger('a-root', 'Roots', 'R1'),
+    domainLedger('b-root', 'Roots', 'I1'),
+    domainLedger('a-root', 'Roots', 'I1'),
   ],
   parents: { 'b-root': null, 'a-root': null },
   managerSessions: { 'b-root': 'Roots', 'a-root': 'Roots' },
@@ -723,7 +1059,7 @@ const ROOTS: InitiativesSnapshot = {
 
 // `Harness` has the ledger `harness` read and the ledger `hidden` listed with no good read of its show.
 const UNREAD: InitiativesSnapshot = {
-  ledgers: [domainLedger('harness', 'Harness', 'H1')],
+  ledgers: [domainLedger('harness', 'Harness', 'I1')],
   parents: { harness: null, hidden: null },
   managerSessions: { harness: 'Harness', hidden: 'Harness' },
   folders: { harness: '/d/harness', hidden: '/d/hidden' },
@@ -740,6 +1076,9 @@ function managersOf(...rowIds: string[]): ManagersState {
     ended: {},
   };
 }
+
+// The cards of "Work Harness" in `TREE`, root first.
+const WORK_HARNESS_CARDS = ['managers/I1', 'auri-engine/I1', 'auri-engine/I2'];
 
 describe('initiativesByRow and ledgerByRow', () => {
   // Breaks if a worker row with the manager's title takes the ledger, the order is not the rows', the two pick
@@ -758,21 +1097,21 @@ describe('initiativesByRow and ledgerByRow', () => {
       case: 'title match',
       managers: managersOf('m'),
       rows: [row('w', 'Harness'), row('m', 'Harness')],
-      byRow: { m: ['H1', 'H2'] },
+      byRow: { m: ['harness/I1', 'harness/I2'] },
       ledgers: { m: ['harness'] },
     },
     {
       case: 'editableTitle wins over label',
       managers: managersOf('d', 'm'),
       rows: [row('d', 'Harness'), row('m', null)],
-      byRow: { d: ['H1', 'H2'], m: [] },
+      byRow: { d: ['harness/I1', 'harness/I2'], m: [] },
       ledgers: { d: ['harness'], m: [] },
     },
     {
       case: 'two managers share the title: first in row order',
       managers: managersOf('m1', 'm2'),
       rows: [row('m2', 'Harness'), row('m1', 'Harness')],
-      byRow: { m2: ['H1', 'H2'], m1: [] },
+      byRow: { m2: ['harness/I1', 'harness/I2'], m1: [] },
       ledgers: { m2: ['harness'], m1: [] },
     },
     {
@@ -793,7 +1132,7 @@ describe('initiativesByRow and ledgerByRow', () => {
       case: 'the label matches a second ledger',
       managers: managersOf('d', 'm'),
       rows: [row('m', 'Harness'), row('d', null)],
-      byRow: { m: ['H1', 'H2'], d: ['D1'] },
+      byRow: { m: ['harness/I1', 'harness/I2'], d: ['docs/I1'] },
       ledgers: { m: ['harness'], d: ['docs'] },
     },
     {
@@ -801,7 +1140,7 @@ describe('initiativesByRow and ledgerByRow', () => {
       snapshot: TREE,
       managers: managersOf('m', 't'),
       rows: [row('m', 'Work Harness'), row('t', 'Tiki Smash')],
-      byRow: { m: ['M1', 'A1', 'A2'], t: ['T1'] },
+      byRow: { m: WORK_HARNESS_CARDS, t: ['tiki-smash/I1'] },
       ledgers: { m: ['managers', 'auri-engine'], t: ['tiki-smash'] },
     },
     {
@@ -809,7 +1148,7 @@ describe('initiativesByRow and ledgerByRow', () => {
       snapshot: ROOTS,
       managers: managersOf('m'),
       rows: [row('m', 'Roots')],
-      byRow: { m: ['R1', 'B1'] },
+      byRow: { m: ['a-root/I1', 'b-root/I1'] },
       ledgers: { m: ['a-root', 'b-root'] },
     },
     {
@@ -817,7 +1156,7 @@ describe('initiativesByRow and ledgerByRow', () => {
       snapshot: UNREAD,
       managers: managersOf('m'),
       rows: [row('m', 'Harness')],
-      byRow: { m: ['H1'] },
+      byRow: { m: ['harness/I1'] },
       ledgers: { m: ['harness', 'hidden'] },
     },
     {
@@ -825,7 +1164,7 @@ describe('initiativesByRow and ledgerByRow', () => {
       snapshot: TREE,
       managers: managersOf('m1', 'm2'),
       rows: [row('m2', 'Work Harness'), row('m1', 'Work Harness')],
-      byRow: { m2: ['M1', 'A1', 'A2'], m1: [] },
+      byRow: { m2: WORK_HARNESS_CARDS, m1: [] },
       ledgers: { m2: ['managers', 'auri-engine'], m1: [] },
     },
     {
@@ -834,7 +1173,7 @@ describe('initiativesByRow and ledgerByRow', () => {
       managers: managersOf('m', 't'),
       rows: [row('m', 'Renamed'), row('t', 'Tiki Smash')],
       moving: { m: ['auri-engine', 'managers'] },
-      byRow: { m: ['M1', 'A1', 'A2'], t: ['T1'] },
+      byRow: { m: WORK_HARNESS_CARDS, t: ['tiki-smash/I1'] },
       ledgers: { m: ['managers', 'auri-engine'], t: ['tiki-smash'] },
     },
   ])(
@@ -877,20 +1216,32 @@ describe('writeByRow', () => {
       dispose: () => slot.dispose(),
     };
     writeByRow(recorded, {
-      kept: [initiative('K1')],
-      changed: [initiative('C1')],
+      kept: [initiative('docs/I1')],
+      changed: [initiative('docs/I2')],
       gone: [],
     });
     writes.length = 0;
 
     writeByRow(recorded, {
-      kept: [initiative('K1')],
-      changed: [initiative('C2')],
+      kept: [initiative('docs/I1')],
+      changed: [initiative('docs/I3')],
     });
 
     expect({ writes, keys: [...slot.all().keys()] }).toEqual({
       writes: ['delete gone', 'set changed'],
       keys: ['kept', 'changed'],
     });
+  });
+});
+
+describe('initiativeOf', () => {
+  // Breaks if the card is matched in the wrong ledger, by its bare item id, or a bad card id finds anything.
+  it.each<{ case: string; card: CardId; found: CardId | null }>([
+    { case: 'a known card', card: 'harness/I2', found: 'harness/I2' },
+    { case: 'an unknown ledger', card: 'art/I1', found: null },
+    { case: 'an unknown id', card: 'docs/I2', found: null },
+    { case: 'a bad card id', card: 'I1', found: null },
+  ])('initiativeOf_FindsTheCard ($case)', ({ card, found }) => {
+    expect(initiativeOf(SNAPSHOT, card)?.id ?? null).toBe(found);
   });
 });

@@ -23,6 +23,11 @@ function initiative(
     owner,
     waits: waits === null ? null : { kind: waits, text: null },
     updated: '2026-12-02T10:00:00Z',
+    rows: [],
+    until: null,
+    origin: null,
+    closed: null,
+    unrouted: false,
   };
 }
 
@@ -31,11 +36,13 @@ const LOGIN_TOO = { rowId: 'w2', title: 'Fix login' };
 const DOCS = { rowId: 'w3', title: 'Docs pass' };
 
 describe('needsYou', () => {
-  // Breaks if an initiative the tool calls not open needs the user with waits, an open one without waits does, or
-  // openness is read from the state word rather than the tool's `open`.
+  // Breaks if an initiative the tool calls not open needs the user with waits, an open one without waits does,
+  // openness is read from the state word rather than the tool's `open`, or a captured card needs the user without
+  // being unrouted.
   it.each<{
     state: Initiative['state'];
     open: boolean;
+    unrouted?: boolean;
     waits: InitiativeWaitsKind | null;
     expected: boolean;
   }>([
@@ -43,26 +50,38 @@ describe('needsYou', () => {
     { state: 'routed', open: true, waits: null, expected: false },
     { state: 'parked', open: false, waits: 'answer', expected: false },
     { state: 'in progress', open: false, waits: 'input', expected: false },
+    {
+      state: 'captured',
+      open: false,
+      unrouted: true,
+      waits: 'input',
+      expected: true,
+    },
+    { state: 'captured', open: false, waits: 'input', expected: false },
+    { state: 'moved', open: false, waits: 'answer', expected: false },
   ])(
-    'needsYou ($state, open $open, waits $waits)',
-    ({ state, open, waits, expected }) => {
-      expect(needsYou({ ...initiative('a', state, null, waits), open })).toBe(
-        expected,
-      );
+    'needsYou ($state, open $open, unrouted $unrouted, waits $waits)',
+    ({ state, open, unrouted = false, waits, expected }) => {
+      const card = initiative('managers/I1', state, null, waits);
+      expect(needsYou({ ...card, open, unrouted })).toBe(expected);
     },
   );
 
-  // Breaks if the count takes initiatives `needsYou` leaves out.
+  // Breaks if the count takes initiatives `needsYou` leaves out, or leaves out an unrouted captured card.
   it('needYouCount counts the initiatives that need the user', () => {
     expect(
       needYouCount([
-        initiative('a', 'new'),
-        initiative('b', 'routed', null, null),
-        initiative('c', 'in progress', null, 'review'),
-        initiative('d', 'parked'),
-        initiative('e', 'done'),
+        initiative('managers/I1', 'new'),
+        initiative('managers/I2', 'routed', null, null),
+        initiative('managers/I3', 'in progress', null, 'review'),
+        initiative('managers/I4', 'parked'),
+        initiative('managers/I5', 'done'),
+        {
+          ...initiative('managers/I6', 'captured', null, 'input'),
+          unrouted: true,
+        },
       ]),
-    ).toBe(2);
+    ).toBe(3);
   });
 });
 
@@ -80,57 +99,57 @@ describe('initiativesModel', () => {
   }>([
     {
       case: 'a worker owns one',
-      initiatives: [initiative('a', 'in progress', 'Fix login')],
+      initiatives: [initiative('managers/I1', 'in progress', 'Fix login')],
       workers: [DOCS, LOGIN],
-      expected: { groups: [['answer', [['a', ['w1']]]]], parked: [] },
+      expected: { groups: [['answer', [['managers/I1', ['w1']]]]], parked: [] },
     },
     {
       case: 'two workers share an owner title',
-      initiatives: [initiative('a', 'routed', 'Fix login')],
+      initiatives: [initiative('managers/I1', 'routed', 'Fix login')],
       workers: [LOGIN_TOO, DOCS, LOGIN],
       expected: {
-        groups: [['answer', [['a', ['w2', 'w1']]]]],
+        groups: [['answer', [['managers/I1', ['w2', 'w1']]]]],
         parked: [],
       },
     },
     {
       case: 'no owner: no workers',
-      initiatives: [initiative('a', 'new')],
+      initiatives: [initiative('managers/I1', 'new')],
       workers: [LOGIN, DOCS],
-      expected: { groups: [['answer', [['a', []]]]], parked: [] },
+      expected: { groups: [['answer', [['managers/I1', []]]]], parked: [] },
     },
     {
       case: 'owner names no present worker',
-      initiatives: [initiative('a', 'in progress', 'Gone worker')],
+      initiatives: [initiative('managers/I1', 'in progress', 'Gone worker')],
       workers: [LOGIN, DOCS],
-      expected: { groups: [['answer', [['a', []]]]], parked: [] },
+      expected: { groups: [['answer', [['managers/I1', []]]]], parked: [] },
     },
     {
       case: 'open without waits, parked, done and dropped are in no group',
       initiatives: [
-        initiative('a', 'routed', 'Fix login', 'answer'),
-        initiative('b', 'in progress', 'Docs pass', null),
-        initiative('c', 'new', null, 'review'),
-        initiative('d', 'parked', null, 'input'),
-        initiative('e', 'done', 'Fix login', 'answer'),
-        initiative('f', 'dropped', null, 'review'),
+        initiative('managers/I1', 'routed', 'Fix login', 'answer'),
+        initiative('managers/I2', 'in progress', 'Docs pass', null),
+        initiative('managers/I3', 'new', null, 'review'),
+        initiative('managers/I4', 'parked', null, 'input'),
+        initiative('managers/I5', 'done', 'Fix login', 'answer'),
+        initiative('managers/I6', 'dropped', null, 'review'),
       ],
       workers: [LOGIN, DOCS],
       expected: {
         groups: [
-          ['answer', [['a', ['w1']]]],
-          ['review', [['c', []]]],
+          ['answer', [['managers/I1', ['w1']]]],
+          ['review', [['managers/I3', []]]],
         ],
-        parked: ['d'],
+        parked: ['managers/I4'],
       },
     },
     {
       case: 'groups in kind order, ledger order within',
       initiatives: [
-        initiative('c', 'in progress', 'Docs pass', 'input'),
-        initiative('d', 'new', null, 'review'),
-        initiative('a', 'new', null, 'answer'),
-        initiative('b', 'routed', 'Fix login', 'answer'),
+        initiative('managers/I3', 'in progress', 'Docs pass', 'input'),
+        initiative('managers/I4', 'new', null, 'review'),
+        initiative('managers/I1', 'new', null, 'answer'),
+        initiative('managers/I2', 'routed', 'Fix login', 'answer'),
       ],
       workers: [LOGIN, DOCS],
       expected: {
@@ -138,12 +157,12 @@ describe('initiativesModel', () => {
           [
             'answer',
             [
-              ['a', []],
-              ['b', ['w1']],
+              ['managers/I1', []],
+              ['managers/I2', ['w1']],
             ],
           ],
-          ['review', [['d', []]]],
-          ['input', [['c', ['w3']]]],
+          ['review', [['managers/I4', []]]],
+          ['input', [['managers/I3', ['w3']]]],
         ],
         parked: [],
       },
@@ -151,11 +170,11 @@ describe('initiativesModel', () => {
     {
       case: 'none needs the user',
       initiatives: [
-        initiative('a', 'in progress', 'Fix login', null),
-        initiative('b', 'parked'),
+        initiative('managers/I1', 'in progress', 'Fix login', null),
+        initiative('managers/I2', 'parked'),
       ],
       workers: [LOGIN],
-      expected: { groups: [], parked: ['b'] },
+      expected: { groups: [], parked: ['managers/I2'] },
     },
   ])('initiativesModel ($case)', ({ initiatives, workers, expected }) => {
     const model = initiativesModel(initiatives, workers);

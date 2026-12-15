@@ -10,7 +10,7 @@ function initiative(
   waits: Initiative['waits'] = null,
 ): Initiative {
   return {
-    id,
+    id: `managers/${id}`,
     title: null,
     text: `ask ${id}`,
     state,
@@ -18,6 +18,11 @@ function initiative(
     owner: null,
     waits,
     updated: '2026-12-02T10:00:00Z',
+    rows: [],
+    until: null,
+    origin: null,
+    closed: null,
+    unrouted: false,
   };
 }
 

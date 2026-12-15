@@ -774,6 +774,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       paths: services.paths,
       timers: services.timers,
       log,
+      // No card links are kept yet, so a renumber has nothing to rewrite.
+      renamed: () => undefined,
+      renamedSeq: { of: () => null, set: () => undefined },
+      ready: Promise.resolve(),
       changed: (snapshot) => {
         initiatives = snapshot;
         // A good list becomes the listed one before anything is published, so the domains slot and the bases follow

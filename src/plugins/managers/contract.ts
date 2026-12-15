@@ -41,8 +41,29 @@ export const managersStateSlot: SlotKey<ManagersState, 'main', 'managers'> = {
   kind: 'value',
 };
 
+// A card on the board: one item of an intake ledger, `<ledger>/I<n>` (`managers/I29`).
+export type CardId = string;
+
+const CARD_ID = /^(?<ledger>[^/\s]+)\/(?<id>I\d+)$/;
+
+export function cardIdOf(ledger: string, id: string): CardId {
+  return `${ledger}/${id}`;
+}
+
+// The ledger and item id of `card`; null for anything not `<ledger>/I<n>`, the ledger holding no `/` and no whitespace.
+export function cardRefOf(card: CardId): { ledger: string; id: string } | null {
+  const groups = CARD_ID.exec(card)?.groups;
+  return groups === undefined ? null : { ledger: groups.ledger, id: groups.id };
+}
+
 // What an initiative can wait on from the user, in the order the hub's Initiatives groups show them.
-export const INITIATIVE_WAITS_KINDS = ['answer', 'review', 'input'] as const;
+export const INITIATIVE_WAITS_KINDS = [
+  'answer',
+  'review',
+  'input',
+  'pick',
+  'install',
+] as const;
 export type InitiativeWaitsKind = (typeof INITIATIVE_WAITS_KINDS)[number];
 
 // What an initiative waits on from the user, with a short line of what is owed, null when the ledger gives none.
@@ -51,24 +72,66 @@ export interface InitiativeWaits {
   text: string | null;
 }
 
-// One ask a manager took on from the user: an item of the intake tool's ledger, `text` being the item's request,
-// `title` its few-word name and `owner` the session title of who has it, each null when the ledger gives none.
-// `open` is the tool's word on whether the ask is still live, whatever `state` says. `waits` is null while it waits on
-// nothing from the user. `updated` is the tool's ISO time.
+// What a card move writes as its waits is what the reader gives back.
+export type CardWaits = InitiativeWaits;
+
+// One write the app makes to a card through the intake tool. An `install` move's `card` is the source card: the new
+// install card opens in its ledger, its source naming that card. A waits-null move with `clears` clears only waits of
+// that kind.
+export type CardMove = { card: CardId } & (
+  | { kind: 'start' }
+  | { kind: 'waits'; waits: CardWaits | null; clears?: CardWaits['kind'] }
+  | { kind: 'close'; evidence: string }
+  | { kind: 'link'; row: string }
+  | { kind: 'unlink'; row: string }
+  | { kind: 'install'; text: string }
+);
+
+// Where a relayed card came from: its ledger, the source card and the user's own words.
+export interface InitiativeOrigin {
+  ledger: string;
+  id: CardId;
+  words: string;
+}
+
+// The start of the waits text the route gate writes on a captured card it gave up routing.
+export const UNROUTED_PREFIX = 'Unrouted';
+
+// One ask a manager took on from the user: an item of the intake tool's ledger, `id` its card id, `text` being the
+// item's request, `title` its few-word name and `owner` the session title of who has it, each null when the ledger
+// gives none. `open` is the tool's word on whether the ask is still live, whatever `state` says. `waits` is null while
+// it waits on nothing from the user. `updated` is the tool's ISO time. `rows` are the app rows of the workers linked to
+// it, `until` is `'reset'` on a card parked until the token reset, `origin` is set on a relayed card, and `closed` is
+// the epoch ms of the close that made it done. `unrouted` is true on a captured card whose waits is `input` with a text
+// starting `UNROUTED_PREFIX`.
 export interface Initiative {
-  id: string;
+  id: CardId;
   text: string;
   title: string | null;
-  state: 'new' | 'routed' | 'in progress' | 'done' | 'parked' | 'dropped';
+  state:
+    | 'captured'
+    | 'new'
+    | 'routed'
+    | 'in progress'
+    | 'offered'
+    | 'parked'
+    | 'done'
+    | 'dropped'
+    | 'moved';
   open: boolean;
   owner: string | null;
   waits: InitiativeWaits | null;
   updated: string;
+  rows: readonly string[];
+  until: 'reset' | null;
+  origin: InitiativeOrigin | null;
+  closed: number | null;
+  unrouted: boolean;
 }
 
-// An initiative that is not open never needs the user, whatever its `waits`.
+// An initiative that is neither open nor unrouted never needs the user, whatever its `waits`.
 export function needsYou(initiative: Initiative): boolean {
-  return initiative.open && initiative.waits !== null;
+  return (initiative.open || initiative.unrouted) && initiative.waits !== null;
 }
 
 export function needYouCount(initiatives: readonly Initiative[]): number {

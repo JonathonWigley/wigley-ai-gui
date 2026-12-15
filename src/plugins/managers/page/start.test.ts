@@ -88,21 +88,27 @@ function titledRow(sessionId: string) {
 
 const MANAGER_ENTRY = { answersForms: false };
 
+// Initiative `managers/<name>`, its request `ask <name>`.
 function initiative(
-  id: string,
+  name: string,
   state: Initiative['state'],
   owner: string | null = null,
   waits: InitiativeWaits | null = null,
 ): Initiative {
   return {
-    id,
-    text: `ask ${id}`,
+    id: `managers/${name}`,
+    text: `ask ${name}`,
     title: null,
     state,
     open: intakeOpen(state),
     owner,
     waits,
     updated: '2026-12-02T10:00:00Z',
+    rows: [],
+    until: null,
+    origin: null,
+    closed: null,
+    unrouted: false,
   };
 }
 

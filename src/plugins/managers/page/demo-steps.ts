@@ -56,6 +56,11 @@ function sampleInitiative(
     owner,
     waits,
     updated: '2026-12-02T09:00:00Z',
+    rows: [],
+    until: null,
+    origin: null,
+    closed: null,
+    unrouted: false,
   };
 }
 
@@ -66,7 +71,7 @@ function sampleInitiatives(workerTitles: readonly string[]): Initiative[] {
   const ownerAt = (index: number) => workerTitles.at(index) ?? null;
   return [
     sampleInitiative(
-      'i1',
+      'managers/I1',
       'Remove the TUI',
       'Remove the TUI',
       'in progress',
@@ -75,7 +80,7 @@ function sampleInitiatives(workerTitles: readonly string[]): Initiative[] {
       { kind: 'review', text: null },
     ),
     sampleInitiative(
-      'i2',
+      'managers/I2',
       'Move transport to relay',
       'Transport to relay',
       'routed',
@@ -84,7 +89,7 @@ function sampleInitiatives(workerTitles: readonly string[]): Initiative[] {
       { kind: 'answer', text: 'which retry policy' },
     ),
     sampleInitiative(
-      'i3',
+      'managers/I3',
       'Write the ACP adapter',
       null,
       'new',
@@ -93,7 +98,7 @@ function sampleInitiatives(workerTitles: readonly string[]): Initiative[] {
       null,
     ),
     sampleInitiative(
-      'i4',
+      'managers/I4',
       'Theme the settings page',
       'Theme the settings page',
       'parked',

@@ -101,6 +101,8 @@ const GROUP_TITLES: Record<InitiativeWaitsKind, string> = {
   answer: 'Needs your answer',
   review: 'Needs your review',
   input: 'Needs your input',
+  pick: 'Needs your pick',
+  install: 'Needs your install',
 };
 const TOGGLE_HUB_FOLD = qualify(managersManifest.id, 'toggleHubFold');
 

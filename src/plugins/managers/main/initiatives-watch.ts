@@ -12,9 +12,20 @@ import { errorText, exitText } from '../../../shared/error-text';
 import { isSameJson } from '../../../shared/json';
 import { programNotFoundMessage } from '../../../shared/program-lookup';
 import { editableTitle, type SessionRow } from '../../sessions/contract';
-import type { Initiative, ManagersState } from '../contract';
+import {
+  type CardId,
+  cardIdOf,
+  cardRefOf,
+  type Initiative,
+  type ManagersState,
+} from '../contract';
 import { rootFirst } from './domain-tree';
-import { type IntakeLedger, readLedgerShow, readLedgers } from './intake-state';
+import {
+  type IntakeLedger,
+  type LedgerRenumber,
+  readLedgerShow,
+  readLedgers,
+} from './intake-state';
 
 // The kind of ledger a manager session keeps; the watch shows no other kind.
 const DOMAIN_LEDGER = 'domain';
@@ -57,11 +68,18 @@ export interface InitiativesSnapshot {
 // ledger at a time, and a change during it runs one more after it. A ledger whose `show` exits 2 or answers an unknown version
 // shows nothing; any other failed `show` keeps the ledger's last good read. No `intake` program, a failed `ledgers` run
 // or a list naming no domain ledger shows nothing, is not `listed`, and scans again a minute later. The first list
-// taken or failed makes the snapshot `scanned`. Each line is logged once. Every run is killed at `dispose`, and
-// `rescan` after it does nothing.
+// taken or failed makes the snapshot `scanned`. Each line is logged once. The first list waits for `ready` to settle.
+// A good `show` hands each renumber above the ledger's kept seq to `renamed` before it publishes. Every run is killed at
+// `dispose`, and `rescan` after it does nothing.
+//
+// `refresh` shows the named ledgers of the current list again (every listed ledger when none is named), as a change
+// under each would, and resolves with the snapshot once each of those shows settled; before the first list it lists
+// first. A rescan, a failed list and `dispose` settle every pending refresh with the snapshot then; after `dispose` it
+// resolves at once.
 export interface InitiativesWatch {
   snapshot(): InitiativesSnapshot;
   rescan(): void;
+  refresh(ledgers?: readonly string[]): Promise<InitiativesSnapshot>;
   dispose(): void;
 }
 
@@ -73,8 +91,17 @@ interface Scan {
   listAgain: boolean;
   // What the next `ledgers` run shows: every domain ledger, or those new to the list and these.
   next: { every: boolean; ledgers: Set<string> };
-  // Each ledger whose `show` runs now, true once a change asked for one more run after it.
-  showing: Map<string, boolean>;
+  // Each ledger whose `show` runs now: the run's number, and true in `again` once a change asked for one more run.
+  showing: Map<string, { run: number; again: boolean }>;
+}
+
+// A `refresh` not yet resolved. `asked` is null for every ledger. `waiting` holds the ledgers whose show must still
+// settle, null until a list armed it; a show settles it only when its run number is above `since`.
+interface PendingRefresh {
+  asked: readonly string[] | null;
+  since: number;
+  waiting: Set<string> | null;
+  resolve(snapshot: InitiativesSnapshot): void;
 }
 
 // What one `show` found: the ledger's read, nothing to show, or a passing failure that keeps the last good read.
@@ -85,6 +112,8 @@ type ShowOutcome =
       managerSession: string | null;
       initiatives: Initiative[];
       skipped: string[];
+      renamed: readonly LedgerRenumber[];
+      renamedUnread: boolean;
     }
   | { kind: 'nothing'; line: string; logKey: string }
   | { kind: 'kept'; line: string };
@@ -96,6 +125,14 @@ export function createInitiativesWatch(deps: {
   timers: Timers;
   log: PluginLog;
   changed(snapshot: InitiativesSnapshot): void;
+  // One renumber per call: the old card id to the new.
+  renamed(renamed: ReadonlyMap<CardId, CardId>): void;
+  // The last renumber seq applied per ledger, null for none kept.
+  renamedSeq: {
+    of(ledger: string): number | null;
+    set(ledger: string, seq: number): void;
+  };
+  ready: Promise<unknown>;
 }): InitiativesWatch {
   const { processes, files, paths, timers, log } = deps;
   const stopRuns = new AbortController();
@@ -116,6 +153,10 @@ export function createInitiativesWatch(deps: {
   let scanNumber = 0;
   let scan: Scan | null = null;
   let disposed = false;
+  let isReady = false;
+  // Numbers every `show` run the watch starts, across scans.
+  let showRuns = 0;
+  let refreshes: PendingRefresh[] = [];
 
   const snapshot = (): InitiativesSnapshot => ({
     ledgers: ledgers.flatMap((entry) => {
@@ -155,6 +196,68 @@ export function createInitiativesWatch(deps: {
   const isListedDomain = (ledger: string): boolean =>
     ledgers.some((entry) => entry.ledger === ledger && isDomain(entry));
 
+  // Resolves with the snapshot now each pending refresh `isSettled` picks.
+  const settleRefreshes = (isSettled: (pending: PendingRefresh) => boolean) => {
+    const settling = refreshes.filter(isSettled);
+    refreshes = refreshes.filter((pending) => !isSettled(pending));
+    for (const pending of settling) {
+      pending.resolve(snapshot());
+    }
+  };
+
+  // Arms each pending refresh waiting for a list: shows each listed domain ledger it asks for again, unless a show of
+  // it that started after the refresh runs now.
+  const armRefreshes = (current: Scan) => {
+    for (const pending of refreshes.filter(({ waiting }) => waiting === null)) {
+      const asked = ledgers
+        .filter(isDomain)
+        .map((entry) => entry.ledger)
+        .filter((ledger) => pending.asked?.includes(ledger) ?? true);
+      pending.waiting = new Set(asked);
+      for (const ledger of asked) {
+        const running = current.showing.get(ledger);
+        if (running === undefined || running.run <= pending.since) {
+          requestShow(current, ledger);
+        }
+      }
+    }
+    settleRefreshes(({ waiting }) => waiting?.size === 0);
+  };
+
+  // Marks `ledger` shown for each armed refresh the show numbered `run` settles.
+  const showSettled = (ledger: string, run: number) => {
+    for (const pending of refreshes) {
+      if (run > pending.since) {
+        pending.waiting?.delete(ledger);
+      }
+    }
+    settleRefreshes(({ waiting }) => waiting?.size === 0);
+  };
+
+  // Hands each renumber of `ledger` above its kept seq to `renamed`, one per call, and keeps the highest applied; on
+  // the ledger's first read it applies none and keeps the highest listed, 0 for none.
+  const applyRenamed = (
+    ledger: string,
+    renamed: readonly LedgerRenumber[],
+  ) => {
+    const highest = Math.max(0, ...renamed.map(({ seq }) => seq));
+    const kept = deps.renamedSeq.of(ledger);
+    if (kept === null) {
+      deps.renamedSeq.set(ledger, highest);
+      return;
+    }
+    for (const { seq, from, to } of renamed) {
+      if (seq > kept) {
+        deps.renamed(
+          new Map([[cardIdOf(ledger, from), cardIdOf(ledger, to)]]),
+        );
+      }
+    }
+    if (highest > kept) {
+      deps.renamedSeq.set(ledger, highest);
+    }
+  };
+
   const run = (current: Scan, args: string[]): Promise<ProcessResult> =>
     processes.run(current.program.command, [...current.program.args, ...args], {
       timeoutMs: RUN_TIMEOUT_MS,
@@ -173,6 +276,7 @@ export function createInitiativesWatch(deps: {
       publish();
     }
     retryTimer ??= timers.set(rescan, RETRY_MS);
+    settleRefreshes(() => true);
   };
 
   // The list, or why it was not read.
@@ -260,6 +364,7 @@ export function createInitiativesWatch(deps: {
         requestShow(current, ledger);
       }
     }
+    armRefreshes(current);
     if (current.listAgain) {
       current.listAgain = false;
       relist(current);
@@ -317,6 +422,8 @@ export function createInitiativesWatch(deps: {
           managerSession: read.managerSession,
           initiatives: read.initiatives,
           skipped: read.skipped,
+          renamed: read.renamed,
+          renamedUnread: read.renamedUnread,
         };
       case 'unknownVersion': {
         const version = String(read.version);
@@ -333,6 +440,11 @@ export function createInitiativesWatch(deps: {
       case 'read':
         for (const reason of outcome.skipped) {
           logOnce(`intake show ${ledger} skipped an item: ${reason}`);
+        }
+        if (outcome.renamedUnread) {
+          logOnce(`${ledger}: renamed is not a list of renumbers`);
+        } else {
+          applyRenamed(ledger, outcome.renamed);
         }
         shown.set(ledger, {
           managerSession: outcome.managerSession,
@@ -354,20 +466,22 @@ export function createInitiativesWatch(deps: {
 
   // Runs `intake show` for the ledger, or, while one runs for it, once more after that one.
   const requestShow = (current: Scan, ledger: string) => {
-    if (current.showing.has(ledger)) {
-      current.showing.set(ledger, true);
+    const running = current.showing.get(ledger);
+    if (running !== undefined) {
+      running.again = true;
       return;
     }
-    current.showing.set(ledger, false);
-    void showLedger(current, ledger);
+    showRuns++;
+    current.showing.set(ledger, { run: showRuns, again: false });
+    void showLedger(current, ledger, showRuns);
   };
 
-  const showLedger = async (current: Scan, ledger: string) => {
+  const showLedger = async (current: Scan, ledger: string, run: number) => {
     const outcome = await readShow(current, ledger);
     if (scan !== current) {
       return;
     }
-    const runsAgain = current.showing.get(ledger) === true;
+    const runsAgain = current.showing.get(ledger)?.again === true;
     current.showing.delete(ledger);
     if (isListedDomain(ledger)) {
       applyShow(ledger, outcome);
@@ -375,6 +489,7 @@ export function createInitiativesWatch(deps: {
     if (runsAgain) {
       requestShow(current, ledger);
     }
+    showSettled(ledger, run);
   };
 
   const onChange = (current: Scan, root: string, changedPath: string) => {
@@ -409,7 +524,8 @@ export function createInitiativesWatch(deps: {
     }
   };
 
-  // Closes the watches, clears the minute's retry and drops every run in flight.
+  // Closes the watches, clears the minute's retry, drops every run in flight and settles every armed refresh; a refresh
+  // still waiting for a list waits for the next scan's.
   const stop = () => {
     scanNumber++;
     scan = null;
@@ -422,6 +538,7 @@ export function createInitiativesWatch(deps: {
       timers.clear(retryTimer);
       retryTimer = null;
     }
+    settleRefreshes(({ waiting }) => waiting !== null);
   };
 
   const start = async (number: number) => {
@@ -457,17 +574,71 @@ export function createInitiativesWatch(deps: {
     });
   }
 
-  rescan();
+  const startOnceReady = () => {
+    isReady = true;
+    rescan();
+  };
+  void deps.ready.then(startOnceReady, startOnceReady);
+
+  // Whether a list will settle without being asked: the first one waiting on `ready`, a program lookup, or a run.
+  const isListComing = (): boolean =>
+    !isReady ||
+    (scan === null && retryTimer === null) ||
+    scan?.listing === true;
+
+  const refresh = (
+    asked?: readonly string[],
+  ): Promise<InitiativesSnapshot> => {
+    if (disposed) {
+      return Promise.resolve(snapshot());
+    }
+    return new Promise((resolve) => {
+      const pending: PendingRefresh = {
+        asked: asked ?? null,
+        since: showRuns,
+        waiting: null,
+        resolve,
+      };
+      if (scan !== null && isListed && !scan.listing) {
+        refreshes.push(pending);
+        armRefreshes(scan);
+      } else if (isListComing()) {
+        refreshes.push(pending);
+      } else if (scan === null) {
+        rescan();
+        refreshes.push(pending);
+      } else {
+        refreshes.push(pending);
+        relist(scan);
+      }
+    });
+  };
 
   return {
     snapshot,
     rescan,
+    refresh,
     dispose() {
       disposed = true;
       stop();
       stopRuns.abort();
+      settleRefreshes(() => true);
     },
   };
+}
+
+// The initiative of `card` in the last good read of its ledger; null for an unknown ledger or item, or a card id that
+// does not read.
+export function initiativeOf(
+  snapshot: InitiativesSnapshot,
+  card: CardId,
+): Initiative | null {
+  const ref = cardRefOf(card);
+  if (ref === null) {
+    return null;
+  }
+  const read = snapshot.ledgers.find((entry) => entry.ledger === ref.ledger);
+  return read?.initiatives.find((initiative) => initiative.id === card) ?? null;
 }
 
 // The domains a manager row's rename is moving, null for a row with no move.
