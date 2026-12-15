@@ -1,6 +1,6 @@
 # 03 — Board writer: a plain runner returning the tool's outcome
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · adds the `WriteOutcome` and `CardMove` contracts that 04, 05, 06 and 07 consume
 Wave: 1 · Depends on: none

@@ -4,8 +4,8 @@ import type { ProcessResult } from '../../../contracts/processes';
 import { errorText } from '../../../shared/error-text';
 import { deferred } from '../../../shared/plugin-part-harness.test-support';
 import { programNotFoundMessage } from '../../../shared/program-lookup';
-import type { CardId, CardMove, Initiative } from '../contract';
-import { createBoardWriter } from './board-writer';
+import type { CardMove } from '../contract';
+import { createBoardWriter, type WriteOutcome } from './board-writer';
 
 const settled = () => new Promise((settle) => setImmediate(settle));
 
@@ -15,40 +15,42 @@ function exited(code: number, stdout = '', stderr = ''): ProcessResult {
   return { code, stdout, stderr, timedOut: false };
 }
 
-// The routed card `id` of `managers`, `updated` at `u1`, with `fields` over the defaults.
-function card(id: CardId, fields: Partial<Initiative> = {}): Initiative {
-  return {
-    id,
-    text: `ask ${id}`,
-    title: null,
-    state: 'routed',
-    open: true,
-    owner: null,
-    waits: null,
-    updated: 'u1',
-    rows: [],
-    until: null,
-    origin: null,
-    closed: null,
-    unrouted: false,
+// intake's `--json` outcome line: `written` on `managers/I7`, with `fields` over the defaults.
+function outcomeLine(fields: Record<string, unknown> = {}): string {
+  return `${JSON.stringify({
+    version: 1,
+    outcome: 'written',
+    ledger: 'managers',
+    id: 'I7',
+    events: ['link'],
+    reasons: [],
     ...fields,
-  };
+  })}\n`;
 }
 
-// A writer over `cards`, the board as the watch last read it. `answer` settles each run, which rejects with
-// `Stopped intake` once its signal aborts; `programs` are the lookups' answers in turn, the last one repeated.
-function startWriter(cards: readonly Initiative[] = []) {
-  const board = new Map(cards.map((each) => [each.id, each]));
+// A writer whose renumber seq per ledger is `state.seqs`. `answer` settles each run, which rejects with
+// `Stopped intake` once its signal aborts, and by default prints `written` for the item the args name; `programs` are
+// the lookups' answers in turn, the last one repeated.
+function startWriter() {
   const runs: string[][] = [];
   const signals: AbortSignal[] = [];
   const logs: string[] = [];
-  const renamed: string[] = [];
   const state: {
     answer: (args: string[]) => Promise<ProcessResult>;
     programs: (ProgramCandidate | null)[];
+    seqs: Record<string, number>;
   } = {
-    answer: () => Promise.resolve(exited(0)),
+    answer: (args) =>
+      Promise.resolve(
+        exited(
+          0,
+          outcomeLine({
+            id: /^I\d+$/.test(args[2] ?? '') ? args[2] : 'I9',
+          }),
+        ),
+      ),
     programs: [INTAKE],
+    seqs: {},
   };
   const writer = createBoardWriter({
     processes: {
@@ -71,23 +73,45 @@ function startWriter(cards: readonly Initiative[] = []) {
         });
       },
     },
-    initiativeOf: (id) => board.get(id) ?? null,
-    renamed: (map) => {
-      renamed.push([...map].map(([from, to]) => `${from} → ${to}`).join(', '));
-    },
+    renumberSeqOf: (ledger) => state.seqs[ledger] ?? null,
     log: (line) => logs.push(line),
   });
-  return { writer, board, runs, signals, logs, renamed, state };
+  return { writer, runs, signals, logs, state };
 }
 
 const I7 = 'managers/I7';
+const I8 = 'managers/I8';
 
 describe('createBoardWriter', () => {
   // Breaks if a move kind runs the wrong command or flag, `in progress` is split, a null waits text is sent as the empty
-  // text intake refuses, or the install card loses its source, route or waits, or its title repeats the item's verb.
-  it.each<{ case: string; move: CardMove; args: string[] }>([
+  // text intake refuses, a clear sends another kind, `--since-renumber` is missing, sent without a seq, read from
+  // another ledger or sent on the install card's add, `--json` is missing or not last, or the install card loses its
+  // source, route or waits, or its title repeats the item's verb.
+  it.each<{
+    case: string;
+    move: CardMove;
+    seqs?: Record<string, number>;
+    args: string[];
+  }>([
     {
-      case: 'start',
+      case: 'start with a seq',
+      move: { card: I7, kind: 'start' },
+      seqs: { managers: 3 },
+      args: [
+        'update',
+        'managers',
+        'I7',
+        '--state',
+        'in progress',
+        '--actor',
+        'app',
+        '--since-renumber',
+        '3',
+        '--json',
+      ],
+    },
+    {
+      case: 'start with no seq',
       move: { card: I7, kind: 'start' },
       args: [
         'update',
@@ -97,6 +121,22 @@ describe('createBoardWriter', () => {
         'in progress',
         '--actor',
         'app',
+        '--json',
+      ],
+    },
+    {
+      case: 'start with a seq for another ledger only',
+      move: { card: 'auri-engine/I2', kind: 'start' },
+      seqs: { managers: 3 },
+      args: [
+        'update',
+        'auri-engine',
+        'I2',
+        '--state',
+        'in progress',
+        '--actor',
+        'app',
+        '--json',
       ],
     },
     {
@@ -106,6 +146,7 @@ describe('createBoardWriter', () => {
         kind: 'waits',
         waits: { kind: 'answer', text: 'Which branch' },
       },
+      seqs: { managers: 3 },
       args: [
         'update',
         'managers',
@@ -115,21 +156,46 @@ describe('createBoardWriter', () => {
         'Which branch',
         '--actor',
         'app',
+        '--since-renumber',
+        '3',
+        '--json',
       ],
     },
     {
       case: 'waits with a null text',
       move: { card: I7, kind: 'waits', waits: { kind: 'review', text: null } },
-      args: ['update', 'managers', 'I7', '--waits', 'review', '--actor', 'app'],
+      args: [
+        'update',
+        'managers',
+        'I7',
+        '--waits',
+        'review',
+        '--actor',
+        'app',
+        '--json',
+      ],
     },
     {
-      case: 'waits null',
-      move: { card: I7, kind: 'waits', waits: null },
-      args: ['update', 'managers', 'I7', '--waits', 'none', '--actor', 'app'],
+      case: 'clearWaits',
+      move: { card: I7, kind: 'clearWaits', clears: 'input' },
+      seqs: { managers: 3 },
+      args: [
+        'update',
+        'managers',
+        'I7',
+        '--clear-waits',
+        'input',
+        '--actor',
+        'app',
+        '--since-renumber',
+        '3',
+        '--json',
+      ],
     },
     {
       case: 'close',
       move: { card: I7, kind: 'close', evidence: 'Shipped the fix' },
+      seqs: { managers: 3 },
       args: [
         'close',
         'managers',
@@ -138,21 +204,50 @@ describe('createBoardWriter', () => {
         'Shipped the fix',
         '--actor',
         'app',
+        '--since-renumber',
+        '3',
+        '--json',
       ],
     },
     {
-      case: 'link',
+      case: 'link with a seq',
       move: { card: I7, kind: 'link', row: 'w1' },
-      args: ['link', 'managers', 'I7', '--row', 'w1'],
+      seqs: { managers: 3 },
+      args: [
+        'link',
+        'managers',
+        'I7',
+        '--row',
+        'w1',
+        '--since-renumber',
+        '3',
+        '--json',
+      ],
+    },
+    {
+      case: 'link with no seq',
+      move: { card: I7, kind: 'link', row: 'w1' },
+      args: ['link', 'managers', 'I7', '--row', 'w1', '--json'],
     },
     {
       case: 'unlink',
       move: { card: I7, kind: 'unlink', row: 'w1' },
-      args: ['unlink', 'managers', 'I7', '--row', 'w1'],
+      seqs: { managers: 3 },
+      args: [
+        'unlink',
+        'managers',
+        'I7',
+        '--row',
+        'w1',
+        '--since-renumber',
+        '3',
+        '--json',
+      ],
     },
     {
-      case: 'install',
+      case: 'install with a seq',
       move: { card: I7, kind: 'install', text: 'install Auri 1.79.0' },
+      seqs: { managers: 3 },
       args: [
         'add',
         'managers',
@@ -169,23 +264,25 @@ describe('createBoardWriter', () => {
         'install Auri 1.79.0',
         '--actor',
         'app',
+        '--json',
       ],
     },
-  ])('apply_RunsEachMoveAsIntakeArgs ($case)', async ({ move, args }) => {
-    const { writer, runs } = startWriter();
+  ])('write_RunsEachMoveAsIntakeArgs ($case)', async ({ move, seqs, args }) => {
+    const { writer, runs, state } = startWriter();
+    state.seqs = seqs ?? {};
 
-    await writer.apply([move]);
+    await writer.write(move);
 
     expect(runs).toEqual([args]);
   });
 
   // Breaks if the install title keeps the text's line breaks or runs of spaces, or passes intake's 40 code points.
-  it('apply_RunsEachMoveAsIntakeArgs (a long install title is one line, cut to 40 code points)', async () => {
+  it('write_RunsEachMoveAsIntakeArgs (a long install title is one line, cut to 40 code points)', async () => {
     const { writer, runs } = startWriter();
     const text =
       '  install\n  Auri 1.79.0 from the release branch of the app  ';
 
-    await writer.apply([{ card: I7, kind: 'install', text }]);
+    await writer.write({ card: I7, kind: 'install', text });
 
     const title = runs[0]?.[runs[0].indexOf('--title') + 1] ?? '';
     expect({
@@ -195,185 +292,114 @@ describe('createBoardWriter', () => {
     }).toEqual({ starts: true, oneLine: true, fits: true });
   });
 
-  // Breaks if a move that changes nothing on the card, or one intake refuses for the card's state, still writes, a clear
-  // removes waits it does not own, or a card no read knows, a parked card's start or link, or waits on a captured card
-  // is skipped.
+  // Breaks if the outcome is read from the exit code or from any line but the last, the card is the one asked rather
+  // than the one the line names, a null id or the reasons are lost, or the install outcome names the source card.
   it.each<{
     case: string;
-    card: Initiative | null;
-    move: CardMove;
-    runs: number;
+    move?: CardMove;
+    result: ProcessResult;
+    outcome: WriteOutcome;
   }>([
     {
-      case: 'start on in progress',
-      card: card(I7, { state: 'in progress' }),
-      move: { card: I7, kind: 'start' },
-      runs: 0,
+      case: 'written',
+      result: exited(0, outcomeLine()),
+      outcome: { kind: 'written', card: I7 },
     },
     {
-      case: 'start on offered',
-      card: card(I7, { state: 'offered' }),
-      move: { card: I7, kind: 'start' },
-      runs: 0,
+      case: 'unchanged',
+      result: exited(0, outcomeLine({ outcome: 'unchanged', events: [] })),
+      outcome: { kind: 'unchanged', card: I7 },
     },
     {
-      case: 'waits equal to the card',
-      card: card(I7, { waits: { kind: 'answer', text: 'Which branch' } }),
-      move: {
+      case: 'not-yet with reasons',
+      result: exited(
+        1,
+        outcomeLine({
+          outcome: 'not-yet',
+          events: [],
+          reasons: ['I7 is captured', 'route it first'],
+        }),
+      ),
+      outcome: {
+        kind: 'not-yet',
         card: I7,
-        kind: 'waits',
-        waits: { kind: 'answer', text: 'Which branch' },
+        reasons: ['I7 is captured', 'route it first'],
       },
-      runs: 0,
     },
     {
-      case: 'waits on done',
-      card: card(I7, { state: 'done', open: false }),
-      move: { card: I7, kind: 'waits', waits: { kind: 'answer', text: null } },
-      runs: 0,
+      case: 'refused with a null id',
+      result: exited(
+        1,
+        outcomeLine({
+          outcome: 'refused',
+          id: null,
+          events: [],
+          reasons: ['no item I7'],
+        }),
+      ),
+      outcome: { kind: 'refused', card: null, reasons: ['no item I7'] },
     },
     {
-      case: 'close on done',
-      card: card(I7, { state: 'done', open: false }),
-      move: { card: I7, kind: 'close', evidence: 'Shipped' },
-      runs: 0,
+      case: 'another id than asked',
+      result: exited(0, outcomeLine({ id: 'I13' })),
+      outcome: { kind: 'written', card: 'managers/I13' },
     },
     {
-      case: 'link already linked',
-      card: card(I7, { rows: ['w1'] }),
-      move: { card: I7, kind: 'link', row: 'w1' },
-      runs: 0,
+      case: 'another ledger name than asked',
+      result: exited(0, outcomeLine({ ledger: 'auri-managers' })),
+      outcome: { kind: 'written', card: 'auri-managers/I7' },
     },
     {
-      case: 'unlink not linked',
-      card: card(I7, { rows: ['w2'] }),
-      move: { card: I7, kind: 'unlink', row: 'w1' },
-      runs: 0,
+      case: 'install names the new card',
+      move: { card: I7, kind: 'install', text: 'install Auri 1.79.0' },
+      result: exited(0, outcomeLine({ id: 'I12', events: ['add'] })),
+      outcome: { kind: 'written', card: 'managers/I12' },
     },
     {
-      case: 'link on captured',
-      card: card(I7, { state: 'captured', open: false }),
-      move: { card: I7, kind: 'link', row: 'w1' },
-      runs: 0,
+      case: 'a note before the line',
+      result: exited(0, `pushing in the background\n${outcomeLine()}\n`),
+      outcome: { kind: 'written', card: I7 },
     },
     {
-      case: 'link on offered',
-      card: card(I7, { state: 'offered' }),
-      move: { card: I7, kind: 'link', row: 'w1' },
-      runs: 0,
+      case: 'not-yet with exit 0',
+      result: exited(
+        0,
+        outcomeLine({ outcome: 'not-yet', events: [], reasons: ['offered'] }),
+      ),
+      outcome: { kind: 'not-yet', card: I7, reasons: ['offered'] },
     },
     {
-      case: 'link on done',
-      card: card(I7, { state: 'done', open: false }),
-      move: { card: I7, kind: 'link', row: 'w1' },
-      runs: 0,
+      case: 'written with exit 1',
+      result: exited(1, outcomeLine()),
+      outcome: { kind: 'written', card: I7 },
     },
-    {
-      case: 'unlink on moved',
-      card: card(I7, { state: 'moved', open: false, rows: ['w1'] }),
-      move: { card: I7, kind: 'unlink', row: 'w1' },
-      runs: 0,
-    },
-    {
-      case: 'link on parked',
-      card: card(I7, { state: 'parked', open: false }),
-      move: { card: I7, kind: 'link', row: 'w1' },
-      runs: 1,
-    },
-    {
-      case: 'unlink on done',
-      card: card(I7, { state: 'done', open: false, rows: ['w1'] }),
-      move: { card: I7, kind: 'unlink', row: 'w1' },
-      runs: 1,
-    },
-    {
-      case: 'a review clear on a card waiting answer',
-      card: card(I7, { waits: { kind: 'answer', text: null } }),
-      move: { card: I7, kind: 'waits', waits: null, clears: 'review' },
-      runs: 0,
-    },
-    {
-      case: 'an answer clear on a card waiting answer',
-      card: card(I7, { waits: { kind: 'answer', text: null } }),
-      move: { card: I7, kind: 'waits', waits: null, clears: 'answer' },
-      runs: 1,
-    },
-    {
-      case: 'waits on a captured card',
-      card: card(I7, { state: 'captured', open: false }),
-      move: { card: I7, kind: 'waits', waits: { kind: 'input', text: 'x' } },
-      runs: 1,
-    },
-    {
-      case: 'an unknown card',
-      card: null,
-      move: { card: I7, kind: 'start' },
-      runs: 1,
-    },
-    {
-      case: 'start on parked',
-      card: card(I7, { state: 'parked', open: false }),
-      move: { card: I7, kind: 'start' },
-      runs: 1,
-    },
-  ])('apply_SkipsNoOpMoves ($case)', async (row) => {
-    const { writer, runs } = startWriter(row.card === null ? [] : [row.card]);
+  ])('write_ReadsTheOutcomeLine ($case)', async (row) => {
+    const { writer, state } = startWriter();
+    state.answer = () => Promise.resolve(row.result);
 
-    await writer.apply([row.move]);
+    const outcome = await writer.write(
+      row.move ?? { card: I7, kind: 'link', row: 'w1' },
+    );
 
-    expect(runs.length).toBe(row.runs);
+    expect(outcome).toEqual(row.outcome);
   });
 
-  // Breaks if two quick starts before the watch re-reads both write, or the writer keeps its own view after the watch
-  // read the card changed, a change within the same second of `updated` included.
-  it.each<{ case: string; reread: Initiative; afterRead: number }>([
-    {
-      case: 'a read with a later updated',
-      reread: card(I7, { updated: 'u2' }),
-      afterRead: 2,
-    },
-    {
-      case: 'a read changed within the same updated',
-      reread: card(I7, { state: 'parked', open: false }),
-      afterRead: 2,
-    },
-    { case: 'the same read again', reread: card(I7), afterRead: 1 },
-  ])(
-    'apply_OverlayHoldsUntilTheReadChanges ($case)',
-    async ({ reread, afterRead }) => {
-      const { writer, board, runs } = startWriter([card(I7)]);
-
-      await writer.apply([{ card: I7, kind: 'start' }]);
-      await writer.apply([{ card: I7, kind: 'start' }]);
-      const beforeRead = runs.length;
-      board.set(I7, reread);
-      await writer.apply([{ card: I7, kind: 'start' }]);
-
-      expect({ beforeRead, afterRead: runs.length }).toEqual({
-        beforeRead: 1,
-        afterRead,
-      });
-    },
-  );
-
-  // Breaks if a failed move rejects `apply`, stops the moves after it, logs no line or logs it twice, or a missed
-  // program lookup is kept.
+  // Breaks if a failure rejects `write`, resolves anything but `failed`, stops the writes after it, logs no line or
+  // logs it twice, a missed program lookup is kept, the exit code passes a line that is not the outcome shape, or a
+  // move with no card id still runs.
   it.each<{
     case: string;
-    setup: (state: ReturnType<typeof startWriter>['state']) => void;
+    card?: string;
+    setup?: (state: ReturnType<typeof startWriter>['state']) => void;
+    failing?: ProcessResult;
     runs: number;
-    logs: string[];
   }>([
     {
-      case: 'exit 1',
+      case: 'no program',
       setup: (state) => {
-        state.answer = (args) =>
-          Promise.resolve(
-            args.includes('w1') ? exited(1, '', 'boom\n') : exited(0),
-          );
+        state.programs = [null, null, INTAKE];
       },
-      runs: 3,
-      logs: ['intake link managers/I7 exited 1: boom'],
+      runs: 1,
     },
     {
       case: 'a throw',
@@ -381,85 +407,138 @@ describe('createBoardWriter', () => {
         state.answer = (args) =>
           args.includes('w1')
             ? Promise.reject(new Error('Could not run intake: EACCES'))
-            : Promise.resolve(exited(0));
+            : Promise.resolve(exited(0, outcomeLine({ id: 'I8' })));
       },
       runs: 3,
-      logs: ['intake link managers/I7 not run: Could not run intake: EACCES'],
     },
     {
-      case: 'no program',
-      setup: (state) => {
-        state.programs = [null, null, INTAKE];
-      },
-      runs: 1,
-      logs: [programNotFoundMessage('intake')],
+      case: 'a timeout',
+      failing: { code: -1, stdout: '', stderr: '', timedOut: true },
+      runs: 3,
     },
-  ])('apply_LogsFailureAndGoesOn ($case)', async ({ setup, runs, logs }) => {
+    {
+      case: 'unparseable stdout',
+      failing: exited(0, '{"version": 1,\n'),
+      runs: 3,
+    },
+    {
+      case: 'a version other than 1',
+      failing: exited(0, outcomeLine({ version: 2 })),
+      runs: 3,
+    },
+    {
+      case: 'an unknown outcome word',
+      failing: exited(0, outcomeLine({ outcome: 'skipped' })),
+      runs: 3,
+    },
+    {
+      case: 'written with a null id',
+      failing: exited(0, outcomeLine({ id: null })),
+      runs: 3,
+    },
+    {
+      case: 'reasons not a string array',
+      failing: exited(1, outcomeLine({ outcome: 'refused', reasons: [1] })),
+      runs: 3,
+    },
+    {
+      case: 'exit 2 with empty stdout',
+      failing: exited(2, '', 'usage: intake link <ledger> <id> --row <row>\n'),
+      runs: 3,
+    },
+    {
+      case: "an older tool's event line",
+      failing: exited(0, 'I9 link\n'),
+      runs: 3,
+    },
+    { case: 'a bad card id', card: 'managers', runs: 1 },
+  ])('write_FailsAndGoesOn ($case)', async (row) => {
     const started = startWriter();
-    setup(started.state);
+    const { failing } = row;
+    if (failing !== undefined) {
+      started.state.answer = (args) =>
+        Promise.resolve(
+          args.includes('w1') ? failing : exited(0, outcomeLine({ id: 'I8' })),
+        );
+    }
+    row.setup?.(started.state);
+    const failingMove: CardMove = {
+      card: row.card ?? I7,
+      kind: 'link',
+      row: 'w1',
+    };
 
-    await started.writer.apply([
-      { card: I7, kind: 'link', row: 'w1' },
-      { card: I7, kind: 'link', row: 'w1' },
-      { card: 'managers/I8', kind: 'link', row: 'w2' },
-    ]);
+    const first = await started.writer.write(failingMove);
+    const second = await started.writer.write(failingMove);
+    const next = await started.writer.write({
+      card: I8,
+      kind: 'link',
+      row: 'w2',
+    });
 
     expect({
-      runs: started.runs.length,
-      last: started.runs.at(-1),
+      kinds: [first.kind, second.kind],
       logs: started.logs,
+      next,
+      runs: started.runs.length,
     }).toEqual({
-      runs,
-      last: ['link', 'managers', 'I8', '--row', 'w2'],
-      logs,
+      kinds: ['failed', 'failed'],
+      logs: [first.kind === 'failed' ? first.error : ''],
+      next: { kind: 'written', card: I8 },
+      runs: row.runs,
     });
   });
 
-  // Breaks if a capture starts while an apply's moves still run, or the moves of one apply interleave with it.
-  it('writes_RunOneAtATime', async () => {
-    const { writer, runs, state } = startWriter();
-    const held = deferred<ProcessResult>();
-    state.answer = (args) =>
-      args.includes('I7')
-        ? held.promise
-        : Promise.resolve(exited(0, 'I9 add\n'));
+  // Breaks if the no-program line is not the shared lookup message.
+  it('write_FailsAndGoesOn (no program logs the lookup message)', async () => {
+    const { writer, state, logs } = startWriter();
+    state.programs = [null];
 
-    const applied = writer.apply([
-      { card: I7, kind: 'start' },
-      { card: 'managers/I8', kind: 'start' },
-    ]);
-    const captured = writer.capture('managers', 'hello', 'chat:m1');
-    await settled();
-    const whileHeld = runs.map((args) => args[0]);
-    held.resolve(exited(0));
-    await Promise.all([applied, captured]);
+    await writer.write({ card: I7, kind: 'start' });
 
-    expect({ whileHeld, all: runs.map((args) => args.join(' ')) }).toEqual({
-      whileHeld: ['update'],
-      all: [
-        'update managers I7 --state in progress --actor app',
-        'update managers I8 --state in progress --actor app',
-        'capture managers --text hello --source chat:m1 --actor app',
-      ],
-    });
+    expect(logs).toEqual([programNotFoundMessage('intake')]);
   });
 
-  // Breaks if the new card is read from anything but a leading `I<n>`, or a failed capture resolves.
-  it.each<{ case: string; result: ProcessResult; outcome: string }>([
-    { case: 'I7 add', result: exited(0, 'I7 add\n'), outcome: 'managers/I7' },
-    { case: 'a bare id', result: exited(0, 'I7\n'), outcome: 'managers/I7' },
-    { case: 'no id', result: exited(0, 'oops\n'), outcome: 'rejected' },
-    { case: 'exit 1', result: exited(1, '', 'boom\n'), outcome: 'rejected' },
-  ])('capture_ReadsTheNewId ($case)', async ({ result, outcome }) => {
+  // Breaks if a capture runs without `--json`, reads its card from anything but a `written` outcome line, resolves on
+  // a refusal or an older tool's event line, or rejects without the tool's reason.
+  it.each<{
+    case: string;
+    result: ProcessResult;
+    read: unknown;
+  }>([
+    {
+      case: 'written',
+      result: exited(0, outcomeLine({ events: ['add'] })),
+      read: I7,
+    },
+    {
+      case: 'refused',
+      result: exited(
+        1,
+        outcomeLine({
+          outcome: 'refused',
+          id: null,
+          events: [],
+          reasons: ['the text is empty'],
+        }),
+      ),
+      read: { rejected: expect.stringContaining('the text is empty') },
+    },
+    {
+      case: "an older tool's I7 add line",
+      result: exited(0, 'I7 add\n'),
+      read: { rejected: expect.any(String) },
+    },
+  ])('capture_ReadsTheNewId ($case)', async ({ result, read }) => {
     const { writer, runs, state } = startWriter();
     state.answer = () => Promise.resolve(result);
 
-    const read = await writer
+    const captured = await writer
       .capture('managers', 'hello', 'chat:m1')
-      .catch(() => 'rejected');
+      .catch((error: unknown) => ({ rejected: errorText(error) }));
 
-    expect({ read, runs }).toEqual({
-      read: outcome,
+    expect({ captured, runs }).toEqual({
+      captured: read,
       runs: [
         [
           'capture',
@@ -470,94 +549,79 @@ describe('createBoardWriter', () => {
           'chat:m1',
           '--actor',
           'app',
+          '--json',
         ],
       ],
     });
   });
 
-  const I12 = 'managers/I12';
-  const RENUMBER = new Map([[I12, 'managers/I14']]);
+  // Breaks if a capture starts while an earlier write still runs, or two writes interleave.
+  it('writes_RunOneAtATime', async () => {
+    const { writer, runs, state } = startWriter();
+    const held = deferred<ProcessResult>();
+    const answer = state.answer;
+    state.answer = (args) =>
+      args.includes('I7') ? held.promise : answer(args);
 
-  // Breaks if a renumber leaves the old id's overlay to skip a later write, is not passed on, or is passed on after
-  // dispose.
-  it.each<{
-    case: string;
-    act: (started: ReturnType<typeof startWriter>) => Promise<void>;
-    runs: number;
-    renamed: string[];
-  }>([
-    {
-      case: 'an overlaid old id: the overlay is dropped',
-      act: async ({ writer }) => {
-        await writer.apply([{ card: I12, kind: 'start' }]);
-        writer.renamed(RENUMBER);
-        await writer.apply([{ card: I12, kind: 'start' }]);
-      },
-      runs: 2,
-      renamed: ['managers/I12 → managers/I14'],
-    },
-    {
-      case: 'no overlay: passed on',
-      act: ({ writer }) => {
-        writer.renamed(RENUMBER);
-        return Promise.resolve();
-      },
-      runs: 0,
-      renamed: ['managers/I12 → managers/I14'],
-    },
-    {
-      case: 'after dispose: nothing passed on',
-      act: ({ writer }) => {
-        writer.dispose();
-        writer.renamed(RENUMBER);
-        return Promise.resolve();
-      },
-      runs: 0,
-      renamed: [],
-    },
-  ])('renamed_DropsTheOverlayAndPassesItOn ($case)', async (row) => {
-    const started = startWriter([card(I12)]);
+    const first = writer.write({ card: I7, kind: 'start' });
+    const second = writer.write({ card: I8, kind: 'start' });
+    const captured = writer.capture('managers', 'hello', 'chat:m1');
+    await settled();
+    const whileHeld = runs.map((args) => args[0]);
+    held.resolve(exited(0, outcomeLine()));
+    await Promise.all([first, second, captured]);
 
-    await row.act(started);
-
-    expect({
-      runs: started.runs.length,
-      renamed: started.renamed,
-    }).toEqual({ runs: row.runs, renamed: row.renamed });
+    expect({ whileHeld, all: runs.map((args) => args.join(' ')) }).toEqual({
+      whileHeld: ['update'],
+      all: [
+        'update managers I7 --state in progress --actor app --json',
+        'update managers I8 --state in progress --actor app --json',
+        'capture managers --text hello --source chat:m1 --actor app --json',
+      ],
+    });
   });
 
-  // Breaks if dispose leaves a run going, or a call made or queued before or after it still runs or resolves a capture.
+  // Breaks if dispose leaves a run going, a write made or queued before or after it runs, resolves anything but
+  // `failed` or logs its stop, or a capture queued or made after it resolves.
   it('dispose_StopsWrites', async () => {
-    const { writer, runs, signals, state } = startWriter();
+    const { writer, runs, signals, logs, state } = startWriter();
     const held = deferred<ProcessResult>();
     state.answer = () => held.promise;
-    const inFlight = writer.apply([{ card: I7, kind: 'start' }]);
+    const inFlight = writer.write({ card: I7, kind: 'start' });
     await settled();
-    const queuedApply = writer.apply([{ card: 'managers/I8', kind: 'start' }]);
+    const queuedWrite = writer.write({ card: I8, kind: 'start' });
     const queuedCapture = writer
       .capture('managers', 'queued', 'chat:m1')
       .catch(errorText);
 
     writer.dispose();
-    await inFlight;
-    await queuedApply;
-    const laterApply = writer.apply([{ card: 'managers/I9', kind: 'start' }]);
+    const laterWrite = writer.write({ card: 'managers/I9', kind: 'start' });
     const laterCapture = writer
       .capture('managers', 'later', 'chat:m1')
       .catch(errorText);
+    const stopped: WriteOutcome = {
+      kind: 'failed',
+      error: 'board writer stopped',
+    };
 
     expect({
       aborted: signals[0]?.aborted,
+      inFlight: await inFlight,
+      queuedWrite: await queuedWrite,
       queuedCapture: await queuedCapture,
-      laterApply: await laterApply,
+      laterWrite: await laterWrite,
       laterCapture: await laterCapture,
       runs: runs.length,
+      logs,
     }).toEqual({
       aborted: true,
+      inFlight: stopped,
+      queuedWrite: stopped,
       queuedCapture: 'board writer stopped',
-      laterApply: undefined,
+      laterWrite: stopped,
       laterCapture: 'board writer stopped',
       runs: 1,
+      logs: [],
     });
   });
 });

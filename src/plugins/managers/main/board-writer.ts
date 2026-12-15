@@ -6,41 +6,48 @@ import type {
   ProcessRunner,
 } from '../../../contracts/processes';
 import { cutToCodePoints } from '../../../shared/cut-to-code-points';
-import { errorText, exitText } from '../../../shared/error-text';
+import {
+  errorText,
+  exitText,
+  lastNonEmptyLine,
+} from '../../../shared/error-text';
+import {
+  isNonEmptyString,
+  isStringArray,
+  parsedObject,
+} from '../../../shared/json';
 import { programNotFoundMessage } from '../../../shared/program-lookup';
 import { createSerialQueue } from '../../../shared/serial-queue';
-import {
-  type CardId,
-  cardIdOf,
-  type CardMove,
-  cardRefOf,
-  type Initiative,
-} from '../contract';
+import { type CardId, cardIdOf, type CardMove, cardRefOf } from '../contract';
 
 const RUN_TIMEOUT_MS = 30_000;
 // intake's longest title, in code points.
 const TITLE_MAX = 40;
-const NEW_ITEM_LINE = /^(I\d+)(\s|$)/;
-// The states intake links a card in, its settable states.
-const SETTABLE_STATES: readonly Initiative['state'][] = [
-  'new',
-  'routed',
-  'in progress',
-  'parked',
-];
+// The `version` of intake's write outcome line.
+const OUTCOME_VERSION = 1;
+const STOPPED = 'board writer stopped';
 
-// The one place the app writes the board: every write runs the `intake` tool, one at a time in call order.
+// What intake made of one write: `written` or `unchanged` on `card`, the card the tool wrote or found holding it;
+// `not-yet` or `refused` with the tool's reasons, `card` null when the id named no item; `failed` when the tool gave
+// no outcome.
+export type WriteOutcome =
+  | { kind: 'written' | 'unchanged'; card: CardId }
+  | {
+      kind: 'not-yet' | 'refused';
+      card: CardId | null;
+      reasons: readonly string[];
+    }
+  | { kind: 'failed'; error: string };
+
+// The one place the app writes the board: every write runs the `intake` tool with `--json`, one at a time in call
+// order, and the writer decides nothing.
 //
-// `capture` opens a hidden captured card in `ledger` and resolves with its card id; it rejects with the reason when the
-// tool does not run, fails or prints no new id. `apply` runs its moves in order, skips each move that would change
-// nothing on the card as last read (with the writer's own earlier writes laid over it until a read of the card
-// changes), or that intake would refuse for the card's state, and never rejects: a failed move is logged once and the
-// next one runs. `renamed` passes one renumber on.
-// `dispose` stops every run in flight; later calls run nothing, `capture` rejecting.
+// `capture` resolves with the new captured card's id, and rejects with the tool's reasons or the failure.
+// `write` resolves with the tool's outcome for `move`, `failed` when there is none, and never rejects.
+// `dispose` stops every run in flight: later writes resolve `failed`, later captures reject.
 export interface BoardWriter {
   capture(ledger: string, text: string, source: string): Promise<CardId>;
-  apply(moves: readonly CardMove[]): Promise<void>;
-  renamed(renamed: ReadonlyMap<CardId, CardId>): void;
+  write(move: CardMove): Promise<WriteOutcome>;
 }
 
 // How one write went: ran with a result, found no program, or did not run.
@@ -49,23 +56,16 @@ type IntakeRun =
   | { kind: 'notFound' }
   | { kind: 'notRun'; error: string };
 
-// What the writer changed on a card, with the card as read when the write ran, as JSON.
-interface OverlayEntry {
-  read: string;
-  changes: Partial<Pick<Initiative, 'state' | 'open' | 'waits' | 'rows'>>;
-}
-
 export function createBoardWriter(deps: {
   processes: Pick<ProcessRunner, 'run' | 'resolveProgram'>;
-  initiativeOf(card: CardId): Initiative | null;
-  renamed(renamed: ReadonlyMap<CardId, CardId>): void;
+  renumberSeqOf(ledger: string): number | null;
   log: PluginLog;
 }): BoardWriter & Disposable {
   const { processes, log } = deps;
   const queue = createSerialQueue();
   const stopRuns = new AbortController();
-  const overlay = new Map<CardId, OverlayEntry>();
   const logged = new Set<string>();
+  const stopped: WriteOutcome = { kind: 'failed', error: STOPPED };
   let program: ProgramCandidate | null = null;
   let disposed = false;
 
@@ -93,54 +93,34 @@ export function createBoardWriter(deps: {
     }
   };
 
-  // `read` with the writer's own writes laid over it; an entry made over any other read of the card is dropped.
-  const withOverlay = (read: Initiative): Initiative => {
-    const entry = overlay.get(read.id);
-    if (entry === undefined) {
-      return read;
+  // The outcome of an intake run of `args`, `name` its command and card for a failure's line.
+  const runForOutcome = async (
+    args: string[],
+    name: string,
+  ): Promise<WriteOutcome> => {
+    if (disposed) {
+      return stopped;
     }
-    if (entry.read !== JSON.stringify(read)) {
-      overlay.delete(read.id);
-      return read;
-    }
-    return { ...read, ...entry.changes };
+    const run = await runIntake(args);
+    return disposed ? stopped : outcomeOf(run, name);
   };
 
-  // Lays what `move` changed on `card`, the overlaid view of `read`, over `read` until a read of the card changes.
-  const remember = (read: Initiative, card: Initiative, move: CardMove) => {
-    const changes = changesOf(card, move);
-    if (changes === null) {
-      return;
-    }
-    const held = overlay.get(read.id);
-    overlay.set(read.id, {
-      read: JSON.stringify(read),
-      changes: { ...held?.changes, ...changes },
-    });
-  };
-
-  const applyMove = async (move: CardMove) => {
+  const writeMove = async (move: CardMove): Promise<WriteOutcome> => {
     const ref = cardRefOf(move.card);
     if (ref === null) {
-      logOnce(`board move skipped: ${move.card} is no card id`);
-      return;
+      const error = `board move not run: ${move.card} is no card id`;
+      logOnce(error);
+      return { kind: 'failed', error };
     }
-    const read = deps.initiativeOf(move.card);
-    const card = read === null ? null : withOverlay(read);
-    if (isNoOp(move, card)) {
-      return;
+    const args = argsOf(move, ref, deps.renumberSeqOf(ref.ledger));
+    const outcome = await runForOutcome(
+      args,
+      `intake ${args[0]} ${move.card}`,
+    );
+    if (outcome.kind === 'failed' && outcome !== stopped) {
+      logOnce(outcome.error);
     }
-    const args = argsOf(move, ref);
-    const run = await runIntake(args);
-    if (disposed) {
-      return;
-    }
-    const failure = failureOf(run, `intake ${args[0]} ${move.card}`);
-    if (failure !== null) {
-      logOnce(failure);
-    } else if (read !== null && card !== null) {
-      remember(read, card, move);
-    }
+    return outcome;
   };
 
   const runCapture = async (
@@ -148,59 +128,48 @@ export function createBoardWriter(deps: {
     text: string,
     source: string,
   ): Promise<CardId> => {
-    if (disposed) {
-      throw new Error('board writer stopped');
+    const name = `intake capture ${ledger}`;
+    const outcome = await runForOutcome(
+      [
+        'capture',
+        ledger,
+        '--text',
+        text,
+        '--source',
+        source,
+        '--actor',
+        'app',
+        '--json',
+      ],
+      name,
+    );
+    switch (outcome.kind) {
+      case 'written':
+        return outcome.card;
+      case 'failed':
+        throw new Error(outcome.error);
+      case 'unchanged':
+        throw new Error(`${name} wrote no new card`);
+      case 'not-yet':
+      case 'refused':
+        throw new Error(
+          `${name} ${outcome.kind}: ${outcome.reasons.join('; ')}`,
+        );
     }
-    const run = await runIntake([
-      'capture',
-      ledger,
-      '--text',
-      text,
-      '--source',
-      source,
-      '--actor',
-      'app',
-    ]);
-    const failure = failureOf(run, `intake capture ${ledger}`);
-    if (failure !== null) {
-      throw new Error(failure);
-    }
-    const stdout = run.kind === 'exited' ? run.result.stdout.trim() : '';
-    const id = NEW_ITEM_LINE.exec(stdout)?.[1];
-    if (id === undefined) {
-      throw new Error(`intake capture ${ledger} printed no new id: ${stdout}`);
-    }
-    return cardIdOf(ledger, id);
   };
 
   return {
     capture(ledger, text, source) {
       if (disposed) {
-        return Promise.reject(new Error('board writer stopped'));
+        return Promise.reject(new Error(STOPPED));
       }
       return queue.run(() => runCapture(ledger, text, source));
     },
-    async apply(moves) {
+    write(move) {
       if (disposed) {
-        return;
+        return Promise.resolve(stopped);
       }
-      await queue.run(async () => {
-        for (const move of moves) {
-          if (disposed) {
-            return;
-          }
-          await applyMove(move);
-        }
-      });
-    },
-    renamed(renamed) {
-      if (disposed) {
-        return;
-      }
-      for (const old of renamed.keys()) {
-        overlay.delete(old);
-      }
-      deps.renamed(renamed);
+      return queue.run(() => writeMove(move));
     },
     dispose() {
       disposed = true;
@@ -209,79 +178,52 @@ export function createBoardWriter(deps: {
   };
 }
 
-// Whether `move` would change nothing on `card`, or intake would refuse it for the card's state; a card no read knows
-// is written as asked.
-function isNoOp(move: CardMove, card: Initiative | null): boolean {
-  if (card === null || move.kind === 'install') {
-    return false;
-  }
-  switch (move.kind) {
-    case 'start':
-      return (
-        card.state === 'in progress' || !SETTABLE_STATES.includes(card.state)
-      );
-    case 'waits': {
-      const takesWaits = card.open || card.state === 'captured';
-      const isSame =
-        card.waits?.kind === move.waits?.kind &&
-        (card.waits?.text ?? null) === (move.waits?.text ?? null);
-      const clearsOther =
-        move.waits === null &&
-        move.clears !== undefined &&
-        card.waits?.kind !== move.clears;
-      return !takesWaits || isSame || clearsOther;
-    }
-    case 'close':
-      return !card.open;
-    case 'link':
-      return (
-        card.rows.includes(move.row) || !SETTABLE_STATES.includes(card.state)
-      );
-    case 'unlink':
-      return !card.rows.includes(move.row) || card.state === 'moved';
-  }
-}
-
-// What a write of `move` that exited 0 changed on `card`; null for a move that leaves the card as it was.
-function changesOf(
-  card: Initiative,
+// The intake arguments that write `move` on the card `ref` names, `seq` the renumber its id was read at.
+function argsOf(
   move: CardMove,
-): OverlayEntry['changes'] | null {
-  switch (move.kind) {
-    case 'start':
-      return { state: 'in progress', open: true };
-    case 'waits':
-      return { waits: move.waits };
-    case 'close':
-      return { state: 'done', open: false };
-    case 'link':
-      return { rows: [...card.rows, move.row] };
-    case 'unlink':
-      return { rows: card.rows.filter((row) => row !== move.row) };
-    case 'install':
-      return null;
-  }
-}
-
-// The intake arguments that write `move` on the card `ref` names.
-function argsOf(move: CardMove, ref: { ledger: string; id: string }): string[] {
+  ref: { ledger: string; id: string },
+  seq: number | null,
+): string[] {
   const { ledger, id } = ref;
+  const sinceRenumber = seq === null ? [] : ['--since-renumber', String(seq)];
   switch (move.kind) {
     case 'start':
-      return ['update', ledger, id, '--state', 'in progress', '--actor', 'app'];
+      return [
+        'update',
+        ledger,
+        id,
+        '--state',
+        'in progress',
+        '--actor',
+        'app',
+        ...sinceRenumber,
+        '--json',
+      ];
     case 'waits':
-      return move.waits === null
-        ? ['update', ledger, id, '--waits', 'none', '--actor', 'app']
-        : [
-            'update',
-            ledger,
-            id,
-            '--waits',
-            move.waits.kind,
-            ...(move.waits.text === null ? [] : [move.waits.text]),
-            '--actor',
-            'app',
-          ];
+      return [
+        'update',
+        ledger,
+        id,
+        '--waits',
+        move.waits.kind,
+        ...(move.waits.text === null ? [] : [move.waits.text]),
+        '--actor',
+        'app',
+        ...sinceRenumber,
+        '--json',
+      ];
+    case 'clearWaits':
+      return [
+        'update',
+        ledger,
+        id,
+        '--clear-waits',
+        move.clears,
+        '--actor',
+        'app',
+        ...sinceRenumber,
+        '--json',
+      ];
     case 'close':
       return [
         'close',
@@ -291,11 +233,29 @@ function argsOf(move: CardMove, ref: { ledger: string; id: string }): string[] {
         move.evidence,
         '--actor',
         'app',
+        ...sinceRenumber,
+        '--json',
       ];
     case 'link':
-      return ['link', ledger, id, '--row', move.row];
+      return [
+        'link',
+        ledger,
+        id,
+        '--row',
+        move.row,
+        ...sinceRenumber,
+        '--json',
+      ];
     case 'unlink':
-      return ['unlink', ledger, id, '--row', move.row];
+      return [
+        'unlink',
+        ledger,
+        id,
+        '--row',
+        move.row,
+        ...sinceRenumber,
+        '--json',
+      ];
     case 'install':
       return [
         'add',
@@ -313,6 +273,7 @@ function argsOf(move: CardMove, ref: { ledger: string; id: string }): string[] {
         move.text,
         '--actor',
         'app',
+        '--json',
       ];
   }
 }
@@ -325,14 +286,52 @@ function installTitle(text: string): string {
   return cutToCodePoints(title, TITLE_MAX);
 }
 
-// The line naming why the run failed, `name` its command and card; null for a run that exited 0.
-function failureOf(run: IntakeRun, name: string): string | null {
+// The outcome on `run`'s last stdout line, whatever its exit code; `failed` naming why for a run with none.
+function outcomeOf(run: IntakeRun, name: string): WriteOutcome {
   switch (run.kind) {
     case 'notFound':
-      return programNotFoundMessage('intake');
+      return { kind: 'failed', error: programNotFoundMessage('intake') };
     case 'notRun':
-      return `${name} not run: ${run.error}`;
-    case 'exited':
-      return run.result.code === 0 ? null : `${name} ${exitText(run.result)}`;
+      return { kind: 'failed', error: `${name} not run: ${run.error}` };
+    case 'exited': {
+      if (run.result.timedOut) {
+        return { kind: 'failed', error: `${name} timed out` };
+      }
+      const line = lastNonEmptyLine(run.result.stdout);
+      const outcome = line === null ? null : readOutcome(line);
+      return (
+        outcome ?? {
+          kind: 'failed',
+          error: `${name} ${exitText(run.result)} with no outcome: ${line ?? 'nothing printed'}`,
+        }
+      );
+    }
   }
+}
+
+// The outcome `line` holds; null for a line that is not intake's outcome shape or names no card id.
+function readOutcome(line: string): WriteOutcome | null {
+  const fields = parsedObject(line);
+  if (fields === null || fields.version !== OUTCOME_VERSION) {
+    return null;
+  }
+  const { outcome, ledger, id, reasons } = fields;
+  if (
+    !isNonEmptyString(ledger) ||
+    (id !== null && typeof id !== 'string') ||
+    !isStringArray(reasons)
+  ) {
+    return null;
+  }
+  const card = id === null ? null : cardIdOf(ledger, id);
+  if (card !== null && cardRefOf(card) === null) {
+    return null;
+  }
+  if (outcome === 'written' || outcome === 'unchanged') {
+    return card === null ? null : { kind: outcome, card };
+  }
+  if (outcome === 'not-yet' || outcome === 'refused') {
+    return { kind: outcome, card, reasons };
+  }
+  return null;
 }

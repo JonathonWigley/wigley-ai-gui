@@ -1,6 +1,6 @@
 # 01 — intake: write outcomes, unchanged writes and renumbered ids
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · changes the write path's exit and output contract under the store-git lock, and maps ids through the renumber log
 Wave: 1 · Depends on: none

@@ -260,11 +260,12 @@ Critical path: 03 → 04 → 05 → 07 → 08
 
 ## Run log
 
-Review base:
+Review base: a9085a968
 
 ### Groups
 ### Contract changes
 ### Rulings
+- ai review base dca4d77ac: the ai branch was rebased onto origin/main d09153db2 at preflight (no plan file touched); docs-ahead commits a80e2011b→72c2261be, 528fff9e1→dca4d77ac — task docs' old SHAs name those commits · main agent
 ### Review rounds
 ### Test gate
 
