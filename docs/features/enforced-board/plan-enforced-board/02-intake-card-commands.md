@@ -1,6 +1,6 @@
 # 02 — Card fields and commands in intake
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · changes the ledger's event format and the version 2 JSON the app's board writer and Initiatives section read
 Wave: 2 · Depends on: 01 (its Committing tests assert 01's local write: no sync before the write, the push after it; `show --json` calls 01's `read_renumbers`)
