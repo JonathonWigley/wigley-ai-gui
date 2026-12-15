@@ -27,6 +27,16 @@ const LINES: LinesState = {
 };
 const LIVE = ['row-m', 'row-n', 'row-w1', 'row-w2', 'row-x', 'row-a', 'row-b'];
 
+const RESULT_LINES = [
+  'Status: DONE',
+  'You need to: nothing',
+  'Commits: x',
+  'Checks: x',
+  'Decided alone: x',
+  'Follow-ups: x',
+  'Paths: x',
+];
+
 // A macrotask, so every pending promise chain settles first.
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
@@ -185,6 +195,55 @@ describe('createMailboxService', () => {
       request: request({ from: { app: 'builds' }, key: 'build:1' }),
       expected: { ok: true, id: 40 },
       stored: 0,
+    },
+    {
+      name: "a worker's result missing two labels",
+      request: request({
+        from: agent('row-w1'),
+        to: ['row-m'],
+        kind: 'result',
+        body: RESULT_LINES.filter(
+          (line) => !/^(Commits|Paths):/.test(line),
+        ).join('\n'),
+      }),
+      expected: {
+        ok: false,
+        refusal: expect.stringContaining('missing Commits:, Paths:'),
+      },
+      stored: 0,
+    },
+    {
+      name: "a worker's full result",
+      request: request({
+        from: agent('row-w1'),
+        to: ['row-m'],
+        kind: 'result',
+        body: RESULT_LINES.join('\n'),
+      }),
+      expected: { ok: true, id: 1 },
+      stored: 1,
+    },
+    {
+      name: "a manager's unlabelled result",
+      request: request({
+        from: agent('row-m'),
+        to: ['row-w1'],
+        kind: 'result',
+        body: 'Done.',
+      }),
+      expected: { ok: true, id: 1 },
+      stored: 1,
+    },
+    {
+      name: "a worker's subagent's unlabelled result",
+      request: request({
+        from: agent('row-w1', 'sub-1'),
+        to: ['row-w1'],
+        kind: 'result',
+        body: 'Done.',
+      }),
+      expected: { ok: true, id: 1 },
+      stored: 1,
     },
     {
       name: 'an app writing to a worker of another manager',

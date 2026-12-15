@@ -17,12 +17,13 @@ import {
   type Sender,
 } from '../contract';
 import type { DeliveryQueue } from './delivery';
+import { finalResultRefusal } from './final-result';
 import { type GuardLimits, guardRefusal } from './guards';
 import { dayOf, type MailStore } from './mail-store';
 import { owedOf, type Recipient, recipientsOf } from './owed';
 import { deliveryOf } from './policy';
 import { openDeadlines, type QuestionDeadline } from './question-deadlines';
-import { managerCopiesOf, refusalOf } from './reporting-lines';
+import { managerCopiesOf, managerOf, refusalOf } from './reporting-lines';
 import { involvedRows, isInView, rowsShowing, viewMailOf } from './views';
 
 // The mailbox the tools call.
@@ -252,9 +253,15 @@ export function createMailboxService(deps: MailboxServiceDeps): MailboxCore {
     lines: LinesState,
   ): string | null => {
     if ('agent' in request.from) {
+      const { rowId, agentId } = request.from.agent;
+      const isWorkersResult =
+        request.kind === 'result' &&
+        agentId === null &&
+        managerOf(rowId, lines) !== null;
       const refusal =
         refusalOf(request.from.agent, request.to, lines, deps.titleOf) ??
-        guardRefusal(request, messages, now, deps.limits());
+        guardRefusal(request, messages, now, deps.limits()) ??
+        (isWorkersResult ? finalResultRefusal(request.body) : null);
       if (refusal !== null) {
         return refusal;
       }
