@@ -127,7 +127,7 @@ Critical path: 01 → 03 → 04
 - [x] [Doc re-read](04-doc-re-read.md) — after 01, 02, 03
 
 ### Wave 4
-- [ ] [Final verification](05-final-verification.md) — after 04
+- [x] [Final verification](05-final-verification.md) — after 04
 
 ## Run log
 
@@ -138,6 +138,7 @@ Review base: 9377d3a34
 - 02 · hard · 121ae9973 · diff read: Registry interface unchanged, four evaluate cases as decided; wave typecheck passes · concerns: a feature disposed and registered again (plugin reload) loses its last good copy; two sources sharing a plugin name share one entry
 - 03 · standard · ai 5b9804bd9 · diff read: only the three files; workflows section equals sample-auri.json (python compare True); json parses · concerns: plugin version on origin/main was 3.43.0, not 3.42.1, so bumped to 3.44.0
 - 04 · standard · b85b5533c · diff read: each changed line checked against registry.ts and workflows-reader.ts · concerns: design.md's last good end sentence lost an 'or' between 'leaves the scan' and 'its file loads' — for the review
+- 05 · main agent · 9b693d0f3 · test gate passed at Medium (typecheck, lint, whole npm test 25549, relay unittest); live checks dropped: the dev app scans installed plugins only, and the other two are pinned by tests · concerns: none
 ### Contract changes
 ### Rulings
 - auri.schema.json is generated at run time by writePluginTypes (no committed copy; git ls-files finds none), so 01 regenerates nothing: the test compares the written file with auriFileSchema — task 01's 'regenerate the committed schema' line is moot — costs nothing if wrong, the test would show it · main agent
@@ -150,8 +151,10 @@ Review base: 9377d3a34
 - implementation review · b9aed97e0 · NEEDS FIXES (2 Important, 4 Minor; wigley repo: every recommendation taken)
 - fix range b9aed97e0..72db024a3 · risk Medium (registry behaviour moves: last good store survives dispose) · re-review correctness
 - re-review (correctness) · 72db024a3 · NEEDS FIXES (1 Important: the re-register test row passes on pre-fix code; determined, test-only)
+- fix range 72db024a3..9b693d0f3 · risk Low (test rows only) · closed on commit and compile
 ### Test gate
 - known: npm run lint's oxfmt --check fails on agent-plugin/scripts/relay/README.md, unchanged by this run (from 0ffd2deb7 on main); oxlint shows no error in the run's files
+- Medium · 9b693d0f3 · npm run typecheck, npm run lint, whole npm test (25549 passed), relay unittest (121, 3 skipped): all pass; the relay README format failure fixed in 0e2d2f957
 
 ## Hand-off
 

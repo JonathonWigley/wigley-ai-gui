@@ -1,6 +1,6 @@
 # 05 — Final verification
 
-Status: not started
+Status: done
 Type: Task
 Wave: 4 · Depends on: 04 (runs after the test gate)
 Plan: [plan.md](plan.md)
@@ -18,3 +18,5 @@ Dropped:
 - A refused section serving the last good copy: pinned by 02's `registry.test.ts` table.
 
 ## Proof
+
+Commit 9b693d0f3 · proof: test gate passed at Medium (typecheck, lint, whole npm test 25549, relay unittest); live checks dropped: the dev app scans installed plugins only, and the other two are pinned by tests · concerns: none
