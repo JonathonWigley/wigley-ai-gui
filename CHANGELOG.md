@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.87.0 — 2026-12-15
+
 ### Changed
 
 - The app holds card writes to a ledger it cannot read and tells that ledger's manager once, and refuses a card move on a ledger name intake does not know.
