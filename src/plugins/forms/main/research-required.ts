@@ -93,7 +93,7 @@ function researchError(missing: readonly MissingResearch[]): RoundError {
       'the finding and decision ids the item rests on, searches the ' +
       'searches you ran (at least one when findings is empty), forked one ' +
       'line on why the item stays open. Or settle the item by the ' +
-      'settle test in the auri:forms skill and send it as a Decided notice. ' +
+      'settle test in the auri:forms skill and leave it out of the form. ' +
       'A look sign-off and a question with an approves choice need none.',
   });
 }

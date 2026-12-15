@@ -1,6 +1,6 @@
 # 13 — Forms agent-facing text and self-test drop the notice
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · string rewrites pinned verbatim below and self-test step deletions, following the clauses beside them in `src/plugins/forms/main/tool-definitions.ts`; no logic changes
 Wave: 3 · Depends on: 02 (02 removes the notice kind and its types; this task rewords the text that describes it and re-pins the self-test)

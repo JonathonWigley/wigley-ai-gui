@@ -430,7 +430,7 @@ describe('forms main part', () => {
           offline: {
             ask_round: {
               result: textResult(
-                "The app is closed, so no form was shown. Take each item's recommended pick and list every pick as a Decided notice in your reply.",
+                "The app is closed, so no form was shown. Take each item's recommended pick.",
               ),
               replay: false,
             },

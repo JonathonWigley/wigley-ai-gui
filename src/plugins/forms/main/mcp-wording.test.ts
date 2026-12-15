@@ -690,9 +690,8 @@ const REWORK_NEXT =
 const SETTLED_NEXT =
   'Each answer marked settled_by "reviewer" is your reviewer\'s settle, its ' +
   'source in notes: for the rest of this session, settle that kind of ' +
-  'item yourself the same way and send it as a Decided notice, while it ' +
-  'is a small question or the same source settles it. An ' +
-  "override on it is the user's comment, which overrides the settle.";
+  'item yourself the same way, without asking, while it ' +
+  'is a small question or the same source settles it.';
 
 const SETTLED_ANSWER = {
   index: 1,
@@ -959,8 +958,7 @@ const PAYLOAD_ROWS: PayloadRow[] = [
       next:
         'This session is headless until a tool result says the session is ' +
         'no longer headless: the app showed no form and answered every item ' +
-        'with its recommendation. Build no more forms, and list every pick ' +
-        'as a Decided notice in your reply. An auto-answered pick never ' +
+        'with its recommendation. Build no more forms. An auto-answered pick never ' +
         "approves an action that needs the user's own yes (an install, a " +
         "step that deletes the user's data, a push, or any action the " +
         "user's rules gate): name what it needs in the reply and end the " +
@@ -1034,8 +1032,8 @@ const PAYLOAD_ROWS: PayloadRow[] = [
         'The reviewer sent this form back unanswered; the user saw none of it.',
       next:
         "Research and settle what the rework note and each item's note name, " +
-        'by the settle test in the auri:forms skill: send each item it ' +
-        'settles as a Decided notice. Then send the form again with ' +
+        'by the settle test in the auri:forms skill: settle each item it ' +
+        'settles without asking and leave it out of the form. Then send the form again with ' +
         'ask_round. If this came back from ask_round for a form you had just ' +
         'sent, that form was not opened: send it again too.',
       answers: [],
