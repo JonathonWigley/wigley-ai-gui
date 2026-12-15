@@ -64,9 +64,9 @@ mailbox's own terms.
   never words in its body.
 - **Kinds.** An agent sends one of: `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `progress`,
   `note`. The app sends typed events: `worker-stopped`, `worker-ended`, `worker-stalled`, `form-handoff`,
-  `review-reminder`, `stage-held`, `stage-sent-back`, `stage-released`, `role-changed`, `link-changed`, `standing-changed`, `domain-pending`, `build-finished`, `question-unanswered`, `claim-conflict`. Each event kind has a typed `data` record
-  (the worker's row and stage for a stop, the round id for a hand-off, the build and outcome for a build), so a check
-  joins events by field rather than by reading text.
+  `review-reminder`, `stage-held`, `stage-sent-back`, `stage-released`, `role-changed`, `link-changed`, `standing-changed`, `domain-pending`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list`. Each event kind has a typed `data` record
+  (the worker's row and stage for a stop, the round id for a hand-off, the build and outcome for a build, the cards
+  for a reset list), so a check joins events by field rather than by reading text.
 - **Message.** `{ id, at, from, to, kind, subject, body, refs, important, replyTo?, forwardOf?, answerBy?, onNoAnswer?, key?, data? }`.
   `important` is the sender's mark that a message needs its recipient, or the manager a copy goes to, now.
   `subject` is the body's first line, cut to 200 characters, and is what a list shows. `refs` name files, branches,
@@ -134,9 +134,9 @@ A pure policy decides, per kind and recipient, how a message is delivered:
 
 | Delivery | Kinds | What happens |
 |---|---|---|
-| `interrupt` | `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `worker-stalled`, `worker-ended`, `worker-stopped` (when it needs the manager), `form-handoff`, `review-reminder`, `stage-held`, `stage-sent-back`, `build-finished`, `question-unanswered`, `claim-conflict` | into the running turn; at idle, sent at once; on a resting row, its process is started with the message as the next prompt |
-| `next-turn` | `note`, `role-changed`, `link-changed`, `standing-changed`, `domain-pending` | leads the recipient's next turn, whatever starts it; never starts a turn |
-| `record` | `progress`, `stage-released`, `worker-stopped` (when it needs nothing) | kept in the log and shown to the user; never delivered to the agent |
+| `interrupt` | `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `worker-stalled`, `worker-stopped` and `worker-ended` (when it needs the manager), `form-handoff`, `review-reminder`, `stage-held`, `stage-sent-back`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list` | into the running turn; at idle, sent at once; on a resting row, its process is started with the message as the next prompt |
+| `next-turn` | `note`, `role-changed`, `link-changed`, `standing-changed`, `domain-pending`, `worker-stopped` and `worker-ended` (when it needs nothing) | leads the recipient's next turn, whatever starts it; never starts a turn |
+| `record` | `progress`, `stage-released` | kept in the log and shown to the user; never delivered to the agent |
 
 A message its sender marks `important` is delivered as `interrupt` whatever its kind, to its recipient and to the
 manager a copy goes to; `progress` stays `record`.
@@ -149,10 +149,22 @@ of a start no mailbox write made; a starting write's own lead is read with them 
 process that comes back unread after the row started a new one drops its `role-changed`, `link-changed` and
 `standing-changed` the same way, whatever order the return and the start arrive in.
 
-A worker's stop needs its manager when the worker ended its turn idle with nothing of its own still running and no open
-form: it is done, or stuck. A stop while its own subagents or background tasks run, or while it owns an open form, needs
-nothing (R26.3, managers/D6); the stall timer still turns a long wait into a `worker-stalled` event. A `result` from a
-worker also starts a resting manager.
+A worker's stop needs its manager only when the worker went silent (managers/D38; `docs/features/managers/design.md`
+§ Worker stop events). A **terminal action** is a message the worker already sends that hands the work on: a `result`,
+a `blocker` or a `question` to its manager in the turn that just ended, a form of its own still open, or its plan held
+for review. The policy reads one field, the event's `data.needsManager`, which managers sets:
+
+- `worker-stopped` needs the manager when the turn ended, its own stop gate having let it through, with no terminal
+  action and nothing of the worker's own still running. Every other `worker-stopped` is `next-turn`: it leads the
+  manager's next turn, beside the card the board already moved, and never starts one. The stall timer still turns a
+  long wait on the worker's own subagents or background tasks into a `worker-stalled` event (R26.3, managers/D6).
+- `worker-ended` needs the manager when the process died mid-turn with no terminal action in that turn; one that died
+  after a terminal action is `next-turn`.
+- `worker-stalled` is always `interrupt`.
+
+The terminal action reaches the manager on its own path: a `result`, `blocker` or `question` is `interrupt` itself, so
+it starts a resting manager, and a plan hold sends `stage-held`. In 3 days managers took 98 worker-stop wakes for $27,
+89 of which needed nothing (R46.4).
 
 ### The recipient's state
 
@@ -254,7 +266,11 @@ Every message the app sends a session on its own behalf goes through the mailbox
 - `managers`: `worker-stopped`, `worker-ended` and `worker-stalled` events (its stop and stall detection stays in
   `managers`; only the send moves); `role-changed`, `link-changed` and `standing-changed` when a row is tagged or its
   link, worker rules or standing instructions change mid-life; `domain-pending` once per pending spell to a manager no
-  domain charter names (next turn; a new process start does not drop it); `review-reminder` at a manager's turn end with held worker forms or held worker stages; its `data` holds `rounds` and `stages: readonly { workerRowId: string; stage: string; subject: string }[]`.
+  domain charter names (next turn; a new process start does not drop it); `review-reminder` at a manager's turn end with held worker forms or held worker stages; its `data` holds `rounds` and `stages: readonly { workerRowId: string; stage: string; subject: string }[]`;
+  `reset-list` (`interrupt`) to a manager at most once per plan usage reset, when its ledgers hold cards parked until
+  the reset (`docs/features/managers/design.md` § The reset list). Its `data` holds `resetAt`, the reset's epoch ms,
+  and `cards`, each card's id (`<ledger>/I<n>`); the body lists each card with its title and asks the manager to go
+  over them with the user before starting any (managers/D44).
 - `workflow`: `stage-held`, `stage-sent-back` and `stage-released`, the plan-ready hold's events (§ Stage review events).
 - `forms`: `form-handoff` to a manager reviewing a worker's form. The forms review hold reads the `delivered` receipt's
   turn number, and keeps the hold on a `read` receipt too (a manager that took it with `read_messages`), taking the

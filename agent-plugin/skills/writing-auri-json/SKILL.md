@@ -87,13 +87,15 @@ claimed skills loads (`workflows-and-checklist` skill).
 | `actions`, `auto`                    | Action ids, the main one first; an action the countdown runs on entry when `workflow.autoStart` lists the workflow. |
 | `review`                             | Holds a worker at the stage for its manager's review (Review hold, below).                                          |
 
-**Triggers** — `{ "skill": "<skill>" }`, `{ "step": "<step>" }` or `{ "event": "<event>" }`, each with optional `from`
+**Triggers** — `{ "skill": "<skill>" }`, `{ "step": "<step>" }`, `{ "event": "<event>" }` or `{ "tool": "<app tool>" }` (the main agent's call of one of the app's own tools, by its bare name, such as `ask_round`; no `clearsPlan`), each with optional `from`
 (stage ids and group names the flow must be in) and `when` (predicates that must all hold). A `skill` trigger may add
 `clearsPlan` and `planFromArgs`; an `event` trigger may add `clearsPlan`. Stages are tried in order, and the first
-match wins. A `skill` trigger matches while the flow is already in its stage, which re-enters it; a `step` or `event`
-trigger does not.
+match wins. A `skill` trigger matches while the flow is already in its stage, which re-enters it; a `step`, `event` or
+`tool` trigger does not. A skill in `claims` takes no `when` and a `from` only when it lists the workflow's first stage,
+where a claim lands. A `fileWritten` event and a `tool` trigger match only the main agent's own fact, and never while a
+step the agent reported this turn holds.
 
-**Events** — `turnEnded`, `planChanged`, `planGone`, or any name an `event` action or a `launch` action's `then` sends.
+**Events** — `turnEnded`, `planChanged`, `planGone`, `fileWritten` (the main agent's file write), or any name an `event` action or a `launch` action's `then` sends.
 
 **Predicates** — `idle`, `busy`, `planRead`, `planHasTasks`, `planOpen`, `{ "counterRose": "<plan counter>" }`.
 

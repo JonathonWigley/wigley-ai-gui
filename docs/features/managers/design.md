@@ -6,10 +6,19 @@
 - **Roles and links** — a manager, its workers, how a link starts and ends, and where links are kept.
 - **The side bar** — the Managers section, folding, the high-level manager card, and the slim worker row with its
   chip and line.
-- **Initiatives** — a manager's asks, read from the intake tool's state, never written by the app.
+- **Initiatives** — the board: each intake item is a card, its fields and states, and how the app reads them.
+- **The board writer** — the one place the app writes cards, always through the intake tool, and which fields it
+  owns.
+- **Card links and moves** — which workers hold a card, and the card states the app moves on worker events.
+- **Capture and the route gate** — every user message to a manager as a hidden card, and the Stop gate that makes
+  the manager route it.
+- **The completion notice and install cards** — the app's own line when a card closes on a worker's result, and the
+  card an install or restart opens.
+- **Relay and pick** — work one manager hands another, waiting on the user's now-or-backlog pick (D43).
+- **The reset list** — work put off to a token reset, and the mail that brings it back at the reset (D44).
 - **The Manager flow** — the base flow on a manager row: its stages and its tag.
-- **The manager's side pane** — the Initiatives section in a manager session's own hub, beside the mailbox's Messages
-  section.
+- **The manager's side pane** — the Initiatives section in a manager session's own hub (Needs you, In progress and
+  three folds), beside the mailbox's Messages section.
 - **The manager's composer** — the box alone on a chat-only row, and its compacting mark.
 - **Forms through a manager** — the presenter route, its hook points, the open forms and popup order, the review
   hold until reviewed and its reminder, the research field, `pass_round` and its per-item settle, the look guard and
@@ -18,7 +27,8 @@
 - **The plan-ready hold** — a worker's stage held for its manager: the hand-off, the reminder, Reviewing and the three
   commands.
 - **Model and effort** — what a tag sets on a manager's session.
-- **Worker stop events** — the mailbox event a manager gets when a worker stops, ends or stalls.
+- **Worker stop events** — the mailbox event a manager gets when a worker stops, ends or stalls, and the wake rule:
+  only a silent or dead worker wakes its manager.
 - **The stop hold** — the user's stop of a manager, held in the mailbox until Move on.
 - **The manager's chat** — only the user and the manager in its chat; its workers' traffic in Messages.
 - **Sessions and workflow with no Allow** — the sessions and workflow commands a manager runs on its worker without
@@ -40,8 +50,8 @@ reviewed it. The user settled the design on 2026-12-01; the approved look is [mo
 
 ## Status
 
-Built. The `managers` plugin is `src/plugins/managers/`: its main part keeps the links, the stop detection, the worker
-note and the exemptions, sends its events through the `mailbox` plugin (`docs/features/mailbox/design.md`), and its page part draws the Managers section, a manager session's hub sections, and runs
+Built. The `managers` plugin is `src/plugins/managers/`: its main part keeps the links, the board (Initiatives and the
+sections after it), the stop detection, the worker note and the exemptions, sends its events through the `mailbox` plugin (`docs/features/mailbox/design.md`), and its page part draws the Managers section, a manager session's hub sections, and runs
 the commands. The seams it uses are in
 sessions (nesting, folding, row tags, the presenter route and its hook points) and in forms (the review hold and the
 review tools). The manager rules are `agent-plugin/rules/manager.md`, and a worker's rules are
@@ -106,7 +116,7 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
     chat opened it under, else the profile whose config folder the row's is; none for a row with neither;
   - `Error` (error) while any activity of tone `error` in `sessions.activity` is on the row;
   - a solid `Needs you` Tag with the attention edge (a tag with emphasis `urgent`) while the manager is held (the
-    mailbox's view of the row is `held`, The stop hold) or any open initiative waits on the user (Initiatives). While the row's own Needs you label shows (its
+    mailbox's view of the row is `held`, The stop hold) or any of its cards needs you (Initiatives). While the row's own Needs you label shows (its
     turn or form waits on the user, or its mark while it is not the focused pane's session, the side bar's selected row), managers sets none, so the card
     says it once.
 
@@ -143,29 +153,51 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
 
 ## Initiatives
 
-An **initiative** is one ask the manager took on from the user, one item of its intake ledger:
-`Initiative { id, text, title, state, open, owner, waits, updated }`, `text` being the item's `request`, `title` its
-few-word name or null, and `state` one of `new`, `routed`, `in progress`, `done`, `parked` and `dropped`. It is
-**open** when the item's `open` flag is true; the tool sets it, true for `new`, `routed` and `in progress`, and the
-app keeps no list of open states. An item missing `open` is skipped like any item with a field it cannot read.
-`owner` names who has it, matched against the session titles of the manager's workers. `waits` is what it waits on
-from the user, `{ kind: 'answer' | 'review' | 'input', text }` with `text` a short line or null, or null for nothing;
-the manager sets and clears it (the pinned manager rules § Intake). An open initiative whose `waits` is set **needs
-you**.
+The manager's work sits on one board, **Initiatives**, that the app keeps (managers/D38): nothing the user asks is
+lost, and everything that waits on the user stays in front of the user until it is answered. An **initiative** is one
+card of that board, one item of an intake ledger, with the id `<ledger>/I<n>` (`CardId`, `managers/I29`):
+`Initiative { id, text, title, state, open, owner, waits, updated, rows, until, origin, unrouted }`.
 
-- **One copy, the tool's.** The `intake` command (the `ai` repo's tool, not this app) records every change in its
-  structured ledger, and the manager is its only writer. The app only reads it, as the `unity-pool` plugin reads the
-  pool (`docs/features/unity-pool/design.md` § Reading the state): it never writes the ledger, keeps no copy in
-  `managers.json`, and gives the agent no tool for it.
+- `text` is the item's `request`, `title` its few-word name or null.
+- `owner` names who has it: a worker's session title, `manager`, or the owner manager on a relayed card.
+- `rows` lists the app row ids of the workers linked to the card (Card links and moves).
+- `until` is `reset` on a card parked until the token reset (The reset list), else null.
+- `origin` is `{ ledger, id, words }` on a relayed card (Relay and pick), else null.
+- `waits` is what the card waits on from the user, `{ kind, text }` with `text` a short line or null, or null for
+  nothing. `kind` is `answer`, `review`, `input`, `pick` (a relayed card's now-or-backlog pick) or `install` (an
+  install or restart, D42). The app derives it from facts and is its only writer (The board writer).
+- `unrouted` is true on a captured card the manager left unrouted past the route gate (Capture and the route gate).
+
+**States.** The tool sets `state` and the `open` flag; the app keeps no list of open states, and skips an item missing
+`open` like any item with a field it cannot read.
+
+| State | Open | Meaning |
+|---|---|---|
+| `captured` | neither | A user message the app recorded; hidden until the manager routes it. `show --json` gives `open: false`, `captured: true`. |
+| `new` | yes | An ask recorded, not yet routed. |
+| `routed` | yes | Routed, with no worker on it yet. |
+| `in progress` | yes | A worker or the manager works on it. |
+| `offered` | yes | A relayed card waiting on the user's now-or-backlog pick. |
+| `parked` | no | Put off; `until: reset` puts it on the reset list. |
+| `done`, `dropped` | no (closed) | Finished with evidence, or dropped on the user's word. |
+| `moved` | neither | Moved to another ledger; `show` leaves it out. |
+
+A card **needs you** when it is open and `waits` is set, or when it is `unrouted`.
+
+- **One store, the tool's.** The `intake` command (the `ai` repo's tool, not this app) records every change in its
+  structured ledger, and the ledger stays the board's one store. The manager writes it with the tool's commands, and
+  the app writes it only through the board writer, which runs the same tool. The app keeps no copy in
+  `managers.json`. It reaches the ledger in two places only: `board-writer.ts` for writes and `initiatives-watch.ts`
+  for reads.
 - **Reading**: initiatives for a manager row arrive from the intake tool's state. Main finds the `intake` program as
   it finds `claude` (on PATH, else in `~/.local/bin`), runs `intake ledgers --json` at start, and runs
-  `intake show <ledger> --json` for each ledger, taking that ledger's items whole. It watches the folder that holds the
+  `intake show <ledger> --json` (version 2) for each ledger, taking that ledger's items whole. It watches the folder that holds the
   ledger folders: a change to a ledger's file runs `show` for it again, a ledger folder added or removed runs
   `ledgers` again, and a watch error or missed events read everything again. A good list names at least one domain
   ledger. A failed `ledgers` run (an exit other than 0, a timeout, output it cannot read), a list that names no domain
   ledger, or no `intake` program shows no initiatives and tries again a minute later, but each manager's domains, blocks and notes stay as the last good list left them, so an outage tells no
-  manager or worker its domains are gone. The tool works out each item's state; the app never reads the ledger's event
-  lines, never writes it, and keeps no copy.
+  manager or worker its domains are gone. The tool works out each item's state, so the app never reads the ledger's
+  event lines.
 - **Which manager**: a ledger belongs to the manager row whose session title equals its `manager_session`; when two
   manager rows share the title, the first in row order takes it. A row may own several ledgers, one per domain it owns
   (`ledgerByRow` maps it to each one's name, ordered by chain depth then name, so a domain it owns sits after the owned
@@ -175,10 +207,136 @@ you**.
 - **Failures show nothing and log**: an unknown `version` shows nothing for that ledger and logs once; exit code 2
   from `show` shows nothing for that ledger; no `intake` program, a `ledgers` run that fails, or a list that names no
   domain ledger shows nothing, logs once, and is tried again once a minute.
-- **Where they show**: the needs-you count on the manager's Manager flow tag, the Needs you Tag on its side bar card, the initiatives that
-  need you in the Initiatives section of the manager session's hub, and the parked ones as a count there (The
-  manager's side pane); done ones are not shown, since the side bar shows current work, not a log. An open initiative that waits on nothing shows nowhere. The sessions side bar shows none.
+- **Where they show**: the needs-you count on the manager's Manager flow tag, the Needs you Tag on its side bar card,
+  and every card but a captured, dropped or moved one in the Initiatives section of the manager session's hub (The
+  manager's side pane). The sessions side bar shows no card, and a worker row names none: which worker holds a card
+  shows only in the Initiatives section (the user kept worker rows as they were, form 1797279012-f875d031).
 - **What counts as one** is the manager's rule, in the pinned manager rules § Intake (`agent-plugin/rules/manager.md`).
+
+## The board writer
+
+`BoardWriter` (`src/plugins/managers/main/board-writer.ts`) is the one place the app writes cards. It has two calls:
+`capture(ledger, text, source)`, which returns the new card's id, and `apply(moves)`, which takes the `CardMove`s the
+other parts work out. It runs every write as an `intake` command, one at a time.
+
+- **Why the tool and not the file**: the tool checks each state change, keeps the ledger append-only and commits each
+  write. An app that wrote `intake.jsonl` itself would be a second writer with its own idea of the states, and the
+  manager's writes and the app's would drift. Through the tool, a manager's `intake show` and the hub read the same
+  card.
+- **Writes are local-first**: the tool appends and commits in the main clone, returns at once, and pushes in the
+  background, batched per clone (store-git's `push="background"`, the `ai` repo's
+  `wigley-agents/tools/store-git/README.md`). Before this, every write was a commit and a push in the caller's time:
+  managers waited about 41 minutes in 3 days on 176 `intake update` runs and their kin, median 4–6 s and up to 62 s,
+  each wait also a call that re-read a context of about 160k (R46.12). The board adds a write per user message and
+  per worker event, so a push per write would multiply that wait.
+- **Fields the app owns**: `waits`, `rows`, and the close of a card on its worker's result. The tool refuses a
+  manager's `--waits` (exit 1, naming the app as its writer), except on an `offered` card, where the tool sets `pick`
+  itself. The app writes `waits` with `--actor app`. A manager that marks `waits` by hand forgets to clear it, or never
+  sets it; derived from the facts below, a card waits exactly while its fact holds.
+- **Fields the manager owns**: the route, the owner, the state it routes, parks or reopens a card to, a close on
+  evidence the app cannot see, a relay and the user's pick. The manager rules (`agent-plugin/rules/manager.md`
+  § Intake) hold its steps.
+
+## Card links and moves
+
+- **Links**: a manager names the cards a worker takes on when it starts it, `start_session` with `cards` (a list of
+  card ids). `CardLinks` (`card-links.ts`) keeps each worker row's cards in the managers store, and the board writer
+  records each link on the card as `intake link <ledger> <id> --row <rowId>`, so the card's `rows` names its workers
+  for any reader. `cardsOf(row)` and `rowsOf(card)` answer both ways.
+- **Moves**: `cardMovesOf(event, cards)` (`card-moves.ts`) folds one worker event into moves for that worker's cards.
+  It is pure: the wiring hears the events, the fold decides, and the board writer writes.
+
+  | Worker event | Card move |
+  |---|---|
+  | its first turn starts | `in progress` |
+  | its plan-ready stage is held for review (§ The plan-ready hold) | waits `review` |
+  | a form of its reaches the user | waits `answer`; cleared when the form is answered |
+  | its held stage is sent back | waits cleared, `in progress` |
+  | a `result` whose commits are all pushed (at least one root, none unknown, no unpushed commit since the merge base) | closed, the result as the evidence, then the completion notice |
+  | a `result` with an unpushed commit, or with no commits named | nothing: the card stays `in progress` until the manager closes it with `intake close --evidence` once the push lands |
+  | a `result` whose `You need to:` line holds an item beginning `install` | also an install card (The completion notice and install cards) |
+  | it is closed with no result | nothing: the card stays open for the manager |
+
+- **The manager's own forms**: `ask_round` from a manager takes `cards` too. Those cards wait on the user (`answer`)
+  while the form is open, so a question the manager asks shows on the card it is about.
+- **Renumbered ids**: when the background pusher's merge renumbers a card id, store-git logs it with a rising `seq`, and
+  `intake show --json` reports a ledger's entries as `renamed: [{"seq", "from", "to"}]`, the same list on every show. The
+  app keeps the last `seq` it applied per ledger in `managers.json` and passes each newer entry, one at a time, to the
+  board writer, which hands it to `CardLinks`, which rewrites each linked card id, so a worker keeps its card across a
+  renumber. A show never changes the log, so a manager's own `intake show` cannot hide a renumber from the app.
+- **The manager can still reopen** a card the app closed (`intake reopen --why`), when the result did not finish the
+  ask.
+
+## Capture and the route gate
+
+Every message the user types into a manager's composer becomes a card in state `captured`: chat's `turnStarted` on a
+manager row runs `BoardWriter.capture` with the message's text and a source reference. A captured card is hidden: it
+shows nowhere, in the hub or in chat, until the manager routes it. Routed, it is open work and shows like any card; a
+capture the manager closes as answered or drops never shows. The manager routes each capture with `intake update
+--route …`, the manager rules' § Intake steps.
+
+- **Why hidden**: the user called a visible card per message "extremely noisy" and asked for this shape instead:
+  "can we build it, but then only an initiative that isn't dropped or marked done by the manager actually gets added
+  to the UI so i don't see it? and there doesn't need to be any extra chatter in chat about it" (form
+  1796610114-ee59ac17 Q2). So capture writes no line in chat, and a capture that needed no work leaves no trace the
+  user sees.
+- **Why capture at all**: before the board, the manager recorded asks from its own reading of the chat, and asks were
+  lost (managers/D38). Capture makes the record the app's, and the manager's job is only to route it.
+- **The route gate** (`route-gate.ts`, the manager's Stop hook `managers.routeGate`): when a manager's turn ends
+  with captured cards still unrouted, the gate blocks the stop with a nudge naming them, at most twice in a row. Past
+  the second nudge the stop goes through, and the gate marks each such card by writing its `waits` as
+  `{ kind: input, text: 'Unrouted: …' }` through `BoardWriter.apply` (`unrouted` is a captured card with `waits` set), which shows it in
+  Needs you with the reason `Unrouted`, so the user sees the ask the manager left.
+- **Why two nudges, then the user**: an unbounded gate can hold a manager in a loop, a model call each turn. Hermes
+  Kanban bounds the same gate at two nudges, then books the miss, and never nudges a worker that already handed off
+  (R44.4). The board books the miss in front of the user.
+- **A free script**: the gate is a Stop hook script asking the app, with no model call (managers/D41: nothing polls
+  through a model).
+
+## The completion notice and install cards
+
+- **The completion notice** (`completion-notice.ts`): when a card closes on its worker's result, the app posts one
+  line in the manager's chat naming the card and the result, drawn through chat's notice entry (an app notice, not a
+  `tell_user` message) with `sessions.mark` on the manager's row, and kept across an app restart. The app sees the result arrive, so the notice no longer
+  rests on the manager remembering `tell_user` in a turn that worker mail alone started.
+- **Install cards** (managers/D42): a result whose `You need to:` line holds an item beginning with the word
+  `install` (items separated by `;`; `installNeededOf(text)` in `completion-notice.ts` reads it, so no other line or
+  message field carries an install) opens a new card linked to the one it finished, waiting on the user (`install`).
+  The app adds it as `intake add <ledger> --route follow-up --source <card id> --waits install <text> --actor app`. It stays in Needs you until the user installs or restarts
+  and the manager closes it. A chat line alone was missed once, and an old build ran overnight for about $98.
+
+## Relay and pick
+
+Work one manager hands another becomes a card in the owner's domain, never a write into the other manager's ledger
+by the sender (R54.2: one owner per store; other sessions relay to the owner).
+
+- **Relay**: `intake relay <from-ledger> <id> --to <domain> --words <text>` makes a card in the owner domain's
+  ledger, owned by that domain's manager, in state `offered`. It carries the user's exact words and its `origin`
+  (`{ ledger, id, words }`). The tool sets its `waits` to `pick`, so it shows in the owner manager's Needs you. The
+  source card ends in state `moved`, its pointer naming the new card, as `intake move` leaves a card, and the tool
+  prints two lines, `<from>/I<n> relay` and `<domain>/I<k> add`. The relaying manager sends the owner a `handoff`
+  naming the new card id.
+- **Pick** (managers/D43): the owner manager starts nothing on arrival. It asks the user whether to do the work now or
+  add it to the backlog, and records the answer with the user's words: `intake pick <ledger> <id> --now|--backlog
+  --words <text> --source <ref>`. Now routes the card, backlog parks it. When the user's own words already said now,
+  the owner manager records `--now` with those words and asks nothing. Before D43, a manager that got a task started
+  it at once, without the user choosing the timing.
+
+## The reset list
+
+Work the user puts off until a token reset sits on a list the app brings back at the reset (managers/D44).
+
+- **On the list**: the manager parks the card with `intake park <ledger> <id> --until reset --why <text>`. It shows in
+  the At token reset fold of the Initiatives section.
+- **At the reset** (`reset-list.ts`): the app knows the plan's reset time from plan usage (`resetsAt`). Once it
+  passes, the app sends the manager one `reset-list` mailbox event naming each card on its list. The kind is
+  `interrupt`, so it starts a resting manager. A reset that passed while the app was closed is sent at the next start:
+  the app keeps the time of the last reset it sent, and sends when the latest passed `resetsAt` is newer.
+- **What the manager does**: goes over the list with the user before starting any of it. It starts a card at the
+  reset without asking only when the user said to start that card as soon as tokens reset. Without the list, work put
+  off to a reset started by itself, with the user choosing neither what still mattered nor the order.
+- **Why the app**: a manager cannot watch a clock between turns, and a model that polls for the reset costs tokens
+  for nothing (managers/D41). The app already holds the reset time.
 
 ## Manager domains follow a rename
 
@@ -264,21 +422,25 @@ hidden on every other, right after the Main agent section (order 21). Beside it 
 which every session's hub draws. A manager draws no workflow pane, and Skills and Context are off by default
 (`plugins.disabled`).
 
-- **Initiatives** (`managers.initiatives`, summary `<n> need you`, none at 0): the initiatives that need you, grouped
-  by what they wait on. First, while the manager is held (The stop hold), a `Held messages` group with the waiting count
-  and one card: `<n> messages wait since your stop` over a quiet line saying the manager moves on once it judges what
-  the user stopped it on closed; the hold counts as one in the summary. Then, in this order: `Needs your answer`, `Needs your review`, `Needs your input`, each group left out
-  while it holds none, and each head a sentence-case `text-12` semibold `fg-secondary` line with its count beside it in
-  `fg-tertiary`. Under its head each initiative, in ledger order, is a card (`block-background`, a subtle border,
-  `radius-md`): its title (its request while it has none) in body text, one line, cut with an ellipsis, the full
-  request as its tooltip. Under the title, inside the card, a quiet `text-12` line: the waits' text while it has one; else each of the
-  manager's workers whose session title equals its `owner`, as the worker's status dot, title and compact workflow
-  chip (`L Make 4/9`, the chip's `slimBuild`, drawn through sessions' `drawSlimParts`, so managers never imports
-  workflow), a click on it running `sessions.selectRow` for it; else nothing. With no hold and none that needs you, a dim
-  `Nothing needs you` line. Then a dim `Parked · <n>` fold, left out at 0, folded at
-  first, opened by a click (`managers.toggleHubFold`) and kept open per session for the app run; opened, it lists
-  its initiatives' titles. There is no Done fold: the side bar shows current work, not a log. Open initiatives that
-  wait on nothing, done ones and dropped ones are not shown.
+- **Initiatives** (`managers.initiatives`, summary `<n> need you`, none at 0): the board as a grouped list in
+  today's style, which the user picked over a full-page kanban (form 1797279012-f875d031). Each group head is a
+  sentence-case `text-12` semibold `fg-secondary` line with its count beside it in `fg-tertiary`, and a group with
+  nothing in it is left out. Each card, in ledger order, is a `block-background` card with a subtle border and
+  `radius-md`: its title (its request while it has none) in body text, one line, cut with an ellipsis, the full
+  request as its tooltip, and a quiet `text-12` line under it inside the card. The groups, in order:
+  - **Needs you**: first, while the manager is held (The stop hold), a `Held messages` card with the waiting count:
+    `<n> messages wait since your stop` over a quiet line saying the manager moves on once it judges what the user
+    stopped it on closed; the hold counts as one in the summary. Then every card that needs you, each with a reason
+    chip naming what it waits on (`answer`, `review`, `input`, `pick`, `install`) or `Unrouted`, and the waits' text
+    on its quiet line. With no hold and no such card, a dim `Nothing needs you` line.
+  - **In progress**: every other open card, a new or routed card that waits on nothing included. Its quiet line lists each worker in its `rows` as the worker's status
+    dot, title and compact workflow chip (`L Make 4/9`, the chip's `slimBuild`, drawn through sessions'
+    `drawSlimParts`, so managers never imports workflow), a click on it running `sessions.selectRow` for it.
+  - Three dim folds, each left out at 0, folded at first, opened by a click (`managers.toggleHubFold`) and kept open
+    per session for the app run, listing their cards' titles when open: `At token reset · <n>` (parked with
+    `until: reset`, The reset list), `Parked · <n>` (every other parked card), and `Done today · <n>` (cards closed
+    done on the local calendar day). Older done cards and dropped ones are not shown. The section redraws at local
+    midnight while a drawn Done today fold holds a card, so yesterday's cards leave it.
 - **Messages** (the `mailbox` page's section, `docs/features/mailbox/design.md` § What the user sees): on a manager's
   session it lists the manager's own messages and every message to or from its workers, the copies of its workers'
   exchanges included, so the manager's sends show beside its workers'. The section reads the links from
@@ -535,16 +697,24 @@ each event is delivered (§ Delivery there).
   6 s (`STOP_REPORT_SETTLE_MS`, above workflow's plan-read wait) on the flow as it stands. A held flow logs `stop report skipped: <worker title> held for
   review`, clears the worker's stall timer and records the stop as the last report, so the same stop is not reported
   once the hold ends. A process end (`rested`) reports at once.
-- **Needs the manager or not**: a `worker-stopped` needs the manager when the worker ended its turn idle with nothing
-  of its own still running and no open form: it is done, or stuck. Then it is delivered as `interrupt`. A turn end
-  while the worker owns an open form (the form already reaches the manager), or while its own subagents or background
-  tasks run (chat's `ChatSessionInfo.background` above 0), needs nothing and is `record`: kept in the log and shown in
-  Messages, never delivered to the agent. That wait ends in a turn of the worker's own, whose end is heard, so a
-  manager is not woken to hear a worker wait (R26.3: 89 of 113 stop reports in one manager said the worker waited on
-  its own work). `worker-ended` and `worker-stalled` are always `interrupt`.
-- **A resting manager hears a stop too**: managers checks no process. An event that needs the manager is an
-  `interrupt`, so the mailbox starts a resting manager with it as its next prompt; one that needs nothing is only
-  recorded (`docs/features/mailbox/design.md` § The recipient's state).
+- **The wake rule**: a worker's stop wakes its manager only when the worker went silent. A worker's **terminal
+  action** is a message it already sends that hands the work on: a `result`, a `blocker` or a `question` to its
+  manager, an open form, or a plan hold. The board hears each one and moves the card (Card links and moves), so the
+  manager needs no stop event to learn of it.
+  - A turn end after a terminal action in that run: the `worker-stopped` leads the manager's next turn and never
+    starts one.
+  - A turn end with no terminal action: the worker's own stop gate (`docs/features/worker-stop-gates/design.md`)
+    nudges it, at most twice. A stop still without one sends a `worker-stopped` that needs the manager, delivered as
+    `interrupt`, so it starts a resting manager.
+  - A turn end while the worker owns an open form, or while its own subagents or background tasks run (chat's
+    `ChatSessionInfo.background` above 0), needs nothing: that wait ends in a turn of the worker's own, whose end is
+    heard.
+  - `worker-ended`: a process that died mid-turn wakes the manager (`interrupt`); a clean rest after a terminal action
+    is only recorded. `worker-stalled` stays `interrupt`.
+- **Why so few wakes**: in 3 days managers took 98 worker-stop wakes for $27; 89 needed nothing, at $0.20–0.30 each,
+  since manager contexts run 150–175k (R46.4; R26.3 found the same shape earlier at lower cost). A stop that moves a
+  card tells the manager nothing the board does not already show. The mailbox's policy delivers each kind
+  (`docs/features/mailbox/design.md` § Delivery).
 - **The stall timer**: the first held end of a wait arms a timer of the `managers.stallMinutes` setting (30 by
   default; 0 arms none), and later held ends keep it, so a worker whose turns keep ending held — a long-lived
   background task such as a dev server — is still heard within that time of the wait's start. At its time a worker in
@@ -559,9 +729,9 @@ each event is delivered (§ Delivery there).
   nudged turn that wrote nothing still sends one. A process end always sends, and a send the mailbox refused is not
   counted as sent.
 - **Facts**: a `worker-stopped` event's `data.worker` carries `facts`, the worker's facts from the `checks` plugin
-  (check states, diff, deleted and skipped tests, commits since the last event that needed the manager), waited on
+  (check states, diff, deleted and skipped tests, commits since the last run-ending `worker-stopped`, whether or not it needed the manager), waited on
   for 5 s and null when the read timed out or failed, which the body's `Facts not read: timed out.` or `Facts not
-  read: <error>.` line says; `gate`, the stop gate's outcome since that event; and `flagged`, this
+  read: <error>.` line says; `gate`, the stop gate's outcome since that stop; and `flagged`, this
   worker's flagged events in a row that needed the manager, which an event that needs none carries unchanged. The body
   adds a line each after the hook lines, ending on `Flagged stops in a row: <n>.` only when `flagged` is past 0;
   `worker-ended` and
@@ -586,8 +756,10 @@ wherever it would answer what needs the user:
   manager's turn leads with a `[Stop hold]` line naming how many messages wait (the mailbox's `heldCount`) and how
   the hold ends. The prefix goes through chat, not the mailbox, which would hold it too, and is an app note
   (`src/shared/app-note.ts`), so the agent reads it and the transcript draws only the user's own text.
-- **The turn-end check**: the completion check (The manager's chat) sends a held manager's reply back once when messages
-  wait and it does not name the hold (`\bheld\b`), asking it to move on or end with the held count.
+- **The turn-end check**: the hold reminder is the manager's own Stop hook, `managers.holdReminder`
+  (`createHoldReminder` in `hold-note.ts`, script `agent-plugin/scripts/hold-reminder/`), separate from the route gate.
+  It sends a held manager's reply back once when messages wait and the reply does not name the hold (`\bheld\b`),
+  asking it to move on or end with the held count.
 - **The hub**: Initiatives lists the hold first (The manager's side pane).
 
 The pinned manager rules' § When the user stops you (`agent-plugin/rules/manager.md`) have the manager judge when the
@@ -611,22 +783,19 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   its sender tag (`docs/features/mailbox/design.md` § What the user sees). A hiding row also draws nothing of a turn
   that mailbox messages alone started, and its end marks nothing, so a worker message that needs nothing of the user
   leaves nothing in the manager's chat. The manager answers its workers with `send_message`, so its answers show in
-  Messages. A `tell_user` call is the one exception (Telling the user).
-- **Telling the user**: a manager's main agent calls the `auri` server's `tell_user` with markdown `text` when work the
-  user asked for finishes or takes a major turn (managers/D19). Chat draws the call as a plain assistant message of the
+  Messages. The app's completion notice (The completion notice and install cards) and a `tell_user` call are the
+  exceptions.
+- **Telling the user**: the app posts a card's completion itself. A manager's main agent calls the `auri` server's
+  `tell_user` with markdown `text` for what the board cannot see: a major turn in work the user asked for, or a
+  finish no worker result carries (managers/D19). Chat draws the call as a plain assistant message of the
   manager, never a card, even inside a turn mailbox messages alone started, and the call marks the manager's row
   (`sessions.mark`, `Message from <label>`), which does nothing while the row is selected. The tool refuses a
   non-manager; a subagent's call does nothing, since chat's `mainAgentOnly` guard answers it with a success that
   changes nothing. Chat learns which tools draw as messages through a page seam (`addMessageTool`), so it
   still knows no manager.
-- **The completion check**: a Stop hook (`agent-plugin/scripts/completion-check/hook.py`, Claude Code only) asks the
-  `managers` handler `managers.completionCheck` at each manager stop. When the turn is mail-only, took in a worker
-  `result` message or a `worker-stopped` event, and called no tool that puts something in front of the user
-  (`tell_user`, a form, a primer or an audio picker: a tool its contribution marks `reachesUser`, read through
-  `sessions.reachesUser`) that finished ok, the hook blocks the stop once with a reminder; a stop already continued by a hook
-  passes. The hook also passes the turn's last assistant text (Claude Code's `last_assistant_message`) as `reply`:
-  while the manager is held with messages waiting and that text does not name the hold, the same block carries the hold reminder too
-  (The stop hold). The retro's manager check M55 reports the misses that got through.
+- **No completion check**: the Stop hook that reminded a manager to tell the user of a finished result is gone, since
+  the app posts the completion notice itself. The manager has two Stop hooks: the route gate (Capture and the route
+  gate) and the hold reminder (The stop hold), each its own hook and script.
 - **The agent guard**: a PreToolUse hook on `Agent` (`agent-plugin/scripts/agent-guard/hook.py`, Claude Code only)
   asks the `managers` handler `managers.agentGuard` before a main agent's Agent call that would run in the foreground.
   For a real manager the handler answers `background: true`, and the hook rewrites the call to
@@ -872,13 +1041,21 @@ rows are its workers (`docs/features/board/design.md` § The board).
   Research a worker skipped goes back to the worker with a form send-back rather than being done at the manager.
 - **Rounds only are reviewed**: the primer and the audio picker move to the manager's popup through the same route,
   with no review hold, since their answers are the user's picks, not recommendations.
-- **The app shows the ledger, the tool keeps it**: one copy of each ask, in the intake tool's ledger, so the app
-  asks the tool for its state and never writes it, as it reads the unity pool's. The tool works out each item's
-  state in one place, so the app parses no event lines.
+- **One enforced board, in the ledger** (managers/D38): asks were lost while a manager kept several stores in step
+  from written rules, so the app keeps the board: it captures each ask, moves each card on worker events and derives
+  what waits on the user. The intake ledger stays the one store, and the app writes it only through the tool, so the
+  tool works out each state in one place and the app parses no event lines.
+- **Local-first writes** (R46.12): ledger writes held manager turns about 41 minutes in 3 days, a commit and push
+  each. The tool commits locally and pushes in the background, so neither a manager nor the app waits on the push.
+- **Bounded nudges** (R44.4): the route gate, the worker's stop gate and the stale-list gate nudge at most twice and
+  then let the stop through and show the miss, as Hermes Kanban does, so no gate traps an agent in a paid loop.
+- **Hidden capture** (form 1796610114-ee59ac17 Q2): every user message becomes a card, but only one the manager
+  routes shows, and capture adds no chat line, since a visible card per message was the noise the user objected to.
 - **A base flow, not a claim**: the manager row's tag comes from the managers plugin through the workflow's
   `setBase`, so the size skills a manager loads keep running as nested runs and no `auri.json` names a manager.
 - **A high-level card, detail in the session**: the side bar answers "which manager needs me"; what a manager is
-  doing, its asks and what reached it, show in its own session's hub; the card says only its state and how many of its initiatives need the user.
+  doing, its asks and what reached it, show in its own session's hub; the card says only whether the manager needs
+  the user.
   The card goes brief through a sessions seam each part opts into, so chat and sessions know no manager.
 - **The switch is visible state**: it outlives the manager's compaction and shows on its row.
 - **No Allow for managing sessions and workflows**: a manager's main agent runs every risky `sessions.*` and
@@ -887,17 +1064,27 @@ rows are its workers (`docs/features/board/design.md` § The board).
   it out, since the manager acts on them. Chat holds no idea of a manager: a reader tells it which rows are chat-only (no mailbox rows, the composer's box alone).
 - **A worker's stop is an event, not a message**: the manager gets a typed stop event for each stopped worker, so a
   worker's `progress` is only recorded and its `note` waits for the manager's next turn; an `interrupt` kind, such as
-  a `question`, `blocker`, `handoff` or `result`, reaches it at once and starts it while it rests, since a resting
-  manager gets no stop event.
+  a `question`, `blocker`, `handoff` or `result`, reaches it at once and starts it while it rests.
+- **Only silence wakes a manager** (R46.4): 89 of 98 worker-stop wakes in 3 days needed nothing, at $0.20–0.30 each.
+  A stop after a terminal action moves the card and rides the manager's next turn; only a worker that ends with none
+  after its two nudges, or dies mid-turn, wakes it.
+- **Relay to the owner** (R54.2, managers/D43): one owner per store, so work for another domain becomes a card in
+  that domain's ledger, owned by its manager, carrying the user's words, and it starts only on the user's
+  now-or-backlog pick.
+- **The reset list is the app's** (managers/D44, D41): the app already knows the reset time, and a model cannot wait
+  for it without polling, so the app sends the list at the reset and the manager reviews it with the user.
 - **Worker rules live in the domain folder, not the app store** (instruction-scopes plan): a manager's rules for its
   workers are the `worker-rules.md` of each domain on its chains, kept by `decision worker-rules`, so they follow the
   domain through `decision rebind` to a successor or a new manager, a domain's rules are read by every manager of it,
   and the manager's rules tool and the `managers.json` field are gone. The level follows the subject: rules for every
   manager's workers at `managers`, a domain's own at that domain.
-- **A manager tells the user in its chat** (managers/D19): work the user asked for that finishes or takes a major turn reaches the user in the manager's own chat through `tell_user`, even in a turn worker messages alone started, since that turn draws nothing else there. A Stop hook reminds once, and the retro's M55 reports the misses.
-- **Every app message goes through the mailbox, the user's word does not**: stop events, role and link notes, hand-offs
-  and the reminder share one log and one delivery (managers/D16); approval forwards, the form-submit wake and the answer
-  copy carry the user's word, so they stay on chat's user path.
+- **The app posts completion** (managers/D19, D38): work the user asked for that finishes reaches the user in the
+  manager's own chat as the app's completion notice, since the app sees the result arrive and a notice that rests on
+  the manager's memory can be missed. The manager's `tell_user` covers a major turn the board cannot see.
+- **Every app message goes through the mailbox, the user's word does not**: stop events, role and link notes, hand-offs,
+  the reminder and the reset list share one log and one delivery (managers/D16); approval forwards, the form-submit
+  wake and the answer copy carry the user's word, so they stay on chat's user path. Capture records the user's words
+  on a card through the intake tool, never as mail.
 
 ## Out of scope
 

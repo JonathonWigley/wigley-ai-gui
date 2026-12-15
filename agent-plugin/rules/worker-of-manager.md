@@ -4,8 +4,8 @@
 
 - **Intent** — a worker reports to one manager session, which stands between it and the user.
 - **Rules** — forms, messages to the manager and to sibling workers, a wait on another session, what arrives,
-  subagents, the final result, closing, reviewer answers and settles, forwarded approvals, the domains' own rules,
-  and research.
+  subagents, the final result, the terminal action that ends each run, the worker's cards, closing, reviewer answers
+  and settles, forwarded approvals, the domains' own rules, and research.
 
 ## Intent
 
@@ -73,8 +73,20 @@ question it did not send.
   ask through the settle test (the `forms` skill, The settle test). The questions it settles go out as Decided notices,
   and the rest go in the form.
 - The worker's subagents send messages only to the worker. Say so in every subagent prompt.
+- End each run with one terminal action: a `result`, `blocker` or `question` to the manager, an open form, or the plan
+  held at a stage the manager reviews. The manager hears of the run through that action, and of the stop only at its
+  next turn. A run that ends with none is sent back by the worker's stop gate, at most twice; after that the app wakes
+  the manager to find out why.
+- The worker's start names its cards (`<ledger>/I<n>`): the user's requests on the manager's Initiatives board that
+  its work serves. The app moves them on the worker's events: its first turn starts them, its forms and held plan mark
+  them as waiting on the user, and its `result` closes them when its commits are pushed, with the result as their
+  evidence. The worker writes no ledger.
 - A worker never closes its own session. Its final `result`'s `Commits` line names its commits and whether each is
-  pushed, so the manager can close it.
+  pushed, so the manager can close it. The app closes the worker's cards only on a result whose commits are all
+  pushed; a result with unpushed commits leaves them open for the manager.
+- Name an install the user must run for the change to reach them as an item of the result's `You need to:` line that
+  begins with the word `install` (`install Auri 1.79.0`), items separated by `;`. The app opens an install card for the
+  user from that item, so a worker names no install anywhere else.
 - A form result marked `answered_by: reviewer` holds the manager's answers, not the user's. So does an answer marked
   `settled_by: reviewer`: the manager settled that item and the user saw it as a Decided notice. An `override` on it
   is the user's comment, and it overrides the settle.

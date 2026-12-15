@@ -123,12 +123,13 @@ counts against the worker, and a Bash edit in a root the gate first sees, made b
 settles, is in that baseline and so missed. A stop whose read spans a forget or a
 finished turn answers no block and records nothing.
 
-- **Unreported change.** The work changed a root — an agent wrote a file in it, or the root's HEAD or content moved
-  off the window's baseline — and ends with none of: a message to the manager from the worker's main agent since the
-  window began, an open form the worker owns, its own subagents or background tasks still running, a plan box ticked
-  since then, or a hold for its manager's review that the turn's end begins (a plan ready, or a revision held again:
-  the workflow plugin's `reviewerAtTurnEnd`, since the hold comes after the stop; a hold from an earlier turn tells
-  the manager nothing new and does not count).
+- **Silent stop.** The turn ends with no terminal action: none of a message to the manager from the worker's main
+  agent since the window began, an open form the worker owns, a plan box ticked since then, or a hold for its
+  manager's review that the turn's end begins (a plan ready, or a revision held again: the workflow plugin's
+  `reviewerAtTurnEnd`, since the hold comes after the stop; a hold from an earlier turn tells the manager nothing new
+  and does not count). It blocks whether or not the work changed a root, since the manager learns of a run only
+  through its terminal action. A stop while the worker's own subagents or background tasks still run is quiet: no
+  nudge, and no wake of the manager.
 - **Check not passing.** A required kind's state is `failed`, `stale` or `none` in a root the work changed, and the
   worker sent the manager no `blocker` or `question` since then (a worker that asks for help may stop with a failing
   check).
@@ -136,7 +137,7 @@ finished turn answers no block and records nothing.
 The block's reason names each missing item and how to clear it, one line each, then `Stop blocked <n> of 2 by the
 worker stop gate.` `<root>` is the clone's folder name:
 
-- `This work changed <root> and reported nothing: send your manager a result, question or blocker, or tick the plan box.`
+- `This work changed <root> and reported nothing: send your manager a result, question or blocker, or tick the plan box.` (a silent stop that changed no root reads `This turn ended with no result, question or blocker to your manager: send one, or tick the plan box.`)
 - `<kind> is not proven: the last \`<command>\` in <root> at <HH:MM> <reason and fix>`, in place of the lines below
   when the state carries an uncounted run. By reason: `hid its exit code behind a \`|\`, \`;\`, \`||\` or \`&\`. Run
   \`<check>\` again with only \`&&\` after it, or start the line with \`set -o pipefail;\` to pipe its output.`; `ran
@@ -155,7 +156,7 @@ stops with something missing are blocked; the third goes through, and the gate's
 was still missing) rides on the manager's event. A blocked stop's outcome rides there too. The gate keeps an outcome
 until an event carrying that same outcome is sent: a deduped repeat clears nothing, and an outcome set while an
 earlier event's facts were being read waits for the next event. A stop with nothing missing goes through and resets
-the count. Claude Code's own block cap (8 in a row, R44.10) is never reached.
+the count. A let-through silent stop wakes the manager (`docs/features/managers/design.md` § Worker stop events). Claude Code's own block cap (8 in a row, R44.10) is never reached.
 
 **Unjudged stops.** A finished turn (`chat.turnFinished`) reaches the gate before the stop reports do, and tells it
 that the turn's stop went through even when no verdict came back: the hook gave up, the user interrupted, a facts read
@@ -181,18 +182,19 @@ event is built and waited on for 5 s (past that: `Facts not read: timed out.`), 
   and every string literal and comment blanked (`checks/main/code-text.ts`, which maps extensions to syntaxes), so a
   marker a test writes into a fixture string or names in a comment is no skipped test. In a file of any other
   extension the text counts anywhere on the line.
-- `commits`: the commits since the HEAD of the worker's last event that needed the manager (since `base` on the
-  first), newest first, each with its subject and `pushed`, true when a remote branch holds it.
+- `commits`: the commits since the HEAD of the worker's last run-ending `worker-stopped` event, whether or not it
+  needed the manager (since `base` on the first), newest first, each with its subject and `pushed`, true when a remote branch holds it.
 
 and for the worker: `checks`, each required kind's state per root with its last command, time and the changed paths
 that require it; `gate`, the outcome (`nudges`, `letThrough`, `missing`) of the stop the gate last blocked or let
-through, or null when the gate has blocked nothing since the last event sent that needed the manager; and `flagged`,
+through, or null when the gate has blocked nothing since the last run-ending `worker-stopped` event; and `flagged`,
 how many of this worker's events that needed the manager, in a row, carried a flag. `facts` is null when the read
 timed out or failed. An event is **flagged** when a check is not `passed`, a test is deleted or skipped, or the gate
 let the stop through. A deleted or skipped test flags every such event while it lasts, like a check that does not
 pass; nothing remembers which tests an earlier event reported. Unpushed commits flag nowhere, by decision: the event
-shows each commit's push state and the manager judges it. An event that needs no manager (the worker waits on its own
-form or work) carries the facts but leaves the streak and the commit heads as they were, and so does an event whose
+shows each commit's push state and the manager judges it. A run-ending event that needs no manager (the worker handed on through a terminal action) carries the facts and moves
+the commit heads, so the next event's commits are the work done since, but leaves the streak as it was. An event of a
+stop while the worker's own tasks still run carries the facts but leaves the streak and the commit heads as they were, and so does an event whose
 facts read timed out or failed (it does not advance the streak). A held event carries the earlier streak without
 counting itself.
 

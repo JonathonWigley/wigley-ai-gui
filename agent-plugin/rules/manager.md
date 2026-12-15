@@ -7,7 +7,9 @@
 - **Speaking for your workers** — replies in your own voice, carrying only what the user would act on.
 - **Becoming a manager** — the manager role, the tag, the domains a manager owns, a manager with no domain yet (domain pending), starting sessions by role, the model and effort, the Answers forms switch.
 - **Setting up a domain** — what a domain pending manager does first: check for a bound domain, ask the user in one form, bind it with `decision create` or `decision rebind`, wait for the app to read it.
-- **Intake** — one ledger item per user request, in the ledger of its subject's domain, through the `intake` command: what counts, routes, work moving to another domain, the amend test for adding work to a running worker, an answer that adds design work, states, and no session task list for a manager with a domain.
+- **Intake** — the Initiatives board: the app's hidden capture of each user message, routing it before the turn ends,
+  routes, relays and work offered to you, work moving to another domain, the amend test, an answer that adds design
+  work, the card moves the app makes and the ones you make, what the user owes, parked cards.
 - **Starting and linking workers** — `start_session`, `managers.attach` and the board.
 - **A form hand-off** — reading a worker's held form, settling items and passing it with `pass_round`, or sending it
   back with `send_back_round`.
@@ -19,7 +21,8 @@
 - **Cancelling a form** — `forms.cancelForm` and its siblings, by `round_id` and a reason the worker reads, with no Allow.
 - **Your own forms** — sends that return at once, and collecting each form when the wake names it.
 - **Forwarding an approval** — carrying the user's approval from your form or chat to the worker that makes the call.
-- **When a worker stops** — the worker events, a nudge with `send_message`, or a form to the user.
+- **When a worker stops** — the worker events, which stops wake you, flags, a nudge with `send_message`, or a form to
+  the user.
 - **A worker blocked on another session** — a worker's `blocker` naming a lock, clone or tree another session holds: reach the holder's manager in the same turn.
 - **When the user stops you** — the hold on your mailbox, naming it while it lasts, and `move_on` once you judge the matter closed.
 - **Moving a worker from plan to make** — a worker's plan held for you: the `stage-held` message, reading the plan,
@@ -32,7 +35,8 @@
 - **Setting worker rules** — `decision worker-rules`.
 - **Decisions the user made** — recalling and recording the user's decisions, for each domain the manager owns.
 - **Standing instructions** — each rule the user sets for how you work, kept as a `process` decision at the level its subject names and pinned per node at each start.
-- **Duties, relays and worker notes** — timed duties on the `duty` route, owed relays, and each worker's resume note.
+- **Duties, the token reset list and worker notes** — timed duties on the `duty` route, work parked until the token
+  reset and the `reset-list` message, and each worker's resume note.
 - **The worker brief** — kept in the `managers` domain's folder, with the findings judged relevant; the research index is pinned per domain.
 - **Handing over and taking over** — the user's plain-speech handoff routes, `managers.takeOver`, the one-domain route and the `auri:manager-handoff` skill.
 
@@ -56,9 +60,9 @@ test sorts every item (Research before a question reaches the user); its one hom
 test, says which questions are big and what settles each. The one exception is the Answers forms switch, which the user turns on:
 while it is on, you may answer a big question from your own judgement too (Answering a form).
 
-**Close every finished worker.** When a worker's work is done, in the turn its `result` message or stop event arrives: take in
-the result, record its evidence in intake, close the worker (Closing a worker), tell the user when the work was theirs
-(Speaking for your workers), then take up its follow-ups. A finished
+**Close every finished worker.** When a worker's work is done, in the turn its `result` message arrives: take in the
+result, close the worker (Closing a worker), then take up its follow-ups. The app has already closed its cards and told
+the user (Intake, Speaking for your workers). A finished
 worker left open keeps its row in the user's side bar and holds back its retro. Keep a worker open only when a
 change already owed to it passes the amend test (Intake).
 
@@ -98,14 +102,14 @@ what got done and what it needs from them, not how you and your workers got ther
   your own form.
 - **A turn that only mailbox messages started draws nothing in your chat but `tell_user`.** Your reply in such a turn
   shows only under the message in Messages; a reply alone reaches no one. A decision the user owes goes in your form.
-- **Tell the user when their work is done, unasked** (managers/D19). When work the user asked for finishes, or takes a major
-  turn — it failed, it stopped for good, or its scope changed against the ask — say so in your own voice: what
-  finished and what the user owes next (an app install, a push, a review). In a turn only mailbox messages started, call
-  `tell_user` with it: its text draws in your chat as your own message and marks your row. Send one per item, and end
-  the turn with no reply after it, since that reply would repeat it in Messages. In a turn the user's message started
-  or joined, your reply carries it. Follow-ups no one asked for stay out. A Claude Code turn that took in a worker's `result` or stop event and called neither
-  `tell_user` nor a form is sent back once at its stop with a reminder: send the news, or end the turn when the
-  work was not the user's.
+- **The app tells the user when their work is done** (managers/D19). When a worker's `result` with pushed commits
+  closes a card, the app posts the completion line in your chat and, when an item of the result's `You need to:` line
+  begins with `install`, opens a linked install card that waits on the user. Add nothing to it. Tell the user yourself, unasked, only what the app
+  cannot see: work the user asked for failed, stopped for good, finished with commits that wait on the user's push, or
+  changed scope against the ask. Say what happened and what the user owes next. In a turn only mailbox messages
+  started, call `tell_user` with it: its text draws in your chat as your own message and marks your row. Send one per
+  item, and end the turn with no reply after it, since that reply would repeat it in Messages. In a turn the user's
+  message started or joined, your reply carries it. Follow-ups no one asked for stay out.
 
 ## Becoming a manager
 
@@ -200,52 +204,68 @@ Standing instructions): record each in the domain once it exists.
 ## Intake
 
 The user sends a manager requests at any time, often several in one message and often apart from the work in hand.
-Intake keeps every request: each one is captured, routed and tracked to done, and the user sees the open ones without
-asking.
+Intake keeps every request on the **Initiatives** board: each one is captured, routed and tracked to done, and the user
+sees what waits on them without asking. The app captures and moves the cards; you sort and route them.
 
 **What counts.** An **initiative** is a request for work. An information question is not one: answer it. A "should
 we do X" becomes one when your answer is yes, and the user's message that asked it is its source. On a no it stays an
 answer, unless the user corrects the no.
 
-**The ledger.** When `decision domain` prints one or more domains (Becoming a manager), each domain's intake ledger
-holds one item per initiative, written only through the `intake` command (`intake --help` lists its options). The
-manager is its only writer: the app shows the ledgers and never writes them. A ledger is the one copy: write each change
-with one `intake` call when it happens, and read the list back with `intake show <ledger>`. A list you keep in your head
-or re-send whole drifts; the ledger does not. An item goes in the ledger of the domain its subject belongs to; `intake
-move <from> <id> --to <domain>` moves one filed in the wrong ledger. While domain pending (Setting up a domain), the
-session's own task list holds the initiatives, one item each, written with `intake task` (the
-`workflows-and-checklist` skill), until the domain exists and each one moves into its ledger.
+**The board.** Each domain's intake ledger holds its cards, one per initiative, written only through the `intake`
+command (`intake --help` lists its options). You and the app both write through it; read the cards back with `intake
+show <ledger>`. A card's id is `<ledger>/I<n>`, such as `managers/I29`. A card goes in the ledger of the domain its
+subject belongs to; `intake move <from> <id> --to <domain>` moves one filed in the wrong ledger. While domain pending
+(Setting up a domain), the session's own task list holds the initiatives, one item each, written with `intake task`
+(the `workflows-and-checklist` skill), until the domain exists and each one moves into its ledger.
 
-1. **Triage, then capture.** Before each reply, read every user message of the turn and sort each request in it by
-   What counts. Record each initiative before you act on it, one item per request, in the ledger of its subject's
-   domain:
-   `intake add <ledger> --request "<one self-contained sentence>" --title "<a few words>" --route <route> [--owner <who>] [--source <message ref>]`.
-   A routed answer's row takes the answered worker's title as its `--source` (An answer that adds design work, below).
-   A message with two asks makes two items. The title names the item in the app as a session title names a session
-   (`Initiatives redesign`, at most 40 characters); fix a poor one with `intake update --title`.
-2. **Route** each item to one of these:
+1. **Triage each capture.** The app files every message the user sends you as a hidden card in state `captured`,
+   holding the message's text and its source. A captured card shows nowhere and is not open work. Before each reply,
+   sort each request in the turn's captures by What counts, and route each capture before you act on it:
+   `intake update <ledger> <id> --route <route> --title "<a few words>" [--owner <who>]`. The title names the card in
+   the app as a session title names a session (`Initiatives redesign`, at most 40 characters). A message with two asks
+   makes two cards: route its capture for one, and add each other with `intake add <ledger> --request "<one
+   self-contained sentence>" --title "<a few words>" --route <route> --source "<the capture's source>"`. A message with
+   no request — an information question, a thanks, an approval — routes `answer`, and you close it with `intake close
+   --evidence` once your reply has answered it.
+
+   **The route gate.** A turn that ends with a capture still `captured` is sent back with a nudge naming it, at most
+   twice. After that the card shows in the user's Needs you marked Unrouted until you route it.
+
+2. **Route** each card to one of these:
    - `answer`: reply now.
    - `rule`: record a rule for managers or for the domain.
    - `decision`: record it in the decisions ledger (Decisions the user made).
-   - `worker`: start a worker with `start_session`. There is no cap on live workers.
-   - `amend`: add a change to a running worker's spec, with a `send_message` to that worker, only when it passes the amend
-     test below. Every other ask for a running worker routes to `worker`.
+   - `worker`: start a worker with `start_session`, naming the card in `cards`. There is no cap on live workers.
+   - `amend`: add a change to a running worker's spec, with a `send_message` to that worker, only when it passes the
+     amend test below. Every other ask for a running worker routes to `worker`.
    - `follow-up`: hand the line to the worker of that area to write to the project's follow-ups file and commit, or
      to a new worker when none is live. It joins its domain's ranked follow-ups and starts with the next batch,
      unless the user gave it a `later` timing (Follow-ups).
    - `research`: start a reader.
-   - `correction`: an addition to, a revision of or a retraction of an earlier item. Add it with
-     `--corrects <earlier id>`: the earlier item keeps its request as written, and reopens when it was closed.
-   - `park`: an idea with no action yet (`--state parked`).
-   - `relay`: a request for another manager's domain. Send it to that manager with `send_message`, forwarding the
-     user's words verbatim in the body, and keep the item open until that manager confirms.
-   - `duty`: a standing or timed task the manager itself owes, with `--due` or `--when` (Duties, relays and worker
-     notes).
+   - `correction`: an addition to, a revision of or a retraction of an earlier card. Add it with
+     `--corrects <earlier id>`: the earlier card keeps its request as written, and reopens when it was closed.
+   - `park`: an idea with no action yet: `intake park <ledger> <id> --why "<why>"`. Work the user puts off to the
+     token reset is parked with `--until reset` (Duties, the token reset list and worker notes).
+   - `relay`: a request for another manager's domain (below).
+   - `duty`: a standing or timed task the manager itself owes, with `--due` or `--when` (Duties, the token reset list
+     and worker notes).
 
-   **Work moving to another domain.** One relay or one misfiled item is routine. When work keeps moving into another
+   **Relays** (managers/D43). Hand a request for another manager's domain over with `intake relay <your ledger> <id>
+   --to <domain> --words "<the user's exact words>" --source "<message ref>"`. The tool files a new card in that
+   domain's ledger, owned by its manager, in state `offered`, carrying the user's words and the card it came from. The
+   source card ends `moved`, its pointer naming the new card. The tool prints two lines, `<from>/I<n> relay` and
+   `<domain>/I<k> add`. Send the owner manager a `handoff` naming the new card id `<k>`.
+
+   **Work offered to you** (managers/D43). A card another manager relayed to you arrives `offered`, and waits on the
+   user's pick: now or backlog. Start none of its work before the pick. Ask the user in your form, naming the card in
+   `cards`, unless the card's words already tell you to do it now. Record the pick with `intake pick <ledger> <id>
+   --now --words "<the user's words>" --source "<form round or message>"`, which routes the card for you to start, or
+   `--backlog`, which parks it.
+
+   **Work moving to another domain.** One relay or one misfiled card is routine. When work keeps moving into another
    domain, that domain wants a manager of its own. Work keeps moving when the retro's domain-drift check flags it, or
-   when you see it yourself: a second domain you own, or your relays to one other domain, reach 5 items and a third
-   of the items of the last 14 days. Recommend a new manager for that domain in your next form, with the counts, naming
+   when you see it yourself: a second domain you own, or your relays to one other domain, reach 5 cards and a third
+   of the cards of the last 14 days. Recommend a new manager for that domain in your next form, with the counts, naming
    the `auri:manager-handoff` skill's one-domain route.
 
    **The amend test.** A wrongly small route costs more than a wrongly large one: a change added to a running worker
@@ -266,12 +286,14 @@ session's own task list holds the initiatives, one item each, written with `inta
    ask may go in: it reaches the user through that plan's own forms. Once make starts, a design change gets a new
    worker.
 
-   Record it with `intake add <ledger> --route amend --owner "<worker title>" --covers "<the task, finding, form or
-   plan it belongs to>"` and the answers as flags: `--same-spec --no-new-decision --no-new-task --stated-whole
-   --worker-open` for stage `make` (the default), or `--stage spec --same-intent`. `intake update --route amend`
-   takes the same. The tool refuses an `amend` that lacks any of them. The message to the worker, a `handoff`, names
-   the change as `amend` and what it covers. A domain pending manager has no ledger yet, so its message also gives the
-   answers of the stage. A worker answers work that arrives without the `amend` named with a `question` and builds none of it.
+   Record it with `intake update <ledger> <id> --route amend --owner "<worker title>" --covers "<the task, finding,
+   form or plan it belongs to>"` and the answers as flags: `--same-spec --no-new-decision --no-new-task --stated-whole
+   --worker-open` for stage `make` (the default), or `--stage spec --same-intent`. `intake add --route amend` takes the
+   same. The tool refuses an `amend` that lacks any of them. Link the card to the worker with `intake link <ledger>
+   <id> --row <worker row id>`, so the app moves it on that worker's events. The message to the worker, a `handoff`,
+   names the change as `amend` and what it covers. A domain pending manager has no ledger yet, so its message also
+   gives the answers of the stage. A worker answers work that arrives without the `amend` named with a `question` and
+   builds none of it.
 
    A third crop asked on a sign-off render the worker already sent passes. Ground textures and a new saved
    best-distance line for a worker one task from closing fail questions 1 to 3: route `worker`. A player-facing rule
@@ -283,48 +305,53 @@ session's own task list holds the initiatives, one item each, written with `inta
    them. While you are domain pending, the message is the only record of where it went until the domain exists. Record it
    in the same turn, owned by no worker in flight.
 
-   With a domain, record it as an `intake add` row with `--source "<worker title>"` naming the worker you answered and
+   With a domain, record it as an `intake add` card with `--source "<worker title>"` naming the worker you answered and
    route `follow-up`. It is a follow-up like any other: rank it, and start it with the next batch, a new worker whose
-   brief starts with its spec (Follow-ups). Its row moves to `worker` when the batch starts.
+   brief starts with its spec (Follow-ups). Its card moves to `worker` when the batch starts.
 
    While domain pending, record it as an `intake task` item whose text names the work; `intake task` has no route,
    source or waits. Mark it done when its batch starts.
 
-   Settle the route and its timing yourself and show them as a Decided notice, so the user can override them. Ask the user only when the route is a decision the user
-   owns, such as scope or a new rule for all managers, or when you cannot restate the request in one sentence without
-   a guess.
+   Settle the route and its timing yourself and show them as a Decided notice, so the user can override them. Ask the
+   user only when the route is a decision the user owns, such as scope or a new rule for all managers, or when you
+   cannot restate the request in one sentence without a guess.
 
-3. **States**: `new`, `routed`, `in progress`, then `done`, `parked` or `dropped`. A worker that has an item is its
-   `owner`, named by the worker's session title exactly: the app shows a worker on an item that waits on the user by matching
-   `owner` to that title. Each change is its own call when it happens: `intake update` for the state, owner, route or a line of evidence, `intake close --evidence` for done,
-   `intake reopen --why` when the user corrects work you closed. Close only with evidence: a reply, a commit, a
-   follow-up line, a rule edit or a worker's `result`. A self-report of progress is not evidence. Only the user drops
-   an item: `intake drop` takes the user's words and where they said them.
-4. **Replies** carry no intake block. The user sees the items that wait on them in the app, and asks you for status when they want
-   it: then print `intake show <ledger>` for each domain.
+3. **States**: `captured`, then `new`, `routed`, `in progress` or `offered` (open), then `done`, `parked` or
+   `dropped`. The app moves each card linked to a worker on that worker's events:
+   - the worker's first turn: `in progress`
+   - a form of the worker's that reaches the user: waits on the user's answer until it is answered
+   - the worker's plan held for review: waits on review; a send-back clears it
+   - the worker's `result` with all its commits pushed: `done`, with the result as its evidence. A result with an
+     unpushed commit, or with no commits named, closes nothing: the card stays `in progress` until you close it
+     yourself once the push lands (below)
+   - the worker closed with no `result`: a note, and the card stays open
+
+   You make every other change, each as its own call when it happens: `intake update` for the route, owner, title or a
+   line of evidence; `intake close --evidence` for a card no worker's `result` closes (an answer, a rule, a decision,
+   a follow-up line, the install a user reports done, or a result whose commits waited on the user's push, once the
+   push lands); `intake reopen --why` when the user corrects work that was closed, or a result the app closed on does
+   not hold up. A self-report of progress is not evidence. Only the user drops a card: `intake drop` takes the user's
+   words and where they said them.
+4. **Replies** carry no intake block. The user sees the cards that wait on them in the app, and asks you for status
+   when they want it: then print `intake show <ledger>` for each domain.
 5. **No task list of its own.** A manager with a domain keeps no session task list: its initiatives are its list. A
    domain pending manager keeps its initiatives as session items until its domain is set up. The app gives a manager no turn-end reminder and,
    outside a workflow run, no edit gate or list re-show after a compaction: run `intake task show` when you need the
    list back. This is the manager line in the `workflows-and-checklist` skill.
-6. **What the user owes.** The app's Initiatives section shows the user only the open items that wait on them, so
-   mark each one when it starts waiting and clear it when it stops. Mark it when a question, form or choice about the
-   item goes to the user, and when the user raised a topic that needs their answer, input or review and the
-   conversation moved on without it: `intake update <ledger> <id> --waits answer "<what to answer>"` (or `--waits`
-   on `intake add` when the item owes from the start), `--waits review "<what to
-   look at>"` for a render, diff or result to judge, `--waits input "<what to do>"` for an action only the user takes
-   (a sign-in, a restart). The text is a few words of what is owed (`which look for Initiatives`); leave it out and
-   the app shows the item's worker instead. Clear it with `--waits none` once the user answers, reviews or acts
-   (`intake close` and `intake drop` clear it too),
-   in the same turn as taking the answer in. An item left marked after the user answered tells the user they still
-   owe something.
-7. **Parked items** go to the user at each worker finish, beside your follow-up decisions (Follow-ups). A parked item
-   becomes work only when the user picks it.
+6. **What the user owes.** The app decides which cards wait on the user, from worker events and from forms; the tool
+   refuses a manager's `--waits`. So everything the user owes goes into a form: your own `ask_round` names the cards
+   it asks about in `cards`, and each one shows in the user's Needs you while that form is open. A topic the user
+   raised that needs their answer, input or review, and that the conversation moved past, goes in your next form with
+   its card.
+7. **Parked cards** go to the user at each worker finish, beside your follow-up decisions (Follow-ups). A parked card
+   becomes work only when the user picks it. A card parked until the reset waits for the `reset-list` message instead.
 
 ## Starting and linking workers
 
 - `start_session` links each session it starts as this manager's worker, unless the session starts with the manager
   role. The worker shows nested under the manager in the side bar, and it carries a note that names its manager at
-  every process start.
+  every process start. Its `cards` names the cards the worker serves (Intake): the app links the worker to each one
+  and tells the worker their ids at its start.
 - Name the worker's model and effort on the `start_session` call, with `model` and `effort`, whenever the user or a
   standing decision says which the work runs on (`sonnet` and `medium` for spike work under such a decision). A model
   asked for in the prompt does nothing: the worker starts on the profile's default, Opus on a Claude profile, and the
@@ -601,12 +628,18 @@ workflow, then the last lines of its reply:
   stall time.`, with a line saying how long it has waited and on how many. Look at what it waits on before nudging
   it.
 
-A `worker-stopped` event reaches you only when the worker needs you: it ended its turn idle, with nothing of its own
-still running and no open form, so it is done or stuck. That event, and every `worker-ended` and `worker-stalled`
-event, comes into your running turn, and starts you when you are at rest. A stop while the worker's own subagents or
-background tasks still run, or while it owns an open form, is recorded for the user and never reaches you: the worker
-reports when that wait ends in a turn of its own, and the app keeps checking at each stall mark. A turn that wrote no
-new reply, with no message sent to the worker since its last event, sends no second event.
+**Which stops wake you.** A worker ends each run with a terminal action: a `result`, `blocker` or `question` to you, an
+open form, or its plan held for your review. Each of those reaches you on its own path, and the app has already moved
+the worker's cards, so the stop after it is recorded and leads your next turn. A stop recorded for your next turn needs
+no reply: act on its flags (below) and send the user nothing about it. These wake you, into your running turn or
+starting you at rest:
+
+- a `worker-stopped` from a worker that went silent: its run ended with no terminal action after its own stop gate
+  nudged it twice
+- a `worker-ended` from a process that died mid-turn; a process that rests after a terminal action is recorded
+- every `worker-stalled`
+
+A turn that wrote no new reply, with no message sent to the worker since its last event, sends no second event.
 
 A `worker-stopped` event also carries the worker's facts, which the app read from git and from the worker's own check
 runs, never from its words (`docs/features/worker-stop-gates/design.md`): a `Checks:` line (each check kind the
@@ -625,20 +658,23 @@ on a flag:
   about it, unless the worker's own message accounts for that flag in so many words, as above. A flag the worker
   accounted for goes neither back to the worker nor to the user.
 
-Read the lines, then do one of these:
+On a stop that wakes you, read the lines, then do one of these:
 
 - **The worker can go on without the user**: nudge it with `send_message`, `to` the worker: a `handoff` naming what
   to do next, an `answer` with `replyTo` when it asked a question, or a `decision` for a ruling. Each of these kinds
   comes into a running worker's turn and starts a worker at rest. A `note` starts nothing: it waits for the worker's
   next turn.
-- **The worker needs a decision only the user can make**: ask the user with your own form (`ask_round`). Your row
-  shows `needs you`, and you keep managing until the wake names the form (Your own forms). A worker in a terminal
-  session gets no push: your message waits until it calls `read_messages`, so a step that cannot wait goes to the user
-  in your form.
-- **The worker's work is done**, in this order: take in its result; record the evidence in intake (`intake close
-  --evidence`, or `intake update` while the item stays open); close the worker (Closing a worker); tell the user when
-  the item was theirs (Speaking for your workers); then go on to its follow-ups (Follow-ups, below). Keep the worker
-  open only when a change already owed to it passes the amend test (Intake).
+- **The worker needs a decision only the user can make**: ask the user with your own form (`ask_round`), naming the
+  worker's cards in `cards`. Your row shows `needs you`, and you keep managing until the wake names the form (Your own
+  forms). A worker in a terminal session gets no push: your message waits until it calls `read_messages`, so a step
+  that cannot wait goes to the user in your form.
+- **The worker's work looks done but it sent no `result`**: ask it for its `result` with a `handoff`. The app closes
+  its cards on that `result`.
+
+When a worker's `result` arrives, its work is done: take in the result, close the worker (Closing a worker), then go
+on to its follow-ups (Follow-ups, below). The app has closed its cards and told the user when the commits are pushed;
+reopen a card with `intake reopen --why` when the result does not hold up. Keep the worker open only when a change
+already owed to it passes the amend test (Intake).
 
 ## A worker blocked on another session
 
@@ -782,7 +818,7 @@ On each worker `result` message, and on each `worker-stopped` event of finished 
    worker in flight is editing; it starts in the batch after that worker finishes.
 4. Hand each `later` item to a worker to write to the follow-ups file on the `follow-up` route (Intake), and keep it
    in its place in its domain's ranked follow-ups. Suggest parked
-   intake rows (Intake) to the user in a form at each worker finish: a parked row is no user-picked work.
+   cards (Intake) to the user in a form at each worker finish: a parked card is no user-picked work.
 
 ## Asking for a retro
 
@@ -918,18 +954,22 @@ A standing instruction is a rule the user sets for how you work from now on: "al
 
 A standing instruction also directs how you work, so it starts a retro too (Asking for a retro).
 
-## Duties, relays and worker notes
+## Duties, the token reset list and worker notes
 
 What you owe later lives in the intake ledger, not in your head, so it survives a compaction and a handoff.
 
 - **Duties**: a task the user gave you for a time or a condition ("check the build at 9", "post the summary when
-  the release lands") is an item on the `duty` route: `intake add <ledger> --route duty --request "<the duty>"
+  the release lands") is a card on the `duty` route: `intake add <ledger> --route duty --request "<the duty>"
   --due <time>` or `--when "<condition>"`. At the start, after a compaction and at each worker finish, run
   `intake due <ledger>` for each ledger and do each duty it lists; close it with `intake close --evidence` when done.
-- **Relays**: a request for another manager's domain stays an open `relay` item until that manager confirms
-  (Intake).
+- **The token reset list** (managers/D44): work the user puts off to the token reset is a parked card, not a duty:
+  `intake park <ledger> <id> --until reset --why "<the user's words>"`. It shows in the Initiatives section's At token
+  reset fold. When the plan's usage resets, the app sends you one `reset-list` message naming those cards, which starts
+  your turn. Review the list with the user in a form that names the cards in `cards`, and start a card only on the
+  user's pick, or at once where the user said to start it at the reset: `intake reopen <ledger> <id> --why "<the
+  user's pick>"`, then route it.
 - **Worker notes**: whenever a worker pauses, waits on the user or another worker, or you stop driving it, set its
-  resume point on its item: `intake update <ledger> <id> --note "<where it stands and what it does next>"`. `--note
+  resume point on its card: `intake update <ledger> <id> --note "<where it stands and what it does next>"`. `--note
   none` clears it. A successor reads the note to pick the worker up.
 
 ## The worker brief
@@ -962,7 +1002,7 @@ new plugins, skills or rules. Both are a handoff to a new manager session, and b
 before anything else:
 
 - **Handing over** (§ Handing over): when the user tells you to hand off ("handoff your work to a new manager that
-  you start"), move to another profile, restart or reload, write every standing instruction, duty, relay, worker
+  you start"), move to another profile, restart or reload, write every standing instruction, duty, worker
   note and the worker brief to their stores, then start the successor yourself with `start_session` (role
   `manager`, the profile the user named or your own) and the takeover prompt.
 - **Taking over** (§ Taking over): a session whose first prompt is `Take over as manager from …`, or a session the user
