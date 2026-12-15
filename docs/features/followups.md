@@ -264,6 +264,13 @@ Defects seen in a drive run, a transcript or the user's own use.
   transcripts (2026-11-04) carried the kind `invalid_request` and the stop reason `refusal`. A message Claude had begun to
   answer when it refused is already in the conversation, so it is not sent again. Source: the mailbox loop fix in auri
   1.76.0, filed by the Auri Engine manager.
+- **A stale card read can skip a worker's card link** — *needs a feature plan*: when a manager routes a card and then
+  launches a worker before the board watch has re-read, `isNoOp` (`src/plugins/managers/main/board-writer.ts:214`) judges
+  the link against the last watched read. If that read already shows the card captured, offered, done or moved, it skips
+  the link as a no-op, and the worker never gets its card link. The link is sent only at `link` and `restore`
+  (`card-links.ts:47`, `:78`), so nothing retries it, and the loss is silent. The review found it twice; the user has
+  asked for a separate worker to plan a permanent fix (for example judging the move against a fresh read, or keeping the
+  link until the watch confirms it).
 
 ## Harness seams
 
@@ -979,11 +986,63 @@ Duplication and drift with no user-visible defect.
 - **Agent hooks share `decide` and `is_gated` through hook_client** — *agent-ready*: `agent-plugin/scripts/agent-guard`,
   `approval-stop` and their siblings each carry a copy of the same request and gating helpers; move them into the
   shared hook client.
+- **`hold-reminder` and `approval-stop` keep their own Stop hook runner** — *agent-ready*: `route-gate`, `stale-list-gate`
+  and `stop-gate` run through `run_stop_hook` in `agent-plugin/relay/hook_client.py`, while
+  `agent-plugin/scripts/hold-reminder/hook.py` and `approval-stop/hook.py` each keep a copy of the same runner. Let
+  `run_stop_hook` take a request builder and a repeated-stop flag, then move both onto it.
+- **The retro fold reads a ledger item's text, not `intake show --json`** — *agent-ready*: the managers retro fold
+  should read the intake item through `intake show --json` (as a ledger item such as managers #61 is read), so it takes
+  the item's fields as data and not by parsing its printed text.
+- **`chat.turnStarted` could say an app compaction started** — *agent-ready*: `RunStarts`
+  (`src/plugins/managers/main/run-starts.ts:31`, `isOnlyAppCompaction`) infers that a running crossing was an app
+  compaction from the events around it. `chat.turnStarted` could carry an app-compaction flag, so the fact has one
+  source and `RunStarts` stops inferring it.
+- **Design cleanups from the enforced-board review** — *agent-ready*: small items, each one change:
+  - `NeedsYouReason` has two homes; give it one and import it where the other copy sits.
+  - Open folds leak: a fold opened for a row is not closed when the row goes.
+  - The managers store could be a keyed `ManagersStore` rather than loose maps beside each other.
+  - `TurnWork`'s resumed tracker belongs with the turn's other tracking, not beside it.
+  - `firstReceiptsMail` and the held receipt, and a shared ledger refresh, repeat the same read-and-refresh steps in
+    two places; share one.
+  - The Stop hook's `last_assistant_message` is read with no type check; check it before use.
 
 ## Latent defects and tests
 
 Defects with no path to the user today, checks waiting on a live window, and test cleanup. Test cleanup goes last
 because the earlier items rewrite many of these tests anyway.
+
+- **A queued typed message loses its typed flag across an app restart** — *agent-ready*: a message typed while a turn
+  runs is queued with a typed flag, but the flag is not saved with the queue, so after an app restart the message sends
+  as not typed (chat, `src/plugins/chat/main/chat-sessions.ts`). Save the flag with the queued message.
+- **`recordTyped` runs when chat accepts a message, so a queued-then-pulled one stays recorded** — *agent-ready*:
+  `recordTyped` (`src/plugins/chat/main/chat-sessions.ts:448`) records the text at accept. A message the user queues and
+  then pulls back before it sends stays in the typed list. Record at send, or drop the entry on a pull.
+- **The restart reconcile of card waits clears only linked cards** — *agent-ready*: `reconcileFormCardWaits`
+  (`src/plugins/managers/main/start.ts:1790`) clears a card's wait only when the card is linked to a row, so a wait on a
+  card with no link survives a restart. Decide whether unlinked waits clear too, then make it so.
+- **The answer-wait text is emptied while a worker's form is with the user** — *agent-ready*: the line that says what a
+  manager waits for goes blank when a worker's form sits with the user, so the card says nothing about the wait. Keep the
+  text through that state.
+- **A replayed `fileWritten` event reads `inWorkFolder` false** — *agent-ready*: the workflow part judges `inWorkFolder`
+  (`src/plugins/workflow/main/start.ts:812`) before the worktree roots and the pool provider have loaded, so a replayed
+  write is judged outside the work folder (chat's replay, `chat-sessions.ts`). Judge after the roots load, or re-judge
+  the replayed event.
+- **A kept completion notice is not shown on a row restored with `sent: false`** — *agent-ready*: chat's kept notices
+  (`src/plugins/chat/main/chat-sessions.ts`) do not draw on a row restored with `sent: false`, and the `at` times of
+  replayed entries are unchecked for the notice's place, so a notice may sit in the wrong spot. Check both against a
+  restored row.
+- **An install card made before the board change keeps its old "Install: …" title** — *agent-ready*: cards created
+  before the enforced-board run carry the old title; nothing rewrites them. Retitle them at the next board write, or
+  leave them to age out (the user's call if it shows in use).
+- **The stop gate's mail bound moves past an earlier result after a restart** — *needs a decision*: with the run start
+  unknown, the gate (`sentToManager`, `src/plugins/managers/main/stop-gate.ts:440`) counts the worker's mail from the
+  manager's last message to it. A manager note sent into the running turn after a restart moves that bound past an
+  earlier result, so the gate misses it. Decide a bound that survives a restart, for example the turn's start recorded
+  in the managers file.
+- **Sleep and wake refresh may be more reliable from Electron's `powerMonitor`** — *needs a decision*: the managers page
+  refreshes on `visibilitychange` (`src/plugins/managers/page/start.ts:668`) after a sleep. Unchecked theory: sending
+  Electron's `powerMonitor` `resume` event to the page is more reliable than the page's own event. Check against a
+  real sleep before changing it.
 
 - **A list change to an earlier run's task during a run write still leaves the reminder due** — *needs a feature
   plan*: while `intake task run` runs, the workflow watch drops live ledger reads (`run-writer.ts` `writing`), and the
@@ -1524,3 +1583,10 @@ because the earlier items rewrite many of these tests anyway.
   message such as `-m "<type>: x"` as a redirection (refusing a domain commit, or with a stray pathspec letting one
   through), and a program word split by quotes (`g''it push`) slips past both the guard and hook.py's pre-filter.
   Recording which words were quoted closes both.
+- **The drive fake harness cannot drive four enforced-board checks** — *needs a feature plan*: `scripts/drive.mts` with
+  the fake harness cannot stage a background task holding the turn, a live usage reset with a past `resetsAt`, a file
+  write that moves the step chip to Make, or the "wrote with every task pending" nudge. Each was left as a code-read
+  check only. Add a fake mode for each so a live check can run them.
+- **Enforced-board tests not shown failing without their fix** — *agent-ready*: the new `chat-sessions` and `start` rows
+  for kept notices were not run against the code before the fix, and check 3c's second result was driven only after a
+  restart. Revert each fix in turn, show the row fail, and drive 3c's second result before a restart too.
