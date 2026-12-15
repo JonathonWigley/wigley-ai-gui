@@ -40,7 +40,16 @@ plugin reads them).
 
 ## Docs written ahead
 
-<filled at hand-off: the commits holding the doc edits in each repo>
+- ai `7195a65a2` (branch `remove-notices`): `wigley-agents/{AGENTS,WigleyRepos,deciding,decisions,forms,intent}.md`,
+  `wigley-agents/domains/{managers,agent-learning,hill-climb,software-factory}/worker-rules.md`,
+  `domains/managers/worker-brief.md`, every `wigley-agents/factories/*/prompt.md`, the factory scripts' `README.md`,
+  and the wigley skills `clean-up-branches, debug, explain, explore, factory/*, feature, feature-primer/*, make,
+  medium, retro/{SKILL,criteria,daily}, review/{SKILL,triage}, spike, unity-ux-flow`.
+- wigley-ai-gui `0ffd2deb7` (branch `remove-notices`): `AGENTS.md`, `DESIGN.md`, `README.md`,
+  `agent-plugin/rules/{manager,worker-of-manager}.md`, `agent-plugin/skills/{forms,manager-handoff,explain,visuals}/SKILL.md`,
+  `agent-plugin/scripts/{relay,look-checks}/README.md`, `docs/keymap.md`, and
+  `docs/features/{factory,forms-probes,layouts,managers,plugin-framework,scheduled-tasks}/design.md`.
+- Both branches land on `main` at hand-off by `wigley-push`; the Preconditions' tips move to those merges.
 
 ## Mandatory Reads
 
