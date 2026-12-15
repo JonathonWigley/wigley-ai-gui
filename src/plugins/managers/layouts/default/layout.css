@@ -103,7 +103,7 @@
   text-overflow: ellipsis;
 }
 
-/* A card's first line: its id, its title taking the rest, then a Needs you card's reason chip. */
+/* A card's first line: its id, its title taking the rest, then a Needs you card's reason tags. */
 [data-layout-owner='managers'][data-layout='default']
   .managers-initiative-head {
   display: flex;
@@ -117,6 +117,17 @@
   .managers-initiative-title {
   flex: 1 1 0;
   min-width: 0;
+}
+
+/* A Needs you card's tags drop under its title once they no longer fit beside a third of the card. */
+[data-layout-owner='managers'][data-layout='default'] .managers-needs-you-head {
+  flex-wrap: wrap;
+}
+
+[data-layout-owner='managers'][data-layout='default']
+  .managers-needs-you-head
+  .managers-initiative-title {
+  min-width: 33%;
 }
 
 [data-layout-owner='managers'][data-layout='default'] .managers-initiative-id {

@@ -12,7 +12,11 @@ import {
   findAll,
   installFakeDom,
 } from '../../../shared/page/test-dom';
-import type { Initiative, InitiativeWaits } from '../contract';
+import {
+  type Initiative,
+  type InitiativeWaits,
+  UNROUTED_WAITS,
+} from '../contract';
 import { intakeOpen } from '../contract.test-support';
 import defaultLayout from '../layouts/default/layout.js';
 import type { CompleteLayout, Layout } from '../layouts/layout';
@@ -37,7 +41,7 @@ function initiative(
     state,
     open: intakeOpen(state),
     owner: null,
-    waits: null,
+    waits: [],
     updated: '2026-12-02T10:00:00Z',
     rows: [],
     until: null,
@@ -51,8 +55,8 @@ function initiative(
 function waiting(
   kind: InitiativeWaits['kind'],
   text: string | null = null,
-): { waits: InitiativeWaits } {
-  return { waits: { kind, text } };
+): { waits: InitiativeWaits[] } {
+  return { waits: [{ kind, text }] };
 }
 
 // What the fakes answer: the manager sessions, each held one's waiting count, each manager's workers and initiatives,
@@ -208,7 +212,7 @@ function lineTexts(line: FakeElement): string[] {
   return [line.textContent];
 }
 
-// A card as `card <id> <title> [<chip>] (<tooltip>)` (the hold's as `card <summary> (<tooltip>)`) over its from line,
+// A card as `card <id> <title> [<tag>]… (<tooltip>)` (the hold's as `card <summary> (<tooltip>)`) over its from line,
 // each `line <text>` and each `worker <dot> <title> [<chip>]`.
 function groupLineTexts(line: FakeElement): string[] {
   if (line.classList.contains('managers-initiative-group-head')) {
@@ -239,9 +243,10 @@ function headText(head: FakeElement): string {
   }
   const [id] = findAll(head, 'managers-initiative-id');
   const [title] = findAll(head, 'managers-initiative-title');
-  const [chip] = findAll(head, 'ui-tag');
-  const chipText = chip === undefined ? '' : ` [${chip.textContent}]`;
-  return `${id.textContent} ${title.textContent}${chipText}`;
+  const tagsText = findAll(head, 'ui-tag')
+    .map((tag) => ` [${tag.textContent}]`)
+    .join('');
+  return `${id.textContent} ${title.textContent}${tagsText}`;
 }
 
 // What each frame shows, its summary, the runs, which chips live and when each pending timer is due.
@@ -341,8 +346,8 @@ afterEach(() => {
 
 describe('createHubSections', () => {
   // Breaks if the section shows on a worker or after an untag, a card lands in the wrong group or none, a hidden
-  // capture is drawn or counted, a reason chip, the from line or a worker row goes or reads wrong, the hold is not
-  // first or is counted twice, the empty line goes, the fold state leaks across sessions or fold ids, a click opens
+  // capture is drawn or counted, a reason tag, a waits line, the from line or a worker row goes or reads wrong, a card
+  // waiting on two things counts twice, the hold is not first or is counted twice, the empty line goes, the fold state leaks across sessions or fold ids, a click opens
   // nothing, a change draws nothing, a chip subscription outlives its draw, or the midnight timer is left pending, is
   // never armed, fires at the wrong time or redraws nothing.
   it.each<{
@@ -379,7 +384,7 @@ describe('createHubSections', () => {
               initiative('I4', 'offered', waiting('pick')),
               initiative('I5', 'routed', waiting('install')),
               initiative('I6', 'captured', {
-                ...waiting('input'),
+                waits: [UNROUTED_WAITS],
                 unrouted: true,
               }),
             ],
@@ -400,6 +405,41 @@ describe('createHubSections', () => {
                 'card I4 ask I4 [Pick now or backlog] (ask I4)',
                 'card I5 ask I5 [Install] (ask I5)',
                 'card I6 ask I6 [Unrouted] (ask I6)',
+                'line Unrouted: your manager has not sorted this message yet',
+              ],
+            },
+          },
+        },
+      ],
+    },
+    {
+      case: 'a card waiting on two things: both tags and both texts, counted once',
+      world: worldOf({
+        initiatives: new Map([
+          [
+            'm1',
+            [
+              initiative('I1', 'routed', {
+                waits: [
+                  { kind: 'answer', text: 'which look' },
+                  { kind: 'review', text: 'plan ready' },
+                ],
+              }),
+            ],
+          ],
+        ]),
+      }),
+      steps: [],
+      expected: [
+        {
+          sections: {
+            m1: {
+              summary: '1 need you',
+              body: [
+                'head Needs you 1',
+                'card I1 ask I1 [Answer] [Review] (ask I1)',
+                'line Answer: which look',
+                'line Review: plan ready',
               ],
             },
           },

@@ -7,7 +7,7 @@ import { type ManagerBaseInput, managerBase } from './manager-flow';
 function initiative(
   id: string,
   state: Initiative['state'],
-  waits: Initiative['waits'] = null,
+  waits: Initiative['waits'] = [],
 ): Initiative {
   return {
     id: `managers/${id}`,
@@ -26,7 +26,7 @@ function initiative(
   };
 }
 
-const ANSWER: Initiative['waits'] = { kind: 'answer', text: null };
+const ANSWER: Initiative['waits'] = [{ kind: 'answer', text: null }];
 
 const NONE: ManagerBaseInput = {
   initiatives: [],
@@ -70,8 +70,8 @@ describe('managerBase', () => {
         ...NONE,
         initiatives: [
           initiative('I1', 'new', ANSWER),
-          initiative('I2', 'routed', { kind: 'review', text: 'the plan' }),
-          initiative('I3', 'in progress', { kind: 'input', text: null }),
+          initiative('I2', 'routed', [{ kind: 'review', text: 'the plan' }]),
+          initiative('I3', 'in progress', [{ kind: 'input', text: null }]),
           initiative('I4', 'routed', ANSWER),
         ],
       },

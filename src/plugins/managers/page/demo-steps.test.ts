@@ -7,8 +7,8 @@ import { registerDemoSteps } from './demo-steps';
 // The step over fakes: `holds` lists each section `showOnly` holds, and `hubHolds` each hub section `showHubForNow`
 // expands, in order, each dropped at its dispose; `workers` answers `workersOf`; `samples` lists each sample shown by
 // its session, `<session>:stageless` for one with no checklist to draw, dropped at its dispose; `initiatives` lists
-// each manager's shown initiatives as `<manager>: <state> <rows> <title> <waits kind>` lines, rows joined by `,`, `-`
-// for no rows or title and `none` for no waits, each dropped at its dispose; `toggled` lists each row `toggleFold`
+// each manager's shown initiatives as `<manager>: <state> <rows> <title> <waits kinds>` lines, rows joined by `,` and
+// waits kinds by `+`, `-` for no rows or title and `none` for no waits, each dropped at its dispose; `toggled` lists each row `toggleFold`
 // folds or unfolds.
 
 function startManagersStep(workers: Record<string, string[]> = {}) {
@@ -42,7 +42,7 @@ function startManagersStep(workers: Record<string, string[]> = {}) {
     showInitiatives(managerId, shown) {
       const lines = shown.map(
         ({ state, rows, title, waits }) =>
-          `${managerId}: ${state} ${rows.join(',') || '-'} ${title ?? '-'} ${waits?.kind ?? 'none'}`,
+          `${managerId}: ${state} ${rows.join(',') || '-'} ${title ?? '-'} ${waits.map(({ kind }) => kind).join('+') || 'none'}`,
       );
       initiatives.push(lines);
       return {
@@ -105,8 +105,8 @@ function startManagersStep(workers: Record<string, string[]> = {}) {
 
 describe('managers demo steps', () => {
   // Breaks on a step that shows every section, shows another session, keeps a hold or a sample past its end, leaves
-  // a worker with no sample flow to draw its chip, leaves the hub's Initiatives without a card in each state, a review
-  // card on the first worker's row, a card on the second worker's row or a parked one, or expands any other hub
+  // a worker with no sample flow to draw its chip, leaves the hub's Initiatives without a card in each state or a card
+  // waiting on two things, a review card on the first worker's row, a card on the second worker's row or a parked one, or expands any other hub
   // section.
   it('enter_HoldsTheSectionAndShowsEachWorkersSample', async () => {
     const { step, holds, hubHolds, activated, samples, initiatives } =
@@ -146,6 +146,7 @@ describe('managers demo steps', () => {
           'b1: in progress w1 Enforced board plan review',
           'b1: routed - Install the app 1.77.0 install',
           'b1: captured - Check the nightly build logs input',
+          'b1: routed - Board card moves answer+review',
           'b1: in progress w1 Worker status fix none',
           'b1: routed w2 Follow-up rules revisit none',
           'b1: parked - Queue the weekly retro none',

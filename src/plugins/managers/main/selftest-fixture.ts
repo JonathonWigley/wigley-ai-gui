@@ -61,7 +61,7 @@ export function withStandInIntake<
   };
 }
 
-// Answers `ledgers --json` (version 1) and `show <ledger> --json` (version 2) as `intake` does, for the one fixture
+// Answers `ledgers --json` (version 1) and `show <ledger> --json` (version 3) as `intake` does, for the one fixture
 // domain; `show` of any other ledger exits 2, as `intake` does for a ledger it does not know. Every write command exits
 // 0 and appends its argument list as one JSON line to `writes.jsonl` beside the ledger, changing nothing `show` prints;
 // `capture` prints `I<n> add`, n one more than the captures already written.
@@ -94,7 +94,7 @@ def main(args):
         if args[1] != LEDGER:
             print("self-test intake: unknown ledger " + args[1], file=sys.stderr)
             return 2
-        print(json.dumps({"version": 2, "ledger": LEDGER,
+        print(json.dumps({"version": 3, "ledger": LEDGER,
                           "manager_session": MANAGER, "items": [],
                           "renamed": []}))
         return 0

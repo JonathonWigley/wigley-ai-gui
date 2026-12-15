@@ -113,19 +113,49 @@ const NEEDS_YOU_CARDS: NeedsYouCardInput[] = [
     id: 'I52',
     title: 'Retro build',
     request: 'Check the stop hook in the retro build',
-    reason: 'pick',
-    reasonText: 'Pick now or backlog',
+    reasons: [
+      {
+        reason: 'pick',
+        reasonText: 'Pick now or backlog',
+        waitsText: 'before the weekly retro',
+      },
+    ],
     from: 'from Agent Learning',
-    waitsText: 'before the weekly retro',
   },
   {
     id: 'I47',
     title: 'Install 1.77.0',
     request: 'Install the app 1.77.0',
-    reason: 'install',
-    reasonText: 'Install',
+    reasons: [{ reason: 'install', reasonText: 'Install', waitsText: null }],
     from: null,
-    waitsText: null,
+  },
+];
+
+// A relayed card waiting on an answer and a review, and an unrouted card that also waits on an answer.
+const SEVERAL_REASONS_CARDS: NeedsYouCardInput[] = [
+  {
+    id: 'I54',
+    title: 'Board card moves',
+    request: 'Move the board cards',
+    reasons: [
+      { reason: 'answer', reasonText: 'Answer', waitsText: 'which look' },
+      { reason: 'review', reasonText: 'Review', waitsText: 'plan ready' },
+    ],
+    from: 'from Agent Learning',
+  },
+  {
+    id: 'I53',
+    title: 'Nightly logs',
+    request: 'Check the nightly build logs',
+    reasons: [
+      { reason: 'answer', reasonText: 'Answer', waitsText: 'which build' },
+      {
+        reason: 'unrouted',
+        reasonText: 'Unrouted',
+        waitsText: 'Unrouted: your manager has not sorted this message yet',
+      },
+    ],
+    from: null,
   },
 ];
 
@@ -186,8 +216,9 @@ describe('default managers layout', () => {
   });
 
   // Breaks if the stop hold is not drawn first, a group head joins its label and count or counts wrong, a card loses
-  // its id, title, request tooltip or reason chip (or the chip's warning tone), the from line or waits text goes or
-  // swaps, a worker row loses its dot, title, chip or click, the empty line goes or draws beside the hold or a Needs
+  // its id, title, request tooltip or a reason tag (or the tag's warning tone), a Needs you head loses its wrapping
+  // class, the from line or a waits line goes or swaps, a lone reason's line is led by its tag's word, one of several is
+  // not, or a line already led is led twice, a worker row loses its dot, title, chip or click, the empty line goes or draws beside the hold or a Needs
   // you card, an empty group draws a head, a fold starts open, a zero-count fold draws, or an open fold's items land
   // anywhere but under its own row.
   it.each<{ case: string; input: InitiativesInput; expected: string[] }>([
@@ -205,14 +236,14 @@ describe('default managers layout', () => {
         '     span:Needs you',
         '    managers-initiative-group-count span:2',
         '  managers-initiative div: title=Check the stop hook in the retro build',
-        '    managers-initiative-head div:',
+        '    managers-initiative-head managers-needs-you-head div:',
         '      managers-initiative-id span:I52',
         '      managers-initiative-title span:Retro build',
         '       tag:warning:Pick now or backlog',
         '    managers-initiative-from div:from Agent Learning',
         '    managers-initiative-line div:before the weekly retro',
         '  managers-initiative div: title=Install the app 1.77.0',
-        '    managers-initiative-head div:',
+        '    managers-initiative-head managers-needs-you-head div:',
         '      managers-initiative-id span:I47',
         '      managers-initiative-title span:Install 1.77.0',
         '       tag:warning:Install',
@@ -232,6 +263,38 @@ describe('default managers layout', () => {
         '    managers-initiative-head div:',
         '      managers-initiative-id span:I31',
         '      managers-initiative-title span:Rules revisit',
+      ],
+    },
+    {
+      case: 'cards waiting on several things: a tag each in order, then the from line, then a led line each',
+      input: {
+        held: null,
+        needsYou: needsYou(SEVERAL_REASONS_CARDS),
+        inProgress: inProgress([]),
+        folds: NO_FOLDS,
+      },
+      expected: [
+        'managers-initiative-group div:',
+        '  managers-initiative-group-head div:',
+        '     span:Needs you',
+        '    managers-initiative-group-count span:2',
+        '  managers-initiative div: title=Move the board cards',
+        '    managers-initiative-head managers-needs-you-head div:',
+        '      managers-initiative-id span:I54',
+        '      managers-initiative-title span:Board card moves',
+        '       tag:warning:Answer',
+        '       tag:warning:Review',
+        '    managers-initiative-from div:from Agent Learning',
+        '    managers-initiative-line div:Answer: which look',
+        '    managers-initiative-line div:Review: plan ready',
+        '  managers-initiative div: title=Check the nightly build logs',
+        '    managers-initiative-head managers-needs-you-head div:',
+        '      managers-initiative-id span:I53',
+        '      managers-initiative-title span:Nightly logs',
+        '       tag:warning:Answer',
+        '       tag:warning:Unrouted',
+        '    managers-initiative-line div:Answer: which build',
+        '    managers-initiative-line div:Unrouted: your manager has not sorted this message yet',
       ],
     },
     {
@@ -299,7 +362,7 @@ describe('default managers layout', () => {
         '     span:Needs you',
         '    managers-initiative-group-count span:1',
         '  managers-initiative div: title=Install the app 1.77.0',
-        '    managers-initiative-head div:',
+        '    managers-initiative-head managers-needs-you-head div:',
         '      managers-initiative-id span:I47',
         '      managers-initiative-title span:Install 1.77.0',
         '       tag:warning:Install',

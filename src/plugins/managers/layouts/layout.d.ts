@@ -67,18 +67,24 @@ export type NeedsYouReason =
   | 'install'
   | 'unrouted';
 
+// One thing a card waits on from the user: `reason` why it needs the user, `reasonText` that reason in words
+// (`Pick now or backlog`), and `waitsText` what it waits on in words, null for none.
+export interface NeedsYouReasonInput {
+  reason: NeedsYouReason;
+  reasonText: string;
+  waitsText: string | null;
+}
+
 // A card that needs the user: `id` its item id (`I52`); `title` its short title, the request itself when it has none;
-// `request` the user's request in full; `reason` why it needs the user and `reasonText` that reason in words
-// (`Pick now or backlog`); `from` the line naming the manager a relayed card came from (`from Agent Learning`), null
-// for none; `waitsText` what it waits on in words, null for none.
+// `request` the user's request in full; `reasons` each thing it waits on, at least one, in the tool's order of kinds
+// (answer, review, input, install, pick), an unrouted card's `unrouted` in its `input`'s place; `from` the line naming
+// the manager a relayed card came from (`from Agent Learning`), null for none.
 export interface NeedsYouCardInput {
   id: string;
   title: string;
   request: string;
-  reason: NeedsYouReason;
-  reasonText: string;
+  reasons: readonly NeedsYouReasonInput[];
   from: string | null;
-  waitsText: string | null;
 }
 
 // An open card that waits on nothing: `id`, `title` and `request` as a Needs you card's; `workers` the manager's

@@ -61,7 +61,7 @@ function sampleInitiative(
     state,
     open: isOpenState(state),
     owner: null,
-    waits: null,
+    waits: [],
     updated: '2026-12-02T09:00:00Z',
     rows: [],
     until: null,
@@ -81,7 +81,7 @@ function sampleInitiatives(
   const rowsAt = (index: number) => workerIds.slice(index, index + 1);
   return [
     sampleInitiative('I52', 'Retro build: stop-hook check', 'offered', {
-      waits: { kind: 'pick', text: null },
+      waits: [{ kind: 'pick', text: null }],
       origin: {
         ledger: 'agent-learning',
         id: cardIdOf('agent-learning', 'I12'),
@@ -89,15 +89,21 @@ function sampleInitiatives(
       },
     }),
     sampleInitiative('I29', 'Enforced board plan', 'in progress', {
-      waits: { kind: 'review', text: null },
+      waits: [{ kind: 'review', text: null }],
       rows: rowsAt(0),
     }),
     sampleInitiative('I47', 'Install the app 1.77.0', 'routed', {
-      waits: { kind: 'install', text: null },
+      waits: [{ kind: 'install', text: null }],
     }),
     sampleInitiative('I53', 'Check the nightly build logs', 'captured', {
-      waits: UNROUTED_WAITS,
+      waits: [UNROUTED_WAITS],
       unrouted: true,
+    }),
+    sampleInitiative('I54', 'Board card moves', 'routed', {
+      waits: [
+        { kind: 'answer', text: 'Board card moves: who decides' },
+        { kind: 'review', text: 'plan ready for review' },
+      ],
     }),
     sampleInitiative('I48', 'Worker status fix', 'in progress', {
       rows: rowsAt(0),

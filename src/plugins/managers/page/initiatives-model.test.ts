@@ -4,6 +4,7 @@ import {
   type InitiativeWaitsKind,
   needYouCount,
   needsYou,
+  UNROUTED_WAITS,
 } from '../contract';
 import { intakeOpen } from '../contract.test-support';
 import {
@@ -17,7 +18,7 @@ function initiative(
   id: string,
   state: Initiative['state'],
   owner: string | null = null,
-  waits: InitiativeWaitsKind | null = 'answer',
+  waits: readonly InitiativeWaitsKind[] = ['answer'],
 ): Initiative {
   return {
     id,
@@ -26,7 +27,7 @@ function initiative(
     state,
     open: intakeOpen(state),
     owner,
-    waits: waits === null ? null : { kind: waits, text: null },
+    waits: waiting(...waits),
     updated: '2026-12-02T10:00:00Z',
     rows: [],
     until: null,
@@ -42,11 +43,11 @@ function card(
   state: Initiative['state'],
   fields: Partial<Initiative> = {},
 ): Initiative {
-  return { ...initiative(`managers/${name}`, state, null, null), ...fields };
+  return { ...initiative(`managers/${name}`, state, null, []), ...fields };
 }
 
-function waiting(kind: InitiativeWaitsKind): Initiative['waits'] {
-  return { kind, text: null };
+function waiting(...kinds: InitiativeWaitsKind[]): Initiative['waits'] {
+  return kinds.map((kind) => ({ kind, text: null }));
 }
 
 const SINCE = new Date(2026, 11, 14).getTime();
@@ -59,22 +60,28 @@ describe('needsYou', () => {
     state: Initiative['state'];
     open: boolean;
     unrouted?: boolean;
-    waits: InitiativeWaitsKind | null;
+    waits: InitiativeWaitsKind[];
     expected: boolean;
   }>([
-    { state: 'routed', open: true, waits: 'review', expected: true },
-    { state: 'routed', open: true, waits: null, expected: false },
-    { state: 'parked', open: false, waits: 'answer', expected: false },
-    { state: 'in progress', open: false, waits: 'input', expected: false },
+    { state: 'routed', open: true, waits: ['review'], expected: true },
+    {
+      state: 'routed',
+      open: true,
+      waits: ['answer', 'review'],
+      expected: true,
+    },
+    { state: 'routed', open: true, waits: [], expected: false },
+    { state: 'parked', open: false, waits: ['answer'], expected: false },
+    { state: 'in progress', open: false, waits: ['input'], expected: false },
     {
       state: 'captured',
       open: false,
       unrouted: true,
-      waits: 'input',
+      waits: ['answer', 'input'],
       expected: true,
     },
-    { state: 'captured', open: false, waits: 'input', expected: false },
-    { state: 'moved', open: false, waits: 'answer', expected: false },
+    { state: 'captured', open: false, waits: ['input'], expected: false },
+    { state: 'moved', open: false, waits: ['answer'], expected: false },
   ])(
     'needsYou ($state, open $open, unrouted $unrouted, waits $waits)',
     ({ state, open, unrouted = false, waits, expected }) => {
@@ -88,12 +95,12 @@ describe('needsYou', () => {
     expect(
       needYouCount([
         initiative('managers/I1', 'new'),
-        initiative('managers/I2', 'routed', null, null),
-        initiative('managers/I3', 'in progress', null, 'review'),
+        initiative('managers/I2', 'routed', null, []),
+        initiative('managers/I3', 'in progress', null, ['review']),
         initiative('managers/I4', 'parked'),
         initiative('managers/I5', 'done'),
         {
-          ...initiative('managers/I6', 'captured', null, 'input'),
+          ...initiative('managers/I6', 'captured', null, ['input']),
           unrouted: true,
         },
       ]),
@@ -102,7 +109,8 @@ describe('needsYou', () => {
 });
 
 describe('initiativesModel', () => {
-  // Breaks if a card lands in two buckets or a wrong one, a reason is read from `waits` on an unrouted capture, a
+  // Breaks if a card lands in two buckets or a wrong one, a card shows one reason for several waits or leaves their
+  // order, the unrouted mark is read as `input` on an unrouted capture or as `unrouted` on a routed card, a
   // hidden capture shows, a worker row outside the manager's present ones is kept or the link order is lost, parked
   // cards split on anything but `until`, Done today reads `updated` or misses its edge at `since`, or a bucket leaves
   // ledger order.
@@ -110,7 +118,7 @@ describe('initiativesModel', () => {
     case: string;
     cards: Initiative[];
     expected: {
-      needsYou?: [string, NeedsYouReason][];
+      needsYou?: [string, NeedsYouReason[]][];
       inProgress?: [string, string[]][];
       atReset?: string[];
       parked?: string[];
@@ -122,15 +130,36 @@ describe('initiativesModel', () => {
       cards: [
         card('I1', 'routed', { waits: waiting('review') }),
         card('I2', 'offered', { waits: waiting('pick') }),
-        card('I3', 'captured', { waits: waiting('input'), unrouted: true }),
+        card('I3', 'captured', {
+          waits: [UNROUTED_WAITS],
+          unrouted: true,
+        }),
         card('I4', 'in progress', { waits: waiting('install') }),
       ],
       expected: {
         needsYou: [
-          ['managers/I1', 'review'],
-          ['managers/I2', 'pick'],
-          ['managers/I3', 'unrouted'],
-          ['managers/I4', 'install'],
+          ['managers/I1', ['review']],
+          ['managers/I2', ['pick']],
+          ['managers/I3', ['unrouted']],
+          ['managers/I4', ['install']],
+        ],
+      },
+    },
+    {
+      case: 'reasons',
+      cards: [
+        card('I1', 'routed', { waits: waiting('answer', 'review') }),
+        card('I2', 'captured', {
+          waits: [{ kind: 'answer', text: null }, UNROUTED_WAITS],
+          unrouted: true,
+        }),
+        card('I3', 'routed', { waits: [UNROUTED_WAITS] }),
+      ],
+      expected: {
+        needsYou: [
+          ['managers/I1', ['answer', 'review']],
+          ['managers/I2', ['answer', 'unrouted']],
+          ['managers/I3', ['input']],
         ],
       },
     },
@@ -194,8 +223,8 @@ describe('initiativesModel', () => {
       ],
       expected: {
         needsYou: [
-          ['managers/I5', 'answer'],
-          ['managers/I1', 'pick'],
+          ['managers/I5', ['answer']],
+          ['managers/I1', ['pick']],
         ],
         inProgress: [
           ['managers/I2', ['w1']],
@@ -210,9 +239,9 @@ describe('initiativesModel', () => {
     const model = initiativesModel(cards, ['w1', 'w2'], SINCE);
 
     expect({
-      needsYou: model.needsYou.map(({ initiative: { id }, reason }) => [
+      needsYou: model.needsYou.map(({ initiative: { id }, reasons }) => [
         id,
-        reason,
+        reasons,
       ]),
       inProgress: model.inProgress.map(
         ({ initiative: { id }, workerRowIds }) => [id, workerRowIds],

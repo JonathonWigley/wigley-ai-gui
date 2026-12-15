@@ -65,7 +65,7 @@ function renamedShowResult(
 ) {
   return ok(
     JSON.stringify({
-      version: 2,
+      version: 3,
       ledger,
       manager_session: `${ledger} manager`,
       items: ids.map((id) => ({
@@ -297,17 +297,17 @@ describe('createInitiativesWatch', () => {
       ],
     },
     {
-      case: 'version 1 shows nothing, logged once',
+      case: 'version 2 shows nothing, logged once',
       setup: (processes) =>
         processes.script(
           'intake',
           showArgs('harness'),
-          ok(JSON.stringify({ version: 1 })),
+          ok(JSON.stringify({ version: 2 })),
         ),
       act: ({ change }) => change('harness/intake.jsonl'),
       runs: [...START_RUNS, 'show harness'],
       shown: { factory: ['Request F1'] },
-      logs: ['intake show harness has version 1; showing nothing'],
+      logs: ['intake show harness has version 2; showing nothing'],
     },
     {
       case: 'no program retries in a minute',
@@ -392,7 +392,7 @@ describe('createInitiativesWatch', () => {
         processes.script(
           'intake',
           showArgs('harness'),
-          ok('{"version": 2, "le'),
+          ok('{"version": 3, "le'),
         );
         change('harness/intake.jsonl');
       },
@@ -972,7 +972,7 @@ function initiative(card: CardId): Initiative {
     state: 'routed',
     open: true,
     owner: null,
-    waits: null,
+    waits: [],
     updated: '2026-12-02T10:00:00Z',
     rows: [],
     until: null,

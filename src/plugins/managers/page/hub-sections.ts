@@ -233,14 +233,16 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
       held: heldInput(deps.heldOf(managerId)),
       needsYou: {
         title: 'Needs you',
-        items: model.needsYou.map(({ initiative, reason }) => ({
+        items: model.needsYou.map(({ initiative, reasons }) => ({
           id: cardItemId(initiative),
           title: initiativeTitle(initiative),
           request: initiative.text,
-          reason,
-          reasonText: REASON_TEXTS[reason],
+          reasons: initiative.waits.map(({ text }, index) => ({
+            reason: reasons[index],
+            reasonText: REASON_TEXTS[reasons[index]],
+            waitsText: text,
+          })),
           from: fromOf(initiative),
-          waitsText: initiative.waits?.text ?? null,
         })),
       },
       inProgress: {

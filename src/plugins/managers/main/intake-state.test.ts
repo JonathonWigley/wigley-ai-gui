@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Initiative } from '../contract';
+import type { Initiative, InitiativeWaits } from '../contract';
 import {
   type LedgerRenumber,
   type LedgersRead,
@@ -35,7 +35,7 @@ function item(id: string, fields: Record<string, unknown> = {}) {
 
 function showText(
   items: unknown,
-  version: unknown = 2,
+  version: unknown = 3,
   ledger = 'harness',
   fields: Record<string, unknown> = {},
 ): string {
@@ -61,7 +61,7 @@ function initiative(
     state: 'routed',
     open: true,
     owner: null,
-    waits: null,
+    waits: [],
     updated: '2026-12-02T10:00:00Z',
     rows: [],
     until: null,
@@ -214,8 +214,9 @@ describe('readLedgers', () => {
 });
 
 describe('readLedgerShow', () => {
-  // Breaks if a bad item drops the whole ledger, `request` is not the text, an empty title or waits text is kept, or a
-  // bad title or waits passes.
+  // Breaks if a bad item drops the whole ledger, `request` is not the text, an empty title or waits text is kept, a
+  // bad title or waits passes, the waits leave the tool's kind order, an unknown kind fails the item, or a second entry
+  // of a kind replaces the first.
   it.each<{ case: string; stdout: string; read: LedgerShowRead }>([
     {
       case: 'ok',
@@ -236,7 +237,7 @@ describe('readLedgerShow', () => {
     {
       case: 'items missing',
       stdout: JSON.stringify({
-        version: 2,
+        version: 3,
         ledger: 'harness',
         manager_session: 'Harness',
       }),
@@ -290,9 +291,9 @@ describe('readLedgerShow', () => {
       ),
     },
     {
-      case: 'title and waits missing are null',
-      stdout: showText([item('I1', { title: undefined, waits: undefined })]),
-      read: shown([initiative('I1', { title: null, waits: null })]),
+      case: 'title missing is null',
+      stdout: showText([item('I1', { title: undefined })]),
+      read: shown([initiative('I1', { title: null })]),
     },
     {
       case: 'a title is kept, an empty one is null',
@@ -314,38 +315,108 @@ describe('readLedgerShow', () => {
       ),
     },
     {
+      case: 'waits empty, null or missing read as none',
+      stdout: showText([
+        item('I1', { waits: [] }),
+        item('I2', { waits: null }),
+        item('I3', { waits: undefined }),
+      ]),
+      read: shown([initiative('I1'), initiative('I2'), initiative('I3')]),
+    },
+    {
       case: 'each waits kind, with and without text',
       stdout: showText([
-        item('I1', { waits: { kind: 'answer', text: 'Which branch' } }),
-        item('I2', { waits: { kind: 'answer' } }),
-        item('I3', { waits: { kind: 'review', text: 'The plan' } }),
-        item('I4', { waits: { kind: 'review', text: null } }),
-        item('I5', { waits: { kind: 'input', text: 'An API key' } }),
-        item('I6', { waits: { kind: 'input', text: '' } }),
+        item('I1', { waits: [{ kind: 'answer', text: 'Which branch' }] }),
+        item('I2', { waits: [{ kind: 'answer' }] }),
+        item('I3', { waits: [{ kind: 'review', text: 'The plan' }] }),
+        item('I4', { waits: [{ kind: 'review', text: null }] }),
+        item('I5', { waits: [{ kind: 'input', text: 'An API key' }] }),
+        item('I6', { waits: [{ kind: 'input', text: '' }] }),
+        item('I7', { waits: [{ kind: 'install', text: 'Auri 1.80.0' }] }),
+        item('I8', { waits: [{ kind: 'pick', text: null }] }),
       ]),
       read: shown([
-        initiative('I1', { waits: { kind: 'answer', text: 'Which branch' } }),
-        initiative('I2', { waits: { kind: 'answer', text: null } }),
-        initiative('I3', { waits: { kind: 'review', text: 'The plan' } }),
-        initiative('I4', { waits: { kind: 'review', text: null } }),
-        initiative('I5', { waits: { kind: 'input', text: 'An API key' } }),
-        initiative('I6', { waits: { kind: 'input', text: null } }),
+        initiative('I1', { waits: [{ kind: 'answer', text: 'Which branch' }] }),
+        initiative('I2', { waits: [{ kind: 'answer', text: null }] }),
+        initiative('I3', { waits: [{ kind: 'review', text: 'The plan' }] }),
+        initiative('I4', { waits: [{ kind: 'review', text: null }] }),
+        initiative('I5', { waits: [{ kind: 'input', text: 'An API key' }] }),
+        initiative('I6', { waits: [{ kind: 'input', text: null }] }),
+        initiative('I7', { waits: [{ kind: 'install', text: 'Auri 1.80.0' }] }),
+        initiative('I8', { waits: [{ kind: 'pick', text: null }] }),
+      ]),
+    },
+    {
+      case: 'waits printed out of kind order read back in kind order',
+      stdout: showText([
+        item('I1', {
+          waits: [
+            { kind: 'pick', text: null },
+            { kind: 'review', text: 'plan ready' },
+            { kind: 'answer', text: 'which look' },
+          ],
+        }),
+      ]),
+      read: shown([
+        initiative('I1', {
+          waits: [
+            { kind: 'answer', text: 'which look' },
+            { kind: 'review', text: 'plan ready' },
+            { kind: 'pick', text: null },
+          ],
+        }),
+      ]),
+    },
+    {
+      case: 'an unknown waits kind is dropped, the item kept',
+      stdout: showText([
+        item('I1', {
+          waits: [
+            { kind: 'approve', text: 'x' },
+            { kind: 'input', text: 'An API key' },
+          ],
+        }),
+      ]),
+      read: shown([
+        initiative('I1', { waits: [{ kind: 'input', text: 'An API key' }] }),
+      ]),
+    },
+    {
+      case: 'a second entry of one kind is dropped, the first kept',
+      stdout: showText([
+        item('I1', {
+          waits: [
+            { kind: 'review', text: 'first' },
+            { kind: 'answer', text: null },
+            { kind: 'review', text: 'second' },
+          ],
+        }),
+      ]),
+      read: shown([
+        initiative('I1', {
+          waits: [
+            { kind: 'answer', text: null },
+            { kind: 'review', text: 'first' },
+          ],
+        }),
       ]),
     },
     {
       case: 'a bad waits is skipped',
       stdout: showText([
-        item('I1', { waits: { kind: 'approve', text: null } }),
-        item('I2', { waits: 'answer' }),
-        item('I3', { waits: { kind: 'review', text: 3 } }),
-        item('I4'),
+        item('I1', { waits: { kind: 'answer', text: null } }),
+        item('I2', { waits: ['answer'] }),
+        item('I3', { waits: [{ kind: 'review', text: 3 }] }),
+        item('I4', { waits: [{ kind: 7, text: null }] }),
+        item('I5'),
       ]),
       read: shown(
-        [initiative('I4')],
+        [initiative('I5')],
         [
-          'items.0.waits.kind is not one of answer, review, input, pick, install',
-          'items.1.waits is not an object or null',
-          'items.2.waits.text is not a string or null',
+          'items.0.waits is not a list or null',
+          'items.1.waits.0 is not an object',
+          'items.2.waits.0.text is not a string or null',
+          'items.3.waits.0.kind is not a string',
         ],
       ),
     },
@@ -356,26 +427,49 @@ describe('readLedgerShow', () => {
   const managers = (
     items: unknown[],
     fields: Record<string, unknown> = {},
-  ): string => showText(items, 2, 'managers', fields);
+  ): string => showText(items, 3, 'managers', fields);
   const card = (id: string, fields: Partial<Initiative> = {}): Initiative =>
     initiative(id, fields, 'managers');
-  const UNROUTED = { kind: 'input', text: 'Unrouted: x' } as const;
+  const UNROUTED: InitiativeWaits = { kind: 'input', text: 'Unrouted: x' };
+  const ANSWER: InitiativeWaits = { kind: 'answer', text: 'which look' };
 
-  // Breaks if the card id is not `<ledger>/<id>`, a version 1 show still reads, `unrouted` holds for any waits but the
-  // route gate's or on an open card, a new field's default or bad value passes through, or a bad `renamed` drops the
-  // items.
+  // Breaks if the card id is not `<ledger>/<id>`, a version 2 show still reads, `unrouted` holds for any waits but the
+  // route gate's or on an open card, or misses the route gate's among other entries, a new field's default or bad value
+  // passes through, or a bad `renamed` drops the items.
   it.each<{ case: string; stdout: string; read: LedgerShowRead }>([
     {
       case: 'captured with the unrouted waits',
       stdout: managers([
-        item('I7', { state: 'captured', open: false, waits: UNROUTED }),
+        item('I7', { state: 'captured', open: false, waits: [UNROUTED] }),
       ]),
       read: shown(
         [
           card('I7', {
             state: 'captured',
             open: false,
-            waits: UNROUTED,
+            waits: [UNROUTED],
+            unrouted: true,
+          }),
+        ],
+        [],
+        'managers',
+      ),
+    },
+    {
+      case: 'captured with the unrouted waits after another kind',
+      stdout: managers([
+        item('I7', {
+          state: 'captured',
+          open: false,
+          waits: [UNROUTED, ANSWER],
+        }),
+      ]),
+      read: shown(
+        [
+          card('I7', {
+            state: 'captured',
+            open: false,
+            waits: [ANSWER, UNROUTED],
             unrouted: true,
           }),
         ],
@@ -389,7 +483,7 @@ describe('readLedgerShow', () => {
         item('I7', {
           state: 'captured',
           open: false,
-          waits: { kind: 'input', text: 'other' },
+          waits: [ANSWER, { kind: 'input', text: 'other' }],
         }),
         item('I8', { state: 'captured', open: false }),
       ]),
@@ -398,7 +492,7 @@ describe('readLedgerShow', () => {
           card('I7', {
             state: 'captured',
             open: false,
-            waits: { kind: 'input', text: 'other' },
+            waits: [ANSWER, { kind: 'input', text: 'other' }],
           }),
           card('I8', { state: 'captured', open: false }),
         ],
@@ -408,8 +502,8 @@ describe('readLedgerShow', () => {
     },
     {
       case: 'the unrouted waits on an open card is not unrouted',
-      stdout: managers([item('I7', { waits: UNROUTED })]),
-      read: shown([card('I7', { waits: UNROUTED })], [], 'managers'),
+      stdout: managers([item('I7', { waits: [UNROUTED] })]),
+      read: shown([card('I7', { waits: [UNROUTED] })], [], 'managers'),
     },
     {
       case: 'moved reads, not open',
@@ -448,7 +542,7 @@ describe('readLedgerShow', () => {
       stdout: managers([
         item('I7', {
           state: 'offered',
-          waits: { kind: 'pick', text: 'now or backlog' },
+          waits: [{ kind: 'pick', text: 'now or backlog' }],
           rows: ['w1', 'w2'],
         }),
       ]),
@@ -456,7 +550,7 @@ describe('readLedgerShow', () => {
         [
           card('I7', {
             state: 'offered',
-            waits: { kind: 'pick', text: 'now or backlog' },
+            waits: [{ kind: 'pick', text: 'now or backlog' }],
             rows: ['w1', 'w2'],
           }),
         ],
@@ -520,9 +614,9 @@ describe('readLedgerShow', () => {
       ),
     },
     {
-      case: 'version 1',
-      stdout: showText([item('I7')], 1, 'managers'),
-      read: { kind: 'unknownVersion', version: 1 },
+      case: 'version 2',
+      stdout: showText([item('I7')], 2, 'managers'),
+      read: { kind: 'unknownVersion', version: 2 },
     },
     {
       case: 'renamed kept',
@@ -557,7 +651,7 @@ describe('readLedgerShow', () => {
         renamedUnread: true,
       }),
     },
-  ])('readLedgerShow_ReadsVersionTwo ($case)', ({ stdout, read }) => {
+  ])('readLedgerShow_ReadsVersionThree ($case)', ({ stdout, read }) => {
     expect(readLedgerShow(stdout)).toEqual(read);
   });
 });

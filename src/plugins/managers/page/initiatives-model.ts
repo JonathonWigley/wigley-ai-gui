@@ -1,15 +1,18 @@
 import {
   type Initiative,
+  type InitiativeWaits,
   type InitiativeWaitsKind,
+  isUnroutedWaits,
   needsYou,
 } from '../contract';
 
 // Why a card needs the user: what it waits on, or `unrouted` for a capture the route gate gave up on.
 export type NeedsYouReason = InitiativeWaitsKind | 'unrouted';
 
+// A card that needs the user, with one reason per entry of its `waits`, in that list's order.
 export interface NeedsYouEntry {
   initiative: Initiative;
-  reason: NeedsYouReason;
+  reasons: readonly NeedsYouReason[];
 }
 
 // An open card that waits on nothing, with the rows of the manager's present workers linked to it, in link order.
@@ -39,11 +42,13 @@ export function initiativesModel(
   const isParked = ({ state }: Initiative) => state === 'parked';
   return {
     needsYou: initiatives.flatMap((initiative) =>
-      needsYou(initiative) && initiative.waits !== null
+      needsYou(initiative)
         ? [
             {
               initiative,
-              reason: initiative.unrouted ? 'unrouted' : initiative.waits.kind,
+              reasons: initiative.waits.map((waits) =>
+                reasonOf(initiative, waits),
+              ),
             },
           ]
         : [],
@@ -65,6 +70,16 @@ export function initiativesModel(
         state === 'done' && closed !== null && closed >= since,
     ),
   };
+}
+
+// `unrouted` for an unrouted card's route gate mark, else the entry's kind.
+function reasonOf(
+  initiative: Initiative,
+  waits: InitiativeWaits,
+): NeedsYouReason {
+  return initiative.unrouted && isUnroutedWaits(waits)
+    ? 'unrouted'
+    : waits.kind;
 }
 
 // The start of the local calendar day holding `now`.

@@ -103,37 +103,68 @@ function drawGroupHead(parent, title, count, kit) {
 
 /**
  * A card appended to `parent`, its request as its tooltip, holding its first
- * line: the id, then the title taking the rest.
+ * line of class `headClassName`: the id, then the title taking the rest.
  * @param {HTMLElement} parent
  * @param {{ id: string, title: string, request: string }} item
+ * @param {string} headClassName
  * @param {import('../layout').InitiativesKit} kit
  * @returns {{ card: HTMLElement, head: HTMLElement }}
  */
-function drawCard(parent, item, kit) {
+function drawCard(parent, item, headClassName, kit) {
   const card = kit.el(parent, 'div', 'managers-initiative');
   card.title = item.request;
-  const head = kit.el(card, 'div', 'managers-initiative-head');
+  const head = kit.el(card, 'div', headClassName);
   kit.el(head, 'span', 'managers-initiative-id', item.id);
   kit.el(head, 'span', 'managers-initiative-title', item.title);
   return { card, head };
 }
 
 /**
- * The reason chip ends the first line; the from line, then the waits text,
- * under it.
+ * A reason tag per reason ends the first line; the from line, then a line
+ * per reason with a waits text, under it.
  * @param {HTMLElement} parent
  * @param {import('../layout').NeedsYouCardInput} item
  * @param {import('../layout').InitiativesKit} kit
  */
 function drawNeedsYouCard(parent, item, kit) {
-  const { card, head } = drawCard(parent, item, kit);
-  kit.tag(head, item.reasonText, 'warning');
+  const { card, head } = drawCard(
+    parent,
+    item,
+    'managers-initiative-head managers-needs-you-head',
+    kit,
+  );
+  for (const reason of item.reasons) {
+    kit.tag(head, reason.reasonText, 'warning');
+  }
   if (item.from !== null) {
     kit.el(card, 'div', 'managers-initiative-from', item.from);
   }
-  if (item.waitsText !== null) {
-    kit.el(card, 'div', 'managers-initiative-line', item.waitsText);
+  const isLed = item.reasons.length > 1;
+  for (const reason of item.reasons) {
+    if (reason.waitsText !== null) {
+      kit.el(
+        card,
+        'div',
+        'managers-initiative-line',
+        waitsLine(reason.reasonText, reason.waitsText, isLed),
+      );
+    }
   }
+}
+
+/**
+ * `waitsText`, led by `<reasonText>: ` when `isLed` and it does not start so
+ * already.
+ * @param {string} reasonText
+ * @param {string} waitsText
+ * @param {boolean} isLed
+ * @returns {string}
+ */
+function waitsLine(reasonText, waitsText, isLed) {
+  const lead = `${reasonText}: `;
+  return isLed && !waitsText.startsWith(lead)
+    ? `${lead}${waitsText}`
+    : waitsText;
 }
 
 /**
@@ -144,7 +175,7 @@ function drawNeedsYouCard(parent, item, kit) {
  * @param {import('../layout').InitiativesKit} kit
  */
 function drawInProgressCard(parent, item, kit) {
-  const { card } = drawCard(parent, item, kit);
+  const { card } = drawCard(parent, item, 'managers-initiative-head', kit);
   for (const worker of item.workers) {
     const line = kit.el(card, 'div', 'managers-initiative-worker');
     kit.statusDot(line, worker.tone);

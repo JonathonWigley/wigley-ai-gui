@@ -93,7 +93,7 @@ function initiative(
   name: string,
   state: Initiative['state'],
   owner: string | null = null,
-  waits: InitiativeWaits | null = null,
+  waits: readonly InitiativeWaits[] = [],
   fields: Partial<Initiative> = {},
 ): Initiative {
   return {
@@ -114,7 +114,7 @@ function initiative(
   };
 }
 
-const REVIEW: InitiativeWaits = { kind: 'review', text: null };
+const REVIEW: readonly InitiativeWaits[] = [{ kind: 'review', text: null }];
 
 // Manager `m1` with worker `w1`.
 const LINKED: ManagersState = {
@@ -985,9 +985,9 @@ describe('managersPagePart', () => {
       });
       // The harness clock reads 0, so a card closed at 0 is done today.
       const folds = (suffix: string) => [
-        initiative(`r${suffix}`, 'parked', null, null, { until: 'reset' }),
+        initiative(`r${suffix}`, 'parked', null, [], { until: 'reset' }),
         initiative(`p${suffix}`, 'parked'),
-        initiative(`d${suffix}`, 'done', null, null, { closed: 0 }),
+        initiative(`d${suffix}`, 'done', null, [], { closed: 0 }),
       ];
       test.initiatives.set('m1', folds('1'));
       test.initiatives.set('m2', folds('2'));
@@ -1046,7 +1046,7 @@ describe('managersPagePart', () => {
     const p1 = buildHub(test, 'p1');
 
     test.initiatives.set('m1', [
-      initiative('a', 'in progress', null, null, { rows: ['w1', 'w2'] }),
+      initiative('a', 'in progress', null, [], { rows: ['w1', 'w2'] }),
       initiative('b', 'routed', 'Gone boss work', REVIEW),
       initiative('c', 'in progress', 'Fix login'),
     ]);
@@ -1077,8 +1077,8 @@ describe('managersPagePart', () => {
     });
     test.domains.set('m2', ['agent-learning']);
     test.initiatives.set('m1', [
-      initiative('a', 'offered', null, null, {
-        waits: { kind: 'pick', text: null },
+      initiative('a', 'offered', null, [], {
+        waits: [{ kind: 'pick', text: null }],
         origin: {
           ledger: 'agent-learning',
           id: 'agent-learning/I7',

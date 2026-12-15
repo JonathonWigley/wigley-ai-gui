@@ -5,6 +5,7 @@ import {
   type Initiative,
   type InitiativeOrigin,
   type InitiativeWaits,
+  type InitiativeWaitsKind,
   isUnroutedWaits,
 } from '../contract';
 
@@ -87,15 +88,17 @@ export function readLedgers(stdout: string): LedgersRead {
   return { kind: 'ok', ledgers: read };
 }
 
-// Reads `intake show <ledger> --json`, version 2 only: each item in the tool's order, closed ones included, its card id
-// `<ledger>/<id>`, its `request` as the text, an empty or missing `owner` or `title` as null, a missing `waits` or
-// `waits.text` as null, an empty text too, missing `rows` as none, and a missing or null `until`, `origin` or `closed`
-// as null. An item with an unknown state word, an `open` that is no boolean, a request that is no string, an owner or
-// title that is neither null nor a string, a `waits` that is neither null nor an object of a known kind and a string or
-// null text, `rows` that are no array of strings, an `until` other than `reset`, an `origin` that is no object of
-// string `ledger`, `id` and `words`, a `closed` that is no time, or an id or update time that is no string is skipped.
+// Reads `intake show <ledger> --json`, version 3 only: each item in the tool's order, closed ones included, its card id
+// `<ledger>/<id>`, its `request` as the text, an empty or missing `owner` or `title` as null, a missing or null `waits`
+// as none, a missing or empty waits text as null, missing `rows` as none, and a missing or null `until`, `origin` or
+// `closed` as null. The waits entries read back in `INITIATIVE_WAITS_KINDS` order, an entry of an unknown kind word
+// and a second entry of one kind dropped. An item with an unknown state word, an `open` that is no boolean, a request
+// that is no string, an owner or title that is neither null nor a string, a `waits` that is neither null nor a list of
+// objects of a string kind and a string or null text, `rows` that are no array of strings, an `until` other than
+// `reset`, an `origin` that is no object of string `ledger`, `id` and `words`, a `closed` that is no time, or an id or
+// update time that is no string is skipped.
 export function readLedgerShow(stdout: string): LedgerShowRead {
-  const output = readVersion(stdout, 2);
+  const output = readVersion(stdout, 3);
   if (output.kind !== 'read') {
     return output;
   }
@@ -250,32 +253,53 @@ function readItem(
     until: until === 'reset' ? 'reset' : null,
     origin,
     closed,
-    unrouted: word === 'captured' && isUnroutedWaits(waits),
+    unrouted: word === 'captured' && waits.some(isUnroutedWaits),
   };
 }
 
-// The item's waits, null for none, or the reason it is skipped.
-function readWaits(
+// The item's waits in `INITIATIVE_WAITS_KINDS` order, none for null or missing, or the reason it is skipped. The first
+// entry of each known kind is kept.
+function readWaits(value: unknown, at: string): InitiativeWaits[] | string {
+  if (value === undefined || value === null) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    return unread(value, at, 'a list or null');
+  }
+  const byKind = new Map<InitiativeWaitsKind, InitiativeWaits>();
+  for (const [index, entry] of value.entries()) {
+    const waits = readWaitsEntry(entry, `${at}.${index}`);
+    if (typeof waits === 'string') {
+      return waits;
+    }
+    if (waits !== null && !byKind.has(waits.kind)) {
+      byKind.set(waits.kind, waits);
+    }
+  }
+  return INITIATIVE_WAITS_KINDS.flatMap((kind) => {
+    const waits = byKind.get(kind);
+    return waits === undefined ? [] : [waits];
+  });
+}
+
+// One waits entry, null for a kind word this app does not know, or the reason the item is skipped.
+function readWaitsEntry(
   value: unknown,
   at: string,
 ): InitiativeWaits | null | string {
-  if (value === undefined || value === null) {
-    return null;
-  }
   if (!isJsonObject(value)) {
-    return unread(value, at, 'an object or null');
+    return unread(value, at, 'an object');
   }
   const { kind, text } = value;
-  const word = INITIATIVE_WAITS_KINDS.find((each) => each === kind);
-  if (word === undefined) {
-    return unread(
-      kind,
-      `${at}.kind`,
-      `one of ${INITIATIVE_WAITS_KINDS.join(', ')}`,
-    );
+  if (typeof kind !== 'string') {
+    return unread(kind, `${at}.kind`, 'a string');
   }
   if (text !== undefined && text !== null && typeof text !== 'string') {
     return unread(text, `${at}.text`, 'a string or null');
+  }
+  const word = INITIATIVE_WAITS_KINDS.find((each) => each === kind);
+  if (word === undefined) {
+    return null;
   }
   return {
     kind: word,
