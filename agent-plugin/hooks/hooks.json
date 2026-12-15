@@ -1,5 +1,5 @@
 {
-  "description": "Auri hooks: the board's edit and commit warnings, the task-list edit gate, its refusal of a subagent's task-list writes, its turn-end and compaction reminders, a manager's reminder to tell the user, a manager's stop held while the user's message is still unrouted, a worker's stop gate, a turn that ends in chat after a classifier-denied call sent back once, a stop held twice at most while the task list is stale,a manager's Agent calls moved to the background and its git and repo edits refused, AskUserQuestion sent to a form, look checks on a form's images, and steering for what a compaction summary keeps",
+  "description": "Auri hooks: the board's edit and commit warnings, the task-list edit gate, its refusal of a subagent's task-list writes, its turn-end and compaction reminders, a manager's reminder to tell the user, a manager's stop held while the user's message is still unrouted, a worker's stop gate, a turn that ends in chat after a classifier-denied call sent back once, a stop held twice at most while the task list is stale, a manager's Agent calls moved to the background and its git and repo edits refused, AskUserQuestion sent to a form, look checks on a form's images, and steering for what a compaction summary keeps",
   "hooks": {
     "PreToolUse": [
       {

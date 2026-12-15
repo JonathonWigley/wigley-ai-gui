@@ -241,7 +241,8 @@ already did changes nothing.
    in the old manager's forms cannot be forwarded from your session, so ask for each again with an `approves` choice.
 8. **Duties.** Run `intake due <ledger>` for each domain and do each duty that is due.
 
-Then manage as usual. Mark each re-asked item `--waits answer` in intake, and close the duties you did. The app
+Then manage as usual. Name each re-asked item's card in the form's `cards` field: the app marks a card an open form
+names as waiting on the user, and `intake` refuses a manager's `--waits`. Close the duties you did. The app
 pins the standing instructions of your domains' chains from your next fresh start, once your row's title is the
 one the domains' charters name; until then the brief's Standing instructions sections hold them.
 

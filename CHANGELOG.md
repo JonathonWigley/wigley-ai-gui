@@ -6,6 +6,23 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- A manager's Initiatives section is the board: Needs you cards each with a reason tag (Answer, Review, Input, Pick now or backlog, Install, Unrouted), In progress cards with their workers, and folds for At token reset, Parked and Done today.
+- The app captures each message the user types to a manager as a hidden card, and a route gate sends a manager's stop back, twice at most, while a captured card is not routed; a card still unrouted then shows in Needs you.
+- The app posts a worker's pushed result in its manager's chat as a completion notice, and opens an install card in Needs you for the install the result's `You need to:` line names.
+- `ask_round` and `start_session` take `cards`: a form that names cards shows them in Needs you until it is answered, and a worker started with cards is linked to them.
+- `intake relay` and `intake pick`: a manager relays work to another domain as an offered card, and the user picks it now or for the backlog.
+- The reset list: a manager gets one message naming the cards parked until the token reset when the plan usage resets, and a reset that passed while the app was closed is sent at the next start.
+- A stale-list gate sends a stop back, twice at most, while the task list shows tasks running past the run's close, every task pending after the agent wrote files, or none running while the turn works.
+
+### Changed
+
+- A worker's stop wakes its manager only when the worker went silent: a stop after a result, blocker, question, open form or plan hold leads the manager's next turn instead, and the worker stop gate sends back every silent stop.
+- The hold-reminder Stop hook replaces the completion check: it only sends back a held manager's reply that does not name the stop hold, since the app posts completions itself.
+- A workflow's step tag and task list follow what the session did, the main agent's writes, forms and review and wrap-up skills, and a finished run ends at the next work.
+- Ledger writes return after committing locally and a background pusher sends the commits to origin, so a write no longer waits on the network.
+
 ## 1.80.0 — 2026-12-14
 
 ### Changed

@@ -5,7 +5,8 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // `start_session` or attached by hand, and a worker's forms go to its manager first through sessions' presenter route.
 // Its main part keeps the roles and links in `managers.json` and the `managers.state` slot, ends a link at the close of
 // either row or the end of a connected session, sends a manager a stop, stall or end event through the mailbox each
-// time one of its workers stops, the mailbox only recording a stop that needs no manager, blocks a worker's stop at
+// time one of its workers stops or ends, the mailbox holding a stop that needs no manager for the manager's next turn
+// instead of waking it, blocks a worker's stop at
 // most twice in a row through the `stop-gate` Stop hook while the work since its last stop that went through changed a
 // clone and reported nothing to its manager, or left a check the change needs failed, stale or never run, forwards
 // into a manager's own worker, as the user's own message, an approval the user gave that manager in its form or typed in its chat, when the source holds it, reminds a
@@ -26,7 +27,12 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // `effort` settings. Every manager row is chat-only, so its chat draws only the user and the manager and its composer
 // only the box. Main also reads each tagged manager's initiatives from the intake tool's ledgers (`intake ledgers` and
 // `intake show`, read only) into the `managers.initiatives` keyed slot, every ledger of the manager's domains root
-// first, pins at each manager row's process start, after the manager rules, one standing instructions block per node on
+// first, writes the board through `intake` alone (a card per message the user typed to a manager, a card's waits,
+// worker links and moves, the install card of a finished worker run, a form's card waits), keeps each worker row's
+// cards in `managers.json` beside the plan-usage resets it has sent, blocks a manager's stop through the `route-gate`
+// Stop hook while a message the user typed is unrouted, sends a manager the cards it parked until a plan usage reset
+// as a `reset-list` event (the reset times read from the `usage` snapshot), pins at each manager row's process start,
+// after the manager rules, one standing instructions block per node on
 // its domains' chains, root first (`decision show <node> --own --kind process --brief` for a node it owns, with
 // `--passed-down` for an ancestor it does not, read only, rerun at each change the ledgers' watch hears), tells a
 // running manager of a changed block, a node's first read included, as a `standing-changed` event through the mailbox

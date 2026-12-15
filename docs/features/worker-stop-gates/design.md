@@ -123,11 +123,11 @@ counts against the worker, and a Bash edit in a root the gate first sees, made b
 settles, is in that baseline and so missed. A stop whose read spans a forget or a
 finished turn answers no block and records nothing.
 
-- **Silent stop.** The turn ends with no terminal action: none of a message to the manager from the worker's main
-  agent since the window began, an open form the worker owns, a plan box ticked since then, or a hold for its
-  manager's review that the turn's end begins (a plan ready, or a revision held again: the workflow plugin's
-  `reviewerAtTurnEnd`, since the hold comes after the stop; a hold from an earlier turn tells the manager nothing new
-  and does not count). It blocks whether or not the work changed a root, since the manager learns of a run only
+- **Silent stop.** The turn ends with no terminal action: none of a result, blocker or question sent to the manager
+  from the worker's main agent since the window began, an open form the worker owns, or a plan hold that the turn's
+  end begins (a plan ready, or a revision held again: the workflow plugin's `reviewerAtTurnEnd`, since the hold comes
+  after the stop; a hold from an earlier turn tells the manager nothing new and does not count). A ticked plan box
+  is no terminal action. It blocks whether or not the work changed a root, since the manager learns of a run only
   through its terminal action. A stop while the worker's own subagents or background tasks still run is quiet: no
   nudge, and no wake of the manager.
 - **Check not passing.** A required kind's state is `failed`, `stale` or `none` in a root the work changed, and the
@@ -137,7 +137,8 @@ finished turn answers no block and records nothing.
 The block's reason names each missing item and how to clear it, one line each, then `Stop blocked <n> of 2 by the
 worker stop gate.` `<root>` is the clone's folder name:
 
-- `This work changed <root> and reported nothing: send your manager a result, question or blocker, or tick the plan box.` (a silent stop that changed no root reads `This turn ended with no result, question or blocker to your manager: send one, or tick the plan box.`)
+- `You ended your turn with no result, blocker, question, open form or plan hold. Send your manager a result, blocker or question, or ask the user in a form.` (the silent stop, one line whether or not the work changed a root)
+- `This work changed <root> and reported nothing: send your manager a result, question or blocker, or tick the plan box.` (work changed a root with no mail, open form, hold for its manager or plan box ticked since the window began, and no subagent or background task running)
 - `<kind> is not proven: the last \`<command>\` in <root> at <HH:MM> <reason and fix>`, in place of the lines below
   when the state carries an uncounted run. By reason: `hid its exit code behind a \`|\`, \`;\`, \`||\` or \`&\`. Run
   \`<check>\` again with only \`&&\` after it, or start the line with \`set -o pipefail;\` to pipe its output.`; `ran

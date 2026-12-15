@@ -480,10 +480,11 @@ moves only on the facts above (Inferred steps).
   - It judges the list the checklist hook reads, after the same ledger refresh, and only a tracked list that is the
     ledger's (no read plan) and holds an open task. It skips a stop with a form open or a subagent of the main agent
     still running.
-  - The list is stale, first rule that holds: a task still runs while the flow sits in a stage that `finishes`; every
-    task is pending (none done, none running) after the main agent wrote a file in the current run (`runStart.seq` at
-    the write equals the flow's now); or no task runs while the turn did work (`TurnWork.didWork`) in a stage that
-    does not finish. The block names what to run: `intake task start`, `done` or `drop`.
+  - In a stage that `finishes`, the list is stale when a task still runs: the run reached its close. In any other
+    stage, first rule that holds: every task is pending (none done, none running) after the main agent wrote a file in
+    the current run (the write is at or after the flow's `runStart.carrySince`, or the flow records no run switch);
+    or no task runs while the turn did work (`TurnWork.didWork`). The block names what to run: `intake task start`,
+    `done` or `drop`.
   - It blocks at most two stops in a row, each ending `Stop blocked <n> of 2 by the stale-list gate.`, then lets the
     next through. A stop judged fresh, the stop after the second block, and every turn end (`chat.turnFinished`)
     reset the count; a row closing, ending or cleared forgets the session. The hook asks on a stop that continues a

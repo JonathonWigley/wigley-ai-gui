@@ -762,7 +762,9 @@ interview on 2026-10-23; this file is the record of both.
   prompt offers no headless line.
 - **Starting a session from an agent**: the `start_session` MCP tool opens a chat session through the same background
   launch Notes and Workflow use, so the row appears without taking focus. It takes `prompt`, then `folder` or
-  `project` (not both), `profile` and `role`
+  `project` (not both), `profile`, `role` and an optional `cards` list of Initiatives card ids (`<ledger>/I<n>`, such
+  as `managers/I29`; chat checks only that it is a list of strings, and the managers plugin links the new row, as a
+  worker of the caller, to those cards)
   (`docs/features/projects/design.md` § Starting from an agent). A session started before `role` landed keeps the old
   schema, without it (`AGENTS.md`'s MCP tool paragraph). The tool is the only route from outside
   the window. A command-line route was rejected because it returns nothing to the caller, needs its own check of who

@@ -93,7 +93,9 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
   `Manager "<title>" ended: <n> workers back in their projects`. A manager row's close also keeps its ended record
   for a successor (Handoff).
 - **Where they are kept**: the `managers` plugin's data (`managers.json`), keyed by row id, and the main slot
-  `managers.state`. Chat rows keep their id through `/clear` and a relaunch, so links do too. A connected row (a
+  `managers.state`. The file holds `managers`, `workers` and `ended`, and beside them `cards` (each worker row's card
+  ids, Initiatives), `renamedSeq` (the last renumber applied per ledger) and `resets` (the plan usage resets already
+  sent, per profile and plan row, The reset list). Chat rows keep their id through `/clear` and a relaunch, so links do too. A connected row (a
   terminal session) gets a new id each app run, so its links end at the relaunch; a link whose row is gone once
   chat's restore settles is dropped.
 
@@ -426,13 +428,15 @@ which every session's hub draws. A manager draws no workflow pane, and Skills an
   today's style, which the user picked over a full-page kanban (form 1797279012-f875d031). Each group head is a
   sentence-case `text-12` semibold `fg-secondary` line with its count beside it in `fg-tertiary`, and a group with
   nothing in it is left out. Each card, in ledger order, is a `block-background` card with a subtle border and
-  `radius-md`: its title (its request while it has none) in body text, one line, cut with an ellipsis, the full
+  `radius-md`: a first line of the card's id (`I<n>`, the part of the card id after the ledger name) in mono
+  `fg-tertiary`, then its title (its request while it has none) in body text, one line, cut with an ellipsis, the full
   request as its tooltip, and a quiet `text-12` line under it inside the card. The groups, in order:
   - **Needs you**: first, while the manager is held (The stop hold), a `Held messages` card with the waiting count:
-    `<n> messages wait since your stop` over a quiet line saying the manager moves on once it judges what the user
-    stopped it on closed; the hold counts as one in the summary. Then every card that needs you, each with a reason
-    chip naming what it waits on (`answer`, `review`, `input`, `pick`, `install`) or `Unrouted`, and the waits' text
-    on its quiet line. With no hold and no such card, a dim `Nothing needs you` line.
+    `<n> messages wait since your stop` over the quiet line `The manager takes them up once it has dealt with what
+    you stopped`; the hold counts as one in the summary. Then every card that needs you, each with a warning
+    tag ending its first line that names what it waits on (`Answer`, `Review`, `Input`, `Pick now or backlog`,
+    `Install`) or `Unrouted`, a `from <manager title>` line when the card came from another manager's ledger, and
+    the waits' text on its quiet line. With no hold and no such card, a dim `Nothing needs you` line.
   - **In progress**: every other open card, a new or routed card that waits on nothing included. Its quiet line lists each worker in its `rows` as the worker's status
     dot, title and compact workflow chip (`L Make 4/9`, the chip's `slimBuild`, drawn through sessions'
     `drawSlimParts`, so managers never imports workflow), a click on it running `sessions.selectRow` for it.
@@ -706,11 +710,11 @@ each event is delivered (§ Delivery there).
   - A turn end with no terminal action: the worker's own stop gate (`docs/features/worker-stop-gates/design.md`)
     nudges it, at most twice. A stop still without one sends a `worker-stopped` that needs the manager, delivered as
     `interrupt`, so it starts a resting manager.
-  - A turn end while the worker owns an open form, or while its own subagents or background tasks run (chat's
-    `ChatSessionInfo.background` above 0), needs nothing: that wait ends in a turn of the worker's own, whose end is
+  - A turn end while the worker's own subagents or background tasks run (chat's
+    `ChatSessionInfo.background` above 0) needs nothing: that wait ends in a turn of the worker's own, whose end is
     heard.
-  - `worker-ended`: a process that died mid-turn wakes the manager (`interrupt`); a clean rest after a terminal action
-    is only recorded. `worker-stalled` stays `interrupt`.
+  - `worker-ended`: a process that died mid-turn with no terminal action wakes the manager (`interrupt`); any other
+    process end leads its next turn. `worker-stalled` stays `interrupt`.
 - **Why so few wakes**: in 3 days managers took 98 worker-stop wakes for $27; 89 needed nothing, at $0.20–0.30 each,
   since manager contexts run 150–175k (R46.4; R26.3 found the same shape earlier at lower cost). A stop that moves a
   card tells the manager nothing the board does not already show. The mailbox's policy delivers each kind
@@ -724,8 +728,8 @@ each event is delivered (§ Delivery there).
   turn after it gets its `worker-stopped` event then. A turn end that is not held, its process end, its close and its
   clear drop the timer.
 - **Repeats are skipped**: a `worker-stopped` or `worker-stalled` event that would repeat the worker's last one to the
-  same manager — the same way of stopping, the same stage, the same last reply entry and the same last message sent to
-  the worker — is not sent, so a turn that wrote no new reply does not send the manager the same event again, while a
+  same manager — the same way of stopping, the same stage, the same last reply entry, the same last message sent to
+  the worker, the same terminal action and the same need of the manager — is not sent, so a turn that wrote no new reply does not send the manager the same event again, while a
   nudged turn that wrote nothing still sends one. A process end always sends, and a send the mailbox refused is not
   counted as sent.
 - **Facts**: a `worker-stopped` event's `data.worker` carries `facts`, the worker's facts from the `checks` plugin
