@@ -1,6 +1,5 @@
 import type {
   BaseKit,
-  KitNoticeLine,
   KitQuestionCardInput,
   KitQuestionChoice,
   KitRowOptions,
@@ -224,7 +223,7 @@ export interface GradingBlockInput {
   reworded: readonly DiffSegment[] | null;
 }
 
-// A form the agent sent: each question with its fields as `kit.questionCard` takes them, and the form's notices.
+// A form the agent sent: each question with its fields as `kit.questionCard` takes them.
 export interface FormInput {
   questions: readonly {
     headline: string;
@@ -234,7 +233,6 @@ export interface FormInput {
     recommendAction: KitQuestionCardInput['recommendAction'];
     actionReasons: KitQuestionCardInput['actionReasons'];
   }[];
-  notices: readonly KitNoticeLine[];
 }
 
 // One conversation entry, `n` its evidence item's order (a `steps` entry's first call's) and `turn` its user turn.

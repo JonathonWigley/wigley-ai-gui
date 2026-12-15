@@ -49,7 +49,6 @@ function card(fields: Partial<QuestionCardInput>): QuestionCardInput {
     recommendAction: null,
     actionReasons: null,
     choices: [],
-    notices: [],
     ...fields,
   };
 }
@@ -109,7 +108,6 @@ describe('questionCard', () => {
       input: card({
         context: 'Two bases fit.',
         choices: [choice('Main', { recommended: true }), choice('Game')],
-        notices: [{ badge: 'Applied', title: 'Kept main', context: '' }],
       }),
       lines: [
         'div.ui-card.ui-question-card',
@@ -118,14 +116,10 @@ describe('questionCard', () => {
         '  ol.ui-question-card-choices',
         ...choiceLines(1, 'Main', true),
         ...choiceLines(2, 'Game'),
-        '  ul.ui-question-card-notices',
-        '    li.ui-question-card-notice',
-        '      span.ui-tag.ui-tag--success: Applied',
-        '      span.ui-question-card-notice-title[title=Kept main]: Kept main',
       ],
     },
     {
-      case: 'an empty context and no notices',
+      case: 'an empty context',
       input: card({ choices: [choice('Main'), choice('Game')] }),
       lines: [
         'div.ui-card.ui-question-card',
@@ -271,36 +265,8 @@ describe('questionCard', () => {
         ...choiceLines(1, 'Main'),
       ],
     },
-    {
-      case: 'notices with and without context',
-      input: card({
-        choices: [choice('Main')],
-        notices: [
-          {
-            badge: 'Dispatched',
-            title: 'Docs fix',
-            context: 'In **lane 2**.',
-          },
-          { badge: 'Decided', title: 'Kept main', context: '' },
-        ],
-      }),
-      lines: [
-        'div.ui-card.ui-question-card',
-        ...HEAD,
-        '  ol.ui-question-card-choices',
-        ...choiceLines(1, 'Main'),
-        '  ul.ui-question-card-notices',
-        '    li.ui-question-card-notice',
-        '      span.ui-tag.ui-tag--running: Dispatched',
-        '      span.ui-question-card-notice-title[title=Docs fix]: Docs fix',
-        '      div.fake-md.ui-question-card-notice-context.md: In **lane 2**.',
-        '    li.ui-question-card-notice',
-        '      span.ui-tag.ui-tag--neutral: Decided',
-        '      span.ui-question-card-notice-title[title=Kept main]: Kept main',
-      ],
-    },
   ])(
-    'questionCard_Input_DrawsHeadHeadlineContextChoicesNotices ($case)',
+    'questionCard_Input_DrawsHeadHeadlineContextChoices ($case)',
     ({ input, lines }) => {
       expect(tree(asFake(questionCard(input, deps)))).toEqual(lines);
     },

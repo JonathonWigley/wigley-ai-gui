@@ -326,7 +326,8 @@ const FAKE_IDLE_RULE: IdleRule = {
 // `configRoots` names `configFolder`'s folder, its `plugins/cache` and its
 // `plugins/installed_plugins.json`.
 // `installedPlugins` resolves what `setInstalledPlugins` last set for the
-// profile's `configFolder`, [] before.
+// profile's `configFolder`, [] before. `extraFolders` resolves what
+// `setExtraFolders` last set for the folder, as given, [] before.
 export interface FakeAgentHarness extends AgentHarness {
   readonly processes: readonly FakeAgentProcessRecord[];
   readonly preparedRuns: readonly FakePreparedRun[];
@@ -355,6 +356,7 @@ export interface FakeAgentHarness extends AgentHarness {
     configDir: string,
     plugins: readonly InstalledPlugin[],
   ): void;
+  setExtraFolders(projectDir: string, folders: readonly string[]): void;
 }
 
 // The fake's harness id.
@@ -1342,6 +1344,8 @@ export function createFakeAgentHarness(
   // Each profile's started folders, by the count of `start` calls when each
   // last started: the fake's stand-in for a modified time.
   const startedFolders = new Map<string | null, Map<string, number>>();
+  // Each project folder's extra folders, as `setExtraFolders` last set them.
+  const extraFolders = new Map<string, readonly string[]>();
   let startCount = 0;
   // Each fake plan's progress by plan folder, kept across processes so a make
   // run outlives a clear.
@@ -2478,6 +2482,12 @@ export function createFakeAgentHarness(
         ([projectDir, modified]) => ({ projectDir, modified }),
       );
       return projects.sort((a, b) => b.modified - a.modified);
+    },
+    async extraFolders(projectDir) {
+      return [...(extraFolders.get(projectDir) ?? [])];
+    },
+    setExtraFolders(projectDir, folders) {
+      extraFolders.set(projectDir, folders);
     },
     async planUsage() {
       if (nextPlanUsageFailure !== null) {

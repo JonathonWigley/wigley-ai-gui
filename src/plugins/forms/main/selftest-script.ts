@@ -91,9 +91,8 @@ function chipPaths(os: OsName) {
 type ChipPaths = ReturnType<typeof chipPaths>;
 
 // A layout whose question card builds through the kit and throws on every
-// update, whose finding card mounts its notes box and then throws, so the
-// default card can mount that box only once the host has destroyed it, and
-// whose notice card mounts a notes box, which a notice lacks.
+// update, and whose finding card mounts its notes box and then throws, so the
+// default card can mount that box only once the host has destroyed it.
 const SELFTEST_LAYOUT = {
   path: 'selftest/layout.js',
   text: `export default {
@@ -116,11 +115,6 @@ const SELFTEST_LAYOUT = {
       kit.textBox(article, 'notes');
       throw new Error('selftest throw');
     },
-    notice(parent, input, kit) {
-      const article = kit.el(parent, 'article', 'item notice');
-      kit.textBox(article, 'notes');
-      return { element: article };
-    },
   },
 };
 `,
@@ -140,14 +134,14 @@ const SELFTEST_PARTIAL_LAYOUT = {
 `,
 };
 
-// A layout defining only a notice card, which throws once it has drawn; the
+// A layout defining only a finding card, which throws once it has drawn; the
 // steps name it in the forms.layout setting.
 const SELFTEST_USER_LAYOUT = {
   path: 'selftest-user/layout.js',
   text: `export default {
   cards: {
-    notice(parent, input, kit) {
-      kit.el(parent, 'article', 'item notice');
+    finding(parent, input, kit) {
+      kit.el(parent, 'article', 'item finding');
       throw new Error('selftest user throw');
     },
   },
@@ -192,72 +186,58 @@ const PREVIEW_ROUND_STEPS: SelfTestStep[] = [
   },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
+    expect: '[page] j ran forms.nextItem',
     checksFit: true,
     screenshot: 'preview-decision',
   },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
+    expect: '[page] j ran forms.nextItem',
     checksFit: true,
     screenshot: 'preview-nit',
   },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
+    expect: '[page] j ran forms.nextItem',
     checksFit: true,
     screenshot: 'preview-memory-review',
     why: "The memory review card draws the recorded rule, its evidence, the proposed wording, If discarded beside the Record block's Possibly stale tag and the folded Sources, then Keep, Discard and Replace with the rationale under the recommended Replace.",
   },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
+    expect: '[page] j ran forms.nextItem',
     checksFit: true,
     screenshot: 'preview-question',
     why: 'The question card draws its summary as the headline, then the context, then the choices with the rationale under the recommended one, and no section label.',
   },
-  { keys: ['j'], expect: '[page] j ran forms.nextLine' },
+  { keys: ['j'], expect: '[page] j ran forms.nextItem' },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
+    expect: '[page] j ran forms.nextItem',
     checksFit: true,
     screenshot: 'preview-blind',
     why: "The blind probe card draws its choices with no Recommended tag and no rationale until the user's first pick.",
   },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
+    expect: '[page] j ran forms.nextItem',
     checksFit: true,
     screenshot: 'preview-settle-audit',
     why: "The settle-audit probe card hides the agent's pick until the user's first pick, as the blind card does.",
   },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
+    expect: '[page] j ran forms.nextItem',
     checksFit: true,
     screenshot: 'preview-reasons-recommended',
     why: 'The reasons_recommended format card draws the rationale under the recommended choice alone.',
   },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
+    expect: '[page] j ran forms.nextItem',
     checksFit: true,
     screenshot: 'preview-reasons-all',
     why: "The reasons_all format card draws each choice's reason under it, the recommended choice's own line before the rationale.",
-  },
-  {
-    keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
-    checksFit: true,
-    screenshot: 'preview-notices',
-    why: 'The notices stop is last: one line per notice, badged Applied, Dispatched and Decided, each closed.',
-  },
-  {
-    keys: ['Enter'],
-    expect: '[page] Enter ran forms.acceptRecommendation',
-    checksFit: true,
-    screenshot: 'preview-notice',
-    why: 'Enter on the notices stop opens the line under the cursor, the Applied notice, to its context and comment box.',
   },
 ];
 
@@ -348,18 +328,18 @@ const GALLERY_STEPS: SelfTestStep[] = [
 const FINDING_PICKS_STEPS: SelfTestStep[] = [
   {
     keys: [' ', 'k', 'k'],
-    expect: '[page] k ran forms.prevLine',
+    expect: '[page] k ran forms.prevItem',
     checksFit: true,
     why: 'Space k then k breaks Space k s, so the first k replays; the form opens on finding 1, its first stop, so neither k finds an item before it.',
   },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
+    expect: '[page] j ran forms.nextItem',
     why: 'j moves to finding 2, so the next k has an item to return to.',
   },
   {
     keys: ['k'],
-    expect: '[page] k ran forms.prevLine',
+    expect: '[page] k ran forms.prevItem',
     checksFit: true,
     screenshot: 'round',
     why: 'Fix now holds choices 1 and 2, then Follow-up and Leave it sit as bare headers drawn as choice rows, numbered 3 and 4 in their span.choice-number.',
@@ -390,7 +370,7 @@ const FINDING_PICKS_STEPS: SelfTestStep[] = [
     expect: '[forms] left the box',
     why: "Every Esc out of a box in NORMAL runs forms' editor bind there.",
   },
-  { keys: ['j'], expect: '[page] j ran forms.nextLine', checksFit: true },
+  { keys: ['j'], expect: '[page] j ran forms.nextItem', checksFit: true },
   {
     keys: ['2'],
     expect: '[forms] chose 2 on finding 2',
@@ -399,7 +379,7 @@ const FINDING_PICKS_STEPS: SelfTestStep[] = [
   { keys: ['1'], expect: '[forms] chose 1 on finding 2' },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
+    expect: '[page] j ran forms.nextItem',
     checksFit: true,
     screenshot: 'finding-reason',
     why: 'Plan it holds the recommended choice 2, with its reason under the header.',
@@ -452,7 +432,7 @@ function fileChipsSteps(chips: ChipPaths): SelfTestStep[] {
 }
 
 const QUESTION_BOXES_STEPS: SelfTestStep[] = [
-  { keys: ['j'], expect: '[page] j ran forms.nextLine', checksFit: true },
+  { keys: ['j'], expect: '[page] j ran forms.nextItem', checksFit: true },
   { keys: ['2'], expect: '[forms] chose 2 on question 1' },
   { keys: ['a'], expect: '[forms] focused notes on question 1' },
   {
@@ -703,7 +683,7 @@ const CHOICES_STEPS: SelfTestStep[] = [
     keys: ['Enter'],
     expect: '[forms] accepted the recommendation on question 1',
   },
-  { keys: ['j'], expect: '[page] j ran forms.nextLine' },
+  { keys: ['j'], expect: '[page] j ran forms.nextItem' },
   { keys: ['<A-n>'], expect: '[forms] no unanswered item' },
   { keys: [' '], expect: '[keys] which-key shows Space', checksFit: true },
   { keys: ['z'], expect: '[keys] which-key shows Space z' },
@@ -763,7 +743,7 @@ const SECOND_SESSION_STEPS: SelfTestStep[] = [
     keys: [' ', 'b', 'p'],
     expect: '[sessions] opened Form popup in selftest 2',
   },
-  { keys: ['j'], expect: '[page] j ran forms.nextLine' },
+  { keys: ['j'], expect: '[page] j ran forms.nextItem' },
   { keys: ['<A-p>'], expect: '[forms] jumped to question 1' },
   stepToSessionRow(
     '<A-S-i>',
@@ -899,32 +879,19 @@ const ROUND_LAYOUTS_STEPS: SelfTestStep[] = [
     checksFit: true,
     why: 'The form opens on its first finding, the Nit.',
   },
-  { keys: ['j'], expect: '[page] j ran forms.nextLine' },
+  { keys: ['j'], expect: '[page] j ran forms.nextItem' },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
+    expect: '[page] j ran forms.nextItem',
     alsoExpect: [
       /layout selftest question card update failed: selftest update throw/,
     ],
     why: "j shows question 2 first here. It names no layout, so the form's selftest draws it, and its update throws, logged once per card.",
   },
   {
-    keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
-    checksFit: true,
-    why: 'Question 2 is the last question, so the third j reaches the notices stop.',
-  },
-  {
-    keys: ['Enter'],
-    expect: '[page] Enter ran forms.acceptRecommendation',
-    checksFit: true,
-    screenshot: 'round-layout-notice',
-    why: "The form's selftest notice card mounts a box a notice lacks, so the open line's body draws in default.",
-  },
-  {
-    keys: ['k', '1'],
+    keys: ['1'],
     expect: '[forms] chose 1 on question 2',
-    why: 'k on the first notice line moves focus to question 2, the item before the stop, and 1 picks its first choice.',
+    why: 'The card still takes answers after the throwing update.',
   },
   {
     keys: ['1'],
@@ -944,12 +911,6 @@ const ROUND_LAYOUTS_STEPS: SelfTestStep[] = [
     expect: '[forms] layout selftest finding card failed: selftest throw',
     why: 'Saving selftest redraws the cards that use it.',
   },
-  {
-    writeFile: layoutSave(SELFTEST_LAYOUT, 2),
-    keys: [],
-    expect:
-      '[forms] layout selftest notice card failed: notice card has no notes box',
-  },
   stepToSessionRow(
     '<A-S-i>',
     '[sessions] activated selftest',
@@ -962,8 +923,8 @@ const ROUND_LAYOUTS_STEPS: SelfTestStep[] = [
     },
     keys: [],
     expect:
-      '[forms] layout selftest-user notice card failed: selftest user throw',
-    why: "The fixture form names no layout, so its notice takes the setting's layout; its other cards fall through to default.",
+      '[forms] layout selftest-user finding card failed: selftest user throw',
+    why: "The fixture form names no layout, so its finding takes the setting's layout; its other cards fall through to default.",
   },
   {
     writeFile: {
@@ -991,40 +952,8 @@ const ROUND_LAYOUTS_STEPS: SelfTestStep[] = [
   },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
-    why: 'Leaves the focus where the notice comments group starts.',
-  },
-];
-
-const NOTICE_COMMENT_STEPS: SelfTestStep[] = [
-  {
-    keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
-    checksFit: true,
-    screenshot: 'round-notices',
-    why: 'Question 2 is the last question, so j reaches the notices stop.',
-  },
-  {
-    keys: ['Enter'],
-    expect: '[page] Enter ran forms.acceptRecommendation',
-    why: 'Enter on the notices stop opens notice 1, the line under the cursor.',
-  },
-  {
-    keys: ['a'],
-    expect: '[forms] focused comment on notice 1',
-    why: "a focuses the open line's comment box in INSERT, so the next step types at once.",
-  },
-  {
-    keys: [...'reconsider', 'Escape', 'Escape'],
-    expect: '[forms] left the box',
-    checksFit: true,
-    screenshot: 'round-notice-comment',
-    why: 'The first Esc goes to NORMAL, the second leaves the box; the comment is checked in the result once the form is sent.',
-  },
-  {
-    keys: ['k'],
-    expect: '[page] k ran forms.prevLine',
-    why: 'k on the first notice line moves focus to question 2, where the review group starts.',
+    expect: '[page] j ran forms.nextItem',
+    why: 'Moves the focus to question 2, where the review group starts.',
   },
 ];
 
@@ -1038,7 +967,7 @@ const REVIEW_STEPS: SelfTestStep[] = [
   {
     keys: ['<C-k>'],
     expect: '[forms] the form did not scroll up',
-    why: "Ctrl+k reaches the review's form: the notice comments group left the main column at the top (its last k moves the focus, which scrolls it there), and opening the review puts its cursor on the first row, finding 1's, which sits in view there, so the column stays at the top.",
+    why: "Ctrl+k reaches the review's form: the main column sits at the top, and opening the review puts its cursor on the first row, finding 1's, which sits in view there, so the column stays at the top.",
   },
   {
     keys: ['<C-S-k>'],
@@ -1100,14 +1029,8 @@ const SAMPLE_ROUND_AGAIN_STEPS: SelfTestStep[] = [
 ];
 
 // Code and tables scroll in their own box; a Docs tab's paths and status line
-// and a notice line's title end in an ellipsis, their full text in the tooltip.
-const SCROLLS_ITSELF = [
-  '.md pre',
-  '.md table',
-  '.docs-path',
-  '.docs-status',
-  '.notice-line-title',
-];
+// end in an ellipsis, their full text in the tooltip.
+const SCROLLS_ITSELF = ['.md pre', '.md table', '.docs-path', '.docs-status'];
 
 // Each run's fixture differs in one context line, so a later run never opens
 // pre-filled from an earlier run's saved draft.
@@ -1115,13 +1038,6 @@ function fixtureRound(run: number) {
   return {
     heading: 'Self-test form',
     overview: 'Drives the forms view offscreen.',
-    notices: [
-      {
-        title: 'A settled point',
-        context: `Run ${run}: nothing to decide here.`,
-        badge: 'Decided',
-      },
-    ],
     findings: [
       {
         title: `A finding titled ${LONG_WORD}`,
@@ -1190,7 +1106,7 @@ function fixtureRound(run: number) {
       },
       {
         title: 'Second question',
-        context: '- another fact',
+        context: `Run ${run}: another fact.`,
         summary: 'Pick one.',
         choices: ['Yes', 'No'],
         recommend: 1,
@@ -1213,7 +1129,6 @@ function secondRound(run: number) {
   return {
     heading: 'Second self-test form',
     overview: 'Waits in the second session.',
-    notices: [],
     questions: [
       { title: 'Waits', ...waiting },
       { title: 'Also waits', ...waiting },
@@ -1242,7 +1157,6 @@ function presentingRound(run: number) {
   return {
     heading: PRESENTING_HEADING,
     overview: 'Waits behind the routed form.',
-    notices: [],
     questions: [
       {
         title: 'Waits',
@@ -1271,13 +1185,6 @@ function layoutsRound(run: number) {
     heading: 'Layouts self-test form',
     overview: 'Draws its cards in the self-test layouts.',
     layout: 'selftest',
-    notices: [
-      {
-        title: 'Drawn by the form layout',
-        context: `Run ${run}: the form names selftest.`,
-        badge: 'Decided',
-      },
-    ],
     findings: [
       {
         title: 'Drawn by the form layout',
@@ -1308,11 +1215,14 @@ function unknownLayoutRound(run: number) {
     heading: 'Unknown layout form',
     overview: `Run ${run}: names a layout the folder lacks.`,
     layout: 'nosuch',
-    notices: [
+    questions: [
       {
         title: 'Never shows',
         context: `Run ${run}: the form fails first.`,
-        badge: 'Decided',
+        summary: 'Pick one.',
+        choices: ['Yes', 'No'],
+        recommend: 1,
+        rationale: 'Yes is the default.',
       },
     ],
   };
@@ -1443,13 +1353,6 @@ function payloadProblems(payload: AnswersPayload, chips: ChipPaths): string[] {
     ],
     // "note" proves o entered INSERT at once, keys typed straight after it.
     [payload.note === 'note', `note ${JSON.stringify(payload.note)}`],
-    [payload.notices.length === 1, `${payload.notices.length} notices`],
-    // "reconsider" proves a comment typed on the notices page reaches the
-    // result as the notice's comment.
-    [
-      payload.notices[0]?.comment === 'reconsider',
-      `notice 1 comment ${JSON.stringify(payload.notices[0]?.comment)}`,
-    ],
   ];
   return checks.filter(([passed]) => !passed).map(([, problem]) => problem);
 }
@@ -1615,7 +1518,7 @@ export function formsSelfTestScript(
     groups: [
       {
         name: 'preview round',
-        why: "The preview's sample form opens in a session of its own after the other four and selects its row; its Defect card groups a deferral choice under Follow-up, its Decision card shows its follow-up reason, its Nit recommends a bare Leave it header with its reason, its question card draws no section labels, its blind and settle-audit cards hide the agent's pick, its two format cards draw reasons by arm, and its notices page, the last stop, opens a line with Enter.",
+        why: "The preview's sample form opens in a session of its own after the other four and selects its row; its Defect card groups a deferral choice under Follow-up, its Decision card shows its follow-up reason, its Nit recommends a bare Leave it header with its reason, its question card draws no section labels, its blind and settle-audit cards hide the agent's pick, and its two format cards draw reasons by arm.",
         steps: PREVIEW_ROUND_STEPS,
       },
       {
@@ -1692,11 +1595,6 @@ export function formsSelfTestScript(
         name: 'round layouts',
         why: "Each card takes the first layout that defines its kind among the item's, the form's, the forms.layout setting's and default; a partial layout loads with one card; a card that throws falls back to default and the form keeps working; saving a layout redraws the cards that use it; a setting naming no layout draws default. Each save logs every card's line at once, so each step checks one.",
         steps: ROUND_LAYOUTS_STEPS,
-      },
-      {
-        name: 'notice comments',
-        why: "On the form's last stop, the notices page, Enter opens the line under the cursor, a focuses its comment box, the text typed there reaches the result as the notice's comment, and k on the first line returns to the last question.",
-        steps: NOTICE_COMMENT_STEPS,
       },
       {
         name: 'review',

@@ -45,7 +45,6 @@ ITEM_FIELDS = (
     ("questions", ("summary", "context")),
     ("findings", ("finding",)),
     ("memory_reviews", ("summary", "intro", "rule", "evidence", "if_discarded", "replacement", "sources")),
-    ("notices", ("context",)),
 )
 
 MARKDOWN_IMAGE = re.compile(
@@ -119,8 +118,7 @@ def denial(hook_input: dict, state_dir: Path | None, budget_seconds: float, cloc
 
 
 def _failures(tool_input: dict, checks: _ImageChecks) -> list[Failure]:
-    """Every failing question and image, questions first, then findings, then memory reviews, then notices; images in
-    field order."""
+    """Every failing question and image, questions first, then findings, then memory reviews; images in field order."""
     failures = []
     for key, fields in ITEM_FIELDS:
         items = tool_input.get(key)

@@ -107,10 +107,6 @@ function roundWith(argsKey: string, items: unknown[]): unknown {
 describe('formsTools ask_round schema', () => {
   it.each([
     {
-      argsKey: 'notices',
-      item: { title: 'Renamed the helper', context: 'One line.' },
-    },
-    {
       argsKey: 'findings',
       item: {
         title: 'Stale cache',
@@ -195,9 +191,7 @@ describe('askRoundDescription', () => {
   it('askRoundDescription_NamesEachRegisteredKind', () => {
     const description = askRoundDescription([...BUILT_IN_KINDS, pollKind]);
 
-    expect(description).toContain(
-      'notice, finding, memory review, question or poll',
-    );
+    expect(description).toContain('finding, memory review, question or poll');
     expect(description).toContain("polls in 'polls'");
   });
 });

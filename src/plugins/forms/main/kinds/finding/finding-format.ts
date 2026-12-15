@@ -126,7 +126,7 @@ const FINDINGS_DESCRIPTION =
   'questions; its origin sets the card and the fields it takes. ' +
   'A finding missing a field its origin requires, or carrying one its ' +
   'origin forbids, fails the call with an error naming each. A finding ' +
-  'already fixed or decided goes in notices instead; an open decision that ' +
+  'already fixed or decided stays out of the form; an open decision that ' +
   'is not a review finding goes in questions.';
 
 function originDescription(): string {
@@ -209,7 +209,7 @@ function actionReasonsDescription(): string {
 const KEPT_IN_FORM_DESCRIPTION =
   'Optional, one line. A caused or pre_existing finding with one fix_now ' +
   'choice, recommended, is a determined fix: ask_round sends it back, since ' +
-  'you apply such a fix and show it as an Applied notice. To keep one in the ' +
+  'you apply such a fix without asking. To keep one in the ' +
   'form anyway, quote here the deciding.md line that keeps it with the user.';
 
 // What a finding missing a required field is told it needs.

@@ -41,8 +41,8 @@ const NEXT_ON_OPEN =
 const NEXT_ON_AUTO_ANSWERED =
   'This session is headless until a tool result says the session is no ' +
   'longer headless: the app showed no form and answered every item with its ' +
-  'recommendation. Build no more forms, and list every pick as a Decided ' +
-  `notice in your reply. ${AUTO_ANSWER_GATE_CLAUSE}`;
+  'recommendation. Build no more forms. ' +
+  AUTO_ANSWER_GATE_CLAUSE;
 
 const NEXT_ON_NO_ROUND =
   'No form is open for this session, and no finished answers are waiting ' +
@@ -58,8 +58,9 @@ const NEXT_ON_REWORK =
 
 const NEXT_ON_FORM_REWORK =
   "Research and settle what the rework note and each item's note name, by " +
-  'the settle test in the auri:forms skill: send each item it settles as a ' +
-  `Decided notice. Then send the form again with ${ROUND_OPEN_TOOL}. If this ` +
+  'the settle test in the auri:forms skill: settle each item it settles ' +
+  'without asking and leave it out of the form. ' +
+  `Then send the form again with ${ROUND_OPEN_TOOL}. If this ` +
   `came back from ${ROUND_OPEN_TOOL} for a form you had just sent, that form ` +
   'was not opened: send it again too.';
 
@@ -71,9 +72,8 @@ const NEXT_ON_MIXED_REWORK =
 const SETTLED_NEXT =
   'Each answer marked settled_by "reviewer" is your reviewer\'s settle, its ' +
   'source in notes: for the rest of this session, settle that kind of ' +
-  'item yourself the same way and send it as a Decided notice, while it ' +
-  'is a small question or the same source settles it. An ' +
-  "override on it is the user's comment, which overrides the settle.";
+  'item yourself the same way, without asking, while it ' +
+  'is a small question or the same source settles it.';
 
 // The noun the count names when no answerable kind has items.
 const EMPTY_COUNT_NOUN = 'question';
@@ -286,7 +286,7 @@ function reasonNextOf(reason: RoundReason): string {
 // tool text is the payload's JSON: `round_id` only when `context` names the
 // saved form; each registered kind's results at its resultKey, [] when the
 // round has none of its items, in reverse registration order, so a payload of
-// the built-ins alone reads `answers, memory_reviews, findings, notices`;
+// the built-ins alone reads `answers, memory_reviews, findings`;
 // `note` only when the user wrote one, `answered_by` only on the reviewing
 // session's answers, `earlier_heading` only on an earlier round's answers,
 // `rework` only on a round sent back, as send_back_round built it. The one

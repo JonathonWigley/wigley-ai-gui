@@ -26,7 +26,7 @@ def saved_round(answer=None, outcome="submitted", title=LOOK, sign_off=1, **extr
                  question]},
              "body": {"note": "", "answers": [{"index": 1, "choice": 1, "not_applicable": False, "notes": ""}]
                       + answers,
-                      "finding_answers": [], "notice_comments": []},
+                      "finding_answers": []},
              "outcome": outcome, "auto_answered": False, "sent_back": []}
     saved.update(extra)
     return saved

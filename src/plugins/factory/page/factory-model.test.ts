@@ -41,24 +41,19 @@ function candidate(
     kind: 'skill-fix',
     severity: null,
     status: 'carded',
-    queue: 'card',
     sessions: [],
     draft: 'fresh',
     commit: null,
-    notice_reason: null,
     card: untestedCard(''),
     ...overrides,
   };
 }
 
-function finding(
-  slug: string,
-  queue: FactoryCandidate['queue'] = 'card',
-): FactoryFinding {
+function finding(slug: string): FactoryFinding {
   return {
     key: `retro/${slug}`,
     factory: 'retro',
-    candidate: candidate(slug, { queue }),
+    candidate: candidate(slug),
   };
 }
 
@@ -99,7 +94,7 @@ function factory(
       date: `2026-12-0${String(index + 1)}`,
       source: 'run',
       note,
-      offered: { notice: 0, card: 0 },
+      offered: { card: 0 },
       test_usd: 0,
     })),
     candidates,
@@ -304,7 +299,6 @@ describe('markOf', () => {
   it.each([
     {
       case: 'the cursor, decided',
-      queue: 'card',
       decision: 'approve',
       failed: false,
       cursor: true,
@@ -313,7 +307,6 @@ describe('markOf', () => {
     },
     {
       case: 'approve',
-      queue: 'card',
       decision: 'approve',
       failed: false,
       cursor: false,
@@ -322,7 +315,6 @@ describe('markOf', () => {
     },
     {
       case: 'reject',
-      queue: 'card',
       decision: 'reject',
       failed: false,
       cursor: false,
@@ -330,45 +322,15 @@ describe('markOf', () => {
       tone: 'error',
     },
     {
-      case: 'keep on a card',
-      queue: 'card',
+      case: 'keep',
       decision: 'keep',
       failed: false,
       cursor: false,
       mark: '↻',
       tone: 'secondary',
-    },
-    {
-      case: 'keep on a notice',
-      queue: 'notice',
-      decision: 'keep',
-      failed: false,
-      cursor: false,
-      mark: '✓',
-      tone: 'tertiary',
-    },
-    {
-      case: 'keep on a memory review (Later)',
-      queue: 'card',
-      review: true,
-      decision: 'keep',
-      failed: false,
-      cursor: false,
-      mark: '↻',
-      tone: 'secondary',
-    },
-    {
-      case: 'revert',
-      queue: 'notice',
-      decision: 'revert',
-      failed: false,
-      cursor: false,
-      mark: '↶',
-      tone: 'error',
     },
     {
       case: 'rule_keep',
-      queue: 'card',
       decision: 'rule_keep',
       failed: false,
       cursor: false,
@@ -377,7 +339,6 @@ describe('markOf', () => {
     },
     {
       case: 'rule_discard',
-      queue: 'card',
       decision: 'rule_discard',
       failed: false,
       cursor: false,
@@ -386,7 +347,6 @@ describe('markOf', () => {
     },
     {
       case: 'rule_replace',
-      queue: 'card',
       decision: 'rule_replace',
       failed: false,
       cursor: false,
@@ -395,7 +355,6 @@ describe('markOf', () => {
     },
     {
       case: 'a failure, undecided',
-      queue: 'card',
       decision: null,
       failed: true,
       cursor: false,
@@ -404,7 +363,6 @@ describe('markOf', () => {
     },
     {
       case: 'undecided',
-      queue: 'notice',
       decision: null,
       failed: false,
       cursor: false,
@@ -412,10 +370,8 @@ describe('markOf', () => {
       tone: 'tertiary',
     },
   ] as const)('$case', (row) => {
-    const { queue, decision, failed, cursor, mark, tone } = row;
-    const review = 'review' in row ? memoryReview() : null;
-    const subject = candidate('m', { queue, memory_review: review });
-    expect(markOf(subject, decision, failed, cursor)).toEqual({
+    const { decision, failed, cursor, mark, tone } = row;
+    expect(markOf(decision, failed, cursor)).toEqual({
       mark,
       markTone: tone,
     });
@@ -424,23 +380,15 @@ describe('markOf', () => {
 
 describe('summaryLine', () => {
   it('counts each part and leaves out the zero ones', () => {
-    const findings = [
-      finding('a'),
-      finding('b'),
-      finding('c'),
-      finding('n', 'notice'),
-      finding('m', 'notice'),
-    ];
+    const findings = [finding('a'), finding('b'), finding('c')];
     const data = factoryState({
       decisions: {
         'retro/a': { decision: 'approve', reason: null },
         'retro/b': { decision: 'approve', reason: null },
-        'retro/n': { decision: 'keep', reason: null },
-        'retro/m': { decision: 'revert', reason: null },
       },
     });
     expect(summaryLine('Retro weekly', findings, data)).toBe(
-      'Retro weekly: 2 approved, 1 seen, 1 reverted, 1 undecided',
+      'Retro weekly: 2 approved, 1 undecided',
     );
   });
 
@@ -515,19 +463,12 @@ describe('confirmSheetOf', () => {
         factories: [
           factory(
             [],
-            [
-              candidate('k'),
-              candidate('a2'),
-              candidate('s', { queue: 'notice' }),
-              candidate('a1'),
-              candidate('u'),
-            ],
+            [candidate('k'), candidate('a2'), candidate('a1'), candidate('u')],
           ),
         ],
       },
       decisions: {
         'retro/a1': { decision: 'approve', reason: null },
-        'retro/s': { decision: 'keep', reason: null },
         'retro/k': { decision: 'keep', reason: 'flaky' },
         'retro/a2': { decision: 'approve', reason: '' },
       },
@@ -543,10 +484,6 @@ describe('confirmSheetOf', () => {
       {
         heading: 'Keep watching · it stays in the queue',
         items: [{ name: 'retro · k title', reason: 'flaky' }],
-      },
-      {
-        heading: 'Seen · it stays applied',
-        items: [{ name: 'retro · s title', reason: null }],
       },
     ]);
   });
@@ -845,11 +782,6 @@ describe('cardOf', () => {
       overrides: {},
       expected: { kind: 'findings' },
     },
-    {
-      case: 'a notice draws the findings card whatever it carries',
-      overrides: { queue: 'notice', memory_review: memoryReview() },
-      expected: { kind: 'findings' },
-    },
   ])(
     'reads a memory review into the memory review card: $case',
     ({ overrides, expected }) => {
@@ -877,26 +809,6 @@ describe('cardOf', () => {
 });
 
 describe('decisionOf', () => {
-  it.each([
-    {
-      case: 'a notice carries its reason',
-      overrides: { queue: 'notice', notice_reason: 'R' } as const,
-      noticeReason: 'R',
-    },
-    {
-      case: 'a card carries none',
-      overrides: { queue: 'card', notice_reason: null } as const,
-      noticeReason: null,
-    },
-  ])('$case', ({ overrides, noticeReason }) => {
-    const notice: FactoryFinding = {
-      key: 'retro/n',
-      factory: 'retro',
-      candidate: candidate('n', overrides),
-    };
-    expect(decisionOf(notice, null).noticeReason).toBe(noticeReason);
-  });
-
   it.each<{
     case: string;
     overrides: Partial<FactoryCandidate>;
@@ -915,11 +827,6 @@ describe('decisionOf', () => {
       expected: { canReplace: false },
     },
     { case: 'a findings card', overrides: {}, expected: null },
-    {
-      case: 'a notice',
-      overrides: { queue: 'notice', memory_review: memoryReview() },
-      expected: null,
-    },
   ])('sets memoryReview on $case', ({ overrides, expected }) => {
     const reviewed: FactoryFinding = {
       key: 'retro/r',

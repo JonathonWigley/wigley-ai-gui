@@ -52,7 +52,7 @@ OFFLINE_LEFT_OUT = APP_IS_CLOSED + ": {tool} did not run."
 OFFLINE_NO_TOOL = APP_IS_CLOSED + ": this call named no tool, so it did not run."
 BUILT_IN_TOOLS = {"tools": [
     {"name": "ask_round",
-     "description": ("Open a form of questions, findings, memory reviews and notices in the wigley-ai-gui app. "
+     "description": ("Open a form of questions, findings and memory reviews in the wigley-ai-gui app. "
                      "A session the app started gets outcome 'open' at once and is woken when the user finishes; "
                      "any other session waits for the answers. The app is not running, so this is a stand-in for "
                      "its full description."),
@@ -184,7 +184,7 @@ def not_started(reason: str, tool: str | None) -> dict[str, Any]:
     }
     if words is not _ROUND_WORDS:
         return payload
-    return {**payload, "answers": [], "memory_reviews": [], "findings": [], "notices": []}
+    return {**payload, "answers": [], "memory_reviews": [], "findings": []}
 
 
 def _refused_text(reason: str, tool: str | None) -> str:

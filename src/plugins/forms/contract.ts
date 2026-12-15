@@ -16,10 +16,8 @@ import type { KeyedSlotKey } from '../../contracts/state';
 import { NUMBER_KEY_COUNT } from './manifest';
 import type { MemoryReviewResult } from './memory-review';
 
-export type NoticeBadge = 'Applied' | 'Dispatched' | 'Decided';
-
 // The kinds forms itself registers.
-export type BuiltInItemKind = 'notice' | 'finding' | 'question';
+export type BuiltInItemKind = 'finding' | 'question';
 // A registered kind's id (ItemKindSpec.id), a built-in's or a plugin's.
 export type ItemKind = string;
 
@@ -118,14 +116,6 @@ export const QUESTION_KINDS: readonly QuestionKind[] = [
   'other',
 ];
 
-export interface Notice {
-  title: string;
-  context: string;
-  badge: NoticeBadge;
-  // The layout that draws this item's card, over the round's; null for none.
-  layout: string | null;
-}
-
 // One of a finding's solutions, drawn under the action it sits under.
 export interface FindingChoice {
   text: string;
@@ -192,20 +182,6 @@ export const formsToggleDontAskAtCommand: CommandKey<
   number,
   'forms.toggleDontAskAt'
 > = { id: 'forms.toggleDontAskAt' };
-
-// Moves the line cursor onto the 1-based notice, which focuses the notices
-// stop, then opens or closes that line, as a click on the line's head does.
-export const formsToggleNoticeAtCommand: CommandKey<
-  number,
-  'forms.toggleNoticeAt'
-> = { id: 'forms.toggleNoticeAt' };
-
-// Moves the line cursor onto the 1-based notice, which focuses the notices
-// stop, and nothing more.
-export const formsFocusNoticeAtCommand: CommandKey<
-  number,
-  'forms.focusNoticeAt'
-> = { id: 'forms.focusNoticeAt' };
 
 // Focuses the item at the rail position, and nothing more.
 export const formsFocusItemCommand: CommandKey<number, 'forms.focusItem'> = {
@@ -300,8 +276,8 @@ export interface Round {
   // layout draws; null for none.
   layout: string | null;
   // Each kind's items by kind id, as main's registered kinds parsed them; a
-  // kind with no items may have no key. The built-ins' items are `Question`,
-  // `Notice` and `Finding`.
+  // kind with no items may have no key. The built-ins' items are `Question`
+  // and `Finding`.
   items: Readonly<Record<ItemKind, readonly unknown[]>>;
   // Each kind's bodyKey as main registered it, so the page writes back the
   // entries of a kind it has no registration for; outside the fingerprint and
@@ -343,15 +319,13 @@ export interface ReturnedRound {
 }
 
 // One item the reviewer settled: `index` is 1-based within `kind` in the
-// round the agent sent, `item` the sent item, `entry` its answer entry as the
-// kind read it with the cite in `notes`, and `notice` the 1-based number of
-// its Decided notice among the shown round's notices.
+// round the agent sent, `item` the sent item, and `entry` its answer entry as
+// the kind read it with the cite in `notes`.
 export interface SettledItem {
   kind: string;
   index: number;
   item: unknown;
   entry: Record<string, unknown>;
-  notice: number;
 }
 
 // One item a reviewing session questions in the user's answers: `index` is
@@ -486,11 +460,6 @@ export interface FindingAnswerEntry extends AnswerEntry {
   recommend_action_label: string;
 }
 
-export interface NoticeComment {
-  index: number;
-  comment: string;
-}
-
 // The saved-round folder under the home, which the marketplace's retro reads.
 export const SAVED_ROUNDS_FOLDER = '.agents/wigley-forms/rounds';
 
@@ -505,7 +474,6 @@ export interface FormBody {
   note: string;
   answers: AnswerEntry[];
   finding_answers: FindingAnswerEntry[];
-  notice_comments: NoticeComment[];
   // A registered kind's entries sit at its bodyKey, and the blind first picks
   // at PROBE_PICKS_BODY_KEY when there are any.
   readonly [bodyKey: string]: unknown;
@@ -537,10 +505,8 @@ export interface AnswerResult {
   notes?: string;
   dont_ask?: true;
   dont_ask_reason?: string;
-  // Both only on an answer the reviewer settled: `override` is the user's
-  // comment on its Decided notice.
+  // Only on an answer the reviewer settled.
   settled_by?: 'reviewer';
-  override?: string;
 }
 
 // `choice` and `choice_text` are the picked choice, 0 and '' for a header
@@ -549,13 +515,6 @@ export interface AnswerResult {
 export interface FindingResult extends AnswerResult {
   action: FindingAction | '';
   took_action_recommendation: boolean;
-}
-
-export interface NoticeResult {
-  index: number;
-  title: string;
-  badge: NoticeBadge;
-  comment?: string;
 }
 
 // The tool result both forms tools return.
@@ -568,7 +527,6 @@ export interface AnswersPayload {
   answers: AnswerResult[];
   memory_reviews: MemoryReviewResult[];
   findings: FindingResult[];
-  notices: NoticeResult[];
   note?: string;
   // Set only when the reviewing session answered through answer_round
   answered_by?: 'reviewer';
@@ -703,8 +661,8 @@ export interface MainItemKind<
   Result = unknown,
 > {
   readonly spec: ItemKindSpec;
-  // Singular, lower case: the error prefix (`Notice 2: `) and the summary
-  // count (`2 notices`).
+  // Singular, lower case: the error prefix (`Question 2: `) and the summary
+  // count (`2 questions`).
   readonly noun: string;
   // The JSON Schema of the ask_round field `spec.argsKey`, built on each call.
   describe(): Readonly<Record<string, unknown>>;
@@ -836,9 +794,8 @@ export interface PageKind<Item = unknown, Answer = unknown, Input = unknown> {
   reduce: KindReduce<Item, Answer>;
   boxes: KindBoxes<Answer>;
   cardInput: KindCardInput<Item, Input>;
-  // The kind's place among rail stops, ascending, ties in registration order;
-  // null only for `notice`, whose items draw on the notices stop.
-  railOrder: number | null;
+  // The kind's place among rail stops, ascending, ties in registration order.
+  railOrder: number;
 }
 
 // Round sources (MCP now, the wigley harness next) reach round logic only here.
@@ -1040,12 +997,12 @@ export type RoundFinishOutcome = 'submitted' | 'cancelled' | 'closed';
 // `roundShown` fires once when a round joins the page, the rounds open at
 // page load included; a restored draft emits no `answerChanged`.
 // `answerChanged` fires on each change to an answerable kind's answer, its
-// notes and reason text included, never for a notice comment, the round note
-// or a kind registering or leaving; its `status` is the page's, `answered` once the item is responded
-// (`isResponded`), notes alone included. `roundFinished` fires once when a
-// round leaves the page, for every reason, with the answers it left with.
-// `viewChanged` fires when the view or the active round changes. In one store
-// change they fire in that order, and a change a listener makes fires its
+// notes and reason text included, never for the round note or a kind
+// registering or leaving; its `status` is the page's, `answered` once the item
+// is responded (`isResponded`), notes alone included. `roundFinished` fires
+// once when a round leaves the page, for every reason, with the answers it left
+// with. `viewChanged` fires when the view or the active round changes. In one
+// store change they fire in that order, and a change a listener makes fires its
 // events after the change it interrupted.
 export interface FormsPageEvents extends EventShape {
   roundShown: OpenRound;
@@ -1098,13 +1055,12 @@ export interface FormsReviewColumn {
 // `addCardPart` and `addReviewColumn` throw on an id already added; each
 // `Disposable` removes its part or column, and adding or removing one redraws
 // every open round, keeping its answers. `registerKind` throws, registering
-// nothing, on an id already registered, the id `notices`, a null `railOrder`
-// on any id but `notice`, or a `reduce.pick` given when `spec.answerable` is
-// false or missing when it is true; its `Disposable` removes the kind, and
-// each change re-derives every open round, keeping a departed kind's draft
-// entries in its body. `registerFindingOrigin` takes the spec main registers,
-// with main's checks; each register or dispose redraws every open round,
-// keeping its answers.
+// nothing, on an id already registered or a `reduce.pick` given when
+// `spec.answerable` is false or missing when it is true; its `Disposable`
+// removes the kind, and each change re-derives every open round, keeping a
+// departed kind's draft entries in its body. `registerFindingOrigin` takes the
+// spec main registers, with main's checks; each register or dispose redraws
+// every open round, keeping its answers.
 export interface FormsPageExports {
   activeRound(): OpenRound | null;
   answers(roundId: string): FormBody | null;
@@ -1120,14 +1076,12 @@ export const formsPageKey: DependencyKey<FormsPageExports, 'page', 'forms'> = {
 };
 
 // Where an open round's page left it: the focused rail position, the review
-// cursor's row, the notices stop's line cursor (1-based, 0 with no notices),
-// and the view with the view its Cancel prompt returns to, both kept from the
-// round the page last showed as active. `confirm` is the review's Cancel
-// prompt, which leaves the session open.
+// cursor's row, and the view with the view its Cancel prompt returns to, both
+// kept from the round the page last showed as active. `confirm` is the
+// review's Cancel prompt, which leaves the session open.
 export interface RoundPlace {
   focus: number;
   reviewRow: number;
-  noticeLine: number;
   view: 'forms' | 'review' | 'confirm';
   confirmReturnView: 'forms' | 'review';
 }

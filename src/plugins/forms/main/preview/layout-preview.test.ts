@@ -43,18 +43,25 @@ interface Call {
   fail(error: Error): void;
 }
 
+const SAVED_QUESTION = {
+  summary: 'Which name should win?',
+  context: 'One line.',
+  choices: ['module_a', 'module_b'],
+  recommend: 1,
+  rationale: 'module_a is older.',
+};
 const FIRST_SAVED = {
   heading: 'First saved',
-  notices: [{ title: 'One', context: 'One line.' }],
+  questions: [{ ...SAVED_QUESTION, title: 'One' }],
 };
 const SECOND_SAVED = {
   heading: 'Second saved',
-  notices: [{ title: 'Two', context: 'One line.' }],
+  questions: [{ ...SAVED_QUESTION, title: 'Two' }],
 };
 const UNPARSEABLE = { heading: 'Broken', notices: [] };
 const NAMING_GONE = {
   ...FIRST_SAVED,
-  notices: [{ ...FIRST_SAVED.notices[0], layout: 'gone' }],
+  questions: [{ ...FIRST_SAVED.questions[0], layout: 'gone' }],
 };
 
 let connects: SessionInfo[];
@@ -73,7 +80,6 @@ function payload(outcome: Outcome): AnswersPayload {
     answers: [],
     memory_reviews: [],
     findings: [],
-    notices: [],
   };
 }
 
@@ -222,7 +228,7 @@ describe('open', () => {
     expect(calls.at(-1)?.args).toBe(SECOND_SAVED);
     expect(logLines).toHaveLength(1);
     expect(logLines[0]).toMatch(
-      /^preview skipped a saved form: Notice 1: layout 'gone'/,
+      /^preview skipped a saved form: Question 1: layout 'gone'/,
     );
   });
 

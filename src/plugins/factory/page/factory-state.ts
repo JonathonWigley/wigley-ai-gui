@@ -54,7 +54,6 @@ export type FactoryPageAction =
   | { type: 'selectFinding'; key: DecisionKey }
   | { type: 'decided'; key: DecisionKey; decision: FactoryDecision }
   | { type: 'undecided'; key: DecisionKey }
-  | { type: 'noticePassed'; key: DecisionKey }
   | { type: 'openConfirm' }
   | { type: 'reasonOpened' }
   | { type: 'reasonClosed'; text: string | null };
@@ -66,16 +65,6 @@ export interface FactoryFinding {
   factory: string;
   candidate: FactoryCandidate;
 }
-
-// The actions that move the walk cursor, so leaving an undecided notice by
-// one of them passes it.
-const MOVING_ACTIONS: ReadonlySet<FactoryPageAction['type']> = new Set([
-  'move',
-  'nextFinding',
-  'prevFinding',
-  'selectFinding',
-  'nextTask',
-]);
 
 export function initialFactoryPageState(): FactoryPageState {
   return {
@@ -149,30 +138,6 @@ export function decisionCount(data: FactoryState | null): number {
   return data === null ? 0 : Object.keys(data.decisions).length;
 }
 
-// The undecided notice `action` moves the walk cursor off, to another finding
-// or to the summary, else null: the view saves `keep` on it before the move.
-export function passedNotice(
-  state: FactoryPageState,
-  action: FactoryPageAction,
-): DecisionKey | null {
-  if (state.screen !== 'walk' || !MOVING_ACTIONS.has(action.type)) {
-    return null;
-  }
-  const finding = cursorFinding(state);
-  const isUndecidedNotice =
-    finding !== null &&
-    finding.candidate.queue === 'notice' &&
-    !isDecided(state.data, finding.key);
-  if (finding === null || !isUndecidedNotice) {
-    return null;
-  }
-  const next = factoryReducer(state, action);
-  const isMovedOff =
-    next.screen === 'summary' ||
-    (next.screen === 'walk' && next.findingCursor !== finding.key);
-  return isMovedOff ? finding.key : null;
-}
-
 export function factoryReducer(
   state: FactoryPageState,
   action: FactoryPageAction,
@@ -208,8 +173,6 @@ export function factoryReducer(
       return withDecisions(state, (decisions) => {
         delete decisions[action.key];
       });
-    case 'noticePassed':
-      return withDecision(state, action.key, 'keep');
     case 'openConfirm':
       return openConfirm(state);
     case 'reasonOpened':

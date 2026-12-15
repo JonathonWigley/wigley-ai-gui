@@ -116,27 +116,21 @@ export type CardInput =
       card: FindingCardInput;
     }
   | { kind: 'memoryReview'; kindLine: string; card: MemoryReviewCardInput };
-// The decision area. `queue`: a card draws Approve, Reject and Keep watching; a notice draws Revert this change and
-// Leave it applied. `memoryReview`: set on a Memory Review card, which draws Keep, Discard, Replace (only with
-// `canReplace`) and Later in place of the card's three; null on every other card and on a notice. `held`: the saved
-// decision, whose Button is `primary`. `canRevert`: false for a notice whose status is `rejected`, which draws no
-// Revert and reads `Seen`. `failure`: the last apply's error, drawn as an error Card. `noticeReason`: why a notice was
-// committed without review, a full phrase drawn as is in a muted line above the buttons; null on a card.
+// The decision area. A findings card draws Approve, Reject and Keep watching. `memoryReview`: set on a Memory Review
+// card, which draws Keep, Discard, Replace (only with `canReplace`) and Later in place of the findings card's three;
+// null on every other card. `held`: the saved decision, whose Button is `primary`. `failure`: the last apply's error,
+// drawn as an error Card.
 export interface DecisionInput {
-  queue: 'card' | 'notice';
   held:
     | 'approve'
     | 'reject'
     | 'keep'
-    | 'revert'
     | 'rule_keep'
     | 'rule_discard'
     | 'rule_replace'
     | null;
   memoryReview: { canReplace: boolean } | null;
-  canRevert: boolean;
   failure: string | null;
-  noticeReason: string | null;
 }
 // The summary's line, and whether a later task has a finding to decide.
 export interface SummaryInput {

@@ -43,19 +43,6 @@ export interface QuestionCard {
   probe: { probe: ProbeKind | 'repeat'; arm: ProbeArm } | null;
   round: RoundInfo;
 }
-// The body of the notice's line on the notices pane. It draws under the line's head, so it need not draw the badge or
-// the title. `index` is the notice's 1-based place among the notices, the `arg` of `forms.focusNoticeAt`, which moves
-// the line cursor onto it, and `forms.toggleNoticeAt`. A click acts on this notice through
-// `kit.command('forms.focusNoticeAt', input.index)`, obtained while the card builds, or
-// `kit.button(parent, label, 'forms.focusNoticeAt', { arg: input.index })`.
-export interface NoticeCard {
-  index: number;
-  label: string;
-  title: string;
-  context: string;
-  badge: string;
-  round: RoundInfo;
-}
 // Known: 'fix_now', 'follow_up', 'leave_it'.
 export type FindingAction = string;
 // One numbered pick down a finding card: a choice with the action it sits under, or the header of an action with no
@@ -125,7 +112,6 @@ export interface Kit extends FormsBaseKit {
   // `forms.chooseAt`. A click acts on this item through them, whatever box holds focus: `kit.command(id, arg)` checks
   // its command while the card builds, so obtain each runner then. `forms.chooseAt`'s `number` is 1-based, a
   // question's choice or a finding's entry (`FindingCardEntry.number`); picking the held number again clears the pick.
-  // The notice commands, `forms.focusNoticeAt` and `forms.toggleNoticeAt`, take the notice's `NoticeCard.index`.
   readonly position: number;
   // `header.item-head` holding the kind tag and the status label, which updates itself; returns the header.
   // A card that leaves it out still gets `data-status` on its element.
@@ -134,16 +120,16 @@ export interface Kit extends FormsBaseKit {
   // that `verdict` draws, each only when it is a direct child of the card's element; as the first child when the card
   // has no such direct-child head or verdict. A layout does not place it.
   itemHead(parent: HTMLElement, kind: string): HTMLElement;
-  // Places the item's text box for `field`: `notes`, `dontAskReason` and `comment` on the built-in kinds, a plugin
-  // kind's own fields on its card. Each box places once per card. Any box the card leaves out, the app appends
-  // in its default field at the end of the card, so the box keys always reach it.
+  // Places the item's text box for `field`: `notes` and `dontAskReason` on the built-in kinds, a plugin kind's
+  // own fields on its card. Each box places once per card. Any box the card leaves out, the app appends in its
+  // default field at the end of the card, so the box keys always reach it.
   textBox(parent: HTMLElement, field: string): HTMLElement;
   // `div.card-parts`, holding one `div.card-part` (`data-part="<id>"`) per part other plugins added for this card's
   // kind, in the order they were added; returns the `div.card-parts`. Call it once, where the parts go: a card that
   // leaves it out gets the parts appended at the end of its element, after the boxes it left out. A part that
   // throws is logged and draws nothing. On the card of a kind that takes an answer, each part updates after the
-  // card's own `update`; on any other card (a notice's included), the parts never update. A card drawn again or
-  // dropped disposes its parts.
+  // card's own `update`; on any other card, the parts never update. A card drawn again or dropped disposes its
+  // parts.
   contributedParts(parent: HTMLElement): HTMLElement;
 }
 export interface AnswerKit extends Kit {
@@ -250,9 +236,6 @@ export interface LayoutCards {
     kit: QuestionKit,
   ): LayoutCard;
   finding(parent: HTMLElement, input: FindingCard, kit: FindingKit): LayoutCard;
-  // The body of the notice's line on the notices pane, drawn under the line's head, so it need not draw the badge or
-  // the title.
-  notice(parent: HTMLElement, input: NoticeCard, kit: Kit): LayoutCard;
   // A card builder per plugin kind, by kind id.
   kinds?: Readonly<Record<string, KindCardBuilder>>;
   // The card of a plugin kind no layout in the item's chain has a `kinds` builder for.
@@ -260,9 +243,8 @@ export interface LayoutCards {
 }
 
 // One stop as the rail lists it. `position` is its 0-based place in the rail, which `RailKit.entry` takes; `kind` is
-// its item's kind id (`question`, `finding`, a plugin kind's), or `notices` for the notices stop; `label` is its rail
-// number, as `F1`, `2`, a plugin kind's prefix and number, or `N` for the notices stop, the last entry when the round
-// has notices.
+// its item's kind id (`question`, `finding`, a plugin kind's); `label` is its rail number, as `F1`, `2`, or a plugin
+// kind's prefix and number.
 export interface RailEntryInput {
   position: number;
   kind: string;
@@ -284,19 +266,6 @@ export interface ReviewRowInput {
 export interface ReviewInput {
   round: RoundInfo;
   rows: ReviewRowInput[];
-}
-
-// One notice as the notices pane lists it. `index` is its 1-based place among the notices, which `NoticesKit.line`
-// takes; `label` is the notice's own number, as `N1` (the rail shows only the `N` stop).
-export interface NoticeLineInput {
-  index: number;
-  label: string;
-  title: string;
-  badge: string;
-}
-export interface NoticesInput {
-  round: RoundInfo;
-  notices: NoticeLineInput[];
 }
 
 // `element` is the pane's own node, appended to `parent` before the pane places any text box. The app shows and hides
@@ -393,18 +362,6 @@ export interface TabStripKit extends FormsBaseKit {
   formEdge(parent: HTMLElement, side: 'start' | 'end'): HTMLElement;
 }
 
-// The notices pane's parts.
-export interface NoticesKit extends FormsBaseKit {
-  // Draws the line for notice `index` (its chevron, its open state, its hidden body holding the notice's
-  // `cards.notice`, and the cursor mark), appends it to `parent`, and returns the line's head for the layout to draw
-  // into. Call it on an attached `parent`. Each line draws once; a line the pane leaves out is appended at the end of
-  // the pane. The app owns the click, the open state and the cursor; a click runs `forms.toggleNoticeAt` with `index`.
-  // The head sits inside the line's toggle button, so a click on it toggles the line: draw nothing interactive there.
-  // On each update the app appends the toggle key's prompt (`span.notice-line-prompt`) to the end of the cursor line's
-  // head.
-  line(parent: HTMLElement, index: number): HTMLElement;
-}
-
 // `body` is the prompt's body text.
 export interface ConfirmBodyInput {
   body: string;
@@ -413,11 +370,12 @@ export interface ConfirmBodyInput {
 export interface ConfirmBodyKit extends FormsBaseKit, ConfirmButtonsKit {}
 
 // A layout defines only the parts it changes. A built-in kind's card comes from the first layout defining its card
-// (`cards.question`, `cards.finding`, `cards.notice`) among the item's `layout`, the round's `layout`, the
-// `forms.layout` setting and `default`; a plugin kind's from the first layout in that chain defining
-// `cards.kinds[id]`, else from the first defining `cards.other`; each pane the same way without the item; the cancel
-// prompt's `dialogFrame` and `confirmBody` and the popup's `tabStrip` from the `forms.layout` setting, then `default`. A part that throws, or
-// returns no element appended to `parent`, is drawn by `default` instead (a plugin kind's card by its `other`).
+// (`cards.question`, `cards.finding`) among the item's `layout`, the round's `layout`, the `forms.layout`
+// setting and `default`; a plugin kind's from the first layout in that chain defining `cards.kinds[id]`, else
+// from the first defining `cards.other`; each pane the same way without the item; the cancel prompt's
+// `dialogFrame` and `confirmBody` and the popup's `tabStrip` from the `forms.layout` setting, then `default`. A
+// part that throws, or returns no element appended to `parent`, is drawn by `default` instead (a plugin kind's
+// card by its `other`).
 export interface Layout {
   cards?: Partial<LayoutCards>;
   // Drawn above the cards in the forms view, once per round and again after each keymap change and when a reload changes
@@ -452,13 +410,6 @@ export interface Layout {
   // Shown in place of the cards while the user reviews the round or confirms a cancel, built once per round and again
   // when a reload changes its layout.
   review?(parent: HTMLElement, input: ReviewInput, kit: ReviewKit): LayoutPane;
-  // The round's one notices page, the last stop after every other rail stop, plugin kinds' included, shown in place of
-  // the cards while its stop is focused, built once per round and again when a reload changes its layout.
-  notices?(
-    parent: HTMLElement,
-    input: NoticesInput,
-    kit: NoticesKit,
-  ): LayoutPane;
   // The cancel prompt's frame. Picked by the `forms.layout` setting, then `default`; never by a round or item. It
   // draws the panel, its title (`input.title`) and, when `input.hasActions`, its actions row, and returns the panel,
   // appended to `parent`, with `body` and `actions` inside it; the app fills them and keeps the scrim, showing and
@@ -499,11 +450,6 @@ export interface CompleteLayout extends Layout {
     kit: TabStripKit,
   ): LayoutPane;
   review(parent: HTMLElement, input: ReviewInput, kit: ReviewKit): LayoutPane;
-  notices(
-    parent: HTMLElement,
-    input: NoticesInput,
-    kit: NoticesKit,
-  ): LayoutPane;
   dialogFrame(
     parent: HTMLElement,
     input: DialogFrameInput,

@@ -223,7 +223,7 @@ never draws a long conversation again.
      to a tool row per call; the evidence carries no times, so the line shows none;
    - a focus call as its own tool row, `<Name> · <summary>` with its status dot, which opens to its Result;
    - a form the agent sent as a read-only question card: its headline, its context, its numbered choices with the
-     Recommended Tag, and its notice lines;
+     Recommended Tag;
    - before the final message, a turn divider `Turn ended · <S> steps`, `S` counting the calls and forms in the final
      message's turn; the final message last, as prose.
 

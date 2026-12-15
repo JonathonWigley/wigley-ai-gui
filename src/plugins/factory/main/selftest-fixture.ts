@@ -19,7 +19,6 @@ const RAN_AT = mondayAt(11, 17);
 
 const PLAN_READER_TARGET = '~/fixture/skills/feature/plan-reader.md';
 const NOTES_TARGET = '~/fixture/agent-plugin/skills/notes/SKILL.md';
-const RETRO_SKILL_TARGET = '~/fixture/skills/retro/SKILL.md';
 
 // The report's changes for a card with no authored `## Card`: each edited
 // path today, and `<path>: edited` after.
@@ -52,13 +51,6 @@ function retroCandidates(): FactoryCandidate[] {
     date: '2026-11-25',
     note: 'An agent proposed sending the weekly review through the notes log.',
   };
-  const pointerFinding =
-    'Two skills named a script path that moved. Fixed without review, since it corrects a fact.';
-  const pointerSession = {
-    id: '07049ce6',
-    date: '2026-11-30',
-    note: 'The weekly retro found the dead path.',
-  };
   return [
     {
       slug: 'plan-reader-renames',
@@ -66,11 +58,9 @@ function retroCandidates(): FactoryCandidate[] {
       kind: 'Skill fix',
       severity: null,
       status: 'carded',
-      queue: 'card',
       sessions: planReaderSessions,
       draft: 'stale',
       commit: null,
-      notice_reason: null,
       card: {
         headline: planReaderFinding,
         changes: fallbackChanges([PLAN_READER_TARGET]),
@@ -111,11 +101,9 @@ function retroCandidates(): FactoryCandidate[] {
       kind: 'Skill fix',
       severity: null,
       status: 'carded',
-      queue: 'card',
       sessions: [notesSession],
       draft: 'fresh',
       commit: null,
-      notice_reason: null,
       card: {
         headline: notesFinding,
         changes: {
@@ -185,55 +173,6 @@ function retroCandidates(): FactoryCandidate[] {
         },
       },
     },
-    {
-      slug: 'retro-tools-pointer',
-      title: 'Retro and debug point to AGENTS.md § Tools',
-      kind: 'Fact fix',
-      severity: null,
-      status: 'committed',
-      queue: 'notice',
-      sessions: [pointerSession],
-      draft: 'fresh',
-      commit: '1ca56e84e',
-      notice_reason: 'a docs change, which this factory makes without review',
-      card: {
-        headline: pointerFinding,
-        changes: fallbackChanges([RETRO_SKILL_TARGET]),
-        why: { problem: pointerFinding, seen: '1 session' },
-        performance: {
-          kind: 'untested',
-          stale: false,
-          line: 'untested · it corrects a fact',
-          would_show: 'No session runs the old path.',
-        },
-        confidence: {
-          level: 'high',
-          why: 'It fixes a path that no longer exists.',
-        },
-        risk: 'None; the commit reverts cleanly.',
-        sources: {
-          decision: null,
-          edits: [
-            {
-              path: RETRO_SKILL_TARGET,
-              old: 'python3 scripts/retro/recall.py',
-              new: 'transcript-recall (AGENTS.md § Tools)',
-            },
-          ],
-          draft_text: null,
-          occurrences: [
-            {
-              date: pointerSession.date,
-              note: pointerSession.note,
-              new: false,
-            },
-          ],
-          not_checked: [],
-          disprove: null,
-          counts: [],
-        },
-      },
-    },
   ];
 }
 
@@ -253,11 +192,9 @@ function harnessCandidates(): FactoryCandidate[] {
       kind: 'Watch item',
       severity: null,
       status: 'carded',
-      queue: 'card',
       sessions: [session],
       draft: 'missing',
       commit: null,
-      notice_reason: null,
       card: {
         headline: finding,
         changes: {
@@ -323,11 +260,9 @@ function decisionsReviewCandidates(): FactoryCandidate[] {
       kind: 'withdraw',
       severity: 'medium',
       status: 'carded',
-      queue: 'card',
       sessions: [relaySession],
       draft: 'fresh',
       commit: null,
-      notice_reason: null,
       card: untestedCard(relaySummary),
       memory_review: {
         title: 'Managers relay worker approvals',
@@ -362,11 +297,9 @@ function decisionsReviewCandidates(): FactoryCandidate[] {
       kind: 'supersede',
       severity: 'medium',
       status: 'carded',
-      queue: 'card',
       sessions: [handoffSession],
       draft: 'fresh',
       commit: null,
-      notice_reason: null,
       card: untestedCard(handoffSummary),
       memory_review: {
         title: 'Manager handoff carries the board',
@@ -413,7 +346,7 @@ function fixtureReport(): FactoryReport {
             date: '2026-11-30',
             source: 'run',
             note: null,
-            offered: { notice: 0, card: 2 },
+            offered: { card: 2 },
             test_usd: 0,
           },
         ],
@@ -430,7 +363,7 @@ function fixtureReport(): FactoryReport {
             date: '2026-11-30',
             source: 'run',
             note: 'report not pushed',
-            offered: { notice: 0, card: 1 },
+            offered: { card: 1 },
             test_usd: 0,
           },
         ],
@@ -447,7 +380,7 @@ function fixtureReport(): FactoryReport {
             date: '2026-11-30',
             source: 'run',
             note: null,
-            offered: { notice: 0, card: 2 },
+            offered: { card: 2 },
             test_usd: 0,
           },
         ],
@@ -517,10 +450,10 @@ function fixtureTasks(): FactoryTaskRow[] {
 }
 
 // The sample week the self-test and the Factory demo step hold in place of
-// main's real state: five scheduled tasks, the retro's two cards and one
-// notice, the harness watch's one card, the decisions review's two Memory
-// Review cards (one with proposed wording), a failure from an earlier apply
-// and a blocker. A fresh value on each call; no clock read.
+// main's real state: five scheduled tasks, the retro's two cards, the harness
+// watch's one card, the decisions review's two Memory Review cards (one with
+// proposed wording), a failure from an earlier apply and a blocker. A fresh
+// value on each call; no clock read.
 export function factoryFixtureState(): FactoryState {
   return {
     status: 'ready',

@@ -72,8 +72,8 @@ const QUESTION_KNOWN_FIELDS = [
 
 const QUESTIONS_DESCRIPTION =
   'Open decisions that are not review findings — one object per question. ' +
-  'Each draws as its own card after the findings and before the notices ' +
-  'page: the summary, the context, then the choices with the rationale ' +
+  'Each draws as its own card after the findings: ' +
+  'the summary, the context, then the choices with the rationale ' +
   'under the recommended one. The card draws no section labels.';
 
 const QUESTION_SUMMARY_DESCRIPTION =
@@ -139,7 +139,7 @@ const CHOICE_REASONS_DESCRIPTION =
 
 const SETTLE_AUDIT_DESCRIPTION =
   'Optional. Send it only when the app posted "Settle audit due": the ' +
-  'Decided notice you would have sent, asked as a question. The card ' +
+  'call you would have settled alone, asked as a question. The card ' +
   'hides your pick until the user picks. The auri:forms skill § Settle ' +
   'audit.';
 

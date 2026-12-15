@@ -96,12 +96,6 @@ const FORM_QUESTION_JSON = {
     { label: '8081', recommended: false, reason: null, action: null },
   ],
 };
-const NOTICE_JSON = {
-  kind: 'notice',
-  badge: 'Decided',
-  title: 'Port kept',
-  context: 'It was set before.',
-};
 // One evidence item of each kind; the question at index 3.
 const EVIDENCE_JSON = [
   {
@@ -158,7 +152,7 @@ const EVIDENCE_JSON = [
       result: null,
       edit: null,
     },
-    form: { items: [FORM_QUESTION_JSON, NOTICE_JSON] },
+    form: { items: [FORM_QUESTION_JSON] },
   },
   {
     n: 5,
@@ -259,12 +253,6 @@ const FORM_QUESTION_VALUE = {
     { label: '8081', recommended: false, reason: null, action: null },
   ],
 };
-const NOTICE_VALUE = {
-  kind: 'notice',
-  badge: 'Decided',
-  title: 'Port kept',
-  context: 'It was set before.',
-};
 
 const EXAMPLE_VALUE = {
   id: 'e9',
@@ -328,7 +316,7 @@ const EVIDENCE_VALUE = [
       result: null,
       edit: null,
     },
-    form: { items: [FORM_QUESTION_VALUE, NOTICE_VALUE] },
+    form: { items: [FORM_QUESTION_VALUE] },
   },
   {
     n: 5,
@@ -826,7 +814,7 @@ describe('docTrialCli', () => {
       call: callShow,
       args: SHOW_ARGS,
       answer: stdoutOf(
-        showWithFormItems([omit(FORM_QUESTION_JSON, 'rationale'), NOTICE_JSON]),
+        showWithFormItems([omit(FORM_QUESTION_JSON, 'rationale')]),
       ),
       kind: Error,
       message:
@@ -839,7 +827,6 @@ describe('docTrialCli', () => {
       answer: stdoutOf(
         showWithFormItems([
           { ...FORM_QUESTION_JSON, recommend_action: 'ship_it' },
-          NOTICE_JSON,
         ]),
       ),
       kind: Error,
@@ -856,7 +843,6 @@ describe('docTrialCli', () => {
             ...FORM_QUESTION_JSON,
             choices: [omit(CHOICE_JSON, 'recommended')],
           },
-          NOTICE_JSON,
         ]),
       ),
       kind: Error,
@@ -870,7 +856,6 @@ describe('docTrialCli', () => {
       answer: stdoutOf(
         showWithFormItems([
           { ...FORM_QUESTION_JSON, choices: [omit(CHOICE_JSON, 'action')] },
-          NOTICE_JSON,
         ]),
       ),
       kind: Error,
@@ -878,15 +863,18 @@ describe('docTrialCli', () => {
         'doc-trial labels show printed a reply missing evidence[3].form.items[0].choices[0].action',
     },
     {
-      name: 'a notice with no context',
+      name: 'a notice form item',
       call: callShow,
       args: SHOW_ARGS,
       answer: stdoutOf(
-        showWithFormItems([FORM_QUESTION_JSON, omit(NOTICE_JSON, 'context')]),
+        showWithFormItems([
+          FORM_QUESTION_JSON,
+          { kind: 'notice', badge: 'Decided', title: 'x', context: '' },
+        ]),
       ),
       kind: Error,
       message:
-        'doc-trial labels show printed a reply missing evidence[3].form.items[1].context',
+        'doc-trial labels show printed a reply missing evidence[3].form.items[1].kind',
     },
     {
       name: 'an override with no quote key',
@@ -1139,7 +1127,6 @@ describe('docTrialCli', () => {
             },
           ],
         },
-        NOTICE_JSON,
       ]),
       value: {
         ...SHOW_VALUE,
@@ -1174,7 +1161,6 @@ describe('docTrialCli', () => {
                         },
                       ],
                     },
-                    NOTICE_VALUE,
                   ],
                 },
               }

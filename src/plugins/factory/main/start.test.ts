@@ -406,11 +406,10 @@ async function startPart(
   };
 }
 
-// The sample week's six decisions, one per finding, in report order.
+// The sample week's five decisions, one per finding, in report order.
 const SAMPLE_DECISIONS = [
   ['retro/plan-reader-renames', 'approve'],
   ['retro/notes-agent-only', 'reject'],
-  ['retro/retro-tools-pointer', 'revert'],
   ['harness/escape-hidden-chars', 'keep'],
   ['decisions-review/managers-d13', 'rule_discard'],
   ['decisions-review/managers-d14', 'rule_replace'],
@@ -672,26 +671,21 @@ describe('factoryMainPart', () => {
   });
 });
 
-function candidate(
-  slug: string,
-  queue: FactoryCandidate['queue'],
-): FactoryCandidate {
+function candidate(slug: string): FactoryCandidate {
   return {
     slug,
     title: `The ${slug} finding.`,
     kind: 'rule',
     severity: null,
-    status: queue === 'card' ? 'carded' : 'committed',
-    queue,
+    status: 'carded',
     sessions: [],
     draft: 'fresh',
     commit: null,
-    notice_reason: queue === 'notice' ? 'a fact fix' : null,
     card: untestedCard(`What ${slug} found.`),
   };
 }
 
-// The card `retro/a`, then the notices `watch/b` and `watch/unopened`.
+// The card `retro/a`, then the cards `watch/b` and `watch/unopened`.
 const APPLY_REPORT = factoryReport({
   factories: [
     {
@@ -700,7 +694,7 @@ const APPLY_REPORT = factoryReport({
       kind: 'retro',
       report: null,
       runs: [],
-      candidates: [candidate('a', 'card')],
+      candidates: [candidate('a')],
     },
     {
       name: 'watch',
@@ -708,7 +702,7 @@ const APPLY_REPORT = factoryReport({
       kind: 'watch',
       report: null,
       runs: [],
-      candidates: [candidate('b', 'notice'), candidate('unopened', 'notice')],
+      candidates: [candidate('b'), candidate('unopened')],
     },
   ],
 });

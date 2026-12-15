@@ -66,7 +66,6 @@ function payload(
     ],
     memory_reviews: [],
     findings: [],
-    notices: [],
     ...fields,
   };
 }

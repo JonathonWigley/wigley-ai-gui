@@ -59,7 +59,7 @@ function roundOf(
 
 describe('itemsMissingResearch', () => {
   // Breaks if an item with research is listed, a look or approves question
-  // is not exempt, a memory review is skipped, a finding or notice is listed,
+  // is not exempt, a memory review is skipped, a finding is listed,
   // the kinds leave registration order, the noun is another kind's, or the
   // index is 0-based or counts another kind's items.
   it.each<{
@@ -156,11 +156,10 @@ describe('itemsMissingResearch', () => {
       ],
     },
     {
-      case: 'a finding and a notice ignored',
+      case: 'a finding ignored',
       round: () =>
         roundOf(
           {
-            notices: [{ title: 'Renamed', context: 'Done.', badge: 'Decided' }],
             findings: [
               {
                 title: 'Stale cache',

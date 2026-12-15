@@ -34,19 +34,16 @@ function candidate(
     kind: 'skill-fix',
     severity: null,
     status: 'carded',
-    queue: 'card',
     sessions: [],
     draft: 'fresh',
     commit: null,
-    notice_reason: null,
     card: untestedCard(''),
     ...overrides,
   };
 }
 
-// Task t1 runs the `retro` factory, whose findings are, in order: the
-// committed notice n1, the card c1, the rejected notice r1, and the Memory
-// Review cards m1, with proposed wording, and m2, without.
+// Task t1 runs the `retro` factory, whose findings are, in order: the card
+// c1, and the Memory Review cards m1, with proposed wording, and m2, without.
 function factoryState(decisions: FactoryState['decisions'] = {}): FactoryState {
   return {
     status: 'ready',
@@ -83,14 +80,7 @@ function factoryState(decisions: FactoryState['decisions'] = {}): FactoryState {
           report: null,
           runs: [],
           candidates: [
-            candidate('n1', {
-              queue: 'notice',
-              status: 'committed',
-              notice_reason:
-                'a docs change, which this factory makes without review',
-            }),
             candidate('c1'),
-            candidate('r1', { queue: 'notice', status: 'rejected' }),
             candidate('m1', {
               memory_review: memoryReview({ replacement: 'New words.' }),
             }),
@@ -210,11 +200,6 @@ function factorySetup(
   };
 }
 
-const KEPT: FactoryState['decisions'][string] = {
-  decision: 'keep',
-  reason: null,
-};
-
 let fakeDocument: FocusFakeDocument;
 
 beforeEach(() => {
@@ -236,38 +221,21 @@ describe('factory view decisions', () => {
     log: string;
   }>([
     {
-      case: 'x on a notice reverts it',
+      case: 'x on a card rejects it',
       decisions: {},
-      at: 'retro/n1',
+      at: 'retro/c1',
       press: 'reject',
       runs: [
         [
           'factory.decide',
-          { factory: 'retro', slug: 'n1', decision: 'revert', reason: '' },
+          { factory: 'retro', slug: 'c1', decision: 'reject', reason: '' },
         ],
       ],
-      log: 'decided n1 revert',
-    },
-    {
-      case: 'x on a rejected notice does nothing',
-      decisions: { 'retro/n1': KEPT },
-      at: 'retro/r1',
-      press: 'reject',
-      runs: [],
-      log: 'reject ignored: r1 has nothing to revert',
-    },
-    {
-      case: 'a on a notice does nothing',
-      decisions: {},
-      at: 'retro/n1',
-      press: 'approve',
-      runs: [],
-      log: 'approve ignored: n1 is a notice',
+      log: 'decided c1 reject',
     },
     {
       case: 'the decision held already is cleared',
       decisions: {
-        'retro/n1': KEPT,
         'retro/c1': { decision: 'approve', reason: 'why' },
       },
       at: 'retro/c1',
@@ -381,7 +349,7 @@ describe('factory view decisions', () => {
       reason: 'draft',
     },
   ])('a decision carries $case', ({ saved, draft, reason }) => {
-    const decisions: FactoryState['decisions'] = { 'retro/n1': KEPT };
+    const decisions: FactoryState['decisions'] = {};
     if (saved !== null) {
       decisions['retro/c1'] = { decision: 'keep', reason: saved };
     }
@@ -407,7 +375,6 @@ describe('factory view decisions', () => {
   it('cancelling the reason box puts the saved text back in the input', () => {
     const setup = factorySetup({
       decisions: {
-        'retro/n1': KEPT,
         'retro/c1': { decision: 'reject', reason: 'saved' },
       },
     });
@@ -424,7 +391,6 @@ describe('factory view decisions', () => {
   it("saving a reason saves the finding's decision again with it", () => {
     const setup = factorySetup({
       decisions: {
-        'retro/n1': KEPT,
         'retro/c1': { decision: 'reject', reason: null },
       },
     });
@@ -443,25 +409,20 @@ describe('factory view decisions', () => {
     expect(setup.logs).toContain('reason saved c1');
   });
 
-  it('moving off an undecided notice marks it seen, then moves once', () => {
+  it('moving off an undecided card saves nothing', () => {
     const setup = factorySetup();
-    setup.walkTo('retro/n1');
+    setup.walkTo('retro/c1');
 
     setup.view.commands.nextFinding();
 
-    expect(setup.runs).toEqual([
-      [
-        'factory.decide',
-        { factory: 'retro', slug: 'n1', decision: 'keep', reason: '' },
-      ],
-    ]);
-    expect(setup.logs).toContain('finding 2 of 5 c1 title');
+    expect(setup.logs).toContain('finding 2 of 3 m1 title');
+    expect(setup.runs).toEqual([]);
   });
 });
 
 describe('factory view card', () => {
   it('the walk draws the findings card in the card pane and no evidence slot', () => {
-    const setup = factorySetup({ decisions: { 'retro/n1': KEPT } });
+    const setup = factorySetup();
 
     setup.walkTo('retro/c1');
 
@@ -489,7 +450,7 @@ describe('factory view card', () => {
   ])(
     'the walk draws a memory review card and its decisions: $case',
     ({ at, labels }) => {
-      const setup = factorySetup({ decisions: { 'retro/n1': KEPT } });
+      const setup = factorySetup();
 
       setup.walkTo(at);
 
@@ -510,36 +471,6 @@ describe('factory view card', () => {
       ).toEqual(labels);
     },
   );
-
-  it.each([
-    {
-      case: "a notice draws its reason above the decision's buttons",
-      at: 'retro/n1',
-      reasons: ['a docs change, which this factory makes without review'],
-    },
-    { case: 'a card draws no reason line', at: 'retro/c1', reasons: [] },
-  ])('$case', ({ at, reasons }) => {
-    const setup = factorySetup({ decisions: { 'retro/n1': KEPT } });
-
-    setup.walkTo(at);
-
-    const area = setup.view.sheet.querySelector('.factory-decision');
-    expect(area).not.toBeNull();
-    expect(
-      area?.querySelector('.factory-decision-buttons')?.childNodes.length,
-    ).toBeGreaterThan(0);
-    const children = [...(area?.childNodes ?? [])];
-    const buttons = area?.querySelector('.factory-decision-buttons');
-    const reasonLines = [...(area?.querySelectorAll('.factory-muted') ?? [])]
-      .filter((line) => line.textContent?.includes('without review') === true)
-      .filter(
-        (line) =>
-          buttons !== null &&
-          buttons !== undefined &&
-          children.indexOf(line) < children.indexOf(buttons),
-      );
-    expect(reasonLines.map((line) => line.textContent)).toEqual(reasons);
-  });
 });
 
 describe('factory view overview', () => {
@@ -603,7 +534,9 @@ describe('factory view keys and toasts', () => {
       scope: 'box',
     },
   ])('a base change closes $case and pops its scope', ({ open, scope }) => {
-    const setup = factorySetup({ decisions: { 'retro/n1': KEPT } });
+    const setup = factorySetup({
+      decisions: { 'retro/c1': { decision: 'keep', reason: null } },
+    });
     open(setup);
 
     setup.changeBase();

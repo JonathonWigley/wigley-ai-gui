@@ -50,6 +50,40 @@ export function projectOf(
   return covering ?? null;
 }
 
+// The first project in `projects` order whose extra working folders hold
+// `folder`, else null; null too when a project covers `folder` itself
+// (`projectOf`). A project's roots are its tilde-expanded folder or each clone
+// `poolFolders` gives; `extraFolders` gives the extra folders a root's own
+// config grants, and is asked only until an owner is found.
+export async function extraFolderOwner(
+  folder: string,
+  projects: readonly ChatProject[],
+  poolFolders: (pool: string) => readonly string[],
+  homeDir: string,
+  paths: Pick<Paths, 'isInside' | 'expandTilde'>,
+  extraFolders: (
+    project: ChatProject,
+    root: string,
+  ) => Promise<readonly string[]>,
+): Promise<ChatProject | null> {
+  if (projectOf(folder, projects, poolFolders, homeDir, paths) !== null) {
+    return null;
+  }
+  for (const project of projects) {
+    const roots =
+      project.kind === 'folder'
+        ? [paths.expandTilde(project.folder, homeDir)]
+        : poolFolders(project.pool);
+    for (const root of roots) {
+      const extras = await extraFolders(project, root);
+      if (extras.some((extra) => paths.isInside(folder, extra))) {
+        return project;
+      }
+    }
+  }
+  return null;
+}
+
 export interface PoolProviders {
   // Each call is its own registration; its handle removes only it, and a
   // second `dispose` does nothing.

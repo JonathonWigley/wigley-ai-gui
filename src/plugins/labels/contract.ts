@@ -97,17 +97,15 @@ export interface EvidenceChoice {
 // A finding parses as a question with `recommendAction` set. `actionReasons`
 // keeps doc-trial's keys, which are action values, not field names:
 // `follow_up` and `leave_it`.
-export type EvidenceFormItem =
-  | {
-      kind: 'question';
-      summary: string;
-      context: string;
-      rationale: string | null;
-      recommendAction: EvidenceAction | null;
-      actionReasons: Partial<Record<'follow_up' | 'leave_it', string>> | null;
-      choices: EvidenceChoice[];
-    }
-  | { kind: 'notice'; badge: string; title: string; context: string };
+export type EvidenceFormItem = {
+  kind: 'question';
+  summary: string;
+  context: string;
+  rationale: string | null;
+  recommendAction: EvidenceAction | null;
+  actionReasons: Partial<Record<'follow_up' | 'leave_it', string>> | null;
+  choices: EvidenceChoice[];
+};
 // One item of doc-trial's evidence list: `text` set for user, message and
 // final; `call` for call and question (a form's result is the user's
 // answers); `form` for question.

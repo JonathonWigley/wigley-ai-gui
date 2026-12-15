@@ -29,7 +29,6 @@ import {
   finding,
   formsWith,
   initialState,
-  notice,
   presentedRound,
   question,
   questionAnswers,
@@ -171,15 +170,10 @@ describe('choiceGroupsOf', () => {
   });
 });
 
-// A round of one finding after `notices`, `overrides` over its defaults,
-// open and active.
-function findingRound(
-  overrides: Partial<Finding> = {},
-  notices: string[] = [],
-): RoundState {
+// A round of one finding, `overrides` over its defaults, open and active.
+function findingRound(overrides: Partial<Finding> = {}): RoundState {
   const presented = presentedRound('r1', {
     questions: [],
-    notices: notices.map((title) => notice(title)),
     findings: [finding('Delta', overrides)],
   });
   return apply(initialState([], presented.sessionId), {

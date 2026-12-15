@@ -21,7 +21,7 @@ import type {
 export const START_SESSION_TOOL: ToolDefinition = {
   name: 'start_session',
   description:
-    "Start a new, independent chat session in the Auri app with `prompt` as its first message. It opens in the background as a new row in the side bar, without taking focus. It is a full agent session running the user's whole agent setup, not a lightweight subagent: even a one-word prompt spends tens of thousands of tokens of the user's plan, so start one only when the work needs its own session. It runs on the agent harness of the profile it starts under: this session's harness when the app started this session, else the app's default harness. It runs on its own: its output does not come back here, and this tool cannot message or end it. Name where it starts with `folder` or `project`, not both; with neither it starts in this session's folder when there is one. `folder` must be an absolute path to a folder that exists. `project` names one of the app's projects: a folder project starts in its folder, and a Unity pool project starts in the pool's lowest-numbered clone and claims no clone, so name the branch in `prompt` when the work needs one. `profile` defaults to the project's own profile when it has one, else to this session's when the app started this session, else to the first profile of the app's default harness; a named profile wins over a project's own. `model` and `effort` set the model and effort the session starts on, from its profile's choices; left out, the profile's defaults. Name them on the call whenever the work should run on a particular model: a model asked for in the prompt does nothing. `role` picks the role the new session starts as; left out, it takes the default role. `cards` names the cards the session works on; the app links the session to them. Returns the new session's id, with the profile it starts under and the model and effort the call named.",
+    "Start a new, independent chat session in the Auri app with `prompt` as its first message. It opens in the background as a new row in the side bar, without taking focus. It is a full agent session running the user's whole agent setup, not a lightweight subagent: even a one-word prompt spends tens of thousands of tokens of the user's plan, so start one only when the work needs its own session. It runs on the agent harness of the profile it starts under: this session's harness when the app started this session, else the app's default harness. It runs on its own: its output does not come back here, and this tool cannot message or end it. Name where it starts with `folder` or `project`, not both; with neither it starts in this session's folder when there is one. `folder` must be an absolute path to a folder that exists. The folder it starts in, named or this session's, must not be one of a project's extra working folders (a folder a project's own agent settings add to its sessions, such as an app clone a repo works beside) unless it also lies inside a project of its own: such a folder is refused, naming the project to start in. `project` names one of the app's projects: a folder project starts in its folder, and a Unity pool project starts in the pool's lowest-numbered clone and claims no clone, so name the branch in `prompt` when the work needs one. `profile` defaults to the project's own profile when it has one, else to this session's when the app started this session, else to the first profile of the app's default harness; a named profile wins over a project's own. `model` and `effort` set the model and effort the session starts on, from its profile's choices; left out, the profile's defaults. Name them on the call whenever the work should run on a particular model: a model asked for in the prompt does nothing. `role` picks the role the new session starts as; left out, it takes the default role. `cards` names the cards the session works on; the app links the session to them. Returns the new session's id, with the profile it starts under and the model and effort the call named.",
   inputSchema: {
     type: 'object',
     properties: {
@@ -90,6 +90,9 @@ export interface StartSessionToolDeps {
   roles(): Promise<RoleEntry[]>;
   isAbsolute(path: string): boolean;
   stat(path: string): Promise<FileStat | null>;
+  // The project whose extra working folders hold `folder` while no project
+  // covers `folder` itself, else null (`extraFolderOwner`).
+  extraFolderOwner(folder: string): Promise<ChatProject | null>;
   // The text that refuses a launch with valid arguments, null to let it go on.
   launchRefusal(input: LaunchCheckInput): string | null;
   log(line: string): void;
@@ -317,13 +320,27 @@ async function chooseFolder(
   if (found === null || !found.isFolder) {
     return { problem: `No folder at ${folder}.` };
   }
+  let owner: ChatProject | null;
+  try {
+    owner = await deps.extraFolderOwner(folder);
+  } catch (error) {
+    deps.log(`extra folders of ${folder} not read: ${errorText(error)}`);
+    owner = null;
+  }
+  if (owner !== null) {
+    return {
+      problem: `${folder} is an extra working folder of project ${owner.name}, not a project of its own: start the session in that project with \`project: "${owner.name}"\`.`,
+    };
+  }
   return { value: folder };
 }
 
 // Starts a session from valid args that no launch check refuses; a bad
 // argument, a check's refusal or a failed launch is an error result, and a bad
-// argument or a refusal starts nothing. A failed launch or a rejected
-// stat also writes a log line. A call naming a project stats no folder. The
+// argument or a refusal starts nothing; a folder that is another project's
+// extra working folder is a bad argument. A failed launch, a rejected stat or
+// a rejected extra-folder read also writes a log line, and the read's failure
+// lets the start go on. A call naming a project checks no folder. The
 // request names the caller's row as its `startedBy`, and the call's cards
 // when it names one or more.
 async function startSession(

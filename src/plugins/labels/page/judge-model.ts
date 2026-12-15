@@ -204,19 +204,10 @@ function itemEntries(
   }
 }
 
-// A form's questions and notices, each field as the evidence gives it.
+// A form's questions, each field as the evidence gives it.
 function formInput(items: readonly EvidenceFormItem[]): FormInput {
   const questions: FormInput['questions'][number][] = [];
-  const notices: FormInput['notices'][number][] = [];
   for (const item of items) {
-    if (item.kind === 'notice') {
-      notices.push({
-        badge: item.badge,
-        title: item.title,
-        context: item.context,
-      });
-      continue;
-    }
     const choices: KitQuestionChoice[] = item.choices.map((choice) => ({
       label: choice.label,
       recommended: choice.recommended,
@@ -232,7 +223,7 @@ function formInput(items: readonly EvidenceFormItem[]): FormInput {
       actionReasons: item.actionReasons,
     });
   }
-  return { questions, notices };
+  return { questions };
 }
 
 // A pin label's parts: `first`, its text before ` · turn <t>` the first time

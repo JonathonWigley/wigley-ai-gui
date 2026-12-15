@@ -453,9 +453,9 @@ export const defaultKeymap = {
     { keys: 'G', scope: 'keys.help', command: 'keys.scrollEnd' },
 
     // ── Forms ──────────────────────────────────────────────────────────────
-    { keys: 'j', scope: 'forms.forms', command: 'forms.nextLine' },
+    { keys: 'j', scope: 'forms.forms', command: 'forms.nextItem' },
     { keys: '<C-l>', scope: 'forms.forms', command: 'forms.nextItem' },
-    { keys: 'k', scope: 'forms.forms', command: 'forms.prevLine' },
+    { keys: 'k', scope: 'forms.forms', command: 'forms.prevItem' },
     { keys: '<C-h>', scope: 'forms.forms', command: 'forms.prevItem' },
     { keys: 'gg', scope: 'forms.forms', command: 'forms.firstItem' },
     { keys: 'G', scope: 'forms.forms', command: 'forms.lastItem' },
@@ -470,7 +470,6 @@ export const defaultKeymap = {
     { keys: 'd', scope: 'forms.forms', command: 'forms.toggleDontAsk' },
     { keys: 'a', scope: 'forms.forms', command: 'forms.editNotes' },
     { keys: 'o', scope: 'forms.forms', command: 'forms.editNotes' },
-    { keys: 'za', scope: 'forms.forms', command: 'forms.toggleNotice' },
     {
       keys: '<CR>',
       scope: 'forms.forms',

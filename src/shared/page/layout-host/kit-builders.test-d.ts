@@ -5,7 +5,6 @@
 import { describe, expectTypeOf, it } from 'vitest';
 import type {
   FindingAction,
-  NoticeLine,
   QuestionCardInput,
   QuestionChoice,
 } from '../ui/question-card';
@@ -18,7 +17,6 @@ import type {
 import type { ToolRowCall, ToolRowHandle, ToolStatus } from '../ui/tool-row';
 import type {
   KitFindingAction,
-  KitNoticeLine,
   KitQuestionCardInput,
   KitQuestionChoice,
   KitStep,
@@ -41,7 +39,6 @@ describe('kit builder types', () => {
     expectTypeOf<KitStepLine>().toEqualTypeOf<StepLineHandle>();
     expectTypeOf<KitFindingAction>().toEqualTypeOf<FindingAction>();
     expectTypeOf<KitQuestionChoice>().toEqualTypeOf<QuestionChoice>();
-    expectTypeOf<KitNoticeLine>().toEqualTypeOf<NoticeLine>();
     expectTypeOf<KitQuestionCardInput>().toEqualTypeOf<QuestionCardInput>();
   });
 });

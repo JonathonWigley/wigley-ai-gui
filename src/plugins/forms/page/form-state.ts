@@ -14,8 +14,6 @@ import { type AnswerAction, applyAnswerAction, setText } from './round-answers';
 import { rederiveRound, restoreRound } from './round-draft';
 import {
   answerableItems,
-  focusedItem,
-  isNoticesStop,
   railItems,
   railPosition,
   type RoundState,
@@ -26,7 +24,7 @@ import {
 // the sessions plugin focuses, or null when that session has none.
 export type FormsState = SessionFormsState<RoundState, 'forms'>;
 
-// Acts on the active round: its focused item, or the notice an action names.
+// Acts on the active round's focused item.
 export type ItemAction =
   | { type: 'nextItem' }
   | { type: 'prevItem' }
@@ -34,14 +32,7 @@ export type ItemAction =
   | { type: 'lastItem' }
   // `item` is a rail position.
   | { type: 'focusItem'; item: number }
-  | AnswerAction
-  // `notice` is 1-based in each notice action. Opens or closes that line,
-  // whatever item is focused.
-  | { type: 'toggleNotice'; notice: number }
-  // Moves the line cursor while the notices stop is focused.
-  | { type: 'moveNoticeLine'; delta: 1 | -1 }
-  // Focuses the notices stop with the line cursor on `notice`.
-  | { type: 'focusNotice'; notice: number };
+  | AnswerAction;
 
 // The forms page's own actions beside the session form lifecycle's.
 type FormsOwnAction =
@@ -53,8 +44,8 @@ type FormsOwnAction =
   | { type: 'reviewBottom' }
   // Without `row`, jumps to the review cursor's row.
   | { type: 'reviewJump'; row?: number }
-  // `item` is a rail position; the review's rail sends it for the notices
-  // stop, which has no review row.
+  // `item` is a rail position; the review's rail sends it for a stop with no
+  // review row.
   | { type: 'reviewJumpItem'; item: number }
   | { type: 'setText'; formId: string; target: TextTarget; value: string }
   // Puts round `formId` back where the last page left it; the view applies only
@@ -150,12 +141,11 @@ function applyOwn(
 // The round's place: its view and the view its Cancel prompt returns to are the
 // state's while it is active, else 'forms', the view activating its session opens.
 export function roundPlace(state: FormsState, round: RoundState): RoundPlace {
-  const { focus, reviewRow, noticeLine } = round;
+  const { focus, reviewRow } = round;
   if (round.formId === state.activeFormId && state.view !== 'idle') {
     return {
       focus,
       reviewRow,
-      noticeLine,
       view: state.view,
       confirmReturnView: state.confirmReturnView,
     };
@@ -163,7 +153,6 @@ export function roundPlace(state: FormsState, round: RoundState): RoundPlace {
   return {
     focus,
     reviewRow,
-    noticeLine,
     view: 'forms',
     confirmReturnView: 'review',
   };
@@ -188,14 +177,9 @@ function restorePlace(
 ): FormsState {
   const { focus, reviewRow } = place;
   const placed = updateForm(state, formId, (round) => {
-    const noticeLine = restoredNoticeLine(round, place.noticeLine);
     const isPlaceUnchanged =
-      round.focus === focus &&
-      round.reviewRow === reviewRow &&
-      round.noticeLine === noticeLine;
-    return isPlaceUnchanged
-      ? round
-      : { ...round, focus, reviewRow, noticeLine };
+      round.focus === focus && round.reviewRow === reviewRow;
+    return isPlaceUnchanged ? round : { ...round, focus, reviewRow };
   });
   const isViewUnchanged =
     placed.view === place.view &&
@@ -208,13 +192,6 @@ function restorePlace(
     view: place.view,
     confirmReturnView: place.confirmReturnView,
   };
-}
-
-// The saved line cursor held to the round's notices: 1 to their count, 0 with
-// none.
-function restoredNoticeLine(round: RoundState, line: number): number {
-  const count = round.openNotices.length;
-  return count === 0 ? 0 : Math.min(Math.max(line, 1), count);
 }
 
 function openReview(state: FormsState): FormsState {
@@ -271,8 +248,7 @@ function jumpToReviewRow(
   return { ...jumped, view: 'forms' };
 }
 
-// Shows the item's card, or the notices page for the notices stop, and leaves
-// the review cursor where it was.
+// Shows the item's card and leaves the review cursor where it was.
 function jumpToRailItem(state: FormsState, item: number): FormsState {
   const round = activeForm(state);
   if (state.view !== 'review' || round === null) {
@@ -300,53 +276,9 @@ function applyItemAction(round: RoundState, action: ItemAction): RoundState {
       return focusAt(round, railItems(round).length - 1);
     case 'focusItem':
       return focusAt(round, action.item);
-    case 'toggleNotice':
-      return toggleNotice(round, action.notice);
-    case 'moveNoticeLine':
-      return moveNoticeLine(round, action.delta);
-    case 'focusNotice':
-      return focusNotice(round, action.notice);
     default:
       return applyAnswerAction(round, action);
   }
-}
-
-function isNoticeInRange(round: RoundState, notice: number): boolean {
-  return notice >= 1 && notice <= round.openNotices.length;
-}
-
-// Not an edit: leaves `revision` as it is.
-function toggleNotice(round: RoundState, notice: number): RoundState {
-  if (!isNoticeInRange(round, notice)) {
-    return round;
-  }
-  return {
-    ...round,
-    openNotices: round.openNotices.map((isOpen, i) =>
-      i === notice - 1 ? !isOpen : isOpen,
-    ),
-  };
-}
-
-// A no-op at either end of the lines, or off the notices stop.
-function moveNoticeLine(round: RoundState, delta: 1 | -1): RoundState {
-  const line = round.noticeLine + delta;
-  const focused = focusedItem(round);
-  const isOnNoticesStop = focused !== null && isNoticesStop(focused);
-  if (!isOnNoticesStop || !isNoticeInRange(round, line)) {
-    return round;
-  }
-  return { ...round, noticeLine: line };
-}
-
-function focusNotice(round: RoundState, notice: number): RoundState {
-  const focus = railPosition(round, { kind: 'notices' });
-  if (!isNoticeInRange(round, notice) || focus < 0) {
-    return round;
-  }
-  return focus === round.focus && notice === round.noticeLine
-    ? round
-    : { ...round, focus, noticeLine: notice };
 }
 
 function moveFocus(round: RoundState, step: number): RoundState {

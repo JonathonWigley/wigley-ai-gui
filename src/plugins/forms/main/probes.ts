@@ -144,8 +144,7 @@ function userTextCount(round: SavedRound): number {
   return (
     noteCount +
     answerNoteCount(round) +
-    textEntryCount(round.body.finding_answers, 'notes') +
-    textEntryCount(round.body.notice_comments, 'comment')
+    textEntryCount(round.body.finding_answers, 'notes')
   );
 }
 
@@ -170,7 +169,7 @@ function isEngagedOver(
 
 // Whether the host session `sessionId` is engaged: its submitted saved forms,
 // auto-answered ones aside, hold at least two items carrying the user's text
-// (answer notes, finding notes, notice comments, a form note once per form).
+// (answer notes, finding notes, a form note once per form).
 // A null session is never engaged. Never throws on a malformed file.
 export function isEngaged(
   sessionId: string | null,
@@ -232,7 +231,7 @@ export function isSettleAuditDue(
 // The line a submit that draws a settle audit posts into the running turn
 // (drawSettleAuditLine), after any approval lines.
 export const SETTLE_AUDIT_LINE =
-  'Settle audit due: ask your next Decided notice as a question with settle_audit set (auri:forms § Settle audit).';
+  'Settle audit due: ask the next call you would settle alone as a question with settle_audit set (auri:forms § Settle audit).';
 
 // The settle-audit lines posted on `now`'s local day across every session:
 // the files whose marker's own time falls on that day.
@@ -247,19 +246,17 @@ function settleAuditLinesOn(
   ).length;
 }
 
-// Whether a submit holding `decidedNotices` Decided notices posts the
-// settle-audit line: never with the probe off, in a headless session, in a
-// session not engaged (isEngaged), one already owing an audit
-// (isSettleAuditDue), or once today's lines across every session reach
-// `probeSettleAuditMaxPerDay`; otherwise `random` is drawn once per Decided
-// notice, in order, until one falls under `probeSettleAuditRate`. `sessionId`
-// is the host's id, `now` epoch ms and `saved` every saved form file but the
-// one being submitted, as plain JSON.
+// Whether a submit posts the settle-audit line: never with the probe off, in
+// a headless session, in a session not engaged (isEngaged), one already owing
+// an audit (isSettleAuditDue), or once today's lines across every session
+// reach `probeSettleAuditMaxPerDay`; otherwise `random` is drawn once and
+// posts it under `probeSettleAuditRate`. `sessionId` is the host's id, `now`
+// epoch ms and `saved` every saved form file but the one being submitted, as
+// plain JSON.
 export function drawSettleAuditLine(input: {
   settings: ProbeSettings;
   random: () => number;
   now: number;
-  decidedNotices: number;
   sessionId: string | null;
   headless: boolean;
   saved: readonly Readonly<Record<string, unknown>>[];
@@ -275,15 +272,7 @@ export function drawSettleAuditLine(input: {
     isEngagedOver(sessionId, rounds) &&
     !isSettleAuditDueOver(sessionId, rounds, now) &&
     isUnderDailyCap;
-  if (!mayDraw) {
-    return false;
-  }
-  for (let notice = 0; notice < input.decidedNotices; notice += 1) {
-    if (random() < settings.probeSettleAuditRate) {
-      return true;
-    }
-  }
-  return false;
+  return mayDraw && random() < settings.probeSettleAuditRate;
 }
 
 // The draw's settings with each rate and share clamped to [0, 1] and each cap

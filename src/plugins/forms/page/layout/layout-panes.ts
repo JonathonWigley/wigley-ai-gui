@@ -17,16 +17,11 @@ import {
   drawPart,
   type DrawnPart,
   requireElementIn,
-  type RollbackDeps,
 } from '../../../../shared/page/layout-host/draw-part';
 import {
   type ButtonVariant,
   textButton,
 } from '../../../../shared/page/ui/button';
-import {
-  type CollapsibleCard,
-  createCollapsibleCard,
-} from '../../../../shared/page/ui/card';
 import {
   keyChevron,
   keyEdge,
@@ -37,15 +32,13 @@ import { setDotStatus, statusDot } from '../../../../shared/page/ui/status-dot';
 import { tab as tabPart } from '../../../../shared/page/ui/tabs';
 import { tag } from '../../../../shared/page/ui/tag';
 import type { KeyHints } from '../../../../contracts/plugin';
-import type { FormsItemRef, FormsScreen, Notice } from '../../contract';
+import type { FormsItemRef, FormsScreen } from '../../contract';
 import { type FormsCommandName, formsCommand, formsScope } from '../../ids';
 import defaultLayout from '../../layouts/default/layout.js';
 import type {
   CompleteLayout,
   FormsBaseKit,
   LayoutPane,
-  NoticesInput,
-  NoticesKit,
   PagerInput,
   PagerKit,
   RailFootInput,
@@ -62,7 +55,6 @@ import { answerStatus, progress } from '../round-answers';
 import {
   answerableItems,
   isAnswerable,
-  isNoticesStop,
   kindItems,
   type RailItem,
   railItems,
@@ -77,7 +69,6 @@ import {
   statusLabel,
 } from '../kinds/card-parts';
 import { itemLabel } from '../kinds/formats';
-import type { CardDeps, ItemCard } from '../kinds/item-format';
 import {
   progressText,
   railDotStatus,
@@ -95,7 +86,7 @@ import {
   type ScopedAnchor,
   scopedAnchor,
 } from './card-kit';
-import { buildLayoutCard, recordingDeps } from './layout-cards';
+import { recordingDeps } from './layout-cards';
 import type { LayoutPick } from './layout-resolver';
 
 // What a pane reaches outside itself: the markdown renderer, the platform key
@@ -183,44 +174,6 @@ export function buildReviewPane(
       drawReview(review, paneParent, round, recordingDeps(deps, rollback)),
     log: deps.log,
     partName: 'review',
-  });
-}
-
-// The round's notices page at rail `position`, drawn into `parent` as
-// buildRailPane draws the rail, with the layout's `notices`. Each line's body is
-// its notice's card, drawn by buildLayoutCard with `bodyPicks[index - 1]` and
-// `cardDeps`; a pane that throws undoes each body it drew through the body's
-// own dispose, releasing its boxes, and `default` draws the pane and its
-// bodies again. `dispose` undoes the pane and each body the same way. `update`
-// opens the open lines, marks the cursor line, moves the toggle prompt to it
-// and updates each body; it scrolls the cursor line into view when it moved
-// since the last update.
-export function buildNoticesPane(
-  pick: LayoutPick,
-  bodyPicks: readonly LayoutPick[],
-  parent: HTMLElement,
-  round: RoundState,
-  position: number,
-  deps: PaneDeps,
-  cardDeps: CardDeps,
-): Pick<DrawnPart<ItemCard>, 'built' | 'dispose'> {
-  return drawPart({
-    owner: 'forms',
-    parent,
-    pick,
-    defaultLayout,
-    part: (layout) => layout.notices,
-    build: (notices, paneParent, rollback) =>
-      drawNotices(notices, paneParent, {
-        round,
-        position,
-        bodyPicks,
-        deps: recordingDeps(deps, rollback),
-        cardDeps,
-        rollback,
-      }),
-    log: deps.log,
-    partName: 'notices',
   });
 }
 
@@ -517,134 +470,6 @@ function requireIndexIn(index: number, length: number, message: string) {
   }
 }
 
-// What one draw of the notices pane draws its lines and bodies with: `deps`
-// records into the draw's `rollback`, and each body records its dispose there.
-interface NoticesDraw {
-  round: RoundState;
-  position: number;
-  bodyPicks: readonly LayoutPick[];
-  deps: PaneDeps;
-  cardDeps: CardDeps;
-  rollback: RollbackDeps;
-}
-
-// One notice's line: its collapsible root, the head the layout draws into, and
-// the notice card drawn as its body.
-interface NoticeLine {
-  line: CollapsibleCard;
-  head: HTMLElement;
-  body: ItemCard;
-}
-
-function drawNotices(
-  pane: CompleteLayout['notices'],
-  parent: HTMLElement,
-  draw: NoticesDraw,
-): ItemCard {
-  const { round, deps } = draw;
-  const notices = kindItems(round.round, 'notice') as readonly Notice[];
-  const count = notices.length;
-  const lines = new Map<number, NoticeLine>();
-  // The cursor line's prompt, which each update moves to that line's head.
-  const togglePrompt = element('span', 'notice-line-prompt');
-  scopedAnchor(deps.keys, formsScope('forms'))(
-    togglePrompt,
-    formsCommand('toggleNotice'),
-    { label: 'toggle' },
-  );
-  const base = createFormsBaseKit(baseKitDepsFor(deps, formsScope('forms')));
-  const kit: NoticesKit = {
-    ...base,
-    line(lineParent, index) {
-      requireIndexIn(index - 1, count, `notices pane has no line ${index}`);
-      if (lines.has(index)) {
-        throw new Error(`notices pane drew line ${index} twice`);
-      }
-      return drawNoticeLine(lineParent, index, lines, draw, base);
-    },
-  };
-  const input: NoticesInput = {
-    round: roundInfo(round.round),
-    notices: notices.map((notice, i) => ({
-      index: i + 1,
-      label: itemLabel(round.kinds, { kind: 'notice', index: i + 1 }),
-      title: notice.title,
-      badge: notice.badge,
-    })),
-  };
-  const paneElement = requireElementIn(
-    parent,
-    (pane(parent, input, kit) as LayoutPane | undefined)?.element,
-    'notices',
-  );
-  for (const notice of input.notices) {
-    if (!lines.has(notice.index)) {
-      const head = drawNoticeLine(paneElement, notice.index, lines, draw, base);
-      const title = element('span', 'notice-line-title', notice.title);
-      title.title = notice.title;
-      head.append(title);
-    }
-  }
-  let shownLine = round.noticeLine;
-  return {
-    element: paneElement,
-    update(current) {
-      for (const [index, { line, body }] of lines) {
-        line.setOpen(current.openNotices[index - 1]);
-        line.element.classList.toggle(
-          'is-cursor',
-          current.noticeLine === index,
-        );
-        body.update(current);
-      }
-      const cursorLine = lines.get(current.noticeLine);
-      cursorLine?.head.append(togglePrompt);
-      if (current.noticeLine !== shownLine) {
-        shownLine = current.noticeLine;
-        cursorLine?.line.element.scrollIntoView({ block: 'nearest' });
-      }
-    },
-  };
-}
-
-// Appends notice `index`'s line to `parent`, draws the notice's card into its
-// body, records the line in `lines` and returns its head. A head click runs
-// `forms.toggleNoticeAt` on the notice through `base`.
-function drawNoticeLine(
-  parent: HTMLElement,
-  index: number,
-  lines: Map<number, NoticeLine>,
-  draw: NoticesDraw,
-  base: FormsBaseKit,
-): HTMLElement {
-  const { round } = draw;
-  const head = element('span', 'notice-line-head');
-  // `keepBody` builds the body once, at creation.
-  const holder = element('div', 'notice-line-body');
-  const line = createCollapsibleCard({
-    summary: '',
-    plain: true,
-    leading: head,
-    keepBody: true,
-    open: round.openNotices[index - 1],
-    onToggle: base.command(formsCommand('toggleNoticeAt'), index),
-    body: () => holder,
-  });
-  line.element.classList.add('notice-line');
-  parent.append(line.element);
-  const body = buildLayoutCard(
-    draw.bodyPicks[index - 1],
-    holder,
-    round,
-    { kind: 'notice', index },
-    draw.position,
-    draw.cardDeps,
-    draw.rollback,
-  ).built;
-  lines.set(index, { line, head, body });
-  return head;
-}
-
 function drawRail(
   rail: CompleteLayout['rail'],
   parent: HTMLElement,
@@ -761,10 +586,7 @@ function updateRailEntry(
 function railStatus(
   round: RoundState,
   item: RailItem,
-): ReturnType<typeof answerStatus> | 'notices' | 'none' {
-  if (isNoticesStop(item)) {
-    return 'notices';
-  }
+): ReturnType<typeof answerStatus> | 'none' {
   return isAnswerable(round, item) ? answerStatus(round, item) : 'none';
 }
 

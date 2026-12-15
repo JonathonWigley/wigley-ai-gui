@@ -8,11 +8,10 @@ describe('readLayout', () => {
     { case: 'an empty layout', layout: {} },
     { case: 'only a finding card', layout: { cards: { finding: card } } },
     { case: 'only a rail', layout: { rail: card } },
-    { case: 'only a notices pane', layout: { notices: card } },
     {
       case: 'every card kind and a head',
       layout: {
-        cards: { question: card, finding: card, notice: card },
+        cards: { question: card, finding: card },
         head: () => undefined,
       },
     },
@@ -45,8 +44,8 @@ describe('readLayout', () => {
     },
     {
       case: 'a card that is not a function',
-      module: { default: { cards: { finding: card, notice: 'plain' } } },
-      names: 'cards.notice',
+      module: { default: { cards: { finding: card, question: 'plain' } } },
+      names: 'cards.question',
     },
     {
       case: 'an other card that is not a function',
@@ -74,9 +73,9 @@ describe('readLayout', () => {
       names: 'rail',
     },
     {
-      case: 'a notices pane that is not a function',
-      module: { default: { notices: 'list' } },
-      names: 'notices',
+      case: 'a notices part, which no layout defines',
+      module: { default: { notices: card } },
+      names: 'notices is not a layout part',
     },
     {
       case: 'a review that is not a function',

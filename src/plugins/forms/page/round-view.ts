@@ -50,18 +50,12 @@ import {
 import { createSplit, type Split } from '../../../shared/page/ui/split';
 import type { FormsContributions } from './contributions';
 import type { BoxRef } from './boxes';
-import {
-  isNoticesStop,
-  railItems,
-  type RoundState,
-  type TextTarget,
-} from './round-model';
+import { railItems, type RoundState, type TextTarget } from './round-model';
 import { roundInfo } from './kinds/card-parts';
 import type { CardDeps, ItemCard } from './kinds/item-format';
 import { baseKitDepsFor, createFormsBaseKit } from './layout/card-kit';
 import { buildLayoutCard } from './layout/layout-cards';
 import {
-  buildNoticesPane,
   buildRailPane,
   buildReviewPane,
   drawPager,
@@ -164,14 +158,13 @@ interface RoundParts {
   railFoot: RoundStrip<RailFootInput>;
   pager: RoundStrip<PagerInput>;
   itemsPane: HTMLElement;
-  // By rail position: each stop's card, and the notices stop's pane.
+  // By rail position: each stop's card.
   itemCards: RoundPart<ItemCard>[];
   review: RoundPart<ReviewPane>;
   // Draws each part `changes` names again from `round` with its pick in
   // `picks`, in its place: a card or pane disposes its last draw, releasing
   // its boxes, and its new element takes the old one's place; a strip draws
-  // again into its slot; the head draws again in its slot. The notices pane
-  // draws again when a notice card's pick changed too.
+  // again into its slot; the head draws again in its slot.
   redraw(round: RoundState, picks: RoundPicks, changes: RoundPickChanges): void;
   // Disposes each card's and pane's last draw, which disposes the anchors and
   // markdown mounts it made, then the head's anchors, then each strip's last
@@ -196,13 +189,12 @@ interface RoundStrip<Input extends object> extends ChromeStrip<
 }
 
 // One open round's DOM, built with its editors: a split with the rail head,
-// the rail pane and the rail foot in its start pane, and the layout's
-// head, the item pager, every rail stop's card, the notices
-// pane and the review pane, which holds the round note, in its end pane, each
-// card, pane and strip drawn by the layout `pickRoundLayouts` picks for it
-// from `shown`. A render only updates it, each strip (the rail head and foot,
-// the item pager) drawing again when its input changed, the
-// rail taking the latest dragged width of any round; new layouts draw again
+// the rail pane and the rail foot in its start pane, and the layout's head,
+// the item pager, every rail stop's card and the review pane, which holds the
+// round note, in its end pane, each card, pane and strip drawn by the layout
+// `pickRoundLayouts` picks for it from `shown`. A render only updates it, each
+// strip (the rail head and foot, the item pager) drawing again when its input
+// changed, the rail taking the latest dragged width of any round; new layouts draw again
 // only the head, cards, panes and strips whose pick changed (every part when
 // the round's page kinds changed), keeping the rail's
 // dragged width, every box's editor, the focused box and the main column's
@@ -345,10 +337,9 @@ export function createRoundView(
 
 // Builds the split's start pane, the rail head's slot, the rail pane and the
 // rail foot's slot, and the round's main column in its end pane: the layout's
-// head, the item pager's slot, the items pane of cards and the notices pane at
-// the notices stop's rail position, and the review pane, each card, pane and
-// strip drawn by its pick in `picks`, and by its pick in the picks `redraw`
-// takes when drawn again. Each card's, pane's and strip's draw owns the
+// head, the item pager's slot, the items pane of cards and the review pane,
+// each card, pane and strip drawn by its pick in `picks`, and by its pick in
+// the picks `redraw` takes when drawn again. Each card's, pane's and strip's draw owns the
 // anchors and markdown mounts it makes, so a part drawn again disposes only
 // its own; the head records into its own list, so `dispose` reaches them all.
 function buildRoundParts(
@@ -464,28 +455,15 @@ function buildRoundParts(
     roundPart(
       round,
       (current): Pick<DrawnPart<ItemCard>, 'built' | 'dispose'> =>
-        isNoticesStop(item)
-          ? buildNoticesPane(
-              shown.panes.notices,
-              shown.noticeCards,
-              itemsPane,
-              current,
-              position,
-              paneDeps,
-              cardDeps,
-            )
-          : buildLayoutCard(
-              shown.cards[position],
-              itemsPane,
-              current,
-              item,
-              position,
-              cardDeps,
-            ),
+        buildLayoutCard(
+          shown.cards[position],
+          itemsPane,
+          current,
+          item,
+          position,
+          cardDeps,
+        ),
     ),
-  );
-  const noticesPane = itemCards.find((_, position) =>
-    isNoticesStop(items[position]),
   );
   const review = roundPart(round, (current) =>
     buildReviewPane(shown.panes.review, main, current, paneDeps),
@@ -497,11 +475,6 @@ function buildRoundParts(
     railFoot: (current) => updateStrip(railFoot, railFootInput(current), true),
     pager: (current) => updateStrip(pager, pagerInput(current), true),
     review: (current) => redrawPart(review, current),
-    notices: (current) => {
-      if (noticesPane !== undefined) {
-        redrawPart(noticesPane, current);
-      }
-    },
   };
   return {
     main,
@@ -533,12 +506,7 @@ function buildRoundParts(
       for (const position of changes.cards) {
         redrawPart(itemCards[position], current);
       }
-      const isNoticesPaneDueForItsCards =
-        changes.noticeCards && !changes.panes.includes('notices');
-      const panes: LayoutPane[] = isNoticesPaneDueForItsCards
-        ? [...changes.panes, 'notices']
-        : changes.panes;
-      for (const pane of panes) {
+      for (const pane of changes.panes) {
         paneRedraws[pane](current);
       }
     },
@@ -614,9 +582,7 @@ function updateStrip<Input extends object>(
 
 // Whether `changes` names any part.
 function hasChanges(changes: RoundPickChanges): boolean {
-  return (
-    changes.cards.length > 0 || changes.noticeCards || changes.panes.length > 0
-  );
+  return changes.cards.length > 0 || changes.panes.length > 0;
 }
 
 // The head kit's deps over the forms view's keys, and the log.

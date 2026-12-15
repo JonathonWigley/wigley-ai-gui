@@ -5,14 +5,6 @@ import type { BuiltInItemKind, ItemKindSpec } from './contract';
 export const BUILT_IN_KIND_SPECS: Readonly<
   Record<BuiltInItemKind, ItemKindSpec>
 > = {
-  notice: {
-    id: 'notice',
-    argsKey: 'notices',
-    bodyKey: 'notice_comments',
-    resultKey: 'notices',
-    fingerprintJoinsWhenEmpty: true,
-    answerable: false,
-  },
   finding: {
     id: 'finding',
     argsKey: 'findings',

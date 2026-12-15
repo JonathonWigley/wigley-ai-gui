@@ -36,7 +36,6 @@ function bodyPicking(choice: number): FormBody {
       },
     ],
     finding_answers: [],
-    notice_comments: [],
   };
 }
 

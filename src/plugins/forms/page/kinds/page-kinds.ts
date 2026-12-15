@@ -2,19 +2,12 @@ import type { Disposable } from '../../../../contracts/disposable';
 import { createListeners } from '../../../../shared/listeners';
 import type { ItemKind, PageKind } from '../../contract';
 
-// The id of the notices stop, which no kind may take.
-const NOTICES_STOP_ID = 'notices';
-
-// The one kind that draws on the notices stop, with no rail order.
-const NOTICE_KIND_ID = 'notice';
-
 // The page's registered kinds at one moment.
 export interface PageKindTable {
   get(id: ItemKind): PageKind | undefined;
   // The registered kinds, in registration order.
   kinds(): readonly PageKind[];
-  // The registered kinds with a rail order, by rail order, ties in
-  // registration order.
+  // The registered kinds, by rail order, ties in registration order.
   readonly railKinds: readonly PageKind[];
 }
 
@@ -72,16 +65,6 @@ function requireRegistrable(
   if (registered.some((each) => each.spec.id === id)) {
     throw new Error(`page kind ${id} is already added`);
   }
-  if (id === NOTICES_STOP_ID) {
-    throw new Error(
-      `page kind id ${NOTICES_STOP_ID} is reserved for the notices stop`,
-    );
-  }
-  if (kind.railOrder === null && id !== NOTICE_KIND_ID) {
-    throw new Error(
-      `page kind ${id} has no rail order: only ${NOTICE_KIND_ID} draws on the notices stop`,
-    );
-  }
   const hasPick = kind.reduce.pick !== undefined;
   if (hasPick !== answerable) {
     throw new Error(
@@ -93,9 +76,7 @@ function requireRegistrable(
 // The table over `kinds`, in registration order.
 export function pageKindTable(kinds: readonly PageKind[]): PageKindTable {
   const byId = new Map(kinds.map((kind) => [kind.spec.id, kind]));
-  const railKinds = kinds
-    .filter((kind) => kind.railOrder !== null)
-    .toSorted((a, b) => (a.railOrder ?? 0) - (b.railOrder ?? 0));
+  const railKinds = kinds.toSorted((a, b) => a.railOrder - b.railOrder);
   return {
     get: (id) => byId.get(id),
     kinds: () => kinds,

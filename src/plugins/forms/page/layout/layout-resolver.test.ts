@@ -5,7 +5,6 @@ import {
   apply,
   finding,
   initialState,
-  notice,
   presentedRound,
   question,
   type RoundParts,
@@ -27,7 +26,7 @@ const card = (): LayoutCard => ({ element: {} as HTMLElement });
 const pane = (): LayoutPane => ({ element: {} as HTMLElement });
 
 function allCards(): Layout {
-  return { cards: { question: card, finding: card, notice: card } };
+  return { cards: { question: card, finding: card } };
 }
 
 // The shown round of `parts`, with no questions unless they name some, and
@@ -156,12 +155,10 @@ describe('itemLayout', () => {
   it('itemLayout_ReadsEachKindsItem', () => {
     const named = round({
       findings: [finding('F1'), finding('F2', { layout: 'f' })],
-      notices: [{ ...notice('N1'), layout: 'n' }],
       questions: [question('Q1')],
     });
 
     expect(itemLayout(named, { kind: 'finding', index: 2 })).toBe('f');
-    expect(itemLayout(named, { kind: 'notice', index: 1 })).toBe('n');
     expect(itemLayout(named, { kind: 'question', index: 1 })).toBeNull();
   });
 });
@@ -172,33 +169,28 @@ describe('roundLayoutNames', () => {
       layout: 'r',
       findings: [finding('F1', { layout: 'r' })],
       questions: [question('Q1', { layout: 'q' }), question('Q2')],
-      notices: [{ ...notice('N1'), layout: 'n' }],
     });
 
-    expect(roundLayoutNames(named)).toEqual(['r', 'q', 'n']);
+    expect(roundLayoutNames(named)).toEqual(['r', 'q']);
   });
 });
 
 describe('pickRoundLayouts', () => {
-  it('pickRoundLayouts_CardsPerStop_NoticeCardsByNotice_PanesWithoutItem', () => {
+  it('pickRoundLayouts_CardsPerStop_PanesWithoutItem', () => {
     const f = allCards();
-    const n: Layout = { cards: { notice: card } };
     const u: Layout = {
       ...allCards(),
       head: () => undefined,
-      notices: pane,
       railHead: pane,
       railFoot: pane,
       pager: pane,
     };
     const loaded = new Map([
       ['f', f],
-      ['n', n],
       ['u', u],
       ['default', allCards()],
     ]);
     const named = round({
-      notices: [notice('N1'), { ...notice('N2'), layout: 'n' }],
       findings: [finding('F1', { layout: 'f' })],
       questions: [question('Q1')],
     });
@@ -207,10 +199,7 @@ describe('pickRoundLayouts', () => {
 
     expect(picks.cards.map((pick) => pick.name)).toEqual(['f', 'u']);
     expect(picks.cards[0].layout).toBe(f);
-    expect(picks.noticeCards.map((pick) => pick.name)).toEqual(['u', 'n']);
-    expect(picks.noticeCards[1].layout).toBe(n);
     expect(picks.panes.head).toEqual({ name: 'u', layout: u });
-    expect(picks.panes.notices).toEqual({ name: 'u', layout: u });
     expect(picks.panes.railHead).toEqual({ name: 'u', layout: u });
     expect(picks.panes.railFoot).toEqual({ name: 'u', layout: u });
     expect(picks.panes.pager).toEqual({ name: 'u', layout: u });
@@ -228,40 +217,33 @@ describe('pickRoundLayouts', () => {
           pager: pane,
         },
       ],
-      ['n', { ...allCards(), notices: pane }],
       ['default', allCards()],
     ]);
     const named = round({
       findings: [finding('F1', { layout: 'f' })],
-      notices: [{ ...notice('N1'), layout: 'n' }],
     });
 
     const picks = pickRoundLayouts(named, 'default', loaded);
 
     expect(picks.cards[0].name).toBe('f');
     expect(picks.panes.review.name).toBe('default');
-    expect(picks.panes.notices.name).toBe('default');
     expect(picks.panes.railHead.name).toBe('default');
     expect(picks.panes.railFoot.name).toBe('default');
     expect(picks.panes.pager.name).toBe('default');
-    expect(picks.noticeCards[0].name).toBe('n');
   });
 });
 
 describe('changedPicks', () => {
-  // Finding F2 (rail position 1) names `f`, the notice names `n`, and the
-  // user's `u` draws only the rail.
+  // Finding F2 (rail position 1) names `f`, and the user's `u` draws only the
+  // rail.
   const named = round({
     findings: [finding('F1'), finding('F2', { layout: 'f' })],
     questions: [question('Q1')],
-    notices: [{ ...notice('N1'), layout: 'n' }],
   });
   const f = allCards();
-  const n = allCards();
   const u: Layout = { rail: pane };
   const loaded = new Map<string, Layout>([
     ['f', f],
-    ['n', n],
     ['u', u],
     ['default', allCards()],
   ]);
@@ -286,55 +268,42 @@ describe('changedPicks', () => {
     {
       case: 'the same maps',
       next: reload('f', f),
-      expected: { cards: [], noticeCards: false, panes: [] },
+      expected: { cards: [], panes: [] },
     },
     {
       case: 'a new card layout object',
       next: reload('f', allCards()),
-      expected: { cards: [1], noticeCards: false, panes: [] },
-    },
-    {
-      case: 'a new notice card layout object',
-      next: reload('n', allCards()),
-      expected: { cards: [], noticeCards: true, panes: [] },
+      expected: { cards: [1], panes: [] },
     },
     {
       case: 'a new pane layout object',
       next: reload('u', { rail: pane }),
-      expected: { cards: [], noticeCards: false, panes: ['rail'] },
+      expected: { cards: [], panes: ['rail'] },
     },
     {
       case: 'a longer card list',
       next: (picks) => ({ ...picks, cards: [...picks.cards, picks.cards[0]] }),
-      expected: { cards: [0, 1, 2, 3], noticeCards: false, panes: [] },
+      expected: { cards: [0, 1, 2, 3], panes: [] },
     },
     {
       case: 'a shorter card list',
       next: (picks) => ({ ...picks, cards: picks.cards.slice(0, 2) }),
-      expected: { cards: [0, 1, 2], noticeCards: false, panes: [] },
-    },
-    {
-      case: 'a longer notice card list',
-      next: (picks) => ({
-        ...picks,
-        noticeCards: [...picks.noticeCards, picks.noticeCards[0]],
-      }),
-      expected: { cards: [], noticeCards: true, panes: [] },
+      expected: { cards: [0, 1, 2], panes: [] },
     },
     {
       case: 'the rail head',
       next: repick('railHead'),
-      expected: { cards: [], noticeCards: false, panes: ['railHead'] },
+      expected: { cards: [], panes: ['railHead'] },
     },
     {
       case: 'the rail foot',
       next: repick('railFoot'),
-      expected: { cards: [], noticeCards: false, panes: ['railFoot'] },
+      expected: { cards: [], panes: ['railFoot'] },
     },
     {
       case: 'the pager',
       next: repick('pager'),
-      expected: { cards: [], noticeCards: false, panes: ['pager'] },
+      expected: { cards: [], panes: ['pager'] },
     },
   ])(
     'changedPicks_NamesAndObjects_ReportsEachChangedPart on $case',

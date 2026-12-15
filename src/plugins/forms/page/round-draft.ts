@@ -12,8 +12,6 @@ import {
   answerableItems,
   type HeldEntries,
   kindItems,
-  NOTICE_KIND,
-  type NoticeAnswer,
   type RailItem,
   railItems,
   type RoundState,
@@ -114,8 +112,6 @@ export function restoreRound(
       heldEntries[id] = { bodyKey, entries: draftEntries(draft, bodyKey) };
     }
   }
-  const notices = (itemAnswers[NOTICE_KIND] ?? []) as readonly NoticeAnswer[];
-  const noticeTotal = kindItems(round, NOTICE_KIND).length;
   return {
     formId: roundId,
     sessionId,
@@ -126,11 +122,6 @@ export function restoreRound(
     kinds,
     itemAnswers,
     heldEntries,
-    openNotices: Array.from(
-      { length: noticeTotal },
-      (_, i) => (notices[i]?.comment ?? '') !== '',
-    ),
-    noticeLine: noticeTotal > 0 ? 1 : 0,
     note: draft?.note ?? '',
     probePicks: normalizeProbePicks(round, draft?.[PROBE_PICKS_BODY_KEY]),
     keptPicks: [],

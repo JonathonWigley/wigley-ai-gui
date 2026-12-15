@@ -28,11 +28,8 @@ export interface UndecideRequest {
   slug: string;
 }
 
-// The decisions each queue takes: a notice's `keep` is "seen, leave it applied".
-const DECISIONS_OF: Record<FactoryCandidate['queue'], readonly string[]> = {
-  card: ['approve', 'reject', 'keep'],
-  notice: ['revert', 'keep'],
-};
+// The decisions a findings card takes.
+const CARD_DECISIONS: readonly string[] = ['approve', 'reject', 'keep'];
 
 // The decisions a Memory Review card takes; `keep` is Later.
 const MEMORY_REVIEW_DECISIONS: readonly string[] = [
@@ -46,7 +43,6 @@ const DECISIONS: readonly string[] = [
   'approve',
   'reject',
   'keep',
-  'revert',
   'rule_keep',
   'rule_discard',
   'rule_replace',
@@ -77,16 +73,16 @@ function without<V>(
 }
 
 // The refusal of `decision` on `candidate`, or null when it takes it. A card with a Memory Review takes its own
-// decisions, `rule_replace` only with proposed wording; any other finding takes its queue's.
+// decisions, `rule_replace` only with proposed wording; any other card takes a findings card's.
 function decisionRefusal(
   candidate: FactoryCandidate,
   decision: string,
 ): string | null {
   const review = memoryReviewOf(candidate);
   if (review === null) {
-    return DECISIONS_OF[candidate.queue].includes(decision)
+    return CARD_DECISIONS.includes(decision)
       ? null
-      : `${decision} does not apply to a ${candidate.queue}.`;
+      : `${decision} does not apply to a card.`;
   }
   if (!MEMORY_REVIEW_DECISIONS.includes(decision)) {
     return `${decision} does not apply to a memory review card.`;
@@ -98,8 +94,8 @@ function decisionRefusal(
 }
 
 // `store` with `request`'s decision saved and the key's failure cleared, since the user acted on the error. Throws
-// the refusal: no such finding, not a decision, a decision the finding does not take, a revert of a notice closed
-// without a change, or a key a running apply carries.
+// the refusal: no such finding, not a decision, a decision the finding does not take, or a key a running apply
+// carries.
 export function decide(
   store: FactoryStore,
   report: FactoryReport | null,
@@ -117,11 +113,6 @@ export function decide(
   const refusal = decisionRefusal(candidate, decision);
   if (refusal !== null) {
     throw new Error(refusal);
-  }
-  const isClosedNotice =
-    candidate.queue === 'notice' && candidate.status === 'rejected';
-  if (decision === 'revert' && isClosedNotice) {
-    throw new Error(`${key} has nothing to revert.`);
   }
   if (isBeingApplied(store, key)) {
     throw new Error(`${key} is being applied.`);
