@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.91.0 — 2026-12-15
+
 ### Added
 
 - Workflow triggers in `auri.json` take a `planStarted` predicate (a plan box is ticked) and `{ "not": <predicate> }`, so a workflow can send a started plan straight back to make.
