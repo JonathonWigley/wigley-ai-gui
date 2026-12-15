@@ -273,9 +273,10 @@ and holds the app's one write queue for 20 s at most.
   sender's first try is marked `isFirst`; a refusal on that first try, on a card no listed ledger names, is one record
   marked both. Records wait in each caller's buffer, so a caller that never reads loses nothing and blocks nothing:
   `start.ts` ignores the stream, and the completion notice reads each close's first try and its later ones from it,
-  so a `close` written on a later try still decides the notice. A second caller that joins a held or failed event gets
-  a stream that starts at the next try, with no record marked first, and reads `unchanged` for a `written`, so one written close posts one completion
-  line.
+  so a `close` written on a later try still decides the notice. A second caller that joins an event not yet running —
+  waiting on its ledger, held or failed — gets a stream that starts at the next try, with no record marked first, and
+  reads `unchanged` for a `written`, so one written close posts one completion line, and the `start` of each worker
+  turn and a repeated `close` sent through a ledger outage go out once at its first good read.
 
 - **Why the tool and not the file**: the tool checks each state change, keeps the ledger append-only and commits each
   write. An app that wrote `intake.jsonl` itself would be a second writer with its own idea of the states, and the
@@ -397,7 +398,9 @@ capture the manager closes as answered or drops never shows. The manager routes 
   the result asks for one), drawn through chat's notice entry (an app notice, not a `tell_user` message) with
   `sessions.mark` on the manager's row, and kept across an app restart. One notice names every card whose close was
   written on its first try; a card written on a later try, after a `not-yet` or a failed run, gets a notice of its
-  own when it is written. While the app stops, a close written still posts its notice and mark, but opens no install
+  own when it is written. A close on an unread or unreadable ledger has no first try until that ledger reads, so the
+  first notice, and the install card on it, goes out without it, and its card gets a notice of its own when it is
+  written. While the app stops, a close written still posts its notice and mark, but opens no install
   card and names none. The app sees the result arrive, so the notice no longer rests on the manager remembering
   `tell_user` in a turn that worker mail alone started.
 - **Install cards** (managers/D42): a result whose `You need to:` line holds an item beginning with the word

@@ -26,8 +26,7 @@ export type LedgerState =
   | { kind: 'unread' }
   | { kind: 'unreadable'; reason: string };
 
-// One listed snapshot: every listed ledger by folder name, each domain's old name to its folder, and the ledgers this
-// app's own managers own.
+// `aliases` maps each domain's old name to its folder; `owned` holds the ledgers this app's own managers own.
 export interface BoardRead {
   ledgers: ReadonlyMap<string, LedgerState>;
   aliases: ReadonlyMap<string, string>;
@@ -46,9 +45,11 @@ export type EventTries = AsyncIterable<EventTry>;
 
 // Nothing is written before `start` and the first read after it; a card is written only while its ledger reads.
 export interface CardSync {
-  // The sender hears every try, the first marked; a caller joining a held or failed event hears from its next try,
+  // The sender hears every try, the first marked; a caller joining an event not running hears from its next try,
   // `written` as `unchanged`; dispose ends every open stream on `failed`.
   event(move: CardEvent): EventTries;
+  // True while the card's ledger is unread or unreadable at the last read, so its events wait for a good read.
+  isLedgerHeld(card: CardId): boolean;
   // Strays are cleared only on an owned ledger.
   read(board: BoardRead): void;
   rename(renamed: ReadonlyMap<CardId, CardId>): void;
@@ -357,7 +358,7 @@ export function createCardSync(deps: {
     });
   };
 
-  // Sends the event while its card's ledger reads, keeps it waiting while it does not, and refuses it on no ledger.
+  // An event sent before the first read waits for it.
   const tryEvent = (pending: PendingEvent) => {
     const ledger = ledgerOf(pending.move.card);
     if (ledger === null) {
@@ -440,7 +441,6 @@ export function createCardSync(deps: {
     const cards = [
       ...wants.cards(),
       ...[...running, ...held, ...events].map(({ move }) => move.card),
-      ...lastShown.keys(),
       ...changedWhileHeld,
     ];
     const renamed = new Map<CardId, CardId>();
@@ -455,8 +455,7 @@ export function createCardSync(deps: {
     }
   };
 
-  // The ledgers `board` reads that the last read held unread or unreadable; the `updated` of a card on them says
-  // nothing across the gap.
+  // A card's `updated` on these ledgers says nothing across the gap they were not read in.
   const readAfterGapOf = (board: BoardRead): Set<string> => {
     const gapped = new Set<string>();
     for (const [ledger, state] of board.ledgers) {
@@ -586,6 +585,10 @@ export function createCardSync(deps: {
     },
     rename,
     read,
+    isLedgerHeld(card) {
+      const kind = ledgerOf(card)?.kind;
+      return kind === 'unread' || kind === 'unreadable';
+    },
     event(move) {
       const tries = createTriesBuffer();
       if (disposed) {
@@ -594,8 +597,7 @@ export function createCardSync(deps: {
       }
       const joined = events.find(
         (pending) =>
-          (pending.state === 'held' || pending.state === 'failed') &&
-          isSameEvent(pending.move, move),
+          pending.state !== 'running' && isSameEvent(pending.move, move),
       );
       if (joined !== undefined) {
         joined.waiters.push({ tries, isJoined: true });

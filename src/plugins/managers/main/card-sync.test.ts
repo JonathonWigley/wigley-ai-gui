@@ -883,13 +883,16 @@ describe('createCardSync', () => {
   });
 
   // Breaks if a stream ends on a not-yet or failed try the sync sends again, a later try never reaches it, a record
-  // other than the sender's first is marked first, a joiner hears a written close as written, or a card on no listed
-  // ledger is written rather than refused.
+  // other than the sender's first is marked first, a joiner hears a written close as written, a second event on a card
+  // whose ledger cannot be read is written again at its first read, or a card on no listed ledger is written rather
+  // than refused.
   it.each<{
     case: string;
     event: CardEvent;
     script: WriteOutcome[];
-    // An event of the same card and kind sent once the first outcome came back.
+    // Run before the event is sent.
+    before?: Step;
+    // An event of the same card and kind, sent once the first one was flushed.
     second?: CardEvent;
     // Run once the events are sent.
     after?: Step;
@@ -1026,11 +1029,24 @@ describe('createCardSync', () => {
       writes: [close(A), close(A)],
       logs: [`card sync: close on ${A} later written`],
     },
+    {
+      case: 'a second close joins one waiting on an unreadable ledger',
+      event: close(X),
+      script: [],
+      before: ({ read }) =>
+        read({}, { states: { auri: { kind: 'unreadable', reason: 'R' } } }),
+      second: close(X),
+      after: ({ read }) => read({}),
+      tries: [[firstTry(written(X), true)], [laterTry(unchanged(X), true)]],
+      writes: [close(X)],
+      logs: ['card sync: ledger-unreadable on auri not sent: no manager'],
+    },
   ])('event_StreamsEachTryWithTheFirstMarked ($case)', async (row) => {
     const setup = setUp();
     setup.script.push(...row.script);
     await started(setup);
     await setup.read({});
+    await row.before?.(setup);
 
     const streams = [setup.sync.event(row.event)];
     await flush();

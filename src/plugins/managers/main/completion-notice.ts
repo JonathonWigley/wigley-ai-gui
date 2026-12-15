@@ -19,7 +19,7 @@ export interface CompletionNoticeDeps {
   mark(managerRow: string): void;
   // True once the app stops: a close written then still posts its line, but opens no install card.
   isStopping(): boolean;
-  sync: Pick<CardSync, 'event'>;
+  sync: Pick<CardSync, 'event' | 'isLedgerHeld'>;
   log: PluginLog;
 }
 
@@ -37,8 +37,9 @@ export interface CompletionNotice {
 }
 
 // Closes each card on a linked worker's pushed result and posts the app's completion line in the manager's chat: one
-// line naming every card whose close was written on its first try, then a line per card written on a later try. The
-// first line posted opens the install card the result's `You need to:` line asks for, on its first card.
+// line naming every card whose close was written on its first try, then a line per card written on a later try or held
+// for its ledger. The first line posted opens the install card the result's `You need to:` line asks for, on its first
+// card.
 export function createCompletionNotice(
   deps: CompletionNoticeDeps,
 ): CompletionNotice {
@@ -93,21 +94,31 @@ export function createCompletionNotice(
       };
       const closes = cards.map((card) => {
         const tries = deps.sync.event({ card, kind: 'close', evidence: text });
-        return tries[Symbol.asyncIterator]();
+        return {
+          tries: tries[Symbol.asyncIterator](),
+          isHeld: deps.sync.isLedgerHeld(card),
+        };
       });
-      const firstTries = await Promise.all(closes.map(nextTryOf));
-      const isFirstWritten = (at: number) =>
-        firstTries[at].isFirst && firstTries[at].outcome.kind === 'written';
-      const firstWritten = cards.filter((_, at) => isFirstWritten(at));
+      // A close held for its ledger has no first try until that ledger reads.
+      const firstTries = await Promise.all(
+        closes.map(({ tries, isHeld }) => (isHeld ? null : nextTryOf(tries))),
+      );
+      const firstWritten = cards.filter((_, at) =>
+        isFirstWritten(firstTries[at]),
+      );
       if (firstWritten.length > 0) {
         post(firstWritten);
       }
       await Promise.all(
-        closes.map(async (tries, at) => {
-          if (isFirstWritten(at)) {
+        closes.map(async ({ tries }, at) => {
+          const first = firstTries[at];
+          if (isFirstWritten(first)) {
             return;
           }
-          const { outcome } = await lastTryOf(tries, firstTries[at]);
+          const { outcome } = await lastTryOf(
+            tries,
+            first ?? (await nextTryOf(tries)),
+          );
           if (outcome.kind === 'written') {
             post([cards[at]]);
           }
@@ -115,6 +126,10 @@ export function createCompletionNotice(
       );
     },
   };
+}
+
+function isFirstWritten(record: EventTry | null): boolean {
+  return record !== null && record.isFirst && record.outcome.kind === 'written';
 }
 
 async function nextTryOf(tries: AsyncIterator<EventTry>): Promise<EventTry> {

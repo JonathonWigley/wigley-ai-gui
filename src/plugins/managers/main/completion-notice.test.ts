@@ -72,7 +72,8 @@ function install(id: CardId): CardEvent {
 
 // A notice over `cards`, recording each post, mark, sync event and log line in call order; `fail` names the step
 // that throws, and `stopping` is the app's stop. Each close tries as `closes` scripts for its card, `written` on its
-// first try by default. Each install tries as `install` scripts, `written` on its first try by default.
+// first try by default. Each install tries as `install` scripts, `written` on its first try by default. `held` names
+// the cards whose ledger the sync holds.
 function setup(
   options: {
     cards?: ReadonlyMap<CardId, Initiative>;
@@ -80,6 +81,7 @@ function setup(
     stopping?: true;
     closes?: ReadonlyMap<CardId, TriesScript>;
     install?: TriesScript;
+    held?: readonly CardId[];
   } = {},
 ) {
   const cards = options.cards ?? CARDS;
@@ -122,6 +124,7 @@ function setup(
         }
         return triesOf(installTries);
       },
+      isLedgerHeld: (id) => options.held?.includes(id) === true,
     },
     log: (line) => logs.push(line),
   };
@@ -282,47 +285,72 @@ describe('createCompletionNotice', () => {
     },
   );
 
-  // Breaks if a close written later posts nothing, waits on the other closes, or `result` resolves before it settles.
-  it('result_PostsAWrittenCloseWhenItSettles', async () => {
-    let settleI29: (outcome: WriteOutcome) => void = () => undefined;
-    const { notice, posts } = setup({
-      closes: new Map([
-        [
-          I29,
-          [
-            NOT_YET,
-            new Promise<WriteOutcome>((resolve) => {
-              settleI29 = resolve;
-            }),
-          ],
-        ],
-      ]),
-    });
-    let isResolved = false;
-
-    const result = notice
-      .result(WORKER, { text: RESULT, managerRow: MANAGER, cards: [I29, I30] })
-      .then(() => {
-        isResolved = true;
+  // Breaks if a close written later posts nothing, it or a close held for its ledger holds the first-try line and its
+  // install card, or `result` resolves before it settles.
+  it.each<{
+    case: string;
+    // I29's tries, `written` being its write once it settles.
+    script: (written: Promise<WriteOutcome>) => TriesScript;
+    held: CardId[];
+  }>([
+    {
+      case: 'written on a later try',
+      script: (written) => [NOT_YET, written],
+      held: [],
+    },
+    {
+      case: 'held for its unreadable ledger',
+      script: (written) => [written],
+      held: [I29],
+    },
+  ])(
+    'result_PostsAWrittenCloseWhenItSettles ($case)',
+    async ({ script, held }) => {
+      let settleI29: (outcome: WriteOutcome) => void = () => undefined;
+      const writtenI29 = new Promise<WriteOutcome>((resolve) => {
+        settleI29 = resolve;
       });
-    await flush();
-    const before = { labels: posts.map(({ text }) => text), isResolved };
-    settleI29({ kind: 'written', card: I29 });
-    await result;
+      const { notice, posts, events } = setup({
+        closes: new Map([[I29, script(writtenI29)]]),
+        held,
+      });
+      let isResolved = false;
 
-    expect({ before, after: posts.map(({ text }) => text) }).toEqual({
-      before: {
-        labels: [
-          'Finished: Dock copy (managers/I30) — Dock worker.\nStatus: done',
+      const result = notice
+        .result(WORKER, {
+          text: INSTALL_RESULT,
+          managerRow: MANAGER,
+          cards: [I29, I30],
+        })
+        .then(() => {
+          isResolved = true;
+        });
+      await flush();
+      const before = {
+        labels: posts.map(({ text }) => text),
+        events: [...events],
+        isResolved,
+      };
+      settleI29({ kind: 'written', card: I29 });
+      await result;
+
+      const batchLine =
+        'Finished: Dock copy (managers/I30) — Dock worker.\n' +
+        'Status: done\n' +
+        'An install card is being opened: install Auri 1.79.0.';
+      expect({ before, after: posts.map(({ text }) => text) }).toEqual({
+        before: {
+          labels: [batchLine],
+          events: [close(I29), close(I30), install(I30)],
+          isResolved: false,
+        },
+        after: [
+          batchLine,
+          'Finished: Dock fix (managers/I29) — Dock worker.\nStatus: done',
         ],
-        isResolved: false,
-      },
-      after: [
-        'Finished: Dock copy (managers/I30) — Dock worker.\nStatus: done',
-        'Finished: Dock fix (managers/I29) — Dock worker.\nStatus: done',
-      ],
-    });
-  });
+      });
+    },
+  );
 
   // Breaks if a close written while the app stops opens the install card or promises one, or posts no line or mark.
   it('result_OpensNoInstallCardWhileStopping', async () => {
