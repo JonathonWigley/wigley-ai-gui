@@ -1,6 +1,6 @@
 # 03 — Board writer and card model
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses into the intake tool's JSON format and runs its writes serially with an in-memory overlay (async, data format)
 Wave: 1 · Depends on: none
@@ -232,3 +232,7 @@ Tests:
   twice prints `I1 add` then `I2 add` and `writes.jsonl` holds both argument lists
 Done when: `npm run typecheck` and `npm run lint` pass (its changelog step excepted until 13: plan.md § Tasks); the test gate runs the tests above
 Commit:    one commit for the group
+
+## Proof
+
+Commit b976c4378 · proof: diff read: every Produces signature present in contract.ts, board-writer.ts, initiatives-watch.ts; wave 1 typecheck passed · concerns: start.ts (09's file) passes inert watch deps; start.test show scripts moved to version 2; several multi-line comments; first list waits one microtask on ready

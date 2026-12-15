@@ -329,9 +329,9 @@ that one: the missing-entry failure alone is expected. Task 13's commit makes th
 
 ### Wave 1
 - [ ] [Background push in store-git](01-store-git-background-push.md)
-- [ ] [Board writer and card model](03-board-writer.md)
+- [x] [Board writer and card model](03-board-writer.md)
 - [ ] [Worker stops wake only on silence](07-stop-wakes.md)
-- [ ] [Step inference and run switch](11-step-inference.md)
+- [x] [Step inference and run switch](11-step-inference.md)
 
 ### Wave 2
 - [ ] [Card fields and commands in intake](02-intake-card-commands.md) — after 01
@@ -356,9 +356,18 @@ that one: the missing-entry failure alone is expected. Task 13's commit makes th
 ## Run log
 
 Review base: 6672b94c5
+### Groups
+- 03 · deep · b976c4378 · diff read: every Produces signature present in contract.ts, board-writer.ts, initiatives-watch.ts; wave 1 typecheck passed · concerns: start.ts (09's file) passes inert watch deps; start.test show scripts moved to version 2; several multi-line comments; first list waits one microtask on ready
+- 11 · deep · ec7b393d8 (app), 337f95a0e (ai) · diff read: TurnWork.didWork, fileWritten.agentId, TurnFact, stepReportedInTurn, turnFacts, appToolCalled, workResumed, tool trigger kind present; wave 1 typecheck passed · concerns: a Bash-only toolStarted row built per Decision 7a, not the task table; a level-skill reload resets the fix-cycle counter mid-run (untested); resumeMake's /wigley:make no longer moves the flow; firstClaimStageId duplicates firstStageOf; LAND_SLOT names a slot in the engine; tests outside the file list edited for typecheck
+### Contract changes
+- LedgerShowRead ok variant: renamed → renamed plus renamedUnread: boolean, entry type exported as LedgerRenumber · why: the pure reader must tell an unreadable renamed from an empty one · consumers: none outside 03 · group 03
 ### Rulings
 - Review base per repo: app 6672b94c5, ai 27d3ae5d8 (both branches rebased onto origin/main at preflight; app docs commit's worker-stop-gates conflict kept both the new silent-stop line and origin's not-proven line) — origin had moved 8 (app) and 116 (ai) commits — a wrong base widens the review range · main agent
 - Task 07 held: its precondition (reviewerAtTurnEnd on origin/main, peer branch stop-gate-plan-hold) is not met at preflight; 01, 03, 11 start without it — 07 builds on a peer seam not yet landed — 07 and its dependents (06, 08, 09, 12) wait · main agent
+- LedgerShowRead ok variant also carries renamedUnread and exports LedgerRenumber (contract change, watch-only) · group 03 · group 03
+- Unreadable renamed logs once, applies nothing and keeps no seq on a first read · group 03 · group 03
+- afterMatch records enteredFrom on a trigger into a finishing or land-slot stage (Decision 10a) · group 11 · group 11
+- workResumed fires only for a turn that started on a finishing stage; carrySince is the turn start · group 11 · group 11
 
 ## Hand-off
 

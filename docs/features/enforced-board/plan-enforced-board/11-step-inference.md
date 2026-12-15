@@ -1,6 +1,6 @@
 # 11 — Step inference and run switch
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: deep · crosses the pure fold, the flow's saved shape, the live turn's event order in `start.ts` and the declarations in two repos
 Wave: 1 · Depends on: none
@@ -239,3 +239,7 @@ Done when: `npm run typecheck`, `npm run lint` (its changelog step excepted unti
 `workflows` arrays; the live check runs in task 14 (check 7, step tag follows the work).
 
 Commit: two commits, one per repo (D23) — ai: `auri.json`; app: the code, fixture and tests above.
+
+## Proof
+
+Commit ec7b393d8 (app), 337f95a0e (ai) · proof: diff read: TurnWork.didWork, fileWritten.agentId, TurnFact, stepReportedInTurn, turnFacts, appToolCalled, workResumed, tool trigger kind present; wave 1 typecheck passed · concerns: a Bash-only toolStarted row built per Decision 7a, not the task table; a level-skill reload resets the fix-cycle counter mid-run (untested); resumeMake's /wigley:make no longer moves the flow; firstClaimStageId duplicates firstStageOf; LAND_SLOT names a slot in the engine; tests outside the file list edited for typecheck
