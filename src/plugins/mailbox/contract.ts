@@ -35,6 +35,7 @@ export const EVENT_KINDS = [
   'stage-released',
   'reset-list',
   'card-refused',
+  'ledger-unreadable',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
@@ -212,6 +213,13 @@ export type EventData =
       move: string;
       // Each reason line the intake tool printed.
       reasons: string[];
+    }
+  | {
+      kind: 'ledger-unreadable';
+      // The ledger's folder name.
+      ledger: string;
+      // The line the board read logged for it.
+      reason: string;
     };
 
 // One message as stored. `to` holds row ids and `toTitles` their titles at send
