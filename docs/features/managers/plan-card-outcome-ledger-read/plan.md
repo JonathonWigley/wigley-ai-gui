@@ -156,6 +156,8 @@ Review base: 00c67d9ef3fa5d4bc9bc5f518e4719f9aa494b48
 - 03 · deep · 7097e9b72 · diff read: every Produces present, removed names gone; card-sync.test.ts 59 passed; full compile waits on 04 by plan · concerns: design.md's board-writer section says every caller reads one stream (05 fixes); lastShown rename unobservable; managerOf may get an unparseable id (04 must return null); formatting unchecked
 - 04 · deep → deep: two stale start.test expectations · b5161a41c, ac27f7036 · diff read matches Decisions; typecheck passed; first npm test failed 2 of 04's new start.test cases (stale fixtures), fixed in ac27f7036: start.test 261 and card-sync.test 59 pass · concerns: no start-level test of boardReadOf aliases/unread or the fallback's null branches; formatting unchecked by the implementer
 - 05 · standard · 669f2c2b9 · diff read: design.md, AGENTS.md managers paragraph and mailbox SKILL.md match the code; oxfmt --check clean on the five docs; the firstTried/coverOf grep is empty apart from two unrelated uses of the word 'uncovered' · concerns: the extended grep hits the plain word 'uncovered' in src/plugins/demo/contract.ts and drive-commands.test.ts, unrelated
+### Contract changes
+- CardSync gains isLedgerHeld(card): true while the card's ledger is unread or unreadable; the completion notice's sync dep is Pick<CardSync, 'event' | 'isLedgerHeld'> (review fix e7d7de202)
 ### Rulings
 - 05 also re-reads AGENTS.md's managers architecture line (card sync, completion notice), which describes the uncovered-card rules and firstTried this run removes — the repo's AGENTS.md is the doc a future agent reads first — a stale architecture line misleads every managers change · main agent
 - 01's Files widen to src/plugins/managers/main/selftest-fixture.test.ts: its expected readLedgers entry gains aliases: [] — the missing-aliases-reads-[] Decision changes that exact-equality fixture — none, a test expectation only · main agent
@@ -168,6 +170,9 @@ Review base: 00c67d9ef3fa5d4bc9bc5f518e4719f9aa494b48
 - 04's Files widen to card-sync.ts for one swap: moveAnswered's refused case tells the manager before it drops the refused link's want, so managerOfCard's linked-worker fallback still sees the row — the plan's Decisions send a refused link's card-refused to the worker's manager — the refused worker's own row now counts for the fallback · main agent
 - managerOfCard maps an alias ledger to its folder before the owner lookup — alias ids persist between reads — three lines · group 04 · group 04
 - An unknown-ledger launch logs no refused start: the link is refused before the turn starts, so no start is raised — the start-included rule covers a still-linked card — a start refusal goes unlogged · group 04 · group 04
+- Finding 4 (a linked row outside real.workers vetoes the fallback manager) kept as the plan's Hand-off decided — main agent
+### Review rounds
+- Round 1 (10fa70467): NEEDS FIXES — 2 Important (waiting events never joined; a held close held the Finished line), 6 Minor; lead-applied 4dc990cc4 (design.md refused-moves prose); fixes e6b55d807, c5e688874 (also an alias id's lost --since-renumber guard the new start rows found), e7d7de202. Fix range 4dc990cc4..e7d7de202 tier: Medium — event joining, completion-notice timing and the renumber guard move behaviour; re-review runs.
 
 ## Hand-off
 
