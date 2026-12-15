@@ -350,7 +350,12 @@ describe('sample Large › stage rules', () => {
       name: 'fileWritten of a plan.md waits for the turn end',
       flow: { turnRunning: true },
       signals: [
-        { type: 'fileWritten', path: `${PLAN_DIR}/plan.md`, agentId: 'main' },
+        {
+          type: 'fileWritten',
+          path: `${PLAN_DIR}/plan.md`,
+          agentId: 'main',
+          inWorkFolder: true,
+        },
       ],
       stage: 'explore',
     },
@@ -587,7 +592,12 @@ describe('sample Large › a reported step', () => {
         'wigley:review',
         'other:make',
       ].map((skill) => skillStarted(skill)),
-      { type: 'fileWritten', path: `${PLAN_DIR}/plan.md`, agentId: 'main' },
+      {
+        type: 'fileWritten',
+        path: `${PLAN_DIR}/plan.md`,
+        agentId: 'main',
+        inWorkFolder: true,
+      },
       { type: 'turnStarted', at: 1 },
       TURN_ENDED,
       { type: 'subagentStarted', agentId: 'a1' },

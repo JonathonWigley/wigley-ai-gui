@@ -582,7 +582,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     const planFormatOf = (flow: SessionFlow) =>
       enabled.workflowOf(flow)?.planFormat ?? null;
 
-    // Folds a plan signal, touching the turn's list or settling resumed work.
+    // Folds a plan signal, touching the turn's list.
     const applyPlanSignal = (
       sessionId: string,
       signal: WorkflowSignal,
@@ -598,18 +598,6 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         planTasksMoved(before, after, planFormatOf(after))
       ) {
         turnWork.touchList(sessionId);
-      }
-      const isPlanRead =
-        signal.type === 'planChanged' || signal.type === 'planGone';
-      const resumedTurn = turnsStartedFinished.get(sessionId);
-      if (
-        isPlanRead &&
-        resumedTurn !== undefined &&
-        after !== null &&
-        wroteInTurn(after)
-      ) {
-        resumedTurn.planReadAfterWrite = true;
-        foldResumedWork(sessionId, clock.now(), false);
       }
     };
 
@@ -818,6 +806,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         checklistReplyOf(checklistDeps, sessionId, 'stop'),
       flowOf: (sessionId) => store.get(sessionId),
       stageFinishes,
+      pendingResumedWork: (sessionId) => resumedWorkWaits(sessionId),
       didWork: (sessionId) => turnWork.didWork(sessionId),
       formOpen: (sessionId) => forms.hasOpenForm(sessionId),
     });
@@ -952,7 +941,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
     // Live turns started on a finishing stage with no resumed work folded yet.
     const turnsStartedFinished = new Map<
       string,
-      { planReadAfterWrite: boolean }
+      { planReadStarted: boolean; planReadAfterWrite: boolean }
     >();
     events.on('sessions.hostSessionChanged', ({ id, info }) => {
       const hostSessionId = info.sessionId;
@@ -1005,10 +994,27 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       const startsFinished =
         signal.type === 'turnStarted' && flow !== null && stageFinishes(flow);
       if (startsFinished) {
-        turnsStartedFinished.set(sessionId, { planReadAfterWrite: false });
+        turnsStartedFinished.set(sessionId, {
+          planReadStarted: false,
+          planReadAfterWrite: false,
+        });
       } else if (signal.type === 'turnStarted' || signal.type === 'turnEnded') {
         turnsStartedFinished.delete(sessionId);
       }
+    };
+
+    const didResumeWork = (sessionId: string, flow: SessionFlow) =>
+      turnWork.didResumeWork(sessionId) || wroteInTurn(flow);
+
+    // Whether a live turn started on a finishing stage did work whose
+    // `workResumed` has not folded yet.
+    const resumedWorkWaits = (sessionId: string) => {
+      const flow = store.get(sessionId);
+      return (
+        flow !== null &&
+        turnsStartedFinished.has(sessionId) &&
+        didResumeWork(sessionId, flow)
+      );
     };
 
     // Folds `workResumed` at a turn's first work on a finishing stage.
@@ -1022,7 +1028,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       if (flow === null || resumedTurn === undefined) {
         return;
       }
-      if (!turnWork.didResumeWork(sessionId) && !wroteInTurn(flow)) {
+      if (!didResumeWork(sessionId, flow)) {
         return;
       }
       const waitsForThePlanRead =
@@ -1040,6 +1046,33 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       }
     };
 
+    // At the first kept write of a live turn started on a finishing stage,
+    // reads the plan again: only a read started after the write lets its
+    // resumed work fold before the turn end.
+    const readPlanAfterWrite = (sessionId: string) => {
+      const resumedTurn = turnsStartedFinished.get(sessionId);
+      const flow = store.get(sessionId);
+      const isFirstWrite =
+        resumedTurn !== undefined &&
+        !resumedTurn.planReadStarted &&
+        flow !== null &&
+        wroteInTurn(flow);
+      const reading = isFirstWrite
+        ? (planCapability?.readPlanNow(sessionId) ?? null)
+        : null;
+      if (resumedTurn === undefined || reading === null) {
+        return;
+      }
+      resumedTurn.planReadStarted = true;
+      void reading.then(() => {
+        if (isStopped || turnsStartedFinished.get(sessionId) !== resumedTurn) {
+          return;
+        }
+        resumedTurn.planReadAfterWrite = true;
+        foldResumedWork(sessionId, clock.now(), false);
+      });
+    };
+
     // Folds one signal of an agent event; a turn end also marks unclaimed work
     // and tells the turn-end listeners.
     const foldAgentSignal = (
@@ -1053,6 +1086,9 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
       } else {
         apply(sessionId, signal, 'live');
         noteTurnStart(sessionId, signal);
+        if (signal.type === 'fileWritten') {
+          readPlanAfterWrite(sessionId);
+        }
       }
       if (signal.type === 'turnEnded') {
         if (!replayed) {
@@ -1108,7 +1144,13 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         turnWork.note(sessionId, event);
       }
       const fromCurrentHost = store.hostIdOf(sessionId) === hostSessionId;
-      const signals = signalOf(event, flow, fromCurrentHost, services.paths);
+      const signals = signalOf(
+        event,
+        flow,
+        fromCurrentHost,
+        services.paths,
+        chat.workFolders(sessionId),
+      );
       for (const [index, signal] of signals.entries()) {
         const endsALiveTurn = signal.type === 'turnEnded' && !replayed;
         const planRead = endsALiveTurn

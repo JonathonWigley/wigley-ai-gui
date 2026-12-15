@@ -23,11 +23,10 @@ import {
 } from './triggers';
 
 // `deps.planFold` keeps the flow's plan; an engine with no plan capability
-// passes `NO_PLAN_FOLD`. `deps.paths` joins a review subject's `{plan.file}`
-// and tells a write inside the project.
+// passes `NO_PLAN_FOLD`. `deps.paths` joins a review subject's `{plan.file}`.
 export function buildMainWorkflow(
   workflow: DeclaredWorkflow,
-  deps: { planFold: PlanFold; paths: Pick<Paths, 'join' | 'isInside'> },
+  deps: { planFold: PlanFold; paths: Pick<Paths, 'join'> },
 ): MainWorkflow {
   const { planFold, paths } = deps;
   const { decl } = workflow;
@@ -43,7 +42,7 @@ export function buildMainWorkflow(
         ? undefined
         : mainStageReview(stage.review, workflow, paths),
     enter: (flow, signal) =>
-      matchTrigger(flow, signal, workflow, paths)?.stage.id === stage.id
+      matchTrigger(flow, signal, workflow)?.stage.id === stage.id
         ? stage.id
         : null,
   }));
@@ -68,7 +67,7 @@ export function buildMainWorkflow(
         signal.type === 'skillStarted' &&
         claims(signal) &&
         decl.counters !== undefined &&
-        entersBySkill(matchTrigger(flow, signal, workflow, paths));
+        entersBySkill(matchTrigger(flow, signal, workflow));
       if (plan === flow.plan && !stopsCountdown && !resetsCounters) {
         return flow;
       }
@@ -82,7 +81,7 @@ export function buildMainWorkflow(
       };
     },
     afterStage(before, next, signal) {
-      const match = matchTrigger(before, signal, workflow, paths);
+      const match = matchTrigger(before, signal, workflow);
       return match === null && next.stage === before.stage
         ? next
         : afterMatch(before, next, match, workflow);

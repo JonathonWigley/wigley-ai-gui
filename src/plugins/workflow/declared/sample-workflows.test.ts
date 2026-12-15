@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { posixPaths } from '../../../shared/paths/posix-paths';
 import {
   actionCommandShortId,
+  CHECKLIST_STAGE,
   CHECKLIST_WORKFLOW_ID,
   type ChecklistItem,
   type MainWorkflow,
@@ -418,6 +419,14 @@ const MAIN_WRITE: WorkflowSignal = {
   type: 'fileWritten',
   path: '/r/a.ts',
   agentId: 'main',
+  inWorkFolder: true,
+};
+
+const SCRATCH_WRITE: WorkflowSignal = {
+  type: 'fileWritten',
+  path: '/tmp/scratch/notes.md',
+  agentId: 'main',
+  inWorkFolder: false,
 };
 
 const ASK_ROUND: WorkflowSignal = { type: 'appToolCalled', tool: 'ask_round' };
@@ -458,6 +467,12 @@ describe('sample workflows › inferred steps', () => {
       flow: NEW_FLOW,
       signals: [skill('wigley:medium'), MAIN_WRITE, ASK_ROUND],
       stages: ['interview', 'build', 'build'],
+    },
+    {
+      name: 'a Small claim after a scratch write then a code write builds',
+      flow: NEW_FLOW,
+      signals: [SCRATCH_WRITE, MAIN_WRITE, skill('wigley:small')],
+      stages: [CHECKLIST_STAGE, CHECKLIST_STAGE, 'build'],
     },
     {
       name: 'Spike interviews on ask_round from build',

@@ -110,10 +110,15 @@ const appTool = (tool: string): WorkflowSignal => ({
   tool,
 });
 
-const written = (agentId: string, path = '/r/a.ts'): WorkflowSignal => ({
+const written = (
+  agentId: string,
+  path = '/r/a.ts',
+  inWorkFolder = true,
+): WorkflowSignal => ({
   type: 'fileWritten',
   path,
   agentId,
+  inWorkFolder,
 });
 
 describe('buildMainWorkflow › trigger rules', () => {
@@ -170,11 +175,18 @@ describe('buildMainWorkflow › trigger rules', () => {
       expected: { stage: 'scope' },
     },
     {
-      name: 'a fileWritten trigger does not match a write outside the project',
+      name: 'a fileWritten trigger does not match a write outside the work folders',
       workflow: SMALL,
       flow: smallIn('scope'),
-      signal: written('main', '/tmp/brief.md'),
+      signal: written('main', '/tmp/brief.md', false),
       expected: { stage: 'scope' },
+    },
+    {
+      name: "a fileWritten trigger matches a write in the session's worktree",
+      workflow: SMALL,
+      flow: smallIn('scope'),
+      signal: written('main', '/w/.worktrees/r-fix/a.ts'),
+      expected: { stage: 'build' },
     },
     {
       name: 'a fileWritten trigger does not match after a step report this turn',

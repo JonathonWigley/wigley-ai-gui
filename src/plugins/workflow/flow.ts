@@ -166,12 +166,13 @@ function applyBookkeeping(next: SessionFlow, signal: WorkflowSignal): void {
   }
 }
 
-// Keeps the main agent's first file write of the turn and each app tool not
-// kept yet.
+// Keeps the main agent's first file write of the turn in a work folder and
+// each app tool not kept yet.
 function keepTurnFact(next: SessionFlow, fact: TurnFact): void {
   const isKept =
     fact.type === 'fileWritten'
       ? fact.agentId === MAIN_AGENT_ID &&
+        fact.inWorkFolder &&
         !next.turnFacts.some((kept) => kept.type === 'fileWritten')
       : !next.turnFacts.some(
           (kept) => kept.type === 'appToolCalled' && kept.tool === fact.tool,

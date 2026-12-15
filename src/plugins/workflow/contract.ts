@@ -301,7 +301,14 @@ export type WorkflowSignal =
       args: string;
       argsPath: string | null;
     }
-  | { type: 'fileWritten'; path: string; agentId: string }
+  // `inWorkFolder`: the path lies in the project folder or another folder the
+  // session works in (chat's `workFolders`).
+  | {
+      type: 'fileWritten';
+      path: string;
+      agentId: string;
+      inWorkFolder: boolean;
+    }
   // The main agent called the app tool `tool` (bare name).
   | { type: 'appToolCalled'; tool: string }
   // Work in a turn that started on a finishing stage; `at` is the turn's

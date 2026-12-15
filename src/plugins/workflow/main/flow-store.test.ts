@@ -667,7 +667,14 @@ describe('createFlowStore', () => {
     first.store.put({
       ...first.store.open('s1', 'h1', '/r'),
       stepReportedInTurn: true,
-      turnFacts: [{ type: 'fileWritten', path: '/r/a.ts', agentId: 'main' }],
+      turnFacts: [
+        {
+          type: 'fileWritten',
+          path: '/r/a.ts',
+          agentId: 'main',
+          inWorkFolder: true,
+        },
+      ],
     });
     const written = await first.saved();
 

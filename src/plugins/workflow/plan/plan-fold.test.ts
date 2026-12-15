@@ -36,6 +36,13 @@ function flowWith(plan: PlanState | null, stage = 'c'): SessionFlow {
   };
 }
 
+const written = (path: string): WorkflowSignal => ({
+  type: 'fileWritten',
+  path,
+  agentId: 'main',
+  inWorkFolder: true,
+});
+
 function skill(name: string, argsPath: string | null): WorkflowSignal {
   return {
     type: 'skillStarted',
@@ -129,33 +136,25 @@ const FOLD_ROWS: {
         snapshots: { reviewRounds: 1 },
       }),
     ),
-    signal: {
-      type: 'fileWritten',
-      path: '/r/docs/features/y/plan-b/plan.md',
-      agentId: 'main',
-    },
+    signal: written('/r/docs/features/y/plan-b/plan.md'),
     expected: planWith({ dir: '/r/docs/features/y/plan-b' }),
   },
   {
     name: 'fileWritten of the same plan keeps progress',
     flow: flowWith(planWith({ dir: PLAN_X, progress: PROGRESS })),
-    signal: { type: 'fileWritten', path: `${PLAN_X}/plan.md`, agentId: 'main' },
+    signal: written(`${PLAN_X}/plan.md`),
     expected: UNCHANGED,
   },
   {
     name: 'fileWritten of a non-plan file changes nothing',
     flow: flowWith(planWith({ dir: PLAN_X, progress: PROGRESS })),
-    signal: { type: 'fileWritten', path: '/r/src/a.ts', agentId: 'main' },
+    signal: written('/r/src/a.ts'),
     expected: UNCHANGED,
   },
   {
     name: 'fileWritten with backslash separators',
     flow: flowWith(null),
-    signal: {
-      type: 'fileWritten',
-      path: 'C:\\r\\plan-a\\plan.md',
-      agentId: 'main',
-    },
+    signal: written('C:\\r\\plan-a\\plan.md'),
     expected: planWith({ dir: 'C:\\r\\plan-a' }),
   },
   {
@@ -398,11 +397,7 @@ const FOLD_ROWS: {
         progress: PROGRESS,
       }),
     ),
-    signal: {
-      type: 'fileWritten',
-      path: `${PLAN_IN_REPO}/plan.md`,
-      agentId: 'main',
-    },
+    signal: written(`${PLAN_IN_REPO}/plan.md`),
     expected: planWith({ dir: PLAN_IN_REPO }),
   },
   {
@@ -415,11 +410,7 @@ const FOLD_ROWS: {
         progress: PROGRESS,
       }),
     ),
-    signal: {
-      type: 'fileWritten',
-      path: `${PLAN_IN_WORKTREE}/plan.md`,
-      agentId: 'main',
-    },
+    signal: written(`${PLAN_IN_WORKTREE}/plan.md`),
     expected: UNCHANGED,
   },
   {
@@ -431,7 +422,7 @@ const FOLD_ROWS: {
   {
     name: 'a null plan a signal leaves unread stays null',
     flow: flowWith(null),
-    signal: { type: 'fileWritten', path: '/r/src/a.ts', agentId: 'main' },
+    signal: written('/r/src/a.ts'),
     expected: UNCHANGED,
   },
 ];
@@ -467,12 +458,7 @@ describe('createPlanFold', () => {
     const flow = flowWith(null);
 
     expect(
-      fold.fold(
-        flow,
-        { type: 'fileWritten', path: '/r/plan-a/plan.md', agentId: 'main' },
-        workflow,
-        false,
-      ),
+      fold.fold(flow, written('/r/plan-a/plan.md'), workflow, false),
     ).toBeNull();
     expect(
       fold.fold(flow, skill('test:make', '/r/plan-a'), workflow, true),
@@ -485,7 +471,7 @@ describe('createPlanFold', () => {
     expect(
       createPlanFold().fold(
         flow,
-        { type: 'fileWritten', path: '/r/docs/plan-/plan.md', agentId: 'main' },
+        written('/r/docs/plan-/plan.md'),
         planWorkflowFixture(),
         false,
       ),
@@ -539,7 +525,7 @@ describe('createPlanFold', () => {
     expect(
       createPlanFold().fold(
         flow,
-        { type: 'fileWritten', path: '/r/plan-a/plan.md', agentId: 'main' },
+        written('/r/plan-a/plan.md'),
         workflow,
         false,
       ),

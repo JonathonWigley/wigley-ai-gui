@@ -212,6 +212,9 @@ export interface ChatSessions {
   // the saved flag until its first start in this app run. False for a row
   // chat does not hold.
   launchedHeadless(sessionId: string): boolean;
+  // `ChatMainExports.workFolders` of the held session; [] for a row chat does
+  // not hold.
+  workFoldersOf(sessionId: string): readonly string[];
   // Sets the held session's headless flag, publishes it in `chat.session` and
   // saves; the value it already holds changes nothing. Logs and does nothing
   // for a row chat does not hold.
@@ -4360,6 +4363,24 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return project;
   }
 
+  // Every clone of each pool project with a clone holding `folder`.
+  function poolClonesHolding(folder: string): readonly string[] {
+    const provider = deps.poolProvider();
+    if (provider === null) {
+      return [];
+    }
+    return deps.projects().flatMap((project) => {
+      if (project.kind !== 'pool') {
+        return [];
+      }
+      const clones = provider.folders(project.pool);
+      const holdsFolder = clones.some(
+        (clone) => deps.paths.segmentsBelow(folder, clone) !== null,
+      );
+      return holdsFolder ? clones : [];
+    });
+  }
+
   function requirePoolProvider(projectName: string): PoolProvider {
     const provider = deps.poolProvider();
     if (provider === null) {
@@ -6591,6 +6612,18 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     isUnattended: (sessionId) => held.get(sessionId)?.unattended ?? false,
     launchedHeadless: (sessionId) =>
       held.get(sessionId)?.launchHeadless ?? false,
+    workFoldersOf(sessionId) {
+      const session = held.get(sessionId);
+      if (session === undefined) {
+        return [];
+      }
+      const { projectDir } = session.slots.info();
+      return [
+        projectDir,
+        ...session.worktreeRoots,
+        ...poolClonesHolding(projectDir),
+      ];
+    },
     setHeadless(sessionId, headless) {
       const session = held.get(sessionId);
       if (session === undefined) {

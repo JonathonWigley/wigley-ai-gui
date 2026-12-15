@@ -10,6 +10,8 @@ export interface StaleListGateDeps {
   checklist(sessionId: string): Promise<ChecklistHookReply>;
   flowOf(sessionId: string): SessionFlow | null;
   stageFinishes(flow: SessionFlow): boolean;
+  // Work in a turn that started on a finishing stage waits for its fold.
+  pendingResumedWork(sessionId: string): boolean;
   didWork(sessionId: string): boolean;
   formOpen(sessionId: string): boolean;
 }
@@ -59,7 +61,7 @@ export function createStaleListGate(deps: StaleListGateDeps): StaleListGate {
     }
     return staleLine(
       reply,
-      deps.stageFinishes(flow),
+      deps.stageFinishes(flow) && !deps.pendingResumedWork(sessionId),
       wroteInRun(lastWrites.get(sessionId), flow),
       deps.didWork(sessionId),
     );

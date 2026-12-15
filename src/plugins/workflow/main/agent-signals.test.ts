@@ -38,6 +38,7 @@ const ROWS: {
   event: AgentEvent;
   flow: SessionFlow;
   fromCurrentHost: boolean;
+  workFolders?: string[];
   expected: WorkflowSignal[];
 }[] = [
   {
@@ -112,14 +113,58 @@ const ROWS: {
     event: { type: 'fileWritten', at: 1, agentId: 'a1', path: '/r/x.md' },
     flow: FLOW,
     fromCurrentHost: true,
-    expected: [{ type: 'fileWritten', path: '/r/x.md', agentId: 'a1' }],
+    expected: [
+      {
+        type: 'fileWritten',
+        path: '/r/x.md',
+        agentId: 'a1',
+        inWorkFolder: true,
+      },
+    ],
   },
   {
     name: 'main fileWritten gives its path',
     event: { type: 'fileWritten', at: 1, agentId: 'main', path: '/r/x.md' },
     flow: FLOW,
     fromCurrentHost: true,
-    expected: [{ type: 'fileWritten', path: '/r/x.md', agentId: 'main' }],
+    expected: [
+      {
+        type: 'fileWritten',
+        path: '/r/x.md',
+        agentId: 'main',
+        inWorkFolder: true,
+      },
+    ],
+  },
+  {
+    name: 'a write in a work folder is in a work folder',
+    event: { type: 'fileWritten', at: 1, agentId: 'main', path: '/w/fix/x.md' },
+    flow: FLOW,
+    fromCurrentHost: true,
+    workFolders: ['/w/other', '/w/fix'],
+    expected: [
+      {
+        type: 'fileWritten',
+        path: '/w/fix/x.md',
+        agentId: 'main',
+        inWorkFolder: true,
+      },
+    ],
+  },
+  {
+    name: 'a write outside the project and work folders is not',
+    event: { type: 'fileWritten', at: 1, agentId: 'main', path: '/w/fixed.md' },
+    flow: FLOW,
+    fromCurrentHost: true,
+    workFolders: ['/w/fix'],
+    expected: [
+      {
+        type: 'fileWritten',
+        path: '/w/fixed.md',
+        agentId: 'main',
+        inWorkFolder: false,
+      },
+    ],
   },
   {
     name: 'turnStarted carries its time',
@@ -232,11 +277,14 @@ const ROWS: {
 ];
 
 describe('signalOf', () => {
-  it.each(ROWS)('$name', ({ event, flow, fromCurrentHost, expected }) => {
-    expect(signalOf(event, flow, fromCurrentHost, posixPaths)).toEqual(
-      expected,
-    );
-  });
+  it.each(ROWS)(
+    '$name',
+    ({ event, flow, fromCurrentHost, workFolders = [], expected }) => {
+      expect(
+        signalOf(event, flow, fromCurrentHost, posixPaths, workFolders),
+      ).toEqual(expected);
+    },
+  );
 });
 
 describe('nested subagents', () => {
@@ -259,7 +307,7 @@ describe('nested subagents', () => {
   }
 
   function foldEvent(flow: SessionFlow, event: AgentEvent): SessionFlow {
-    return signalOf(event, flow, true, posixPaths).reduce(
+    return signalOf(event, flow, true, posixPaths, []).reduce(
       (folded, signal) => foldFlow(folded, signal, []),
       flow,
     );

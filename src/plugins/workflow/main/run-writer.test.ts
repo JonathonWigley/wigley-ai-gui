@@ -100,6 +100,7 @@ const FILE_WRITTEN: WorkflowSignal = {
   type: 'fileWritten',
   path: '/r/a.ts',
   agentId: 'main',
+  inWorkFolder: true,
 };
 
 describe('createRunWriter', () => {

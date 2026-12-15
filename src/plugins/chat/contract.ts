@@ -984,6 +984,10 @@ export interface ChatMainExports {
   // false for any other session id. `isHeadless` can differ once the flag
   // changes, since a running process keeps the instructions it started with.
   launchedHeadless(sessionId: string): boolean;
+  // The folders a session chat owns works in: its project folder, its clone's
+  // linked worktree roots as last read, and each clone of a pool whose clone
+  // holds the project folder; [] for any other session id.
+  workFolders(sessionId: string): readonly string[];
   // The profile a launch takes when its caller names none: the profile of a
   // session chat owns, else the first profile of chat's `defaultHarness`; null
   // when that harness is not registered or has no profiles.

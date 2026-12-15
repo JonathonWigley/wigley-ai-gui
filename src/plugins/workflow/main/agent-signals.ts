@@ -5,12 +5,14 @@ import type { SessionFlow, WorkflowSignal } from '../contract';
 // The signals one agent event gives the session's flow, in fold order; [] for
 // none. `fromCurrentHost` is true when the event came from the host session
 // the flow is held under now: a `sessionEnded` from an earlier host (the
-// process a clear replaced) ends nothing.
+// process a clear replaced) ends nothing. A write in the project folder or one
+// of `workFolders` is `inWorkFolder`.
 export function signalOf(
   event: AgentEvent,
   flow: SessionFlow,
   fromCurrentHost: boolean,
-  paths: Pick<Paths, 'isAbsolute' | 'join'>,
+  paths: Pick<Paths, 'isAbsolute' | 'join' | 'isInside'>,
+  workFolders: readonly string[],
 ): WorkflowSignal[] {
   switch (event.type) {
     case 'skillStarted':
@@ -28,7 +30,14 @@ export function signalOf(
     case 'fileWritten':
       // Every agent's: the plan capability reads a subagent's plan write too.
       return [
-        { type: 'fileWritten', path: event.path, agentId: event.agentId },
+        {
+          type: 'fileWritten',
+          path: event.path,
+          agentId: event.agentId,
+          inWorkFolder: [flow.projectDir, ...workFolders].some((folder) =>
+            paths.isInside(event.path, folder),
+          ),
+        },
       ];
     case 'toolStarted':
       return event.agentId === MAIN_AGENT_ID && event.appTool !== undefined

@@ -344,6 +344,7 @@ describe('startPlanCapability', () => {
       type: 'fileWritten',
       path: PLAN_FILE,
       agentId: 'main',
+      inWorkFolder: true,
     });
 
     expect(subject.lastFlow()?.plan?.progress).toEqual(progressOf(PLAN_TICKED));
@@ -498,6 +499,7 @@ describe('startPlanCapability', () => {
       type: 'fileWritten',
       path: '/r/docs/plan-a/plan.md',
       agentId: 'main',
+      inWorkFolder: true,
     });
     await subject.project.write('/r/docs/plan-a/plan.md', PLAN_TICKED);
     await settled();
@@ -518,6 +520,7 @@ describe('startPlanCapability', () => {
       type: 'fileWritten',
       path: PLAN_FILE,
       agentId: 'main',
+      inWorkFolder: true,
     });
 
     expect(subject.lastFlow()).toMatchObject({

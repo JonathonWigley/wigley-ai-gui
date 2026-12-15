@@ -113,6 +113,7 @@ export const FAKE_CHAT = fakeDependency(
     ({
       addInstructions: () => consumer.track({ dispose: () => undefined }),
       activeTime: () => null,
+      workFolders: () => [],
     }) as unknown as ChatMainExports,
 );
 

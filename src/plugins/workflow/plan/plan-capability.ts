@@ -68,6 +68,8 @@ const ACTIVITY_SIGNALS: ReadonlySet<string> = new Set([
 
 export interface PlanCapability extends Disposable {
   readPlanBeforeTurnEnd(sessionId: string): Promise<void> | null;
+  // The plan watch's `readNow`, started now.
+  readPlanNow(sessionId: string): Promise<void> | null;
 }
 
 const NO_FOLLOWED_PLAN: FollowedPlan = {
@@ -254,6 +256,7 @@ export function startPlanCapability(deps: PlanCapabilityDeps): PlanCapability {
       }
       return reading;
     },
+    readPlanNow: (sessionId) => planWatch.readNow(sessionId),
     dispose() {
       callEach<Disposable>(
         [

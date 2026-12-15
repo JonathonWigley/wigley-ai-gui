@@ -878,6 +878,7 @@ const MAIN_WRITE_A: TurnFact = {
   type: 'fileWritten',
   path: '/r/a.ts',
   agentId: 'main',
+  inWorkFolder: true,
 };
 
 const ASK_ROUND: TurnFact = { type: 'appToolCalled', tool: 'ask_round' };
@@ -900,8 +901,9 @@ const SPIKE_AT_BUILD = { workflow: 'spike', stage: 'build' };
 
 describe('foldFlow on inferred facts', () => {
   // Breaks: a step report not marked, a mark or a fact kept past its turn, a
-  // subagent's write or a repeat kept, a late claim that skips the facts, an
-  // own claim that replays them, or a claim that keeps another's report.
+  // subagent's write, a write outside the work folders or a repeat kept, a
+  // late claim that skips the facts, an own claim that replays them, or a
+  // claim that keeps another's report.
   it.each<{
     name: string;
     flow: SessionFlow;
@@ -931,12 +933,13 @@ describe('foldFlow on inferred facts', () => {
       expected: { stepReportedInTurn: false, turnFacts: [] },
     },
     {
-      name: "the main agent's first write and each app tool once",
+      name: "the main agent's first write in a work folder and each app tool once",
       flow: flowWith({}),
       signals: [
+        { ...MAIN_WRITE_A, path: '/tmp/notes.md', inWorkFolder: false },
         MAIN_WRITE_A,
-        { type: 'fileWritten', path: '/r/b.ts', agentId: 'main' },
-        { type: 'fileWritten', path: '/r/c.ts', agentId: 'a1' },
+        { ...MAIN_WRITE_A, path: '/r/b.ts' },
+        { ...MAIN_WRITE_A, path: '/r/c.ts', agentId: 'a1' },
         ASK_ROUND,
         ASK_ROUND,
       ],

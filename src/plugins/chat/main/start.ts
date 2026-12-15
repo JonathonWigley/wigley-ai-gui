@@ -784,6 +784,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       isUnattended: (sessionId) => chat.isUnattended(sessionId),
       senderName,
       launchedHeadless: (sessionId) => chat.launchedHeadless(sessionId),
+      workFolders: (sessionId) => chat.workFoldersOf(sessionId),
       defaultProfile,
       restored: () => restored,
       loadHistory: (sessionId) =>

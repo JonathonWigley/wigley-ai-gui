@@ -17,6 +17,7 @@ interface Given {
   items: ChecklistItem[];
   stageFinishes: boolean;
   didWork: boolean;
+  resumedWorkPending?: boolean;
   tracked?: boolean;
   plan?: boolean;
   formOpen?: boolean;
@@ -106,9 +107,9 @@ function replyOf(given: Given): ChecklistHookReply {
 
 describe('createStaleListGate', () => {
   // Breaks if a rule's condition flips or is skipped, a skip (untracked, plan, no open item, form, subagent, other
-  // mode) is dropped, a write outside the run or a subagent's write counts, the streak passes its cap or misses a
-  // reset (turn end, forget, let through), a forget during the list read is undone, or the close line drops a running
-  // entry with no id.
+  // mode) is dropped, resumed work waiting for its fold reads as the run's close, a write outside the run or a
+  // subagent's write counts, the streak passes its cap or misses a reset (turn end, forget, let through), a forget
+  // during the list read is undone, or the close line drops a running entry with no id.
   it.each<{ given: Given; steps: Step[]; replies: Record<string, unknown>[] }>([
     {
       given: BUILD_ALL_PENDING,
@@ -138,6 +139,16 @@ describe('createStaleListGate', () => {
       },
       steps: [stop],
       replies: [blocked(closeLine('T2'), 1)],
+    },
+    {
+      given: {
+        items: [done('T1'), running('T2'), pending('T3')],
+        stageFinishes: true,
+        didWork: true,
+        resumedWorkPending: true,
+      },
+      steps: [stop],
+      replies: [NO_BLOCK],
     },
     {
       given: {
@@ -264,6 +275,7 @@ describe('createStaleListGate', () => {
         checklist: async () => replyOf(given),
         flowOf: () => flow,
         stageFinishes: () => given.stageFinishes,
+        pendingResumedWork: () => given.resumedWorkPending ?? false,
         didWork: () => given.didWork,
         formOpen: () => given.formOpen ?? false,
       });

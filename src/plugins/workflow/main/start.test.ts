@@ -288,6 +288,7 @@ function startWorkflowPart(
     | 'addInstructions'
     | 'isHeadless'
     | 'launchedHeadless'
+    | 'workFolders'
     | 'send'
     | 'clear'
     | 'launch'
@@ -304,6 +305,7 @@ function startWorkflowPart(
     profileOf: () => 'personal',
     isHeadless: () => headless,
     launchedHeadless: () => launchedHeadless,
+    workFolders: () => [],
     addInstructions: (text) => {
       instructions.push(text);
       return { dispose: () => undefined };

@@ -9,7 +9,6 @@ import type {
   TriggerDecl,
   WorkflowDecl,
 } from '../../../contracts/contributions';
-import type { Paths } from '../../../contracts/paths';
 import {
   type DeclaredWorkflow,
   isBusy,
@@ -30,7 +29,6 @@ export function matchTrigger(
   flow: SessionFlow,
   signal: WorkflowSignal,
   workflow: DeclaredWorkflow,
-  paths: Pick<Paths, 'isInside'>,
 ): TriggerMatch | null {
   const { decl } = workflow;
   const reopened = reopenedStage(flow, signal, decl);
@@ -39,7 +37,7 @@ export function matchTrigger(
   }
   for (const stage of decl.stages) {
     const trigger = stage.enter.find((each) =>
-      triggerMatches(each, stage, flow, signal, decl, paths),
+      triggerMatches(each, stage, flow, signal, decl),
     );
     if (trigger !== undefined) {
       return { stage, trigger };
@@ -139,13 +137,12 @@ function triggerMatches(
   flow: SessionFlow,
   signal: WorkflowSignal,
   decl: WorkflowDecl,
-  paths: Pick<Paths, 'isInside'>,
 ): boolean {
   const isInStage = flow.stage === stage.id;
   const signalMatches =
     'skill' in trigger
       ? startsSkill(signal, trigger.skill)
-      : !isInStage && nonSkillMatches(trigger, flow, signal, decl, paths);
+      : !isInStage && nonSkillMatches(trigger, flow, signal, decl);
   return (
     signalMatches &&
     isFrom(trigger.from, flow, decl) &&
@@ -158,7 +155,6 @@ function nonSkillMatches(
   flow: SessionFlow,
   signal: WorkflowSignal,
   decl: WorkflowDecl,
-  paths: Pick<Paths, 'isInside'>,
 ): boolean {
   if ('step' in trigger) {
     return (
@@ -181,7 +177,7 @@ function nonSkillMatches(
         !flow.stepReportedInTurn &&
         signal.type === 'fileWritten' &&
         signal.agentId === MAIN_AGENT_ID &&
-        paths.isInside(signal.path, flow.projectDir)
+        signal.inWorkFolder
       );
     case 'turnEnded':
     case 'planChanged':
