@@ -94,9 +94,9 @@ match wins. A `skill` trigger matches while the flow is already in its stage, wh
 `tool` trigger does not. A skill in `claims` takes no `when` and a `from` only when it lists the workflow's first stage,
 where a claim lands, and each stage that `finishes`, where a re-claim starts a new run. A `fileWritten` event and a
 `tool` trigger match only the main agent's own fact, and never while a step the agent reported this turn holds; a
-`fileWritten` event also matches only a write inside the session's project folder.
+`fileWritten` event also matches only a write inside one of the session's work folders: its project folder, its clone's linked worktrees, and every clone of the pool that holds the project folder.
 
-**Events** — `turnEnded`, `planChanged`, `planGone`, `fileWritten` (the main agent's file write inside the session's project folder), or any name an `event` action or a `launch` action's `then` sends.
+**Events** — `turnEnded`, `planChanged`, `planGone`, `fileWritten` (the main agent's file write inside one of the session's work folders), or any name an `event` action or a `launch` action's `then` sends.
 
 **Predicates** — `idle`, `busy`, `planRead`, `planHasTasks`, `planOpen`, `{ "counterRose": "<plan counter>" }`.
 

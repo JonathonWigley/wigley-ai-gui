@@ -321,8 +321,9 @@ brief that tells the agent to read the skill again) from a stage the `from` leav
 **Inferred steps.** Agents often leave steps unreported, so the app also moves the stage on facts it already sees.
 Each is a trigger in `auri.json`, read by `declared/triggers.ts`:
 
-- `{ "event": "fileWritten" }` matches the main agent's file write inside the session's project folder, so a brief
-  written to a scratchpad outside it moves nothing. Small, Medium and Spike enter Make on the first write from their
+- `{ "event": "fileWritten" }` matches the main agent's file write inside one of the session's work folders (its project folder, its clone's
+  linked worktrees, and every clone of the pool that holds the project folder), so a brief written to a scratchpad
+  outside them moves nothing. Small, Medium and Spike enter Make on the first write from their
   first stage.
 - `{ "tool": "<app tool>" }` matches the main agent's call of one of the app's own tools, by its bare name. A form
   (`ask_round`) enters Interview: Spike's from make or review, a new ask's interview, and Large's from explore.

@@ -6174,6 +6174,51 @@ describe('createChatSessions branch', () => {
     expect(test.chat.sessions()[0].worktrees).toEqual(['late']);
   });
 
+  // Breaks if the workflow build trigger loses a write in a linked worktree or
+  // a sibling pool clone, or chat answers for a row it does not hold.
+  it.each([
+    {
+      case: 'a held row with a linked worktree',
+      row: ROW_ID,
+      linked: [FIX_ROOT],
+      clones: {},
+      expected: [PROJECT_DIR, FIX_ROOT],
+    },
+    {
+      case: 'a held row in a pool clone',
+      row: ROW_ID,
+      linked: [],
+      clones: { ng: [PROJECT_DIR, '/work/app-2'] },
+      expected: [PROJECT_DIR, PROJECT_DIR, '/work/app-2'],
+    },
+    {
+      case: 'a pool that holds no clone of the project',
+      row: ROW_ID,
+      linked: [],
+      clones: { ng: ['/pool/ng-1'] },
+      expected: [PROJECT_DIR],
+    },
+    {
+      case: 'a row chat does not hold',
+      row: 'unknown-row',
+      linked: [FIX_ROOT],
+      clones: {},
+      expected: [],
+    },
+  ])(
+    'workFoldersOf_ReturnsTheProjectItsWorktreesAndPoolClones given $case',
+    async ({ row, linked, clones, expected }) => {
+      const test = await started({
+        git: worktreesGit(linked),
+        projects: [{ kind: 'pool', name: 'Pool', pool: 'ng', profile: null }],
+        poolProvider: fakePoolProvider(clones),
+      });
+      await flush();
+
+      expect(test.chat.workFoldersOf(row)).toEqual(expected);
+    },
+  );
+
   // `reads` holds each branch read still open, oldest first; `rootReads` each
   // worktree roots read.
   it.each([

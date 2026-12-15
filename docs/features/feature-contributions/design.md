@@ -278,7 +278,7 @@ A trigger is one of four kinds. Each kind takes the optional `from` and `when`:
 - `when` lists predicates. All must hold.
 - `clearsPlan` drops the flow's plan folder and progress when the trigger matches.
 - `planFromArgs` takes the plan folder from the skill's argument, when it names a plan file or a plan folder as `planFormat` defines them.
-- A `tool` trigger matches the main agent's call of one of the app's own tools, by its bare name; it takes no `clearsPlan` and no `planFromArgs`. A `fileWritten` event and a `tool` trigger match only the main agent's own fact, never a subagent's, and never while a step the agent reported this turn holds; a `fileWritten` event also matches only a write inside the session's project folder, so a scratchpad write matches nothing.
+- A `tool` trigger matches the main agent's call of one of the app's own tools, by its bare name; it takes no `clearsPlan` and no `planFromArgs`. A `fileWritten` event and a `tool` trigger match only the main agent's own fact, never a subagent's, and never while a step the agent reported this turn holds; a `fileWritten` event also matches only a write inside one of the session's work folders (its project folder, its clone's linked worktrees, and every clone of the pool that holds the project folder), so a scratchpad write matches nothing.
 
 The engine folds a signal in today's order: the running state, the claim, the checklist, the counters and plan bookkeeping, then the stage triggers. Stages are tried in array order and each stage's triggers in order; the first match wins.
 
@@ -295,7 +295,7 @@ Events:
 | `turnEnded` | the engine, on every main-agent turn end |
 | `planChanged` | the plan capability, when the read plan changes |
 | `planGone` | the plan capability, when the plan folder holds no plan file |
-| `fileWritten` | the engine, on the main agent's file write inside the session's project folder |
+| `fileWritten` | the engine, on the main agent's file write inside one of the session's work folders |
 | any other name | an action of kind `event`, or a `launch` action's `then` |
 
 Predicates:
