@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.78.1 — 2026-12-14
+
 ### Fixed
 
 - The worker stop gate says a check is not proven, naming the run and how to make it count, when the worker hid its exit code behind a pipe or `;`, filtered it or ran it in the background, in place of "never ran". A piped check counts once the line sets pipefail (`set -o pipefail;`).
