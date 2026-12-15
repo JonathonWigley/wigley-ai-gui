@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.80.0 — 2026-12-14
+
 ### Changed
 
 - Forms never show the user a research or decision id: the forms skill and manager rules give the context in plain words and say a point is research backed, keeping ids in the `research` field and a settle's cite.
