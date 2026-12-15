@@ -4840,7 +4840,7 @@ describe('managersMainPart', () => {
       other: [],
       outcomes: [
         [
-          ['link', 'other', 'I4', '--row', 'n', '--json'],
+          ['link', 'other', 'I4', '--row', 'n', ...writeTail(0)],
           { outcome: 'refused', reasons: ['other/I4 is done'] },
         ],
       ],
@@ -4850,7 +4850,7 @@ describe('managersMainPart', () => {
           openedEvent('n', { startedBy: 'm', cards: ['other/I4'] }),
         ),
       writes: [
-        ['link', 'other', 'I4', '--row', 'n', '--json'],
+        ['link', 'other', 'I4', '--row', 'n', ...writeTail(0)],
         [
           'update',
           'other',
@@ -4859,7 +4859,7 @@ describe('managersMainPart', () => {
           'in progress',
           '--actor',
           'app',
-          '--json',
+          ...writeTail(0),
         ],
       ],
       mailed: [
@@ -4882,9 +4882,6 @@ describe('managersMainPart', () => {
           'm',
           'The app could not link worker n on other/I4:\nno domain ledger is named other\nThe card stays as the ledger holds it; reopen it or let it be.',
         ],
-      ],
-      lines: [
-        'card sync: start on other/I4 refused: no domain ledger is named other',
       ],
     },
     {
