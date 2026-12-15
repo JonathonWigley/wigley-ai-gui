@@ -3,7 +3,6 @@ import type { MainItemKind, MarkdownImage } from '../contract';
 import { useBuiltInFindingOrigins } from '../finding-origins.test-support';
 import { markdownImages } from './images';
 import { findingKind } from './kinds/finding/finding-format';
-import { noticeKind } from './kinds/notice/notice-format';
 import { questionKind } from './kinds/question/question-format';
 
 useBuiltInFindingOrigins();
@@ -182,14 +181,6 @@ describe('MainItemKind.images', () => {
         recommend_action: 'fix_now',
       },
       fields: ['finding'],
-    },
-    {
-      kind: noticeKind,
-      raw: {
-        title: `Renamed the helper ${image('title')}`,
-        context: `:::changes\n~ renamed ${image('context')}\n:::`,
-      },
-      fields: ['context'],
     },
   ])(
     'kindImages_ScanTheFieldsLooksPyScans: $kind.noun',

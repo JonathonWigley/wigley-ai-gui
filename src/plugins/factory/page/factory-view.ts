@@ -94,7 +94,6 @@ import {
   findingsOf,
   initialFactoryPageState,
   nextTaskToDecide,
-  passedNotice,
   reasonOf,
   taskOf,
 } from './factory-state';
@@ -552,7 +551,7 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
             title: finding.candidate.title,
             kind: kindInWords(finding.candidate.kind),
             isCursor,
-            ...markOf(finding.candidate, decision, hasFailure, isCursor),
+            ...markOf(decision, hasFailure, isCursor),
           },
           kitFor('walk', rollback),
         ),
@@ -891,22 +890,6 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
     });
   };
 
-  // Dispatches a walk move, saving `keep` on the undecided notice it leaves
-  // first.
-  const moveWalk = (action: FactoryPageAction) => {
-    const state = store.get();
-    const passed = passedNotice(state, action);
-    const finding = findingsOf(state.data, state.walkTask).find(
-      (each) => each.key === passed,
-    );
-    if (finding !== undefined) {
-      runDecide(finding, 'keep', reasonOf(state, finding.key));
-      dispatch({ type: 'noticePassed', key: finding.key });
-      deps.log(`decided ${finding.candidate.slug} keep`);
-    }
-    dispatch(action);
-  };
-
   // Saves `decision` on `finding`, or clears it when it is the one held.
   const saveOrClear = (
     state: FactoryPageState,
@@ -931,8 +914,8 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
 
   // The finding's decision from a pressed key: on a Memory Review card,
   // approve keeps the rule, reject discards it, replace replaces it and keep
-  // is Later; replace on any other finding is ignored. On a notice, reject
-  // reverts and approve is ignored. The decision held already is cleared.
+  // is Later; replace on any other finding is ignored. The decision held
+  // already is cleared.
   const decide = (pressed: 'approve' | 'reject' | 'keep' | 'replace') => {
     const state = store.get();
     const finding = state.screen === 'walk' ? cursorFinding(state) : null;
@@ -953,20 +936,7 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
       deps.log(`replace ignored: ${candidate.slug} is not a memory review`);
       return;
     }
-    const isNotice = candidate.queue === 'notice';
-    if (isNotice && pressed === 'approve') {
-      deps.log(`approve ignored: ${candidate.slug} is a notice`);
-      return;
-    }
-    if (isNotice && pressed === 'reject' && candidate.status === 'rejected') {
-      deps.log(`reject ignored: ${candidate.slug} has nothing to revert`);
-      return;
-    }
-    saveOrClear(
-      state,
-      finding,
-      isNotice && pressed === 'reject' ? 'revert' : pressed,
-    );
+    saveOrClear(state, finding, pressed);
   };
 
   // ── Reason box ─────────────────────────────────────────────────────────
@@ -1079,7 +1049,7 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
       }
       return;
     }
-    moveWalk({ type: 'move', to });
+    dispatch({ type: 'move', to });
   };
 
   // Opens the walk of `taskId`, else of the cursor task; logs a task with no
@@ -1146,11 +1116,11 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
     halfPageUp: () => scroll('halfPage', -1),
     review: () => review(null),
     back: () => dispatch({ type: 'back' }),
-    nextFinding: () => moveWalk({ type: 'nextFinding' }),
-    prevFinding: () => moveWalk({ type: 'prevFinding' }),
+    nextFinding: () => dispatch({ type: 'nextFinding' }),
+    prevFinding: () => dispatch({ type: 'prevFinding' }),
     nextTask() {
       const before = store.get();
-      moveWalk({ type: 'nextTask' });
+      dispatch({ type: 'nextTask' });
       if (store.get().walkTask === before.walkTask) {
         deps.log('no next task');
       }
@@ -1253,6 +1223,6 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
     openSession,
     reviewTask: (taskId) => review(taskId),
     selectTask: (taskId) => dispatch({ type: 'selectTask', taskId }),
-    selectFinding: (key) => moveWalk({ type: 'selectFinding', key }),
+    selectFinding: (key) => dispatch({ type: 'selectFinding', key }),
   };
 }

@@ -3,12 +3,10 @@ import {
   cardInputOf,
   decision,
   finding,
-  notice,
   presentedRound,
   question,
 } from '../test-rounds';
 import { findingPageKind } from './finding/finding-card';
-import { noticePageKind } from './notice/notice-card';
 import { questionPageKind } from './question/question-card';
 import { findingOrigins } from '../../finding-origins';
 import {
@@ -163,18 +161,5 @@ describe('cardInput', () => {
     } finally {
       registration.dispose();
     }
-  });
-
-  it('noticeCardInput_CarriesIndexAndBadge', () => {
-    const { round } = presentedRound('r1', {
-      notices: [notice('Zeta'), { ...notice('Eta'), badge: 'Dispatched' }],
-    });
-
-    const input = cardInputOf(noticePageKind, round, 2);
-
-    expect(input.index).toBe(2);
-    expect(input.label).toBe('N2');
-    expect(input.title).toBe('Eta');
-    expect(input.badge).toBe('Dispatched');
   });
 });

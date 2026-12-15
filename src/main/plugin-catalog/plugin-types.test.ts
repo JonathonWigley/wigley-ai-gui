@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { JsonValue } from '../../contracts/contributions';
 import { auriFileSchema } from '../../shared/contributions-schema';
+import { isJsonObject } from '../../shared/json';
 import { manifestSchema } from '../../shared/plugin-catalog/manifest-schema';
 import { createMemoryFiles, type MemoryFiles } from '../../shared/memory-files';
 import { posixPaths } from '../../shared/paths/posix-paths';
@@ -84,6 +86,79 @@ describe('writePluginTypes', () => {
       'manifest.schema.json',
       'plugin.d.ts',
     ]);
+  });
+});
+
+const READ_KEYWORDS = new Set([
+  '$ref',
+  'anyOf',
+  'enum',
+  'type',
+  'required',
+  'properties',
+  'additionalProperties',
+]);
+
+// Whether `value` matches `schema`, over the keywords the predicate schema
+// uses: `$ref` into the auri schema's `$defs`, `anyOf`, `enum`, `type` and a
+// record's `required`, `properties` and `additionalProperties: false`. Any
+// other keyword throws, so a stricter schema cannot pass a row unread.
+function matches(schema: JsonValue, value: JsonValue): boolean {
+  if (!isJsonObject(schema) || !isJsonObject(auriFileSchema)) {
+    throw new Error('not a schema object');
+  }
+  const unread = Object.keys(schema).filter((key) => !READ_KEYWORDS.has(key));
+  if (unread.length > 0) {
+    throw new Error(
+      `schema keywords the predicate check does not read: ${unread}`,
+    );
+  }
+  const { $ref, anyOf, type, required, properties } = schema;
+  if (typeof $ref === 'string') {
+    const defs = auriFileSchema.$defs;
+    const name = $ref.replace('#/$defs/', '');
+    return isJsonObject(defs) && matches(defs[name], value);
+  }
+  if (Array.isArray(anyOf)) {
+    return anyOf.some((branch) => matches(branch, value));
+  }
+  if (Array.isArray(schema.enum)) {
+    return schema.enum.includes(value);
+  }
+  if (type === 'string') {
+    return typeof value === 'string';
+  }
+  if (type !== 'object' || !isJsonObject(properties)) {
+    throw new Error(`a schema the predicate check does not read: ${type}`);
+  }
+  if (schema.additionalProperties !== false) {
+    throw new Error('a record schema that allows extra keys is not read');
+  }
+  if (!isJsonObject(value)) {
+    return false;
+  }
+  const keys = Object.keys(value);
+  const hasRequired = (Array.isArray(required) ? required : []).every(
+    (key) => typeof key === 'string' && key in value,
+  );
+  const hasOnlyItsProperties = keys.every((key) => key in properties);
+  return (
+    hasRequired &&
+    hasOnlyItsProperties &&
+    keys.every((key) => matches(properties[key], value[key]))
+  );
+}
+
+describe('auriFileSchema predicate', () => {
+  it.each<{ predicate: JsonValue; accepted: boolean }>([
+    { predicate: 'planStarted', accepted: true },
+    { predicate: { not: { not: 'idle' } }, accepted: true },
+    { predicate: { not: { counterRose: 'r' } }, accepted: true },
+    { predicate: { not: 1 }, accepted: false },
+    { predicate: { not: 'nope' }, accepted: false },
+    { predicate: { not: 'idle', x: 1 }, accepted: false },
+  ])('Predicate_$predicate_Accepted_$accepted', ({ predicate, accepted }) => {
+    expect(matches({ $ref: '#/$defs/predicate' }, predicate)).toBe(accepted);
   });
 });
 

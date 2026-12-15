@@ -2,7 +2,7 @@ import './question-card.css';
 import '../markdown.css';
 import { appended, element } from '../dom';
 import { sectionHeader } from './section-header';
-import { tag, type TagTone } from './tag';
+import { tag } from './tag';
 
 // A review finding's action, as forms names it.
 export type FindingAction = 'fix_now' | 'follow_up' | 'leave_it';
@@ -16,13 +16,6 @@ export interface QuestionChoice {
   action: FindingAction | null;
 }
 
-// `context` is block markdown; '' draws none.
-export interface NoticeLine {
-  badge: string;
-  title: string;
-  context: string;
-}
-
 // `headline` is inline markdown, `context` and `rationale` block markdown; an
 // empty string, a null or an empty list draws nothing.
 export interface QuestionCardInput {
@@ -34,7 +27,6 @@ export interface QuestionCardInput {
     Partial<Record<'follow_up' | 'leave_it', string>>
   > | null;
   choices: readonly QuestionChoice[];
-  notices: readonly NoticeLine[];
 }
 
 // Each draws its markdown appended to `parent` and returns what it appended.
@@ -56,12 +48,6 @@ const ACTION_ORDER: readonly FindingAction[] = [
   'leave_it',
 ];
 
-// forms' notice badge tones; any other badge is neutral.
-const NOTICE_TONES: Readonly<Partial<Record<string, TagTone>>> = {
-  Applied: 'success',
-  Dispatched: 'running',
-};
-
 // One action's choices, or the last group of choices with no action.
 interface ChoiceGroup {
   action: FindingAction | null;
@@ -69,8 +55,8 @@ interface ChoiceGroup {
 }
 
 // A read-only forms question card: its head, headline, context, numbered
-// choices with every reason shown, and notice lines. A finding's choices draw
-// in a group per action, numbered on across groups.
+// choices with every reason shown. A finding's choices draw in a group per
+// action, numbered on across groups.
 export function questionCard(
   input: QuestionCardInput,
   deps: QuestionCardDeps,
@@ -96,9 +82,6 @@ export function questionCard(
   const hasRecommended = input.choices.some((choice) => choice.recommended);
   if (!hasRecommended && input.rationale !== null) {
     appendReason(card, null, input.rationale, deps);
-  }
-  if (input.notices.length > 0) {
-    appendNotices(card, input.notices, deps);
   }
   return card;
 }
@@ -243,36 +226,6 @@ function choiceGroups(input: QuestionCardInput): ChoiceGroup[] {
     groups.push({ action: null, choices: unassigned });
   }
   return groups;
-}
-
-// A Tag of each notice's badge and its title, then its context under them.
-function appendNotices(
-  card: HTMLElement,
-  notices: readonly NoticeLine[],
-  deps: QuestionCardDeps,
-) {
-  const list = appended(card, element('ul', 'ui-question-card-notices'));
-  for (const notice of notices) {
-    const item = appended(list, element('li', 'ui-question-card-notice'));
-    const title = element(
-      'span',
-      'ui-question-card-notice-title',
-      notice.title,
-    );
-    title.title = notice.title;
-    item.append(
-      tag(notice.badge, NOTICE_TONES[notice.badge] ?? 'neutral'),
-      title,
-    );
-    if (notice.context !== '') {
-      blockMarkdown(
-        item,
-        notice.context,
-        'ui-question-card-notice-context',
-        deps,
-      );
-    }
-  }
 }
 
 // `text` drawn as block markdown into `parent`, classed `<className> md`.

@@ -249,9 +249,6 @@ const layout = {
       failure.append(`Last apply failed: ${input.failure}`);
     }
     kit.el(area, 'h3', 'factory-section-head', 'Your decision');
-    if (input.noticeReason !== null) {
-      muted(area, kit, 'p', input.noticeReason);
-    }
     const buttons = kit.el(area, 'div', 'factory-decision-buttons');
     if (input.memoryReview !== null) {
       for (const [decision, label, command] of MEMORY_REVIEW_DECISIONS) {
@@ -263,41 +260,18 @@ const layout = {
           keys: kit.keys(command),
         });
       }
-    } else if (input.queue === 'card') {
+    } else {
       for (const [decision, label, command] of CARD_DECISIONS) {
         kit.button(buttons, label, `factory.${command}`, {
           variant: input.held === decision ? 'primary' : 'secondary',
           keys: kit.keys(command),
         });
       }
-    } else {
-      if (input.canRevert) {
-        kit.button(buttons, 'Revert this change', 'factory.reject', {
-          variant: input.held === 'revert' ? 'primary' : 'danger',
-          keys: kit.keys('reject'),
-        });
-      }
-      kit.button(
-        buttons,
-        input.canRevert ? 'Leave it applied' : 'Seen',
-        'factory.keep',
-        {
-          variant: input.held === 'keep' ? 'primary' : 'secondary',
-          keys: kit.keys('keep'),
-        },
-      );
     }
     const reason = kit.el(area, 'div', 'factory-reason-row');
     kit.reasonBox(reason);
     kit.keyHint(reason, 'reason', { className: 'factory-hint' });
-    muted(
-      area,
-      kit,
-      'p',
-      input.queue === 'card'
-        ? 'Deciding opens the next finding'
-        : 'Moving on leaves it applied',
-    );
+    muted(area, kit, 'p', 'Deciding opens the next finding');
     return area;
   },
   summary(parent, input, kit) {

@@ -407,11 +407,11 @@ describe('isEngaged', () => {
       expected: true,
     },
     {
-      case: 'one answer note and one notice comment, across files',
+      case: 'one answer note and one finding note, across files',
       sessionId: HOST,
       saved: [
         engagedBody({ answers: [{ index: 1, notes: 'why' }] }),
-        engagedBody({ notice_comments: [{ index: 1, comment: 'no' }] }),
+        engagedBody({ finding_answers: [{ index: 1, notes: 'fix it' }] }),
       ],
       expected: true,
     },
@@ -491,9 +491,7 @@ describe('isEngaged', () => {
       sessionId: HOST,
       saved: [
         savedFile({ body: ['not', 'an', 'object'] }),
-        savedFile({
-          body: { answers: 'many', note: 7, notice_comments: [null] },
-        }),
+        savedFile({ body: { answers: 'many', note: 7 } }),
         savedFile({
           args: null,
           body: { answers: [{ index: 1, notes: 'x' }] },
@@ -753,7 +751,6 @@ describe('drawSettleAuditLine', () => {
     case: string;
     saved?: SavedFile[];
     settings?: Partial<ProbeSettings>;
-    decidedNotices?: number;
     sessionId?: string | null;
     headless?: boolean;
     random: number[];
@@ -809,19 +806,13 @@ describe('drawSettleAuditLine', () => {
       expected: true,
     },
     {
-      case: 'the round holds no Decided notice',
-      decidedNotices: 0,
-      random: [],
-      expected: false,
-    },
-    {
-      case: 'the second Decided notice draws under the rate',
-      random: [0.5, 0.049],
+      case: 'the one draw falls under the rate',
+      random: [0.049],
       expected: true,
     },
     {
-      case: 'every Decided notice draws at the rate',
-      random: [0.05, 0.05],
+      case: 'the one draw falls at the rate',
+      random: [0.05],
       expected: false,
     },
   ])('is $expected when $case', (row) => {
@@ -831,7 +822,6 @@ describe('drawSettleAuditLine', () => {
       settings: { ...SETTINGS, ...row.settings },
       random: rng.random,
       now: NOW,
-      decidedNotices: row.decidedNotices ?? 2,
       sessionId: row.sessionId === undefined ? HOST : row.sessionId,
       headless: row.headless ?? false,
       saved: row.saved ?? [ENGAGING],

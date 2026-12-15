@@ -1124,8 +1124,8 @@ function stepLineCells(): SampleCell[][] {
   ];
 }
 
-// A question with a reason per choice, a rationale and two notices, then a
-// finding's Fix now and Follow-up groups, each in its own frame.
+// A question with a reason per choice, and a rationale, then a finding's
+// Fix now and Follow-up groups, each in its own frame.
 function questionCardSample(kit: BaseKit): HTMLElement {
   const cards = element('div', 'gallery-finding-cards');
   const frame = () => appended(cards, element('div', 'gallery-finding-card'));
@@ -1155,14 +1155,6 @@ function questionCardSample(kit: BaseKit): HTMLElement {
         action: null,
       },
     ],
-    notices: [
-      {
-        badge: 'Decided',
-        title: 'The CSS ships with the primitives',
-        context: 'A layout file loads only with its owner.',
-      },
-      { badge: 'Applied', title: 'Renamed the time class', context: '' },
-    ],
   });
   kit.questionCard(frame(), {
     headline: 'The tool row drops its time on update',
@@ -1184,7 +1176,6 @@ function questionCardSample(kit: BaseKit): HTMLElement {
         action: 'follow_up',
       },
     ],
-    notices: [],
   });
   return cards;
 }

@@ -35,6 +35,7 @@ const PREDICATE = {
   anyOf: [
     { enum: [...NAMED_PREDICATES] },
     record({ counterRose: STRING }, ['counterRose']),
+    record({ not: ref('predicate') }, ['not']),
   ],
 };
 

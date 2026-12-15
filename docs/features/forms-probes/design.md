@@ -145,7 +145,7 @@ Forms settings (`src/plugins/forms/manifest.ts` `settings`), each shown in Setti
 | `probeFormatEnabled` | `true` | Format probes on or off. |
 | `probeFormatRate` | `0.5` | The chance a format probe draws the `reasons_all` arm. |
 | `probeSettleAuditEnabled` | `true` | The settle-audit line on or off. |
-| `probeSettleAuditRate` | `0.05` | The chance a submitted form makes an audit due (planned in `remove-notices`, not built yet: the draw is once per form). |
+| `probeSettleAuditRate` | `0.05` | The chance a submitted form makes an audit due (the draw is once per form). |
 | `probeSettleAuditMaxPerDay` | `1` | Settle audits a day. |
 | `probeRepeatEnabled` | `true` | Repeat cards on or off. |
 | `probeRepeatShare` | `0.05` | The share of past blind probes asked again. |
@@ -183,8 +183,7 @@ A file saved before these fields existed has none of them; a reader treats it as
 
 ## The settle-audit flow
 
-1. A form is submitted in an engaged session the app's chat owns. Once per submitted form (planned in `remove-notices`,
-   not built yet; today once per Decided notice) the app draws at `probeSettleAuditRate`, while no audit is due in that session and the day's cap, counted across
+1. A form is submitted in an engaged session the app's chat owns. Once per submitted form the app draws at `probeSettleAuditRate`, while no audit is due in that session and the day's cap, counted across
    every session, is not reached.
 2. On a hit, while a call waits on the form, the app posts one line into the session's running turn through the round
    type's `submitMessage`, in the same message as any "Approved in form" line and after it:

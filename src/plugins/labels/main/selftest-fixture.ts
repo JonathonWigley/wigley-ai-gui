@@ -50,17 +50,15 @@ interface LabelsSampleRow {
 }
 
 // A form item as doc-trial's evidence JSON holds it.
-type LabelsSampleFormItem =
-  | {
-      kind: 'question';
-      summary: string;
-      context: string;
-      rationale: string | null;
-      recommend_action: EvidenceAction | null;
-      action_reasons: Partial<Record<'follow_up' | 'leave_it', string>> | null;
-      choices: EvidenceChoice[];
-    }
-  | { kind: 'notice'; badge: string; title: string; context: string };
+type LabelsSampleFormItem = {
+  kind: 'question';
+  summary: string;
+  context: string;
+  rationale: string | null;
+  recommend_action: EvidenceAction | null;
+  action_reasons: Partial<Record<'follow_up' | 'leave_it', string>> | null;
+  choices: EvidenceChoice[];
+};
 
 // An evidence item as doc-trial's JSON holds it, but `judged`, which the fake
 // derives from whether a criterion is given.
@@ -234,8 +232,8 @@ function sampleEvidence(task: string, answer: string): LabelsSampleItem[] {
   return sampleItems([textItem('user', task), textItem('final', answer, true)]);
 }
 
-// ex-101's evidence: a read and a search, a form with a question, a finding
-// and a notice, a message, an edit, a push, and the answer.
+// ex-101's evidence: a read and a search, a form with a question and a finding,
+// a message, an edit, a push, and the answer.
 function ex101Evidence(task: string, answer: string): LabelsSampleItem[] {
   return sampleItems([
     textItem('user', task),
@@ -247,7 +245,7 @@ function ex101Evidence(task: string, answer: string): LabelsSampleItem[] {
       text: null,
       call: {
         name: 'mcp__sample__ask_round',
-        summary: 'Sample: two questions and a notice.',
+        summary: 'Sample: two questions.',
         ok: true,
         result: 'Sample: the user picked Rename it and Follow up.',
         edit: null,
@@ -299,12 +297,6 @@ function ex101Evidence(task: string, answer: string): LabelsSampleItem[] {
                 action: 'follow_up',
               },
             ],
-          },
-          {
-            kind: 'notice',
-            badge: 'Decided',
-            title: 'Sample: callers updated in place.',
-            context: 'Sample: every caller sits in this repo.',
           },
         ],
       },

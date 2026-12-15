@@ -17,7 +17,6 @@ import {
   type FindingAnswer,
   focusedItem,
   isAnswerable,
-  isNoticesStop,
   kindItems,
   QUESTION_KIND,
   requireKind,
@@ -178,9 +177,8 @@ export function unansweredItem(
     focused === null
       ? -1
       : items.findIndex((item) => sameRailItem(item, focused));
-  // With the notices stop or a stop with no answer focused, the search
-  // starts just outside the items, so forward runs from the first and
-  // backward from the last.
+  // With a stop with no answer focused, the search starts just outside the
+  // items, so forward runs from the first and backward from the last.
   const outside = step === 1 ? -1 : count;
   const start = position < 0 ? outside : position;
   for (let offset = 1; offset <= count; offset++) {
@@ -244,16 +242,11 @@ export function applyAnswerAction(
   }
 }
 
-// The focused stop as an answerable item; null on the notices stop, a kind
-// with no answer, or no stop.
+// The focused stop as an answerable item; null on a kind with no answer, or
+// no stop.
 function focusedAnswerable(round: RoundState): AnswerableItem | null {
   const focused = focusedItem(round);
-  if (focused === null || isNoticesStop(focused)) {
-    return null;
-  }
-  return isAnswerable(round, focused)
-    ? { kind: focused.kind, index: focused.index }
-    : null;
+  return focused !== null && isAnswerable(round, focused) ? focused : null;
 }
 
 // The focused stop's 0-based question index when it is a question; null

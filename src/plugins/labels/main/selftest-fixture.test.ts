@@ -316,7 +316,6 @@ describe.skipIf(!python3OnPath)(
               { action: 'follow_up', reason: expect.any(String) },
             ],
           },
-          { kind: 'notice', context: expect.any(String) },
         ],
       });
       expect(view.example.task).toBe(sampleOf('ex-101')?.task);

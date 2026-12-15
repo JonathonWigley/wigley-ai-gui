@@ -11,17 +11,6 @@ describe('createPageKinds', () => {
       message: 'page kind poll is already added',
     },
     {
-      case: 'the notices stop id',
-      kind: () => pollPageKind('notices'),
-      message: 'page kind id notices is reserved for the notices stop',
-    },
-    {
-      case: 'a null rail order on a kind but notice',
-      kind: (): PageKind => ({ ...pollPageKind('vote'), railOrder: null }),
-      message:
-        'page kind vote has no rail order: only notice draws on the notices stop',
-    },
-    {
       case: 'an answerable kind with no pick',
       kind: (): PageKind => {
         const kind = pollPageKind('vote');

@@ -609,17 +609,31 @@ function checkPredicates(predicates: unknown, path: string, reasons: string[]) {
     return;
   }
   predicates.forEach((predicate, index) => {
-    const isNamed =
-      typeof predicate === 'string' && PREDICATE_NAMES.includes(predicate);
-    const isCounterRose =
-      isJsonObject(predicate) &&
-      Object.keys(predicate).length === 1 &&
-      typeof predicate.counterRose === 'string' &&
-      predicate.counterRose !== '';
-    if (!isNamed && !isCounterRose) {
+    if (!isPredicate(predicate)) {
       reasons.push(`${path}[${index}]: not a predicate`);
     }
   });
+}
+
+// A named predicate, a `counterRose`, or a `not` of a predicate.
+function isPredicate(predicate: unknown): boolean {
+  let inner = predicate;
+  while (isNotPredicate(inner)) {
+    inner = inner.not;
+  }
+  const isNamed = typeof inner === 'string' && PREDICATE_NAMES.includes(inner);
+  const isCounterRose =
+    isJsonObject(inner) &&
+    Object.keys(inner).length === 1 &&
+    typeof inner.counterRose === 'string' &&
+    inner.counterRose !== '';
+  return isNamed || isCounterRose;
+}
+
+function isNotPredicate(value: unknown): value is { not: unknown } {
+  return (
+    isJsonObject(value) && Object.keys(value).length === 1 && 'not' in value
+  );
 }
 
 // Every claimed skill sits in exactly one stage's `skill` trigger, with no

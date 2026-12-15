@@ -101,6 +101,18 @@ describe('usesPlan', () => {
       name: 'a plan predicate in when',
       decl: withTrigger({ step: 's', when: [{ counterRose: 'rounds' }] }),
     },
+    {
+      name: 'planStarted in when',
+      decl: withTrigger({ step: 's', when: ['planStarted'] }),
+    },
+    {
+      name: 'a not of a plan predicate in when',
+      decl: withTrigger({ step: 's', when: [{ not: 'planOpen' }] }),
+    },
+    {
+      name: 'a not of planStarted in when',
+      decl: withTrigger({ step: 's', when: [{ not: 'planStarted' }] }),
+    },
     { name: 'the Large example', decl: SAMPLE_LARGE },
   ])('$name uses the plan', ({ decl }) => {
     expect(usesPlan(decl)).toBe(true);
@@ -111,6 +123,14 @@ describe('usesPlan', () => {
     {
       name: 'only idle and busy predicates',
       decl: withAction({ ...SEND, enabled: ['idle', 'busy'] }),
+    },
+    {
+      name: 'a not of idle in when',
+      decl: withTrigger({ step: 's', when: [{ not: 'idle' }] }),
+    },
+    {
+      name: 'a not of a not of idle in when',
+      decl: withTrigger({ step: 's', when: [{ not: { not: 'idle' } }] }),
     },
   ])('$name uses no plan', ({ decl }) => {
     expect(usesPlan(decl)).toBe(false);

@@ -438,7 +438,7 @@ describe('sample Large › stage rules', () => {
       name: 'a make step from review waits for a round logged after it',
       from: 'planReady',
       signals: [
-        roundsRead(0),
+        roundsRead(0, 0),
         skillStarted('wigley:make'),
         roundsRead(1),
         step('make'),
@@ -610,9 +610,12 @@ describe('sample Large › a reported step', () => {
       ...registered.map(step),
     ];
     const entered = new Set<string>();
-    for (const from of registered) {
+    const froms = registered.flatMap((from) =>
+      [0, 2].map((checked) => ({ from, checked })),
+    );
+    for (const { from, checked } of froms) {
       const flow = flowIn(from, {
-        plan: planOf(progressOf({ checked: 2, total: 5, reviewRounds: 1 }), {
+        plan: planOf(progressOf({ checked, total: 5, reviewRounds: 1 }), {
           snapshots: { reviewRounds: 0 },
         }),
         enteredFrom: 'review',
@@ -635,6 +638,7 @@ describe('sample Large › a reported step', () => {
 describe('sample Large › foldFlow over Large', () => {
   const PLAN_X = '/r/docs/features/x/plan-a';
   const READ = progressOf({ checked: 1, total: 3, wave: 2, reviewRounds: 1 });
+  const UNSTARTED = progressOf({ total: 3, reviewRounds: 1 });
   const ROUNDS_2 = { ...READ, counters: { reviewRounds: 2 } };
   const planX = (
     progress: PlanProgress | null,
@@ -652,16 +656,49 @@ describe('sample Large › foldFlow over Large', () => {
     {
       name: 'the rules see the flow after the bookkeeping',
       flow: flowIn('explore', { plan: planX(null) }),
+      signal: planChanged(UNSTARTED),
+      expected: { stage: 'planReady', plan: planX(UNSTARTED) },
+    },
+    {
+      name: 'a started plan read in explore enters make',
+      flow: flowIn('explore', { plan: planX(null) }),
       signal: planChanged(READ),
-      expected: { stage: 'planReady', plan: planX(READ) },
+      expected: { stage: 'make', plan: planX(READ, { reviewRounds: 1 }) },
+    },
+    {
+      name: 'a started plan read while the flow is busy enters make',
+      flow: flowIn('plan', { plan: planX(null), turnRunning: true }),
+      signal: planChanged(READ),
+      expected: { stage: 'make' },
+    },
+    {
+      name: 'a turn ending on a started plan enters make',
+      flow: flowIn('plan', { plan: planX(READ) }),
+      signal: TURN_ENDED,
+      expected: { stage: 'make' },
+    },
+    {
+      name: 'a turn ending on an unstarted plan enters planReady',
+      flow: flowIn('plan', { plan: planX(UNSTARTED) }),
+      signal: TURN_ENDED,
+      expected: { stage: 'planReady' },
+    },
+    {
+      name: 'a tick read in planReady enters make',
+      flow: flowIn('planReady', { plan: planX(UNSTARTED) }),
+      signal: planChanged(READ),
+      expected: { stage: 'make' },
     },
     {
       name: 'a stage change stops the countdown',
-      flow: flowIn('explore', { plan: planX(READ), countdownEndsAt: 5000 }),
+      flow: flowIn('explore', {
+        plan: planX(UNSTARTED),
+        countdownEndsAt: 5000,
+      }),
       signal: TURN_ENDED,
       expected: {
         stage: 'planReady',
-        plan: planX(READ),
+        plan: planX(UNSTARTED),
         countdownEndsAt: null,
       },
     },

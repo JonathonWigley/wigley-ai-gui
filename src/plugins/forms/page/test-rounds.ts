@@ -3,7 +3,6 @@ import type {
   Finding,
   FindingChoice,
   ItemAnswer,
-  Notice,
   PageKind,
   PresentedRound,
   Question,
@@ -12,7 +11,7 @@ import type {
 import { BUILT_IN_KIND_SPECS } from '../item-kinds';
 import type { SavedProbe } from '../contract';
 import { createFormsState, type FormsState } from './form-state';
-import type { FindingAnswer, NoticeAnswer, RoundState } from './round-model';
+import type { FindingAnswer, RoundState } from './round-model';
 import { BUILT_IN_PAGE_KINDS } from './kinds/formats';
 import { pageKindTable } from './kinds/page-kinds';
 
@@ -30,15 +29,6 @@ export function question(
     approves: [],
     layout: null,
     ...overrides,
-  };
-}
-
-export function notice(title: string): Notice {
-  return {
-    title,
-    context: `${title} context`,
-    badge: 'Applied',
-    layout: null,
   };
 }
 
@@ -111,7 +101,6 @@ export function nit(title: string, overrides: Partial<Finding> = {}): Finding {
 // body key each writes under.
 export interface RoundParts {
   questions?: Question[];
-  notices?: Notice[];
   findings?: Finding[];
   items?: Record<string, readonly unknown[]>;
   bodyKeys?: Record<string, string>;
@@ -129,7 +118,6 @@ export function roundOf(roundId: string, parts: RoundParts = {}): Round {
     layout: null,
     items: {
       question: parts.questions ?? [question('Alpha'), question('Beta')],
-      notice: parts.notices ?? [],
       finding: parts.findings ?? [],
       ...parts.items,
     },
@@ -235,10 +223,4 @@ export function questionAnswers(round: RoundState): readonly ItemAnswer[] {
 
 export function findingAnswers(round: RoundState): readonly FindingAnswer[] {
   return (round.itemAnswers.finding ?? []) as readonly FindingAnswer[];
-}
-
-export function noticeComments(round: RoundState): string[] {
-  return ((round.itemAnswers.notice ?? []) as readonly NoticeAnswer[]).map(
-    (answer) => answer.comment,
-  );
 }

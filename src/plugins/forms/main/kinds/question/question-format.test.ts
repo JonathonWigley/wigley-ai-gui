@@ -3,7 +3,6 @@ import { roundErrorText } from '../../mcp-wording';
 import { RoundError, type RoundItemPath } from '../../../contract';
 import { BUILT_IN_KINDS } from '../formats';
 import { findingKind } from '../finding/finding-format';
-import { noticeKind } from '../notice/notice-format';
 import { POLL, pollKind } from '../poll-kind.test-support';
 import { questionAnswerSubject, questionKind } from './question-format';
 import { lookOf } from './question-look';
@@ -561,12 +560,6 @@ describe('lookOf', () => {
       case: 'a finding',
       kind: findingKind,
       item: { title: 'Stale cache', look },
-      read: null,
-    },
-    {
-      case: 'a notice',
-      kind: noticeKind,
-      item: { title: 'Renamed the helper', look },
       read: null,
     },
     {

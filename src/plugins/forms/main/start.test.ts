@@ -57,7 +57,7 @@ import {
 import { findingOrigins } from '../finding-origins';
 import type { formsManifest } from '../manifest';
 import { memoryReview } from './kinds/memory-review/memory-review.test-support';
-import { pollKind } from './kinds/poll-kind.test-support';
+import { POLL, pollKind } from './kinds/poll-kind.test-support';
 import {
   addDriveActions,
   formsMainPart,
@@ -305,7 +305,6 @@ const ALLOW_BODY: FormBody = {
     },
   ],
   finding_answers: [],
-  notice_comments: [],
 };
 
 // The confirm round's one question answered Deny.
@@ -431,7 +430,7 @@ describe('forms main part', () => {
           offline: {
             ask_round: {
               result: textResult(
-                "The app is closed, so no form was shown. Take each item's recommended pick and list every pick as a Decided notice in your reply.",
+                "The app is closed, so no form was shown. Take each item's recommended pick.",
               ),
               replay: false,
             },
@@ -1463,17 +1462,6 @@ const APPROVAL_NO_RESEARCH_ARGS = {
   questions: [{ ...NAME_QUESTION, kind: 'approval' }],
 };
 
-const NOTICE_ARGS = {
-  title: 'Renamed the helper',
-  context: '`_load_cfg` is now `_load_config`.',
-};
-
-const NOTICES_ONLY_ARGS = {
-  heading: 'Done',
-  overview: 'Settled.',
-  notices: [NOTICE_ARGS],
-};
-
 const FINDING_ARGS = {
   title: 'Stale cache',
   origin: 'caused',
@@ -1537,6 +1525,22 @@ interface RoutedSetup {
   handOffs?: readonly HandOffAnswer[];
   profileOf?: (sessionId: string) => string | null;
   settings?: (typeof formsManifest)['settings'];
+  // Registers the poll kind with `answerable: false`, so a round's `polls`
+  // are items the user alone answers.
+  unansweredPoll?: boolean;
+}
+
+// The poll kind as a plugin registers an item kind the user does not answer:
+// the registry refuses such a kind with a `status`.
+const { status: _status, ...pollWithoutStatus } = pollKind;
+const UNANSWERED_POLL_KIND = {
+  ...pollWithoutStatus,
+  spec: { ...pollKind.spec, answerable: false },
+};
+
+// `args` with one poll the user alone answers.
+function withPoll<T extends object>(args: T) {
+  return { ...args, polls: [POLL] };
 }
 
 // Forms over `toolSessionsFake` with the workers `row-w` and `row-w2` routed
@@ -1578,6 +1582,10 @@ function startRouted(setup: RoutedSetup = {}) {
       git: { originRepoName: () => Promise.resolve(null) } as never,
     },
   });
+  if (setup.unansweredPoll === true) {
+    const exports = harness.started().exports?.(createRegistrations());
+    (exports as FormsMainExports).registerKind(UNANSWERED_POLL_KIND);
+  }
   const chatRows = harness.state.publish(chatSessionSlot);
   chatRows.set(PRESENTER, chatRow(PRESENTER, setup.running ?? true));
   return {
@@ -2056,9 +2064,8 @@ describe('presenter route', () => {
 
   // Breaks if pass_round shows a round held for another session, takes a bad
   // index or a malformed settle, drops the changed recommend, shows a form
-  // whose every answerable item it settles, counts the app's repeat
-  // question among them, or lets that refusal win over an item's own settle
-  // refusal.
+  // whose every answerable item it settles, or counts the app's repeat
+  // question among them.
   it.each<{
     case: string;
     caller: string;
@@ -2254,31 +2261,6 @@ describe('presenter route', () => {
       recommend: null,
     },
     {
-      case: 'a settle on a notice beside settles of every question',
-      caller: PRESENTER,
-      round: { ...TWO_QUESTIONS_ARGS, notices: [NOTICE_ARGS] },
-      args: (roundId: string) => ({
-        round_id: roundId,
-        items: [
-          {
-            kind: 'question',
-            index: 1,
-            settle: SETTLE_D58,
-            research: RESEARCH,
-          },
-          {
-            kind: 'question',
-            index: 2,
-            settle: SETTLE_D58,
-            research: RESEARCH,
-          },
-          { kind: 'notice', index: 1, settle: SETTLE_D58 },
-        ],
-      }),
-      expected: () => errorResult('Notice 1: takes no settle.'),
-      recommend: null,
-    },
-    {
       case: 'a recommend_action on a question',
       caller: PRESENTER,
       args: (roundId: string) => ({
@@ -2457,10 +2439,11 @@ describe('presenter route', () => {
     await routed.harness.stop();
   });
 
-  // Breaks if a settled question still shows, its Decided notice is missing
-  // or misnamed, the worker's answers lose the settled one, its place, its
-  // cite or its settled_by, or the saved body drops or reorders it.
-  it('passRound_Settle_ShowsANoticeAndReturnsTheSettledAnswer', async () => {
+  // Breaks if a settled question still shows, the settle puts any item in
+  // its place, the tool text miscounts the settle, the worker's answers lose
+  // the settled one, its place, its cite or its settled_by, or the saved
+  // body drops or reorders it.
+  it('passRound_Settle_LeavesItOutAndReturnsTheSettledAnswer', async () => {
     const routed = startRouted();
 
     const { asked, roundId, passed, shown } = await settleAndRelease(routed);
@@ -2469,16 +2452,16 @@ describe('presenter route', () => {
 
     expect(passed).toEqual(
       textResult(
-        `${shownText(roundId)} 1 item settled shows as a Decided notice.`,
+        `${shownText(roundId)} 1 item settled is left out of the form.`,
       ),
     );
     expect(shown?.form.items.question).toEqual([
       expect.objectContaining({ title: 'Folder' }),
     ]);
-    expect(shown?.form.items.notice).toEqual([
-      expect.objectContaining({ title: 'Name: log.md', badge: 'Decided' }),
-    ]);
+    expect(shown?.form.items.notice).toBeUndefined();
     expect(payload.answers).toEqual(SETTLED_ANSWERS);
+    expect(payload).not.toHaveProperty('notices');
+    expect((payload.answers as object[])[0]).not.toHaveProperty('override');
     expect((payload.answers as object[])[1]).not.toHaveProperty('settled_by');
     expect((saved.body as { answers: unknown[] }).answers).toEqual([
       expect.objectContaining({
@@ -2737,10 +2720,10 @@ describe('presenter route', () => {
     },
   );
 
-  // Breaks if return_round shows an item it does not call out, a notice, or
-  // the shown item without its callout renumbered to the shown round, keeps
-  // untrimmed text, or takes a callout on an item missing from the round, on
-  // a notice, or with no text.
+  // Breaks if return_round shows an item it does not call out, or the shown
+  // item without its callout renumbered to the shown round, keeps untrimmed
+  // text, or takes a callout on an item missing from the round or with no
+  // text.
   it.each([
     {
       case: 'one callout',
@@ -2758,9 +2741,10 @@ describe('presenter route', () => {
       error: 'Question 3: is not in the round, which has 2 questions.',
     },
     {
-      case: 'a notice',
-      callouts: [{ kind: 'notice', index: 1, text: 'Why?' }],
-      error: 'Notice 1: takes no callout.',
+      case: 'a poll the user alone answers',
+      callouts: [{ kind: 'poll', index: 1, text: 'Why?' }],
+      polls: true,
+      error: 'Poll 1: takes no callout.',
     },
     {
       case: 'blank text',
@@ -2773,12 +2757,12 @@ describe('presenter route', () => {
       error:
         'return_round takes round_id (string) and callouts (a list of {kind, index, text}, at least one).',
     },
-  ])('returnRound_ $case', async ({ callouts, error }) => {
-    const routed = startRouted();
-    const { roundId } = await submitHeldAnswers(routed, {
-      ...TWO_QUESTIONS_ARGS,
-      notices: [NOTICE_ARGS],
-    });
+  ])('returnRound_ $case', async ({ callouts, polls, error }) => {
+    const routed = startRouted({ unansweredPoll: polls === true });
+    const { roundId } = await submitHeldAnswers(
+      routed,
+      polls === true ? withPoll(TWO_QUESTIONS_ARGS) : TWO_QUESTIONS_ARGS,
+    );
     const shownBefore = shownRounds(routed.harness.sent).length;
 
     const result = await callTool(routed.presenter, 'return_round', {
@@ -2806,7 +2790,6 @@ describe('presenter route', () => {
       expect(
         shown?.items.question?.map((each) => (each as Question).title),
       ).toEqual(['Folder']);
-      expect(shown?.items.notice).toEqual([]);
       expect(shown?.callouts).toEqual([
         { kind: 'question', index: 1, text: 'Why skip it?' },
       ]);
@@ -2843,10 +2826,7 @@ describe('presenter route', () => {
     const routed = startRouted();
     const { asked, roundId } = await submitHeldAnswers(
       routed,
-      {
-        ...TWO_QUESTIONS_ARGS,
-        notices: [NOTICE_ARGS],
-      },
+      TWO_QUESTIONS_ARGS,
       undefined,
       WORKER,
     );
@@ -3048,9 +3028,29 @@ describe('presenter route', () => {
     case: string;
     args: object;
     repeatDrawn?: boolean;
+    unansweredPoll?: boolean;
     call: (roundId: string) => object;
     text: string;
   }>([
+    {
+      case: 'an answer to a poll the user alone answers',
+      args: withPoll(FIRST_ROUND_ARGS),
+      unansweredPoll: true,
+      call: (roundId: string) => ({
+        round_id: roundId,
+        answers: [
+          { kind: 'poll', index: 1, entry: { choice: 1 }, research: RESEARCH },
+        ],
+      }),
+      text: 'Poll 1: takes no answer.',
+    },
+    {
+      case: 'a round of polls only',
+      args: { heading: 'Done', polls: [POLL] },
+      unansweredPoll: true,
+      call: (roundId: string) => ({ round_id: roundId, answers: [] }),
+      text: 'The round has nothing to answer: pass it with pass_round.',
+    },
     {
       case: 'an answer to the repeat question',
       args: TWO_QUESTIONS_ARGS,
@@ -3090,22 +3090,6 @@ describe('presenter route', () => {
         ],
       }),
       text: 'Question 1: answers nothing: pick a choice, or set not_applicable true.',
-    },
-    {
-      case: 'an answer to a notice',
-      args: { ...FIRST_ROUND_ARGS, notices: [NOTICE_ARGS] },
-      call: (roundId: string) => ({
-        round_id: roundId,
-        answers: [
-          {
-            kind: 'notice',
-            index: 1,
-            entry: { choice: 1 },
-            research: RESEARCH,
-          },
-        ],
-      }),
-      text: 'Notice 1: takes no answer.',
     },
     {
       case: 'an item answered twice',
@@ -3162,18 +3146,13 @@ describe('presenter route', () => {
       call: (roundId: string) => ({ round_id: roundId, answers: 'all' }),
       text: 'answer_round takes round_id (string) and answers (list of {kind, index, entry, research}).',
     },
-    {
-      case: 'a notices-only round',
-      args: NOTICES_ONLY_ARGS,
-      call: (roundId: string) => ({ round_id: roundId, answers: [] }),
-      text: 'The round has nothing to answer: pass it with pass_round.',
-    },
   ])(
     'answerRound_Refuses: $case',
-    async ({ args, repeatDrawn, call, text }) => {
-      const routed = startRouted(
-        repeatDrawn === true ? { settings: REPEAT_SETTINGS } : {},
-      );
+    async ({ args, repeatDrawn, unansweredPoll, call, text }) => {
+      const routed = startRouted({
+        ...(repeatDrawn === true ? { settings: REPEAT_SETTINGS } : {}),
+        unansweredPoll: unansweredPoll === true,
+      });
       if (repeatDrawn === true) {
         await seedRepeatSource(routed);
       }
@@ -4355,10 +4334,9 @@ describe('presenter route', () => {
     await routed.harness.stop();
   });
 
-  // Breaks if send_back_round takes an items entry with a blank note, or a
-  // note on an item that takes no answer, refuses an entry with research and
-  // no note, on any kind, or a refused call ends the round or writes the
-  // store.
+  // Breaks if send_back_round takes an items entry with a blank note,
+  // refuses an entry with research and no note, or a refused call ends the
+  // round or writes the store.
   it.each([
     {
       case: 'a blank note',
@@ -4370,13 +4348,14 @@ describe('presenter route', () => {
       sendsBack: false,
     },
     {
-      case: 'a notice',
+      case: 'a poll the user alone answers',
       items: [
         researched('question', 1),
         researched('question', 2),
-        { kind: 'notice', index: 1, note: 'Say why.' },
+        { kind: 'poll', index: 1, note: 'Say why.' },
       ],
-      expected: () => errorResult('Notice 1: takes no send-back note.'),
+      polls: true,
+      expected: () => errorResult('Poll 1: takes no send-back note.'),
       sendsBack: false,
     },
     {
@@ -4385,24 +4364,14 @@ describe('presenter route', () => {
       expected: (roundId: string) => textResult(formSentBackText(roundId, 1)),
       sendsBack: true,
     },
-    {
-      case: 'research and no note on a notice',
-      items: [
-        researched('question', 1),
-        researched('question', 2),
-        researched('notice', 1),
-      ],
-      expected: (roundId: string) => textResult(formSentBackText(roundId, 1)),
-      sendsBack: true,
-    },
   ])(
     'sendBackRound_FormItems_Refusals: $case',
-    async ({ items, expected, sendsBack }) => {
-      const routed = startRouted();
-      const asked = callAskRound(routed.worker, {
-        ...TWO_QUESTIONS_ARGS,
-        notices: [NOTICE_ARGS],
-      });
+    async ({ items, polls, expected, sendsBack }) => {
+      const routed = startRouted({ unansweredPoll: polls === true });
+      const asked = callAskRound(
+        routed.worker,
+        polls === true ? withPoll(TWO_QUESTIONS_ARGS) : TWO_QUESTIONS_ARGS,
+      );
       await flush();
       const roundId = heldRoundId(routed);
 
@@ -4875,9 +4844,8 @@ describe('presenter route', () => {
     },
   );
 
-  // Breaks if a look sign-off, the app's repeat question or a notice is
-  // refused for want of research, or research sent on an exempt item goes
-  // unchecked.
+  // Breaks if a look sign-off or the app's repeat question is refused for
+  // want of research, or research sent on an exempt item goes unchecked.
   it.each<{
     case: string;
     round: object;
@@ -4896,12 +4864,6 @@ describe('presenter route', () => {
       round: TWO_QUESTIONS_ARGS,
       repeatDrawn: true,
       args: { items: [researched('question', 1), researched('question', 2)] },
-      expected: (roundId: string) => textResult(shownText(roundId)),
-    },
-    {
-      case: 'a notice',
-      round: { ...FIRST_ROUND_ARGS, notices: [NOTICE_ARGS] },
-      args: { items: [researched('question', 1)] },
       expected: (roundId: string) => textResult(shownText(roundId)),
     },
     {

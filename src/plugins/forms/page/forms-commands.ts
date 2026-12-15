@@ -44,7 +44,6 @@ import {
   type AnswerableItem,
   focusedItem,
   isAnswerable,
-  isNoticesStop,
   answerableItems,
   type RailItem,
   railItems,
@@ -55,10 +54,8 @@ import {
   itemName,
   jumpedToLine,
   jumpMoved,
-  lineCursorLine,
   pickRailItem,
   reviewRowsByRailPosition,
-  toggleNoticeLine,
 } from './view-model';
 
 export interface FormsCommandDeps {
@@ -94,7 +91,7 @@ type Handler = (context: EditorContext) => void;
 
 type DescribeChange = (answer: ItemAnswer, item: AnswerableItem) => string;
 
-const ANSWER_FIELDS: BoxField[] = ['notes', 'comment'];
+const ANSWER_FIELDS: BoxField[] = ['notes'];
 
 const APPEND: FocusOptions = { insertAtEnd: true };
 
@@ -164,14 +161,7 @@ export function formsCommandHandlers(
     clearChoice: (context) => {
       changeAnswer(deps, context, { type: 'clearChoice' }, DESCRIBE_CLEAR);
     },
-    // On the notices stop, opens or closes the line under the cursor.
     acceptRecommendation: (context) => {
-      focusBoxItem(store, boxIn(deps, context));
-      const stop = noticesStop(store.get());
-      if (stop !== null) {
-        toggleCursorLine(deps, stop);
-        return;
-      }
       changeAnswer(
         deps,
         context,
@@ -243,28 +233,13 @@ export function formsCommandHandlers(
         );
       }
     },
-    toggleNoticeAt: ({ arg }) => toggleNamedNotice(deps, arg),
-    focusNoticeAt: ({ arg }) => {
-      focusNamedNotice(deps, arg);
-    },
     focusItem: ({ arg }) => {
       focusNamedItem(deps, arg);
     },
     pickRailItem: ({ arg }) => pickNamedRailItem(deps, arg),
     reviewJumpAt: ({ arg }) => jumpToReviewRow(deps, arg),
-    // As vim's `A`: `a` and `o` start typing after the box's text. On the
-    // notices stop, opens the line under the cursor first.
-    editNotes: () => {
-      const stop = noticesStop(store.get());
-      if (stop === null) {
-        focusShownBox(deps, ANSWER_FIELDS, APPEND);
-        return;
-      }
-      if (!stop.openNotices[stop.noticeLine - 1]) {
-        toggleCursorLine(deps, stop);
-      }
-      focusCursorLineBox(deps, APPEND);
-    },
+    // As vim's `A`: `a` and `o` start typing after the box's text.
+    editNotes: () => focusShownBox(deps, ANSWER_FIELDS, APPEND),
     editNote: () => focusShownBox(deps, ['note'], APPEND),
     nextBox: (context) => stepFocus(deps, context, 1),
     prevBox: (context) => stepFocus(deps, context, -1),
@@ -290,15 +265,6 @@ export function formsCommandHandlers(
     prevItem: (context) => moveItem(deps, context, { type: 'prevItem' }),
     firstItem: (context) => moveItem(deps, context, { type: 'firstItem' }),
     lastItem: (context) => moveItem(deps, context, { type: 'lastItem' }),
-    nextLine: (context) => moveLine(deps, context, 1),
-    prevLine: (context) => moveLine(deps, context, -1),
-    toggleNotice: (context) => {
-      focusBoxItem(store, boxIn(deps, context));
-      const stop = noticesStop(store.get());
-      if (stop !== null) {
-        toggleCursorLine(deps, stop);
-      }
-    },
     nextUnanswered: (context) => jumpToUnanswered(deps, context, 1),
     prevUnanswered: (context) => jumpToUnanswered(deps, context, -1),
     openReview: (context) => {
@@ -383,14 +349,11 @@ function focusedAnswer(
   state: FormsState,
 ): { item: AnswerableItem; answer: ItemAnswer } | null {
   const round = activeForm(state);
-  const focused = round === null ? null : focusedItem(round);
-  if (round === null || focused === null || isNoticesStop(focused)) {
+  const item = round === null ? null : focusedItem(round);
+  if (round === null || item === null || !isAnswerable(round, item)) {
     return null;
   }
-  const item = { kind: focused.kind, index: focused.index };
-  return isAnswerable(round, item)
-    ? { item, answer: itemAnswer(round, item) }
-    : null;
+  return { item, answer: itemAnswer(round, item) };
 }
 
 // The log line of a pick of `number`: the number the item now holds, or the
@@ -503,40 +466,6 @@ function pickNamedRailItem(deps: FormsCommandDeps, position: number) {
   );
 }
 
-// Moves the active round's line cursor onto notice `notice`, 1-based, which
-// focuses the notices stop; returns the round, or null with no round, and null
-// with the miss logged for a notice the round lacks.
-function focusNamedNotice(
-  deps: FormsCommandDeps,
-  notice: number,
-): RoundState | null {
-  const round = activeForm(deps.store.get());
-  if (round === null) {
-    return null;
-  }
-  if (round.openNotices[notice - 1] === undefined) {
-    deps.log(`no notice ${notice}`);
-    return null;
-  }
-  deps.store.dispatch({ type: 'focusNotice', notice });
-  return round;
-}
-
-// Focuses notice `notice` as focusNamedNotice does, then opens or closes its
-// line, as a click on its head does.
-function toggleNamedNotice(deps: FormsCommandDeps, notice: number) {
-  const { store, log } = deps;
-  const round = focusNamedNotice(deps, notice);
-  if (round === null) {
-    return;
-  }
-  toggleNoticeLine(
-    { dispatch: store.dispatch, getState: store.get, log },
-    round.formId,
-    notice,
-  );
-}
-
 // Moves the review cursor to `row` and shows its item, as Enter on the row
 // does; a row the review lacks is logged.
 function jumpToReviewRow(deps: FormsCommandDeps, row: number) {
@@ -589,8 +518,7 @@ function scrollForm(
 }
 
 // From inside a box the user stays typing: the new item's notes box takes
-// focus, or on the notices stop the cursor line's comment box, focus leaving
-// the box when that line is closed. From the page, focus stays on the page.
+// focus. From the page, focus stays on the page.
 function moveItem(
   deps: FormsCommandDeps,
   context: EditorContext,
@@ -604,76 +532,7 @@ function moveItem(
   if (box === undefined || after === before) {
     return;
   }
-  if (noticesStop(deps.store.get()) === null) {
-    focusShownBox(deps, ANSWER_FIELDS);
-  } else if (!focusCursorLineBox(deps)) {
-    deps.boxes.leave();
-  }
-}
-
-// On the notices stop, moves the line cursor and logs it; past either end of
-// the lines, and on any other stop, moves by item as nextItem and prevItem do.
-function moveLine(
-  deps: FormsCommandDeps,
-  context: EditorContext,
-  delta: 1 | -1,
-) {
-  focusBoxItem(deps.store, boxIn(deps, context));
-  const stop = noticesStop(deps.store.get());
-  if (stop !== null) {
-    deps.store.dispatch({ type: 'moveNoticeLine', delta });
-    const line = activeForm(deps.store.get())?.noticeLine;
-    if (line !== undefined && line !== stop.noticeLine) {
-      deps.log(lineCursorLine(line));
-      return;
-    }
-  }
-  moveItem(deps, context, { type: delta === 1 ? 'nextItem' : 'prevItem' });
-}
-
-// The active round while the forms view shows its notices stop, else null.
-function noticesStop(state: FormsState): RoundState | null {
-  const round = activeForm(state);
-  const focused = round === null ? null : focusedItem(round);
-  const isOnNoticesStop =
-    state.view === 'forms' && focused !== null && isNoticesStop(focused);
-  return isOnNoticesStop ? round : null;
-}
-
-// Opens or closes the notices stop's cursor line, and logs it.
-function toggleCursorLine(deps: FormsCommandDeps, stop: RoundState) {
-  toggleNoticeLine(
-    {
-      dispatch: deps.store.dispatch,
-      getState: deps.store.get,
-      log: deps.log,
-    },
-    stop.formId,
-    stop.noticeLine,
-  );
-}
-
-// Focuses the comment box of the notices stop's cursor line while that line is
-// open; false when it is closed or the notices stop is not shown.
-function focusCursorLineBox(
-  deps: FormsCommandDeps,
-  options?: FocusOptions,
-): boolean {
-  const stop = noticesStop(deps.store.get());
-  if (stop === null || !stop.openNotices[stop.noticeLine - 1]) {
-    return false;
-  }
-  deps.boxes.focus(
-    {
-      roundId: stop.formId,
-      target: {
-        field: 'comment',
-        item: { kind: 'notice', index: stop.noticeLine },
-      },
-    },
-    options,
-  );
-  return true;
+  focusShownBox(deps, ANSWER_FIELDS);
 }
 
 function jumpToUnanswered(

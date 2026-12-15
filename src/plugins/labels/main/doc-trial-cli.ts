@@ -119,10 +119,7 @@ const ACTION_REASON_KEYS: readonly ('follow_up' | 'leave_it')[] = [
   'follow_up',
   'leave_it',
 ];
-const FORM_ITEM_KINDS: readonly EvidenceFormItem['kind'][] = [
-  'question',
-  'notice',
-];
+const FORM_ITEM_KINDS: readonly EvidenceFormItem['kind'][] = ['question'];
 const VERDICTS: readonly ReadVerdict[] = ['wrong', 'fine'];
 
 // The one place the app runs doc-trial: `<python> -X utf8 <script> <args>`
@@ -603,14 +600,6 @@ function readEvidenceForm(value: unknown, at: string): EvidenceItem['form'] {
 function readFormItem(value: unknown, at: string): EvidenceFormItem {
   const item = requireRecord(value, at);
   const kind = requireWord(item.kind, `${at}.kind`, FORM_ITEM_KINDS);
-  if (kind === 'notice') {
-    return {
-      kind,
-      badge: requireString(item.badge, `${at}.badge`),
-      title: requireString(item.title, `${at}.title`),
-      context: requireString(item.context, `${at}.context`),
-    };
-  }
   return {
     kind,
     summary: requireString(item.summary, `${at}.summary`),

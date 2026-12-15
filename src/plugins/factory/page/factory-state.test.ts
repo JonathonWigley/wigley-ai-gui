@@ -11,24 +11,18 @@ import {
   type FactoryPageState,
   factoryReducer,
   initialFactoryPageState,
-  passedNotice,
 } from './factory-state';
 
-function candidate(
-  slug: string,
-  queue: FactoryCandidate['queue'] = 'card',
-): FactoryCandidate {
+function candidate(slug: string): FactoryCandidate {
   return {
     slug,
     title: `${slug} title`,
     kind: 'skill-fix',
     severity: null,
-    status: queue === 'notice' ? 'committed' : 'carded',
-    queue,
+    status: 'carded',
     sessions: [],
     draft: 'missing',
     commit: null,
-    notice_reason: queue === 'notice' ? 'a fact fix' : null,
     card: untestedCard(`${slug} finding`),
   };
 }
@@ -49,10 +43,10 @@ function task(
   };
 }
 
-// Three tasks: t1 runs `retro`, whose findings are three cards then a
-// notice; t2 has no factory; t3 runs `watch`, one card.
+// Three tasks: t1 runs `retro`, four cards; t2 has no factory; t3 runs
+// `watch`, one card.
 const TASKS = [
-  task('t1', 'retro', 3),
+  task('t1', 'retro', 4),
   task('t2', null, null),
   task('t3', 'watch', 1),
 ];
@@ -60,7 +54,7 @@ const TASKS = [
 const C1 = 'retro/c1';
 const C2 = 'retro/c2';
 const C3 = 'retro/c3';
-const N1 = 'retro/n1';
+const C4 = 'retro/c4';
 
 function decisions(
   entries: Record<string, FactoryDecision>,
@@ -103,7 +97,7 @@ function factoryState(overrides: Partial<FactoryState> = {}): FactoryState {
             candidate('c1'),
             candidate('c2'),
             candidate('c3'),
-            candidate('n1', 'notice'),
+            candidate('c4'),
           ],
         },
         {
@@ -186,7 +180,7 @@ describe('factoryReducer', () => {
           [C1]: 'approve',
           [C2]: 'reject',
           [C3]: 'keep',
-          [N1]: 'keep',
+          [C4]: 'keep',
         }),
       },
       cursor: C1,
@@ -240,22 +234,10 @@ describe('factoryReducer', () => {
       expected: { screen: 'walk', findingCursor: C3 },
     },
     {
-      case: 'an undecided notice after it',
-      start: walk(C3),
-      decided: [C3, 'reject'],
-      expected: { screen: 'walk', findingCursor: N1 },
-    },
-    {
-      case: 'a decided notice after it, so none is left',
-      start: walk(C3, { decisions: decisions({ [N1]: 'keep' }) }),
-      decided: [C3, 'keep'],
-      expected: { screen: 'summary' },
-    },
-    {
       case: 'none after it, an undecided one before it',
-      start: walk(N1),
-      decided: [N1, 'revert'],
-      expected: { screen: 'summary', findingCursor: N1 },
+      start: walk(C4),
+      decided: [C4, 'reject'],
+      expected: { screen: 'summary', findingCursor: C4 },
     },
   ] as const)(
     'decided moves to $case',
@@ -281,23 +263,12 @@ describe('factoryReducer', () => {
     });
   });
 
-  it.each([
-    {
-      case: 'noticePassed records keep and leaves the cursor',
-      action: { type: 'noticePassed', key: N1 },
-      decision: { decision: 'keep', reason: null },
-    },
-    {
-      case: 'undecided clears the decision and leaves the cursor',
-      action: { type: 'undecided', key: N1 },
-      decision: undefined,
-    },
-  ] as const)('$case', ({ action, decision }) => {
-    const start = walk(N1, { decisions: decisions({ [N1]: 'revert' }) });
-    const after = reduce(start, [action]);
-    expect(after.findingCursor).toBe(N1);
+  it('undecided clears the decision and leaves the cursor', () => {
+    const start = walk(C4, { decisions: decisions({ [C4]: 'reject' }) });
+    const after = reduce(start, [{ type: 'undecided', key: C4 }]);
+    expect(after.findingCursor).toBe(C4);
     expect(after.screen).toBe('walk');
-    expect(after.data?.decisions[N1]).toEqual(decision);
+    expect(after.data?.decisions[C4]).toBeUndefined();
   });
 
   it.each([
@@ -334,7 +305,7 @@ describe('factoryReducer', () => {
   it.each([
     {
       case: 'nextFinding on the last finding',
-      start: walk(N1),
+      start: walk(C4),
       action: 'nextFinding',
       expected: { screen: 'summary' },
     },
@@ -352,7 +323,7 @@ describe('factoryReducer', () => {
     },
     {
       case: 'prevFinding on the last finding',
-      start: walk(N1),
+      start: walk(C4),
       action: 'prevFinding',
       expected: { screen: 'walk', findingCursor: C3 },
     },
@@ -360,7 +331,7 @@ describe('factoryReducer', () => {
       case: 'prevFinding from the summary',
       start: walk(C1, {}, { screen: 'summary' }),
       action: 'prevFinding',
-      expected: { screen: 'walk', findingCursor: N1 },
+      expected: { screen: 'walk', findingCursor: C4 },
     },
   ] as const)('$case', ({ start, action, expected }) => {
     expect(reduce(start, [{ type: action }])).toMatchObject(expected);
@@ -540,60 +511,5 @@ describe('factoryReducer', () => {
     const after = reduce(start, [{ type: 'reasonClosed', text }]);
     expect(after.reasonDrafts).toEqual(drafts);
     expect(after.isReasonOpen).toBe(false);
-  });
-});
-
-describe('passedNotice', () => {
-  it.each([
-    {
-      case: 'nextFinding off an undecided notice',
-      start: walk(N1),
-      action: { type: 'nextFinding' },
-      passed: N1,
-    },
-    {
-      case: 'prevFinding off an undecided notice',
-      start: walk(N1),
-      action: { type: 'prevFinding' },
-      passed: N1,
-    },
-    {
-      case: 'selectFinding off an undecided notice',
-      start: walk(N1),
-      action: { type: 'selectFinding', key: C1 },
-      passed: N1,
-    },
-    {
-      case: 'nextTask off an undecided notice',
-      start: walk(N1),
-      action: { type: 'nextTask' },
-      passed: N1,
-    },
-    {
-      case: 'nextFinding off a decided notice',
-      start: walk(N1, { decisions: decisions({ [N1]: 'revert' }) }),
-      action: { type: 'nextFinding' },
-      passed: null,
-    },
-    {
-      case: 'nextFinding off a card',
-      start: walk(C3),
-      action: { type: 'nextFinding' },
-      passed: null,
-    },
-    {
-      case: 'back off an undecided notice',
-      start: walk(N1),
-      action: { type: 'back' },
-      passed: null,
-    },
-    {
-      case: 'stateChanged under an undecided notice',
-      start: walk(N1),
-      action: { type: 'stateChanged', state: factoryState({ tasks: [] }) },
-      passed: null,
-    },
-  ] as const)('$case', ({ start, action, passed }) => {
-    expect(passedNotice(start, action)).toBe(passed);
   });
 });

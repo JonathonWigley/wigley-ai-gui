@@ -15,7 +15,8 @@ import {
   taskLine,
 } from '../declared/sample-fixtures.test-support';
 import { sampleDeclared } from '../declared/sample-workflows';
-import { newFlow } from '../flow';
+import { foldFlow, newFlow } from '../flow';
+import { createPlanFold } from '../plan/plan-fold';
 import { fakeMailbox } from './engine-fakes.test-support';
 import { createStageReviews } from './stage-reviews';
 
@@ -448,6 +449,33 @@ describe('createStageReviews › afterFold', () => {
       expect(folded.review).toEqual(review);
     },
   );
+
+  // Breaks if a held planReady flow waits in its hold once a tick is read,
+  // so the reviewer approves a plan that is already being made.
+  it('afterFold_ATickReadWhileHeld_EntersMakeAndEndsTheRecord', () => {
+    const main = buildMainWorkflow(LARGE, {
+      planFold: createPlanFold(),
+      paths: posixPaths,
+    });
+    const tasks = [taskLine('t1', true), taskLine('t2', false)];
+    const signal: WorkflowSignal = {
+      type: 'planChanged',
+      progress: {
+        title: 'Sample',
+        checked: 1,
+        total: 2,
+        wave: 1,
+        counters: {},
+        tasks,
+      },
+    };
+    const after = foldFlow(HELD_FLOW, signal, [main]);
+    const subject = startReviews(null);
+
+    const folded = subject.reviews.afterFold(HELD_FLOW, after, signal);
+
+    expect([folded.stage, folded.review]).toEqual(['make', null]);
+  });
 
   it('afterFold_UnregisteredWorkflow_KeepsTheRecord', () => {
     const subject = startReviews(null);

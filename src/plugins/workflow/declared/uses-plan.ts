@@ -55,9 +55,16 @@ function triggerUsesPlan(trigger: TriggerDecl): boolean {
 }
 
 function hasPlanPredicate(predicates: readonly PredicateDecl[] | undefined) {
-  return (predicates ?? []).some(
-    (predicate) => predicate !== 'idle' && predicate !== 'busy',
-  );
+  return (predicates ?? []).some(isPlanPredicate);
+}
+
+// Every predicate but `idle` and `busy` reads the plan, through any `not`.
+function isPlanPredicate(predicate: PredicateDecl): boolean {
+  let inner = predicate;
+  while (typeof inner === 'object' && 'not' in inner) {
+    inner = inner.not;
+  }
+  return inner !== 'idle' && inner !== 'busy';
 }
 
 function namesPlan(template: string | undefined): boolean {

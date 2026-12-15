@@ -879,7 +879,7 @@ function sentAnswerableCount(
 
 // The review tools a presenting session calls on a round held for it:
 // `pass_round` shows the round to the user in that session with its changed
-// recommendations and the items it settles as Decided notices, refusing a
+// recommendations, the items it settles left out of the form, refusing a
 // call that would settle every answerable item, `answer_round` answers
 // every item in the user's place and finishes the round, refusing a round
 // holding an item of a user-only kind and a call that leaves any item open,
@@ -1132,8 +1132,8 @@ export function createReviewTools(deps: {
       settledCount === 0
         ? ''
         : settledCount === 1
-          ? ' 1 item settled shows as a Decided notice.'
-          : ` ${countOf(settledCount, 'item')} settled show as Decided notices.`;
+          ? ' 1 item settled is left out of the form.'
+          : ` ${countOf(settledCount, 'item')} settled are left out of the form.`;
     return textResult(
       `Round ${read.roundId} is shown to the user in this session. The ` +
         "user's answers come back to you for review before they reach " +

@@ -1,15 +1,15 @@
 import { DEFAULT_LAYOUT_NAME } from '../../../../contracts/layouts';
 import type { PartPick } from '../../../../shared/page/layout-host/draw-part';
 import { pickLayout as pickHostLayout } from '../../../../shared/page/layout-host/pick';
-import type { BuiltInItemKind, ItemKind } from '../../contract';
+import type { ItemKind } from '../../contract';
 import { isBuiltInItemKind } from '../../item-kinds';
+import type { BuiltInCard } from '../kinds/item-format';
 import type {
   KindCardBuilder,
   Layout,
   LayoutCards,
 } from '../../layouts/layout';
 import {
-  isNoticesStop,
   kindItems,
   railItems,
   type RoundItem,
@@ -24,8 +24,7 @@ export type LayoutPane =
   | 'railHead'
   | 'railFoot'
   | 'pager'
-  | 'review'
-  | 'notices';
+  | 'review';
 
 // A part of the cancel prompt's dialog.
 export type LayoutDialogPart = 'dialogFrame' | 'confirmBody';
@@ -48,7 +47,7 @@ export type LayoutPick = PartPick<Layout>;
 // built-in kind's own card and its card input; a plugin kind's `kinds` builder
 // and its kind's card input; or the `other` card and an OtherCard.
 export type CardBuilder =
-  | { input: 'builtIn'; build: LayoutCards[BuiltInItemKind] }
+  | { input: 'builtIn'; build: LayoutCards[BuiltInCard] }
   | { input: 'kind'; build: KindCardBuilder }
   | { input: 'other'; build: LayoutCards['other'] };
 
@@ -60,12 +59,10 @@ type CardSource = CardBuilder['input'];
 const BUILT_IN_CARD_SOURCES: readonly CardSource[] = ['builtIn'];
 const PLUGIN_CARD_SOURCES: readonly CardSource[] = ['kind', 'other'];
 
-// The pick for the card of each stop but the notices stop, in rail order
-// (rail positions 0 to n - 1), for each notice's card, by notice index - 1,
-// and for each pane.
+// The pick for the card of each stop, in rail order (rail positions 0 to
+// n - 1), and for each pane.
 export interface RoundPicks {
   cards: LayoutPick[];
-  noticeCards: LayoutPick[];
   panes: Record<LayoutPane, LayoutPick>;
 }
 
@@ -76,7 +73,6 @@ const PANES: readonly LayoutPane[] = [
   'railFoot',
   'pager',
   'review',
-  'notices',
 ];
 
 // What each pane, dialog part and popup part reads from a layout; a layout
@@ -92,7 +88,6 @@ const PART_READS: {
   railFoot: (layout) => layout.railFoot,
   pager: (layout) => layout.pager,
   review: (layout) => layout.review,
-  notices: (layout) => layout.notices,
   dialogFrame: (layout) => layout.dialogFrame,
   confirmBody: (layout) => layout.confirmBody,
   tabStrip: (layout) => layout.tabStrip,
@@ -206,34 +201,13 @@ export function itemLayout(round: RoundState, item: RoundItem): string | null {
 }
 
 // Every layout the round names, its own first, then its items' by rail
-// order, then the notices' in order, without nulls or repeats.
+// order, without nulls or repeats.
 export function roundLayoutNames(round: RoundState): string[] {
   const names = [
     round.round.layout,
-    ...roundItems(round).map((item) => itemLayout(round, item)),
+    ...railItems(round).map((item) => itemLayout(round, item)),
   ];
   return [...new Set(names.filter((name) => name !== null))];
-}
-
-// Every registered kind's items: the rail's stops in rail order, then the
-// items of the kinds with no rail order (the notices) in order.
-function roundItems(round: RoundState): RoundItem[] {
-  const offRail = round.kinds
-    .kinds()
-    .filter((kind) => kind.railOrder === null)
-    .flatMap((kind) => kindItemsOf(round, kind.spec.id));
-  return [...cardStops(round), ...offRail];
-}
-
-function kindItemsOf(round: RoundState, kind: ItemKind): RoundItem[] {
-  return kindItems(round.round, kind).map((_, i) => ({ kind, index: i + 1 }));
-}
-
-// The rail's stops but the notices stop, in rail order.
-function cardStops(round: RoundState): RoundItem[] {
-  return railItems(round).flatMap((item) =>
-    isNoticesStop(item) ? [] : [item],
-  );
 }
 
 // Picks each card's layout through its item's chain, and each pane's through
@@ -254,8 +228,7 @@ export function pickRoundLayouts(
   const pickPane = (pane: LayoutPane) =>
     pickLayout({ pane }, paneChain, loaded);
   return {
-    cards: cardStops(round).map(pickCard),
-    noticeCards: kindItemsOf(round, 'notice').map(pickCard),
+    cards: railItems(round).map(pickCard),
     panes: {
       head: pickPane('head'),
       rail: pickPane('rail'),
@@ -263,26 +236,23 @@ export function pickRoundLayouts(
       railFoot: pickPane('railFoot'),
       pager: pickPane('pager'),
       review: pickPane('review'),
-      notices: pickPane('notices'),
     },
   };
 }
 
 // The parts of a round whose pick differs between two RoundPicks: the
-// positions in `cards`, whether any notice card's, and the panes.
+// positions in `cards`, and the panes.
 export interface RoundPickChanges {
   cards: number[];
-  noticeCards: boolean;
   panes: LayoutPane[];
 }
 
 // The parts whose pick in `b` differs from `a` by name or layout object; when
-// `a` and `b` hold card or notice card lists of different lengths, every
-// position of the longer counts as changed.
+// `a` and `b` hold card lists of different lengths, every position of the
+// longer counts as changed.
 export function changedPicks(a: RoundPicks, b: RoundPicks): RoundPickChanges {
   return {
     cards: changedPositions(a.cards, b.cards),
-    noticeCards: changedPositions(a.noticeCards, b.noticeCards).length > 0,
     panes: PANES.filter((pane) => !isSamePick(a.panes[pane], b.panes[pane])),
   };
 }

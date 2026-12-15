@@ -17,7 +17,6 @@ describe('presentedRoundOf', () => {
         note: 'half done',
         answers: [],
         finding_answers: [],
-        notice_comments: [],
       };
 
       const mapped = presentedRoundOf({

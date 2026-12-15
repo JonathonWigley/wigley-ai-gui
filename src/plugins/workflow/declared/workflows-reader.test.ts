@@ -286,6 +286,21 @@ describe('workflowsReader', () => {
       reason:
         '[0].stages[1].enter[0]: the claimed skill wigley:feature-primer takes no when',
     },
+    ...[
+      { name: 'a not of an unknown name', when: { not: 'nope' } },
+      { name: 'a not with a second key', when: { not: 'idle', x: 1 } },
+      { name: 'a not of a number', when: { not: 1 } },
+    ].map(({ name, when }) => ({
+      name,
+      section: largeWith((decl) => {
+        stage(decl, MAKE).enter[2] = {
+          event: 'turnEnded',
+          from: ['featureRun'],
+          when: [when as never],
+        };
+      }),
+      reason: '[0].stages[7].enter[2].when[0]: not a predicate',
+    })),
     {
       name: 'a tool trigger with a step',
       section: largeWith((decl) => {
@@ -352,6 +367,16 @@ describe('workflowsReader', () => {
       name: 'a review with no subject',
       section: largeReviewWith((review) => {
         delete review.subject;
+      }),
+    },
+    {
+      name: 'planStarted and a not of a counterRose in when',
+      section: largeWith((decl) => {
+        stage(decl, MAKE).enter[2] = {
+          event: 'turnEnded',
+          from: ['featureRun'],
+          when: ['planStarted', { not: { counterRose: 'r' } }],
+        };
       }),
     },
     {

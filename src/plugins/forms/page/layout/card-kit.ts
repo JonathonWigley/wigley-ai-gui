@@ -160,12 +160,11 @@ export interface CardKit<T extends Kit = Kit> {
   appendUnplacedParts(card: HTMLElement): void;
 }
 
-// The built-in cards' kits: the notice's is the base kit; the question's and
-// the finding's add their own parts to the answer kit.
+// The built-in cards' kits: the question's and the finding's add their own
+// parts to the answer kit.
 const BUILT_IN_KITS: {
   [K in BuiltInCard]: (card: CardContext, input: CardInputs[K]) => CardKits[K];
 } = {
-  notice: (card) => buildBaseKit(card),
   question: (card, input) =>
     buildQuestionKit(card, card.item, buildAnswerKit(card), input),
   finding: (card, input) =>

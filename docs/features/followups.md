@@ -1003,6 +1003,11 @@ Duplication and drift with no user-visible defect.
   - `firstReceiptsMail` and the held receipt, and a shared ledger refresh, repeat the same read-and-refresh steps in
     two places; share one.
   - The Stop hook's `last_assistant_message` is read with no type check; check it before use.
+- **Factory candidate's `status` and `commit` carry nothing the tab reads** — *needs a feature plan*:
+  `FactoryCandidate.status` and `commit` (`src/plugins/factory/contract.ts`) only fed the auto-tier list, which is
+  gone. Dropping them changes the report contract `report.py` in the `ai` repo writes, so both repos change together.
+- **Forms rail item aliases** — *agent-ready*: `RailItem` and `AnswerableItem` in the forms page name one type since
+  the rail lost its non-answerable stop; collapse them into one name.
 
 ## Latent defects and tests
 
@@ -1581,4 +1586,7 @@ because the earlier items rewrite many of these tests anyway.
   `forms: gallery`, step `␣zg fits the minimum width`, fails: the tool-row input and result samples overflow 168px
   and the finding card's diff sample overflows 294px (`pre.ui-tool-row-input`, `pre.ui-tool-row-result`,
   `pre.md-diff.ui-finding-card-diff`). Seen on 2026-12-14 in the forms-no-ids run, whose range touched none of those
-  samples.
+  samples, and again on 2026-12-15 at both the review base and the head of the remove-notices run.
+- **Layout preview form lost its tree and changes samples** — *agent-ready*: `PREVIEW_ROUND_ARGS`
+  (`src/plugins/forms/main/preview/preview-round.ts`) carried its `:::tree` and `:::changes` blocks in the notices it
+  dropped, so the layout preview no longer draws either block. Put one of each in a question or finding context.

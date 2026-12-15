@@ -66,6 +66,11 @@ function reader(label: string): FeatureReader<unknown> {
   };
 }
 
+const refusingReader: FeatureReader<unknown> = {
+  label: 'Refusing',
+  read: () => ({ ok: false, reasons: ['refuses all'] }),
+};
+
 // A registry over a map-backed slot, recording each problem list and log line.
 function setUp() {
   const slot = new Map<string, FeatureStrategies>();
@@ -281,6 +286,197 @@ describe('createRegistry', () => {
 
     expect(heard).toEqual([]);
     expect(slot.get('retro')).toBe(before);
+  });
+
+  // Catches a last good copy rebuilt from the refused section.
+  it('writes nothing and tells no listener on a refused scan serving the last good', () => {
+    const { registry, slot } = setUp();
+    registry.register('retro', reader('Retro'));
+    registry.scanned([scanned('wigley', file({ retro: { label: 'Mine' } }))]);
+    const before = slot.get('retro');
+    const heard: unknown[] = [];
+    registry.onChanged('retro', (strategies) => heard.push(strategies));
+
+    registry.scanned([scanned('wigley', file({ retro: { bad: ['x'] } }))]);
+
+    expect(heard).toEqual([]);
+    expect(slot.get('retro')).toBe(before);
+  });
+
+  // Catches a refused or unloaded section dropping the plugin's last good
+  // copy, a copy lost when the feature is disposed and registered again
+  // after the refused scan, and a copy outliving its section, its plugin
+  // (also while the feature is off) or the new reader's refusal.
+  it.each<{
+    name: string;
+    steps: (
+      | ScannedSource[]
+      | { dispose: true }
+      | { register: FeatureReader<unknown> }
+    )[];
+    strategies: { id: string; value: unknown }[];
+    problems: { plugin: string; message: string }[];
+  }>([
+    {
+      name: 'a refused section after a good one',
+      steps: [
+        [scanned('p', file({ workflows: { n: 1 } }))],
+        [scanned('p', file({ workflows: { bad: ['x', 'y'] } }))],
+      ],
+      strategies: [{ id: 'p', value: { n: 1 } }],
+      problems: [
+        {
+          plugin: 'p',
+          message:
+            'p: workflows: x\np: workflows: y\np: workflows: serving the last good copy',
+        },
+      ],
+    },
+    {
+      name: 'a file without the section after a refused one',
+      steps: [
+        [scanned('p', file({ workflows: { n: 1 } }))],
+        [scanned('p', file({ workflows: { bad: ['x'] } }))],
+        [scanned('p', file({}))],
+      ],
+      strategies: [],
+      problems: [],
+    },
+    {
+      name: 'a file that is not JSON after a good one',
+      steps: [
+        [scanned('p', file({ workflows: { n: 1 } }))],
+        [scanned('p', BROKEN_TEXT)],
+      ],
+      strategies: [{ id: 'p', value: { n: 1 } }],
+      problems: [
+        {
+          plugin: 'p',
+          message: `p: auri.json is not JSON: ${parseError(BROKEN_TEXT)}`,
+        },
+      ],
+    },
+    {
+      name: 'the plugin gone after a good scan',
+      steps: [[scanned('p', file({ workflows: { n: 1 } }))], []],
+      strategies: [],
+      problems: [],
+    },
+    {
+      name: 'a refused section on the first scan',
+      steps: [[scanned('p', file({ workflows: { bad: ['x'] } }))]],
+      strategies: [],
+      problems: [{ plugin: 'p', message: 'p: workflows: x' }],
+    },
+    {
+      name: 'a reader that throws after a good scan',
+      steps: [
+        [scanned('p', file({ workflows: { n: 1 } }))],
+        [scanned('p', file({ workflows: 'throw' }))],
+      ],
+      strategies: [{ id: 'p', value: { n: 1 } }],
+      problems: [
+        {
+          plugin: 'p',
+          message:
+            'p: workflows: reader failed: boom\np: workflows: serving the last good copy',
+        },
+      ],
+    },
+    {
+      name: 'one of two plugins refused',
+      steps: [
+        [
+          scanned('p', file({ workflows: { n: 1 } })),
+          scanned('q', file({ workflows: { n: 2 } })),
+        ],
+        [
+          scanned('p', file({ workflows: { bad: ['x'] } })),
+          scanned('q', file({ workflows: { n: 3 } })),
+        ],
+      ],
+      strategies: [
+        { id: 'p', value: { n: 1 } },
+        { id: 'q', value: { n: 3 } },
+      ],
+      problems: [
+        {
+          plugin: 'p',
+          message: 'p: workflows: x\np: workflows: serving the last good copy',
+        },
+      ],
+    },
+    {
+      name: 'a refused section from a plugin back after leaving',
+      steps: [
+        [scanned('p', file({ workflows: { n: 1 } }))],
+        [],
+        [scanned('p', file({ workflows: { bad: ['x'] } }))],
+      ],
+      strategies: [],
+      problems: [{ plugin: 'p', message: 'p: workflows: x' }],
+    },
+    {
+      name: 'the feature registered again after a refused scan',
+      steps: [
+        [scanned('p', file({ workflows: { n: 1 } }))],
+        [scanned('p', file({ workflows: { bad: ['x'] } }))],
+        { register: reader('Workflows') },
+      ],
+      strategies: [{ id: 'p', value: { n: 1 } }],
+      problems: [
+        {
+          plugin: 'p',
+          message: 'p: workflows: x\np: workflows: serving the last good copy',
+        },
+      ],
+    },
+    {
+      name: 'a refused section from a plugin gone while the feature is off',
+      steps: [
+        [scanned('p', file({ workflows: { n: 1 } }))],
+        { dispose: true },
+        [],
+        [scanned('p', file({ workflows: { bad: ['x'] } }))],
+        { register: reader('Workflows') },
+      ],
+      strategies: [],
+      problems: [{ plugin: 'p', message: 'p: workflows: x' }],
+    },
+    {
+      name: 'a held section the newly registered reader refuses',
+      steps: [
+        [scanned('p', file({ workflows: { n: 1 } }))],
+        { register: refusingReader },
+        [scanned('p', file({ workflows: { n: 2 } }))],
+      ],
+      strategies: [],
+      problems: [{ plugin: 'p', message: 'p: workflows: refuses all' }],
+    },
+  ])('serves the last good copy for $name', (row) => {
+    const { registry, lastProblems } = setUp();
+    let registration = registry.register('workflows', reader('Workflows'));
+
+    for (const step of row.steps) {
+      if (Array.isArray(step)) {
+        registry.scanned(step);
+        continue;
+      }
+      registration.dispose();
+      if ('register' in step) {
+        registration = registry.register('workflows', step.register);
+      }
+    }
+
+    expect(
+      registry.strategies('workflows').map(({ id, value }) => ({ id, value })),
+    ).toEqual(row.strategies);
+    expect(lastProblems()).toEqual(
+      row.problems.map(({ plugin, message }) => ({
+        file: fileOf(plugin),
+        message,
+      })),
+    );
   });
 
   it('tells listeners the new strategies on a change', () => {

@@ -97,6 +97,14 @@ The registry parses the file and checks `version`. Each feature's reader validat
 - An unreadable file, a file that is not JSON, or a wrong `version`: one problem for the file, and no section of it loads.
 - A section its reader refuses: one problem per refused section, naming the feature key and the reader's reasons. The plugin's other sections still load.
 
+A refused section (a reader that throws counts as refusing), or a file that loads no sections (the file problems above), keeps serving the plugin's **last good** strategy for that key. A plugin's `auri.json` can run ahead of the installed app, using a trigger or predicate the running build does not read yet; dropping the section would stop every workflow the plugin declares until the app is updated.
+
+- **Held**: the raw section a reader last accepted from that plugin, with the source it was read from, per feature key and plugin name. The registry holds it for the app run, apart from any registration, so a feature that stops and registers again (the workflow plugin switched off and on, a hot reload) still has it. An app that starts with a section it refuses serves nothing for it.
+- **Served**: the held section is read again through the feature's current reader, and the result is served with the held source and the held section's label. When that reader refuses it too, the plugin serves nothing for the key.
+- **Problem line**: a refused section's problem gets a last line `<plugin>: <key>: serving the last good copy` only when a last good strategy is served; a file problem's message is unchanged.
+- **Ends**: when its plugin leaves the scan, or its file loads with the section left out.
+- **Old root**: the held source keeps the `root` it was read from. After a plugin updates into a new install folder with a section the app refuses, a strategy that resolves files against `source.root` points at the old install.
+
 Each problem is served as a config problem whose `file` is the full path of the `auri.json` and whose `message` starts with the plugin name: `wigley: workflows[2].stages[4].enter[0]: "from" names no stage or group: featureRn`. The title bar badge and toast show it as they show any config problem (`ConfigProblemsService`, Names and types). A fixed file clears its problems on the next scan.
 
 ## The registry
@@ -120,7 +128,7 @@ interface ContributionsMainExports {
 - A reader gets the raw section and the source. It returns the validated value or its reasons. A reader is pure: it reads no file. A reader that needs a file under the plugin (the live-view probe) resolves the path against `source.root` and leaves the read to the feature.
 - The value is JSON, because it travels in a slot. `JsonSlot<V>` makes the call compile only when `V` is JSON-safe; `V` is not bound to `JsonValue` itself, since an interface value such as `WorkflowDecl[]` does not extend that recursive type.
 - `ready` resolves after the first scan settles. A feature reads `strategies` after `ready`, or hears `onChanged`.
-- Dispose of the registration removes the feature's strategies from the slot and its problems from the served config.
+- Dispose of the registration removes the feature's strategies from the slot and its problems from the served config. The registry keeps the feature's last good sections (Validation).
 
 ### Slot
 
@@ -307,9 +315,11 @@ Predicates:
 | `planRead` | the plan was read at least once |
 | `planHasTasks` | the read plan has at least one box |
 | `planOpen` | the read plan has an open box |
+| `planStarted` | the read plan has a ticked box |
 | `{ "counterRose": "<plan counter>" }` | the plan counter is above its snapshot from the last stage that `records` it |
+| `{ "not": <predicate> }` | its predicate does not hold |
 
-Every plan predicate is false until the plan is read; only `idle` and `busy` hold without one.
+Every plan predicate is false until the plan is read; only `idle` and `busy` hold without one. A `not` is an object with the one key `not`, nests, and inverts its predicate as it stands, so `{ "not": "planStarted" }` holds while the plan is unread.
 
 ### Counters
 
@@ -467,12 +477,14 @@ Large uses every part of the schema:
       "detail": ["{plan.title}", "{plan.total} tasks"],
       "rowActivity": { "word": "ready to make", "tone": "attention", "emphasis": "raised" },
       "actions": ["clearAndMake", "makeInNewSession", "openPlan"], "auto": "clearAndMake",
-      "enter": [{ "event": "turnEnded", "from": ["featureRun"], "when": ["idle", "planHasTasks"] },
-                { "event": "planChanged", "from": ["featureRun"], "when": ["idle", "planHasTasks"] }] },
+      "enter": [{ "event": "turnEnded", "from": ["featureRun"], "when": ["idle", "planHasTasks", { "not": "planStarted" }] },
+                { "event": "planChanged", "from": ["featureRun"], "when": ["idle", "planHasTasks", { "not": "planStarted" }] }] },
     { "id": "make", "label": "Make", "slot": "make", "status": "busy",
       "records": ["reviewRounds"], "progress": " {plan.build}",
       "detail": ["{plan.build}", "wave {plan.wave}", "{plan.title}"], "actions": ["resumeMake", "openPlan"],
-      "enter": [{ "skill": "wigley:make", "planFromArgs": true }] },
+      "enter": [{ "skill": "wigley:make", "planFromArgs": true },
+                { "event": "turnEnded", "from": ["featureRun"], "when": ["planStarted"] },
+                { "event": "planChanged", "from": ["featureRun"], "when": ["planStarted"] }] },
     { "id": "review", "label": "Review", "status": "busy", "progress": " · round {plan.counter.reviewRounds}",
       "detail": ["round {plan.counter.reviewRounds}", "{plan.checked}/{plan.total}", "{plan.title}"],
       "actions": ["resumeMake", "openPlan"],
@@ -490,6 +502,8 @@ Large uses every part of the schema:
 }
 ```
 
+Plan ready waits only on a plan nothing has started, and a feature-run flow whose plan shows a ticked box enters make: a flow knocked back into the feature run while its plan was being made returns to make on its next plan read or turn end, rather than holding a started plan for approval again.
+
 `openPlan` is `keyOnly`, so a stage that lists it draws no button for it; its key opens the plan in every listed
 stage. The closed stage leaves it out, as today. The sample's fixture tests pin every label, detail and action list;
 a change to one changes the sample, this example and the `wigley` plugin's `auri.json` together.
@@ -498,7 +512,7 @@ a change to one changes the sample, this example and the `wigley` plugin's `auri
 
 A workflow gets the plan capability (`usesPlan`) when any of these appears in its declaration: `sidePane.kind` `plan`;
 a trigger with `clearsPlan` or `planFromArgs`, or an `event` trigger on `planChanged` or `planGone`; a plan predicate
-(`planRead`, `planHasTasks`, `planOpen`, `counterRose`) in any `when`, `available` or `enabled`; a stage with
+(`planRead`, `planHasTasks`, `planOpen`, `planStarted`, `counterRose`, or a `not` of one) in any `when`, `available` or `enabled`; a stage with
 `records`; `fixCycles.planCounter`; an `openPlan` action; a template holding `{plan}` or `{plan.…}`. It lives in the `workflow` plugin, in `src/plugins/workflow/plan/`. It is generic code, and its only parameter is the workflow's `planFormat`. It owns:
 
 - the plan folder: from a write of a plan file (`planFormat.folder` + `planFormat.file`), from a `planFromArgs` skill argument, and from reports through `set_workflow_plan` and `<endpoint dir>/plan-runs/<row id>.json`; cleared by `clearsPlan`;
@@ -766,7 +780,8 @@ type TriggerDecl =
   | { skill: string; from?: string[]; when?: PredicateDecl[]; clearsPlan?: true; planFromArgs?: true }
   | { step: string; from?: string[]; when?: PredicateDecl[] }
   | { event: string; from?: string[]; when?: PredicateDecl[]; clearsPlan?: true };
-type PredicateDecl = 'idle' | 'busy' | 'planRead' | 'planHasTasks' | 'planOpen' | { counterRose: string };
+type PredicateDecl = 'idle' | 'busy' | 'planRead' | 'planHasTasks' | 'planOpen' | 'planStarted'
+  | { counterRose: string } | { not: PredicateDecl };
 interface CounterDecl { counts: string; resetOn: 'claim' }
 interface ActivityDecl { word: string; tone: ActivityTone; emphasis?: RowEmphasis }
 interface ActionDecl {

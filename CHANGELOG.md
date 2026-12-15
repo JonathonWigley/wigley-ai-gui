@@ -10,6 +10,23 @@ changes for the user.
 
 - The chat self-test passes again: it checks its form the way a chat session now gets one, opened at once, then collected after the app's wake.
 
+## 1.91.0 — 2026-12-15
+
+### Added
+
+- Workflow triggers in `auri.json` take a `planStarted` predicate (a plan box is ticked) and `{ "not": <predicate> }`, so a workflow can send a started plan straight back to make.
+
+### Fixed
+
+- A plugin's `auri.json` section the running app refuses, or a file it cannot load, keeps serving that plugin's last good copy for the app run, so a plugin written for a newer app no longer switches its workflows off.
+
+## 1.90.0 — 2026-12-15
+
+### Removed
+
+- The forms page's notices stop is gone, and a form that still sends notices is refused.
+- The Factory tab shows only its cards: the notice list and its Revert are gone.
+
 ## 1.89.0 — 2026-12-15
 
 ### Changed

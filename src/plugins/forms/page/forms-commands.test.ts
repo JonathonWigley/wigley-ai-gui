@@ -16,7 +16,6 @@ import type {
   Finding,
   FormsScreen,
   ItemAnswer,
-  Notice,
   Question,
   RoundEnd,
 } from '../contract';
@@ -35,7 +34,6 @@ import {
   finding,
   BLIND,
   initialState,
-  notice,
   presentedRound,
   probedRound,
   questionAnswers,
@@ -68,15 +66,13 @@ function editorOf(box: BoxRef): TextEditor {
 }
 
 // Rail: `findings`, then `questions`, by default Alpha and Beta (0 and 1
-// with no findings), then the notices stop (2 by default).
+// with no findings).
 function setup(
   findings: Finding[] = [],
   questions: Question[] = [question('Alpha'), question('Beta')],
-  notices: Notice[] = [notice('Heads up')],
   start: FormsState = initialState(
     [
       presentedRound('r1', {
-        notices,
         findings,
         questions,
       }),
@@ -209,12 +205,6 @@ const reason2: BoxRef = {
   roundId: 'r1',
   target: { field: 'dontAskReason', item: { kind: 'question', index: 2 } },
 };
-const commentOn = (notice: number): BoxRef => ({
-  roundId: 'r1',
-  target: { field: 'comment', item: { kind: 'notice', index: notice } },
-});
-
-const twoNotices = [notice('Heads up'), notice('Also')];
 
 // Runs a table row's command, with its argument when it takes one.
 function runRow(run: ReturnType<typeof setup>['run'], row: TableRun) {
@@ -283,8 +273,8 @@ describe('formsCommandHandlers', () => {
       logs: [],
     },
     {
-      name: 'a pick on the notices stop, which changes nothing',
-      before: ['nextItem', 'nextItem'],
+      name: 'a pick on a question marked not applicable, which changes nothing',
+      before: ['toggleNotApplicable'],
       command: { command: 'choose', arg: 1 },
       logs: [],
     },
@@ -372,339 +362,6 @@ describe('formsCommandHandlers', () => {
     expect(round().focus).toBe(1);
     expect(focused).toEqual([notes2]);
   });
-
-  it.each([
-    {
-      case: 'leaves the box with the cursor line closed',
-      open: [1],
-      focused: [],
-      leaves: 1,
-    },
-    {
-      case: "focuses the cursor line's comment box with it open",
-      open: [1, 2],
-      focused: [commentOn(2)],
-      leaves: 0,
-    },
-  ])(
-    'moving by item from a box onto the notices stop $case',
-    ({ open, focused: expectedFocused, leaves: expectedLeaves }) => {
-      const { run, store, round, focused, leaves } = setup(
-        [],
-        undefined,
-        twoNotices,
-      );
-      // The cursor on line 2, then back on Beta.
-      store.dispatch({ type: 'focusNotice', notice: 2 });
-      store.dispatch({ type: 'focusItem', item: 1 });
-      for (const notice of open) {
-        store.dispatch({ type: 'toggleNotice', notice });
-      }
-
-      run('nextItem', { editor: editorOf(notes2) });
-
-      expect(round().focus).toBe(2);
-      expect(focused).toEqual(expectedFocused);
-      expect(leaves()).toBe(expectedLeaves);
-    },
-  );
-
-  it.each<{
-    name: string;
-    before: TableRun[];
-    command: TableRun;
-    noticeLine: number;
-    openNotices: boolean[];
-    focus: number;
-    focused?: BoxRef[];
-    logs: string[];
-  }>([
-    {
-      name: 'nextLine on line 1 moves the cursor to line 2',
-      before: [],
-      command: 'nextLine',
-      noticeLine: 2,
-      openNotices: [false, false],
-      focus: 2,
-      logs: ['line cursor on notice 2'],
-    },
-    {
-      name: 'nextLine on line 2 changes nothing',
-      before: ['nextLine'],
-      command: 'nextLine',
-      noticeLine: 2,
-      openNotices: [false, false],
-      focus: 2,
-      logs: [],
-    },
-    {
-      name: 'prevLine on line 2 moves the cursor to line 1',
-      before: ['nextLine'],
-      command: 'prevLine',
-      noticeLine: 1,
-      openNotices: [false, false],
-      focus: 2,
-      logs: ['line cursor on notice 1'],
-    },
-    {
-      name: 'prevLine on line 1 moves to Beta',
-      before: [],
-      command: 'prevLine',
-      noticeLine: 1,
-      openNotices: [false, false],
-      focus: 1,
-      logs: [],
-    },
-    {
-      name: 'toggleNotice opens the cursor line',
-      before: [],
-      command: 'toggleNotice',
-      noticeLine: 1,
-      openNotices: [true, false],
-      focus: 2,
-      logs: ['opened notice 1'],
-    },
-    {
-      name: 'toggleNotice again closes it',
-      before: ['toggleNotice'],
-      command: 'toggleNotice',
-      noticeLine: 1,
-      openNotices: [false, false],
-      focus: 2,
-      logs: ['closed notice 1'],
-    },
-    {
-      name: 'toggleNotice on line 2 opens line 2',
-      before: ['nextLine'],
-      command: 'toggleNotice',
-      noticeLine: 2,
-      openNotices: [false, true],
-      focus: 2,
-      logs: ['opened notice 2'],
-    },
-    {
-      name: 'acceptRecommendation opens the cursor line',
-      before: [],
-      command: 'acceptRecommendation',
-      noticeLine: 1,
-      openNotices: [true, false],
-      focus: 2,
-      logs: ['opened notice 1'],
-    },
-    {
-      name: 'acceptRecommendation on line 2 opens line 2',
-      before: ['nextLine'],
-      command: 'acceptRecommendation',
-      noticeLine: 2,
-      openNotices: [false, true],
-      focus: 2,
-      logs: ['opened notice 2'],
-    },
-    {
-      name: 'editNotes with line 1 closed opens it and focuses its box',
-      before: [],
-      command: 'editNotes',
-      noticeLine: 1,
-      openNotices: [true, false],
-      focus: 2,
-      focused: [commentOn(1)],
-      logs: ['opened notice 1'],
-    },
-    {
-      name: 'editNotes with line 1 open focuses its box',
-      before: ['toggleNotice'],
-      command: 'editNotes',
-      noticeLine: 1,
-      openNotices: [true, false],
-      focus: 2,
-      focused: [commentOn(1)],
-      logs: [],
-    },
-    {
-      name: 'editNotes with lines 1 and 2 open and the cursor on 2 focuses box 2',
-      before: ['toggleNotice', 'nextLine', 'toggleNotice'],
-      command: 'editNotes',
-      noticeLine: 2,
-      openNotices: [true, true],
-      focus: 2,
-      focused: [commentOn(2)],
-      logs: [],
-    },
-    {
-      name: 'editNotes under the review with line 1 open focuses no box',
-      before: ['toggleNotice', 'openReview'],
-      command: 'editNotes',
-      noticeLine: 1,
-      openNotices: [true, false],
-      focus: 2,
-      logs: [],
-    },
-    {
-      name: 'choose 1 changes nothing',
-      before: [],
-      command: { command: 'choose', arg: 1 },
-      noticeLine: 1,
-      openNotices: [false, false],
-      focus: 2,
-      logs: [],
-    },
-  ])(
-    'on the notices stop: $name',
-    ({
-      before,
-      command,
-      noticeLine,
-      openNotices,
-      focus,
-      focused: expectedFocused = [],
-      logs: expectedLogs,
-    }) => {
-      const { run, store, round, focused, focusOptions, logs } = setup(
-        [],
-        undefined,
-        twoNotices,
-      );
-      store.dispatch({ type: 'focusItem', item: 2 });
-      for (const each of before) {
-        runRow(run, each);
-      }
-      logs.length = 0;
-
-      runRow(run, command);
-
-      expect(round()).toMatchObject({ noticeLine, openNotices, focus });
-      expect(focused).toEqual(expectedFocused);
-      expect(focusOptions).toEqual(
-        expectedFocused.map(() => ({ insertAtEnd: true })),
-      );
-      expect(logs).toEqual(expectedLogs);
-    },
-  );
-
-  it.each<{ name: string; from: number; command: FormsCommand; focus: number }>(
-    [
-      {
-        name: 'nextLine on Alpha moves to Beta',
-        from: 0,
-        command: 'nextLine',
-        focus: 1,
-      },
-      {
-        name: 'prevLine on Beta moves to Alpha',
-        from: 1,
-        command: 'prevLine',
-        focus: 0,
-      },
-      {
-        name: 'toggleNotice on Alpha changes nothing',
-        from: 0,
-        command: 'toggleNotice',
-        focus: 0,
-      },
-    ],
-  )(
-    'nextLine and prevLine off the notices stop act as nextItem and prevItem: $name',
-    ({ from, command, focus }) => {
-      const { run, store, round, logs } = setup();
-      store.dispatch({ type: 'focusItem', item: from });
-
-      run(command);
-
-      expect(round()).toMatchObject({ focus, openNotices: [false] });
-      expect(logs).toEqual([]);
-    },
-  );
-
-  // From Alpha, rail position 0; a null `focus` is focus left where it was.
-  it.each<{
-    name: string;
-    command: 'toggleNoticeAt' | 'focusNoticeAt';
-    view: 'forms' | 'review';
-    notice: number;
-    noticeLine: number;
-    openNotices: boolean[];
-    focus: number | null;
-    logs: string[];
-  }>([
-    {
-      name: 'toggleNoticeAt notice 2 moves the cursor onto it and opens it',
-      command: 'toggleNoticeAt',
-      view: 'forms',
-      notice: 2,
-      noticeLine: 2,
-      openNotices: [false, true],
-      focus: 2,
-      logs: ['opened notice 2'],
-    },
-    {
-      name: 'toggleNoticeAt under the review changes nothing',
-      command: 'toggleNoticeAt',
-      view: 'review',
-      notice: 2,
-      noticeLine: 1,
-      openNotices: [false, false],
-      focus: null,
-      logs: [],
-    },
-    {
-      name: 'toggleNoticeAt logs a notice the round lacks',
-      command: 'toggleNoticeAt',
-      view: 'forms',
-      notice: 3,
-      noticeLine: 1,
-      openNotices: [false, false],
-      focus: null,
-      logs: ['no notice 3'],
-    },
-    {
-      name: 'focusNoticeAt notice 2 moves the cursor onto it and leaves it closed',
-      command: 'focusNoticeAt',
-      view: 'forms',
-      notice: 2,
-      noticeLine: 2,
-      openNotices: [false, false],
-      focus: 2,
-      logs: [],
-    },
-    {
-      name: 'focusNoticeAt logs a notice the round lacks',
-      command: 'focusNoticeAt',
-      view: 'forms',
-      notice: 3,
-      noticeLine: 1,
-      openNotices: [false, false],
-      focus: null,
-      logs: ['no notice 3'],
-    },
-  ])(
-    'notice At commands: $name',
-    ({
-      command,
-      view,
-      notice,
-      noticeLine,
-      openNotices,
-      focus,
-      logs: expectedLogs,
-    }) => {
-      const { run, store, round, logs } = setup([], undefined, twoNotices);
-      store.dispatch({ type: 'focusItem', item: 0 });
-      if (view === 'review') {
-        run('openReview');
-      }
-      const focusBefore = round().focus;
-      logs.length = 0;
-
-      run(command, { arg: notice });
-
-      expect(round()).toMatchObject({
-        noticeLine,
-        openNotices,
-        focus: focus ?? focusBefore,
-      });
-      expect(logs).toEqual(expectedLogs);
-    },
-  );
 
   it('moves items without focusing a box from the page', () => {
     const { run, focused } = setup();
@@ -1024,8 +681,8 @@ describe('formsCommandHandlers', () => {
     },
   );
 
-  // Rail: question 1 (0), question 2 (1), the notices stop (2); the box
-  // focused sits on question 1, and each command names question 2.
+  // Rail: question 1 (0), question 2 (1); the box focused sits on question 1,
+  // and each command names question 2.
   it.each<{
     command: FormsCommand;
     arg: unknown;
@@ -1103,7 +760,7 @@ describe('formsCommandHandlers', () => {
   // pick; the agent recommends choice 2, so a pick of 1 offers Keep.
   describe('keep commands', () => {
     const probedSetup = (pick: number) => {
-      const test = setup([], [], [], probedRound(BLIND, 1, 2));
+      const test = setup([], [], probedRound(BLIND, 1, 2));
       test.store.dispatch({ type: 'focusItem', item: 1 });
       test.store.dispatch({ type: 'choose', number: pick });
       test.store.dispatch({ type: 'focusItem', item: 0 });
@@ -1241,8 +898,7 @@ describe('formsCommandHandlers', () => {
     expect(focused).toEqual([reason2]);
   });
 
-  // Rail: question 1 (0), question 2 (1), the notices stop (2); question 2 is
-  // review row 1.
+  // Rail: question 1 (0), question 2 (1); question 2 is review row 1.
   it.each<{
     name: string;
     before: (FormsCommand | FormsAction)[];
@@ -1266,14 +922,6 @@ describe('formsCommandHandlers', () => {
       view: 'forms',
       focus: 1,
       logs: ['jumped to question 2'],
-    },
-    {
-      name: 'the review shows the notices page',
-      before: [{ type: 'focusItem', item: 1 }, 'openReview'],
-      position: 2,
-      view: 'forms',
-      focus: 2,
-      logs: ['jumped to notices'],
     },
     {
       name: 'the confirm does nothing',
@@ -1432,7 +1080,6 @@ describe('the form tab commands', () => {
     },
   ])('$name', ({ start, before, command, arg, logs: expected, active }) => {
     const { store, run, logs, focused, round } = setup(
-      undefined,
       undefined,
       undefined,
       start(),

@@ -74,7 +74,6 @@ const QUESTION: KitQuestionCardInput = {
   recommendAction: null,
   actionReasons: null,
   choices: [{ label: 'Main', recommended: true, reason: null, action: null }],
-  notices: [],
 };
 
 const MEMORY_REVIEW: MemoryReviewCardInput = {

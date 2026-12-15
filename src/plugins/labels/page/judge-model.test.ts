@@ -85,12 +85,6 @@ const PLAIN_QUESTION: EvidenceFormItem = {
   actionReasons: null,
   choices: [],
 };
-const NOTICE: EvidenceFormItem = {
-  kind: 'notice',
-  badge: 'Decided',
-  title: 'Kept it',
-  context: 'Why',
-};
 
 describe('conversationEntries', () => {
   it.each([
@@ -187,9 +181,9 @@ describe('conversationEntries', () => {
     },
   );
 
-  it('conversationEntries_MapsEvidence_AFormKeepsEveryQuestionNoticeAndField', () => {
+  it('conversationEntries_MapsEvidence_AFormKeepsEveryQuestionAndField', () => {
     const [entry] = conversationEntries(
-      [item(1, 'question', { form: [QUESTION, NOTICE, PLAIN_QUESTION] })],
+      [item(1, 'question', { form: [QUESTION, PLAIN_QUESTION] })],
       'grade',
     );
 
@@ -214,7 +208,6 @@ describe('conversationEntries', () => {
           },
           { headline: 'Go on?' },
         ],
-        notices: [{ badge: 'Decided', title: 'Kept it', context: 'Why' }],
       },
     });
   });

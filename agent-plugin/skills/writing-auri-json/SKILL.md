@@ -98,7 +98,7 @@ where a claim lands, and each stage that `finishes`, where a re-claim starts a n
 
 **Events** — `turnEnded`, `planChanged`, `planGone`, `fileWritten` (the main agent's file write inside one of the session's work folders), or any name an `event` action or a `launch` action's `then` sends.
 
-**Predicates** — `idle`, `busy`, `planRead`, `planHasTasks`, `planOpen`, `{ "counterRose": "<plan counter>" }`.
+**Predicates** — `idle`, `busy`, `planRead`, `planHasTasks`, `planOpen`, `planStarted` (a box is ticked), `{ "counterRose": "<plan counter>" }`, and `{ "not": <predicate> }` (an object with that one key; it nests), which holds when its predicate does not, so a `not` of a plan predicate holds while the plan is unread.
 
 **Actions** — `{ "kind", "label", "text"?, "event"?, "then"?, "keyOnly"?, "risky"?, "key"?, "available"?, "enabled"? }`.
 `send` sends `text`; `clearAndSend` clears the session first; `launch` starts a new session with `text`; `openPlan`

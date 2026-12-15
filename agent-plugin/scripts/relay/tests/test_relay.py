@@ -52,8 +52,7 @@ ROUND_REFUSED = (
     "on each call. If the refusal comes back, tell the user the app's reason. When the reason is a protocol mismatch, "
     "the user updates the app, which carries the auri plugin, so both speak one relay protocol.")
 ROUND_NOT_STARTED = {"outcome": "needs_manual_open", "summary": "The wigley-ai-gui app could not be started: boom",
-                     "next": ROUND_NOT_STARTED_NEXT, "answers": [], "memory_reviews": [], "findings": [],
-                     "notices": []}
+                     "next": ROUND_NOT_STARTED_NEXT, "answers": [], "memory_reviews": [], "findings": []}
 PRIMER_NOT_STARTED = {"outcome": "needs_manual_open", "summary": "The wigley-ai-gui app could not be started: boom",
                       "next": PRIMER_NOT_STARTED_NEXT}
 AUDIO_PICKER_NOT_STARTED = {"outcome": "needs_manual_open",

@@ -59,6 +59,7 @@ export const NAMED_PREDICATES = [
   'planRead',
   'planHasTasks',
   'planOpen',
+  'planStarted',
 ] as const;
 export const ACTION_KINDS = [
   'send',
@@ -153,7 +154,8 @@ export type TriggerDecl =
 
 export type PredicateDecl =
   | (typeof NAMED_PREDICATES)[number]
-  | { counterRose: string };
+  | { counterRose: string }
+  | { not: PredicateDecl };
 
 export interface CounterDecl {
   counts: string;

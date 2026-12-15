@@ -60,6 +60,20 @@ interface Feature {
   problems: Map<number, ConfigProblem>;
 }
 
+// A section a reader accepted, and the source it was read from.
+interface HeldSection {
+  section: unknown;
+  source: ContributionSource;
+}
+
+// What one source serves for a key: its strategy, its section problem, and
+// the section to hold as the plugin's last good copy.
+interface Served {
+  strategy?: Strategy<unknown>;
+  problem?: ConfigProblem;
+  accepted?: HeldSection;
+}
+
 const OWN_KEYS = ['version', '$schema'];
 
 // The section problem text: one line per reason, a reason starting with `[` or
@@ -76,6 +90,102 @@ function sectionMessage(
       return `${pluginName}: ${key}${joiner}${reason}`;
     })
     .join('\n');
+}
+
+// The strategy `reader` accepts from `section`, or the reasons it refused it
+// or threw.
+function readSection(
+  reader: FeatureReader<unknown>,
+  section: unknown,
+  source: ContributionSource,
+): { strategy: Strategy<unknown> } | { reasons: readonly string[] } {
+  try {
+    const result = reader.read(section, source);
+    if (result.ok) {
+      return {
+        strategy: {
+          id: source.pluginName,
+          label: strategyLabel(section, source.pluginName),
+          source,
+          value: result.value,
+        },
+      };
+    }
+    return {
+      reasons: result.reasons.length === 0 ? ['refused'] : result.reasons,
+    };
+  } catch (error) {
+    return { reasons: [`reader failed: ${errorText(error)}`] };
+  }
+}
+
+// The strategy `reader` accepts from the held section, as read from its held
+// source.
+function readLastGood(
+  reader: FeatureReader<unknown>,
+  held: HeldSection | undefined,
+): Strategy<unknown> | undefined {
+  if (held === undefined) {
+    return undefined;
+  }
+  const read = readSection(reader, held.section, held.source);
+  return 'strategy' in read ? read.strategy : undefined;
+}
+
+// What `parsedSource` serves for `key` through `reader`, given the plugin's
+// held last good section.
+function serveSource(
+  key: FeatureKey,
+  reader: FeatureReader<unknown>,
+  { source, file, parsed }: ParsedSource,
+  held: HeldSection | undefined,
+): Served {
+  if ('problem' in parsed) {
+    return { strategy: readLastGood(reader, held) };
+  }
+  if (!Object.hasOwn(parsed.sections, key)) {
+    return {};
+  }
+  const section = parsed.sections[key];
+  const read = readSection(reader, section, source);
+  if ('strategy' in read) {
+    return { strategy: read.strategy, accepted: { section, source } };
+  }
+  const message = sectionMessage(source.pluginName, key, read.reasons);
+  const lastGood = readLastGood(reader, held);
+  if (lastGood === undefined) {
+    return { problem: { file, message } };
+  }
+  return {
+    strategy: lastGood,
+    problem: {
+      file,
+      message: `${message}\n${source.pluginName}: ${key}: serving the last good copy`,
+    },
+  };
+}
+
+// Drops each held section whose plugin left the scan or loads its file
+// without that section.
+function dropLastGoodLeftOut(
+  heldSections: Map<FeatureKey, Map<string, HeldSection>>,
+  sources: readonly ParsedSource[],
+): void {
+  for (const [key, held] of heldSections) {
+    for (const pluginName of held.keys()) {
+      const pluginSources = sources.filter(
+        ({ source }) => source.pluginName === pluginName,
+      );
+      const leftTheScan = pluginSources.length === 0;
+      const loadsWithoutSection = pluginSources.some(
+        ({ parsed }) =>
+          'sections' in parsed && !Object.hasOwn(parsed.sections, key),
+      );
+      if (leftTheScan || loadsWithoutSection) {
+        held.delete(pluginName);
+      }
+    }
+  }
 }
 
 // The file's top-level object, or the problem that keeps every section out.
@@ -114,6 +224,8 @@ export function createRegistry(deps: RegistryDeps): Registry {
   const { slot, paths, log, setProblems } = deps;
   let sources: ParsedSource[] = [];
   const features = new Map<FeatureKey, Feature>();
+  // Each plugin's last good section per key, kept across a feature's dispose.
+  const heldSections = new Map<FeatureKey, Map<string, HeldSection>>();
   const listeners = new Map<
     FeatureKey,
     Set<(strategies: readonly Strategy<unknown>[]) => void>
@@ -142,36 +254,29 @@ export function createRegistry(deps: RegistryDeps): Registry {
     }
   };
 
-  // Runs `key`'s reader over every source holding its section, and serves
-  // the strategies when their JSON changed or `isNew`.
+  // Serves what every source serves for `key`, when its JSON changed or `isNew`.
   const evaluate = (key: FeatureKey, feature: Feature, isNew: boolean) => {
     const strategies: Strategy<unknown>[] = [];
+    const held = heldSections.get(key) ?? new Map<string, HeldSection>();
+    heldSections.set(key, held);
     feature.problems = new Map();
-    sources.forEach(({ source, file, parsed }, index) => {
-      if (!('sections' in parsed) || !Object.hasOwn(parsed.sections, key)) {
-        return;
+    sources.forEach((parsedSource, index) => {
+      const { pluginName } = parsedSource.source;
+      const served = serveSource(
+        key,
+        feature.reader,
+        parsedSource,
+        held.get(pluginName),
+      );
+      if (served.accepted !== undefined) {
+        held.set(pluginName, served.accepted);
       }
-      const section = parsed.sections[key];
-      let reasons: readonly string[];
-      try {
-        const result = feature.reader.read(section, source);
-        if (result.ok) {
-          strategies.push({
-            id: source.pluginName,
-            label: strategyLabel(section, source.pluginName),
-            source,
-            value: result.value,
-          });
-          return;
-        }
-        reasons = result.reasons.length === 0 ? ['refused'] : result.reasons;
-      } catch (error) {
-        reasons = [`reader failed: ${errorText(error)}`];
+      if (served.strategy !== undefined) {
+        strategies.push(served.strategy);
       }
-      feature.problems.set(index, {
-        file,
-        message: sectionMessage(source.pluginName, key, reasons),
-      });
+      if (served.problem !== undefined) {
+        feature.problems.set(index, served.problem);
+      }
     });
     const json = JSON.stringify(strategies);
     if (!isNew && json === feature.json) {
@@ -208,6 +313,7 @@ export function createRegistry(deps: RegistryDeps): Registry {
           }
         }
       }
+      dropLastGoodLeftOut(heldSections, sources);
       for (const [key, feature] of features) {
         evaluate(key, feature, false);
       }

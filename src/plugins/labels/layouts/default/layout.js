@@ -370,30 +370,15 @@ function rewording(block, kit, segments) {
 }
 
 /**
- * A form the agent sent: a question card per question, the notices on the
- * last; with no question, one card headed by the notices' count.
+ * A form the agent sent: a question card per question.
  * @param {HTMLElement} parent
  * @param {import('../layout').LabelsKit} kit
  * @param {import('../layout').FormInput} form
  */
 function formCards(parent, kit, form) {
-  const { questions, notices } = form;
-  if (questions.length === 0) {
-    kit.questionCard(parent, {
-      headline: notices.length === 1 ? '1 notice' : `${notices.length} notices`,
-      context: '',
-      rationale: null,
-      recommendAction: null,
-      actionReasons: null,
-      choices: [],
-      notices,
-    });
-    return;
+  for (const question of form.questions) {
+    kit.questionCard(parent, question);
   }
-  questions.forEach((question, index) => {
-    const isLast = index === questions.length - 1;
-    kit.questionCard(parent, { ...question, notices: isLast ? notices : [] });
-  });
 }
 
 /**

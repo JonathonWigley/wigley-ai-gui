@@ -227,8 +227,8 @@ tool's contribution declares its answer and whether it replays, through `contrib
 
 | Tool | Answer | Replays |
 |---|---|---|
-| `ask_round` | no round shown: take each item's recommended pick (planned in `remove-notices`, not built yet: no list of the picks) | no |
-| `open_audio_picker` | no picker shown: take each moment's recommended candidate (planned in `remove-notices`, not built yet: no list of the picks) | no |
+| `ask_round` | no round shown: take each item's recommended pick, listed nowhere | no |
+| `open_audio_picker` | no picker shown: take each moment's recommended candidate, listed nowhere | no |
 | `collect_last_round`, `open_primer`, `collect_last_primer`, `collect_last_audio_picker` | did not run | no |
 | `permission_prompt` | a deny: the run's permission mode does not allow this tool | no |
 | `show_live_view`, `hide_live_view` | no stream: carry on without it | no |

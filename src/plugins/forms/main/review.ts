@@ -345,13 +345,11 @@ export function answerCopyText(
 }
 
 // One `Settled:` line per item the reviewer settled, in sent order: the
-// item's number and title in the round the owner sent, its pick, its source,
-// and the user's comment on its notice in `body` when it is not blank, the
-// source and comment on one line.
+// item's number and title in the round the owner sent, its pick and its
+// source.
 function settledLinesOf(
   kinds: readonly MainItemKind[],
   settled: readonly SettledItem[],
-  body: FormBody,
 ): string[] {
   return settled.map((settle) => {
     const kind = kinds.find((known) => known.spec.id === settle.kind);
@@ -364,14 +362,9 @@ function settledLinesOf(
     const pick = answeredPick(
       resultFields(kind.result(settle.item, settle.entry)),
     );
-    const comment =
-      body.notice_comments.find((entry) => entry.index === settle.notice)
-        ?.comment ?? '';
-    const commented =
-      comment.trim() === '' ? '' : `; the user commented: ${oneLine(comment)}`;
     return (
       `- ${kind.noun} ${settle.index} "${title}" ` +
-      `→ ${pick} (source: ${oneLine(cite)})${commented}`
+      `→ ${pick} (source: ${oneLine(cite)})`
     );
   });
 }
@@ -397,12 +390,11 @@ function returnedLineOf(
 }
 
 // The message a reviewing session gets when the user's answers to the owner's
-// round are held for it, the `after-user` hand-off: the user's picks `parts`
-// as the answer copy reads them, the form note of `body`, the items `returned`
+// round are held for it, the `after-user` hand-off: the user's picks `parts` as
+// the answer copy reads them, the form note of `body`, the items `returned`
 // names when the reviewer had returned the round, the items the reviewer
-// settled with the user's comments on their notices, the route's `after-user`
-// hook lines and the tools to call next. `round`, `parts`, `body` and
-// `returned` are the whole round's (wholeOf).
+// settled, the route's `after-user` hook lines and the tools to call next.
+// `round`, `parts`, `body` and `returned` are the whole round's (wholeOf).
 export function answersHandOffText(
   kinds: readonly MainItemKind[],
   hand: HandOff & {
@@ -414,11 +406,7 @@ export function answersHandOffText(
   const answerLines = hand.parts.map((part) => `- ${part}`);
   const returnedLine = returnedLineOf(kinds, hand.returned);
   const { note } = hand.body;
-  const settledLines = settledLinesOf(
-    kinds,
-    hand.round.settled ?? [],
-    hand.body,
-  );
+  const settledLines = settledLinesOf(kinds, hand.round.settled ?? []);
   const write = (answers: readonly string[]) =>
     [
       `The user answered the form from "${hand.ownerTitle}" (row ` +
