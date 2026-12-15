@@ -104,7 +104,7 @@ Critical path: 01 → 02 → 03
 
 ### Wave 3
 - [x] [Doc re-read](03-doc-re-read.md) — after 01, 02
-- [ ] [Final verification](04-final-verification.md)
+- [x] [Final verification](04-final-verification.md)
 
 ## Run log
 
@@ -114,6 +114,7 @@ Review base: 2b716aad4
 - 01 · deep · 5a05bf235 · diff read: Produces reason on AgentFormSettle present; settledRound requireReason live/replay split; typecheck passed · concerns: formatter not run; forms SKILL.md and manager.md settle lines left to 03; replay-without-reason test sits in round-type.test.ts, not form-service.test.ts
 - 02 · standard (compile error back on standard) · 5d2f71c98, c1f6a3e99 · diff read: MemoryReviewCardInput without record in both files, builders stop passing it, doc lines rewritten; typecheck passed after the quoting fix · concerns: doc wording beside the Record block's Possibly stale tag chosen by implementer
 - 03 · standard · 8d974495e · diff read against 01 and 02: planned marks gone (grep forms-no-ids in agent-plugin empty), settle lines name cite and reason, record bullet says the card does not draw it; npm run lint passed · concerns: none
+- 04 · main agent (no playtest subagent: two filtered self-test runs) · 8f888e8a9 · selftest --plugin forms,factory: every forms and factory step passed but one pre-existing gallery fit check (tool-row and finding-card diff samples, untouched in range); factory-memory-review.png Record block shows only Possibly stale; forms-preview-memory-review.png stops above the Record block, covered by memoryReviewCard_Record_DrawsOnlyPossiblyStale; dropped: notice text and tags row, pinned by tests · concerns: gallery minimum-width fit failure pre-existing, outside this change
 ### Contract changes
 ### Rulings
 - forms-tools.golden.txt snapshot updated by hand for the new schema — mcp-wording.test.ts compares it — snapshot test fails if wrong · group 01 · group 01
@@ -122,6 +123,8 @@ Review base: 2b716aad4
 - implementation review · 12f0919d5 · NEEDS FIXES (5 determined findings, 1 recommendation taken)
 - fix range after implementation review · tier Low — string, doc and snapshot edits, one refusal message; no re-review
 ### Test gate
+- Medium — a public tool contract (pass_round settle) and the saved-form reader change · round, round-type, start, review, mcp-wording (published tools snapshot), form-store, form-service (saved settle read and replay), memory-review-card shared and forms kind, base-kit, factory-model (card input), readme-coverage (README tool list), relay Python unittest (README sits beside relay) · skipped: whole vitest suite (tier allows picks) · known: none · 12 files 1433 tests passed, type tests clean; relay 117 tests OK (3 skipped)
+- live: selftest forms,factory — 1 failure, ␣zg fits the minimum width (tool-row input/result and finding-card diff samples overflow 168/294px), pre-existing: no file drawing those samples is in the range
 
 ## Hand-off
 
