@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.91.1 — 2026-12-15
+
 ### Fixed
 
 - The chat self-test passes again: it checks its form the way a chat session now gets one, opened at once, then collected after the app's wake.
