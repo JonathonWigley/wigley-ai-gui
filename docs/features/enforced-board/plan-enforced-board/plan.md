@@ -399,6 +399,8 @@ Review base: 6672b94c5
 - Round 1 at cbcef9eed: 8 lanes, NEEDS FIXES, 60 findings (16 Important, 44 Minor) + 1 pre-existing; report scratchpad review-cbcef9eedb962e89e6cdea6da05ed07a1985326c.md; every recommendation taken per WigleyRepos.md § Review; no lead-applied edits (all fixes through subagents)
 - Fix cycle 1: app 8349a001e..5bed31385 (8dfba04eb, d26c6fc69, cf4045300, 5bed31385) plus prose-only 1aad0fda0; ai 8d31b293d..c76d45ab5. Risk High (background push and pusher fork, stop gating and wake rules, run starts, capture timing): re-review, correctness lane only.
 - Fix cycle 2: app c9792694e..d4a8fca87, ai b52c8aafd. Risk High (workflow trigger and fold signal contract, resumed-work plan read, stop-report wake): re-review, correctness lane only. Repeats board#1 (link skip on stale read) and wm#1 (restart run start) sent to the user, form 1797310614-7f7b3c1d.
+### Test gate
+- ed5b23b73 + ai 5d4cfc10b: npm test 25329/25330 (node-files watch_TempFileEvent timing test fails under full load twice, passes alone 73/73; src/main/files untouched by the run); typecheck OK; lint OK (warnings only); agent-plugin pytests 12 suites OK; store-git 38, intake 66, decision 77, research 58, wigley-push 55, retro 410 OK. Typecheck error in chat-sessions.test table fixed in ed5b23b73.
 
 ## Hand-off
 
