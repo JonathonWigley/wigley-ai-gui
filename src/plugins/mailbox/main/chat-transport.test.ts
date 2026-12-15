@@ -66,6 +66,7 @@ function owed(
               kind: 'worker-stopped',
               worker: stoppedWorker('row-w1'),
               needsManager: true,
+              terminal: null,
               waitingOn: null,
             }
           : null,

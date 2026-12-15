@@ -81,6 +81,7 @@ function eventMessage(id: number, at: number): MailMessage {
       kind: 'worker-stopped',
       worker: stoppedWorker('row-w1'),
       needsManager: false,
+      terminal: null,
       waitingOn: 'own-work',
     },
   });

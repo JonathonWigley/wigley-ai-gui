@@ -97,7 +97,7 @@ import { MANAGERS_FILE } from './managers-store';
 import { taggedNote, UNTAGGED_NOTE } from './role-notes';
 import { standingChangedNote, standingRereadNote } from './standing-notes';
 import { managersMainPart } from './start';
-import { STOP_GATE_HOOK } from './stop-gate';
+import { SILENT_STOP_LINE, STOP_GATE_HOOK } from './stop-gate';
 import { releaseLine, workerNote, workerRereadNote } from './worker-note';
 
 const MANAGERS_PATH = `/data/managers/${MANAGERS_FILE}`;
@@ -1837,7 +1837,7 @@ describe('managersMainPart', () => {
           'm',
           'worker-stopped',
           expect.stringContaining(
-            '\nStop gate: let through after 1 nudge; missing: This work changed app and reported nothing',
+            `\nStop gate: let through after 1 nudge; missing: ${SILENT_STOP_LINE} (and 1 more)`,
           ),
         ],
       ],

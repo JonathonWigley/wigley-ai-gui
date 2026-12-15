@@ -3,12 +3,21 @@ import type { Delivery, EventData, MailKind } from '../contract';
 import { mailMessage, stoppedWorker } from './mail-store.test-support';
 import { deliveryOf } from './policy';
 
-function stopData(needsManager: boolean): EventData {
+function stopData(
+  fields: Pick<
+    Extract<EventData, { kind: 'worker-stopped' }>,
+    'needsManager' | 'terminal' | 'waitingOn'
+  >,
+): EventData {
+  return { kind: 'worker-stopped', worker: stoppedWorker('row-w1'), ...fields };
+}
+
+function endedData(needsManager: boolean): EventData {
   return {
-    kind: 'worker-stopped',
+    kind: 'worker-ended',
     worker: stoppedWorker('row-w1'),
     needsManager,
-    waitingOn: needsManager ? null : 'own-work',
+    terminal: needsManager ? null : { on: 'blocker', message: 7 },
   };
 }
 
@@ -31,16 +40,41 @@ describe('deliveryOf', () => {
     {
       kind: 'worker-stopped',
       copy: false,
-      data: stopData(true),
+      data: stopData({ needsManager: true, terminal: null, waitingOn: null }),
       expected: 'interrupt',
     },
     {
       kind: 'worker-stopped',
       copy: false,
-      data: stopData(false),
-      expected: 'record',
+      data: stopData({
+        needsManager: false,
+        terminal: { on: 'result', message: 41 },
+        waitingOn: null,
+      }),
+      expected: 'next-turn',
     },
-    { kind: 'worker-ended', copy: false, expected: 'interrupt' },
+    {
+      kind: 'worker-stopped',
+      copy: false,
+      data: stopData({
+        needsManager: false,
+        terminal: null,
+        waitingOn: 'own-work',
+      }),
+      expected: 'next-turn',
+    },
+    {
+      kind: 'worker-ended',
+      copy: false,
+      data: endedData(true),
+      expected: 'interrupt',
+    },
+    {
+      kind: 'worker-ended',
+      copy: false,
+      data: endedData(false),
+      expected: 'next-turn',
+    },
     { kind: 'worker-stalled', copy: false, expected: 'interrupt' },
     { kind: 'form-handoff', copy: false, expected: 'interrupt' },
     { kind: 'review-reminder', copy: false, expected: 'interrupt' },

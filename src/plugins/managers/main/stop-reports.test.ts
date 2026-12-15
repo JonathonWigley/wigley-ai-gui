@@ -15,8 +15,11 @@ import type { HeldRound } from '../../forms/contract';
 import type {
   GateOutcome,
   MailKind,
+  MailMessage,
+  RowMail,
   SendRequest,
   SendResult,
+  TerminalAction,
 } from '../../mailbox/contract';
 import {
   type SessionFlow,
@@ -28,6 +31,7 @@ import { createManagerHooks } from './hooks';
 import {
   createStopReports,
   lastReplyLines,
+  planHeldSince,
   type StopWait,
   stopReportText,
 } from './stop-reports';
@@ -60,6 +64,14 @@ function user(text: string): ChatEntry {
 
 const NOTE_LINE =
   'Follow your pinned manager rules. Then nudge the worker with send_message, kind answer, replyTo this event\'s id, to: ["row-w"], or ask the user with your own form.';
+
+const OPEN_FORM = { on: 'open-form' } as const;
+
+const PLAN_HOLD = { on: 'plan-hold' } as const;
+
+const RESULT_41: TerminalAction = { on: 'result', message: 41 };
+
+const BLOCKER_41: TerminalAction = { on: 'blocker', message: 41 };
 
 describe('lastReplyLines', () => {
   it.each([
@@ -106,6 +118,7 @@ describe('stopReportText', () => {
     given: string;
     how: 'idle' | 'rested';
     wait?: StopWait;
+    terminal?: TerminalAction | null;
     flow: Pick<SessionFlow, 'workflow' | 'stage'> | null;
     lines: string[];
     text: string;
@@ -132,12 +145,45 @@ describe('stopReportText', () => {
       text: `Worker "Docs audit" (row row-w, project wigley-agents) finished its turn.\nIts workflow is p:large at stage planReady.\nIts last reply ends:\n> Plan ready.\n${NOTE_LINE}`,
     },
     {
+      given: 'a finished turn after a result',
+      how: 'idle',
+      terminal: RESULT_41,
+      flow: { workflow: 'p:large', stage: 'planReady' },
+      lines: ['Done.'],
+      text: `Worker "Docs audit" (row row-w, project wigley-agents) finished its turn.\nIts workflow is p:large at stage planReady.\nIt sent you a result (#41) this turn.\nIts last reply ends:\n> Done.\n${NOTE_LINE}`,
+    },
+    {
       given: 'a finished turn waiting on its open form',
       how: 'idle',
-      wait: { on: 'open-form' },
+      terminal: OPEN_FORM,
       flow: { workflow: 'p:large', stage: 'planReady' },
       lines: ['Asked.'],
-      text: `Worker "Docs audit" (row row-w, project wigley-agents) finished its turn.\nIt waits on an open form of its own.\nIts workflow is p:large at stage planReady.\nIts last reply ends:\n> Asked.\n${NOTE_LINE}`,
+      text: `Worker "Docs audit" (row row-w, project wigley-agents) finished its turn.\nIts workflow is p:large at stage planReady.\nIt waits on an open form of its own.\nIts last reply ends:\n> Asked.\n${NOTE_LINE}`,
+    },
+    {
+      given: 'a finished turn whose plan is held',
+      how: 'idle',
+      terminal: PLAN_HOLD,
+      flow: null,
+      lines: ['Plan ready.'],
+      text: `Worker "Docs audit" (row row-w, project wigley-agents) finished its turn.\nIts plan is held for review.\nIts last reply ends:\n> Plan ready.\n${NOTE_LINE}`,
+    },
+    {
+      given: 'a finished turn with no terminal action',
+      how: 'idle',
+      terminal: null,
+      flow: null,
+      lines: ['Done.'],
+      text: `Worker "Docs audit" (row row-w, project wigley-agents) finished its turn.\nIt ended its turn with no result, blocker, question, open form or plan hold.\nIts last reply ends:\n> Done.\n${NOTE_LINE}`,
+    },
+    {
+      given: 'a finished turn waiting on its own work after a blocker',
+      how: 'idle',
+      wait: { on: 'own-work', running: 3 },
+      terminal: { on: 'blocker', message: 7 },
+      flow: null,
+      lines: ['Waiting.'],
+      text: `Worker "Docs audit" (row row-w, project wigley-agents) finished its turn.\nIt still waits on 3 subagents or background tasks of its own.\nIt sent you a blocker (#7) this turn.\nIts last reply ends:\n> Waiting.\n${NOTE_LINE}`,
     },
     {
       given: 'a finished turn waiting on its own work',
@@ -149,7 +195,7 @@ describe('stopReportText', () => {
     },
   ])(
     'stopReportText_HowAndLines: $given',
-    ({ how, wait, flow, lines, text }) => {
+    ({ how, wait, terminal, flow, lines, text }) => {
       expect(
         stopReportText({
           workerTitle: 'Docs audit',
@@ -157,6 +203,7 @@ describe('stopReportText', () => {
           project: 'wigley-agents',
           how,
           wait,
+          terminal,
           flow,
           lines,
           hookLines: [NOTE_LINE],
@@ -166,19 +213,30 @@ describe('stopReportText', () => {
   );
 });
 
-// A send, as [its recipients, its kind, its body, and what the event adds: whether a `worker-stopped` needs the
-// manager and what it waits on, or how long a `worker-stalled` waited and on how much; null for a `worker-ended`].
+// A send, as [its recipients, its kind, its body, and what the event adds: whether a `worker-stopped` or
+// `worker-ended` needs the manager, what ended the run and what a `worker-stopped` waits on, or how long a
+// `worker-stalled` waited and on how much].
 type SendCall = [string, MailKind, string, Record<string, unknown> | null];
 
 function callOf(request: SendRequest): SendCall {
   const { data } = request;
   let detail: Record<string, unknown> | null = null;
   if (data?.kind === 'worker-stopped') {
-    detail = { needsManager: data.needsManager, waitingOn: data.waitingOn };
+    detail = {
+      needsManager: data.needsManager,
+      terminal: data.terminal,
+      waitingOn: data.waitingOn,
+    };
+  } else if (data?.kind === 'worker-ended') {
+    detail = { needsManager: data.needsManager, terminal: data.terminal };
   } else if (data?.kind === 'worker-stalled') {
     detail = { minutes: data.minutes, running: data.running };
   }
   return [request.to.join(','), request.kind, request.body, detail];
+}
+
+function detailOf(request: SendRequest): SendCall[3] {
+  return callOf(request)[3];
 }
 
 function needsManager(body: string): SendCall {
@@ -186,21 +244,54 @@ function needsManager(body: string): SendCall {
     'row-m',
     'worker-stopped',
     body,
-    { needsManager: true, waitingOn: null },
+    { needsManager: true, terminal: null, waitingOn: null },
   ];
 }
 
-function waitsOn(body: string, on: 'open-form' | 'own-work'): SendCall {
+function answered(body: string, terminal: TerminalAction): SendCall {
   return [
     'row-m',
     'worker-stopped',
     body,
-    { needsManager: false, waitingOn: on },
+    { needsManager: false, terminal, waitingOn: null },
   ];
 }
 
-function ended(body: string): SendCall {
-  return ['row-m', 'worker-ended', body, null];
+function waitsOnOwnWork(
+  body: string,
+  terminal: TerminalAction | null = null,
+): SendCall {
+  return [
+    'row-m',
+    'worker-stopped',
+    body,
+    { needsManager: false, terminal, waitingOn: 'own-work' },
+  ];
+}
+
+function ended(
+  body: string,
+  needsTheManager = false,
+  terminal: TerminalAction | null = null,
+): SendCall {
+  return [
+    'row-m',
+    'worker-ended',
+    body,
+    { needsManager: needsTheManager, terminal },
+  ];
+}
+
+// A message the worker's main agent sent its manager.
+function workerMail(kind: MailKind, at: number, id = 41): RowMail {
+  const message = {
+    id,
+    at,
+    kind,
+    from: { agent: { rowId: 'row-w', agentId: null, title: 'Docs audit' } },
+    to: ['row-m'],
+  } as unknown as MailMessage;
+  return { message, receipts: [] };
 }
 
 // The fake clock's reading.
@@ -338,13 +429,24 @@ const BASE_REPORT = {
   hookLines: [NOTE_LINE],
 } as const;
 
-const REPORT = stopReportText(BASE_REPORT);
+const REPORT = stopReportText({ ...BASE_REPORT, terminal: null });
 
-const UNROUTED_REPORT = stopReportText({ ...BASE_REPORT, hookLines: [] });
+const UNROUTED_REPORT = stopReportText({
+  ...BASE_REPORT,
+  terminal: null,
+  hookLines: [],
+});
 
 const FLOW_REPORT = stopReportText({
   ...BASE_REPORT,
-  flow: { workflow: 'p:large', stage: 'planReady' },
+  terminal: null,
+  flow: PLAN_READY,
+});
+
+const PLAN_HOLD_FLOW_REPORT = stopReportText({
+  ...BASE_REPORT,
+  terminal: PLAN_HOLD,
+  flow: PLAN_READY,
 });
 
 const RESTED_REPORT = stopReportText({ ...BASE_REPORT, how: 'rested' });
@@ -355,14 +457,32 @@ const RESTED_FLOW_REPORT = stopReportText({
   flow: PLAN_READY,
 });
 
+const RESTED_SILENT_REPORT = stopReportText({
+  ...BASE_REPORT,
+  how: 'rested',
+  terminal: null,
+});
+
+const RESTED_OPEN_FORM_REPORT = stopReportText({
+  ...BASE_REPORT,
+  how: 'rested',
+  terminal: OPEN_FORM,
+});
+
 const OPEN_FORM_REPORT = stopReportText({
   ...BASE_REPORT,
-  wait: { on: 'open-form' },
+  terminal: OPEN_FORM,
 });
 
 const OWN_WORK_REPORT = stopReportText({
   ...BASE_REPORT,
   wait: { on: 'own-work', running: 2 },
+});
+
+const OWN_WORK_OPEN_FORM_REPORT = stopReportText({
+  ...BASE_REPORT,
+  wait: { on: 'own-work', running: 2 },
+  terminal: OPEN_FORM,
 });
 
 const OWN_WORK_FLOW_REPORT = stopReportText({
@@ -377,9 +497,12 @@ const SENT_LINE = 'stop report: Docs audit → Boss';
 
 const HELD_LINE = 'stop report skipped: Docs audit held for review';
 
+const DROPPED_LINE =
+  'stop report dropped: Docs audit was forgotten or unlinked while its stop was read';
+
 // A stop reports module over fakes the test can change between calls: the worker's manager (null once unlinked), its
-// running subagents and tasks, its held rounds, its entries, its flow in a real `workflow.flows` slot, the stall
-// minutes, and timers that run only when the test fires them.
+// running subagents and tasks, its held rounds, its entries, its flow in a real `workflow.flows` slot, the manager's
+// mail, the stall minutes, and timers that run only when the test fires them.
 function reportsFixture(
   options: {
     managerRunning?: boolean;
@@ -424,8 +547,12 @@ function reportsFixture(
     gate: null as GateOutcome | null,
     // The outcome each `eventSent` call handed the gate.
     delivered: [] as (GateOutcome | null)[],
+    // What `messagesOf` lists for the manager; `mailWait` instead while set.
+    mail: [] as RowMail[],
+    mailWait: null as Promise<readonly RowMail[]> | null,
   };
   let nextHandle = 1;
+  const flowsRead = store.read(workflowFlowsSlot, 'test');
   const reports = createStopReports({
     state: () => {
       const workers: Record<string, string> =
@@ -449,6 +576,9 @@ function reportsFixture(
           ? { ok: false, refusal: 'no row row-m' }
           : { ok: true, id: requests.length, receipts: Promise.resolve([]) };
       },
+      messagesOf: (rowId) =>
+        fake.mailWait ??
+        Promise.resolve(rowId === 'row-w' ? [] : [...fake.mail]),
     },
     chatSessions: {
       get: (key) => {
@@ -477,7 +607,7 @@ function reportsFixture(
       all: () => new Map([['row-w', fake.held]]),
       on: () => ({ dispose: () => undefined }),
     },
-    flows: store.read(workflowFlowsSlot, 'test'),
+    flows: flowsRead,
     sessions: {
       closeRefusal: () => null,
       project: () => 'wigley-agents',
@@ -516,6 +646,8 @@ function reportsFixture(
         }
       },
     },
+    planHeld: (workerId, runStartedAt) =>
+      planHeldSince(flowsRead.get(workerId), runStartedAt),
     log: (line) => log.push(line),
   });
   // Runs every pending timer once, as if its time came.
@@ -552,7 +684,7 @@ describe('createStopReports', () => {
       given: 'a round held for review',
       event: WORKER_IDLE,
       held: [HELD_ROUND],
-      sends: [waitsOn(OPEN_FORM_REPORT, 'open-form')],
+      sends: [answered(OPEN_FORM_REPORT, OPEN_FORM)],
       log: [SENT_LINE],
     },
     {
@@ -560,9 +692,9 @@ describe('createStopReports', () => {
       event: WORKER_IDLE,
       held: [HELD_ROUND],
       background: 2,
-      sends: [waitsOn(OPEN_FORM_REPORT, 'open-form')],
+      sends: [waitsOnOwnWork(OWN_WORK_OPEN_FORM_REPORT, OPEN_FORM)],
       log: [SENT_LINE],
-      timers: 0,
+      timers: 1,
     },
     {
       given: 'a finished turn that needs the manager',
@@ -601,14 +733,14 @@ describe('createStopReports', () => {
       given: 'an ended process with an open form',
       event: { sessionId: 'row-w', how: 'rested' },
       held: [HELD_ROUND],
-      sends: [ended(RESTED_REPORT)],
+      sends: [ended(RESTED_OPEN_FORM_REPORT, false, OPEN_FORM)],
       log: [SENT_LINE],
     },
     {
       given: 'a finished turn while its own work runs',
       event: WORKER_IDLE,
       background: 2,
-      sends: [waitsOn(OWN_WORK_REPORT, 'own-work')],
+      sends: [waitsOnOwnWork(OWN_WORK_REPORT)],
       log: [SENT_LINE],
       timers: 1,
     },
@@ -637,7 +769,7 @@ describe('createStopReports', () => {
       given: "a stop held for another manager's review",
       event: WORKER_IDLE,
       flow: { ...HELD_FLOW, review: { ...HELD_REVIEW, reviewer: 'row-n' } },
-      sends: [needsManager(FLOW_REPORT)],
+      sends: [answered(PLAN_HOLD_FLOW_REPORT, PLAN_HOLD)],
       log: [SENT_LINE],
     },
     {
@@ -700,6 +832,7 @@ describe('createStopReports', () => {
             flagged: 0,
           },
           needsManager: true,
+          terminal: null,
           waitingOn: null,
         },
       },
@@ -707,8 +840,8 @@ describe('createStopReports', () => {
   });
 
   // Breaks if a worker's turn that wrote no new reply sends its manager the same stop again, or if a stop that
-  // differs by its reply, a message sent to the worker, its manager, its need of the manager or a process end is taken
-  // for a repeat.
+  // differs by its reply, a message sent to the worker, its manager, its need of the manager, its terminal action or a
+  // process end is taken for a repeat.
   it.each<{
     given: string;
     how?: 'idle' | 'rested';
@@ -746,11 +879,19 @@ describe('createStopReports', () => {
       },
       sent: 2,
     },
+    {
+      given: 'a result sent since the silent stop and no new reply',
+      between: (fake) => {
+        fake.mail = [workerMail('result', NOW + 1)];
+      },
+      sent: 2,
+    },
     { given: 'two process ends', how: 'rested', sent: 2 },
   ])('finished_Again_SendsOnlyANewStop: $given', async (row) => {
     const { reports, requests, fake } = reportsFixture();
     fake.background = row.background ?? 0;
     const event = { sessionId: 'row-w', how: row.how ?? 'idle' } as const;
+    reports.started('row-w');
 
     reports.finished(event);
     await flush();
@@ -1017,9 +1158,15 @@ describe('createStopReports', () => {
       timers: fake.timers.size,
     }).toEqual({
       events: [
-        ['worker-stopped', { needsManager: false, waitingOn: 'own-work' }],
+        [
+          'worker-stopped',
+          { needsManager: false, terminal: null, waitingOn: 'own-work' },
+        ],
         ['worker-stalled', { minutes: 30, running: 2 }],
-        ['worker-stopped', { needsManager: true, waitingOn: null }],
+        [
+          'worker-stopped',
+          { needsManager: true, terminal: null, waitingOn: null },
+        ],
       ],
       timers: 0,
     });
@@ -1538,7 +1685,7 @@ describe('createStopReports', () => {
       given: 'dispose while its own work runs',
       background: 2,
       drop: (reports) => reports.dispose(),
-      sends: [waitsOn(OWN_WORK_FLOW_REPORT, 'own-work')],
+      sends: [waitsOnOwnWork(OWN_WORK_FLOW_REPORT)],
     },
   ])('forget_WhileWaiting_DropsTheWait: $given', async (row) => {
     const { reports, sends, fake, setFlow } = reportsFixture({
@@ -1595,6 +1742,243 @@ describe('createStopReports', () => {
       sends: [],
       timers: 0,
     });
+  });
+
+  // Breaks if the stop's terminal action misses a result, blocker or question sent in the run, counts one sent before
+  // the run's start or with no start heard, misses a plan hold the run began or counts one from before it, or if a stop
+  // with one still wakes the manager.
+  it.each<{
+    given: string;
+    // Whether the worker's turn start was heard at NOW.
+    started?: false;
+    mail?: RowMail[];
+    flow?: FlowFields;
+    background?: number;
+    sends: SendCall[];
+  }>([
+    {
+      given: 'a result sent in the run',
+      mail: [workerMail('result', NOW)],
+      sends: [
+        answered(
+          stopReportText({ ...BASE_REPORT, terminal: RESULT_41 }),
+          RESULT_41,
+        ),
+      ],
+    },
+    {
+      given: 'a blocker sent in the run',
+      mail: [workerMail('progress', NOW), workerMail('blocker', NOW + 5)],
+      sends: [
+        answered(
+          stopReportText({ ...BASE_REPORT, terminal: BLOCKER_41 }),
+          BLOCKER_41,
+        ),
+      ],
+    },
+    {
+      given: 'a question sent in the run',
+      mail: [workerMail('question', NOW + 5, 9)],
+      sends: [
+        answered(
+          stopReportText({
+            ...BASE_REPORT,
+            terminal: { on: 'question', message: 9 },
+          }),
+          { on: 'question', message: 9 },
+        ),
+      ],
+    },
+    {
+      given: 'only progress sent in the run',
+      mail: [workerMail('progress', NOW + 5)],
+      sends: [needsManager(REPORT)],
+    },
+    {
+      given: 'a result sent before the run started',
+      mail: [workerMail('result', NOW - 1)],
+      sends: [needsManager(REPORT)],
+    },
+    {
+      given: 'a result and no turn start heard',
+      started: false,
+      mail: [workerMail('result', NOW)],
+      sends: [needsManager(REPORT)],
+    },
+    {
+      given: 'a result sent in the run while its own work runs',
+      mail: [workerMail('result', NOW)],
+      background: 2,
+      sends: [
+        waitsOnOwnWork(
+          stopReportText({
+            ...BASE_REPORT,
+            wait: { on: 'own-work', running: 2 },
+            terminal: RESULT_41,
+          }),
+          RESULT_41,
+        ),
+      ],
+    },
+    {
+      given: "a plan hold for another manager's review the run began",
+      flow: {
+        ...HELD_FLOW,
+        review: { ...HELD_REVIEW, reviewer: 'row-n', heldAt: NOW + 5 },
+      },
+      sends: [answered(PLAN_HOLD_FLOW_REPORT, PLAN_HOLD)],
+    },
+    {
+      given: "a plan hold for another manager's review from before the run",
+      flow: {
+        ...HELD_FLOW,
+        review: { ...HELD_REVIEW, reviewer: 'row-n', heldAt: NOW - 1 },
+      },
+      sends: [needsManager(FLOW_REPORT)],
+    },
+  ])('finished_TerminalActionOfTheRun: $given', async (row) => {
+    const { reports, sends, fake } = reportsFixture({ flow: row.flow });
+    fake.background = row.background ?? 0;
+    fake.mail = row.mail ?? [];
+    if (row.started !== false) {
+      reports.started('row-w');
+    }
+
+    reports.finished(WORKER_IDLE);
+    await flush();
+
+    expect(sends()).toEqual(row.sends);
+  });
+
+  // Breaks if a process end wakes the manager when no turn ran or a run ended with a terminal action, or stays quiet
+  // when it ended mid-turn with none.
+  it.each<{
+    given: string;
+    run: 'mid-turn' | 'after its turn end';
+    mail?: RowMail[];
+    send: SendCall;
+  }>([
+    {
+      given: 'mid-turn with no terminal action',
+      run: 'mid-turn',
+      send: ended(RESTED_SILENT_REPORT, true),
+    },
+    {
+      given: 'mid-turn after a blocker',
+      run: 'mid-turn',
+      mail: [workerMail('blocker', NOW)],
+      send: ended(
+        stopReportText({
+          ...BASE_REPORT,
+          how: 'rested',
+          terminal: BLOCKER_41,
+        }),
+        false,
+        BLOCKER_41,
+      ),
+    },
+    {
+      given: 'after a silent turn end',
+      run: 'after its turn end',
+      send: ended(RESTED_REPORT),
+    },
+  ])('finished_ProcessEnd_NeedsTheManagerMidTurn: $given', async (row) => {
+    const { reports, sends, fake } = reportsFixture();
+    fake.mail = row.mail ?? [];
+    reports.started('row-w');
+    if (row.run === 'after its turn end') {
+      reports.finished(WORKER_IDLE);
+      await flush();
+    }
+
+    reports.finished({ sessionId: 'row-w', how: 'rested' });
+    await flush();
+
+    expect(sends().at(-1)).toEqual(row.send);
+  });
+
+  // Breaks if a mail read that fails or never settles blocks the stop, or counts a terminal action it never read.
+  it.each<{
+    given: string;
+    mailWait: () => Promise<readonly RowMail[]>;
+    line: string;
+  }>([
+    {
+      given: 'a read that rejects',
+      mailWait: () => Promise.reject(new Error('mailbox closed')),
+      line: 'stop report: mail of Docs audit not read: mailbox closed',
+    },
+    {
+      given: 'a read that never settles',
+      mailWait: () => new Promise(() => {}),
+      line: 'stop report: mail of Docs audit not read: timed out',
+    },
+  ])('finished_MailNotRead_NeedsTheManager: $given', async (row) => {
+    const { reports, sends, log, fake, fireTimers } = reportsFixture();
+    fake.mailWait = row.mailWait();
+    reports.started('row-w');
+
+    reports.finished(WORKER_IDLE);
+    await flush();
+    fireTimers();
+    await flush();
+
+    expect({ sends: sends(), log }).toEqual({
+      sends: [needsManager(REPORT)],
+      log: [row.line, SENT_LINE],
+    });
+  });
+
+  // Breaks if a worker forgotten or unlinked while its process end's mail is read still sends.
+  it.each<{
+    given: string;
+    between: (fixture: ReturnType<typeof reportsFixture>) => void;
+  }>([
+    { given: 'forgotten', between: ({ reports }) => reports.forget('row-w') },
+    {
+      given: 'unlinked',
+      between: ({ fake }) => {
+        fake.managerId = null;
+      },
+    },
+  ])('finished_ProcessEndWhileItsMailIsRead: $given', async (row) => {
+    const fixture = reportsFixture();
+    const { reports, sends, log, fake } = fixture;
+    let settle: (mail: readonly RowMail[]) => void = () => undefined;
+    fake.mailWait = new Promise((resolve) => {
+      settle = resolve;
+    });
+
+    reports.finished({ sessionId: 'row-w', how: 'rested' });
+    row.between(fixture);
+    settle([]);
+    await flush();
+
+    expect({ sends: sends(), log }).toEqual({
+      sends: [],
+      log: [DROPPED_LINE],
+    });
+  });
+
+  // Breaks if a wait on its own work that ends at a stall mark loses the run's terminal action, or is taken for a
+  // repeat of the run's own-work stop, so the run's end never reaches the manager.
+  it('stallTime_WaitEndedAfterAResult_SendsTheRunsEnd', async () => {
+    const { reports, requests, fake, fireTimers } = reportsFixture();
+    fake.background = 2;
+    fake.mail = [workerMail('result', NOW)];
+    reports.started('row-w');
+    reports.finished(WORKER_IDLE);
+    await flush();
+    fake.background = 0;
+    fake.now = NOW + 30 * 60_000;
+
+    fireTimers();
+    await flush();
+
+    expect(requests.map(detailOf)).toEqual([
+      { needsManager: false, terminal: RESULT_41, waitingOn: 'own-work' },
+      { needsManager: false, terminal: RESULT_41, waitingOn: null },
+    ]);
   });
 });
 

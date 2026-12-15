@@ -14,16 +14,24 @@ import type {
   MailKind,
   MailMessage,
   RowMail,
+  TerminalAction,
 } from '../../mailbox/contract';
 import type { SessionInfo } from '../../sessions/contract';
 import type { CompletionCheckEvent } from './completion-check';
-import { createStopGate } from './stop-gate';
+import {
+  createStopGate,
+  SILENT_STOP_LINE,
+  sentToManager,
+  terminalActionOf,
+} from './stop-gate';
 
 const WORKER = 'row-w';
 const MANAGER = 'row-m';
 const APP = '/w/app';
 const LIB = '/w/lib';
 const MINUTE = 60_000;
+
+const flush = () => new Promise<void>((settle) => setImmediate(settle));
 
 // Local times, so the block's clock text reads the same in any time zone.
 const T0 = new Date(2026, 11, 6, 14, 0).getTime();
@@ -106,7 +114,7 @@ function facts(roots: RootFacts[], checks: CheckState[] = []): SessionFacts {
   return { roots, checks };
 }
 
-// A message the worker's agent (its main agent unless named) sent the manager.
+// A message the worker's agent (its main agent unless named) sent the manager, its id its time.
 function sent(
   kind: MailKind,
   sentAt: number,
@@ -165,6 +173,20 @@ type Step =
   | typeof EVENT_SENT
   | typeof TURN_FINISHED;
 
+// A run of the gate: its steps, whether the row is a worker, the hook's mode, whether the manager's mail read rejects
+// or never settles, the outcome kept at the end, the `factsOf` calls and the log.
+interface GateRow {
+  given: string;
+  steps: Step[];
+  worker?: boolean;
+  mode?: string;
+  mailRejects?: boolean;
+  mailNever?: boolean;
+  outcome?: GateOutcome | null;
+  factsCalls?: number;
+  logs?: string[];
+}
+
 const APP_ONLY = facts([rootFacts(APP)]);
 
 function blockOf(lines: string[] | null): Record<string, unknown> {
@@ -173,25 +195,134 @@ function blockOf(lines: string[] | null): Record<string, unknown> {
     : { remind: true, text: lines.join('\n') };
 }
 
+// Runs `row`'s steps through a gate over fakes and checks its replies, kept outcome, log and `factsOf` calls.
+async function expectGateRun(row: GateRow): Promise<void> {
+  let clock = 0;
+  let checkedNow: number | null = null;
+  let ownsForm = false;
+  let heldFor: string | null = null;
+  let background = 0;
+  let factsAnswer: SessionFacts | 'never' = facts([]);
+  let factsCalls = 0;
+  const mail: RowMail[] = [];
+  const logs: string[] = [];
+  const { timers, fireAll } = fakeTimers();
+  const gate = createStopGate({
+    managerOf: (rowId) =>
+      (row.worker ?? true) && rowId === WORKER ? MANAGER : undefined,
+    factsOf: () => {
+      factsCalls += 1;
+      return factsAnswer === 'never'
+        ? new Promise<SessionFacts>(() => {})
+        : Promise.resolve(factsAnswer);
+    },
+    messagesOf: (rowId) => {
+      if (row.mailRejects === true) {
+        return Promise.reject(new Error('mailbox stopped'));
+      }
+      if (row.mailNever === true) {
+        return new Promise<readonly RowMail[]>(() => {});
+      }
+      return Promise.resolve(rowId === MANAGER ? [...mail] : []);
+    },
+    ownsOpenForm: () => ownsForm,
+    reviewerAtTurnEnd: () => heldFor,
+    background: () => background,
+    checked: () => checkedNow,
+    git: {
+      topLevel: (folder) =>
+        Promise.resolve(
+          [APP, LIB].find(
+            (root) => folder === root || folder.startsWith(`${root}/`),
+          ) ?? null,
+        ),
+    },
+    paths: posixPaths,
+    title: (rowId) => (rowId === WORKER ? 'Worker' : rowId),
+    now: () => clock,
+    timers,
+    log: (line) => logs.push(line),
+  });
+
+  const replies: Record<string, unknown>[] = [];
+  let readOutcome: GateOutcome | null = null;
+  for (const step of row.steps) {
+    if (step === FORGET) {
+      gate.forget(WORKER);
+      continue;
+    }
+    if (step === OUTCOME_READ) {
+      readOutcome = gate.outcomeOf(WORKER);
+      continue;
+    }
+    if (step === EVENT_SENT) {
+      gate.eventSent(WORKER, readOutcome);
+      continue;
+    }
+    if (step === TURN_FINISHED) {
+      gate.note(WORKER, { type: 'turnFinished' });
+      continue;
+    }
+    clock = step.at;
+    checkedNow = step.checked?.[0] ?? null;
+    ownsForm = step.ownsForm ?? false;
+    heldFor = step.heldFor ?? null;
+    background = step.background ?? 0;
+    mail.push(...(step.mail ?? []));
+    factsAnswer = step.startFacts ?? facts([]);
+    if (step.noTurnStart !== true) {
+      gate.note(WORKER, { type: 'turnStarted', turn: 1 });
+    }
+    for (const event of step.wrote ?? []) {
+      gate.note(WORKER, event);
+    }
+    factsAnswer = step.facts;
+    checkedNow = step.checked?.[1] ?? null;
+    const reply = gate.handler(
+      { id: WORKER, info: {} as SessionInfo },
+      { mode: row.mode ?? 'stop' },
+    );
+    if (step.duringRead === 'forget') {
+      gate.forget(WORKER);
+    }
+    if (step.duringRead === 'turnFinished') {
+      gate.note(WORKER, { type: 'turnFinished' });
+    }
+    if (step.facts === 'never' || row.mailNever === true) {
+      // The read that settles does first, so only the one that never settles runs out its deadline.
+      await flush();
+      fireAll();
+    }
+    replies.push(await reply);
+  }
+
+  const stops = row.steps.filter(
+    (step): step is Stop => typeof step === 'object',
+  );
+  expect({
+    replies,
+    outcome: gate.outcomeOf(WORKER),
+    logs,
+  }).toEqual({
+    replies: stops.map(({ blocked }) => blockOf(blocked)),
+    outcome: row.outcome ?? null,
+    logs: row.logs ?? [],
+  });
+  if (row.factsCalls !== undefined) {
+    expect(factsCalls).toBe(row.factsCalls);
+  }
+}
+
 describe('createStopGate', () => {
   // Breaks if a written file, a moved HEAD or content goes unseen, the window's start read sets no baseline or
   // overwrites one, a first-seen root counts as changed, a report from before the window, a subagent or with no plan
   // tick, form or running work exempts nothing, a check line skips a state, a never-ran line drops its first path or
   // misplaces `and more`, a blocker or question stops exempting checks, the nudge count misses its cap or its reset at
   // a pass or a forget, the outcome is not kept, not cleared by the event that carried it or cleared by an earlier one,
-  // lines leave root order, an unknown root adds lines, a slow or failed read or one across a forget blocks or records
+  // lines leave root order, an unknown root adds lines, a failed read or one across a forget blocks or records
   // anything, a later window reads its roots again at its start, or a turn that finished with its window open leaves
   // the window open, its baselines unread or its block standing as not let through.
-  it.each<{
-    given: string;
-    steps: Step[];
-    worker?: boolean;
-    mode?: string;
-    mailRejects?: boolean;
-    outcome?: GateOutcome | null;
-    factsCalls?: number;
-    logs?: string[];
-  }>([
+  it.each<GateRow>([
     {
       given:
         'a first turn that changed a file only through Bash and sent nothing',
@@ -200,35 +331,57 @@ describe('createStopGate', () => {
           at: at(1),
           startFacts: APP_ONLY,
           facts: facts([rootFacts(APP, { contentId: 'c2' })]),
-          blocked: [UNREPORTED_APP, BLOCKED_1],
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
         },
       ],
-      outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
+      outcome: {
+        nudges: 1,
+        letThrough: false,
+        missing: [SILENT_STOP_LINE, UNREPORTED_APP],
+      },
     },
     {
       given:
         'a Bash change in a later turn, or between a stop that went through and that turn, and nothing sent',
       steps: [
-        { at: at(1), facts: APP_ONLY, blocked: null },
+        {
+          at: at(1),
+          facts: APP_ONLY,
+          mail: [sent('result', at(1))],
+          blocked: null,
+        },
         {
           at: at(2),
           facts: facts([rootFacts(APP, { contentId: 'c2' })]),
-          blocked: [UNREPORTED_APP, BLOCKED_1],
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
         },
       ],
-      outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
+      outcome: {
+        nudges: 1,
+        letThrough: false,
+        missing: [SILENT_STOP_LINE, UNREPORTED_APP],
+      },
     },
     {
       given: 'a turn that only committed and sent nothing',
       steps: [
-        { at: at(1), facts: APP_ONLY, blocked: null },
+        {
+          at: at(1),
+          facts: APP_ONLY,
+          mail: [sent('result', at(1))],
+          blocked: null,
+        },
         {
           at: at(2),
           facts: facts([rootFacts(APP, { head: 'h2' })]),
-          blocked: [UNREPORTED_APP, BLOCKED_1],
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
         },
       ],
-      outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
+      outcome: {
+        nudges: 1,
+        letThrough: false,
+        missing: [SILENT_STOP_LINE, UNREPORTED_APP],
+      },
     },
     {
       given: 'a turn that wrote a file and sent nothing, at three stops',
@@ -237,12 +390,20 @@ describe('createStopGate', () => {
           at: at(1),
           wrote: [wrote(`${APP}/src/a.ts`)],
           facts: APP_ONLY,
-          blocked: [UNREPORTED_APP, BLOCKED_1],
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
         },
-        { at: at(2), facts: APP_ONLY, blocked: [UNREPORTED_APP, BLOCKED_2] },
+        {
+          at: at(2),
+          facts: APP_ONLY,
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_2],
+        },
         { at: at(3), facts: APP_ONLY, blocked: null },
       ],
-      outcome: { nudges: 2, letThrough: true, missing: [UNREPORTED_APP] },
+      outcome: {
+        nudges: 2,
+        letThrough: true,
+        missing: [SILENT_STOP_LINE, UNREPORTED_APP],
+      },
     },
     {
       given: 'a turn that wrote a file, sent a result and passed its tests',
@@ -432,18 +593,6 @@ describe('createStopGate', () => {
       factsCalls: 1,
     },
     {
-      given: 'facts that never settle',
-      steps: [
-        {
-          at: at(1),
-          wrote: [wrote(`${APP}/src/a.ts`)],
-          facts: 'never',
-          blocked: null,
-        },
-      ],
-      logs: ['stop gate: facts of Worker timed out'],
-    },
-    {
       given: 'a mailbox read that rejects',
       mailRejects: true,
       steps: [
@@ -454,7 +603,7 @@ describe('createStopGate', () => {
           blocked: null,
         },
       ],
-      logs: ['stop gate: Worker not judged: mailbox stopped'],
+      logs: ['stop gate: mail of Worker not read: mailbox stopped'],
     },
     {
       given: 'a first stop that only ran a passing check in a new root',
@@ -462,6 +611,7 @@ describe('createStopGate', () => {
         {
           at: at(1),
           facts: facts([rootFacts(LIB)], [check('tests', 'passed', LIB)]),
+          mail: [sent('result', at(1))],
           blocked: null,
         },
       ],
@@ -473,12 +623,22 @@ describe('createStopGate', () => {
           at: at(1),
           wrote: [wrote(`${APP}/src/a.ts`)],
           facts: facts([rootFacts(APP)], [check('tests', 'failed')]),
-          blocked: [UNREPORTED_APP, TESTS_FAILED_APP, BLOCKED_1],
+          blocked: [
+            SILENT_STOP_LINE,
+            UNREPORTED_APP,
+            TESTS_FAILED_APP,
+            BLOCKED_1,
+          ],
         },
         {
           at: at(2),
           facts: facts([rootFacts(APP)], [check('tests', 'failed')]),
-          blocked: [UNREPORTED_APP, TESTS_FAILED_APP, BLOCKED_2],
+          blocked: [
+            SILENT_STOP_LINE,
+            UNREPORTED_APP,
+            TESTS_FAILED_APP,
+            BLOCKED_2,
+          ],
         },
         {
           at: at(3),
@@ -488,13 +648,14 @@ describe('createStopGate', () => {
         {
           at: at(4),
           facts: facts([rootFacts(APP)], [check('tests', 'failed')]),
+          mail: [sent('result', at(4))],
           blocked: null,
         },
       ],
       outcome: {
         nudges: 2,
         letThrough: true,
-        missing: [UNREPORTED_APP, TESTS_FAILED_APP],
+        missing: [SILENT_STOP_LINE, UNREPORTED_APP, TESTS_FAILED_APP],
       },
     },
     {
@@ -504,7 +665,7 @@ describe('createStopGate', () => {
           at: at(1),
           wrote: [wrote(`${APP}/src/a.ts`)],
           facts: APP_ONLY,
-          blocked: [UNREPORTED_APP, BLOCKED_1],
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
         },
         {
           at: at(2),
@@ -516,10 +677,14 @@ describe('createStopGate', () => {
           at: at(3),
           wrote: [wrote(`${APP}/src/b.ts`)],
           facts: APP_ONLY,
-          blocked: [UNREPORTED_APP, BLOCKED_1],
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
         },
       ],
-      outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
+      outcome: {
+        nudges: 1,
+        letThrough: false,
+        missing: [SILENT_STOP_LINE, UNREPORTED_APP],
+      },
     },
     {
       given: 'writes in two roots, one by a subagent, and nothing sent',
@@ -528,13 +693,18 @@ describe('createStopGate', () => {
           at: at(1),
           wrote: [wrote(`${APP}/src/a.ts`), wrote(`${LIB}/b.ts`, 'sub-1')],
           facts: facts([rootFacts(LIB), rootFacts(APP)]),
-          blocked: [UNREPORTED_LIB, UNREPORTED_APP, BLOCKED_1],
+          blocked: [
+            SILENT_STOP_LINE,
+            UNREPORTED_LIB,
+            UNREPORTED_APP,
+            BLOCKED_1,
+          ],
         },
       ],
       outcome: {
         nudges: 1,
         letThrough: false,
-        missing: [UNREPORTED_LIB, UNREPORTED_APP],
+        missing: [SILENT_STOP_LINE, UNREPORTED_LIB, UNREPORTED_APP],
       },
     },
     {
@@ -545,10 +715,14 @@ describe('createStopGate', () => {
           wrote: [wrote(`${APP}/src/a.ts`)],
           facts: APP_ONLY,
           mail: [sent('result', at(1), 'sub-1')],
-          blocked: [UNREPORTED_APP, BLOCKED_1],
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
         },
       ],
-      outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
+      outcome: {
+        nudges: 1,
+        letThrough: false,
+        missing: [SILENT_STOP_LINE, UNREPORTED_APP],
+      },
     },
     {
       given: 'a write while the worker owns an open form',
@@ -600,18 +774,6 @@ describe('createStopGate', () => {
       ],
     },
     {
-      given: 'a write and a plan box ticked',
-      steps: [
-        {
-          at: at(1),
-          wrote: [wrote(`${APP}/src/a.ts`)],
-          facts: APP_ONLY,
-          checked: [3, 4],
-          blocked: null,
-        },
-      ],
-    },
-    {
       given: 'a write and no plan box ticked',
       steps: [
         {
@@ -619,10 +781,14 @@ describe('createStopGate', () => {
           wrote: [wrote(`${APP}/src/a.ts`)],
           facts: APP_ONLY,
           checked: [3, 3],
-          blocked: [UNREPORTED_APP, BLOCKED_1],
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
         },
       ],
-      outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
+      outcome: {
+        nudges: 1,
+        letThrough: false,
+        missing: [SILENT_STOP_LINE, UNREPORTED_APP],
+      },
     },
     {
       given: 'a write in a root whose facts are unknown',
@@ -631,6 +797,7 @@ describe('createStopGate', () => {
           at: at(1),
           wrote: [wrote(`${APP}/src/a.ts`)],
           facts: facts([rootFacts(APP, { unknown: 'git missing' })]),
+          mail: [sent('result', at(1))],
           blocked: null,
         },
       ],
@@ -642,7 +809,7 @@ describe('createStopGate', () => {
           at: at(1),
           wrote: [wrote(`${APP}/src/a.ts`)],
           facts: APP_ONLY,
-          blocked: [UNREPORTED_APP, BLOCKED_1],
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
         },
         OUTCOME_READ,
         EVENT_SENT,
@@ -655,13 +822,21 @@ describe('createStopGate', () => {
           at: at(1),
           wrote: [wrote(`${APP}/src/a.ts`)],
           facts: APP_ONLY,
-          blocked: [UNREPORTED_APP, BLOCKED_1],
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
         },
         OUTCOME_READ,
-        { at: at(2), facts: APP_ONLY, blocked: [UNREPORTED_APP, BLOCKED_2] },
+        {
+          at: at(2),
+          facts: APP_ONLY,
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_2],
+        },
         EVENT_SENT,
       ],
-      outcome: { nudges: 2, letThrough: false, missing: [UNREPORTED_APP] },
+      outcome: {
+        nudges: 2,
+        letThrough: false,
+        missing: [SILENT_STOP_LINE, UNREPORTED_APP],
+      },
     },
     {
       given: 'a block, then the turn finished',
@@ -670,11 +845,15 @@ describe('createStopGate', () => {
           at: at(1),
           wrote: [wrote(`${APP}/src/a.ts`)],
           facts: APP_ONLY,
-          blocked: [UNREPORTED_APP, BLOCKED_1],
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
         },
         TURN_FINISHED,
       ],
-      outcome: { nudges: 1, letThrough: true, missing: [UNREPORTED_APP] },
+      outcome: {
+        nudges: 1,
+        letThrough: true,
+        missing: [SILENT_STOP_LINE, UNREPORTED_APP],
+      },
     },
     {
       given:
@@ -684,17 +863,21 @@ describe('createStopGate', () => {
           at: at(1),
           wrote: [wrote(`${APP}/src/a.ts`)],
           facts: APP_ONLY,
-          blocked: [UNREPORTED_APP, BLOCKED_1],
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
         },
         TURN_FINISHED,
         {
           at: at(2),
           wrote: [wrote(`${APP}/src/a.ts`)],
           facts: APP_ONLY,
-          blocked: [UNREPORTED_APP, BLOCKED_1],
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
         },
       ],
-      outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
+      outcome: {
+        nudges: 1,
+        letThrough: false,
+        missing: [SILENT_STOP_LINE, UNREPORTED_APP],
+      },
     },
     {
       given:
@@ -704,16 +887,21 @@ describe('createStopGate', () => {
           at: at(1),
           startFacts: APP_ONLY,
           facts: facts([rootFacts(APP, { contentId: 'c2' })]),
-          blocked: [UNREPORTED_APP, BLOCKED_1],
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
         },
         TURN_FINISHED,
         {
           at: at(2),
           facts: facts([rootFacts(APP, { contentId: 'c2' })]),
+          mail: [sent('result', at(2))],
           blocked: null,
         },
       ],
-      outcome: { nudges: 1, letThrough: true, missing: [UNREPORTED_APP] },
+      outcome: {
+        nudges: 1,
+        letThrough: true,
+        missing: [SILENT_STOP_LINE, UNREPORTED_APP],
+      },
     },
     {
       given: 'a block, a stop with nothing missing, then the turn finished',
@@ -722,7 +910,7 @@ describe('createStopGate', () => {
           at: at(1),
           wrote: [wrote(`${APP}/src/a.ts`)],
           facts: APP_ONLY,
-          blocked: [UNREPORTED_APP, BLOCKED_1],
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
         },
         {
           at: at(2),
@@ -732,7 +920,11 @@ describe('createStopGate', () => {
         },
         TURN_FINISHED,
       ],
-      outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
+      outcome: {
+        nudges: 1,
+        letThrough: false,
+        missing: [SILENT_STOP_LINE, UNREPORTED_APP],
+      },
     },
     {
       given: 'a forget while a stop reads its facts',
@@ -767,24 +959,39 @@ describe('createStopGate', () => {
           noTurnStart: true,
           wrote: [wrote(`${APP}/src/a.ts`)],
           facts: APP_ONLY,
-          blocked: [UNREPORTED_APP, BLOCKED_1],
+          mail: [sent('result', at(1))],
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
         },
         TURN_FINISHED,
         {
           at: at(2),
           wrote: [wrote(`${APP}/src/a.ts`)],
           facts: APP_ONLY,
-          blocked: [UNREPORTED_APP, BLOCKED_1],
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
         },
       ],
-      outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
+      outcome: {
+        nudges: 1,
+        letThrough: false,
+        missing: [SILENT_STOP_LINE, UNREPORTED_APP],
+      },
     },
     {
       given: 'two turns whose stops went through, each turn finished',
       steps: [
-        { at: at(1), facts: APP_ONLY, blocked: null },
+        {
+          at: at(1),
+          facts: APP_ONLY,
+          mail: [sent('result', at(1))],
+          blocked: null,
+        },
         TURN_FINISHED,
-        { at: at(2), facts: APP_ONLY, blocked: null },
+        {
+          at: at(2),
+          facts: APP_ONLY,
+          mail: [sent('result', at(2))],
+          blocked: null,
+        },
         TURN_FINISHED,
       ],
       // The first window's start read and one read per stop; a turn the gate let through reads nothing at its end.
@@ -797,125 +1004,217 @@ describe('createStopGate', () => {
           at: at(1),
           wrote: [wrote(`${APP}/src/a.ts`)],
           facts: APP_ONLY,
-          blocked: [UNREPORTED_APP, BLOCKED_1],
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
         },
         FORGET,
         {
           at: at(2),
           wrote: [wrote(`${APP}/src/a.ts`)],
           facts: APP_ONLY,
-          blocked: [UNREPORTED_APP, BLOCKED_1],
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
         },
       ],
-      outcome: { nudges: 1, letThrough: false, missing: [UNREPORTED_APP] },
+      outcome: {
+        nudges: 1,
+        letThrough: false,
+        missing: [SILENT_STOP_LINE, UNREPORTED_APP],
+      },
     },
-  ])('$given', async (row) => {
-    let clock = 0;
-    let checkedNow: number | null = null;
-    let ownsForm = false;
-    let heldFor: string | null = null;
-    let background = 0;
-    let factsAnswer: SessionFacts | 'never' = facts([]);
-    let factsCalls = 0;
-    const mail: RowMail[] = [];
-    const logs: string[] = [];
-    const { timers, fireAll } = fakeTimers();
-    const gate = createStopGate({
-      managerOf: (rowId) =>
-        (row.worker ?? true) && rowId === WORKER ? MANAGER : undefined,
-      factsOf: () => {
-        factsCalls += 1;
-        return factsAnswer === 'never'
-          ? new Promise<SessionFacts>(() => {})
-          : Promise.resolve(factsAnswer);
-      },
-      messagesOf: (rowId) =>
-        row.mailRejects === true
-          ? Promise.reject(new Error('mailbox stopped'))
-          : Promise.resolve(rowId === MANAGER ? [...mail] : []),
-      ownsOpenForm: () => ownsForm,
-      reviewerAtTurnEnd: () => heldFor,
-      background: () => background,
-      checked: () => checkedNow,
-      git: {
-        topLevel: (folder) =>
-          Promise.resolve(
-            [APP, LIB].find(
-              (root) => folder === root || folder.startsWith(`${root}/`),
-            ) ?? null,
-          ),
-      },
-      paths: posixPaths,
-      title: (rowId) => (rowId === WORKER ? 'Worker' : rowId),
-      now: () => clock,
-      timers,
-      log: (line) => logs.push(line),
-    });
+  ])('$given', expectGateRun);
 
-    const replies: Record<string, unknown>[] = [];
-    let readOutcome: GateOutcome | null = null;
-    for (const step of row.steps) {
-      if (step === FORGET) {
-        gate.forget(WORKER);
-        continue;
-      }
-      if (step === OUTCOME_READ) {
-        readOutcome = gate.outcomeOf(WORKER);
-        continue;
-      }
-      if (step === EVENT_SENT) {
-        gate.eventSent(WORKER, readOutcome);
-        continue;
-      }
-      if (step === TURN_FINISHED) {
-        gate.note(WORKER, { type: 'turnFinished' });
-        continue;
-      }
-      clock = step.at;
-      checkedNow = step.checked?.[0] ?? null;
-      ownsForm = step.ownsForm ?? false;
-      heldFor = step.heldFor ?? null;
-      background = step.background ?? 0;
-      mail.push(...(step.mail ?? []));
-      factsAnswer = step.startFacts ?? facts([]);
-      if (step.noTurnStart !== true) {
-        gate.note(WORKER, { type: 'turnStarted', turn: 1 });
-      }
-      for (const event of step.wrote ?? []) {
-        gate.note(WORKER, event);
-      }
-      factsAnswer = step.facts;
-      checkedNow = step.checked?.[1] ?? null;
-      const reply = gate.handler(
-        { id: WORKER, info: {} as SessionInfo },
-        { mode: row.mode ?? 'stop' },
-      );
-      if (step.duringRead === 'forget') {
-        gate.forget(WORKER);
-      }
-      if (step.duringRead === 'turnFinished') {
-        gate.note(WORKER, { type: 'turnFinished' });
-      }
-      if (step.facts === 'never') {
-        fireAll();
-      }
-      replies.push(await reply);
-    }
+  // Breaks if a stop with no terminal action goes through unnudged, a terminal action or the worker's own running work
+  // still draws the silent line, a progress mail or a ticked plan box counts as a terminal action, the silent line
+  // leaves its place before the work's lines, a facts read that misses drops the silent line, or a mail read that misses
+  // adds it.
+  it.each<GateRow>([
+    {
+      given: 'no change, nothing sent, nothing open, at three stops',
+      steps: [
+        { at: at(1), facts: APP_ONLY, blocked: [SILENT_STOP_LINE, BLOCKED_1] },
+        { at: at(2), facts: APP_ONLY, blocked: [SILENT_STOP_LINE, BLOCKED_2] },
+        { at: at(3), facts: APP_ONLY, blocked: null },
+      ],
+      outcome: { nudges: 2, letThrough: true, missing: [SILENT_STOP_LINE] },
+    },
+    {
+      given: 'a result sent',
+      steps: [
+        {
+          at: at(1),
+          facts: APP_ONLY,
+          mail: [sent('result', at(1))],
+          blocked: null,
+        },
+      ],
+    },
+    {
+      given: 'an open form',
+      steps: [{ at: at(1), facts: APP_ONLY, ownsForm: true, blocked: null }],
+    },
+    {
+      given: 'a turn end that holds the plan for a reviewer',
+      steps: [
+        { at: at(1), facts: APP_ONLY, heldFor: 'row-other', blocked: null },
+      ],
+    },
+    {
+      given: 'two background tasks running',
+      steps: [{ at: at(1), facts: APP_ONLY, background: 2, blocked: null }],
+    },
+    {
+      given: 'a changed clone and nothing sent',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
+        },
+      ],
+      outcome: {
+        nudges: 1,
+        letThrough: false,
+        missing: [SILENT_STOP_LINE, UNREPORTED_APP],
+      },
+    },
+    {
+      given: 'only a progress mail sent',
+      steps: [
+        {
+          at: at(1),
+          facts: APP_ONLY,
+          mail: [sent('progress', at(1))],
+          blocked: [SILENT_STOP_LINE, BLOCKED_1],
+        },
+      ],
+      outcome: { nudges: 1, letThrough: false, missing: [SILENT_STOP_LINE] },
+    },
+    {
+      given: 'a facts read that never settles and nothing sent',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: 'never',
+          blocked: [SILENT_STOP_LINE, BLOCKED_1],
+        },
+      ],
+      outcome: { nudges: 1, letThrough: false, missing: [SILENT_STOP_LINE] },
+      logs: ['stop gate: facts of Worker timed out'],
+    },
+    {
+      given: 'a mail read that never settles',
+      mailNever: true,
+      steps: [{ at: at(1), facts: APP_ONLY, blocked: null }],
+      logs: ['stop gate: mail of Worker not read: timed out'],
+    },
+    {
+      given: 'a ticked plan box, no change line and nothing sent',
+      steps: [
+        {
+          at: at(1),
+          wrote: [wrote(`${APP}/src/a.ts`)],
+          facts: APP_ONLY,
+          checked: [3, 4],
+          blocked: [SILENT_STOP_LINE, BLOCKED_1],
+        },
+      ],
+      outcome: { nudges: 1, letThrough: false, missing: [SILENT_STOP_LINE] },
+    },
+  ])('handler_NudgesASilentStop: $given', expectGateRun);
+});
 
-    const stops = row.steps.filter(
-      (step): step is Stop => typeof step === 'object',
-    );
-    expect({
-      replies,
-      outcome: gate.outcomeOf(WORKER),
-      logs,
-    }).toEqual({
-      replies: stops.map(({ blocked }) => blockOf(blocked)),
-      outcome: row.outcome ?? null,
-      logs: row.logs ?? [],
-    });
-    if (row.factsCalls !== undefined) {
-      expect(factsCalls).toBe(row.factsCalls);
-    }
+describe('terminalActionOf', () => {
+  const result = sent('result', at(2)).message;
+  const question = sent('question', at(1)).message;
+  const blocker = sent('blocker', at(1)).message;
+
+  // Breaks if an older terminal mail wins over a newer one, a progress or note counts, or a form or hold outranks a
+  // message the worker sent.
+  it.each<{
+    given: string;
+    sent: MailMessage[];
+    ownsOpenForm?: boolean;
+    planHeld?: boolean;
+    terminal: TerminalAction | null;
+  }>([
+    {
+      given: 'a question, then a result',
+      sent: [question, result],
+      terminal: { on: 'result', message: result.id },
+    },
+    {
+      given: 'a blocker only',
+      sent: [blocker],
+      terminal: { on: 'blocker', message: blocker.id },
+    },
+    {
+      given: 'no mail and an open form',
+      sent: [],
+      ownsOpenForm: true,
+      terminal: { on: 'open-form' },
+    },
+    {
+      given: 'no mail, no form and a plan held',
+      sent: [],
+      planHeld: true,
+      terminal: { on: 'plan-hold' },
+    },
+    {
+      given: 'only a progress and a note',
+      sent: [sent('progress', at(1)).message, sent('note', at(2)).message],
+      terminal: null,
+    },
+    {
+      given: 'an open form and a question',
+      sent: [question],
+      ownsOpenForm: true,
+      terminal: { on: 'question', message: question.id },
+    },
+    {
+      given: 'an open form and a result',
+      sent: [result],
+      ownsOpenForm: true,
+      planHeld: true,
+      terminal: { on: 'result', message: result.id },
+    },
+  ])('terminalActionOf_FirstThatHolds: $given', (row) => {
+    expect(
+      terminalActionOf({
+        sent: row.sent,
+        ownsOpenForm: row.ownsOpenForm ?? false,
+        planHeld: row.planHeld ?? false,
+      }),
+    ).toEqual(row.terminal);
+  });
+});
+
+describe('sentToManager', () => {
+  // Breaks if the run's start is not inclusive, mail from before it counts, or mail counts with no start heard.
+  it.each<{
+    given: string;
+    sentAt: number;
+    startedAt: number | null;
+    counts: boolean;
+  }>([
+    {
+      given: 'a result at the start',
+      sentAt: at(2),
+      startedAt: at(2),
+      counts: true,
+    },
+    {
+      given: 'a result 1 ms before the start',
+      sentAt: at(2) - 1,
+      startedAt: at(2),
+      counts: false,
+    },
+    { given: 'no start heard', sentAt: at(2), startedAt: null, counts: false },
+  ])('sentToManager_CountsFromTheRunsStart: $given', (row) => {
+    const mail = sent('result', row.sentAt);
+
+    const counted = sentToManager([mail], WORKER, MANAGER, row.startedAt);
+
+    expect(counted).toEqual(row.counts ? [mail.message] : []);
   });
 });

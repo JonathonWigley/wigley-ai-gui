@@ -17,6 +17,7 @@ import type {
   MailKind,
   MailMessage,
   RowMail,
+  TerminalAction,
 } from '../../mailbox/contract';
 import type { HookHandler } from '../../sessions/contract';
 import type { CompletionCheckEvent } from './completion-check';
@@ -29,11 +30,25 @@ const MAX_NUDGES = 2;
 // The hook script gives up 3 s after it starts; this leaves the relay hop its second.
 const FACTS_DEADLINE_MS = 2_000;
 
+// The mail read runs beside the facts read, under the same hook budget.
+export const MAIL_DEADLINE_MS = 2_000;
+
+export const SILENT_STOP_LINE =
+  'You ended your turn with no result, blocker, question, open form or plan hold. Send your manager a result, blocker or question, or ask the user in a form.';
+
 // The mail that asks the manager for help, which lets a worker stop with a check not passing.
 const HELP_KINDS: ReadonlySet<MailKind> = new Set<MailKind>([
   'blocker',
   'question',
 ]);
+
+type TerminalMailKind = Extract<TerminalAction, { message: number }>['on'];
+
+const TERMINAL_MAIL_KINDS: readonly MailKind[] = [
+  'result',
+  'blocker',
+  'question',
+] satisfies readonly TerminalMailKind[];
 
 const NO_BLOCK = { remind: false };
 
@@ -87,17 +102,42 @@ interface WorkWindow {
   nudges: number;
 }
 
-// What one stop read, within the deadline.
-interface StopRead {
+// What one stop's work read found: the worker's facts and the roots its agents wrote in.
+interface WorkRead {
   facts: SessionFacts;
-  sent: readonly MailMessage[];
   writtenRoots: ReadonlySet<string>;
 }
 
-// Answers the stop-gate Stop hook for each worker of a real manager: a stop is blocked while the work since the
-// worker's last stop that went through changed a root and reported nothing, or left a check the change needs failed,
-// stale or never run, at most `MAX_NUDGES` stops in a row; the next goes through with its outcome kept for the
-// manager's event.
+// What one stop read: its work, null when that read timed out or failed, and its main agent's mail to the manager.
+interface StopRead {
+  work: WorkRead | null;
+  sent: readonly MailMessage[];
+}
+
+// A read within its deadline: its value, or whether it timed out and why it missed.
+type ReadWithin<T> =
+  | { ok: true; value: T }
+  | { ok: false; timedOut: boolean; reason: string };
+
+async function readWithin<T>(
+  work: Promise<T>,
+  timers: Timers,
+  ms: number,
+): Promise<ReadWithin<T>> {
+  try {
+    const value = await withinDeadline(work, timers, ms);
+    return value === TIMED_OUT
+      ? { ok: false, timedOut: true, reason: 'timed out' }
+      : { ok: true, value };
+  } catch (error) {
+    return { ok: false, timedOut: false, reason: errorText(error) };
+  }
+}
+
+// Answers the stop-gate Stop hook for each worker of a real manager: a stop is blocked while the run ended with no
+// terminal action and none of the worker's own subagents or background tasks runs, or the work since the worker's last
+// stop that went through changed a root and reported nothing, or left a check the change needs failed, stale or never
+// run, at most `MAX_NUDGES` stops in a row; the next goes through with its outcome kept for the manager's event.
 export function createStopGate(deps: StopGateDeps): StopGate {
   const windows = new Map<string, WorkWindow>();
   const baselines = new Map<string, Map<string, Baseline>>();
@@ -155,12 +195,11 @@ export function createStopGate(deps: StopGateDeps): StopGate {
       },
     );
 
-  // Reads the worker's facts, its main agent's mail to the manager and the roots it wrote in, after the baselines.
-  const readStop = async (
+  // Reads the worker's facts and the roots it wrote in, after the baselines.
+  const readWork = async (
     workerId: string,
-    managerId: string,
     window: WorkWindow,
-  ): Promise<StopRead> => {
+  ): Promise<WorkRead> => {
     await window.baselinesRead;
     const since = new Map<string, string>();
     for (const [root, { head }] of baselinesOf(workerId)) {
@@ -168,22 +207,34 @@ export function createStopGate(deps: StopGateDeps): StopGate {
         since.set(root, head);
       }
     }
-    const [facts, mail, roots] = await Promise.all([
+    const [facts, roots] = await Promise.all([
       deps.factsOf(workerId, since),
-      deps.messagesOf(managerId, deps.now()),
       Promise.all(window.writtenRoots.values()),
     ]);
-    const sent = sentToManager(mail, workerId, managerId, window.startedAt);
     const writtenRoots = new Set(
       roots.filter((root): root is string => root !== null),
     );
-    return { facts, sent, writtenRoots };
+    return { facts, writtenRoots };
   };
 
-  // The stop went through: the next turn starts a new window, judged against the roots as they are now.
-  const closeWindow = (workerId: string, facts: SessionFacts): void => {
-    recordBaselines(baselinesOf(workerId), facts, true);
+  // Records the worker's baselines as a fresh read finds them; the worker's next window waits on that read.
+  const rereadBaselines = (workerId: string): void => {
+    const known = baselinesOf(workerId);
+    closingReads.set(
+      workerId,
+      readBaselines(workerId, true, () => baselines.get(workerId) === known),
+    );
+  };
+
+  // The stop went through: the next turn starts a new window, judged against the roots as they are now, read again
+  // when this stop's facts were not read.
+  const closeWindow = (workerId: string, facts: SessionFacts | null): void => {
     windows.delete(workerId);
+    if (facts === null) {
+      rereadBaselines(workerId);
+    } else {
+      recordBaselines(baselinesOf(workerId), facts, true);
+    }
   };
 
   // The worker's turn finished with its window open, so its stop went through without the gate letting it: the window
@@ -198,11 +249,7 @@ export function createStopGate(deps: StopGateDeps): StopGate {
     if (window.nudges > 0 && blocked !== undefined) {
       outcomes.set(workerId, { ...blocked, letThrough: true });
     }
-    const known = baselinesOf(workerId);
-    closingReads.set(
-      workerId,
-      readBaselines(workerId, true, () => baselines.get(workerId) === known),
-    );
+    rereadBaselines(workerId);
   };
 
   // A window's first turn start: its stops wait on a closing read not yet taken, else on the worker's first read of
@@ -223,35 +270,62 @@ export function createStopGate(deps: StopGateDeps): StopGate {
     }
   };
 
-  const judge = (
+  // The silent line when the run ended with no terminal action and none of the worker's own work runs, then the
+  // lines of the work read, none when it was not read.
+  const missingOf = (
     workerId: string,
     window: WorkWindow,
     read: StopRead,
-  ): Record<string, unknown> => {
+  ): string[] => {
+    const ownsForm = deps.ownsOpenForm(workerId);
+    const reviewer = deps.reviewerAtTurnEnd(workerId);
+    const runsOwnWork = deps.background(workerId) > 0;
+    const terminal = terminalActionOf({
+      sent: read.sent,
+      ownsOpenForm: ownsForm,
+      planHeld: reviewer !== null,
+    });
+    const silentLines =
+      terminal === null && !runsOwnWork ? [SILENT_STOP_LINE] : [];
+    if (read.work === null) {
+      return silentLines;
+    }
     const known = baselinesOf(workerId);
     const checkedNow = deps.checked(workerId);
     const tickedPlanBox =
       window.checkedAtStart !== null &&
       checkedNow !== null &&
       checkedNow > window.checkedAtStart;
-    const heldForItsManager =
-      deps.reviewerAtTurnEnd(workerId) === deps.managerOf(workerId);
+    const heldForItsManager = reviewer === deps.managerOf(workerId);
     const accountedFor =
       read.sent.length > 0 ||
-      deps.ownsOpenForm(workerId) ||
+      ownsForm ||
       heldForItsManager ||
-      deps.background(workerId) > 0 ||
+      runsOwnWork ||
       tickedPlanBox;
     const askedForHelp = read.sent.some(({ kind }) => HELP_KINDS.has(kind));
-    const missing = missingLines(
-      read.facts,
-      changedRootsOf(read.facts, known, read.writtenRoots),
+    const { facts, writtenRoots } = read.work;
+    const workLines = missingLines(
+      facts,
+      changedRootsOf(facts, known, writtenRoots),
       accountedFor,
       askedForHelp,
     );
-    recordBaselines(known, read.facts, false);
+    return [...silentLines, ...workLines];
+  };
+
+  const judge = (
+    workerId: string,
+    window: WorkWindow,
+    read: StopRead,
+  ): Record<string, unknown> => {
+    const missing = missingOf(workerId, window, read);
+    const facts = read.work?.facts ?? null;
+    if (facts !== null) {
+      recordBaselines(baselinesOf(workerId), facts, false);
+    }
     if (missing.length === 0) {
-      closeWindow(workerId, read.facts);
+      closeWindow(workerId, facts);
       return NO_BLOCK;
     }
     if (window.nudges < MAX_NUDGES) {
@@ -265,7 +339,7 @@ export function createStopGate(deps: StopGateDeps): StopGate {
       return { remind: true, text: [...missing, blocked].join('\n') };
     }
     outcomes.set(workerId, { nudges: MAX_NUDGES, letThrough: true, missing });
-    closeWindow(workerId, read.facts);
+    closeWindow(workerId, facts);
     return NO_BLOCK;
   };
 
@@ -303,28 +377,44 @@ export function createStopGate(deps: StopGateDeps): StopGate {
         return NO_BLOCK;
       }
       const window = windowOf(session.id);
-      let read: StopRead | typeof TIMED_OUT;
-      try {
-        read = await withinDeadline(
-          readStop(session.id, managerId, window),
+      const title = deps.title(session.id);
+      const [work, mail] = await Promise.all([
+        readWithin(
+          readWork(session.id, window),
           deps.timers,
           FACTS_DEADLINE_MS,
-        );
-      } catch (error) {
+        ),
+        readWithin(
+          deps.messagesOf(managerId, deps.now()),
+          deps.timers,
+          MAIL_DEADLINE_MS,
+        ),
+      ]);
+      if (!work.ok) {
         deps.log(
-          `stop gate: ${deps.title(session.id)} not judged: ${errorText(error)}`,
+          work.timedOut
+            ? `stop gate: facts of ${title} timed out`
+            : `stop gate: ${title} not judged: ${work.reason}`,
         );
-        return NO_BLOCK;
       }
-      if (read === TIMED_OUT) {
-        deps.log(`stop gate: facts of ${deps.title(session.id)} timed out`);
+      // Without the mail no line can tell what the worker reported.
+      if (!mail.ok) {
+        deps.log(`stop gate: mail of ${title} not read: ${mail.reason}`);
         return NO_BLOCK;
       }
       // A forget or a finished turn during the read closed the window.
       if (windows.get(session.id) !== window) {
         return NO_BLOCK;
       }
-      return judge(session.id, window, read);
+      return judge(session.id, window, {
+        work: work.ok ? work.value : null,
+        sent: sentToManager(
+          mail.value,
+          session.id,
+          managerId,
+          window.startedAt,
+        ),
+      });
     },
     outcomeOf: (workerId) => outcomes.get(workerId) ?? null,
     eventSent: (workerId, delivered) => {
@@ -341,14 +431,16 @@ export function createStopGate(deps: StopGateDeps): StopGate {
   };
 }
 
-// The messages the worker's main agent sent the manager since the window started; all of them before its first turn
-// start was heard.
-function sentToManager(
+// The messages the worker's main agent sent the manager at or after `startedAt`; none while no start was heard.
+export function sentToManager(
   mail: readonly RowMail[],
   workerId: string,
   managerId: string,
   startedAt: number | null,
 ): MailMessage[] {
+  if (startedAt === null) {
+    return [];
+  }
   return mail
     .map(({ message }) => message)
     .filter(
@@ -357,8 +449,30 @@ function sentToManager(
         message.from.agent.rowId === workerId &&
         message.from.agent.agentId === null &&
         message.to.includes(managerId) &&
-        message.at >= (startedAt ?? 0),
+        message.at >= startedAt,
     );
+}
+
+function isTerminalMailKind(kind: MailKind): kind is TerminalMailKind {
+  return TERMINAL_MAIL_KINDS.includes(kind);
+}
+
+// What ended the run, the first that holds: the newest result, blocker or question in `sent`, an open form of the
+// worker's own, a plan hold; null for none.
+export function terminalActionOf(facts: {
+  sent: readonly MailMessage[];
+  ownsOpenForm: boolean;
+  planHeld: boolean;
+}): TerminalAction | null {
+  for (const { kind, id } of facts.sent.toReversed()) {
+    if (isTerminalMailKind(kind)) {
+      return { on: kind, message: id };
+    }
+  }
+  if (facts.ownsOpenForm) {
+    return { on: 'open-form' };
+  }
+  return facts.planHeld ? { on: 'plan-hold' } : null;
 }
 
 // Each read root that an agent wrote in, or whose HEAD or content moved off its baseline.

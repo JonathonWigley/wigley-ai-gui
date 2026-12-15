@@ -78,12 +78,13 @@ export interface GateOutcome {
 // The worker a `worker-stopped`, `worker-ended` or `worker-stalled` event is
 // about. `facts`, `gate` and `flagged` are set on a `worker-stopped` only, else
 // null, null and 0. `facts` is null when the read timed out or failed. `gate`
-// is null when the gate never blocked since the last sent event that needed
-// the manager. `flagged` counts this worker's events in a row that needed the
-// manager and were flagged, this one included: an event is flagged while a
-// check is not passing or a deleted or skipped test lasts, on every event, or
-// when the gate let its stop through. A held or timed-out event carries the
-// earlier streak without counting itself.
+// is null when the gate never blocked since the last sent run-ending event
+// (a `worker-stopped` whose `waitingOn` is null). `flagged` counts this
+// worker's run-ending events in a row that were flagged, this one included: an
+// event is flagged while a check is not passing or a deleted or skipped test
+// lasts, on every event, or when the gate let its stop through. An event that
+// waits on own work or whose facts timed out carries the earlier streak
+// without counting itself.
 export interface StoppedWorker {
   rowId: string;
   title: string;
@@ -97,16 +98,31 @@ export interface StoppedWorker {
   flagged: number;
 }
 
-// Each event kind's typed record. `waitingOn` is null exactly when
-// `needsManager`.
+// What ended a worker's run: a `result`, `blocker` or `question` its main
+// agent sent its manager in the run, by message id; an open form of its own;
+// or a plan hold the run began.
+export type TerminalAction =
+  | { on: 'result' | 'blocker' | 'question'; message: number }
+  | { on: 'open-form' }
+  | { on: 'plan-hold' };
+
+// Each event kind's typed record. A `worker-stopped` needs the manager exactly
+// when `terminal` and `waitingOn` are both null; a `worker-ended` exactly when
+// the process ended mid-turn and `terminal` is null.
 export type EventData =
   | {
       kind: 'worker-stopped';
       worker: StoppedWorker;
       needsManager: boolean;
-      waitingOn: 'open-form' | 'own-work' | null;
+      terminal: TerminalAction | null;
+      waitingOn: 'own-work' | null;
     }
-  | { kind: 'worker-ended'; worker: StoppedWorker }
+  | {
+      kind: 'worker-ended';
+      worker: StoppedWorker;
+      needsManager: boolean;
+      terminal: TerminalAction | null;
+    }
   | {
       kind: 'worker-stalled';
       worker: StoppedWorker;

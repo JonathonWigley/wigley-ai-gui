@@ -130,6 +130,7 @@ function managerSamples(
         flagged: 0,
       },
       needsManager: false,
+      terminal: null,
       waitingOn: 'own-work',
     },
   });

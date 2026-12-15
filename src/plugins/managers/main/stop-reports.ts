@@ -19,14 +19,16 @@ import type {
   EventData,
   GateOutcome,
   MailboxMainExports,
+  MailMessage,
   StoppedWorker,
+  TerminalAction,
 } from '../../mailbox/contract';
 import type { SessionsMainExports } from '../../sessions/contract';
 import { isHeldForReview, type SessionFlow } from '../../workflow/contract';
 import type { ManagersState } from '../contract';
 import { ownsOpenForm } from './owns-open-form';
 import { sendEvent } from './send-event';
-import type { StopGate } from './stop-gate';
+import { type StopGate, sentToManager, terminalActionOf } from './stop-gate';
 
 // The most lines of a worker's last reply a stop report quotes.
 export const STOP_REPORT_LINES = 6;
@@ -36,7 +38,7 @@ const STOP_REPORT_LINE_MAX = 200;
 
 const MS_PER_MINUTE = 60_000;
 
-// How long a `worker-stopped` event waits on the worker's facts.
+// How long a stop event waits on the worker's facts and its mail to the manager.
 const FACTS_WAIT_MS = 5_000;
 
 const SHORT_SHA_LENGTH = 7;
@@ -53,40 +55,58 @@ type AssistantEntry = Extract<ChatEntry, { kind: 'assistant' }>;
 // past the stall time.
 export type StopHow = 'idle' | 'rested' | 'stalled';
 
-// What a finished turn waits on when its manager need not act: an open form of the worker's own, or `running` of its
-// own subagents or background tasks.
-export type StopWait =
-  | { on: 'open-form' }
-  | { on: 'own-work'; running: number };
+// What a finished turn still waits on: `running` of the worker's own subagents or background tasks.
+export interface StopWait {
+  on: 'own-work';
+  running: number;
+}
 
-// One stop a report tells: a finished turn, with what it still waits on or null when it needs the manager, a process
-// end, or a stall mark with how long the worker has waited and on how many of its own subagents or tasks.
+// One stop a report tells: a finished turn, with what it still waits on or null when its run ended, a process end,
+// mid-turn or not, or a stall mark with how long the worker has waited and on how many of its own subagents or tasks.
 type Stop =
   | { how: 'idle'; wait: StopWait | null }
-  | { how: 'rested' }
+  | { how: 'rested'; midTurn: boolean }
   | { how: 'stalled'; minutes: number; running: number };
 
-// A stop compared with the worker's last report: every stop but a process end, which always sends.
-type RepeatableStop = Exclude<Stop, { how: 'rested' }>;
+// How a stop is told apart from the worker's last report, beside the worker's state.
+interface StopKey {
+  how: StopHow;
+  terminal: TerminalAction | null;
+  waitsOnOwnWork: boolean;
+  needsManager: boolean;
+}
 
 // What a stop is compared by, so the same stop is not reported twice: its manager, how it stopped, the worker's stage,
-// last reply and last message sent to it, and whether it needs the manager.
+// last reply and last message sent to it, what ended its run, whether it waits on its own work and whether it needs the
+// manager.
 function reportKeyOf(
   deps: Pick<StopReportsDeps, 'entries' | 'flows'>,
   workerId: string,
   managerId: string,
-  stop: RepeatableStop,
+  stop: StopKey,
 ): string {
   const entries = deps.entries.get(workerId);
-  const needsManager = stop.how !== 'idle' || stop.wait === null;
   return JSON.stringify([
     managerId,
     stop.how,
     deps.flows.get(workerId)?.stage ?? '',
     lastMainReply(entries)?.id ?? '',
     lastUserEntryId(entries),
-    needsManager,
+    stop.terminal?.on ?? '',
+    stop.waitsOnOwnWork,
+    stop.needsManager,
   ]);
+}
+
+// Whether `flow` is held for review by a hold that began at or after `runStartedAt`; by any hold when it is null.
+export function planHeldSince(
+  flow: SessionFlow | undefined,
+  runStartedAt: number | null,
+): boolean {
+  if (flow === undefined || !isHeldForReview(flow)) {
+    return false;
+  }
+  return runStartedAt === null || (flow.review?.heldAt ?? 0) >= runStartedAt;
 }
 
 // Whether the worker's flow has folded its turn's end: it has no flow, or the flow shows no running turn.
@@ -147,11 +167,24 @@ function stallLine(stall: { minutes: number; running: number }): string {
   return `It finished its turn ${stall.minutes} minutes ago and still waits on ${waitedOnWork(stall.running)}.`;
 }
 
-// The line a finished turn that needs no manager adds: what it still waits on.
+// The line a finished turn that waits on its own work adds.
 function waitLine(wait: StopWait): string {
-  return wait.on === 'open-form'
-    ? 'It waits on an open form of its own.'
-    : `It still waits on ${waitedOnWork(wait.running)}.`;
+  return `It still waits on ${waitedOnWork(wait.running)}.`;
+}
+
+// The line naming what ended the worker's run; null for a run that ended with none.
+function terminalLine(terminal: TerminalAction | null): string {
+  if (terminal === null) {
+    return 'It ended its turn with no result, blocker, question, open form or plan hold.';
+  }
+  switch (terminal.on) {
+    case 'open-form':
+      return 'It waits on an open form of its own.';
+    case 'plan-hold':
+      return 'Its plan is held for review.';
+    default:
+      return `It sent you a ${terminal.on} (#${terminal.message}) this turn.`;
+  }
 }
 
 // `count` of the worker's own subagents or background tasks, in words.
@@ -163,7 +196,8 @@ function waitedOnWork(count: number): string {
 
 // The message a manager gets when its worker stops, the `turn-end` hand-off: the worker, its workflow, its last reply,
 // the `turn-end` hooks' lines and a finished turn's fact lines; a stall report also says how long the worker has
-// waited, and a finished turn that needs no manager what it still waits on. The pinned manager rules read its wording.
+// waited, a finished turn that waits on its own work what it waits on, and `terminal` what ended the run, null for
+// none and undefined for no line. The pinned manager rules read its wording.
 export function stopReportText(report: {
   workerTitle: string;
   workerId: string;
@@ -171,6 +205,7 @@ export function stopReportText(report: {
   how: StopHow;
   stall?: { minutes: number; running: number };
   wait?: StopWait;
+  terminal?: TerminalAction | null;
   flow: Pick<SessionFlow, 'workflow' | 'stage'> | null;
   lines: readonly string[];
   hookLines: readonly string[];
@@ -186,6 +221,8 @@ export function stopReportText(report: {
       : [
           `Its workflow is ${report.flow.workflow} at stage ${report.flow.stage}.`,
         ];
+  const terminalLines =
+    report.terminal === undefined ? [] : [terminalLine(report.terminal)];
   const replyLines =
     report.lines.length === 0
       ? ['Its last reply holds no text.']
@@ -195,6 +232,7 @@ export function stopReportText(report: {
     ...stallLines,
     ...waitLines,
     ...flowLines,
+    ...terminalLines,
     ...replyLines,
     ...report.hookLines,
     ...(report.factLines ?? []),
@@ -364,18 +402,43 @@ function headsAfter(
 
 const NO_FACTS = { facts: null, gate: null, flagged: 0 } as const;
 
-// The mailbox event a stop sends about `worker`.
-function stopEvent(stop: Stop, worker: StoppedWorker): EventData {
+// What a finished turn or a process end found: what ended the run, and whether the stop needs the manager.
+interface RunEnd {
+  terminal: TerminalAction | null;
+  needsManager: boolean;
+}
+
+// Whether `stop` needs the manager: a finished turn whose run ended with no terminal action and waits on no own work,
+// or a process that ended mid-turn with none.
+function needsManagerOf(
+  stop: Exclude<Stop, { how: 'stalled' }>,
+  terminal: TerminalAction | null,
+): boolean {
+  const isSilent = terminal === null;
+  return stop.how === 'idle'
+    ? isSilent && stop.wait === null
+    : isSilent && stop.midTurn;
+}
+
+// The mailbox event a stop sends about `worker`; `run` is null for a stall mark.
+function stopEvent(
+  stop: Stop,
+  worker: StoppedWorker,
+  run: RunEnd | null,
+): EventData {
+  const terminal = run?.terminal ?? null;
+  const needsManager = run?.needsManager ?? false;
   switch (stop.how) {
     case 'idle':
       return {
         kind: 'worker-stopped',
         worker,
-        needsManager: stop.wait === null,
+        needsManager,
+        terminal,
         waitingOn: stop.wait?.on ?? null,
       };
     case 'rested':
-      return { kind: 'worker-ended', worker };
+      return { kind: 'worker-ended', worker, needsManager, terminal };
     case 'stalled':
       return {
         kind: 'worker-stalled',
@@ -389,7 +452,7 @@ function stopEvent(stop: Stop, worker: StoppedWorker): EventData {
 export interface StopReportsDeps {
   // The real state, the demo step's links left out.
   state(): ManagersState;
-  mailbox: Pick<MailboxMainExports, 'send'>;
+  mailbox: Pick<MailboxMainExports, 'send' | 'messagesOf'>;
   chatSessions: KeyedSlotReader<ChatSessionInfo>;
   entries: ListSlotReader<ChatEntry>;
   held: KeyedSlotReader<readonly HeldRound[]>;
@@ -407,11 +470,14 @@ export interface StopReportsDeps {
   stallMinutes(): number;
   factsOf: ChecksMainExports['factsOf'];
   gate: Pick<StopGate, 'outcomeOf' | 'eventSent'>;
+  // Whether the worker's settled flow is held for review by a hold that began at or after `runStartedAt`; any hold
+  // when it is null.
+  planHeld(workerId: string, runStartedAt: number | null): boolean;
   log: PluginLog;
 }
 
-// What the worker's last sent `worker-stopped` that needed the manager left for the next: each root's HEAD and its
-// flagged streak.
+// What the worker's last sent run-ending `worker-stopped` (one waiting on no own work) left for the next: each root's
+// HEAD and its flagged streak.
 interface Reported {
   heads: ReadonlyMap<string, string>;
   flagged: number;
@@ -421,34 +487,41 @@ const NOTHING_REPORTED: Reported = { heads: new Map(), flagged: 0 };
 
 // Sends a worker's manager a stop event through the mailbox each time the worker's turn finishes or its process ends,
 // with the `turn-end` lines of the worker's presenter route; the mailbox starts or waits for the manager as its state
-// asks. A finished turn that needs the manager is a `worker-stopped` that needs it; one while the worker owns an open
-// form, held or shown, or while its own subagents or background tasks still run, is a `worker-stopped` that needs no
-// manager, naming what it waits on, which the mailbox only records; a process end is always a `worker-ended`. A
+// asks. A run is the worker's turn from its last `started` to its end; the worker's main agent's `result`, `blocker` or
+// `question` to its manager in the run, an open form of its own or a plan hold the run began is its terminal action
+// (`terminalActionOf`). A finished turn is a `worker-stopped` that needs the manager when its run ended with no terminal
+// action and none of its own subagents or background tasks still runs; any other is a `worker-stopped` that needs no
+// manager. A process end is a `worker-ended`, which needs the manager when it ended mid-turn with no terminal action. A
 // `worker-stopped` or `worker-stalled` that would repeat the worker's last one to that manager (the same stop, stage,
-// last reply, last message sent to it and need of the manager) is dropped. A wait on the worker's own work starts a
-// clock at its first held end, which runs across later held turns: at each `stallMinutes` mark a worker idle and still
-// waiting sends a `worker-stalled`, one that owns an open form or is held for its manager's review is left be with no
-// next mark, and a wait found ended there sends the `worker-stopped` that needs the manager. A finished turn is decided
+// last reply, last message sent to it, terminal action and need of the manager) is dropped. A wait on the worker's own
+// work starts a clock at its first held end, which runs across later held turns: at each `stallMinutes` mark a worker
+// idle and still waiting sends a `worker-stalled`, one that owns an open form or is held for its manager's review is
+// left be with no next mark, and a wait found ended there sends the run's `worker-stopped`. A finished turn is decided
 // once the worker's flow folds its end, or after `STOP_REPORT_SETTLE_MS` on the flow as it stands. A flow held for its
 // own manager's review sends nothing, at a turn end or a stall mark, since the hold's hand-off already reached the
 // manager, and counts as reported, so the same stop is not sent once the hold ends. A `worker-stopped` carries the
-// worker's facts, read since the HEADs of its last sent one that needed the manager and waited on for `FACTS_WAIT_MS`,
-// the gate's outcome and the flagged streak; one that needed the manager and was sent moves those HEADs and the streak,
-// and hands the gate the outcome it carried. A worker forgotten or unlinked while its facts are read sends nothing.
+// worker's facts, read since the HEADs of its last sent run-ending one and waited on for `FACTS_WAIT_MS` beside the mail
+// read, the gate's outcome and the flagged streak; a run-ending one that was sent moves those HEADs and the streak, and
+// hands the gate the outcome it carried. A worker forgotten or unlinked while its stop is read sends nothing.
 export function createStopReports(deps: StopReportsDeps): {
+  started(sessionId: string): void;
   finished(event: { sessionId: string; how: 'idle' | 'rested' }): void;
   forget(sessionId: string): void;
   dispose(): void;
 } {
   const { log } = deps;
+  // The clock's ms at each worker's last turn start, by worker row id.
+  const runStarts = new Map<string, number>();
+  // The workers whose turn started with no end heard since.
+  const running = new Set<string>();
   // Each waiting worker's stall timer and the clock's ms when its wait began, by worker row id.
   const stallTimers = new Map<string, { handle: number; heldAt: number }>();
   // What each worker's last sent `worker-stopped` or `worker-stalled` said, by worker row id, so the same one is not
   // sent twice.
   const lastReported = new Map<string, string>();
-  // What each worker's last sent `worker-stopped` that needed the manager left for the next, by worker row id.
+  // What each worker's last sent run-ending `worker-stopped` left for the next, by worker row id.
   const reported = new Map<string, Reported>();
-  // Bumped by `forget`, so a report whose facts were read across it sends nothing.
+  // Bumped by `forget`, so a report whose stop was read across it sends nothing.
   const generations = new Map<string, number>();
   // The fallback timer of each finished turn that waits for its flow to settle, by worker row id.
   const settleWaits = new Map<string, number>();
@@ -483,11 +556,61 @@ export function createStopReports(deps: StopReportsDeps): {
     }
   }
 
+  // Reads what a finished turn or a process end needs, then sends its event; a stall mark sends at once.
   async function report(
     workerId: string,
     managerId: string,
     stop: Stop,
   ): Promise<void> {
+    if (stop.how === 'stalled') {
+      sendStop(workerId, managerId, stop, null, null);
+      return;
+    }
+    const workerTitle = deps.title(workerId);
+    const generation = generations.get(workerId) ?? 0;
+    const runStartedAt = runStarts.get(workerId) ?? null;
+    const earlier = reported.get(workerId) ?? NOTHING_REPORTED;
+    const gate = stop.how === 'idle' ? deps.gate.outcomeOf(workerId) : null;
+    const [read, sent] = await Promise.all([
+      stop.how === 'idle'
+        ? readFacts(workerId, workerTitle, earlier.heads)
+        : null,
+      readSent(workerId, workerTitle, managerId, runStartedAt),
+    ]);
+    const isCurrent = (): boolean =>
+      (generations.get(workerId) ?? 0) === generation &&
+      managerOf(workerId) === managerId;
+    if (!isCurrent()) {
+      log(
+        `stop report dropped: ${workerTitle} was forgotten or unlinked while its stop was read`,
+      );
+      return;
+    }
+    const terminal = terminalActionOf({
+      sent,
+      ownsOpenForm: ownsOpenForm(deps.held, deps.sessions, workerId),
+      planHeld: deps.planHeld(workerId, runStartedAt),
+    });
+    const run = { terminal, needsManager: needsManagerOf(stop, terminal) };
+    const turnRead =
+      read === null ? null : { read, gate, earlier, isCurrent };
+    sendStop(workerId, managerId, stop, run, turnRead);
+  }
+
+  // Sends `stop`'s event unless it repeats the worker's last report: `run` is null for a stall mark, and `turnRead` is
+  // what a finished turn read, null for any other stop.
+  function sendStop(
+    workerId: string,
+    managerId: string,
+    stop: Stop,
+    run: RunEnd | null,
+    turnRead: {
+      read: FactsRead;
+      gate: GateOutcome | null;
+      earlier: Reported;
+      isCurrent: () => boolean;
+    } | null,
+  ): void {
     const workerTitle = deps.title(workerId);
     const managerTitle = deps.title(managerId);
     const flow = deps.flows.get(workerId) ?? null;
@@ -495,7 +618,12 @@ export function createStopReports(deps: StopReportsDeps): {
     const reportKey =
       stop.how === 'rested'
         ? null
-        : reportKeyOf(deps, workerId, managerId, stop);
+        : reportKeyOf(deps, workerId, managerId, {
+            how: stop.how,
+            terminal: run?.terminal ?? null,
+            waitsOnOwnWork: stop.how === 'idle' && stop.wait !== null,
+            needsManager: run?.needsManager ?? true,
+          });
     const repeatsTheLastReport =
       reportKey !== null && lastReported.get(workerId) === reportKey;
     if (repeatsTheLastReport) {
@@ -531,6 +659,8 @@ export function createStopReports(deps: StopReportsDeps): {
         how: stop.how,
         stall: stop.how === 'stalled' ? stop : undefined,
         wait: stop.how === 'idle' ? (stop.wait ?? undefined) : undefined,
+        terminal:
+          run?.needsManager === true ? null : (run?.terminal ?? undefined),
         flow,
         lines: stopped.replyLines,
         hookLines: stopped.hookLines,
@@ -543,47 +673,33 @@ export function createStopReports(deps: StopReportsDeps): {
     if (reportKey !== null) {
       lastReported.set(workerId, reportKey);
     }
-    if (stop.how !== 'idle') {
-      log(`stop report: ${workerTitle} → ${managerTitle}`);
+    log(`stop report: ${workerTitle} → ${managerTitle}`);
+    if (turnRead === null) {
       sendEvent(
         deps.mailbox,
         managerId,
         textOf([]),
-        stopEvent(stop, { ...stopped, ...NO_FACTS }),
+        stopEvent(stop, { ...stopped, ...NO_FACTS }, run),
         notSent,
       );
       return;
     }
-    const needsManager = stop.wait === null;
-    const generation = generations.get(workerId) ?? 0;
-    const gate = deps.gate.outcomeOf(workerId);
-    const earlier = reported.get(workerId) ?? NOTHING_REPORTED;
-    const read = await readFacts(workerId, workerTitle, earlier.heads);
+    const { read, gate, earlier, isCurrent } = turnRead;
     const { facts } = read;
-    const isCurrent = (): boolean =>
-      (generations.get(workerId) ?? 0) === generation &&
-      managerOf(workerId) === managerId;
-    if (!isCurrent()) {
-      log(
-        `stop report dropped: ${workerTitle} was forgotten or unlinked while its facts were read`,
-      );
-      forgetReportKey(workerId, reportKey);
-      return;
-    }
-    const advancesTheStreak = needsManager && facts !== null;
+    const endsTheRun = stop.how === 'idle' && stop.wait === null;
+    const advancesTheStreak = endsTheRun && facts !== null;
     let flagged = earlier.flagged;
     if (advancesTheStreak) {
       flagged = isFlagged(facts, gate) ? earlier.flagged + 1 : 0;
     }
-    log(`stop report: ${workerTitle} → ${managerTitle}`);
     sendEvent(
       deps.mailbox,
       managerId,
       textOf(factLines({ read, gate, flagged })),
-      stopEvent(stop, { ...stopped, facts, gate, flagged }),
+      stopEvent(stop, { ...stopped, facts, gate, flagged }, run),
       notSent,
       () => {
-        if (!needsManager || !isCurrent()) {
+        if (!endsTheRun || !isCurrent()) {
           return;
         }
         reported.set(workerId, {
@@ -594,6 +710,31 @@ export function createStopReports(deps: StopReportsDeps): {
         deps.gate.eventSent(workerId, gate);
       },
     );
+  }
+
+  // The worker's main agent's mail to its manager since `runStartedAt`, waited on for `FACTS_WAIT_MS`; none when the
+  // read timed out or failed.
+  async function readSent(
+    workerId: string,
+    workerTitle: string,
+    managerId: string,
+    runStartedAt: number | null,
+  ): Promise<readonly MailMessage[]> {
+    try {
+      const mail = await withinDeadline(
+        deps.mailbox.messagesOf(managerId, deps.now()),
+        deps.timers,
+        FACTS_WAIT_MS,
+      );
+      if (mail === TIMED_OUT) {
+        log(`stop report: mail of ${workerTitle} not read: timed out`);
+        return [];
+      }
+      return sentToManager(mail, workerId, managerId, runStartedAt);
+    } catch (error) {
+      log(`stop report: mail of ${workerTitle} not read: ${errorText(error)}`);
+      return [];
+    }
   }
 
   // The worker's facts since `heads`, waited on for `FACTS_WAIT_MS`, or why the read timed out or failed.
@@ -630,20 +771,29 @@ export function createStopReports(deps: StopReportsDeps): {
     );
   }
 
-  // Counts `stop` as reported while the worker is held for its manager's review, so it is not sent once the hold ends.
+  // Counts the finished turn's stop as reported while the worker is held for its manager's review, as the silent stop
+  // it would be with `wait`, so it is not sent once the hold ends.
   function skipHeldStop(
     workerId: string,
     managerId: string,
-    stop: RepeatableStop,
+    wait: StopWait | null,
   ): void {
-    lastReported.set(workerId, reportKeyOf(deps, workerId, managerId, stop));
+    lastReported.set(
+      workerId,
+      reportKeyOf(deps, workerId, managerId, {
+        how: 'idle',
+        terminal: null,
+        waitsOnOwnWork: wait !== null,
+        needsManager: wait === null,
+      }),
+    );
     log(`stop report skipped: ${deps.title(workerId)} held for review`);
   }
 
   // At a stall mark: a worker that owns an open form, or is held for its manager's review, is left be, its timer not
   // armed again and the held one's stop counted as reported; a worker in a turn is left to that turn's end, and one
   // still waiting gets its manager a stall event, the timer armed for the next mark either way; a wait that ended with
-  // no turn after it is the worker's real stop, sent as a finished turn that needs the manager.
+  // no turn after it is the worker's real stop, sent as a finished turn of the last run.
   function stallTimeReached(workerId: string, heldAt: number): void {
     stallTimers.delete(workerId);
     const managerId = managerOf(workerId);
@@ -655,10 +805,7 @@ export function createStopReports(deps: StopReportsDeps): {
       return;
     }
     if (isHeldForItsManager(workerId, managerId)) {
-      skipHeldStop(workerId, managerId, {
-        how: 'idle',
-        wait: waitOf(workerId),
-      });
+      skipHeldStop(workerId, managerId, waitOf(workerId));
       return;
     }
     const info = deps.chatSessions.get(workerId);
@@ -688,12 +835,8 @@ export function createStopReports(deps: StopReportsDeps): {
     stallTimers.set(workerId, { handle, heldAt });
   }
 
-  // What a finished turn waits on: an open form first, then the worker's own running work; null when it needs the
-  // manager.
+  // What a finished turn waits on: the worker's own running work; null when there is none.
   function waitOf(workerId: string): StopWait | null {
-    if (ownsOpenForm(deps.held, deps.sessions, workerId)) {
-      return { on: 'open-form' };
-    }
     const running = deps.chatSessions.get(workerId)?.background ?? 0;
     return running > 0 ? { on: 'own-work', running } : null;
   }
@@ -706,18 +849,18 @@ export function createStopReports(deps: StopReportsDeps): {
       clearStallTimer(workerId);
       return;
     }
-    const stop: RepeatableStop = { how: 'idle', wait: waitOf(workerId) };
+    const wait = waitOf(workerId);
     if (isHeldForItsManager(workerId, managerId)) {
       clearStallTimer(workerId);
-      skipHeldStop(workerId, managerId, stop);
+      skipHeldStop(workerId, managerId, wait);
       return;
     }
-    if (stop.wait?.on !== 'own-work') {
+    if (wait === null) {
       clearStallTimer(workerId);
     } else if (!stallTimers.has(workerId)) {
       armStallTimer(workerId, deps.now());
     }
-    void report(workerId, managerId, stop);
+    void report(workerId, managerId, { how: 'idle', wait });
   }
 
   const flowsHeard = deps.flows.on((workerId) => {
@@ -728,8 +871,13 @@ export function createStopReports(deps: StopReportsDeps): {
   });
 
   return {
+    started(workerId) {
+      runStarts.set(workerId, deps.now());
+      running.add(workerId);
+    },
     finished({ sessionId: workerId, how }) {
       dropSettleWait(workerId);
+      const midTurn = running.delete(workerId);
       const managerId = managerOf(workerId);
       if (managerId === undefined) {
         clearStallTimer(workerId);
@@ -737,7 +885,7 @@ export function createStopReports(deps: StopReportsDeps): {
       }
       if (how === 'rested') {
         clearStallTimer(workerId);
-        void report(workerId, managerId, { how: 'rested' });
+        void report(workerId, managerId, { how: 'rested', midTurn });
         return;
       }
       if (isTurnSettled(deps.flows, workerId)) {
@@ -755,6 +903,8 @@ export function createStopReports(deps: StopReportsDeps): {
       clearStallTimer(workerId);
       lastReported.delete(workerId);
       reported.delete(workerId);
+      runStarts.delete(workerId);
+      running.delete(workerId);
       generations.set(workerId, (generations.get(workerId) ?? 0) + 1);
     },
     dispose() {

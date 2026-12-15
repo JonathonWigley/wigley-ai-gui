@@ -118,7 +118,7 @@ import {
 } from './standing-instructions';
 import { createStandingNotes } from './standing-notes';
 import { createStopGate, STOP_GATE_HOOK } from './stop-gate';
-import { createStopReports } from './stop-reports';
+import { createStopReports, planHeldSince } from './stop-reports';
 import { setWorkerModel } from './set-worker-model';
 import { createTakeOver } from './take-over';
 import { createTellUserTool, TELL_USER_TOOLS } from './tell-user-tool';
@@ -1346,6 +1346,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       stallMinutes: () => api.settings().stallMinutes,
       factsOf: (sessionId, since) => checks.factsOf(sessionId, since),
       gate: stopGate,
+      planHeld: (workerId, runStartedAt) =>
+        planHeldSince(flows.get(workerId), runStartedAt),
       log,
     });
     sessions.addHookHandler(
@@ -1370,6 +1372,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     api.events.on('chat.turnStarted', ({ sessionId, turn }) => {
       completionCheck.note(sessionId, { type: 'turnStarted', turn });
       stopGate.note(sessionId, { type: 'turnStarted', turn });
+      reports.started(sessionId);
       reminder.started({ sessionId });
     });
     api.events.on('chat.agentEvent', ({ sessionId, event, replayed }) => {

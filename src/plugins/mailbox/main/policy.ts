@@ -9,8 +9,8 @@ const DIRECT_DELIVERY: Readonly<Record<MailKind, Delivery>> = {
   decision: 'interrupt',
   progress: 'record',
   note: 'next-turn',
-  'worker-stopped': 'record',
-  'worker-ended': 'interrupt',
+  'worker-stopped': 'next-turn',
+  'worker-ended': 'next-turn',
   'worker-stalled': 'interrupt',
   'form-handoff': 'interrupt',
   'review-reminder': 'interrupt',
@@ -46,7 +46,10 @@ export function isProcessScoped(message: MailMessage): boolean {
 }
 
 function needsManager(message: MailMessage): boolean {
-  return message.data?.kind === 'worker-stopped' && message.data.needsManager;
+  const { data } = message;
+  const isWorkerStop =
+    data?.kind === 'worker-stopped' || data?.kind === 'worker-ended';
+  return isWorkerStop && data.needsManager;
 }
 
 function deliveryByKind(message: MailMessage, copy: boolean): Delivery {
