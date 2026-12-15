@@ -36,10 +36,7 @@ export interface CompletionNotice {
   ): Promise<void>;
 }
 
-// Closes each card on a linked worker's pushed result and posts the app's completion line in the manager's chat: one
-// line naming every card whose close was written on its first try, then a line per card written on a later try or held
-// for its ledger. The first line posted opens the install card the result's `You need to:` line asks for, on its first
-// card.
+// Closes each card on a linked worker's pushed result and posts the completion line in the manager's chat.
 export function createCompletionNotice(
   deps: CompletionNoticeDeps,
 ): CompletionNotice {

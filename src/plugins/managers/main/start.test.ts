@@ -977,8 +977,8 @@ type ScriptedShow =
   | 'pending';
 
 // Scripts `intake` to list each of `ledgers` in order as a domain ledger with its manager session and the other names
-// it answers to (`aliases`), its show answering `items`, settles chat's restore the watch's first list waits for, then runs the minute's rescan a failed list waits
-// for.
+// it answers to (`aliases`), its show answering `items`, settles chat's restore the watch's first list waits for, then
+// runs the minute's rescan a failed list waits for.
 async function scriptLedgers(
   part: Part,
   ledgers: readonly {

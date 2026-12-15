@@ -52,8 +52,7 @@ export interface InitiativesSnapshot {
   managerSessions: Readonly<Record<string, string | null>>;
   // The folder holding the ledger's file.
   folders: Readonly<Record<string, string>>;
-  // Each unreadable listed domain ledger to its logged line, never one in `ledgers`; a listed ledger in neither is
-  // unread.
+  // Each unreadable listed ledger to its logged line, never one in `ledgers`; a listed ledger in neither is unread.
   unreadable: Readonly<Record<string, string>>;
   // Each alias to its domain ledger; a name that is itself a listed ledger is never one.
   aliases: Readonly<Record<string, string>>;

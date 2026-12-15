@@ -890,15 +890,18 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       workerRulesBlocks.ensure(allNodesOf(nodes));
     };
 
-    // A linked row that is no real worker counts as no manager, so it leaves the card without one.
+    const folderOfLedger = (ledger: string): string =>
+      Object.hasOwn(listedInitiatives.aliases, ledger)
+        ? listedInitiatives.aliases[ledger]
+        : ledger;
+
+    // When no domain holds the card's ledger, a linked row that is no real worker leaves it without a manager.
     const managerOfCard = (card: CardId): string | null => {
       const ref = cardRefOf(card);
       if (ref === null) {
         return null;
       }
-      const ledger = Object.hasOwn(listedInitiatives.aliases, ref.ledger)
-        ? listedInitiatives.aliases[ref.ledger]
-        : ref.ledger;
+      const ledger = folderOfLedger(ref.ledger);
       const owners = Object.entries(
         ledgerByRow(listedInitiatives, real, [...rows.all().values()], moving),
       ).filter(([, ledgers]) => ledgers.includes(ledger));
@@ -931,11 +934,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const writer = createBoardWriter({
       processes,
       renumberSeqOf: (ledger) =>
-        store.loadedRenamedSeq()[
-          Object.hasOwn(listedInitiatives.aliases, ledger)
-            ? listedInitiatives.aliases[ledger]
-            : ledger
-        ] ?? null,
+        store.loadedRenamedSeq()[folderOfLedger(ledger)] ?? null,
       log,
     });
     const cardSync = createCardSync({
