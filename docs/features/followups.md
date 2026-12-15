@@ -264,13 +264,15 @@ Defects seen in a drive run, a transcript or the user's own use.
   transcripts (2026-11-04) carried the kind `invalid_request` and the stop reason `refusal`. A message Claude had begun to
   answer when it refused is already in the conversation, so it is not sent again. Source: the mailbox loop fix in auri
   1.76.0, filed by the Auri Engine manager.
-- **A stale card read can skip a worker's card link** — *needs a feature plan*: when a manager routes a card and then
-  launches a worker before the board watch has re-read, `isNoOp` (`src/plugins/managers/main/board-writer.ts:214`) judges
-  the link against the last watched read. If that read already shows the card captured, offered, done or moved, it skips
-  the link as a no-op, and the worker never gets its card link. The link is sent only at `link` and `restore`
-  (`card-links.ts:47`, `:78`), so nothing retries it, and the loss is silent. The review found it twice; the user has
-  asked for a separate worker to plan a permanent fix (for example judging the move against a fresh read, or keeping the
-  link until the watch confirms it).
+- **A card event reports its outcome through a promise and a first-try callback** — *needs a feature plan*:
+  `CardSync.event` (`src/plugins/managers/main/card-sync.ts`) resolves once the write settles, and the completion notice
+  (`completion-notice.ts`) learns whether the first try wrote the card through a separate `firstTried` callback. Three
+  review rounds of the board card link fixed bugs at this seam. Plan one outcome stream per card event, each try a
+  record with the first marked, that every caller reads.
+- **Cards no board read covers follow their own sync rules** — *needs a feature plan*: a card on a ledger outside the
+  board read (another domain, or one whose `show` failed) is judged against no read, so card sync sends its moves once per
+  change, keeps failed ones owed and releases held ones at every change and read (`card-sync.ts`, `coverOf`). Each rule
+  came from a different review round. Plan reading every ledger a linked card lives on, so no card is uncovered.
 
 ## Harness seams
 
@@ -1022,9 +1024,6 @@ because the earlier items rewrite many of these tests anyway.
 - **`recordTyped` runs when chat accepts a message, so a queued-then-pulled one stays recorded** — *agent-ready*:
   `recordTyped` (`src/plugins/chat/main/chat-sessions.ts:448`) records the text at accept. A message the user queues and
   then pulls back before it sends stays in the typed list. Record at send, or drop the entry on a pull.
-- **The restart reconcile of card waits clears only linked cards** — *agent-ready*: `reconcileFormCardWaits`
-  (`src/plugins/managers/main/start.ts:1790`) clears a card's wait only when the card is linked to a row, so a wait on a
-  card with no link survives a restart. Decide whether unlinked waits clear too, then make it so.
 - **The answer-wait text is emptied while a worker's form is with the user** — *agent-ready*: the line that says what a
   manager waits for goes blank when a worker's form sits with the user, so the card says nothing about the wait. Keep the
   text through that state.
