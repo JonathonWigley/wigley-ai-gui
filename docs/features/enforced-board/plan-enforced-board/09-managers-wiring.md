@@ -1,6 +1,6 @@
 # 09 — Wire the board into managers
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · wires five modules into the managers part's lifecycle, its event listeners and its stop, and retires a Stop hook across the app and the agent plugin
 Wave: 4 · Depends on: 03, 04, 05, 06, 07 (07 edits `src/plugins/managers/main/start.ts` first), 08
@@ -203,3 +203,7 @@ Tests:
 - the README coverage test (`scripts/readme-coverage.test.mts`) passes with the renamed script folder
 Done when: `npm run typecheck` and `npm run lint` pass (its changelog step excepted until 13: plan.md § Tasks); `grep -rn "completionCheck\|completion-check\|CompletionCheck" src agent-plugin README.md AGENTS.md` prints nothing; the test gate runs the tests above. Every check needing the running app is in task 14, final verification
 Commit:    one commit for the group
+
+## Proof
+
+Commit 4089241b9 · proof: Diff read: hold-note.ts exports HOLD_REMINDER_HOOK, holdReminderText and createHoldReminder; start.ts wires board writer, capture, route gate (ROUTE_GATE_HOOK), completion notice with installNeededOf, form card waits and reset list; completion-check files and hook renamed to hold-reminder with no live references left; typecheck passes · concerns: reset list reads the published initiatives slot, so a reset during a demo finds no cards; form card waits are not seeded at start; multi-line comments; new start.test rows rely on microtask order and are unrun; savedState now compares only managers, workers and ended (store writes extra keys since 04)

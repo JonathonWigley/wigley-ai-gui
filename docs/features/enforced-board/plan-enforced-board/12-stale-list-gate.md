@@ -1,6 +1,6 @@
 # 12 — Stale-list gate
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · a new Stop hook seam (app handler, hook script, relay wiring) whose streak reads live turn state
 Wave: 5 · Depends on: 05 (both edit `agent-plugin/hooks/hooks.json`, the README hooks table and `agent-plugin/scripts/relay/README.md`), 09 (the same files and `AGENTS.md`; this task adds its rows after 09 renames the completion-check ones), 11 (both modify `src/plugins/workflow/main/start.ts`; it reads 11's `TurnWork.didWork` and `fileWritten.agentId`)

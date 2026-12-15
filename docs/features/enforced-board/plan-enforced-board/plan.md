@@ -344,7 +344,7 @@ that one: the missing-entry failure alone is expected. Task 13's commit makes th
 - [x] [Token-reset list](08-reset-list.md) — after 03, 04, 07, 10
 
 ### Wave 4
-- [ ] [Wire the board into managers](09-managers-wiring.md) — after 03, 04, 05, 06, 07, 08
+- [x] [Wire the board into managers](09-managers-wiring.md) — after 03, 04, 05, 06, 07, 08
 
 ### Wave 5
 - [ ] [Stale-list gate](12-stale-list-gate.md) — after 05, 09, 11
@@ -367,6 +367,7 @@ Review base: 6672b94c5
 - 06 · hard · d1cb60b01 · Diff read: every Produces line present (completion-notice.ts, form-card-waits.ts, StopGateEvent in stop-gate.ts with the completion-check alias, Round.cards, RoundCards, formsCardsSlot, withRoundCards wired in the review hold, ask_round cards schema and golden); typecheck passes · concerns: kinds/registry.ts reserves cards as an args key and mcp-wording/round tests pinned field lists now naming cards (outside the file list); SKILL.md cards bullet placed after the first ask_round bullet since no wait bullet exists; AGENTS.md map rows for the new files left to 13; completion-text label rows tested through result()
 - 10 · hard · f22071600 · Diff read; typecheck passes; look signed off by the user in form 1797299377-73d29cfc (choice 1, after one manager send-back) against ref-initiatives-section.png · concerns: demo step's first beat runs before the worker rows exist, so the render needed a reset and step back; docs/features/managers/design.md:432 paraphrases the old Held-messages line (task 13)
 - 08 · deep · 17f4ac591 · Diff read: every Produces line present (reset-list kind and EventData, interrupt delivery, usage in reads.main, loadedResets/saveResets/ResetsRecord, createResetList and resetListText); typecheck passes · concerns: multi-line comments in reset-list.ts; manifest header comment left for 13; a failed resets save is logged and the lists still send
+- 09 · deep · 4089241b9 · Diff read: hold-note.ts exports HOLD_REMINDER_HOOK, holdReminderText and createHoldReminder; start.ts wires board writer, capture, route gate (ROUTE_GATE_HOOK), completion notice with installNeededOf, form card waits and reset list; completion-check files and hook renamed to hold-reminder with no live references left; typecheck passes · concerns: reset list reads the published initiatives slot, so a reset during a demo finds no cards; form card waits are not seeded at start; multi-line comments; new start.test rows rely on microtask order and are unrun; savedState now compares only managers, workers and ended (store writes extra keys since 04)
 ### Contract changes
 - LedgerShowRead ok variant: renamed → renamed plus renamedUnread: boolean, entry type exported as LedgerRenumber · why: the pure reader must tell an unreadable renamed from an empty one · consumers: none outside 03 · group 03
 - 07: sentToManager returns [] when startedAt is null (was: all mail); new export planHeldSince(flow, runStartedAt) in stop-reports.ts; report key gains waitsOnOwnWork. Consumers: 06 if it reads mail per run.
@@ -387,6 +388,7 @@ Review base: 6672b94c5
 - Rebased the ai enforced-board onto origin/main 6db1d77c4 (27 commits); store-git README merged to keep origin's new task-cost caller beside the relay rows and the STORE_GIT_PUSH line; wigley-push merged by a fix subagent (opus-medium): origin's wait-out-busy-main poll runs outside the writer lock, then main_lock re-checks main and moves it, pull_origin_main keeps 01's local rebase onto the fetched origin/main; task-cost leaves push unset, so it pushes in the background like the other ledger tools; all four scripts py_compile clean. New ai commits: 01 4c56d8336, 02 b7413221d
 - sentToManager returns none when startedAt is null (no run heard, no message ends one); planHeldSince exported from stop-reports.ts as the one home of the run-began-the-hold rule; report key gains waitsOnOwnWork so an own-work wait ending at a stall mark is not dropped as a repeat; a gate mail-read miss leaves the stop unjudged; a stop-report mail-read miss counts no terminal action · group 07
 - two missed resets of one row send only the later one, at start as mid-run; sent is saved before the send · group 08
+- the install add runs before the close, per the Decision over the test list's order; the drive real-intake switch reads services.agentEnvironment since services.processes has no environment · group 09
 
 ## Hand-off
 
