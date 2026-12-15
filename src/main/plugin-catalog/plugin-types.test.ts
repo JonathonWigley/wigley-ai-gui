@@ -89,12 +89,29 @@ describe('writePluginTypes', () => {
   });
 });
 
+const READ_KEYWORDS = new Set([
+  '$ref',
+  'anyOf',
+  'enum',
+  'type',
+  'required',
+  'properties',
+  'additionalProperties',
+]);
+
 // Whether `value` matches `schema`, over the keywords the predicate schema
 // uses: `$ref` into the auri schema's `$defs`, `anyOf`, `enum`, `type` and a
-// record's `required`, `properties` and `additionalProperties: false`.
+// record's `required`, `properties` and `additionalProperties: false`. Any
+// other keyword throws, so a stricter schema cannot pass a row unread.
 function matches(schema: JsonValue, value: JsonValue): boolean {
   if (!isJsonObject(schema) || !isJsonObject(auriFileSchema)) {
     throw new Error('not a schema object');
+  }
+  const unread = Object.keys(schema).filter((key) => !READ_KEYWORDS.has(key));
+  if (unread.length > 0) {
+    throw new Error(
+      `schema keywords the predicate check does not read: ${unread}`,
+    );
   }
   const { $ref, anyOf, type, required, properties } = schema;
   if (typeof $ref === 'string') {
@@ -113,6 +130,9 @@ function matches(schema: JsonValue, value: JsonValue): boolean {
   }
   if (type !== 'object' || !isJsonObject(properties)) {
     throw new Error(`a schema the predicate check does not read: ${type}`);
+  }
+  if (schema.additionalProperties !== false) {
+    throw new Error('a record schema that allows extra keys is not read');
   }
   if (!isJsonObject(value)) {
     return false;

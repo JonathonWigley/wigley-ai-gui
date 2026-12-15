@@ -666,6 +666,12 @@ describe('sample Large › foldFlow over Large', () => {
       expected: { stage: 'make', plan: planX(READ, { reviewRounds: 1 }) },
     },
     {
+      name: 'a started plan read while the flow is busy enters make',
+      flow: flowIn('plan', { plan: planX(null), turnRunning: true }),
+      signal: planChanged(READ),
+      expected: { stage: 'make' },
+    },
+    {
       name: 'a turn ending on a started plan enters make',
       flow: flowIn('plan', { plan: planX(READ) }),
       signal: TURN_ENDED,
