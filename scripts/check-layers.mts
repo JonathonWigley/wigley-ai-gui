@@ -246,6 +246,15 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
       },
     },
   },
+  mailbox: {
+    sublayers: {
+      // Reads the pinned worker rules file `agent-plugin/rules/worker-of-manager.md` with `node:fs`.
+      'src/plugins/mailbox/main/final-result.test.ts': {
+        layers: ['src/plugins/mailbox/main'],
+        packages: ['node:'],
+      },
+    },
+  },
   managers: {
     sublayers: {
       // Runs the fixture's stand-in intake with the machine's Python through the real process and file adapters.

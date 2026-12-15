@@ -43,6 +43,7 @@ describe('primer demo steps', () => {
             ({
               profileOf: () => 'claude',
               isHeadless: () => false,
+              restored: () => Promise.resolve(),
               send,
             }) as unknown as ChatMainExports,
         ),
