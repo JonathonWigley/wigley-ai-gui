@@ -1,6 +1,6 @@
 # 05 — Capture and the route gate
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: deep · crosses chat's main events, managers and the hook script, with async lifecycle: fire-and-forget captures, a deadline-raced fresh read, and a per-row streak cleared by turn ends, forgets and passing stops
 Wave: 3 · Depends on: 03, 04 (both edit `src/plugins/chat/contract.ts`)
@@ -205,3 +205,4 @@ Commit: one commit for the group.
 
 ## Proof
 
+Commit e55a1dae9 · proof: diff read: every Produces signature present in chat/contract.ts, chat/main/start.ts, managers/main/capture.ts, managers/main/route-gate.ts, scripts/route-gate/hook.py; npm run typecheck passed in the worktree · concerns: modeOf copied a fourth time and route-gate/hook.py duplicates stop-gate/hook.py bar its id (merging touches 06/07/09/12 files); oxfmt not run; multi-line comments on Capture and RouteGate interfaces; unchecked 2001-char send-with-image test row; AGENTS.md map rows for the new files left to 13; the Stop hook answers nothing until 09 wires it
