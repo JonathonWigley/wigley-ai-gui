@@ -377,6 +377,7 @@ Review base: 6672b94c5
 - restore saves whenever the current map held rows before the merge; a restored row goes after current rows · group 04 · group 04
 - 05: the route gate's board writes are fire and forget, a failed write logged; a stop whose read outlived a turnFinished or forget passes unchanged; marks and clears go in one apply, marks first; chat's notice export logs and skips the preview row; a card counts as marked only when its waits equals UNROUTED_WAITS · group 05
 - 02: link and park take new, routed, in progress and parked items, unlink every state but moved; park and relay trim their text, relay keeping inner newlines; relay takes captured items too, as the README's relay help says · group 02
+- Rebased the app's enforced-board onto local main b92995802, which holds stop-gate-plan-hold (reviewerAtTurnEnd, pushed to origin by its peer), and started 07; conflicts merged in worker-of-manager.md (our terminal-action, cards and install bullets with main's final-result wording), worker-stop-gates/design.md (Silent stop keeps main's rule that only a hold the turn's end begins counts), and managers/manifest.ts (task 10's Initiatives text without the send-at-once phrases main removed); typecheck passed after the rebase
 
 ## Hand-off
 

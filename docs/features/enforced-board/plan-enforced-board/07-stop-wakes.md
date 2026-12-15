@@ -1,6 +1,6 @@
 # 07 — Worker stops wake only on silence
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · changes when a resting manager starts, across stop-reports' async settle and stall paths, the mailbox event contract and the delivery policy
 Wave: 1 · Depends on: none
