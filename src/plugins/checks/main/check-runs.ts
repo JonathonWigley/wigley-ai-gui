@@ -11,6 +11,7 @@ import {
 } from '../../../shared/command-match';
 import { errorText } from '../../../shared/error-text';
 import { CHAT_PREVIEW_HOST_ID, type ChatAgentEvent } from '../../chat/contract';
+import type { UncountedReason, UncountedRun } from '../contract';
 
 type ToolEntry = Extract<ChatEntry, { kind: 'tool' }>;
 
@@ -25,6 +26,12 @@ export interface CheckRun {
   contentId: string | null;
 }
 
+// A run of a check command in one root that proved nothing.
+export interface UncountedCheckRun extends UncountedRun {
+  kind: string;
+  root: string;
+}
+
 // A clone a session may change, and the HEAD first read there in this session:
 // null for an unborn HEAD or a failed read.
 export interface SessionRoot {
@@ -33,10 +40,12 @@ export interface SessionRoot {
 }
 
 // A session's roots in first-seen order, and its runs in the order their
-// results arrived.
+// results arrived: the counted runs, and each uncounted run that came after
+// the last counted run of its kind in its root.
 export interface RecordedSession {
   roots: readonly SessionRoot[];
   runs: readonly CheckRun[];
+  uncounted: readonly UncountedCheckRun[];
 }
 
 export interface CheckRunsDeps {
@@ -79,6 +88,10 @@ interface SessionRecord {
   folder: string | null;
   readonly roots: Map<string, RootRecord>;
   readonly runs: { readonly run: CheckRun; readonly order: number }[];
+  readonly uncounted: {
+    readonly run: UncountedCheckRun;
+    readonly order: number;
+  }[];
   readonly pending: Set<Promise<void>>;
   readonly liveCalls: Set<string>;
   readonly doneCalls: Set<string>;
@@ -104,11 +117,14 @@ interface LocatedMatch {
 // `replayed` false and its entry in `chat.entries` gets its result: every
 // segment of its input's command that runs a check command, one run per kind
 // and root, the last segment winning. A segment's run counts when the line's
-// exit code speaks for it: as its own (`exit: own`), or through `&&` on a line
-// that passed (`exit: chain`); a call run in the background records nothing,
-// and a `whole` command records nothing for a segment with arguments past its
-// words. The run's root is the clone of the folder the line `cd`s into, else
-// of the session's folder; a segment after a `cd` whose folder cannot be read
+// exit code speaks for it: as its own (`exit: own`), or through `&&` or a
+// pipefail `|` on a line that passed (`exit: chain` or `piped`). A segment
+// that ran but proves nothing records an uncounted run instead: in a
+// background call, with arguments past a `whole` command's words, with its
+// exit code hidden (`exit: hidden`), or piped under pipefail on a line that
+// failed; a counted run of its kind and root on the same line wins. The run's
+// root is the clone of the folder the line `cd`s into, else of the session's
+// folder; a segment after a `cd` whose folder cannot be read
 // records nothing. A command with a `repo` counts only in a clone whose
 // origin repo name it is. A subagent's call counts for its session; chat's
 // preview row is left out. A session's roots are its folder's clone, each
@@ -127,6 +143,7 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
         folder: null,
         roots: new Map(),
         runs: [],
+        uncounted: [],
         pending: new Set(),
         liveCalls: new Set(),
         doneCalls: new Set(),
@@ -175,15 +192,16 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
     record.liveCalls.delete(toolUseId);
     record.doneCalls.add(toolUseId);
     const command = bashCommandOf(input);
-    if (command === null || result === null || isBackgrounded(input)) {
+    if (command === null || result === null) {
       return;
     }
     const commands = deps.commands();
     const linePassed = !result.isError;
-    const isAnyCounted = matchAllCommands(command, commands).some(
-      (match) => !match.cdUnreadable && isExitCounted(match, linePassed),
+    const isBackgroundCall = isBackgrounded(input);
+    const isAnyRecorded = matchAllCommands(command, commands).some(
+      (match) => !match.cdUnreadable && !isUnreachedLink(match, linePassed),
     );
-    if (!isAnyCounted) {
+    if (!isAnyRecorded) {
       return;
     }
     const at = deps.now();
@@ -196,20 +214,34 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
         command,
         commands,
       );
-      const latest = new Map<string, LocatedMatch>();
+      const counted = new Map<string, LocatedMatch>();
+      const uncounted = new Map<
+        string,
+        { one: LocatedMatch; reason: UncountedReason }
+      >();
       for (const one of located) {
-        if (isCounted(one, linePassed)) {
-          latest.set(`${one.root}\n${one.command.kind}`, one);
+        const verdict = verdictOf(one, linePassed, isBackgroundCall);
+        const key = runKey(one.root, one.command.kind);
+        if (verdict === 'counted') {
+          counted.set(key, one);
+        } else if (verdict !== null) {
+          uncounted.set(key, { one, reason: verdict });
         }
       }
+      for (const key of counted.keys()) {
+        uncounted.delete(key);
+      }
       const contentIds = new Map<string, string | null>();
-      for (const { root } of latest.values()) {
+      for (const { root } of counted.values()) {
         if (!contentIds.has(root)) {
           contentIds.set(root, await contentIdOf(deps, root));
           await joinRoot(git, record, root, order);
         }
       }
-      for (const { command: checkCommand, root } of latest.values()) {
+      for (const { one } of uncounted.values()) {
+        await joinRoot(git, record, one.root, order);
+      }
+      for (const { command: checkCommand, root } of counted.values()) {
         const run: CheckRun = {
           kind: checkCommand.kind,
           command,
@@ -219,6 +251,17 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
           contentId: contentIds.get(root) ?? null,
         };
         record.runs.push({ run, order });
+      }
+      for (const { one, reason } of uncounted.values()) {
+        const run: UncountedCheckRun = {
+          kind: one.command.kind,
+          root: one.root,
+          command,
+          check: checkTextOf(one.command),
+          at,
+          reason,
+        };
+        record.uncounted.push({ run, order });
       }
     });
   };
@@ -282,14 +325,26 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
     async recorded(sessionId) {
       const record = sessions.get(sessionId);
       if (record === undefined) {
-        return { roots: [], runs: [] };
+        return { roots: [], runs: [], uncounted: [] };
       }
       await Promise.all([...record.pending]);
+      const lastCounted = new Map<string, number>();
+      for (const { run, order } of record.runs) {
+        const key = runKey(run.root, run.kind);
+        lastCounted.set(key, Math.max(order, lastCounted.get(key) ?? order));
+      }
       return {
         roots: [...record.roots.values()]
           .sort((a, b) => a.order - b.order)
           .map(({ root, firstHead }) => ({ root, firstHead })),
         runs: [...record.runs]
+          .sort((a, b) => a.order - b.order)
+          .map(({ run }) => run),
+        uncounted: record.uncounted
+          .filter(
+            ({ run, order }) =>
+              order > (lastCounted.get(runKey(run.root, run.kind)) ?? -1),
+          )
           .sort((a, b) => a.order - b.order)
           .map(({ run }) => run),
       };
@@ -404,17 +459,44 @@ async function contentIdOf(
   }
 }
 
-function isExitCounted(match: CommandMatch, linePassed: boolean): boolean {
-  return match.exit === 'own' || (match.exit === 'chain' && linePassed);
+// A check command as a worker would run it: a `.py` program through Python.
+function checkTextOf(command: CheckCommand): string {
+  const isScript = command.program.endsWith('.py');
+  const program = isScript ? `python3 ${command.program}` : command.program;
+  return [program, ...command.words].join(' ');
 }
 
-function isCounted(
+function runKey(root: string, kind: string): string {
+  return `${root}\n${kind}`;
+}
+
+// A segment `&&` joins to a line that failed: it may never have run.
+function isUnreachedLink(match: CommandMatch, linePassed: boolean): boolean {
+  return match.exit === 'chain' && !linePassed;
+}
+
+// Whether a located segment's run counts, why it proves nothing, or null when
+// it may never have run.
+function verdictOf(
   { match, command }: LocatedMatch,
   linePassed: boolean,
-): boolean {
+  isBackgroundCall: boolean,
+): 'counted' | UncountedReason | null {
   const isFilteredRun =
     command.whole === true && hasArgumentsPastWords(match, command);
-  return isExitCounted(match, linePassed) && !isFilteredRun;
+  if (isBackgroundCall) {
+    return 'backgrounded';
+  }
+  if (isUnreachedLink(match, linePassed)) {
+    return null;
+  }
+  if (isFilteredRun) {
+    return 'filtered';
+  }
+  if (match.exit === 'hidden') {
+    return 'exitHidden';
+  }
+  return match.exit === 'piped' && !linePassed ? 'pipeFailed' : 'counted';
 }
 
 function hasArgumentsPastWords(

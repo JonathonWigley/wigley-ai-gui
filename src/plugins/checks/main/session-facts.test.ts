@@ -34,7 +34,11 @@ import {
   contributionsMainKey,
 } from '../../contributions/contract';
 import type { CheckState, ChecksMainExports } from '../contract';
-import { type CheckRun, createCheckRuns } from './check-runs';
+import {
+  type CheckRun,
+  createCheckRuns,
+  type UncountedCheckRun,
+} from './check-runs';
 import { createSessionFacts, type SessionFactsDeps } from './session-facts';
 import { checksMainPart } from './start';
 
@@ -123,6 +127,16 @@ function runOf(
   };
 }
 
+// A run of `kind` in `root` whose `|` hid its exit code.
+function uncountedOf(
+  kind: string,
+  root: string,
+  command: string,
+): UncountedCheckRun {
+  const check = kind === 'tests' ? 'npm test' : `npm run ${kind}`;
+  return { kind, root, command, check, at: RUN_AT, reason: 'exitHidden' };
+}
+
 function stateOf(
   kind: string,
   state: CheckState['state'],
@@ -136,6 +150,7 @@ function stateOf(
     command: hasRun ? (COMMAND_OF[kind] ?? kind) : null,
     at: hasRun ? RUN_AT : null,
     paths,
+    uncounted: null,
   };
 }
 
@@ -150,6 +165,7 @@ describe('createSessionFacts', () => {
     // The changes since the run's content; an Error rejects the read.
     sinceRun?: GitChange[] | Error;
     origin?: string;
+    uncounted?: UncountedCheckRun[];
     expected: CheckState[];
   }>([
     {
@@ -253,33 +269,59 @@ describe('createSessionFacts', () => {
       runs: [runOf('typecheck', true, 'tree-1')],
       expected: [stateOf('tests', 'none', ['src/a.ts'])],
     },
-  ])('$name', async ({ sinceBase, runs, sinceRun, origin, expected }) => {
-    const facts = createSessionFacts({
-      git: fakeGit({
-        originRepoName: async () => origin ?? 'acme-app',
-        changes: async (_root, from) => {
-          if (from === BASE) {
-            return sinceBase;
-          }
-          if (sinceRun instanceof Error) {
-            throw sinceRun;
-          }
-          return sinceRun ?? [];
+    {
+      name: "a required kind carries its last uncounted run in the root, not another kind's or root's",
+      sinceBase: [modified('src/a.ts')],
+      runs: [],
+      uncounted: [
+        uncountedOf('tests', ROOT, 'npm test | tail'),
+        uncountedOf('tests', ROOT, 'npm test; echo done'),
+        uncountedOf('typecheck', ROOT, 'npm run typecheck | tail'),
+        uncountedOf('tests', '/elsewhere', 'npm test | head'),
+      ],
+      expected: [
+        {
+          ...stateOf('tests', 'none', ['src/a.ts']),
+          uncounted: {
+            command: 'npm test; echo done',
+            check: 'npm test',
+            at: RUN_AT,
+            reason: 'exitHidden',
+          },
         },
-      }),
-      runs: {
-        recorded: async () => ({
-          roots: [{ root: ROOT, firstHead: 'first-head' }],
-          runs,
+      ],
+    },
+  ])(
+    '$name',
+    async ({ sinceBase, runs, sinceRun, origin, uncounted, expected }) => {
+      const facts = createSessionFacts({
+        git: fakeGit({
+          originRepoName: async () => origin ?? 'acme-app',
+          changes: async (_root, from) => {
+            if (from === BASE) {
+              return sinceBase;
+            }
+            if (sinceRun instanceof Error) {
+              throw sinceRun;
+            }
+            return sinceRun ?? [];
+          },
         }),
-      },
-      checks: () => CHECKS,
-    });
+        runs: {
+          recorded: async () => ({
+            roots: [{ root: ROOT, firstHead: 'first-head' }],
+            runs,
+            uncounted: uncounted ?? [],
+          }),
+        },
+        checks: () => CHECKS,
+      });
 
-    const { checks } = await facts.factsOf(SESSION, new Map());
+      const { checks } = await facts.factsOf(SESSION, new Map());
 
-    expect(checks).toEqual(expected);
-  });
+      expect(checks).toEqual(expected);
+    },
+  );
 
   it.each<{
     name: string;
@@ -342,6 +384,7 @@ describe('createSessionFacts', () => {
           recorded: async () => ({
             roots: [{ root: ROOT, firstHead }],
             runs: [],
+            uncounted: [],
           }),
         },
         checks: () => CHECKS,

@@ -12,7 +12,12 @@ import type {
   ChecksMainExports,
   RootFacts,
 } from '../contract';
-import type { CheckRun, CheckRuns, SessionRoot } from './check-runs';
+import type {
+  CheckRun,
+  CheckRuns,
+  SessionRoot,
+  UncountedCheckRun,
+} from './check-runs';
 import { codeLinesOf, syntaxOf } from './code-text';
 
 export interface SessionFactsDeps {
@@ -47,7 +52,7 @@ type FactsGit = SessionFactsDeps['git'];
 export function createSessionFacts(deps: SessionFactsDeps): ChecksMainExports {
   return {
     async factsOf(sessionId, since) {
-      const { roots, runs } = await deps.runs.recorded(sessionId);
+      const { roots, runs, uncounted } = await deps.runs.recorded(sessionId);
       const checks = deps.checks();
       const read = await Promise.all(
         roots.map((root) =>
@@ -55,6 +60,7 @@ export function createSessionFacts(deps: SessionFactsDeps): ChecksMainExports {
             deps.git,
             root,
             runs.filter((run) => run.root === root.root),
+            uncounted.filter((run) => run.root === root.root),
             since,
             checks,
           ),
@@ -74,6 +80,7 @@ async function readRoot(
   git: FactsGit,
   { root, firstHead }: SessionRoot,
   runs: readonly CheckRun[],
+  uncounted: readonly UncountedCheckRun[],
   since: ReadonlyMap<string, string>,
   checks: ChecksContribution,
 ): Promise<{ facts: RootFacts; states: CheckState[] }> {
@@ -94,7 +101,7 @@ async function readRoot(
       git.diffStat(root, base.sha, contentId),
       skippedTestsOf(git, root, base.sha, contentId, changes, testFiles),
       head === null ? [] : commitsOf(git, root, since.get(root), base),
-      checkStatesOf(git, root, contentId, changes, commands, runs),
+      checkStatesOf(git, root, contentId, changes, commands, runs, uncounted),
     ]);
     const facts: RootFacts = {
       root,
@@ -238,8 +245,8 @@ async function skippedTestsOf(
 }
 
 // Each applying kind that is required, or has no `paths` and a failed last
-// run, with its state from its last run in the root and the changed paths
-// that require it.
+// run, with its state from its last run in the root, the changed paths that
+// require it, and its last uncounted run after that.
 async function checkStatesOf(
   git: FactsGit,
   root: string,
@@ -247,6 +254,7 @@ async function checkStatesOf(
   changes: readonly GitChange[],
   commands: readonly CheckCommand[],
   runs: readonly CheckRun[],
+  uncounted: readonly UncountedCheckRun[],
 ): Promise<CheckState[]> {
   const changedPaths = pathsOf(changes);
   const states: CheckState[] = [];
@@ -259,6 +267,7 @@ async function checkStatesOf(
     const isRequired = changedInPaths.length > 0;
     const isPathlessFailure = paths === null && last?.passed === false;
     if (isRequired || isPathlessFailure) {
+      const lastUncounted = uncounted.findLast((run) => run.kind === kind);
       states.push({
         kind,
         root,
@@ -266,6 +275,15 @@ async function checkStatesOf(
         command: last?.command ?? null,
         at: last?.at ?? null,
         paths: changedInPaths,
+        uncounted:
+          lastUncounted === undefined
+            ? null
+            : {
+                command: lastUncounted.command,
+                check: lastUncounted.check,
+                at: lastUncounted.at,
+                reason: lastUncounted.reason,
+              },
       });
     }
   }

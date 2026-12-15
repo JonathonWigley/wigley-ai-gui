@@ -606,9 +606,10 @@ new reply, with no message sent to the worker since its last event, sends no sec
 
 A `worker-stopped` event also carries the worker's facts, which the app read from git and from the worker's own check
 runs, never from its words (`docs/features/worker-stop-gates/design.md`): a `Checks:` line (each check kind the
-change needs, `passed`, `failed`, `stale` or `none`), the diff since the branch's base, deleted or skipped tests,
-the commits since its last event with whether each is pushed, and a `Stop gate:` line when the gate blocked the
-worker or let it through. The event is **flagged** when a check is not `passed`, a test is deleted or skipped (the
+change needs, `passed`, `failed`, `stale` or `none`, or `unproven` when its last run hid its exit code behind a
+`|`, `;`, `||` or `&`, filtered the check or ran it in the background), the diff since the branch's base, deleted or
+skipped tests, the commits since its last event with whether each is pushed, and a `Stop gate:` line when the gate
+blocked the worker or let it through. The event is **flagged** when a check is not `passed`, a test is deleted or skipped (the
 event flags while the test stays so, whether or not an earlier event named it), or the gate let the stop through
 without its checks met. Unpushed commits flag nowhere: judge their push state yourself. Before anything below, act
 on a flag:

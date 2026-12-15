@@ -247,6 +247,7 @@ function check(
     command: at === null ? null : `npm run ${kind}`,
     at,
     paths: [],
+    uncounted: null,
   };
 }
 
@@ -1281,9 +1282,26 @@ describe('createStopReports', () => {
               rootFacts(LIB, { branch: null, unknown: 'git missing' }),
             ],
             checks: [
-              check('tests', 'passed', localAt(14, 2)),
+              {
+                ...check('tests', 'passed', localAt(14, 2)),
+                uncounted: {
+                  command: 'npm test | tail',
+                  check: 'npm test',
+                  at: localAt(14, 3),
+                  reason: 'exitHidden',
+                },
+              },
               check('live', 'none', null),
               check('typecheck', 'stale', localAt(14, 0)),
+              {
+                ...check('lint', 'none', null),
+                uncounted: {
+                  command: 'npm run lint | tail',
+                  check: 'npm run lint',
+                  at: localAt(14, 1),
+                  reason: 'exitHidden',
+                },
+              },
               check('tests', 'failed', localAt(13, 59), LIB),
             ],
           },
@@ -1293,7 +1311,7 @@ describe('createStopReports', () => {
         {
           flagged: 1,
           lines: [
-            'app: Checks: tests passed 14:02 · live none · typecheck stale (14:00).',
+            'app: Checks: tests passed 14:02 · live none · typecheck stale (14:00) · lint unproven 14:01.',
             'lib: Checks: tests failed 13:59.',
             'app: Diff since abcdef0 on main: 3 files, +40 −12.',
             'app: Skipped tests: a:1, b:2, c:3, d:4, e:5 and 1 more.',

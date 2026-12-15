@@ -411,10 +411,6 @@ plugin features need.
   a command that resolved, so the ok text of `workflow.approveReview` and `workflow.sendBackReview`
   (`src/plugins/workflow/main/stage-reviews.ts`, which carries the send-backs left) is lost. Give `run_command` a
   result channel for a command's text. Source: the plan-ready-hold review.
-- **The worker stop gate never sees checks run in a worktree** — *needs a feature plan*: during the retro-builds run
-  in `wigley-ai-gui-retro-builds`, `agent-plugin/scripts/stop-gate/hook.py` blocked every stop with "tests, pytests,
-  typecheck, lint never ran" though `npm test`, `npm run typecheck`, `npm run lint` and the Python tests had passed
-  there, plain `cd <worktree> && npm run …` calls included. Open: how the gate attributes a run to a worktree.
 
 ## Platform and packaging
 
@@ -614,6 +610,12 @@ User-facing features, those other work builds on first.
 - **Commit and push events to the manager** — *needs a feature plan*: the board's `board.pre` hook, which already sees
   `git commit`, has the app send a worker's manager a mailbox event for each commit and push, without a poll (R33 G3).
   Source: research R33.
+- **Notify a domain's manager of outside work** — *needs a feature plan*: when a session, a manager's subagent
+  included, does work that belongs to another domain, a hook or similar mechanism finds the manager of that domain and
+  notifies it through the mailbox, rather than blocking the work. It needs a mapping from repo paths to domains.
+  Source: the user's note on the Retro Builds form 1797226521-1b8d2ad7 ("i don't think we should block, but maybe we
+  need a hook or some way of ensuring that work done outside the domain check for a manager of that domain and
+  notifies it."); the user picked later in form 1797278839-3682a892, 2026-12-14. Intake: managers I75.
 - **A close-time check on a worker** — *needs a feature plan*: `sessions.closeSession` on a worker waits until it
   sent its `result` message and its retro is queued (R33 G10). Source: research R33.
 - **Prompt and agent hooks for review** — *needs a feature plan*: a `prompt` or `agent` hook in the plugin judges a

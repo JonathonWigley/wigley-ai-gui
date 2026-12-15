@@ -4,10 +4,12 @@ import type { CheckCommand } from '../../../contracts/contributions';
 import { posixPaths } from '../../../shared/paths/posix-paths';
 import { createSlotStore } from '../../../shared/state/slot-store';
 import { CHAT_PREVIEW_HOST_ID, chatEntriesSlot } from '../../chat/contract';
+import type { UncountedReason } from '../contract';
 import {
   type CheckRun,
   type CheckRunsDeps,
   createCheckRuns,
+  type UncountedCheckRun,
 } from './check-runs';
 
 const SESSION = 'row-1';
@@ -147,6 +149,22 @@ function runOf(
   return { kind, command, passed, at: AT, root, contentId: `tree:${root}` };
 }
 
+// An uncounted run of TESTS in `root`, recorded from `command`.
+function uncountedTestsOf(
+  reason: UncountedReason,
+  command: string,
+  root = APP,
+): UncountedCheckRun {
+  return {
+    kind: 'tests',
+    root,
+    command,
+    check: 'npm test',
+    at: AT,
+    reason,
+  };
+}
+
 describe('createCheckRuns', () => {
   it.each<{
     name: string;
@@ -155,6 +173,7 @@ describe('createCheckRuns', () => {
     commands?: readonly CheckCommand[];
     forgotten?: boolean;
     expected: [kind: string, passed: boolean, root: string][];
+    uncounted?: UncountedReason;
   }>([
     {
       name: 'a passing check in the session folder',
@@ -208,17 +227,43 @@ describe('createCheckRuns', () => {
       name: 'a pipe after the check',
       command: 'npm test 2>&1 | tail -5',
       expected: [],
+      uncounted: 'exitHidden',
+    },
+    {
+      name: 'a semicolon after the check',
+      command: 'npm test >out.txt 2>&1; echo $?',
+      expected: [],
+      uncounted: 'exitHidden',
+    },
+    {
+      name: 'a pipe after the check on a passing pipefail line',
+      command: 'set -o pipefail; npm test | tail -5',
+      expected: [['tests', true, APP]],
+    },
+    {
+      name: 'a pipe after the check on a failing pipefail line',
+      command: 'set -o pipefail; npm test | tail -5',
+      options: { isError: true },
+      expected: [],
+      uncounted: 'pipeFailed',
     },
     {
       name: 'a background call',
       command: 'npm test',
       options: { background: true },
       expected: [],
+      uncounted: 'backgrounded',
     },
     {
       name: 'a filtered run of a whole command',
       command: 'npm test -- src/a.test.ts',
       expected: [],
+      uncounted: 'filtered',
+    },
+    {
+      name: 'a filtered run then a whole run on one line',
+      command: 'npm test -- src/a.test.ts && npm test',
+      expected: [['tests', true, APP]],
     },
     {
       name: 'a relative cd below the session folder',
@@ -266,6 +311,7 @@ describe('createCheckRuns', () => {
       name: 'a filtered run whose program is a variable',
       command: 'NPM=npm; $NPM test -- src/a.test.ts',
       expected: [],
+      uncounted: 'filtered',
     },
     {
       name: 'a toolStarted after the entry holds its result',
@@ -287,7 +333,7 @@ describe('createCheckRuns', () => {
     },
   ])(
     'records $name',
-    async ({ command, options, commands, forgotten, expected }) => {
+    async ({ command, options, commands, forgotten, expected, uncounted }) => {
       const { runs, runCall } = setUp(commands ?? COMMANDS);
       if (forgotten === true) {
         runs.forget(SESSION);
@@ -295,11 +341,67 @@ describe('createCheckRuns', () => {
 
       runCall(1, command, options);
 
-      expect((await runs.recorded(SESSION)).runs).toEqual(
+      const recorded = await runs.recorded(SESSION);
+      expect(recorded.runs).toEqual(
         expected.map(([kind, passed, root]) =>
           runOf(kind, passed, root, command),
         ),
       );
+      expect(recorded.uncounted).toEqual(
+        uncounted === undefined ? [] : [uncountedTestsOf(uncounted, command)],
+      );
     },
   );
+
+  it.each<{ name: string; calls: string[]; uncounted: string | null }>([
+    {
+      name: 'keeps an uncounted run after the last counted one',
+      calls: ['npm test', 'npm test | tail'],
+      uncounted: 'npm test | tail',
+    },
+    {
+      name: 'drops an uncounted run a later counted one follows',
+      calls: ['npm test | tail', 'npm test'],
+      uncounted: null,
+    },
+  ])('$name', async ({ calls, uncounted }) => {
+    const { runs, runCall } = setUp(COMMANDS);
+
+    calls.forEach((command, index) => runCall(index + 1, command));
+
+    expect((await runs.recorded(SESSION)).uncounted).toEqual(
+      uncounted === null ? [] : [uncountedTestsOf('exitHidden', uncounted)],
+    );
+  });
+
+  it('names a script check as Python runs it', async () => {
+    const script: CheckCommand = {
+      kind: 'tests',
+      program: 'unity.py',
+      words: ['run'],
+    };
+    const { runs, runCall } = setUp([script]);
+
+    runCall(1, 'python3 tools/unity.py run | tail');
+
+    expect((await runs.recorded(SESSION)).uncounted).toEqual([
+      {
+        ...uncountedTestsOf('exitHidden', 'python3 tools/unity.py run | tail'),
+        check: 'python3 unity.py run',
+      },
+    ]);
+  });
+
+  it("joins an uncounted run's clone to the session's roots", async () => {
+    const { runs, runCall } = setUp(COMMANDS);
+    const command = `cd ${OTHER} && npm test | tail`;
+
+    runCall(1, command);
+
+    const recorded = await runs.recorded(SESSION);
+    expect(recorded.roots.map(({ root }) => root)).toContain(OTHER);
+    expect(recorded.uncounted).toEqual([
+      uncountedTestsOf('exitHidden', command, OTHER),
+    ]);
+  });
 });

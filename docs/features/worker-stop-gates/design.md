@@ -78,8 +78,20 @@ root's **content id**: the tree id of the working tree, untracked files included
 through a temporary index so the clone's own index is untouched.
 
 The line's exit code speaks for a matching segment only when the segment is last, or only `&&` joins follow it (then
-only a passing line counts); a segment followed by `|`, `;`, `||` or `&`, and a backgrounded call, record no run, so
-`npm test | tail` proves nothing. A line records one run per kind and root, its last matching segment winning.
+only a passing line counts); a segment followed by `|`, `;`, `||` or `&` records no counted run, so `npm test | tail`
+proves nothing, and neither does a backgrounded call. Once the line turns pipefail on (`set -o pipefail`, a
+`set -euo pipefail` flag group, or zsh's `setopt pipefail`, run unconditionally in the line's own shell: outside any
+group, not after `&&` or `||`, not piped or backgrounded), a `|` no longer hides the exit code: `set -o pipefail; npm
+test | tail` proves a pass, and a failing such line records an uncounted run. A line records one run per kind and
+root, its last matching segment winning.
+
+A matching segment that ran but proves nothing is kept as an **uncounted run** with its reason: `exitHidden` (its
+exit code hidden by a `|`, `;`, `||` or `&`), `filtered` (arguments past a `whole` command's words), `backgrounded`
+(the call ran in the background) or `pipeFailed` (piped under pipefail on a line that failed, which a segment after
+it may have failed), and the command as a worker would run it (`npm test`, `python3 unity.py …` for a script). A
+segment `&&` joins to a line that failed records neither, since it may never have run, and a counted run of the same
+kind and root on the line wins over an uncounted one. The record keeps an uncounted run only while no counted run of
+its kind and root came after it.
 
 A session's **roots** are the clones it may change: the git top folder of the session's own folder, of each file its
 agents wrote (`fileWritten`), and of each check run. A session's record starts when chat opens the session, so a
@@ -90,7 +102,8 @@ entries (pooled; a rename counts by its old and new path), or when the kind has 
 Its **state** in that root is `passed` when its last run there passed and no file matching its `paths` changed between
 the run's content id and the root's now (a kind with no `paths`: the ids are equal), `failed` when its last run
 failed, `stale` when its last run passed but such a file changed since (or its content id could not be read), and `none` when
-it never ran there. Each state also lists the changed `paths` that require the kind, which the never-ran line names.
+it never ran there. Each state also lists the changed `paths` that require the kind, which the never-ran line names,
+and carries the kind's last uncounted run in the root, when one came after its last counted run there.
 
 ## The stop gate
 
@@ -122,6 +135,13 @@ The block's reason names each missing item and how to clear it, one line each, t
 worker stop gate.` `<root>` is the clone's folder name:
 
 - `This work changed <root> and reported nothing: send your manager a result, question or blocker, or tick the plan box.`
+- `<kind> is not proven: the last \`<command>\` in <root> at <HH:MM> <reason and fix>`, in place of the lines below
+  when the state carries an uncounted run. By reason: `hid its exit code behind a \`|\`, \`;\`, \`||\` or \`&\`. Run
+  \`<check>\` again with only \`&&\` after it, or start the line with \`set -o pipefail;\` to pipe its output.`; `ran
+  part of the check, which counts for nothing. Run the whole \`<check>\` with no arguments past it and only \`&&\`
+  after it.`; `ran in the background, so its exit code never arrived. Run \`<check>\` in the foreground.`; `failed
+  under pipefail, and the failure may be a command piped after it. Run \`<check>\` again with only \`&&\` after it to
+  see its own result.`
 - `<kind> failed: the last \`<command>\` in <root> failed at <HH:MM>. Fix it and run it again, or send your manager a blocker naming the failure.`
 - `<kind> is stale: <root> changed after the last passing \`<command>\` at <HH:MM>. Run it again.`
 - `<kind> never ran: <root> changed <path> and more, which need a passing <kind> run.` (` and more` only when more
