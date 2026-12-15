@@ -97,7 +97,7 @@ The registry parses the file and checks `version`. Each feature's reader validat
 - An unreadable file, a file that is not JSON, or a wrong `version`: one problem for the file, and no section of it loads.
 - A section its reader refuses: one problem per refused section, naming the feature key and the reader's reasons. The plugin's other sections still load.
 
-A refused section, or a section in a file that loads none, keeps serving the plugin's **last good** strategy for that key: the value its reader last accepted from that plugin in this app run. The problem still shows, with a last line saying the last good copy is served. A plugin's `auri.json` can run ahead of the installed app, using a trigger or predicate the running build does not read yet; dropping the section would stop every workflow the plugin declares until the app is updated. A last good copy ends when its plugin leaves the scan or its file loads with the section left out. It is held in memory only, so an app that starts with a section it refuses serves nothing for it.
+A refused section (a reader that throws counts as refusing), or a file that loads no sections (the file problems above), keeps serving the plugin's **last good** strategy for that key: the value its reader last accepted from that plugin, held per feature and plugin name. A refused section's problem gets a last line `<plugin>: <key>: serving the last good copy`; a file problem's message is unchanged. A plugin's `auri.json` can run ahead of the installed app, using a trigger or predicate the running build does not read yet; dropping the section would stop every workflow the plugin declares until the app is updated. A last good copy ends when its plugin leaves the scan its file loads with the section left out, or the feature is registered again. It is held in memory for the app run, so an app that starts with a section it refuses serves nothing for it.
 
 Each problem is served as a config problem whose `file` is the full path of the `auri.json` and whose `message` starts with the plugin name: `wigley: workflows[2].stages[4].enter[0]: "from" names no stage or group: featureRn`. The title bar badge and toast show it as they show any config problem (`ConfigProblemsService`, Names and types). A fixed file clears its problems on the next scan.
 
@@ -313,7 +313,7 @@ Predicates:
 | `{ "counterRose": "<plan counter>" }` | the plan counter is above its snapshot from the last stage that `records` it |
 | `{ "not": <predicate> }` | its predicate does not hold |
 
-Every plan predicate is false until the plan is read; only `idle` and `busy` hold without one. A `not` inverts its predicate as it stands, so `{ "not": "planStarted" }` holds while the plan is unread.
+Every plan predicate is false until the plan is read; only `idle` and `busy` hold without one. A `not` is an object with the one key `not`, nests, and inverts its predicate as it stands, so `{ "not": "planStarted" }` holds while the plan is unread.
 
 ### Counters
 
