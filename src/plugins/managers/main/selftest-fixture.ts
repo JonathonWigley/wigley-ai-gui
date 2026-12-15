@@ -19,9 +19,9 @@ export interface ManagersFixtureDeps {
   paths: Pick<Paths, 'join'>;
 }
 
-// Writes the stand-in `intake` under `homeDir`, the temp home of a self-test or drive run: one domain ledger, `MANAGERS_FIXTURE_DOMAIN`,
-// whose charter names `managerTitle` and which holds no items, so the run's manager has a domain and takes
-// workers, while the domain-pending gate stays as it is. Returns the script's path.
+// Writes the stand-in `intake` under `homeDir`, the temp home of a self-test or drive run: one domain ledger,
+// `MANAGERS_FIXTURE_DOMAIN`, whose charter names `managerTitle` and which holds no items, so the run's manager has a
+// domain and takes workers, while the domain-pending gate stays as it is. Returns the script's path.
 export async function writeManagersFixture(
   deps: ManagersFixtureDeps,
   homeDir: string,
@@ -69,8 +69,9 @@ export function withStandInIntake<
 // Answers `ledgers --json` (version 1) and `show <ledger> --json` (version 3) as `intake` does, for the one fixture
 // domain; `show` of any other ledger exits 2, as `intake` does for a ledger it does not know. Every write command exits
 // 0 and appends its argument list as one JSON line to `writes.jsonl` beside the domains folder, changing nothing
-// `show` prints; `capture`, `add`, `update`, `close`, `link` and `unlink` print intake's version 1 `written` outcome line, on the id
-// they name, or for `capture` and `add` on `I<n>`, n one more than the captures and adds already written.
+// `show` prints; `capture`, `add`, `update`, `close`, `link` and `unlink` print intake's version 1 `written` outcome
+// line, on the id they name, or for `capture` and `add` on `I<n>`, n one more than the captures and adds already
+// written.
 function standInIntake(
   ledgerPath: string,
   writesPath: string,

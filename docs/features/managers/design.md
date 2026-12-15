@@ -245,7 +245,8 @@ prints a typed outcome (the `ai` repo's `wigley-agents/tools/intake/README.md`, 
 
 A run that fails before an outcome (no program, a timeout, output it cannot read) is logged once and sent again at the
 next read. A passing failure, such as a wait on the ledger lock or `main is not free`, prints no outcome, so it comes
-back `failed` and is sent again the same way. A read may still decide what the app shows, and when to look again; it never decides whether a write goes
+back `failed` and is sent again the same way. A failed wants move is sent again by every read that shows the card
+lacking it; a card no read covers is sent its moves at the next read, once. A read may still decide what the app shows, and when to look again; it never decides whether a write goes
 out. The one place a read gates a send, the reset list, takes a fresh read first (The reset list).
 
 **What the app wants, and the sync.** Two kinds of write reach the board:
@@ -255,7 +256,7 @@ out. The one place a read gates a send, the reset list, takes a fresh read first
   and the card sync (`card-sync.ts`) sends the moves that bring the ledger to it. When a want changes, it sends what
   the card's last read lacks (every move when the card has no read yet) and any pending unlink or clear, since the
   last read may predate the move it ends; after every read, it sends what that read shows the card lacks. The start
-  sends nothing: the first read after it does. A move the ledger already holds comes back `unchanged`, so a resend
+  sends nothing: the first read after it does, and an event kept waiting for the start goes out after that read's wants. A move the ledger already holds comes back `unchanged`, so a resend
   from a lagging read costs one short run and changes nothing. Each part sets and clears only its own want; the parts
   keep no record of what they sent.
 - **Only a read that covers a card's ledger judges it**: a listed snapshot covers each domain ledger whose `show` read.
@@ -266,7 +267,8 @@ out. The one place a read gates a send, the reset list, takes a fresh read first
   happen once, so they are sent once, through the same sync, and follow their outcome: `not-yet` holds the event for
   the card's next change and `failed` sends it again at the next read. The caller waits for the event's settled
   outcome, `written`, `unchanged` or `refused` (`failed` only when the app stops), so a `close` written on a later try
-  still decides the completion notice.
+  still decides the completion notice. A second caller that joins a held or failed event gets `unchanged` for its
+  `written`, so one written close posts one completion line.
 
 - **Why the tool and not the file**: the tool checks each state change, keeps the ledger append-only and commits each
   write. An app that wrote `intake.jsonl` itself would be a second writer with its own idea of the states, and the

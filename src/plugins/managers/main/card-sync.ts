@@ -25,9 +25,10 @@ export interface BoardRead {
   owned: ReadonlySet<string>;
 }
 
-// Nothing is written before `start`, and the first read after it sends what each card lacks.
+// Nothing is written before `start`; the first read after it sends what each card lacks, then the events kept waiting.
 export interface CardSync {
-  // Resolves once the event settles `written`, `unchanged` or `refused`, or `failed` at dispose.
+  // Resolves once the event settles `written`, `unchanged` or `refused`, or `failed` at dispose; a caller that joined
+  // an event another caller sent gets `unchanged` for its `written`.
   event(move: CardEvent): Promise<WriteOutcome>;
   // A card is judged only against a read covering its ledger; strays are cleared only on an owned ledger.
   read(board: BoardRead): void;
@@ -50,8 +51,8 @@ interface PendingEvent {
   move: CardEvent;
   state: 'waiting' | 'running' | 'held' | 'failed';
   updated: string | null;
-  // Each caller still owed the event's settled outcome.
-  waiters: ((outcome: WriteOutcome) => void)[];
+  // Each caller still owed the event's settled outcome; the first sent it, the rest joined it.
+  waiters: { resolve: (outcome: WriteOutcome) => void; isJoined: boolean }[];
   isResent: boolean;
   // The outcome kind of the last `later` line, so a repeat of it logs once.
   lastLogged: WriteOutcome['kind'] | null;
@@ -199,6 +200,9 @@ export function createCardSync(deps: {
         refused(move, outcome.reasons);
         return;
       case 'failed':
+        if (coverOf(move.card) === undefined) {
+          owed.add(move.card);
+        }
         return;
     }
   };
@@ -220,8 +224,8 @@ export function createCardSync(deps: {
 
   const settle = (pending: PendingEvent, outcome: WriteOutcome) => {
     removeItem(events, pending);
-    for (const resolve of pending.waiters.splice(0)) {
-      resolve(outcome);
+    for (const { resolve, isJoined } of pending.waiters.splice(0)) {
+      resolve(isJoined ? joinedOutcomeOf(outcome) : outcome);
     }
   };
 
@@ -321,7 +325,8 @@ export function createCardSync(deps: {
       send(lackingOf(card));
     }
     owed.clear();
-    for (const pending of resent) {
+    const waiting = events.filter(({ state }) => state === 'waiting');
+    for (const pending of [...waiting, ...resent]) {
       sendEventOf(pending);
     }
     if (isRecordChanged) {
@@ -360,14 +365,14 @@ export function createCardSync(deps: {
             )
           : undefined;
         if (joined !== undefined) {
-          joined.waiters.push(resolve);
+          joined.waiters.push({ resolve, isJoined: true });
           return;
         }
         const pending: PendingEvent = {
           move,
           state: 'waiting',
           updated: null,
-          waiters: [resolve],
+          waiters: [{ resolve, isJoined: false }],
           isResent: false,
           lastLogged: null,
         };
@@ -382,16 +387,11 @@ export function createCardSync(deps: {
         return;
       }
       started = true;
-      for (const pending of events) {
-        if (pending.state === 'waiting') {
-          sendEventOf(pending);
-        }
-      }
     },
     dispose() {
       disposed = true;
       for (const pending of events) {
-        for (const resolve of pending.waiters.splice(0)) {
+        for (const { resolve } of pending.waiters.splice(0)) {
           resolve(STOPPED);
         }
       }
@@ -468,6 +468,13 @@ function renamedMove<T extends CardMove>(
 ): T {
   const to = renamed.get(move.card);
   return to === undefined ? move : { ...move, card: to };
+}
+
+// A caller that joined an event it did not send finds the card already done: `unchanged` for a `written`.
+function joinedOutcomeOf(outcome: WriteOutcome): WriteOutcome {
+  return outcome.kind === 'written'
+    ? { kind: 'unchanged', card: outcome.card }
+    : outcome;
 }
 
 function removeItem<T>(items: T[], item: T): void {

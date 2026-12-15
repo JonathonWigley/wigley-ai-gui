@@ -21,6 +21,22 @@ export type CardChange =
     }
   | { kind: 'event'; move: CardEvent };
 
+export type WorkerWaitsSource = Extract<
+  CardChange,
+  { kind: 'wants' }
+>['source'];
+
+export const WORKER_WAITS_SOURCES: readonly WorkerWaitsSource[] = [
+  'workerForm',
+  'stage',
+];
+
+// The waits kind each worker source holds on a card.
+export const WORKER_WAITS: Readonly<Record<WorkerWaitsSource, HeldWaits>> = {
+  workerForm: { kind: 'answer', text: null },
+  stage: { kind: 'review', text: null },
+};
+
 // The changes `event` makes on each of `cards`, card after card in `cards` order; a worker's close ends both of its
 // wants.
 export function cardChangesOf(
@@ -49,7 +65,7 @@ function changesOfCard(event: BoardEvent, card: CardId): CardChange[] {
           kind: 'wants',
           source: 'stage',
           card,
-          waits: { kind: 'review', text: null },
+          waits: WORKER_WAITS.stage,
         },
       ];
     case 'stageReleased':
@@ -65,7 +81,7 @@ function changesOfCard(event: BoardEvent, card: CardId): CardChange[] {
           kind: 'wants',
           source: 'workerForm',
           card,
-          waits: event.open ? { kind: 'answer', text: null } : null,
+          waits: event.open ? WORKER_WAITS.workerForm : null,
         },
       ];
     case 'closed':

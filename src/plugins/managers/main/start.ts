@@ -73,9 +73,11 @@ import { createBoardWriter } from './board-writer';
 import { createCapture } from './capture';
 import {
   type BoardEvent,
-  type CardChange,
   cardChangesOf,
   isFormWithUser,
+  WORKER_WAITS,
+  WORKER_WAITS_SOURCES,
+  type WorkerWaitsSource,
 } from './card-moves';
 import { type BoardRead, createCardSync } from './card-sync';
 import { createCompletionNotice } from './completion-notice';
@@ -203,18 +205,6 @@ function isAllPushed(facts: SessionFacts): boolean {
     )
   );
 }
-
-type WorkerWaitsSource = Extract<CardChange, { kind: 'wants' }>['source'];
-
-const WORKER_WAITS_SOURCES: readonly WorkerWaitsSource[] = [
-  'workerForm',
-  'stage',
-];
-
-const WORKER_WAITS: Readonly<Record<WorkerWaitsSource, HeldWaits>> = {
-  workerForm: { kind: 'answer', text: null },
-  stage: { kind: 'review', text: null },
-};
 
 // The board event a stage review's change makes; null for a change that moves no card.
 function reviewEventOf(
@@ -1882,7 +1872,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           }
           reconcileFormCardWaits();
           cardSync.start();
-          // The sync drops every read before its start.
+          // The sync drops every read before its start, and sends its waiting events after this read's wants.
           cardSync.read(boardReadOf(listedInitiatives));
           resetList = startResetList();
         });

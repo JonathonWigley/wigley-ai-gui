@@ -176,8 +176,8 @@ async function started(setup: Setup) {
 }
 
 describe('createCardSync', () => {
-  // Breaks if a want change or an event writes before the wiring's restore and first reconcile are done, or the start
-  // sends a want ahead of the first read.
+  // Breaks if a want change or an event writes before the wiring's restore and first reconcile are done, the start sends
+  // anything ahead of the first read, or a waiting event goes out ahead of that read's wants.
   it('sync_HoldsEverythingUntilStart', async () => {
     const { sync, writes, read } = setUp();
     sync.link('w', [A]);
@@ -192,8 +192,8 @@ describe('createCardSync', () => {
 
     expect({ before, atStart, after: writes, outcome: await outcome }).toEqual({
       before: [],
-      atStart: [close(A)],
-      after: [close(A), link(A, 'w')],
+      atStart: [],
+      after: [link(A, 'w'), close(A)],
       outcome: written(A),
     });
   });
@@ -293,6 +293,8 @@ describe('createCardSync', () => {
     case: string;
     // The card `w` is linked to, A by default.
     card?: CardId;
+    // The outcomes the writes answer, in order.
+    script?: WriteOutcome[];
     reads: Reads[];
     writes: CardMove[][];
   }>([
@@ -369,6 +371,13 @@ describe('createCardSync', () => {
       writes: [[link(X, 'w')], [], [link(X, 'w')]],
     },
     {
+      case: 'a failed move on a card no read covers is sent again at the next read only',
+      card: X,
+      script: [FAILED],
+      reads: [{}, {}, {}],
+      writes: [[link(X, 'w')], [link(X, 'w')], []],
+    },
+    {
       case: 'a ledger dropping out of the read stops the resends',
       card: X,
       reads: [{ [X]: shown(X) }, {}],
@@ -376,6 +385,7 @@ describe('createCardSync', () => {
     },
   ])('read_ResendsWhatTheReadLacks ($case)', async (row) => {
     const setup = setUp();
+    setup.script.push(...(row.script ?? []));
     setup.sync.link('w', [row.card ?? A]);
     await started(setup);
 
@@ -605,7 +615,7 @@ describe('createCardSync', () => {
       script: [notYet(A), written(A)],
       second: close(A),
       reads: [{ [A]: shown(A, { updated: 't1' }) }],
-      outcomes: [written(A), written(A)],
+      outcomes: [written(A), unchanged(A)],
       writes: [close(A), close(A)],
       logs: [`card sync: close on ${A} later written`],
     },

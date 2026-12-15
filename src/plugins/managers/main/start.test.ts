@@ -5226,7 +5226,7 @@ describe('managersMainPart', () => {
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
-      writes: [closeArgs('I1', RESULT_TEXT), linkArgs('I1', 'w')],
+      writes: [linkArgs('I1', 'w'), closeArgs('I1', RESULT_TEXT)],
       notices: [['m', completionText(CARD, 'Fix login', RESULT_TEXT, null)]],
     },
     {
@@ -5492,6 +5492,34 @@ describe('managersMainPart', () => {
       mailed: row.mailed ?? [],
       lines: row.lines ?? [],
     });
+  });
+
+  // Breaks if a stray held-kind mark is cleared on a ledger no manager row of this app manages, or left on one that does.
+  it.each([
+    {
+      case: 'a ledger a manager row of this app manages',
+      managerSession: 'Docs',
+      writes: [clearArgs('I2', 'review')],
+    },
+    {
+      case: 'a ledger whose manager is no row of this app',
+      managerSession: 'Elsewhere',
+      writes: [],
+    },
+  ])('boardWiring_ClearsStrayMarksOnOwnedLedgersOnly ($case)', async (row) => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+      factsOf: async () => factsWith(true),
+    });
+
+    await scriptLedger(part, 'docs', row.managerSession, [
+      ledgerItem('I2', 'in progress', [{ kind: 'review', text: 'R' }]),
+    ]);
+    await settleRuns();
+
+    expect(part.intakeWrites()).toEqual(row.writes);
   });
 
   // Breaks if a result's later receipt after a restart is read as its first, closing the cards and posting again.
