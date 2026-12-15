@@ -588,10 +588,12 @@ export function createStopReports(deps: StopReportsDeps): {
         runStart.known ? runStart.at : null,
       ),
     });
+    // A failed mail read silences a turn end's wake, never a process end's.
     const isMailRead = mail.notRead === null;
     const run = {
       terminal,
-      needsManager: isMailRead && needsManagerOf(stop, terminal),
+      needsManager:
+        (isMailRead || stop.how === 'rested') && needsManagerOf(stop, terminal),
       mailNotRead: mail.notRead,
     };
     const turnRead = read === null ? null : { read, gate, earlier, isCurrent };

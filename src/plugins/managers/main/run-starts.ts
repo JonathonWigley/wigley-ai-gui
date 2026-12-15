@@ -1,7 +1,7 @@
 import type { AgentEvent } from '../../../contracts/agent';
 
 // When a session's run began: `known` is false when no turn start of it was heard in this app run, and `at` is then
-// when the part first heard the session.
+// the part's start, or the session's last forget.
 export interface RunStart {
   at: number;
   known: boolean;

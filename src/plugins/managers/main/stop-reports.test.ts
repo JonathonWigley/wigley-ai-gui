@@ -502,7 +502,7 @@ const DROPPED_LINE =
 
 // A stop reports module over fakes the test can change between calls: the worker's manager (null once unlinked), its
 // running subagents and tasks, its held rounds, its entries, its flow in a real `workflow.flows` slot, the manager's
-// mail, the stall minutes, real run starts first heard at NOW, and timers that run only when the test fires them.
+// mail, the stall minutes, real run starts from a part started at NOW, and timers that run only when the test fires them.
 function reportsFixture(
   options: {
     managerRunning?: boolean;
@@ -1772,7 +1772,7 @@ describe('createStopReports', () => {
   });
 
   // Breaks if the stop's terminal action misses a result, blocker or question sent in the run or, with no start heard,
-  // since the app first heard the worker, counts one sent before that, misses a plan hold the run began or any hold
+  // since the part started, counts one sent before that, misses a plan hold the run began or any hold
   // when no start was heard, counts one from before a heard start, or if a stop with one still wakes the manager.
   it.each<{
     given: string;
@@ -1838,13 +1838,13 @@ describe('createStopReports', () => {
       ],
     },
     {
-      given: 'a result from before the app first heard the worker',
+      given: 'a result from before the part started',
       started: false,
       mail: [workerMail('result', NOW - 1)],
       sends: [needsManager(REPORT)],
     },
     {
-      given: 'a plan hold from before the app first heard the worker',
+      given: 'a plan hold from before the part started',
       started: false,
       flow: {
         ...HELD_FLOW,
@@ -1960,12 +1960,27 @@ describe('createStopReports', () => {
     given: string;
     run: 'mid-turn' | 'after its turn end' | 'no turn heard';
     mail?: RowMail[];
+    mailWait?: () => Promise<readonly RowMail[]>;
     send: SendCall;
   }>([
     {
       given: 'mid-turn with no terminal action',
       run: 'mid-turn',
       send: ended(RESTED_SILENT_REPORT, true),
+    },
+    {
+      given: 'mid-turn with its mail not read',
+      run: 'mid-turn',
+      mailWait: () => Promise.reject(new Error('mailbox closed')),
+      send: ended(
+        stopReportText({
+          ...BASE_REPORT,
+          how: 'rested',
+          terminal: null,
+          factLines: ['Mail not read: mailbox closed.'],
+        }),
+        true,
+      ),
     },
     {
       given: 'mid-turn after a blocker',
@@ -1994,6 +2009,9 @@ describe('createStopReports', () => {
   ])('finished_ProcessEnd_NeedsTheManagerMidTurn: $given', async (row) => {
     const { reports, sends, fake } = reportsFixture();
     fake.mail = row.mail ?? [];
+    if (row.mailWait !== undefined) {
+      fake.mailWait = row.mailWait();
+    }
     if (row.run !== 'no turn heard') {
       reports.started('row-w');
     }

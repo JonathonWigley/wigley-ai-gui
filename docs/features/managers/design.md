@@ -712,8 +712,8 @@ each event is delivered (§ Delivery there).
   manager, an open form, or a plan hold. The board hears each one and moves the card (Card links and moves), so the
   manager needs no stop event to learn of it.
   - **The run** is the worker's work since its run start: the turn start chat's `turnStarted` reported. With no turn
-    start heard (the app started or reloaded mid-turn, or the worker's state was forgotten), the run starts when the
-    app first heard the worker, or at its last forget. A turn that only runs an app compaction (a crossing with no
+    start heard (the app started or reloaded mid-turn, or the worker's state was forgotten), the run starts at the
+    part's start, or at the worker's last forget. A turn that only runs an app compaction (a crossing with no
     message taken in) stays in the run before it, so its end does not begin a new run.
   - A turn end after a terminal action in that run: the `worker-stopped` leads the manager's next turn and never
     starts one.

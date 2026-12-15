@@ -51,7 +51,6 @@ import {
   type RowMail,
   type SendRequest,
 } from '../../mailbox/contract';
-import { usageSnapshotSlot } from '../../usage/contract';
 import {
   type AgentSession,
   type ContributeToolsOptions,
@@ -5027,6 +5026,39 @@ describe('managersMainPart', () => {
       startArgs('I1'),
       waitsArgs('I1', 'answer'),
     ]);
+  });
+
+  // Breaks if a start keeps a linked card's `answer` waits that no form is behind, or clears one whose worker's form is
+  // still with the user.
+  it.each<{ given: string; isFormOpen: boolean; writes: unknown[][] }>([
+    {
+      given: 'no form behind the waits',
+      isFormOpen: false,
+      writes: [clearArgs('I1')],
+    },
+    {
+      given: "the worker's form with the user",
+      isFormOpen: true,
+      writes: [waitsArgs('I1', 'answer')],
+    },
+  ])('boardWiring_StartReconcilesFormWaits: $given', async (row) => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify({ ...LINKED, cards: { w: [CARD] } }),
+    });
+    if (row.isFormOpen) {
+      part.openForms.add('w');
+    }
+
+    await scriptDocsLedger(part, [
+      ledgerItem('I1', 'in progress', { kind: 'answer', text: 'Pick a name' }),
+    ]);
+    await settleRuns();
+
+    expect(
+      part.intakeWrites().filter((args) => args.includes('--waits')),
+    ).toEqual(row.writes);
   });
 
   // Breaks if the writer stops before the reset list or the watch, which may still hand it a write.

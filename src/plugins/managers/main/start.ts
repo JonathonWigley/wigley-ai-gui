@@ -1771,8 +1771,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       setReal(state);
     });
 
-    // Clears the app's `answer` waits a restart left with no form behind them: every real worker's form is read
-    // again, and each linked card that no open form names loses its `answer` waits.
+    // Clears each worker-linked card's `answer` waits that no open form, a manager's or its worker's, is behind.
     const reconcileFormCardWaits = (): void => {
       const kept = new Set<CardId>();
       const linked: CardId[] = [];
@@ -1789,9 +1788,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       formCardWaits.reconcile(formsCards.all(), linked, kept);
     };
 
-    // Once the managers file loaded, chat's restore settled and a listed snapshot's shows settled, so each manager's
-    // cards are read: starts the token-reset list, which reads a reset missed while the app was closed against them,
-    // and reconciles the form card waits.
+    // Once the bases are set and a first snapshot is listed, reconciles the form card waits and starts the reset list.
     let basesSet = false;
     let isFirstShowsAsked = false;
     let resetList: Disposable | null = null;
