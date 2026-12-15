@@ -1,6 +1,6 @@
 # 08 — Doc re-read
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · doc-only: prose checked against the committed code
 Wave: 5 · Depends on: 01 (reads its code), 02 (reads its code), 03 (reads its code), 04 (reads its code), 05 (reads its code), 06 (reads its code), 07 (reads its code)
@@ -40,3 +40,7 @@ Then grep for stale names, scoped to `docs/features/managers`, `docs/features/ma
 `overlay`, `loadedCards`, `saveCards`, `CardsRecord`, `--waits none`, `waits: null`, `clears?`, and `version 2` near
 `show --json`. `CHANGELOG.md` history entries stay. The `docs/features/followups.md` entry for the original bug (about
 lines 268-271, naming `isNoOp` and `card-links.ts:47`) is `wigley:make` step 9's to remove at close, not this task's.
+
+## Proof
+
+Commit app d83b33eb1, ai 16a52f46b · proof: Diff read in both repos against the committed code: wants, card-refused (kinds list, next-turn row, data), whole-truth read, refusal lines; oxfmt clean after a table reflow. handoff README unchanged (names no single waits shape). · concerns: manager.md's refused-move bullet tells the manager to redo a refused link or close by hand (the sync drops a refused want) and a refused install goes in its next form: a rule the plan did not word
