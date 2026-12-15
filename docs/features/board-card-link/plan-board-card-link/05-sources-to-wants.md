@@ -24,8 +24,8 @@ Decisions: each source sets and clears only its own want and keeps no record of 
            · stray marks (no source wants them) are cleared by 04's whole-truth rule, not by the sources · the install
            card follows the close outcome, and the notice posts only for `written` closes · the reset list reads fresh
            before it sends (H9), falling back to the last read when the fresh one fails
-Done when: the five test files pass (npm test script, filtered); typecheck errors only in `start.ts`/`start.test.ts`
-           and the files 06 lists
+Done when: the five test files pass (npm test script, filtered); typecheck errors only in `start.ts`/`start.test.ts`,
+           `card-links.ts`/`card-links.test.ts` (07 deletes them) and the files 06 lists
 Commit:    one commit for the group
 
 ## Each module
@@ -92,36 +92,40 @@ ledgers first.
 |---|---|---|---|---|
 | `card-moves.ts` exports `cardMovesOf(event, cards)` for `cardChangesOf` to replace | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/card-moves.ts` 17–22 |
 | `BoardEvent` has members `turnStarted`, `stageHeld`, `stageReleased`, `sentBack`, `formWithUser {open}`, `result {text, pushed}`, `closed` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/card-moves.ts` 5–12 |
-| today's per-event moves match the mapping the task restates (start; review set/clear; sentBack clear then start; answer set/clear on `open`; close with text as evidence only when pushed; closed nothing) | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/card-moves.ts` 33–56 |
+| today's per-event mapping matches what the task carries over (start; review set/clear; sentBack clear then start; answer set/clear on `open`; close with text as evidence only when pushed; `closed` moves nothing today, so its new `workerForm`/`stage` ends are new behaviour) | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/card-moves.ts` 33–56 |
 | `isFormWithUser` exists in `card-moves.ts` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/card-moves.ts` 25–31 |
-| `FormCardWaitsDeps` holds `isManager`, `initiative`, `board`, `log` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/form-card-waits.ts` 7–12 |
-| `form-card-waits.ts` keeps `roundsByRow` and a `targetOf` card → heading (first round naming it) | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/form-card-waits.ts` 31, 91–106 |
-| `applied`, `adoptApplied`, `movesTo`, `waitsIsOurs`, and `reconcile`'s `linked`/`kept` params exist to remove | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/form-card-waits.ts` 17–24, 33, 108–160 |
+| `FormCardWaitsDeps` holds `isManager`, `initiative`, `board`, `log` (the `initiative` and `board` deps to drop) | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/form-card-waits.ts` 7–12 |
+| `form-card-waits.ts` keeps `roundsByRow`, the `isManager` check, the `isTrackedRowsEnd` path and `targetOf` card → heading (first round naming it) | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/form-card-waits.ts` 31, 54–58, 89–104 |
+| `applied`, `adoptApplied`, `movesTo`, `waitsIsOurs`, and `reconcile`'s `linked`/`kept` params exist to remove; `forget` exists | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/form-card-waits.ts` 17–24, 33, 60–85, 106–160 |
 | `RoundCards` carries `heading` and `cards` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/forms/contract.ts` 997–1001 |
-| `RouteGateDeps` has `board`, `settled`, `cards` (fresh read after `settled`) | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/route-gate.ts` 29–38, 69–72 |
-| route gate marks with `UNROUTED_WAITS` and has a `clearMovesOf` to replace | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/route-gate.ts` 109–115, 159–169 |
-| `blocking` skips `card.unrouted`; `Initiative.unrouted` exists | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/route-gate.ts` 87–89; `src/plugins/managers/contract.ts` 151 |
-| `UNROUTED_WAITS` is kind `input`, a `HeldWaitsKind` the wants accept | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/contract.ts` 101–104; plan.md § File Structure `HeldWaitsKind` |
-| nudge counts, streaks and deadline exist to keep unchanged | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/route-gate.ts` 18–22, 51–67 |
-| `CompletionNoticeDeps` has `board` and `initiative` (labels and the `isSourceOpen` read) | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/completion-notice.ts` 15–22, 47–52 |
-| `CompletionNotice.result(workerRow, { text, managerRow, cards })` signature exists | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/completion-notice.ts` 25–35 |
-| the notice posts and marks before the install write | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/completion-notice.ts` 59–80 |
-| `ResetListDeps.cardsOf` is sync today and `sendList` reads it before filtering | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/reset-list.ts` 24, 162–163 |
-| the `handled` set is filled before `sendList` runs | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/reset-list.ts` 176–184 |
+| `RouteGateDeps` has `board`, `settled`, `cards`; the judge reads `cards` after `settled` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/route-gate.ts` 29–39, 70–73 |
+| route gate marks with `UNROUTED_WAITS` and has a `clearMovesOf` to replace; `blocking` skips `card.unrouted` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/route-gate.ts` 91–93, 112–118, 162–171 |
+| `UNROUTED_WAITS` can be passed to `setWaits('routeGate', card, UNROUTED_WAITS)`, which takes `HeldWaits` | wigley-ai-gui@board-card-link | tree | holds | Fixed in the task after the re-check, which found it false: `src/plugins/managers/contract.ts` 101: `UNROUTED_WAITS: CardWaits` (kind typed `InitiativeWaitsKind`, wider than `HeldWaitsKind`), so the call fails typecheck; neither 03 (`03-board-writer-runner.md` Produces, What changes) nor plan.md § File Structure retypes it, and 05 does not list `contract.ts` in Files |
+| nudge counts, streaks and the deadline exist to keep unchanged | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/route-gate.ts` 18–22, 52–68 |
+| the route gate's read bound is 2 s (the reset list's timeout copies it) | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/route-gate.ts` 22 (`CARDS_DEADLINE_MS = 2_000`) |
+| `CompletionNoticeDeps` has `board` and `initiative` (labels and the `isSourceOpen` read) | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/completion-notice.ts` 15–22, 49–59, 126–132 |
+| `CompletionNotice.result(workerRow, { text, managerRow, cards })` signature exists | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/completion-notice.ts` 25–34 |
+| the notice posts and marks before the install write, and a throwing `post` is caught | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/completion-notice.ts` 61–84 |
+| `ResetListDeps.cardsOf` is sync today and `sendList` reads it before filtering | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/reset-list.ts` 23, 162–163 |
+| the `handled` set is filled before `sendList` runs; `dispose` and `managers()` exist for the after-await checks | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/reset-list.ts` 25, 178–187, 226–231 |
 | test `cardMovesOf_MapsEachEvent ($case)` exists, as a table | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/card-moves.test.ts` 20, 117 |
-| tests `changed_SetsAndClearsAnswerWaits` and `changed_AFailedApplyIsLoggedAndTheRecordAdvances` exist | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/form-card-waits.test.ts` 201, 218 |
+| tests `changed_SetsAndClearsAnswerWaits` (with the "card already waits review" row) and `changed_AFailedApplyIsLoggedAndTheRecordAdvances` exist | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/form-card-waits.test.ts` 161, 201, 218 |
 | tests `handler_BlocksTwiceThenMarksUnrouted` and `handler_ClearsTheMarkOfARoutedCard` exist | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/route-gate.test.ts` 92, 193 (the latter a plain `it`, to become a table) |
 | tests `result_InstallCardOnlyForAnOpenCard` and `result_PostsForTheClosingCards` (with rows) exist | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/completion-notice.test.ts` 142, 214 |
 | tests `reset_ParkedUntilReset_SendsOneListToTheManager` and `snapshot_LateTimer_HandlesThePassedResetOnce` exist | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/reset-list.test.ts` 166, 367 |
-| the five modules' only callers outside their own tests are `start.ts`/`start.test.ts` (typecheck Done-when) | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 73–132, 970, 1510–1538, 1637, 1803, 1830; `start.test.ts` 92, 101 import only `completionText`, `ROUTE_GATE_HOOK` |
-| `CardWants`, `WaitsSource` (`managerForm`/`workerForm`/`stage`/`routeGate`), `setWaits`, `cardsWaitedBy` | plan | sibling | holds | `04-card-wants-and-sync.md` Produces; plan.md § File Structure `card-wants.ts` |
-| `CardSync.event(move: CardEvent): Promise<WriteOutcome>` and `CardEvent` = start/close/install | plan | sibling | holds | `04-card-wants-and-sync.md` Produces; plan.md § File Structure `card-sync.ts` |
-| `CardMove`, `WriteOutcome`, `isUnroutedWaits` (one entry), `Initiative.waits` list, `CardWaits` | plan | sibling | holds | `03-board-writer-runner.md` Produces; plan.md § File Structure `contract.ts`, `board-writer.ts` |
-| 07 passes `completionNotice.result` only the `written` cards | plan | sibling | holds | `07-wire-the-sync.md` 44–45 |
-| 07 passes a `cardsOf` that refreshes the manager's ledgers first | plan | sibling | holds | `07-wire-the-sync.md` 47 |
-| 07 calls `formCardWaits.reconcile(rounds)` with one argument and consumes `cardChangesOf`/`CardChange` | plan | sibling | holds | `07-wire-the-sync.md` 14–15, 36, 46 |
-| 06 lists the read-side files whose typecheck errors are allowed | plan | sibling | holds | `06-waits-list-read-side.md` Files 9–14 |
-| form 1797349114 notices: sources keep no record of what they sent; Finished notice and install card follow the close outcome; reset list waits for a fresh read | world | world | holds | `~/.agents/wigley-forms/rounds/1797349114-aca3f4ff.json` notices 2, 6, 7 |
-| H9 is the reset list's fresh read | plan | sibling | holds | plan.md 90–91; `docs/features/managers/design.md` 247, 385–395 |
+| the five modules' only callers outside their own tests are `start.ts`/`start.test.ts` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 73–132, 970, 1510–1538, 1637, 1830; `src/plugins/managers/main/start.test.ts` 92, 101, 147 |
+| Done when: after 03–05 the typecheck errors only in `start.ts`/`start.test.ts` and the files 06 lists | wigley-ai-gui@board-card-link | tree | holds | Fixed in the task after the re-check, which found it false: `src/plugins/managers/main/card-links.ts` 3, 25, 37, 79 and `src/plugins/managers/main/card-links.test.ts` 4, 13–21 use `CardsRecord`/`loadedCards`/`saveCards`, which 04 removes (`04-card-wants-and-sync.md` Behaviour, Store); those files are 07's to delete and are not in 06's list, so they also error at 05's commit |
+| `CardWants` with `setWaits`, `cardsWaitedBy`; `WaitsSource` = `managerForm`/`workerForm`/`stage`/`routeGate`; an equal want changes nothing | plan | sibling | holds | `04-card-wants-and-sync.md` Produces, Behaviour 44–50; plan.md § File Structure `card-wants.ts` |
+| 04's whole-truth rule clears stray held-kind marks no source wants | plan | sibling | holds | `04-card-wants-and-sync.md` Behaviour 55–58; plan.md Decisions 102–105 |
+| a gone card's want ends when its write is refused (04) | plan | sibling | holds | `04-card-wants-and-sync.md` Behaviour 70–76 (read of an absent card lacks every move; `refused` drops the want) |
+| `CardSync.event(move: CardEvent): Promise<WriteOutcome>`, `CardEvent` = start/close/install, resolving on its first outcome | plan | sibling | holds | `04-card-wants-and-sync.md` Produces, Behaviour 79–84; plan.md § File Structure `card-sync.ts` |
+| `CardMove` (install with `text`), `HeldWaits`, `WriteOutcome` kinds `written`/`unchanged`/`not-yet`/`refused`/`failed`, `isUnroutedWaits` (one entry), `Initiative.waits` list | plan | sibling | holds | `03-board-writer-runner.md` Produces; plan.md § File Structure `contract.ts`, `board-writer.ts` |
+| 07 passes `completionNotice.result` only the `written` cards | plan | sibling | holds | `07-wire-the-sync.md` 51–54 |
+| 07 passes a `cardsOf` that refreshes the manager's ledgers first | plan | sibling | holds | `07-wire-the-sync.md` 59–65 |
+| 07 calls `formCardWaits.reconcile(rounds)` with one argument, consumes `cardChangesOf`/`CardChange`, sends `changeCards(closed)` on a worker close, and gives the sources `sync: cardSync` / `wants: cardSync` | plan | sibling | holds | `07-wire-the-sync.md` 14–15, 43–50, 55–58, 67–68 |
+| 06 lists the read-side files whose typecheck errors are allowed | plan | sibling | holds | `06-waits-list-read-side.md` Files 9–20 |
+| form 1797349114 notices: sources keep no sent-once record; the Finished notice and install card follow the close outcome; the reset list waits for a fresh read, as the route gate does | world | world | holds | `~/.agents/wigley-forms/rounds/1797349114-aca3f4ff.json` notices 2, 6, 7 (no comments; answered as recommended) |
+| H9 is the reset list's fresh read | plan | sibling | holds | plan.md 93–94, 110; `docs/features/managers/design.md` 247, 391–402 |
+| H9 includes falling back to the last read when the fresh one fails or passes 2 s | plan | sibling | unverifiable | plan.md 110 and `docs/features/managers/design.md` 391–402 say only that the list reads fresh first; no decision or doc holds the fallback, so it is this task's own call — the plan author or the user settles it, and design.md § The reset list would need the line |
 
 ## Proof

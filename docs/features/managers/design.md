@@ -397,7 +397,8 @@ Work the user puts off until a token reset sits on a list the app brings back at
 - **At the reset** (`reset-list.ts`): the app knows the plan's reset time from plan usage (`resetsAt`). Once it
   passes, the app reads the manager's ledgers again (the watch's `refresh`) and sends the manager one `reset-list`
   mailbox event naming each card that read shows parked until the reset, so a card the manager just reopened or
-  parked is not missed or listed by a lagging read. The kind is
+  parked is not missed or listed by a lagging read. When that read fails or takes over 2 s, the app logs it and
+  sends from the last cards it read for that manager. The kind is
   `interrupt`, so it starts a resting manager. A reset that passed while the app was closed is sent at the next start:
   the app keeps the time of the last reset it sent, and sends when the latest passed `resetsAt` is newer.
 - **What the manager does**: goes over the list with the user before starting any of it. It starts a card at the

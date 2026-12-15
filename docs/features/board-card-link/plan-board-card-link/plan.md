@@ -82,7 +82,7 @@ worker / form / stage / route-gate facts           resultHeard (pushed result)
 ```
 
 **Decisions** (every one asked or shown in forms `1797348358-0c58874d` and `1797349114-aca3f4ff`, all answered as
-recommended):
+recommended; Q2 of the second, telling the manager of refused moves, was settled by the manager as reviewer):
 
 - The tool decides every app write under its lock and prints `written`, `unchanged`, `not-yet` or `refused`; the app
   drops `isNoOp` and the overlay. The app never decides whether a write goes out from its own read; a read may only
@@ -158,6 +158,7 @@ export interface InitiativeWaits { kind: InitiativeWaitsKind; text: string | nul
 export type CardWaits = InitiativeWaits;                                               // unchanged
 export type HeldWaitsKind = 'answer' | 'review' | 'input';
 export interface HeldWaits { kind: HeldWaitsKind; text: string | null }               // a waits the app holds
+export const UNROUTED_WAITS: HeldWaits                                                 // retyped from CardWaits
 Initiative.waits: readonly InitiativeWaits[]                                           // [] for nothing
 export function isUnroutedWaits(waits: InitiativeWaits): boolean                       // one entry
 export function needsYou(initiative: Initiative): boolean   // (open || unrouted) && waits.length > 0
@@ -266,3 +267,47 @@ Review base:
 ### Rulings
 ### Review rounds
 ### Test gate
+
+## Hand-off
+
+Cold read: six cold reviewers (tasks 01, 02, 03, 05, 06, 07) and two premise passes (tasks 01-07) ran. Every gap
+below is fixed in the task named; `plan.py waves --check --premises` exits 0.
+
+Gaps and their fixes:
+
+- Outcome contract (01): `NotYetLine` carries the not-yet reasons; `Refusal`/`NoChange` carry `item_id`; `NoChange`
+  only after every refusal; the JSON line printed from `run_write`; the pre-read refusals named
+  (`require_unchanged_tree`, the lock's `NotRecorded`), `resolved_ledger` stays an exit-2 input error.
+- Repeat amend update (01): `stage` and `test` are no item fields, so they compare against the latest event of the id
+  that carries `stage`.
+- Per-kind waits (02): the unchanged compare runs after refusals; a captured card takes a waits-only update; adds write
+  `waits: []`; the retro fold mirrors intake; Done when runs all five marketplace checks of
+  `wigley-ai-marketplace/AGENTS.md` § Done.
+- Writer (03): args end `--since-renumber <seq> --json`; the outcome shape validated strictly, else `failed`;
+  `UNROUTED_WAITS` retyped `HeldWaits`.
+- Wants and sync (04): held-move definition, a save after every record change, store validation, `card-refused` in
+  `policy.ts` and its test.
+- Sources (05): a worker's `closed` ends its `workerForm` and `stage` wants; the route gate keeps a wanted card absent
+  from the read; the install event is not awaited; the reset list's fallback; Done when allows the errors in
+  `card-links.ts`/`.test.ts` until 07 deletes them.
+- Read side (06): a `managers-needs-you-head` class for the wrapping head, so other cards are unchanged; the demo card
+  adds a line to `demo-steps.test.ts`; `readWaits` edge pins; the look sign-off gates 07.
+- Wiring (07): `cardSync` naming, `managerOf` over the real state, closes sent together, reconcile ends stale wants,
+  `domainLedgersOf`, the selftest fixture's outcome lines, the CHANGELOG split, the ai README read for the outcome line.
+- Docs (08) and verification (09): mailbox docs and the manager rule for `card-refused`; 09 runs the drive app on real
+  intake against scratch ledgers.
+
+Decided notices not yet sent (they go in the final result's `Decided alone`):
+
+- Only a refused `link`, `close` or `install` messages the manager; a refused `start`, `waits`, `clearWaits` or
+  `unlink` is logged and dropped, since the card already closed.
+- The whole-truth rule: for answer, review and input, a mark no source wants is cleared after `start()`.
+- Events resolve on their first outcome; not-yet and failed stay held and are resent; events before `start()` are held.
+- The reset list falls back to the last read, with a log line, when the fresh read fails or passes 2 s (now in
+  `docs/features/managers/design.md` § The reset list).
+- The Needs you head wraps through its own class, with a title `min-width`; no new colours.
+- CHANGELOG gets three lines: Fixed, Changed, Added.
+- The intake README's stale refusal lines were fixed (ai `528fff9e1`).
+- The ai plugin takes a patch bump for 02.
+
+Rollout: the ai branch lands before the app, since the app needs the matching intake.

@@ -10,7 +10,7 @@ Files:     modify `src/plugins/managers/main/start.ts` · test `src/plugins/mana
            delete `src/plugins/managers/main/card-links.ts` · delete `src/plugins/managers/main/card-links.test.ts` ·
            modify `src/plugins/managers/main/selftest-fixture.ts` (its stand-in `intake`'s write branch) ·
            modify `CHANGELOG.md`
-Trees:     wigley-ai-gui@board-card-link
+Trees:     wigley-ai-gui@board-card-link · ai@board-card-link (read only: the intake README's outcome line)
 Consumes:  `createBoardWriter` ← 03 · `createCardSync`, `CardWants`, `CardSync` ← 04 · `cardChangesOf`, `CardChange`,
            `FormCardWaits.reconcile(rounds)`, `CompletionNotice.result`, async `cardsOf` ← 05
 Produces:  the wiring; no new export
@@ -121,11 +121,70 @@ the skip, and gains rows:
 
 `boardWiring_StartReconcilesFormWaits`: `no form behind the waits` now expects a `--clear-waits answer` after
 `start()` (the whole-truth rule), and nothing before it; a row where a `stage` want saved before a restart has no held
-flow behind it ends with a `--clear-waits review`. `RowCloseForgets_*` keep their rows with the new argv.
+flow behind it ends with a `--clear-waits review`. `boardWiring_RowCloseForgets_*` keep their rows with the new argv.
 `renamedIds_ReachTheCardLinks` → `renamedIds_ReachTheCardWants`; `watch_WaitsForTheLoadAndRestore` writes the `wants`
 field; `dispose_StopsTheWriterLast` records the sync's dispose too and pins `[…, 'cardSync', 'writer']`. Delete rows
 that pinned the overlay, and rewrite the `boardWiring_MovesCards` "Breaks if" comment.
 
 ## Premises
+
+| Premise | Tree | Kind | Verdict | Evidence |
+|---|---|---|---|---|
+| `start.ts` builds the board writer and card links around lines 861–896 | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 861–896 (`createBoardWriter` 862, `createCardLinks` 868, watch 880–896) |
+| the saved renumber seq is read as `store.loadedRenamedSeq()[ledger] ?? null` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 887 |
+| the watch has a `renamed` dep to repoint at `cardSync.rename` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 885; `src/plugins/managers/main/initiatives-watch.ts` 129 |
+| `resultHeard` and the `chat.sessionOpened` handler hold locals named `cards` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 1383 (destructured), 1606 |
+| `real`, `listedInitiatives` and `moving` exist for `managerOf`, and `ledgerByRow` maps a manager row to its ledgers | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 295, 466, 490; `src/plugins/managers/main/initiatives-watch.ts` 644–667 |
+| a card id names its ledger (for `managerOf`) | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/contract.ts` 49–54 (`cardIdOf`, `cardRefOf`) |
+| the `cardLinks` calls to replace are `link`, `cardsOf`, `rowsOf`, `forget`, `restore` (plus rename via the writer) | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 865, 960, 1376, 1424, 1606, 1621, 1795, 1864; `src/plugins/managers/main/card-links.ts` 16–21 |
+| the watch's `changed` callback sets `initiatives = snapshot` and branches on `snapshot.listed` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 897–921 |
+| `initiativeOf(snapshot, card)` returns `Initiative \| null` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/initiatives-watch.ts` 625–635 |
+| the `firstBasesSet` step calls `cardLinks.restore(isOpenRow)` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 1852–1868 |
+| `settleFirstShows`'s queued step runs `reconcileFormCardWaits()` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 1810–1827 |
+| `moveCards`, `closedByThisRun`, `workerCardsOf` exist | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 957–972 |
+| `followFormWithUser` computes `open` and keeps `formsWithUser` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 976–987, 1749, 1797 |
+| `flowReviews` map feeds `setBases`'s change check, and its review event goes through `moveCards` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 995–1013, 201–219 (`reviewEventOf`) |
+| `linkLaunchCards` links then sends `turnStarted` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 1365–1378 |
+| a worker's close moves `closed` then forgets the row's cards | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 1423–1424 |
+| `resultHeard`'s closing filter has the `closedByThisRun`, `open` read and row check; the notice is awaited before the close write | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 1617–1637 |
+| a parked card counts as not open today, so its result skips the close | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 1620 (`open !== false`) |
+| `reconcileFormCardWaits` walks every real worker and calls `formCardWaits.reconcile(formsCards.all(), linked, kept)` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 1790–1804 |
+| flows expose their current review (`flows.all()`, `flow.review`) for the `stage` want | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 996–1002 |
+| the route gate's `cards` dep sits at lines 1510–1524 and reads `initiativesWatch.refresh(ledgers)` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 1510–1527; `src/plugins/managers/main/initiatives-watch.ts` 82 |
+| `realDomainsOf` exists at lines 636–637 | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 636–637 |
+| `ledgersOf` is taken, imported from `initiatives-watch` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 96; `src/plugins/managers/main/initiatives-watch.ts` 693 |
+| the reset list's `cardsOf` reads `initiativesByRow(initiatives, real, [...rows.all().values()], moving)[managerId]` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 1828–1836; `src/plugins/managers/main/initiatives-watch.ts` 672 |
+| disposal calls `writer.dispose()` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 2014 |
+| completion notice, form card waits and route gate take `board: writer` today | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 1525, 1535, 1541 |
+| the part's `mailbox` is `MailboxMainExports`, as `sendEvent` takes it | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/mailbox/contract.ts` 389–392; `src/plugins/managers/main/send-event.ts` 7–8; `src/plugins/managers/main/start.ts` 281 |
+| the file's header comment says what `managers.json` holds | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.ts` 236–237 |
+| `capture.ts` types its dep as `Pick<BoardWriter, 'capture'>` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/capture.ts` 15 |
+| `card-links.ts` and `card-links.test.ts` exist to delete | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/card-links.ts`, `src/plugins/managers/main/card-links.test.ts` (ls-tree at ccde61267) |
+| the selftest fixture's stand-in `intake` has a write branch over `update`, `close`, `link`, `unlink`, `add`, and `capture` prints `I<n> add` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/selftest-fixture.ts` 64–67, 77, 102–106 |
+| 06 moves the fixture's show to version 3 | plan | sibling | holds | `06-waits-list-read-side.md` Files (fixture's version 2 show) and Produces (`readLedgerShow` reads version 3 only, line 51) |
+| the intake README § Output, The write's outcome gives a version 1 outcome line (`written`, ledger folder, id, event name) | world | tree | unverifiable | in the `ai` repo, which the task's `Trees:` line does not name; reading ai@board-card-link `wigley-agents/tools/intake/README.md` (a80e2011b) would settle it. 01 promises the line (`01-intake-write-outcomes.md` Produces) |
+| `CHANGELOG.md` has `## Unreleased`, entries under `### Added`/`### Changed`/`### Fixed` | wigley-ai-gui@board-card-link | tree | holds | `CHANGELOG.md` 1–8; `AGENTS.md` 1503–1505 |
+| `npm run typecheck`, `npm test` (vitest) and `npm run selftest -- --plugin managers` exist | wigley-ai-gui@board-card-link | tree | holds | `package.json` 15, 22, 23; `AGENTS.md` 1603; `scripts/selftest.mts` 3 |
+| `FakeProcesses.script` matches exact args, a later script replaces the earlier, an unscripted run rejects | wigley-ai-gui@board-card-link | tree | holds | `src/shared/fake-processes.ts` 147–174 |
+| `start.test.ts` has argv helpers `startArgs`, `waitsArgs`, `closeArgs`, `clearArgs` (`--waits none`) and `savedCards` reading `cards` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.test.ts` 1278–1338 |
+| `start.test.ts` holds `version: 2` shows and a `waits: null` factory | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.test.ts` 983, 1068, 1231, 1441; 5713 |
+| the install row writes the install `add` before the close today | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.test.ts` 4700–4737 |
+| tests `boardWiring_MovesCards: $given` (with a "Breaks if" comment), its rows `two pushed results in a row, with no ledger re-read between` and `a pushed result for a card already closed` exist | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.test.ts` 4565–4568, 4755, 4772, 4924 |
+| tests `boardWiring_StartReconcilesFormWaits` with row `no form behind the waits` expecting `clearArgs`, `RowCloseForgets_*`, `dispose_StopsTheWriterLast` pinning `['resetList','initiativesWatch','writer']`, `watch_WaitsForTheLoadAndRestore`, `renamedIds_ReachTheCardLinks` exist | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.test.ts` 4994, 5034 (named `boardWiring_RowCloseForgets_*`), 5065–5074, 5095–5106, 5114, 5208 |
+| `createBoardWriter({processes, renumberSeqOf, log})`, `BoardWriter.capture` kept, writer queue in call order | plan | sibling | holds | `03-board-writer-runner.md` Produces and Decisions (`createSerialQueue` stays); plan.md § File Structure |
+| intake argv `--clear-waits <kind>`, `--since-renumber <seq>`, `--json` on the app's writes | plan | sibling | holds | `03-board-writer-runner.md` 19, 40–41; `01-intake-write-outcomes.md` Produces; `02-intake-waits-per-kind.md` Produces |
+| `createCardSync({writer, store, managerOf, mailbox, log})` returning `CardSync & CardWants & Disposable` with `link`, `cardsOf`, `rowsOf`, `forget`, `restore`, `rename`, `setWaits`, `cardsWaitedBy`, `event`, `read`, `start` | plan | sibling | holds | `04-card-wants-and-sync.md` Produces; plan.md § File Structure `card-sync.ts`, `card-wants.ts` |
+| the sync holds events sent before `start()` | plan | sibling | holds | `04-card-wants-and-sync.md` § Sync, first bullet |
+| a later `start` or want on a closed card is refused and logged by the sync with no message | plan | sibling | holds | `04-card-wants-and-sync.md` § Sync, Outcomes and `event` (refused `start`, `waits`, `clearWaits` logged, no message) |
+| `managers.json`'s `wants` field replaces `cards` (for `savedCards` and the watch test) | plan | sibling | holds | `04-card-wants-and-sync.md` Decisions and § Store |
+| `cardChangesOf(event, cards)`, `CardChange` (`wants` with `source`, `event` with `move`); `closed` ends `workerForm` and `stage` wants | plan | sibling | holds | `05-sources-to-wants.md` Produces and § card-moves.ts |
+| `FormCardWaits.reconcile(rounds)` takes one argument | plan | sibling | holds | `05-sources-to-wants.md` Produces |
+| `CompletionNotice.result(workerRow, {text, managerRow, cards})` takes the `written` cards | plan | sibling | holds | `05-sources-to-wants.md` Produces |
+| `ResetListDeps.cardsOf` becomes async | plan | sibling | holds | `05-sources-to-wants.md` Produces |
+| 05's deps: completion notice `sync`, form card waits and route gate `wants` | plan | sibling | holds | `05-sources-to-wants.md` § Each module |
+| a parked card's pushed result closes it and posts Finished (form 1797348358 Q5) | world | world | holds | `~/.agents/wigley-forms/rounds/1797348358-0c58874d.json` question 5 answered choice 1 |
+| scope covers the close-and-announce pick (H6), as the form chose | world | world | holds | `~/.agents/wigley-forms/rounds/1797348358-0c58874d.json` question 3 answered choice 1; plan.md Decisions (H6) |
+| the Finished notice and install card follow the close outcome | world | world | holds | `~/.agents/wigley-forms/rounds/1797349114-aca3f4ff.json` notice 6 |
+| a refused move reaches the manager through the mailbox | world | world | holds | `~/.agents/wigley-forms/rounds/1797349114-aca3f4ff.json` question 2 choice 1 (settled by reviewer) |
 
 ## Proof

@@ -32,14 +32,16 @@ closed, `moved`, text and flag refusals) is plain.
 
 **The id on an outcome.** `Refusal` and `NoChange` carry `item_id`, set inside `run_write`'s `write()` once the id is
 mapped: the mapped id when it names an item of the loaded ledger, the new id for `capture`/`add`, else null. A
-`Refusal` raised before the ledger is read (the lock, `resolved_ledger`) carries null.
+`Refusal` raised before the ledger is read (`require_unchanged_tree`, and the lock's `NotRecorded` that `commit_write`
+turns into one) carries null. `resolved_ledger` raises `InputError` (exit 2) outside `write()`, so it is no outcome.
 
 **Unchanged writes.** `NoChange` is raised only when no refusal fires: refusals keep winning.
 
 - `update_events`: after every refusal check, at the final return, with `changes` non-empty: when the call carries no
   `--evidence` and every key of `changes` already equals the item's current value (`waits` compared as the event would
-  write it: the `{"kind","text"}` dict or null), raise `NoChange`. An amend update compares `covers`, `stage` and
-  `test` like any field. A route update of a captured card always writes (it changes `state`). An update with no flag
+  write it: the `{"kind","text"}` dict or null), raise `NoChange`. An amend update compares `covers` against the item;
+  `stage` and `test` are no item fields (`UPDATE_FIELDS` and `added_item` hold neither), so they compare against the
+  latest `add` or `update` event of that id that carries `stage`, and count as changed when none does. A route update of a captured card always writes (it changes `state`). An update with no flag
   stays the "needs at least one of" refusal.
 - `close_events`: a `done` item raises `NoChange` after the other refusal checks (so `close I1 --evidence " "` on a
   `done` card stays refused) and in place of the closed-state refusal; `dropped` and `moved` stay refusals.
@@ -98,5 +100,40 @@ Break check: a flipped class (a captured reason tagged refused) fails the not-ye
 fails the repeat-close row; mapping that ignores seq order fails the chained row.
 
 ## Premises
+
+| Premise | Tree | Kind | Verdict | Evidence |
+|---|---|---|---|---|
+| `store_git.read_renumbers(lock_root, ledger_path)` exists and returns the ledger's entries in `seq` order | ai@board-card-link | tree | holds | `wigley-agents/tools/store-git/store_git.py` 965–971: filters on `entry["ledger"] == ledger_path`, sorted by `seq` |
+| The README contract as committed in a80e2011b holds § Commands (Ids the app holds), § Output (The write's outcome) and § Exit codes | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/README.md` 123–170 (Ids the app holds), 268–300 (The write's outcome), 547–555 (Exit codes); 528fff9e1 changed only per-kind waits refusal lines and relay's `waits`, which are 02's |
+| The README's outcome line keys and order: `version` 1, `outcome`, `ledger`, `id`, `events`, `reasons` | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/README.md` 275–278 example line |
+| README `not-yet` covers captured, offered, and parked with a `--waits` kind; a mix of not-yet and other reasons is `refused`; input errors print no JSON | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/README.md` 280–291 |
+| README: `unchanged` for a repeat update with no `--evidence` and a close of a `done` card; `dropped` close stays refused | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/README.md` 132–133 (update, close rows), 282–285 |
+| `Refusal` and `NoChange` exception classes exist | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/intake` 126–131 |
+| `NoChange` is raised today only by `link` and `unlink` | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/intake` 974, 986 |
+| The captured not-yet lines come from `card_refusal` (link) and `update_card_refusals` (update without `--route`) | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/intake` 442–448, 963–968 |
+| The offered not-yet lines come from `update_card_refusals` (`--state`/`--route`/`--waits`), `close_events` and `link_events` via `card_refusal` | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/intake` 449–456, 920–921, 964–968 |
+| The parked-waits line comes from `parked_waits_refusals`, called from both `add_events` and `update_events` | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/intake` 459–463, 832, 905–906 |
+| `with_amend_rule` appends the amend rule line to refusals | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/intake` 583–585 |
+| A `Refusal` can be raised before the ledger is read, by "the lock" and by `resolved_ledger` | ai@board-card-link | tree | holds | Fixed in the task after the re-check, which found it false: `wigley-agents/tools/intake/intake` 210–225: `resolved_ledger` raises `InputError` (exit 2), never a `Refusal`, and runs outside `write()`; the pre-read `Refusal`s are `require_unchanged_tree` 228–242 (inside `write()`, before `ledger_text`) and the lock/not-free `NotRecorded` mapped in `commit_write` 683–684 |
+| `run_write` holds the resolved folder name (`args.ledger` may be an alias) and its inner `write()` runs under the writer lock | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/intake` 699–718; `wigley-agents/tools/store-git/store_git.py` 304–313 (`write()` called inside `writer_lock(lock_root)`) |
+| "not recorded" reaches `run_write` as a `Refusal` from `commit_write` | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/intake` 683–684 |
+| Stderr renumber notes print from `commit_write` | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/intake` 685–686 |
+| `renamed_entries` uses lock root `root` and key `clone_prefix(root)` + ledger + `intake.jsonl`; `clone_prefix` exists | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/intake` 1300–1315; `commit_write` passes `root` as `lock_root` 677–681 |
+| `update_events` builds `changes` with `waits` as `waits_value` (the `{"kind","text"}` dict or null), and a captured card routed sets `state` | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/intake` 598–602, 868–880 |
+| A repeat amend update can be found unchanged by comparing `covers`, `stage` and `test` "like any field" against the item's current value | ai@board-card-link | tree | holds | Fixed in the task after the re-check, which found it false: `wigley-agents/tools/intake/intake` 52 `UPDATE_FIELDS` and 341 `apply_change`: an update folds only `UPDATE_FIELDS` (holds `covers`, not `stage` or `test`), and `added_item` 327–334 stores no `stage`/`test`; the item never holds them, so `amend_fields` 592–595 `stage`/`test` never equal a current value and the repeat-amend test row would write. The task must fold `stage`/`test` into the item or compare them against the last amend event |
+| The "needs at least one of" refusal exists for an update with no flag | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/intake` 897–901 |
+| `close_events` refuses a closed item through `card_refusal`, and an empty `--evidence` through `empty_text_refusals` | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/intake` 919–926 |
+| `add_actor_argument` exists, wired on `add`, `capture`, `update`, `close`; `link`/`unlink` built in one loop | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/intake` 1394, 1401, 1426, 1433, 1455–1465, 1530–1531 |
+| `drop`, `reopen`, `pick`, `park` share `run_write` (so shared code must read `getattr(args, "json", False)`); `move`, `relay` have their own runners | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/intake` 1441, 1447, 1485, 1492; 726, 750 |
+| Without `--json` a write prints `<id> <event>` lines | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/intake` 721–722 |
+| `test_link_and_unlink` exists with a "link on a done item" subtest, on a git `repo_root` with `commit_count` | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/tests/test_intake.py` 1287–1312 (class `Cards`) |
+| `Writing.test_refusals` sits near line 279, separate from `SessionWriting.test_refusals`, and its "close of a closed item" row uses a dropped card | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/tests/test_intake.py` 221, 279, 287; `SessionWriting` 1786 |
+| `run_tool`, `write_ledger`, `repo_root`, `commit_count` are `IntakeCase` helpers | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/tests/test_intake.py` 131, 156, 160, 186 |
+| `write_renumbers` lives on `Reading` and writes the log under `self.root` | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/tests/test_intake.py` 792–794 |
+| The existing show renumber test uses the unprefixed `harness/intake.jsonl` key outside a repo | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/tests/test_intake.py` 807 |
+| `relayed_card` builds an offered card for the offered rows | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/tests/test_intake.py` 214–218 |
+| Done-when command `python3 -m unittest discover -s …/wigley-agents/tools/intake/tests` is the README's test command | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/README.md` 557–559 |
+| Decisions: intake decides every write with typed outcomes; unchanged repeat writes; `--since-renumber` included | world | world | holds | form round `1797348358-0c58874d` questions 1 and 4 answered choice 1 by the user; `1797349114-aca3f4ff` notices 3, 4 and 8 carry no comment |
+| 02 owns the per-kind waits shape, so 01 keeps `waits` single-valued | plan | sibling | holds | `plan.md` File Structure (intake 01 outcome, 02 per-kind waits); `02-intake-waits-per-kind.md` listed for per-kind waits |
 
 ## Proof

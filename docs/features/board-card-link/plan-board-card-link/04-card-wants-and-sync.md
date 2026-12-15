@@ -130,4 +130,32 @@ waits sending a message fails its row.
 
 ## Premises
 
+| Premise | Tree | Kind | Verdict | Evidence |
+|---|---|---|---|---|
+| `sendEvent(mailbox, rowId, body, data, notSent, sent?)` in `main/send-event.ts`, `mailbox: Pick<MailboxMainExports, 'send'>` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/send-event.ts` 7–14 |
+| `MailboxMainExports.send` exists | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/mailbox/contract.ts` 376–377 |
+| `PluginLog` type exists | wigley-ai-gui@board-card-link | tree | holds | `src/contracts/log.ts` 5 |
+| `card-links.ts` skips a card that is no card id with a log line | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/card-links.ts` link(): `cardRefOf(card) === null` → `card link skipped: … is no card id` |
+| `renamedCards` in `card-links.ts` merges a renamed id into one already held | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/card-links.ts` `renamedCards`: drops the old id when `cards` already holds the new one |
+| `CardLinks` interface has `link`, `forget`, `cardsOf`, `rowsOf`, `restore(isOpenRow)`, `rename` to carry into `CardWants` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/card-links.ts` `CardLinks` interface |
+| `managers-store.ts` holds `CardsRecord`, `loadedCards`, `saveCards`, a saved `cards` field in `managers.json`, and `RenamedSeqRecord` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/managers-store.ts` 12, 15, 18, 45–49, 63, 234 |
+| store load validates card lists as `cardsOf` does (drops entries with a bad card id) | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/managers-store.ts` 155–173: `isCardList` with `cardRefOf`, `cardsOf` filters |
+| `ManagersStore` type exists for `Pick<ManagersStore, 'loadedWants' \| 'saveWants'>` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/managers-store.ts` 36 |
+| only `card-links.ts`, `managers-store.ts` and their tests use `loadedCards`/`saveCards`/`CardsRecord` (typecheck errors stay in 04's and 07's files) | wigley-ai-gui@board-card-link | tree | holds | `git grep` at ccde61267: `src/plugins/managers/main/card-links.ts`, `card-links.test.ts`, `managers-store.ts`, `managers-store.test.ts` only; 07 deletes card-links and owns `start.ts` |
+| mailbox `EVENT_KINDS` list and `EventData` union exist to extend | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/mailbox/contract.ts` 20–37, 107 |
+| `next-turn` is a `Delivery` and the policy map is keyed per kind | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/mailbox/contract.ts` 245; `src/plugins/mailbox/main/policy.ts` 3–27 (`DIRECT_DELIVERY: Record<MailKind, Delivery>`, the only exhaustive map over kinds in src) |
+| `policy.test.ts` has `{kind, copy, expected}` rows and copy rows as the neighbouring kinds have | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/mailbox/main/policy.test.ts` 24–101; copy rows exist for `stage-held`, `stage-sent-back`, `stage-released` (most event kinds have none); a `next-turn` copy resolves `next-turn` per `policy.ts` `deliveryByKind` |
+| `Initiative.updated` exists for the held-move release check | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/contract.ts` 146 (`updated: string`, the tool's ISO time) |
+| `cardRefOf` / `CardId` exist for the card-id check | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/contract.ts` 45, 54 |
+| npm `test` (vitest) and `typecheck` (tsc) scripts exist | wigley-ai-gui@board-card-link | tree | holds | `package.json` 22–23 |
+| design.md § The board writer: resend after every read in which a card lacks a want; a read never decides a send | wigley-ai-gui@board-card-link | tree | holds | `docs/features/managers/design.md` 224–278 |
+| design.md § Refused moves: one `card-refused` per refused link/close/install, `next-turn`, the move words `link worker <row>`, `close it on a worker's result`, `open an install card`; refused start/waits/clear/unlink logged and dropped | wigley-ai-gui@board-card-link | tree | holds | `docs/features/managers/design.md` 358–372 |
+| the wants are the whole truth for held kinds (cleared when no part wants them) | wigley-ai-gui@board-card-link | tree | holds | `docs/features/managers/design.md` 370–372; plan.md Decisions |
+| `BoardWriter.write`, `WriteOutcome`, `CardMove` (with `clearWaits`), `HeldWaitsKind`, `HeldWaits` produced by 03 | plan | sibling | holds | `03-board-writer-runner.md` Produces, "each exactly as plan.md § File Structure gives it" |
+| the writer's queue keeps writes in call order | plan | sibling | holds | `03-board-writer-runner.md` Decisions: one run at a time in call order (`createSerialQueue`); tree `src/plugins/managers/main/board-writer.ts` 11, 65 |
+| a `failed` outcome is logged by the writer | plan | sibling | holds | `03-board-writer-runner.md` What changes: `failed` logged once per distinct line (`logOnce`) |
+| `managerOf(card)` returns the manager's row id, supplied by the wiring | plan | sibling | holds | `07-wire-the-sync.md` 32–34 |
+| form 1797348358-0c58874d Q2: wants are state, events stay events | world | world | holds | round file: Q2 "Keep sending what the app owes", answer choice 1 (recommended), answered by the user |
+| form 1797349114-aca3f4ff Q2: refused move reaches the manager through the mailbox, once per refused move | world | world | holds | round file: Q2 "A move intake refuses for good", choice 1 (recommended), settled by the reviewer (manager) citing managers/D29, not the user directly; narrowing to link/close/install is from the cold read, recorded in design.md § Refused moves |
+
 ## Proof

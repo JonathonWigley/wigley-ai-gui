@@ -65,13 +65,15 @@ Commit:    one commit for the group
   `waitsText` the entry's text. The summary count stays one per card.
 - **layout.d.ts / layout.js / layout.css.** `drawNeedsYouCard` draws one `kit.tag(head, reasonText, 'warning')` per
   reason after the title, then the `from` line, then one quiet line per reason with a `waitsText`, prefixed
-  `<reasonText>: ` when there are two or more reasons and the text does not already start with that. In the
-  Needs you card's head rule in `layout.css`, add `flex-wrap: wrap` and give the title a `min-width` (about a third of
-  the card) so it keeps its ellipsis; no new colours.
+  `<reasonText>: ` when there are two or more reasons and the text does not already start with that. Every card shares one head rule today (`.managers-initiative-head`, `layout.css`
+  about lines 106-121); `drawNeedsYouCard` adds a second class, `managers-needs-you-head`, to its head, and a new rule
+  for that class adds `flex-wrap: wrap` and gives the title a `min-width` (about a third of the card) so it keeps its
+  ellipsis. Other cards' heads are unchanged; no new colours.
 - **demo-steps.ts.** The sample cards' `waits` become lists. Add one sample card: title `Board card moves`, state
   `routed`, waits `review` (`plan ready for review`) and `answer` (`Board card moves: who decides`), its id following
-  the file's existing sample-id scheme. Every count assertion over the demo's Needs you cards (demo-steps and
-  hub-sections tests) rises by one.
+  the file's existing sample-id scheme. `demo-steps.test.ts` lists every shown card one line each (about
+  lines 127-152), so the new card adds a line there; `hub-sections.test.ts` builds its own fixtures and is untouched
+  by the demo.
 
 ## Tests
 
@@ -93,5 +95,45 @@ Commit:    one commit for the group
   sample appears in Needs you as `answer+review`.
 
 ## Premises
+
+| Premise | Tree | Kind | Verdict | Evidence |
+|---|---|---|---|---|
+| `readLedgerShow` exists and reads show version 2 only today | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/intake-state.ts` 90–98 (`readVersion(stdout, 2)`) |
+| An unknown show version shows nothing and logs once today | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/initiatives-watch.ts` 423–426 (`<name> has version <v>; showing nothing`, logKey); `src/plugins/managers/main/initiatives-watch.test.ts` 300–310 ("version 1 shows nothing, logged once") |
+| `readWaits` exists and a bad waits fails the item today | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/intake-state.ts` 217–220, 258–284 |
+| A waits text `""` reads as null today | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/intake-state.ts` 282 |
+| `unrouted` is `state === 'captured' && isUnroutedWaits(waits)` today | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/intake-state.ts` 253 |
+| 03 produces `Initiative.waits: readonly InitiativeWaits[]`, `INITIATIVE_WAITS_KINDS` in the tool's order, `isUnroutedWaits(waits: InitiativeWaits)`, `needsYou` (`waits.length > 0`) | plan | sibling | holds | `03-board-writer-runner.md` Produces and What changes (contract.ts); plan.md § File Structure shared names |
+| The tool's show JSON version 3 prints `waits` as a list, one entry per kind, in the order answer, review, input, install, pick, `[]` for nothing | ai@board-card-link | tree | holds | `wigley-agents/tools/intake/README.md` 79, 325–346 (at 528fff9e1) |
+| The unrouted entry's text starts `Unrouted: ` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/contract.ts` 97–104 (`UNROUTED_PREFIX`, `UNROUTED_WAITS.text` `Unrouted: your manager has not sorted this message yet`) |
+| A card that is not captured keeps `input` for an entry with the unrouted text, as today | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/page/initiatives-model.ts` 46 (reason from `unrouted`, else `waits.kind`); `src/plugins/managers/main/intake-state.ts` 253 |
+| `initiatives-model.ts` has a Needs you entry with one `reason` and groups through contract's `needsYou` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/page/initiatives-model.ts` 1–13, 41–50 |
+| `NeedsYouReason` is waits kinds plus `unrouted` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/page/initiatives-model.ts` 8; `src/plugins/managers/layouts/layout.d.ts` 62–68 |
+| `REASON_TEXTS` in hub-sections maps each reason to its word (`Unrouted` for unrouted) | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/page/hub-sections.ts` 123–130 |
+| hub-sections builds each Needs you card's `reason`, `reasonText`, `waitsText` from the item | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/page/hub-sections.ts` 234–244 |
+| The hub's summary counts one per Needs you card | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/page/hub-sections.ts` 152 (`needsYou.items.length`) |
+| `NeedsYouCardInput` in `layout.d.ts` holds `reason`, `reasonText`, `waitsText` under a doc comment | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/layouts/layout.d.ts` 70–82 |
+| `drawNeedsYouCard` draws `kit.tag(head, reasonText, 'warning')` after the title, then the from line, then one quiet waits line | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/layouts/default/layout.js` 112–119 (drawCard), 128–137 |
+| `kit.tag` takes a `warning` tone | wigley-ai-gui@board-card-link | tree | holds | `src/shared/page/layout-host/kit.d.ts` 5–14, 330 |
+| `layout.css` holds a Needs you card's head rule to take `flex-wrap: wrap` and a title `min-width` | wigley-ai-gui@board-card-link | tree | holds | Fixed in the task after the re-check, which found it false: `src/plugins/managers/layouts/default/layout.css` 106–121: the only head rule is `.managers-initiative-head` (and its `.managers-initiative-title` at `flex: 1 1 0; min-width: 0`), shared by every card `drawCard` draws (`src/plugins/managers/layouts/default/layout.js` 112–119), In progress cards included; no Needs-you-only rule exists, so the change either lands on all cards or needs a new Needs-you class |
+| `selftest-fixture.ts`'s fake `intake` prints a version 2 show about line 97 | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/selftest-fixture.ts` 97 (and comment 64) |
+| `initiatives-watch.test.ts` has version 2 shows about lines 68 and 395 and a `waits: null` factory about line 975 | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/initiatives-watch.test.ts` 68, 395, 975 |
+| `manager-flow.test.ts` has a `waits: null` factory about line 10 | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/manager-flow.test.ts` 10, 29 |
+| `page/start.test.ts` has `waits: null` about line 96 and a single `waits` about line 1081 | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/page/start.test.ts` 96, 1081 |
+| `main/start.test.ts` holds the same shapes and is 07's file | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/start.test.ts` 1251, 5713; plan.md § File Structure lists it under 07 |
+| `intake-state.test.ts` has `readLedgerShow_ReadsVersionTwo` and unrouted rows | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/main/intake-state.test.ts` 364–410, 560 |
+| `initiatives-model.test.ts` has `needsYou ($state, open $open, unrouted $unrouted, waits $waits)` and reason rows | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/page/initiatives-model.test.ts` 58–79, 105–121, 213–215 |
+| `hub-sections.test.ts` has `hubSections_Initiatives` | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/page/hub-sections.test.ts` 702 |
+| `layout.test.ts` has `initiatives_DrawsEachGroupAndFold` over Needs you card inputs | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/layouts/default/layout.test.ts` 110–130, 331 |
+| `demo-steps.test.ts` has an `initiatives` helper that prints each card's waits | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/page/demo-steps.test.ts` 9–11, 44–45 (prints `waits?.kind ?? 'none'` per shown card) |
+| `demo-steps.ts` sample cards carry `waits` and follow an `I<n>` sample-id scheme | wigley-ai-gui@board-card-link | tree | holds | `src/plugins/managers/page/demo-steps.ts` 50–64 (`sampleInitiative`), 83–115 (I52, I29, I47, I53, …) |
+| Count assertions over the demo's Needs you cards exist in the demo-steps and hub-sections tests, and the new sample shows "in Needs you" there | wigley-ai-gui@board-card-link | tree | holds | Fixed in the task after the re-check, which found it false: `src/plugins/managers/page/demo-steps.test.ts` 127–152: the test asserts the full list of shown cards (`shownInitiatives`, one line per card, every group), with no Needs you count; the new card adds a line (`b1: routed - Board card moves answer+review`). `src/plugins/managers/page/hub-sections.test.ts` builds its own `initiative(...)` fixtures (e.g. 380–400) and never reads the demo samples |
+| design.md § The manager's side pane (c047dba29) gives one warning tag per entry in the tool's kind order ending the first line, `Unrouted` in place of `Input`, each text on its own quiet line led by its tag's word when more than one | wigley-ai-gui@board-card-link | tree | holds | `docs/features/managers/design.md` 485–521 at c047dba29 (Needs you bullet); § Initiatives 156–224 ("shows a reason tag for each entry") |
+| Form 1797349114-aca3f4ff Q1 chose one entry per kind with Needs you showing every reason, as recommended | world | world | holds | `/Users/jonathonwigley/.agents/wigley-forms/rounds/1797349114-aca3f4ff.json`: Q1 `recommend` 1, answer index 1 `choice` 1 |
+| The repo's npm test script runs filtered | wigley-ai-gui@board-card-link | tree | holds | `package.json` 23 (`"test": "vitest run"`, takes a file filter) |
+| The main clone exists and is on origin/main for the reference render | wigley-ai-gui@board-card-link | tree | holds | `/Users/jonathonwigley/Documents/wigley-ai-gui` on `main` at bb447aba6, equal to its local `origin/main`, working tree clean (origin not fetched in this check) |
+| The branch's read side is unchanged from main | wigley-ai-gui@board-card-link | tree | holds | `git diff --stat bb447aba6 ccde61267 -- src/` is empty |
+| The branch's typecheck is red from 03 until 07 | plan | sibling | holds | `03-board-writer-runner.md` Done when |
+| The managers demo step can be rendered through the `drive` skill | wigley-ai-gui@board-card-link | tree | holds | `.agents/skills/drive/SKILL.md` 3, 173–174 (`screenshot`); `docs/features/demo/design.md` 82, 144 (steps run in a drive run, `demo.goTo`); `src/plugins/managers/page/demo-steps.ts` 172 (`managers.section`) |
 
 ## Proof
