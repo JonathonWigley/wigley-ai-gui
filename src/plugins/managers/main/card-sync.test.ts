@@ -99,6 +99,7 @@ function refused(card: CardId): WriteOutcome {
 }
 
 const FAILED: WriteOutcome = { kind: 'failed', error: 'intake timed out' };
+const STOPPED: WriteOutcome = { kind: 'failed', error: 'card sync stopped' };
 
 function link(card: CardId, row: string): CardMove {
   return { card, kind: 'link', row };
@@ -286,7 +287,6 @@ describe('createCardSync', () => {
     const writes: CardMove[][] = [];
     for (const reads of row.reads) {
       setup.forgetCalls();
-      setup.script.push(unchanged(A));
       await setup.read(reads);
       writes.push([...setup.writes]);
     }
@@ -490,6 +490,18 @@ describe('createCardSync', () => {
       logs: [`card sync: close on ${A} later written`],
     },
     {
+      case: 'failed again at each read, logged once',
+      event: close(A),
+      script: [FAILED, FAILED, FAILED, written(A)],
+      reads: [{}, {}, {}],
+      outcomes: [FAILED],
+      writes: [close(A), close(A), close(A), close(A)],
+      logs: [
+        `card sync: close on ${A} later failed`,
+        `card sync: close on ${A} later written`,
+      ],
+    },
+    {
       case: 'a second close joins a held one',
       event: close(A),
       script: [notYet(A), written(A)],
@@ -524,6 +536,64 @@ describe('createCardSync', () => {
       sends: row.sends ?? [],
       logs: row.logs ?? [],
     });
+  });
+
+  // Breaks if a read that only clears a stray mark rewrites the wants file, since a clear changes no want.
+  it('read_ClearingAStrayMarkSavesNothing', async () => {
+    const setup = setUp();
+    setup.sync.link('w', [A]);
+    await started(setup);
+    setup.forgetCalls();
+
+    await setup.read({
+      [A]: shown(A, { rows: ['w'] }),
+      [C]: shown(C, { waits: [{ kind: 'review', text: 'R' }] }),
+    });
+
+    expect({ writes: setup.writes, saves: setup.saves }).toEqual({
+      writes: [clear(C, 'review')],
+      saves: [],
+    });
+  });
+
+  // Breaks if a stopped sync leaves a caller waiting on an event it will never send.
+  it.each<{
+    case: string;
+    isStarted: boolean;
+    script: WriteOutcome[];
+    // The events sent in order, each after the one before has been answered.
+    sent: CardEvent[];
+    outcomes: WriteOutcome[];
+  }>([
+    {
+      case: 'an event waiting for the start',
+      isStarted: false,
+      script: [],
+      sent: [close(A)],
+      outcomes: [STOPPED],
+    },
+    {
+      case: 'a second close joining a held one',
+      isStarted: true,
+      script: [notYet(A)],
+      sent: [close(A), close(A)],
+      outcomes: [notYet(A), STOPPED],
+    },
+  ])('dispose_ResolvesWhatIsOwedFailed ($case)', async (row) => {
+    const setup = setUp();
+    setup.script.push(...row.script);
+    if (row.isStarted) {
+      await started(setup);
+    }
+    const outcomes: Promise<WriteOutcome>[] = [];
+    for (const event of row.sent) {
+      outcomes.push(setup.sync.event(event));
+      await flush();
+    }
+
+    setup.sync.dispose();
+
+    expect(await Promise.all(outcomes)).toEqual(row.outcomes);
   });
 
   // Breaks if a held move or event keeps the old id, so the renumbered card never gets it.

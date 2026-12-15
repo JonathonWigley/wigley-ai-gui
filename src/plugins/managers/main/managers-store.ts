@@ -8,9 +8,10 @@ import {
   type EndedManager,
   type HeldWaits,
   type HeldWaitsKind,
+  isHeldWaitsKind,
   type ManagersState,
 } from '../contract';
-import { isHeldWaitsKind, WAITS_SOURCES, type WaitsSource } from './card-wants';
+import { WAITS_SOURCES, type WaitsSource } from './card-wants';
 
 export const MANAGERS_FILE = 'managers.json';
 

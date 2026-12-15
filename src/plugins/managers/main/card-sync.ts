@@ -2,13 +2,14 @@ import type { Disposable } from '../../../contracts/disposable';
 import type { PluginLog } from '../../../contracts/log';
 import { errorText } from '../../../shared/error-text';
 import type { MailboxMainExports } from '../../mailbox/contract';
-import type { CardId, CardMove, Initiative } from '../contract';
-import type { BoardWriter, WriteOutcome } from './board-writer';
 import {
-  type CardWants,
-  createWantsState,
+  type CardId,
+  type CardMove,
+  type Initiative,
   isHeldWaitsKind,
-} from './card-wants';
+} from '../contract';
+import type { BoardWriter, WriteOutcome } from './board-writer';
+import { type CardWants, createWantsState } from './card-wants';
 import type { ManagersStore } from './managers-store';
 import { sendEvent } from './send-event';
 
@@ -44,6 +45,8 @@ interface PendingEvent {
   // Each caller still owed the event's next outcome.
   waiters: ((outcome: WriteOutcome) => void)[];
   isResent: boolean;
+  // The outcome kind of the last `later` line, so a repeat of it logs once.
+  lastLogged: WriteOutcome['kind'] | null;
 }
 
 export function createCardSync(deps: {
@@ -140,34 +143,6 @@ export function createCardSync(deps: {
     }
   };
 
-  // Drops the want behind a refused move; true when the record changed.
-  const dropWant = (move: CardMove): boolean => {
-    switch (move.kind) {
-      case 'link':
-        return wants.dropLink(move.row, move.card);
-      case 'unlink':
-        return wants.settleUnlink(move.row, move.card);
-      case 'waits':
-        return wants.dropWaits(move.card, move.waits.kind);
-      case 'clearWaits':
-        return wants.settleClear(move.card, move.clears);
-      default:
-        return false;
-    }
-  };
-
-  // Drops the pending entry a written move settled; true when the record changed.
-  const settle = (move: CardMove): boolean => {
-    switch (move.kind) {
-      case 'unlink':
-        return wants.settleUnlink(move.row, move.card);
-      case 'clearWaits':
-        return wants.settleClear(move.card, move.clears);
-      default:
-        return false;
-    }
-  };
-
   const followRenumber = (move: CardMove, card: CardId) => {
     if (move.kind !== 'install' && card !== move.card) {
       rename(new Map([[move.card, card]]));
@@ -178,7 +153,7 @@ export function createCardSync(deps: {
     switch (outcome.kind) {
       case 'written':
       case 'unchanged':
-        if (settle(move)) {
+        if (wants.settled(move)) {
           save();
         }
         followRenumber(move, outcome.card);
@@ -187,7 +162,7 @@ export function createCardSync(deps: {
         hold(move);
         return;
       case 'refused':
-        if (dropWant(move)) {
+        if (wants.refused(move)) {
           save();
         }
         refused(move, outcome.reasons);
@@ -217,7 +192,8 @@ export function createCardSync(deps: {
     for (const resolve of pending.waiters.splice(0)) {
       resolve(outcome);
     }
-    if (pending.isResent) {
+    if (pending.isResent && pending.lastLogged !== outcome.kind) {
+      pending.lastLogged = outcome.kind;
       log(`card sync: ${moveText(move)} on ${move.card} later ${outcome.kind}`);
     }
     pending.isResent = true;
@@ -356,6 +332,7 @@ export function createCardSync(deps: {
           updated: null,
           waiters: [resolve],
           isResent: false,
+          lastLogged: null,
         };
         events.push(pending);
         if (started) {

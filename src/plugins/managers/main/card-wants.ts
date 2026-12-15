@@ -4,9 +4,10 @@ import {
   type CardMove,
   cardRefOf,
   type HeldWaits,
+  HELD_WAITS_KINDS,
   type HeldWaitsKind,
   type Initiative,
-  INITIATIVE_WAITS_KINDS,
+  isHeldWaitsKind,
 } from '../contract';
 import type { WantsRecord } from './managers-store';
 
@@ -59,25 +60,12 @@ export interface WantsState {
     read: ReadCard | undefined,
     isSending: (move: CardMove) => boolean,
   ): boolean;
-  settleUnlink(row: string, card: CardId): boolean;
-  settleClear(card: CardId, kind: HeldWaitsKind): boolean;
-  dropLink(row: string, card: CardId): boolean;
-  dropWaits(card: CardId, kind: HeldWaitsKind): boolean;
+  // Drops the pending unlink or clear a written move settled; true when the record changed.
+  settled(move: CardMove): boolean;
+  // Drops the want behind a refused move; true when the record changed.
+  refused(move: CardMove): boolean;
   record(): WantsRecord;
 }
-
-const HELD_KINDS: Readonly<Record<HeldWaitsKind, true>> = {
-  answer: true,
-  review: true,
-  input: true,
-};
-
-export function isHeldWaitsKind(kind: string): kind is HeldWaitsKind {
-  return Object.hasOwn(HELD_KINDS, kind);
-}
-
-const HELD_WAITS_KINDS: readonly HeldWaitsKind[] =
-  INITIATIVE_WAITS_KINDS.filter(isHeldWaitsKind);
 
 export function createWantsState(log: PluginLog): WantsState {
   const rows = new Map<string, readonly CardId[]>();
@@ -100,6 +88,25 @@ export function createWantsState(log: PluginLog): WantsState {
     return HELD_WAITS_KINDS.flatMap((kind) =>
       bySource.filter((want) => want.kind === kind).slice(0, 1),
     );
+  };
+
+  // Ends every source's want of `kind` on `card` and its pending clear; true when either was held.
+  const dropWaits = (card: CardId, kind: HeldWaitsKind): boolean => {
+    const isClearDropped = removeFrom(clears, card, [kind]);
+    const sources = waits.get(card);
+    if (sources === undefined) {
+      return isClearDropped;
+    }
+    const ending = WAITS_SOURCES.filter(
+      (source) => sources.get(source)?.kind === kind,
+    );
+    for (const source of ending) {
+      sources.delete(source);
+    }
+    if (sources.size === 0) {
+      waits.delete(card);
+    }
+    return ending.length > 0 || isClearDropped;
   };
 
   const movesOf = (card: CardId): CardMove[] => [
@@ -153,11 +160,12 @@ export function createWantsState(log: PluginLog): WantsState {
       addTo(unlinks, row, held);
       return [...held];
     },
-    setWaits(source, card, want) {
+    setWaits(source, card, given) {
       if (cardRefOf(card) === null) {
         log(`card waits skipped: ${card} is no card id`);
         return [];
       }
+      const want = given === null ? null : normalisedWaits(given);
       const sources = waits.get(card) ?? new Map<WaitsSource, HeldWaits>();
       const held = sources.get(source);
       const isEqualWant =
@@ -212,7 +220,7 @@ export function createWantsState(log: PluginLog): WantsState {
         for (const source of WAITS_SOURCES) {
           const want = savedSources[source];
           if (want !== undefined && !sources.has(source)) {
-            sources.set(source, { kind: want.kind, text: want.text });
+            sources.set(source, normalisedWaits(want));
           }
         }
         if (sources.size > 0) {
@@ -308,25 +316,29 @@ export function createWantsState(log: PluginLog): WantsState {
       removeFrom(clears, card, doneClears);
       return doneUnlinks.length > 0 || doneClears.length > 0;
     },
-    settleUnlink: (row, card) => removeFrom(unlinks, row, [card]),
-    settleClear: (card, kind) => removeFrom(clears, card, [kind]),
-    dropLink: (row, card) => removeFrom(rows, row, [card]),
-    dropWaits(card, kind) {
-      const isClearDropped = removeFrom(clears, card, [kind]);
-      const sources = waits.get(card);
-      if (sources === undefined) {
-        return isClearDropped;
+    settled(move) {
+      switch (move.kind) {
+        case 'unlink':
+          return removeFrom(unlinks, move.row, [move.card]);
+        case 'clearWaits':
+          return removeFrom(clears, move.card, [move.clears]);
+        default:
+          return false;
       }
-      const ending = WAITS_SOURCES.filter(
-        (source) => sources.get(source)?.kind === kind,
-      );
-      for (const source of ending) {
-        sources.delete(source);
+    },
+    refused(move) {
+      switch (move.kind) {
+        case 'link':
+          return removeFrom(rows, move.row, [move.card]);
+        case 'unlink':
+          return removeFrom(unlinks, move.row, [move.card]);
+        case 'clearWaits':
+          return removeFrom(clears, move.card, [move.clears]);
+        case 'waits':
+          return dropWaits(move.card, move.waits.kind);
+        default:
+          return false;
       }
-      if (sources.size === 0) {
-        waits.delete(card);
-      }
-      return ending.length > 0 || isClearDropped;
     },
     record() {
       return {
@@ -342,6 +354,12 @@ export function createWantsState(log: PluginLog): WantsState {
       };
     },
   };
+}
+
+// The waits as intake stores them: the text trimmed, an empty one null.
+function normalisedWaits(want: HeldWaits): HeldWaits {
+  const text = want.text?.trim() ?? '';
+  return { kind: want.kind, text: text === '' ? null : text };
 }
 
 function waitsMove(card: CardId, want: HeldWaits): CardMove {

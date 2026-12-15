@@ -131,6 +131,31 @@ describe('createWantsState', () => {
       },
     },
     {
+      case: 'restore stores a saved waits text as intake does',
+      act: (wants) =>
+        wants.restore(
+          {
+            ...NONE,
+            waits: {
+              [A]: {
+                stage: { kind: 'review', text: ' R ' },
+                workerForm: { kind: 'answer', text: ' ' },
+              },
+            },
+          },
+          () => true,
+        ),
+      changed: [A],
+      record: {
+        waits: {
+          [A]: {
+            stage: { kind: 'review', text: 'R' },
+            workerForm: { kind: 'answer', text: null },
+          },
+        },
+      },
+    },
+    {
       case: 'restore keeps a current row and want over the saved ones',
       act: (wants) => {
         wants.link('w', [A]);
@@ -236,6 +261,22 @@ describe('createWantsState', () => {
       },
       changed: [A],
       moves: [waits(A, ANSWER_Q), waits(A, { kind: 'review', text: null })],
+    },
+    {
+      case: 'a text with spaces at the ends is wanted trimmed',
+      act: (wants) =>
+        wants.setWaits('stage', A, { kind: 'review', text: '  R \n' }),
+      changed: [A],
+      moves: [waits(A, { kind: 'review', text: 'R' })],
+    },
+    {
+      case: 'an empty text is wanted as null, equal to a null want',
+      act: (wants) => {
+        wants.setWaits('stage', A, { kind: 'review', text: null });
+        return wants.setWaits('stage', A, { kind: 'review', text: '  ' });
+      },
+      changed: [],
+      moves: [waits(A, { kind: 'review', text: null })],
     },
     {
       case: 'ending a want no source holds changes nothing',
@@ -479,6 +520,97 @@ describe('createWantsState', () => {
         ...NONE,
         rows: { w: [A] },
         waits: { [A]: { managerForm: ANSWER_Q } },
+        ...row.record,
+      },
+    });
+  });
+
+  // Breaks if an answered move drops the wrong want, or a refusal leaves a want the board will not take.
+  it.each<{
+    case: string;
+    outcome: 'settled' | 'refused';
+    move: CardMove;
+    isDropped: boolean;
+    record: Partial<WantsRecord>;
+  }>([
+    {
+      case: 'a written unlink settles',
+      outcome: 'settled',
+      move: unlink(A, 'g'),
+      isDropped: true,
+      record: { unlinks: {} },
+    },
+    {
+      case: 'a written clear settles',
+      outcome: 'settled',
+      move: clear(A, 'input'),
+      isDropped: true,
+      record: { clears: {} },
+    },
+    {
+      case: 'a written link or waits settles nothing',
+      outcome: 'settled',
+      move: link(A, 'w'),
+      isDropped: false,
+      record: {},
+    },
+    {
+      case: 'a refused link drops the row’s link',
+      outcome: 'refused',
+      move: link(A, 'w'),
+      isDropped: true,
+      record: { rows: {} },
+    },
+    {
+      case: 'a refused unlink drops the pending unlink',
+      outcome: 'refused',
+      move: unlink(A, 'g'),
+      isDropped: true,
+      record: { unlinks: {} },
+    },
+    {
+      case: 'a refused clear drops the pending clear',
+      outcome: 'refused',
+      move: clear(A, 'input'),
+      isDropped: true,
+      record: { clears: {} },
+    },
+    {
+      case: 'a refused waits ends every source’s want of its kind',
+      outcome: 'refused',
+      move: waits(A, ANSWER_Q),
+      isDropped: true,
+      record: { waits: {} },
+    },
+    {
+      case: 'a refused waits of a kind nothing wants changes nothing',
+      outcome: 'refused',
+      move: waits(A, { kind: 'review', text: null }),
+      isDropped: false,
+      record: {},
+    },
+    {
+      case: 'a refused start changes nothing',
+      outcome: 'refused',
+      move: { card: A, kind: 'start' },
+      isDropped: false,
+      record: {},
+    },
+  ])('moveOutcome_DropsTheWantBehindIt ($case)', (row) => {
+    const wants = wantsOnA();
+
+    const isDropped =
+      row.outcome === 'settled'
+        ? wants.settled(row.move)
+        : wants.refused(row.move);
+
+    expect({ isDropped, record: wants.record() }).toEqual({
+      isDropped: row.isDropped,
+      record: {
+        rows: { w: [A] },
+        unlinks: { g: [A] },
+        waits: { [A]: { managerForm: ANSWER_Q } },
+        clears: { [A]: ['input'] },
         ...row.record,
       },
     });

@@ -77,7 +77,12 @@ export type CardWaits = InitiativeWaits;
 
 // The waits kinds the app sets and clears itself; intake sets `install` through the install card and `pick` through
 // relay.
-export type HeldWaitsKind = 'answer' | 'review' | 'input';
+export const HELD_WAITS_KINDS = ['answer', 'review', 'input'] as const;
+export type HeldWaitsKind = (typeof HELD_WAITS_KINDS)[number];
+
+export function isHeldWaitsKind(kind: string): kind is HeldWaitsKind {
+  return (HELD_WAITS_KINDS as readonly string[]).includes(kind);
+}
 
 // A waits entry of a kind the app holds.
 export interface HeldWaits {
