@@ -1080,7 +1080,8 @@ function wakeForFinishedForm<Form, Body, Payload>(
 // the reviewer finished that no call will return, made under the session's
 // current host id, wakes the session; the closing session's cancel wakes none.
 // A call queued for another form keeps the wake of any form, one opened at once
-// included: that call hands it back. With a call waiting, the type's submit
+// included: that call hands it back, unless its deadline passes or its host
+// cancels it first. With a call waiting, the type's submit
 // message is sent into the session's running turn first, and the waiting calls
 // wake, and every call returns, only once the agent queued it or the send gave
 // up; the answers say which, and the type's `submitMessageSent` fields are

@@ -135,8 +135,9 @@ const SESSION_ARGS_TEXT =
 // shares it, since a re-send after the first returned the finished form would
 // open the form again. An open or re-send handed an earlier form's answers
 // sends the form again, as the tool tells an agent to, and never reports
-// those answers as its form's. The open action reuses the live session it connected before under
-// `sessionId`; otherwise it connects that id, which joins an owned session
+// those answers as its form's. The open action reuses the live session it
+// connected before under `sessionId`; otherwise it connects that id, which
+// joins an owned session
 // holding it (one `sessions.open` opened, so a round and a primer share one
 // row) or connects a session with no row, which the form's showing adds.
 // A session's id is `drive-<pluginId>-<n>` unless the
