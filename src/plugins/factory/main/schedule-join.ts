@@ -194,7 +194,6 @@ export function toDecideOf(
   }
   return named.candidates.filter(
     (candidate) =>
-      candidate.queue === 'card' &&
       !Object.hasOwn(decisions, decisionKey(factory, candidate.slug)),
   ).length;
 }

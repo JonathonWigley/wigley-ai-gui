@@ -276,7 +276,6 @@ export function kindInWords(kind: string): string {
 // A mini-list item's mark: the cursor's `●` whatever its decision, then the
 // decision's mark, then a failure's `!`, else undecided's `○`.
 export function markOf(
-  candidate: FactoryCandidate,
   decision: FactoryDecision | null,
   hasFailure: boolean,
   isCursor: boolean,
@@ -290,11 +289,7 @@ export function markOf(
     case 'reject':
       return { mark: '✕', markTone: 'error' };
     case 'keep':
-      return candidate.queue === 'notice'
-        ? { mark: '✓', markTone: 'tertiary' }
-        : { mark: '↻', markTone: 'secondary' };
-    case 'revert':
-      return { mark: '↶', markTone: 'error' };
+      return { mark: '↻', markTone: 'secondary' };
     case 'rule_keep':
       return { mark: '✓', markTone: 'success' };
     case 'rule_discard':
@@ -316,7 +311,7 @@ export function heldDecision(
   return data?.decisions[key]?.decision ?? null;
 }
 
-// The summary's line, zero parts left out: `<task>: 2 approved, 1 seen`.
+// The summary's line, zero parts left out: `<task>: 2 approved, 1 rejected`.
 export function summaryLine(
   taskName: string,
   findings: readonly FactoryFinding[],
@@ -330,8 +325,6 @@ export function summaryLine(
     replaced: 0,
     later: 0,
     'kept watching': 0,
-    seen: 0,
-    reverted: 0,
     undecided: 0,
   };
   for (const finding of findings) {
@@ -354,8 +347,6 @@ function summaryPart(
   | 'replaced'
   | 'later'
   | 'kept watching'
-  | 'seen'
-  | 'reverted'
   | 'undecided' {
   switch (decision) {
     case 'approve':
@@ -369,13 +360,9 @@ function summaryPart(
     case 'rule_replace':
       return 'replaced';
     case 'keep':
-      return finding.candidate.queue === 'notice'
-        ? 'seen'
-        : memoryReviewOf(finding.candidate) === null
-          ? 'kept watching'
-          : 'later';
-    case 'revert':
-      return 'reverted';
+      return memoryReviewOf(finding.candidate) === null
+        ? 'kept watching'
+        : 'later';
     case null:
       return 'undecided';
   }
@@ -423,8 +410,6 @@ const CONFIRM_GROUPS = [
   'ruleReplace',
   'later',
   'keepWatching',
-  'seen',
-  'revert',
 ] as const;
 
 type ConfirmGroupKind = (typeof CONFIRM_GROUPS)[number];
@@ -437,8 +422,6 @@ const CONFIRM_HEADINGS: Record<ConfirmGroupKind, string> = {
   ruleReplace: 'Replace · the proposed wording supersedes the rule',
   later: 'Later · it stays in the queue',
   keepWatching: 'Keep watching · it stays in the queue',
-  seen: 'Seen · it stays applied',
-  revert: 'Revert · the commit is reverted',
 };
 
 function confirmGroupOf(
@@ -447,11 +430,7 @@ function confirmGroupOf(
 ): ConfirmGroupKind {
   switch (decision) {
     case 'keep':
-      return candidate.queue === 'notice'
-        ? 'seen'
-        : memoryReviewOf(candidate) === null
-          ? 'keepWatching'
-          : 'later';
+      return memoryReviewOf(candidate) === null ? 'keepWatching' : 'later';
     case 'rule_keep':
       return 'ruleKeep';
     case 'rule_discard':
@@ -663,12 +642,9 @@ export function decisionOf(
 ): DecisionInput {
   const review = memoryReviewOf(finding.candidate);
   return {
-    queue: finding.candidate.queue,
     held: heldDecision(data, finding.key),
     memoryReview:
       review === null ? null : { canReplace: review.replacement !== null },
-    canRevert: finding.candidate.status !== 'rejected',
     failure: data?.failures[finding.key] ?? null,
-    noticeReason: finding.candidate.notice_reason,
   };
 }

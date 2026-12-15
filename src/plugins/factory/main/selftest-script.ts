@@ -13,7 +13,7 @@ export interface FactorySelfTestDeps {
   holdSample(state: FactoryState): Disposable;
 }
 
-// The sample week: Retro weekly (two cards, then a notice), Harness watch
+// The sample week: Retro weekly (two cards), Harness watch
 // (one card), Decisions review (two Memory Review cards), Agent-retro review
 // (NGP) and Factory review. The page keeps the overview's cursor across runs,
 // so the open group moves it to Retro weekly with `g g` before stepping from
@@ -51,12 +51,12 @@ function factoryGroups(): SelfTestGroup[] {
     },
   ];
   const walk: SelfTestStep[] = [
-    { keys: ['Enter'], expect: '[factory] walk Retro weekly 1 of 3' },
+    { keys: ['Enter'], expect: '[factory] walk Retro weekly 1 of 2' },
     {
       keys: ['a'],
       expect: '[factory] decided plan-reader-renames approve',
       alsoExpect: [
-        /^\[factory\] finding 2 of 3 The notes log carries agent traffic only$/,
+        /^\[factory\] finding 2 of 2 The notes log carries agent traffic only$/,
       ],
       screenshot: 'walk',
       why: "Deciding opens the next undecided finding; the screenshot shows its findings card: the Performance table and the last apply's failure.",
@@ -64,7 +64,7 @@ function factoryGroups(): SelfTestGroup[] {
     {
       keys: ['<C-h>'],
       expect:
-        '[factory] finding 1 of 3 Plan reader: list every name a rename touches',
+        '[factory] finding 1 of 2 Plan reader: list every name a rename touches',
     },
     {
       keys: ['a'],
@@ -82,35 +82,9 @@ function factoryGroups(): SelfTestGroup[] {
     {
       keys: ['x'],
       expect: '[factory] decided notes-agent-only reject',
-      alsoExpect: [
-        /^\[factory\] finding 3 of 3 Retro and debug point to AGENTS\.md § Tools$/,
-      ],
-    },
-    {
-      keys: ['a'],
-      expect: '[factory] approve ignored: retro-tools-pointer is a notice',
-      screenshot: 'notice',
-      why: 'A notice is already applied, so it takes keep or revert, never approve.',
-    },
-  ];
-  const notice: SelfTestStep[] = [
-    {
-      keys: ['<C-l>'],
-      expect: '[factory] decided retro-tools-pointer keep',
       alsoExpect: [/^\[factory\] summary Retro weekly$/],
       screenshot: 'summary',
-      why: 'Passing an undecided notice records keep, and the last finding leads to the summary.',
-    },
-    {
-      keys: ['<C-h>'],
-      expect:
-        '[factory] finding 3 of 3 Retro and debug point to AGENTS.md § Tools',
-    },
-    {
-      keys: ['x'],
-      expect: '[factory] decided retro-tools-pointer revert',
-      alsoExpect: [/^\[factory\] summary Retro weekly$/],
-      why: 'Reject on a notice reverts it.',
+      why: 'Deciding the last finding leads to the summary.',
     },
   ];
   const nextTask: SelfTestStep[] = [
@@ -160,15 +134,15 @@ function factoryGroups(): SelfTestGroup[] {
   const apply: SelfTestStep[] = [
     {
       keys: ['<D-Enter>'],
-      expect: '[factory] confirm 6 decisions',
+      expect: '[factory] confirm 5 decisions',
       screenshot: 'confirm',
     },
     { keys: ['n'], expect: '[factory] summary Decisions review' },
-    { keys: ['<D-Enter>'], expect: '[factory] confirm 6 decisions' },
+    { keys: ['<D-Enter>'], expect: '[factory] confirm 5 decisions' },
     {
       keys: ['y'],
       expect: '[factory] apply running',
-      alsoExpect: [/^\[factory\] apply done 6 of 6$/],
+      alsoExpect: [/^\[factory\] apply done 5 of 5$/],
       screenshot: 'done',
       why: "The held sample's apply runs every step and finishes on the next tick, writing no file and starting no session.",
     },
@@ -191,11 +165,6 @@ function factoryGroups(): SelfTestGroup[] {
       steps: walk,
     },
     {
-      name: 'notice',
-      why: 'Passing the notice keeps it, and x on it reverts it.',
-      steps: notice,
-    },
-    {
       name: 'next task',
       why: 'Enter on the summary walks the next task with cards to decide, until none is left.',
       steps: nextTask,
@@ -207,7 +176,7 @@ function factoryGroups(): SelfTestGroup[] {
     },
     {
       name: 'apply',
-      why: 'Cmd+Enter confirms the six decisions, n backs out, y applies them on the held sample, and Esc leaves the done sheet.',
+      why: 'Cmd+Enter confirms the five decisions, n backs out, y applies them on the held sample, and Esc leaves the done sheet.',
       steps: apply,
     },
   ];

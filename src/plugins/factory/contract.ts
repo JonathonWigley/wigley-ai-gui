@@ -36,32 +36,28 @@ export interface FactoryReportFactory {
 }
 
 // One run of a factory this week. `run`: its session id; `date`:
-// `YYYY-MM-DD`; `offered`: how many notices and cards it queued.
+// `YYYY-MM-DD`; `offered`: how many cards it queued.
 export interface FactoryRun {
   run: string;
   date: string;
   source: 'run' | 'review';
   note: string | null;
-  offered: { notice: number; card: number };
+  offered: { card: number };
   test_usd: number;
 }
 
-// One queued finding: a card, or a notice of an item committed without the
-// user. `notice_reason`: why a notice was committed without review, null on a
-// card. `card`: the findings card the report assembled. `memory_review`: the
-// Memory Review card's fields, null or absent (an older report) on a findings
-// card.
+// One queued finding, drawn as a card. `card`: the findings card the report
+// assembled. `memory_review`: the Memory Review card's fields, null or absent
+// (an older report) on a findings card.
 export interface FactoryCandidate {
   slug: string;
   title: string;
   kind: string;
   severity: 'high' | 'medium' | 'low' | null;
   status: 'carded' | 'committed' | 'promoted' | 'rejected';
-  queue: 'card' | 'notice';
   sessions: FactorySession[];
   draft: 'fresh' | 'stale' | 'missing';
   commit: string | null;
-  notice_reason: string | null;
   card: FactoryCard;
   memory_review?: FactoryMemoryReview | null;
 }
@@ -97,11 +93,11 @@ export interface FactoryMemoryReview {
   sources: string | null;
 }
 
-// The candidate's Memory Review, or null: a notice never carries one.
+// The candidate's Memory Review, or null.
 export function memoryReviewOf(
   candidate: FactoryCandidate,
 ): FactoryMemoryReview | null {
-  return candidate.queue === 'card' ? (candidate.memory_review ?? null) : null;
+  return candidate.memory_review ?? null;
 }
 
 export type FactoryCardPerformance =
@@ -159,13 +155,12 @@ export interface FactoryBlocker {
   factories: string[];
 }
 
-// On a notice, `keep` is "seen, leave it applied" and `revert` undoes it. The
-// three `rule_` decisions are a Memory Review card's Keep, Discard and Replace.
+// The three `rule_` decisions are a Memory Review card's Keep, Discard and
+// Replace.
 export type FactoryDecision =
   | 'approve'
   | 'reject'
   | 'keep'
-  | 'revert'
   | 'rule_keep'
   | 'rule_discard'
   | 'rule_replace';

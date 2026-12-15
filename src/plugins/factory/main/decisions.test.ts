@@ -21,35 +21,26 @@ import { EMPTY_FACTORY_STORE, type FactoryStore } from './factory-store';
 
 const CREATED = '2026-11-30T09:15:00.000Z';
 
-function candidate(
-  slug: string,
-  queue: FactoryCandidate['queue'],
-  status: FactoryCandidate['status'] = queue === 'card'
-    ? 'carded'
-    : 'committed',
-): FactoryCandidate {
+function candidate(slug: string): FactoryCandidate {
   return {
     slug,
     title: `The ${slug} finding.`,
     kind: 'rule',
     severity: null,
-    status,
-    queue,
+    status: 'carded',
     sessions: [],
     draft: 'fresh',
     commit: null,
-    notice_reason: queue === 'notice' ? 'a fact fix' : null,
     card: untestedCard(`What ${slug} found.`),
   };
 }
 
 function reviewCandidate(
   slug: string,
-  queue: FactoryCandidate['queue'],
   replacement: string | null,
 ): FactoryCandidate {
   return {
-    ...candidate(slug, queue),
+    ...candidate(slug),
     memory_review: memoryReview({ replacement }),
   };
 }
@@ -68,10 +59,8 @@ const REPORT: FactoryReport = {
       report: null,
       runs: [],
       candidates: [
-        candidate('b', 'notice'),
-        candidate('closed', 'notice', 'rejected'),
-        candidate('unopened', 'notice'),
-        reviewCandidate('reviewed', 'notice', 'New words.'),
+        candidate('b'),
+        candidate('unopened'),
       ],
     },
     {
@@ -81,10 +70,10 @@ const REPORT: FactoryReport = {
       report: null,
       runs: [],
       candidates: [
-        candidate('a', 'card'),
-        candidate('c', 'card'),
-        reviewCandidate('rule', 'card', 'New words.'),
-        reviewCandidate('bare', 'card', null),
+        candidate('a'),
+        candidate('c'),
+        reviewCandidate('rule', 'New words.'),
+        reviewCandidate('bare', null),
       ],
     },
   ],
@@ -145,25 +134,7 @@ describe('decide', () => {
       case: 'revert on a card',
       key: 'retro/a',
       decision: 'revert',
-      refusal: 'revert does not apply to a card.',
-    },
-    {
-      case: 'approve on a notice',
-      key: 'watch/b',
-      decision: 'approve',
-      refusal: 'approve does not apply to a notice.',
-    },
-    {
-      case: 'reject on a notice',
-      key: 'watch/b',
-      decision: 'reject',
-      refusal: 'reject does not apply to a notice.',
-    },
-    {
-      case: 'revert on a rejected notice',
-      key: 'watch/closed',
-      decision: 'revert',
-      refusal: 'watch/closed has nothing to revert.',
+      refusal: 'revert is not a decision.',
     },
     {
       case: 'a key a running apply carries',
@@ -179,18 +150,6 @@ describe('decide', () => {
     },
     { case: 'card reject', key: 'retro/c', decision: 'reject', refusal: null },
     { case: 'card keep', key: 'retro/c', decision: 'keep', refusal: null },
-    {
-      case: 'notice revert',
-      key: 'watch/unopened',
-      decision: 'revert',
-      refusal: null,
-    },
-    {
-      case: 'notice keep',
-      key: 'watch/closed',
-      decision: 'keep',
-      refusal: null,
-    },
     {
       case: 'memory review rule_keep',
       key: 'retro/rule',
@@ -232,24 +191,6 @@ describe('decide', () => {
       key: 'retro/c',
       decision: 'rule_keep',
       refusal: 'rule_keep does not apply to a card.',
-    },
-    {
-      case: 'rule_discard on a notice',
-      key: 'watch/unopened',
-      decision: 'rule_discard',
-      refusal: 'rule_discard does not apply to a notice.',
-    },
-    {
-      case: 'rule_keep on a notice carrying a memory review',
-      key: 'watch/reviewed',
-      decision: 'rule_keep',
-      refusal: 'rule_keep does not apply to a notice.',
-    },
-    {
-      case: 'revert on a notice carrying a memory review',
-      key: 'watch/reviewed',
-      decision: 'revert',
-      refusal: null,
     },
   ])('decide_Refusals: $case', ({ key, decision, refusal }) => {
     const store = applying();
@@ -333,7 +274,7 @@ describe('decisionsFile', () => {
       expected: ['retro/a approve'],
     },
     {
-      case: 'an unopened notice, with no decision, is left out',
+      case: 'an unopened card, with no decision, is left out',
       store: decided({ 'watch/b': 'keep' }),
       expected: ['watch/b keep'],
     },

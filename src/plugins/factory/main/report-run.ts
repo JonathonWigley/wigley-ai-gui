@@ -80,17 +80,12 @@ function missingFactoryField(factory: unknown): string | null {
   return null;
 }
 
-const QUEUES: readonly unknown[] = ['card', 'notice'];
-
 function missingCandidateField(candidate: unknown): string | null {
   if (!isJsonObject(candidate)) {
     return '';
   }
   if (typeof candidate.slug !== 'string') {
     return '.slug';
-  }
-  if (!QUEUES.includes(candidate.queue)) {
-    return '.queue';
   }
   if (!isJsonObject(candidate.card)) {
     return '.card';
@@ -139,7 +134,7 @@ function isMemoryReview(value: unknown): boolean {
 }
 
 // `report.py report`'s stdout as a report, checking its top level, each factory's fields and each candidate's `slug`,
-// `queue`, `card` object and `memory_review` shape, and trusting the rest of contract A, the card's insides included.
+// `card` object and `memory_review` shape, and trusting the rest of contract A, the card's insides included.
 export function readReport(stdout: string): ReportOutcome {
   let parsed: unknown;
   try {

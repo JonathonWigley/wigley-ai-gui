@@ -103,21 +103,16 @@ function taskView(
   };
 }
 
-function candidate(
-  slug: string,
-  queue: FactoryCandidate['queue'],
-): FactoryCandidate {
+function candidate(slug: string): FactoryCandidate {
   return {
     slug,
     title: `${slug} title`,
     kind: 'rule',
     severity: null,
-    status: queue === 'card' ? 'carded' : 'committed',
-    queue,
+    status: 'carded',
     sessions: [],
     draft: 'fresh',
     commit: null,
-    notice_reason: queue === 'notice' ? 'a fact fix' : null,
     card: untestedCard(`${slug} finding`),
   };
 }
@@ -474,11 +469,7 @@ describe('joinSchedule', () => {
     });
   });
 
-  const RETRO_CARDS = [
-    candidate('one-rule', 'card'),
-    candidate('two-rule', 'card'),
-    candidate('fact-fix', 'notice'),
-  ];
+  const RETRO_CARDS = [candidate('one-rule'), candidate('two-rule')];
 
   it.each<{
     case: string;
@@ -491,7 +482,7 @@ describe('joinSchedule', () => {
     };
   }>([
     {
-      case: 'a matched factory, its decided card subtracted and its notice never counted',
+      case: 'a matched factory, its decided card subtracted',
       report: report([factory('retro', 'Retro weekly', RETRO_CARDS)]),
       decisions: {
         [decisionKey('retro', 'one-rule')]: {
@@ -515,7 +506,7 @@ describe('joinSchedule', () => {
     {
       case: 'two factories naming one task: the first in report order',
       report: report([
-        factory('retro', 'Retro weekly', [candidate('a', 'card')]),
+        factory('retro', 'Retro weekly', [candidate('a')]),
         factory('retro-two', 'Retro weekly', RETRO_CARDS),
       ]),
       expected: { factory: 'retro', toDecide: 1, notes: [] },
