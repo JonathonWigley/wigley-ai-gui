@@ -97,7 +97,7 @@ Modified only; no new files.
 Critical path: 01 → 02 → 03
 
 ### Wave 1
-- [ ] [Settle reason](01-settle-reason.md)
+- [x] [Settle reason](01-settle-reason.md)
 
 ### Wave 2
 - [ ] [Memory Review card without the record id](02-memory-card-no-record.md) — after 01
@@ -108,11 +108,14 @@ Critical path: 01 → 02 → 03
 
 ## Run log
 
-Review base: <sha, written by wigley:make at preflight>
+Review base: 2b716aad4
 
 ### Groups
+- 01 · deep · 5a05bf235 · diff read: Produces reason on AgentFormSettle present; settledRound requireReason live/replay split; typecheck passed · concerns: formatter not run; forms SKILL.md and manager.md settle lines left to 03; replay-without-reason test sits in round-type.test.ts, not form-service.test.ts
 ### Contract changes
 ### Rulings
+- forms-tools.golden.txt snapshot updated by hand for the new schema — mcp-wording.test.ts compares it — snapshot test fails if wrong · group 01 · group 01
+- replay-with-no-reason check pinned in round-type.test.ts through the real roundType, since form-service.test.ts uses stand-in form types that never call settledRound — no service-level test of an old save · group 01 · group 01
 ### Review rounds
 ### Test gate
 

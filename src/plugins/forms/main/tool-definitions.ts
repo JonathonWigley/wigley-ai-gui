@@ -169,11 +169,12 @@ const PASS_ROUND_DESCRIPTION =
   "recommend_action a finding's recommended action (send " +
   'recommend too when that action has choices). Or settle an item in the ' +
   "user's place with settle, beside no recommend, rationale or " +
-  'recommend_action: your pick and the cite ' +
-  'line of the source it rests on, by the settle test in the auri:forms ' +
-  "skill. The settled item leaves the user's form and shows on it as a " +
-  "Decided notice; the asking agent's call gets it answered with your pick, " +
-  'marked settled_by. A look item, an item with a choice that approves an ' +
+  'recommend_action: your pick, the cite ' +
+  'line of the source it rests on and a plain reason for the user, by the ' +
+  "settle test in the auri:forms skill. The settled item leaves the user's " +
+  'form and shows on it as a Decided notice with your reason; the asking ' +
+  "agent's call gets it answered with your pick, marked settled_by. A look " +
+  'item, an item with a choice that approves an ' +
   "action, a memory review and the app's repeat question are refused, since " +
   'only the user answers them, and so is a call that ' +
   'would settle every answerable item: answer that form with ' +
@@ -357,7 +358,7 @@ function reviewItemsSchema(): Record<string, unknown> {
         settle: {
           type: 'object',
           additionalProperties: false,
-          required: ['choice', 'cite'],
+          required: ['choice', 'cite', 'reason'],
           properties: {
             choice: {
               type: 'integer',
@@ -377,7 +378,15 @@ function reviewItemsSchema(): Record<string, unknown> {
               description:
                 'The cite line of the source the settle rests on: a ' +
                 "current finding, a user decision or a line of the user's " +
-                'intent.',
+                'intent. It goes to the asking agent and the saved review, ' +
+                'never to the user.',
+            },
+            reason: {
+              type: 'string',
+              description:
+                'One plain sentence the user reads on the Decided notice: ' +
+                'why this pick, in plain words, with no research or ' +
+                'decision id. It may say the pick is research backed.',
             },
           },
           description:

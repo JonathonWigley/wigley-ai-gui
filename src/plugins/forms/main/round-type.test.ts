@@ -112,6 +112,8 @@ const NOTICE_ARGS = {
   notices: [{ title: 'Renamed the helper', context: 'No behaviour changed.' }],
 };
 
+const REASON = 'The user picked this last time.';
+
 function answer(entry: Partial<AnswerEntry>): AnswerEntry {
   return {
     index: 1,
@@ -1017,8 +1019,16 @@ describe('withProbes', () => {
     {
       case: 'A and B settled before the picked C',
       settles: [
-        { kind: 'question', index: 1, settle: { choice: 1, cite: 'R1' } },
-        { kind: 'question', index: 2, settle: { choice: 2, cite: 'R2' } },
+        {
+          kind: 'question',
+          index: 1,
+          settle: { choice: 1, cite: 'R1', reason: REASON },
+        },
+        {
+          kind: 'question',
+          index: 2,
+          settle: { choice: 2, cite: 'R2', reason: REASON },
+        },
       ],
       expected: [blind(2, { first_pick: 2, revealed_at: 1_700_000_000 })],
     },
@@ -1034,7 +1044,9 @@ describe('withProbes', () => {
         ]),
         probes: [probe],
       };
-      const shown = settledRound(BUILT_IN_KINDS, sent, settles);
+      const shown = settledRound(BUILT_IN_KINDS, sent, settles, {
+        requireReason: true,
+      });
       const fields = { probes: [probe], repeat_probes: [] };
       const body: FormBody = {
         ...oneAnswer({}),
@@ -1052,8 +1064,8 @@ describe('withProbes', () => {
     },
   );
 
-  // Breaks if the type drops its settledForm hook, or applies review items
-  // that settle nothing.
+  // Breaks if the type drops its settledForm hook, applies review items that
+  // settle nothing, or refuses a saved settle with no reason on replay.
   it('settledForm_ReviewItems_AppliesTheSettles', () => {
     const { settledForm } = probedType([]);
     if (settledForm === undefined) {
@@ -1062,7 +1074,11 @@ describe('withProbes', () => {
     const round = roundWith([question({ title: 'A' }), question()]);
 
     const settled = settledForm(round, [
-      { kind: 'question', index: 1, settle: { choice: 2, cite: 'R1' } },
+      {
+        kind: 'question',
+        index: 1,
+        settle: { choice: 2, cite: 'R1', reason: '' },
+      },
     ]);
     const unchanged = settledForm(round, [
       { kind: 'question', index: 2, recommend: 2 },
@@ -1375,7 +1391,11 @@ describe('withProbes', () => {
       case: 'null when a settle notice adds no draw to one Decided notice',
       notices: [DECIDED],
       settles: [
-        { kind: 'question', index: 2, settle: { choice: 1, cite: 'R1' } },
+        {
+          kind: 'question',
+          index: 2,
+          settle: { choice: 1, cite: 'R1', reason: REASON },
+        },
       ],
       first: { choice: 2 },
       random: [0.5],
@@ -1432,6 +1452,7 @@ describe('withProbes', () => {
         BUILT_IN_KINDS,
         approvalRoundWith(notices),
         settles ?? [],
+        { requireReason: true },
       );
       // A returned round shows only the Tag question, answered again.
       const round =

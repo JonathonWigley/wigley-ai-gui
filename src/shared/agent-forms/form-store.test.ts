@@ -286,7 +286,11 @@ describe('createFolderFormStore', () => {
         {
           kind: 'question',
           index: 2,
-          settle: { choice: 1, cite: 'D58' },
+          settle: {
+            choice: 1,
+            cite: 'D58',
+            reason: 'The user chose this for the same case.',
+          },
           research: { ...RESEARCH, findings: ['D58'], outcome: 'settled' },
         },
       ],
@@ -303,11 +307,24 @@ describe('createFolderFormStore', () => {
       case: 'a pass with a question settle and a finding settle',
       earlier: [],
       items: [
-        { kind: 'question', index: 2, settle: { choice: 2, cite: 'R30.4' } },
+        {
+          kind: 'question',
+          index: 2,
+          settle: {
+            choice: 2,
+            cite: 'R30.4',
+            reason: 'Research backed: saves stay apart.',
+          },
+        },
         {
           kind: 'finding',
           index: 1,
-          settle: { choice: 0, action: 'leave_it', cite: 'D52' },
+          settle: {
+            choice: 0,
+            action: 'leave_it',
+            cite: 'D52',
+            reason: 'The user leaves style nits.',
+          },
         },
       ],
     },
@@ -409,7 +426,7 @@ describe('createFolderFormStore', () => {
             {
               kind: 'finding',
               index: 1,
-              settle: { choice: 2, action: 7, cite: 'D58' },
+              settle: { choice: 2, action: 7, cite: 'D58', reason: 'Kept.' },
             },
           ],
           note: null,
@@ -418,7 +435,44 @@ describe('createFolderFormStore', () => {
       reviewedBy: null,
       review: {
         items: [
-          { kind: 'finding', index: 1, settle: { choice: 2, cite: 'D58' } },
+          {
+            kind: 'finding',
+            index: 1,
+            settle: { choice: 2, cite: 'D58', reason: 'Kept.' },
+          },
+        ],
+        answers: null,
+        note: null,
+      },
+    },
+    {
+      case: 'settles saved with no reason or a reason that is not a string',
+      file: {
+        review: {
+          items: [
+            { kind: 'question', index: 1, settle: { choice: 2, cite: 'D1' } },
+            {
+              kind: 'question',
+              index: 2,
+              settle: { choice: 1, cite: 'D2', reason: 7 },
+            },
+          ],
+          note: null,
+        },
+      },
+      reviewedBy: null,
+      review: {
+        items: [
+          {
+            kind: 'question',
+            index: 1,
+            settle: { choice: 2, cite: 'D1', reason: '' },
+          },
+          {
+            kind: 'question',
+            index: 2,
+            settle: { choice: 1, cite: 'D2', reason: '' },
+          },
         ],
         answers: null,
         note: null,

@@ -255,17 +255,18 @@ function reviewedItemOf(raw: unknown): SentReviewedItem | null {
 }
 
 // The settle with only its known fields, or null unless it is an object with
-// an integer `choice` of 0 or more, a string `cite` and, when sent, a string
-// `action`.
+// an integer `choice` of 0 or more, a string `cite`, a string `reason` and,
+// when sent, a string `action`.
 function settleOf(raw: unknown): AgentFormSettle | null {
   if (!isJsonObject(raw)) {
     return null;
   }
-  const { choice, action, cite } = raw;
+  const { choice, action, cite, reason } = raw;
   const hasAction = Object.hasOwn(raw, 'action');
   const isWellFormed =
     isWholeNumber(choice) &&
     typeof cite === 'string' &&
+    typeof reason === 'string' &&
     (!hasAction || typeof action === 'string');
   if (!isWellFormed) {
     return null;
@@ -274,6 +275,7 @@ function settleOf(raw: unknown): AgentFormSettle | null {
     choice,
     ...(hasAction ? { action: action as string } : {}),
     cite: cite as string,
+    reason: reason as string,
   };
 }
 
@@ -1106,6 +1108,7 @@ export function createReviewTools(deps: {
           judged,
         ),
         items,
+        { requireReason: true },
       );
     } catch (error) {
       return roundRefusal(kinds, error);

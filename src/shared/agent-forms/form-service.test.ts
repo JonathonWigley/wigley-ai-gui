@@ -3084,7 +3084,15 @@ describe('routing', () => {
       reviewedBy: 'host-m',
       items: [
         { kind: 'question', index: 1, recommend: 2 },
-        { kind: 'question', index: 2, settle: { choice: 2, cite: 'R30.4' } },
+        {
+          kind: 'question',
+          index: 2,
+          settle: {
+            choice: 2,
+            cite: 'R30.4',
+            reason: 'Research backed: saves stay apart.',
+          },
+        },
       ],
       answers: null,
       note: null,
@@ -3345,7 +3353,15 @@ describe('routing', () => {
         store.reviewed(record, {
           reviewedBy: 'host-m',
           items: [
-            { kind: 'question', index: 2, settle: { choice: 1, cite: 'R1' } },
+            {
+              kind: 'question',
+              index: 2,
+              settle: {
+                choice: 1,
+                cite: 'R1',
+                reason: 'The user picked this last time.',
+              },
+            },
           ],
           answers: null,
           note: null,

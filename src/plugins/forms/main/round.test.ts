@@ -2300,10 +2300,18 @@ function heldRound(): Round {
   };
 }
 
+const REASON = 'The user picked this last time.';
+const LIVE_CALL = { requireReason: true };
+const SAVED_REPLAY = { requireReason: false };
+
 const SETTLE_B: ReviewedItem = {
   kind: 'question',
   index: 2,
-  settle: { choice: 2, cite: 'R30.4' },
+  settle: {
+    choice: 2,
+    cite: 'R30.4',
+    reason: 'Research backed: saves stay apart.',
+  },
 };
 
 describe('round results', () => {
@@ -2438,7 +2446,7 @@ describe('round results', () => {
         {
           kind: 'finding',
           index: 1,
-          settle: { choice: 2, action: 'fix_now', cite: 'R2' },
+          settle: { choice: 2, action: 'fix_now', cite: 'R2', reason: REASON },
         },
       ],
       answers: [],
@@ -2461,7 +2469,11 @@ describe('round results', () => {
     {
       case: 'the drawn-blind question before the repeat question',
       settles: [
-        { kind: 'question', index: 3, settle: { choice: 1, cite: 'R3' } },
+        {
+          kind: 'question',
+          index: 3,
+          settle: { choice: 1, cite: 'R3', reason: REASON },
+        },
       ],
       answers: [answer({ index: 3, choice: 2 })],
       noticeComments: [],
@@ -2481,7 +2493,12 @@ describe('round results', () => {
   ])(
     'answersResult_Settled_SplicesAtTheSentIndex: $case',
     ({ settles, answers, noticeComments, kind, at, expected }) => {
-      const shown = settledRound(BUILT_IN_KINDS, heldRound(), settles);
+      const shown = settledRound(
+        BUILT_IN_KINDS,
+        heldRound(),
+        settles,
+        LIVE_CALL,
+      );
 
       const { results } = answersResult(
         BUILT_IN_KINDS,
@@ -2511,7 +2528,12 @@ describe('saved bodies of a settled round', () => {
   // answer is missing or unmarked, the settle notice's comment is saved as a
   // notice comment, or a first pick names the shown question.
   it('savedBodyOf_Settled_HoldsTheSentIndexes', () => {
-    const shown = settledRound(BUILT_IN_KINDS, heldRound(), [SETTLE_B]);
+    const shown = settledRound(
+      BUILT_IN_KINDS,
+      heldRound(),
+      [SETTLE_B],
+      LIVE_CALL,
+    );
     const shownBody = body(
       [
         answer({ index: 1, choice: 1 }),
@@ -2617,7 +2639,7 @@ describe('saved bodies of a settled round', () => {
     'savedBodyOf_ shownBodyOf_ RoundTrip: $case',
     ({ shownBody, readAgainst, expected }) => {
       const sent = heldRound();
-      const shown = settledRound(BUILT_IN_KINDS, sent, [SETTLE_B]);
+      const shown = settledRound(BUILT_IN_KINDS, sent, [SETTLE_B], LIVE_CALL);
       const saved = savedBodyOf(BUILT_IN_KINDS, shown, shownBody);
 
       const read = shownBodyOf(
@@ -2634,7 +2656,7 @@ describe('saved bodies of a settled round', () => {
   // B's index must come back settled, with the user's override.
   it('answersResult_Replay_KeepsTheSettle', () => {
     const sent = heldRound();
-    const shown = settledRound(BUILT_IN_KINDS, sent, [SETTLE_B]);
+    const shown = settledRound(BUILT_IN_KINDS, sent, [SETTLE_B], LIVE_CALL);
     const saved = savedBodyOf(
       BUILT_IN_KINDS,
       shown,
@@ -2643,10 +2665,12 @@ describe('saved bodies of a settled round', () => {
       }),
     );
 
-    const replayed = settledRound(BUILT_IN_KINDS, heldRound(), [
-      { kind: 'question', index: 1, recommend: 2 },
-      SETTLE_B,
-    ]);
+    const replayed = settledRound(
+      BUILT_IN_KINDS,
+      heldRound(),
+      [{ kind: 'question', index: 1, recommend: 2 }, SETTLE_B],
+      SAVED_REPLAY,
+    );
     const { results } = answersResult(
       BUILT_IN_KINDS,
       replayed,
@@ -2667,7 +2691,8 @@ describe('saved bodies of a settled round', () => {
 describe('a returned round', () => {
   // heldRound with B settled, as the user saw it: questions A, C and the
   // repeat (A again), the own notice and B's settle notice, and the finding.
-  const shownOf = () => settledRound(BUILT_IN_KINDS, heldRound(), [SETTLE_B]);
+  const shownOf = () =>
+    settledRound(BUILT_IN_KINDS, heldRound(), [SETTLE_B], LIVE_CALL);
   // The callouts on C and the finding, in the settled round's numbers.
   const CALLOUTS = [
     { kind: 'question', index: 2, text: 'Why C?' },
@@ -2854,9 +2879,18 @@ describe('a returned round', () => {
   // land off their items.
   it('settledRound_Returned_Refuses', () => {
     expect(() =>
-      settledRound(BUILT_IN_KINDS, returnedOf(), [
-        { kind: 'question', index: 1, settle: { choice: 1, cite: 'R1' } },
-      ]),
+      settledRound(
+        BUILT_IN_KINDS,
+        returnedOf(),
+        [
+          {
+            kind: 'question',
+            index: 1,
+            settle: { choice: 1, cite: 'R1', reason: REASON },
+          },
+        ],
+        LIVE_CALL,
+      ),
     ).toThrow(RoundError);
   });
 
@@ -3224,8 +3258,13 @@ describe('settledRound', () => {
   }>([
     {
       case: 'a round settled already',
-      round: () => settledRound(BUILT_IN_KINDS, heldRound(), [SETTLE_B]),
-      item: { kind: 'question', index: 1, settle: { choice: 1, cite: 'R1' } },
+      round: () =>
+        settledRound(BUILT_IN_KINDS, heldRound(), [SETTLE_B], LIVE_CALL),
+      item: {
+        kind: 'question',
+        index: 1,
+        settle: { choice: 1, cite: 'R1', reason: REASON },
+      },
       path: { at: 'call' },
       problem:
         'The round is settled already: its settles apply once, to the ' +
@@ -3233,7 +3272,11 @@ describe('settledRound', () => {
     },
     {
       case: 'a notice',
-      item: { kind: 'notice', index: 1, settle: { choice: 1, cite: 'R1' } },
+      item: {
+        kind: 'notice',
+        index: 1,
+        settle: { choice: 1, cite: 'R1', reason: REASON },
+      },
       kind: 'notice',
       problem: 'takes no settle.',
     },
@@ -3247,14 +3290,22 @@ describe('settledRound', () => {
     },
     {
       case: 'the repeat question',
-      item: { kind: 'question', index: 4, settle: { choice: 1, cite: 'R1' } },
+      item: {
+        kind: 'question',
+        index: 4,
+        settle: { choice: 1, cite: 'R1', reason: REASON },
+      },
       kind: 'question',
       problem: "is the app's repeat question, which only the user answers.",
     },
     {
       case: 'a look question',
       round: () => heldRoundOf([question({ title: 'A' }), lookQuestion()]),
-      item: { kind: 'question', index: 2, settle: { choice: 1, cite: 'R1' } },
+      item: {
+        kind: 'question',
+        index: 2,
+        settle: { choice: 1, cite: 'R1', reason: REASON },
+      },
       kind: 'question',
       problem:
         'is a look sign-off, which only the user may answer: pass it with ' +
@@ -3267,23 +3318,42 @@ describe('settledRound', () => {
           question({ title: 'A' }),
           question({ approves: [{ choice: 1, action: 'push main' }] }),
         ]),
-      item: { kind: 'question', index: 2, settle: { choice: 2, cite: 'R1' } },
+      item: {
+        kind: 'question',
+        index: 2,
+        settle: { choice: 2, cite: 'R1', reason: REASON },
+      },
       kind: 'question',
       problem:
         'has a choice that approves an action, so only the user may answer it.',
     },
     {
       case: 'a blank cite',
-      item: { kind: 'question', index: 1, settle: { choice: 1, cite: '  ' } },
+      item: {
+        kind: 'question',
+        index: 1,
+        settle: { choice: 1, cite: '  ', reason: REASON },
+      },
       kind: 'question',
       problem: 'has a settle with no cite: name the source it rests on.',
+    },
+    {
+      case: 'a blank reason',
+      item: {
+        kind: 'question',
+        index: 1,
+        settle: { choice: 1, cite: 'R1', reason: '  ' },
+      },
+      kind: 'question',
+      problem:
+        'has a settle with no reason: give the user one plain sentence on why.',
     },
     {
       case: 'a question settle with an action',
       item: {
         kind: 'question',
         index: 1,
-        settle: { choice: 1, action: 'fix_now', cite: 'R1' },
+        settle: { choice: 1, action: 'fix_now', cite: 'R1', reason: REASON },
       },
       kind: 'question',
       problem: 'takes no action in its settle: send choice and cite.',
@@ -3294,7 +3364,7 @@ describe('settledRound', () => {
       item: {
         kind: 'memory_review',
         index: 1,
-        settle: { choice: 2, cite: 'R1' },
+        settle: { choice: 2, cite: 'R1', reason: REASON },
       },
       kind: 'memory_review',
       problem:
@@ -3303,13 +3373,21 @@ describe('settledRound', () => {
     },
     {
       case: 'a finding settle with no action',
-      item: { kind: 'finding', index: 1, settle: { choice: 1, cite: 'R1' } },
+      item: {
+        kind: 'finding',
+        index: 1,
+        settle: { choice: 1, cite: 'R1', reason: REASON },
+      },
       kind: 'finding',
       problem: 'needs an action in its settle.',
     },
     {
       case: 'a question choice past its choices',
-      item: { kind: 'question', index: 1, settle: { choice: 5, cite: 'R1' } },
+      item: {
+        kind: 'question',
+        index: 1,
+        settle: { choice: 5, cite: 'R1', reason: REASON },
+      },
       kind: 'question',
       problem: 'has a settle that answers nothing: pick a choice the item has.',
     },
@@ -3318,7 +3396,7 @@ describe('settledRound', () => {
       item: {
         kind: 'finding',
         index: 1,
-        settle: { choice: 1, action: 'follow_up', cite: 'R1' },
+        settle: { choice: 1, action: 'follow_up', cite: 'R1', reason: REASON },
       },
       kind: 'finding',
       problem: 'has a settle that answers nothing: pick a choice the item has.',
@@ -3328,7 +3406,7 @@ describe('settledRound', () => {
 
     let refusal: unknown = null;
     try {
-      settledRound(BUILT_IN_KINDS, held, [item]);
+      settledRound(BUILT_IN_KINDS, held, [item], LIVE_CALL);
     } catch (error) {
       refusal = error;
     }
@@ -3341,11 +3419,12 @@ describe('settledRound', () => {
   });
 
   // Breaks if a settled item stays on the form, its notice is worded from
-  // the raw action id or lands out of order, or the repeat question or a
-  // probe keeps its sent index.
+  // the raw action id, shows the cite or lands out of order, or the repeat
+  // question or a probe keeps its sent index.
   it.each<{
     case: string;
     settles: ReviewedItem[];
+    options?: { requireReason: boolean };
     questions: string[];
     findings: number;
     settleNotices: { title: string; context: string }[];
@@ -3359,8 +3438,28 @@ describe('settledRound', () => {
       questions: ['A', 'C', 'A'],
       findings: 1,
       settleNotices: [
-        { title: 'B: b2', context: 'Settled in review: b2. Source: R30.4' },
+        {
+          title: 'B: b2',
+          context: 'Settled in review: b2. Research backed: saves stay apart.',
+        },
       ],
+      settled: [['question', 2, 2]],
+      repeatIndex: 2,
+      probeIndexes: [1],
+    },
+    {
+      case: 'a replayed save with no reason',
+      settles: [
+        {
+          kind: 'question',
+          index: 2,
+          settle: { choice: 2, cite: 'R30.4', reason: '' },
+        },
+      ],
+      options: SAVED_REPLAY,
+      questions: ['A', 'C', 'A'],
+      findings: 1,
+      settleNotices: [{ title: 'B: b2', context: 'Settled in review: b2.' }],
       settled: [['question', 2, 2]],
       repeatIndex: 2,
       probeIndexes: [1],
@@ -3371,7 +3470,7 @@ describe('settledRound', () => {
         {
           kind: 'finding',
           index: 1,
-          settle: { choice: 0, action: 'leave_it', cite: 'R1' },
+          settle: { choice: 0, action: 'leave_it', cite: 'R1', reason: REASON },
         },
       ],
       questions: ['A', 'B', 'C', 'A'],
@@ -3379,7 +3478,8 @@ describe('settledRound', () => {
       settleNotices: [
         {
           title: 'Cache key: Leave it',
-          context: 'Settled in review: Leave it. Source: R1',
+          context:
+            'Settled in review: Leave it. The user picked this last time.',
         },
       ],
       settled: [['finding', 1, 2]],
@@ -3392,7 +3492,7 @@ describe('settledRound', () => {
         {
           kind: 'finding',
           index: 1,
-          settle: { choice: 2, action: 'fix_now', cite: 'R2' },
+          settle: { choice: 2, action: 'fix_now', cite: 'R2', reason: REASON },
         },
       ],
       questions: ['A', 'B', 'C', 'A'],
@@ -3400,7 +3500,8 @@ describe('settledRound', () => {
       settleNotices: [
         {
           title: 'Cache key: Fix now — Key per profile',
-          context: 'Settled in review: Fix now — Key per profile. Source: R2',
+          context:
+            'Settled in review: Fix now — Key per profile. The user picked this last time.',
         },
       ],
       settled: [['finding', 1, 2]],
@@ -3410,7 +3511,11 @@ describe('settledRound', () => {
     {
       case: 'A and B, the repeat and the probe moving up two',
       settles: [
-        { kind: 'question', index: 1, settle: { choice: 1, cite: 'R1' } },
+        {
+          kind: 'question',
+          index: 1,
+          settle: { choice: 1, cite: 'R1', reason: REASON },
+        },
         SETTLE_B,
       ],
       questions: ['C', 'A'],
@@ -3418,9 +3523,13 @@ describe('settledRound', () => {
       settleNotices: [
         {
           title: 'A: module_a',
-          context: 'Settled in review: module_a. Source: R1',
+          context:
+            'Settled in review: module_a. The user picked this last time.',
         },
-        { title: 'B: b2', context: 'Settled in review: b2. Source: R30.4' },
+        {
+          title: 'B: b2',
+          context: 'Settled in review: b2. Research backed: saves stay apart.',
+        },
       ],
       settled: [
         ['question', 1, 2],
@@ -3432,14 +3541,19 @@ describe('settledRound', () => {
     {
       case: 'the probed question, its probe dropped',
       settles: [
-        { kind: 'question', index: 3, settle: { choice: 2, cite: 'R3' } },
+        {
+          kind: 'question',
+          index: 3,
+          settle: { choice: 2, cite: 'R3', reason: REASON },
+        },
       ],
       questions: ['A', 'B', 'A'],
       findings: 1,
       settleNotices: [
         {
           title: 'C: module_b',
-          context: 'Settled in review: module_b. Source: R3',
+          context:
+            'Settled in review: module_b. The user picked this last time.',
         },
       ],
       settled: [['question', 3, 2]],
@@ -3452,7 +3566,7 @@ describe('settledRound', () => {
         {
           kind: 'finding',
           index: 1,
-          settle: { choice: 0, action: 'leave_it', cite: 'R1' },
+          settle: { choice: 0, action: 'leave_it', cite: 'R1', reason: REASON },
         },
         SETTLE_B,
       ],
@@ -3461,9 +3575,13 @@ describe('settledRound', () => {
       settleNotices: [
         {
           title: 'Cache key: Leave it',
-          context: 'Settled in review: Leave it. Source: R1',
+          context:
+            'Settled in review: Leave it. The user picked this last time.',
         },
-        { title: 'B: b2', context: 'Settled in review: b2. Source: R30.4' },
+        {
+          title: 'B: b2',
+          context: 'Settled in review: b2. Research backed: saves stay apart.',
+        },
       ],
       settled: [
         ['finding', 1, 2],
@@ -3476,6 +3594,7 @@ describe('settledRound', () => {
     'settledRound_ShownRound: $case',
     ({
       settles,
+      options = LIVE_CALL,
       questions,
       findings,
       settleNotices,
@@ -3485,7 +3604,7 @@ describe('settledRound', () => {
     }) => {
       const held = heldRound();
 
-      const shown = settledRound(BUILT_IN_KINDS, held, settles);
+      const shown = settledRound(BUILT_IN_KINDS, held, settles, options);
 
       expect(
         (shown.items.question ?? []).map((each) => (each as Question).title),
@@ -3511,9 +3630,12 @@ describe('settledRound', () => {
     const held = heldRound();
 
     expect(
-      settledRound(BUILT_IN_KINDS, held, [
-        { kind: 'question', index: 1, recommend: 2 },
-      ]),
+      settledRound(
+        BUILT_IN_KINDS,
+        held,
+        [{ kind: 'question', index: 1, recommend: 2 }],
+        LIVE_CALL,
+      ),
     ).toBe(held);
   });
 });

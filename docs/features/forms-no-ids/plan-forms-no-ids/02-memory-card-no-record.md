@@ -1,6 +1,6 @@
 # 02 — The Memory Review card draws no record id
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · removes one input field; follows `findingCard`'s input pattern in `src/shared/page/ui/finding-card.ts`
 Wave: 2 · Depends on: 01 (both edit `agent-plugin/scripts/relay/README.md` and `CHANGELOG.md`)

@@ -1,6 +1,6 @@
 # 01 — A reviewer's settle shows the user a plain reason, not the cite
 
-Status: not started
+Status: done
 Type: Task
 Rung: deep · crosses the saved-form file format through its reader, the replay path and the live call
 Wave: 1 · Depends on: none
@@ -97,3 +97,7 @@ Tests:
 Done when: `npm run typecheck` (or the compile `npm test` runs) passes; the test gate runs the tests above;
 `npm run lint` passes (changelog, boundary, layers).
 Commit: one commit for the group
+
+## Proof
+
+Commit 5a05bf235 · proof: diff read: Produces reason on AgentFormSettle present; settledRound requireReason live/replay split; typecheck passed · concerns: formatter not run; forms SKILL.md and manager.md settle lines left to 03; replay-without-reason test sits in round-type.test.ts, not form-service.test.ts
