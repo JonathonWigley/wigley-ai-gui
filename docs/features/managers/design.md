@@ -618,7 +618,7 @@ row shows it. The demo step's managers are not chat-only.
   `interrupt` (into the running turn, else at once at idle, `docs/features/mailbox/design.md` § Delivery), naming the worker, the round id,
   each item with its recommendation (or the saved file's path, for a long form), a `Research:` block with each
   question's research field on one line, an `Images:` block naming each image
-  the items show by absolute path in a question's summary or context, a finding's text or a notice's context, each
+  the items show by absolute path in a question's summary or context or a finding's text, each
   marked `reference` or `render`, a `Looks:` block naming each look item's sign-off choice and send-backs used, the
   `before-user` hook lines and the tools to call next, `send_back_round` among them on every form. The images go as paths, not image blocks, so they cost the
   manager nothing until its critic reads them. For a round with a look item, the message waits until the verdict
@@ -686,12 +686,12 @@ row shows it. The demo step's managers are not chat-only.
   The form shows in the manager's popup headed `Form from <worker>`, with the manager's recommendations. The worker's
   own round is unchanged, so its re-send still re-attaches.
 - **The per-item settle**: a settle names the manager's pick (and a finding's action), the cite line of the source it
-  rests on and a plain `reason`; the Decided notice shows the reason, never the cite. The settled item leaves the form the user sees and shows on it as a Decided notice from the manager, never
+  rests on and a plain `reason`; the cite never reaches the user. The settled item leaves the form the user sees and shows nowhere on it, never
   as a filled answer (managers/D13). The shown round carries the settled entries outside the fingerprint, as it carries
   callouts and repeat probes, so the worker's answers stay index-parallel with what it sent and every index-keyed part
   (look indexes, probes, callouts) keeps its item. The worker's call gets the settled item answered with the pick,
-  marked `settled_by: "reviewer"`, the cite in its notes; the user's comment on the notice comes back on that item as
-  the user's `override`. `pass_round` refuses a settle on a look item, an item with an `approves` choice or the app's
+  marked `settled_by: "reviewer"`, the cite in its notes, with no `override` (planned in `remove-notices`, not built yet:
+  the user never sees the settle to comment on it). `pass_round` refuses a settle on a look item, an item with an `approves` choice or the app's
   repeat question, and a call that would settle every item, naming `answer_round`.
 - **The look guard** (visual validation, managers/D10): a question with a `look` field is a look item, a sign-off the
   user judges by sight. `pass_round` refuses a form with a look item unless its `looks` argument holds the look critic's
@@ -713,8 +713,7 @@ row shows it. The demo step's managers are not chat-only.
     manager passes it. The manager does not research on its own model: the worker does.
 - **The user's answers are held at the manager**: when the user submits a form that shows in the manager's popup and the
   manager's process runs, the answers do not reach the worker's call yet. The manager gets an `after-user` message with
-  the user's picks, the form note and one `Settled` line per item the manager settled, with the user's comment on its
-  notice. It calls `release_round` (round id) to send them on unchanged, or `return_round` (round id and one callout per
+  the user's picks, the form note and one `Settled` line per item the manager settled. It calls `release_round` (round id) to send them on unchanged, or `return_round` (round id and one callout per
   item it questions) to show the user only the called-out items, each with the user's answer as the draft and its
   callout, the other items held back with their answers (managers/D24). The next hand-off carries the whole answer set
   and names the items answered again, and the worker gets every item's answer in its own order. The manager cannot
@@ -1127,7 +1126,7 @@ a `send_message` (a `handoff`) resumes, when its profile still runs and the hand
 worker on the successor's profile from the capture, naming the tree, branch, plan folder and step to resume, then
 closes the old row with `sessions.closeSession`, which needs no tokens on the old profile and cancels its open forms
 for the new worker to re-ask. The app needs nothing new for either: re-linking is the takeover's, and the close is
-the existing worker close. Each pick shows as a Decided notice in the successor's first form.
+the existing worker close. Each pick is settled silently, with no notice in the successor's first form (planned in `remove-notices`, not built yet).
 
 Mail already addressed to the old row is not forwarded, and no session other than a manager has an in-place
 restart (Out of scope).
@@ -1182,8 +1181,8 @@ rows are its workers (`docs/features/board/design.md` § The board).
   guard on `pass_round` checks a recorded verdict, not that the manager read each image, since the critic is the
   reader.
 - **Settle by item, never fill** (managers/D18, managers/D13): research, the user's decisions and intent settle a
-  question with one clear answer, of any kind, so only forked decisions reach the user. A settle shows the user a
-  Decided notice the user can override, never a filled answer, and a form whose every item settles is answered whole.
+  question with one clear answer, of any kind, so only forked decisions reach the user. A settle is silent to the user (planned in `remove-notices`, not built yet),
+  never a filled answer, and a form whose every item settles is answered whole.
   Research a worker skipped goes back to the worker with a form send-back rather than being done at the manager.
 - **Rounds only are reviewed**: the primer and the audio picker move to the manager's popup through the same route,
   with no review hold, since their answers are the user's picks, not recommendations.

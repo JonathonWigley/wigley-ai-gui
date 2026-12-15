@@ -20,7 +20,7 @@ skill's: this skill holds the data each format takes and how the app draws it.
 ## The block
 
 - One block per explanation: a fenced code block whose language is the format's name and whose body is one JSON object.
-- It draws wherever markdown draws: a chat reply, a form's `context`, `finding` or notice, the docs browser. The primer does not draw it.
+- It draws wherever markdown draws: a chat reply, a form's `context` or `finding`, the docs browser. The primer does not draw it.
 - While the block streams, the app shows a drawing card; it draws the format once the closing fence arrives.
 - A body that is not valid JSON, or that breaks a rule below, draws as code with the error above it, naming the field.
 - Every field below is required unless it says optional. An optional list, when present, holds at least one item: leave

@@ -109,7 +109,7 @@ A layout draws every pane, and every repeated row, card or entry of its owner's 
   layout draws their frames and bodies (each owner's `dialogFrame` and `confirmBody`, and the shell's `toast`)
 - the saved state a status line shows, which a layout places through its kit (`saveStatus`)
 - which keys a cursor row's prompt shows; the layout draws each one from its input through `kit.keyHint`: the row's
-  `prompt`, or, where the row is kept across a cursor move (settings, notes), the `cursorPrompt` part's `actions`; and forms' review row and notice line carry their prompts inside the kit's part
+  `prompt`, or, where the row is kept across a cursor move (settings, notes), the `cursorPrompt` part's `actions`; and forms' review row carries its prompts inside the kit's part
 
 A layout's CSS restyles only under its own root: every part root carries `data-layout="<name>"` and
 `data-layout-owner="<owner>"`, so two owners' layouts of one name never share selectors. The default's
@@ -130,7 +130,7 @@ does.
 | Owner | Setting | Surfaces |
 | --- | --- | --- |
 | `shell` | `shell.layout` | the title bar's context, dev tag and config problems; each mode's activity bar item, the dividers between its groups and its Pin button; each toast; the five chrome frames take the layout's CSS |
-| `forms` | `forms.layout` | question, finding and notice cards, `cards.kinds` (a card per kind id outside the named cards: each plugin kind's, and the built-in `memory_review`) and `cards.other` (the card of a plugin kind with no `kinds` builder); head, rail, review and notices panes; the rail's head and foot strips (`railHead`, `railFoot`), the item pager (`pager`) and the popup's tab strip (`tabStrip`); the cancel prompt's frame (`dialogFrame`) and body (`confirmBody`), picked by the setting alone |
+| `forms` | `forms.layout` | question and finding cards, `cards.kinds` (a card per kind id outside the named cards: each plugin kind's, and the built-in `memory_review`) and `cards.other` (the card of a plugin kind with no `kinds` builder); head, rail and review panes; the rail's head and foot strips (`railHead`, `railFoot`), the item pager (`pager`) and the popup's tab strip (`tabStrip`); the cancel prompt's frame (`dialogFrame`) and body (`confirmBody`), picked by the setting alone |
 | `chat` | `chat.layout` | chat entries; the activity line (a run of the agent's steps, drawn only under a layout that sets `activityInTranscript`); the activity dock (the running turn, then its finished line) and its one-line `workingLine`; the session hub's section frame and its Session header; the composer and its status line, a `/` completion row's description (`completionDescription`), the attachments, the picker rows and section headings (start prompt and pickers), the sign-in, deny-reason and end-session dialogs, the image viewer, each session's run time and profile on its side-bar row (`rowClock`, `rowProfile`) |
 | `primer` | `primer.layout` | feature, task and item cards; tasks, items and review panes; the column strips (`tasksHead`, `itemsHead`, `tasksFoot`, `cardEdge`, `reviewFooter`); the cancel confirm's frame (`dialogFrame`) and body (`confirmBody`) |
 | `audio-picker` | `audio-picker.layout` | the head, moment, candidate, None of these and notes parts; the cancel prompt's frame (`dialogFrame`) and body (`confirmBody`) |

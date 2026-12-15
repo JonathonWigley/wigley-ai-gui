@@ -92,7 +92,7 @@ Settings mode: every setting, grouped by plugin, each with its description.
    installs it as `/Applications/wigley-ai-gui.app` on macOS or under `%LOCALAPPDATA%\Programs\wigley-ai-gui\` on
    Windows, and restarts the app when it was running. Running sessions keep going.
 5. Check that it works. Start Auri, start a session in any project folder, and ask its agent to send a form
-   with one notice: the form opens as a popup over the session and returns when submitted. Settings lists each
+   with one question: the form opens as a popup over the session and returns when submitted. Settings lists each
    feature an `auri.json` can bind, and each shows its empty state until an installed plugin binds it.
 
 `npm start` runs the dev app beside the stable one, shown as Auri Dev, with its own user data and relay endpoint

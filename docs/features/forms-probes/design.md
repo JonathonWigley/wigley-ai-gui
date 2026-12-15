@@ -10,7 +10,7 @@
 - **Live engagement** — the rule that gates every probe.
 - **Caps and settings** — the rates, the daily caps and the off switches.
 - **Saved fields** — what each probe adds to the saved form file.
-- **The settle-audit flow** — from a Decided notice to the line in the running turn to the audit card.
+- **The settle-audit flow** — from a submitted form to the line in the running turn to the audit card.
 - **What stays elsewhere** — what the agent, retro's picks reader and the factories own.
 - **Decisions** — what was settled, and why.
 - **Out of scope** — what this work leaves alone.
@@ -51,8 +51,8 @@ form page: question card
 saved form file ~/.agents/wigley-forms/rounds/<id>.json
           { …, probes[], repeat_probes[], settle_audit_due, settle_audit_posted? }
 
-submitted form with Decided notices ──▶ settle-audit draw ──▶ the round type's submitMessage (one message with any approval lines)
-          ──▶ "Settle audit due: …" in the running turn ──▶ agent's next Decided notice sent as a question
+submitted form ──▶ settle-audit draw ──▶ the round type's submitMessage (one message with any approval lines)
+          ──▶ "Settle audit due: …" in the running turn ──▶ agent's next call it would settle alone sent as a question
           ──▶ queued: settle_audit_posted on the submitted form's file
 ```
 
@@ -124,7 +124,6 @@ A session is **engaged** when its earlier saved forms hold at least two items ca
 
 - notes on an answer to a question the form sent (the repeat card's answer is excluded)
 - a finding answer's notes
-- a notice comment
 - a form note, counted once per form
 
 The app groups forms by the host's session id, the saved `session_id`; a form with no session id is never engaged.
@@ -146,7 +145,7 @@ Forms settings (`src/plugins/forms/manifest.ts` `settings`), each shown in Setti
 | `probeFormatEnabled` | `true` | Format probes on or off. |
 | `probeFormatRate` | `0.5` | The chance a format probe draws the `reasons_all` arm. |
 | `probeSettleAuditEnabled` | `true` | The settle-audit line on or off. |
-| `probeSettleAuditRate` | `0.05` | The chance each Decided notice in a submitted form makes an audit due. |
+| `probeSettleAuditRate` | `0.05` | The chance a submitted form makes an audit due (planned in `remove-notices`, not built yet: the draw is once per form). |
 | `probeSettleAuditMaxPerDay` | `1` | Settle audits a day. |
 | `probeRepeatEnabled` | `true` | Repeat cards on or off. |
 | `probeRepeatShare` | `0.05` | The share of past blind probes asked again. |
@@ -184,16 +183,16 @@ A file saved before these fields existed has none of them; a reader treats it as
 
 ## The settle-audit flow
 
-1. A form is submitted holding Decided notices, in an engaged session the app's chat owns. For each Decided notice
-   the app draws at `probeSettleAuditRate`, while no audit is due in that session and the day's cap, counted across
+1. A form is submitted in an engaged session the app's chat owns. Once per submitted form (planned in `remove-notices`,
+   not built yet; today once per Decided notice) the app draws at `probeSettleAuditRate`, while no audit is due in that session and the day's cap, counted across
    every session, is not reached.
 2. On a hit, while a call waits on the form, the app posts one line into the session's running turn through the round
    type's `submitMessage`, in the same message as any "Approved in form" line and after it:
-   `Settle audit due: ask your next Decided notice as a question with settle_audit set (auri:forms § Settle audit).`
+   `Settle audit due: ask the next call you would settle alone as a question with settle_audit set (auri:forms § Settle audit).`
    Once the agent queued it (`submitMessageSent`), the form's file gains `settle_audit_posted`.
 3. Each form the session sends from then on saves `settle_audit_due: true`, until a question carrying
    `settle_audit` is answered or the line's local day ends.
-4. The agent turns its next Decided notice into a question: its would-be decision and two or three alternatives as
+4. The agent turns the next call it would settle alone into a question: its would-be decision and two or three alternatives as
    the choices, and `settle_audit` naming its would-be choice and the rule it cited (`auri:forms` § Settle audit).
 5. The app draws that question blind as a settle audit and saves it under `probes`. The app refuses a question whose
    `settle_audit.would_pick` differs from its `recommend`.
@@ -225,6 +224,6 @@ No new channel is added. A session the app did not start gets no line, as with e
 ## Out of scope
 
 - Card time, dwell, detail opens and window focus.
-- Probes on findings and notices.
+- Probes on findings.
 - Format pairs beyond the starting one.
 - Case building, scoring and labelling, which live in the factories.

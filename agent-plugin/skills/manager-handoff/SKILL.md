@@ -212,7 +212,7 @@ already did changes nothing.
      manager rules). The close needs no tokens on the old profile, and it cancels the old worker's open forms, which
      the new worker re-asks.
 
-   Each pick is yours: show it as a Decided notice in your first form (step 7), naming the worker and why.
+   Each pick is yours: settle it without asking.
 
 6. **Take over the app state.** With a new title the user chose, first run `decision rebind <domain> --manager
    "<new title>"` for each domain, so the domains follow the new title; worker rules and standing instructions follow
@@ -236,8 +236,7 @@ already did changes nothing.
    a pending manager's workers.
 
 7. **First form.** Re-ask, in one form, every question of the old manager's open forms the brief lists, with its
-   recommendation, and every approval the old manager owed a worker. Add each worker's revive or new pick from
-   step 5 as a Decided notice. Then send each revived worker a `send_message` (a `handoff`) to resume. Approvals given
+   recommendation, and every approval the old manager owed a worker. Then send each revived worker a `send_message` (a `handoff`) to resume. Approvals given
    in the old manager's forms cannot be forwarded from your session, so ask for each again with an `approves` choice.
 8. **Duties.** Run `intake due <ledger>` for each domain and do each duty that is due.
 

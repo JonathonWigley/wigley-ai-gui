@@ -99,7 +99,6 @@ Compared against the user's Neovim, tmux/Ghostty and IdeaVim configs:
 - `<C-j>` / `<C-k>` scroll the form and its review a line and `<C-S-j>` / `<C-S-k>` half a page, as in docs, chat
   and the gallery.
 - The fold keys `zM` and `zR` do not exist, and a card's context and its choice reasons are always shown.
-  `za` is bound in forms: it opens or closes the cursor's notice line (`forms.toggleNotice`).
 
 ## Keys plugin (plan B)
 
@@ -401,7 +400,7 @@ Settled in the 2026-11-09 interview for Lane E of `docs/features/intent-alignmen
   register through the same calls, and plugins reach them through forms' main and page exports. Rounds hold a
   record by kind inside (`Round.items`, and `Round.bodyKeys` so the page can write back a kind it has no
   registration for) and keep each kind's list at its wire key at the store and payload edge, so files the built-in
-  kinds alone wrote stay byte-identical. A forms layout keeps its named cards (`question`, `finding`, `notice`) and gains `cards.kinds`, a builder
+  kinds alone wrote stay byte-identical. A forms layout keeps its named cards (`question`, `finding`) and gains `cards.kinds`, a builder
   per kind id (the built-in `memory_review` kind draws through it, its id outside `BuiltInItemKind` so the layout contract does not change), and `cards.other`, the card of a kind no layout in the chain has a builder for. One
   shared registration module was rejected: page code may not reach main.
 - **Finding origins register.** `registerFindingOrigin(spec)` through forms' main and page exports, disposable, the

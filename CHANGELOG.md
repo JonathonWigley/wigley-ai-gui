@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- Agents stop sending notices: a call they settle alone rides one line in the question it bears on, and a manager's settle no longer shows in your form.
+
 ## 1.87.0 — 2026-12-15
 
 ### Changed

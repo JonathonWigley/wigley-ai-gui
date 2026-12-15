@@ -43,7 +43,7 @@ with no copy of its bytes in the reply. Name the path; never transcribe an image
 base64 string runs to thousands of characters, and a slip in it draws a black square.
 
 - **In markdown** — a chat reply, any markdown field of a form (a question's `context`, a finding's
-  `finding`, a notice's `context`), a primer or a doc: `![Sign-in screen](/abs/path/SignIn.png)`. Images on one line
+  `finding`), a primer or a doc: `![Sign-in screen](/abs/path/SignIn.png)`. Images on one line
   sit side by side. A path with a space goes in angle brackets, `![alt](</abs/my renders/a.png>)`.
 - **Inside a visual** — `<img src="/abs/path/SignIn.png">`, or the same path in a CSS `url()`. Use it when the
   images need a layout markdown cannot give: screens with arrows between them, renders under labels, before and

@@ -462,8 +462,8 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  hand-off's `delivered` receipt, and
                  stays until a review tool ends it or the presenting session's process stops, which releases it (a held round shows, held answers go on), while a hand-off
                  the mailbox drops releases its form at once; `review-tools.ts`: `pass_round` (shows the held round to
-                 the user there, with changed recommendations and each settled item taken off the form and shown as
-                 the reviewer's Decided notice, its answer returned to the asker marked `settled_by`; each item
+                 the user there, with changed recommendations and each settled item taken off the form, its answer
+                 returned to the asker marked `settled_by: reviewer`, with no notice to the user; each item
                  carries a `research` entry, saved with the review; refusing a
                  round with a look item (a question's `look`
                  field) whose `looks` lack the critic's verdict, or carry a fail while send-backs remain, a settle on a
@@ -1197,7 +1197,7 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   `--wg-<name>` and never write a raw value (`DESIGN.md` § Tokens and themes). Built-in themes live in
   `src/config/themes/`; the user's own in the `themes` folder of the user config folder override a built-in of the
   same name. A broken theme keeps the last good one and shows its error.
-- **An item kind** in a forms round — question, finding, memory review, notice, or a plugin's own — is two registrations tied by
+- **An item kind** in a forms round — question, finding, memory review, or a plugin's own — is two registrations tied by
   one `ItemKindSpec` id (its wire keys `argsKey`, `bodyKey` and `resultKey`, and whether it is answerable): a
   `MainItemKind` (the kind's part of the `ask_round` schema, its validation, fingerprint, saved entries and results)
   through `FormsMainExports.registerKind` (`formsMainKey`), and a `PageKind` (how its saved entries restore, how its
@@ -1216,7 +1216,7 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   `memory_review` (wire keys `memory_reviews`, `memory_review_answers`; rail order 15, prefix `M`) is a built-in kind
   whose id sits outside `BuiltInItemKind`, so a layout draws it through `cards.kinds.memory_review` and the `LayoutCards`
   contract stays as it was; its spec and types are in `memory-review.ts` at the forms root, which main and page both
-  import. The built-ins register in the order notice, finding, memory review, question. It carries `research` under the
+  import. The built-ins register in the order finding, memory review, question. It carries `research` under the
   question's rule (`main/kinds/research-field.ts`) and gets a manager's `pass_round` review as a question does.
 - **A finding origin** — `caused`, `pre_existing`, `design`, `nit` — is one `FindingOriginSpec` (forms' `contract.ts`;
   the built-ins in `finding-origins.ts`) registered through `registerFindingOrigin` in both processes,
@@ -1424,15 +1424,14 @@ old path for one release, a script that exits 0 and prints nothing, and the next
   `kind` matches and whose `match` passes when given; else with `default`, whose `raw` builder draws a harness kind. A
   harness kind joins no activity run. A plugin draws a part inside an entry kind through the `chat` page export
   `addEntryPart({ id, kinds, build })`, placed by a layout's `kit.entryParts(parent)`: permission-review's verdict.
-- **A forms layout** draws the forms view: the named cards (`question`, `finding`, `notice`), `cards.kinds` (a
+- **A forms layout** draws the forms view: the named cards (`question`, `finding`), `cards.kinds` (a
   builder per kind id outside the named cards: each plugin kind's, and the built-in `memory_review`), `cards.other` (the card of a plugin kind no layout in the chain has a `kinds` builder
-  for), the `head`, `rail`, `review` and `notices` panes, the rail's `railHead` and `railFoot`, the `pager` over
+  for), the `head`, `rail` and `review` panes, the rail's `railHead` and `railFoot`, the `pager` over
   the cards and the popup's `tabStrip`, and the cancel prompt's frame and body (`dialogFrame`, `confirmBody`), which the `forms.layout` setting
   picks, never a round. A finding's card, origin, action and severity are strings,
-  since a plugin may register more. The `notices` pane is the round's one notices page, after every other rail
-  stop, plugin kinds' included: a line per notice that opens to that notice's card. Its contract is `src/plugins/forms/layouts/layout.d.ts`: the input for each card and
+  since a plugin may register more. Its contract is `src/plugins/forms/layouts/layout.d.ts`: the input for each card and
   pane, and the kit of ready-made parts (sections, the choice list a question's card and an answerable plugin kind's
-  card share (`choiceList`), grouped choices, answer controls, verdict, rail entry, save status, unanswered and item edges, notice line, review row,
+  card share (`choiceList`), grouped choices, answer controls, verdict, rail entry, save status, unanswered and item edges, review row,
   round note, send and cancel buttons, other plugins' card parts (`contributedParts`), the plain parts `card`, `tag`,
   `kbd`, `button` — a command id with its `arg`, variant and `keys` — and `sectionHeader`, and
   `command(qualifiedId, arg?)` and `keysFor(qualifiedId)`
@@ -1449,7 +1448,7 @@ old path for one release, a script that exits 0 and prints nothing, and the next
     which briefly it has not at app start and just after a new layout folder is written, so an agent retries such a
     refusal once.
   - **An agent wanting a look no layout has** writes a new layout folder, names it in the round, and lists each
-    layout it wrote or changed in a notice on that round, so the user sees the file while its look is on screen.
+    layout it wrote or changed in the context of a question on that round, so the user sees the file while its look is on screen.
   - **Reloads:** saving a layout's code (`.js`, `.mjs`), data (`.json`), image or font files redraws only the cards,
     panes and strips whose layout changed, and keeps every box with its text, cursor, vim mode and undo; saving only its
     style (`.css`) restyles in place with no redraw; editor swap and lock files do neither. A card or pane that throws
