@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ProgramCandidate } from '../../../contracts/platform';
-import type { ProcessResult } from '../../../contracts/processes';
+import type {
+  ProcessResult,
+  ProcessRunOptions,
+} from '../../../contracts/processes';
 import { errorText } from '../../../shared/error-text';
 import { deferred } from '../../../shared/plugin-part-harness.test-support';
 import { programNotFoundMessage } from '../../../shared/program-lookup';
@@ -33,6 +36,7 @@ function outcomeLine(fields: Record<string, unknown> = {}): string {
 // the lookups' answers in turn, the last one repeated.
 function startWriter() {
   const runs: string[][] = [];
+  const options: ProcessRunOptions[] = [];
   const signals: AbortSignal[] = [];
   const logs: string[] = [];
   const state: {
@@ -60,13 +64,14 @@ function startWriter() {
             ? (state.programs.shift() ?? null)
             : (state.programs[0] ?? null),
         ),
-      run: (command, args, options) => {
+      run: (command, args, runOptions) => {
         runs.push(args);
-        if (options?.signal !== undefined) {
-          signals.push(options.signal);
+        options.push(runOptions ?? {});
+        if (runOptions?.signal !== undefined) {
+          signals.push(runOptions.signal);
         }
         return new Promise((resolve, reject) => {
-          options?.signal?.addEventListener('abort', () =>
+          runOptions?.signal?.addEventListener('abort', () =>
             reject(new Error(`Stopped ${command}`)),
           );
           state.answer(args).then(resolve, reject);
@@ -76,7 +81,7 @@ function startWriter() {
     renumberSeqOf: (ledger) => state.seqs[ledger] ?? null,
     log: (line) => logs.push(line),
   });
-  return { writer, runs, signals, logs, state };
+  return { writer, runs, options, signals, logs, state };
 }
 
 const I7 = 'managers/I7';
@@ -553,6 +558,30 @@ describe('createBoardWriter', () => {
         ],
       ],
     });
+  });
+
+  // Breaks if a write or capture run drops either intake wait, or sets one that outlasts the run's timeout kill.
+  it('writes_SetIntakeWaitsUnderTheTimeout', async () => {
+    const { writer, options } = startWriter();
+
+    await writer.write({ card: I7, kind: 'start' });
+    await writer.capture('managers', 'hello', 'chat:m1');
+
+    const waitsOf = (run: ProcessRunOptions) => {
+      const timeoutSeconds = (run.timeoutMs ?? 0) / 1000;
+      const isUnder = (name: string) => {
+        const seconds = Number(run.setEnv?.[name]);
+        return seconds > 0 && seconds < timeoutSeconds;
+      };
+      return {
+        commit: isUnder('INTAKE_COMMIT_WAIT'),
+        lock: isUnder('INTAKE_LOCK_WAIT'),
+      };
+    };
+    expect(options.map(waitsOf)).toEqual([
+      { commit: true, lock: true },
+      { commit: true, lock: true },
+    ]);
   });
 
   // Breaks if a capture starts while an earlier write still runs, or two writes interleave.

@@ -2,6 +2,7 @@ import type { PluginLog } from '../../../contracts/log';
 import { cutToCodePoints } from '../../../shared/cut-to-code-points';
 import { errorText } from '../../../shared/error-text';
 import type { CardId, Initiative } from '../contract';
+import type { WriteOutcome } from './board-writer';
 import type { CardSync } from './card-sync';
 
 const LABEL_MAX = 60;
@@ -17,6 +18,8 @@ export interface CompletionNoticeDeps {
   workerTitle(workerRow: string): string;
   post(managerRow: string, text: string): void;
   mark(managerRow: string): void;
+  // True once the app stops: a close written then still posts its line, but opens no install card.
+  isStopping(): boolean;
   sync: Pick<CardSync, 'event'>;
   log: PluginLog;
 }
@@ -34,9 +37,9 @@ export interface CompletionNotice {
   ): Promise<void>;
 }
 
-// Closes each card on a linked worker's pushed result and posts the app's completion line in the manager's chat once
-// that close is written, on its first try or later; the first line posted opens the install card the result's
-// `You need to:` line asks for.
+// Closes each card on a linked worker's pushed result and posts the app's completion line in the manager's chat: one
+// line naming every card whose close was written on its first try, then a line per card written on a later try. The
+// first line posted opens the install card the result's `You need to:` line asks for, on its first card.
 export function createCompletionNotice(
   deps: CompletionNoticeDeps,
 ): CompletionNotice {
@@ -45,12 +48,13 @@ export function createCompletionNotice(
   const postFinished = (
     workerRow: string,
     managerRow: string,
-    card: CardId,
+    cards: readonly CardId[],
     text: string,
     install: string | null,
   ) => {
+    const [card] = cards;
     const line = completionText(
-      cardLabel(card, deps.initiative(card)),
+      cards.map((each) => cardLabel(each, deps.initiative(each))),
       deps.workerTitle(workerRow),
       text,
       install,
@@ -67,7 +71,7 @@ export function createCompletionNotice(
     } catch (error) {
       log(`completion notice: ${managerRow} not marked: ${errorText(error)}`);
     }
-    if (install === null) {
+    if (install === null || card === undefined) {
       return;
     }
     void deps.sync
@@ -82,23 +86,53 @@ export function createCompletionNotice(
   return {
     async result(workerRow, { text, managerRow, cards }) {
       let installOwed = installNeededOf(text);
+      const post = (lineCards: readonly CardId[]) => {
+        const install = installOwed;
+        installOwed = null;
+        const opens = deps.isStopping() ? null : install;
+        postFinished(workerRow, managerRow, lineCards, text, opens);
+      };
+      const closes = cards.map((card) => sendClose(deps.sync, card, text));
+      const firstTries = await Promise.all(
+        closes.map(({ firstTry }) => firstTry),
+      );
+      const firstWritten = cards.filter((_, at) => firstTries[at]);
+      if (firstWritten.length > 0) {
+        post(firstWritten);
+      }
       await Promise.all(
-        cards.map(async (card) => {
-          const outcome = await deps.sync.event({
-            card,
-            kind: 'close',
-            evidence: text,
-          });
-          if (outcome.kind !== 'written') {
-            return;
+        closes.map(async ({ card, settled }, at) => {
+          const outcome = await settled;
+          if (!firstTries[at] && outcome.kind === 'written') {
+            post([card]);
           }
-          const install = installOwed;
-          installOwed = null;
-          postFinished(workerRow, managerRow, card, text, install);
         }),
       );
     },
   };
+}
+
+// A card's sent close: `firstTry` whether its first try wrote it, `settled` its settled outcome.
+interface SentClose {
+  card: CardId;
+  firstTry: Promise<boolean>;
+  settled: Promise<WriteOutcome>;
+}
+
+function sendClose(
+  sync: Pick<CardSync, 'event'>,
+  card: CardId,
+  text: string,
+): SentClose {
+  let heard: (isWritten: boolean) => void = () => undefined;
+  const firstTry = new Promise<boolean>((resolve) => {
+    heard = resolve;
+  });
+  const settled = sync.event(
+    { card, kind: 'close', evidence: text },
+    { firstTried: heard },
+  );
+  return { card, firstTry, settled };
 }
 
 // The first item of the result's `You need to:` line whose first word is `install`; null when no line or item is.
@@ -122,7 +156,7 @@ export function installNeededOf(text: string): string | null {
 }
 
 export function completionText(
-  label: string,
+  labels: readonly string[],
   worker: string,
   resultText: string,
   install: string | null,
@@ -132,7 +166,7 @@ export function completionText(
     .map((line) => line.trim())
     .find((line) => line !== '');
   return [
-    `Finished: ${label} — ${worker}.`,
+    `Finished: ${labels.join('; ')} — ${worker}.`,
     ...(summary === undefined ? [] : [cutToCodePoints(summary, SUMMARY_MAX)]),
     ...(install === null
       ? []

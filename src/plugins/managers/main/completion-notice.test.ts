@@ -51,13 +51,15 @@ function install(id: CardId): CardEvent {
 }
 
 // A notice over `cards`, recording each post, mark, sync event and log line in call order; `fail` names the step
-// that throws. Each close settles as `closes` holds for its card, `written` by default, and each install with
-// `install`, or never when it is `never`.
+// that throws, and `stopping` is the app's stop. Each close settles as `closes` holds for its card, `written` by
+// default: an outcome is its first try's, a promise settles a first try that did not write it. Each install settles
+// with `install`, or never when it is `never`.
 function setup(
   options: {
     cards?: ReadonlyMap<CardId, Initiative>;
     fail?: 'post' | 'mark';
-    closes?: ReadonlyMap<CardId, Promise<WriteOutcome>>;
+    stopping?: true;
+    closes?: ReadonlyMap<CardId, WriteOutcome | Promise<WriteOutcome>>;
     install?: WriteOutcome | 'never';
   } = {},
 ) {
@@ -88,15 +90,23 @@ function setup(
       }
       marks.push(row);
     },
+    isStopping: () => options.stopping === true,
     sync: {
-      event: (move) => {
+      event: (move, eventOptions) => {
         steps.push(move.kind);
         events.push(move);
         if (move.kind === 'close') {
-          return (
-            options.closes?.get(move.card) ??
-            Promise.resolve<WriteOutcome>({ kind: 'written', card: move.card })
-          );
+          const close: WriteOutcome | Promise<WriteOutcome> =
+            options.closes?.get(move.card) ?? {
+              kind: 'written',
+              card: move.card,
+            };
+          if (close instanceof Promise) {
+            eventOptions?.firstTried?.(false);
+            return close;
+          }
+          eventOptions?.firstTried?.(close.kind === 'written');
+          return Promise.resolve(close);
         }
         return installOutcome === 'never'
           ? new Promise<WriteOutcome>(() => {})
@@ -116,13 +126,15 @@ function setup(
 }
 
 describe('createCompletionNotice', () => {
-  // Breaks if a close is not sent, a close not written posts, a written one does not, the mark or the install event is
-  // dropped, or the install card opens twice or on a card whose close was not written.
+  // Breaks if a close is not sent, a close not written posts, a written one does not, the closes written on their first
+  // try post a line each, a later write joins the first-try line, the mark or the install event is dropped, or the
+  // install card opens twice, on a card whose close was not written, or not with the first line posted.
   it.each<{
     case: string;
     cards: CardId[];
     text: string;
-    closes?: [CardId, WriteOutcome][];
+    // An outcome is the close's first try; `later` settles a first try that did not write it.
+    closes?: [CardId, WriteOutcome | { later: WriteOutcome }][];
     posts: { row: string; text: string }[];
     marks: string[];
     events: CardEvent[];
@@ -156,16 +168,53 @@ describe('createCompletionNotice', () => {
         {
           row: MANAGER,
           text:
-            'Finished: Dock fix (managers/I29) — Dock worker.\n' +
+            'Finished: Dock fix (managers/I29); Dock copy (managers/I30) — Dock worker.\n' +
+            'Status: done\n' +
+            'An install card is being opened: install Auri 1.79.0.',
+        },
+      ],
+      marks: [MANAGER],
+      events: [close(I29), close(I30), install(I29)],
+    },
+    {
+      case: 'a close written on a later try, after the first-try line took the install',
+      cards: [I29, I30],
+      text: INSTALL_RESULT,
+      closes: [[I29, { later: { kind: 'written', card: I29 } }]],
+      posts: [
+        {
+          row: MANAGER,
+          text:
+            'Finished: Dock copy (managers/I30) — Dock worker.\n' +
             'Status: done\n' +
             'An install card is being opened: install Auri 1.79.0.',
         },
         {
           row: MANAGER,
-          text: 'Finished: Dock copy (managers/I30) — Dock worker.\nStatus: done',
+          text: 'Finished: Dock fix (managers/I29) — Dock worker.\nStatus: done',
         },
       ],
       marks: [MANAGER, MANAGER],
+      events: [close(I29), close(I30), install(I30)],
+    },
+    {
+      case: 'the only written close on a later try, taking the install',
+      cards: [I29, I30],
+      text: INSTALL_RESULT,
+      closes: [
+        [I29, { later: { kind: 'written', card: I29 } }],
+        [I30, { kind: 'unchanged', card: I30 }],
+      ],
+      posts: [
+        {
+          row: MANAGER,
+          text:
+            'Finished: Dock fix (managers/I29) — Dock worker.\n' +
+            'Status: done\n' +
+            'An install card is being opened: install Auri 1.79.0.',
+        },
+      ],
+      marks: [MANAGER],
       events: [close(I29), close(I30), install(I29)],
     },
     {
@@ -195,7 +244,7 @@ describe('createCompletionNotice', () => {
       events: [{ card: I29, kind: 'close', evidence: RESULT }],
     },
   ])(
-    'result_PostsForEachWrittenClose: $case',
+    'result_PostsOneLineForTheFirstTryAndOneForEachLaterWrite: $case',
     async ({
       cards,
       text,
@@ -207,9 +256,9 @@ describe('createCompletionNotice', () => {
       const { notice, posts, marks, events } = setup({
         closes: new Map(
           (closes ?? []).map(
-            ([id, outcome]): [CardId, Promise<WriteOutcome>] => [
+            ([id, close]): [CardId, WriteOutcome | Promise<WriteOutcome>] => [
               id,
-              Promise.resolve(outcome),
+              'later' in close ? Promise.resolve(close.later) : close,
             ],
           ),
         ),
@@ -261,6 +310,29 @@ describe('createCompletionNotice', () => {
         'Finished: Dock copy (managers/I30) — Dock worker.\nStatus: done',
         'Finished: Dock fix (managers/I29) — Dock worker.\nStatus: done',
       ],
+    });
+  });
+
+  // Breaks if a close written while the app stops opens the install card or promises one, or posts no line or mark.
+  it('result_OpensNoInstallCardWhileStopping', async () => {
+    const { notice, posts, marks, steps } = setup({ stopping: true });
+
+    await notice.result(WORKER, {
+      text: INSTALL_RESULT,
+      managerRow: MANAGER,
+      cards: [I29],
+    });
+    await flush();
+
+    expect({ posts, marks, steps }).toEqual({
+      posts: [
+        {
+          row: MANAGER,
+          text: 'Finished: Dock fix (managers/I29) — Dock worker.\nStatus: done',
+        },
+      ],
+      marks: [MANAGER],
+      steps: ['close', 'post', 'mark'],
     });
   });
 

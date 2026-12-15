@@ -21,6 +21,12 @@ import { createSerialQueue } from '../../../shared/serial-queue';
 import { type CardId, cardIdOf, type CardMove, cardRefOf } from '../contract';
 
 const RUN_TIMEOUT_MS = 30_000;
+// intake's wait for the writer lock and for a free main, in seconds: under RUN_TIMEOUT_MS so intake gives up first.
+const INTAKE_WAIT_SECONDS = '20';
+const INTAKE_WAITS: Readonly<Record<string, string>> = {
+  INTAKE_COMMIT_WAIT: INTAKE_WAIT_SECONDS,
+  INTAKE_LOCK_WAIT: INTAKE_WAIT_SECONDS,
+};
 // intake's longest title, in code points.
 const TITLE_MAX = 40;
 // The `version` of intake's write outcome line.
@@ -85,7 +91,11 @@ export function createBoardWriter(deps: {
       const result = await processes.run(
         program.command,
         [...program.args, ...args],
-        { timeoutMs: RUN_TIMEOUT_MS, signal: stopRuns.signal },
+        {
+          timeoutMs: RUN_TIMEOUT_MS,
+          signal: stopRuns.signal,
+          setEnv: INTAKE_WAITS,
+        },
       );
       return { kind: 'exited', result };
     } catch (error) {

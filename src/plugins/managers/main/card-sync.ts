@@ -25,11 +25,16 @@ export interface BoardRead {
   owned: ReadonlySet<string>;
 }
 
+// `firstTried` hears, before the event resolves, whether its first try came back `written`; a joining call hears false.
+export interface EventOptions {
+  firstTried?: (isWritten: boolean) => void;
+}
+
 // Nothing is written before `start`; the first read after it sends what each card lacks, then the events kept waiting.
 export interface CardSync {
   // Resolves once the event settles `written`, `unchanged` or `refused`, or `failed` at dispose; a caller that joined
   // an event another caller sent gets `unchanged` for its `written`.
-  event(move: CardEvent): Promise<WriteOutcome>;
+  event(move: CardEvent, options?: EventOptions): Promise<WriteOutcome>;
   // A card is judged only against a read covering its ledger; strays are cleared only on an owned ledger.
   read(board: BoardRead): void;
   rename(renamed: ReadonlyMap<CardId, CardId>): void;
@@ -47,12 +52,19 @@ interface Pending {
   updated: string | null;
 }
 
+// A caller still owed an event's settled outcome; `firstTried` null once told or when it joined.
+interface Waiter {
+  resolve: (outcome: WriteOutcome) => void;
+  isJoined: boolean;
+  firstTried: ((isWritten: boolean) => void) | null;
+}
+
 interface PendingEvent {
   move: CardEvent;
   state: 'waiting' | 'running' | 'held' | 'failed';
   updated: string | null;
-  // Each caller still owed the event's settled outcome; the first sent it, the rest joined it.
-  waiters: { resolve: (outcome: WriteOutcome) => void; isJoined: boolean }[];
+  // The first waiter sent the event, the rest joined it.
+  waiters: Waiter[];
   isResent: boolean;
   // The outcome kind of the last `later` line, so a repeat of it logs once.
   lastLogged: WriteOutcome['kind'] | null;
@@ -137,7 +149,25 @@ export function createCardSync(deps: {
       }
       return;
     }
+    releaseUncovered(cards);
     send(cards.flatMap((card) => [...lackingOf(card), ...wants.endsOf(card)]));
+  };
+
+  // No read can release what a card no read covers holds, so each want change of the card does.
+  const releaseUncovered = (cards: readonly CardId[]) => {
+    const isUncovered = (card: CardId) =>
+      cards.includes(card) && coverOf(card) === undefined;
+    for (const pending of [...held]) {
+      if (isUncovered(pending.move.card)) {
+        removeItem(held, pending);
+      }
+    }
+    const heldEvents = events.filter(
+      (pending) => pending.state === 'held' && isUncovered(pending.move.card),
+    );
+    for (const pending of heldEvents) {
+      sendEventOf(pending);
+    }
   };
 
   const tellManager = (
@@ -224,8 +254,9 @@ export function createCardSync(deps: {
 
   const settle = (pending: PendingEvent, outcome: WriteOutcome) => {
     removeItem(events, pending);
-    for (const { resolve, isJoined } of pending.waiters.splice(0)) {
-      resolve(isJoined ? joinedOutcomeOf(outcome) : outcome);
+    for (const waiter of pending.waiters.splice(0)) {
+      tellFirstTry(waiter, false);
+      waiter.resolve(waiter.isJoined ? joinedOutcomeOf(outcome) : outcome);
     }
   };
 
@@ -234,6 +265,11 @@ export function createCardSync(deps: {
     if (pending.isResent && pending.lastLogged !== outcome.kind) {
       pending.lastLogged = outcome.kind;
       log(`card sync: ${moveText(move)} on ${move.card} later ${outcome.kind}`);
+    }
+    if (!pending.isResent) {
+      for (const waiter of pending.waiters) {
+        tellFirstTry(waiter, outcome.kind === 'written');
+      }
     }
     pending.isResent = true;
     switch (outcome.kind) {
@@ -295,16 +331,21 @@ export function createCardSync(deps: {
       const shown = lastShown.get(card);
       return shown !== undefined && shown.updated !== updated;
     };
+    // A card no read covers never shows changed, so every read releases what it holds.
+    const isReleased = (card: CardId, updated: string | null) =>
+      coverOf(card) === undefined || isChanged(card, updated);
     for (const pending of [...held]) {
-      if (isChanged(pending.move.card, pending.updated)) {
+      const { card } = pending.move;
+      if (isReleased(card, pending.updated)) {
         removeItem(held, pending);
+        owed.add(card);
       }
     }
     const resent = events.filter(
       (pending) =>
         pending.state === 'failed' ||
         (pending.state === 'held' &&
-          isChanged(pending.move.card, pending.updated)),
+          isReleased(pending.move.card, pending.updated)),
     );
     // A held-kind mark no want names is cleared on an owned ledger, so its card is visited too.
     const heldMarked = board.ledgers
@@ -352,8 +393,10 @@ export function createCardSync(deps: {
     },
     rename,
     read,
-    event(move) {
+    event(move, options) {
+      const firstTried = options?.firstTried ?? null;
       if (disposed) {
+        firstTried?.(false);
         return Promise.resolve(STOPPED);
       }
       return new Promise((resolve) => {
@@ -365,14 +408,15 @@ export function createCardSync(deps: {
             )
           : undefined;
         if (joined !== undefined) {
-          joined.waiters.push({ resolve, isJoined: true });
+          firstTried?.(false);
+          joined.waiters.push({ resolve, isJoined: true, firstTried: null });
           return;
         }
         const pending: PendingEvent = {
           move,
           state: 'waiting',
           updated: null,
-          waiters: [{ resolve, isJoined: false }],
+          waiters: [{ resolve, isJoined: false, firstTried }],
           isResent: false,
           lastLogged: null,
         };
@@ -391,8 +435,9 @@ export function createCardSync(deps: {
     dispose() {
       disposed = true;
       for (const pending of events) {
-        for (const { resolve } of pending.waiters.splice(0)) {
-          resolve(STOPPED);
+        for (const waiter of pending.waiters.splice(0)) {
+          tellFirstTry(waiter, false);
+          waiter.resolve(STOPPED);
         }
       }
       events.length = 0;
@@ -475,6 +520,12 @@ function joinedOutcomeOf(outcome: WriteOutcome): WriteOutcome {
   return outcome.kind === 'written'
     ? { kind: 'unchanged', card: outcome.card }
     : outcome;
+}
+
+function tellFirstTry(waiter: Waiter, isWritten: boolean): void {
+  const { firstTried } = waiter;
+  waiter.firstTried = null;
+  firstTried?.(isWritten);
 }
 
 function removeItem<T>(items: T[], item: T): void {

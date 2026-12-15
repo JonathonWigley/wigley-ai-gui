@@ -1590,6 +1590,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       workerTitle: titleOf,
       post: (managerRow, text) => chat.notice(managerRow, text, 'info'),
       mark: markManager,
+      isStopping: () => isStopped,
       sync: cardSync,
       log,
     });

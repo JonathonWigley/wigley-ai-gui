@@ -240,7 +240,7 @@ prints a typed outcome (the `ai` repo's `wigley-agents/tools/intake/README.md`, 
 |---|---|---|
 | `written` | the tool wrote it | nothing more; an event's follow-on runs (The completion notice) |
 | `unchanged` | the card already held it | nothing |
-| `not-yet` | the card's state refuses it for now: captured, offered, or parked for a waits kind | holds the move and sends it again at the first read that shows the card changed |
+| `not-yet` | the card's state refuses it for now: captured, offered, or parked for a waits kind | holds the move and sends it again at the first read that shows the card changed; on a card no read covers, which no read can show changed, at the card's next want change and at every read |
 | `refused` | the card can never take it: closed, moved, unknown | drops the move; a link, close or install also sends the manager one `card-refused` event (Refused moves), and any other move is logged |
 
 A run that fails before an outcome (no program, a timeout, output it cannot read) is logged once and sent again at the
@@ -248,6 +248,10 @@ next read. A passing failure, such as a wait on the ledger lock or `main is not 
 back `failed` and is sent again the same way. A failed wants move is sent again by every read that shows the card
 lacking it; a card no read covers is sent its moves at the next read, once. A read may still decide what the app shows, and when to look again; it never decides whether a write goes
 out. The one place a read gates a send, the reset list, takes a fresh read first (The reset list).
+
+Each run sets intake's `INTAKE_COMMIT_WAIT` and `INTAKE_LOCK_WAIT` to 20 s, under the writer's 30 s kill of a run, so
+a wait on the ledger lock or for a free main that lasts ends as intake's own exit with no outcome rather than a kill,
+and holds the app's one write queue for 20 s at most.
 
 **What the app wants, and the sync.** Two kinds of write reach the board:
 
@@ -262,10 +266,12 @@ out. The one place a read gates a send, the reset list, takes a fresh read first
 - **Only a read that covers a card's ledger judges it**: a listed snapshot covers each domain ledger whose `show` read.
   A card on a ledger no read covers — a non-domain ledger, a domain ledger whose `show` exits 2, an intake older than
   the app's show version — is sent its moves once per want change (and once at the first read after a start for a
-  change made before it), never at every read, since every read would otherwise resend them all.
+  change made before it), never at every read, since every read would otherwise resend them all. The exception is a
+  move or event held `not-yet` on such a card: no read can show the card changed, so every read sends it again.
 - **Events**: `start` (a worker's turn started), `close` (its pushed result) and `install` (an install card). These
   happen once, so they are sent once, through the same sync, and follow their outcome: `not-yet` holds the event for
-  the card's next change and `failed` sends it again at the next read. The caller waits for the event's settled
+  the card's next change (on a card no read covers, its next want change or the next read) and `failed` sends it
+  again at the next read. A caller may also hear whether the first try wrote it (`firstTried`), before it settles. The caller waits for the event's settled
   outcome, `written`, `unchanged` or `refused` (`failed` only when the app stops), so a `close` written on a later try
   still decides the completion notice. A second caller that joins a held or failed event gets `unchanged` for its
   `written`, so one written close posts one completion line.
@@ -357,17 +363,20 @@ capture the manager closes as answered or drops never shows. The manager routes 
 
 ## The completion notice and install cards
 
-- **The completion notice** (`completion-notice.ts`): it sends each card's `close`, and when a card closes on its
-  worker's result — the `close` event settles `written`, on its first try or a later one, so a card the manager or an
-  earlier result already closed posts nothing — the app posts that card's notice of up to three lines in the manager's
-  chat (`Finished: <card> — <worker>.`, the result's first line, and on the first card's notice
-  `An install card is being opened: <item>.` when the result asks for one), drawn through chat's notice entry (an app notice, not a
-  `tell_user` message) with `sessions.mark` on the manager's row, and kept across an app restart. The app sees the result arrive, so the notice no longer
-  rests on the manager remembering `tell_user` in a turn that worker mail alone started.
+- **The completion notice** (`completion-notice.ts`): it sends each card's `close`, and when cards close on their
+  worker's result — the `close` event settles `written`, so a card the manager or an earlier result already closed
+  posts nothing — the app posts a notice of up to three lines in the manager's chat (`Finished: <card>; <card> —
+  <worker>.`, the result's first line, and on the first notice posted `An install card is being opened: <item>.` when
+  the result asks for one), drawn through chat's notice entry (an app notice, not a `tell_user` message) with
+  `sessions.mark` on the manager's row, and kept across an app restart. One notice names every card whose close was
+  written on its first try; a card written on a later try, after a `not-yet` or a failed run, gets a notice of its
+  own when it is written. While the app stops, a close written still posts its notice and mark, but opens no install
+  card and names none. The app sees the result arrive, so the notice no longer rests on the manager remembering
+  `tell_user` in a turn that worker mail alone started.
 - **Install cards** (managers/D42): a result whose `You need to:` line holds an item beginning with the word
   `install` (items separated by `;`; `installNeededOf(text)` in `completion-notice.ts` reads it, so no other line or
   message field carries an install) opens a new card linked to the one it finished, waiting on the user (`install`), on
-  the first card whose close comes back `written`, with that card's notice.
+  the first card of the first notice posted.
   The app adds it as `intake add <ledger> --request <text> --title <text> --route follow-up --source <card id> --waits install <text> --actor app`, the title being the item with its first letter capitalized (`Install Auri 1.79.0`). It stays in Needs you until the user installs or restarts
   and the manager closes it. A chat line alone was missed once, and an old build ran overnight for about $98.
 

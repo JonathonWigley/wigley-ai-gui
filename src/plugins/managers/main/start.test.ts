@@ -5032,7 +5032,7 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
       writes: [closeArgs('I1', RESULT_TEXT)],
-      notices: [['m', completionText(CARD, 'Fix login', RESULT_TEXT, null)]],
+      notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
     },
     {
       given: 'a pushed result naming an install',
@@ -5050,7 +5050,7 @@ describe('managersMainPart', () => {
       notices: [
         [
           'm',
-          completionText(CARD, 'Fix login', INSTALL_TEXT, 'install the app'),
+          completionText([CARD], 'Fix login', INSTALL_TEXT, 'install the app'),
         ],
       ],
     },
@@ -5069,7 +5069,7 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('read', 6));
       },
       writes: [closeArgs('I1', RESULT_TEXT)],
-      notices: [['m', completionText(CARD, 'Fix login', RESULT_TEXT, null)]],
+      notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
     },
     {
       given:
@@ -5090,7 +5090,7 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', second);
       },
       writes: [closeArgs('I1', RESULT_TEXT), closeArgs('I1', RESULT_TEXT)],
-      notices: [['m', completionText(CARD, 'Fix login', RESULT_TEXT, null)]],
+      notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
     },
     {
       given: 'a pushed result naming an install for a card already closed',
@@ -5119,7 +5119,7 @@ describe('managersMainPart', () => {
         [
           'm',
           completionText(
-            'Write the guide (docs/I1)',
+            ['Write the guide (docs/I1)'],
             'Fix login',
             RESULT_TEXT,
             null,
@@ -5177,11 +5177,11 @@ describe('managersMainPart', () => {
         closeArgs('I2', RESULT_TEXT),
       ],
       notices: [
-        ['m', completionText(CARD, 'Fix login', RESULT_TEXT, null)],
+        ['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)],
         [
           'm',
           completionText(
-            'Write the guide (docs/I2)',
+            ['Write the guide (docs/I2)'],
             'Fix login',
             RESULT_TEXT,
             null,
@@ -5207,7 +5207,7 @@ describe('managersMainPart', () => {
         [
           'm',
           completionText(
-            'Write the guide (docs/I1)',
+            ['Write the guide (docs/I1)'],
             'Fix login',
             RESULT_TEXT,
             null,
@@ -5227,7 +5227,7 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
       writes: [linkArgs('I1', 'w'), closeArgs('I1', RESULT_TEXT)],
-      notices: [['m', completionText(CARD, 'Fix login', RESULT_TEXT, null)]],
+      notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
     },
     {
       given: 'a turn start after the result closed the card',
@@ -5244,7 +5244,7 @@ describe('managersMainPart', () => {
         await part.emit('chat.turnStarted', { sessionId: 'w', turn: 2 });
       },
       writes: [closeArgs('I1', RESULT_TEXT), startArgs('I1')],
-      notices: [['m', completionText(CARD, 'Fix login', RESULT_TEXT, null)]],
+      notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
       lines: ['card sync: start on docs/I1 refused: docs/I1 is done'],
     },
     {

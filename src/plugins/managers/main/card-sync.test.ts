@@ -199,7 +199,8 @@ describe('createCardSync', () => {
   });
 
   // Breaks if a want change resends what the card's last read shows, sends less than every move with no read, drops a
-  // pending clear the last read predates, resends a held move, or skips a card no read covers.
+  // pending clear the last read predates, resends a held move on a covered card or keeps one held on a card no read
+  // covers, or skips a card no read covers.
   it.each<{
     case: string;
     given: (setup: Setup) => void;
@@ -269,6 +270,17 @@ describe('createCardSync', () => {
       writes: [link(X, 'w'), waits(X, REVIEW)],
       isSaved: true,
     },
+    {
+      case: 'a held not-yet move on a card no read covers is resent',
+      given: ({ sync, script }) => {
+        script.push(notYet(X));
+        sync.link('w', [X]);
+      },
+      read: {},
+      act: ({ sync }) => sync.setWaits('stage', X, REVIEW),
+      writes: [link(X, 'w'), waits(X, REVIEW)],
+      isSaved: true,
+    },
   ])('wantChange_SendsWhatTheLastReadLacks ($case)', async (row) => {
     const setup = setUp();
     row.given(setup);
@@ -288,7 +300,8 @@ describe('createCardSync', () => {
   });
 
   // Breaks if the sync sends only on a want change, trusting the first answer over a read that lags it; judges a card
-  // against a read that does not cover its ledger; or clears a stray mark on a ledger this app's managers do not own.
+  // against a read that does not cover its ledger; clears a stray mark on a ledger this app's managers do not own; or
+  // keeps a not-yet move held on a card no read covers past the next read.
   it.each<{
     case: string;
     // The card `w` is linked to, A by default.
@@ -376,6 +389,13 @@ describe('createCardSync', () => {
       script: [FAILED],
       reads: [{}, {}, {}],
       writes: [[link(X, 'w')], [link(X, 'w')], []],
+    },
+    {
+      case: 'a not-yet move on a card no read covers is sent again at each read until written',
+      card: X,
+      script: [notYet(X), notYet(X)],
+      reads: [{}, {}, {}, {}],
+      writes: [[link(X, 'w')], [link(X, 'w')], [link(X, 'w')], []],
     },
     {
       case: 'a ledger dropping out of the read stops the resends',
@@ -520,7 +540,9 @@ describe('createCardSync', () => {
     });
   });
 
-  // Breaks if an event resolves on a not-yet or failed try the sync sends again, or a later outcome never reaches it.
+  // Breaks if an event resolves on a not-yet or failed try the sync sends again, a later outcome never reaches it, an
+  // event held on a card no read covers is never sent again, or a caller hears its first try other than once, as
+  // written only when that try wrote it.
   it.each<{
     case: string;
     event: CardEvent;
@@ -528,7 +550,11 @@ describe('createCardSync', () => {
     // An event of the same card and kind sent once the first outcome came back.
     second?: CardEvent;
     reads: Reads[];
+    // Links `w` to the event's card after the reads.
+    wantChange?: true;
     outcomes: WriteOutcome[];
+    // What each event's `firstTried` heard.
+    firstTries: boolean[][];
     writes: CardMove[];
     sends?: ReturnType<typeof refusal>[];
     logs?: string[];
@@ -539,6 +565,7 @@ describe('createCardSync', () => {
       script: [written(A)],
       reads: [],
       outcomes: [written(A)],
+      firstTries: [[true]],
       writes: [close(A)],
     },
     {
@@ -547,6 +574,7 @@ describe('createCardSync', () => {
       script: [unchanged(A)],
       reads: [],
       outcomes: [unchanged(A)],
+      firstTries: [[false]],
       writes: [close(A)],
     },
     {
@@ -555,6 +583,7 @@ describe('createCardSync', () => {
       script: [refused(A)],
       reads: [{ [A]: shown(A, { updated: 't1' }) }],
       outcomes: [refused(A)],
+      firstTries: [[false]],
       writes: [close(A)],
       sends: [refusal(A, "close it on a worker's result")],
     },
@@ -564,6 +593,7 @@ describe('createCardSync', () => {
       script: [refused(A)],
       reads: [],
       outcomes: [refused(A)],
+      firstTries: [[false]],
       writes: [{ card: A, kind: 'install', text: 'install Auri 1.79.0' }],
       sends: [refusal(A, 'open an install card')],
     },
@@ -573,6 +603,7 @@ describe('createCardSync', () => {
       script: [refused(A)],
       reads: [],
       outcomes: [refused(A)],
+      firstTries: [[false]],
       writes: [{ card: A, kind: 'start' }],
       logs: [`card sync: start on ${A} refused: ${REASONS[0]}`],
     },
@@ -585,8 +616,30 @@ describe('createCardSync', () => {
         { [A]: shown(A, { updated: 't1' }) },
       ],
       outcomes: [written(A)],
+      firstTries: [[false]],
       writes: [close(A), close(A)],
       logs: [`card sync: close on ${A} later written`],
+    },
+    {
+      case: 'not-yet on a card no read covers, resent at the next read',
+      event: close(X),
+      script: [notYet(X), written(X)],
+      reads: [{}],
+      outcomes: [written(X)],
+      firstTries: [[false]],
+      writes: [close(X), close(X)],
+      logs: [`card sync: close on ${X} later written`],
+    },
+    {
+      case: 'not-yet on a card no read covers, resent at its next want change',
+      event: close(X),
+      script: [notYet(X), written(X)],
+      reads: [],
+      wantChange: true,
+      outcomes: [written(X)],
+      firstTries: [[false]],
+      writes: [close(X), close(X), link(X, 'w')],
+      logs: [`card sync: close on ${X} later written`],
     },
     {
       case: 'failed, then resent at the next read',
@@ -594,6 +647,7 @@ describe('createCardSync', () => {
       script: [FAILED, written(A)],
       reads: [{}],
       outcomes: [written(A)],
+      firstTries: [[false]],
       writes: [close(A), close(A)],
       logs: [`card sync: close on ${A} later written`],
     },
@@ -603,6 +657,7 @@ describe('createCardSync', () => {
       script: [FAILED, FAILED, FAILED, written(A)],
       reads: [{}, {}, {}],
       outcomes: [written(A)],
+      firstTries: [[false]],
       writes: [close(A), close(A), close(A), close(A)],
       logs: [
         `card sync: close on ${A} later failed`,
@@ -616,6 +671,7 @@ describe('createCardSync', () => {
       second: close(A),
       reads: [{ [A]: shown(A, { updated: 't1' }) }],
       outcomes: [written(A), unchanged(A)],
+      firstTries: [[false], [false]],
       writes: [close(A), close(A)],
       logs: [`card sync: close on ${A} later written`],
     },
@@ -624,22 +680,35 @@ describe('createCardSync', () => {
     setup.script.push(...row.script);
     await started(setup);
 
-    const outcomes = [setup.sync.event(row.event)];
+    const firstTries: boolean[][] = [];
+    const sent = (event: CardEvent) => {
+      const heard: boolean[] = [];
+      firstTries.push(heard);
+      return setup.sync.event(event, {
+        firstTried: (isWritten) => heard.push(isWritten),
+      });
+    };
+    const outcomes = [sent(row.event)];
     await flush();
     if (row.second !== undefined) {
-      outcomes.push(setup.sync.event(row.second));
+      outcomes.push(sent(row.second));
     }
     for (const reads of row.reads) {
       await setup.read(reads);
     }
+    if (row.wantChange) {
+      setup.sync.link('w', [row.event.card]);
+    }
 
     expect({
       outcomes: await Promise.all(outcomes),
+      firstTries,
       writes: setup.writes,
       sends: setup.sends,
       logs: setup.logs,
     }).toEqual({
       outcomes: row.outcomes,
+      firstTries: row.firstTries,
       writes: row.writes,
       sends: row.sends ?? [],
       logs: row.logs ?? [],
