@@ -6177,7 +6177,13 @@ describe('createChatSessions branch', () => {
   // Breaks if the workflow build trigger loses a write in a linked worktree or
   // a sibling pool clone, a folder comes back twice, or chat answers for a row
   // it does not hold.
-  it.each([
+  it.each<{
+    case: string;
+    row: string;
+    linked: string[];
+    clones: Record<string, string[]>;
+    expected: string[];
+  }>([
     {
       case: 'a held row with a linked worktree',
       row: ROW_ID,
