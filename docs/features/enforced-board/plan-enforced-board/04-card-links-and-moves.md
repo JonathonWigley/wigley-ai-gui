@@ -1,6 +1,6 @@
 # 04 — Card links and moves
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · carries `cards` from chat's `start_session` across the plugin boundary and persists links in `managers.json` (save data)
 Wave: 2 · Depends on: 03
@@ -158,3 +158,7 @@ Tests:
   launch without cards has no `cards` key
 Done when: `npm run typecheck` and `npm run lint` pass (its changelog step excepted until 13: plan.md § Tasks); the test gate runs the tests above
 Commit:    one commit for the group
+
+## Proof
+
+Commit 079f1322d · proof: diff read: CardLinks, createCardLinks, BoardEvent, cardMovesOf, isFormWithUser, store loadedCards/saveCards/loadedRenamedSeq/saveRenamedSeq, chat cards present; typecheck at e2e5cc7f6 passed · concerns: CardLinks doc comment seven lines; managers.json descriptions in start.ts and manifest.ts omit the new keys (09, 13); every save now writes cards and renamedSeq
