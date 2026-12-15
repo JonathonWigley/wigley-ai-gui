@@ -363,34 +363,6 @@ describe('formsCommandHandlers', () => {
     expect(focused).toEqual([notes2]);
   });
 
-  it.each<{ name: string; from: number; command: FormsCommand; focus: number }>(
-    [
-      {
-        name: 'nextLine on Alpha moves to Beta',
-        from: 0,
-        command: 'nextLine',
-        focus: 1,
-      },
-      {
-        name: 'prevLine on Beta moves to Alpha',
-        from: 1,
-        command: 'prevLine',
-        focus: 0,
-      },
-    ],
-  )(
-    'nextLine and prevLine act as nextItem and prevItem: $name',
-    ({ from, command, focus }) => {
-      const { run, store, round, logs } = setup();
-      store.dispatch({ type: 'focusItem', item: from });
-
-      run(command);
-
-      expect(round().focus).toBe(focus);
-      expect(logs).toEqual([]);
-    },
-  );
-
   it('moves items without focusing a box from the page', () => {
     const { run, focused } = setup();
     run('nextItem');

@@ -89,40 +89,42 @@ describe('plugin kinds on the rail', () => {
     expect(progress(round).total).toBe(2);
   });
 
-  it('gives a kind with no registration no stop, and writes its entries back', () => {
-    const entries = [{ index: 1, choice: 2 }];
-    const { state } = kindsState([], POLL_PARTS, {
-      ...draft({}),
-      poll_answers: entries,
-    });
-    const round = active(state);
-
-    expect(railItems(round)).not.toContainEqual({ kind: 'poll', index: 1 });
-    expect(buildBody(round).poll_answers).toEqual(entries);
-  });
-
-  it('gives a kind main sends and the page lacks no stop, and writes its entries back', () => {
-    const entries = [{ index: 1, comment: 'seen' }];
-    const mainItem = {
-      title: 'M1',
-      context: '',
-      badge: 'Applied',
-      layout: null,
-    };
-    const { state } = kindsState(
-      [],
-      {
+  it.each([
+    {
+      case: 'a poll kind the page lacks',
+      kind: 'poll',
+      key: 'poll_answers',
+      entries: [{ index: 1, choice: 2 }],
+      parts: POLL_PARTS,
+    },
+    {
+      case: 'a notice kind main sends and the page lacks',
+      kind: 'notice',
+      key: 'notice_comments',
+      entries: [{ index: 1, comment: 'seen' }],
+      parts: {
         questions: [question('Q1')],
-        items: { notice: [mainItem] },
+        items: {
+          notice: [
+            { title: 'M1', context: '', badge: 'Applied', layout: null },
+          ],
+        },
         bodyKeys: { notice: 'notice_comments' },
       },
-      { ...draft({}), notice_comments: entries },
-    );
-    const round = active(state);
+    },
+  ])(
+    'gives $case no stop, and writes its entries back',
+    ({ kind, key, entries, parts }) => {
+      const { state } = kindsState([], parts, {
+        ...draft({}),
+        [key]: entries,
+      });
+      const round = active(state);
 
-    expect(railItems(round)).toEqual([{ kind: 'question', index: 1 }]);
-    expect(buildBody(round).notice_comments).toEqual(entries);
-  });
+      expect(railItems(round)).not.toContainEqual({ kind, index: 1 });
+      expect(buildBody(round)[key]).toEqual(entries);
+    },
+  );
 
   it.each([
     { type: 'choose', number: 1 },

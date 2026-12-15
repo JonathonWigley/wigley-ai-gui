@@ -210,7 +210,9 @@ Review base: 062d326c5
 - 13: the run number of fixtureRound moved from the deleted notice to the overview, so each run's fixture still differs (lead fix through a haiku)
 - 10: the app CHANGELOG ## Unreleased entry is written in group 10 so the changelog lint passes; wigley bumped 3.42.0 -> 3.43.0 (origin is 3.42.1)
 - 10: doc-trial experiment definitions, example records and overlap scans that quote Decided notices are recorded history, left unedited
+- review: forms-main's 'old saved args must load' finding contradicts plan.md 85/246 (unreadable once) — the review brief misstated it; plan holds
 ### Review rounds
+- Implementation review at app 972fee7d9 / ai ee291e2d4: NEEDS FIXES, 16 findings to fix (1 critical: daily.md --tier notice), 4 dismissed as plan-decided (unreadable saved args with notices, fingerprint change, per-form audit draw, LEGACY_AUTO read), 3 left, 5 follow-ups; report /tmp/claude-remove-notices/review/review-merged.md; ai rebased onto origin/main (no conflicts) before fixes
 ### Test gate
 
 ## Hand-off

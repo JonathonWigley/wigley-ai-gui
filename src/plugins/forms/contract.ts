@@ -998,11 +998,11 @@ export type RoundFinishOutcome = 'submitted' | 'cancelled' | 'closed';
 // page load included; a restored draft emits no `answerChanged`.
 // `answerChanged` fires on each change to an answerable kind's answer, its
 // notes and reason text included, never for the round note or a kind
-// registering or leaving; its `status` is the page's, `answered` once the item is responded
-// (`isResponded`), notes alone included. `roundFinished` fires once when a
-// round leaves the page, for every reason, with the answers it left with.
-// `viewChanged` fires when the view or the active round changes. In one store
-// change they fire in that order, and a change a listener makes fires its
+// registering or leaving; its `status` is the page's, `answered` once the item
+// is responded (`isResponded`), notes alone included. `roundFinished` fires
+// once when a round leaves the page, for every reason, with the answers it left
+// with. `viewChanged` fires when the view or the active round changes. In one
+// store change they fire in that order, and a change a listener makes fires its
 // events after the change it interrupted.
 export interface FormsPageEvents extends EventShape {
   roundShown: OpenRound;
@@ -1056,11 +1056,11 @@ export interface FormsReviewColumn {
 // `Disposable` removes its part or column, and adding or removing one redraws
 // every open round, keeping its answers. `registerKind` throws, registering
 // nothing, on an id already registered or a `reduce.pick` given when
-// `spec.answerable` is false or missing when it is true; its `Disposable` removes the kind, and
-// each change re-derives every open round, keeping a departed kind's draft
-// entries in its body. `registerFindingOrigin` takes the spec main registers,
-// with main's checks; each register or dispose redraws every open round,
-// keeping its answers.
+// `spec.answerable` is false or missing when it is true; its `Disposable`
+// removes the kind, and each change re-derives every open round, keeping a
+// departed kind's draft entries in its body. `registerFindingOrigin` takes the
+// spec main registers, with main's checks; each register or dispose redraws
+// every open round, keeping its answers.
 export interface FormsPageExports {
   activeRound(): OpenRound | null;
   answers(roundId: string): FormBody | null;

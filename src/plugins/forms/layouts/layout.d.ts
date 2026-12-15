@@ -120,16 +120,16 @@ export interface Kit extends FormsBaseKit {
   // that `verdict` draws, each only when it is a direct child of the card's element; as the first child when the card
   // has no such direct-child head or verdict. A layout does not place it.
   itemHead(parent: HTMLElement, kind: string): HTMLElement;
-  // Places the item's text box for `field`: `notes` and `dontAskReason` on the built-in kinds, a plugin
-  // kind's own fields on its card. Each box places once per card. Any box the card leaves out, the app appends
-  // in its default field at the end of the card, so the box keys always reach it.
+  // Places the item's text box for `field`: `notes` and `dontAskReason` on the built-in kinds, a plugin kind's
+  // own fields on its card. Each box places once per card. Any box the card leaves out, the app appends in its
+  // default field at the end of the card, so the box keys always reach it.
   textBox(parent: HTMLElement, field: string): HTMLElement;
   // `div.card-parts`, holding one `div.card-part` (`data-part="<id>"`) per part other plugins added for this card's
   // kind, in the order they were added; returns the `div.card-parts`. Call it once, where the parts go: a card that
   // leaves it out gets the parts appended at the end of its element, after the boxes it left out. A part that
   // throws is logged and draws nothing. On the card of a kind that takes an answer, each part updates after the
-  // card's own `update`; on any other card, the parts never update. A card drawn again or
-  // dropped disposes its parts.
+  // card's own `update`; on any other card, the parts never update. A card drawn again or dropped disposes its
+  // parts.
   contributedParts(parent: HTMLElement): HTMLElement;
 }
 export interface AnswerKit extends Kit {
@@ -370,11 +370,12 @@ export interface ConfirmBodyInput {
 export interface ConfirmBodyKit extends FormsBaseKit, ConfirmButtonsKit {}
 
 // A layout defines only the parts it changes. A built-in kind's card comes from the first layout defining its card
-// (`cards.question`, `cards.finding`) among the item's `layout`, the round's `layout`, the
-// `forms.layout` setting and `default`; a plugin kind's from the first layout in that chain defining
-// `cards.kinds[id]`, else from the first defining `cards.other`; each pane the same way without the item; the cancel
-// prompt's `dialogFrame` and `confirmBody` and the popup's `tabStrip` from the `forms.layout` setting, then `default`. A part that throws, or
-// returns no element appended to `parent`, is drawn by `default` instead (a plugin kind's card by its `other`).
+// (`cards.question`, `cards.finding`) among the item's `layout`, the round's `layout`, the `forms.layout`
+// setting and `default`; a plugin kind's from the first layout in that chain defining `cards.kinds[id]`, else
+// from the first defining `cards.other`; each pane the same way without the item; the cancel prompt's
+// `dialogFrame` and `confirmBody` and the popup's `tabStrip` from the `forms.layout` setting, then `default`. A
+// part that throws, or returns no element appended to `parent`, is drawn by `default` instead (a plugin kind's
+// card by its `other`).
 export interface Layout {
   cards?: Partial<LayoutCards>;
   // Drawn above the cards in the forms view, once per round and again after each keymap change and when a reload changes

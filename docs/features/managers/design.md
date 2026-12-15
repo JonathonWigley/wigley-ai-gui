@@ -690,7 +690,7 @@ row shows it. The demo step's managers are not chat-only.
   as a filled answer (managers/D13). The shown round carries the settled entries outside the fingerprint, as it carries
   callouts and repeat probes, so the worker's answers stay index-parallel with what it sent and every index-keyed part
   (look indexes, probes, callouts) keeps its item. The worker's call gets the settled item answered with the pick,
-  marked `settled_by: "reviewer"`, the cite in its notes, with no `override` (the user never sees the settle to comment on it). `pass_round` refuses a settle on a look item, an item with an `approves` choice or the app's
+  marked `settled_by: "reviewer"`, the cite in its notes. `pass_round` refuses a settle on a look item, an item with an `approves` choice or the app's
   repeat question, and a call that would settle every item, naming `answer_round`.
 - **The look guard** (visual validation, managers/D10): a question with a `look` field is a look item, a sign-off the
   user judges by sight. `pass_round` refuses a form with a look item unless its `looks` argument holds the look critic's
@@ -1125,7 +1125,7 @@ a `send_message` (a `handoff`) resumes, when its profile still runs and the hand
 worker on the successor's profile from the capture, naming the tree, branch, plan folder and step to resume, then
 closes the old row with `sessions.closeSession`, which needs no tokens on the old profile and cancels its open forms
 for the new worker to re-ask. The app needs nothing new for either: re-linking is the takeover's, and the close is
-the existing worker close. Each pick is settled silently, with no notice in the successor's first form.
+the existing worker close. Each pick is settled silently.
 
 Mail already addressed to the old row is not forwarded, and no session other than a manager has an in-place
 restart (Out of scope).

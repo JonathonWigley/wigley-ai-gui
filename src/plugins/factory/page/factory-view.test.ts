@@ -200,11 +200,6 @@ function factorySetup(
   };
 }
 
-const KEPT: FactoryState['decisions'][string] = {
-  decision: 'keep',
-  reason: null,
-};
-
 let fakeDocument: FocusFakeDocument;
 
 beforeEach(() => {
@@ -241,7 +236,6 @@ describe('factory view decisions', () => {
     {
       case: 'the decision held already is cleared',
       decisions: {
-        'retro/n1': KEPT,
         'retro/c1': { decision: 'approve', reason: 'why' },
       },
       at: 'retro/c1',
@@ -355,7 +349,7 @@ describe('factory view decisions', () => {
       reason: 'draft',
     },
   ])('a decision carries $case', ({ saved, draft, reason }) => {
-    const decisions: FactoryState['decisions'] = { 'retro/n1': KEPT };
+    const decisions: FactoryState['decisions'] = {};
     if (saved !== null) {
       decisions['retro/c1'] = { decision: 'keep', reason: saved };
     }
@@ -381,7 +375,6 @@ describe('factory view decisions', () => {
   it('cancelling the reason box puts the saved text back in the input', () => {
     const setup = factorySetup({
       decisions: {
-        'retro/n1': KEPT,
         'retro/c1': { decision: 'reject', reason: 'saved' },
       },
     });
@@ -398,7 +391,6 @@ describe('factory view decisions', () => {
   it("saving a reason saves the finding's decision again with it", () => {
     const setup = factorySetup({
       decisions: {
-        'retro/n1': KEPT,
         'retro/c1': { decision: 'reject', reason: null },
       },
     });
@@ -423,13 +415,14 @@ describe('factory view decisions', () => {
 
     setup.view.commands.nextFinding();
 
+    expect(setup.logs).toContain('finding 2 of 3 m1 title');
     expect(setup.runs).toEqual([]);
   });
 });
 
 describe('factory view card', () => {
   it('the walk draws the findings card in the card pane and no evidence slot', () => {
-    const setup = factorySetup({ decisions: { 'retro/n1': KEPT } });
+    const setup = factorySetup();
 
     setup.walkTo('retro/c1');
 
@@ -457,7 +450,7 @@ describe('factory view card', () => {
   ])(
     'the walk draws a memory review card and its decisions: $case',
     ({ at, labels }) => {
-      const setup = factorySetup({ decisions: { 'retro/n1': KEPT } });
+      const setup = factorySetup();
 
       setup.walkTo(at);
 
@@ -541,7 +534,9 @@ describe('factory view keys and toasts', () => {
       scope: 'box',
     },
   ])('a base change closes $case and pops its scope', ({ open, scope }) => {
-    const setup = factorySetup({ decisions: { 'retro/n1': KEPT } });
+    const setup = factorySetup({
+      decisions: { 'retro/c1': { decision: 'keep', reason: null } },
+    });
     open(setup);
 
     setup.changeBase();

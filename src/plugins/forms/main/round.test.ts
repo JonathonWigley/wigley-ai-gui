@@ -3204,7 +3204,7 @@ describe('settledRound', () => {
       },
       kind: 'question',
       problem:
-        'has a settle with no reason: give the user one plain sentence on why.',
+        'has a settle with no reason: give one plain sentence on why the source settles it.',
     },
     {
       case: 'a question settle with an action',

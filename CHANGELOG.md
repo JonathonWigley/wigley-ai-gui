@@ -8,7 +8,8 @@ changes for the user.
 
 ### Removed
 
-- The forms page has no notices stop, and the Factory tab shows only its cards: the notice list and its Revert are gone, and a form that still sends notices is refused.
+- The forms page's notices stop is gone, and a form that still sends notices is refused.
+- The Factory tab shows only its cards: the notice list and its Revert are gone.
 
 ## 1.88.0 — 2026-12-15
 

@@ -87,8 +87,8 @@ export function askRoundDescription(kinds: readonly MainItemKind[]): string {
     "user's own layout draws what neither names. A name the folder lacks " +
     'fails the call with the names it holds. For a look no layout has, write ' +
     'a new layout folder, name it in the form, and name each layout file you ' +
-    'wrote or changed, with its path, in one line of the context of a ' +
-    'question in that form. ' +
+    'wrote or changed, with its path, in one line of the context of an ' +
+    'item in that form. ' +
     `A form needs at least one ${eitherList(nouns)}, and may carry any mix ` +
     'of them. Re-sending a form is safe (leave out a layout the folder no ' +
     'longer holds): the same items re-attach ' +

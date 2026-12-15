@@ -128,7 +128,7 @@ describe('decide', () => {
       refusal: 'merge is not a decision.',
     },
     {
-      case: 'revert on a card',
+      case: 'revert, a decision no longer offered',
       key: 'retro/a',
       decision: 'revert',
       refusal: 'revert is not a decision.',

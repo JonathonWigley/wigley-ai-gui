@@ -710,11 +710,11 @@ function movedProbePicks(
   });
 }
 
-// `body`, given for the shown `round`, as the saved file holds it: in the
-// index space of the round the agent sent. Each kind's entries move to their
-// sent indexes, each settled item's answer sits at its sent index as
-// answersResult gives it, and the blind first picks name the sent questions. `body` itself when the
-// reviewer settled nothing. A returned round saves its whole round's
+// `body`, given for the shown `round`, as the saved file holds it: in the index
+// space of the round the agent sent. Each kind's entries move to their sent
+// indexes, each settled item's answer sits at its sent index as answersResult
+// gives it, and the blind first picks name the sent questions. `body` itself
+// when the reviewer settled nothing. A returned round saves its whole round's
 // answers (wholeOf).
 export function savedBodyOf(
   kinds: readonly MainItemKind[],
@@ -1194,7 +1194,7 @@ function settleEntryOf(
   }
   if (requireReason && settle.reason.trim() === '') {
     throw refusal(
-      'has a settle with no reason: give the user one plain sentence on why.',
+      'has a settle with no reason: give one plain sentence on why the source settles it.',
     );
   }
   const isFinding = kind.spec.id === BUILT_IN_KIND_SPECS.finding.id;

@@ -925,6 +925,16 @@ describe('answerCopyText', () => {
       body: body([], [findingAnswer({ action: 'follow_up' })]),
       text: 'The user answered "Worker title"\'s form "Pick": finding 1 → follow_up.',
     },
+    {
+      case: 'a round with nothing to answer',
+      round: () =>
+        parseRound([...BUILT_IN_KINDS, sketchKind], {
+          heading: 'Pick',
+          sketches: [{ caption: 'A sketch.' }],
+        }),
+      body: body([]),
+      text: 'The user answered "Worker title"\'s form "Pick".',
+    },
   ])('answerCopyText_Picks_WritesEachPart: $case', ({ round, body, text }) => {
     const built = round();
     expect(answerCopyText('Worker title', built, partsOf(built, body))).toBe(

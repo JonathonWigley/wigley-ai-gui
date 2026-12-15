@@ -265,8 +265,6 @@ export function formsCommandHandlers(
     prevItem: (context) => moveItem(deps, context, { type: 'prevItem' }),
     firstItem: (context) => moveItem(deps, context, { type: 'firstItem' }),
     lastItem: (context) => moveItem(deps, context, { type: 'lastItem' }),
-    nextLine: (context) => moveItem(deps, context, { type: 'nextItem' }),
-    prevLine: (context) => moveItem(deps, context, { type: 'prevItem' }),
     nextUnanswered: (context) => jumpToUnanswered(deps, context, 1),
     prevUnanswered: (context) => jumpToUnanswered(deps, context, -1),
     openReview: (context) => {

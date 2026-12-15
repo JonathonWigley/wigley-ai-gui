@@ -390,11 +390,11 @@ function returnedLineOf(
 }
 
 // The message a reviewing session gets when the user's answers to the owner's
-// round are held for it, the `after-user` hand-off: the user's picks `parts`
-// as the answer copy reads them, the form note of `body`, the items `returned`
+// round are held for it, the `after-user` hand-off: the user's picks `parts` as
+// the answer copy reads them, the form note of `body`, the items `returned`
 // names when the reviewer had returned the round, the items the reviewer
-// settled, the route's `after-user` hook lines and the tools to call next. `round`, `parts`, `body` and
-// `returned` are the whole round's (wholeOf).
+// settled, the route's `after-user` hook lines and the tools to call next.
+// `round`, `parts`, `body` and `returned` are the whole round's (wholeOf).
 export function answersHandOffText(
   kinds: readonly MainItemKind[],
   hand: HandOff & {

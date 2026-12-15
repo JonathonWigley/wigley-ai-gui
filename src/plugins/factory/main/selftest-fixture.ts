@@ -452,7 +452,8 @@ function fixtureTasks(): FactoryTaskRow[] {
 // The sample week the self-test and the Factory demo step hold in place of
 // main's real state: five scheduled tasks, the retro's two cards, the harness
 // watch's one card, the decisions review's two Memory Review cards (one with
-// proposed wording), a failure from an earlier apply and a blocker. A fresh value on each call; no clock read.
+// proposed wording), a failure from an earlier apply and a blocker. A fresh
+// value on each call; no clock read.
 export function factoryFixtureState(): FactoryState {
   return {
     status: 'ready',

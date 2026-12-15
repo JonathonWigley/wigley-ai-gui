@@ -1,10 +1,11 @@
 import type { SavedProbe } from '../../contract';
 
 // The preview's built-in sample: ask_round arguments holding every card kind,
-// long and short titles, inline code and a choice long enough to wrap. Its Defect groups a deferral choice under
-// Follow-up, and its Decision and Nit each carry the reason for the deferral
-// action they recommend. Its memory review offers Replace. Its last four
-// questions fit the probes PREVIEW_ROUND_PROBES fixes on them.
+// long and short titles, inline code and a choice long enough to wrap. Its
+// Defect groups a deferral choice under Follow-up, and its Decision and Nit
+// each carry the reason for the deferral action they recommend. Its memory
+// review offers Replace. Its last four questions fit the probes
+// PREVIEW_ROUND_PROBES fixes on them.
 export const PREVIEW_ROUND_ARGS: Record<string, unknown> = {
   heading: 'Layout preview',
   overview:

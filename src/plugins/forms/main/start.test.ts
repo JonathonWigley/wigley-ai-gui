@@ -57,7 +57,7 @@ import {
 import { findingOrigins } from '../finding-origins';
 import type { formsManifest } from '../manifest';
 import { memoryReview } from './kinds/memory-review/memory-review.test-support';
-import { pollKind } from './kinds/poll-kind.test-support';
+import { POLL, pollKind } from './kinds/poll-kind.test-support';
 import {
   addDriveActions,
   formsMainPart,
@@ -1525,6 +1525,22 @@ interface RoutedSetup {
   handOffs?: readonly HandOffAnswer[];
   profileOf?: (sessionId: string) => string | null;
   settings?: (typeof formsManifest)['settings'];
+  // Registers the poll kind with `answerable: false`, so a round's `polls`
+  // are items the user alone answers.
+  unansweredPoll?: boolean;
+}
+
+// The poll kind as a plugin registers an item kind the user does not answer:
+// the registry refuses such a kind with a `status`.
+const { status: _status, ...pollWithoutStatus } = pollKind;
+const UNANSWERED_POLL_KIND = {
+  ...pollWithoutStatus,
+  spec: { ...pollKind.spec, answerable: false },
+};
+
+// `args` with one poll the user alone answers.
+function withPoll<T extends object>(args: T) {
+  return { ...args, polls: [POLL] };
 }
 
 // Forms over `toolSessionsFake` with the workers `row-w` and `row-w2` routed
@@ -1566,6 +1582,10 @@ function startRouted(setup: RoutedSetup = {}) {
       git: { originRepoName: () => Promise.resolve(null) } as never,
     },
   });
+  if (setup.unansweredPoll === true) {
+    const exports = harness.started().exports?.(createRegistrations());
+    (exports as FormsMainExports).registerKind(UNANSWERED_POLL_KIND);
+  }
   const chatRows = harness.state.publish(chatSessionSlot);
   chatRows.set(PRESENTER, chatRow(PRESENTER, setup.running ?? true));
   return {
@@ -2721,6 +2741,12 @@ describe('presenter route', () => {
       error: 'Question 3: is not in the round, which has 2 questions.',
     },
     {
+      case: 'a poll the user alone answers',
+      callouts: [{ kind: 'poll', index: 1, text: 'Why?' }],
+      polls: true,
+      error: 'Poll 1: takes no callout.',
+    },
+    {
       case: 'blank text',
       callouts: [{ kind: 'question', index: 1, text: '   ' }],
       error: 'Question 1: has an empty callout.',
@@ -2731,9 +2757,12 @@ describe('presenter route', () => {
       error:
         'return_round takes round_id (string) and callouts (a list of {kind, index, text}, at least one).',
     },
-  ])('returnRound_ $case', async ({ callouts, error }) => {
-    const routed = startRouted();
-    const { roundId } = await submitHeldAnswers(routed, TWO_QUESTIONS_ARGS);
+  ])('returnRound_ $case', async ({ callouts, polls, error }) => {
+    const routed = startRouted({ unansweredPoll: polls === true });
+    const { roundId } = await submitHeldAnswers(
+      routed,
+      polls === true ? withPoll(TWO_QUESTIONS_ARGS) : TWO_QUESTIONS_ARGS,
+    );
     const shownBefore = shownRounds(routed.harness.sent).length;
 
     const result = await callTool(routed.presenter, 'return_round', {
@@ -2999,9 +3028,29 @@ describe('presenter route', () => {
     case: string;
     args: object;
     repeatDrawn?: boolean;
+    unansweredPoll?: boolean;
     call: (roundId: string) => object;
     text: string;
   }>([
+    {
+      case: 'an answer to a poll the user alone answers',
+      args: withPoll(FIRST_ROUND_ARGS),
+      unansweredPoll: true,
+      call: (roundId: string) => ({
+        round_id: roundId,
+        answers: [
+          { kind: 'poll', index: 1, entry: { choice: 1 }, research: RESEARCH },
+        ],
+      }),
+      text: 'Poll 1: takes no answer.',
+    },
+    {
+      case: 'a round of polls only',
+      args: { heading: 'Done', polls: [POLL] },
+      unansweredPoll: true,
+      call: (roundId: string) => ({ round_id: roundId, answers: [] }),
+      text: 'The round has nothing to answer: pass it with pass_round.',
+    },
     {
       case: 'an answer to the repeat question',
       args: TWO_QUESTIONS_ARGS,
@@ -3099,10 +3148,11 @@ describe('presenter route', () => {
     },
   ])(
     'answerRound_Refuses: $case',
-    async ({ args, repeatDrawn, call, text }) => {
-      const routed = startRouted(
-        repeatDrawn === true ? { settings: REPEAT_SETTINGS } : {},
-      );
+    async ({ args, repeatDrawn, unansweredPoll, call, text }) => {
+      const routed = startRouted({
+        ...(repeatDrawn === true ? { settings: REPEAT_SETTINGS } : {}),
+        unansweredPoll: unansweredPoll === true,
+      });
       if (repeatDrawn === true) {
         await seedRepeatSource(routed);
       }
@@ -4298,6 +4348,17 @@ describe('presenter route', () => {
       sendsBack: false,
     },
     {
+      case: 'a poll the user alone answers',
+      items: [
+        researched('question', 1),
+        researched('question', 2),
+        { kind: 'poll', index: 1, note: 'Say why.' },
+      ],
+      polls: true,
+      expected: () => errorResult('Poll 1: takes no send-back note.'),
+      sendsBack: false,
+    },
+    {
       case: 'research and no note',
       items: [researched('question', 1), researched('question', 2)],
       expected: (roundId: string) => textResult(formSentBackText(roundId, 1)),
@@ -4305,9 +4366,12 @@ describe('presenter route', () => {
     },
   ])(
     'sendBackRound_FormItems_Refusals: $case',
-    async ({ items, expected, sendsBack }) => {
-      const routed = startRouted();
-      const asked = callAskRound(routed.worker, TWO_QUESTIONS_ARGS);
+    async ({ items, polls, expected, sendsBack }) => {
+      const routed = startRouted({ unansweredPoll: polls === true });
+      const asked = callAskRound(
+        routed.worker,
+        polls === true ? withPoll(TWO_QUESTIONS_ARGS) : TWO_QUESTIONS_ARGS,
+      );
       await flush();
       const roundId = heldRoundId(routed);
 

@@ -186,55 +186,55 @@ const PREVIEW_ROUND_STEPS: SelfTestStep[] = [
   },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
+    expect: '[page] j ran forms.nextItem',
     checksFit: true,
     screenshot: 'preview-decision',
   },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
+    expect: '[page] j ran forms.nextItem',
     checksFit: true,
     screenshot: 'preview-nit',
   },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
+    expect: '[page] j ran forms.nextItem',
     checksFit: true,
     screenshot: 'preview-memory-review',
     why: "The memory review card draws the recorded rule, its evidence, the proposed wording, If discarded beside the Record block's Possibly stale tag and the folded Sources, then Keep, Discard and Replace with the rationale under the recommended Replace.",
   },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
+    expect: '[page] j ran forms.nextItem',
     checksFit: true,
     screenshot: 'preview-question',
     why: 'The question card draws its summary as the headline, then the context, then the choices with the rationale under the recommended one, and no section label.',
   },
-  { keys: ['j'], expect: '[page] j ran forms.nextLine' },
+  { keys: ['j'], expect: '[page] j ran forms.nextItem' },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
+    expect: '[page] j ran forms.nextItem',
     checksFit: true,
     screenshot: 'preview-blind',
     why: "The blind probe card draws its choices with no Recommended tag and no rationale until the user's first pick.",
   },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
+    expect: '[page] j ran forms.nextItem',
     checksFit: true,
     screenshot: 'preview-settle-audit',
     why: "The settle-audit probe card hides the agent's pick until the user's first pick, as the blind card does.",
   },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
+    expect: '[page] j ran forms.nextItem',
     checksFit: true,
     screenshot: 'preview-reasons-recommended',
     why: 'The reasons_recommended format card draws the rationale under the recommended choice alone.',
   },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
+    expect: '[page] j ran forms.nextItem',
     checksFit: true,
     screenshot: 'preview-reasons-all',
     why: "The reasons_all format card draws each choice's reason under it, the recommended choice's own line before the rationale.",
@@ -328,18 +328,18 @@ const GALLERY_STEPS: SelfTestStep[] = [
 const FINDING_PICKS_STEPS: SelfTestStep[] = [
   {
     keys: [' ', 'k', 'k'],
-    expect: '[page] k ran forms.prevLine',
+    expect: '[page] k ran forms.prevItem',
     checksFit: true,
     why: 'Space k then k breaks Space k s, so the first k replays; the form opens on finding 1, its first stop, so neither k finds an item before it.',
   },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
+    expect: '[page] j ran forms.nextItem',
     why: 'j moves to finding 2, so the next k has an item to return to.',
   },
   {
     keys: ['k'],
-    expect: '[page] k ran forms.prevLine',
+    expect: '[page] k ran forms.prevItem',
     checksFit: true,
     screenshot: 'round',
     why: 'Fix now holds choices 1 and 2, then Follow-up and Leave it sit as bare headers drawn as choice rows, numbered 3 and 4 in their span.choice-number.',
@@ -370,7 +370,7 @@ const FINDING_PICKS_STEPS: SelfTestStep[] = [
     expect: '[forms] left the box',
     why: "Every Esc out of a box in NORMAL runs forms' editor bind there.",
   },
-  { keys: ['j'], expect: '[page] j ran forms.nextLine', checksFit: true },
+  { keys: ['j'], expect: '[page] j ran forms.nextItem', checksFit: true },
   {
     keys: ['2'],
     expect: '[forms] chose 2 on finding 2',
@@ -379,7 +379,7 @@ const FINDING_PICKS_STEPS: SelfTestStep[] = [
   { keys: ['1'], expect: '[forms] chose 1 on finding 2' },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
+    expect: '[page] j ran forms.nextItem',
     checksFit: true,
     screenshot: 'finding-reason',
     why: 'Plan it holds the recommended choice 2, with its reason under the header.',
@@ -432,7 +432,7 @@ function fileChipsSteps(chips: ChipPaths): SelfTestStep[] {
 }
 
 const QUESTION_BOXES_STEPS: SelfTestStep[] = [
-  { keys: ['j'], expect: '[page] j ran forms.nextLine', checksFit: true },
+  { keys: ['j'], expect: '[page] j ran forms.nextItem', checksFit: true },
   { keys: ['2'], expect: '[forms] chose 2 on question 1' },
   { keys: ['a'], expect: '[forms] focused notes on question 1' },
   {
@@ -683,7 +683,7 @@ const CHOICES_STEPS: SelfTestStep[] = [
     keys: ['Enter'],
     expect: '[forms] accepted the recommendation on question 1',
   },
-  { keys: ['j'], expect: '[page] j ran forms.nextLine' },
+  { keys: ['j'], expect: '[page] j ran forms.nextItem' },
   { keys: ['<A-n>'], expect: '[forms] no unanswered item' },
   { keys: [' '], expect: '[keys] which-key shows Space', checksFit: true },
   { keys: ['z'], expect: '[keys] which-key shows Space z' },
@@ -743,7 +743,7 @@ const SECOND_SESSION_STEPS: SelfTestStep[] = [
     keys: [' ', 'b', 'p'],
     expect: '[sessions] opened Form popup in selftest 2',
   },
-  { keys: ['j'], expect: '[page] j ran forms.nextLine' },
+  { keys: ['j'], expect: '[page] j ran forms.nextItem' },
   { keys: ['<A-p>'], expect: '[forms] jumped to question 1' },
   stepToSessionRow(
     '<A-S-i>',
@@ -879,10 +879,10 @@ const ROUND_LAYOUTS_STEPS: SelfTestStep[] = [
     checksFit: true,
     why: 'The form opens on its first finding, the Nit.',
   },
-  { keys: ['j'], expect: '[page] j ran forms.nextLine' },
+  { keys: ['j'], expect: '[page] j ran forms.nextItem' },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
+    expect: '[page] j ran forms.nextItem',
     alsoExpect: [
       /layout selftest question card update failed: selftest update throw/,
     ],
@@ -952,7 +952,7 @@ const ROUND_LAYOUTS_STEPS: SelfTestStep[] = [
   },
   {
     keys: ['j'],
-    expect: '[page] j ran forms.nextLine',
+    expect: '[page] j ran forms.nextItem',
     why: 'Moves the focus to question 2, where the review group starts.',
   },
 ];
@@ -1037,7 +1037,7 @@ const SCROLLS_ITSELF = ['.md pre', '.md table', '.docs-path', '.docs-status'];
 function fixtureRound(run: number) {
   return {
     heading: 'Self-test form',
-    overview: `Run ${run}: drives the forms view offscreen.`,
+    overview: 'Drives the forms view offscreen.',
     findings: [
       {
         title: `A finding titled ${LONG_WORD}`,
@@ -1106,7 +1106,7 @@ function fixtureRound(run: number) {
       },
       {
         title: 'Second question',
-        context: '- another fact',
+        context: `Run ${run}: another fact.`,
         summary: 'Pick one.',
         choices: ['Yes', 'No'],
         recommend: 1,

@@ -22,8 +22,6 @@ export const formsManifest = definePlugin({
     prevItem: { label: 'previous item', group: 'items', runsIn: 'page' },
     firstItem: { label: 'first item', group: 'items', runsIn: 'page' },
     lastItem: { label: 'last item', group: 'items', runsIn: 'page' },
-    nextLine: { label: 'next item', group: 'items', runsIn: 'page' },
-    prevLine: { label: 'previous item', group: 'items', runsIn: 'page' },
     nextUnanswered: {
       label: 'next unanswered item',
       group: 'items',

@@ -407,6 +407,15 @@ describe('isEngaged', () => {
       expected: true,
     },
     {
+      case: 'one answer note and one finding note, across files',
+      sessionId: HOST,
+      saved: [
+        engagedBody({ answers: [{ index: 1, notes: 'why' }] }),
+        engagedBody({ finding_answers: [{ index: 1, notes: 'fix it' }] }),
+      ],
+      expected: true,
+    },
+    {
       case: 'one form note and one finding note',
       sessionId: HOST,
       saved: [

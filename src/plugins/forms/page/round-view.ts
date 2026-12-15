@@ -189,13 +189,12 @@ interface RoundStrip<Input extends object> extends ChromeStrip<
 }
 
 // One open round's DOM, built with its editors: a split with the rail head,
-// the rail pane and the rail foot in its start pane, and the layout's
-// head, the item pager, every rail stop's card and the review pane, which
-// holds the round note, in its end pane, each
-// card, pane and strip drawn by the layout `pickRoundLayouts` picks for it
-// from `shown`. A render only updates it, each strip (the rail head and foot,
-// the item pager) drawing again when its input changed, the
-// rail taking the latest dragged width of any round; new layouts draw again
+// the rail pane and the rail foot in its start pane, and the layout's head,
+// the item pager, every rail stop's card and the review pane, which holds the
+// round note, in its end pane, each card, pane and strip drawn by the layout
+// `pickRoundLayouts` picks for it from `shown`. A render only updates it, each
+// strip (the rail head and foot, the item pager) drawing again when its input
+// changed, the rail taking the latest dragged width of any round; new layouts draw again
 // only the head, cards, panes and strips whose pick changed (every part when
 // the round's page kinds changed), keeping the rail's
 // dragged width, every box's editor, the focused box and the main column's
@@ -339,9 +338,8 @@ export function createRoundView(
 // Builds the split's start pane, the rail head's slot, the rail pane and the
 // rail foot's slot, and the round's main column in its end pane: the layout's
 // head, the item pager's slot, the items pane of cards and the review pane,
-// each card, pane and
-// strip drawn by its pick in `picks`, and by its pick in the picks `redraw`
-// takes when drawn again. Each card's, pane's and strip's draw owns the
+// each card, pane and strip drawn by its pick in `picks`, and by its pick in
+// the picks `redraw` takes when drawn again. Each card's, pane's and strip's draw owns the
 // anchors and markdown mounts it makes, so a part drawn again disposes only
 // its own; the head records into its own list, so `dispose` reaches them all.
 function buildRoundParts(
