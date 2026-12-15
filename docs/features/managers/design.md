@@ -715,6 +715,10 @@ each event is delivered (§ Delivery there).
     start heard (the app started or reloaded mid-turn, or the worker's state was forgotten), the run starts at the
     part's start, or at the worker's last forget. A turn that only runs an app compaction (a crossing with no
     message taken in) stays in the run before it, so its end does not begin a new run.
+  - **The run's mail**: the worker's main agent's mail to its manager at or after the run start. With no turn start
+    heard, it counts from the manager's last message to the worker instead, when the manager's mailbox holds one, so
+    a `result` sent just before the app restarted mid-turn still counts for the stop gate and the stop report. The
+    plan-hold check keeps no bound then (any hold counts).
   - A turn end after a terminal action in that run: the `worker-stopped` leads the manager's next turn and never
     starts one.
   - A turn end with no terminal action: the worker's own stop gate (`docs/features/worker-stop-gates/design.md`)

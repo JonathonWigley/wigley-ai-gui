@@ -24,6 +24,7 @@ import {
   sentToManager,
   terminalActionOf,
 } from './stop-gate';
+import type { RunStart } from './run-starts';
 
 const WORKER = 'row-w';
 const MANAGER = 'row-m';
@@ -130,6 +131,18 @@ function sent(
   return { message, receipts: [] };
 }
 
+// The manager's main agent's message to the worker at `sentAt`.
+function askedBy(sentAt: number): RowMail {
+  const message = {
+    id: sentAt,
+    at: sentAt,
+    kind: 'note',
+    from: { agent: { rowId: MANAGER, agentId: null, title: 'Manager' } },
+    to: [WORKER],
+  } as unknown as MailMessage;
+  return { message, receipts: [] };
+}
+
 function wrote(path: string, agentId = MAIN_AGENT_ID): StopGateEvent {
   return {
     type: 'agentEvent',
@@ -199,7 +212,7 @@ function blockOf(lines: string[] | null): Record<string, unknown> {
 async function expectGateRun(row: GateRow): Promise<void> {
   let clock = 0;
   // The run's start (`RunStarts`): the part's start until a turn start is heard.
-  let runStart = 0;
+  let runStart: RunStart = { at: 0, known: false };
   let checkedNow: number | null = null;
   let ownsForm = false;
   let heldFor: string | null = null;
@@ -274,7 +287,7 @@ async function expectGateRun(row: GateRow): Promise<void> {
     mail.push(...(step.mail ?? []));
     factsAnswer = step.startFacts ?? facts([]);
     if (step.noTurnStart !== true) {
-      runStart = clock;
+      runStart = { at: clock, known: true };
       gate.note(WORKER, { type: 'turnStarted' });
     }
     for (const event of step.wrote ?? []) {
@@ -1208,11 +1221,14 @@ describe('terminalActionOf', () => {
 });
 
 describe('sentToManager', () => {
-  // Breaks if the run's start is not inclusive or mail from before it counts.
+  // Breaks if the run's start is not inclusive, mail from before it counts, or a start unknown after a restart drops
+  // a result sent since the manager's last message.
   it.each<{
     given: string;
     sentAt: number;
     startedAt: number;
+    known?: boolean;
+    askedAt?: number;
     counts: boolean;
   }>([
     {
@@ -1227,10 +1243,44 @@ describe('sentToManager', () => {
       startedAt: at(2),
       counts: false,
     },
+    {
+      given: 'an unknown start and a result after the last ask',
+      sentAt: at(1),
+      startedAt: at(2),
+      known: false,
+      askedAt: at(0),
+      counts: true,
+    },
+    {
+      given: 'an unknown start and a result before the last ask',
+      sentAt: at(1),
+      startedAt: at(2),
+      known: false,
+      askedAt: at(1) + 1,
+      counts: false,
+    },
+    {
+      given: 'an unknown start and no ask',
+      sentAt: at(2) - 1,
+      startedAt: at(2),
+      known: false,
+      counts: false,
+    },
+    {
+      given: 'a known start and a result after the last ask',
+      sentAt: at(1),
+      startedAt: at(2),
+      askedAt: at(0),
+      counts: false,
+    },
   ])('sentToManager_CountsFromTheRunsStart: $given', (row) => {
     const mail = sent('result', row.sentAt);
+    const asks = row.askedAt === undefined ? [] : [askedBy(row.askedAt)];
 
-    const counted = sentToManager([mail], WORKER, MANAGER, row.startedAt);
+    const counted = sentToManager([...asks, mail], WORKER, MANAGER, {
+      at: row.startedAt,
+      known: row.known ?? true,
+    });
 
     expect(counted).toEqual(row.counts ? [mail.message] : []);
   });

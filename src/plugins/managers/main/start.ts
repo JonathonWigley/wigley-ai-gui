@@ -1650,7 +1650,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       reviewerAtTurnEnd: (rowId) => workflow.reviewerAtTurnEnd(rowId),
       background: (rowId) => chatSessions.get(rowId)?.background ?? 0,
       checked: (rowId) => flows.get(rowId)?.plan?.progress?.checked ?? null,
-      runStartOf: (rowId) => runStarts.of(rowId).at,
+      runStartOf: (rowId) => runStarts.of(rowId),
       git: services.git,
       paths: services.paths,
       title: titleOf,

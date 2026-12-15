@@ -21,6 +21,7 @@ import type {
   TerminalAction,
 } from '../../mailbox/contract';
 import { type HookHandler, modeOf } from '../../sessions/contract';
+import type { RunStart } from './run-starts';
 
 export const STOP_GATE_HOOK = 'managers.stopGate';
 
@@ -65,7 +66,7 @@ export interface StopGateDeps {
   // The plan boxes the row's flow has ticked; null with no plan read.
   checked(rowId: string): number | null;
   // When the row's run began (`RunStarts`).
-  runStartOf(rowId: string): number;
+  runStartOf(rowId: string): RunStart;
   git: Pick<Git, 'topLevel'>;
   paths: Pick<Paths, 'isAbsolute' | 'parent'>;
   title(rowId: string): string;
@@ -434,23 +435,32 @@ export function createStopGate(deps: StopGateDeps): StopGate {
   };
 }
 
-// The messages the worker's main agent sent the manager at or after `startedAt`.
+// The messages the worker's main agent sent the manager in its run: at or after the run's start, or, with the start
+// unknown, at or after the manager's last message to the worker when `mail` holds one.
 export function sentToManager(
   mail: readonly RowMail[],
   workerId: string,
   managerId: string,
-  startedAt: number,
+  runStart: RunStart,
 ): MailMessage[] {
-  return mail
-    .map(({ message }) => message)
-    .filter(
-      (message) =>
-        'agent' in message.from &&
-        message.from.agent.rowId === workerId &&
-        message.from.agent.agentId === null &&
-        message.to.includes(managerId) &&
-        message.at >= startedAt,
-    );
+  const messages = mail.map(({ message }) => message);
+  const lastAsk = runStart.known
+    ? undefined
+    : messages.findLast(
+        (message) =>
+          'agent' in message.from &&
+          message.from.agent.rowId === managerId &&
+          message.to.includes(workerId),
+      );
+  const since = lastAsk?.at ?? runStart.at;
+  return messages.filter(
+    (message) =>
+      'agent' in message.from &&
+      message.from.agent.rowId === workerId &&
+      message.from.agent.agentId === null &&
+      message.to.includes(managerId) &&
+      message.at >= since,
+  );
 }
 
 function isTerminalMailKind(kind: MailKind): kind is TerminalMailKind {

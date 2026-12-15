@@ -569,7 +569,7 @@ export function createStopReports(deps: StopReportsDeps): {
       stop.how === 'idle'
         ? readFacts(workerId, workerTitle, earlier.heads)
         : null,
-      readSent(workerId, workerTitle, managerId, runStart.at),
+      readSent(workerId, workerTitle, managerId, runStart),
     ]);
     const isCurrent = (): boolean =>
       (generations.get(workerId) ?? 0) === generation &&
@@ -722,12 +722,13 @@ export function createStopReports(deps: StopReportsDeps): {
     );
   }
 
-  // The worker's main agent's mail to its manager since `runStartedAt`, waited on for `FACTS_WAIT_MS`.
+  // The worker's main agent's mail to its manager in the run from `runStart` (`sentToManager`), waited on for
+  // `FACTS_WAIT_MS`.
   async function readSent(
     workerId: string,
     workerTitle: string,
     managerId: string,
-    runStartedAt: number,
+    runStart: RunStart,
   ): Promise<MailRead> {
     const notRead = (reason: string): MailRead => {
       log(`stop report: mail of ${workerTitle} not read: ${reason}`);
@@ -743,7 +744,7 @@ export function createStopReports(deps: StopReportsDeps): {
         return notRead('timed out');
       }
       return {
-        sent: sentToManager(mail, workerId, managerId, runStartedAt),
+        sent: sentToManager(mail, workerId, managerId, runStart),
         notRead: null,
       };
     } catch (error) {
