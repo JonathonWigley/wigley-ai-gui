@@ -296,12 +296,12 @@
             {
               "event": "turnEnded",
               "from": ["featureRun"],
-              "when": ["idle", "planHasTasks"]
+              "when": ["idle", "planHasTasks", { "not": "planStarted" }]
             },
             {
               "event": "planChanged",
               "from": ["featureRun"],
-              "when": ["idle", "planHasTasks"]
+              "when": ["idle", "planHasTasks", { "not": "planStarted" }]
             }
           ]
         },
@@ -321,7 +321,17 @@
               "planFromArgs": true,
               "from": ["primer", "idle", "featureRun", "make", "closed"]
             },
-            { "step": "make", "from": ["review", "fix"] }
+            { "step": "make", "from": ["review", "fix"] },
+            {
+              "event": "turnEnded",
+              "from": ["featureRun"],
+              "when": ["planStarted"]
+            },
+            {
+              "event": "planChanged",
+              "from": ["featureRun"],
+              "when": ["planStarted"]
+            }
           ]
         },
         {

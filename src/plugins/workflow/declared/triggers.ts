@@ -71,8 +71,11 @@ export function allHold(
 }
 
 // Whether `predicate` holds for `flow`. Every plan predicate is false while
-// the plan is unread.
+// the plan is unread; a `not` inverts its predicate as it stands.
 export function holds(predicate: PredicateDecl, flow: SessionFlow): boolean {
+  if (typeof predicate === 'object' && 'not' in predicate) {
+    return !holds(predicate.not, flow);
+  }
   if (predicate === 'idle') {
     return !isBusy(flow);
   }
@@ -95,6 +98,8 @@ export function holds(predicate: PredicateDecl, flow: SessionFlow): boolean {
       return progress.total > 0;
     case 'planOpen':
       return progress.checked < progress.total;
+    case 'planStarted':
+      return progress.checked > 0;
   }
 }
 

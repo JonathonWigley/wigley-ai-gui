@@ -2994,7 +2994,8 @@ describe('workflowMainPart › declared workflows', () => {
 const PLAN_DIR = '/r/docs/features/x/plan-a';
 const PLAN_FILE = `${PLAN_DIR}/plan.md`;
 const PLAN =
-  '# Plan A — plan\n\n## Tasks\n\n- [x] one\n- [ ] two\n- [ ] three\n';
+  '# Plan A — plan\n\n## Tasks\n\n- [ ] one\n- [ ] two\n- [ ] three\n';
+const STARTED_PLAN = PLAN.replace('- [ ] one', '- [x] one');
 const PLAN_WITH_TWO_ROUNDS = `${PLAN}\n## Run log\n\n### Review rounds\n- one\n- two\n`;
 const LARGE_ID = 'wigley:large';
 const AUTO_START = [{ workflow: LARGE_ID, seconds: 10 }];
@@ -3026,11 +3027,12 @@ function featureTurnEvents(at: number): AgentEvent[] {
 async function runFeatureTurn(
   workflow: ReturnType<typeof startWorkflowPart>,
   replayed = false,
+  plan = PLAN,
 ): Promise<void> {
   await workflow.openS1();
   await workflow.agentEvent(skill('wigley:feature', ''), 'h1', replayed);
   await workflow.agentEvent({ type: 'turnStarted', at: 1 }, 'h1', replayed);
-  await workflow.project.write(PLAN_FILE, PLAN);
+  await workflow.project.write(PLAN_FILE, plan);
   await workflow.agentEvent(
     { type: 'fileWritten', at: 1, agentId: 'main', path: PLAN_FILE },
     'h1',
@@ -3098,6 +3100,24 @@ describe('workflowMainPart › the sample Large', () => {
       );
     },
   );
+
+  // Breaks if a feature turn whose plan already has a ticked box waits in
+  // planReady, whose countdown clears the session that is making the plan.
+  it('featureTurnWithAStartedPlan_EntersMake_StartsNoCountdown', async () => {
+    const workflow = startWithLarge({ autoStart: AUTO_START });
+
+    await runFeatureTurn(workflow, false, STARTED_PLAN);
+
+    expect(largeFieldsOf(workflow.lastFlow())).toEqual({
+      stage: 'make',
+      planDir: PLAN_DIR,
+      total: 3,
+      countdownEndsAt: null,
+    });
+    workflow.time.advance(10_000);
+    await settled();
+    expect(workflow.chatCalls).toEqual([]);
+  });
 
   it('replayedFeatureTurn_ReachesPlanReady_StartsNoCountdown', async () => {
     const workflow = startWithLarge({ autoStart: AUTO_START });
@@ -3428,7 +3448,7 @@ describe('workflowMainPart › the sample Large', () => {
     );
     await settled();
 
-    expect(workflow.lastFlow()?.plan?.progress?.checked).toBe(2);
+    expect(workflow.lastFlow()?.plan?.progress?.checked).toBe(1);
     expect(await workflow.remind()).toBe(false);
     expect(workflow.lastFlow()).toMatchObject({
       checklist: null,

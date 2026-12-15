@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- Workflow triggers in `auri.json` take a `planStarted` predicate (a plan box is ticked) and `{ "not": <predicate> }`, so a workflow can send a started plan straight back to make.
+
 ### Fixed
 
 - A plugin's `auri.json` section the running app refuses, or a file it cannot load, keeps serving that plugin's last good copy for the app run, so a plugin written for a newer app no longer switches its workflows off.

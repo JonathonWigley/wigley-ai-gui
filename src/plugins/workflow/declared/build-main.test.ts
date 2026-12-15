@@ -451,6 +451,7 @@ describe('holds with the plan unread', () => {
     { predicate: 'planRead', flow: unread({}), held: false },
     { predicate: 'planHasTasks', flow: unread({}), held: false },
     { predicate: 'planOpen', flow: unread({}), held: false },
+    { predicate: 'planStarted', flow: unread({}), held: false },
     {
       predicate: { counterRose: 'reviewRounds' },
       flow: unread({}),
@@ -458,7 +459,42 @@ describe('holds with the plan unread', () => {
     },
     { predicate: 'idle', flow: unread({}), held: true },
     { predicate: 'busy', flow: unread({ turnRunning: true }), held: true },
+    { predicate: { not: 'planStarted' }, flow: unread({}), held: true },
+    { predicate: { not: 'idle' }, flow: unread({}), held: false },
+    {
+      predicate: { not: { counterRose: 'reviewRounds' } },
+      flow: unread({}),
+      held: true,
+    },
   ])('$predicate → $held', ({ predicate, flow, held }) => {
     expect(holds(predicate, flow)).toBe(held);
   });
+});
+
+describe('holds with the plan read', () => {
+  // A flow whose plan is read with `checked` of three boxes ticked.
+  const read = (checked: number): SessionFlow => ({
+    ...newFlow('s1', '/r'),
+    plan: samplePlan(
+      progress({
+        checked,
+        total: 3,
+        tasks: [0, 1, 2].map((index) =>
+          taskLine(`t${index + 1}`, index < checked),
+        ),
+      }),
+    ),
+  });
+
+  it.each<{ predicate: PredicateDecl; checked: number; held: boolean }>([
+    { predicate: 'planStarted', checked: 0, held: false },
+    { predicate: 'planStarted', checked: 1, held: true },
+    { predicate: { not: 'planStarted' }, checked: 1, held: false },
+    { predicate: { not: { not: 'planStarted' } }, checked: 1, held: true },
+  ])(
+    '$predicate at $checked ticked → $held',
+    ({ predicate, checked, held }) => {
+      expect(holds(predicate, read(checked))).toBe(held);
+    },
+  );
 });
