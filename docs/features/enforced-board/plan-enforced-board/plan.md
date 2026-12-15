@@ -328,7 +328,7 @@ against `origin/main` with no entry line, so until 13 an app task's "`npm run li
 that one: the missing-entry failure alone is expected. Task 13's commit makes the whole `npm run lint` pass.
 
 ### Wave 1
-- [ ] [Background push in store-git](01-store-git-background-push.md)
+- [x] [Background push in store-git](01-store-git-background-push.md)
 - [x] [Board writer and card model](03-board-writer.md)
 - [ ] [Worker stops wake only on silence](07-stop-wakes.md)
 - [x] [Step inference and run switch](11-step-inference.md)
@@ -359,6 +359,7 @@ Review base: 6672b94c5
 ### Groups
 - 03 · deep · b976c4378 · diff read: every Produces signature present in contract.ts, board-writer.ts, initiatives-watch.ts; wave 1 typecheck passed · concerns: start.ts (09's file) passes inert watch deps; start.test show scripts moved to version 2; several multi-line comments; first list waits one microtask on ready
 - 11 · deep · ec7b393d8 (app), 337f95a0e (ai) · diff read: TurnWork.didWork, fileWritten.agentId, TurnFact, stepReportedInTurn, turnFacts, appToolCalled, workResumed, tool trigger kind present; wave 1 typecheck passed · concerns: a Bash-only toolStarted row built per Decision 7a, not the task table; a level-skill reload resets the fix-cycle counter mid-run (untested); resumeMake's /wigley:make no longer moves the flow; firstClaimStageId duplicates firstStageOf; LAND_SLOT names a slot in the engine; tests outside the file list edited for typecheck
+- 01 · deep · 8f26bfe2e (ai) · diff read: PUSH_MODES, PUSH_ENV, PUSHER_LOCK, PUSH_STATUS, RENUMBERED, push_pending, wait_for_pusher, read_renumbers, write_and_commit present; wigley-push takes writer_lock; py_compile passed · concerns: six decision cases rewired through LAND_ORIGIN_BEFORE_THE_LOCK; decision refusal text still says sync; WigleyRepos.md edited outside the file list; test_pusher_coalesces reads the process list (flake risk); Popen ResourceWarning possible
 ### Contract changes
 - LedgerShowRead ok variant: renamed → renamed plus renamedUnread: boolean, entry type exported as LedgerRenumber · why: the pure reader must tell an unreadable renamed from an empty one · consumers: none outside 03 · group 03
 ### Rulings
@@ -369,6 +370,7 @@ Review base: 6672b94c5
 - afterMatch records enteredFrom on a trigger into a finishing or land-slot stage (Decision 10a) · group 11 · group 11
 - workResumed fires only for a turn that started on a finishing stage; carrySince is the turn start · group 11 · group 11
 - 07 waits for worker-layer and stop-gate-plan-hold to land on origin/main rather than building on the peer tip: that tip predates origin's last 8 commits and rebasing it locally conflicts in the peers' own changelog and docs — the peers resolve their own conflicts when wigley-push lands them — 07, 06, 08, 09, 12 start later · main agent
+- push_pending gains lock_fd and the push subcommand --lock-fd for the background child (contract change, internal) · group 01 · group 01
 
 ## Hand-off
 

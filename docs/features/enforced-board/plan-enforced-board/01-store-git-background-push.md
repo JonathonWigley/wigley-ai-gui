@@ -1,6 +1,6 @@
 # 01 — Background push in store-git
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · a detached child process, two flocks and git's rebase and merge on a shared clone: concurrency across processes
 Wave: 1 · Depends on: none
@@ -227,3 +227,4 @@ Commit: one commit for the group, `store-git: commit locally, push in a backgrou
 
 ## Proof
 
+Commit 8f26bfe2e (ai) · proof: diff read: PUSH_MODES, PUSH_ENV, PUSHER_LOCK, PUSH_STATUS, RENUMBERED, push_pending, wait_for_pusher, read_renumbers, write_and_commit present; wigley-push takes writer_lock; py_compile passed · concerns: six decision cases rewired through LAND_ORIGIN_BEFORE_THE_LOCK; decision refusal text still says sync; WigleyRepos.md edited outside the file list; test_pusher_coalesces reads the process list (flake risk); Popen ResourceWarning possible
