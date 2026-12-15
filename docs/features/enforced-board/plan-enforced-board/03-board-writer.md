@@ -1,6 +1,6 @@
 # 03 — Board writer and card model
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses into the intake tool's JSON format and runs its writes serially with an in-memory overlay (async, data format)
 Wave: 1 · Depends on: none

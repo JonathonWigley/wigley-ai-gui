@@ -1,6 +1,6 @@
 # 01 — Background push in store-git
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · a detached child process, two flocks and git's rebase and merge on a shared clone: concurrency across processes
 Wave: 1 · Depends on: none

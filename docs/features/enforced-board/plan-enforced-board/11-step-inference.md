@@ -1,6 +1,6 @@
 # 11 — Step inference and run switch
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: deep · crosses the pure fold, the flow's saved shape, the live turn's event order in `start.ts` and the declarations in two repos
 Wave: 1 · Depends on: none

@@ -355,6 +355,11 @@ that one: the missing-entry failure alone is expected. Task 13's commit makes th
 
 ## Run log
 
+Review base: 6672b94c5
+### Rulings
+- Review base per repo: app 6672b94c5, ai 27d3ae5d8 (both branches rebased onto origin/main at preflight; app docs commit's worker-stop-gates conflict kept both the new silent-stop line and origin's not-proven line) — origin had moved 8 (app) and 116 (ai) commits — a wrong base widens the review range · main agent
+- Task 07 held: its precondition (reviewerAtTurnEnd on origin/main, peer branch stop-gate-plan-hold) is not met at preflight; 01, 03, 11 start without it — 07 builds on a peer seam not yet landed — 07 and its dependents (06, 08, 09, 12) wait · main agent
+
 ## Hand-off
 
 **Cold read.** Seven cold plan reviewers read every task. About 70 gaps and rulings, each with its outcome:
