@@ -852,6 +852,10 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
     non-blank `text`, prints `{"decision": "block", "reason": <text>}` so the manager's turn continues once. It asks
     only for an app session's main agent (`WIGLEY_SESSION_ROW` set, no `agent_id`) on a stop that is not already the
     continuation of a block (`stop_hook_active` not true).
+  - the route-gate hook (`scripts/route-gate/hook.py stop`, hook `managers.routeGate`, request `{ "mode": "stop" }`),
+    which reads the reply `{ "remind": bool, "text"?: str }` and prints the same block as the completion-check hook. It
+    asks only for an app session's main agent, never for a subagent, and asks even when `stop_hook_active` is true,
+    since the gate's second nudge comes on the continuation of the first. The app answers only for a real manager.
   - the stop-gate hook (`scripts/stop-gate/hook.py stop`, hook `managers.stopGate`, request `{ "mode": "stop" }`),
     which reads the same reply and prints the same block as the completion-check hook. It asks only for an app
     session's main agent, never for a subagent, and asks even when `stop_hook_active` is true, since the gate's second

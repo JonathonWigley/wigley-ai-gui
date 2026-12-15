@@ -573,7 +573,8 @@ export interface ChatChannel extends ChannelShape {
     // `mail`. One written before a relaunch or a re-attach comes back without
     // its envelopes, and not at all when it holds only mail. `startedByUser`:
     // the user's own key or click started the send, not an agent's run of the
-    // page command; only such a send that resolves goes into `userTyped`.
+    // page command; only such a send that resolves goes into `userTyped` and
+    // fires `typedSent`.
     send(
       sessionId: string,
       message: UserMessage,
@@ -821,6 +822,10 @@ export type HistoryLoad =
 // compaction, replayed ones included.
 // `userSent`: the user's own message to the row, before it is written or
 // queued.
+// `typedSent`: the user's own message from the row's composer, sent by their
+// own key or click, once chat took the send: its whole text, uncut, and its
+// image count. Never for a message another plugin sends, `byUser` ones
+// included, nor for a send an agent's command run started.
 // `turnInterrupted`: the user's interrupt of the row's running turn, before
 // the harness hears it.
 // `unblocked`: the row's `blocked` ended with no turn of its own, at its reset
@@ -875,6 +880,7 @@ export interface ChatMainEvents extends EventShape {
   mailKept: { sessionId: string; ids: readonly number[] };
   contextReset: { sessionId: string };
   userSent: { sessionId: string };
+  typedSent: { sessionId: string; text: string; images: number };
   turnInterrupted: { sessionId: string };
   unblocked: { sessionId: string };
   sessionArchived: { hostSessionId: string; archived: boolean };
@@ -1035,6 +1041,9 @@ export interface ChatMainExports {
   // than USER_TYPED_MAX_LENGTH and messages other plugins send, `byUser` ones
   // included, are not in it.
   userTyped(sessionId: string): readonly string[];
+  // Adds a notice entry to the chat of a session chat holds, as the channel's
+  // `notice` does; logs and adds nothing for any other session id.
+  notice(sessionId: string, text: string, tone: 'info' | 'error'): void;
   // Sets a control of a session chat holds as the user's pick in the chat picker does. A row whose process runs:
   // as the channel's setControl, its throws included, and the pick is the user's once a controls report holds it.
   // A row with no running process: sets the control's value in chat.controls and keeps the value as a confirmed

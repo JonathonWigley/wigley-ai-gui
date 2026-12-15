@@ -2,6 +2,7 @@ import path from 'node:path';
 import type {
   AgentHarnessInfo,
   PermissionDecision,
+  UserMessage,
 } from '../../../contracts/agent';
 import { coreAgentHarnessesSlot } from '../../../contracts/core-state';
 import type { Disposable, Registrations } from '../../../contracts/disposable';
@@ -510,13 +511,22 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       chat.setArchived(hostSessionId, archived),
     );
     api.channel.handle('resume', (request) => chat.resume(request));
-    // The page sends the row's box as the user's own words; once chat takes a
-    // send the user's own key or click started, `userTyped` keeps it.
+    // A send the user's own key or click started, once chat took it: kept in
+    // `userTyped` and told whole as `typedSent`.
+    const recordTypedSend = (sessionId: string, message: UserMessage) => {
+      chat.recordTyped(sessionId, message.text);
+      api.events.emit('typedSent', {
+        sessionId,
+        text: message.text,
+        images: message.images.length,
+      });
+    };
+    // The page sends the row's box as the user's own words.
     api.channel.handle('send', async (sessionId, message, startedByUser) => {
       if (!ignoredInPreview('send', sessionId)) {
         await chat.send(sessionId, { ...message, byUser: true });
         if (startedByUser) {
-          chat.recordTyped(sessionId, message.text);
+          recordTypedSend(sessionId, message);
         }
       }
     });
@@ -580,7 +590,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
             message === null ? null : { ...message, byUser: true },
           );
           if (message !== null && startedByUser) {
-            chat.recordTyped(sessionId, message.text);
+            recordTypedSend(sessionId, message);
           }
         }
       },
@@ -789,6 +799,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         return chat.sendForReview(sessionId, message);
       },
       userTyped: (sessionId) => chat.userTyped(sessionId),
+      notice: (sessionId, text, tone) => chat.notice(sessionId, text, tone),
       pickControl: (sessionId, controlId, value) =>
         chat.pickControl(sessionId, controlId, value),
       clear: async (sessionId) => {

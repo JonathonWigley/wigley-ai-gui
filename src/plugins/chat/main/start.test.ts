@@ -632,6 +632,10 @@ function startChatPart(
           ? [(data as { newHostSessionId: string }).newHostSessionId]
           : [],
       ),
+    typedSents: () =>
+      emitted.flatMap(({ event, data }) =>
+        event === 'typedSent' ? [data] : [],
+      ),
     logged,
     starts,
     startInstructions,
@@ -893,13 +897,15 @@ describe('chat main part', () => {
 
     expect(chat.processSends).toHaveBeenCalledExactlyOnceWith(message);
   });
-  // Breaks if a page send the user started is not recorded, or one an agent's
-  // command run started, one chat refused, or a message from elsewhere is.
+  // Breaks if a page send the user started is not recorded and told whole, or
+  // one an agent's command run started, one chat refused, or a message from
+  // elsewhere is.
   it.each<{
     given: string;
     act: (chat: ReturnType<typeof startChatPart>) => Promise<unknown>;
     read: string;
     expected: string[];
+    typedSent?: { sessionId: string; text: string; images: number }[];
   }>([
     {
       given: "the user's page send",
@@ -907,6 +913,23 @@ describe('chat main part', () => {
         chat.invoke('send', 'row-1', { text: 'yes', images: [] }, true),
       read: 'row-1',
       expected: ['yes'],
+      typedSent: [{ sessionId: 'row-1', text: 'yes', images: 0 }],
+    },
+    {
+      given: "the user's page send of 2 001 characters with an image",
+      act: async (chat) =>
+        chat.invoke(
+          'send',
+          'row-1',
+          {
+            text: 'a'.repeat(2001),
+            images: [{ mediaType: 'image/png', data: 'iVBORw0K' }],
+          },
+          true,
+        ),
+      read: 'row-1',
+      expected: [],
+      typedSent: [{ sessionId: 'row-1', text: 'a'.repeat(2001), images: 1 }],
     },
     {
       given: "the user's page sendAllNow",
@@ -914,6 +937,7 @@ describe('chat main part', () => {
         chat.invoke('sendAllNow', 'row-1', { text: 'yes', images: [] }, true),
       read: 'row-1',
       expected: ['yes'],
+      typedSent: [{ sessionId: 'row-1', text: 'yes', images: 0 }],
     },
     {
       given: "the user's page sendAllNow with no message",
@@ -969,8 +993,8 @@ describe('chat main part', () => {
       expected: [],
     },
   ])(
-    'userTyped_RecordsOnlyTheUsersPageSends: $given',
-    async ({ act, read, expected }) => {
+    'userTyped_RecordsAndTellsOnlyTheUsersPageSends: $given',
+    async ({ act, read, expected, typedSent = [] }) => {
       const chat = startChatPart();
       await chat.invoke('start', {
         projectDir: '/p',
@@ -982,6 +1006,34 @@ describe('chat main part', () => {
       await act(chat);
 
       expect(chat.exports.userTyped(read)).toEqual(expected);
+      expect(chat.typedSents()).toEqual(typedSent);
+    },
+  );
+
+  it.each([
+    { given: 'a session chat holds', target: 'row-1', added: true },
+    { given: 'a session chat does not hold', target: 'row-9', added: false },
+  ])(
+    'exports_Notice_AddsAnEntryOnlyToAHeldRow: $given',
+    async ({ target, added }) => {
+      const chat = startChatPart();
+      await chat.invoke('start', {
+        projectDir: '/p',
+        harness: 'claude',
+        profile: 'work',
+        role: null,
+      });
+
+      chat.exports.notice(target, 'Work finished.', 'info');
+
+      const notices = chat
+        .entriesInSlots(target)
+        .filter(
+          (entry) => entry.kind === 'notice' && entry.text === 'Work finished.',
+        );
+      const ignored = `notice for unknown session ${target} ignored`;
+      expect(notices).toHaveLength(added ? 1 : 0);
+      expect(chat.logged.includes(ignored)).toBe(!added);
     },
   );
 
