@@ -280,7 +280,7 @@ subject belongs to; `intake move <from> <id> --to <domain>` moves one filed in t
 
    1. **Same spec.** It corrects, finishes or retunes something the worker's plan or interview already covers. Name
       the task, finding or form.
-   2. **No new decision.** It needs no choice the user owns: no new screen, mechanic, player-facing rule, saved field
+   2. **No new decision.** It needs no choice the user owns: no new screen, player-facing rule, saved field
       or schema, setting, public surface, or look not yet signed off.
    3. **No new task.** It fits inside an existing task or review round.
    4. **Stated whole.** The user or a review finding stated it completely, so the worker settles nothing.
@@ -358,7 +358,7 @@ subject belongs to; `intake move <from> <id> --to <domain>` moves one filed in t
   every process start. Its `cards` names the cards the worker serves (Intake): the app links the worker to each one
   and tells the worker their ids at its start.
 - Name the worker's model and effort on the `start_session` call, with `model` and `effort`, whenever the user or a
-  standing decision says which the work runs on (`sonnet` and `medium` for spike work under such a decision). A model
+  standing decision says which the work runs on, such as a domain decision naming the model for spike work. A model
   asked for in the prompt does nothing: the worker starts on the profile's default, Opus on a Claude profile, and the
   user cancelled such workers. The call's reply names the model and effort the worker starts on; an unknown value
   fails the call with the choices. `profile` takes any profile, a project's own included only as the default.

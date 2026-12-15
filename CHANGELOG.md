@@ -10,6 +10,12 @@ changes for the user.
 
 - The app holds card writes to a ledger it cannot read and tells that ledger's manager once, and refuses a card move on a ledger name intake does not know.
 
+## 1.86.1 — 2026-12-15
+
+### Fixed
+
+- The manager rules' model example and amend test agree with the current spike-model decision and settle test.
+
 ## 1.86.0 — 2026-12-15
 
 ### Added
