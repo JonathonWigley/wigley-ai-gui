@@ -11,7 +11,6 @@ import {
   type FormsService,
   type MainItemKind,
   normalizeProbePicks,
-  type Notice,
   PROBE_PICKS_BODY_KEY,
   type ProbeArm,
   type ProbeKind,
@@ -44,7 +43,6 @@ import {
   noRoundResult,
   notShownResult,
   openResult,
-  ownNoticesOf,
   parseRound,
   readFormBody,
   requireKnownLayouts,
@@ -511,15 +509,6 @@ function withoutRepeatAnswer(round: Round, saved: FormBody): FormBody {
   };
 }
 
-// The asking agent's own Decided notices, never a reviewer's settle notice;
-// a returned round's are its whole round's, which hold them.
-function decidedNoticeCount(round: Round): number {
-  const notices = ownNoticesOf(
-    round.returned?.whole ?? round,
-  ) as readonly Notice[];
-  return notices.filter((notice) => notice.badge === 'Decided').length;
-}
-
 // `type` drawing probes on every round it opens: each new round's file starts
 // with `probes`, `repeat_probes` and `settle_audit_due` (openProbeFields), the
 // round shows with its probes and its repeat question after the sent ones,
@@ -546,7 +535,6 @@ export function withProbes(
         settings: deps.settings(),
         random: () => deps.random(),
         now: deps.clock.now(),
-        decidedNotices: decidedNoticeCount(round),
         sessionId: context.owner.sessionId,
         headless: deps.isHeadless(context.sessionId),
         saved: context.saved,

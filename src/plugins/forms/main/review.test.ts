@@ -179,7 +179,6 @@ const HAND_OFF_HEAD = [
   'A form from "Worker title" (row row-w) waits for your review: round r-1, "Pick".',
   'Two things.',
   'Items:',
-  '- notice 1: "Renamed" (Decided)',
   '- finding 1: "Stale cache" (caused, important) — choices: 1) [fix_now] Fix it 2) [follow_up] Later; recommended 1 (fix_now)',
   '- question 1: "Name" — choices: 1) A 2) B; recommended 2: B fits.; approves: choice 1 → push main',
 ];
@@ -191,7 +190,6 @@ describe('handOffText', () => {
       overview: 'Two things.',
       questions: [question({ approves: [{ choice: 1, action: 'push main' }] })],
       findings: [finding()],
-      notices: [{ title: 'Renamed', context: 'Done.', badge: 'Decided' }],
     });
 
   // Breaks if a line is dropped or reordered, a hook line lands outside the
@@ -224,7 +222,7 @@ describe('handOffText', () => {
       lines: [...HAND_OFF_HEAD, NEXT_LINE],
     },
     {
-      case: 'a look question with two renders, a finding and a notice with one image each',
+      case: 'a look question with two renders and a finding with one image',
       round: () =>
         roundOf({
           questions: [
@@ -237,24 +235,15 @@ describe('handOffText', () => {
               finding: 'The cache keeps entries. ![render](/r/cache.png)',
             }),
           ],
-          notices: [
-            {
-              title: 'Renamed',
-              context: 'Done. ![render](/r/renamed.png)',
-              badge: 'Decided',
-            },
-          ],
         }),
       hookLines: [HOOK_LINE],
       sendBacksUsed: new Map([['Shop popup', 1]]),
       lines: [
         HAND_OFF_FIRST_LINE,
         'Items:',
-        '- notice 1: "Renamed" (Decided)',
         '- finding 1: "Stale cache" (caused, important) — choices: 1) [fix_now] Fix it 2) [follow_up] Later; recommended 1 (fix_now)',
         questionLine(1, 'Shop popup'),
         'Images:',
-        '- notice 1 "Renamed": render /r/renamed.png',
         '- finding 1 "Stale cache": render /r/cache.png',
         '- question 1 "Shop popup": reference /r/ref.png · render /r/whole.png · render /r/crop-1.png',
         'Looks:',
@@ -554,12 +543,10 @@ describe('handOffText', () => {
   // stops while the message is still over the cap.
   it('handOffText_ImageBlockOverCap_CutsNonLookLines', () => {
     const many = roundOf({
-      notices: [
-        {
-          title: 'Renamed',
-          context: 'Done. ![render](/r/renamed.png)',
-          badge: 'Decided',
-        },
+      findings: [
+        finding({
+          finding: 'The cache keeps entries. ![render](/r/cache.png)',
+        }),
       ],
       questions: [
         lookQuestion('Shop popup'),
@@ -580,7 +567,7 @@ describe('handOffText', () => {
       HAND_OFF_FIRST_LINE,
       `Items: 4 items; read them in the saved round ${HAND_OFF_SAVED_PATH}.`,
       'Images:',
-      '- notice 1 "Renamed": render /r/renamed.png',
+      '- finding 1 "Stale cache": render /r/cache.png',
       '- question 1 "Shop popup": reference /r/ref.png · render /r/whole.png',
       `- 2 more items with images: read them in the saved round ${HAND_OFF_SAVED_PATH}.`,
       'Looks:',
@@ -654,7 +641,6 @@ function body(
     note,
     answers,
     finding_answers: findingAnswers,
-    notice_comments: [],
   };
 }
 
@@ -692,8 +678,8 @@ function sentRound(): Round {
   });
 }
 
-// The settles of the sent round's question 2 (choice 1, notice 1) and its
-// finding 1 (choice 2, notice 2).
+// The settles of the sent round's question 2 (choice 1) and its finding 1
+// (choice 2).
 function settledOf(sent: Round): SettledItem[] {
   return [
     {
@@ -701,7 +687,6 @@ function settledOf(sent: Round): SettledItem[] {
       index: 2,
       item: sent.items.question?.[1],
       entry: { ...answer({ index: 2, choice: 1, notes: 'R30.4' }) },
-      notice: 1,
     },
     {
       kind: 'finding',
@@ -715,24 +700,17 @@ function settledOf(sent: Round): SettledItem[] {
           notes: 'D52',
         }),
       },
-      notice: 2,
     },
   ];
 }
-
-const SETTLE_NOTICES = [
-  { title: 'Cache key: A', context: 'Settled.', badge: 'Decided' },
-  { title: 'Stale cache: Later', context: 'Settled.', badge: 'Decided' },
-];
 
 describe('answersHandOffText', () => {
   // Breaks if an answer line, the form note or a hook line is dropped or
   // misplaced, an empty note still writes its line, a long hand-off still
   // writes its answers and note or loses its hook lines, the Settled block
-  // takes the shown round's numbers, drops a title or source, writes a blank
-  // comment, takes another notice's comment, splits its line at a line break
-  // in a comment, or leaves the pointer form, or a returned round's line is
-  // dropped or names an item by other than the whole round's number.
+  // takes the shown round's numbers, drops a title or source, or leaves the
+  // pointer form, or a returned round's line is dropped or names an item by
+  // other than the whole round's number.
   it.each<{
     case: string;
     round: () => Round;
@@ -815,18 +793,12 @@ describe('answersHandOffText', () => {
       ],
     },
     {
-      case: 'a settled item with a comment and one with a blank comment',
+      case: 'two settled items',
       round: () => ({
-        ...roundOf({ questions: [question()], notices: SETTLE_NOTICES }),
+        ...roundOf({ questions: [question()] }),
         settled: settledOf(sentRound()),
       }),
-      body: {
-        ...body([answer({ choice: 2 })], [], 'ship Friday'),
-        notice_comments: [
-          { index: 1, comment: 'use B instead' },
-          { index: 2, comment: '  ' },
-        ],
-      },
+      body: body([answer({ choice: 2 })], [], 'ship Friday'),
       hookLines: ['H'],
       lines: [
         ANSWERS_HEAD,
@@ -834,7 +806,7 @@ describe('answersHandOffText', () => {
         '- question 1 → 2',
         'Form note: ship Friday',
         SETTLED_HEAD,
-        '- question 2 "Cache key" → 1 (source: R30.4); the user commented: use B instead',
+        '- question 2 "Cache key" → 1 (source: R30.4)',
         '- finding 1 "Stale cache" → 2 (source: D52)',
         'H',
         ANSWERS_NEXT,
@@ -858,34 +830,12 @@ describe('answersHandOffText', () => {
       ],
     },
     {
-      case: 'a settled item whose comment has line breaks',
-      round: () => ({
-        ...roundOf({ questions: [question()], notices: SETTLE_NOTICES }),
-        settled: settledOf(sentRound()),
-      }),
-      body: {
-        ...body([answer({ choice: 2 })]),
-        notice_comments: [{ index: 1, comment: 'use B\n  instead\r\nnow' }],
-      },
-      hookLines: [],
-      lines: [
-        ANSWERS_HEAD,
-        'Answers:',
-        '- question 1 → 2',
-        SETTLED_HEAD,
-        '- question 2 "Cache key" → 1 (source: R30.4); the user commented: use B instead now',
-        '- finding 1 "Stale cache" → 2 (source: D52)',
-        ANSWERS_NEXT,
-      ],
-    },
-    {
       case: 'settled items over 4000 code points',
       round: () => ({
         ...roundOf({
           questions: Array.from({ length: 60 }, (_, i) =>
             question({ title: `Question ${i + 1}` }),
           ),
-          notices: SETTLE_NOTICES,
         }),
         settled: settledOf(sentRound()),
       }),
@@ -935,7 +885,7 @@ describe('answerCopyText', () => {
   const oneQuestion = () => roundOf({ questions: [question()] });
 
   // Breaks if a pick, its notes, an n/a or an unanswered item is written
-  // wrong, or a round with nothing to answer gains a colon.
+  // wrong.
   it.each([
     {
       case: 'a choice with notes',
@@ -974,13 +924,6 @@ describe('answerCopyText', () => {
         }),
       body: body([], [findingAnswer({ action: 'follow_up' })]),
       text: 'The user answered "Worker title"\'s form "Pick": finding 1 → follow_up.',
-    },
-    {
-      case: 'notices only',
-      round: () =>
-        roundOf({ notices: [{ title: 'Renamed', context: 'Done.' }] }),
-      body: body([]),
-      text: 'The user answered "Worker title"\'s form "Pick".',
     },
   ])('answerCopyText_Picks_WritesEachPart: $case', ({ round, body, text }) => {
     const built = round();

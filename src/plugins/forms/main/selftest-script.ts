@@ -1443,13 +1443,6 @@ function payloadProblems(payload: AnswersPayload, chips: ChipPaths): string[] {
     ],
     // "note" proves o entered INSERT at once, keys typed straight after it.
     [payload.note === 'note', `note ${JSON.stringify(payload.note)}`],
-    [payload.notices.length === 1, `${payload.notices.length} notices`],
-    // "reconsider" proves a comment typed on the notices page reaches the
-    // result as the notice's comment.
-    [
-      payload.notices[0]?.comment === 'reconsider',
-      `notice 1 comment ${JSON.stringify(payload.notices[0]?.comment)}`,
-    ],
   ];
   return checks.filter(([passed]) => !passed).map(([, problem]) => problem);
 }

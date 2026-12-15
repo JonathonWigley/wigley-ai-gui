@@ -205,9 +205,13 @@ describe('buildLayoutCard', () => {
     }
 
     expect(undos).toEqual([drawn.dispose]);
-    expect(deps.releaseBox).toHaveBeenCalledTimes(1);
+    expect(deps.releaseBox).toHaveBeenCalledTimes(2);
     expect(deps.releaseBox).toHaveBeenCalledWith({
       field: 'notes',
+      item: { kind: 'question', index: 1 },
+    });
+    expect(deps.releaseBox).toHaveBeenCalledWith({
+      field: 'dontAskReason',
       item: { kind: 'question', index: 1 },
     });
   });

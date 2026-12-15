@@ -43,7 +43,7 @@ export interface CardDeps {
 
 // The built-in cards' names: the kinds with a card of their own in the Layout
 // contract.
-export type BuiltInCard = Exclude<BuiltInItemKind, 'notice'>;
+export type BuiltInCard = BuiltInItemKind;
 
 // Each built-in card's input and kit, as the layout's card builder takes
 // them.

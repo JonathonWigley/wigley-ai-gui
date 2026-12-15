@@ -12,7 +12,6 @@ import {
   MAX_ENTRIES,
   type MainItemKind,
   normalizeProbePicks,
-  type Notice,
   type Outcome,
   PROBE_PICKS_BODY_KEY,
   type ProbePick,
@@ -423,9 +422,9 @@ function returnedOverview(
 // The round a reviewer returns to the user: only the items `callouts` names
 // (numbered in `whole`, which `itemsNamed` has checked), each with its
 // callout, and `returned` holding `whole` with the user's answers `body` to
-// it, so every other item is held back with its answer. The notices, the
-// settled items and the probe draw stay with `whole`, and the repeat question
-// shows only when a callout names it. `whole` is never itself returned.
+// it, so every other item is held back with its answer. The settled items
+// and the probe draw stay with `whole`, and the repeat question shows only
+// when a callout names it. `whole` is never itself returned.
 export function returnedRound(
   kinds: readonly MainItemKind[],
   whole: Round,
@@ -564,36 +563,11 @@ function returnedBodyOf(
   return readFormBody(kinds, round, shown);
 }
 
-// The round's notices without the Decided notices of the items its reviewer
-// settled, which come last.
-export function ownNoticesOf(round: Round): readonly unknown[] {
-  const notices = round.items[BUILT_IN_KIND_SPECS.notice.id] ?? [];
-  return notices.slice(0, notices.length - (round.settled?.length ?? 0));
-}
-
-// The comment `body` holds on notice `notice` (1-based); '' for none.
-function noticeCommentOf(body: JsonObject, notice: number): string {
-  const comments = entriesByIndex(body[BUILT_IN_KIND_SPECS.notice.bodyKey]);
-  return textOrEmpty(comments.get(notice)?.comment);
-}
-
 // The settled item's answer as the asking agent gets it: its kind's result
-// for the settled entry, then `settled_by`, then `override` when `comment`,
-// the user's comment on its notice, is not blank.
-function settledResult(
-  kind: MainItemKind,
-  settled: SettledItem,
-  comment: string,
-): unknown {
+// for the settled entry, then `settled_by`.
+function settledResult(kind: MainItemKind, settled: SettledItem): unknown {
   const result = kind.result(settled.item, settled.entry);
-  if (!isJsonObject(result)) {
-    return result;
-  }
-  return {
-    ...result,
-    settled_by: 'reviewer',
-    ...(comment.trim() !== '' ? { override: comment } : {}),
-  };
+  return isJsonObject(result) ? { ...result, settled_by: 'reviewer' } : result;
 }
 
 // `shown`, the kind's results for its shown items, with the result of each
@@ -603,7 +577,6 @@ function withSettledResults(
   kind: MainItemKind,
   shown: readonly unknown[],
   settled: readonly SettledItem[],
-  body: FormBody,
 ): readonly unknown[] {
   const own = settled
     .filter((each) => each.kind === kind.spec.id)
@@ -613,8 +586,7 @@ function withSettledResults(
   }
   const spliced = [...shown];
   for (const each of own) {
-    const comment = noticeCommentOf(body, each.notice);
-    spliced.splice(each.index - 1, 0, settledResult(kind, each, comment));
+    spliced.splice(each.index - 1, 0, settledResult(kind, each));
   }
   return spliced.map((result, i) =>
     isJsonObject(result) ? { ...result, index: i + 1 } : result,
@@ -626,8 +598,7 @@ function withSettledResults(
 // its probe and first pick (withBlindProbe). The repeat question gets no
 // result, and each item the reviewer settled gets its settled answer at its
 // sent index, so each kind's results stay index-parallel with the items the
-// agent sent; the notices' results leave out the settle notices. A returned
-// round answers for its whole round (wholeOf).
+// agent sent. A returned round answers for its whole round (wholeOf).
 export function answersResult(
   kinds: readonly MainItemKind[],
   round: Round,
@@ -654,17 +625,14 @@ export function answersResult(
   for (const kind of kinds) {
     const entries = bodyEntries(read, kind);
     const isQuestion = kind.spec.id === BUILT_IN_KIND_SPECS.question.id;
-    const isNotice = kind.spec.id === BUILT_IN_KIND_SPECS.notice.id;
     const items = isQuestion
       ? itemsOf(round, kind).slice(0, round.repeat?.index)
-      : isNotice
-        ? ownNoticesOf(round)
-        : itemsOf(round, kind);
+      : itemsOf(round, kind);
     const shown = items.map((item, i) => {
       const result = withApprovalPosted(kind, item, entries[i], approvalPosted);
       return isQuestion ? withBlindProbe(result, round, i, picks) : result;
     });
-    results[kind.spec.id] = withSettledResults(kind, shown, settled, read);
+    results[kind.spec.id] = withSettledResults(kind, shown, settled);
   }
   return {
     outcome,
@@ -745,8 +713,7 @@ function movedProbePicks(
 // `body`, given for the shown `round`, as the saved file holds it: in the
 // index space of the round the agent sent. Each kind's entries move to their
 // sent indexes, each settled item's answer sits at its sent index as
-// answersResult gives it, the comments on the settle notices are dropped, and
-// the blind first picks name the sent questions. `body` itself when the
+// answersResult gives it, and the blind first picks name the sent questions. `body` itself when the
 // reviewer settled nothing. A returned round saves its whole round's
 // answers (wholeOf).
 export function savedBodyOf(
@@ -765,16 +732,11 @@ export function savedBodyOf(
   const saved: Record<string, unknown> = { ...body };
   for (const kind of kinds) {
     const { id, bodyKey } = kind.spec;
-    const entries = bodyEntries(body, kind).filter(isIndexedEntry);
-    if (id === BUILT_IN_KIND_SPECS.notice.id) {
-      const ownCount = ownNoticesOf(round).length;
-      saved[bodyKey] = entries.filter((entry) => entry.index <= ownCount);
-      continue;
-    }
     const own = settled.filter((each) => each.kind === id);
     if (own.length === 0) {
       continue;
     }
+    const entries = bodyEntries(body, kind).filter(isIndexedEntry);
     const indexes = settledIndexesOf(settled, id);
     const placed = [
       ...entries.map((entry) => {
@@ -783,7 +745,7 @@ export function savedBodyOf(
       }),
       ...own.map((each) => ({
         index: each.index,
-        entry: settledResult(kind, each, noticeCommentOf(body, each.notice)),
+        entry: settledResult(kind, each),
       })),
     ];
     saved[bodyKey] = placed
@@ -806,8 +768,7 @@ export function savedBodyOf(
 // A saved body, in the index space of the round the agent sent, read for the
 // shown `round`: every entry carrying `settled_by`, and every entry of an item
 // `round` settles, dropped (so a reviewer's settle never shows as a filled
-// pick), the rest moved to their shown indexes, and each settled answer's
-// `override` given back as its notice's comment. A returned round reads it
+// pick), and the rest moved to their shown indexes. A returned round reads it
 // for its whole round, then keeps the entries of the items it shows.
 export function shownBodyOf(
   kinds: readonly MainItemKind[],
@@ -832,20 +793,6 @@ export function shownBodyOf(
       const index = shownIndexOf(indexes, entry.index);
       return index === null ? [] : [{ ...entry, index }];
     });
-  }
-  const noticeKey = BUILT_IN_KIND_SPECS.notice.bodyKey;
-  for (const each of settled) {
-    const savedEntry = entriesByIndex(raw[round.bodyKeys[each.kind]]).get(
-      each.index,
-    );
-    const override = textOrEmpty(savedEntry?.override);
-    if (override.trim() === '') {
-      continue;
-    }
-    const comments = entriesOf(shown[noticeKey]).filter(
-      (entry) => entry.index !== each.notice,
-    );
-    shown[noticeKey] = [...comments, { index: each.notice, comment: override }];
   }
   const questionIndexes = settledIndexesOf(
     settled,
@@ -1274,21 +1221,6 @@ function settleEntryOf(
   return read as Record<string, unknown>;
 }
 
-// The settled pick as the card words it: the choice's text, the action's
-// label, or both.
-function settledPickText(entry: unknown, result: unknown): string {
-  const actionLabel = isJsonObject(entry)
-    ? textOrEmpty(entry.action_label)
-    : '';
-  const choiceText = isJsonObject(result)
-    ? textOrEmpty(result.choice_text)
-    : '';
-  if (actionLabel === '') {
-    return choiceText;
-  }
-  return choiceText === '' ? actionLabel : `${actionLabel} — ${choiceText}`;
-}
-
 // The item's `title`, or its kind id and number when it has none.
 export function itemTitleOf(
   kind: MainItemKind,
@@ -1301,11 +1233,10 @@ export function itemTitleOf(
 }
 
 // `round` with the items `items` settles answered by the reviewer: each
-// settled item off its kind's list, one Decided notice per settle after the
-// round's own notices, in `items` order, `settled` listing them, and the
-// repeat question and the probes placed on the shown questions, a probe on a
-// settled question dropped. Each notice shows the settle's reason, never its
-// cite. `round` itself when no entry has a `settle`. Throws a RoundError for a
+// settled item off its kind's list and recorded in `settled`, in `items`
+// order, and the repeat question and the probes placed on the shown
+// questions, a probe on a settled question dropped. `round` itself when no
+// entry has a `settle`. Throws a RoundError for a
 // `round` settled already or returned to the user, an entry `itemsNamed`
 // refuses or a settle its item refuses (settleEntryOf), a blank reason only
 // when `options.requireReason` is set: a settle saved before `reason` existed
@@ -1338,29 +1269,14 @@ export function settledRound(
         'before the user answers.',
     });
   }
-  const ownNotices = round.items[BUILT_IN_KIND_SPECS.notice.id] ?? [];
-  const notices: Notice[] = [];
   const settled: SettledItem[] = [];
   for (const named of itemsNamed(kinds, round, settles, 'items')) {
     const { entry, kind, item } = named;
-    const read = settleEntryOf(round, named, options.requireReason);
-    const pick = settledPickText(read, kind.result(item, read));
-    const reason = entry.settle.reason.trim();
-    notices.push({
-      title: `${itemTitleOf(kind, item, entry.index)}: ${pick}`,
-      context:
-        reason === ''
-          ? `Settled in review: ${pick}.`
-          : `Settled in review: ${pick}. ${reason}`,
-      badge: 'Decided',
-      layout: null,
-    });
     settled.push({
       kind: kind.spec.id,
       index: entry.index,
       item,
-      entry: read,
-      notice: ownNotices.length + notices.length,
+      entry: settleEntryOf(round, named, options.requireReason),
     });
   }
   const shownItems: Record<string, readonly unknown[]> = { ...round.items };
@@ -1370,7 +1286,6 @@ export function settledRound(
       (_, i) => !indexes.includes(i + 1),
     );
   }
-  shownItems[BUILT_IN_KIND_SPECS.notice.id] = [...ownNotices, ...notices];
   const questionIndexes = settledIndexesOf(
     settled,
     BUILT_IN_KIND_SPECS.question.id,

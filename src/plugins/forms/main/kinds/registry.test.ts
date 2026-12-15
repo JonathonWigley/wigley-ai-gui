@@ -64,7 +64,6 @@ describe('createKindRegistry', () => {
       new RegExp(`^Item kind "${kind.spec.id}": `),
     );
     expect(ids(registry.kinds())).toEqual([
-      'notice',
       'finding',
       'memory_review',
       'question',
@@ -80,7 +79,6 @@ describe('createKindRegistry', () => {
 
     expect(() => registry.register(pollKind)).toThrow('listener broke');
     expect(ids(registry.kinds())).toEqual([
-      'notice',
       'finding',
       'memory_review',
       'question',
@@ -93,7 +91,6 @@ describe('createKindRegistry', () => {
     registry.register(pollKind);
 
     expect(ids(registry.kinds())).toEqual([
-      'notice',
       'finding',
       'memory_review',
       'question',
@@ -127,7 +124,6 @@ describe('createKindRegistry', () => {
     handle.dispose();
 
     expect(ids(registry.kinds())).toEqual([
-      'notice',
       'finding',
       'memory_review',
       'question',

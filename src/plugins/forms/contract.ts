@@ -16,10 +16,8 @@ import type { KeyedSlotKey } from '../../contracts/state';
 import { NUMBER_KEY_COUNT } from './manifest';
 import type { MemoryReviewResult } from './memory-review';
 
-export type NoticeBadge = 'Applied' | 'Dispatched' | 'Decided';
-
 // The kinds forms itself registers.
-export type BuiltInItemKind = 'notice' | 'finding' | 'question';
+export type BuiltInItemKind = 'finding' | 'question';
 // A registered kind's id (ItemKindSpec.id), a built-in's or a plugin's.
 export type ItemKind = string;
 
@@ -117,14 +115,6 @@ export const QUESTION_KINDS: readonly QuestionKind[] = [
   'unblock',
   'other',
 ];
-
-export interface Notice {
-  title: string;
-  context: string;
-  badge: NoticeBadge;
-  // The layout that draws this item's card, over the round's; null for none.
-  layout: string | null;
-}
 
 // One of a finding's solutions, drawn under the action it sits under.
 export interface FindingChoice {
@@ -286,8 +276,8 @@ export interface Round {
   // layout draws; null for none.
   layout: string | null;
   // Each kind's items by kind id, as main's registered kinds parsed them; a
-  // kind with no items may have no key. The built-ins' items are `Question`,
-  // `Notice` and `Finding`.
+  // kind with no items may have no key. The built-ins' items are `Question`
+  // and `Finding`.
   items: Readonly<Record<ItemKind, readonly unknown[]>>;
   // Each kind's bodyKey as main registered it, so the page writes back the
   // entries of a kind it has no registration for; outside the fingerprint and
@@ -329,15 +319,13 @@ export interface ReturnedRound {
 }
 
 // One item the reviewer settled: `index` is 1-based within `kind` in the
-// round the agent sent, `item` the sent item, `entry` its answer entry as the
-// kind read it with the cite in `notes`, and `notice` the 1-based number of
-// its Decided notice among the shown round's notices.
+// round the agent sent, `item` the sent item, and `entry` its answer entry as
+// the kind read it with the cite in `notes`.
 export interface SettledItem {
   kind: string;
   index: number;
   item: unknown;
   entry: Record<string, unknown>;
-  notice: number;
 }
 
 // One item a reviewing session questions in the user's answers: `index` is
@@ -472,11 +460,6 @@ export interface FindingAnswerEntry extends AnswerEntry {
   recommend_action_label: string;
 }
 
-export interface NoticeComment {
-  index: number;
-  comment: string;
-}
-
 // The saved-round folder under the home, which the marketplace's retro reads.
 export const SAVED_ROUNDS_FOLDER = '.agents/wigley-forms/rounds';
 
@@ -491,7 +474,6 @@ export interface FormBody {
   note: string;
   answers: AnswerEntry[];
   finding_answers: FindingAnswerEntry[];
-  notice_comments: NoticeComment[];
   // A registered kind's entries sit at its bodyKey, and the blind first picks
   // at PROBE_PICKS_BODY_KEY when there are any.
   readonly [bodyKey: string]: unknown;
@@ -523,10 +505,8 @@ export interface AnswerResult {
   notes?: string;
   dont_ask?: true;
   dont_ask_reason?: string;
-  // Both only on an answer the reviewer settled: `override` is the user's
-  // comment on its Decided notice.
+  // Only on an answer the reviewer settled.
   settled_by?: 'reviewer';
-  override?: string;
 }
 
 // `choice` and `choice_text` are the picked choice, 0 and '' for a header
@@ -535,13 +515,6 @@ export interface AnswerResult {
 export interface FindingResult extends AnswerResult {
   action: FindingAction | '';
   took_action_recommendation: boolean;
-}
-
-export interface NoticeResult {
-  index: number;
-  title: string;
-  badge: NoticeBadge;
-  comment?: string;
 }
 
 // The tool result both forms tools return.
@@ -554,7 +527,6 @@ export interface AnswersPayload {
   answers: AnswerResult[];
   memory_reviews: MemoryReviewResult[];
   findings: FindingResult[];
-  notices: NoticeResult[];
   note?: string;
   // Set only when the reviewing session answered through answer_round
   answered_by?: 'reviewer';
@@ -689,8 +661,8 @@ export interface MainItemKind<
   Result = unknown,
 > {
   readonly spec: ItemKindSpec;
-  // Singular, lower case: the error prefix (`Notice 2: `) and the summary
-  // count (`2 notices`).
+  // Singular, lower case: the error prefix (`Question 2: `) and the summary
+  // count (`2 questions`).
   readonly noun: string;
   // The JSON Schema of the ask_round field `spec.argsKey`, built on each call.
   describe(): Readonly<Record<string, unknown>>;
@@ -1025,8 +997,8 @@ export type RoundFinishOutcome = 'submitted' | 'cancelled' | 'closed';
 // `roundShown` fires once when a round joins the page, the rounds open at
 // page load included; a restored draft emits no `answerChanged`.
 // `answerChanged` fires on each change to an answerable kind's answer, its
-// notes and reason text included, never for a notice comment, the round note
-// or a kind registering or leaving; its `status` is the page's, `answered` once the item is responded
+// notes and reason text included, never for the round note or a kind
+// registering or leaving; its `status` is the page's, `answered` once the item is responded
 // (`isResponded`), notes alone included. `roundFinished` fires once when a
 // round leaves the page, for every reason, with the answers it left with.
 // `viewChanged` fires when the view or the active round changes. In one store

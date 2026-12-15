@@ -63,8 +63,8 @@ const SHIP_AND_TIDY_SENT_BACK = sentBack(
 describe('approvalWithoutApproves', () => {
   // Breaks if `approves` is not read, the kind tag is not read, the word
   // match takes an inflection or a `_`-joined word, misses a case, a phrase
-  // across spaces or a punctuated word, reads findings, memory reviews or
-  // notices, numbers questions from 0, sends one refusal per question, or
+  // across spaces or a punctuated word, reads findings or memory reviews,
+  // numbers questions from 0, sends one refusal per question, or
   // refuses a key the memory holds.
   it.each<{
     case: string;
@@ -130,11 +130,8 @@ describe('approvalWithoutApproves', () => {
       problem: SHIP_AND_TIDY_SENT_BACK,
     },
     {
-      case: 'a finding, a memory review and a notice with gated words',
+      case: 'a finding and a memory review with gated words',
       args: {
-        notices: [
-          { title: 'Push done', context: 'Pushed main.', badge: 'Decided' },
-        ],
         memory_reviews: [memoryReview({ title: 'Install first' })],
         findings: [
           {

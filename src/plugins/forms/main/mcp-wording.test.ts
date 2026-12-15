@@ -48,14 +48,6 @@ function question(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function notice(overrides: Record<string, unknown> = {}) {
-  return {
-    title: 'Renamed the stale helper',
-    context: '`_load_cfg` is now `_load_config`. No behaviour changed.',
-    ...overrides,
-  };
-}
-
 function finding(overrides: Record<string, unknown> = {}) {
   return {
     title: 'Stale cache',
@@ -104,10 +96,6 @@ function withQuestion(item: unknown) {
   return { heading: 'H', questions: [item] };
 }
 
-function withNotice(item: unknown) {
-  return { heading: 'H', notices: [item] };
-}
-
 function withFinding(item: unknown) {
   return { heading: 'H', findings: [item] };
 }
@@ -146,15 +134,15 @@ const ERROR_ROWS: ErrorRow[] = [
   // round.ts
   {
     name: 'a list field that is not a list',
-    args: { heading: 'H', notices: 'one item' },
-    expected: "ask_round's notices must be a list of objects.",
+    args: { heading: 'H', findings: 'one item' },
+    expected: "ask_round's findings must be a list of objects.",
   },
   {
     name: 'a call that is not an object',
     args: 'not a dict',
     expected:
       "ask_round takes an object with 'heading', 'overview', 'layout', " +
-      "'cards', 'notices', 'findings', 'memory_reviews', and 'questions'. Each list " +
+      "'cards', 'findings', 'memory_reviews', and 'questions'. Each list " +
       'is optional, but ' +
       'the form needs at least one item.',
   },
@@ -163,7 +151,7 @@ const ERROR_ROWS: ErrorRow[] = [
     args: { heading: 'H', questions: [question()], extra: 1 },
     expected:
       'ask_round got unknown field(s): extra. It takes ' +
-      "'heading', 'overview', 'layout', 'cards', 'notices', 'findings', " +
+      "'heading', 'overview', 'layout', 'cards', 'findings', " +
       "'memory_reviews', and 'questions'.",
   },
   {
@@ -174,8 +162,7 @@ const ERROR_ROWS: ErrorRow[] = [
   {
     name: 'a round with no items',
     args: { heading: 'H' },
-    expected:
-      'ask_round needs at least one notice, finding, memory review or question.',
+    expected: 'ask_round needs at least one finding, memory review or question.',
   },
   {
     name: 'an unknown round layout',
@@ -211,34 +198,6 @@ const ERROR_ROWS: ErrorRow[] = [
     expected:
       "Question 1: 'Naming' has 2 choices; recommend was 5. Use a number " +
       'from 1 to 2.',
-  },
-  // kinds/notice/notice-format.ts
-  {
-    name: 'a notice that is not an object',
-    args: withNotice('x'),
-    expected: 'Notice 1: each notice must be an object.',
-  },
-  {
-    name: 'a notice missing a field',
-    args: withNotice({ title: 'T' }),
-    expected:
-      'Notice 1: missing context. Both fields are required: title, context.',
-  },
-  {
-    name: 'a notice with an unknown field',
-    args: withNotice(notice({ choices: [] })),
-    expected:
-      'Notice 1: unknown field(s) choices. A notice takes only title, ' +
-      'context, and the optional badge and layout; the form draws its own ' +
-      'comment box, and a notice has no choices to describe.',
-  },
-  {
-    name: 'an unknown notice badge',
-    args: withNotice(notice({ badge: 'Done' })),
-    expected:
-      "Notice 1: badge must be one of Applied, Dispatched, Decided, not 'Done'. " +
-      "Use 'Applied' for a fix already landed, 'Dispatched' for one still in " +
-      "flight, and 'Decided' for a decision you took alone.",
   },
   // kinds/question/question-format.ts
   {
@@ -543,7 +502,6 @@ function sampleRound() {
   return parseRound(BUILT_IN_KINDS, {
     heading: 'Cache review',
     overview: 'Reviewing the cache.',
-    notices: [notice()],
     findings: [finding()],
     questions: [question(), question({ title: 'Second' })],
   });
@@ -582,18 +540,6 @@ const ANSWERED: FormBody = {
       recommend_action_label: 'Fix now',
     },
   ],
-  notice_comments: [{ index: 1, comment: 'looks right' }],
-};
-
-const NOTICES_ROUND = parseRound(BUILT_IN_KINDS, {
-  heading: 'Notes',
-  notices: [notice()],
-});
-
-const NOTICE_RESULT = {
-  index: 1,
-  title: 'Renamed the stale helper',
-  badge: 'Applied',
 };
 
 const UNTOUCHED_QUESTIONS = [
@@ -664,7 +610,6 @@ const ANSWERED_LISTS = {
       dont_ask_reason: 'obvious',
     },
   ],
-  notices: [{ ...NOTICE_RESULT, comment: 'looks right' }],
   note: 'All good',
 };
 
@@ -675,7 +620,6 @@ const DRAFT_LISTS = {
   answers: UNTOUCHED_QUESTIONS,
   memory_reviews: [],
   findings: UNTOUCHED_FINDINGS,
-  notices: [NOTICE_RESULT],
 };
 
 const DRAFT_SUMMARY =
@@ -758,14 +702,13 @@ const SETTLED_ANSWER = {
   took_recommendation: false,
   notes: 'D41: a module keeps the name its callers use.',
   settled_by: 'reviewer',
-  override: 'Keep module_a after all.',
 };
 
 function settledResult(outcome: Outcome, reason: RoundReason): RoundResult {
   return {
     outcome,
     reason,
-    results: { notice: [], finding: [], question: [SETTLED_ANSWER] },
+    results: { finding: [], question: [SETTLED_ANSWER] },
     note: '',
     answeredBy: 'user',
   };
@@ -881,7 +824,6 @@ const PAYLOAD_ROWS: PayloadRow[] = [
       answers: [],
       memory_reviews: [],
       findings: [],
-      notices: [],
     },
   },
   // The submitted rows above pin that finishedWaiting 0 adds nothing.
@@ -973,7 +915,6 @@ const PAYLOAD_ROWS: PayloadRow[] = [
       answers: [],
       memory_reviews: [],
       findings: [],
-      notices: [],
     },
   },
   {
@@ -1054,29 +995,6 @@ const PAYLOAD_ROWS: PayloadRow[] = [
           took_action_recommendation: true,
         },
       ],
-      notices: [NOTICE_RESULT],
-    },
-  },
-  {
-    name: 'a submitted notices-only round',
-    payload: () =>
-      roundType.payload(
-        NOTICES_ROUND,
-        'submitted',
-        readFormBody(BUILT_IN_KINDS, NOTICES_ROUND, {}),
-        false,
-        'user',
-        { formId: 'round-1', finishedWaiting: 0 },
-      ),
-    expected: {
-      outcome: 'submitted',
-      round_id: 'round-1',
-      summary: '0 questions: 0 answered, 0 not applicable, 0 untouched.',
-      next: '',
-      answers: [],
-      memory_reviews: [],
-      findings: [],
-      notices: [NOTICE_RESULT],
     },
   },
   // Breaks if a rework carries answers, drops or moves its rework, or reads
@@ -1097,7 +1015,6 @@ const PAYLOAD_ROWS: PayloadRow[] = [
       answers: [],
       memory_reviews: [],
       findings: [],
-      notices: [],
       rework: REWORK,
     },
   },
@@ -1123,7 +1040,6 @@ const PAYLOAD_ROWS: PayloadRow[] = [
       answers: [],
       memory_reviews: [],
       findings: [],
-      notices: [],
       rework: FORM_REWORK,
     },
   },
@@ -1147,7 +1063,6 @@ const PAYLOAD_ROWS: PayloadRow[] = [
       answers: [],
       memory_reviews: [],
       findings: [],
-      notices: [],
       rework: MIXED_REWORK,
     },
   },
@@ -1171,7 +1086,6 @@ const PAYLOAD_ROWS: PayloadRow[] = [
       answers: [SETTLED_ANSWER],
       memory_reviews: [],
       findings: [],
-      notices: [],
     },
   },
   {
@@ -1194,7 +1108,6 @@ const PAYLOAD_ROWS: PayloadRow[] = [
       answers: [SETTLED_ANSWER],
       memory_reviews: [],
       findings: [],
-      notices: [],
     },
   },
 ];

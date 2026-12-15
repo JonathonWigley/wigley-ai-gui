@@ -6,7 +6,6 @@ import {
   type FindingAnswerEntry,
   type FormBody,
   type MainItemKind,
-  type Notice,
   normalizeProbePicks,
   PROBE_PICKS_BODY_KEY,
   type Question,
@@ -77,14 +76,6 @@ function lookQuestion(overrides: Record<string, unknown> = {}) {
   });
 }
 
-function notice(overrides: Record<string, unknown> = {}) {
-  return {
-    title: 'Renamed the stale helper',
-    context: '`_load_cfg` is now `_load_config`. No behaviour changed.',
-    ...overrides,
-  };
-}
-
 function finding(overrides: Record<string, unknown> = {}) {
   return {
     title: 'Stale cache',
@@ -141,7 +132,6 @@ function body(answers: AnswerEntry[], extra: Partial<FormBody> = {}): FormBody {
     answers,
     memory_review_answers: [],
     finding_answers: [],
-    notice_comments: [],
     ...extra,
   };
 }
@@ -153,12 +143,11 @@ function roundOf(count: number, overrides: Record<string, unknown> = {}) {
   });
 }
 
-// A round of every built-in kind with every field explicit, so no default
-// joins its fingerprint.
+// A finding and a question with every field explicit, so no default joins
+// the round's fingerprint.
 const ALL_KINDS_ARGS = {
   heading: 'Ignored',
   overview: 'Ignored',
-  notices: [{ title: 'Renamed', context: 'done', badge: 'Applied' }],
   findings: [
     {
       title: 'Leak',
@@ -203,7 +192,6 @@ function parseBuiltIn(args: unknown) {
   return {
     ...round,
     questions: (round.items.question ?? []) as Question[],
-    notices: (round.items.notice ?? []) as Notice[],
     findings: (round.items.finding ?? []) as Finding[],
   };
 }
@@ -218,7 +206,7 @@ describe('parseRound', () => {
     });
 
     expect(Object.keys(round.items)).toEqual(kinds.map((kind) => kind.spec.id));
-    expect(round.items.notice).toEqual([]);
+    expect(round.items.finding).toEqual([]);
     expect(round.bodyKeys).toEqual(
       Object.fromEntries(
         kinds.map((kind) => [kind.spec.id, kind.spec.bodyKey]),
@@ -280,7 +268,7 @@ describe('parseRound', () => {
       const message = roundError(args);
 
       expect(message).toContain(
-        "'heading', 'overview', 'layout', 'cards', 'notices', 'findings', " +
+        "'heading', 'overview', 'layout', 'cards', 'findings', " +
           "'memory_reviews', and 'questions'",
       );
     },
@@ -294,6 +282,18 @@ describe('parseRound', () => {
     });
 
     expect(message).toContain('extra');
+  });
+
+  // Breaks if a `notices` list parses again: parseRound reads a live call and
+  // a saved form's args alike, so a form saved with one must stay unreadable.
+  it('refuses a notices list, live or saved, as an unknown field', () => {
+    const message = roundError({
+      heading: 'H',
+      questions: [question()],
+      notices: [{ title: 'Renamed', context: 'done' }],
+    });
+
+    expect(message).toContain('got unknown field(s): notices.');
   });
 
   it('refuses an empty heading', () => {
@@ -328,7 +328,7 @@ describe('parseRound', () => {
     expect(message).toContain('overview');
   });
 
-  it.each(['notices', 'findings', 'questions'])(
+  it.each(['findings', 'questions'])(
     'refuses %s that are not a list',
     (key) => {
       expect(roundError({ heading: 'H', [key]: 'one item' })).toContain(key);
@@ -422,70 +422,22 @@ describe('parseRound', () => {
 
     expect(parsed).toBe(outcome);
   });
-});
-
-describe('parseRound with notices', () => {
-  it('parses notices alone, with no questions', () => {
-    const round = parseBuiltIn({
-      heading: 'H',
-      notices: [notice()],
-    });
-
-    expect(round.questions).toEqual([]);
-    expect(round.notices.map((each) => each.title)).toEqual([
-      'Renamed the stale helper',
-    ]);
-  });
-
-  it('parses notices and questions together', () => {
-    const round = parseBuiltIn({
-      heading: 'H',
-      questions: [question()],
-      notices: [notice(), notice({ title: 'Second fix' })],
-    });
-
-    expect(round.questions).toHaveLength(1);
-    expect(round.notices[1].title).toBe('Second fix');
-  });
-
-  it('reads omitted or null notices and questions as none', () => {
-    expect(
-      parseBuiltIn({ heading: 'H', questions: [question()] }).notices,
-    ).toEqual([]);
-    expect(
-      parseBuiltIn({
-        heading: 'H',
-        questions: null,
-        notices: [notice()],
-      }).questions,
-    ).toEqual([]);
-  });
 
   it.each([
-    [{ heading: 'H', questions: [], notices: [] }],
+    [{ heading: 'H', questions: [] }],
     [{ heading: 'H' }],
-    [{ heading: 'H', questions: [], findings: [], notices: [] }],
+    [{ heading: 'H', questions: [], findings: [], memory_reviews: [] }],
   ])('refuses a round with no item of any kind (%j)', (args) => {
-    expect(roundError(args)).toMatch(/notice.*finding.*question/);
-  });
-
-  it.each(['Dispatched', 'Decided'])('accepts the %s badge', (badge) => {
-    const round = parseBuiltIn({
-      heading: 'H',
-      notices: [notice({ badge })],
-    });
-
-    expect(round.notices[0].badge).toBe(badge);
+    expect(roundError(args)).toMatch(/finding.*memory review.*question/);
   });
 });
 
 describe('parseRound with findings', () => {
-  it('parses findings beside questions and notices, in their own array', () => {
+  it('parses findings beside questions, in their own array', () => {
     const round = parseBuiltIn({
       heading: 'H',
       questions: [question()],
       findings: [finding()],
-      notices: [notice()],
     });
 
     expect(round.findings[0].title).toBe('Stale cache');
@@ -496,9 +448,7 @@ describe('parseRound with findings', () => {
     });
     expect(round.findings[0].actionReasons).toEqual({});
     expect(round.findings[0].layout).toBeNull();
-    expect(round.notices[0].layout).toBeNull();
     expect(round.questions).toHaveLength(1);
-    expect(round.notices).toHaveLength(1);
   });
 
   it('parses findings alone', () => {
@@ -509,7 +459,6 @@ describe('parseRound with findings', () => {
 
     expect(round.findings).toHaveLength(1);
     expect(round.questions).toEqual([]);
-    expect(round.notices).toEqual([]);
   });
 
   it('reads omitted or null findings as none', () => {
@@ -562,7 +511,6 @@ describe('requireKnownLayouts', () => {
       layout: 'compact',
       questions: [question({ layout: 'default' })],
       findings: [finding({ layout: 'compact' })],
-      notices: [notice()],
     });
 
     expect(() =>
@@ -589,7 +537,7 @@ describe('requireKnownLayouts', () => {
     const message = layoutError({
       heading: 'H',
       layout: 'wide',
-      notices: [notice({ layout: 'dense' })],
+      findings: [finding({ layout: 'dense' })],
     });
 
     expect(message).toMatch(/^ask_round.*'wide'/);
@@ -736,22 +684,6 @@ describe('readFormBody', () => {
     },
   );
 
-  it('reads notice comments by index and gives an absent one an empty comment', () => {
-    const round = parseRound(BUILT_IN_KINDS, {
-      heading: 'H',
-      notices: [notice(), notice({ title: 'Second' })],
-    });
-
-    const read = readFormBody(BUILT_IN_KINDS, round, {
-      notice_comments: [{ index: 2, comment: 'check this' }],
-    });
-
-    expect(read.notice_comments).toEqual([
-      { index: 1, comment: '' },
-      { index: 2, comment: 'check this' },
-    ]);
-  });
-
   it.each([
     {
       name: 'a follow_up choice as Plan it',
@@ -858,8 +790,7 @@ describe('readFormBody', () => {
       '"memory_review_answers":[],' +
       '"finding_answers":[{"index":1,"choice":1,"not_applicable":false,' +
       '"notes":"","dont_ask":false,"dont_ask_reason":"","action":"fix_now",' +
-      '"action_label":"Fix now","recommend_action_label":"Fix now"}],' +
-      '"notice_comments":[{"index":1,"comment":"ok"}]}';
+      '"action_label":"Fix now","recommend_action_label":"Fix now"}]}';
 
     expect(
       JSON.stringify(readFormBody(BUILT_IN_KINDS, round, JSON.parse(text))),
@@ -1033,7 +964,6 @@ describe('roundType.payload', () => {
       ],
       memory_reviews: [],
       findings: [],
-      notices: [],
     });
   });
 
@@ -1498,14 +1428,6 @@ describe('roundType.payload findings', () => {
       summary: '1 finding: 0 answered, 0 not applicable, 1 untouched.',
     },
     {
-      shape: 'notices alone, 0 questions',
-      args: { heading: 'H', notices: [notice()] },
-      outcome: 'submitted',
-      answers: [],
-      findingAnswers: [],
-      summary: '0 questions: 0 answered, 0 not applicable, 0 untouched.',
-    },
-    {
       shape: 'a findings draft, still open',
       args: { heading: 'H', findings: [finding()] },
       outcome: 'draft',
@@ -1671,107 +1593,6 @@ describe('roundType.payload finding actions', () => {
   });
 });
 
-describe('roundType.payload notices', () => {
-  function roundWithNotices(noticeCount: number) {
-    return parseRound(BUILT_IN_KINDS, {
-      heading: 'H',
-      questions: [question()],
-      notices: Array.from({ length: noticeCount }, (_, n) =>
-        notice({ title: `Fix ${n}` }),
-      ),
-    });
-  }
-
-  it('gives an uncommented notice no comment key', () => {
-    const payload = roundType.payload(
-      roundWithNotices(2),
-      'submitted',
-      body([]),
-      false,
-      'user',
-      { formId: 'round-1', finishedWaiting: 0 },
-    );
-
-    expect(payload.notices).toEqual([
-      { index: 1, title: 'Fix 0', badge: 'Applied' },
-      { index: 2, title: 'Fix 1', badge: 'Applied' },
-    ]);
-  });
-
-  it('carries each comment on its own notice', () => {
-    const payload = roundType.payload(
-      roundWithNotices(2),
-      'submitted',
-      body([], {
-        notice_comments: [
-          { index: 1, comment: 'looks fine' },
-          { index: 2, comment: 'please double check this one' },
-        ],
-      }),
-      false,
-      'user',
-      { formId: 'round-1', finishedWaiting: 0 },
-    );
-
-    expect(payload.notices.map((each) => each.comment)).toEqual([
-      'looks fine',
-      'please double check this one',
-    ]);
-  });
-
-  it('echoes a Decided badge', () => {
-    const round = parseRound(BUILT_IN_KINDS, {
-      heading: 'H',
-      notices: [notice({ title: 'Kept it in config', badge: 'Decided' })],
-    });
-
-    expect(
-      roundType.payload(round, 'submitted', body([]), false, 'user', {
-        formId: 'round-1',
-        finishedWaiting: 0,
-      }).notices,
-    ).toEqual([{ index: 1, title: 'Kept it in config', badge: 'Decided' }]);
-  });
-
-  it('never counts a notice in the answers or the summary', () => {
-    const payload = roundType.payload(
-      roundWithNotices(3),
-      'submitted',
-      body([answer({ choice: 1 })], {
-        notice_comments: [{ index: 1, comment: 'a comment' }],
-      }),
-      false,
-      'user',
-      { formId: 'round-1', finishedWaiting: 0 },
-    );
-
-    expect(payload.answers).toHaveLength(1);
-    expect(payload.summary).toBe(
-      '1 question: 1 answered, 0 not applicable, 0 untouched.',
-    );
-  });
-
-  it('submits a notices-alone round with an empty answers list', () => {
-    const round = parseRound(BUILT_IN_KINDS, {
-      heading: 'H',
-      notices: [notice()],
-    });
-
-    const payload = roundType.payload(
-      round,
-      'submitted',
-      body([]),
-      false,
-      'user',
-      { formId: 'round-1', finishedWaiting: 0 },
-    );
-
-    expect(payload.outcome).toBe('submitted');
-    expect(payload.answers).toEqual([]);
-    expect(payload.notices[0]).not.toHaveProperty('comment');
-  });
-});
-
 describe('roundType.payload free text', () => {
   function entryFor(entry: Partial<AnswerEntry>) {
     return roundType.payload(
@@ -1851,7 +1672,6 @@ describe('fingerprint', () => {
       heading: 'H',
       overview: 'O',
       questions: [question(BASE_QUESTION)],
-      notices: [{ title: 'Renamed', context: 'done' }],
       ...overrides,
     };
   }
@@ -1980,11 +1800,11 @@ describe('fingerprint', () => {
           BUILT_IN_KINDS,
           parseRound(
             BUILT_IN_KINDS,
-            args({ questions: [question(tagged)], notices: [] }),
+            args({ questions: [question(tagged)] }),
           ),
         ),
       ).toBe(
-        '56624f6db3c22a5e6fb81207c85d247e1ec9e920364a03263f46d2d6afc00ffb',
+        'd36ceea188fd21852c644de4ade782b0745c239f28e78db513989fd96fd3e3ad',
       );
     },
   );
@@ -1995,7 +1815,7 @@ describe('fingerprint', () => {
         BUILT_IN_KINDS,
         parseRound(BUILT_IN_KINDS, { heading: 'H', findings: [finding()] }),
       ),
-    ).toBe('fc3a3a26e21f0c6e85e8ad1f4d000380e032b3b52e3bc6b2ffae5226034e77b1');
+    ).toBe('80c92ca639fd0c23b5c1d37f57261c8eaa6cacd644d99edda3a94da681f10d20');
   });
 
   it('hashes a finding with no proof apart from one with proof', () => {
@@ -2032,7 +1852,6 @@ describe('fingerprint', () => {
     const laidOut = args({
       layout: 'compact',
       questions: [question({ ...BASE_QUESTION, layout: 'compact' })],
-      notices: [{ title: 'Renamed', context: 'done', layout: 'compact' }],
       findings: [finding({ layout: 'compact' })],
     });
 
@@ -2095,15 +1914,6 @@ describe('fingerprint', () => {
     );
   });
 
-  it('counts the notices', () => {
-    expect(
-      fingerprint(
-        BUILT_IN_KINDS,
-        parseRound(BUILT_IN_KINDS, args({ notices: [] })),
-      ),
-    ).not.toBe(fingerprint(BUILT_IN_KINDS, parseRound(BUILT_IN_KINDS, args())));
-  });
-
   it("equals Python's json.dumps hash for the same round", () => {
     const round = parseRound(BUILT_IN_KINDS, {
       heading: 'Ignored heading',
@@ -2119,14 +1929,10 @@ describe('fingerprint', () => {
           rationale: 'r',
         },
       ],
-      notices: [
-        { title: 'Renamed', context: 'done' },
-        { title: 'Kept it', context: 'one line', badge: 'Decided' },
-      ],
     });
 
     expect(fingerprint(BUILT_IN_KINDS, round)).toBe(
-      '58960c3e13b904b5bdbb945f76fd021f79b7c68c104678715b269021f13677a7',
+      '38d5f8c23dd7ec18d7594fd093e151f8e8939cc7974648281510962cbf28b8ef',
     );
   });
 
@@ -2136,15 +1942,15 @@ describe('fingerprint', () => {
     {
       case: 'as written',
       overrides: {},
-      hash: '9d2a6bcc16872111817bb133ca6884d80cac3374686004c367e408207b52b598',
+      hash: 'f7be129b16b6f37f16f56e7bdae0b8471dc72aeaa53ea589814ed4e3cceaa634',
     },
     {
       case: 'with no findings',
       overrides: { findings: [] },
-      hash: '11c9cd9ef9ccd6280164980a1ef91d1e45f8bf2cc27cf035526c83b6bb911412',
+      hash: '16d72161f4dfbcb16439a566834aa8e2e0a4e79c0db555fc26a9107c2b1e6d47',
     },
   ])(
-    'pins a round of all three kinds to the hash saved files hold ($case)',
+    'pins a round of findings and questions to the hash saved files hold ($case)',
     ({ overrides, hash }) => {
       const round = parseRound(BUILT_IN_KINDS, {
         ...ALL_KINDS_ARGS,
@@ -2161,7 +1967,7 @@ describe('fingerprint', () => {
     const round = parseRound(reordered, ALL_KINDS_ARGS);
 
     expect(fingerprint(reordered, round)).toBe(
-      '9d2a6bcc16872111817bb133ca6884d80cac3374686004c367e408207b52b598',
+      'f7be129b16b6f37f16f56e7bdae0b8471dc72aeaa53ea589814ed4e3cceaa634',
     );
   });
 });
@@ -2215,14 +2021,6 @@ describe('autoAnsweredPayload', () => {
         took_recommendation: true,
         took_action_recommendation: true,
       },
-    },
-    {
-      name: 'a notice',
-      args: {
-        notices: [notice(), notice({ title: 'Second', badge: 'Decided' })],
-      },
-      item: (payload: AnswersPayload) => payload.notices[1],
-      expected: { index: 2, title: 'Second', badge: 'Decided' },
     },
   ])(
     "takes every item's recommendation ($name)",
@@ -2292,7 +2090,6 @@ describe('roundType.noFormPayload', () => {
     expect(payload.outcome).toBe('no_round');
     expect(payload.answers).toEqual([]);
     expect(payload.findings).toEqual([]);
-    expect(payload.notices).toEqual([]);
     expect(payload.next).toContain('ask_round');
   });
 });
@@ -2325,8 +2122,7 @@ describe('roundType.handedBackPayload', () => {
   });
 });
 
-// Questions A, B and C, a notice and the finding `Cache key`, as a reviewer
-// holds them: C drawn blind, and the repeat question (A again) after C.
+// Questions A, B and C and the finding `Cache key`, as a reviewer holds them: C drawn blind, and the repeat question (A again) after C.
 // Parsed inside each test: the finding's origin registers only then.
 function heldRound(): Round {
   const round = parseRound(BUILT_IN_KINDS, {
@@ -2336,7 +2132,6 @@ function heldRound(): Round {
       question({ title: 'B', choices: ['b1', 'b2'] }),
       question({ title: 'C' }),
     ],
-    notices: [notice()],
     findings: [
       finding({
         title: 'Cache key',
@@ -2451,25 +2246,23 @@ describe('round results', () => {
   });
 
   // Breaks if a settled answer lands at its shown index, loses settled_by,
-  // drops or misplaces override, carries a probe, keeps an index from the
-  // shown round, or the settle notice joins the notices.
+  // gains a field its kind's result lacks, carries a probe, or keeps an index
+  // from the shown round.
   it.each<{
     case: string;
     settles: ReviewedItem[];
     answers: AnswerEntry[];
-    noticeComments: FormBody['notice_comments'];
     kind: string;
     at: number;
     expected: Record<string, unknown>;
   }>([
     {
-      case: 'a question, no comment',
+      case: 'a question',
       settles: [SETTLE_B],
       answers: [
         answer({ index: 1, choice: 1 }),
         answer({ index: 2, choice: 2 }),
       ],
-      noticeComments: [],
       kind: 'question',
       at: 1,
       expected: {
@@ -2481,28 +2274,6 @@ describe('round results', () => {
         took_recommendation: false,
         notes: 'R30.4',
         settled_by: 'reviewer',
-      },
-    },
-    {
-      case: 'a question, its notice commented',
-      settles: [SETTLE_B],
-      answers: [
-        answer({ index: 1, choice: 1 }),
-        answer({ index: 2, choice: 2 }),
-      ],
-      noticeComments: [{ index: 2, comment: 'No' }],
-      kind: 'question',
-      at: 1,
-      expected: {
-        index: 2,
-        title: 'B',
-        status: 'answered',
-        choice: 2,
-        choice_text: 'b2',
-        took_recommendation: false,
-        notes: 'R30.4',
-        settled_by: 'reviewer',
-        override: 'No',
       },
     },
     {
@@ -2515,7 +2286,6 @@ describe('round results', () => {
         },
       ],
       answers: [],
-      noticeComments: [],
       kind: 'finding',
       at: 0,
       expected: {
@@ -2541,7 +2311,6 @@ describe('round results', () => {
         },
       ],
       answers: [answer({ index: 3, choice: 2 })],
-      noticeComments: [],
       kind: 'question',
       at: 2,
       expected: {
@@ -2557,7 +2326,7 @@ describe('round results', () => {
     },
   ])(
     'answersResult_Settled_SplicesAtTheSentIndex: $case',
-    ({ settles, answers, noticeComments, kind, at, expected }) => {
+    ({ settles, answers, kind, at, expected }) => {
       const shown = settledRound(
         BUILT_IN_KINDS,
         heldRound(),
@@ -2569,7 +2338,7 @@ describe('round results', () => {
         BUILT_IN_KINDS,
         shown,
         'submitted',
-        body(answers, { notice_comments: noticeComments }),
+        body(answers),
         false,
         'user',
       );
@@ -2583,15 +2352,13 @@ describe('round results', () => {
       expect(
         results.question?.map((each) => (each as { index: number }).index),
       ).toEqual([1, 2, 3]);
-      expect(results.notice).toHaveLength(1);
     },
   );
 });
 
 describe('saved bodies of a settled round', () => {
   // Breaks if a shown entry keeps its shown index in the file, the settled
-  // answer is missing or unmarked, the settle notice's comment is saved as a
-  // notice comment, or a first pick names the shown question.
+  // answer is missing or unmarked, or a first pick names the shown question.
   it('savedBodyOf_Settled_HoldsTheSentIndexes', () => {
     const shown = settledRound(
       BUILT_IN_KINDS,
@@ -2605,25 +2372,18 @@ describe('saved bodies of a settled round', () => {
         answer({ index: 2, choice: 2 }),
         answer({ index: 3, choice: 1 }),
       ],
-      {
-        notice_comments: [
-          { index: 1, comment: '' },
-          { index: 2, comment: 'No' },
-        ],
-        [PROBE_PICKS_BODY_KEY]: [{ index: 1, first_pick: 2 }],
-      },
+      { [PROBE_PICKS_BODY_KEY]: [{ index: 1, first_pick: 2 }] },
     );
 
     const saved = savedBodyOf(BUILT_IN_KINDS, shown, shownBody);
 
     expect(saved.answers).toMatchObject([
       { index: 1, choice: 1 },
-      { index: 2, choice: 2, settled_by: 'reviewer', override: 'No' },
+      { index: 2, choice: 2, settled_by: 'reviewer' },
       { index: 3, choice: 2 },
       { index: 4, choice: 1 },
     ]);
     expect(saved.answers[0]).not.toHaveProperty('settled_by');
-    expect(saved.notice_comments).toEqual([{ index: 1, comment: '' }]);
     expect(saved[PROBE_PICKS_BODY_KEY]).toEqual([{ index: 2, first_pick: 2 }]);
   });
 
@@ -2635,9 +2395,8 @@ describe('saved bodies of a settled round', () => {
   });
 
   // Breaks if a settled answer reaches the shown form as a filled pick, an
-  // entry stays at its sent index, a first pick is not moved back, an
-  // override does not come back as its notice's comment, or a re-sent form
-  // pre-fills a reviewer's settle.
+  // entry stays at its sent index, a first pick is not moved back, or a
+  // re-sent form pre-fills a reviewer's settle.
   it.each<{
     case: string;
     shownBody: FormBody;
@@ -2667,22 +2426,6 @@ describe('saved bodies of a settled round', () => {
       }),
       readAgainst: 'shown',
       expected: { [PROBE_PICKS_BODY_KEY]: [{ index: 1, first_pick: 2 }] },
-    },
-    {
-      case: "a commented settle's override as its notice's comment",
-      shownBody: body([], {
-        notice_comments: [
-          { index: 1, comment: 'own' },
-          { index: 2, comment: 'No' },
-        ],
-      }),
-      readAgainst: 'shown',
-      expected: {
-        notice_comments: [
-          { index: 1, comment: 'own' },
-          { index: 2, comment: 'No' },
-        ],
-      },
     },
     {
       case: 'a pre-fill read against the sent round, the settle dropped',
@@ -2718,16 +2461,14 @@ describe('saved bodies of a settled round', () => {
   );
 
   // Breaks if a replay from the saved file loses the settle: the answer at
-  // B's index must come back settled, with the user's override.
+  // B's index must come back settled.
   it('answersResult_Replay_KeepsTheSettle', () => {
     const sent = heldRound();
     const shown = settledRound(BUILT_IN_KINDS, sent, [SETTLE_B], LIVE_CALL);
     const saved = savedBodyOf(
       BUILT_IN_KINDS,
       shown,
-      body([answer({ index: 1, choice: 1 }), answer({ index: 2, choice: 2 })], {
-        notice_comments: [{ index: 2, comment: 'No' }],
-      }),
+      body([answer({ index: 1, choice: 1 }), answer({ index: 2, choice: 2 })]),
     );
 
     const replayed = settledRound(
@@ -2747,15 +2488,68 @@ describe('saved bodies of a settled round', () => {
 
     expect(results.question).toMatchObject([
       { index: 1, choice: 1 },
-      { index: 2, choice: 2, settled_by: 'reviewer', override: 'No' },
+      { index: 2, choice: 2, settled_by: 'reviewer' },
       { index: 3, choice: 2 },
     ]);
+  });
+
+  // Breaks if a file saved while a settle still showed on the form stops
+  // reopening, shows the settled item again, or lets its settled answer's
+  // `override` or its body's `notice_comments` reach the draft or the answers.
+  it('payload_OldSavedFile_DropsOverrideAndNoticeComments', () => {
+    const saved = {
+      note: '',
+      answers: [
+        { index: 1, choice: 1 },
+        {
+          index: 2,
+          choice: 2,
+          notes: 'R30.4',
+          settled_by: 'reviewer',
+          override: 'No',
+        },
+        { index: 3, choice: 2 },
+        { index: 4, choice: 1 },
+      ],
+      notice_comments: [
+        { index: 1, comment: 'own' },
+        { index: 2, comment: 'No' },
+      ],
+    };
+
+    const reopened = settledRound(
+      BUILT_IN_KINDS,
+      heldRound(),
+      [SETTLE_B],
+      SAVED_REPLAY,
+    );
+    const draft = shownBodyOf(BUILT_IN_KINDS, reopened, saved);
+    const payload = roundType.payload(
+      reopened,
+      'submitted',
+      draft,
+      false,
+      'user',
+      { formId: 'round-1', finishedWaiting: 0 },
+    );
+
+    expect(
+      reopened.items.question?.map((each) => (each as Question).title),
+    ).toEqual(['A', 'C', 'A']);
+    expect(draft).not.toHaveProperty('notice_comments');
+    expect(payload.answers).toMatchObject([
+      { index: 1, title: 'A', choice: 1 },
+      { index: 2, title: 'B', choice: 2, settled_by: 'reviewer' },
+      { index: 3, title: 'C', choice: 2 },
+    ]);
+    expect(payload.answers[1]).not.toHaveProperty('override');
+    expect(payload).not.toHaveProperty('notices');
   });
 });
 
 describe('a returned round', () => {
   // heldRound with B settled, as the user saw it: questions A, C and the
-  // repeat (A again), the own notice and B's settle notice, and the finding.
+  // repeat (A again), and the finding.
   const shownOf = () =>
     settledRound(BUILT_IN_KINDS, heldRound(), [SETTLE_B], LIVE_CALL);
   // The callouts on C and the finding, in the settled round's numbers.
@@ -2774,10 +2568,6 @@ describe('a returned round', () => {
       {
         note: 'first',
         finding_answers: [findingAnswer({ index: 1, not_applicable: true })],
-        notice_comments: [
-          { index: 1, comment: 'own' },
-          { index: 2, comment: 'No' },
-        ],
         [PROBE_PICKS_BODY_KEY]: [{ index: 1, first_pick: 2 }],
       },
     );
@@ -2792,9 +2582,9 @@ describe('a returned round', () => {
   const returnedOf = () =>
     returnedRound(BUILT_IN_KINDS, shownOf(), firstBody(), CALLOUTS);
 
-  // Breaks if the returned round shows an item no callout names, a notice,
-  // the repeat question or the blind draw, keeps a callout's whole-round
-  // number, or loses the overview line.
+  // Breaks if the returned round shows an item no callout names, the repeat
+  // question or the blind draw, keeps a callout's whole-round number, or
+  // loses the overview line.
   it('returnedRound_ShowsOnlyTheCalledOutItems', () => {
     const returned = returnedOf();
 
@@ -2802,7 +2592,6 @@ describe('a returned round', () => {
       returned.items.question?.map((each) => (each as Question).title),
     ).toEqual(['C']);
     expect(returned.items.finding).toHaveLength(1);
-    expect(returned.items.notice).toEqual([]);
     expect(returned.callouts).toEqual([
       { kind: 'question', index: 1, text: 'Why C?' },
       { kind: 'finding', index: 1, text: 'Why n/a?' },
@@ -2837,26 +2626,23 @@ describe('a returned round', () => {
     expect(draft.finding_answers).toMatchObject([
       { index: 1, not_applicable: true },
     ]);
-    expect(draft.notice_comments).toEqual([]);
   });
 
-  // Breaks if a held-back answer, a notice comment, the settle's override
-  // or a first pick is lost from the file, or an answer lands at a returned
-  // round's index.
+  // Breaks if a held-back answer, the settle or a first pick is lost from
+  // the file, or an answer lands at a returned round's index.
   it('savedBodyOf_Returned_HoldsTheWholeAnswerSet', () => {
     const saved = savedBodyOf(BUILT_IN_KINDS, returnedOf(), secondBody());
 
     expect(saved.note).toBe('second');
     expect(saved.answers).toMatchObject([
       { index: 1, choice: 1, notes: 'a' },
-      { index: 2, choice: 2, settled_by: 'reviewer', override: 'No' },
+      { index: 2, choice: 2, settled_by: 'reviewer' },
       { index: 3, choice: 1 },
       { index: 4, choice: 1 },
     ]);
     expect(saved.finding_answers).toMatchObject([
       { index: 1, choice: 2, action: 'fix_now' },
     ]);
-    expect(saved.notice_comments).toEqual([{ index: 1, comment: 'own' }]);
     expect(saved[PROBE_PICKS_BODY_KEY]).toEqual([{ index: 2, first_pick: 2 }]);
   });
 
@@ -2879,7 +2665,6 @@ describe('a returned round', () => {
       { index: 3, title: 'C', choice: 1 },
     ]);
     expect(results.finding).toMatchObject([{ index: 1, choice: 2 }]);
-    expect(results.notice).toHaveLength(1);
   });
 
   // Breaks if a reopen from the saved file shows other items, other
@@ -3023,7 +2808,6 @@ describe('reviewedRound', () => {
           ],
         }),
       ],
-      notices: [notice()],
       memory_reviews: [memoryReview()],
     });
   const shownQuestion = (round: Round) =>
@@ -3115,11 +2899,6 @@ describe('reviewedRound', () => {
       case: "a finding's rationale",
       items: [{ kind: 'finding', index: 1, rationale: 'x' }],
       text: 'Finding 1: unknown field(s) rationale.',
-    },
-    {
-      case: "a notice's recommend",
-      items: [{ kind: 'notice', index: 1, recommend: 1 }],
-      text: 'Notice 1: unknown field(s) recommend.',
     },
     {
       case: 'a memory review recommend 3 with no replacement',
@@ -3219,7 +2998,6 @@ describe('fingerprintContent', () => {
         args: finding({ action_reasons: { follow_up: 'Later is fine.' } }),
       },
     ],
-    notice: [{ name: 'notice', args: notice({ badge: 'Decided' }) }],
     memory_review: [
       { name: 'memory review', args: memoryReview() },
       {
@@ -3279,7 +3057,6 @@ describe('approvesAnyChoice', () => {
       approves: false,
     },
     { case: 'a finding', id: 'finding', args: finding(), approves: false },
-    { case: 'a notice', id: 'notice', args: notice(), approves: false },
     {
       case: 'a memory review',
       id: 'memory_review',
@@ -3320,11 +3097,18 @@ describe('settledRound', () => {
     });
   }
 
+  // The built-ins and a poll kind the user does not answer.
+  const UNANSWERED_POLL_KINDS: readonly MainItemKind[] = [
+    ...BUILT_IN_KINDS,
+    { ...pollKind, spec: { ...pollKind.spec, answerable: false } },
+  ];
+
   // Breaks if any one refusal is dropped, so a settle the user alone may
   // answer, one that answers nothing, or a second settling of a shown round
   // reaches the shown form. A row with no `path` is refused at its item.
   it.each<{
     case: string;
+    kinds?: readonly MainItemKind[];
     round?: () => Round;
     item: ReviewedItem;
     kind?: string;
@@ -3346,13 +3130,16 @@ describe('settledRound', () => {
         'round as sent.',
     },
     {
-      case: 'a notice',
+      case: 'a kind the user does not answer',
+      kinds: UNANSWERED_POLL_KINDS,
+      round: () =>
+        parseRound(UNANSWERED_POLL_KINDS, { heading: 'H', polls: [POLL] }),
       item: {
-        kind: 'notice',
+        kind: 'poll',
         index: 1,
         settle: { choice: 1, cite: 'R1', reason: REASON },
       },
-      kind: 'notice',
+      kind: 'poll',
       problem: 'takes no settle.',
     },
     {
@@ -3476,34 +3263,36 @@ describe('settledRound', () => {
       kind: 'finding',
       problem: 'has a settle that answers nothing: pick a choice the item has.',
     },
-  ])('settledRound_Refuses: $case', ({ round, item, kind, path, problem }) => {
-    const held = (round ?? heldRound)();
+  ])(
+    'settledRound_Refuses: $case',
+    ({ kinds = BUILT_IN_KINDS, round, item, kind, path, problem }) => {
+      const held = (round ?? heldRound)();
 
-    let refusal: unknown = null;
-    try {
-      settledRound(BUILT_IN_KINDS, held, [item], LIVE_CALL);
-    } catch (error) {
-      refusal = error;
-    }
+      let refusal: unknown = null;
+      try {
+        settledRound(kinds, held, [item], LIVE_CALL);
+      } catch (error) {
+        refusal = error;
+      }
 
-    expect(refusal).toBeInstanceOf(RoundError);
-    expect(refusal).toMatchObject({
-      path: path ?? { at: 'item', kind, number: item.index },
-      problem,
-    });
-  });
+      expect(refusal).toBeInstanceOf(RoundError);
+      expect(refusal).toMatchObject({
+        path: path ?? { at: 'item', kind, number: item.index },
+        problem,
+      });
+    },
+  );
 
-  // Breaks if a settled item stays on the form, its notice is worded from
-  // the raw action id, shows the cite or lands out of order, or the repeat
-  // question or a probe keeps its sent index.
+  // Breaks if a settled item stays on the form, a settle adds a kind to the
+  // shown round, the settles are recorded out of the order sent, or the
+  // repeat question or a probe keeps its sent index.
   it.each<{
     case: string;
     settles: ReviewedItem[];
     options?: { requireReason: boolean };
     questions: string[];
     findings: number;
-    settleNotices: { title: string; context: string }[];
-    settled: [string, number, number][];
+    settled: [string, number][];
     repeatIndex: number;
     probeIndexes: number[];
   }>([
@@ -3512,13 +3301,7 @@ describe('settledRound', () => {
       settles: [SETTLE_B],
       questions: ['A', 'C', 'A'],
       findings: 1,
-      settleNotices: [
-        {
-          title: 'B: b2',
-          context: 'Settled in review: b2. Research backed: saves stay apart.',
-        },
-      ],
-      settled: [['question', 2, 2]],
+      settled: [['question', 2]],
       repeatIndex: 2,
       probeIndexes: [1],
     },
@@ -3534,8 +3317,7 @@ describe('settledRound', () => {
       options: SAVED_REPLAY,
       questions: ['A', 'C', 'A'],
       findings: 1,
-      settleNotices: [{ title: 'B: b2', context: 'Settled in review: b2.' }],
-      settled: [['question', 2, 2]],
+      settled: [['question', 2]],
       repeatIndex: 2,
       probeIndexes: [1],
     },
@@ -3550,36 +3332,7 @@ describe('settledRound', () => {
       ],
       questions: ['A', 'B', 'C', 'A'],
       findings: 0,
-      settleNotices: [
-        {
-          title: 'Cache key: Leave it',
-          context:
-            'Settled in review: Leave it. The user picked this last time.',
-        },
-      ],
-      settled: [['finding', 1, 2]],
-      repeatIndex: 3,
-      probeIndexes: [2],
-    },
-    {
-      case: 'a finding by its action and a choice',
-      settles: [
-        {
-          kind: 'finding',
-          index: 1,
-          settle: { choice: 2, action: 'fix_now', cite: 'R2', reason: REASON },
-        },
-      ],
-      questions: ['A', 'B', 'C', 'A'],
-      findings: 0,
-      settleNotices: [
-        {
-          title: 'Cache key: Fix now — Key per profile',
-          context:
-            'Settled in review: Fix now — Key per profile. The user picked this last time.',
-        },
-      ],
-      settled: [['finding', 1, 2]],
+      settled: [['finding', 1]],
       repeatIndex: 3,
       probeIndexes: [2],
     },
@@ -3595,20 +3348,9 @@ describe('settledRound', () => {
       ],
       questions: ['C', 'A'],
       findings: 1,
-      settleNotices: [
-        {
-          title: 'A: module_a',
-          context:
-            'Settled in review: module_a. The user picked this last time.',
-        },
-        {
-          title: 'B: b2',
-          context: 'Settled in review: b2. Research backed: saves stay apart.',
-        },
-      ],
       settled: [
-        ['question', 1, 2],
-        ['question', 2, 3],
+        ['question', 1],
+        ['question', 2],
       ],
       repeatIndex: 1,
       probeIndexes: [0],
@@ -3624,19 +3366,12 @@ describe('settledRound', () => {
       ],
       questions: ['A', 'B', 'A'],
       findings: 1,
-      settleNotices: [
-        {
-          title: 'C: module_b',
-          context:
-            'Settled in review: module_b. The user picked this last time.',
-        },
-      ],
-      settled: [['question', 3, 2]],
+      settled: [['question', 3]],
       repeatIndex: 2,
       probeIndexes: [],
     },
     {
-      case: 'two settles, the notices in the order sent',
+      case: 'two settles, recorded in the order sent',
       settles: [
         {
           kind: 'finding',
@@ -3647,20 +3382,9 @@ describe('settledRound', () => {
       ],
       questions: ['A', 'C', 'A'],
       findings: 0,
-      settleNotices: [
-        {
-          title: 'Cache key: Leave it',
-          context:
-            'Settled in review: Leave it. The user picked this last time.',
-        },
-        {
-          title: 'B: b2',
-          context: 'Settled in review: b2. Research backed: saves stay apart.',
-        },
-      ],
       settled: [
-        ['finding', 1, 2],
-        ['question', 2, 3],
+        ['finding', 1],
+        ['question', 2],
       ],
       repeatIndex: 2,
       probeIndexes: [1],
@@ -3672,7 +3396,6 @@ describe('settledRound', () => {
       options = LIVE_CALL,
       questions,
       findings,
-      settleNotices,
       settled,
       repeatIndex,
       probeIndexes,
@@ -3685,17 +3408,10 @@ describe('settledRound', () => {
         (shown.items.question ?? []).map((each) => (each as Question).title),
       ).toEqual(questions);
       expect(shown.items.finding).toHaveLength(findings);
-      expect(shown.items.notice).toEqual([
-        ...(held.items.notice ?? []),
-        ...settleNotices.map((each) => ({
-          ...each,
-          badge: 'Decided',
-          layout: null,
-        })),
-      ]);
-      expect(
-        shown.settled?.map((each) => [each.kind, each.index, each.notice]),
-      ).toEqual(settled);
+      expect(Object.keys(shown.items)).toEqual(Object.keys(held.items));
+      expect(shown.settled?.map((each) => [each.kind, each.index])).toEqual(
+        settled,
+      );
       expect(shown.repeat?.index).toBe(repeatIndex);
       expect(shown.probes?.map((probe) => probe.index)).toEqual(probeIndexes);
     },
@@ -3740,14 +3456,14 @@ describe('a registered kind', () => {
   it('lists its argsKey after questions in the unknown-field error', () => {
     expect(errorUnder(kinds, { ...args, extra: 1 })).toBe(
       "ask_round got unknown field(s): extra. It takes 'heading', " +
-        "'overview', 'layout', 'cards', 'notices', 'findings', 'memory_reviews', " +
+        "'overview', 'layout', 'cards', 'findings', 'memory_reviews', " +
         "'questions', and 'polls'.",
     );
   });
 
   it('names its noun last in the empty-round error', () => {
     expect(errorUnder(kinds, { heading: 'H' })).toBe(
-      'ask_round needs at least one notice, finding, memory review, question or poll.',
+      'ask_round needs at least one finding, memory review, question or poll.',
     );
   });
 
@@ -3766,7 +3482,6 @@ describe('a registered kind', () => {
       'answers',
       'memory_review_answers',
       'finding_answers',
-      'notice_comments',
     ]);
   });
 
@@ -3794,7 +3509,6 @@ describe('a registered kind', () => {
       'answers',
       'memory_reviews',
       'findings',
-      'notices',
     ]);
   });
 
@@ -3847,7 +3561,6 @@ describe('a registered kind', () => {
 
   it('holds an empty list for every registered kind in a no-round result', () => {
     expect(noRoundResult(kinds).results).toEqual({
-      notice: [],
       finding: [],
       memory_review: [],
       question: [],

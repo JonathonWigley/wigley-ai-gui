@@ -367,7 +367,6 @@ describe('buildBody', () => {
       note: 'the note',
       answers: [entry(1, {}), entry(2, { choice: 3 })],
       finding_answers: [],
-      notice_comments: [],
     });
   });
 
@@ -517,7 +516,6 @@ describe('saved shapes', () => {
         action: 'fix_now',
       } as FindingAnswerEntry,
     ],
-    notice_comments: [{ index: 1, comment: 'look again' }],
   };
 
   it('restores a draft in the saved shapes of before kinds registered', () => {
@@ -578,7 +576,6 @@ describe('saved shapes', () => {
       'note',
       'answers',
       'finding_answers',
-      'notice_comments',
     ]);
     expect(Object.keys(built.answers[0])).toEqual([
       'index',

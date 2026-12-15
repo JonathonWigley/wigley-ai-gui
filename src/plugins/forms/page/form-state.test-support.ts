@@ -87,7 +87,6 @@ export function draft(fields: Partial<FormBody>): FormBody {
     note: '',
     answers: [],
     finding_answers: [],
-    notice_comments: [],
     ...fields,
   };
 }

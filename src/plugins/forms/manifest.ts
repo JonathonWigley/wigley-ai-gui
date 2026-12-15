@@ -269,8 +269,7 @@ export const formsManifest = definePlugin({
     },
     probeSettleAuditRate: {
       label: 'Settle audit rate',
-      description:
-        'The chance each Decided notice in a submitted form makes a settle audit due.',
+      description: 'The chance a submitted form makes a settle audit due.',
     },
     probeSettleAuditMaxPerDay: {
       label: 'Settle audits a day',

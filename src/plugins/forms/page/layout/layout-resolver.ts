@@ -175,8 +175,7 @@ function cardBuilderFrom(
 ): CardBuilder | undefined {
   const cards = layout.cards;
   if (source === 'builtIn') {
-    const build =
-      isBuiltInItemKind(kind) && kind !== 'notice' ? cards?.[kind] : undefined;
+    const build = isBuiltInItemKind(kind) ? cards?.[kind] : undefined;
     return typeof build === 'function'
       ? { input: 'builtIn', build }
       : undefined;

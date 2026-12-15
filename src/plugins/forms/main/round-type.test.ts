@@ -107,11 +107,6 @@ const FINDING_ARGS = {
   ],
 };
 
-const NOTICE_ARGS = {
-  ...NAMING_ARGS,
-  notices: [{ title: 'Renamed the helper', context: 'No behaviour changed.' }],
-};
-
 const REASON = 'The user picked this last time.';
 
 function answer(entry: Partial<AnswerEntry>): AnswerEntry {
@@ -131,7 +126,6 @@ function oneAnswer(entry: Partial<AnswerEntry>, note = ''): FormBody {
     note,
     answers: [answer(entry)],
     finding_answers: [],
-    notice_comments: [],
     memory_review_answers: [],
   };
 }
@@ -320,7 +314,6 @@ describe('roundType', () => {
         note: '',
         answers: [],
         finding_answers: [],
-        notice_comments: [],
       };
 
       const result = payload(round, body);
@@ -341,7 +334,6 @@ describe('roundType', () => {
       note: 'half done',
       answers: [answer({ choice: 2 })],
       finding_answers: [],
-      notice_comments: [],
     };
 
     const payload = roundType.payload(round, 'open', body, false, 'user', {
@@ -355,7 +347,6 @@ describe('roundType', () => {
       answers: [],
       memory_reviews: [],
       findings: [],
-      notices: [],
     });
     expect(payload).not.toHaveProperty('note');
   });
@@ -389,20 +380,20 @@ describe('roundType', () => {
     {
       case: 'a RoundError',
       error: new RoundError({
-        path: { at: 'item', kind: 'notice', number: 2 },
+        path: { at: 'item', kind: 'question', number: 2 },
         problem: 'needs a title.',
       }),
-      text: 'Notice 2: needs a title.',
+      text: 'Question 2: needs a title.',
     },
     {
       case: 'a plain object named RoundError',
       error: {
         name: 'RoundError',
-        path: { at: 'item', kind: 'notice', number: 2 },
+        path: { at: 'item', kind: 'question', number: 2 },
         problem: 'needs a title.',
         detail: 'Give it one.',
       },
-      text: 'Notice 2: needs a title. Give it one.',
+      text: 'Question 2: needs a title. Give it one.',
     },
     {
       case: 'a plain object with a malformed path',
@@ -443,26 +434,6 @@ describe('roundType', () => {
 });
 
 describe('open', () => {
-  it('returns notices and their comments beside the answers', async () => {
-    const pending = startSession().open(NOTICE_ARGS, null, live());
-    presenter.submit(presenter.latest().formId, {
-      ...oneAnswer({ choice: 1 }),
-      notice_comments: [{ index: 1, comment: 'looks right' }],
-    });
-
-    const payload = await pending;
-
-    expect(payload.notices).toEqual([
-      {
-        index: 1,
-        title: 'Renamed the helper',
-        badge: 'Applied',
-        comment: 'looks right',
-      },
-    ]);
-    expect(payload.answers).toHaveLength(1);
-  });
-
   it('rejects a malformed round with its RoundError and shows nothing', async () => {
     const rejection = startSession().open(
       { heading: 'H', questions: [] },
@@ -524,7 +495,6 @@ function twoAnswers(first: Partial<AnswerEntry>): FormBody {
     note: '',
     answers: [answer(first), answer({ index: 2, choice: 1 })],
     finding_answers: [],
-    notice_comments: [],
   };
 }
 
@@ -781,7 +751,6 @@ describe('pre-fill', () => {
           recommend_action_label: 'Fix now',
         },
       ],
-      notice_comments: [],
     };
     store.markReturned(saveEarlier(FINDING_ARGS, 'submitted', pressed));
 
@@ -801,7 +770,6 @@ describe('pre-fill', () => {
     const oldBody = {
       note: '',
       answers: [{ index: 1, choice: 2, what: 'half', why: 'done' }],
-      notice_comments: [],
     };
     saveEarlier(NAMING_ARGS, 'open', oldBody as unknown as FormBody);
 
@@ -1085,6 +1053,7 @@ describe('withProbes', () => {
     ]);
 
     expect(settled.items.question?.length).toBe(1);
+    expect(settled.items.notice).toBeUndefined();
     expect(settled.settled?.map((each) => each.index)).toEqual([1]);
     expect(unchanged).toBe(round);
   });
@@ -1366,20 +1335,13 @@ describe('withProbes', () => {
     ]);
   });
 
-  const DECIDED = {
-    title: 'Kept the name',
-    context: 'It matches.',
-    badge: 'Decided',
-  };
-
-  // A round of the approval question and the tag question with `notices`.
-  function approvalRoundWith(notices: Record<string, unknown>[]): Round {
-    return parseRound(BUILT_IN_KINDS, { ...APPROVAL_ARGS, notices });
+  // A round of the approval question and the tag question.
+  function approvalRound(): Round {
+    return parseRound(BUILT_IN_KINDS, APPROVAL_ARGS);
   }
 
   it.each<{
     case: string;
-    notices: Record<string, unknown>[];
     settles?: ReviewedItem[];
     first: Partial<AnswerEntry>;
     random: number[];
@@ -1388,8 +1350,7 @@ describe('withProbes', () => {
     expected: string | null;
   }>([
     {
-      case: 'null when a settle notice adds no draw to one Decided notice',
-      notices: [DECIDED],
+      case: 'the line alone on a form with a settled item, drawn once',
       settles: [
         {
           kind: 'question',
@@ -1398,48 +1359,42 @@ describe('withProbes', () => {
         },
       ],
       first: { choice: 2 },
-      random: [0.5],
-      expected: null,
+      random: [0.01],
+      expected: SETTLE_AUDIT_LINE,
     },
     {
-      case: 'the approval alone with no Decided notice',
-      notices: [{ ...DECIDED, badge: 'Applied' }],
+      case: 'the approval alone when the one draw is at the rate',
       first: { choice: 1 },
-      random: [],
+      random: [0.05],
       expected: `Approved in form: ${PUSH_ACTION}`,
     },
     {
-      case: 'the line alone, drawn on the second Decided notice',
-      notices: [DECIDED, DECIDED],
+      case: 'the line alone, drawn once',
       first: { choice: 2 },
-      random: [0.5, 0.01],
+      random: [0.01],
       expected: SETTLE_AUDIT_LINE,
     },
     {
       case: 'the approval, then the line',
-      notices: [DECIDED, DECIDED],
       first: { choice: 1 },
       random: [0.01],
       expected: `Approved in form: ${PUSH_ACTION}\n${SETTLE_AUDIT_LINE}`,
     },
     {
-      case: 'null when neither is drawn',
-      notices: [DECIDED, DECIDED],
+      case: 'null when the one draw is above the rate',
       first: { choice: 2 },
-      random: [0.5, 0.5],
+      random: [0.5],
       expected: null,
     },
     {
-      case: 'the line alone on a returned round, drawn on its whole round',
-      notices: [DECIDED, DECIDED],
+      case: 'the line alone on a returned round, drawn once',
       first: { choice: 2 },
-      random: [0.5, 0.01],
+      random: [0.01],
       returned: true,
       expected: SETTLE_AUDIT_LINE,
     },
     {
       case: 'the approval alone in a headless session',
-      notices: [DECIDED, DECIDED],
       first: { choice: 1 },
       random: [],
       appSessionId: 'app-headless',
@@ -1447,10 +1402,10 @@ describe('withProbes', () => {
     },
   ])(
     "submitMessage gives $case, read under the host's id",
-    ({ notices, settles, first, random, appSessionId, returned, expected }) => {
+    ({ settles, first, random, appSessionId, returned, expected }) => {
       const settled = settledRound(
         BUILT_IN_KINDS,
-        approvalRoundWith(notices),
+        approvalRound(),
         settles ?? [],
         { requireReason: true },
       );
@@ -1501,7 +1456,7 @@ describe('withProbes', () => {
     },
   ])('submitMessageSent gives $case', ({ random, queued, expected }) => {
     const hooks = probeHooks(random);
-    const round = approvalRoundWith([DECIDED]);
+    const round = approvalRound();
     const submitted = twoAnswers({ choice: 2 });
     hooks.submitMessage(round, submitted, {
       sessionId: 'app-1',
@@ -1608,8 +1563,8 @@ describe('withProbes', () => {
         }),
       );
       const recorded = recordingWake();
-      const pending = probedSession([0.5, 0.01], recorded.wake).open(
-        { ...NAMING_ARGS, notices: [DECIDED, DECIDED] },
+      const pending = probedSession([0.01], recorded.wake).open(
+        NAMING_ARGS,
         null,
         live(),
       );
