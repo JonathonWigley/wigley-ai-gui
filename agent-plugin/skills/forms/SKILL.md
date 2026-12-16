@@ -175,8 +175,8 @@ a manager reviews. A question it settles is settled without asking.
    worker of a manager, then to the user — only when it is big (step 1) or an always-the-user's item (step 3). A
    forked small question — an internal mechanism, a functional tradeoff inside one project — is settled on
    the agent's judgement and the user's intent (decision managers/D29).
-5. **Nothing filed.** When nothing on file bears on a question research could answer, research it, file the report
-   in the research store, and run the test again: that report is task research.
+5. **Nothing filed.** When nothing on file bears on a question outside research could answer, research it, file the
+   report in the research store, and run the test again: that report is task research.
 6. **Act.** A question with one clear answer, and a forked small question, are settled without asking; the call
    shows only as a line in the context of an open question it bears on (The form). A manager settles a worker's item
    with `pass_round` (the manager rules, A form hand-off). A forked

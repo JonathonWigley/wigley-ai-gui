@@ -1052,6 +1052,9 @@ filling its context:
   big one only informs (the `forms` skill, The settle test).
 - Each worker's own brief names the specific findings you judged relevant to its ask, by cite line.
 - Whenever a question research may answer comes up in a worker's run, send it the findings that bear on it.
+- The brief says where a worker files what it finds. The research store holds findings from outside sources and the
+  results of experiments the worker ran (`wigley:research` § What is research). A worker's inventory or exploration of
+  the user's own app, tools, skills and repos goes in its plan or feature folder by file path, never in the store.
 
 ## Handing over and taking over
 
