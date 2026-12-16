@@ -175,6 +175,7 @@ Review base: d2afb1f2a760f5249ac02f4793aab5ecda166da0
 - 04: the fresh-show-unreadable row scripts exit 1 (the watch's kept path); exit 2 would publish docs unreadable and hold the close · group 04
 - Rebased onto origin/main 4f704661d (mgr-retro-1216 landed as 1.96.0) after wave 3; typecheck passed.
 - 05: two CHANGELOG lines the rebase left under 1.96.0 moved to Unreleased › Changed · group 05
+- Review base d2afb1f2a was rewritten by the rebases; its equivalent on the branch is 0b81c10d5 (Plan silent-finishes: hand-off), so the review range is 0b81c10d5..HEAD.
 ### Review rounds
 ### Test gate
 
