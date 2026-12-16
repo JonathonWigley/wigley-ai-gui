@@ -197,6 +197,39 @@ function parseBuiltIn(args: unknown) {
   };
 }
 
+describe('parseRound violations', () => {
+  it.each<{ case: string; args: unknown; lines: string[] }>([
+    {
+      case: 'two questions',
+      args: { heading: 'H', questions: [{ title: '' }, { title: '' }] },
+      lines: ['Question 1: ', 'Question 2: '],
+    },
+    {
+      case: 'a bad heading and a bad question',
+      args: { heading: '', questions: [{ title: '' }] },
+      lines: ['heading must be', 'Question 1: '],
+    },
+    {
+      case: 'a bad card and a bad overview',
+      args: { heading: 'H', overview: 3, cards: 'x', questions: [question()] },
+      lines: ['overview must be', 'cards must be'],
+    },
+  ])('lists every violation of $case', ({ args, lines }) => {
+    const text = roundError(args);
+
+    expect(text).toContain(`${lines.length} problems:`);
+    lines.forEach((line, i) => {
+      expect(text).toMatch(new RegExp(`^${i + 1}\\. .*${line}`, 'm'));
+    });
+  });
+
+  it('words a single violation without a count', () => {
+    expect(roundError({ heading: '', questions: [question()] })).not.toContain(
+      'problems:',
+    );
+  });
+});
+
 describe('parseRound', () => {
   it("fills each registered kind's items and bodyKey by its id", () => {
     const kinds = [...BUILT_IN_KINDS, pollKind];

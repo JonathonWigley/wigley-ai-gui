@@ -20,6 +20,8 @@ import {
   type Round,
   type RoundCallout,
   RoundError,
+  combinedRoundError,
+  roundErrorOf,
   type RoundEnd,
   type RoundErrorPath,
   type SettledItem,
@@ -96,9 +98,47 @@ function parseItems(kind: MainItemKind, raw: unknown): unknown[] {
       problem: `${argsKey} must be a list of objects.`,
     });
   }
-  return raw.map((item, i) =>
-    kind.parse(item, { at: 'item', kind: id, number: i + 1 }),
-  );
+  const errors: RoundError[] = [];
+  const parsed = raw.map((item, i) => {
+    try {
+      return kind.parse(item, { at: 'item', kind: id, number: i + 1 });
+    } catch (error) {
+      errors.push(roundErrorOrThrow(error));
+      return undefined;
+    }
+  });
+  throwCombined(errors);
+  return parsed;
+}
+
+// `error` as a RoundError; throws it when it is none.
+function roundErrorOrThrow(error: unknown): RoundError {
+  const roundError = roundErrorOf(error);
+  if (roundError === null) {
+    throw error;
+  }
+  return roundError;
+}
+
+function throwCombined(errors: readonly RoundError[]): void {
+  const combined = combinedRoundError(errors);
+  if (combined !== null) {
+    throw combined;
+  }
+}
+
+// What `read` returns, or `fallback` after adding its RoundError to `errors`.
+function collecting<Value>(
+  errors: RoundError[],
+  fallback: Value,
+  read: () => Value,
+): Value {
+  try {
+    return read();
+  } catch (error) {
+    errors.push(roundErrorOrThrow(error));
+    return fallback;
+  }
 }
 
 // The kind's items in the round; a kind registered after the round parsed has
@@ -175,30 +215,37 @@ export function parseRound(
       detail: `It takes ${quotedList(fields)}.`,
     });
   }
-  const heading = requireText(args.heading, 'heading', {
-    at: 'field',
-    field: 'heading',
-  });
+  const errors: RoundError[] = [];
+  const heading = collecting(errors, '', () =>
+    requireText(args.heading, 'heading', { at: 'field', field: 'heading' }),
+  );
   // Optional here, required in the tool schema: a round saved before the
   // field existed still rebuilds from its stored args.
   const overview = Object.hasOwn(args, 'overview') ? args.overview : '';
   if (typeof overview !== 'string') {
-    throw new RoundError({
-      path: { at: 'field', field: 'overview' },
-      problem: 'overview must be a string.',
-    });
+    errors.push(
+      new RoundError({
+        path: { at: 'field', field: 'overview' },
+        problem: 'overview must be a string.',
+      }),
+    );
   }
-  const layout = parseLayoutField(args, LAYOUT_PATH);
-  const cards = parseCards(args.cards);
+  const layout = collecting(errors, null, () =>
+    parseLayoutField(args, LAYOUT_PATH),
+  );
+  const cards = collecting<string[]>(errors, [], () => parseCards(args.cards));
   const items: Record<string, unknown[]> = {};
   const bodyKeys: Record<string, string> = {};
   let itemCount = 0;
   for (const kind of kinds) {
-    const parsed = parseItems(kind, args[kind.spec.argsKey] ?? []);
+    const parsed = collecting<unknown[]>(errors, [], () =>
+      parseItems(kind, args[kind.spec.argsKey] ?? []),
+    );
     items[kind.spec.id] = parsed;
     bodyKeys[kind.spec.id] = kind.spec.bodyKey;
     itemCount += parsed.length;
   }
+  throwCombined(errors);
   if (itemCount === 0) {
     const nouns = kinds.map((kind) => kind.noun);
     throw new RoundError({
@@ -209,7 +256,7 @@ export function parseRound(
   requireOneTitlePerLook(kinds, items);
   return {
     heading,
-    overview: overview.trim(),
+    overview: (overview as string).trim(),
     layout,
     items,
     bodyKeys,

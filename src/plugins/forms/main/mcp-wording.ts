@@ -106,9 +106,16 @@ export function roundErrorText(
   kinds: readonly MainItemKind[],
   error: RoundError,
 ): string {
-  const text =
-    error.detail === '' ? error.problem : `${error.problem} ${error.detail}`;
-  return `${errorPrefix(kinds, error.path)}${text}`;
+  const lines = [error, ...error.also].map(
+    (each) =>
+      errorPrefix(kinds, each.path) +
+      (each.detail === '' ? each.problem : `${each.problem} ${each.detail}`),
+  );
+  if (lines.length === 1) {
+    return lines[0];
+  }
+  const numbered = lines.map((line, i) => `${i + 1}. ${line}`);
+  return `${lines.length} problems:\n${numbered.join('\n')}`;
 }
 
 export function countOf(n: number, noun: string): string {
