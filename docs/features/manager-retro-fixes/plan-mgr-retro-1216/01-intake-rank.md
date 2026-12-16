@@ -1,6 +1,6 @@
 # 01 — Intake rank
 
-Status: not started
+Status: done
 Type: Task
 Rung: standard · adds one optional field through the same add/update/`none` path `due` and `when` follow
 Wave: 1 · Depends on: none
@@ -88,3 +88,5 @@ Commit:    one commit for the group
 | task 05's parser reads `rank` from `intake show --json` | plan | sibling | holds | `05-result-with-stop.md` Consumes line 11, Approach line 73 |
 
 ## Proof
+
+Commit 28384e6a7 · proof: diff read: rank in ITEM/MOVED/UPDATE_FIELDS, add/update --rank with house error form, Rank column, README rows; py parse ok; tests at the gate · concerns: new tests unrun: -1 as argparse value, captured-item refusal text assumed

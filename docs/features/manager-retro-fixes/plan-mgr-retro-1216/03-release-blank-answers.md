@@ -1,6 +1,6 @@
 # 03 — Release with the manager's answers for blank items
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · extends a tool contract and the form service's held-answers path, which the saved round and the worker's payload both read
 Wave: 1 · Depends on: none

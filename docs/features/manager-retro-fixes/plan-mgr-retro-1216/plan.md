@@ -135,8 +135,8 @@ Boundary: app code names no personal path or `wigley` skill (`AGENTS.md` § READ
 Critical path: 01 → 05 → 04 → 06
 
 ### Wave 1
-- [ ] [Intake rank](01-intake-rank.md)
-- [ ] [Retire domain follow-ups docs](02-retire-domain-followups.md)
+- [x] [Intake rank](01-intake-rank.md)
+- [x] [Retire domain follow-ups docs](02-retire-domain-followups.md)
 - [ ] [Release with the manager's answers for blank items](03-release-blank-answers.md)
 
 ### Wave 2
@@ -151,11 +151,16 @@ Critical path: 01 → 05 → 04 → 06
 
 ## Run log
 
-Review base: <sha, written by wigley:make at preflight>
+Review base: 34e0d9952
 
 ### Groups
+- 02 · standard · 09ff2914f · diff read: Charter drops followups, create writes two files, brief drops follow-ups line, 11 charters edited, 4 empty docs deleted; py parse ok; tests at the gate · concerns: tests unrun by the implementer
+- 01 · standard · 28384e6a7 · diff read: rank in ITEM/MOVED/UPDATE_FIELDS, add/update --rank with house error form, Rank column, README rows; py parse ok; tests at the gate · concerns: new tests unrun: -1 as argparse value, captured-item refusal text assumed
 ### Contract changes
 ### Rulings
+- Review base per repo: app wigley-ai-gui 34e0d9952; ai 63551321a (mgr-retro-1216 rebased onto origin/main 1372ff13a at preflight, no tool or domain file moved) — the base line holds one sha — none · main agent
+- Execution order contents line reads 'the open follow-up cards in the intake ledger' — the plan said only 'follows' — none · group 02 · group 02
+- add --rank refuses none (only update clears) — none means nothing on a new item — a caller passing none to add gets exit 2 · group 01 · group 01
 ### Review rounds
 ### Test gate
 

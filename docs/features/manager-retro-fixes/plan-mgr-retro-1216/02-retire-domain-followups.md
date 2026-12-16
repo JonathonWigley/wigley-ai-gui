@@ -1,6 +1,6 @@
 # 02 — Retire the domain follow-ups docs
 
-Status: not started
+Status: done
 Type: Batch
 Rung: standard · removes one charter field and its writer, each following the field's existing read and write paths
 Wave: 1 · Depends on: none
@@ -84,3 +84,5 @@ Commit:    one commit for the group
 | `tools/decision/README.md` line 94 is task 06's | plan | sibling | holds | `06-doc-re-read.md` Files (ai) lists `wigley-agents/tools/decision/README.md`; line 94 holds the planned mark naming `followups.md` and the `followups` field |
 
 ## Proof
+
+Commit 09ff2914f · proof: diff read: Charter drops followups, create writes two files, brief drops follow-ups line, 11 charters edited, 4 empty docs deleted; py parse ok; tests at the gate · concerns: tests unrun by the implementer
