@@ -85,7 +85,8 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // `arg.from`'s, as `attach`'s `''` stands in for a left-out argument. The main command `setWorkerModel`, run from a
 // manager's session, sets the model and effort of that manager's worker `arg.worker`, as the user's pick in the
 // worker's picker does, `''` leaving one as it is; it refuses another manager's worker, a value the worker's picker
-// lacks, and a worker the app neither runs nor knows the controls of. The attach of a worker to a domain pending
+// lacks, and a worker the app neither runs nor knows the controls of. The main command `setManagerModel` does the same for the manager row `arg.manager` from any caller, and refuses a
+// row that is not a manager. The attach of a worker to a domain pending
 // manager is refused through main with `attachRefusal`'s text, which the page toasts. Each page command but
 // `toggleHubFold` acts on its run's target, else its caller's session, else the row in focus; `toggleHubFold` acts on
 // its run's target, else the focused pane's session, and flips one of that manager session's folds for the app run:
@@ -153,6 +154,12 @@ export const managersManifest = definePlugin({
       group: 'sessions',
       runsIn: 'main',
       arg: { worker: 'string', model: 'string', effort: 'string' },
+    },
+    setManagerModel: {
+      label: "set a manager's model and effort",
+      group: 'sessions',
+      runsIn: 'main',
+      arg: { manager: 'string', model: 'string', effort: 'string' },
     },
     takeOver: {
       label: "take over another manager's workers",

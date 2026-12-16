@@ -808,7 +808,8 @@ Workers start on the profile's default unless the manager names `model` and `eff
 changes a running worker's with the main command `managers.setWorkerModel` `{ worker, model, effort }` (`''` leaves
 one as it is), run from the worker's own manager's session: it checks each value against the worker's picker when its
 controls are known, then picks them as the tag does, waiting for a running turn to end or for the controls to come.
-That wait holds whether or not the row is a manager.
+That wait holds whether or not the row is a manager. The main command `managers.setManagerModel` `{ manager, model,
+effort }` does the same for a manager row, from any caller, and refuses a row that is no manager.
 
 ## Worker stop events
 

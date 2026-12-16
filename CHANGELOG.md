@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- The command `managers.setManagerModel` sets the model and effort of any manager row from any session, so a manager's model can be changed without its own picker.
+
 ## 1.94.0 — 2026-12-16
 
 ### Changed

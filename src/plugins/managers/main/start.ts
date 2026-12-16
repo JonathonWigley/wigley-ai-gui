@@ -151,7 +151,11 @@ import {
 import { createStandingNotes } from './standing-notes';
 import { createStopGate, STOP_GATE_HOOK } from './stop-gate';
 import { createStopReports } from './stop-reports';
-import { setWorkerModel } from './set-worker-model';
+import {
+  setManagerModel,
+  setWorkerModel,
+  type SetWorkerModelDeps,
+} from './set-worker-model';
 import { createTakeOver } from './take-over';
 import { createTellUserTool, TELL_USER_TOOLS } from './tell-user-tool';
 import { workerNote } from './worker-note';
@@ -2067,6 +2071,13 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       });
     }
 
+    const modelDeps: SetWorkerModelDeps = {
+      state: () => real,
+      controls: chatControls,
+      isHeld: (rowId) => chatSessions.get(rowId) !== undefined,
+      set: (rowId, values) => managerControls.set(rowId, values),
+    };
+
     return {
       commands: {
         forwardFormApproval: ({ arg, callerSessionId }) =>
@@ -2076,15 +2087,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         takeOver: ({ arg, callerSessionId }) =>
           takeOver({ arg, callerSessionId }),
         setWorkerModel: ({ arg, callerSessionId }) =>
-          setWorkerModel(
-            {
-              state: () => real,
-              controls: chatControls,
-              isHeld: (rowId) => chatSessions.get(rowId) !== undefined,
-              set: (rowId, values) => managerControls.set(rowId, values),
-            },
-            { arg, callerSessionId },
-          ),
+          setWorkerModel(modelDeps, { arg, callerSessionId }),
+        setManagerModel: ({ arg }) => setManagerModel(modelDeps, { arg }),
       },
       async dispose() {
         isStopped = true;
