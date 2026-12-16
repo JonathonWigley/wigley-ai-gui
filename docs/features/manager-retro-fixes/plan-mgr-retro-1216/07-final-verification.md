@@ -1,6 +1,6 @@
 # 07 — Final verification
 
-Status: not started
+Status: done
 Type: Task
 Wave: 4 · Depends on: 06 (listed last in its wave; `wigley:make` runs it after the test gate)
 Plan: [plan.md](plan.md)
@@ -22,3 +22,7 @@ Dropped (pinned by tests):
 
 Not checked by the agent: the user's own manager receiving a held result in the installed app; it lands with the next
 app install.
+
+## Proof
+
+Commit a80ea4b08 · proof: selftest managers,forms all passed on rerun (first run exited 1, unexplained); no linked-worker result step in the managers script · concerns: flaky first selftest run

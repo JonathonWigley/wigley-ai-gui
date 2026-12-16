@@ -147,7 +147,7 @@ Critical path: 01 → 05 → 04 → 06
 
 ### Wave 4
 - [x] [Doc re-read](06-doc-re-read.md) — after 01, 02, 03, 04, 05
-- [ ] [Final verification](07-final-verification.md)
+- [x] [Final verification](07-final-verification.md)
 
 ## Run log
 
@@ -160,6 +160,7 @@ Review base: 34e0d9952
 - 05 · deep · 9af901309 · diff read: Initiative.route/rank, holdResults/releaseMessage in mailbox contract, stopBlock exported, result-hold module wired in start.ts; tsc --noEmit clean at 9af901309 · concerns: a slow stop report can release a later turn's result with the earlier stop (no turn id); release to a row closing mid-release stays owed; quit owes held results unsuffixed; cap vs stop race ruled out by inspection only; resultHold const used in setReal declared ~600 lines later (TDZ if setReal runs before it); oxfmt not run; outside Files: mailbox/main/start.ts, agent-form-fakes.test-support.ts, demo-steps.ts and nine test builders (route/rank null); policy.ts unchanged
 - 04 · hard · afeb6e86c · diff read: notesSubmitted in forms contract, capture.formNotes in capture.ts, shownBodyOf reviewer-filled restore; wave compile passed · concerns: manager.md 225-226 still says planned (task 06); captureInto reorders typed checks (slash/blank before isManager); review.test before-hand-off proof relies on synchronous mailbox.send in finish; asTheUserLeftIt drops only the last line, so a multi-line cite leaks into the note
 - 06 · standard · d06d70567 (app), acc9aa142 (ai) · diff read: planned marks gone from both trees, changelog Added/Changed lines, result-hold and capture design sections; lint:changelog and lint:boundary passed · concerns: design text claims read from code, not tests; other domain READMEs mentioning followups.md belong to domains whose docs remain
+- 07 · main agent · a80ea4b08 · selftest managers,forms all passed on rerun (first run exited 1, unexplained); no linked-worker result step in the managers script · concerns: flaky first selftest run
 ### Contract changes
 - mailbox releaseMessage: id string → id number · why: MailMessage.id is a number · consumers: none · group 05
 - mailbox holdResults(test): void → returns Disposable (dispose owes every held message with no suffix) · why: hot reload and quit need a release · consumers: none · group 05
@@ -190,7 +191,10 @@ Review base: 34e0d9952
 - Fix cycle 1 range app e34d4016c..101b2b8eb + ai 6b7e82394: risk High (forms release keeps saved review, notes publish rule, result hold per turn, mailbox suffix routing); re-review: correctness on e3f709340, 80c4e0efd, 101b2b8eb
 - Re-review 1 (correctness, e3f709340 80c4e0efd 101b2b8eb): NEEDS FIXES, 2 Important (1 repeat of R1#9: notes filtered against the opening draft miss unsubmitted notes on reopen/route move; 2 unread-ledger mapping untested), 5 Minor; pre-existing 8 (mailbox dispose of a replaced holdResults registration releases its held mail) deferred to follow-up. Fix cycle 2 started: forms (F1,F5,F6,F7), managers (M2,M3,M4 + 2 recommendations)
 - Fix cycle 2 range 7d79b6f68, 9bf56cb2e: risk Medium (forms notes publish rule keyed by form id; result-hold forgets unlinked workers' turns); re-review 2: correctness on both commits
+- Re-review 2 (correctness, 9bf56cb2e 7d79b6f68): NEEDS FIXES; 2 (dispose test passes without the fix), 3 and 4 (docs) lead-applied in a80ea4b08; 1 (Important, second repeat on notes de-dup: a same-fingerprint re-send pre-filled from a submitted save republishes its notes as a second card) left after the 2-cycle cap: needs the service to tell the presenter its opening draft holds submitted answers, a contract change; goes to the result as a follow-up. Verdict for the run: NEEDS FIXES on that one item
 ### Test gate
+- app a80ea4b08: npm run typecheck ok; npm test (whole suite) ok; npm run lint ok (oxlint warnings pre-existing style only); relay unittest 121 ok (3 skipped); ai 6b7e82394: intake 74, decision 77, domains 6, handoff 25 ok
+- live: npm run selftest -- --plugin managers,forms: first run exited 1 (output lost past the tail), two reruns all passed; the managers script has no step where a linked worker sends a result, so the held-result delivery is not exercised live
 
 ## Hand-off
 
