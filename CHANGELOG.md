@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.94.0 — 2026-12-16
+
 ### Changed
 
 - The `managers.model` setting defaults to Opus, so a session tagged a manager takes Opus unless the setting says otherwise.
