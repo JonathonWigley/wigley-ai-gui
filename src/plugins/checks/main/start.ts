@@ -59,6 +59,7 @@ export const checksMainPart: MainPart<typeof checksManifest> = {
     });
     const facts = createSessionFacts({
       git: services.git,
+      files: services.files,
       runs,
       checks: () => checks,
     });

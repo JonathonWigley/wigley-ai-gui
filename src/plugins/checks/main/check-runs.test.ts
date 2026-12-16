@@ -9,6 +9,7 @@ import {
   type CheckRun,
   type CheckRunsDeps,
   createCheckRuns,
+  type SessionRoot,
   type UncountedCheckRun,
 } from './check-runs';
 
@@ -16,10 +17,13 @@ const SESSION = 'row-1';
 const AT = 1_700_000_000_000;
 const APP = '/r/app';
 const OTHER = '/r/other';
+// A linked worktree of APP, on branch `feat`.
+const LINKED = '/r/app-feat';
 // Each fake clone's top folder → its origin repo name.
 const CLONES: Readonly<Record<string, string>> = {
   [APP]: 'acme-app',
   [OTHER]: 'other',
+  [LINKED]: 'acme-app',
 };
 
 const TESTS: CheckCommand = {
@@ -57,7 +61,19 @@ const fakeGit: CheckRunsDeps['git'] = {
   originRepoName: async (root) => CLONES[root] ?? null,
   worktreeContentId: async (root) => `tree:${root}`,
   resolveCommit: async () => 'head-1',
+  worktrees: async (root) =>
+    root === LINKED
+      ? [
+          { path: APP, branch: 'main', isMain: true },
+          { path: LINKED, branch: 'feat', isMain: false },
+        ]
+      : [{ path: root, branch: 'main', isMain: true }],
 };
+
+interface SetUpOptions {
+  git?: CheckRunsDeps['git'];
+  folder?: string;
+}
 
 interface CallOptions {
   agentId?: string;
@@ -72,20 +88,24 @@ interface CallOptions {
 // Runs Bash call n as chat writes a live one: its entry, its `toolStarted`,
 // its result; with `startedAfterResult`, the entry holds its result before
 // `toolStarted`, and with `startedAgain`, a second `toolStarted` follows. The
-// entry's summary is cut as chat cuts it.
-function setUp(commands: readonly CheckCommand[]) {
+// entry's summary is cut as chat cuts it. The session opens in
+// `options.folder`, APP by default, and `logs` holds every line the runs log.
+function setUp(commands: readonly CheckCommand[], options: SetUpOptions = {}) {
   const store = createSlotStore(() => undefined);
   const entries = store.publish(chatEntriesSlot);
+  const logs: string[] = [];
   const runs = createCheckRuns({
-    git: fakeGit,
+    git: options.git ?? fakeGit,
     entries: store.read(chatEntriesSlot, 'checks'),
     paths: posixPaths,
     homeDir: '/home/u',
     now: () => AT,
-    log: () => {},
+    log: (line) => {
+      logs.push(line);
+    },
     commands: () => commands,
   });
-  runs.sessionOpened(SESSION, APP);
+  runs.sessionOpened(SESSION, options.folder ?? APP);
   const runCall = (n: number, command: string, options: CallOptions = {}) => {
     const {
       agentId = 'main',
@@ -136,7 +156,7 @@ function setUp(commands: readonly CheckCommand[]) {
       started();
     }
   };
-  return { runs, runCall };
+  return { runs, runCall, logs };
 }
 
 // A run of `kind` recorded from `command`, with its root's fake content id.
@@ -403,5 +423,123 @@ describe('createCheckRuns', () => {
     expect(recorded.uncounted).toEqual([
       uncountedTestsOf('exitHidden', command, OTHER),
     ]);
+  });
+
+  // Breaks when a root's live state is not read at its join or at a settled
+  // call, a failed or HEAD-less read overwrites the last good one or logs, a
+  // failed join read is never read again, or a main tree is read again.
+  it.each<{
+    given: string;
+    folder: string;
+    joinReadFails?: boolean;
+    // The git state a Bash call settles in after the join; no call when absent.
+    call?: { head: string | null; readFails?: boolean };
+    expected: Pick<SessionRoot, 'mainClone' | 'lastBranch' | 'lastHead'>;
+    worktreeReads: number;
+  }>([
+    {
+      given: 'a linked worktree at its join',
+      folder: LINKED,
+      expected: { mainClone: APP, lastBranch: 'feat', lastHead: 'head-1' },
+      worktreeReads: 1,
+    },
+    {
+      given: 'a Bash call settling after HEAD moved',
+      folder: LINKED,
+      call: { head: 'head-2' },
+      expected: { mainClone: APP, lastBranch: 'feat', lastHead: 'head-2' },
+      worktreeReads: 2,
+    },
+    {
+      given: 'a read that rejects',
+      folder: LINKED,
+      call: { head: 'head-2', readFails: true },
+      expected: { mainClone: APP, lastBranch: 'feat', lastHead: 'head-1' },
+      worktreeReads: 2,
+    },
+    {
+      given: 'a read that finds no HEAD',
+      folder: LINKED,
+      call: { head: null },
+      expected: { mainClone: APP, lastBranch: 'feat', lastHead: 'head-1' },
+      worktreeReads: 2,
+    },
+    {
+      given: 'a linked worktree whose join read rejected, then a Bash call',
+      folder: LINKED,
+      joinReadFails: true,
+      call: { head: 'head-1' },
+      expected: { mainClone: APP, lastBranch: 'feat', lastHead: 'head-1' },
+      worktreeReads: 2,
+    },
+    {
+      given: 'a main tree, then a Bash call',
+      folder: APP,
+      call: { head: 'head-2' },
+      expected: { mainClone: null, lastBranch: 'main', lastHead: 'head-1' },
+      worktreeReads: 1,
+    },
+  ])(
+    "keeps a root's last good live read: $given",
+    async ({ folder, joinReadFails, call, expected, worktreeReads }) => {
+      const live = { head: 'head-1' as string | null, readFails: false };
+      let reads = 0;
+      const git: CheckRunsDeps['git'] = {
+        ...fakeGit,
+        resolveCommit: async () => live.head,
+        worktrees: async (root) => {
+          reads += 1;
+          if (live.readFails) {
+            throw new Error('git worktree list exited 128');
+          }
+          return fakeGit.worktrees(root);
+        },
+      };
+      live.readFails = joinReadFails === true;
+      const { runs, runCall, logs } = setUp(COMMANDS, { git, folder });
+      await runs.recorded(SESSION);
+      if (call !== undefined) {
+        live.head = call.head;
+        live.readFails = call.readFails === true;
+        runCall(1, 'ls');
+      }
+
+      const { roots } = await runs.recorded(SESSION);
+
+      expect(roots).toEqual([
+        { root: folder, firstHead: 'head-1', ...expected },
+      ]);
+      expect(reads).toBe(worktreeReads);
+      expect(logs).toEqual([]);
+    },
+  );
+
+  // Breaks when a root's live reads run side by side, so an older read that
+  // answers last overwrites a newer HEAD.
+  it("applies a root's live reads in call order", async () => {
+    let answerFirstCall: (head: string) => void = () => {};
+    // The join's first HEAD and live read, then one read per call.
+    const heads: Promise<string>[] = [
+      Promise.resolve('head-1'),
+      Promise.resolve('head-1'),
+      new Promise((resolve) => {
+        answerFirstCall = resolve;
+      }),
+      Promise.resolve('head-3'),
+    ];
+    const git: CheckRunsDeps['git'] = {
+      ...fakeGit,
+      resolveCommit: () =>
+        heads.shift() ?? Promise.reject(new Error('an unplanned HEAD read')),
+    };
+    const { runs, runCall } = setUp(COMMANDS, { git, folder: LINKED });
+    await runs.recorded(SESSION);
+
+    runCall(1, 'ls');
+    runCall(2, 'ls');
+    answerFirstCall('head-2');
+
+    const { roots } = await runs.recorded(SESSION);
+    expect(roots[0]?.lastHead).toBe('head-3');
   });
 });
