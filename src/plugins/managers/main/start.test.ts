@@ -93,6 +93,7 @@ import { AGENT_GUARD_HOOK } from './agent-guard';
 import { COMPLETION_CHECK_HOOK } from './completion-check';
 import {
   attachRefusal,
+  CARDS_REFUSAL,
   domainPendingNote,
   LAUNCH_REFUSAL,
 } from './domain-status';
@@ -1502,6 +1503,10 @@ const installArgs = (text: string, title: string) => [
 const CARD_OF_W = { ...ledgerItem('I1', 'in progress'), rows: ['w'] };
 // `CARD` as a read shows it once the links of `w` and `n` are written.
 const CARD_OF_W_AND_N = { ...CARD_OF_W, rows: ['w', 'n'] };
+// `w`'s link to `CARD`, sent again at a result's fresh ledger read of a show that lacks it.
+const RELINK_W = linkArgs('I1', 'w');
+// `docs/I2` shown open with a link of `w` the manager added by hand.
+const HAND_LINKED_I2 = { ...ledgerItem('I2', 'in progress'), rows: ['w'] };
 
 // What a scripted card write answers: intake's outcome line, or a run that rejects.
 type ScriptedOutcome =
@@ -4699,6 +4704,7 @@ describe('managersMainPart', () => {
     role: string | null;
     // Chat's default role, which a launch with no role takes; `worker` when not given.
     defaultRole?: string;
+    cards: readonly string[];
     expected: string | null;
   }>([
     {
@@ -4706,6 +4712,7 @@ describe('managersMainPart', () => {
       ledgerManager: 'Other',
       caller: 'm',
       role: null,
+      cards: [],
       expected: LAUNCH_REFUSAL,
     },
     {
@@ -4713,6 +4720,7 @@ describe('managersMainPart', () => {
       ledgerManager: 'Other',
       caller: 'm',
       role: 'manager',
+      cards: [],
       expected: null,
     },
     {
@@ -4721,6 +4729,7 @@ describe('managersMainPart', () => {
       caller: 'm',
       role: null,
       defaultRole: 'manager',
+      cards: [],
       expected: null,
     },
     {
@@ -4728,6 +4737,7 @@ describe('managersMainPart', () => {
       ledgerManager: 'Other',
       caller: 'w',
       role: null,
+      cards: [],
       expected: null,
     },
     {
@@ -4735,6 +4745,7 @@ describe('managersMainPart', () => {
       ledgerManager: 'Docs',
       caller: 'm',
       role: null,
+      cards: [CARD],
       expected: null,
     },
     {
@@ -4742,6 +4753,7 @@ describe('managersMainPart', () => {
       ledgerManager: null,
       caller: 'm',
       role: null,
+      cards: [CARD],
       expected: null,
     },
   ])('launchCheck_PendingManagerStartsNoWorker: $given', async (test) => {
@@ -4759,6 +4771,7 @@ describe('managersMainPart', () => {
     const refusal = part.launchRefusal({
       callerRowId: test.caller,
       role: test.role,
+      cards: test.cards,
     });
 
     expect({
@@ -4773,6 +4786,99 @@ describe('managersMainPart', () => {
           ? []
           : ['start_session refused: Docs has no domain'],
     });
+  });
+
+  // Breaks if a real manager's worker start with no cards goes on, a start with cards, with the managers role or by a
+  // worker is refused, or a pending manager's start gets the cards refusal or its log line.
+  it.each<{
+    given: string;
+    // The domain ledger's manager session: `Docs` binds `m`, `Other` leaves it pending.
+    ledgerManager: string;
+    caller: string;
+    role: string | null;
+    // Chat's default role, which a launch with no role takes; `worker` when not given.
+    defaultRole?: string;
+    cards: readonly string[];
+    expected: string | null;
+    lines: string[];
+  }>([
+    {
+      given: 'a bound manager with no role and no cards',
+      ledgerManager: 'Docs',
+      caller: 'm',
+      role: null,
+      cards: [],
+      expected: CARDS_REFUSAL,
+      lines: ['start_session refused: Docs named no cards'],
+    },
+    {
+      given: 'a bound manager with no role and one card',
+      ledgerManager: 'Docs',
+      caller: 'm',
+      role: null,
+      cards: [CARD],
+      expected: null,
+      lines: [],
+    },
+    {
+      given: 'a bound manager with the managers role and no cards',
+      ledgerManager: 'Docs',
+      caller: 'm',
+      role: 'manager',
+      cards: [],
+      expected: null,
+      lines: [],
+    },
+    {
+      given: 'a bound manager with no role while chat defaults to managers',
+      ledgerManager: 'Docs',
+      caller: 'm',
+      role: null,
+      defaultRole: 'manager',
+      cards: [],
+      expected: null,
+      lines: [],
+    },
+    {
+      given: 'a worker with no cards',
+      ledgerManager: 'Docs',
+      caller: 'w',
+      role: null,
+      cards: [],
+      expected: null,
+      lines: [],
+    },
+    {
+      given: 'a pending manager with no cards',
+      ledgerManager: 'Other',
+      caller: 'm',
+      role: null,
+      cards: [],
+      expected: LAUNCH_REFUSAL,
+      lines: ['start_session refused: Docs has no domain'],
+    },
+  ])('launchCheck_ManagerWorkerStartNeedsCards: $given', async (test) => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify(LINKED),
+      defaultRole: test.defaultRole,
+    });
+    await flush();
+    await scriptLedger(part, 'docs', test.ledgerManager, []);
+
+    const refusal = part.launchRefusal({
+      callerRowId: test.caller,
+      role: test.role,
+      cards: test.cards,
+    });
+
+    expect({
+      refusal,
+      lines: part
+        .lines()
+        .filter((line) => line.startsWith('start_session refused')),
+    }).toEqual({ refusal: test.expected, lines: test.lines });
   });
 
   // Breaks if the page links a worker to a manager with no domain, or refuses it with no text or log line.
@@ -5433,7 +5539,74 @@ describe('managersMainPart', () => {
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
+      writes: [RELINK_W, closeArgs('I1', RESULT_TEXT)],
+    },
+    {
+      given: 'a pushed result whose ledger shows the worker on another open card',
+      items: [HAND_LINKED_I2],
+      outcomes: [
+        [closeArgs('I1', RESULT_TEXT), 'written'],
+        [closeArgs('I2', RESULT_TEXT), 'written'],
+      ],
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [
+        RELINK_W,
+        closeArgs('I1', RESULT_TEXT),
+        closeArgs('I2', RESULT_TEXT),
+      ],
+    },
+    {
+      given: 'a pushed result of a worker with only a hand link',
+      cards: [],
+      items: [HAND_LINKED_I2],
+      outcomes: [[closeArgs('I2', RESULT_TEXT), 'written']],
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [closeArgs('I2', RESULT_TEXT)],
+    },
+    {
+      given: 'a pushed result whose fresh ledger show fails',
+      outcomes: [[closeArgs('I1', RESULT_TEXT), 'written']],
+      act: async (part) => {
+        part.harness.processes.script('intake', ['show', 'docs', '--json'], {
+          code: 1,
+          stdout: '',
+          stderr: 'intake: broke',
+          timedOut: false,
+        });
+        part.setMail(
+          resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
       writes: [closeArgs('I1', RESULT_TEXT)],
+    },
+    {
+      given: 'a pushed result whose fresh ledger show never settles',
+      outcomes: [[closeArgs('I1', RESULT_TEXT), 'written']],
+      act: async (part) => {
+        part.harness.processes.script(
+          'intake',
+          ['show', 'docs', '--json'],
+          new Promise<ProcessResult>(() => undefined),
+        );
+        part.setMail(
+          resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+        part.harness.advance(5_000);
+      },
+      writes: [closeArgs('I1', RESULT_TEXT)],
+      lines: ['result of Fix login: ledger links not read: timed out'],
     },
     {
       given: 'a pushed result naming an install',
@@ -5445,6 +5618,7 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
       writes: [
+        RELINK_W,
         closeArgs('I1', INSTALL_TEXT),
         installArgs('install the app', 'Install the app'),
       ],
@@ -5465,6 +5639,7 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 6));
       },
       writes: [
+        RELINK_W,
         closeArgs('I1', INSTALL_TEXT),
         installArgs('install the app', 'Install the app'),
       ],
@@ -5483,7 +5658,7 @@ describe('managersMainPart', () => {
         await settleRuns();
         await part.emit('mailbox.receipt', receiptOf('read', 6));
       },
-      writes: [closeArgs('I1', RESULT_TEXT)],
+      writes: [RELINK_W, closeArgs('I1', RESULT_TEXT)],
     },
     {
       given:
@@ -5503,7 +5678,12 @@ describe('managersMainPart', () => {
         scriptWrite(part, closeArgs('I1', RESULT_TEXT), 'unchanged');
         await part.emit('mailbox.receipt', second);
       },
-      writes: [closeArgs('I1', RESULT_TEXT), closeArgs('I1', RESULT_TEXT)],
+      writes: [
+        RELINK_W,
+        closeArgs('I1', RESULT_TEXT),
+        RELINK_W,
+        closeArgs('I1', RESULT_TEXT),
+      ],
     },
     {
       given: 'a pushed result naming an install for a card already closed',
@@ -5515,7 +5695,7 @@ describe('managersMainPart', () => {
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
-      writes: [closeArgs('I1', INSTALL_TEXT)],
+      writes: [RELINK_W, closeArgs('I1', INSTALL_TEXT)],
     },
     {
       given: 'a pushed result for a parked card',
@@ -5527,7 +5707,7 @@ describe('managersMainPart', () => {
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
-      writes: [closeArgs('I1', RESULT_TEXT)],
+      writes: [RELINK_W, closeArgs('I1', RESULT_TEXT)],
     },
     {
       given: 'a pushed result whose close is refused',
@@ -5543,7 +5723,7 @@ describe('managersMainPart', () => {
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
-      writes: [closeArgs('I1', RESULT_TEXT)],
+      writes: [RELINK_W, closeArgs('I1', RESULT_TEXT)],
       mailed: [
         [
           'm',
@@ -5574,6 +5754,8 @@ describe('managersMainPart', () => {
         ]);
       },
       writes: [
+        RELINK_W,
+        linkArgs('I2', 'w'),
         closeArgs('I1', RESULT_TEXT),
         closeArgs('I2', RESULT_TEXT),
         closeArgs('I2', RESULT_TEXT),
@@ -5592,7 +5774,11 @@ describe('managersMainPart', () => {
         scriptWrite(part, closeArgs('I1', RESULT_TEXT), 'written');
         await reshowDocs(part, [CARD_OF_W]);
       },
-      writes: [closeArgs('I1', RESULT_TEXT), closeArgs('I1', RESULT_TEXT)],
+      writes: [
+        RELINK_W,
+        closeArgs('I1', RESULT_TEXT),
+        closeArgs('I1', RESULT_TEXT),
+      ],
       lines: ['card sync: close on docs/I1 later written'],
     },
     {
@@ -5621,7 +5807,7 @@ describe('managersMainPart', () => {
         await settleRuns();
         await part.emit('chat.turnStarted', { sessionId: 'w', turn: 2 });
       },
-      writes: [closeArgs('I1', RESULT_TEXT), startArgs('I1')],
+      writes: [RELINK_W, closeArgs('I1', RESULT_TEXT), startArgs('I1')],
       lines: ['card sync: start on docs/I1 refused: docs/I1 is done'],
     },
     {
@@ -5667,7 +5853,7 @@ describe('managersMainPart', () => {
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
-      writes: [],
+      writes: [RELINK_W],
     },
     {
       given: 'a pushed partial result',
@@ -5723,7 +5909,7 @@ describe('managersMainPart', () => {
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
-      writes: [installArgs('install the app', 'Install the app')],
+      writes: [RELINK_W, installArgs('install the app', 'Install the app')],
       lines: [LEFT_OPEN_LINE],
     },
     {
@@ -5737,7 +5923,7 @@ describe('managersMainPart', () => {
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
-      writes: [],
+      writes: [RELINK_W],
     },
     {
       given: 'a result from an unlinked row',
@@ -5787,7 +5973,7 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
         part.harness.advance(5_000);
       },
-      writes: [],
+      writes: [RELINK_W],
       lines: ['result of Fix login: facts not read: timed out'],
     },
     {
@@ -5799,7 +5985,7 @@ describe('managersMainPart', () => {
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
-      writes: [],
+      writes: [RELINK_W],
       lines: ['result of Fix login: facts not read: git broke'],
     },
     {
@@ -5815,7 +6001,11 @@ describe('managersMainPart', () => {
         await part.emit('sessions.closed', { sessionId: 'w' });
         settleFacts();
       },
-      writes: [unlinkArgs('I1', 'w'), closeArgs('I1', RESULT_TEXT)],
+      writes: [
+        RELINK_W,
+        unlinkArgs('I1', 'w'),
+        closeArgs('I1', RESULT_TEXT),
+      ],
     },
     {
       given: "a worker's close",
@@ -6361,6 +6551,52 @@ describe('managersMainPart', () => {
     })) as { remind: boolean };
 
     expect(answer.remind).toBe(row.remind);
+  });
+
+  // Breaks if the route gate's fresh read takes no ledger link of a live worker, or takes one of a closed worker row.
+  it.each<{
+    given: string;
+    isWorkerClosed: boolean;
+    rows: Record<string, readonly string[]>;
+  }>([
+    {
+      given: 'a live worker shown on an open card',
+      isWorkerClosed: false,
+      rows: { w: ['docs/I2'] },
+    },
+    {
+      given: 'a closed worker row shown on an open card',
+      isWorkerClosed: true,
+      rows: {},
+    },
+  ])('boardWiring_RouteGateTakesLedgerLinks: $given', async (row) => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager' },
+      file: JSON.stringify({ ...LINKED, wants: wantsWith({}) }),
+    });
+    await scriptDocsLedger(part, []);
+    if (row.isWorkerClosed) {
+      part.rows.delete('w');
+      await part.emit('sessions.closed', { sessionId: 'w' });
+    }
+    part.harness.processes.script(
+      'intake',
+      ['show', 'docs', '--json'],
+      exitedZero(
+        JSON.stringify({
+          version: 3,
+          ledger: 'docs',
+          manager_session: 'Docs',
+          items: [HAND_LINKED_I2],
+        }),
+      ),
+    );
+
+    await part.askHook(ROUTE_GATE_HOOK, 'm', { mode: 'stop' });
+    await settleRuns();
+
+    expect((await savedCards(part)).wants).toEqual(wantsWith(row.rows));
   });
 
   // Breaks if the reset list starts before the watch's snapshot is listed and shown, so a reset missed while the app

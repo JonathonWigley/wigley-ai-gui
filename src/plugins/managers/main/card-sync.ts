@@ -104,10 +104,12 @@ interface PendingEvent {
   lastLogged: WriteOutcome['kind'] | null;
 }
 
+// The wants hold launch links and the ledger links `takeLedgerLinks` takes, each held until its row closes.
 export function createCardSync(deps: {
   writer: Pick<BoardWriter, 'write'>;
   store: Pick<ManagersStore, 'loadedWants' | 'saveWants'>;
   managerOf(card: CardId): string | null;
+  isWorkerOf(row: string, managerRow: string): boolean;
   mailbox: Pick<MailboxMainExports, 'send'>;
   log: PluginLog;
 }): CardSync & CardWants & Disposable {
@@ -570,6 +572,16 @@ export function createCardSync(deps: {
   return {
     link(row, cards) {
       changed(wants.link(row, cards));
+    },
+    takeLedgerLinks(managerRow, cards) {
+      const taken = cards
+        .filter((card) => card.open)
+        .flatMap((card) =>
+          card.rows
+            .filter((row) => deps.isWorkerOf(row, managerRow))
+            .flatMap((row) => wants.takeLinks(row, [card.id])),
+        );
+      changed([...new Set(taken)]);
     },
     forget(row) {
       changed(wants.forget(row));

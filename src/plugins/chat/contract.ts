@@ -310,11 +310,13 @@ export interface SendGateVerdict {
 export type SendGate = (input: SendGateInput) => SendGateVerdict | null;
 
 // What a launch check reads about a `start_session` call whose arguments are
-// valid: `callerRowId` is the calling session's row, and `role` the role the
-// call named, null when it named none and the default role applies.
+// valid: `callerRowId` is the calling session's row, `role` the role the call
+// named, null when it named none and the default role applies, and `cards` the
+// card ids the call named, [] when it named none.
 export interface LaunchCheckInput {
   callerRowId: string;
   role: string | null;
+  cards: readonly string[];
 }
 
 // A rule run before `start_session` launches: a text refuses the launch, the
