@@ -1591,3 +1591,8 @@ because the earlier items rewrite many of these tests anyway.
   when the disposed registration is still the current one.
 - **The forms self-test's first run exited 1 once with no captured cause** — *later*: seen in the `mgr-retro-1216` run
   (2026-12-16); no output was kept. Watch for a flake, and keep the run's output if it fails again.
+- **Manager-check edges left as is** — *later*: three edges of the retro's manager checks
+  (`wigley-ai-marketplace/plugins/wigley/scripts/retro/`, `manager_checks`) were left unfixed on 2026-12-16. A card
+  under a paused parent card still counts as stale, since no ledger field marks the pause; check X3 misreads peer
+  manager titles; and M7 times a mail that was never delivered from its post time, as it has no delivery receipt to
+  time from.
