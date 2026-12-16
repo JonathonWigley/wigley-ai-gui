@@ -539,6 +539,7 @@ function reportsFixture(
     held: options.held ?? [],
     entries: [assistant(MAIN_AGENT_ID, 'Done.')] as ChatEntry[],
     stallMinutes: 30,
+    flaggedWakeStreak: 3,
     // Each set timer not yet cleared or fired, by handle.
     timers: new Map<number, { run: () => void; ms: number }>(),
     // What `factsOf` returns; `factsWait` instead while set.
@@ -637,6 +638,7 @@ function reportsFixture(
       },
     },
     stallMinutes: () => fake.stallMinutes,
+    flaggedWakeStreak: () => fake.flaggedWakeStreak,
     factsOf: (_sessionId, since) => {
       fake.sinceReads.push([...since]);
       return fake.factsWait ?? Promise.resolve(fake.facts);
@@ -1557,6 +1559,41 @@ describe('createStopReports', () => {
       }),
     );
   });
+
+  // Breaks if a turn end that waits on own work wakes the manager before the flagged streak reaches the
+  // `flaggedWakeStreak` setting, stays held once it has, or wakes when the setting is 0.
+  it.each([
+    { given: 'two flagged stops', flaggedStops: 2, wakeStreak: 3, wakes: false },
+    { given: 'three flagged stops', flaggedStops: 3, wakeStreak: 3, wakes: true },
+    {
+      given: 'three flagged stops, wake off',
+      flaggedStops: 3,
+      wakeStreak: 0,
+      wakes: false,
+    },
+  ])(
+    'finished_WaitingAfterFlaggedStops_WakesAtTheStreak: $given',
+    async (row) => {
+      const { reports, sends, fake } = reportsFixture();
+      fake.flaggedWakeStreak = row.wakeStreak;
+      fake.facts = testsFacts('failed');
+
+      for (let index = 0; index <= row.flaggedStops; index++) {
+        fake.entries = [
+          { ...assistant(MAIN_AGENT_ID, 'Done.'), id: `reply-${index}` },
+        ];
+        fake.background = index === row.flaggedStops ? 2 : 0;
+        reports.finished(WORKER_IDLE);
+        await flush();
+      }
+
+      expect(sends().at(-1)?.[3]).toEqual({
+        needsManager: row.wakes,
+        terminal: null,
+        waitingOn: 'own-work',
+      });
+    },
+  );
 
   // Breaks if commits are not read from the last event's HEADs, if an event the manager's agent never gets (held)
   // or one whose facts timed out moves them, or if a stop that sent a result does not.

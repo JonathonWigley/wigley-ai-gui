@@ -455,15 +455,22 @@ interface RunEnd {
 }
 
 // Whether `stop` needs the manager: a finished turn whose run ended with no terminal action and waits on no own work,
-// or a process that ended mid-turn with none.
+// a finished turn that waits on own work after `flagged` flagged stops in a row reached `wakeStreak` (0 for never), or
+// a process that ended mid-turn with no terminal action.
 function needsManagerOf(
   stop: Exclude<Stop, { how: 'stalled' }>,
   terminal: TerminalAction | null,
+  flagged: number,
+  wakeStreak: number,
 ): boolean {
   const isSilent = terminal === null;
-  return stop.how === 'idle'
-    ? isSilent && stop.wait === null
-    : isSilent && stop.midTurn;
+  if (stop.how === 'rested') {
+    return isSilent && stop.midTurn;
+  }
+  if (stop.wait === null) {
+    return isSilent;
+  }
+  return wakeStreak > 0 && flagged >= wakeStreak;
 }
 
 // The mailbox event a stop sends about `worker`; `run` is null for a stall mark.
@@ -514,6 +521,9 @@ export interface StopReportsDeps {
   // The `stallMinutes` setting: how long a worker may wait on its own subagents or background tasks before its
   // manager gets a stall event; 0 for never.
   stallMinutes(): number;
+  // The `flaggedWakeStreak` setting: how many flagged stops in a row make a turn end that waits on own work wake the
+  // manager; 0 for never.
+  flaggedWakeStreak(): number;
   factsOf: ChecksMainExports['factsOf'];
   gate: Pick<StopGate, 'outcomeOf' | 'eventSent'>;
   runStartOf(workerId: string): RunStart;
@@ -641,7 +651,13 @@ export function createStopReports(deps: StopReportsDeps): {
     const run = {
       terminal,
       needsManager:
-        (isMailRead || stop.how === 'rested') && needsManagerOf(stop, terminal),
+        (isMailRead || stop.how === 'rested') &&
+        needsManagerOf(
+          stop,
+          terminal,
+          earlier.flagged,
+          deps.flaggedWakeStreak(),
+        ),
       mailNotRead: mail.notRead,
     };
     const turnRead = read === null ? null : { read, gate, earlier, isCurrent };
@@ -713,7 +729,7 @@ export function createStopReports(deps: StopReportsDeps): {
         stall: stop.how === 'stalled' ? stop : undefined,
         wait: stop.how === 'idle' ? (stop.wait ?? undefined) : undefined,
         terminal:
-          run?.needsManager === true ? null : (run?.terminal ?? undefined),
+          run?.needsManager === true ? run.terminal : (run?.terminal ?? undefined),
         flow,
         lines: stopped.replyLines,
         hookLines: stopped.hookLines,

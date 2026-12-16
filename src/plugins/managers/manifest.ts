@@ -183,6 +183,7 @@ export const managersManifest = definePlugin({
     model: 'opus',
     effort: 'medium',
     stallMinutes: 30,
+    flaggedWakeStreak: 3,
     role: 'manager',
   },
   settingControls: { layout: 'layout' },
@@ -205,7 +206,12 @@ export const managersManifest = definePlugin({
     stallMinutes: {
       label: 'Worker stall minutes',
       description:
-        'How long a worker whose turn ended may wait on its own subagents or background tasks before its manager gets a stall event; until then such a turn end is only recorded. 0 sends none.',
+        'How long a worker whose turn ended may wait on its own subagents or background tasks before its manager gets a stall event, read at its next turn; until then such a turn end only leads its next turn. 0 sends none.',
+    },
+    flaggedWakeStreak: {
+      label: 'Flagged stops that wake',
+      description:
+        "How many flagged stops in a row (a check not passing, a test deleted or skipped, or the stop gate letting the stop through) make a worker's turn end wake its manager even while the worker still waits on its own subagents or background tasks. 0 never wakes for it.",
     },
     role: {
       label: 'Manager role',

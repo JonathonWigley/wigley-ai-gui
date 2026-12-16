@@ -2153,6 +2153,7 @@ describe('managersMainPart', () => {
       model: '',
       effort: '',
       stallMinutes: 30,
+      flaggedWakeStreak: 3,
       role: 'manager',
     });
 
@@ -3055,6 +3056,7 @@ describe('managersMainPart', () => {
       part.harness.pushSettings({
         layout: 'default',
         stallMinutes: 30,
+        flaggedWakeStreak: 3,
         role: 'manager',
         ...row.settings,
       });
@@ -3309,6 +3311,7 @@ describe('managersMainPart', () => {
       model: '',
       effort: '',
       stallMinutes: 30,
+      flaggedWakeStreak: 3,
       role: 'manager',
     });
 
@@ -3447,6 +3450,7 @@ describe('managersMainPart', () => {
       model: '',
       effort: '',
       stallMinutes: 30,
+      flaggedWakeStreak: 3,
       role: 'lead',
     });
     await flush();
@@ -7016,6 +7020,7 @@ describe('managersMainPart', () => {
       model: '',
       effort: '',
       stallMinutes: 30,
+      flaggedWakeStreak: 3,
       role: 'manager',
     });
     const { chatSessions } = part;
@@ -7106,6 +7111,7 @@ describe('managersMainPart', () => {
       model: '',
       effort: '',
       stallMinutes: 30,
+      flaggedWakeStreak: 3,
       role: 'manager',
     });
     await scriptDocsLedger(part, [ledgerItem('I1', 'in progress')]);
@@ -7300,6 +7306,7 @@ describe('managersMainPart', () => {
       model: '',
       effort: '',
       stallMinutes: 30,
+      flaggedWakeStreak: 3,
       role: 'manager',
     });
     await flush();
@@ -7402,6 +7409,7 @@ describe('managersMainPart', () => {
       model: '',
       effort: '',
       stallMinutes: 30,
+      flaggedWakeStreak: 3,
       role: 'manager',
     });
     await flush();

@@ -1888,6 +1888,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       now: () => services.clock.now(),
       timers: services.timers,
       stallMinutes: () => api.settings().stallMinutes,
+      flaggedWakeStreak: () => api.settings().flaggedWakeStreak,
       factsOf: (sessionId, since) => checks.factsOf(sessionId, since),
       gate: stopGate,
       runStartOf: (workerId) => runStarts.of(workerId),
