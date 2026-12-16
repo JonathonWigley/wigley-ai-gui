@@ -1102,15 +1102,16 @@ export interface NamedItem<Entry extends ItemRef> {
 
 // Each entry with its kind and item, in order. Throws a RoundError, naming the
 // list `listName`, for the first entry whose kind no registered kind has,
-// whose index the round's items of that kind lack, or that names the item an
-// earlier entry named.
+// whose index the round's items of that kind lack, or that names an item an
+// earlier entry named. `seen` holds the items named so far, so a caller that
+// names one list's entries a call at a time passes one set to every call.
 export function itemsNamed<Entry extends ItemRef>(
   kinds: readonly MainItemKind[],
   round: Round,
   entries: readonly Entry[],
   listName: string,
+  seen = new Set<string>(),
 ): NamedItem<Entry>[] {
-  const seen = new Set<string>();
   return entries.map((entry) => {
     const kind = kinds.find((each) => each.spec.id === entry.kind);
     if (kind === undefined) {

@@ -662,16 +662,7 @@ function checkedFills(
   const refusals: string[] = [];
   for (const fill of fills) {
     try {
-      const named = itemsNamed(kinds, whole.round, [fill], 'answers')[0];
-      const kindId = named.kind.spec.id;
-      const key = `${kindId} ${fill.index}`;
-      if (seen.has(key)) {
-        throw new RoundError({
-          path: { at: 'item', kind: kindId, number: fill.index },
-          problem: 'is listed twice in answers.',
-        });
-      }
-      seen.add(key);
+      const named = itemsNamed(kinds, whole.round, [fill], 'answers', seen)[0];
       checked.push(checkedFill(held.form, whole, named));
     } catch (error) {
       refusals.push(refusalText(kinds, error));

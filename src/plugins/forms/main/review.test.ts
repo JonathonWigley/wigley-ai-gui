@@ -1710,13 +1710,17 @@ describe('createReviewHold', () => {
   // Breaks if a submit's notes go unpublished on any of the three paths, go
   // after the hand-off or the answer copy, name the wrong rows or heading, are
   // labelled, ordered or numbered wrong, carry a held-back or reviewer-settled
-  // item's note or a note left as the opening draft held it, or publish on a
-  // submit with no note, a second or late end, a cancel or a draft.
+  // item's note or a note already published for the form and left as it was,
+  // skip a draft's note the user never submitted, or publish on a submit with
+  // no note, a second or late end, a cancel or a draft.
   it.each<{
     case: string;
     presenterRowId: string;
     profiled?: boolean;
     holdsOnSubmit?: boolean;
+    // A submit of the whole form A and B, shown first and held for review,
+    // before the row's form shows as its return.
+    earlier?: FormBody;
     form: () => Round;
     draft?: FormBody;
     end:
@@ -1783,19 +1787,37 @@ describe('createReviewHold', () => {
         { label: 'Form note', text: 'Again.' },
         { label: 'Question 2 "B"', text: 'B after all.' },
       ],
+      copies: 1,
     },
     {
-      case: 'a returned form resubmitted with its notes unchanged',
+      case: 'a returned form resubmitted with its published notes unchanged',
       presenterRowId: PRESENT_IN,
+      earlier: body(
+        [
+          answer({ index: 1, choice: 1 }),
+          answer({ index: 2, choice: 1, notes: 'Earlier B.' }),
+        ],
+        [],
+        'Earlier.',
+      ),
       form: () => returnedAB(),
       draft: body([answer({ choice: 1, notes: 'Earlier B.' })], [], 'Earlier.'),
       end: 'submit',
       body: body([answer({ choice: 2, notes: 'Earlier B.' })], [], 'Earlier.'),
       notes: null,
+      copies: 1,
     },
     {
-      case: 'a returned form resubmitted with one note changed',
+      case: 'a returned form resubmitted with one published note changed',
       presenterRowId: PRESENT_IN,
+      earlier: body(
+        [
+          answer({ index: 1, choice: 1 }),
+          answer({ index: 2, choice: 1, notes: 'Earlier B.' }),
+        ],
+        [],
+        'Earlier.',
+      ),
       form: () => returnedAB(),
       draft: body([answer({ choice: 1, notes: 'Earlier B.' })], [], 'Earlier.'),
       end: 'submit',
@@ -1805,6 +1827,17 @@ describe('createReviewHold', () => {
         'Earlier.',
       ),
       notes: [{ label: 'Question 2 "B"', text: 'B after all.' }],
+      copies: 1,
+    },
+    {
+      case: 'a form reopened or moved with a note it never submitted',
+      presenterRowId: PRESENT_IN,
+      form: () => roundOf({ questions: [question()] }),
+      draft: body([answer({ choice: 1, notes: 'Typed, never sent.' })]),
+      end: 'submit',
+      body: body([answer({ choice: 1, notes: 'Typed, never sent.' })]),
+      notes: [{ label: 'Question 1 "Name"', text: 'Typed, never sent.' }],
+      copies: 1,
     },
     {
       case: 'an unheld worker form with an answer copy',
@@ -1852,6 +1885,7 @@ describe('createReviewHold', () => {
       end: 'submit',
       body: body([answer({ choice: 1, notes: 'B fits.' })]),
       notes: [{ label: 'Question 1 "B"', text: 'B fits.' }],
+      copies: 1,
     },
     {
       case: 'no notes',
@@ -1860,6 +1894,7 @@ describe('createReviewHold', () => {
       end: 'submit',
       body: body([answer({ choice: 1, notes: '  ' })], [], ' '),
       notes: null,
+      copies: 1,
     },
     {
       case: 'a cancel through finish',
@@ -1904,26 +1939,43 @@ describe('createReviewHold', () => {
       },
       close() {},
     });
-    presenter.show(
-      {
-        formId: 'f-1',
-        sessionId: row.presenterRowId,
-        ownerSessionId: OWNER,
-        label: 'Form from Worker title',
-        ownerLabel: 'Pick',
-        form,
-        draft: row.draft ?? null,
-      },
-      {
+    const shownForm = (round: Round, draft: FormBody | null) => ({
+      formId: 'f-1',
+      sessionId: row.presenterRowId,
+      ownerSessionId: OWNER,
+      label: 'Form from Worker title',
+      ownerLabel: 'Pick',
+      form: round,
+      draft,
+    });
+    const { earlier } = row;
+    if (earlier !== undefined) {
+      const whole = roundOf({
+        questions: [question({ title: 'A' }), question({ title: 'B' })],
+      });
+      // As the service holds a submit: it closes the form, then the routing
+      // hears of the held answers.
+      presenter.show(shownForm(whole, null), {
         draft: () => Promise.resolve(),
         cancel() {},
         finish: () => {
-          if (row.holdsOnSubmit === true) {
-            hold.holdAnswers('f-1', form);
-          }
+          presenter.close('f-1');
+          hold.holdAnswers('f-1', whole);
         },
+      });
+      shown.listener?.finish({ kind: 'submitted', body: earlier });
+    }
+    const eventsBefore = hold.events.length;
+    const requestsBefore = hold.requests.length;
+    presenter.show(shownForm(form, row.draft ?? null), {
+      draft: () => Promise.resolve(),
+      cancel() {},
+      finish: () => {
+        if (row.holdsOnSubmit === true) {
+          hold.holdAnswers('f-1', form);
+        }
       },
-    );
+    });
 
     const { listener } = shown;
     if (row.end === 'cancel') {
@@ -1942,7 +1994,7 @@ describe('createReviewHold', () => {
       }
     }
 
-    expect(hold.events).toEqual(
+    expect(hold.events.slice(eventsBefore)).toEqual(
       row.notes === null
         ? []
         : [
@@ -1955,14 +2007,14 @@ describe('createReviewHold', () => {
                 presenterRowId: row.presenterRowId,
                 notes: row.notes,
               },
-              requestsSent: 0,
+              requestsSent: requestsBefore,
               copiesSent: 0,
             },
           ],
     );
-    expect(hold.requests).toHaveLength(row.holdsOnSubmit === true ? 1 : 0);
-    if (row.copies !== undefined) {
-      expect(hold.copies).toHaveLength(row.copies);
-    }
+    expect(hold.requests).toHaveLength(
+      requestsBefore + (row.holdsOnSubmit === true ? 1 : 0),
+    );
+    expect(hold.copies).toHaveLength(row.copies ?? 0);
   });
 });
