@@ -394,9 +394,11 @@ export interface MailView {
 // store loaded. `holdResults` registers the one test a sent message is held
 // back by: a message it passes at the send is stored and logged as sent, its
 // recipients get a `held` receipt, and it is owed to none until
-// `releaseMessage` owes it with `suffix` added at delivery; disposing the
-// registration owes every message still held with no suffix, and so does a
-// restart. `releaseMessage` does nothing for a message not held back.
+// `releaseMessage` owes it to every recipient, `suffix.text` added at delivery
+// for the recipient `suffix.rowId` alone; disposing the registration owes
+// every message still held with no suffix, and so does a restart. Disposing a
+// registration a later one replaced leaves the later one's test in place.
+// `releaseMessage` does nothing for a message not held back.
 export interface MailboxMainExports {
   send(request: SendRequest): Promise<SendResult>;
   messagesOf(rowId: string, until: number): Promise<readonly RowMail[]>;
@@ -404,7 +406,13 @@ export interface MailboxMainExports {
   release(rowId: string): Promise<number | null>;
   heldCount(rowId: string): number | null;
   holdResults(test: (message: MailMessage) => boolean): Disposable;
-  releaseMessage(id: number, suffix: string | null): void;
+  releaseMessage(id: number, suffix: MessageSuffix | null): void;
+}
+
+// Text a released message carries under its body for one recipient row.
+export interface MessageSuffix {
+  rowId: string;
+  text: string;
 }
 
 // Heard as `mailbox.receipt`: every receipt as it is written.

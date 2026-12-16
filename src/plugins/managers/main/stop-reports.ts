@@ -406,6 +406,16 @@ export function stopBlock(stop: TurnStop): string {
   ].join('\n');
 }
 
+// Tells `stopped` how one stop's handling ended.
+type Tell = (stop: TurnStop) => void;
+
+// A stall mark's: it tells `stopped` nothing.
+const NO_TELL: Tell = () => undefined;
+
+function notReported(reason: string): TurnStop {
+  return { line: `not reported (${reason})` };
+}
+
 // Flagged: a check not passing, a deleted or skipped test, or a stop the gate let through.
 function isFlagged(facts: SessionFacts, gate: GateOutcome | null): boolean {
   const hasCheckNotPassing = facts.checks.some(
@@ -507,8 +517,9 @@ export interface StopReportsDeps {
   factsOf: ChecksMainExports['factsOf'];
   gate: Pick<StopGate, 'outcomeOf' | 'eventSent'>;
   runStartOf(workerId: string): RunStart;
-  // Hears each turn end of a row once its handling ends, with its `stopBlock`: a report sent, or why none was.
-  stopped?(workerId: string, block: string): void;
+  // Hears each turn end of a row once its handling ends, with the turn it ended, null for a process end, and its
+  // `stopBlock`: a report sent, or why none was. A stall mark tells nothing.
+  stopped?(workerId: string, turn: number | null, block: string): void;
   log: PluginLog;
 }
 
@@ -522,10 +533,14 @@ interface Reported {
 const NOTHING_REPORTED: Reported = { heads: new Map(), flagged: 0 };
 
 // Sends a worker's manager a stop event at each turn end, process end and stall mark, dropping a repeat of the last,
-// and tells `stopped` how each one's handling ended.
+// and tells `stopped` how each turn end's and process end's handling ended.
 export function createStopReports(deps: StopReportsDeps): {
   started(sessionId: string): void;
-  finished(event: { sessionId: string; how: 'idle' | 'rested' }): void;
+  finished(event: {
+    sessionId: string;
+    how: 'idle' | 'rested';
+    turn: number;
+  }): void;
   forget(sessionId: string): void;
   dispose(): void;
 } {
@@ -541,13 +556,14 @@ export function createStopReports(deps: StopReportsDeps): {
   const reported = new Map<string, Reported>();
   // Bumped by `forget`, so a report whose stop was read across it sends nothing.
   const generations = new Map<string, number>();
-  // The fallback timer of each finished turn that waits for its flow to settle, by worker row id.
-  const settleWaits = new Map<string, number>();
+  // The fallback timer of each finished turn that waits for its flow to settle, and how its stop tells `stopped`, by
+  // worker row id.
+  const settleWaits = new Map<string, { handle: number; tell: Tell }>();
 
   function dropSettleWait(workerId: string): void {
-    const handle = settleWaits.get(workerId);
-    if (handle !== undefined) {
-      deps.timers.clear(handle);
+    const settleWait = settleWaits.get(workerId);
+    if (settleWait !== undefined) {
+      deps.timers.clear(settleWait.handle);
       settleWaits.delete(workerId);
     }
   }
@@ -568,12 +584,9 @@ export function createStopReports(deps: StopReportsDeps): {
       : undefined;
   }
 
-  function told(workerId: string, stop: TurnStop): void {
-    deps.stopped?.(workerId, stopBlock(stop));
-  }
-
-  function toldNotReported(workerId: string, reason: string): void {
-    told(workerId, { line: `not reported (${reason})` });
+  // How a stop of `workerId` tells `stopped`: as a stop of turn `turn`, null for a process end.
+  function tellOf(workerId: string, turn: number | null): Tell {
+    return (stop) => deps.stopped?.(workerId, turn, stopBlock(stop));
   }
 
   function forgetReportKey(workerId: string, reportKey: string | null): void {
@@ -582,14 +595,16 @@ export function createStopReports(deps: StopReportsDeps): {
     }
   }
 
-  // Reads what a finished turn or a process end needs, then sends its event; a stall mark sends at once.
+  // Reads what a finished turn or a process end needs, then sends its event; a stall mark sends at once. `tell` tells
+  // `stopped` how it ended.
   async function report(
     workerId: string,
     managerId: string,
     stop: Stop,
+    tell: Tell,
   ): Promise<void> {
     if (stop.how === 'stalled') {
-      sendStop(workerId, managerId, stop, null, null);
+      sendStop(workerId, managerId, stop, null, null, tell);
       return;
     }
     const workerTitle = deps.title(workerId);
@@ -610,7 +625,7 @@ export function createStopReports(deps: StopReportsDeps): {
       log(
         `stop report dropped: ${workerTitle} was forgotten or unlinked while its stop was read`,
       );
-      toldNotReported(workerId, 'forgotten or unlinked');
+      tell(notReported('forgotten or unlinked'));
       return;
     }
     const terminal = terminalActionOf({
@@ -630,11 +645,11 @@ export function createStopReports(deps: StopReportsDeps): {
       mailNotRead: mail.notRead,
     };
     const turnRead = read === null ? null : { read, gate, earlier, isCurrent };
-    sendStop(workerId, managerId, stop, run, turnRead);
+    sendStop(workerId, managerId, stop, run, turnRead, tell);
   }
 
   // Sends `stop`'s event unless it repeats the worker's last report: `run` is null for a stall mark, and `turnRead` is
-  // what a finished turn read, null for any other stop.
+  // what a finished turn read, null for any other stop; `tell` tells `stopped` how it ended.
   function sendStop(
     workerId: string,
     managerId: string,
@@ -646,6 +661,7 @@ export function createStopReports(deps: StopReportsDeps): {
       earlier: Reported;
       isCurrent: () => boolean;
     } | null,
+    tell: Tell,
   ): void {
     const workerTitle = deps.title(workerId);
     const managerTitle = deps.title(managerId);
@@ -666,7 +682,7 @@ export function createStopReports(deps: StopReportsDeps): {
       log(
         `stop report skipped: ${workerTitle} wrote nothing new since its last report`,
       );
-      toldNotReported(workerId, 'nothing new since the last report');
+      tell(notReported('nothing new since the last report'));
       return;
     }
     const route = deps.sessions.presenterOf(workerId);
@@ -706,7 +722,7 @@ export function createStopReports(deps: StopReportsDeps): {
     const notSent = (reason: string): void => {
       log(`stop report not sent to ${managerTitle}: ${reason}`);
       forgetReportKey(workerId, reportKey);
-      toldNotReported(workerId, reason);
+      tell(notReported(reason));
     };
     if (reportKey !== null) {
       lastReported.set(workerId, reportKey);
@@ -720,7 +736,7 @@ export function createStopReports(deps: StopReportsDeps): {
         textOf(mailLines(run?.mailNotRead ?? null)),
         data,
         notSent,
-        () => told(workerId, { line: data.kind }),
+        () => tell({ line: data.kind }),
       );
       return;
     }
@@ -746,7 +762,7 @@ export function createStopReports(deps: StopReportsDeps): {
       stopEvent(stop, { ...stopped, facts, gate, flagged }, run),
       notSent,
       () => {
-        told(workerId, { factLines: lines, flagged: isThisStopFlagged });
+        tell({ factLines: lines, flagged: isThisStopFlagged });
         if (!endsTheRun || !isCurrent()) {
           return;
         }
@@ -830,6 +846,7 @@ export function createStopReports(deps: StopReportsDeps): {
     workerId: string,
     managerId: string,
     wait: StopWait | null,
+    tell: Tell,
   ): void {
     lastReported.set(
       workerId,
@@ -841,7 +858,7 @@ export function createStopReports(deps: StopReportsDeps): {
       }),
     );
     log(`stop report skipped: ${deps.title(workerId)} held for review`);
-    toldNotReported(workerId, 'held for review');
+    tell(notReported('held for review'));
   }
 
   // At a stall mark: a worker that owns an open form, or is held for its manager's review, is left be, its timer not
@@ -852,16 +869,14 @@ export function createStopReports(deps: StopReportsDeps): {
     stallTimers.delete(workerId);
     const managerId = managerOf(workerId);
     if (managerId === undefined) {
-      toldNotReported(workerId, 'unlinked');
       return;
     }
     if (ownsOpenForm(deps.held, deps.sessions, workerId)) {
       log(`stop report skipped: ${deps.title(workerId)} owns an open form`);
-      toldNotReported(workerId, 'owns an open form');
       return;
     }
     if (isHeldForItsManager(workerId, managerId)) {
-      skipHeldStop(workerId, managerId, waitOf(workerId));
+      skipHeldStop(workerId, managerId, waitOf(workerId), NO_TELL);
       return;
     }
     const info = deps.chatSessions.get(workerId);
@@ -871,11 +886,16 @@ export function createStopReports(deps: StopReportsDeps): {
     }
     const running = info?.background ?? 0;
     if (running === 0) {
-      void report(workerId, managerId, { how: 'idle', wait: null });
+      void report(workerId, managerId, { how: 'idle', wait: null }, NO_TELL);
       return;
     }
     const minutes = Math.round((deps.now() - heldAt) / MS_PER_MINUTE);
-    void report(workerId, managerId, { how: 'stalled', minutes, running });
+    void report(
+      workerId,
+      managerId,
+      { how: 'stalled', minutes, running },
+      NO_TELL,
+    );
     armStallTimer(workerId, heldAt);
   }
 
@@ -899,17 +919,17 @@ export function createStopReports(deps: StopReportsDeps): {
 
   // A finished turn's stop, decided on the worker's flow as it stands and its manager read now: a worker unlinked while
   // its turn's end settled has none.
-  function decideFinishedTurn(workerId: string): void {
+  function decideFinishedTurn(workerId: string, tell: Tell): void {
     const managerId = managerOf(workerId);
     if (managerId === undefined) {
       clearStallTimer(workerId);
-      toldNotReported(workerId, 'unlinked');
+      tell(notReported('unlinked'));
       return;
     }
     const wait = waitOf(workerId);
     if (isHeldForItsManager(workerId, managerId)) {
       clearStallTimer(workerId);
-      skipHeldStop(workerId, managerId, wait);
+      skipHeldStop(workerId, managerId, wait, tell);
       return;
     }
     if (wait === null) {
@@ -917,13 +937,14 @@ export function createStopReports(deps: StopReportsDeps): {
     } else if (!stallTimers.has(workerId)) {
       armStallTimer(workerId, deps.now());
     }
-    void report(workerId, managerId, { how: 'idle', wait });
+    void report(workerId, managerId, { how: 'idle', wait }, tell);
   }
 
   const flowsHeard = deps.flows.on((workerId) => {
-    if (settleWaits.has(workerId) && isTurnSettled(deps.flows, workerId)) {
+    const settleWait = settleWaits.get(workerId);
+    if (settleWait !== undefined && isTurnSettled(deps.flows, workerId)) {
       dropSettleWait(workerId);
-      decideFinishedTurn(workerId);
+      decideFinishedTurn(workerId, settleWait.tell);
     }
   });
 
@@ -931,29 +952,30 @@ export function createStopReports(deps: StopReportsDeps): {
     started(workerId) {
       running.add(workerId);
     },
-    finished({ sessionId: workerId, how }) {
+    finished({ sessionId: workerId, how, turn }) {
       dropSettleWait(workerId);
       const midTurn = running.delete(workerId);
+      const tell = tellOf(workerId, how === 'rested' ? null : turn);
       const managerId = managerOf(workerId);
       if (managerId === undefined) {
         clearStallTimer(workerId);
-        toldNotReported(workerId, 'unlinked');
+        tell(notReported('unlinked'));
         return;
       }
       if (how === 'rested') {
         clearStallTimer(workerId);
-        void report(workerId, managerId, { how: 'rested', midTurn });
+        void report(workerId, managerId, { how: 'rested', midTurn }, tell);
         return;
       }
       if (isTurnSettled(deps.flows, workerId)) {
-        decideFinishedTurn(workerId);
+        decideFinishedTurn(workerId, tell);
         return;
       }
       const handle = deps.timers.set(() => {
         settleWaits.delete(workerId);
-        decideFinishedTurn(workerId);
+        decideFinishedTurn(workerId, tell);
       }, STOP_REPORT_SETTLE_MS);
-      settleWaits.set(workerId, handle);
+      settleWaits.set(workerId, { handle, tell });
     },
     forget(workerId) {
       dropSettleWait(workerId);

@@ -404,7 +404,7 @@ const SETTLED_FLOW: FlowFields = { ...PLAN_READY, turnRunning: false };
 
 interface FinishedRow {
   given: string;
-  event: { sessionId: string; how: 'idle' | 'rested' };
+  event: { sessionId: string; how: 'idle' | 'rested'; turn: number };
   managerRunning?: boolean;
   held?: readonly HeldRound[];
   // The worker's presenter route is gone.
@@ -491,7 +491,7 @@ const OWN_WORK_FLOW_REPORT = stopReportText({
   flow: PLAN_READY,
 });
 
-const WORKER_IDLE = { sessionId: 'row-w', how: 'idle' } as const;
+const WORKER_IDLE = { sessionId: 'row-w', how: 'idle', turn: 3 } as const;
 
 const SENT_LINE = 'stop report: Docs audit → Boss';
 
@@ -523,8 +523,8 @@ function reportsFixture(
   }
   const requests: SendRequest[] = [];
   const log: string[] = [];
-  // Each `stopped` call: the worker and its block.
-  const stops: [string, string][] = [];
+  // Each `stopped` call: the worker, the turn and the block.
+  const stops: [string, number | null, string][] = [];
   const titles: Record<string, string> = {
     'row-m': 'Boss',
     'row-n': 'Lead',
@@ -651,7 +651,7 @@ function reportsFixture(
       },
     },
     runStartOf: (workerId) => runStarts.of(workerId),
-    stopped: (workerId, block) => stops.push([workerId, block]),
+    stopped: (workerId, turn, block) => stops.push([workerId, turn, block]),
     log: (line) => log.push(line),
   });
   // A turn start and a forget reach the run starts too, as the part wires them.
@@ -685,7 +685,7 @@ describe('createStopReports', () => {
   it.each<FinishedRow>([
     {
       given: 'a row that is no worker',
-      event: { sessionId: 'row-x', how: 'idle' },
+      event: { sessionId: 'row-x', how: 'idle', turn: 3 },
       sends: [],
       log: [],
     },
@@ -734,20 +734,20 @@ describe('createStopReports', () => {
     },
     {
       given: 'an ended process',
-      event: { sessionId: 'row-w', how: 'rested' },
+      event: { sessionId: 'row-w', how: 'rested', turn: 3 },
       sends: [ended(RESTED_REPORT)],
       log: [SENT_LINE],
     },
     {
       given: 'an ended process while its own work ran',
-      event: { sessionId: 'row-w', how: 'rested' },
+      event: { sessionId: 'row-w', how: 'rested', turn: 3 },
       background: 2,
       sends: [ended(RESTED_REPORT)],
       log: [SENT_LINE],
     },
     {
       given: 'an ended process with an open form',
-      event: { sessionId: 'row-w', how: 'rested' },
+      event: { sessionId: 'row-w', how: 'rested', turn: 3 },
       held: [HELD_ROUND],
       sends: [ended(RESTED_OPEN_FORM_REPORT, false, OPEN_FORM)],
       log: [SENT_LINE],
@@ -906,7 +906,11 @@ describe('createStopReports', () => {
   ])('finished_Again_SendsOnlyANewStop: $given', async (row) => {
     const { reports, requests, fake } = reportsFixture();
     fake.background = row.background ?? 0;
-    const event = { sessionId: 'row-w', how: row.how ?? 'idle' } as const;
+    const event = {
+      sessionId: 'row-w',
+      how: row.how ?? 'idle',
+      turn: 3,
+    } as const;
     reports.started('row-w');
 
     reports.finished(event);
@@ -1140,7 +1144,7 @@ describe('createStopReports', () => {
       reports.forget('row-w');
     }
     if (row.before === 'rested') {
-      reports.finished({ sessionId: 'row-w', how: 'rested' });
+      reports.finished({ sessionId: 'row-w', how: 'rested', turn: 3 });
       await flush();
     }
     fake.background = row.backgroundAtStallTime;
@@ -1704,7 +1708,7 @@ describe('createStopReports', () => {
     {
       given: 'a process end',
       drop: (reports) =>
-        reports.finished({ sessionId: 'row-w', how: 'rested' }),
+        reports.finished({ sessionId: 'row-w', how: 'rested', turn: 3 }),
       sends: [ended(RESTED_FLOW_REPORT)],
     },
     {
@@ -2024,7 +2028,7 @@ describe('createStopReports', () => {
       await flush();
     }
 
-    reports.finished({ sessionId: 'row-w', how: 'rested' });
+    reports.finished({ sessionId: 'row-w', how: 'rested', turn: 3 });
     await flush();
 
     expect(sends().at(-1)).toEqual(row.send);
@@ -2094,7 +2098,7 @@ describe('createStopReports', () => {
       settle = resolve;
     });
 
-    reports.finished({ sessionId: 'row-w', how: 'rested' });
+    reports.finished({ sessionId: 'row-w', how: 'rested', turn: 3 });
     row.between(fixture);
     settle([]);
     await flush();
@@ -2126,12 +2130,15 @@ describe('createStopReports', () => {
     ]);
   });
 
-  // Breaks if a turn end's handling ends without telling `stopped`, tells it twice, or tells it a block other than the
-  // pinned one: a sent report's fact lines and its own flag, or the one line of a stop with no report.
+  // Breaks if a turn end's handling ends without telling `stopped`, tells it twice, tells it a turn other than the one
+  // that ended or a process end's as a turn, tells it at a stall mark, or tells it a block other than the pinned one:
+  // a sent report's fact lines and its own flag, or the one line of a stop with no report.
   it.each<{
     given: string;
     options?: Parameters<typeof reportsFixture>[0];
     act(fixture: ReturnType<typeof reportsFixture>): Promise<void>;
+    // The turn every stop tells, `WORKER_IDLE`'s when left out.
+    turn?: number | null;
     stops: string[];
   }>([
     {
@@ -2227,9 +2234,10 @@ describe('createStopReports', () => {
     {
       given: 'a process end',
       async act({ reports }) {
-        reports.finished({ sessionId: 'row-w', how: 'rested' });
+        reports.finished({ sessionId: 'row-w', how: 'rested', turn: 3 });
         await flush();
       },
+      turn: null,
       stops: ['Stop of this turn: worker-ended'],
     },
     {
@@ -2241,7 +2249,7 @@ describe('createStopReports', () => {
         fireTimers();
         await flush();
       },
-      stops: ['Stop of this turn:\nFlagged: no', 'Stop of this turn: worker-stalled'],
+      stops: ['Stop of this turn:\nFlagged: no'],
     },
     {
       given: 'a stall mark of a worker that owns an open form',
@@ -2253,17 +2261,20 @@ describe('createStopReports', () => {
         fireTimers();
         await flush();
       },
-      stops: [
-        'Stop of this turn:\nFlagged: no',
-        'Stop of this turn: not reported (owns an open form)',
-      ],
+      stops: ['Stop of this turn:\nFlagged: no'],
     },
-  ])('finished_TellsStoppedItsBlock: $given', async ({ options, act, stops }) => {
+  ])('finished_TellsStoppedItsBlock: $given', async ({ options, act, turn, stops }) => {
     const fixture = reportsFixture(options);
 
     await act(fixture);
 
-    expect(fixture.stops).toEqual(stops.map((block) => ['row-w', block]));
+    expect(fixture.stops).toEqual(
+      stops.map((block) => [
+        'row-w',
+        turn === undefined ? WORKER_IDLE.turn : turn,
+        block,
+      ]),
+    );
   });
 });
 

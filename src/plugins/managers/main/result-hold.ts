@@ -8,7 +8,7 @@ import type { MailboxMainExports, MailMessage } from '../../mailbox/contract';
 import { cardRefOf, type Initiative, type ManagersState } from '../contract';
 import { stopBlock } from './stop-reports';
 
-// How long a held result waits for the stop of its turn, from the first result held.
+// How long a held result waits for the stop of its turn, from the first result of that turn held.
 export const RESULT_HOLD_CAP_MS = 60_000;
 
 // How long a release waits on the manager's cards.
@@ -19,6 +19,11 @@ const FOLLOW_UPS_MAX = 10;
 
 // The most code points of one follow-up's name.
 const FOLLOW_UP_NAME_MAX = 120;
+
+// A read of the cards of a manager's own ledgers, root first, or why they were not read.
+export type CardsRead =
+  | { cards: readonly Initiative[] }
+  | { unavailable: string };
 
 // Every follow-up card not started: on the `follow-up` route, new or routed, with no worker row; by rank, unranked
 // last, then by id number, then in `cards`' order, which is the ledgers' root-first order.
@@ -55,13 +60,11 @@ function followUpLine(card: Initiative): string {
 
 // The follow-ups block a released result carries under its stop block: each card not started, or why they were not
 // read.
-function followUpsBlock(
-  read: { cards: readonly Initiative[] } | { unavailable: string },
-): string {
+function followUpsBlock(read: CardsRead): string {
   if ('unavailable' in read) {
     return `Follow-ups not started: unavailable (${read.unavailable})`;
   }
-  const { cards } = read;
+  const cards = unstartedFollowUps(read.cards);
   if (cards.length === 0) {
     return 'Follow-ups not started: none';
   }
@@ -86,22 +89,26 @@ export interface ResultHoldDeps {
   // The real state, the demo step's links left out.
   state(): ManagersState;
   mailbox: Pick<MailboxMainExports, 'releaseMessage'>;
-  // A fresh read of the cards of the manager's own ledgers, root first.
-  cards(managerRow: string): Promise<readonly Initiative[]>;
-  // Times the cap and the cards' wait.
+  // A fresh read of the cards of the manager's own ledgers.
+  cards(managerRow: string): Promise<CardsRead>;
+  // Times the caps and the cards' wait.
   timers: Timers;
   log: PluginLog;
 }
 
 // Holds a linked worker's results to its manager until the stop of the turn that sent them, then releases them in
-// send order, the last carrying the stop block and the follow-ups block. A result held `RESULT_HOLD_CAP_MS` releases
-// without its stop; a worker unlinked or closed, or a manager closed or untagged, releases at once.
+// send order, the last carrying the stop block and the follow-ups block for the manager. A turn's results held
+// `RESULT_HOLD_CAP_MS` release without their stop; a worker unlinked or closed, or a manager closed or untagged,
+// releases every turn's at once.
 export interface ResultHold {
   // The mailbox's hold test: takes a real linked worker's main-agent `result` to its manager into the hold, true when
   // it did.
   take(message: MailMessage): boolean;
-  // A turn end of `workerRow`, `block` its `stopBlock`: releases every result held of that worker.
-  stopped(workerRow: string, block: string): void;
+  // A turn start of `workerRow`: the results it sends from now on wait for the stop of turn `turn`.
+  turnStarted(workerRow: string, turn: number): void;
+  // A stop of `workerRow`, `block` its `stopBlock`: releases each result held from turn `turn` or earlier, and every
+  // one held for a null `turn`, a process end.
+  stopped(workerRow: string, turn: number | null, block: string): void;
   // Run after every change to the real state: releases the results of each worker no longer linked to the manager it
   // sent them to.
   linksChanged(): void;
@@ -109,51 +116,72 @@ export interface ResultHold {
   dispose(): void;
 }
 
-// The results held of one worker, in send order, the manager they went to and the cap timer the first one armed.
-interface HeldResults {
-  managerRow: string;
+// The results held of one turn, in send order, and the cap timer the first one armed.
+interface HeldTurn {
+  turn: number;
   ids: number[];
   cap: number;
+}
+
+// The results held of one worker, by turn in turn order, and the manager they went to.
+interface HeldResults {
+  managerRow: string;
+  turns: HeldTurn[];
 }
 
 export function createResultHold(deps: ResultHoldDeps): ResultHold {
   const { log } = deps;
   const held = new Map<string, HeldResults>();
+  // Each worker's turn in progress, or its last one, by worker row.
+  const turns = new Map<string, number>();
   // Releases run one at a time, so results reach the mailbox in the order they were held.
   const releases = createSerialQueue();
   let isDisposed = false;
 
   const followUpsOf = async (managerRow: string): Promise<string> => {
     try {
-      const cards = await withinDeadline(
+      const read = await withinDeadline(
         deps.cards(managerRow),
         deps.timers,
         FOLLOW_UPS_WAIT_MS,
       );
-      return cards === TIMED_OUT
-        ? followUpsBlock({ unavailable: 'timed out' })
-        : followUpsBlock({ cards: unstartedFollowUps(cards) });
+      return followUpsBlock(
+        read === TIMED_OUT ? { unavailable: 'timed out' } : read,
+      );
     } catch (error) {
       return followUpsBlock({ unavailable: errorText(error) });
     }
   };
 
-  const release = (workerRow: string, block: string): void => {
+  // Releases the results of `workerRow` held from turn `upTo` or earlier, `block` under the last.
+  const release = (workerRow: string, upTo: number, block: string): void => {
     const results = held.get(workerRow);
     if (results === undefined) {
       return;
     }
-    held.delete(workerRow);
-    deps.timers.clear(results.cap);
+    const releasing = results.turns.filter(({ turn }) => turn <= upTo);
+    if (releasing.length === 0) {
+      return;
+    }
+    results.turns = results.turns.filter(({ turn }) => turn > upTo);
+    if (results.turns.length === 0) {
+      held.delete(workerRow);
+    }
+    releasing.forEach(({ cap }) => deps.timers.clear(cap));
+    const ids = releasing.flatMap((heldTurn) => heldTurn.ids);
+    const { managerRow } = results;
     releases
       .run(async () => {
-        const suffix = `${block}\n\n${await followUpsOf(results.managerRow)}`;
-        const last = results.ids.length - 1;
-        results.ids.forEach((id, index) => {
-          deps.mailbox.releaseMessage(id, index === last ? suffix : null);
+        const text = `${block}\n\n${await followUpsOf(managerRow)}`;
+        const last = ids.length - 1;
+        ids.forEach((id, index) => {
+          deps.mailbox.releaseMessage(
+            id,
+            index === last ? { rowId: managerRow, text } : null,
+          );
         });
         log(
-          `result released: ${results.ids.map((id) => `#${id}`).join(', ')} of ${workerRow}`,
+          `result released: ${ids.map((id) => `#${id}`).join(', ')} of ${workerRow}`,
         );
       })
       .catch((error: unknown) => {
@@ -161,9 +189,13 @@ export function createResultHold(deps: ResultHoldDeps): ResultHold {
       });
   };
 
-  const capReached = (workerRow: string): void => {
+  const releaseAll = (workerRow: string, block: string): void => {
+    release(workerRow, Number.POSITIVE_INFINITY, block);
+  };
+
+  const capReached = (workerRow: string, turn: number): void => {
     const seconds = RESULT_HOLD_CAP_MS / 1000;
-    release(workerRow, stopBlock({ line: `not landed after ${seconds} s` }));
+    release(workerRow, turn, stopBlock({ line: `not landed after ${seconds} s` }));
   };
 
   return {
@@ -181,21 +213,33 @@ export function createResultHold(deps: ResultHoldDeps): ResultHold {
       if (!isToItsManager) {
         return false;
       }
-      const results = held.get(workerRow);
-      if (results === undefined) {
+      const turn = turns.get(workerRow) ?? 0;
+      const results = held.get(workerRow) ?? { managerRow, turns: [] };
+      held.set(workerRow, results);
+      const heldTurn = results.turns.at(-1);
+      if (heldTurn?.turn === turn) {
+        heldTurn.ids.push(message.id);
+      } else {
         const cap = deps.timers.set(
-          () => capReached(workerRow),
+          () => capReached(workerRow, turn),
           RESULT_HOLD_CAP_MS,
         );
-        held.set(workerRow, { managerRow, ids: [message.id], cap });
-      } else {
-        results.ids.push(message.id);
+        results.turns.push({ turn, ids: [message.id], cap });
       }
-      log(`result held for its stop: #${message.id} of ${workerRow}`);
+      log(
+        `result held for its stop: #${message.id} of ${workerRow}, turn ${turn}`,
+      );
       return true;
     },
-    stopped(workerRow, block) {
-      release(workerRow, block);
+    turnStarted(workerRow, turn) {
+      turns.set(workerRow, turn);
+    },
+    stopped(workerRow, turn, block) {
+      if (turn === null) {
+        releaseAll(workerRow, block);
+      } else {
+        release(workerRow, turn, block);
+      }
     },
     linksChanged() {
       const state = deps.state();
@@ -208,15 +252,16 @@ export function createResultHold(deps: ResultHoldDeps): ResultHold {
         }
         const isManagerGone = !Object.hasOwn(state.managers, managerRow);
         const line = isManagerGone ? 'manager closed' : 'worker closed';
-        release(workerRow, stopBlock({ line }));
+        releaseAll(workerRow, stopBlock({ line }));
       }
     },
     dispose() {
       isDisposed = true;
-      for (const { cap } of held.values()) {
-        deps.timers.clear(cap);
+      for (const { turns: heldTurns } of held.values()) {
+        heldTurns.forEach(({ cap }) => deps.timers.clear(cap));
       }
       held.clear();
+      turns.clear();
     },
   };
 }

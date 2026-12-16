@@ -46,6 +46,7 @@ import {
   type MailboxMainExports,
   type MailKind,
   type MailMessage,
+  type MessageSuffix,
   mailboxMainKey,
   type Receipt,
   type RowMail,
@@ -451,6 +452,9 @@ async function startPart(options: PartOptions = {}) {
   const mailbox: MailboxCall[] = [];
   // Each send's `data`, as [to, data].
   const sentData: [string, unknown][] = [];
+  // The live `holdResults` tests, oldest first, and each `releaseMessage` call, as [id, suffix].
+  const holdTests: ((message: MailMessage) => boolean)[] = [];
+  const releasedMessages: [number, MessageSuffix | null][] = [];
   const picks: PickCall[] = [];
   const exemptions: RiskyExemption[] = [];
   const readers: RowReader[] = [];
@@ -731,8 +735,17 @@ async function startPart(options: PartOptions = {}) {
             },
             heldCount: (rowId: string) => options.held?.[rowId] ?? null,
             messagesOf: async (): Promise<readonly RowMail[]> => mail,
-            holdResults: () => ({ dispose: () => undefined }),
-            releaseMessage: () => undefined,
+            holdResults: (test: (message: MailMessage) => boolean) => {
+              holdTests.push(test);
+              return {
+                dispose: () => {
+                  holdTests.splice(holdTests.indexOf(test), 1);
+                },
+              };
+            },
+            releaseMessage: (id: number, suffix: MessageSuffix | null) => {
+              releasedMessages.push([id, suffix]);
+            },
           }) as unknown as MailboxMainExports,
       ),
     ],
@@ -786,6 +799,9 @@ async function startPart(options: PartOptions = {}) {
     intoTurn,
     mailbox,
     sentData,
+    // Whether the latest `holdResults` test holds `message` back, as the mailbox asks it at a send.
+    holdsBack: (message: MailMessage) => holdTests.at(-1)?.(message) ?? false,
+    releasedMessages,
     // Each mailbox send, as [to, kind, body].
     mailed: () =>
       mailbox.flatMap((call) =>
@@ -2209,6 +2225,49 @@ describe('managersMainPart', () => {
         expect.stringMatching(/^Worker "[\s\S]*\n> Done\.\n/),
       ],
     ]);
+  });
+
+  // Breaks if the result hold is not registered with the mailbox, a turn start, a turn finish or a worker's close
+  // does not reach it, or its release does not reach the mailbox.
+  it.each<{ given: string; act(part: Part): Promise<void>; block: RegExp }>([
+    {
+      given: 'a turn finish',
+      act: (part) =>
+        part.emit('chat.turnFinished', { sessionId: 'w', how: 'idle', turn: 1 }),
+      block: /^Stop of this turn:/,
+    },
+    {
+      given: 'the worker closed',
+      act: async (part) => {
+        part.rows.delete('w');
+        await part.emit('sessions.closed', { sessionId: 'w' });
+      },
+      block: /^Stop of this turn: worker closed\n/,
+    },
+  ])('resultHold_LinkedWorkersResult_ReleasesAtItsStop: $given', async ({ act, block }) => {
+    const part = await startPart({
+      rows: ['m', 'w'],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    await part.emit('chat.turnStarted', { sessionId: 'w', turn: 1 });
+
+    const isHeld = part.holdsBack({
+      id: 7,
+      kind: 'result',
+      from: { agent: { rowId: 'w', agentId: null } },
+      to: ['m'],
+    } as unknown as MailMessage);
+    const beforeTheStop = [...part.releasedMessages];
+    await act(part);
+    await flush();
+    await flush();
+
+    expect({ isHeld, beforeTheStop, released: part.releasedMessages }).toEqual({
+      isHeld: true,
+      beforeTheStop: [],
+      released: [[7, { rowId: 'm', text: expect.stringMatching(block) }]],
+    });
   });
 
   // Breaks if the stop report's run is not the one chat's events mark: a result sent mid-turn, or with no turn start

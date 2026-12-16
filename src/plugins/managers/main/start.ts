@@ -137,7 +137,7 @@ import { ownsOpenForm } from './owns-open-form';
 import { RESEARCH_INDEX } from './research-index';
 import { createResearchLedgerWatch } from './research-watch';
 import { createResetList } from './reset-list';
-import { createResultHold } from './result-hold';
+import { type CardsRead, createResultHold } from './result-hold';
 import { createReviewReminder } from './review-reminder';
 import { createRoleNotes } from './role-notes';
 import { createRouteGate, ROUTE_GATE_HOOK } from './route-gate';
@@ -1143,6 +1143,15 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       });
     };
 
+    // A linked worker's result reaches its manager once the stop of its turn has landed, that stop under it.
+    const resultHold = createResultHold({
+      state: () => real,
+      mailbox,
+      cards: (managerRow) => heldResultCardsOf(managerRow),
+      timers: services.timers,
+      log,
+    });
+
     // Sets the real state, its stale ended managers pruned, and brings every reader in line; a row tagged a manager
     // mid-run, a takeover's successor included, has every node on its domains' chains read before its next start.
     const setReal = (state: ManagersState): void => {
@@ -1613,20 +1622,39 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         capture.formNotes(manager, formNotesText(event), event.roundId);
       }
     });
-    // A fresh read of the cards in a real manager's own ledgers, root first; `[]` for a manager with no ledger.
-    const freshDomainCardsOf = async (
+    // A fresh read of a real manager's own ledgers: their cards, root first, and each ledger the snapshot holds no
+    // read of, unreadable or not listed.
+    const readDomainLedgers = async (
       managerId: string,
-    ): Promise<readonly Initiative[]> => {
+    ): Promise<{ cards: readonly Initiative[]; unread: readonly string[] }> => {
       const ledgers = realDomainsOf(managerId);
       if (ledgers.length === 0) {
-        return [];
+        return { cards: [], unread: [] };
       }
       const snapshot = await initiativesWatch.refresh(ledgers);
-      return ledgers.flatMap(
-        (ledger) =>
-          snapshot.ledgers.find((read) => read.ledger === ledger)
-            ?.initiatives ?? [],
-      );
+      const reads = ledgers.map((ledger) => ({
+        ledger,
+        read: snapshot.ledgers.find((read) => read.ledger === ledger),
+      }));
+      return {
+        cards: reads.flatMap(({ read }) => read?.initiatives ?? []),
+        unread: reads.flatMap(({ ledger, read }) =>
+          read === undefined ? [ledger] : [],
+        ),
+      };
+    };
+    // A fresh read of the cards in a real manager's own ledgers, root first, a ledger not read adding none; `[]` for a
+    // manager with no ledger.
+    const freshDomainCardsOf = async (
+      managerId: string,
+    ): Promise<readonly Initiative[]> =>
+      (await readDomainLedgers(managerId)).cards;
+    // The same read for a held result's follow-ups, unavailable when a ledger was not read.
+    const heldResultCardsOf = async (managerId: string): Promise<CardsRead> => {
+      const { cards, unread } = await readDomainLedgers(managerId);
+      return unread.length === 0
+        ? { cards }
+        : { unavailable: `${unread.join(', ')} not read` };
     };
     // The gate reads the cards of the manager's own ledgers fresh, after the stop.
     const routeGate = createRouteGate({
@@ -1757,14 +1785,6 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
     });
     sessions.addHookHandler(STOP_GATE_HOOK, stopGate.handler);
-    // A linked worker's result reaches its manager once the stop of its turn has landed, that stop under it.
-    const resultHold = createResultHold({
-      state: () => real,
-      mailbox,
-      cards: freshDomainCardsOf,
-      timers: services.timers,
-      log,
-    });
     const resultsHeld = mailbox.holdResults((message) =>
       resultHold.take(message),
     );
@@ -1783,7 +1803,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       factsOf: (sessionId, since) => checks.factsOf(sessionId, since),
       gate: stopGate,
       runStartOf: (workerId) => runStarts.of(workerId),
-      stopped: (workerId, block) => resultHold.stopped(workerId, block),
+      stopped: (workerId, turn, block) =>
+        resultHold.stopped(workerId, turn, block),
       log,
     });
     sessions.addHookHandler(
@@ -1805,7 +1826,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         homeDir: services.homeDir,
       }),
     );
-    api.events.on('chat.turnStarted', ({ sessionId }) => {
+    api.events.on('chat.turnStarted', ({ sessionId, turn }) => {
+      resultHold.turnStarted(sessionId, turn);
       runStarts.turnStarted(sessionId);
       stopGate.note(sessionId, { type: 'turnStarted' });
       reports.started(sessionId);

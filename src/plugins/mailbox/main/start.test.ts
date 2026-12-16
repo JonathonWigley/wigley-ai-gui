@@ -5,6 +5,7 @@ import {
   fakeDependency,
   startMainPart,
 } from '../../../shared/plugin-part-harness.test-support';
+import { createRegistrations } from '../../../shared/registrations';
 import { createSlotStore } from '../../../shared/state/slot-store';
 import {
   type ChatMainEvents,
@@ -26,7 +27,7 @@ import {
   type ToolSession,
 } from '../../sessions/contract';
 import { sessionRow } from '../../sessions/contract.test-support';
-import { mailboxViewsSlot } from '../contract';
+import { type MailboxMainExports, mailboxViewsSlot } from '../contract';
 import type { MailStore } from './mail-store';
 import { mailMessage, receipt } from './mail-store.test-support';
 import { createMemoryMailStore } from './memory-mail-store';
@@ -230,6 +231,42 @@ describe('mailboxMainPart', () => {
       manager: repliesOf(MANAGER),
       other: repliesOf(OTHER),
     }).toEqual({ manager: { '3': 'Merged it.' }, other: {} });
+    await harness.stop();
+  });
+
+  // Breaks if disposing a `holdResults` registration leaves the mail it held
+  // unowed, or clears the test of a registration made after it.
+  it('holdResults dispose owes the held mail and keeps a later test', async () => {
+    const THIRD = 'row-third';
+    const sendForReview = vi.fn(
+      async (_rowId: string, _message: UserMessage): Promise<number | null> =>
+        3,
+    );
+    const { harness, ask } = startMailbox({
+      store: createMemoryMailStore(),
+      rowIds: [MANAGER, OTHER, THIRD],
+      sendForReview,
+    });
+    await settle();
+    const mailbox = harness
+      .started()
+      .exports?.(createRegistrations()) as MailboxMainExports;
+    const writesTo = (rowId: string) =>
+      sendForReview.mock.calls.filter(([to]) => to === rowId).length;
+
+    const older = mailbox.holdResults(() => true);
+    await ask(OTHER, MANAGER);
+    const whileHeld = writesTo(MANAGER);
+    mailbox.holdResults(() => true);
+    older.dispose();
+    await settle();
+    await ask(OTHER, THIRD);
+
+    expect({
+      whileHeld,
+      manager: writesTo(MANAGER),
+      third: writesTo(THIRD),
+    }).toEqual({ whileHeld: 0, manager: 1, third: 0 });
     await harness.stop();
   });
 

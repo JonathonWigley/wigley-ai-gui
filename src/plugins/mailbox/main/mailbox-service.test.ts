@@ -512,6 +512,7 @@ describe('createMailboxService', () => {
       emitted.map(({ rowId, state }) => `${rowId} ${state}`);
 
     const STOP = 'Stop of this turn: worker-ended';
+    const STOP_FOR_MANAGER = { rowId: 'row-m', text: STOP };
 
     // Breaks if a held-back message is owed at the send, its receipt is not
     // `held`, the suffix is missing or stored, a second release delivers
@@ -530,9 +531,9 @@ describe('createMailboxService', () => {
       );
       await settle();
       const beforeRelease = [...fake.delivered];
-      service.releaseMessage(1, STOP);
+      service.releaseMessage(1, STOP_FOR_MANAGER);
       await settle();
-      service.releaseMessage(1, 'again');
+      service.releaseMessage(1, { rowId: 'row-m', text: 'again' });
       await settle();
       const stored = service
         .messagesOf('row-m', NOW)
@@ -553,6 +554,45 @@ describe('createMailboxService', () => {
           'row-m delivered',
         ],
         stored: [RESULT, 'later?'],
+      });
+    });
+
+    // Breaks if the suffix reaches a recipient other than its own row.
+    it('adds the suffix for its own row alone', async () => {
+      const { service, fake } = startService({ holdsBack: isResult });
+
+      await service.send(
+        request({
+          from: agent('row-w1'),
+          to: ['row-m', 'row-w2'],
+          kind: 'result',
+          body: RESULT,
+        }),
+      );
+      service.releaseMessage(1, STOP_FOR_MANAGER);
+      await settle();
+
+      expect([...fake.delivered].sort()).toEqual([
+        `row-m: ${RESULT}\n\n${STOP}`,
+        `row-w2: ${RESULT}`,
+      ]);
+    });
+
+    // Breaks if the restore owes a message held back since the load, so its
+    // release delivers it a second time.
+    it('is owed by its release alone when held back before the restore', async () => {
+      const { service, fake } = startService({ holdsBack: isResult });
+
+      await service.send(workersResult());
+      service.restore();
+      await settle();
+      const afterRestore = [...fake.delivered];
+      service.releaseMessage(1, STOP_FOR_MANAGER);
+      await settle();
+
+      expect({ afterRestore, delivered: fake.delivered }).toEqual({
+        afterRestore: [],
+        delivered: [`row-m: ${RESULT}\n\n${STOP}`],
       });
     });
 
@@ -581,7 +621,7 @@ describe('createMailboxService', () => {
       });
 
       await service.send(workersResult());
-      service.releaseMessage(1, STOP);
+      service.releaseMessage(1, STOP_FOR_MANAGER);
       await settle();
       const whileHeld = [...fake.delivered];
       await delivery.release('row-m');

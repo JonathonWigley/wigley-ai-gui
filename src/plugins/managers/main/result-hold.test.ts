@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { Timers } from '../../../contracts/ambient';
-import type { MailKind, MailMessage } from '../../mailbox/contract';
+import type {
+  MailKind,
+  MailMessage,
+  MessageSuffix,
+} from '../../mailbox/contract';
 import type { Initiative, ManagersState } from '../contract';
 import {
+  type CardsRead,
   createResultHold,
+  FOLLOW_UPS_WAIT_MS,
   RESULT_HOLD_CAP_MS,
   unstartedFollowUps,
 } from './result-hold';
@@ -17,6 +23,14 @@ const REPORT_BLOCK = stopBlock({
 });
 
 const NO_FOLLOW_UPS = 'Follow-ups not started: none';
+
+// The suffix the manager `row-m` gets under a released result: `block`, then `followUps`.
+function managerSuffix(
+  block: string,
+  followUps = NO_FOLLOW_UPS,
+): MessageSuffix {
+  return { rowId: 'row-m', text: `${block}\n\n${followUps}` };
+}
 
 // Card `id` (`<ledger>/I<n>`), a new follow-up with no rank and no row, `fields` over it.
 function card(id: string, fields: Partial<Initiative> = {}): Initiative {
@@ -99,9 +113,9 @@ function holdFixture() {
       workers: { 'row-w': 'row-m' },
       ended: {},
     } as ManagersState,
-    cards: (): Promise<readonly Initiative[]> => Promise.resolve([]),
+    cards: (): Promise<CardsRead> => Promise.resolve({ cards: [] }),
   };
-  const released: [number, string | null][] = [];
+  const released: [number, MessageSuffix | null][] = [];
   const clock = clockTimers();
   const hold = createResultHold({
     state: () => fake.state,
@@ -115,57 +129,125 @@ function holdFixture() {
   return { hold, fake, released, clock };
 }
 
+// One step of a worker `row-w`: a turn start, a result taken into the hold, or a stop of a turn (null for a process
+// end) with `REPORT_BLOCK` unless it names a block.
+type HoldStep =
+  | { started: number }
+  | { take: number }
+  | { stopped: number | null; block?: string };
+
 describe('createResultHold', () => {
-  // Breaks if a result is let through or released before its turn's stop, the stop block lands on any result but the
-  // last, the order changes, or the block is passed on other than as given.
-  it.each<{ given: string; results: number[]; block: string }>([
-    { given: 'one result and its report', results: [1], block: REPORT_BLOCK },
+  // Breaks if a result is let through or released before its turn's stop, a stop releases a later turn's result or
+  // misses an earlier one, a process end leaves one held, the stop block lands on any result but the last or on a
+  // recipient other than the manager, the order changes, or the block is passed on other than as given.
+  it.each<{
+    given: string;
+    steps: HoldStep[];
+    released: [number, MessageSuffix | null][];
+  }>([
+    {
+      given: 'no stop',
+      steps: [{ started: 1 }, { take: 1 }],
+      released: [],
+    },
+    {
+      given: 'one result and its report',
+      steps: [{ started: 1 }, { take: 1 }, { stopped: 1 }],
+      released: [[1, managerSuffix(REPORT_BLOCK)]],
+    },
     {
       given: 'two results across a stop the gate blocked',
-      results: [1, 2],
-      block: REPORT_BLOCK,
+      steps: [{ started: 1 }, { take: 1 }, { take: 2 }, { stopped: 1 }],
+      released: [
+        [1, null],
+        [2, managerSuffix(REPORT_BLOCK)],
+      ],
     },
     {
       given: 'a stop not reported',
-      results: [1],
-      block: stopBlock({ line: 'not reported (held for review)' }),
+      steps: [
+        { started: 1 },
+        { take: 1 },
+        { stopped: 1, block: stopBlock({ line: 'not reported (held for review)' }) },
+      ],
+      released: [
+        [1, managerSuffix(stopBlock({ line: 'not reported (held for review)' }))],
+      ],
     },
     {
-      given: 'a stall',
-      results: [1],
-      block: stopBlock({ line: 'worker-stalled' }),
+      given: 'a stop of turn 1 with a result of turn 2 held',
+      steps: [
+        { started: 1 },
+        { take: 1 },
+        { started: 2 },
+        { take: 2 },
+        { stopped: 1 },
+      ],
+      released: [[1, managerSuffix(REPORT_BLOCK)]],
     },
     {
-      given: 'a process end',
-      results: [1],
-      block: stopBlock({ line: 'worker-ended' }),
+      given: 'the stop of turn 2 after the stop of turn 1',
+      steps: [
+        { started: 1 },
+        { take: 1 },
+        { started: 2 },
+        { take: 2 },
+        { stopped: 1 },
+        { stopped: 2 },
+      ],
+      released: [
+        [1, managerSuffix(REPORT_BLOCK)],
+        [2, managerSuffix(REPORT_BLOCK)],
+      ],
     },
-  ])('stopped_ReleasesTheHeldResults: $given', async ({ results, block }) => {
+    {
+      given: 'a process end with results of two turns held',
+      steps: [
+        { started: 1 },
+        { take: 1 },
+        { started: 2 },
+        { take: 2 },
+        { stopped: null, block: stopBlock({ line: 'worker-ended' }) },
+      ],
+      released: [
+        [1, null],
+        [2, managerSuffix(stopBlock({ line: 'worker-ended' }))],
+      ],
+    },
+  ])('stopped_ReleasesTheHeldResultsOfItsTurn: $given', async ({ steps, released: expected }) => {
     const { hold, released } = holdFixture();
 
-    const taken = results.map((id) => hold.take(message(id)));
-    await flush();
-    const beforeStop = [...released];
-    hold.stopped('row-w', block);
-    await flush();
+    for (const step of steps) {
+      if ('started' in step) {
+        hold.turnStarted('row-w', step.started);
+      } else if ('take' in step) {
+        hold.take(message(step.take));
+      } else {
+        hold.stopped('row-w', step.stopped, step.block ?? REPORT_BLOCK);
+      }
+      await flush();
+    }
 
-    expect({ taken, beforeStop, released }).toEqual({
-      taken: results.map(() => true),
-      beforeStop: [],
-      released: results.map((id, index) => [
-        id,
-        index === results.length - 1 ? `${block}\n\n${NO_FOLLOW_UPS}` : null,
-      ]),
-    });
+    expect(released).toEqual(expected);
   });
 
-  // Breaks if the cap releases early or late, a second result moves it, or it releases without its line.
-  it.each<{ given: string; steps: (number | 'take')[]; released: boolean }>([
+  // Breaks if the cap releases early or late, a second result of the turn moves it, it releases without its line, or
+  // a stop after it releases its results again.
+  it.each<{
+    given: string;
+    steps: (number | 'take' | 'stop')[];
+    released: boolean;
+  }>([
     { given: 'at 59 999 ms', steps: ['take', 59_999], released: false },
     { given: 'at 60 000 ms', steps: ['take', 60_000], released: true },
     {
       given: 'at 60 000 ms from the first of two results',
       steps: ['take', 30_000, 'take', 30_000],
+      released: true,
+    },
+    {
+      given: 'a stop after the cap released',
+      steps: ['take', 60_000, 'stop'],
       released: true,
     },
   ])('capReached_ReleasesWithoutTheStop: $given', async ({ steps, released: isReleased }) => {
@@ -175,17 +257,20 @@ describe('createResultHold', () => {
     for (const step of steps) {
       if (step === 'take') {
         hold.take(message(nextId++));
+      } else if (step === 'stop') {
+        await flush();
+        hold.stopped('row-w', 0, REPORT_BLOCK);
       } else {
         clock.advance(step);
       }
     }
     await flush();
 
-    const capBlock = `Stop of this turn: not landed after 60 s\n\n${NO_FOLLOW_UPS}`;
+    const capSuffix = managerSuffix('Stop of this turn: not landed after 60 s');
     const ids = Array.from({ length: nextId - 1 }, (_, index) => index + 1);
     expect(released).toEqual(
       isReleased
-        ? ids.map((id, index) => [id, index === ids.length - 1 ? capBlock : null])
+        ? ids.map((id, index) => [id, index === ids.length - 1 ? capSuffix : null])
         : [],
     );
   });
@@ -195,14 +280,13 @@ describe('createResultHold', () => {
     const { hold, released, clock } = holdFixture();
 
     hold.take(message(1));
-    hold.stopped('row-w', REPORT_BLOCK);
+    hold.stopped('row-w', 0, REPORT_BLOCK);
     await flush();
 
     expect({ armed: clock.armed.size, released: released.length }).toEqual({
       armed: 0,
       released: 1,
     });
-    expect(RESULT_HOLD_CAP_MS).toBe(60_000);
   });
 
   // Breaks if a worker closed or unlinked, or its manager closed, leaves its result held, or the line names the wrong
@@ -230,7 +314,7 @@ describe('createResultHold', () => {
     hold.linksChanged();
     await flush();
 
-    expect(released).toEqual([[1, `Stop of this turn: ${line}\n\n${NO_FOLLOW_UPS}`]]);
+    expect(released).toEqual([[1, managerSuffix(`Stop of this turn: ${line}`)]]);
   });
 
   // Breaks if a link change releases a worker still linked to the manager it sent to.
@@ -251,7 +335,7 @@ describe('createResultHold', () => {
 
     hold.dispose();
     clock.advance(RESULT_HOLD_CAP_MS);
-    hold.stopped('row-w', REPORT_BLOCK);
+    hold.stopped('row-w', 0, REPORT_BLOCK);
     await flush();
 
     expect({
@@ -264,8 +348,6 @@ describe('createResultHold', () => {
   // Breaks if the hold takes anything but a real linked worker's main-agent result to its own manager.
   it.each<{ given: string; message: MailMessage }>([
     { given: 'a session with no manager', message: message(1, { rowId: 'row-x' }) },
-    // The demo step's links stay out of the real state the hold reads.
-    { given: 'a demo-linked worker', message: message(1, { rowId: 'row-demo' }) },
     { given: "a worker's subagent", message: message(1, { agentId: 'sub-1' }) },
     { given: 'a blocker', message: message(1, { kind: 'blocker' }) },
     { given: 'a result to another session', message: message(1, { to: ['row-n'] }) },
@@ -276,18 +358,21 @@ describe('createResultHold', () => {
   });
 
   // Breaks if the follow-ups block lists more than ten, misses the count of the rest, keeps a title's line breaks,
-  // leaves a long name uncut, or a failed read strands the result.
+  // leaves a long name uncut, says none for a ledger not read, or a failed or stalled read strands the result.
   it.each<{
     given: string;
-    cards: () => Promise<readonly Initiative[]>;
+    cards: () => Promise<CardsRead>;
+    // How long the test waits after the stop.
+    waits?: number;
     block: string;
   }>([
     {
       given: 'more than ten follow-ups',
-      cards: async () =>
-        Array.from({ length: 12 }, (_, index) =>
+      cards: async () => ({
+        cards: Array.from({ length: 12 }, (_, index) =>
           card(`managers/I${index + 1}`, { rank: index + 1 }),
         ),
+      }),
       block: [
         'Follow-ups not started:',
         ...Array.from(
@@ -300,10 +385,12 @@ describe('createResultHold', () => {
     },
     {
       given: 'a title on two lines and a long request',
-      cards: async () => [
-        card('managers/I1', { rank: 1, title: 'Fix\n  the   dock' }),
-        card('managers/I2', { text: 'x'.repeat(130) }),
-      ],
+      cards: async () => ({
+        cards: [
+          card('managers/I1', { rank: 1, title: 'Fix\n  the   dock' }),
+          card('managers/I2', { text: 'x'.repeat(130) }),
+        ],
+      }),
       block: [
         'Follow-ups not started:',
         '- managers/I1 · rank 1 · Fix the dock',
@@ -311,19 +398,32 @@ describe('createResultHold', () => {
       ].join('\n'),
     },
     {
+      given: 'a ledger listed but not read',
+      cards: async () => ({ unavailable: 'managers not read' }),
+      block: 'Follow-ups not started: unavailable (managers not read)',
+    },
+    {
       given: 'a read that fails',
       cards: () => Promise.reject(new Error('intake missing')),
       block: 'Follow-ups not started: unavailable (intake missing)',
     },
-  ])('stopped_AddsTheFollowUps: $given', async ({ cards, block }) => {
-    const { hold, fake, released } = holdFixture();
+    {
+      given: 'a read past the wait',
+      cards: () => new Promise<CardsRead>(() => undefined),
+      waits: FOLLOW_UPS_WAIT_MS,
+      block: 'Follow-ups not started: unavailable (timed out)',
+    },
+  ])('stopped_AddsTheFollowUps: $given', async ({ cards, waits, block }) => {
+    const { hold, fake, released, clock } = holdFixture();
     fake.cards = cards;
     hold.take(message(1));
 
-    hold.stopped('row-w', REPORT_BLOCK);
+    hold.stopped('row-w', 0, REPORT_BLOCK);
+    await flush();
+    clock.advance(waits ?? 0);
     await flush();
 
-    expect(released).toEqual([[1, `${REPORT_BLOCK}\n\n${block}`]]);
+    expect(released).toEqual([[1, managerSuffix(REPORT_BLOCK, block)]]);
   });
 });
 

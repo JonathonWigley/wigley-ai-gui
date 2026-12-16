@@ -8,6 +8,7 @@ import {
   type LinesState,
   type MailMessage,
   type MailView,
+  type MessageSuffix,
   type OwedMail,
   type Receipt,
   type ReceiptState,
@@ -57,12 +58,14 @@ export interface MailboxService {
 export interface MailboxCore extends MailboxService {
   // Stores, emits and shows a receipt the delivery made.
   writeReceipt(receipt: Receipt): void;
-  // Owes a message `holdsBack` took at its send, `suffix` added at delivery; a
-  // recipient no longer live gets it `dropped`. Nothing for a message not held.
-  releaseMessage(id: number, suffix: string | null): void;
+  // Owes a message `holdsBack` took at its send, `suffix.text` added at
+  // delivery for the recipient `suffix.rowId`; a recipient no longer live gets
+  // it `dropped`. Nothing for a message not held.
+  releaseMessage(id: number, suffix: MessageSuffix | null): void;
   // Every message still held back, owed with no suffix.
   releaseHeld(): void;
-  // Owes the loaded mail again once chat's restore settled.
+  // Owes the loaded mail again once chat's restore settled, but a message
+  // still held back, which its release owes.
   restore(): void;
   openDeadlines(): readonly QuestionDeadline[];
   // The days holding a message owed to a live row.
@@ -371,7 +374,7 @@ export function createMailboxService(deps: MailboxServiceDeps): MailboxCore {
     return { ok: true, id: message.id, receipts: finalReceiptsOf(message) };
   };
 
-  const releaseMessage = (id: number, suffix: string | null): void => {
+  const releaseMessage = (id: number, suffix: MessageSuffix | null): void => {
     const held = heldBack.get(id);
     if (held === undefined) {
       return;
@@ -380,10 +383,11 @@ export function createMailboxService(deps: MailboxServiceDeps): MailboxCore {
     const { message, recipients } = held;
     const live = new Set(deps.liveRows());
     for (const recipient of recipients) {
+      const isSuffixed = suffix !== null && suffix.rowId === recipient.rowId;
       if (live.has(recipient.rowId)) {
         delivery.owe(
           recipient.rowId,
-          owedMailOf(message, recipient.copy, suffix),
+          owedMailOf(message, recipient.copy, isSuffixed ? suffix.text : null),
         );
       } else {
         appendReceipt(receiptFor(message, recipient, 'dropped'));
@@ -469,6 +473,9 @@ export function createMailboxService(deps: MailboxServiceDeps): MailboxCore {
       const live = new Set(deps.liveRows());
       for (const [rowId, owed] of owedOf(messages, receipts)) {
         for (const { message, copy } of owed) {
+          if (heldBack.has(message.id)) {
+            continue;
+          }
           const recipient = { rowId, copy };
           if (deliveryOf(message, copy) === 'record') {
             appendReceipt(receiptFor(message, recipient, 'recorded'));
