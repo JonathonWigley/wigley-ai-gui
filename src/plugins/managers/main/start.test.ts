@@ -1592,7 +1592,10 @@ function finalResult(status: string, youNeedTo: string): string {
 const RESULT_TEXT = finalResult('done — Fixed the login.', 'nothing');
 const INSTALL_TEXT = finalResult('done — Fixed the login.', 'install the app');
 const PARTIAL_TEXT = finalResult('partial — Fixed half the login.', 'nothing');
-const BLOCKED_TEXT = finalResult('blocked — The login server is down.', 'nothing');
+const BLOCKED_TEXT = finalResult(
+  'blocked — The login server is down.',
+  'nothing',
+);
 const PUSH_OWED_TEXT = finalResult(
   'done — Fixed the login.',
   'approve the push to main',
@@ -1607,6 +1610,7 @@ const PARTIAL_INSTALL_TEXT = finalResult(
 );
 const LEFT_OPEN_LINE =
   'result of Fix login: cards left open: not done or owes the user';
+const NOT_PUSHED_LINE = 'result of Fix login: cards left open: not pushed';
 const RESULT_ID = 21;
 
 // A `result` mail from `from`'s agent to `to`, holding `receipts` for `to` in order.
@@ -4788,8 +4792,8 @@ describe('managersMainPart', () => {
     });
   });
 
-  // Breaks if a real manager's worker start with no cards goes on, a start with cards, with the managers role or by a
-  // worker is refused, or a pending manager's start gets the cards refusal or its log line.
+  // Breaks if a real manager's worker start with no cards goes on, a start with cards, with the managers role or another
+  // named non-worker role, or by a worker is refused, or a pending manager's start gets the cards refusal or its log line.
   it.each<{
     given: string;
     // The domain ledger's manager session: `Docs` binds `m`, `Other` leaves it pending.
@@ -4821,10 +4825,28 @@ describe('managersMainPart', () => {
       lines: [],
     },
     {
+      given: 'a bound manager naming the default worker role and no cards',
+      ledgerManager: 'Docs',
+      caller: 'm',
+      role: 'worker',
+      cards: [],
+      expected: CARDS_REFUSAL,
+      lines: ['start_session refused: Docs named no cards'],
+    },
+    {
       given: 'a bound manager with the managers role and no cards',
       ledgerManager: 'Docs',
       caller: 'm',
       role: 'manager',
+      cards: [],
+      expected: null,
+      lines: [],
+    },
+    {
+      given: 'a bound manager with the artifact-publisher role and no cards',
+      ledgerManager: 'Docs',
+      caller: 'm',
+      role: 'artifact-publisher',
       cards: [],
       expected: null,
       lines: [],
@@ -5542,7 +5564,8 @@ describe('managersMainPart', () => {
       writes: [RELINK_W, closeArgs('I1', RESULT_TEXT)],
     },
     {
-      given: 'a pushed result whose ledger shows the worker on another open card',
+      given:
+        'a pushed result whose ledger shows the worker on another open card',
       items: [HAND_LINKED_I2],
       outcomes: [
         [closeArgs('I1', RESULT_TEXT), 'written'],
@@ -5603,6 +5626,7 @@ describe('managersMainPart', () => {
           resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+        await settleRuns();
         part.harness.advance(5_000);
       },
       writes: [closeArgs('I1', RESULT_TEXT)],
@@ -5695,7 +5719,24 @@ describe('managersMainPart', () => {
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
-      writes: [RELINK_W, closeArgs('I1', INSTALL_TEXT)],
+      writes: [
+        RELINK_W,
+        closeArgs('I1', INSTALL_TEXT),
+        installArgs('install the app', 'Install the app'),
+      ],
+    },
+    {
+      given:
+        'a pushed result naming an install whose only card another open worker shares',
+      secondWorker: true,
+      items: [CARD_OF_W_AND_N],
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', INSTALL_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [installArgs('install the app', 'Install the app')],
     },
     {
       given: 'a pushed result for a parked card',
@@ -5854,6 +5895,7 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
       writes: [RELINK_W],
+      lines: [NOT_PUSHED_LINE],
     },
     {
       given: 'a pushed partial result',
@@ -5924,6 +5966,21 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
       writes: [RELINK_W],
+      lines: [
+        LEFT_OPEN_LINE,
+        'result of Fix login: install card not opened: not pushed',
+      ],
+    },
+    {
+      given: 'a pushed partial result of a worker with no cards',
+      cards: [],
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', PARTIAL_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [],
     },
     {
       given: 'a result from an unlinked row',
@@ -5971,10 +6028,14 @@ describe('managersMainPart', () => {
           resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+        await settleRuns();
         part.harness.advance(5_000);
       },
       writes: [RELINK_W],
-      lines: ['result of Fix login: facts not read: timed out'],
+      lines: [
+        'result of Fix login: facts not read: timed out',
+        NOT_PUSHED_LINE,
+      ],
     },
     {
       given: 'a result whose facts read rejects',
@@ -5986,7 +6047,10 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
       writes: [RELINK_W],
-      lines: ['result of Fix login: facts not read: git broke'],
+      lines: [
+        'result of Fix login: facts not read: git broke',
+        NOT_PUSHED_LINE,
+      ],
     },
     {
       given: 'the worker closing while its facts are read',
@@ -6001,11 +6065,7 @@ describe('managersMainPart', () => {
         await part.emit('sessions.closed', { sessionId: 'w' });
         settleFacts();
       },
-      writes: [
-        RELINK_W,
-        unlinkArgs('I1', 'w'),
-        closeArgs('I1', RESULT_TEXT),
-      ],
+      writes: [RELINK_W, unlinkArgs('I1', 'w'), closeArgs('I1', RESULT_TEXT)],
     },
     {
       given: "a worker's close",

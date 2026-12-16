@@ -662,11 +662,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }),
     );
 
-    // A manager with no domain starts no worker with `start_session`, and a manager's worker start names its cards; a
-    // session with the managers role, such as a hand-over's successor, is never its worker, so it still starts.
+    // A manager with no domain starts no worker with `start_session`, and a manager's worker start, in the default
+    // role, names its cards; a session with the managers role, such as a hand-over's successor, is never its worker,
+    // so it still starts, and one in another named role, such as an artifact publisher, needs no cards.
     const launchCheck = chat.addLaunchCheck(({ callerRowId, role, cards }) => {
-      const isManagerLaunch =
-        (role ?? chat.defaultRole()) === api.settings().role;
+      const launchedRole = role ?? chat.defaultRole();
+      const isManagerLaunch = launchedRole === api.settings().role;
       if (isManagerLaunch) {
         return null;
       }
@@ -674,7 +675,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         log(`start_session refused: ${titleOf(callerRowId)} has no domain`);
         return LAUNCH_REFUSAL;
       }
-      if (isRealManager(callerRowId) && cards.length === 0) {
+      const isWorkerLaunch = launchedRole === chat.defaultRole();
+      if (isRealManager(callerRowId) && isWorkerLaunch && cards.length === 0) {
         log(`start_session refused: ${titleOf(callerRowId)} named no cards`);
         return CARDS_REFUSAL;
       }
@@ -1739,12 +1741,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       return isAllPushed(facts);
     };
 
-    // A fresh read of the manager's ledgers within the deadline, so the worker's ledger links reach the card wants; a
-    // deadline or a failed read is logged and takes in none.
+    // A fresh read of the manager's ledgers within the deadline, so the worker's ledger links reach the card wants, and
+    // the cards it read; a deadline or a failed read is logged, takes in none and reads `[]`.
     const takeResultLedgerLinks = async (
       workerRow: string,
       managerRow: string,
-    ): Promise<void> => {
+    ): Promise<readonly Initiative[]> => {
       let read: readonly Initiative[] | typeof TIMED_OUT;
       try {
         read = await withinDeadline(
@@ -1756,11 +1758,15 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         log(
           `result of ${titleOf(workerRow)}: ledger links not read: ${errorText(error)}`,
         );
-        return;
+        return [];
       }
       if (read === TIMED_OUT) {
-        log(`result of ${titleOf(workerRow)}: ledger links not read: timed out`);
+        log(
+          `result of ${titleOf(workerRow)}: ledger links not read: timed out`,
+        );
+        return [];
       }
+      return read;
     };
 
     // A linked worker's `result` to its real manager, at the manager's first receipt of it, closes its cards, launch
@@ -1798,37 +1804,58 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       // Read before the ledger read and the facts, so a worker that closes meanwhile still has these cards closed.
       const heldCards = cardSync.cardsOf(workerRow);
       const close = closesCards(message.body);
+      const install = installNeededOf(message.body);
       const leftOpen = `result of ${titleOf(workerRow)}: cards left open: not done or owes the user`;
-      if (!close && installNeededOf(message.body) === null) {
-        log(leftOpen);
+      if (!close && install === null) {
+        if (heldCards.length > 0) {
+          log(leftOpen);
+        }
         return;
       }
-      await takeResultLedgerLinks(workerRow, managerRow);
+      const [read, pushed] = await Promise.all([
+        takeResultLedgerLinks(workerRow, managerRow),
+        resultPushed(workerRow),
+      ]);
       const cards = [
         ...new Set([...heldCards, ...cardSync.cardsOf(workerRow)]),
       ];
       if (cards.length === 0) {
         return;
       }
-      const pushed = await resultPushed(workerRow);
-      if (isStopped || !pushed) {
-        return;
-      }
-      // A card another open row still works on stays open.
-      const closing = cards.filter((card) =>
-        cardSync
-          .rowsOf(card)
-          .every((row) => row === workerRow || rows.get(row) === undefined),
-      );
       if (!close) {
         log(leftOpen);
       }
-      await resultCards.result(workerRow, {
-        text: message.body,
-        managerRow,
-        cards: close ? closing : cards,
-        close,
-      });
+      if (isStopped) {
+        return;
+      }
+      if (!pushed) {
+        const kept = close ? 'cards left open' : 'install card not opened';
+        log(`result of ${titleOf(workerRow)}: ${kept}: not pushed`);
+        return;
+      }
+      if (!close) {
+        resultCards.openInstall(cards[0], message.body);
+        return;
+      }
+      // A card another open row still works on stays open, linked in the wants or in the fresh ledger read.
+      const isOtherOpenRow = (row: string) =>
+        row !== workerRow && rows.get(row) !== undefined;
+      const isOtherLiveWorker = (row: string) =>
+        row !== workerRow && isWorkerOf(row, managerRow);
+      const closing = cards.filter(
+        (card) =>
+          !cardSync.rowsOf(card).some(isOtherOpenRow) &&
+          !(read.find(({ id }) => id === card)?.rows ?? []).some(
+            isOtherLiveWorker,
+          ),
+      );
+      const closes = resultCards.close(closing, message.body);
+      if (install !== null) {
+        void closes.firstWritten.then((written) => {
+          resultCards.openInstall(written ?? cards[0], message.body);
+        });
+      }
+      await closes.settled;
     };
     api.events.on('mailbox.receipt', (receipt) => {
       void resultHeard(receipt);

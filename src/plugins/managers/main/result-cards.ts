@@ -3,59 +3,35 @@ import { finalResultFields } from '../../../shared/final-result';
 import type { CardId } from '../contract';
 import type { CardSync, EventTries, EventTry } from './card-sync';
 
-const TRAILING_PUNCTUATION = /[.,;:!?]+$/;
+const STATUS_WORD = /^[a-z]+/i;
 const INSTALL_WORD = /^install(\s|$)/i;
 
 export interface ResultCardsDeps {
-  // True once the app stops: a close written then opens no install card.
+  // True once the app stops: `openInstall` then opens no install card.
   isStopping(): boolean;
   sync: Pick<CardSync, 'event' | 'isLedgerHeld'>;
   log: PluginLog;
 }
 
-// `cards` are the cards the result closes when `close` is true; with `close` false the first is the install card's
-// source. `result` resolves once every close settled, before the install card's write settles.
+// A result's closes: `firstWritten` settles on the first card whose close is written, on its first try or a later
+// one, or null once every close settled with none written; `settled` once every close settled.
+export interface ResultCloses {
+  firstWritten: Promise<CardId | null>;
+  settled: Promise<void>;
+}
+
 export interface ResultCards {
-  result(
-    workerRow: string,
-    result: {
-      text: string;
-      managerRow: string;
-      cards: readonly CardId[];
-      close: boolean;
-    },
-  ): Promise<void>;
+  close(cards: readonly CardId[], text: string): ResultCloses;
+  // Opens the install card the result's `You need to:` names on `card`, without waiting on its write.
+  openInstall(card: CardId, text: string): void;
 }
 
 // Closes each card on a linked worker's closing result, and opens the install card its `You need to:` names.
 export function createResultCards(deps: ResultCardsDeps): ResultCards {
   const { log } = deps;
 
-  const openInstall = (card: CardId | undefined, install: string | null) => {
-    if (install === null || card === undefined || deps.isStopping()) {
-      return;
-    }
-    void settledTryOf(
-      deps.sync.event({ card, kind: 'install', text: install }),
-    ).then(({ outcome }) => {
-      if (outcome.kind !== 'written') {
-        log(`result cards: install card for ${card} ${outcome.kind}`);
-      }
-    });
-  };
-
   return {
-    async result(_workerRow, { text, cards, close }) {
-      if (!close) {
-        openInstall(cards[0], installNeededOf(text));
-        return;
-      }
-      let installOwed = installNeededOf(text);
-      const closeWritten = (card: CardId) => {
-        const install = installOwed;
-        installOwed = null;
-        openInstall(card, install);
-      };
+    close(cards, text) {
       const closes = cards.map((card) => {
         const tries = deps.sync.event({ card, kind: 'close', evidence: text });
         return {
@@ -63,31 +39,52 @@ export function createResultCards(deps: ResultCardsDeps): ResultCards {
           isHeld: deps.sync.isLedgerHeld(card),
         };
       });
-      // A close held for its ledger has no first try until that ledger reads.
-      const firstTries = await Promise.all(
-        closes.map(({ tries, isHeld }) => (isHeld ? null : nextTryOf(tries))),
-      );
-      const firstWritten = cards.find((_, at) =>
-        isFirstWritten(firstTries[at]),
-      );
-      if (firstWritten !== undefined) {
-        closeWritten(firstWritten);
+      let settleFirstWritten: (card: CardId | null) => void = () => undefined;
+      const firstWritten = new Promise<CardId | null>((settle) => {
+        settleFirstWritten = settle;
+      });
+      const settled = (async () => {
+        // A close held for its ledger has no first try until that ledger reads.
+        const firstTries = await Promise.all(
+          closes.map(({ tries, isHeld }) => (isHeld ? null : nextTryOf(tries))),
+        );
+        const firstTryWritten = cards.find((_, at) =>
+          isFirstWritten(firstTries[at]),
+        );
+        if (firstTryWritten !== undefined) {
+          settleFirstWritten(firstTryWritten);
+        }
+        await Promise.all(
+          closes.map(async ({ tries }, at) => {
+            const first = firstTries[at];
+            if (isFirstWritten(first)) {
+              return;
+            }
+            const { outcome } = await lastTryOf(
+              tries,
+              first ?? (await nextTryOf(tries)),
+            );
+            if (outcome.kind === 'written') {
+              settleFirstWritten(cards[at]);
+            }
+          }),
+        );
+        settleFirstWritten(null);
+      })();
+      return { firstWritten, settled };
+    },
+    openInstall(card, text) {
+      const install = installNeededOf(text);
+      if (install === null || deps.isStopping()) {
+        return;
       }
-      await Promise.all(
-        closes.map(async ({ tries }, at) => {
-          const first = firstTries[at];
-          if (isFirstWritten(first)) {
-            return;
-          }
-          const { outcome } = await lastTryOf(
-            tries,
-            first ?? (await nextTryOf(tries)),
-          );
-          if (outcome.kind === 'written') {
-            closeWritten(cards[at]);
-          }
-        }),
-      );
+      void settledTryOf(
+        deps.sync.event({ card, kind: 'install', text: install }),
+      ).then(({ outcome }) => {
+        if (outcome.kind !== 'written') {
+          log(`result cards: install card for ${card} ${outcome.kind}`);
+        }
+      });
     },
   };
 }
@@ -122,7 +119,10 @@ async function settledTryOf(tries: EventTries): Promise<EventTry> {
 }
 
 function itemsOf(youNeedTo: string): readonly string[] {
-  return youNeedTo.split(';').map((item) => item.trim());
+  return youNeedTo
+    .split(';')
+    .map((item) => item.trim())
+    .filter((item) => item !== '');
 }
 
 function isInstallItem(item: string): boolean {
@@ -143,13 +143,10 @@ export function closesCards(text: string): boolean {
   const fields = finalResultFields(text);
   const status = fields.get('Status:') ?? '';
   const youNeedTo = fields.get('You need to:') ?? '';
-  const statusWord = (status.split(/\s+/)[0] ?? '').replace(
-    TRAILING_PUNCTUATION,
-    '',
-  );
+  const statusWord = STATUS_WORD.exec(status)?.[0] ?? '';
   const isDone = statusWord.toLowerCase() === 'done';
   const owesNothing = youNeedTo.replace(/\.$/, '').toLowerCase() === 'nothing';
-  const owesOnlyInstalls =
-    youNeedTo !== '' && itemsOf(youNeedTo).every(isInstallItem);
+  const items = itemsOf(youNeedTo);
+  const owesOnlyInstalls = items.length > 0 && items.every(isInstallItem);
   return isDone && (owesNothing || owesOnlyInstalls);
 }

@@ -9,8 +9,6 @@ import {
   type ResultCardsDeps,
 } from './result-cards';
 
-const WORKER = 'row-w';
-const MANAGER = 'row-m';
 const I29 = 'managers/I29';
 const I30 = 'managers/I30';
 const RESULT = 'Status: done\nYou need to: nothing\nCommits: a1b2 (pushed)';
@@ -39,8 +37,8 @@ async function* triesOf(script: TriesScript): AsyncGenerator<EventTry> {
   }
 }
 
-function close(id: CardId): CardEvent {
-  return { card: id, kind: 'close', evidence: INSTALL_RESULT };
+function close(id: CardId, text: string = INSTALL_RESULT): CardEvent {
+  return { card: id, kind: 'close', evidence: text };
 }
 
 function install(id: CardId): CardEvent {
@@ -63,12 +61,10 @@ function setup(
   ];
   const events: CardEvent[] = [];
   const logs: string[] = [];
-  const steps: string[] = [];
   const deps: ResultCardsDeps = {
     isStopping: () => options.stopping === true,
     sync: {
       event: (move) => {
-        steps.push(move.kind);
         events.push(move);
         if (move.kind === 'close') {
           return triesOf(
@@ -83,12 +79,12 @@ function setup(
     },
     log: (line) => logs.push(line),
   };
-  return { resultCards: createResultCards(deps), events, logs, steps };
+  return { resultCards: createResultCards(deps), events, logs };
 }
 
 describe('createResultCards', () => {
-  // Breaks if a close is not sent, the install card opens twice, on a card whose close was not written, or not on the
-  // first written close.
+  // Breaks if a close is not sent, `firstWritten` names a card whose close was not written, not the first written
+  // close, or a card when no close is written.
   it.each<{
     case: string;
     cards: CardId[];
@@ -96,48 +92,55 @@ describe('createResultCards', () => {
     // An outcome is the close's first try; `later` settles a `not-yet` first try.
     closes?: [CardId, WriteOutcome | { later: WriteOutcome }][];
     events: CardEvent[];
+    firstWritten: CardId | null;
   }>([
     {
       case: 'one closing card',
       cards: [I29],
       text: RESULT,
-      events: [{ card: I29, kind: 'close', evidence: RESULT }],
+      events: [close(I29, RESULT)],
+      firstWritten: I29,
     },
     {
       case: 'no closing card',
       cards: [],
       text: INSTALL_RESULT,
       events: [],
+      firstWritten: null,
     },
     {
-      case: 'two closing cards with an install item',
+      case: 'two closing cards',
       cards: [I29, I30],
       text: INSTALL_RESULT,
-      events: [close(I29), close(I30), install(I29)],
+      events: [close(I29), close(I30)],
+      firstWritten: I29,
     },
     {
-      case: 'a close written on a later try, after the first-try close took the install',
+      case: 'a close written on a later try, after a first-try close',
       cards: [I29, I30],
       text: INSTALL_RESULT,
       closes: [[I29, { later: { kind: 'written', card: I29 } }]],
-      events: [close(I29), close(I30), install(I30)],
+      events: [close(I29), close(I30)],
+      firstWritten: I30,
     },
     {
-      case: 'the only written close on a later try, taking the install',
+      case: 'the only written close on a later try',
       cards: [I29, I30],
       text: INSTALL_RESULT,
       closes: [
         [I29, { later: { kind: 'written', card: I29 } }],
         [I30, { kind: 'unchanged', card: I30 }],
       ],
-      events: [close(I29), close(I30), install(I29)],
+      events: [close(I29), close(I30)],
+      firstWritten: I29,
     },
     {
-      case: 'the first close unchanged, the install opening with the second',
+      case: 'the first close unchanged',
       cards: [I29, I30],
       text: INSTALL_RESULT,
       closes: [[I29, { kind: 'unchanged', card: I29 }]],
-      events: [close(I29), close(I30), install(I30)],
+      events: [close(I29), close(I30)],
+      firstWritten: I30,
     },
     {
       case: 'a refused close',
@@ -145,10 +148,11 @@ describe('createResultCards', () => {
       text: INSTALL_RESULT,
       closes: [[I29, { kind: 'refused', card: I29, reasons: ['done'] }]],
       events: [close(I29)],
+      firstWritten: null,
     },
   ])(
-    'result_ClosesEachCardAndOpensTheInstallOnTheFirstWrittenClose: $case',
-    async ({ cards, text, closes, events: expectedEvents }) => {
+    'close_ClosesEachCardAndNamesTheFirstWrittenClose: $case',
+    async ({ cards, text, closes, events: expectedEvents, firstWritten }) => {
       const { resultCards, events } = setup({
         closes: new Map(
           (closes ?? []).map(([id, close]): [CardId, TriesScript] => [
@@ -158,19 +162,18 @@ describe('createResultCards', () => {
         ),
       });
 
-      await resultCards.result(WORKER, {
-        text,
-        managerRow: MANAGER,
-        cards,
-        close: true,
-      });
+      const closing = resultCards.close(cards, text);
+      await closing.settled;
 
-      expect(events).toEqual(expectedEvents);
+      expect({ events, firstWritten: await closing.firstWritten }).toEqual({
+        events: expectedEvents,
+        firstWritten,
+      });
     },
   );
 
-  // Breaks if a close written later or held for its ledger holds the first written close's install card, or `result`
-  // resolves before it settles.
+  // Breaks if a close written later or held for its ledger holds the first written close, or `settled` resolves
+  // before every close settles.
   it.each<{
     case: string;
     // I29's tries, `written` being its write once it settles.
@@ -187,139 +190,92 @@ describe('createResultCards', () => {
       script: (written) => [written],
       held: [I29],
     },
-  ])('result_ResolvesOnceEveryCloseSettles ($case)', async ({ script, held }) => {
+  ])('close_SettlesOnceEveryCloseSettles ($case)', async ({ script, held }) => {
     let settleI29: (outcome: WriteOutcome) => void = () => undefined;
     const writtenI29 = new Promise<WriteOutcome>((resolve) => {
       settleI29 = resolve;
     });
-    const { resultCards, events } = setup({
+    const { resultCards } = setup({
       closes: new Map([[I29, script(writtenI29)]]),
       held,
     });
-    let isResolved = false;
+    let firstWritten: CardId | null | undefined;
+    let isSettled = false;
 
-    const result = resultCards
-      .result(WORKER, {
-        text: INSTALL_RESULT,
-        managerRow: MANAGER,
-        cards: [I29, I30],
-        close: true,
-      })
-      .then(() => {
-        isResolved = true;
-      });
+    const closing = resultCards.close([I29, I30], INSTALL_RESULT);
+    void closing.firstWritten.then((card) => {
+      firstWritten = card;
+    });
+    const settled = closing.settled.then(() => {
+      isSettled = true;
+    });
     await flush();
-    const before = { events: [...events], isResolved };
+    const before = { firstWritten, isSettled };
     settleI29({ kind: 'written', card: I29 });
-    await result;
+    await settled;
 
-    expect({ before, after: { events, isResolved } }).toEqual({
-      before: {
-        events: [close(I29), close(I30), install(I30)],
-        isResolved: false,
-      },
-      after: {
-        events: [close(I29), close(I30), install(I30)],
-        isResolved: true,
-      },
+    expect({ before, after: { firstWritten, isSettled } }).toEqual({
+      before: { firstWritten: I30, isSettled: false },
+      after: { firstWritten: I30, isSettled: true },
     });
   });
 
-  // Breaks if a close written while the app stops opens the install card.
-  it('result_OpensNoInstallCardWhileStopping', async () => {
-    const { resultCards, steps } = setup({ stopping: true });
-
-    await resultCards.result(WORKER, {
-      text: INSTALL_RESULT,
-      managerRow: MANAGER,
-      cards: [I29],
-      close: true,
-    });
-    await flush();
-
-    expect(steps).toEqual(['close']);
-  });
-
-  // Breaks if a result that keeps its cards open sends a close, opens no install card for an install item, opens one
-  // while the app stops, or opens one with no install item.
-  it.each<{
-    given: string;
-    text: string;
-    stopping?: true;
-    events: CardEvent[];
-  }>([
-    {
-      given: 'an install item',
-      text: INSTALL_RESULT,
-      events: [install(I29)],
-    },
-    {
-      given: 'an install item while the app stops',
-      text: INSTALL_RESULT,
-      stopping: true,
-      events: [],
-    },
-    { given: 'You need to: nothing', text: RESULT, events: [] },
-  ])(
-    'result_WithoutClose ($given)',
-    async ({ text, stopping, events: expectedEvents }) => {
-      const { resultCards, events } = setup({ stopping });
-
-      await resultCards.result(WORKER, {
-        text,
-        managerRow: MANAGER,
-        cards: [I29, I30],
-        close: false,
-      });
-      await flush();
-
-      expect(events).toEqual(expectedEvents);
-    },
-  );
-
-  // Breaks if the install event goes before the close, a `written` outcome logs, another outcome goes unlogged, a try
-  // before the last one logs, a result with no install item sends an event, or `result` waits on the install write.
+  // Breaks if the install card does not open on the card given, opens while the app stops, or opens with no install
+  // item, a `written` outcome logs, another outcome goes unlogged, or a try before the last one logs.
   it.each<{
     case: string;
     text: string;
+    stopping?: true;
     // An outcome is the install's first try; `later` settles a `not-yet` first try.
-    install: WriteOutcome | { later: WriteOutcome } | 'never';
-    steps: string[];
+    install?: WriteOutcome | { later: WriteOutcome } | 'never';
+    events: CardEvent[];
     logs: string[];
   }>([
     {
       case: 'written',
       text: INSTALL_RESULT,
-      install: { kind: 'written', card: 'managers/I31' },
-      steps: ['close', 'install'],
+      events: [install(I29)],
+      logs: [],
+    },
+    {
+      case: 'while the app stops',
+      text: INSTALL_RESULT,
+      stopping: true,
+      events: [],
+      logs: [],
+    },
+    {
+      case: 'no install item',
+      text: RESULT,
+      events: [],
       logs: [],
     },
     {
       case: 'unchanged',
       text: INSTALL_RESULT,
       install: { kind: 'unchanged', card: 'managers/I31' },
-      steps: ['close', 'install'],
+      events: [install(I29)],
       logs: ['result cards: install card for managers/I29 unchanged'],
     },
     {
       case: 'refused',
       text: INSTALL_RESULT,
       install: { kind: 'refused', card: I29, reasons: ['card is closed'] },
-      steps: ['close', 'install'],
+      events: [install(I29)],
       logs: ['result cards: install card for managers/I29 refused'],
     },
     {
       case: 'failed at the sync stop',
       text: INSTALL_RESULT,
       install: { kind: 'failed', error: 'card sync stopped' },
-      steps: ['close', 'install'],
+      events: [install(I29)],
       logs: ['result cards: install card for managers/I29 failed'],
     },
     {
       case: 'written on a later try',
       text: INSTALL_RESULT,
       install: { later: { kind: 'written', card: 'managers/I31' } },
-      steps: ['close', 'install'],
+      events: [install(I29)],
       logs: [],
     },
     {
@@ -328,50 +284,42 @@ describe('createResultCards', () => {
       install: {
         later: { kind: 'refused', card: I29, reasons: ['card is closed'] },
       },
-      steps: ['close', 'install'],
+      events: [install(I29)],
       logs: ['result cards: install card for managers/I29 refused'],
-    },
-    {
-      case: 'no install item',
-      text: RESULT,
-      install: { kind: 'written', card: 'managers/I31' },
-      steps: ['close'],
-      logs: [],
     },
     {
       case: 'an install event that never resolves',
       text: INSTALL_RESULT,
       install: 'never',
-      steps: ['close', 'install'],
+      events: [install(I29)],
       logs: [],
     },
   ])(
-    'result_OpensTheInstallCardAfterTheClose ($case)',
+    'openInstall_OpensTheInstallCard ($case)',
     async ({
       text,
+      stopping,
       install: outcome,
-      steps: expectedSteps,
+      events: expectedEvents,
       logs: expectedLogs,
     }) => {
-      const { resultCards, steps, logs } = setup({
+      const { resultCards, events, logs } = setup({
+        stopping,
         install:
-          outcome === 'never'
-            ? [new Promise<WriteOutcome>(() => {})]
-            : 'later' in outcome
-              ? [NOT_YET, outcome.later]
-              : [outcome],
+          outcome === undefined
+            ? undefined
+            : outcome === 'never'
+              ? [new Promise<WriteOutcome>(() => {})]
+              : 'later' in outcome
+                ? [NOT_YET, outcome.later]
+                : [outcome],
       });
 
-      await resultCards.result(WORKER, {
-        text,
-        managerRow: MANAGER,
-        cards: [I29],
-        close: true,
-      });
+      resultCards.openInstall(I29, text);
       await flush();
 
-      expect({ steps, logs }).toEqual({
-        steps: expectedSteps,
+      expect({ events, logs }).toEqual({
+        events: expectedEvents,
         logs: expectedLogs,
       });
     },
@@ -402,9 +350,9 @@ describe('installNeededOf', () => {
 });
 
 describe('closesCards', () => {
-  // Breaks if a status other than `done` closes, `done.` or a bold `done` does not, a `You need to:` other than
-  // `nothing` or installs closes, one non-install item among installs is missed, or an absent label or empty value
-  // closes.
+  // Breaks if a status other than `done` closes, `done.`, `done—` or a bold `done` does not, a `You need to:` other
+  // than `nothing` or installs closes, a trailing `;` fails the installs, one non-install item among installs is
+  // missed, or an absent label or empty value closes.
   it.each<{ given: string; text: string; expected: boolean }>([
     {
       given: 'done, owing nothing',
@@ -417,6 +365,16 @@ describe('closesCards', () => {
       expected: true,
     },
     {
+      given: 'done.',
+      text: 'Status: done.\nYou need to: nothing',
+      expected: true,
+    },
+    {
+      given: 'done with a dash and no space',
+      text: 'Status: done—pushed\nYou need to: nothing',
+      expected: true,
+    },
+    {
       given: 'a bold done',
       text: 'Status: **done** — x\nYou need to: nothing',
       expected: true,
@@ -425,6 +383,16 @@ describe('closesCards', () => {
       given: 'done, owing one install',
       text: 'Status: done — x\nYou need to: install Auri 1.94.0',
       expected: true,
+    },
+    {
+      given: 'done, owing an install with a trailing ;',
+      text: 'Status: done — x\nYou need to: install A;',
+      expected: true,
+    },
+    {
+      given: 'done, owing only a ;',
+      text: 'Status: done — x\nYou need to: ;',
+      expected: false,
     },
     {
       given: 'done, owing two installs',

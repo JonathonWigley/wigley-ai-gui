@@ -332,8 +332,9 @@ domain's aliases, so the sync knows where every card it holds stands:
   for any reader; a row the app no longer wants on a card, its worker closed, is unlinked. `cardsOf(row)` and
   `rowsOf(card)` answer both ways, from the wants, never from a read.
 - **A worker start names its cards**: the managers plugin's launch check (`addLaunchCheck` in `start.ts`) refuses a real
-  manager's `start_session` of a non-manager with no `cards`, with `CARDS_REFUSAL` (`domain-status.ts`), so every worker
-  is tied to a card at its start.
+  manager's `start_session` of a worker with no `cards`, with `CARDS_REFUSAL` (`domain-status.ts`), so every worker
+  is tied to a card at its start. A worker launch names no role or chat's default role; a launch naming any other role,
+  such as `artifact-publisher`, needs no cards.
 - **Ledger links**: a link a manager adds later with `intake link --row` counts like a launch link. Each fresh ledger
   read (`readDomainLedgers` in `start.ts`) hands the cards to `CardWants.takeLedgerLinks`, which links each open card to
   each of its `rows` that is a live worker of the reading manager, skipping a card a pending unlink of that row holds. A
@@ -406,21 +407,29 @@ notes of a submitted form the same way (the "Form notes become a card" bullet in
 - **Which results close** (`closesCards(text)` in `result-cards.ts`, over `finalResultFields` in
   `src/shared/final-result.ts`, the labels the mailbox already requires on a worker's result): a linked worker's
   `result` to its real manager, at the manager's first receipt of it, closes its cards when all of these hold: the
-  `Status:` value's first word is `done` (`done — <outcome>`, `done.`, a bold `**done**`); the `You need to:` value is
-  `nothing` or every `;` item of it starts with the word `install`; and the facts show every commit pushed
+  `Status:` value's first word, its leading letters, is `done` (`done — <outcome>`, `done—<outcome>`, `done.`, a bold
+  `**done**`); the `You need to:` value is `nothing` or every non-empty `;` item of it starts with the word `install`;
+  and the facts show every commit pushed
   (`resultPushed` in `start.ts`; a removed linked worktree reads in its main clone, so its commits count, per
   `docs/features/worker-stop-gates/design.md` § Worker facts). A `partial` or `blocked` result, one owing the user a `/clear`, a push approval or a
   check, and one with an unpushed commit close no card: the manager closes those by hand once the work is done
-  (`agent-plugin/rules/manager.md`). A card another open row still works on stays open. A result that keeps its cards
-  open logs `result of <worker title>: cards left open: not done or owes the user`.
-- **Result cards** (`createResultCards` in `result-cards.ts`): it sends each closing card's `close`, the result as
-  the evidence, and posts nothing to chat; the manager tells the user with `tell_user` (The completion check). A close
+  (`agent-plugin/rules/manager.md`). A card another open row still works on stays open: one the wants link to another
+  open row, or one the result's fresh ledger read shows linked to another live worker of the manager. The ledger read
+  and the facts read run together, each within its 5 s deadline. A worker with cards whose result is not done or owes
+  the user more than installs logs `result of <worker title>: cards left open: not done or owes the user`, and an
+  unpushed one logs `result of <worker title>: cards left open: not pushed` (`install card not opened: not pushed` for
+  a result that keeps its cards open but names an install).
+- **Result cards** (`createResultCards` in `result-cards.ts`): `close(cards, text)` sends each closing card's `close`,
+  the result as the evidence, and posts nothing to chat; the manager tells the user with `tell_user` (The completion
+  check). It returns `firstWritten`, the first card whose close is written (null when none is), and `settled`. A close
   on an unread or unreadable ledger has no first try until that ledger reads, so it waits for that read.
+  `openInstall(card, text)` opens the install card.
 - **Install cards** (managers/D42): a result whose `You need to:` line holds an item beginning with the word
   `install` (items separated by `;`; `installNeededOf(text)` in `result-cards.ts` reads it, so no other line or
   message field carries an install) opens a new card linked to the one it finished, waiting on the user (`install`).
   When the cards close, it opens once, on the first card whose close is written, on its first try or a later one;
-  when no close is written, none opens. When a pushed result keeps its cards open, it opens at once on the worker's
+  when no close is written, or every card stays open for another row, it opens on the worker's first card once the
+  closes settle. When a pushed result keeps its cards open, it opens at once on the worker's
   first card, since the user hears of every install; an unpushed result opens none, since an install builds from
   `main`. While the app stops, none opens.
   The app adds it as `intake add <ledger> --request <text> --title <text> --route follow-up --source <card id> --waits install <text> --actor app`, the title being the item with its first letter capitalized (`Install Auri 1.79.0`). It stays in Needs you until the user installs or restarts
@@ -527,7 +536,7 @@ step, `start_session`'s `role`, `managers.toggleManager`) and whether it was tag
   is `domainPendingNote(title)`, which points to the manager rules' § Setting up a domain. The same note is pinned at
   each of the manager's process starts while it is pending, so a cleared or restarted session knows it.
 - **What it blocks**: the chat plugin's `addLaunchCheck` seam lets managers refuse `start_session` from a pending
-  manager (`LAUNCH_REFUSAL`; a real manager's start that names no cards gets `CARDS_REFUSAL`, Card links and moves) unless the new session has the manager role, so a pending manager may still start a
+  manager (`LAUNCH_REFUSAL`; a real manager's worker start, in no role or chat's default role, that names no cards gets `CARDS_REFUSAL`, Card links and moves) unless the new session has the manager role, so a pending manager may still start a
   hand-over's successor. The page's `managers.attach` of a worker to a pending manager is refused with
   `attachRefusal(title)`, which the page toasts. `LAUNCH_REFUSAL` tells the manager to set up its domain and, when it
   was just bound, to wait until `managers.domainPending` no longer lists its row; `attachRefusal` says only that the
@@ -952,15 +961,16 @@ is sent back once when all of these hold:
 - the row is a real manager (a demo manager is out)
 - no main-agent call reaching the user finished ok in the tracked turns
 - mail alone started those turns (chat's `isMailOnlyTurn`)
-- the mailbox holds a `result` or `worker-stopped` message with a `delivered` receipt for the manager whose `turn` is
-  one of the tracked turns
+- the mailbox holds a `result` or `worker-stopped` message the manager took in during the tracked turns: a
+  `delivered` receipt whose `turn` is one of them, or a `read` receipt (`read_messages`) made since the first of them
+  started, the mailbox contract's `takenInTurn`
 
 The reminder asks the manager to call `tell_user` with what finished and what the user owes next when the work was
 the user's, or failed, stopped for good or changed scope, and to end the turn otherwise. The check keys on the
-`delivered` receipt, never on the send: the result hold (`result-hold.ts`) keeps a worker's `result` until the
-worker's stop, so the manager has only a `held` receipt at the send, and the `delivered` one carries the turn that
-took the result in. A `held` receipt never counts. The script skips a stop with `stop_hook_active`, so it blocks once
-per stop chain, and a mailbox read that fails is logged and reminds of nothing.
+receipt that took the mail in, never on the send: the result hold (`result-hold.ts`) keeps a worker's `result` until
+the worker's stop, so the manager has only a `held` receipt at the send, which takes nothing in. The script skips a
+stop with `stop_hook_active`, so it blocks once per stop chain, and a mailbox read that fails is logged and reminds of
+nothing.
 
 ## The manager's chat
 
