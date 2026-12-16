@@ -1019,8 +1019,9 @@ What you owe later lives in the intake ledger, not in your head, so it survives 
   the release lands") is a card on the `duty` route: `intake add <ledger> --route duty --request "<the duty>"
   --due <time>` or `--when "<condition>"`. At the start, after a compaction and at each worker finish, run
   `intake due <ledger>` for each ledger and do each duty it lists; close it with `intake close --evidence` when done.
-  At the same moments, chase each open card with no event in 24 h (`intake history`): move it on, park it with
-  `--why`, or ask about it in your next form. A card waiting on the user, or on a `--when` not yet met, is not stale.
+  At the same moments, chase each open card with no event in 24 h (its `updated` in `intake show <ledger> --json`):
+  move it on, park it with `--why`, or ask about it in your next form. A card waiting on the user, or on a `--due` or
+  `--when` not yet reached, is not stale.
 - **The token reset list** (managers/D44): work the user puts off to the token reset is a parked card, not a duty:
   `intake park <ledger> <id> --until reset --why "<the user's words>"`. It shows in the Initiatives section's At token
   reset fold. When the plan's usage resets, the app sends you one `reset-list` message naming those cards, which starts
