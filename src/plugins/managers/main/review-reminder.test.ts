@@ -115,10 +115,12 @@ function reminded(
 }
 
 // The reminder over a real slot store's `forms.held` and `workflow.flows`, with managers `m` and `n` in a `managers` set
-// the rows can change, made at `CREATED` on a clock each turn start sets, and a fake mailbox that records each
-// `review-reminder` send, rejecting the first `rejects` calls.
+// the rows can change, a `busy` set of the rows whose own subagents or background tasks run, made at `CREATED` on a
+// clock each turn start sets, and a fake mailbox that records each `review-reminder` send, rejecting the first
+// `rejects` calls.
 function startReminder(options: { rejects?: number } = {}) {
   const managers = new Set(['m', 'n']);
+  const busy = new Set<string>();
   const store = createSlotStore(() => undefined);
   const held = store.publish(formsHeldSlot);
   const flows = store.publish(workflowFlowsSlot);
@@ -150,6 +152,7 @@ function startReminder(options: { rejects?: number } = {}) {
       },
     },
     title: (rowId) => TITLES[rowId] ?? rowId,
+    isBusy: (rowId) => busy.has(rowId),
     now: () => now,
     log: (line) => lines.push(line),
   });
@@ -157,6 +160,7 @@ function startReminder(options: { rejects?: number } = {}) {
     held,
     flows,
     managers,
+    busy,
     sent,
     lines,
     start: (sessionId: string, at: number) => {
@@ -254,8 +258,8 @@ describe('createReviewReminder', () => {
   // Breaks if a reminder repeats, is missed, is lost after a failed send, names an untaken form or stage, reaches a
   // worker, a demo manager or a stopped manager, the start's seed misses a form already held, a stage is named on a
   // change or at the end of the turn it was held in before its hand-off had time to settle, a stage held in an earlier
-  // run is named beside the `stage-held` it is still owed, a forms change forgets a reminded stage, or a stage held
-  // again is not named again.
+  // run is named beside the `stage-held` it is still owed, a forms change forgets a reminded stage, a stage held
+  // again is not named again, or a reminder reaches a manager whose own subagents or background tasks still run.
   it.each<{
     given: string;
     rejects?: number;
@@ -279,6 +283,20 @@ describe('createReviewReminder', () => {
       run: async ({ held, finish }) => {
         held.set('w', [round('r1', 4), round('r2', 4)]);
         await finish('m', 4);
+        await finish('m', 5);
+      },
+      sent: [reminded('m', [due('r1', 'w'), due('r2', 'w')])],
+    },
+    {
+      given:
+        "turn 4 ends while the manager's own work runs, turn 5 ends with none: sent at turn 5",
+      run: async ({ held, busy, finish }) => {
+        held.set('w', [round('r1', 4)]);
+        busy.add('m');
+        await finish('m', 4);
+        held.set('w', [round('r1', 4), round('r2', 4)]);
+        await flush();
+        busy.delete('m');
         await finish('m', 5);
       },
       sent: [reminded('m', [due('r1', 'w'), due('r2', 'w')])],

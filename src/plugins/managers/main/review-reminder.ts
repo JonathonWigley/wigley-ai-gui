@@ -12,6 +12,8 @@ export interface ReviewReminderDeps {
   flows: KeyedSlotReader<SessionFlow>;
   mailbox: Pick<MailboxMainExports, 'send'>;
   title(rowId: string): string;
+  // Whether the manager's own subagents or background tasks still run: its reminder waits for a turn end with none.
+  isBusy(rowId: string): boolean;
   // The clock's epoch ms, read when the reminder is made and when a manager's turn starts.
   now(): number;
   log: PluginLog;
@@ -194,7 +196,8 @@ function stageKey(managerId: string, workerId: string, heldAt: number): string {
 // `stage-held` for any other. A process end (`rested`) forgets the turn. Reminded forms and stages live in memory,
 // each dropped once it leaves `held` or `flows`, so a round that comes back, a stage held again, or a hold that moves
 // to another manager, is named again; a send that fails forgets its keys, so the next turn end or change sends them
-// again.
+// again. While a manager's own subagents or background tasks run, nothing is sent to it: the turn their end starts
+// sends what is due at its own end.
 export function createReviewReminder(deps: ReviewReminderDeps): {
   started(event: { sessionId: string }): void;
   finished(event: {
@@ -285,6 +288,9 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
   };
 
   const remindDue = (managerId: string, rules: StageRules): void => {
+    if (deps.isBusy(managerId)) {
+      return;
+    }
     const forms = dueForms(
       held,
       managerId,
