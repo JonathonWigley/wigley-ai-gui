@@ -38,13 +38,13 @@ import {
 } from '../contract';
 import { type CriticReport, readCriticReport } from './critic-report';
 import type { FormSendBackLine, FormSendBacks } from './form-send-backs';
+import { notesWithCite } from './kinds/answer-results';
 import {
   type LookQuestion,
   lookOf,
   lookQuestions,
   questionKindOf,
 } from './kinds/question/question-look';
-import { notesWithCite } from './kinds/answer-results';
 import { parseReviewResearch } from './kinds/research-field';
 import {
   type LookVerdictLine,
@@ -650,27 +650,29 @@ function checkedAnswerEntry(
 
 // The fills checked against the held answers `held` and their whole round
 // `whole`, or the refusal text of each fill refused: one `itemsNamed`
-// refuses, or `checkedFill`.
+// refuses, a repeat of an item an earlier fill named, or `checkedFill`.
 function checkedFills(
   kinds: readonly MainItemKind[],
   held: HeldAgentAnswers<Round, FormBody>,
   whole: AnsweredRound,
   fills: readonly FillRef[],
 ): { checked: CheckedFill[] } | { refusals: string[] } {
-  const named: FillRef[] = [];
+  const seen = new Set<string>();
   const checked: CheckedFill[] = [];
   const refusals: string[] = [];
   for (const fill of fills) {
     try {
-      // Named with the fills named before it, so a repeat of one is refused.
-      const [last] = itemsNamed(
-        kinds,
-        whole.round,
-        [...named, fill],
-        'answers',
-      ).slice(-1);
-      named.push(fill);
-      checked.push(checkedFill(held.form, whole, last as NamedItem<FillRef>));
+      const named = itemsNamed(kinds, whole.round, [fill], 'answers')[0];
+      const kindId = named.kind.spec.id;
+      const key = `${kindId} ${fill.index}`;
+      if (seen.has(key)) {
+        throw new RoundError({
+          path: { at: 'item', kind: kindId, number: fill.index },
+          problem: 'is listed twice in answers.',
+        });
+      }
+      seen.add(key);
+      checked.push(checkedFill(held.form, whole, named));
     } catch (error) {
       refusals.push(refusalText(kinds, error));
     }
@@ -681,8 +683,8 @@ function checkedFills(
 // The fill with its index in the held body and its research parsed, refusing
 // with a RoundError a fill on an item a returned round `shown` holds back, on
 // an item the user answered, one `checkedAnswerEntry` refuses, one whose
-// entry carries notes, one with a blank cite, or one whose research
-// `parseReviewResearch` refuses.
+// entry carries notes, one with a blank cite or a cite of more than one line,
+// or one whose research `parseReviewResearch` refuses.
 function checkedFill(
   shown: Round,
   whole: AnsweredRound,
@@ -720,8 +722,16 @@ function checkedFill(
     });
   }
   checkedAnswerEntry(whole.round, named);
-  if (fill.cite.trim() === '') {
+  const cite = fill.cite.trim();
+  if (cite === '') {
     throw new RoundError({ path: at, problem: 'has a blank cite.' });
+  }
+  if (/[\r\n]/.test(cite)) {
+    throw new RoundError({
+      path: at,
+      problem: 'has a cite of more than one line.',
+      detail: 'Send the cite on one line.',
+    });
   }
   const research = parseReviewResearch(fill.research, at);
   return { fill, kind, heldIndex, research };

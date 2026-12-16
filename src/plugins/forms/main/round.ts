@@ -25,6 +25,7 @@ import {
   type SettledItem,
 } from '../contract';
 import { BUILT_IN_KIND_SPECS } from '../item-kinds';
+import { userNotesOf } from './kinds/answer-results';
 import {
   eitherList,
   fieldsOutside,
@@ -910,13 +911,11 @@ export function shownBodyOf(
 }
 
 // The saved entry of an item a reviewer answered for the user, as the user
-// left it: no pick, the user's own note with the reviewer's cite line
-// (notesWithCite) taken off, and the user's Don't ask press.
+// left it: no pick, the user's own note (userNotesOf), and the user's Don't
+// ask press.
 function asTheUserLeftIt(entry: JsonObject): JsonObject {
-  const notes = typeof entry.notes === 'string' ? entry.notes : '';
-  const citeLine = notes.lastIndexOf('\n');
   return {
-    notes: citeLine < 0 ? '' : notes.slice(0, citeLine),
+    notes: userNotesOf(typeof entry.notes === 'string' ? entry.notes : ''),
     dont_ask: entry.dont_ask ?? false,
     dont_ask_reason: entry.dont_ask_reason ?? '',
   };

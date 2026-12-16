@@ -241,15 +241,14 @@ const SEND_BACK_ROUND_DESCRIPTION =
 
 const RELEASE_ROUND_DESCRIPTION =
   "Send the user's answers to a form you reviewed on to the asking agent's " +
-  "waiting call, unchanged. The app sends you a message with the user's " +
-  'answers when the user submits a form held for your review; name its round ' +
-  'in round_id. Call it once the answers hold no contradiction with the ' +
-  "user's earlier decisions or the form's notes, and leave nothing undefined " +
-  'for the asking agent. answers fills items the user left blank when the ' +
-  "user's note hands them to you: one entry per item, numbered as in the " +
-  "message's Answers, with your pick in entry (no notes), its research and a " +
-  'cite line, each saved as your answer with its cite and marked settled_by: ' +
-  'reviewer for the asking agent.';
+  "waiting call, with the user's own answers unchanged, or with your answers " +
+  'to items the user left blank. The app sends you a message with the ' +
+  "user's answers when the user submits a form held for your review; name " +
+  'its round in round_id. Call it once the answers hold no contradiction ' +
+  "with the user's earlier decisions or the form's notes, and leave nothing " +
+  'undefined for the asking agent. answers fills items the user left blank ' +
+  "when the user's note hands them to you, each saved as your answer with " +
+  'its cite.';
 
 const RETURN_ROUND_DESCRIPTION =
   'Send a form back to the user with your callouts, instead of releasing the ' +

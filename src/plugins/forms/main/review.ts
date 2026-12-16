@@ -571,9 +571,11 @@ async function handOffOutcome(
 // shows or closes, and a routed round the user submits whose answers are not
 // held sends the presenting session the answer copy, as the user's; a copy
 // a kind throws on while it is built logs and sends nothing. Every round it
-// shows that the user submits holding a note publishes `notesSubmitted`
-// through `emit` (formNotesOf), before the submit reaches the service, so
-// before any hold or hand-off of it; notes a kind throws on while they are
+// shows that the user submits holding a note the draft it opened with did not
+// hold publishes `notesSubmitted` through `emit` (formNotesOf), once per show,
+// before the submit reaches the service, so before any hold or hand-off of
+// it; an end after the first, or after the round closed, publishes nothing;
+// notes a kind throws on while they are
 // read log and publish nothing. A release that throws logs and leaves the
 // other holds to release. `held` starts empty; `holds` is read only when a
 // hand-off settles or throws.
@@ -609,6 +611,9 @@ export function createReviewHold(deps: {
   const listeners = new Set<() => void>();
   const running = new Map<string, boolean>();
   const latestTurns = new Map<string, number>();
+  // Each shown form's notes listener, by form id, until its first end or its
+  // close: only that listener's first submit publishes the form's notes.
+  const awaitingNotes = new Map<string, AgentFormListener<FormBody>>();
   for (const [key, info] of chatSessions.all()) {
     running.set(key, info.running);
   }
@@ -914,28 +919,49 @@ export function createReviewHold(deps: {
   });
 
   // Publishes the notes of a submit before the service sees it: the service
-  // holds a submit for review, and sends its hand-off, inside `finish`.
+  // holds a submit for review, and sends its hand-off, inside `finish`. Only
+  // the shown form's first end, before it closes, can publish.
   const withNotesEvent = (
     form: PresentedAgentForm<Round, FormBody>,
     listener: AgentFormListener<FormBody>,
-  ): AgentFormListener<FormBody> => ({
-    draft: (body) => listener.draft(body),
-    cancel: () => listener.cancel(),
-    finish: (end) => {
-      if (end.kind === 'submitted') {
-        publishNotes(form, end.body);
-      }
-      listener.finish(end);
-    },
-  });
+  ): AgentFormListener<FormBody> => {
+    const notesListener: AgentFormListener<FormBody> = {
+      draft: (body) => listener.draft(body),
+      cancel: () => listener.cancel(),
+      finish: (end) => {
+        const isFirstEnd = awaitingNotes.get(form.formId) === notesListener;
+        if (isFirstEnd) {
+          awaitingNotes.delete(form.formId);
+        }
+        if (isFirstEnd && end.kind === 'submitted') {
+          publishNotes(form, end.body);
+        }
+        listener.finish(end);
+      },
+    };
+    awaitingNotes.set(form.formId, notesListener);
+    return notesListener;
+  };
 
+  // Publishes the notes in the submitted `body` that differ from the notes of
+  // the draft the form opened with, so a returned or re-sent form's earlier
+  // notes, left as they were, are not published again.
   const publishNotes = (
     form: PresentedAgentForm<Round, FormBody>,
     body: FormBody,
   ) => {
     let notes: FormNote[];
     try {
-      notes = formNotesOf(deps.kinds(), form.form, body);
+      const openedNotes =
+        form.draft === null
+          ? []
+          : formNotesOf(deps.kinds(), form.form, form.draft);
+      const opened = new Map(
+        openedNotes.map((note) => [note.label, note.text]),
+      );
+      notes = formNotesOf(deps.kinds(), form.form, body).filter(
+        (note) => opened.get(note.label) !== note.text,
+      );
     } catch (error: unknown) {
       log(`form notes of ${form.formId} not read: ${errorText(error)}`);
       return;
@@ -997,6 +1023,7 @@ export function createReviewHold(deps: {
       },
       close: (formId) => {
         leave(formId);
+        awaitingNotes.delete(formId);
         inner.close(formId);
       },
     }),
@@ -1009,6 +1036,7 @@ export function createReviewHold(deps: {
         subscription.dispose();
       }
       listeners.clear();
+      awaitingNotes.clear();
     },
   };
 }

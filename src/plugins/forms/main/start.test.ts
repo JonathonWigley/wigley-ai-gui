@@ -1693,14 +1693,19 @@ function shownIn(routed: ReturnType<typeof startRouted>): string[] {
 // The worker `owner` asks `args`, the presenter passes it, and the user
 // submits it with DENY_BODY in the presenter's popup; `sentBefore` counts
 // chat's sends and `requestsBefore` the mailbox's ahead of the submit.
-// `submit` swaps in the body the user submits, and the look critic's reports
-// the pass sends.
+// `submit` swaps in the body the user submits, and the items (researched
+// items of `args` by default), note and look critic's reports the pass sends.
 async function submitHeldAnswers(
   routed: ReturnType<typeof startRouted>,
   args: ReviewedRoundArgs = FIRST_ROUND_ARGS,
   signal?: AbortSignal,
   owner: string = WORKER,
-  submit: { body?: FormBody; looks?: readonly object[] } = {},
+  submit: {
+    body?: FormBody;
+    items?: readonly object[];
+    note?: string;
+    looks?: readonly object[];
+  } = {},
 ) {
   const worker = owner === WORKER_2 ? routed.worker2 : routed.worker;
   const asked = callAskRound(worker, args, signal);
@@ -1708,7 +1713,8 @@ async function submitHeldAnswers(
   const roundId = heldRoundId(routed, owner);
   await callTool(routed.presenter, 'pass_round', {
     round_id: roundId,
-    items: researchedItemsOf(args),
+    items: submit.items ?? researchedItemsOf(args),
+    ...(submit.note === undefined ? {} : { note: submit.note }),
     ...(submit.looks === undefined ? {} : { looks: submit.looks }),
   });
   await flush();
@@ -2783,45 +2789,197 @@ describe('presenter route', () => {
     },
   );
 
+  // The review answer a fill of item `index` of `kind` saves.
+  function filledAnswer(kind: string, index: number, entry: object) {
+    return { kind, index, entry, research: RESEARCH };
+  }
+
+  // Question 1 settled by SETTLE_D58, question 2 researched.
+  const SETTLE_FIRST_ITEMS = [
+    { kind: 'question', index: 1, settle: SETTLE_D58, research: RESEARCH },
+    researched('question', 2),
+  ];
+
   // Breaks if release_round's answers miss the blank item, mark the user's
-  // answer or the round the reviewer's, drop the user's note or the cite,
-  // save no review or no list of the filled items; or if a release without
-  // answers marks anything.
-  it.each([
+  // answer or the round the reviewer's, drop the user's note or the cite, keep
+  // a note of only whitespace, save no review or no list of the filled items,
+  // number either in the shown round's space past a settled item, or wipe
+  // pass_round's items and note; or if a release without answers marks
+  // anything.
+  it.each<{
+    case: string;
+    args?: ReviewedRoundArgs;
+    items?: object[];
+    note?: string;
+    body: FormBody;
+    answers?: object[];
+    results: Record<string, Record<string, unknown>[]>;
+    filled: object[] | undefined;
+    review: object;
+  }>([
     {
       case: 'an untouched item',
-      notes: '',
+      body: blankSecondBody(''),
       answers: [fillOf(2)],
-      second: { index: 2, status: 'answered', choice: 1, notes: 'D12' },
-      marked: true,
+      results: {
+        answers: [
+          { index: 1, choice: 2 },
+          {
+            index: 2,
+            status: 'answered',
+            choice: 1,
+            notes: 'D12',
+            settled_by: 'reviewer',
+          },
+        ],
+      },
       filled: [{ kind: 'question', index: 2 }],
+      review: {
+        items: researchedItemsOf(TWO_QUESTIONS_ARGS),
+        answers: [filledAnswer('question', 2, { choice: 1, notes: 'D12' })],
+        note: null,
+      },
     },
     {
       case: 'an untouched item with a user note',
-      notes: 'You pick.',
+      body: blankSecondBody('You pick.'),
       answers: [fillOf(2)],
-      second: { index: 2, choice: 1, notes: 'You pick.\nD12' },
-      marked: true,
+      results: {
+        answers: [
+          { index: 1, choice: 2 },
+          {
+            index: 2,
+            choice: 1,
+            notes: 'You pick.\nD12',
+            settled_by: 'reviewer',
+          },
+        ],
+      },
       filled: [{ kind: 'question', index: 2 }],
+      review: {
+        answers: [
+          filledAnswer('question', 2, { choice: 1, notes: 'You pick.\nD12' }),
+        ],
+      },
+    },
+    {
+      case: 'an untouched item with a note of only whitespace',
+      body: blankSecondBody('  '),
+      answers: [fillOf(2)],
+      results: {
+        answers: [
+          { index: 1, choice: 2 },
+          { index: 2, choice: 1, notes: 'D12', settled_by: 'reviewer' },
+        ],
+      },
+      filled: [{ kind: 'question', index: 2 }],
+      review: {
+        answers: [filledAnswer('question', 2, { choice: 1, notes: 'D12' })],
+      },
+    },
+    {
+      case: "pass_round's research and note, kept beside the answers",
+      note: 'Check the folder.',
+      body: blankSecondBody(''),
+      answers: [fillOf(2)],
+      results: {
+        answers: [
+          { index: 1, choice: 2 },
+          { index: 2, choice: 1, notes: 'D12', settled_by: 'reviewer' },
+        ],
+      },
+      filled: [{ kind: 'question', index: 2 }],
+      review: {
+        items: researchedItemsOf(TWO_QUESTIONS_ARGS),
+        answers: [filledAnswer('question', 2, { choice: 1, notes: 'D12' })],
+        note: 'Check the folder.',
+      },
+    },
+    {
+      case: 'the item left after a settled one, numbered as sent',
+      items: SETTLE_FIRST_ITEMS,
+      body: {
+        ...ALLOW_BODY,
+        answers: [{ ...ALLOW_BODY.answers[0], choice: 0 }],
+      },
+      answers: [fillOf(1)],
+      results: {
+        answers: [
+          { index: 1, choice: 2, notes: 'D58', settled_by: 'reviewer' },
+          { index: 2, choice: 1, notes: 'D12', settled_by: 'reviewer' },
+        ],
+      },
+      filled: [{ kind: 'question', index: 2 }],
+      review: {
+        items: SETTLE_FIRST_ITEMS,
+        answers: [filledAnswer('question', 2, { choice: 1, notes: 'D12' })],
+      },
+    },
+    {
+      case: 'a finding, picked under its action',
+      args: FINDING_ROUND_ARGS,
+      body: {
+        note: '',
+        answers: [],
+        finding_answers: [
+          {
+            index: 1,
+            choice: 0,
+            action: '',
+            not_applicable: false,
+            notes: '',
+            dont_ask: false,
+            dont_ask_reason: '',
+          },
+        ],
+      },
+      answers: [
+        { ...fillOf(1, { choice: 1, action: 'fix_now' }), kind: 'finding' },
+      ],
+      results: {
+        findings: [
+          { index: 1, choice: 1, notes: 'D12', settled_by: 'reviewer' },
+        ],
+      },
+      filled: [{ kind: 'finding', index: 1 }],
+      review: {
+        items: researchedItemsOf(FINDING_ROUND_ARGS),
+        answers: [
+          filledAnswer('finding', 1, {
+            choice: 1,
+            action: 'fix_now',
+            notes: 'D12',
+          }),
+        ],
+      },
     },
     {
       case: 'no answers',
-      notes: '',
+      body: blankSecondBody(''),
       answers: undefined,
-      second: { index: 2, status: 'untouched' },
-      marked: false,
+      results: {
+        answers: [
+          { index: 1, choice: 2 },
+          { index: 2, status: 'untouched' },
+        ],
+      },
       filled: undefined,
+      review: {
+        items: researchedItemsOf(TWO_QUESTIONS_ARGS),
+        answers: null,
+        note: null,
+      },
     },
   ])(
     'releaseRound_Answers_FillsTheBlankItems: $case',
-    async ({ notes, answers, second, marked, filled }) => {
+    async ({ args, items, note, body, answers, results, filled, review }) => {
       const routed = startRouted();
       const { asked, roundId } = await submitHeldAnswers(
         routed,
-        TWO_QUESTIONS_ARGS,
+        args ?? TWO_QUESTIONS_ARGS,
         undefined,
         WORKER,
-        { body: blankSecondBody(notes) },
+        { body, items, note },
       );
 
       const result = await callTool(routed.presenter, 'release_round', {
@@ -2833,28 +2991,22 @@ describe('presenter route', () => {
       expect(result.isError).toBeFalsy();
       const payload = payloadOf(await asked.result);
       expect(payload).not.toHaveProperty('answered_by');
-      const [first, other] = payload.answers as Record<string, unknown>[];
-      expect(first).toMatchObject({ index: 1, choice: 2 });
-      expect(first).not.toHaveProperty('settled_by');
-      expect(other).toMatchObject(second);
-      expect(other?.settled_by).toBe(marked ? 'reviewer' : undefined);
+      for (const [key, expected] of Object.entries(results)) {
+        const actual = payload[key] as Record<string, unknown>[];
+        expect(actual).toMatchObject(expected);
+        expect(actual.map((each) => each.settled_by ?? null)).toEqual(
+          expected.map((each) => each.settled_by ?? null),
+        );
+      }
       const saved = await savedRound(routed, roundId);
-      expect(saved).toMatchObject({ answered_by: 'user' });
+      expect(saved).toMatchObject({
+        answered_by: 'user',
+        reviewed_by: `host-${PRESENTER}`,
+        review,
+      });
       expect(
         (saved.body as Record<string, unknown>)[REVIEWER_FILLED_BODY_KEY],
       ).toEqual(filled);
-      if (marked) {
-        expect(saved.review).toMatchObject({
-          answers: [
-            {
-              kind: 'question',
-              index: 2,
-              entry: { choice: 1, notes: second.notes },
-              research: RESEARCH,
-            },
-          ],
-        });
-      }
       await routed.harness.stop();
     },
   );
@@ -2864,6 +3016,7 @@ describe('presenter route', () => {
   it.each<{
     case: string;
     args?: ReviewedRoundArgs;
+    items?: object[];
     looks?: object[];
     polls?: boolean;
     repeat?: boolean;
@@ -2906,6 +3059,11 @@ describe('presenter route', () => {
       error: 'Question 2: has a blank cite.',
     },
     {
+      case: 'a cite of two lines',
+      answers: [fillOf(2, { choice: 1 }, 'D12\nD13')],
+      error: 'Question 2: has a cite of more than one line.',
+    },
+    {
       case: 'an index out of range',
       answers: [fillOf(3)],
       error: 'Question 3: is not in the round, which has 2 questions.',
@@ -2928,6 +3086,20 @@ describe('presenter route', () => {
       error: 'holds a look sign-off (question 1',
     },
     {
+      case: 'a round holding a memory review',
+      args: {
+        ...TWO_QUESTIONS_ARGS,
+        memory_reviews: MEMORY_REVIEW_ARGS.memory_reviews,
+      },
+      items: [
+        ...researchedItemsOf(TWO_QUESTIONS_ARGS),
+        researched('memory_review', 1),
+      ],
+      answers: [fillOf(2)],
+      error:
+        'holds memory review 1, which only the user may answer: call release_round without answers, or return_round.',
+    },
+    {
       case: 'one valid and one answered',
       answers: [fillOf(2), fillOf(1)],
       error: "Question 1: holds the user's answer",
@@ -2941,7 +3113,7 @@ describe('presenter route', () => {
     },
   ])(
     'releaseRound_Answers_RefusesWholeAndReleasesNothing: $case',
-    async ({ args, looks, polls, repeat, answers, error, unnamed }) => {
+    async ({ args, items, looks, polls, repeat, answers, error, unnamed }) => {
       const routed = startRouted({
         unansweredPoll: polls === true,
         ...(repeat === true ? { settings: REPEAT_SETTINGS } : {}),
@@ -2954,7 +3126,7 @@ describe('presenter route', () => {
         args ?? TWO_QUESTIONS_ARGS,
         undefined,
         WORKER,
-        looks === undefined ? {} : { looks },
+        { items, looks },
       );
 
       const result = await callTool(routed.presenter, 'release_round', {

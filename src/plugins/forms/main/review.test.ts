@@ -1002,7 +1002,12 @@ function reviewHoldOf(
   };
   const presenter = options.presenter ?? { routed: true, running: false };
   const copies: { sessionId: string; text: string }[] = [];
-  const events: { event: string; data: unknown; requestsSent: number }[] = [];
+  const events: {
+    event: string;
+    data: unknown;
+    requestsSent: number;
+    copiesSent: number;
+  }[] = [];
   const logs: string[] = [];
   const turnListeners: ((sessionId: string, turn: number) => void)[] = [];
   let route: PresenterRoute = {
@@ -1070,7 +1075,12 @@ function reviewHoldOf(
       return { dispose() {} };
     },
     emit: (event, data) => {
-      events.push({ event, data, requestsSent: requests.length });
+      events.push({
+        event,
+        data,
+        requestsSent: requests.length,
+        copiesSent: copies.length,
+      });
     },
     log: (message) => logs.push(message),
   });
@@ -1678,19 +1688,47 @@ describe('createReviewHold', () => {
     expect(hold.requests.map(({ to }) => to)).toEqual([[PRESENT_IN]]);
   });
 
+  // Questions A and B returned to the user with B called out, A's answer and
+  // note held back.
+  const returnedAB = () =>
+    returnedRound(
+      BUILT_IN_KINDS,
+      roundOf({
+        questions: [question({ title: 'A' }), question({ title: 'B' })],
+      }),
+      body(
+        [
+          answer({ index: 1, choice: 1, notes: 'First time.' }),
+          answer({ index: 2, choice: 1 }),
+        ],
+        [],
+        'Earlier note.',
+      ),
+      [{ kind: 'question', index: 2, text: 'Check B.' }],
+    );
+
   // Breaks if a submit's notes go unpublished on any of the three paths, go
-  // after the hand-off, name the wrong rows or heading, are labelled, ordered
-  // or numbered wrong, carry a held-back or reviewer-settled item's note, or
-  // publish on a submit with no note, a cancel or a draft.
+  // after the hand-off or the answer copy, name the wrong rows or heading, are
+  // labelled, ordered or numbered wrong, carry a held-back or reviewer-settled
+  // item's note or a note left as the opening draft held it, or publish on a
+  // submit with no note, a second or late end, a cancel or a draft.
   it.each<{
     case: string;
     presenterRowId: string;
     profiled?: boolean;
     holdsOnSubmit?: boolean;
     form: () => Round;
-    end: 'submit' | 'cancelled' | 'cancel' | 'draft';
+    draft?: FormBody;
+    end:
+      | 'submit'
+      | 'submit twice'
+      | 'close, then submit'
+      | 'cancelled'
+      | 'cancel'
+      | 'draft';
     body: FormBody;
     notes: { label: string; text: string }[] | null;
+    copies?: number;
   }>([
     {
       case: "a manager's own form",
@@ -1738,28 +1776,60 @@ describe('createReviewHold', () => {
     {
       case: "a returned form's second submit",
       presenterRowId: PRESENT_IN,
-      form: () =>
-        returnedRound(
-          BUILT_IN_KINDS,
-          roundOf({
-            questions: [question({ title: 'A' }), question({ title: 'B' })],
-          }),
-          body(
-            [
-              answer({ index: 1, choice: 1, notes: 'First time.' }),
-              answer({ index: 2, choice: 1 }),
-            ],
-            [],
-            'Earlier note.',
-          ),
-          [{ kind: 'question', index: 2, text: 'Check B.' }],
-        ),
+      form: () => returnedAB(),
       end: 'submit',
       body: body([answer({ choice: 2, notes: 'B after all.' })], [], 'Again.'),
       notes: [
         { label: 'Form note', text: 'Again.' },
         { label: 'Question 2 "B"', text: 'B after all.' },
       ],
+    },
+    {
+      case: 'a returned form resubmitted with its notes unchanged',
+      presenterRowId: PRESENT_IN,
+      form: () => returnedAB(),
+      draft: body([answer({ choice: 1, notes: 'Earlier B.' })], [], 'Earlier.'),
+      end: 'submit',
+      body: body([answer({ choice: 2, notes: 'Earlier B.' })], [], 'Earlier.'),
+      notes: null,
+    },
+    {
+      case: 'a returned form resubmitted with one note changed',
+      presenterRowId: PRESENT_IN,
+      form: () => returnedAB(),
+      draft: body([answer({ choice: 1, notes: 'Earlier B.' })], [], 'Earlier.'),
+      end: 'submit',
+      body: body(
+        [answer({ choice: 2, notes: 'B after all.' })],
+        [],
+        'Earlier.',
+      ),
+      notes: [{ label: 'Question 2 "B"', text: 'B after all.' }],
+    },
+    {
+      case: 'an unheld worker form with an answer copy',
+      presenterRowId: PRESENT_IN,
+      form: () => roundOf({ questions: [question()] }),
+      end: 'submit',
+      body: body([answer({ choice: 1, notes: 'Name it after the file.' })]),
+      notes: [{ label: 'Question 1 "Name"', text: 'Name it after the file.' }],
+      copies: 1,
+    },
+    {
+      case: 'a second submit',
+      presenterRowId: OWNER,
+      form: () => roundOf({ questions: [question()] }),
+      end: 'submit twice',
+      body: body([answer({ choice: 1, notes: 'Name it after the file.' })]),
+      notes: [{ label: 'Question 1 "Name"', text: 'Name it after the file.' }],
+    },
+    {
+      case: 'a submit after the form closed',
+      presenterRowId: OWNER,
+      form: () => roundOf({ questions: [question()] }),
+      end: 'close, then submit',
+      body: body([answer({ choice: 1, notes: 'Too late.' })]),
+      notes: null,
     },
     {
       case: 'a round with a reviewer-settled item',
@@ -1830,44 +1900,48 @@ describe('createReviewHold', () => {
       );
       const form = row.form();
       const shown: { listener?: AgentFormListener<FormBody> } = {};
-      hold.review
-        .presenter({
-          show: (_form, listener) => {
-            shown.listener = listener;
+      const presenter = hold.review.presenter({
+        show: (_form, listener) => {
+          shown.listener = listener;
+        },
+        close() {},
+      });
+      presenter.show(
+        {
+          formId: 'f-1',
+          sessionId: row.presenterRowId,
+          ownerSessionId: OWNER,
+          label: 'Form from Worker title',
+          ownerLabel: 'Pick',
+          form,
+          draft: row.draft ?? null,
+        },
+        {
+          draft: () => Promise.resolve(),
+          cancel() {},
+          finish: () => {
+            if (row.holdsOnSubmit === true) {
+              hold.holdAnswers('f-1', form);
+            }
           },
-          close() {},
-        })
-        .show(
-          {
-            formId: 'f-1',
-            sessionId: row.presenterRowId,
-            ownerSessionId: OWNER,
-            label: 'Form from Worker title',
-            ownerLabel: 'Pick',
-            form,
-            draft: null,
-          },
-          {
-            draft: () => Promise.resolve(),
-            cancel() {},
-            finish: () => {
-              if (row.holdsOnSubmit === true) {
-                hold.holdAnswers('f-1', form);
-              }
-            },
-          },
-        );
+        },
+      );
 
       const { listener } = shown;
       if (row.end === 'cancel') {
         listener?.cancel();
       } else if (row.end === 'draft') {
         void listener?.draft(row.body);
+      } else if (row.end === 'cancelled') {
+        listener?.finish({ kind: 'cancelled', body: row.body });
       } else {
-        listener?.finish({
-          kind: row.end === 'submit' ? 'submitted' : 'cancelled',
-          body: row.body,
-        });
+        if (row.end === 'close, then submit') {
+          presenter.close('f-1');
+        }
+        const submits = row.end === 'submit twice' ? 2 : 1;
+        for (let i = 0; i < submits; i++) {
+          listener?.finish({ kind: 'submitted', body: row.body });
+        }
       }
 
       expect(hold.events).toEqual(
@@ -1884,10 +1958,14 @@ describe('createReviewHold', () => {
                   notes: row.notes,
                 },
                 requestsSent: 0,
+                copiesSent: 0,
               },
             ],
       );
       expect(hold.requests).toHaveLength(row.holdsOnSubmit === true ? 1 : 0);
+      if (row.copies !== undefined) {
+        expect(hold.copies).toHaveLength(row.copies);
+      }
     },
   );
 });

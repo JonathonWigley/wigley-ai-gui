@@ -13,6 +13,7 @@ import {
   type AgentFormOwnerInfo,
   type AgentFormPayloadContext,
   type AgentFormPresenter,
+  type AgentFormReview,
   type AgentFormRoute,
   type AgentFormRouting,
   type AgentFormService,
@@ -33,6 +34,7 @@ import {
   finishedAt,
   isFinished,
   type SavedAgentForm,
+  type SavedReview,
   savedFormJson,
 } from './form-store';
 import { cancellerText } from './cancelled-by';
@@ -2351,6 +2353,17 @@ function presentHeld<Form, Body, Payload>(
   );
 }
 
+// `review` with the items and note of the form's saved review `saved`, when it
+// has one: a release's answers join the review that showed the form.
+function answersOverSavedReview(
+  saved: SavedReview | null,
+  review: AgentFormReview,
+): AgentFormReview {
+  return saved === null
+    ? review
+    : { ...review, items: saved.items, note: saved.note };
+}
+
 // Whether the live session whose owner id is `ownerId` holds a form with no
 // end that has not closed.
 function ownerHasOpenForm<Form, Body, Payload>(
@@ -2506,7 +2519,10 @@ export function createAgentFormService<Form, Body, Payload>(
         return 'not-held';
       }
       const { session, open } = owned;
-      session.store.reviewed(open.record, review);
+      session.store.reviewed(
+        open.record,
+        answersOverSavedReview(open.record.review, review),
+      );
       releaseSubmit(session, open, {
         ...owned.held,
         body: session.type.readBody(open.form, body),

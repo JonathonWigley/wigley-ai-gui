@@ -85,9 +85,16 @@ export function answerResult(
 }
 
 // The notes of an item a reviewer answered for the user: the user's own note,
-// then the reviewer's cite on a line of its own.
+// then the reviewer's one-line cite on a line of its own.
 export function notesWithCite(userNotes: string, cite: string): string {
-  return userNotes === '' ? cite : `${userNotes}\n${cite}`;
+  return userNotes.trim() === '' ? cite : `${userNotes}\n${cite}`;
+}
+
+// The user's own note in `notes` that notesWithCite wrote, the cite line
+// taken off.
+export function userNotesOf(notes: string): string {
+  const citeLine = notes.lastIndexOf('\n');
+  return citeLine < 0 ? '' : notes.slice(0, citeLine);
 }
 
 // Notes appear only when the user wrote some; `dont_ask` only on a pressed
