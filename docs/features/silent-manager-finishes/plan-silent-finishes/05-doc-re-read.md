@@ -1,6 +1,6 @@
 # 05 — Doc re-read
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · a doc-only task that edits existing docs against settled code
 Wave: 4 · Depends on: 01, 02, 03 (its CHANGELOG and design lines are this task's), 04 (its CHANGELOG and design lines are this task's)
@@ -26,3 +26,5 @@ Commit:    one commit for the group
 ## Premises
 
 ## Proof
+
+Commit 232d8094e · proof: diff read: stale-name greps clean outside history and the plan; CHANGELOG Unreleased holds the four lines · concerns: the edited lines in agent-plugin/rules/manager.md (~119, ~708) and the managers manifest.ts comment are no longer wrapped at the files' width; followups.md item kept and reworded to the install card

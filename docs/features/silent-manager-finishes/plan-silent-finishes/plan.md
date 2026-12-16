@@ -148,7 +148,7 @@ Critical path: 01 → 02 → 04 → 05 → 06
 - [x] [Card links](04-card-links.md) — after 02 (both edit `src/plugins/managers/main/start.ts`)
 
 ### Wave 4
-- [ ] [Doc re-read](05-doc-re-read.md)
+- [x] [Doc re-read](05-doc-re-read.md)
 - [ ] [Final verification](06-final-verification.md)
 
 ## Run log
@@ -160,6 +160,7 @@ Review base: d2afb1f2a760f5249ac02f4793aab5ecda166da0
 - 03 · deep · 697a01ec2 · diff read: SessionRoot mainClone/lastHead/lastBranch and SessionFactsDeps.files present; wave 1 typecheck passed · concerns: a main-tree root whose join read failed is re-read (2 failing git spawns) on every settled Bash call until forget; worker-stop-gates design.md § Worker facts and AGENTS.md checks/ entry now untrue for a removed worktree (task 05); lines hand-formatted, oxfmt --check may want layout changes
 - 02 · hard · 5cc6c0dcc · diff read: finalResultFields, FinalResultLabel, createResultCards, ResultCards, installNeededOf, closesCards present; wave 2 typecheck passed · concerns: Done-when grep still matches completionTexts in docs/page/docs-dialogs.ts (unrelated); docs/features/followups.md ~1017 names completion-notice.ts and the Finished line (stale, for task 05); ResultCards.result's workerRow and managerRow are now unused but pinned by Produces; status word done—x with no space reads not done; an unpushed result with an install item logs no cards-left-open line
 - 04 · deep (compile failed once: a test call missing cards; retried on deep) · 6dd48ee6a · diff read: LaunchCheckInput.cards, CARDS_REFUSAL, takeLedgerLinks, takeLinks, isWorkerOf, RESULT_LINKS_DEADLINE_MS present; wave 3 typecheck passed after one retry · concerns: existing boardWiring_MovesCards result rows now expect RELINK_W before their close, predicted not run; facts-never and fresh-show-never rows rely on one setImmediate flush before advance(5000); a partial result from a worker with no cards now logs cards left open; managers manifest.ts header says the launch check refuses only a domain-pending manager (stale, task 05); a hand unlink while the worker row is open is written back by a taken ledger link
+- 05 · standard · 232d8094e · diff read: stale-name greps clean outside history and the plan; CHANGELOG Unreleased holds the four lines · concerns: the edited lines in agent-plugin/rules/manager.md (~119, ~708) and the managers manifest.ts comment are no longer wrapped at the files' width; followups.md item kept and reworded to the install card
 ### Contract changes
 ### Rulings
 - Task 01 Decisions: the managers turnStarted handler already reads turn (result hold), so 01 adds only the note call; the hook tests copy three of hold-reminder's four, not the reply test — premise check after the rebase — none, wording only · main agent
@@ -173,6 +174,7 @@ Review base: d2afb1f2a760f5249ac02f4793aab5ecda166da0
 - 04: start_session cards description tells a manager it must name at least one card · group 04
 - 04: the fresh-show-unreadable row scripts exit 1 (the watch's kept path); exit 2 would publish docs unreadable and hold the close · group 04
 - Rebased onto origin/main 4f704661d (mgr-retro-1216 landed as 1.96.0) after wave 3; typecheck passed.
+- 05: two CHANGELOG lines the rebase left under 1.96.0 moved to Unreleased › Changed · group 05
 ### Review rounds
 ### Test gate
 
