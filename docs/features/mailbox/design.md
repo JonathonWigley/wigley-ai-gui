@@ -64,7 +64,7 @@ mailbox's own terms.
   never words in its body.
 - **Kinds.** An agent sends one of: `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `progress`,
   `note`. The app sends typed events: `worker-stopped`, `worker-ended`, `worker-stalled`, `form-handoff`,
-  `review-reminder`, `stage-held`, `stage-sent-back`, `stage-released`, `role-changed`, `link-changed`, `standing-changed`, `domain-pending`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list`, `card-refused`, `ledger-unreadable`. Each event kind has a typed `data` record
+  `review-reminder`, `stage-held`, `stage-sent-back`, `stage-released`, `role-changed`, `link-changed`, `standing-changed`, `decisions-pinned`, `domain-pending`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list`, `card-refused`, `ledger-unreadable`. Each event kind has a typed `data` record
   (the worker's row and stage for a stop, the round id for a hand-off, the build and outcome for a build, the cards
   for a reset list, the card and move for a refused card move, the ledger and reason for an unreadable ledger), so a check joins events by field rather than by reading text.
 - **Message.** `{ id, at, from, to, kind, subject, body, refs, important, replyTo?, forwardOf?, answerBy?, onNoAnswer?, key?, data? }`.
@@ -135,13 +135,13 @@ A pure policy decides, per kind and recipient, how a message is delivered:
 | Delivery | Kinds | What happens |
 |---|---|---|
 | `interrupt` | `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `worker-stopped`, `worker-ended` and `worker-stalled` (each when it needs the manager), `form-handoff`, `review-reminder`, `stage-held`, `stage-sent-back`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list` | into the running turn; at idle, sent at once; on a resting row, its process is started with the message as the next prompt |
-| `next-turn` | `note`, `role-changed`, `link-changed`, `standing-changed`, `domain-pending`, `card-refused`, `ledger-unreadable`, `worker-stopped`, `worker-ended` and `worker-stalled` (each when it needs nothing) | leads the recipient's next turn, whatever starts it; never starts a turn |
+| `next-turn` | `note`, `role-changed`, `link-changed`, `standing-changed`, `decisions-pinned`, `domain-pending`, `card-refused`, `ledger-unreadable`, `worker-stopped`, `worker-ended` and `worker-stalled` (each when it needs nothing) | leads the recipient's next turn, whatever starts it; never starts a turn |
 | `record` | `progress`, `stage-released` | kept in the log and shown to the user; never delivered to the agent |
 
 A message its sender marks `important` is delivered as `interrupt` whatever its kind, to its recipient and to the
 manager a copy goes to; `progress` stays `record`.
 
-`role-changed`, `link-changed` and `standing-changed` are owed only to the process they were sent to. When a row's new
+`role-changed`, `link-changed`, `standing-changed` and `decisions-pinned` are owed only to the process they were sent to. When a row's new
 process starts — a mailbox write starting a resting row, a clear's fresh process, a restart, the user's own send to a
 resting row — the mailbox drops the ones it still owes the row, each receipt `dropped` with reason `new-process`: the
 new process starts with the current role and link in its instructions. Chat's `processStarted` event tells the mailbox

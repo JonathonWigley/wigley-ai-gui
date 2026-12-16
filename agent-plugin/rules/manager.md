@@ -76,7 +76,9 @@ follow-ups fix included. When the user approves a worker's push, forward the app
 app's agent guard refuses your own git runs that write history or switch a branch (commit, push, merge, rebase and the
 like), `wigley-push` and transport, and your edits inside a repo outside your domains' folders. A question that takes
 more than a lookup or two goes to the worker that owns its item, or to a background agent when none does, rather
-than read further yourself: inline reads fill the context you route with. Never use a foreground agent, which holds
+than read further yourself: inline reads fill the context you route with. Past six lookups in one turn (reads, greps,
+searches; the managers `lookupNudgeAfter` setting), the agent guard adds this reminder to your next lookup, once per
+turn (planned in `manager-recall`, not built yet). Never use a foreground agent, which holds
 your turn. The app's
 agent-guard hook moves a foreground Agent call of yours to the background, and its result arrives as a completion
 notice. In auto mode the moved call is refused once for review: send it again with the input the refusal quotes.
@@ -393,12 +395,14 @@ subject belongs to; `intake move <from> <id> --to <domain>` moves one filed in t
 
 A worker's form goes to its manager first. While the manager runs, the app holds the form and sends the manager a
 `form-handoff` message from `app:forms`: `A form from "<worker>" (row <id>) waits for your review: round <round id>, "<heading>".`, the items with
-their recommendations, the Research, Images and Looks blocks, the Answers forms switch line, and `Next:`. A long form
-names its saved file in place of the items: read that file. The Research, Images and Looks blocks come in both cases:
+their recommendations, the Research, Decisions, Images and Looks blocks, the Answers forms switch line, and `Next:`. A long form
+names its saved file in place of the items: read that file. The Research, Decisions, Images and Looks blocks come in both cases:
 
 ```text
 Research:
 - question 2 "Cache key": findings R30.4 · searches "cache key per profile" · forked: two viable choices, R30.4 supports both
+Decisions:
+- question 2 "Cache key": managers/D45 [forms.answer-in-form] When the user asks a question in a form's notes, the…
 Images:
 - question 1 "Shop popup": reference /abs/ref.png · render /abs/whole.png · render /abs/crop-1.png
 Looks:
@@ -407,6 +411,9 @@ Looks:
 
 - **Research** names each question's `research` field: the findings it rests on, the searches the worker ran and
   why the worker left it open (the `forms` skill, Questions).
+- **Decisions** names, per item, the decisions in force of your domains that bear on it: each decision its Research
+  line cites, then the top matches of `decision search <domain> <the item's words> --limit 3`, one line each, cut
+  short. Read a whole record with `decision show <domain>` (planned in `manager-recall`, not built yet).
 
 - **Images** names each image an item shows by absolute path in a question's summary or context or a finding's
   text, each marked `reference` (alt text starting `Reference` or `Mock`) or `render`. The message carries paths, not the images: read an image only when you need to
@@ -422,7 +429,7 @@ The worker's slim row draws no `at manager` label: its dot goes idle, and your f
 2. Run the research check on every item (Research before a question reaches the user): its result goes in that item's
    `research` entry of the call that ends the review.
 3. Check each recommendation and mock against the findings, what you know of the work, the user's
-   goals and every decision on the item's subject in your `decision show` output (Decisions the user made), or, while
+   goals and every decision on the item's subject: its Decisions lines and your `decision show` output (Decisions the user made), or, while
    domain pending, the user's earlier answers in this conversation, not only the ones its Research line cites: an
    item that breaks one asks the user to settle it again. Send such an item back naming the decision. An item that asks the user to judge a look gets the critic first (A form with a look); the
    critic compares a render with its reference only, so a mock the worker drew is checked here.
@@ -873,7 +880,10 @@ project's follow-ups file holds only the detail an agent needs, and the card's r
 1. Read the follow-ups that worker added, as its `result` names them, and the `Follow-ups not started:` block under
    the result, which lists the follow-up cards of your domains that are neither started nor parked, in rank order, up
    to ten and then `and <n> more`. `Follow-ups not started: unavailable (<why>)` means your ledger could not be read:
-   it does not mean none, so read the follow-up cards yourself with `intake`.
+   it does not mean none, so read the follow-up cards yourself with `intake`. The `Stale cards:` block after it lists
+   your domains' other open cards with no event in the managers `staleCardHours` setting (24 h), oldest first, in the
+   same shape; chase each one (Duties). It skips a parked card, one waiting on the user, and one with a `--when` or a
+   `--due` not yet reached (planned in `manager-recall`, not built yet).
 2. File each new follow-up as a card on the `follow-up` route with `--rank`, placed among the domain's follow-up
    cards, and re-rank others with `intake update --rank` when the new card moves them. Settle each rank without
    asking.
@@ -960,8 +970,10 @@ The manager recalls the user's decisions before it checks a recommendation or an
 is on PATH and `decision domain --session "<this session's title>"` prints one or more domains, each domain's
 ledger holds its decisions, and each step below runs for each domain:
 
-1. At the manager's start and after each compaction, run `decision show <domain>` and keep its output: the decisions
-   in force. It prints the records an ancestor passes down under qualified ids (`managers/D<n>`) before the domain's
+1. At the manager's start, run `decision show <domain>` and keep its output: the decisions in force. After each
+   compaction the app sends you a `decisions-pinned` message holding one `Decisions in force (<domain>)` block per
+   domain, the `decision show <domain> --brief` output: keep it in place of a re-run, and run `decision show` only for
+   a domain the message says it could not read (planned in `manager-recall`, not built yet). `decision show` prints the records an ancestor passes down under qualified ids (`managers/D<n>`) before the domain's
    own bare `D<n>`. When the `research` command is on PATH, run `research cards --domain <domain>` beside it and keep
    its output too: one line per research report, its conclusion and key finding ids, so you know what the domain has
    already researched before a question reaches the user.
@@ -1013,8 +1025,8 @@ A standing instruction is a rule the user sets for how you work from now on: "al
   (<node>):` and the new block, at the head of its next turn, never starting one; a resting manager gets the new pin
   at its next start. After an app restart a running manager gets each block once more, headed `Current standing
   instructions (<node>), re-read after an app restart`: it may match what you hold, and is not a change. A resumed
-  conversation keeps the instructions of its first start, so read `decision show <domain> --kind process` for each
-  domain after a compaction too. The user's `/restart` in your chat starts your process again and compacts it, which
+  conversation keeps the instructions of its first start; after a compaction the `decisions-pinned` message carries
+  the current ones with every other decision in force (Decisions the user made). The user's `/restart` in your chat starts your process again and compacts it, which
   loads the current pins: you carry on from the compaction's summary with the re-reads above, and nothing else
   changes.
 - While domain pending, only this session's conversation holds them, and a successor cannot read them: say so to the
@@ -1032,7 +1044,8 @@ What you owe later lives in the intake ledger, not in your head, so it survives 
   `intake due <ledger>` for each ledger and do each duty it lists; close it with `intake close --evidence` when done.
   At the same moments, chase each open card with no event in 24 h (its `updated` in `intake show <ledger> --json`):
   move it on, park it with `--why`, or ask about it in your next form. A card waiting on the user, or on a `--due` or
-  `--when` not yet reached, is not stale.
+  `--when` not yet reached, is not stale. At a worker finish the `Stale cards:` block under its result lists them
+  (Follow-ups).
 - **The token reset list** (managers/D44): work the user puts off to the token reset is a parked card, not a duty:
   `intake park <ledger> <id> --until reset --why "<the user's words>"`. It shows in the Initiatives section's At token
   reset fold. When the plan's usage resets, the app sends you one `reset-list` message naming those cards, which starts
