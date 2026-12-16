@@ -1,6 +1,6 @@
 # 06 — Doc re-read, changelog and design docs
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · doc-only edits against settled code
 Wave: 4 · Depends on: 01, 02 (its README marks name 02's code), 03 (its changelog line reads 03's tool), 04 (its changelog line reads 04's capture), 05 (its design section reads 05's hold)
