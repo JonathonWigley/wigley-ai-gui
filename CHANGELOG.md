@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.96.0 — 2026-12-16
+
 ### Added
 
 - A manager can call `release_round` with its own answers for the items you left blank; the worker gets those items marked as the manager's, and the rest as you gave them.
