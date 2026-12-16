@@ -91,7 +91,6 @@ import {
 import { intakeOpen } from '../contract.test-support';
 import { AGENT_GUARD_HOOK } from './agent-guard';
 import { COMPLETION_CHECK_HOOK } from './completion-check';
-import { completionText } from './completion-notice';
 import {
   attachRefusal,
   domainPendingNote,
@@ -1572,8 +1571,37 @@ async function reshowDocs(
   await settleRuns();
 }
 
-const RESULT_TEXT = 'Fixed the login.';
-const INSTALL_TEXT = 'Fixed the login.\nYou need to: install the app';
+// A worker's final result with every label, its `Status:` and `You need to:` values as given.
+function finalResult(status: string, youNeedTo: string): string {
+  return [
+    `Status: ${status}`,
+    `You need to: ${youNeedTo}`,
+    'Commits: a1b2 (pushed)',
+    'Checks: unit tests pass',
+    'Decided alone: none',
+    'Follow-ups: none',
+    'Paths: src/login.ts',
+  ].join('\n');
+}
+
+const RESULT_TEXT = finalResult('done — Fixed the login.', 'nothing');
+const INSTALL_TEXT = finalResult('done — Fixed the login.', 'install the app');
+const PARTIAL_TEXT = finalResult('partial — Fixed half the login.', 'nothing');
+const BLOCKED_TEXT = finalResult('blocked — The login server is down.', 'nothing');
+const PUSH_OWED_TEXT = finalResult(
+  'done — Fixed the login.',
+  'approve the push to main',
+);
+const CLEAR_OWED_TEXT = finalResult(
+  'done — Fixed the login.',
+  '/clear the worker',
+);
+const PARTIAL_INSTALL_TEXT = finalResult(
+  'partial — Fixed half the login.',
+  'install the app; /clear the worker',
+);
+const LEFT_OPEN_LINE =
+  'result of Fix login: cards left open: not done or owes the user';
 const RESULT_ID = 21;
 
 // A `result` mail from `from`'s agent to `to`, holding `receipts` for `to` in order.
@@ -4962,8 +4990,9 @@ describe('managersMainPart', () => {
 
   // Breaks if a worker event, a result, a typed message or a manager's form sends the wrong card writes or none, a write
   // reaches a demo row, an unlinked or another manager's worker, a copy, dropped or later receipt closes a card, a
-  // result is closed unpushed or on facts that never came, a worker's close loses the cards read at the receipt, a
-  // notice names a card whose close was not written, a close written on a later try posts no notice, a link or event a
+  // result is closed unpushed, not done, owing the user more than an install or on facts that never came, an install
+  // card is not opened for a pushed result that keeps its cards open, a worker's close loses the cards read at the
+  // receipt, a result posts a chat notice, a link or event a
   // read still lacks is not sent again, a want change resends what the card's last read shows, a not-yet write is sent
   // again before its card changes, a refused one does not reach the card's manager or, on a ledger no domain holds, its
   // linked worker's manager, a card on an unlisted ledger is written, a card on an unreadable one is written or its
@@ -4990,7 +5019,6 @@ describe('managersMainPart', () => {
     beforeList?: true;
     act(part: Part, settleFacts: () => void): Promise<unknown>;
     writes: unknown[][];
-    notices?: unknown[][];
     mailed?: unknown[][];
     lines?: string[];
   }>([
@@ -5406,7 +5434,6 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
       writes: [closeArgs('I1', RESULT_TEXT)],
-      notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
     },
     {
       given: 'a pushed result naming an install',
@@ -5420,12 +5447,6 @@ describe('managersMainPart', () => {
       writes: [
         closeArgs('I1', INSTALL_TEXT),
         installArgs('install the app', 'Install the app'),
-      ],
-      notices: [
-        [
-          'm',
-          completionText([CARD], 'Fix login', INSTALL_TEXT, 'install the app'),
-        ],
       ],
     },
     {
@@ -5447,12 +5468,6 @@ describe('managersMainPart', () => {
         closeArgs('I1', INSTALL_TEXT),
         installArgs('install the app', 'Install the app'),
       ],
-      notices: [
-        [
-          'm',
-          completionText([CARD], 'Fix login', INSTALL_TEXT, 'install the app'),
-        ],
-      ],
     },
     {
       given: "a pushed result's second receipt",
@@ -5469,7 +5484,6 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('read', 6));
       },
       writes: [closeArgs('I1', RESULT_TEXT)],
-      notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
     },
     {
       given:
@@ -5490,7 +5504,6 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', second);
       },
       writes: [closeArgs('I1', RESULT_TEXT), closeArgs('I1', RESULT_TEXT)],
-      notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
     },
     {
       given: 'a pushed result naming an install for a card already closed',
@@ -5515,17 +5528,6 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
       writes: [closeArgs('I1', RESULT_TEXT)],
-      notices: [
-        [
-          'm',
-          completionText(
-            ['Write the guide (docs/I1)'],
-            'Fix login',
-            RESULT_TEXT,
-            null,
-          ),
-        ],
-      ],
     },
     {
       given: 'a pushed result whose close is refused',
@@ -5576,18 +5578,6 @@ describe('managersMainPart', () => {
         closeArgs('I2', RESULT_TEXT),
         closeArgs('I2', RESULT_TEXT),
       ],
-      notices: [
-        ['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)],
-        [
-          'm',
-          completionText(
-            ['Write the guide (docs/I2)'],
-            'Fix login',
-            RESULT_TEXT,
-            null,
-          ),
-        ],
-      ],
       lines: ['card sync: close on docs/I2 later written'],
     },
     {
@@ -5603,17 +5593,6 @@ describe('managersMainPart', () => {
         await reshowDocs(part, [CARD_OF_W]);
       },
       writes: [closeArgs('I1', RESULT_TEXT), closeArgs('I1', RESULT_TEXT)],
-      notices: [
-        [
-          'm',
-          completionText(
-            ['Write the guide (docs/I1)'],
-            'Fix login',
-            RESULT_TEXT,
-            null,
-          ),
-        ],
-      ],
       lines: ['card sync: close on docs/I1 later written'],
     },
     {
@@ -5627,7 +5606,6 @@ describe('managersMainPart', () => {
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
       writes: [linkArgs('I1', 'w'), closeArgs('I1', RESULT_TEXT)],
-      notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
     },
     {
       given: 'a turn start after the result closed the card',
@@ -5644,7 +5622,6 @@ describe('managersMainPart', () => {
         await part.emit('chat.turnStarted', { sessionId: 'w', turn: 2 });
       },
       writes: [closeArgs('I1', RESULT_TEXT), startArgs('I1')],
-      notices: [['m', completionText([CARD], 'Fix login', RESULT_TEXT, null)]],
       lines: ['card sync: start on docs/I1 refused: docs/I1 is done'],
     },
     {
@@ -5687,6 +5664,76 @@ describe('managersMainPart', () => {
       act: async (part) => {
         part.setMail(
           resultMail('w', 'm', RESULT_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [],
+    },
+    {
+      given: 'a pushed partial result',
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', PARTIAL_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [],
+      lines: [LEFT_OPEN_LINE],
+    },
+    {
+      given: 'a pushed blocked result',
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', BLOCKED_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [],
+      lines: [LEFT_OPEN_LINE],
+    },
+    {
+      given: 'a pushed done result owing a push approval',
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', PUSH_OWED_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [],
+      lines: [LEFT_OPEN_LINE],
+    },
+    {
+      given: 'a pushed done result owing a /clear',
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', CLEAR_OWED_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [],
+      lines: [LEFT_OPEN_LINE],
+    },
+    {
+      given: 'a pushed partial result owing an install and a /clear',
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', PARTIAL_INSTALL_TEXT, [
+            receiptOf('delivered', 5),
+          ]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [installArgs('install the app', 'Install the app')],
+      lines: [LEFT_OPEN_LINE],
+    },
+    {
+      given: 'an unpushed partial result owing an install and a /clear',
+      facts: 'unpushed',
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', PARTIAL_INSTALL_TEXT, [
+            receiptOf('delivered', 5),
+          ]),
         );
         await part.emit('mailbox.receipt', receiptOf('delivered', 5));
       },
@@ -5769,7 +5816,6 @@ describe('managersMainPart', () => {
         settleFacts();
       },
       writes: [unlinkArgs('I1', 'w'), closeArgs('I1', RESULT_TEXT)],
-      notices: [['m', expect.stringContaining(RESULT_TEXT)]],
     },
     {
       given: "a worker's close",
@@ -5903,7 +5949,7 @@ describe('managersMainPart', () => {
         ),
     }).toEqual({
       writes: row.writes,
-      notices: row.notices ?? [],
+      notices: [],
       mailed: row.mailed ?? [],
       lines: row.lines ?? [],
     });
@@ -5937,7 +5983,7 @@ describe('managersMainPart', () => {
     expect(part.intakeWrites()).toEqual(row.writes);
   });
 
-  // Breaks if a result's later receipt after a restart is read as its first, closing the cards and posting again.
+  // Breaks if a result's later receipt after a restart is read as its first, closing the cards again.
   it('boardWiring_ResultReplayAfterRestart', async () => {
     const part = await startPart({
       rows: ROWS,

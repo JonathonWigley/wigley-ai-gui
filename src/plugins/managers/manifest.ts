@@ -30,8 +30,8 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // also reads each tagged manager's initiatives from the intake tool's ledgers (`intake ledgers` and `intake show`, read
 // only) into the `managers.initiatives` keyed slot, every ledger of the manager's domains root first, writes the board
 // through `intake` alone (a card per message the user typed to a manager and per form's notes, a card's waits, worker links and moves, the
-// install card of a finished worker run, a form's card waits), posts a completion notice in the manager's chat when a
-// linked worker's pushed result closes a card, keeps in `managers.json` each worker row's cards (`cards`), the last
+// install card of a finished worker run, a form's card waits), closes a linked worker's cards on a done, pushed result
+// that owes the user nothing beyond installs, keeps in `managers.json` each worker row's cards (`cards`), the last
 // renumber of each ledger it passed on (`renamedSeq`) and each plan row's resets (`resets`: the latest `resetsAt` seen
 // and the latest handled), blocks a manager's stop through the `route-gate` Stop hook while a message the user typed or a form's notes are
 // unrouted, sends a manager the cards it parked until a plan usage reset as a `reset-list` event (the reset times read

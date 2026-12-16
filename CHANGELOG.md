@@ -24,6 +24,7 @@ changes for the user.
 - A worker's result reaches its manager after the worker's stop, with that stop's facts and flags and the manager's follow-up cards not yet started; a stop that has not landed within 60 seconds is reported as such.
 - The manager rules route form notes, fill blank items on `release_round`, read the stop under a result and rank follow-ups as intake cards.
 - A manager's turn that took in a worker's finished result and told you nothing is sent back once at its stop to tell you.
+- The app no longer posts a "Finished" line in a manager's chat, and closes a worker's cards only on a result that is done, pushed and owes you nothing beyond an install.
 
 ## 1.95.0 — 2026-12-16
 

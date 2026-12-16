@@ -85,7 +85,6 @@ import {
   COMPLETION_CHECK_HOOK,
   createCompletionCheck,
 } from './completion-check';
-import { createCompletionNotice } from './completion-notice';
 import { registerDemoSteps } from './demo-steps';
 import { createDomainBlocks, type DomainBlocks } from './domain-blocks';
 import {
@@ -103,7 +102,6 @@ import { createFormCardWaits } from './form-card-waits';
 import { createManagerHooks } from './hooks';
 import {
   createInitiativesWatch,
-  initiativeOf,
   type InitiativesSnapshot,
   initiativesByRow,
   ledgerByRow,
@@ -141,6 +139,11 @@ import { ownsOpenForm } from './owns-open-form';
 import { RESEARCH_INDEX } from './research-index';
 import { createResearchLedgerWatch } from './research-watch';
 import { createResetList } from './reset-list';
+import {
+  closesCards,
+  createResultCards,
+  installNeededOf,
+} from './result-cards';
 import { type CardsRead, createResultHold } from './result-hold';
 import { createReviewReminder } from './review-reminder';
 import { createRoleNotes } from './role-notes';
@@ -1426,7 +1429,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       { mainAgentOnly: true, turnRoles: { [MOVE_ON]: 'reports' } },
     );
 
-    // Marks a manager's row as holding a message for the user: its `tell_user` call, or the app's completion notice.
+    // Marks a manager's row as holding a message for the user: its `tell_user` call.
     const markManager = (rowId: string): void =>
       sessions.mark(rowId, {
         text: `Message from ${sessions.label(rowId) ?? 'a manager'}`,
@@ -1683,11 +1686,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
     });
     sessions.addHookHandler(ROUTE_GATE_HOOK, routeGate.handler);
-    const completionNotice = createCompletionNotice({
-      initiative: (card) => initiativeOf(initiatives, card) ?? undefined,
-      workerTitle: titleOf,
-      post: (managerRow, text) => chat.notice(managerRow, text, 'info'),
-      mark: markManager,
+    const resultCards = createResultCards({
       isStopping: () => isStopped,
       sync: cardSync,
       log,
@@ -1724,8 +1723,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       return isAllPushed(facts);
     };
 
-    // A linked worker's pushed `result` to its real manager, at the manager's first receipt of it, closes its cards
-    // through the completion notice, which posts a card's notice once its close is written.
+    // A linked worker's `result` to its real manager, at the manager's first receipt of it, closes its cards when the
+    // result is done, owes the user nothing beyond installs, and is pushed.
     const resultHeard = async (receipt: Receipt): Promise<void> => {
       const managerRow = receipt.rowId;
       const isManagersOwnReceipt =
@@ -1763,6 +1762,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       if (cards.length === 0) {
         return;
       }
+      const close = closesCards(message.body);
+      const leftOpen = `result of ${titleOf(workerRow)}: cards left open: not done or owes the user`;
+      if (!close && installNeededOf(message.body) === null) {
+        log(leftOpen);
+        return;
+      }
       const pushed = await resultPushed(workerRow);
       if (isStopped || !pushed) {
         return;
@@ -1773,10 +1778,14 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           .rowsOf(card)
           .every((row) => row === workerRow || rows.get(row) === undefined),
       );
-      await completionNotice.result(workerRow, {
+      if (!close) {
+        log(leftOpen);
+      }
+      await resultCards.result(workerRow, {
         text: message.body,
         managerRow,
-        cards: closing,
+        cards: close ? closing : cards,
+        close,
       });
     };
     api.events.on('mailbox.receipt', (receipt) => {
