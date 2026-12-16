@@ -1,0 +1,161 @@
+# Silent manager finishes — plan
+
+Feature: silent-manager-finishes · Implements: none · Ticket: none (intake card auri-engine/I119)
+Target: `wigley-ai-gui` `main` (branch `silent-finishes`, built on `mgr-retro-1216`) · Written: 2026-12-16
+
+REQUIRED SUB-SKILL: Use wigley:make to implement this plan
+
+## Goal
+
+Managers finish work the user asked for and say nothing. Since auri 1.84 removed the completion-check Stop hook, about
+a third of finished worker runs reached the user with no word (research R82). The user chose (form
+1797453672-282ad1d7):
+
+- **The manager tells the user**, once per finished request, with `tell_user`. The app restores the pre-1.84 check:
+  a manager turn that took in a worker's finished result and called no `tell_user`, `ask_round` or `pass_round` is
+  sent back once. The app's own "Finished" completion line in the manager's chat is removed. Cards still close, and
+  the install card still opens.
+- **Every worker is tied to its cards**: `start_session` refuses a manager's worker start with no `cards`, and the
+  app reads links a manager adds later with `intake link --row` back from the ledger.
+
+From the brief and the intake card (settled, not asked):
+
+- A card closes only on a result whose `Status:` is `done`, whose `You need to:` line owes nothing beyond `install`
+  items, and whose commits are pushed. A `partial` or `blocked` result, or one owing the user anything else, leaves
+  its cards open.
+- Pushed state no longer fails on a removed worktree: a root whose folder is gone is resolved in its main clone
+  against origin.
+
+The manager rules (`agent-plugin/rules/manager.md`) are already rewritten as docs written ahead.
+
+## Architecture
+
+Systems touched, all in the app repo:
+
+- **Managers plugin** (`src/plugins/managers/main/`): a restored completion check (Stop hook handler), the card closer
+  that replaces the completion notice, card links read back from the ledger, and the wiring in `start.ts`.
+- **Chat plugin** (`src/plugins/chat/`): `isMailOnlyTurn(sessionId)` restored on chat's main exports; the
+  `start_session` tool's worker-start refusal.
+- **Checks plugin** (`src/plugins/checks/main/`): session facts resolve a removed worktree's commits in its main clone.
+- **Agent plugin** (`agent-plugin/`): the `completion-check` Stop hook script and its `hooks.json` entry.
+- **Shared** (`src/shared/`): the final-result label parser, moved out of the mailbox so the managers plugin reads it.
+
+This branch sits on `mgr-retro-1216` (managers/D27). That branch holds a worker's `result` until the worker's turn
+ends (`result-hold.ts`), so the manager's agent takes a result in up to 60 s after it was sent. The check keys on the
+`delivered` receipt's turn, never on the send.
+
+## Preconditions
+
+Each re-run by `wigley:make` before the first subagent starts.
+
+- `git -C /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-silent-finishes merge-base --is-ancestor mgr-retro-1216 HEAD`
+  exits 0. Plan written over `mgr-retro-1216` at `747fd1695`. When `mgr-retro-1216` has landed on `origin/main`,
+  rebase this branch onto `origin/main` first (the Auri Engine manager says when).
+- `git -C /Users/jonathonwigley/Documents/wigley-ai-gui show a23009c4f~1:src/plugins/managers/main/completion-check.ts`
+  prints the old check (7380 bytes, measured at plan time, re-verify): task 01 restores from it.
+- `grep -c "completion-check" /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-silent-finishes/agent-plugin/hooks/hooks.json`
+  prints 0: the hook is not yet back.
+- `npm run typecheck` passes in the worktree at the plan's tip.
+
+## Docs written ahead
+
+- `ff4baf50c`: `agent-plugin/rules/manager.md` — Speaking for your workers ("Tell the user when their work is
+  done"), the Intent close line, the result paragraph, Closing a worker, Follow-ups step 6, and Starting and linking
+  workers. Wording confirmed by the Managers manager (message #5139). Lines for unbuilt behaviour carry "planned in
+  `silent-finishes`, not built yet"; task 05 drops those marks.
+
+## Mandatory Reads
+
+- `AGENTS.md` (app repo root), through its last line
+- `docs/features/managers/design.md` — the managers plugin's design
+- `agent-plugin/scripts/relay/README.md` § hooks (how a Stop hook script asks a handler)
+- `docs/features/manager-retro-fixes/plan-mgr-retro-1216/05-result-with-stop.md` — the result hold this plan sits on
+
+## Design Overview
+
+**Completion check (task 01).** `createCompletionCheck(deps)` in `src/plugins/managers/main/completion-check.ts` is
+the pre-1.84 module (`a23009c4f~1`) without its hold-reminder half, which stays in `hold-note.ts`. Per manager row
+it tracks the chat turn numbers since the last turn end and whether a main-agent tool call marked `reachesUser`
+finished ok in them. On a Stop ask it is due when all of these hold: the row is a real manager, nothing reached the
+user this turn, `chat.isMailOnlyTurn(row)` is true, and the mailbox holds a `result` or `worker-stopped` message with
+a `delivered` receipt for this row whose `turn` is one of the tracked turns. It answers with the old reminder text.
+The hook script skips a stop with `stop_hook_active`, so it blocks once per stop chain. `chat.isMailOnlyTurn` comes
+back on `ChatMainExports` over `tookInMailOnly` in `src/plugins/chat/mail-turns.ts`.
+
+**Card closer (task 02).** `completion-notice.ts` becomes `result-cards.ts` (`createResultCards`): it closes a
+finished result's cards with the result as evidence, opens the install card for any pushed result naming an install
+(closed or not), and posts nothing to chat. The
+caller (`resultHeard` in `start.ts`) closes only when `finalResultFields` reads `Status:` as `done` and the
+`You need to:` line holds only `install` items or `nothing`, and the facts are all pushed. The label parser moves
+from `src/plugins/mailbox/main/final-result.ts` to `src/shared/final-result.ts`, gaining `finalResultFields`.
+`installNeededOf` reads through it.
+
+**Removed worktree (task 03).** While a linked-worktree root is live, the check runs' per-root record
+(`SessionRoot` in `check-runs.ts`) keeps its main clone (the git common dir's work tree) and its last head and
+branch, refreshed on every settled Bash call, since a worker removes its worktree in the same turn it sends its result.
+When a later read of that root finds the folder gone, session facts read the last head in the main clone, which
+shares the worktree's objects and refs, with the same pushed test (`--not --remotes`). A root with no record, or a
+main clone that is gone too, stays `unknown`. A removed root counts as moved in the turn it goes, so the worker's
+stop report shows its commits instead of "Facts unknown".
+
+**Card links (task 04).** `start_session`, called by a real manager to start a session that becomes its worker,
+refuses with an error naming the missing `cards` when `cards` is absent or empty. The refusal comes from the launch
+check the managers plugin already registers through `chat.addLaunchCheck` (today's domain-pending refusal), so chat
+does not reach into managers. Card wants also take in each
+ledger card whose `rows` names a live worker of the reading manager, on every fresh ledger read, so a hand link
+counts like a launch link.
+
+## File Structure
+
+- `src/plugins/managers/main/completion-check.ts` (create, 01): `export const COMPLETION_CHECK_HOOK = 'managers.completionCheck'`;
+  `export function createCompletionCheck(deps: CompletionCheckDeps): CompletionCheck` with
+  `note(sessionId, event: CompletionCheckEvent)`, `forget(sessionId)` and the hook handler.
+- `agent-plugin/scripts/completion-check/hook.py` (create, 01): gated as `hold-reminder/hook.py` is; posts
+  `{"mode":"stop","reply":…}`; prints a block on `remind: true`.
+- `src/plugins/chat/contract.ts`, `src/plugins/chat/main/start.ts`, `src/plugins/chat/main/chat-sessions.ts` (modify, 01): `isMailOnlyTurn(sessionId: string): boolean` on `ChatMainExports`, answered by `ChatSessions`, which holds `lastFinishedEntryId`.
+- `src/shared/final-result.ts` (create by move, 02): `FINAL_RESULT_LABELS`, `finalResultRefusal(text)`,
+  `export type FinalResultLabel`, `export function finalResultFields(text: string): ReadonlyMap<FinalResultLabel, string>`.
+- `src/plugins/managers/main/result-cards.ts` (rename from `completion-notice.ts`, 02): `createResultCards(deps)`,
+  `installNeededOf(text)`, `export function closesCards(text: string): boolean`.
+- `src/plugins/checks/main/check-runs.ts`, `session-facts.ts`, `start.ts` (modify, 03): `SessionRoot` gains
+  `mainClone: string | null`, `lastHead: string | null` and `lastBranch: string | null`; `SessionFactsDeps` gains
+  `files: Pick<Files, 'stat'>`, passed from `services.files`.
+- `src/plugins/chat/contract.ts`, `src/plugins/chat/main/start-session-tool.ts` (modify, 04): `LaunchCheckInput`
+  gains `cards: readonly string[]`; the existing `addLaunchCheck` slot carries the refusal.
+- `src/plugins/managers/main/domain-status.ts` (modify, 04): `CARDS_REFUSAL`, the refusal text, extending the
+  existing domain-pending launch check.
+- `src/plugins/managers/main/card-wants.ts`, `card-sync.ts`, `start.ts` (modify, 04): `CardWants.takeLedgerLinks(managerRow,
+  cards: readonly Pick<Initiative, 'id' | 'rows' | 'open'>[])`, `WantsState.takeLinks(row, cards): CardId[]`, a
+  `createCardSync` dependency `isWorkerOf(row, managerRow)`, and `RESULT_LINKS_DEADLINE_MS = 5_000` in managers
+  `start.ts`.
+
+## Tasks
+
+> `wigley:make` ticks a box once its group is committed and proved, and sets `Status: done` in the
+> task document in the same change. The run is done when every box is ticked.
+
+Critical path: 01 → 02 → 04 → 05 → 06
+
+### Wave 1
+- [ ] [Completion check](01-completion-check.md)
+- [ ] [Removed worktree pushed state](03-removed-worktree-pushed.md)
+
+### Wave 2
+- [ ] [Card closer](02-card-closer.md) — after 01 (both edit `src/plugins/managers/main/start.ts`)
+
+### Wave 3
+- [ ] [Card links](04-card-links.md) — after 02 (both edit `src/plugins/managers/main/start.ts`)
+
+### Wave 4
+- [ ] [Doc re-read](05-doc-re-read.md)
+- [ ] [Final verification](06-final-verification.md)
+
+## Run log
+
+Review base: <sha, written by wigley:make at preflight>
+
+### Groups
+### Contract changes
+### Rulings
+### Review rounds
+### Test gate
