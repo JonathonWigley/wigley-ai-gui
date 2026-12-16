@@ -11,7 +11,7 @@ const DIRECT_DELIVERY: Readonly<Record<MailKind, Delivery>> = {
   note: 'next-turn',
   'worker-stopped': 'next-turn',
   'worker-ended': 'next-turn',
-  'worker-stalled': 'interrupt',
+  'worker-stalled': 'next-turn',
   'form-handoff': 'interrupt',
   'review-reminder': 'interrupt',
   'role-changed': 'next-turn',

@@ -75,7 +75,7 @@ describe('deliveryOf', () => {
       data: endedData(false),
       expected: 'next-turn',
     },
-    { kind: 'worker-stalled', copy: false, expected: 'interrupt' },
+    { kind: 'worker-stalled', copy: false, expected: 'next-turn' },
     { kind: 'form-handoff', copy: false, expected: 'interrupt' },
     { kind: 'review-reminder', copy: false, expected: 'interrupt' },
     { kind: 'role-changed', copy: false, expected: 'next-turn' },
