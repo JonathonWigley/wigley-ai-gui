@@ -35,6 +35,7 @@ import {
   type RoundRework,
   type RoundReworkItem,
 } from '../contract';
+import { type CriticReport, readCriticReport } from './critic-report';
 import type { FormSendBackLine, FormSendBacks } from './form-send-backs';
 import {
   type LookQuestion,
@@ -81,10 +82,10 @@ const PASS_ARGS_TEXT =
   `${ROUND_PASS_TOOL} takes round_id (string), items (list of {kind, ` +
   'index, research, recommend?, rationale?, recommend_action?, settle?}, ' +
   'one per answerable item), and optional note (string) and looks (list ' +
-  'of {index, verdict, regions, checklist}).';
+  "of {index, report}, report the look critic's final report whole).";
 const SEND_BACK_ARGS_TEXT =
   `${ROUND_SEND_BACK_TOOL} takes round_id (string), looks (a list of ` +
-  '{index, verdict, regions, checklist}, one per look question, on a form ' +
+  "{index, report}, report the look critic's final report whole, one per look question, on a form " +
   'with a look question), items (a list of {kind, index, research, note?}, ' +
   'one per answerable item) and optional note (string).';
 const RESEARCH_FIELDS_TEXT =
@@ -130,13 +131,15 @@ const ANSWER_ENTRY_FIELDS = [
 // What the look critic's REGIONS line may open with.
 const REGIONS_PREFIX = 'REGIONS:';
 
-// One `looks` entry of a pass_round or send_back_round call.
-interface LookEntry {
+// One `looks` entry of a pass_round or send_back_round call, as sent.
+interface SentLook {
   index: number;
-  verdict: 'pass' | 'fail';
-  regions: string;
-  // [] on a pass, and on a fail that sent none.
-  checklist: string[];
+  report: string;
+}
+
+// A `looks` entry with the critic's report read.
+interface LookEntry extends CriticReport {
+  index: number;
 }
 
 // An entry of a review call's list, its `research` as sent, any JSON value,
@@ -157,7 +160,7 @@ interface ReviewArgs {
   // '' when the call sent none.
   note: string;
   // [] when the call sent none.
-  looks: LookEntry[];
+  looks: SentLook[];
 }
 
 // One `items` entry of a pass_round call, its research as sent.
@@ -173,7 +176,7 @@ interface NoteRef extends SentResearch {
 interface SendBackArgs {
   roundId: string;
   // [] when the call sent none.
-  looks: LookEntry[];
+  looks: SentLook[];
   // [] when the call sent none.
   items: NoteRef[];
   // '' when the call sent none.
@@ -279,39 +282,25 @@ function settleOf(raw: unknown): AgentFormSettle | null {
   };
 }
 
-// The entry as a LookEntry with only its known fields, or null when a field
-// is missing or of the wrong type.
-function lookEntryOf(raw: unknown): LookEntry | null {
+// The entry with only its known fields, or null when a field is missing or
+// of the wrong type.
+function sentLookOf(raw: unknown): SentLook | null {
   if (!isJsonObject(raw)) {
     return null;
   }
-  const { index, verdict, regions } = raw;
-  const checklist = Object.hasOwn(raw, 'checklist') ? raw.checklist : [];
-  const isChecklist =
-    Array.isArray(checklist) &&
-    checklist.every((line) => typeof line === 'string');
-  const isWellFormed =
-    isIndex(index) &&
-    (verdict === 'pass' || verdict === 'fail') &&
-    typeof regions === 'string' &&
-    isChecklist;
-  if (!isWellFormed) {
+  const { index, report } = raw;
+  if (!isIndex(index) || typeof report !== 'string') {
     return null;
   }
-  return {
-    index,
-    verdict,
-    regions,
-    checklist: verdict === 'pass' ? [] : (checklist as string[]),
-  };
+  return { index, report };
 }
 
 // The `looks` list, or null when it is not a list of well-formed entries.
-function readLooks(raw: unknown): LookEntry[] | null {
+function readLooks(raw: unknown): SentLook[] | null {
   if (!Array.isArray(raw)) {
     return null;
   }
-  const looks = raw.map(lookEntryOf);
+  const looks = raw.map(sentLookOf);
   if (looks.some((look) => look === null)) {
     return null;
   }
@@ -764,13 +753,14 @@ function regionsText(regions: string): string {
   return rest.trim();
 }
 
-// The refusal of a `looks` list that does not match the round's look
-// questions one to one, or null when it does. Each check runs over the whole
-// list before the next one starts.
-function looksRefusalText(
-  entries: readonly LookEntry[],
+// The `looks` list with each critic report read, or the refusal of a list
+// that does not match the round's look questions one to one or holds a
+// report not in the critic's shape. Each check runs over the whole list
+// before the next one starts.
+function checkedLooks(
+  entries: readonly SentLook[],
   round: RoundLooks,
-): string | null {
+): LookEntry[] | string {
   for (const { index } of entries) {
     if (index > round.questionCount) {
       return `looks names question ${index}, but the round has ${countOf(round.questionCount, 'question')}.`;
@@ -788,26 +778,24 @@ function looksRefusalText(
     }
     seen.add(index);
   }
-  for (const { index, verdict, checklist } of entries) {
-    if (verdict === 'fail' && checklist.length === 0) {
-      return `looks entry for question ${index} is a fail with no checklist: list each defect the critic found.`;
-    }
-  }
-  for (const { index, regions } of entries) {
-    if (regionsText(regions) === '') {
-      return `looks entry for question ${index} has no regions: send the critic's REGIONS line.`;
-    }
-  }
   for (const { index, title } of round.looks) {
     if (!entries.some((entry) => entry.index === index)) {
-      return `looks has no entry for question ${index} "${title}", a look sign-off: send one entry per look question with the critic's verdict.`;
+      return `looks has no entry for question ${index} "${title}", a look sign-off: send one entry per look question with the critic's report.`;
     }
   }
-  return null;
+  const looks: LookEntry[] = [];
+  for (const { index, report } of entries) {
+    const read = readCriticReport(report);
+    if (typeof read === 'string') {
+      return `looks entry for question ${index}: ${read}`;
+    }
+    looks.push({ index, ...read });
+  }
+  return looks;
 }
 
-// Each entry with the look question it names, by index; `looksRefusalText`
-// has matched them one to one.
+// Each entry with the look question it names, by index; `checkedLooks` has
+// matched them one to one.
 function judgedLooks(
   looks: readonly LookQuestion[],
   entries: readonly LookEntry[],
@@ -834,8 +822,9 @@ function verdictLine(entry: LookEntry): string {
   return `**Look critic:** fail after ${MAX_SEND_BACKS} send-backs — ${regions}${checklist}`;
 }
 
-// `round` with each judged look question's rationale followed by its verdict
-// line; `round` itself is not changed.
+// `round` with each judged look question's verdict line beside its rationale:
+// a fail's leads it, so the user reads the critic's failing lines first, and a
+// pass's follows it; `round` itself is not changed.
 function withVerdictLines(round: Round, judged: readonly JudgedLook[]): Round {
   const [first] = judged;
   if (first === undefined) {
@@ -845,9 +834,13 @@ function withVerdictLines(round: Round, judged: readonly JudgedLook[]): Round {
   const questions = [...itemsOf(round, kind)];
   for (const { entry } of judged) {
     const question = questions[entry.index - 1] as Question;
+    const line = verdictLine(entry);
     questions[entry.index - 1] = {
       ...question,
-      rationale: `${question.rationale}\n\n${verdictLine(entry)}`,
+      rationale:
+        entry.verdict === 'fail'
+          ? `${line}\n\n${question.rationale}`
+          : `${question.rationale}\n\n${line}`,
     };
   }
   return { ...round, items: { ...round.items, [kind.spec.id]: questions } };
@@ -895,8 +888,8 @@ function sentAnswerableCount(
 // `answer_round` and `send_back_round` each take a `research` entry per item
 // but a look sign-off and the app's repeat question, refuse a call that
 // leaves one out, and save each entry with the review. A round holding
-// a look question takes the critic's verdicts in `looks`: pass_round refuses a
-// fail with send-backs left and shows each verdict under its question's
+// a look question takes the critic's reports in `looks`: pass_round refuses a
+// fail with send-backs left and adds each verdict line to its question's
 // rationale, answer_round refuses the round, and both pass_round and
 // send_back_round record each verdict in `verdicts`, stamped by `clock`, once
 // the round has moved on. `service` is the agents' service as
@@ -1058,13 +1051,11 @@ export function createReviewTools(deps: {
     const { ownerSessionId } = reached.held;
     const looks = roundLooks(kinds, reached.held.form);
     const isLookSignOff = looks.looks.length > 0 || read.looks.length > 0;
-    const looksRefusal = isLookSignOff
-      ? looksRefusalText(read.looks, looks)
-      : null;
-    if (looksRefusal !== null) {
-      return errorResult(looksRefusal);
+    const checked = isLookSignOff ? checkedLooks(read.looks, looks) : [];
+    if (typeof checked === 'string') {
+      return errorResult(checked);
     }
-    const judged = judgedLooks(looks.looks, read.looks);
+    const judged = judgedLooks(looks.looks, checked);
     const failing = judged.filter(({ entry }) => entry.verdict === 'fail');
     let held = reached.held;
     if (failing.length > 0) {
@@ -1298,9 +1289,9 @@ export function createReviewTools(deps: {
       return roundRefusal(kinds, error);
     }
     const looks = roundLooks(kinds, held.form);
-    const looksRefusal = looksRefusalText(read.looks, looks);
-    if (looksRefusal !== null) {
-      return errorResult(looksRefusal);
+    const checked = checkedLooks(read.looks, looks);
+    if (typeof checked === 'string') {
+      return errorResult(checked);
     }
     let reviewed: ReviewedItem[];
     try {
@@ -1312,7 +1303,7 @@ export function createReviewTools(deps: {
     } catch (error) {
       return roundRefusal(kinds, error);
     }
-    const judged = judgedLooks(looks.looks, read.looks);
+    const judged = judgedLooks(looks.looks, checked);
     const failing = judged.filter(({ entry }) => entry.verdict === 'fail');
     const call: SendBackCall = {
       kinds,

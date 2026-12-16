@@ -276,13 +276,15 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   checked and saved the same way.
 
   On a form with a look item
-  ([`look`](#the-two-tools)) it also takes `looks`: per look item `index` (the 1-based question index), `verdict`
-  (`pass` or `fail`), `regions` (the critic's REGIONS line) and `checklist` (strings, required non-empty on `fail`,
-  ignored on `pass`). It fails when a look item has no `looks` entry, and on a `fail` verdict while that look has
-  send-backs left, naming `send_back_round`. The app records each entry in
+  ([`look`](#the-two-tools)) it also takes `looks`: per look item `index` (the 1-based question index) and `report`
+  (the look critic's final message, whole). The app reads the verdict, the REGIONS line and the checklist (each
+  region line that is not Present, plus each overlap line, word for word) from the report. It fails when a look item
+  has no `looks` entry, on a report not in the critic's shape (no VERDICT, REGIONS or OVERLAP line, a line among the
+  regions that is not a region line, counts that do not match the lines, or a verdict the lines contradict), and on
+  a `fail` while that look has send-backs left, naming `send_back_round`. The app records each entry in
   `~/.agents/wigley-forms/look-verdicts.jsonl` and adds the verdict line to the look item's rationale in the shown
-  form: `**Look critic:** pass — <regions>`, or `**Look critic:** fail after 2 send-backs — <regions>` with each
-  checklist line under it. The saved `args` keep the asking agent's text.
+  form: `**Look critic:** pass — <regions>` after the rationale, or `**Look critic:** fail after 2 send-backs —
+  <regions>` with each checklist line under it, before the rationale. The saved `args` keep the asking agent's text.
 
 - **`send_back_round`** — takes `round_id`, `looks` (as `pass_round` takes it: one entry per look item, required on a
   form with a look item, left out on a form with none), `note`, and `items` (one entry per answerable item, so none for

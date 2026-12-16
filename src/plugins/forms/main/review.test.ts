@@ -128,7 +128,7 @@ const NEXT_LINE =
   'Next: call pass_round with round_id r-1, with one items entry per answerable item, each carrying its research, settling each item a source answers; answer_round when every item settles or you are sure of every item; or send_back_round with a note naming what to research, settle or re-ask.';
 
 const LOOK_NEXT_LINE =
-  "Next: call pass_round or send_back_round with round_id r-1, with the look critic's verdict for each look in looks and one items entry per answerable item but a look, each carrying its research.";
+  "Next: call pass_round or send_back_round with round_id r-1, with the look critic's report for each look in looks and one items entry per answerable item but a look, each carrying its research.";
 
 // The tail a round's Next line gets for its user-only items `names`.
 function userOnlyTail(names: string): string {
@@ -146,7 +146,7 @@ const HAND_OFF_FIRST_LINE =
 
 // The `Looks:` line of question `n` titled `title`, sign-off choice 1.
 function lookLine(n: number, title: string, used: number): string {
-  return `- question ${n} "${title}": sign off is choice 1; send-backs used ${used} of 2. Record the critic's verdict in pass_round or send_back_round looks.`;
+  return `- question ${n} "${title}": sign off is choice 1; send-backs used ${used} of 2. Pass the critic's report whole in pass_round or send_back_round looks.`;
 }
 
 // The `Items:` line of question `n` built by `question` with `title`.

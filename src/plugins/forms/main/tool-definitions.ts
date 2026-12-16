@@ -189,10 +189,10 @@ const PASS_ROUND_DESCRIPTION =
   `(${ROUND_RELEASE_TOOL} or ${ROUND_RETURN_TOOL}). Only the session the ` +
   'round is held for may pass it. A form holding a question with a look ' +
   "field needs looks, one entry per look question with the look critic's " +
-  'verdict. A fail is refused while that look has send-backs left: send the ' +
+  'report. A fail is refused while that look has send-backs left: send the ' +
   `form back with ${ROUND_SEND_BACK_TOOL} instead. Once a look has used its ` +
   `${MAX_SEND_BACKS} send-backs, a fail passes, and the critic's verdict and ` +
-  "checklist show under the item's rationale for the user to judge.";
+  "failing lines lead the item's rationale for the user to judge.";
 
 const ANSWER_ROUND_DESCRIPTION =
   'Answer a form held for your review yourself, in place of the user. In ' +
@@ -222,7 +222,7 @@ const ANSWER_ROUND_DESCRIPTION =
 const SEND_BACK_ROUND_DESCRIPTION =
   'Send a form held for your review back to the asking agent unanswered; ' +
   'the user sees nothing. On a form with a look item, looks is required: ' +
-  "one entry per question with a look field with the critic's verdict. A " +
+  "one entry per question with a look field with the critic's report. A " +
   'look send-back holds at least one fail with its checklist: the asking ' +
   "agent's call returns each failing look's checklist, its reference image " +
   'paths and your note, and it renders again. A look is sent back at most ' +
@@ -284,13 +284,13 @@ const REVIEW_INDEX_SCHEMA = {
   description: "The item's 1-based number within its kind.",
 };
 
-// The look critic's verdicts pass_round and send_back_round take.
+// The look critic's reports pass_round and send_back_round take.
 const LOOKS_SCHEMA = {
   type: 'array',
   items: {
     type: 'object',
     additionalProperties: false,
-    required: ['index', 'verdict', 'regions'],
+    required: ['index', 'report'],
     properties: {
       index: {
         type: 'integer',
@@ -298,25 +298,15 @@ const LOOKS_SCHEMA = {
         description:
           "The look question's 1-based number among the form's questions.",
       },
-      verdict: {
+      report: {
         type: 'string',
-        enum: ['pass', 'fail'],
-        description: "The look critic's verdict.",
-      },
-      regions: {
-        type: 'string',
-        description: "The critic's REGIONS line, as it wrote it.",
-      },
-      checklist: {
-        type: 'array',
-        items: { type: 'string' },
         description:
-          'Each defect the critic found, one per entry; required on a fail.',
+          "The look critic's final report, whole and unedited: its VERDICT, REGIONS, region and OVERLAP lines. The app reads the verdict and the failing lines from it and refuses a report not in that shape.",
       },
     },
   },
   description:
-    "The look critic's verdict for each question with a look field, one entry each.",
+    "The look critic's report for each question with a look field, one entry each.",
 };
 
 // The `research` entry every review call carries per item.

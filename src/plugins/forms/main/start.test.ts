@@ -1761,12 +1761,31 @@ const TWO_LOOKS_ARGS = {
   questions: [LOOK_QUESTION, { ...LOOK_QUESTION, title: 'Shop banner' }],
 };
 
+const TITLE_WRONG = 'Title: Wrong — clipped at the right edge';
+const BANNER_MISSING = 'Banner: Missing — no banner under the title';
+const PASS_REGIONS = 'REGIONS: 1 present, 0 wrong, 0 missing, 0 unknown';
+
 function passOf(index: number) {
-  return { index, verdict: 'pass', regions: 'REGIONS: whole popup' };
+  return {
+    index,
+    report: `VERDICT: pass\n${PASS_REGIONS}\n- Popup: Present — the shop popup\nOVERLAP: none`,
+  };
 }
 
-function failOf(index: number, checklist: string[] = ['Title clipped']) {
-  return { index, verdict: 'fail', regions: 'REGIONS: title bar', checklist };
+// The REGIONS line of a report whose region lines are `lines`.
+function failRegions(lines: readonly string[]): string {
+  const count = (mark: string) =>
+    String(lines.filter((line) => line.includes(`: ${mark} `)).length);
+  return `REGIONS: 0 present, ${count('Wrong')} wrong, ${count('Missing')} missing, ${count('Unknown')} unknown`;
+}
+
+// A critic report failing on `lines`, each a `<region>: <Mark> — <text>`.
+function failOf(index: number, lines: string[] = [TITLE_WRONG]) {
+  const regionLines = lines.map((line) => `- ${line}`).join('\n');
+  return {
+    index,
+    report: `Compared the render with the mock.\n\nVERDICT: fail\n${failRegions(lines)}\n${regionLines}\nOVERLAP: none`,
+  };
 }
 
 // A send-back of the worker's look `look` from an earlier round.
@@ -1778,7 +1797,7 @@ function sendBackLine(look: string) {
     worker_row: WORKER,
     look,
     verdict: 'fail',
-    regions: 'REGIONS: title bar',
+    regions: failRegions([TITLE_WRONG]),
     action: 'send_back',
   };
 }
@@ -1868,7 +1887,7 @@ function shownLookQuestion(routed: ReturnType<typeof startRouted>): Question {
 }
 
 const PASS_ARGS_REFUSAL =
-  'pass_round takes round_id (string), items (list of {kind, index, research, recommend?, rationale?, recommend_action?, settle?}, one per answerable item), and optional note (string) and looks (list of {index, verdict, regions, checklist}).';
+  "pass_round takes round_id (string), items (list of {kind, index, research, recommend?, rationale?, recommend_action?, settle?}, one per answerable item), and optional note (string) and looks (list of {index, report}, report the look critic's final report whole).";
 
 // A well-formed research entry on a review call's item.
 const RESEARCH = {
@@ -3798,24 +3817,26 @@ describe('presenter route', () => {
       expected: () => 'looks names question 1 twice.',
     },
     {
-      case: 'pass_round, a fail with no checklist',
+      case: 'pass_round, a summary in place of the report',
       tool: 'pass_round',
       round: LOOK_ROUND_ARGS,
-      args: { looks: [failOf(1, [])] },
+      args: {
+        looks: [{ index: 1, report: 'Fail: the title is clipped.' }],
+      },
       seeded: 0,
       readFails: null,
       expected: () =>
-        'looks entry for question 1 is a fail with no checklist: list each defect the critic found.',
+        "looks entry for question 1: the report has no VERDICT: pass or VERDICT: fail line. Send the critic's final report as it wrote it: VERDICT: pass|fail, then REGIONS: <n> present, <n> wrong, <n> missing, <n> unknown, then one `- <region>: <Mark> — <text>` line per region, then OVERLAP: none or each overlap.",
     },
     {
-      case: 'pass_round, regions blank once REGIONS: is gone',
+      case: 'pass_round, a summarised line among the region lines',
       tool: 'pass_round',
       round: LOOK_ROUND_ARGS,
-      args: { looks: [{ ...passOf(1), regions: ' REGIONS:  \n' }] },
+      args: { looks: [failOf(1, [TITLE_WRONG, 'Footer looks a bit off'])] },
       seeded: 0,
       readFails: null,
       expected: () =>
-        "looks entry for question 1 has no regions: send the critic's REGIONS line.",
+        'looks entry for question 1: "- Footer looks a bit off" is not a region line; each reads `- <region>: <Present|Wrong|Missing|Unknown> — <text>`.',
     },
     {
       case: 'pass_round, no looks for a look round',
@@ -3825,7 +3846,7 @@ describe('presenter route', () => {
       seeded: 0,
       readFails: null,
       expected: () =>
-        'looks has no entry for question 1 "Shop popup", a look sign-off: send one entry per look question with the critic\'s verdict.',
+        'looks has no entry for question 1 "Shop popup", a look sign-off: send one entry per look question with the critic\'s report.',
     },
     {
       case: 'pass_round, a fail with no send-back used',
@@ -3851,7 +3872,7 @@ describe('presenter route', () => {
       case: 'pass_round, a malformed looks entry',
       tool: 'pass_round',
       round: LOOK_ROUND_ARGS,
-      args: { looks: [{ index: 1, verdict: 'maybe', regions: 'x' }] },
+      args: { looks: [{ index: 1, verdict: 'fail', regions: 'x' }] },
       seeded: 0,
       readFails: null,
       expected: () => PASS_ARGS_REFUSAL,
@@ -3903,7 +3924,7 @@ describe('presenter route', () => {
       seeded: 0,
       readFails: null,
       expected: () =>
-        'looks has no entry for question 1 "Shop popup", a look sign-off: send one entry per look question with the critic\'s verdict.',
+        'looks has no entry for question 1 "Shop popup", a look sign-off: send one entry per look question with the critic\'s report.',
     },
     {
       case: 'send_back_round, a look form with no fail and no note',
@@ -3958,7 +3979,7 @@ describe('presenter route', () => {
       seeded: 0,
       readFails: null,
       expected: () =>
-        'looks has no entry for question 1 "Shop popup", a look sign-off: send one entry per look question with the critic\'s verdict.',
+        'looks has no entry for question 1 "Shop popup", a look sign-off: send one entry per look question with the critic\'s report.',
     },
     {
       case: 'send_back_round, an items entry with no note',
@@ -3981,7 +4002,7 @@ describe('presenter route', () => {
       seeded: 0,
       readFails: null,
       expected: () =>
-        'send_back_round takes round_id (string), looks (a list of {index, verdict, regions, checklist}, one per look question, on a form with a look question), items (a list of {kind, index, research, note?}, one per answerable item) and optional note (string).',
+        "send_back_round takes round_id (string), looks (a list of {index, report}, report the look critic's final report whole, one per look question, on a form with a look question), items (a list of {kind, index, research, note?}, one per answerable item) and optional note (string).",
     },
     {
       case: 'answer_round, a look round answered whole',
@@ -4077,7 +4098,7 @@ describe('presenter route', () => {
             kind: 'question',
             index: 1,
             title: 'Shop popup',
-            checklist: ['Title clipped'],
+            checklist: [TITLE_WRONG],
             references: ['/refs/shop.png'],
           },
         ],
@@ -4095,29 +4116,25 @@ describe('presenter route', () => {
         worker_row: WORKER,
         look: 'Shop popup',
         verdict: 'fail',
-        regions: 'REGIONS: title bar',
+        regions: failRegions([TITLE_WRONG]),
         action: 'send_back',
       },
     ]);
     await routed.harness.stop();
   });
 
-  // Breaks if a spent look's fail is refused, the verdict line or its
-  // checklist is dropped or misworded, a line break in regions survives, the
-  // saved args take the verdict, or the pass is not stored.
-  it('passRound_SendBacksSpent_ShowsTheFailVerdictUnderTheRationale', async () => {
+  // Breaks if a spent look's fail is refused, the verdict line or a failing
+  // line is dropped, reworded or follows the rationale, the saved args take
+  // the verdict, or the pass is not stored.
+  it('passRound_SendBacksSpent_LeadsTheRationaleWithTheFailVerdict', async () => {
     const routed = startRouted();
     const seeds = [sendBackLine('Shop popup'), sendBackLine('Shop popup')];
     await seedVerdicts(routed, seeds);
     callAskRound(routed.worker, LOOK_ROUND_ARGS);
     await flush();
     const roundId = heldRoundId(routed);
-    const fail = {
-      index: 1,
-      verdict: 'fail',
-      regions: 'REGIONS: title bar,\n  footer',
-      checklist: ['Title clipped', 'Footer misaligned'],
-    };
+    const failing = [TITLE_WRONG, BANNER_MISSING];
+    const fail = failOf(1, failing);
 
     const result = await callTool(routed.presenter, 'pass_round', {
       round_id: roundId,
@@ -4128,7 +4145,7 @@ describe('presenter route', () => {
 
     expect(result).toEqual(textResult(shownText(roundId)));
     expect(shownLookQuestion(routed).rationale).toBe(
-      'It matches the mock.\n\n**Look critic:** fail after 2 send-backs — title bar, footer\n- Title clipped\n- Footer misaligned',
+      `**Look critic:** fail after 2 send-backs — 0 present, 1 wrong, 1 missing, 0 unknown\n- ${TITLE_WRONG}\n- ${BANNER_MISSING}\n\nIt matches the mock.`,
     );
     const saved = await savedRound(routed, roundId);
     expect(
@@ -4140,14 +4157,14 @@ describe('presenter route', () => {
       expect.objectContaining({
         look: 'Shop popup',
         verdict: 'fail',
-        regions: 'REGIONS: title bar,\n  footer',
+        regions: failRegions(failing),
         action: 'pass',
       }),
     ]);
     await routed.harness.stop();
   });
 
-  // Breaks if a pass keeps REGIONS:, shows a pass's checklist, or stores
+  // Breaks if a pass keeps REGIONS:, shows its Present lines, or stores
   // regions changed.
   it('passRound_LookPass_AddsThePassLineAndStoresIt', async () => {
     const routed = startRouted();
@@ -4157,21 +4174,21 @@ describe('presenter route', () => {
 
     const result = await callTool(routed.presenter, 'pass_round', {
       round_id: roundId,
-      looks: [{ ...passOf(1), checklist: ['A note on a pass'] }],
+      looks: [passOf(1)],
       items: LOOK_ROUND_ITEMS,
     });
     await flush();
 
     expect(result).toEqual(textResult(shownText(roundId)));
     expect(shownLookQuestion(routed).rationale).toBe(
-      'It matches the mock.\n\n**Look critic:** pass — whole popup',
+      'It matches the mock.\n\n**Look critic:** pass — 1 present, 0 wrong, 0 missing, 0 unknown',
     );
     expect(await storedLines(routed, VERDICTS_PATH)).toEqual([
       expect.objectContaining({
         round: roundId,
         look: 'Shop popup',
         verdict: 'pass',
-        regions: 'REGIONS: whole popup',
+        regions: PASS_REGIONS,
         action: 'pass',
       }),
     ]);
@@ -4191,7 +4208,7 @@ describe('presenter route', () => {
 
     const result = await callTool(routed.presenter, 'send_back_round', {
       round_id: roundId,
-      looks: [failOf(2, ['Banner cut off']), failOf(1)],
+      looks: [failOf(2, [BANNER_MISSING]), failOf(1)],
     });
 
     expect(result).toEqual(
@@ -4205,14 +4222,14 @@ describe('presenter route', () => {
           kind: 'question',
           index: 1,
           title: 'Shop popup',
-          checklist: ['Title clipped'],
+          checklist: [TITLE_WRONG],
           references: ['/refs/shop.png'],
         },
         {
           kind: 'question',
           index: 2,
           title: 'Shop banner',
-          checklist: ['Banner cut off'],
+          checklist: [BANNER_MISSING],
           references: ['/refs/shop.png'],
         },
       ],
@@ -4478,7 +4495,7 @@ describe('presenter route', () => {
           kind: 'question',
           index: 2,
           title: 'Shop popup',
-          checklist: ['Title clipped'],
+          checklist: [TITLE_WRONG],
           references: ['/refs/shop.png'],
         },
       ],
@@ -4580,7 +4597,7 @@ describe('presenter route', () => {
     }).toEqual({
       recommend: 2,
       rationale:
-        'The title clips at small widths.\n\n**Look critic:** pass — whole popup',
+        'The title clips at small widths.\n\n**Look critic:** pass — 1 present, 0 wrong, 0 missing, 0 unknown',
     });
     await routed.harness.stop();
   });
@@ -4947,7 +4964,7 @@ describe('presenter route', () => {
           kind: 'question',
           index: 1,
           title: 'Shop popup',
-          checklist: ['Title clipped'],
+          checklist: [TITLE_WRONG],
           references: ['/refs/shop.png'],
         },
         {

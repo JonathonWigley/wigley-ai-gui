@@ -179,7 +179,7 @@ export function handOffText(
     ({ index, title, look }) =>
       `- question ${index} "${title}": sign off is choice ${look.sign_off}; ` +
       `send-backs used ${hand.sendBacksUsed.get(title) ?? 0} of ` +
-      `${MAX_SEND_BACKS}. Record the critic's verdict in ${ROUND_PASS_TOOL} ` +
+      `${MAX_SEND_BACKS}. Pass the critic's report whole in ${ROUND_PASS_TOOL} ` +
       `or ${ROUND_SEND_BACK_TOOL} looks.`,
   );
   const userOnlyNames = userOnlyItemNames(kinds, round);
@@ -201,7 +201,7 @@ export function handOffText(
         `or ${ROUND_SEND_BACK_TOOL} with a note naming what to research, ` +
         'settle or re-ask.'
       : `Next: call ${ROUND_PASS_TOOL} or ${ROUND_SEND_BACK_TOOL} with ` +
-        `round_id ${hand.roundId}, with the look critic's verdict for each ` +
+        `round_id ${hand.roundId}, with the look critic's report for each ` +
         'look in looks and one items entry per answerable item but a look, ' +
         'each carrying its research.') + recommendOnly;
   const block = (heading: string, lines: readonly string[]) =>

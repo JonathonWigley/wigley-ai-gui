@@ -466,7 +466,7 @@ src/plugins/     every plugin, one folder each; manifests.ts lists every built-i
                  returned to the asker marked `settled_by: reviewer`, with no notice to the user; each item
                  carries a `research` entry, saved with the review; refusing a
                  round with a look item (a question's `look`
-                 field) whose `looks` lack the critic's verdict, or carry a fail while send-backs remain, a settle on a
+                 field) whose `looks` lack the critic's report or carry one not in its shape, or carry a fail while send-backs remain, a settle on a
                  look or `approves` item or on the app's repeat question, and a settle of every item),
                  `send_back_round` (ends the held round back to its asker unseen, outcome `rework` with each failed
                  look's checklist and references, at most two per worker row and look, or, with no failing look, the

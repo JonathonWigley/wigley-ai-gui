@@ -65,8 +65,9 @@ OVERLAP: none | <each overlap or clip, one line each>
 - **fail**: any region is Wrong, Missing or Unknown, or any overlap or clip is listed. An Unknown fails because the
   user cannot judge what the critic could not see either: the worker sends a readable crop.
 
-The **checklist** is the critic's region lines that are not Present, plus its overlap lines. It goes in the look's
-`looks` entry: back to the worker on a send-back, and to the user on a fail the manager passes.
+The **checklist** is the critic's region lines that are not Present, plus its overlap lines, word for word. The
+manager passes the critic's final message whole as the look's `looks` entry `report`, and the app reads the
+checklist from it: back to the worker on a send-back, and leading the item's rationale on a fail the manager passes.
 
 ## Recording each round
 

@@ -392,7 +392,7 @@ Research:
 Images:
 - question 1 "Shop popup": reference /abs/ref.png · render /abs/whole.png · render /abs/crop-1.png
 Looks:
-- question 1 "Shop popup": sign off is choice 1; send-backs used 0 of 2. Record the critic's verdict in pass_round or send_back_round looks.
+- question 1 "Shop popup": sign off is choice 1; send-backs used 0 of 2. Pass the critic's report whole in pass_round or send_back_round looks.
 ```
 
 - **Research** names each question's `research` field: the findings it rests on, the searches the worker ran and
@@ -447,26 +447,27 @@ carries. A look item is a question with a `look` field; the hand-off's Looks blo
 
 1. Start the critic for each look item, with the inputs and prompt in [look-critic.md](look-critic.md). The Images
    block gives the reference and render paths.
-2. Put each verdict in the `looks` argument of the call that ends the review, one entry per look item: `index` (the
-   question's 1-based number), `verdict` (`pass` or `fail`), `regions` (the critic's `REGIONS` line) and `checklist`
-   (the critic's region lines that are not Present, plus its overlap lines; empty on a pass). The app records each
-   entry (look-critic.md, Recording each round), so you record nothing by script.
-3. **pass**: review the form as usual and call `pass_round` with the verdict in `looks`. The app adds the verdict line
-   to the item's rationale, so the user sees the critic's view beside the render.
-4. **fail, send-backs used 0 or 1**: call `send_back_round` with `round_id`, every look item's verdict in `looks`, and
+2. Put each critic's report in the `looks` argument of the call that ends the review, one entry per look item:
+   `index` (the question's 1-based number) and `report` (the critic's final message, whole and unedited). The app
+   reads the verdict, the `REGIONS` line and the checklist from the report, refuses a report not in the critic's
+   shape, and records each entry (look-critic.md, Recording each round), so you record nothing by script. Never
+   summarise or reword the critic's lines: the user and the worker see them as the critic wrote them.
+3. **pass**: review the form as usual and call `pass_round` with the report in `looks`. The app adds the verdict line
+   after the item's rationale, so the user sees the critic's view beside the render.
+4. **fail, send-backs used 0 or 1**: call `send_back_round` with `round_id`, every look item's report in `looks`, and
    an optional `note` for the worker. The form ends unanswered and the user never sees it. The worker's `ask_round`
    returns the checklist and reference paths of each failed item, and the worker renders again and asks again; its
    next hand-off counts one more send-back. The tool carries everything the worker needs, so no message goes with
    it. When one failing look has used its two send-backs and another has not, send the form back: it goes back
    whole, and the spent look's count stays at two.
-5. **fail, send-backs used 2**: call `pass_round` with the fail verdict in `looks`. The app adds the verdict line and
-   its checklist to the item's rationale, and the user judges the render with the critic's view of it.
+5. **fail, send-backs used 2**: call `pass_round` with the failing report in `looks`. The app leads the item's
+   rationale with the verdict line and its checklist, and the user judges the render with the critic's view of it.
 
-The app holds you to these steps: `pass_round` refuses a form with a look item that has no verdict in `looks`, and a
-fail verdict while that look has send-backs left, naming `send_back_round`. `send_back_round` refuses a form whose
+The app holds you to these steps: `pass_round` refuses a form with a look item that has no report in `looks`, a report
+not in the critic's shape, and a fail while that look has send-backs left, naming `send_back_round`. `send_back_round` refuses a form whose
 failing looks have all spent their two send-backs. `answer_round` refuses any form holding a look item, since only the user signs off a look.
 A form with no failing look goes back too, for research (A form hand-off): `looks` still holds every look item's
-verdict, and the send-back counts against the form's own two.
+report, and the send-back counts against the form's own two.
 
 ## Answering a form
 
