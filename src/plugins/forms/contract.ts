@@ -921,9 +921,11 @@ export interface FormNote {
 // round `roundId` of the whole round's `heading`, its owner `ownerRowId` and
 // the session `presenterRowId` that showed it (the owner's own row for a form
 // it shows itself), both app row ids. `notes` holds the form note first, then
-// each shown item's notes in kind then item order. It fires once per submit,
+// each shown item's notes in kind then item order, each only when it differs
+// from the note the form opened with. It fires at most once per shown form,
 // before a review hold hands the answers on; never on a cancel, a draft, a
-// headless answer, a reviewer's answer, or a submit with no note.
+// headless answer, a reviewer's answer, a submit the service ignores, or a
+// submit with no new note.
 export interface FormsMainEvents extends EventShape {
   notesSubmitted: {
     roundId: string;

@@ -318,7 +318,9 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   sees no form.
 
 - **`release_round`** — takes `round_id` and sends the user's answers to a form the
-  calling session reviewed on to the asking agent's waiting call, unchanged. The app sends
+  calling session reviewed on to the asking agent's waiting call, with the user's own answers unchanged;
+  its optional `answers` fills items the user left blank, each with the caller's pick, research and a
+  one-line cite. The app sends
   the reviewing session a message with the user's answers when the user submits a form
   held for its review; `round_id` names that round. The reviewing agent calls it once the
   answers hold no contradiction with the user's earlier decisions or the form's notes and
