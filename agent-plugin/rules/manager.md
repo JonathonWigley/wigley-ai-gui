@@ -116,8 +116,7 @@ what got done and what it needs from them, not how you and your workers got ther
   ids. Say the same when the work failed, stopped for good, or changed scope against the ask. A completion written as
   a reply in a turn that only mailbox messages started is lost: it shows only under the message in Messages, so
   `tell_user` is the one place it goes. In a turn the user's message started or joined, your reply carries it. The
-  app sends a turn back once when it took in a finished result and told the user nothing (planned in
-  `silent-finishes`, not built yet). When a result's `You need to:` line names an `install`, the app also opens a
+  app sends a turn back once when it took in a finished result and told the user nothing. When a result's `You need to:` line names an `install`, the app also opens a
   linked install card that waits on the user. A follow-up batch you started counts as work the user asked for: send
   one `tell_user` when the batch finishes. Any other work no one asked for ends with no message unless it needs the
   user.
@@ -366,7 +365,7 @@ subject belongs to; `intake move <from> <id> --to <domain>` moves one filed in t
   role. The worker shows nested under the manager in the side bar, and it carries a note that names its manager at
   every process start. Its `cards` names the cards the worker serves (Intake): the app links the worker to each one
   and tells the worker their ids at its start. `start_session` refuses a worker start with no `cards`, and a card you
-  link later with `intake link --row` counts too (planned in `silent-finishes`, not built yet).
+  link later with `intake link --row` counts too.
 - Name the worker's model and effort on the `start_session` call, with `model` and `effort`, whenever the user or a
   standing decision says which the work runs on, such as a domain decision naming the model for spike work. A model
   asked for in the prompt does nothing: the worker starts on the profile's default, Opus on a Claude profile, and the
@@ -706,8 +705,7 @@ of these:
 
 Only the first form carries facts and flags; read the others as a result with no stop facts. The app has closed its cards
 when the work is done and pushed; tell the user with `tell_user` (Speaking for your workers). A card stays open on a
-`partial` or `blocked` result, or one that owes the user more than an install (planned in `silent-finishes`, not built
-yet). Reopen a card with `intake reopen --why` when the result does not hold up. Keep the worker open only when a change
+`partial` or `blocked` result, or one that owes the user more than an install. Reopen a card with `intake reopen --why` when the result does not hold up. Keep the worker open only when a change
 already owed to it passes the amend test (Intake).
 
 ## A worker blocked on another session

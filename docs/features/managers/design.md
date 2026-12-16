@@ -331,6 +331,14 @@ domain's aliases, so the sync knows where every card it holds stands:
   records each link on the card as `intake link <ledger> <id> --row <rowId>`, so the card's `rows` names its workers
   for any reader; a row the app no longer wants on a card, its worker closed, is unlinked. `cardsOf(row)` and
   `rowsOf(card)` answer both ways, from the wants, never from a read.
+- **A worker start names its cards**: the managers plugin's launch check (`addLaunchCheck` in `start.ts`) refuses a real
+  manager's `start_session` of a non-manager with no `cards`, with `CARDS_REFUSAL` (`domain-status.ts`), so every worker
+  is tied to a card at its start.
+- **Ledger links**: a link a manager adds later with `intake link --row` counts like a launch link. Each fresh ledger
+  read (`readDomainLedgers` in `start.ts`) hands the cards to `CardWants.takeLedgerLinks`, which links each open card to
+  each of its `rows` that is a live worker of the reading manager, skipping a card a pending unlink of that row holds. A
+  result reads the ledger afresh before it closes cards (`takeResultLedgerLinks`, 5 s at most), so a hand link made
+  just before the result closes with the rest.
 - **Moves**: `cardChangesOf(event, cards)` (`card-moves.ts`) folds one worker event into wants and events for that
   worker's cards. It is pure: the wiring hears the events, the fold decides, and the card sync writes.
 
@@ -400,7 +408,8 @@ notes of a submitted form the same way (the "Form notes become a card" bullet in
   `result` to its real manager, at the manager's first receipt of it, closes its cards when all of these hold: the
   `Status:` value's first word is `done` (`done — <outcome>`, `done.`, a bold `**done**`); the `You need to:` value is
   `nothing` or every `;` item of it starts with the word `install`; and the facts show every commit pushed
-  (`resultPushed` in `start.ts`). A `partial` or `blocked` result, one owing the user a `/clear`, a push approval or a
+  (`resultPushed` in `start.ts`; a removed linked worktree reads in its main clone, so its commits count, per
+  `docs/features/worker-stop-gates/design.md` § Worker facts). A `partial` or `blocked` result, one owing the user a `/clear`, a push approval or a
   check, and one with an unpushed commit close no card: the manager closes those by hand once the work is done
   (`agent-plugin/rules/manager.md`). A card another open row still works on stays open. A result that keeps its cards
   open logs `result of <worker title>: cards left open: not done or owes the user`.
@@ -518,7 +527,7 @@ step, `start_session`'s `role`, `managers.toggleManager`) and whether it was tag
   is `domainPendingNote(title)`, which points to the manager rules' § Setting up a domain. The same note is pinned at
   each of the manager's process starts while it is pending, so a cleared or restarted session knows it.
 - **What it blocks**: the chat plugin's `addLaunchCheck` seam lets managers refuse `start_session` from a pending
-  manager (`LAUNCH_REFUSAL`) unless the new session has the manager role, so a pending manager may still start a
+  manager (`LAUNCH_REFUSAL`; a real manager's start that names no cards gets `CARDS_REFUSAL`, Card links and moves) unless the new session has the manager role, so a pending manager may still start a
   hand-over's successor. The page's `managers.attach` of a worker to a pending manager is refused with
   `attachRefusal(title)`, which the page toasts. `LAUNCH_REFUSAL` tells the manager to set up its domain and, when it
   was just bound, to wait until `managers.domainPending` no longer lists its row; `attachRefusal` says only that the
@@ -1264,7 +1273,7 @@ rows are its workers (`docs/features/board/design.md` § The board).
   manager's workers at `managers`, a domain's own at that domain.
 - **The manager tells the user of completion** (managers/D19; form 1797453672-282ad1d7): work the user asked for that
   finishes reaches the user through the manager's own `tell_user`, once per finished request, and the app posts no
-  completion line of its own. The completion check sends a manager back once when its turn took in a finished result
+  line of its own for it. The completion check sends a manager back once when its turn took in a finished result
   and told the user nothing, so the word no longer rests on the manager's memory alone. The app still closes the
   cards of a done, pushed result that owes the user nothing beyond installs.
 - **Every app message goes through the mailbox, the user's word does not**: stop events, role and link notes, hand-offs,
