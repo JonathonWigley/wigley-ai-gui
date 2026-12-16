@@ -182,7 +182,10 @@ Review base: 34e0d9952
 - 04: a reviewer-filled item's user note is the saved notes minus the last line (the cite) · group 04
 - 04: whitespace-only notes count as none; order is kind registration then item order · group 04
 - 06: manager.md follow-ups block says up to ten then 'and <n> more', and names the 'not landed after 60 s' stop line · group 06
+- Review 3: held results stamped with the worker's turn; a stop releases only ids of its turn or earlier; stall marks no longer tell the hold (the 60 s cap covers a stalled worker) · main agent
+- Review 9: notesSubmitted publishes only notes that differ from the draft the form opened with · main agent
 ### Review rounds
+- Round 1 · implementation review at 747fd1695 · 5 lanes · NEEDS FIXES · 26 findings (report scratchpad review-747fd1695.md); open items take the recommendation (repo takes every recommendation); 7 (retro M24) → follow-up per plan Out of scope; 8 moot after the rebase keeps software-factory/followups.md; 6 applied at push
 ### Test gate
 
 ## Hand-off
