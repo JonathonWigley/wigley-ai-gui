@@ -93,8 +93,9 @@ Decisions (settled; the forms' answers in brackets):
 - Unstarted follow-up card: route `follow-up`, state `new` or `routed`, no linked rows. Ordered by `rank` ascending,
   unranked last, ties by id number (form 1 q2).
 - The result carries its stop (form 1 q8): the app holds a linked worker's `result` to its manager until that
-  worker's next stop report, then delivers it once with the blocks appended. Hold cap 60 s from the result's send.
-  A stop-gate block keeps the hold until the turn's final stop or the cap.
+  worker's next stop report, then delivers it once with the blocks appended. Hold cap 60 s from the first held
+  result's send; a gate-blocked turn waits for its final stop, and the cap alone ends a long one. Cards close at send,
+  as today, on the worker's own text; only delivery waits.
 - Blank items (form 1 q5): `release_round` takes optional `answers`, accepted only for items whose user status is
   `untouched`; each is saved `settled_by: reviewer` with the cite as its notes; `answered_by` stays `user`.
 - Form notes (form 1 q6): one capture per submitted form that holds any note (the form note or an item's notes),
@@ -115,12 +116,12 @@ Out of scope: the retro check scripts (owned by the Agent Learning manager; rela
 ai repo (`/Users/jonathonwigley/Documents/.worktrees/ai-intake-show-filters`):
 
 - modify `wigley-agents/tools/intake/intake`, `wigley-agents/tools/intake/README.md`, test `wigley-agents/tools/intake/tests/test_intake.py` (01)
-- modify `wigley-agents/tools/domains/domains.py`, `wigley-agents/tools/decision/decision`, `wigley-agents/tools/handoff/handoff`, their tests; modify every `wigley-agents/domains/*/domain.json`; delete four empty `followups.md` (02)
+- modify `wigley-agents/tools/domains/domains.py`, `wigley-agents/tools/decision/decision`, `wigley-agents/tools/handoff/handoff`, their tests, `tools/handoff/README.md`; modify every `wigley-agents/domains/*/domain.json` and the `software-factory` and `ng-framework` READMEs; delete four empty `followups.md` (02)
 
 App repo (`/Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-mgr-retro-1216`):
 
 - forms: `src/plugins/forms/main/review-tools.ts`, `tool-definitions.ts`, `forms-tools.golden.txt`, `mcp-wording.ts`, `round.ts`, `review.ts`, `src/shared/agent-forms/form-service.ts`, `src/contracts/agent-forms.ts` (03)
-- managers + mailbox: `src/plugins/managers/contract.ts`, `main/intake-state.ts`, `main/stop-reports.ts`, new `main/result-hold.ts`, `main/start.ts`, `src/plugins/mailbox/main/*` as the hold needs (05)
+- managers + mailbox: `src/plugins/managers/contract.ts`, `main/intake-state.ts`, `main/stop-reports.ts`, new `main/result-hold.ts`, `main/start.ts`, `src/plugins/mailbox/contract.ts`, `main/mailbox-service.ts`, `main/delivery.ts`, `main/policy.ts` (05)
 - forms event + managers capture: `src/plugins/forms/contract.ts`, `src/plugins/forms/main/review.ts`, `src/plugins/managers/main/capture.ts`, `main/start.ts` (04)
 - docs and changelog: `CHANGELOG.md`, `docs/features/worker-stop-gates/design.md`, `docs/features/managers/design.md` (06)
 
@@ -157,3 +158,31 @@ Review base: <sha, written by wigley:make at preflight>
 ### Rulings
 ### Review rounds
 ### Test gate
+
+## Hand-off
+
+Cold read (one reader per task, 01–05) and premise check (one per task) found these gaps; each is closed in its task
+document, and every task's premise check was re-run on the revised text.
+
+- 01: `--rank` grammar pinned to an ASCII regex with the house error form; the `show` header pinned and the README
+  example added; `rank` placed after `until`, with the test fixtures (`MOVED_ADD`, `JSON_ITEM_FIELDS`,
+  `test_show_table`, the "needs at least one of" message) named; the test home corrected to
+  `test_title_and_waits_round_trip`; rows added for the captured, closed, equal-rank and `none`-on-unranked rules;
+  `move` keeps the rank. Rejected: the `decision` tool's `MOVED_FIELDS` moves decision records, not intake items.
+- 02: the Done-when grep names its allowed survivors; `tools/handoff/README.md`, the `create` help text and the
+  `software-factory` and `ng-framework` Execution order sections added; the replacement test row pinned to
+  `"followups": 3`. Rejected: the `auri-engine` README already names both files its key pointed to. The retro check
+  that reads the field stays out of scope and is in the Agent Learning relay.
+- 03: the `settled_by` mark rides a body-level reviewer-filled list (entry fields are dropped on read); `index` is
+  the Answers number; the user's own note is kept ahead of the cite; schema, `RELEASE_ARGS_TEXT`, the caller and the
+  per-entry research reader (`parseReviewResearch`) pinned; round-level look and memory-review refusals; the golden
+  test located in `mcp-wording.test.ts`; `releaseAnswersWith` signature pinned; refusal rows added.
+- 04: one emit site in `presenter().show`'s `finish`, which a manager's own form also reaches; notes read from the
+  user's submitted shown body, skipping `settled_by` entries; the "changed notes" clause dropped; events plumbing
+  (`FormsMainEvents`, `emit` dep, managers' heard events) named; synchronous emit and capture so the route gate's
+  wait is set before the manager wakes; test rows added.
+- 05: a per-message mailbox hold (`holdResults`, `releaseMessage` with a delivery-time suffix) replaces the row hold;
+  cards close at send on the worker's text (`resultHeard` reads the first receipt); a `stopped` dep fires on every
+  turn end, including the paths that send no report; block texts, the `Flagged` rule, the 10-line cap and the
+  unavailable read pinned; one global sort across ledgers; `Initiative.route` added; lifecycle releases and wiring
+  order pinned; test rows added.
