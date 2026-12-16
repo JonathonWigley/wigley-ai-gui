@@ -430,7 +430,11 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
         if (lastTurn !== undefined) {
           remindDue(
             sessionId,
-            { lastTurn, lostBefore: null, earlierRun: seeded },
+            {
+              lastTurn,
+              lostBefore: turnStarts.get(sessionId) ?? null,
+              earlierRun: seeded,
+            },
             true,
           );
         }

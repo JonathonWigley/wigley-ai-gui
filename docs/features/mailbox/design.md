@@ -134,8 +134,8 @@ A pure policy decides, per kind and recipient, how a message is delivered:
 
 | Delivery | Kinds | What happens |
 |---|---|---|
-| `interrupt` | `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `worker-stalled`, `worker-stopped` and `worker-ended` (when it needs the manager), `form-handoff`, `review-reminder`, `stage-held`, `stage-sent-back`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list` | into the running turn; at idle, sent at once; on a resting row, its process is started with the message as the next prompt |
-| `next-turn` | `note`, `role-changed`, `link-changed`, `standing-changed`, `domain-pending`, `card-refused`, `ledger-unreadable`, `worker-stalled`, `worker-stopped` and `worker-ended` (when it needs nothing) | leads the recipient's next turn, whatever starts it; never starts a turn |
+| `interrupt` | `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `worker-stopped`, `worker-ended` and `worker-stalled` (each when it needs the manager), `form-handoff`, `review-reminder`, `stage-held`, `stage-sent-back`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list` | into the running turn; at idle, sent at once; on a resting row, its process is started with the message as the next prompt |
+| `next-turn` | `note`, `role-changed`, `link-changed`, `standing-changed`, `domain-pending`, `card-refused`, `ledger-unreadable`, `worker-stopped`, `worker-ended` and `worker-stalled` (each when it needs nothing) | leads the recipient's next turn, whatever starts it; never starts a turn |
 | `record` | `progress`, `stage-released` | kept in the log and shown to the user; never delivered to the agent |
 
 A message its sender marks `important` is delivered as `interrupt` whatever its kind, to its recipient and to the

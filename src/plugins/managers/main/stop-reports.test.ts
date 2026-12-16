@@ -558,6 +558,8 @@ function reportsFixture(
     // What `messagesOf` lists for the manager; `mailWait` instead while set.
     mail: [] as RowMail[],
     mailWait: null as Promise<readonly RowMail[]> | null,
+    // Whether the mailbox refuses each send while set.
+    sendFails: false,
   };
   let nextHandle = 1;
   const flowsRead = store.read(workflowFlowsSlot, 'test');
@@ -581,7 +583,7 @@ function reportsFixture(
         if (options.result === 'rejects') {
           throw new Error('gone');
         }
-        return options.result === 'refused'
+        return options.result === 'refused' || fake.sendFails
           ? { ok: false, refusal: 'no row row-m' }
           : { ok: true, id: requests.length, receipts: Promise.resolve([]) };
       },
@@ -1108,6 +1110,42 @@ describe('createStopReports', () => {
       timers: 1,
     },
     {
+      given: 'the worker still waits, its commit read failing',
+      backgroundAtStallTime: 1,
+      before: 'read fails',
+      sends: [
+        [
+          'row-m',
+          'worker-stalled',
+          stopReportText({
+            ...BASE_REPORT,
+            how: 'stalled',
+            stall: { minutes: 30, running: 1 },
+          }),
+          { needsManager: false, minutes: 30, running: 1 },
+        ],
+      ] as SendCall[],
+      timers: 1,
+    },
+    {
+      given: 'the worker still waits, one root unread',
+      backgroundAtStallTime: 1,
+      before: 'root unknown',
+      sends: [
+        [
+          'row-m',
+          'worker-stalled',
+          stopReportText({
+            ...BASE_REPORT,
+            how: 'stalled',
+            stall: { minutes: 30, running: 1 },
+          }),
+          { needsManager: false, minutes: 30, running: 1 },
+        ],
+      ] as SendCall[],
+      timers: 1,
+    },
+    {
       given: 'its wait ended with no turn after it',
       backgroundAtStallTime: 0,
       before: 'nothing',
@@ -1171,6 +1209,15 @@ describe('createStopReports', () => {
         checks: [],
       };
     }
+    if (row.before === 'read fails') {
+      fake.factsWait = Promise.reject(new Error('git gone'));
+    }
+    if (row.before === 'root unknown') {
+      fake.facts = {
+        roots: [rootFacts(APP, { unknown: 'git gone' })],
+        checks: [],
+      };
+    }
     if (row.before === 'form opened') {
       fake.held = [HELD_ROUND];
     }
@@ -1228,6 +1275,67 @@ describe('createStopReports', () => {
       ],
       timers: 0,
     });
+  });
+
+  // Breaks if a wait wakes its manager at more than one stall mark when a later mark brings new content, or if a wake
+  // whose send failed keeps the wait from waking the manager at the next mark.
+  it.each([
+    {
+      given: 'the first wake sent',
+      firstSendFails: false,
+      wakes: [true, false],
+    },
+    {
+      given: 'the first wake not sent',
+      firstSendFails: true,
+      wakes: [true, true],
+    },
+  ])('stallTime_LaterMarks_WakeOncePerWait: $given', async (row) => {
+    const { reports, sends, fake, fireTimers } = reportsFixture();
+    fake.background = 2;
+    reports.finished(WORKER_IDLE);
+    await flush();
+    fake.now = NOW + 30 * 60_000;
+    const sentAtTheHeldEnd = sends().length;
+
+    fake.sendFails = row.firstSendFails;
+    fireTimers();
+    await flush();
+    fake.sendFails = false;
+    fake.entries = [
+      { ...assistant(MAIN_AGENT_ID, 'Still going.'), id: 'reply-2' },
+    ];
+    fireTimers();
+    await flush();
+
+    expect(
+      sends()
+        .slice(sentAtTheHeldEnd)
+        .map(
+          ([, , , detail]) =>
+            (detail as { needsManager: boolean }).needsManager,
+        ),
+    ).toEqual(row.wakes);
+  });
+
+  // Breaks if a stall mark whose wait ended while its commits were read is still sent.
+  it('stallTime_WaitEndsDuringTheRead_SendsNoStall', async () => {
+    const { reports, sends, fake, fireTimers } = reportsFixture();
+    fake.background = 2;
+    reports.finished(WORKER_IDLE);
+    await flush();
+    fake.now = NOW + 30 * 60_000;
+    let settle: (facts: SessionFacts) => void = () => {};
+    fake.factsWait = new Promise((resolve) => {
+      settle = resolve;
+    });
+
+    fireTimers();
+    fake.activity = 'working';
+    settle(fake.facts);
+    await flush();
+
+    expect(sends().map(([, kind]) => kind)).toEqual(['worker-stopped']);
   });
 
   // Breaks if a turn end after a held one leaves the first wait's timer armed.
@@ -1597,7 +1705,8 @@ describe('createStopReports', () => {
 
   // Breaks if a turn end that waits on own work wakes the manager before the run-ending flagged streak reaches the
   // `flaggedWakeStreak` setting, stays held once it has while flagged itself, wakes when it passes its own checks, when
-  // its run already sent a terminal action, or when the setting is 0, or if a waiting stop moves the streak.
+  // its run already sent a terminal action, or when the setting is 0, or if a waiting stop moves the streak, a passing
+  // one included, so a later flagged waiting stop no longer wakes.
   it.each([
     {
       given: 'two flagged stops',
@@ -1658,12 +1767,24 @@ describe('createStopReports', () => {
         await flush();
       }
 
+      // A second waiting stop, flagged, still meets the same streak.
+      fake.entries = [
+        { ...assistant(MAIN_AGENT_ID, 'Again.'), id: 'reply-again' },
+      ];
+      fake.facts = testsFacts('failed');
+      fake.mail = [];
+      reports.finished(WORKER_IDLE);
+      await flush();
+
       expect({
-        detail: sends().at(-1)?.[3],
-        flagged: eventFacts(requests[requests.length - 1]).flagged,
+        detail: sends().at(-2)?.[3],
+        flagged: eventFacts(requests[requests.length - 2]).flagged,
+        laterWakes: (sends().at(-1)?.[3] as { needsManager: boolean })
+          .needsManager,
       }).toEqual({
         detail: { ...row.expected, waitingOn: 'own-work' },
         flagged: row.flaggedStops,
+        laterWakes: row.flaggedStops >= row.wakeStreak && row.wakeStreak > 0,
       });
     },
   );

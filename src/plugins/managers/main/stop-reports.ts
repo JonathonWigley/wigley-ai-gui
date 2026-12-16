@@ -639,7 +639,7 @@ export function createStopReports(deps: StopReportsDeps): {
     }
   }
 
-  // Reads what a finished turn or a process end needs, then sends its event; a stall mark sends at once. `tell` tells
+  // Reads what a finished turn, a process end or a stall mark needs, then sends its event. `tell` tells
   // `stopped` how it ended.
   async function report(
     workerId: string,
@@ -698,7 +698,8 @@ export function createStopReports(deps: StopReportsDeps): {
   }
 
   // Sends a stall mark's event, which wakes the manager once per wait when the worker made no commit since its last
-  // stop, so the turn its held stops lead does come; a commit read that fails or times out wakes nothing.
+  // stop, so the turn its held stops lead does come; a commit read that fails or times out, for any root, wakes nothing.
+  // A mark whose wait ended or moved on while its commits were read is dropped, since its text would be stale.
   async function reportStall(
     workerId: string,
     managerId: string,
@@ -719,9 +720,24 @@ export function createStopReports(deps: StopReportsDeps): {
       );
       return;
     }
+    const info = deps.chatSessions.get(workerId);
+    const stillWaits =
+      stallTimers.get(workerId)?.heldAt === stop.heldAt &&
+      info !== undefined &&
+      info.activity === 'idle' &&
+      info.background > 0;
+    if (!stillWaits) {
+      log(
+        `stop report dropped: ${workerTitle}'s wait ended while its stall was read`,
+      );
+      return;
+    }
     const hasWoken = stallWoke.get(workerId) === stop.heldAt;
     const madeNoCommit =
-      facts !== null && facts.roots.every((root) => root.commits.length === 0);
+      facts !== null &&
+      facts.roots.every(
+        (root) => root.unknown === null && root.commits.length === 0,
+      );
     const wakes = !hasWoken && madeNoCommit;
     if (wakes) {
       stallWoke.set(workerId, stop.heldAt);
@@ -806,6 +822,10 @@ export function createStopReports(deps: StopReportsDeps): {
     const notSent = (reason: string): void => {
       log(`stop report not sent to ${managerTitle}: ${reason}`);
       forgetReportKey(workerId, reportKey);
+      // A wake that never reached the manager leaves the wait free to wake it at a later mark.
+      if (stop.how === 'stalled' && stop.wakes) {
+        stallWoke.delete(workerId);
+      }
       tell(notReported(reason));
     };
     if (reportKey !== null) {
