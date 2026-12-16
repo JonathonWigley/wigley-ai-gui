@@ -74,8 +74,9 @@ export interface FactoryCard {
   changes: {
     today: string[];
     after: { text: string; new: boolean }[];
-    build: string | null;
-    one_home: string | null;
+    // Absent in a report written before the slim card.
+    build?: string | null;
+    one_home?: string | null;
   };
   why: { problem: string; seen: string };
   performance: FactoryCardPerformance;
@@ -145,7 +146,8 @@ export interface FactoryCardTrialRow {
 // `edits[].path` holds the home folder as `~`.
 export interface FactoryCardSources {
   decision: string | null;
-  edits: { path: string; old: string; new: string; section: string }[];
+  // `section` is absent in a report written before the slim card.
+  edits: { path: string; old: string; new: string; section?: string }[];
   draft_text: string | null;
   occurrences: { date: string; note: string; new: boolean }[];
   not_checked: string[];

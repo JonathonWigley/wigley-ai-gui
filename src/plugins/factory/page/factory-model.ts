@@ -582,8 +582,8 @@ function findingCardOf(
         text: line.text,
         isNew: line.new,
       })),
-      build: card.changes.build,
-      oneHome: card.changes.one_home,
+      build: card.changes.build ?? null,
+      oneHome: card.changes.one_home ?? null,
     },
     why: card.why,
     performance: performanceOf(card.performance),
@@ -591,7 +591,12 @@ function findingCardOf(
     risk: card.risk,
     sources: {
       decision: sources.decision,
-      edits: sources.edits,
+      edits: sources.edits.map((edit) => ({
+        path: edit.path,
+        old: edit.old,
+        new: edit.new,
+        section: edit.section ?? '',
+      })),
       draftText: sources.draft_text,
       occurrences: sources.occurrences.map((occurrence) => ({
         date: occurrence.date,

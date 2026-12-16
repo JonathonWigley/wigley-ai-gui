@@ -709,6 +709,21 @@ describe('cardOf', () => {
       expected: ['B', 'O'],
     },
     {
+      case: 'a report from before the slim card reads no build, one-home or section',
+      card: card({
+        changes: { today: [], after: [] },
+        sources: sources({
+          edits: [{ path: '~/x/AGENTS.md', old: 'a', new: 'b' }],
+        }),
+      }),
+      read: (input) => [
+        input.card.changes.build,
+        input.card.changes.oneHome,
+        input.card.sources.edits[0]?.section,
+      ],
+      expected: [null, null, ''],
+    },
+    {
       case: 'each `new` reads as isNew',
       card: card({
         changes: {

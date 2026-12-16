@@ -45,6 +45,50 @@ describe('readCriticReport', () => {
 
   it.each([
     {
+      case: 'a report in a code fence',
+      text: `\`\`\`\n${FAIL_REPORT}\n\`\`\``,
+      checklist: [
+        'Price row: Wrong — the coin icon sits right of the price, not left',
+        'Close button: Missing — no X in the top right',
+        'Overlap: the banner covers the first card',
+        'Overlap: the footer text is cut at the bottom edge',
+      ],
+    },
+    {
+      case: 'prose after a pass',
+      text: `${PASS_REPORT}\nBoth regions match.`,
+      checklist: [],
+    },
+    {
+      case: 'capitals, bold and a full stop on none',
+      text: '**VERDICT:** PASS\n**REGIONS:** 1 present, 0 wrong, 0 missing, 0 unknown\n- Title: **present** — "Shop"\nOVERLAP: None.',
+      checklist: [],
+    },
+    {
+      case: 'an Unknown mark and a bare OVERLAP over a list',
+      text: 'VERDICT: fail\nREGIONS: 0 present, 0 wrong, 0 missing, 1 unknown\n- Badge: Unknown — too small to read\nOVERLAP:\n- the badge covers the title\nThat is all.',
+      checklist: [
+        'Badge: Unknown — too small to read',
+        'Overlap: the badge covers the title',
+      ],
+    },
+    {
+      case: 'an earlier draft verdict above the final one',
+      text: `VERDICT: fail\nREGIONS: draft\n\n${PASS_REPORT}`,
+      checklist: [],
+    },
+  ])('reads $case', ({ text, checklist }) => {
+    const read = readCriticReport(text);
+    expect(typeof read === 'string' ? read : read.checklist).toEqual(checklist);
+  });
+
+  it.each([
+    {
+      case: 'no region lines',
+      text: 'VERDICT: pass\nREGIONS: 0 present, 0 wrong, 0 missing, 0 unknown\nOVERLAP: none',
+      refusal: /lists no region lines/,
+    },
+    {
       case: 'a summary in place of the report',
       text: 'Fail: the price row and close button are off.',
       refusal: /no VERDICT/,

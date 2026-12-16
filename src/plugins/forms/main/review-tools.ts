@@ -128,7 +128,7 @@ const ANSWER_ENTRY_FIELDS = [
   'notes',
 ] as const;
 
-// What the look critic's REGIONS line may open with.
+// The prefix of the look critic's REGIONS line.
 const REGIONS_PREFIX = 'REGIONS:';
 
 // One `looks` entry of a pass_round or send_back_round call, as sent.

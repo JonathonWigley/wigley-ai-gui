@@ -6,8 +6,10 @@
 //   - <region>: <Present|Wrong|Missing|Unknown> — <what the render shows>
 //   OVERLAP: none | <each overlap or clip, one line each>
 //
-// Text before the VERDICT line is ignored. The manager hands the report over
-// whole, so the lines the user and the worker read are the critic's own.
+// Text before the last VERDICT line, code fences, and text after the overlap
+// list are ignored; keywords and marks read in any letter case and through
+// `**` bold. The manager hands the report over whole, so the lines the user
+// and the worker read are the critic's own.
 
 export type CriticVerdict = 'pass' | 'fail';
 
@@ -27,13 +29,23 @@ interface RegionLine {
   text: string;
 }
 
-const VERDICT_LINE = /^VERDICT:\s*(pass|fail)\s*$/;
-const REGIONS_LINE = /^REGIONS:\s*(.*)$/;
+// A report line: `text` as the critic wrote it, `plain` with bold markers
+// dropped, for matching.
+interface ReportLine {
+  text: string;
+  plain: string;
+}
+
+const VERDICT_LINE = /^VERDICT:\s*(pass|fail)\s*$/i;
+const REGIONS_LINE = /^REGIONS:\s*(.*)$/i;
 const REGION_COUNTS =
-  /^(\d+) present, (\d+) wrong, (\d+) missing, (\d+) unknown$/;
-const REGION_LINE = /^-\s+(.+?):\s+(Present|Wrong|Missing|Unknown)\b(.*)$/;
-const OVERLAP_LINE = /^OVERLAP:\s*(.*)$/;
+  /^(\d+) present, (\d+) wrong, (\d+) missing, (\d+) unknown\.?$/i;
+const REGION_LINE = /^-\s+(.+?):\s+(Present|Wrong|Missing|Unknown)\b(.*)$/i;
+const OVERLAP_LINE = /^OVERLAP:\s*(.*)$/i;
+const NO_OVERLAP = /^none\W*$/i;
 const LIST_MARK = /^-\s+/;
+const CODE_FENCE = /^```/;
+const BOLD = /\*\*/g;
 const MARKS: readonly Mark[] = ['Present', 'Wrong', 'Missing', 'Unknown'];
 const SHAPE =
   'VERDICT: pass|fail, then REGIONS: <n> present, <n> wrong, <n> missing, ' +
@@ -42,27 +54,26 @@ const SHAPE =
 
 // The report read, or the reason it is not in the critic's shape.
 export function readCriticReport(text: string): CriticReport | string {
-  const lines = text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '');
-  const verdictAt = lines.findIndex((line) => VERDICT_LINE.test(line));
+  const lines = reportLines(text);
+  const verdictAt = lines.findLastIndex((line) =>
+    VERDICT_LINE.test(line.plain),
+  );
   if (verdictAt === -1) {
     return `the report has no VERDICT: pass or VERDICT: fail line. Send the critic's final report as it wrote it: ${SHAPE}.`;
   }
-  const verdict = (VERDICT_LINE.exec(lines[verdictAt]) ??
-    [])[1] as CriticVerdict;
-  const regionsLine = lines[verdictAt + 1] ?? '';
-  const regionsMatch = REGIONS_LINE.exec(regionsLine);
+  const verdict = (VERDICT_LINE.exec(lines[verdictAt].plain) ??
+    [])[1].toLowerCase() as CriticVerdict;
+  const regionsLine = lines.at(verdictAt + 1) ?? { text: '', plain: '' };
+  const regionsMatch = REGIONS_LINE.exec(regionsLine.plain);
   if (regionsMatch === null) {
     return `the line after VERDICT is not the REGIONS line: ${SHAPE}.`;
   }
   const counts = REGION_COUNTS.exec(regionsMatch[1].trim());
   if (counts === null) {
-    return `the REGIONS line does not read "<n> present, <n> wrong, <n> missing, <n> unknown": ${regionsLine}`;
+    return `the REGIONS line does not read "<n> present, <n> wrong, <n> missing, <n> unknown": ${regionsLine.text}`;
   }
   const rest = lines.slice(verdictAt + 2);
-  const overlapAt = rest.findIndex((line) => OVERLAP_LINE.test(line));
+  const overlapAt = rest.findIndex((line) => OVERLAP_LINE.test(line.plain));
   if (overlapAt === -1) {
     return `the report has no OVERLAP line: ${SHAPE}.`;
   }
@@ -70,9 +81,12 @@ export function readCriticReport(text: string): CriticReport | string {
   for (const line of rest.slice(0, overlapAt)) {
     const region = regionLineOf(line);
     if (region === null) {
-      return `"${line}" is not a region line; each reads \`- <region>: <Present|Wrong|Missing|Unknown> — <text>\`.`;
+      return `"${line.text}" is not a region line; each reads \`- <region>: <Present|Wrong|Missing|Unknown> — <text>\`.`;
     }
     regionLines.push(region);
+  }
+  if (regionLines.length === 0) {
+    return `the report lists no region lines: ${SHAPE}.`;
   }
   const countRefusal = countMismatch(regionLines, counts.slice(1, 5));
   if (countRefusal !== null) {
@@ -92,15 +106,32 @@ export function readCriticReport(text: string): CriticReport | string {
   if (verdict === 'fail' && isPassShaped) {
     return 'the report says fail but every region is Present and OVERLAP is none.';
   }
-  return { verdict, regions: regionsLine, checklist };
+  return { verdict, regions: regionsLine.text, checklist };
 }
 
-function regionLineOf(line: string): RegionLine | null {
-  const match = REGION_LINE.exec(line);
+// The report's non-blank lines, trimmed, code fences left out.
+function reportLines(text: string): ReportLine[] {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '' && !CODE_FENCE.test(line))
+    .map((line) => ({ text: line, plain: line.replace(BOLD, '').trim() }));
+}
+
+function regionLineOf(line: ReportLine): RegionLine | null {
+  const match = REGION_LINE.exec(line.plain);
   if (match === null) {
     return null;
   }
-  return { mark: match[2] as Mark, text: line.replace(LIST_MARK, '') };
+  return {
+    mark: markOf(match[2]),
+    text: line.text.replace(LIST_MARK, ''),
+  };
+}
+
+function markOf(word: string): Mark {
+  const lower = word.toLowerCase();
+  return MARKS.find((mark) => mark.toLowerCase() === lower) ?? 'Unknown';
 }
 
 // The refusal when the region lines' marks differ from the REGIONS counts,
@@ -120,10 +151,13 @@ function countMismatch(
 }
 
 // Each overlap: the OVERLAP line's own text unless it is `none`, then each
-// line after it, its leading `- ` dropped.
-function overlapsOf(lines: readonly string[]): string[] {
+// `- ` line right after it, its leading `- ` dropped. The list ends at the
+// first line that is not a `- ` line.
+function overlapsOf(lines: readonly ReportLine[]): string[] {
   const [overlapLine, ...after] = lines;
-  const first = (OVERLAP_LINE.exec(overlapLine) ?? [])[1]?.trim() ?? '';
-  const items = first === '' || first.toLowerCase() === 'none' ? [] : [first];
-  return [...items, ...after.map((line) => line.replace(LIST_MARK, ''))];
+  const first = (OVERLAP_LINE.exec(overlapLine.plain) ?? [])[1]?.trim() ?? '';
+  const items = first === '' || NO_OVERLAP.test(first) ? [] : [first];
+  const listEnd = after.findIndex((line) => !LIST_MARK.test(line.text));
+  const listed = listEnd === -1 ? after : after.slice(0, listEnd);
+  return [...items, ...listed.map((line) => line.text.replace(LIST_MARK, ''))];
 }
