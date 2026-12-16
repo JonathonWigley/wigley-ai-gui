@@ -1,6 +1,6 @@
 # 04 — Card links
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: deep · adds a deadline-raced async ledger read ahead of the close decision and writes the saved wants
 Wave: 3 · Depends on: 02

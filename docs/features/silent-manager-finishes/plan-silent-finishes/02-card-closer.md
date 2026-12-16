@@ -1,6 +1,6 @@
 # 02 — Card closer: close a result's cards only when the work is done and owes nothing, and post no chat line
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds the shared `finalResultFields` parser and the close rule that decide when cards close
 Wave: 2 · Depends on: 01 (both edit `src/plugins/managers/main/start.ts`)
@@ -160,3 +160,5 @@ Commit:    one commit for the group
 | Task 01 leaves `resultHeard`, the `completionNotice` wiring and `markManager` as the tree holds them (02 consumes no 01 output) | plan | sibling | holds | `01-completion-check.md` Decisions, Wiring: its `start.ts` edits are the completion check's handler, `chat.turnStarted`/`agentEvent`/`turnFinished` notes, `forgetTurns` and a comment only |
 
 ## Proof
+
+Commit 5cc6c0dcc · proof: diff read: finalResultFields, FinalResultLabel, createResultCards, ResultCards, installNeededOf, closesCards present; wave 2 typecheck passed · concerns: Done-when grep still matches completionTexts in docs/page/docs-dialogs.ts (unrelated); docs/features/followups.md ~1017 names completion-notice.ts and the Finished line (stale, for task 05); ResultCards.result's workerRow and managerRow are now unused but pinned by Produces; status word done—x with no space reads not done; an unpushed result with an install item logs no cards-left-open line

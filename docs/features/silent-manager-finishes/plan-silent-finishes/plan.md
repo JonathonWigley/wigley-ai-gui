@@ -142,7 +142,7 @@ Critical path: 01 → 02 → 04 → 05 → 06
 - [x] [Removed worktree pushed state](03-removed-worktree-pushed.md)
 
 ### Wave 2
-- [ ] [Card closer](02-card-closer.md) — after 01 (both edit `src/plugins/managers/main/start.ts`)
+- [x] [Card closer](02-card-closer.md) — after 01 (both edit `src/plugins/managers/main/start.ts`)
 
 ### Wave 3
 - [ ] [Card links](04-card-links.md) — after 02 (both edit `src/plugins/managers/main/start.ts`)
@@ -158,6 +158,7 @@ Review base: d2afb1f2a760f5249ac02f4793aab5ecda166da0
 ### Groups
 - 01 · deep · b503fd3db · diff read: every Produces present; wave 1 typecheck passed · concerns: managers manifest.ts header comment does not name the completion check; hook.py duplicates hook_client logic (a once option on run_stop_hook would remove it); the held receipt's state clause has no isolating test; CHANGELOG line 126 in an old release section still says the completion check was replaced (left as history)
 - 03 · deep · 697a01ec2 · diff read: SessionRoot mainClone/lastHead/lastBranch and SessionFactsDeps.files present; wave 1 typecheck passed · concerns: a main-tree root whose join read failed is re-read (2 failing git spawns) on every settled Bash call until forget; worker-stop-gates design.md § Worker facts and AGENTS.md checks/ entry now untrue for a removed worktree (task 05); lines hand-formatted, oxfmt --check may want layout changes
+- 02 · hard · 5cc6c0dcc · diff read: finalResultFields, FinalResultLabel, createResultCards, ResultCards, installNeededOf, closesCards present; wave 2 typecheck passed · concerns: Done-when grep still matches completionTexts in docs/page/docs-dialogs.ts (unrelated); docs/features/followups.md ~1017 names completion-notice.ts and the Finished line (stale, for task 05); ResultCards.result's workerRow and managerRow are now unused but pinned by Produces; status word done—x with no space reads not done; an unpushed result with an install item logs no cards-left-open line
 ### Contract changes
 ### Rulings
 - Task 01 Decisions: the managers turnStarted handler already reads turn (result hold), so 01 adds only the note call; the hook tests copy three of hold-reminder's four, not the reply test — premise check after the rebase — none, wording only · main agent
@@ -165,6 +166,8 @@ Review base: d2afb1f2a760f5249ac02f4793aab5ecda166da0
 - 03: SessionFactsDeps.git picks isAncestor but not worktrees (session-facts never calls worktrees); the test fake types worktrees through its own return type · group 03
 - 03: no stop-gate.test.ts row added; a gone root's null contentId hits the existing moved rule, and unknown null is already tested in stop-reports · group 03
 - Rebased onto mgr-retro-1216 e66b53720 after wave 1: its new commits add result-hold linksChanged turn pruning and resultHold rows/resultHold_Stop_DropsTheRegistration in managers start.test.ts. The premise-moved lines for 02 and 04 (start.test.ts) were checked inline against that diff: no 02 or 04 premise row reads those tests; only line numbers drift, so no fresh premise reader ran.
+- 02: with close false resultHeard passes the worker's full card list and the install card takes cards[0] as its source · group 02
+- 02: installNeededOf's list-marked bold row rewritten to a line-start label rather than dropped · group 02
 ### Review rounds
 ### Test gate
 
