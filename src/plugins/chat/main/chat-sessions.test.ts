@@ -7150,7 +7150,7 @@ describe('createChatSessions restart', () => {
         await test.chat.send(ROW_ID, IDLE_SEND);
         await flush();
         test.harness.holdCompactions();
-        test.chat.compact(ROW_ID, 'other');
+        test.chat.compact(ROW_ID, 'other', null);
         await flush();
         return () => test.harness.releaseCompactions();
       },
@@ -9880,8 +9880,16 @@ describe('createChatSessions stopAll', () => {
   });
 });
 
-const answerA: SendGate = () => ({ action: 'compact', reason: 'a' });
-const answerB: SendGate = () => ({ action: 'compact', reason: 'b' });
+const answerA: SendGate = () => ({
+  action: 'compact',
+  reason: 'a',
+  deadlineMs: null,
+});
+const answerB: SendGate = () => ({
+  action: 'compact',
+  reason: 'b',
+  deadlineMs: null,
+});
 const LATER: UserMessage = { text: 'later', images: [] };
 
 function compactionStartedEvent(
@@ -9907,6 +9915,8 @@ function compactionEndedEvent(
 
 // A running session whose idle send of IDLE_SEND is held with reason `a`, row
 // `queued-1`, the fake keeping its compaction open.
+const DEADLINE_MS = 600_000;
+
 async function startedAndHeld(options?: Parameters<typeof setUp>[0]) {
   const test = await started(options);
   test.harness.holdCompactions();
@@ -10130,7 +10140,7 @@ describe('createChatSessions send gate and hold', () => {
     let asked = 0;
     test.chat.addSendGate(() => {
       asked += 1;
-      return { action: 'compact', reason: 'a' };
+      return { action: 'compact', reason: 'a', deadlineMs: null };
     });
     test.chat.restore(
       {
@@ -10176,7 +10186,7 @@ describe('createChatSessions send gate and hold', () => {
     let asked = 0;
     test.chat.addSendGate(() => {
       asked += 1;
-      return { action: 'compact', reason: 'a' };
+      return { action: 'compact', reason: 'a', deadlineMs: null };
     });
     test.chat.restore(
       {
@@ -10250,7 +10260,9 @@ describe('createChatSessions send gate and hold', () => {
     let asked = 0;
     test.chat.addSendGate(() => {
       asked += 1;
-      return asked === 2 ? { action: 'compact', reason: 'a' } : null;
+      return asked === 2
+        ? { action: 'compact', reason: 'a', deadlineMs: null }
+        : null;
     });
 
     void test.chat.send(ROW_ID, { text: FAKE_HOLD_TEXT, images: [] });
@@ -10267,7 +10279,9 @@ describe('createChatSessions send gate and hold', () => {
     const test = await startedRefusing();
     const refused: UserMessage = { text: REFUSED_TEXT, images: [] };
     test.chat.addSendGate((input) =>
-      input.text === REFUSED_TEXT ? { action: 'compact', reason: 'a' } : null,
+      input.text === REFUSED_TEXT
+        ? { action: 'compact', reason: 'a', deadlineMs: null }
+        : null,
     );
 
     void test.chat.send(ROW_ID, { text: FAKE_HOLD_TEXT, images: [] });
@@ -11040,6 +11054,58 @@ describe('createChatSessions send gate and hold', () => {
     ]);
   });
 
+  it('hold_DeadlinePasses_InterruptsAndWritesTheQueueInOrder', async () => {
+    const test = await started();
+    test.harness.holdCompactions();
+    test.chat.addSendGate(() => ({
+      action: 'compact',
+      reason: 'a',
+      deadlineMs: DEADLINE_MS,
+    }));
+    await test.chat.send(ROW_ID, IDLE_SEND);
+    await flush();
+    await test.chat.send(ROW_ID, LATER);
+
+    test.retryTimers.runAfter(DEADLINE_MS);
+    await flush();
+
+    expect(test.logged).toContain(
+      `compaction in row-1 passed its ${DEADLINE_MS} ms deadline: interrupting it`,
+    );
+    expect(test.process.calls).toEqual([
+      { method: 'compact' },
+      { method: 'interrupt' },
+      sendCall(IDLE_SEND),
+      sendCall(LATER),
+    ]);
+  });
+
+  it('hold_CompactionEndsBeforeDeadline_ClearsTheTimer', async () => {
+    const test = await started();
+    test.harness.holdCompactions();
+    test.chat.addSendGate(() => ({
+      action: 'compact',
+      reason: 'a',
+      deadlineMs: DEADLINE_MS,
+    }));
+    await test.chat.send(ROW_ID, IDLE_SEND);
+    await flush();
+    const armedDeadlines = () =>
+      [...test.retryTimers.armed.values()].filter(
+        (timer) => timer.ms === DEADLINE_MS,
+      );
+    expect(armedDeadlines()).toHaveLength(1);
+
+    test.harness.releaseCompactions();
+    await flush();
+
+    expect(armedDeadlines()).toEqual([]);
+    expect(test.process.calls).toEqual([
+      { method: 'compact' },
+      sendCall(IDLE_SEND),
+    ]);
+  });
+
   it('sendAllNow_HoldUp_QueuesTheBoxBehindAndSkips', async () => {
     const test = await startedAndHeld();
 
@@ -11590,7 +11656,7 @@ describe('createChatSessions send prefix', () => {
     {
       given: 'an app compaction',
       act: async (test: Silent) => {
-        test.chat.compact(ROW_ID, 'tidy');
+        test.chat.compact(ROW_ID, 'tidy', null);
         await flush();
       },
       written: [],
@@ -12201,7 +12267,7 @@ describe('createChatSessions compact', () => {
     const test = await started({ clockNow: 1500 });
     test.harness.holdCompactions();
 
-    expect(test.chat.compact(ROW_ID, REASON)).toBe(true);
+    expect(test.chat.compact(ROW_ID, REASON, null)).toBe(true);
 
     expect(test.process.calls).toEqual([{ method: 'compact' }]);
     expect(test.chat.sessions()[0].compaction).toEqual({
@@ -12213,6 +12279,22 @@ describe('createChatSessions compact', () => {
     expect(test.chat.sessions()[0].compaction?.reason).toBe(REASON);
     test.harness.releaseCompactions();
     await flush();
+    expect(test.chat.sessions()[0].compaction).toBeNull();
+  });
+
+  it('compact_DeadlinePasses_InterruptsTheCompaction', async () => {
+    const test = await started();
+    test.harness.holdCompactions();
+    test.chat.compact(ROW_ID, REASON, DEADLINE_MS);
+    await flush();
+
+    test.retryTimers.runAfter(DEADLINE_MS);
+    await flush();
+
+    expect(test.process.calls).toEqual([
+      { method: 'compact' },
+      { method: 'interrupt' },
+    ]);
     expect(test.chat.sessions()[0].compaction).toBeNull();
   });
 
@@ -12281,7 +12363,9 @@ describe('createChatSessions compact', () => {
     const before = test.chat.sessions()[0].compaction;
     const calls = compactCalls();
 
-    expect(test.chat.compact(row.sessionId ?? ROW_ID, REASON)).toBe(false);
+    expect(test.chat.compact(row.sessionId ?? ROW_ID, REASON, null)).toBe(
+      false,
+    );
 
     expect(test.logged).toContain(row.logged);
     expect(test.chat.sessions()[0].compaction).toEqual(before);
@@ -12296,7 +12380,7 @@ describe('createChatSessions compact', () => {
     let compacted = false;
     test.setOnEmit((emitted) => {
       if (emitted.event === 'turnFinished' && !compacted) {
-        compacted = test.chat.compact(ROW_ID, REASON);
+        compacted = test.chat.compact(ROW_ID, REASON, null);
       }
     });
 
@@ -12357,7 +12441,7 @@ describe('createChatSessions compact', () => {
     await flush();
     test.setFocused(false);
 
-    expect(test.chat.compact(ROW_ID, REASON)).toBe(false);
+    expect(test.chat.compact(ROW_ID, REASON, null)).toBe(false);
 
     expect(test.logged).toContain('compaction not started in row-1: refused');
     expect(test.chat.sessions()[0].compaction).toBeNull();
@@ -12369,7 +12453,7 @@ describe('createChatSessions compact', () => {
   it('compact_MessageSentDuringIt_QueuesUntilItsEnd', async () => {
     const test = await started();
     test.harness.holdCompactions();
-    test.chat.compact(ROW_ID, REASON);
+    test.chat.compact(ROW_ID, REASON, null);
 
     await test.chat.send(ROW_ID, LATER);
 
@@ -12386,7 +12470,7 @@ describe('createChatSessions compact', () => {
     const test = await started();
     test.setFocused(false);
 
-    test.chat.compact(ROW_ID, REASON);
+    test.chat.compact(ROW_ID, REASON, null);
     await flush();
 
     expect(test.chat.sessions()[0].compaction).toBeNull();
@@ -15576,7 +15660,7 @@ describe('a row whose turns are refused', () => {
       block: SIGNED_OUT,
     });
     test.harness.holdCompactions();
-    test.chat.compact(ROW_ID, 'tidy');
+    test.chat.compact(ROW_ID, 'tidy', null);
 
     test.process.events.agentEvent({ type: 'turnEnded', at: 2000 });
     const afterTurn = blockedOf(test);

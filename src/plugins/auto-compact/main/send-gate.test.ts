@@ -4,10 +4,16 @@ import {
   MAIN_AGENT_ID,
   type UsageAgentEvent,
 } from '../../../contracts/agent';
-import { type LatestUsage, sendGateVerdict, withAgentEvent } from './send-gate';
+import {
+  compactionDeadlineMs,
+  type LatestUsage,
+  sendGateVerdict,
+  withAgentEvent,
+} from './send-gate';
 
 const NOW = 1_000_000;
 const MIN_TOKENS = 150000;
+const DEADLINE_MS = 600_000;
 
 function usage(
   contextTokens: number,
@@ -44,7 +50,11 @@ function compactionEnded(
   };
 }
 
-const HELD = { action: 'compact', reason: 'auto · cache cold · 182k' };
+const HELD = {
+  action: 'compact',
+  reason: 'auto · cache cold · 182k',
+  deadlineMs: DEADLINE_MS,
+};
 
 interface SendGateRow {
   case: string;
@@ -52,7 +62,11 @@ interface SendGateRow {
   minTokens?: number;
   ask?: string;
   text?: string;
-  expected: { action: string; reason: string } | null;
+  expected: {
+    action: string;
+    reason: string;
+    deadlineMs: number | null;
+  } | null;
 }
 
 const ROWS: SendGateRow[] = [
@@ -60,7 +74,11 @@ const ROWS: SendGateRow[] = [
   {
     case: 'ColdAtNow',
     events: [['h1', usage(200_000, NOW)]],
-    expected: { action: 'compact', reason: 'auto · cache cold · 200k' },
+    expected: {
+      action: 'compact',
+      reason: 'auto · cache cold · 200k',
+      deadlineMs: DEADLINE_MS,
+    },
   },
   { case: 'Warm', events: [['h1', warm(182_400)]], expected: null },
   { case: 'ColdBelow', events: [['h1', cold(120_000)]], expected: null },
@@ -149,7 +167,11 @@ const ROWS: SendGateRow[] = [
       ['h1', compactionEnded('done')],
       ['h1', cold(300_000, 960_000)],
     ],
-    expected: { action: 'compact', reason: 'auto · cache cold · 300k' },
+    expected: {
+      action: 'compact',
+      reason: 'auto · cache cold · 300k',
+      deadlineMs: DEADLINE_MS,
+    },
   },
   {
     case: 'CompactionDoneNoUsageAfter_StaysEmpty',
@@ -217,6 +239,7 @@ describe('send gate', () => {
     const verdict = sendGateVerdict(
       latest.get(row.ask ?? 'h1') ?? null,
       row.minTokens ?? MIN_TOKENS,
+      DEADLINE_MS,
       row.text ?? 'hello',
       NOW,
     );
@@ -266,4 +289,12 @@ describe('send gate', () => {
       expect(withAgentEvent(latest, hostSessionId, event)).toBe(latest);
     },
   );
+
+  it.each([
+    { minutes: 10, expected: 600_000 },
+    { minutes: 1, expected: 60_000 },
+    { minutes: 0, expected: null },
+  ])('compactionDeadlineMs_$minutes', ({ minutes, expected }) => {
+    expect(compactionDeadlineMs(minutes)).toBe(expected);
+  });
 });

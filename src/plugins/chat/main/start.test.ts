@@ -1388,6 +1388,7 @@ describe('chat main part', () => {
     const gate = chat.exports.addSendGate(() => ({
       action: 'compact',
       reason: 'r',
+      deadlineMs: null,
     }));
 
     await chat.exports.send('row-1', message);
@@ -2215,7 +2216,11 @@ describe('chat main part', () => {
     {
       contribution: 'a send gate',
       contribute: (view: ChatMainExports) =>
-        view.addSendGate(() => ({ action: 'compact', reason: 'r' })),
+        view.addSendGate(() => ({
+          action: 'compact',
+          reason: 'r',
+          deadlineMs: null,
+        })),
       observe: async (chat: ReturnType<typeof startChatPart>) => {
         await chat.invoke('start', {
           projectDir: '/p',

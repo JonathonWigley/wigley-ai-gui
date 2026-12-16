@@ -299,10 +299,13 @@ export interface SendGateInput {
 }
 
 // `action: 'compact'` compacts the session before the send is written, and
-// `reason` names why on the held row and the dock.
+// `reason` names why on the held row and the dock. Past `deadlineMs` from its
+// start chat interrupts a compaction still running, so the held row and the
+// rows behind it go out; null sets no deadline.
 export interface SendGateVerdict {
   action: 'compact';
   reason: string;
+  deadlineMs: number | null;
 }
 
 // A rule run before chat main writes a message to an idle session; null lets
@@ -1139,8 +1142,13 @@ export interface ChatMainExports {
   // nothing, for a session chat does not hold, one whose process is not
   // running or still attaching, one not idle, one with a compaction running or
   // a hold up, one whose restart is starting its process, or when the harness
-  // refuses.
-  compact(sessionId: string, reason: string): boolean;
+  // refuses. Past `deadlineMs` from the call chat interrupts the compaction if
+  // it still runs, as a send gate's deadline does; null sets none.
+  compact(
+    sessionId: string,
+    reason: string,
+    deadlineMs: number | null,
+  ): boolean;
   // Sections show at the top of the start prompt in registration order. One
   // whose `rows` fails is logged and left out. Disposing the handle removes the
   // section.

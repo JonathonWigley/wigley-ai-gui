@@ -8,10 +8,10 @@
   from the harness to the three surfaces.
 - **Records** — the harness-neutral shapes that cross each seam.
 - **Rules** — when the gate holds a send, when an agent wait compacts, what a skip does, and what each surface shows.
-- **Decisions** — what the user settled on 2026-11-03 and 2026-11-08, with the reason for each.
+- **Decisions** — what the user settled on 2026-11-03, 2026-11-08 and 2026-12-16, with the reason for each.
 - **Rejected** — the alternatives weighed and why each lost.
 
-The decisions from the 2026-11-03 and 2026-11-08 interviews, kept so a later change does not reopen them. How Claude prints a
+The decisions from the 2026-11-03, 2026-11-08 and 2026-12-16 interviews, kept so a later change does not reopen them. How Claude prints a
 compaction is in `docs/features/agent-chat/claude-stream.md` § Compaction; how each surface looks is in `DESIGN.md`.
 
 ## Intent
@@ -89,13 +89,13 @@ auto-compact, at each workflow.flows change and each chat.turnFinished (idle):
   makes no user entry.
 - Chat main's export `addSendGate(gate: SendGate): Disposable`, with
   `SendGate = (input: SendGateInput) => SendGateVerdict | null`, `SendGateInput { sessionId, hostSessionId, text, now }`, and
-  `SendGateVerdict { action: 'compact'; reason: string }`.
-- Chat main's export `compact(sessionId: string, reason: string): boolean`: true when it started an app compaction;
+  `SendGateVerdict { action: 'compact'; reason: string; deadlineMs: number | null }`.
+- Chat main's export `compact(sessionId: string, reason: string, deadlineMs: number | null): boolean`: true when it started an app compaction;
   false, logged, starting nothing, otherwise (Rules).
 - `ChatSessionState.compaction: { trigger, reason, startedAt } | null` and `QueuedMessage.holdReason: string | null`.
   `reason` is a hold's gate reason or `compact`'s caller's.
 - Auto-compact's settings `minTokens` (the send gate, default 150000) and `agentWaitMinTokens` (the agent wait,
-  default 200000); 0 turns either off.
+  default 200000); 0 turns either off. `deadlineMinutes` (default 10; 0 sets none) is the deadline both carry.
 - Auto-compact's `AgentWaits`, by chat row id: `compacting` from a `compact` that returned true to the next
   `compactionEnded`, then `spent`; a `sessionEnded` re-arms either; absent is armed. A flow's `sessionId` is the chat row id, and
   the part maps it to the usage's host session id through the `hostSessionId` each `chat.agentEvent` but a `sessionEnded` carries, since a let-go process's end
@@ -133,6 +133,11 @@ auto-compact, at each workflow.flows change and each chat.turnFinished (idle):
   process and writes the held row when `compactionEnded` arrives. The adapter's interrupt grace makes that arrive
   within 5 s.
 - The process ending during a hold returns the held row to the box, as every pending row is returned today.
+- An app compaction with a deadline (`SendGateVerdict.deadlineMs`, `compact`'s `deadlineMs`) that still runs when
+  the deadline passes is interrupted, as a skip interrupts a hold's: chat logs
+  `compaction in <row> passed its <ms> ms deadline: interrupting it`, and the compaction's end writes the held row
+  and every row behind it, mail included. The timer is cleared when the compaction ends first, and the restart's
+  compaction sets none. The user's `/compact` and the harness's autocompact carry no deadline.
 - A held row across a relaunch is saved as a plain pending row, and its reason is not kept.
 - A hold whose process goes from working to idle with no compaction running has no end coming: chat logs it, releases
   the held row and writes it. A `compactionEnded` after that finds no hold.
@@ -187,6 +192,12 @@ auto-compact, at each workflow.flows change and each chat.turnFinished (idle):
   workflow engine's flow, which tracks every running subagent, nested ones included. Background shell tasks do not count.
 - **Its own threshold** (2026-11-08) — `agentWaitMinTokens`, default 200000, 0 off, independent of `minTokens`, so
   either rule can be off while the other is on.
+- **A deadline on every auto compaction** (2026-12-16) — a manager's cold-cache compaction hung for 3 h 38 min
+  until Claude's request timed out, and every message to it, mail included, waited behind it. Ten minutes by
+  default, from `deadlineMinutes`, caps that wait well past a healthy compaction's length; the interrupt is the
+  measured way to stop `/compact` (`docs/features/agent-chat/claude-stream.md` § Interrupt during /compact).
+- **A deadline that fires shows nothing new** (2026-12-16) — only an app log line: a compaction that gave up leaves
+  the session as it was, and the messages going out are the visible sign.
 - **In the auto-compact plugin, through a chat export** (2026-11-08) — the rule sits beside the send gate, reading
   `workflow.flows` as a slot; chat's `compact` keeps chat the only owner of processes, and returns whether it started
   one so the rule spends the wait only on a real start.

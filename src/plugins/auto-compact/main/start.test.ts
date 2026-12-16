@@ -69,10 +69,15 @@ const WAITING_FLOW: SessionFlow = {
 // `compact` call, answering `compactAnswer`. `setting` is the object the part
 // reads its settings from.
 function startPart() {
-  const setting = { minTokens: 150000, agentWaitMinTokens: 200000 };
+  const setting = {
+    minTokens: 150000,
+    agentWaitMinTokens: 200000,
+    deadlineMinutes: 10,
+  };
   const gates = new Set<SendGate>();
   const readers = new Set<() => number | null>();
   const compacts: [string, string][] = [];
+  const compactDeadlines: (number | null)[] = [];
   const answers = { compact: true };
   const harness = startMainPart(autoCompactMainPart, {
     settings: setting,
@@ -89,8 +94,13 @@ function startPart() {
               readers.add(read);
               return consumer.track({ dispose: () => readers.delete(read) });
             },
-            compact(sessionId: string, reason: string) {
+            compact(
+              sessionId: string,
+              reason: string,
+              deadlineMs: number | null,
+            ) {
               compacts.push([sessionId, reason]);
+              compactDeadlines.push(deadlineMs);
               return answers.compact;
             },
           }) as unknown as ChatMainExports,
@@ -98,7 +108,16 @@ function startPart() {
     ],
   });
   const flows = harness.state.publish(workflowFlowsSlot);
-  return { setting, gates, readers, compacts, answers, flows, harness };
+  return {
+    setting,
+    gates,
+    readers,
+    compacts,
+    compactDeadlines,
+    answers,
+    flows,
+    harness,
+  };
 }
 
 function usageOf(contextTokens: number): ChatAgentEvent {
@@ -120,8 +139,12 @@ describe('autoCompactMainPart', () => {
     expect(gate(ASK)).toEqual({
       action: 'compact',
       reason: 'auto · cache cold · 182k',
+      deadlineMs: 600_000,
     });
     expect(reader()).toBe(150000);
+
+    part.setting.deadlineMinutes = 0;
+    expect(gate(ASK)).toMatchObject({ deadlineMs: null });
 
     part.setting.minTokens = 0;
     expect(gate(ASK)).toBeNull();
@@ -158,6 +181,17 @@ describe('autoCompactMainPart', () => {
     part.harness.emit('chat.turnFinished', { sessionId: 's1', how: 'idle' });
 
     expect(part.compacts).toEqual([['s1', 'auto · agents running · 214k']]);
+    expect(part.compactDeadlines).toEqual([600_000]);
+  });
+
+  it('agentWait_DeadlineOff_CompactsWithNoDeadline', () => {
+    const part = startPart();
+    part.setting.deadlineMinutes = 0;
+    part.harness.emit('chat.agentEvent', usageOf(214_000));
+
+    part.flows.set('s1', WAITING_FLOW);
+
+    expect(part.compactDeadlines).toEqual([null]);
   });
 
   it('agentWait_RefusedThenIdle_CompactsAtTheIdle', () => {

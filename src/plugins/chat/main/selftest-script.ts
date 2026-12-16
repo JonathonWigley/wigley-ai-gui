@@ -1686,7 +1686,7 @@ export function chatSelfTestScript(deps: ChatSelfTestDeps): SelfTestScript {
       return null;
     }
     harnesses.list().find(isFakeAgentHarness)?.holdCompactions();
-    return { action: 'compact', reason: FIXTURE_HOLD_REASON };
+    return { action: 'compact', reason: FIXTURE_HOLD_REASON, deadlineMs: null };
   });
 
   async function makeProjects(): Promise<SelfTestProjects> {

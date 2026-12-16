@@ -15,7 +15,12 @@ import {
   withWaitEvent,
 } from './agent-wait';
 import { registerDemoSteps } from './demo-steps';
-import { type LatestUsage, sendGateVerdict, withAgentEvent } from './send-gate';
+import {
+  compactionDeadlineMs,
+  type LatestUsage,
+  sendGateVerdict,
+  withAgentEvent,
+} from './send-gate';
 
 type AutoCompactApi = MainApi<
   typeof autoCompactManifest,
@@ -30,7 +35,9 @@ type AutoCompactApi = MainApi<
 // the next send or process start. It also compacts a session waiting on its
 // subagents through chat's `compact`, asked at each `workflow.flows` change and
 // each `chat.turnFinished`: the flow's turn end folds after chat's idle, and an
-// idle can come after the flow's last change. It registers the auto compact
+// idle can come after the flow's last change. Each compaction carries the
+// `deadlineMinutes` read at its start, past which chat interrupts it. It
+// registers the auto compact
 // demo step's main half, which launches its cold sessions on the demo harness.
 export const autoCompactMainPart: MainPart<typeof autoCompactManifest> = {
   manifest: autoCompactManifest,
@@ -50,7 +57,8 @@ export const autoCompactMainPart: MainPart<typeof autoCompactManifest> = {
         minTokens: api.settings().agentWaitMinTokens,
         phase: waits.get(sessionId),
       });
-      if (reason !== null && chat.compact(sessionId, reason)) {
+      const deadlineMs = compactionDeadlineMs(api.settings().deadlineMinutes);
+      if (reason !== null && chat.compact(sessionId, reason, deadlineMs)) {
         waits = withCompactStarted(waits, sessionId);
       }
     };
@@ -80,6 +88,7 @@ export const autoCompactMainPart: MainPart<typeof autoCompactManifest> = {
       sendGateVerdict(
         latest.get(input.hostSessionId) ?? null,
         api.settings().minTokens,
+        compactionDeadlineMs(api.settings().deadlineMinutes),
         input.text,
         input.now,
       ),

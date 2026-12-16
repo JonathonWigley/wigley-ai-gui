@@ -82,6 +82,7 @@ import {
   type ResumeSectionRow,
   type ResumeSectionRows,
   type SendGate,
+  type SendGateVerdict,
   type SendPrefix,
   type SessionCloseReason,
   type SessionCompaction,
@@ -655,8 +656,14 @@ export interface ChatSessions {
   // `compaction` shows `reason` from now until the compaction ends, and a
   // message sent meanwhile queues behind it. Returns false, logged, and starts
   // nothing for any other session, during an attach, while a restart starts
-  // its process, or when the process's `compact` throws.
-  compact(sessionId: string, reason: string): boolean;
+  // its process, or when the process's `compact` throws. Past `deadlineMs`
+  // (null: never) a compaction still running is interrupted, and the queue
+  // goes out at its end.
+  compact(
+    sessionId: string,
+    reason: string,
+    deadlineMs: number | null,
+  ): boolean;
   // Adds `section` at the end of the sections `resumeSections` asks. Each call is
   // its own registration, and its handle removes only it; a second `dispose` does
   // nothing.
@@ -866,6 +873,9 @@ interface HeldSession {
   // The reason of the app compaction starting or running, a hold's or
   // `compact`'s, until that compaction ends.
   compactionReason: string | null;
+  // The timer that interrupts the app compaction starting or running once its
+  // deadline passes; null with no deadline set or no app compaction.
+  compactionDeadline: number | null;
   // How the process exited, once its `ended` arrives; a user close logs it.
   exit: { code: number | null; error: string | null } | null;
   // Branch reads started in this row, numbering them; only the latest applies.
@@ -2313,6 +2323,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // only when one ran.
   function forgetCompaction(session: HeldSession) {
     session.compactionReason = null;
+    clearCompactionDeadline(session);
     if (session.slots.info().compaction !== null) {
       setCompaction(session, null);
     }
@@ -2658,6 +2669,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.slots.close();
     held.delete(session.sessionId);
     historyMayBeReadable();
+    clearCompactionDeadline(session);
     forgetRestart(session);
     session.restartedProcessStart = null;
     session.pending.clear();
@@ -3157,6 +3169,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       interruptHold: null,
       isTurnStopped: false,
       compactionReason: null,
+      compactionDeadline: null,
       exit: null,
       branchReads: 0,
       worktreeRoots: [],
@@ -4595,11 +4608,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       followReview(session, queue(session, message).id, review);
       return;
     }
-    const holdReason = askSendGates(session, message);
+    const verdict = askSendGates(session, message);
     const heldRow =
-      holdReason === null
-        ? null
-        : holdForCompaction(session, message, holdReason);
+      verdict === null ? null : holdForCompaction(session, message, verdict);
     if (heldRow !== null) {
       followReview(session, heldRow.id, review);
       return;
@@ -4660,11 +4671,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (head === undefined || waits(session)) {
       return;
     }
-    const holdReason = askSendGates(session, userMessageOf(head));
-    if (holdReason !== null) {
-      setHoldReason(session, head.id, holdReason);
-      log(`send held in ${session.sessionId}: ${holdReason}`);
-      if (startAppCompaction(session, holdReason)) {
+    const verdict = askSendGates(session, userMessageOf(head));
+    if (verdict !== null) {
+      setHoldReason(session, head.id, verdict.reason);
+      log(`send held in ${session.sessionId}: ${verdict.reason}`);
+      if (startAppCompaction(session, verdict.reason, verdict.deadlineMs)) {
         return;
       }
       setHoldReason(session, head.id, null);
@@ -4701,13 +4712,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     save();
   }
 
-  // The first verdict's reason, in registration order; null with no running
-  // process to compact, no verdict, or no host id yet or a clear pending: a
-  // new conversation has nothing to compact.
+  // The first verdict, in registration order; null with no running process
+  // to compact, no verdict, or no host id yet or a clear pending: a new
+  // conversation has nothing to compact.
   function askSendGates(
     session: HeldSession,
     message: UserMessage,
-  ): string | null {
+  ): SendGateVerdict | null {
     const { sessionId, hostId } = session;
     const isNewConversation = hostId === null || session.pendingClear !== null;
     if (session.process === null || isNewConversation) {
@@ -4722,7 +4733,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           now: deps.clock.now(),
         });
         if (verdict !== null) {
-          return verdict.reason;
+          return verdict;
         }
       } catch (error) {
         log(`send gate failed in ${sessionId}: ${errorText(error)}`);
@@ -4736,13 +4747,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   function holdForCompaction(
     session: HeldSession,
     message: OutgoingMessage,
-    reason: string,
+    { reason, deadlineMs }: SendGateVerdict,
   ): QueuedMessage | null {
     const { sessionId } = session;
     const row = appendQueued(session, message, reason);
     save();
     log(`send held in ${sessionId}: ${reason}`);
-    if (!startAppCompaction(session, reason)) {
+    if (!startAppCompaction(session, reason, deadlineMs)) {
       session.rowOrders.delete(row.id);
       setQueued(
         session,
@@ -4754,9 +4765,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     return row;
   }
 
-  // Asks the process for a compaction under `reason`; false, logged, when
-  // `compact` throws.
-  function startAppCompaction(session: HeldSession, reason: string): boolean {
+  // Asks the process for a compaction under `reason`, armed to be interrupted
+  // past `deadlineMs` (null: never); false, logged, when `compact` throws.
+  function startAppCompaction(
+    session: HeldSession,
+    reason: string,
+    deadlineMs: number | null,
+  ): boolean {
     session.compactionReason = reason;
     session.isOnlyAppCompaction = true;
     try {
@@ -4769,7 +4784,41 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       );
       return false;
     }
+    armCompactionDeadline(session, deadlineMs);
     return true;
+  }
+
+  // A compaction that hangs would hold every queued row, mail included, until
+  // the harness gives up on its own, which has taken hours: past the deadline
+  // chat interrupts it as a user's skip does, and its end writes the queue.
+  function armCompactionDeadline(
+    session: HeldSession,
+    deadlineMs: number | null,
+  ) {
+    clearCompactionDeadline(session);
+    if (deadlineMs === null) {
+      return;
+    }
+    session.compactionDeadline = deps.timers.set(() => {
+      session.compactionDeadline = null;
+      const isCompacting =
+        session.compactionReason !== null ||
+        session.slots.info().compaction !== null;
+      if (held.get(session.sessionId) !== session || !isCompacting) {
+        return;
+      }
+      log(
+        `compaction in ${session.sessionId} passed its ${deadlineMs} ms deadline: interrupting it`,
+      );
+      skipCompaction(session);
+    }, deadlineMs);
+  }
+
+  function clearCompactionDeadline(session: HeldSession) {
+    if (session.compactionDeadline !== null) {
+      deps.timers.clear(session.compactionDeadline);
+      session.compactionDeadline = null;
+    }
   }
 
   // Why `compact` starts nothing in `session` now; null when it can start one.
@@ -4797,14 +4846,18 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // The `compact` export: the compaction shows from the call, so a message
   // sent before the harness reports its start queues behind it.
-  function compact(sessionId: string, reason: string): boolean {
+  function compact(
+    sessionId: string,
+    reason: string,
+    deadlineMs: number | null,
+  ): boolean {
     const session = held.get(sessionId);
     const refusal = compactRefusal(session);
     if (session === undefined || refusal !== null) {
       log(`compact for session ${sessionId} ignored: ${refusal}`);
       return false;
     }
-    if (!startAppCompaction(session, reason)) {
+    if (!startAppCompaction(session, reason, deadlineMs)) {
       return false;
     }
     log(`compacting ${sessionId}: ${reason}`);
@@ -6433,7 +6486,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // the queue's first message at once, unless a user's interrupt holds the
   // queue.
   function startRestartCompaction(session: HeldSession, run: RestartRun) {
-    if (!startAppCompaction(session, RESTART_COMPACTION_REASON)) {
+    if (!startAppCompaction(session, RESTART_COMPACTION_REASON, null)) {
       addNotice(session, restartCompactionFailedText('not started'), 'error');
       log(`session ${session.sessionId} restart compaction not started`);
       forgetRestart(session);
