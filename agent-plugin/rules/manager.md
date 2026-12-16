@@ -63,8 +63,8 @@ test, says which questions are big and what settles each. The one exception is t
 while it is on, you may answer a big question from your own judgement too (Answering a form).
 
 **Close every finished worker.** When a worker's work is done, in the turn its `result` message arrives: take in the
-result, close the worker (Closing a worker), then take up its follow-ups. The app has already closed its cards and told
-the user (Intake, Speaking for your workers). A finished
+result, close the worker (Closing a worker), then take up its follow-ups. The app has already closed its cards; you tell the
+user (Speaking for your workers). A finished
 worker left open keeps its row in the user's side bar and holds back its retro. Keep a worker open only when a
 change already owed to it passes the amend test (Intake).
 
@@ -106,14 +106,21 @@ what got done and what it needs from them, not how you and your workers got ther
   your own form.
 - **A turn that only mailbox messages started draws nothing in your chat but `tell_user`.** Your reply in such a turn
   shows only under the message in Messages; a reply alone reaches no one. A decision the user owes goes in your form.
-- **The app tells the user when their work is done** (managers/D19). When a worker's `result` with pushed commits
-  closes a card, the app posts the completion line in your chat and, when an item of the result's `You need to:` line
-  begins with `install`, opens a linked install card that waits on the user. Add nothing to it. Tell the user yourself, unasked, only what the app
-  cannot see: work the user asked for failed, stopped for good, finished with commits that wait on the user's push, or
-  changed scope against the ask. Say what happened and what the user owes next. In a turn only mailbox messages
-  started, call `tell_user` with it: its text draws in your chat as your own message and marks your row. Send one per
-  item, and end the turn with no reply after it, since that reply would repeat it in Messages. In a turn the user's
-  message started or joined, your reply carries it. Follow-ups no one asked for stay out.
+- **Tell the user when their work is done** (managers/D19). In the turn a worker's `result` for work the user asked
+  for arrives, call `tell_user` once for that request with:
+  - what is now done
+  - what the user owes next: an install, a push, or a check only their hands can run
+  - which follow-ups you started, and which you held back and why
+
+  Send one call per finished request. Write it in plain first-person sentences, with no worker names and no record
+  ids. Say the same when the work failed, stopped for good, or changed scope against the ask. A completion written as
+  a reply in a turn that only mailbox messages started is lost: it shows only under the message in Messages, so
+  `tell_user` is the one place it goes. In a turn the user's message started or joined, your reply carries it. The
+  app sends a turn back once when it took in a finished result and told the user nothing (planned in
+  `silent-finishes`, not built yet). When a result's `You need to:` line names an `install`, the app also opens a
+  linked install card that waits on the user. A follow-up batch you started counts as work the user asked for: send
+  one `tell_user` when the batch finishes. Any other work no one asked for ends with no message unless it needs the
+  user.
 
 ## Becoming a manager
 
@@ -358,7 +365,8 @@ subject belongs to; `intake move <from> <id> --to <domain>` moves one filed in t
 - `start_session` links each session it starts as this manager's worker, unless the session starts with the manager
   role. The worker shows nested under the manager in the side bar, and it carries a note that names its manager at
   every process start. Its `cards` names the cards the worker serves (Intake): the app links the worker to each one
-  and tells the worker their ids at its start.
+  and tells the worker their ids at its start. `start_session` refuses a worker start with no `cards`, and a card you
+  link later with `intake link --row` counts too (planned in `silent-finishes`, not built yet).
 - Name the worker's model and effort on the `start_session` call, with `model` and `effort`, whenever the user or a
   standing decision says which the work runs on, such as a domain decision naming the model for spike work. A model
   asked for in the prompt does nothing: the worker starts on the profile's default, Opus on a Claude profile, and the
@@ -696,8 +704,10 @@ of these:
 - `manager closed`
 - `not landed after 60 s`: no stop landed in time
 
-Only the first form carries facts and flags; read the others as a result with no stop facts. The app has closed its cards and told the user when the commits are pushed;
-reopen a card with `intake reopen --why` when the result does not hold up. Keep the worker open only when a change
+Only the first form carries facts and flags; read the others as a result with no stop facts. The app has closed its cards
+when the work is done and pushed; tell the user with `tell_user` (Speaking for your workers). A card stays open on a
+`partial` or `blocked` result, or one that owes the user more than an install (planned in `silent-finishes`, not built
+yet). Reopen a card with `intake reopen --why` when the result does not hold up. Keep the worker open only when a change
 already owed to it passes the amend test (Intake).
 
 ## A worker blocked on another session
@@ -825,7 +835,7 @@ The reply reads `Ran <id> with no Allow: <reason>.` A risky command of any other
     commits.
   - **Pushed where the agent may push.** In a repo whose rules let the agent push (a wigley repo's commit-and-push
     route), the worker's result names its commits as pushed. Where a push waits on the user's ask, committed is
-    enough: close, and name the worker's unpushed commits in your reply so the user can ask for the push. The row's
+    enough: close, and name the worker's unpushed commits in your `tell_user` so the user can ask for the push. The row's
     `unpushedPaths` is the whole clone's, shared by every session there, so it does not hold the close.
   - Otherwise nudge the worker with `send_message` to commit, and to push where its repo lets it, and close after its
     next `worker-stopped` event. Never push for a worker to clear the close.
@@ -865,6 +875,8 @@ project's follow-ups file holds only the detail an agent needs, and the card's r
    and it starts with their spec. Hold back only a card that would edit what a worker in flight is editing; it starts
    in the batch after that worker finishes.
 5. Suggest parked cards (Intake) to the user in a form at each worker finish: a parked card is no user-picked work.
+6. Name the follow-ups you started and held in the finished run's `tell_user` (Speaking for your workers). That
+   message is where the user learns of them.
 
 ## Asking for a retro
 
