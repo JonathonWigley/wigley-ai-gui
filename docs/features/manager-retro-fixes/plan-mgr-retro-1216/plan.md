@@ -186,6 +186,7 @@ Review base: 34e0d9952
 - Review 9: notesSubmitted publishes only notes that differ from the draft the form opened with · main agent
 ### Review rounds
 - Round 1 · implementation review at 747fd1695 · 5 lanes · NEEDS FIXES · 26 findings (report scratchpad review-747fd1695.md); open items take the recommendation (repo takes every recommendation); 7 (retro M24) → follow-up per plan Out of scope; 8 moot after the rebase keeps software-factory/followups.md; 6 applied at push
+- Fix cycle 1 range app e34d4016c..101b2b8eb + ai 6b7e82394: risk High (forms release keeps saved review, notes publish rule, result hold per turn, mailbox suffix routing); re-review: correctness on e3f709340, 80c4e0efd, 101b2b8eb
 ### Test gate
 
 ## Hand-off
