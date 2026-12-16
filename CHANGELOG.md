@@ -6,14 +6,14 @@ changes for the user.
 
 ## Unreleased
 
-### Changed
-
-- A worker's stall past `managers.stallMinutes` no longer wakes its manager: it leads the manager's next turn.
-- A manager's review reminder now waits while the manager's own subagents or background tasks run, and comes at the first turn end with none running.
-
 ### Added
 
-- A worker that keeps working on its own subagents or background tasks after 3 flagged stops in a row (failing checks, a deleted or skipped test, or a stop the gate let through) now wakes its manager; the new `managers.flaggedWakeStreak` setting sets the count, 0 for never.
+- A worker whose turn ends flagged while it still waits on its own subagents or background tasks, after 3 flagged run-ending stops in a row (failing checks, a deleted or skipped test, or a stop the gate let through), now wakes its manager; the new `managers.flaggedWakeStreak` setting sets the count, 0 for never.
+
+### Changed
+
+- A worker's stall past `managers.stallMinutes` now leads its manager's next turn instead of waking it, except once per wait when the worker made no commit since its last stop.
+- A manager's review reminder now waits while the manager's own subagents or background tasks run, and comes once none run: at its next turn end, when they finish while it is idle, or when its process ends.
 
 ## 1.101.0 — 2026-12-16
 

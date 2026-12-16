@@ -1622,7 +1622,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       flows,
       mailbox,
       title: titleOf,
-      isBusy: (rowId) => (chatSessions.get(rowId)?.background ?? 0) > 0,
+      chatSessions,
       now: () => services.clock.now(),
       log,
     });

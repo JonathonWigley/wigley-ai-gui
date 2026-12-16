@@ -123,6 +123,8 @@ export type EventData =
   | {
       kind: 'worker-stalled';
       worker: StoppedWorker;
+      // The stall wakes the manager: the worker's first stall of a wait with no commit since its last stop.
+      needsManager: boolean;
       minutes: number;
       running: number;
     }

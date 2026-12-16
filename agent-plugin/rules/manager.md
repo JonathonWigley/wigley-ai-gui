@@ -649,8 +649,8 @@ workflow, then the last lines of its reply:
 - `worker-stopped`: `Worker "<title>" (row <id>, project <project>) finished its turn.`
 - `worker-ended`: `… its process ended.`
 - `worker-stalled`: a wait past the app's stall time (the `managers.stallMinutes` setting), ending `… waits past the
-  stall time.`, with a line saying how long it has waited and on how many. It leads your next turn. Look at what it
-  waits on before nudging it.
+  stall time.`, with a line saying how long it has waited and on how many. Look at what it waits on before nudging
+  it.
 
 **Which stops wake you.** A worker ends each run with a terminal action: a `result`, `blocker` or `question` to you, an
 open form, or its plan held for your review. Each of those reaches you on its own path, and the app has already moved
@@ -661,10 +661,13 @@ starting you at rest:
 - a `worker-stopped` from a worker that went silent: its run ended with no terminal action after its own stop gate
   nudged it twice
 - a `worker-ended` from a process that died mid-turn; a process that rests after a terminal action is recorded
-- a `worker-stopped` from a worker that still waits on its own subagents or background tasks after 3 flagged stops in
-  a row (the `managers.flaggedWakeStreak` setting)
+- a flagged `worker-stopped` with no terminal action from a worker that still waits on its own subagents or background
+  tasks, after 3 flagged run-ending stops in a row (the `managers.flaggedWakeStreak` setting)
+- the first `worker-stalled` of a wait in which the worker made no commit since its last stop, with the line `It has
+  made no commit since its last stop.`
 
-A `worker-stopped` from a worker that waits on its own work, and every `worker-stalled`, lead your next turn.
+Any other `worker-stopped` from a worker that waits on its own work, and any other `worker-stalled`, lead your next
+turn.
 
 A turn that wrote no new reply, with no message sent to the worker since its last event, sends no second event.
 

@@ -1,5 +1,6 @@
 import type { PluginLog } from '../../../contracts/log';
 import type { KeyedSlotReader } from '../../../contracts/state';
+import type { ChatSessionInfo } from '../../chat/contract';
 import type { HeldRound } from '../../forms/contract';
 import type { MailboxMainExports } from '../../mailbox/contract';
 import { isHeldForReview, type SessionFlow } from '../../workflow/contract';
@@ -12,8 +13,9 @@ export interface ReviewReminderDeps {
   flows: KeyedSlotReader<SessionFlow>;
   mailbox: Pick<MailboxMainExports, 'send'>;
   title(rowId: string): string;
-  // Whether the manager's own subagents or background tasks still run: its reminder waits for a turn end with none.
-  isBusy(rowId: string): boolean;
+  // Each row's chat session; its `background` (the session's own subagents and background tasks still running) holds
+  // a manager's reminder until a turn end, or a drop to 0 at idle, with none.
+  chatSessions: KeyedSlotReader<ChatSessionInfo>;
   // The clock's epoch ms, read when the reminder is made and when a manager's turn starts.
   now(): number;
   log: PluginLog;
@@ -196,8 +198,8 @@ function stageKey(managerId: string, workerId: string, heldAt: number): string {
 // `stage-held` for any other. A process end (`rested`) forgets the turn. Reminded forms and stages live in memory,
 // each dropped once it leaves `held` or `flows`, so a round that comes back, a stage held again, or a hold that moves
 // to another manager, is named again; a send that fails forgets its keys, so the next turn end or change sends them
-// again. While a manager's own subagents or background tasks run, nothing is sent to it: the turn their end starts
-// sends what is due at its own end.
+// again. While a manager's own subagents or background tasks run, nothing is sent to it: what is due goes at the first
+// turn end with none running, when the last of them ends while the manager is idle, or when its process ends.
 export function createReviewReminder(deps: ReviewReminderDeps): {
   started(event: { sessionId: string }): void;
   finished(event: {
@@ -210,7 +212,7 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
   seed(): void;
   dispose(): void;
 } {
-  const { held, flows, log } = deps;
+  const { held, flows, chatSessions, log } = deps;
   const createdAt = deps.now();
   const remindedForms = new Set<string>();
   const remindedStages = new Set<string>();
@@ -218,6 +220,8 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
   const lastFinished = new Map<string, number>();
   // Each manager's latest turn start, epoch ms.
   const turnStarts = new Map<string, number>();
+  // The managers whose turn started with no end heard since.
+  const inTurn = new Set<string>();
   // Each stage held before the reminder was made, by `stageKey`: whether its hand-off was taken in when first seen.
   const earlierRunHolds = new Map<string, boolean>();
   let seeded = false;
@@ -287,8 +291,17 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
     );
   };
 
-  const remindDue = (managerId: string, rules: StageRules): void => {
-    if (deps.isBusy(managerId)) {
+  // Whether the manager's own subagents or background tasks still run.
+  const isBusy = (managerId: string): boolean =>
+    (chatSessions.get(managerId)?.background ?? 0) > 0;
+
+  // Sends what is due for `managerId` by `rules`, unless its own work still runs and `evenIfBusy` is not set.
+  const remindDue = (
+    managerId: string,
+    rules: StageRules,
+    evenIfBusy = false,
+  ): void => {
+    if (!evenIfBusy && isBusy(managerId)) {
       return;
     }
     const forms = dueForms(
@@ -382,18 +395,45 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
     noteEarlierRunHolds();
     remindChanged();
   });
+  // A manager idle after a turn end whose own work has just all ended gets what that turn end held back.
+  const sessionsHeard = chatSessions.on((rowId, session) => {
+    const lastTurn = lastFinished.get(rowId);
+    const isIdleWithNoneRunning =
+      lastTurn !== undefined &&
+      !inTurn.has(rowId) &&
+      (session?.background ?? 0) === 0 &&
+      deps.isManager(rowId);
+    if (isIdleWithNoneRunning) {
+      remindDue(rowId, {
+        lastTurn,
+        lostBefore: turnStarts.get(rowId) ?? null,
+        earlierRun: seeded,
+      });
+    }
+  });
 
   return {
     started({ sessionId }) {
       if (deps.isManager(sessionId)) {
         turnStarts.set(sessionId, deps.now());
+        inTurn.add(sessionId);
       }
     },
     finished({ sessionId, how, turn }) {
+      inTurn.delete(sessionId);
       if (!deps.isManager(sessionId)) {
         return;
       }
       if (how === 'rested') {
+        // An ended process runs nothing of its own, so what its last turn end held back goes now.
+        const lastTurn = lastFinished.get(sessionId);
+        if (lastTurn !== undefined) {
+          remindDue(
+            sessionId,
+            { lastTurn, lostBefore: null, earlierRun: seeded },
+            true,
+          );
+        }
         lastFinished.delete(sessionId);
         return;
       }
@@ -426,6 +466,7 @@ export function createReviewReminder(deps: ReviewReminderDeps): {
     dispose() {
       heldHeard.dispose();
       flowsHeard.dispose();
+      sessionsHeard.dispose();
     },
   };
 }

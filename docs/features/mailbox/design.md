@@ -134,8 +134,8 @@ A pure policy decides, per kind and recipient, how a message is delivered:
 
 | Delivery | Kinds | What happens |
 |---|---|---|
-| `interrupt` | `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `worker-stopped` and `worker-ended` (when it needs the manager), `form-handoff`, `review-reminder`, `stage-held`, `stage-sent-back`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list` | into the running turn; at idle, sent at once; on a resting row, its process is started with the message as the next prompt |
-| `next-turn` | `note`, `worker-stalled`, `role-changed`, `link-changed`, `standing-changed`, `domain-pending`, `card-refused`, `ledger-unreadable`, `worker-stopped` and `worker-ended` (when it needs nothing) | leads the recipient's next turn, whatever starts it; never starts a turn |
+| `interrupt` | `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `worker-stalled`, `worker-stopped` and `worker-ended` (when it needs the manager), `form-handoff`, `review-reminder`, `stage-held`, `stage-sent-back`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list` | into the running turn; at idle, sent at once; on a resting row, its process is started with the message as the next prompt |
+| `next-turn` | `note`, `role-changed`, `link-changed`, `standing-changed`, `domain-pending`, `card-refused`, `ledger-unreadable`, `worker-stalled`, `worker-stopped` and `worker-ended` (when it needs nothing) | leads the recipient's next turn, whatever starts it; never starts a turn |
 | `record` | `progress`, `stage-released` | kept in the log and shown to the user; never delivered to the agent |
 
 A message its sender marks `important` is delivered as `interrupt` whatever its kind, to its recipient and to the
@@ -156,16 +156,17 @@ for review. The policy reads one field, the event's `data.needsManager`, which m
 
 - `worker-stopped` needs the manager when the turn ended, its own stop gate having let it through, with no terminal
   action and nothing of the worker's own still running, or when the worker's own subagents or background tasks still
-  run after as many flagged stops in a row as the `managers.flaggedWakeStreak` setting (3 by default, 0 for never;
-  managers/D58). Every other `worker-stopped` is `next-turn`: it leads the manager's next turn, beside the card the
+  run, the stop is flagged and has no terminal action, and it follows as many flagged run-ending stops in a row as the
+  `managers.flaggedWakeStreak` setting (3 by default, 0 for never; managers/D58). Every other `worker-stopped` is `next-turn`: it leads the manager's next turn, beside the card the
   board already moved, and never starts one. The stall timer still turns a long wait on the worker's own subagents or
   background tasks into a `worker-stalled` event (R26.3, managers/D6).
 - `worker-ended` needs the manager when the process died mid-turn with no terminal action in that turn; one that died
   after a terminal action is `next-turn`.
-- `worker-stalled` is always `next-turn`: a wait asks nothing of the manager at once (managers/D58).
+- `worker-stalled` needs the manager once per wait, at the first stall mark where the worker made no commit since its
+  last stop, so the turn its held stops lead does come; every other one is `next-turn` (managers/D58).
 
-A `review-reminder` is `interrupt`, and managers sends it only when it is due: at a manager's turn end where none of
-the manager's own subagents or background tasks still run (`docs/features/managers/design.md` § The reminder).
+A `review-reminder` is `interrupt`, and managers sends it only when it is due: none of the manager's own subagents or
+background tasks still run (`docs/features/managers/design.md` § The reminder).
 
 The terminal action reaches the manager on its own path: a `result`, `blocker` or `question` is `interrupt` itself, so
 it starts a resting manager, and a plan hold sends `stage-held`. In 3 days managers took 98 worker-stop wakes for $27,

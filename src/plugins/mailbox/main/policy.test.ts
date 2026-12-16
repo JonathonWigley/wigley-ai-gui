@@ -21,6 +21,16 @@ function endedData(needsManager: boolean): EventData {
   };
 }
 
+function stalledData(needsManager: boolean): EventData {
+  return {
+    kind: 'worker-stalled',
+    worker: stoppedWorker('row-w1'),
+    needsManager,
+    minutes: 30,
+    running: 1,
+  };
+}
+
 describe('deliveryOf', () => {
   it.each<{
     kind: MailKind;
@@ -75,7 +85,18 @@ describe('deliveryOf', () => {
       data: endedData(false),
       expected: 'next-turn',
     },
-    { kind: 'worker-stalled', copy: false, expected: 'next-turn' },
+    {
+      kind: 'worker-stalled',
+      copy: false,
+      data: stalledData(false),
+      expected: 'next-turn',
+    },
+    {
+      kind: 'worker-stalled',
+      copy: false,
+      data: stalledData(true),
+      expected: 'interrupt',
+    },
     { kind: 'form-handoff', copy: false, expected: 'interrupt' },
     { kind: 'review-reminder', copy: false, expected: 'interrupt' },
     { kind: 'role-changed', copy: false, expected: 'next-turn' },

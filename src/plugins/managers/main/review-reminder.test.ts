@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSlotStore } from '../../../shared/state/slot-store';
+import type { ChatSessionInfo } from '../../chat/contract';
 import { formsHeldSlot, type HeldRound } from '../../forms/contract';
 import type { SendResult } from '../../mailbox/contract';
 import {
@@ -121,6 +122,22 @@ function reminded(
 function startReminder(options: { rejects?: number } = {}) {
   const managers = new Set(['m', 'n']);
   const busy = new Set<string>();
+  const sessionListeners = new Set<
+    (rowId: string, session: ChatSessionInfo | undefined) => void
+  >();
+  const sessionOf = (rowId: string): ChatSessionInfo =>
+    ({ background: busy.has(rowId) ? 1 : 0 }) as ChatSessionInfo;
+  // Marks `rowId`'s own work as running or ended, telling the reminder as chat's slot would.
+  const setBusy = (rowId: string, isBusy: boolean): void => {
+    if (isBusy) {
+      busy.add(rowId);
+    } else {
+      busy.delete(rowId);
+    }
+    for (const listener of sessionListeners) {
+      listener(rowId, sessionOf(rowId));
+    }
+  };
   const store = createSlotStore(() => undefined);
   const held = store.publish(formsHeldSlot);
   const flows = store.publish(workflowFlowsSlot);
@@ -152,7 +169,14 @@ function startReminder(options: { rejects?: number } = {}) {
       },
     },
     title: (rowId) => TITLES[rowId] ?? rowId,
-    isBusy: (rowId) => busy.has(rowId),
+    chatSessions: {
+      get: (rowId) => sessionOf(rowId),
+      all: () => new Map([...busy].map((rowId) => [rowId, sessionOf(rowId)])),
+      on: (listener) => {
+        sessionListeners.add(listener);
+        return { dispose: () => sessionListeners.delete(listener) };
+      },
+    },
     now: () => now,
     log: (line) => lines.push(line),
   });
@@ -160,7 +184,7 @@ function startReminder(options: { rejects?: number } = {}) {
     held,
     flows,
     managers,
-    busy,
+    setBusy,
     sent,
     lines,
     start: (sessionId: string, at: number) => {
@@ -290,16 +314,40 @@ describe('createReviewReminder', () => {
     {
       given:
         "turn 4 ends while the manager's own work runs, turn 5 ends with none: sent at turn 5",
-      run: async ({ held, busy, finish }) => {
+      run: async ({ held, setBusy, start, finish }) => {
         held.set('w', [round('r1', 4)]);
-        busy.add('m');
+        setBusy('m', true);
         await finish('m', 4);
         held.set('w', [round('r1', 4), round('r2', 4)]);
         await flush();
-        busy.delete('m');
+        start('m', CREATED + 1);
+        setBusy('m', false);
         await finish('m', 5);
       },
       sent: [reminded('m', [due('r1', 'w'), due('r2', 'w')])],
+    },
+    {
+      given:
+        "turn 4 ends while the manager's own work runs, which ends at idle: sent then",
+      run: async ({ held, setBusy, finish }) => {
+        held.set('w', [round('r1', 4)]);
+        setBusy('m', true);
+        await finish('m', 4);
+        setBusy('m', false);
+        await flush();
+      },
+      sent: [reminded('m', [due('r1', 'w')])],
+    },
+    {
+      given:
+        "turn 4 ends while the manager's own work runs, then its process ends: sent then",
+      run: async ({ held, setBusy, finish, rested }) => {
+        held.set('w', [round('r1', 4)]);
+        setBusy('m', true);
+        await finish('m', 4);
+        await rested('m', 5);
+      },
+      sent: [reminded('m', [due('r1', 'w')])],
     },
     {
       given: 'a hold no turn took in',

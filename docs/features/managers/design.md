@@ -672,8 +672,9 @@ row shows it. The demo step's managers are not chat-only.
   `"<heading>" from <worker title> (round_id <id>)`, joined with `; `. A form is named again only after it left
   `forms.held` and came back, after its reminder failed to send, or when its hold moved to another manager; a turn end
   with no newly unreviewed hold sends nothing. Nothing is sent while the manager's own subagents or background tasks
-  run (chat's `ChatSessionInfo.background` above 0), since the reminder wakes it: the turn their finish starts sends
-  what is due at its end (managers/D58).
+  run (chat's `ChatSessionInfo.background` above 0), since the reminder wakes it (managers/D58): what is due goes at
+  the first turn end with none running, when the count drops to 0 while the manager is idle after a turn end, or when
+  its process ends.
 - **The reminder's stages**: the same `review-reminder` event also names the manager's held stages
   (`§ The plan-ready hold`): its `data.stages` holds `{ workerRowId, stage, subject }` per stage, `rounds` is `[]` when
   only stages are due, and one message carries both paragraphs when both are due. A stage is due once per hold, keyed
@@ -889,14 +890,16 @@ each event is delivered (§ Delivery there).
     `interrupt`, so it starts a resting manager.
   - A turn end while the worker's own subagents or background tasks run (chat's
     `ChatSessionInfo.background` above 0) needs nothing: that wait ends in a turn of the worker's own, whose end is
-    heard. The one exception is a worker whose `flagged` streak has reached the `managers.flaggedWakeStreak` setting
-    (3 by default, 0 for never): its waiting stop needs the manager, since a worker failing its checks while it
-    starts more work needs a look now (managers/D58).
+    heard. The one exception: a waiting stop that is flagged itself, has no terminal action, and follows a `flagged`
+    streak of run-ending stops at the `managers.flaggedWakeStreak` setting or past it (3 by default, 0 for never)
+    needs the manager (managers/D58). A waiting stop neither adds to nor resets the streak: its checks wait for the
+    test gate by design, so a flag there alone is expected.
   - A turn end whose mail to the manager could not be read (the read failed or took over 5 s): the run's terminal
     action is unknown, so the `worker-stopped` leads the manager's next turn and never starts one. It names no
     terminal action and its body adds `Mail not read: <reason>.`
   - `worker-ended`: a process that died mid-turn with no terminal action wakes the manager (`interrupt`); any other
-    process end leads its next turn. `worker-stalled` is `next-turn` (managers/D58).
+    process end leads its next turn. `worker-stalled` is `next-turn`, except the stall mark below that wakes the
+    manager once per wait (managers/D58).
 - **Why so few wakes**: in 3 days managers took 98 worker-stop wakes for $27; 89 needed nothing, at $0.20–0.30 each,
   since manager contexts run 150–175k (R46.4; R26.3 found the same shape earlier at lower cost). A stop that moves a
   card tells the manager nothing the board does not already show. The mailbox's policy delivers each kind
@@ -906,7 +909,10 @@ each event is delivered (§ Delivery there).
   background task such as a dev server — is still heard within that time of the wait's start. At its time a worker in
   a turn is left to that turn's end and the timer armed again; a worker idle and still waiting gets a
   `worker-stalled` event, `… waits past the stall time.`, with a line naming the minutes since the wait began and how
-  many subagents or tasks still run, and the timer is armed again for the next mark; a worker whose wait ended with no
+  many subagents or tasks still run, and the timer is armed again for the next mark. Each mark reads the worker's
+  commits since its last `worker-stopped` whose facts were read; the first mark of a wait that finds none wakes the
+  manager (`data.needsManager`, the body adding `It has made no commit since its last stop.`), so the turn the held
+  stops lead does come, and a failed or timed-out read wakes nothing. A worker whose wait ended with no
   turn after it gets its `worker-stopped` event then. A turn end that is not held, its process end, its close and its
   clear drop the timer.
 - **Repeats are skipped**: a `worker-stopped` or `worker-stalled` event that would repeat the worker's last one to the

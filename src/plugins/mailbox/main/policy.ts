@@ -51,7 +51,9 @@ export function isProcessScoped(message: MailMessage): boolean {
 function needsManager(message: MailMessage): boolean {
   const { data } = message;
   const isWorkerStop =
-    data?.kind === 'worker-stopped' || data?.kind === 'worker-ended';
+    data?.kind === 'worker-stopped' ||
+    data?.kind === 'worker-ended' ||
+    data?.kind === 'worker-stalled';
   return isWorkerStop && data.needsManager;
 }
 

@@ -214,8 +214,8 @@ describe('stopReportText', () => {
 });
 
 // A send, as [its recipients, its kind, its body, and what the event adds: whether a `worker-stopped` or
-// `worker-ended` needs the manager, what ended the run and what a `worker-stopped` waits on, or how long a
-// `worker-stalled` waited and on how much].
+// `worker-ended` needs the manager, what ended the run and what a `worker-stopped` waits on, or whether a
+// `worker-stalled` needs the manager, how long it waited and on how much].
 type SendCall = [string, MailKind, string, Record<string, unknown> | null];
 
 function callOf(request: SendRequest): SendCall {
@@ -230,7 +230,11 @@ function callOf(request: SendRequest): SendCall {
   } else if (data?.kind === 'worker-ended') {
     detail = { needsManager: data.needsManager, terminal: data.terminal };
   } else if (data?.kind === 'worker-stalled') {
-    detail = { minutes: data.minutes, running: data.running };
+    detail = {
+      needsManager: data.needsManager,
+      minutes: data.minutes,
+      running: data.running,
+    };
   }
   return [request.to.join(','), request.kind, request.body, detail];
 }
@@ -1068,7 +1072,7 @@ describe('createStopReports', () => {
   // is watched past that mark.
   it.each([
     {
-      given: 'the worker still waits',
+      given: 'the worker still waits, with no commit since its last stop',
       backgroundAtStallTime: 1,
       before: 'nothing',
       sends: [
@@ -1078,9 +1082,27 @@ describe('createStopReports', () => {
           stopReportText({
             ...BASE_REPORT,
             how: 'stalled',
+            stall: { minutes: 30, running: 1, wakes: true },
+          }),
+          { needsManager: true, minutes: 30, running: 1 },
+        ],
+      ] as SendCall[],
+      timers: 1,
+    },
+    {
+      given: 'the worker still waits, with a commit since its last stop',
+      backgroundAtStallTime: 1,
+      before: 'committed',
+      sends: [
+        [
+          'row-m',
+          'worker-stalled',
+          stopReportText({
+            ...BASE_REPORT,
+            how: 'stalled',
             stall: { minutes: 30, running: 1 },
           }),
-          { minutes: 30, running: 1 },
+          { needsManager: false, minutes: 30, running: 1 },
         ],
       ] as SendCall[],
       timers: 1,
@@ -1139,6 +1161,16 @@ describe('createStopReports', () => {
     if (row.before === 'turn started') {
       fake.activity = 'working';
     }
+    if (row.before === 'committed') {
+      fake.facts = {
+        roots: [
+          rootFacts(APP, {
+            commits: [{ sha: 'abc1234', subject: 'Work', pushed: false }],
+          }),
+        ],
+        checks: [],
+      };
+    }
     if (row.before === 'form opened') {
       fake.held = [HELD_ROUND];
     }
@@ -1170,8 +1202,11 @@ describe('createStopReports', () => {
     await flush();
     fake.now = NOW + 30 * 60_000;
 
+    // Each mark's commit read settles before the next, so no read's deadline fires with a stall timer.
     fireTimers();
+    await flush();
     fireTimers();
+    await flush();
     fake.background = 0;
     fireTimers();
     await flush();
@@ -1185,7 +1220,7 @@ describe('createStopReports', () => {
           'worker-stopped',
           { needsManager: false, terminal: null, waitingOn: 'own-work' },
         ],
-        ['worker-stalled', { minutes: 30, running: 2 }],
+        ['worker-stalled', { needsManager: true, minutes: 30, running: 2 }],
         [
           'worker-stopped',
           { needsManager: true, terminal: null, waitingOn: null },
@@ -1560,47 +1595,75 @@ describe('createStopReports', () => {
     );
   });
 
-  // Breaks if a turn end that waits on own work wakes the manager before the flagged streak reaches the
-  // `flaggedWakeStreak` setting, stays held once it has, or wakes when the setting is 0.
+  // Breaks if a turn end that waits on own work wakes the manager before the run-ending flagged streak reaches the
+  // `flaggedWakeStreak` setting, stays held once it has while flagged itself, wakes when it passes its own checks, when
+  // its run already sent a terminal action, or when the setting is 0, or if a waiting stop moves the streak.
   it.each([
     {
       given: 'two flagged stops',
       flaggedStops: 2,
       wakeStreak: 3,
-      wakes: false,
+      waiting: { checks: 'failed' as const, question: false },
+      expected: { needsManager: false, terminal: null },
     },
     {
       given: 'three flagged stops',
       flaggedStops: 3,
       wakeStreak: 3,
-      wakes: true,
+      waiting: { checks: 'failed' as const, question: false },
+      expected: { needsManager: true, terminal: null },
+    },
+    {
+      given: 'three flagged stops, the waiting stop passing',
+      flaggedStops: 3,
+      wakeStreak: 3,
+      waiting: { checks: 'passed' as const, question: false },
+      expected: { needsManager: false, terminal: null },
+    },
+    {
+      given: 'three flagged stops, the waiting run sent a question',
+      flaggedStops: 3,
+      wakeStreak: 3,
+      waiting: { checks: 'failed' as const, question: true },
+      expected: {
+        needsManager: false,
+        terminal: { on: 'question', message: 41 },
+      },
     },
     {
       given: 'three flagged stops, wake off',
       flaggedStops: 3,
       wakeStreak: 0,
-      wakes: false,
+      waiting: { checks: 'failed' as const, question: false },
+      expected: { needsManager: false, terminal: null },
     },
   ])(
     'finished_WaitingAfterFlaggedStops_WakesAtTheStreak: $given',
     async (row) => {
-      const { reports, sends, fake } = reportsFixture();
+      const { reports, sends, requests, fake } = reportsFixture();
       fake.flaggedWakeStreak = row.wakeStreak;
-      fake.facts = testsFacts('failed');
 
       for (let index = 0; index <= row.flaggedStops; index++) {
+        const isWaiting = index === row.flaggedStops;
         fake.entries = [
           { ...assistant(MAIN_AGENT_ID, 'Done.'), id: `reply-${index}` },
         ];
-        fake.background = index === row.flaggedStops ? 2 : 0;
+        fake.background = isWaiting ? 2 : 0;
+        fake.facts = testsFacts(isWaiting ? row.waiting.checks : 'failed');
+        fake.mail =
+          isWaiting && row.waiting.question
+            ? [workerMail('question', NOW)]
+            : [];
         reports.finished(WORKER_IDLE);
         await flush();
       }
 
-      expect(sends().at(-1)?.[3]).toEqual({
-        needsManager: row.wakes,
-        terminal: null,
-        waitingOn: 'own-work',
+      expect({
+        detail: sends().at(-1)?.[3],
+        flagged: eventFacts(requests[requests.length - 1]).flagged,
+      }).toEqual({
+        detail: { ...row.expected, waitingOn: 'own-work' },
+        flagged: row.flaggedStops,
       });
     },
   );
