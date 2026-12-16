@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.92.0 — 2026-12-15
+
 ### Removed
 
 - A form no longer draws the "Posts as you" line under a choice that approves an action; picking that choice still posts the approval as before.
