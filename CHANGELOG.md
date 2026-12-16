@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.102.0 — 2026-12-16
+
 ### Added
 
 - A worker whose turn ends flagged while it still waits on its own subagents or background tasks, after 3 flagged run-ending stops in a row (failing checks, a deleted or skipped test, or a stop the gate let through), now wakes its manager; the new `managers.flaggedWakeStreak` setting sets the count, 0 for never.
