@@ -1,6 +1,6 @@
 # 02 — Decisions re-pinned after a compaction
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · crosses chat's compaction events, the mailbox's delivery and the managers turn lifecycle
 Wave: 1 · Depends on: none

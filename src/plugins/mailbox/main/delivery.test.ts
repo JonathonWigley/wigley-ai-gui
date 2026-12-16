@@ -535,9 +535,10 @@ describe('createDeliveryQueue', () => {
     expect(delivery.written()).toEqual(['1 returned']);
   });
 
-  // Breaks if role, link or standing notes reach a new process, whose
-  // instructions carry them, whatever started it, or are dropped at a write
-  // into a running one or from a lead already in flight. `started` fires the transport's
+  // Breaks if role, link, standing or decisions notes reach a new process,
+  // whose instructions carry them or which reads them itself, whatever started
+  // it, or are dropped at a write into a running one or from a lead already in
+  // flight. `started` fires the transport's
   // process start before or after the lead is read.
   it.each<{
     name: string;
@@ -552,11 +553,12 @@ describe('createDeliveryQueue', () => {
       state: 'idle',
       via: 'lead',
       started: 'before-lead',
-      carried: [4],
+      carried: [5],
       written: [
         `1 dropped ${NEW_PROCESS_REASON}`,
         `2 dropped ${NEW_PROCESS_REASON}`,
         `3 dropped ${NEW_PROCESS_REASON}`,
+        `4 dropped ${NEW_PROCESS_REASON}`,
       ],
     },
     {
@@ -564,38 +566,39 @@ describe('createDeliveryQueue', () => {
       state: 'idle',
       via: 'lead',
       started: 'after-lead',
-      carried: [1, 2, 3, 4],
+      carried: [1, 2, 3, 4, 5],
       written: [],
     },
     {
       name: 'a lead into an idle row',
       state: 'idle',
       via: 'lead',
-      carried: [1, 2, 3, 4],
+      carried: [1, 2, 3, 4, 5],
       written: [],
     },
     {
       name: 'an interrupt starting a resting row',
       state: 'resting',
       via: 'interrupt',
-      carried: [4, 5],
+      carried: [5, 6],
       written: [
         `1 dropped ${NEW_PROCESS_REASON}`,
         `2 dropped ${NEW_PROCESS_REASON}`,
         `3 dropped ${NEW_PROCESS_REASON}`,
-        `4 delivered ${TURN}`,
+        `4 dropped ${NEW_PROCESS_REASON}`,
         `5 delivered ${TURN}`,
+        `6 delivered ${TURN}`,
       ],
     },
     {
       name: 'an interrupt into an idle row',
       state: 'idle',
       via: 'interrupt',
-      carried: [1, 2, 3, 4, 5],
-      written: [1, 2, 3, 4, 5].map((id) => `${id} delivered ${TURN}`),
+      carried: [1, 2, 3, 4, 5, 6],
+      written: [1, 2, 3, 4, 5, 6].map((id) => `${id} delivered ${TURN}`),
     },
   ])(
-    'drops role, link and standing notes only at $name',
+    'drops role, link, standing and decisions notes only at $name',
     async ({ state, via, started, carried, written }) => {
       const delivery = startQueue();
       delivery.fake.state = state;
@@ -603,6 +606,7 @@ describe('createDeliveryQueue', () => {
         'role-changed',
         'link-changed',
         'standing-changed',
+        'decisions-pinned',
         'note',
       ];
       if (via === 'interrupt') {

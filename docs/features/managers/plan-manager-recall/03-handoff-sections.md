@@ -1,6 +1,6 @@
 # 03 — Presenter route hand-off sections
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · adds the `PresenterSection` contract that 04 consumes, with an async wait and an abort lifecycle across a
 hold that can end or move

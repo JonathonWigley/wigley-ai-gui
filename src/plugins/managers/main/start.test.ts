@@ -1132,6 +1132,9 @@ const passedDownArgs = (node: string) => [
   '--brief',
 ];
 
+// A domain's `decision show` args for its decisions in force.
+const decisionsArgs = (domain: string) => ['show', domain, '--brief'];
+
 const STANDING_ARGS = ownArgs('harness');
 
 // A node's `decision worker-rules` args.
@@ -1291,6 +1294,15 @@ function standingNotesMailed(part: Part): [string, string][] {
     .mailed()
     .flatMap(([to, kind, body]) =>
       kind === 'standing-changed' ? [[to, body] as [string, string]] : [],
+    );
+}
+
+// Each decisions pin the fake mailbox took, as [to, body].
+function decisionPinsMailed(part: Part): [string, string][] {
+  return part
+    .mailed()
+    .flatMap(([to, kind, body]) =>
+      kind === 'decisions-pinned' ? [[to, body] as [string, string]] : [],
     );
 }
 // What the part tells the domain's watchers: `managers.domainPending`, each `domain-pending` event as [to, body] with
@@ -4062,6 +4074,92 @@ describe('managersMainPart', () => {
     ]);
   });
 
+  // Breaks if a manager's finished compaction goes without its domains' decisions in force, read through their own
+  // source, or a failed, interrupted or replayed compaction, or a worker's, sends them.
+  it.each<{
+    case: string;
+    rowId: string;
+    outcome: 'done' | 'failed' | 'interrupted';
+    replayed: boolean;
+    mailed: [string, unknown][];
+  }>([
+    {
+      case: 'done on a manager',
+      rowId: 'm',
+      outcome: 'done',
+      replayed: false,
+      mailed: [
+        [
+          'm',
+          expect.stringContaining(`Decisions in force (tiki-smash)\n${OWN_T}`),
+        ],
+      ],
+    },
+    {
+      case: 'failed',
+      rowId: 'm',
+      outcome: 'failed',
+      replayed: false,
+      mailed: [],
+    },
+    {
+      case: 'interrupted',
+      rowId: 'm',
+      outcome: 'interrupted',
+      replayed: false,
+      mailed: [],
+    },
+    {
+      case: 'replayed',
+      rowId: 'm',
+      outcome: 'done',
+      replayed: true,
+      mailed: [],
+    },
+    {
+      case: 'a worker',
+      rowId: 'w',
+      outcome: 'done',
+      replayed: false,
+      mailed: [],
+    },
+  ])(
+    'decisionPins_CompactionEnded_PinsAManagersDecisions ($case)',
+    async (test) => {
+      const part = await startPart({
+        rows: ROWS,
+        roles: { m: 'manager', p: 'manager' },
+        file: JSON.stringify(TWO_MANAGERS),
+      });
+      await flush();
+      scriptTreeDecisions(part);
+      part.harness.processes.script(
+        'decision',
+        decisionsArgs('tiki-smash'),
+        exitedZero(`${OWN_T}\n`),
+      );
+      await scriptTree(part, TIKI_TREE);
+      for (const rowId of ['m', 'w']) {
+        part.chatSessions.set(rowId, { running: true } as ChatSessionInfo);
+      }
+
+      await part.emit('chat.agentEvent', {
+        sessionId: test.rowId,
+        event: {
+          type: 'compactionEnded',
+          at: 0,
+          trigger: 'app',
+          outcome: test.outcome,
+          beforeTokens: null,
+          durationMs: null,
+        },
+        replayed: test.replayed,
+      });
+
+      expect(decisionPinsMailed(part)).toEqual(test.mailed);
+    },
+  );
+
   // Breaks if the notes' wiring counts a row attached to a process no `chat.processStarted` announced as a process this
   // app run started, so its first read after an app restart is worded as a change.
   it('notes_AttachedProcess_FirstReadIsWordedAsAReread', async () => {
@@ -4212,6 +4310,8 @@ describe('managersMainPart', () => {
         ownArgs('managers'),
         passedDownArgs('managers'),
         ownArgs('tiki-smash'),
+        decisionsArgs('managers'),
+        decisionsArgs('tiki-smash'),
         workerRulesArgs('managers'),
         workerRulesArgs('tiki-smash'),
       ]
@@ -4321,8 +4421,8 @@ describe('managersMainPart', () => {
     );
   });
 
-  // Breaks if a manager renamed to its domain's title waits for a file change before its standing instructions and
-  // worker rules are read, or a row change reads them again.
+  // Breaks if a manager renamed to its domain's title waits for a file change before its standing instructions,
+  // decisions in force and worker rules are read, or a row change reads them again.
   it('ensure_RunsAfterRename', async () => {
     const part = await startPart({
       rows: ROWS,
@@ -4337,6 +4437,7 @@ describe('managersMainPart', () => {
       stderr: '',
       timedOut: false,
     });
+    processes.script('decision', decisionsArgs('harness'), exitedZero(''));
     processes.script(
       'decision',
       workerRulesArgs('harness'),
@@ -4354,11 +4455,15 @@ describe('managersMainPart', () => {
       processes.runs
         .filter(({ command }) => command === 'decision')
         .map(({ args }) => args),
-    ).toEqual([STANDING_ARGS, workerRulesArgs('harness')]);
+    ).toEqual([
+      STANDING_ARGS,
+      decisionsArgs('harness'),
+      workerRulesArgs('harness'),
+    ]);
   });
 
-  // Breaks if a row tagged as the manager of a known domain waits for a file change before its standing instructions
-  // and worker rules are read.
+  // Breaks if a row tagged as the manager of a known domain waits for a file change before its standing instructions,
+  // decisions in force and worker rules are read.
   it('ensure_RunsAtATag', async () => {
     const part = await startPart({ rows: ROWS });
     await flush();
@@ -4369,6 +4474,7 @@ describe('managersMainPart', () => {
       stderr: '',
       timedOut: false,
     });
+    processes.script('decision', decisionsArgs('harness'), exitedZero(''));
     processes.script(
       'decision',
       workerRulesArgs('harness'),
@@ -4383,7 +4489,11 @@ describe('managersMainPart', () => {
       processes.runs
         .filter(({ command }) => command === 'decision')
         .map(({ args }) => args),
-    ).toEqual([STANDING_ARGS, workerRulesArgs('harness')]);
+    ).toEqual([
+      STANDING_ARGS,
+      decisionsArgs('harness'),
+      workerRulesArgs('harness'),
+    ]);
   });
 
   // Breaks if a manager no charter names is not told, told twice in one spell, or missing from the slot.

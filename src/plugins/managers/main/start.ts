@@ -85,6 +85,7 @@ import {
   COMPLETION_CHECK_HOOK,
   createCompletionCheck,
 } from './completion-check';
+import { createDecisionPins, DECISIONS_IN_FORCE } from './decision-pins';
 import { registerDemoSteps } from './demo-steps';
 import { createDomainBlocks, type DomainBlocks } from './domain-blocks';
 import {
@@ -478,7 +479,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     // Each node's standing instructions as last read: `standing` for a node a manager owns, `passedDown` for an
     // ancestor of a manager's domain that it does not own. A change reaches each running manager through
-    // `standingNotes`. Each owned domain's research index as last read, which nothing pushes to a running session.
+    // `standingNotes`. Each owned domain's decisions in force as last read, which `decisionPins` sends a manager after
+    // its compaction. Each owned domain's research index as last read, which nothing pushes to a running session.
     // Each node's worker rules as last read, owned or not, whose change reaches each running worker through
     // `linkNotes`.
     const standing = createDomainBlocks({
@@ -486,6 +488,11 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
       source: STANDING_INSTRUCTIONS,
       changed: () => standingNotes.check(),
+    });
+    const decisionsInForce = createDomainBlocks({
+      processes,
+      log,
+      source: DECISIONS_IN_FORCE,
     });
     const passedDown = createDomainBlocks({
       processes,
@@ -712,6 +719,17 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
     });
 
+    const decisionPins = createDecisionPins({
+      mailbox,
+      isManager: isRealManager,
+      domainsOf: realDomainsOf,
+      blockOf: (domain) => decisionsInForce.textOf(domain),
+      isRead: (domain) => decisionsInForce.isRead(domain),
+      processRuns,
+      title: titleOf,
+      log,
+    });
+
     const linkNotes = createLinkNotes({
       mailbox,
       state: () => real,
@@ -916,6 +934,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const ensureManagerNodes = (): void => {
       const nodes = realManagerNodes();
       standing.ensure(nodes.owned);
+      decisionsInForce.ensure(nodes.owned);
       passedDown.ensure(nodes.passedDown);
       researchIndex.ensure(nodes.owned);
       workerRulesBlocks.ensure(allNodesOf(nodes));
@@ -1019,6 +1038,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         // again; a manager's chain may change with no block changing, so its workers' rules are checked here too.
         const nodes = realManagerNodes();
         standing.refresh(nodes.owned);
+        decisionsInForce.refresh(nodes.owned);
         passedDown.refresh(nodes.passedDown);
         researchIndex.refresh(nodes.owned);
         workerRulesBlocks.refresh(allNodesOf(nodes));
@@ -1557,6 +1577,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         linkNotes.forget(sessionId);
         roleNotes.forget(sessionId);
         standingNotes.forget(sessionId);
+        decisionPins.forget(sessionId);
         changeCards(sessionId, { kind: 'closed' });
         cardSync.forget(sessionId);
         const ending =
@@ -1591,11 +1612,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     api.events.on('chat.sessionClosed', closed);
 
     // A row whose process ended rests, and its next process start carries its current note, role and standing
-    // instructions: the mailbox drops the `link-changed`, `role-changed` and `standing-changed` mail it still owes the
-    // row at that start, and here what the row was told of its link and its standing instructions is forgotten and a
-    // tag's note still reading its rules is dropped. Heard as the row's `chat.session` turning from running, which chat
-    // writes at every process end, one with no host session id included and a clear's old process too. A clear's fresh
-    // process hears what changes after it starts, so `chat.sessionCleared` forgets nothing.
+    // instructions: the mailbox drops the `link-changed`, `role-changed`, `standing-changed` and `decisions-pinned` mail
+    // it still owes the row at that start, and here what the row was told of its link and its standing instructions,
+    // and its turn state, are forgotten and a tag's note still reading its rules is dropped. Heard as the row's
+    // `chat.session` turning from running, which chat writes at every process end, one with no host session id included
+    // and a clear's old process too. A clear's fresh process hears what changes after it starts, so `chat.sessionCleared`
+    // forgets nothing.
     const runningRows = new Set<string>();
     for (const [rowId, session] of chatSessions.all()) {
       if (session.running) {
@@ -1612,6 +1634,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         linkNotes.forget(rowId);
         roleNotes.forget(rowId);
         standingNotes.forget(rowId);
+        decisionPins.forget(rowId);
       }
     });
 
@@ -1923,6 +1946,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       stopGate.note(sessionId, { type: 'turnStarted' });
       reports.started(sessionId);
       reminder.started({ sessionId });
+      decisionPins.turnStarted(sessionId);
       changeCards(sessionId, { kind: 'turnStarted' });
     });
     api.events.on('chat.messageSent', ({ sessionId }) => {
@@ -1935,6 +1959,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         stopGate.note(sessionId, { type: 'agentEvent', event });
         if (event.type === 'toolFinished') {
           followFormWithUser(sessionId);
+        }
+        if (event.type === 'compactionEnded' && event.outcome === 'done') {
+          decisionPins.compacted(sessionId);
         }
       }
     });
@@ -1955,6 +1982,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       runStarts.turnFinished(event.sessionId);
       reminder.finished(event);
       managerControls.finished(event);
+      decisionPins.turnFinished(event.sessionId);
     });
     const forgetTurns = ({ sessionId }: { sessionId: string }): void => {
       reports.forget(sessionId);
@@ -2255,6 +2283,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         writer.dispose();
         researchWatch.dispose();
         standing.dispose();
+        decisionsInForce.dispose();
         passedDown.dispose();
         researchIndex.dispose();
         workerRulesBlocks.dispose();

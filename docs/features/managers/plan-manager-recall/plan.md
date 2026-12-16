@@ -140,7 +140,7 @@ Boundary rules: forms never imports managers. The app names no user path (`npm r
 Critical path: 02 → 04 → 05 → 06 → 07
 
 ### Wave 1
-- [ ] [decision search and the shared word ranking](01-decision-search.md)
+- [x] [decision search and the shared word ranking](01-decision-search.md)
 - [ ] [Decisions re-pinned after a compaction](02-decision-pins.md)
 - [ ] [Presenter route hand-off sections](03-handoff-sections.md)
 
@@ -159,11 +159,16 @@ Critical path: 02 → 04 → 05 → 06 → 07
 
 ## Run log
 
-Review base: <sha, written by wigley:make at preflight>
+Review base: 06ea25f9d
 
 ### Groups
+- 01 · hard · ai 64b1e4b51 · diff read: Produces present (search subcommand, word_search names); research --help and a live decision search over managers run; tests written, run at the test gate · concerns: research now imports word_search at module load, so hook fails if tools/word-search is missing (README lines 22/144 promise hook needs no shared module); verify-gates.py names still resolve
 ### Contract changes
 ### Rulings
+- Review base for ai worktree is 1e048f2c3 (branch manager-recall); app rebased onto local wake-triage tip 353428eaa since wake-triage is not yet on origin/main — main agent
+- premise moved lines for 02–06 come from wake-triage's 5 commits (policy.ts worker-stalled delivery, manifest flaggedWakeStreak, start.ts isBusy wiring, stop-reports streak wake); read by diff, each a line shift beside the tasks' lines with no premise made false, so no fresh premise reader ran; each implementer re-checks its rows before its first edit — main agent
+- negative --limit refused through InputError (exit 2), checked before the stopwords check — group 01 · group 01
+- show and search share print_records; show output unchanged — group 01 · group 01
 ### Review rounds
 ### Test gate
 

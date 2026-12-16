@@ -1,6 +1,6 @@
 # 01 — decision search and the shared word ranking
 
-Status: not started
+Status: done
 Type: Batch
 Rung: hard · adds the CLI contract that 04 consumes and moves a shared module out of `research`
 Wave: 1 · Depends on: none
@@ -98,3 +98,5 @@ module)"
 | `python3 -m unittest discover -s <tool>/tests` runs each tool's tests (Done when, corrected from pytest) | ai@main | tree | holds | `wigley-agents/tools/research/README.md` 166, `wigley-agents/tools/decision/README.md` 472 |
 
 ## Proof
+
+Commit ai 64b1e4b51 · proof: diff read: Produces present (search subcommand, word_search names); research --help and a live decision search over managers run; tests written, run at the test gate · concerns: research now imports word_search at module load, so hook fails if tools/word-search is missing (README lines 22/144 promise hook needs no shared module); verify-gates.py names still resolve
