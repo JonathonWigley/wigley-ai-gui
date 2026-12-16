@@ -103,7 +103,7 @@ import {
   previewRoundType,
 } from './preview/layout-preview';
 import { PREVIEW_ROUND_ARGS } from './preview/preview-round';
-import { withResearchRequired } from './research-required';
+import { researchRequired } from './research-required';
 import { createReviewHold, ownerTitle } from './review';
 import { createReviewTools } from './review-tools';
 import { approvedActionsOfRecord, recommendedBody } from './round';
@@ -173,7 +173,7 @@ const ASK_ROUND_RULES: readonly AskRoundRule[] = [
 // through `withRoundCards`, which writes each shown round's cards into
 // `cards`; `forms` is
 // that service behind the load wait, the layout check, the ask_round rules
-// (ASK_ROUND_RULES) and the research check for an owner whose rounds `hold`
+// (ASK_ROUND_RULES) and the research rule for an owner whose rounds `hold`
 // holds for review; `agents` is the service
 // before they wrap it, for the review tools and `hasOpenForm`. Only the
 // agents' service wakes a session chat owns, so only its rounds return at
@@ -339,14 +339,13 @@ function createForms(
   // restore reopens them: a restored session's round would wait otherwise.
   const ready = Promise.all([loaded, chat.restored()]).then(() => undefined);
   return {
-    forms: withResearchRequired(
-      withAskRoundRules(
-        withKnownLayouts(afterLoad(ready, agentsService), kinds, layoutNames),
-        kinds,
-        ASK_ROUND_RULES,
-      ),
+    forms: withAskRoundRules(
+      withKnownLayouts(afterLoad(ready, agentsService), kinds, layoutNames),
       kinds,
-      (owner) => hold.reviewsFormsOf(owner),
+      (owner) => [
+        researchRequired(kinds, () => hold.reviewsFormsOf(owner)),
+        ...ASK_ROUND_RULES,
+      ],
     ),
     agents: agentsService,
     hold,

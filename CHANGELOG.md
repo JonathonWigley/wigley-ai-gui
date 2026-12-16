@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- A malformed `ask_round` item now reports every bad field at once, not only its first, and a missing-research refusal arrives in the same numbered list as the other rules' refusals.
+
 ## 1.96.2 — 2026-12-16
 
 ### Fixed

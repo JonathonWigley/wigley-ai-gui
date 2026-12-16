@@ -201,12 +201,15 @@ describe('parseRound violations', () => {
   it.each<{ case: string; args: unknown; lines: string[] }>([
     {
       case: 'two questions',
-      args: { heading: 'H', questions: [{ title: '' }, { title: '' }] },
+      args: {
+        heading: 'H',
+        questions: [question({ title: '' }), question({ title: '' })],
+      },
       lines: ['Question 1: ', 'Question 2: '],
     },
     {
       case: 'a bad heading and a bad question',
-      args: { heading: '', questions: [{ title: '' }] },
+      args: { heading: '', questions: [question({ title: '' })] },
       lines: ['heading must be', 'Question 1: '],
     },
     {
@@ -220,6 +223,91 @@ describe('parseRound violations', () => {
     expect(text).toContain(`${lines.length} problems:`);
     lines.forEach((line, i) => {
       expect(text).toMatch(new RegExp(`^${i + 1}\\. .*${line}`, 'm'));
+    });
+  });
+
+  // Breaks if an item stops at its first bad field, or a field that depends on
+  // a bad one (recommend on choices) is reported on top of it.
+  it.each<{ case: string; args: unknown; lines: string[] }>([
+    {
+      case: 'a question with three bad fields',
+      args: {
+        heading: 'H',
+        questions: [question({ title: '', rationale: ' ', recommend: 9 })],
+      },
+      lines: [
+        'Question 1: title must',
+        'Question 1: rationale must',
+        'Question 1: .*recommend was 9',
+      ],
+    },
+    {
+      case: 'a question with an unknown field and a bad one',
+      args: {
+        heading: 'H',
+        questions: [question({ extra: 1, context: '' })],
+      },
+      lines: ['Question 1: unknown field', 'Question 1: context must'],
+    },
+    {
+      case: 'a question missing a field and a bad one',
+      args: {
+        heading: 'H',
+        questions: [
+          Object.fromEntries(
+            Object.entries(question({ title: '' })).filter(
+              ([key]) => key !== 'rationale',
+            ),
+          ),
+        ],
+      },
+      lines: ['Question 1: missing rationale', 'Question 1: title must'],
+    },
+    {
+      case: 'a question whose bad choices leave recommend unchecked',
+      args: {
+        heading: 'H',
+        questions: [question({ choices: ['A'], context: '' })],
+      },
+      lines: ['Question 1: context must', 'Question 1: has 1 choice'],
+    },
+    {
+      case: 'a memory review with two bad fields',
+      args: {
+        heading: 'H',
+        memory_reviews: [memoryReview({ title: '', rule: '' })],
+      },
+      lines: ['Memory review 1: title must', 'Memory review 1: rule must'],
+    },
+    {
+      case: 'a finding with two bad fields',
+      args: {
+        heading: 'H',
+        findings: [
+          {
+            title: '',
+            origin: 'caused',
+            severity: 'important',
+            impact: '',
+            finding: 'The cache keeps entries after a reload.',
+            proof: '- `cache.ts:40` never clears',
+            choices: [
+              { text: 'Fix it', reason: 'One line.', action: 'fix_now' },
+              { text: 'Later', reason: 'Rare.', action: 'follow_up' },
+            ],
+            recommend: 1,
+            recommend_action: 'fix_now',
+          },
+        ],
+      },
+      lines: ['Finding 1: title must', 'Finding 1: impact must'],
+    },
+  ])('lists every bad field of $case', ({ args, lines }) => {
+    const text = roundError(args);
+
+    expect(text).toContain(`${lines.length} problems:`);
+    lines.forEach((line, i) => {
+      expect(text).toMatch(new RegExp(`^${i + 1}\\. ${line}`, 'm'));
     });
   });
 

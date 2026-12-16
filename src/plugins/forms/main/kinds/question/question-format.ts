@@ -23,6 +23,7 @@ import {
   eitherList,
   fieldsMissing,
   fieldsOutside,
+  ItemErrors,
   ITEM_LAYOUT_SCHEMA,
   MIN_CHOICES,
   parseLayoutField,
@@ -435,43 +436,89 @@ function parseQuestion(item: unknown, at: RoundItemPath): Question {
   const missing = fieldsMissing(item, QUESTION_FIELDS).filter(
     (field) => !(field === 'summary' && hasLegacySummary),
   );
+  const errors = new ItemErrors(missing);
   if (missing.length > 0) {
-    throw new RoundError({
-      path: at,
-      problem: `missing ${missing.join(', ')}.`,
-      detail:
-        'All six fields are required: title, summary, context, choices, ' +
-        'recommend, rationale.',
-    });
+    errors.add(
+      new RoundError({
+        path: at,
+        problem: `missing ${missing.join(', ')}.`,
+        detail:
+          'All six fields are required: title, summary, context, choices, ' +
+          'recommend, rationale.',
+      }),
+    );
   }
   const extra = fieldsOutside(item, QUESTION_KNOWN_FIELDS);
   if (extra.length > 0) {
-    throw new RoundError({
-      path: at,
-      problem: `unknown field(s) ${extra.join(', ')}.`,
-      detail:
-        'The form draws the not-applicable control and the Notes box ' +
-        'itself; do not describe them.',
-    });
+    errors.add(
+      new RoundError({
+        path: at,
+        problem: `unknown field(s) ${extra.join(', ')}.`,
+        detail:
+          'The form draws the not-applicable control and the Notes box ' +
+          'itself; do not describe them.',
+      }),
+    );
   }
-  const title = requireText(item.title, 'title', at);
-  const summary = requireText(
-    hasSummary ? item.summary : item[LEGACY_SUMMARY_FIELD],
-    'summary',
-    at,
+  // Each field read says whether it held, so a field that rests on another
+  // is read only when that one held.
+  const text = (field: string, value: unknown) =>
+    errors.read(field, '', () => requireText(value, field, at));
+  const held = (read: () => void): boolean => {
+    const before = errors.count;
+    read();
+    return errors.count === before;
+  };
+  let title = '';
+  let summary = '';
+  let context = '';
+  let rationale = '';
+  let choices: string[] = [];
+  let recommend = 0;
+  let approves: Question['approves'] = [];
+  let layout: string | null = null;
+  const titleHeld = held(() => (title = text('title', item.title)));
+  const summaryHeld = held(
+    () =>
+      (summary = text(
+        'summary',
+        hasSummary ? item.summary : item[LEGACY_SUMMARY_FIELD],
+      )),
   );
-  const context = requireText(item.context, 'context', at);
-  const rationale = requireText(item.rationale, 'rationale', at);
-  const choices = parseChoices(item.choices, at);
-  const recommend = parseRecommend(
-    item.recommend,
-    title,
-    choices.length,
-    'choice',
-    at,
+  const contextHeld = held(() => (context = text('context', item.context)));
+  held(() => (rationale = text('rationale', item.rationale)));
+  const choicesHeld = held(
+    () =>
+      (choices = errors.read('choices', [], () =>
+        parseChoices(item.choices, at),
+      )),
   );
-  const approves = parseApproves(item, choices.length, at);
-  const layout = parseLayoutField(item, at);
+  const recommendHeld =
+    choicesHeld &&
+    held(
+      () =>
+        (recommend = errors.read('recommend', 0, () =>
+          parseRecommend(
+            item.recommend,
+            titleHeld ? title : '',
+            choices.length,
+            'choice',
+            at,
+          ),
+        )),
+    );
+  const approvesHeld =
+    choicesHeld &&
+    held(
+      () =>
+        (approves = errors.read('approves', [], () =>
+          parseApproves(item, choices.length, at),
+        )),
+    );
+  held(
+    () =>
+      (layout = errors.read('layout', null, () => parseLayoutField(item, at))),
+  );
   const question: Question = {
     title,
     summary,
@@ -485,36 +532,49 @@ function parseQuestion(item: unknown, at: RoundItemPath): Question {
   // Each optional field is set only when sent, so a question without them
   // parses as it did before they existed.
   if (Object.hasOwn(item, KIND_FIELD)) {
-    question.kind = parseKind(item[KIND_FIELD], at);
+    errors.read(KIND_FIELD, undefined, () => {
+      question.kind = parseKind(item[KIND_FIELD], at);
+    });
   }
-  if (Object.hasOwn(item, CHOICE_REASONS_FIELD)) {
-    question.choice_reasons = parseChoiceReasons(
-      item[CHOICE_REASONS_FIELD],
-      choices.length,
-      at,
-    );
+  if (Object.hasOwn(item, CHOICE_REASONS_FIELD) && choicesHeld) {
+    errors.read(CHOICE_REASONS_FIELD, undefined, () => {
+      question.choice_reasons = parseChoiceReasons(
+        item[CHOICE_REASONS_FIELD],
+        choices.length,
+        at,
+      );
+    });
   }
-  if (Object.hasOwn(item, SETTLE_AUDIT_FIELD)) {
-    question.settle_audit = parseSettleAudit(
-      item[SETTLE_AUDIT_FIELD],
-      choices.length,
-      recommend,
-      at,
-    );
+  if (Object.hasOwn(item, SETTLE_AUDIT_FIELD) && recommendHeld) {
+    errors.read(SETTLE_AUDIT_FIELD, undefined, () => {
+      question.settle_audit = parseSettleAudit(
+        item[SETTLE_AUDIT_FIELD],
+        choices.length,
+        recommend,
+        at,
+      );
+    });
   }
-  if (Object.hasOwn(item, LOOK_FIELD)) {
-    question.look = parseLook(
-      item[LOOK_FIELD],
-      choices.length,
-      approves,
-      summary,
-      context,
-      at,
-    );
+  const lookReadable =
+    choicesHeld && approvesHeld && summaryHeld && contextHeld;
+  if (Object.hasOwn(item, LOOK_FIELD) && lookReadable) {
+    errors.read(LOOK_FIELD, undefined, () => {
+      question.look = parseLook(
+        item[LOOK_FIELD],
+        choices.length,
+        approves,
+        summary,
+        context,
+        at,
+      );
+    });
   }
   if (Object.hasOwn(item, RESEARCH_FIELD)) {
-    question.research = parseResearch(item[RESEARCH_FIELD], at);
+    errors.read(RESEARCH_FIELD, undefined, () => {
+      question.research = parseResearch(item[RESEARCH_FIELD], at);
+    });
   }
+  errors.throwAny();
   return question;
 }
 

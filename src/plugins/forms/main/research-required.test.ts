@@ -13,8 +13,9 @@ import { memoryReview } from './kinds/memory-review/memory-review.test-support';
 import {
   itemsMissingResearch,
   type MissingResearch,
-  withResearchRequired,
+  researchRequired,
 } from './research-required';
+import { approvalWithoutApproves, withAskRoundRules } from './ask-round-rules';
 import { parseRound } from './round';
 
 useBuiltInFindingOrigins();
@@ -189,7 +190,7 @@ describe('itemsMissingResearch', () => {
 
 const REVIEWED_OWNER = 'row-w';
 
-// `withResearchRequired` over an inner service whose open records its args
+// `researchRequired` over an inner service whose open records its args
 // and answers at once; only REVIEWED_OWNER's rounds are reviewed.
 function wrappedSession(ownerId: string) {
   const opened: unknown[] = [];
@@ -205,10 +206,15 @@ function wrappedSession(ownerId: string) {
       }) as unknown as FormsSession,
     detach: () => {},
   } as FormsService;
-  const session = withResearchRequired(
+  const session = withAskRoundRules(
     inner,
     () => BUILT_IN_KINDS,
-    (owner) => owner === REVIEWED_OWNER,
+    (owner) => [
+      researchRequired(
+        () => BUILT_IN_KINDS,
+        () => owner === REVIEWED_OWNER,
+      ),
+    ],
   ).startSession({
     id: ownerId,
     info: { sessionId: 'host-1', projectDir: '/work' },
@@ -216,7 +222,7 @@ function wrappedSession(ownerId: string) {
   return { session, opened };
 }
 
-describe('withResearchRequired', () => {
+describe('researchRequired', () => {
   // Breaks if the check runs for an owner with no reviewer, reads the host's
   // session id in place of the row id, refuses malformed args instead of
   // passing them on, or lets a question with no research through.
@@ -265,7 +271,7 @@ describe('withResearchRequired', () => {
       args: { heading: 'Pick', questions: 'not a list' },
       problem: null,
     },
-  ])('withResearchRequired_ $case', async ({ ownerId, args, problem }) => {
+  ])('researchRequired_ $case', async ({ ownerId, args, problem }) => {
     const { session, opened } = wrappedSession(ownerId);
 
     const call = session.open(args, null, new AbortController().signal);
@@ -279,5 +285,53 @@ describe('withResearchRequired', () => {
       expect(error).toMatchObject({ path: { at: 'call' }, problem });
       expect(opened).toEqual([]);
     }
+  });
+});
+
+describe('research check beside the ask_round rules', () => {
+  // Breaks if a missing-research error replaces a rule's refusal instead of
+  // joining it, so the caller fixes one of them per round trip.
+  it('reports a missing research and a rule refusal in one error', async () => {
+    const inner = {
+      startSession: () =>
+        ({
+          open: () => Promise.resolve({} as AnswersPayload),
+          collect: () => Promise.resolve({} as AnswersPayload),
+          end: () => {},
+        }) as unknown as FormsSession,
+      detach: () => {},
+    } as FormsService;
+    const session = withAskRoundRules(
+      inner,
+      () => BUILT_IN_KINDS,
+      () => [
+        researchRequired(
+          () => BUILT_IN_KINDS,
+          () => true,
+        ),
+        approvalWithoutApproves,
+      ],
+    ).startSession({
+      id: REVIEWED_OWNER,
+      info: { sessionId: 'host-1', projectDir: '/work' },
+    });
+
+    const caught: unknown = await session
+      .open(
+        {
+          heading: 'Pick',
+          questions: [question({ kind: 'approval', title: 'Ship it' })],
+        },
+        null,
+        new AbortController().signal,
+      )
+      .catch((error: unknown) => error);
+
+    expect(caught).toBeInstanceOf(RoundError);
+    const error = caught as RoundError;
+    expect([error.problem, ...error.also.map((each) => each.problem)]).toEqual([
+      'needs research on question 1 "Ship it", since a reviewer reads this form first.',
+      expect.stringContaining('sent back question 1 "Ship it"'),
+    ]);
   });
 });

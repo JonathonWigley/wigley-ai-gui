@@ -38,17 +38,18 @@ export function itemKey<Item>(
 
 // Rejects, before the service sees the call, an open that a rule refuses: every
 // rule runs, and one error answers the call with all their refusals. Each rule
-// keeps its own memory for the forms session. An open whose args do not parse
-// passes on, so the service words its own error.
+// keeps its own memory for the forms session. `rulesFor` names the rules of
+// the session's owner row. An open whose args do not parse passes on, so the
+// service words its own error.
 export function withAskRoundRules(
   service: FormsService,
   kinds: () => readonly MainItemKind[],
-  rules: readonly AskRoundRule[],
+  rulesFor: (ownerId: string) => readonly AskRoundRule[],
 ): FormsService {
   return {
     startSession: (owner) => {
       const session = service.startSession(owner);
-      const checks = rules.map((rule) => ({
+      const checks = rulesFor(owner.id).map((rule) => ({
         rule,
         memory: new Set<string>(),
       }));

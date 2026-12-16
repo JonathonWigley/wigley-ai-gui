@@ -1,12 +1,8 @@
-import {
-  type FormsService,
-  type MainItemKind,
-  type Round,
-  RoundError,
-} from '../contract';
+import { type MainItemKind, type Round, RoundError } from '../contract';
+import type { AskRoundRule } from './ask-round-rules';
 import { lookOf } from './kinds/question/question-look';
 import { researchKindsOf } from './kinds/research-field';
-import { approvesAnyChoice, itemsOf, parseRound } from './round';
+import { approvesAnyChoice, itemsOf } from './round';
 
 // One item that lacks research; `index` is 1-based among its kind's items.
 export interface MissingResearch {
@@ -38,47 +34,20 @@ export function itemsMissingResearch(
     );
 }
 
-// Rejects, before the service sees the call, an open from an owner whose
-// rounds a reviewer reads first when an item lacks research. An open whose
-// args do not parse passes on, so the service words its own error.
-export function withResearchRequired(
-  service: FormsService,
+// The ask_round rule for an owner whose rounds a reviewer reads first, asked
+// on each call through `isReviewed`: an item that lacks research is sent back,
+// beside every other rule's refusals. Keeps no memory: the item is refused on
+// every send until it carries research.
+export function researchRequired(
   kinds: () => readonly MainItemKind[],
-  reviewsFormsOf: (ownerSessionId: string) => boolean,
-): FormsService {
+  isReviewed: () => boolean,
+): AskRoundRule {
   return {
-    startSession: (owner) => {
-      const session = service.startSession(owner);
-      return {
-        open: (args, toolUseId, signal) => {
-          if (reviewsFormsOf(owner.id)) {
-            const missing = missingResearchOf(kinds(), args);
-            if (missing.length > 0) {
-              return Promise.reject(researchError(missing));
-            }
-          }
-          return session.open(args, toolUseId, signal);
-        },
-        collect: (roundId, signal) => session.collect(roundId, signal),
-        end: () => session.end(),
-      };
+    refusals: (round) => {
+      const missing = isReviewed() ? itemsMissingResearch(kinds(), round) : [];
+      return missing.length === 0 ? [] : [researchError(missing)];
     },
-    detach: () => service.detach(),
   };
-}
-
-// The items of `args` that miss research, or none when `args` do not parse.
-function missingResearchOf(
-  kinds: readonly MainItemKind[],
-  args: unknown,
-): MissingResearch[] {
-  let round: Round;
-  try {
-    round = parseRound(kinds, args);
-  } catch {
-    return [];
-  }
-  return itemsMissingResearch(kinds, round);
 }
 
 function researchError(missing: readonly MissingResearch[]): RoundError {

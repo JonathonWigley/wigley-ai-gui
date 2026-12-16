@@ -295,7 +295,11 @@ function wrapped(
       }) as unknown as FormsSession,
     detach: () => {},
   } as FormsService;
-  const service = withAskRoundRules(inner, () => BUILT_IN_KINDS, rules);
+  const service = withAskRoundRules(
+    inner,
+    () => BUILT_IN_KINDS,
+    () => rules,
+  );
   const start = (id: string) =>
     service.startSession({
       id,

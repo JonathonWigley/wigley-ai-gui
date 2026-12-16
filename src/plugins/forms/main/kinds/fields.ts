@@ -1,4 +1,9 @@
-import { RoundError, type RoundErrorPath } from '../../contract';
+import {
+  combinedRoundError,
+  RoundError,
+  type RoundErrorPath,
+  roundErrorOf,
+} from '../../contract';
 import type { JsonObject } from '../../../../shared/json';
 
 export const MIN_CHOICES = 2;
@@ -119,4 +124,51 @@ export function parseRecommend(
     });
   }
   return raw;
+}
+
+// The bad fields of one item, gathered as its parse goes on so one error
+// names every one. A read that throws a RoundError adds it and gives its
+// fallback; any other throw passes on. A field named missing is not read.
+// A read of a field that depends on another runs only when `count` is what
+// it was before that other was read.
+export class ItemErrors {
+  private readonly errors: RoundError[] = [];
+  private skips = 0;
+
+  constructor(private readonly missing: readonly string[] = []) {}
+
+  // How many reads have failed or been skipped so far.
+  get count(): number {
+    return this.errors.length + this.skips;
+  }
+
+  // Adds an error found by a check that reads no one field.
+  add(error: RoundError): void {
+    this.errors.push(error);
+  }
+
+  read<Value>(field: string, fallback: Value, read: () => Value): Value {
+    if (this.missing.includes(field)) {
+      this.skips += 1;
+      return fallback;
+    }
+    try {
+      return read();
+    } catch (error) {
+      const roundError = roundErrorOf(error);
+      if (roundError === null) {
+        throw error;
+      }
+      this.errors.push(roundError);
+      return fallback;
+    }
+  }
+
+  // Throws every error added, the first with the rest in `also`.
+  throwAny(): void {
+    const combined = combinedRoundError(this.errors);
+    if (combined !== null) {
+      throw combined;
+    }
+  }
 }

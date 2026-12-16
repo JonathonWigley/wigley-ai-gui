@@ -39,6 +39,7 @@ import {
 import {
   fieldsMissing,
   fieldsOutside,
+  ItemErrors,
   ITEM_LAYOUT_SCHEMA,
   parseLayoutField,
   parseRecommend,
@@ -614,56 +615,90 @@ function parseFinding(item: unknown, at: RoundItemPath): Finding {
     });
   }
   const missing = fieldsMissing(item, FINDING_FIELDS);
+  const errors = new ItemErrors(missing);
   if (missing.length > 0) {
-    throw new RoundError({
-      path: at,
-      problem: `missing ${missing.join(', ')}.`,
-      detail: missingFieldsDetail(),
-    });
+    errors.add(
+      new RoundError({
+        path: at,
+        problem: `missing ${missing.join(', ')}.`,
+        detail: missingFieldsDetail(),
+      }),
+    );
   }
   const extra = fieldsOutside(item, KNOWN_FIELDS);
   if (extra.length > 0) {
-    throw new RoundError({
-      path: at,
-      problem: `unknown field(s) ${extra.join(', ')}.`,
-      detail:
-        'The form draws the not-applicable control and the Notes box ' +
-        'itself; do not describe them.',
-    });
+    errors.add(
+      new RoundError({
+        path: at,
+        problem: `unknown field(s) ${extra.join(', ')}.`,
+        detail:
+          'The form draws the not-applicable control and the Notes box ' +
+          'itself; do not describe them.',
+      }),
+    );
   }
-  const spec = parseOrigin(item, at);
-  const severity = parseSeverity(item, spec, at);
-  const title = requireText(item.title, 'title', at);
-  const impact = requireText(item.impact, 'impact', at);
-  const finding = requireText(item.finding, 'finding', at);
-  const proof = parseProof(item, spec, at);
-  const choices = parseChoices(item.choices, spec, at);
-  const recommend_action = parseRecommendAction(
-    item.recommend_action,
-    spec,
-    at,
+  const text = (field: string) =>
+    errors.read(field, '', () => requireText(item[field], field, at));
+  const title = text('title');
+  const impact = text('impact');
+  const finding = text('finding');
+  // The fields an origin's spec shapes are read only once the origin held.
+  const spec = errors.read<FindingOriginSpec | null>('origin', null, () =>
+    parseOrigin(item, at),
   );
-  const actionReasons = parseActionReasons(item, spec, at);
-  const keptInForm = parseKeptInForm(item, at);
-  const recommend = parseFindingRecommend(
-    item,
-    title,
-    choices,
-    recommend_action,
-    at,
+  const originFields =
+    spec === null
+      ? null
+      : {
+          severity: errors.read('severity', null, () =>
+            parseSeverity(item, spec, at),
+          ),
+          proof: errors.read('proof', '', () => parseProof(item, spec, at)),
+          choices: errors.read<FindingChoice[] | null>('choices', null, () =>
+            parseChoices(item.choices, spec, at),
+          ),
+          recommend_action: errors.read<FindingAction | null>(
+            'recommend_action',
+            null,
+            () => parseRecommendAction(item.recommend_action, spec, at),
+          ),
+          actionReasons: errors.read('action_reasons', {}, () =>
+            parseActionReasons(item, spec, at),
+          ),
+        };
+  const keptInForm = errors.read('kept_in_form', undefined, () =>
+    parseKeptInForm(item, at),
   );
-  const layout = parseLayoutField(item, at);
+  const choices = originFields?.choices ?? null;
+  const recommendAction = originFields?.recommend_action ?? null;
+  const recommend =
+    choices !== null && recommendAction !== null
+      ? errors.read('recommend', null, () =>
+          parseFindingRecommend(item, title, choices, recommendAction, at),
+        )
+      : null;
+  const layout = errors.read('layout', null, () => parseLayoutField(item, at));
+  errors.throwAny();
+  // Every null above came with an error, which throwAny threw.
+  if (
+    spec === null ||
+    originFields === null ||
+    choices === null ||
+    recommendAction === null
+  ) {
+    throw new Error('a finding read without an error lacks a field');
+  }
   return {
     title,
     origin: spec.id,
-    severity,
+    severity: originFields.severity,
     impact,
     finding,
-    proof,
+    proof: originFields.proof,
     choices,
     recommend,
-    recommend_action,
-    actionReasons,
+    recommend_action: recommendAction,
+    actionReasons: originFields.actionReasons,
     ...(keptInForm !== undefined ? { keptInForm } : {}),
     layout,
   };

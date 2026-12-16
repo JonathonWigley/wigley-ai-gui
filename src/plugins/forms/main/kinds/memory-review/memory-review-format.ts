@@ -22,6 +22,7 @@ import {
 import {
   fieldsMissing,
   fieldsOutside,
+  ItemErrors,
   ITEM_LAYOUT_SCHEMA,
   parseLayoutField,
   parseRecommend,
@@ -166,40 +167,60 @@ function parseMemoryReview(item: unknown, at: RoundItemPath): MemoryReview {
     });
   }
   const missing = fieldsMissing(item, MEMORY_REVIEW_FIELDS);
+  const errors = new ItemErrors(missing);
   if (missing.length > 0) {
-    throw new RoundError({
-      path: at,
-      problem: `missing ${missing.join(', ')}.`,
-      detail: `Required: ${MEMORY_REVIEW_FIELDS.join(', ')}.`,
-    });
+    errors.add(
+      new RoundError({
+        path: at,
+        problem: `missing ${missing.join(', ')}.`,
+        detail: `Required: ${MEMORY_REVIEW_FIELDS.join(', ')}.`,
+      }),
+    );
   }
   const extra = fieldsOutside(item, MEMORY_REVIEW_KNOWN_FIELDS);
   if (extra.length > 0) {
-    throw new RoundError({
-      path: at,
-      problem: `unknown field(s) ${extra.join(', ')}.`,
-      detail:
-        'The kind draws Keep, Discard and Replace itself; send no choices.',
-    });
+    errors.add(
+      new RoundError({
+        path: at,
+        problem: `unknown field(s) ${extra.join(', ')}.`,
+        detail:
+          'The kind draws Keep, Discard and Replace itself; send no choices.',
+      }),
+    );
   }
-  const title = requireText(item.title, 'title', at);
-  const summary = requireText(item.summary, 'summary', at);
-  const intro = requireText(item.intro, 'intro', at);
-  const rule = requireText(item.rule, 'rule', at);
-  const evidence = parseEvidence(item.evidence, at);
-  const ifDiscarded = requireText(item.if_discarded, 'if_discarded', at);
-  const record = parseRecord(item.record, at);
-  const replacement = optionalText(item, REPLACEMENT_FIELD, at);
-  const sources = optionalText(item, SOURCES_FIELD, at);
-  const recommend = parseRecommend(
-    item.recommend,
-    title,
-    memoryReviewChoices({ replacement }).length,
-    'choice',
-    at,
+  const text = (field: string) =>
+    errors.read(field, '', () => requireText(item[field], field, at));
+  const title = text('title');
+  const summary = text('summary');
+  const intro = text('intro');
+  const rule = text('rule');
+  const evidence = errors.read('evidence', [], () =>
+    parseEvidence(item.evidence, at),
   );
-  const rationale = requireText(item.rationale, 'rationale', at);
-  const layout = parseLayoutField(item, at);
+  const ifDiscarded = text('if_discarded');
+  const record = errors.read('record', '', () => parseRecord(item.record, at));
+  const replacementMark = errors.count;
+  const replacement = errors.read(REPLACEMENT_FIELD, null, () =>
+    optionalText(item, REPLACEMENT_FIELD, at),
+  );
+  // The choices, so the recommend's range, depend on the replacement.
+  const replacementHeld = errors.count === replacementMark;
+  const sources = errors.read(SOURCES_FIELD, null, () =>
+    optionalText(item, SOURCES_FIELD, at),
+  );
+  const recommend = replacementHeld
+    ? errors.read('recommend', 0, () =>
+        parseRecommend(
+          item.recommend,
+          title,
+          memoryReviewChoices({ replacement }).length,
+          'choice',
+          at,
+        ),
+      )
+    : 0;
+  const rationale = text('rationale');
+  const layout = errors.read('layout', null, () => parseLayoutField(item, at));
   const review: MemoryReview = {
     title,
     summary,
@@ -215,8 +236,11 @@ function parseMemoryReview(item: unknown, at: RoundItemPath): MemoryReview {
     layout,
   };
   if (Object.hasOwn(item, RESEARCH_FIELD)) {
-    review.research = parseResearch(item[RESEARCH_FIELD], at);
+    errors.read(RESEARCH_FIELD, undefined, () => {
+      review.research = parseResearch(item[RESEARCH_FIELD], at);
+    });
   }
+  errors.throwAny();
   return review;
 }
 
