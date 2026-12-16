@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.99.1 — 2026-12-16
+
 ### Fixed
 
 - An auto compaction still running after 10 minutes (`auto-compact.deadlineMinutes`) is now stopped, so the messages and mail waiting on it go out instead of waiting hours on a compaction that hangs.
