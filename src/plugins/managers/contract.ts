@@ -142,11 +142,14 @@ export function isOpenState(state: Initiative['state']): boolean {
 // per kind it waits on from the user, `[]` for nothing. `updated` is the tool's ISO time. `rows` are the app rows of
 // the workers linked to it, `until` is `'reset'` on a card parked until the token reset, `origin` is set on a relayed
 // card, and `closed` is the epoch ms of the close that made it done. `unrouted` is true on a captured card one of whose
-// waits entries `isUnroutedWaits`.
+// waits entries `isUnroutedWaits`. `route` is the ledger's route word (`worker`, `follow-up`, …) and `rank` the card's
+// place among its domain's follow-ups, 1 first, each null when the ledger gives none.
 export interface Initiative {
   id: CardId;
   text: string;
   title: string | null;
+  route: string | null;
+  rank: number | null;
   state:
     | 'captured'
     | 'new'

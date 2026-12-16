@@ -34,7 +34,8 @@ export interface DeliveryQueue {
   releaseToNextTurn(rowId: string): void;
   // The row's owed count while held, else null.
   heldCount(rowId: string): number | null;
-  // Takes the owed mail of a row with no transport and no hold, marked `read`.
+  // Takes the owed mail of a row with no transport and no hold, marked `read`,
+  // each `suffix` added under its body.
   read(rowId: string): readonly OwedMail[];
   // Ends a row: its owed mail `dropped` with `reason`, its hold ended.
   drop(rowId: string, reason: string): void;
@@ -106,12 +107,23 @@ function retryWaitMs(returns: number): number {
   return Math.min(FIRST_RETRY_WAIT_MS * 2 ** (returns - 1), MAX_RETRY_WAIT_MS);
 }
 
+// `mail` as its recipient reads it: a `suffix` added under the body after a
+// blank line.
+function suffixed(mail: OwedMail): OwedMail {
+  const { suffix, ...rest } = mail;
+  if (suffix === undefined) {
+    return mail;
+  }
+  const body = `${mail.message.body}\n\n${suffix}`;
+  return { ...rest, message: { ...mail.message, body } };
+}
+
 function outgoing(
   batch: readonly OwedMail[],
   inConversation: ReadonlySet<number>,
 ): OutgoingMail[] {
   return batch.map((mail) => ({
-    ...mail,
+    ...suffixed(mail),
     inConversation: inConversation.has(mail.message.id),
   }));
 }
@@ -467,7 +479,7 @@ export function createDeliveryQueue(
       const taken = row.owed;
       row.owed = [];
       writeReceipts(rowId, taken, 'read');
-      return taken;
+      return taken.map(suffixed);
     },
     drop(rowId, reason) {
       const row = rows.get(rowId);

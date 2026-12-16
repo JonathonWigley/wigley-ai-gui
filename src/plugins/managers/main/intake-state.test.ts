@@ -68,6 +68,8 @@ function initiative(
     origin: null,
     closed: null,
     unrouted: false,
+    route: 'worker',
+    rank: null,
     ...fields,
   };
 }
@@ -627,6 +629,55 @@ describe('readLedgerShow', () => {
           }),
         ],
         [],
+        'managers',
+      ),
+    },
+    {
+      case: 'a follow-up with its rank',
+      stdout: managers([item('I7', { route: 'follow-up', rank: 2 })]),
+      read: shown(
+        [card('I7', { route: 'follow-up', rank: 2 })],
+        [],
+        'managers',
+      ),
+    },
+    {
+      case: 'a missing, null or empty route, or a missing rank, reads null',
+      stdout: managers([
+        item('I7', { route: undefined, rank: undefined }),
+        item('I8', { route: null, rank: null }),
+        item('I9', { route: '' }),
+      ]),
+      read: shown(
+        [
+          card('I7', { route: null }),
+          card('I8', { route: null }),
+          card('I9', { route: null }),
+        ],
+        [],
+        'managers',
+      ),
+    },
+    {
+      case: 'a rank that is no positive whole number reads null',
+      stdout: managers([
+        item('I1', { rank: 0 }),
+        item('I2', { rank: -1 }),
+        item('I3', { rank: 1.5 }),
+        item('I4', { rank: '2' }),
+      ]),
+      read: shown(
+        [card('I1'), card('I2'), card('I3'), card('I4')],
+        [],
+        'managers',
+      ),
+    },
+    {
+      case: 'a route that is no string is skipped',
+      stdout: managers([item('I1', { route: 3 }), item('I2')]),
+      read: shown(
+        [card('I2')],
+        ['items.0.route is not a string or null'],
         'managers',
       ),
     },

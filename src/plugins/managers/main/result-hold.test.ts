@@ -1,0 +1,358 @@
+import { describe, expect, it } from 'vitest';
+import type { Timers } from '../../../contracts/ambient';
+import type { MailKind, MailMessage } from '../../mailbox/contract';
+import type { Initiative, ManagersState } from '../contract';
+import {
+  createResultHold,
+  RESULT_HOLD_CAP_MS,
+  unstartedFollowUps,
+} from './result-hold';
+import { stopBlock } from './stop-reports';
+
+const flush = () => new Promise<void>((settle) => setImmediate(settle));
+
+const REPORT_BLOCK = stopBlock({
+  factLines: ['Checks: tests passed 14:02.'],
+  flagged: false,
+});
+
+const NO_FOLLOW_UPS = 'Follow-ups not started: none';
+
+// Card `id` (`<ledger>/I<n>`), a new follow-up with no rank and no row, `fields` over it.
+function card(id: string, fields: Partial<Initiative> = {}): Initiative {
+  return {
+    id,
+    text: `Request ${id}`,
+    title: null,
+    route: 'follow-up',
+    rank: null,
+    state: 'new',
+    open: true,
+    owner: null,
+    waits: [],
+    updated: '2026-12-16T09:00:00Z',
+    rows: [],
+    until: null,
+    origin: null,
+    closed: null,
+    unrouted: false,
+    ...fields,
+  };
+}
+
+// Message `id` of `kind` from `rowId`'s agent `agentId` to `to`.
+function message(
+  id: number,
+  fields: {
+    rowId?: string;
+    agentId?: string | null;
+    kind?: MailKind;
+    to?: string[];
+  } = {},
+): MailMessage {
+  return {
+    id,
+    from: {
+      agent: {
+        rowId: fields.rowId ?? 'row-w',
+        agentId: fields.agentId ?? null,
+        title: 'Worker',
+      },
+    },
+    to: fields.to ?? ['row-m'],
+    kind: fields.kind ?? 'result',
+  } as unknown as MailMessage;
+}
+
+// Timers over a clock the test moves with `advance`, each running once its time comes.
+function clockTimers() {
+  let now = 0;
+  let nextHandle = 1;
+  const armed = new Map<number, { run: () => void; due: number }>();
+  const timers: Timers = {
+    set: (run, ms) => {
+      armed.set(nextHandle, { run, due: now + ms });
+      return nextHandle++;
+    },
+    clear: (handle) => {
+      armed.delete(handle);
+    },
+  };
+  const advance = (ms: number): void => {
+    now += ms;
+    for (const [handle, timer] of [...armed]) {
+      if (timer.due <= now) {
+        armed.delete(handle);
+        timer.run();
+      }
+    }
+  };
+  return { timers, advance, armed };
+}
+
+// A result hold over a real state of manager `row-m` and its worker `row-w`, cards the test sets, and a mailbox
+// recording each release as [id, suffix].
+function holdFixture() {
+  const fake = {
+    state: {
+      managers: { 'row-m': { answersForms: false } },
+      workers: { 'row-w': 'row-m' },
+      ended: {},
+    } as ManagersState,
+    cards: (): Promise<readonly Initiative[]> => Promise.resolve([]),
+  };
+  const released: [number, string | null][] = [];
+  const clock = clockTimers();
+  const hold = createResultHold({
+    state: () => fake.state,
+    mailbox: {
+      releaseMessage: (id, suffix) => released.push([id, suffix]),
+    },
+    cards: () => fake.cards(),
+    timers: clock.timers,
+    log: () => undefined,
+  });
+  return { hold, fake, released, clock };
+}
+
+describe('createResultHold', () => {
+  // Breaks if a result is let through or released before its turn's stop, the stop block lands on any result but the
+  // last, the order changes, or the block is passed on other than as given.
+  it.each<{ given: string; results: number[]; block: string }>([
+    { given: 'one result and its report', results: [1], block: REPORT_BLOCK },
+    {
+      given: 'two results across a stop the gate blocked',
+      results: [1, 2],
+      block: REPORT_BLOCK,
+    },
+    {
+      given: 'a stop not reported',
+      results: [1],
+      block: stopBlock({ line: 'not reported (held for review)' }),
+    },
+    {
+      given: 'a stall',
+      results: [1],
+      block: stopBlock({ line: 'worker-stalled' }),
+    },
+    {
+      given: 'a process end',
+      results: [1],
+      block: stopBlock({ line: 'worker-ended' }),
+    },
+  ])('stopped_ReleasesTheHeldResults: $given', async ({ results, block }) => {
+    const { hold, released } = holdFixture();
+
+    const taken = results.map((id) => hold.take(message(id)));
+    await flush();
+    const beforeStop = [...released];
+    hold.stopped('row-w', block);
+    await flush();
+
+    expect({ taken, beforeStop, released }).toEqual({
+      taken: results.map(() => true),
+      beforeStop: [],
+      released: results.map((id, index) => [
+        id,
+        index === results.length - 1 ? `${block}\n\n${NO_FOLLOW_UPS}` : null,
+      ]),
+    });
+  });
+
+  // Breaks if the cap releases early or late, a second result moves it, or it releases without its line.
+  it.each<{ given: string; steps: (number | 'take')[]; released: boolean }>([
+    { given: 'at 59 999 ms', steps: ['take', 59_999], released: false },
+    { given: 'at 60 000 ms', steps: ['take', 60_000], released: true },
+    {
+      given: 'at 60 000 ms from the first of two results',
+      steps: ['take', 30_000, 'take', 30_000],
+      released: true,
+    },
+  ])('capReached_ReleasesWithoutTheStop: $given', async ({ steps, released: isReleased }) => {
+    const { hold, released, clock } = holdFixture();
+    let nextId = 1;
+
+    for (const step of steps) {
+      if (step === 'take') {
+        hold.take(message(nextId++));
+      } else {
+        clock.advance(step);
+      }
+    }
+    await flush();
+
+    const capBlock = `Stop of this turn: not landed after 60 s\n\n${NO_FOLLOW_UPS}`;
+    const ids = Array.from({ length: nextId - 1 }, (_, index) => index + 1);
+    expect(released).toEqual(
+      isReleased
+        ? ids.map((id, index) => [id, index === ids.length - 1 ? capBlock : null])
+        : [],
+    );
+  });
+
+  // Breaks if a release leaves its cap timer armed, so a later cap releases a later turn's result early.
+  it('stopped_ClearsTheCap', async () => {
+    const { hold, released, clock } = holdFixture();
+
+    hold.take(message(1));
+    hold.stopped('row-w', REPORT_BLOCK);
+    await flush();
+
+    expect({ armed: clock.armed.size, released: released.length }).toEqual({
+      armed: 0,
+      released: 1,
+    });
+    expect(RESULT_HOLD_CAP_MS).toBe(60_000);
+  });
+
+  // Breaks if a worker closed or unlinked, or its manager closed, leaves its result held, or the line names the wrong
+  // end.
+  it.each<{ given: string; state: ManagersState; line: string }>([
+    {
+      given: 'the worker closed or unlinked',
+      state: {
+        managers: { 'row-m': { answersForms: false } },
+        workers: {},
+        ended: {},
+      },
+      line: 'worker closed',
+    },
+    {
+      given: 'the manager closed',
+      state: { managers: {}, workers: {}, ended: {} },
+      line: 'manager closed',
+    },
+  ])('linksChanged_ReleasesAtOnce: $given', async ({ state, line }) => {
+    const { hold, fake, released } = holdFixture();
+    hold.take(message(1));
+
+    fake.state = state;
+    hold.linksChanged();
+    await flush();
+
+    expect(released).toEqual([[1, `Stop of this turn: ${line}\n\n${NO_FOLLOW_UPS}`]]);
+  });
+
+  // Breaks if a link change releases a worker still linked to the manager it sent to.
+  it('linksChanged_KeepsALinkedWorkersResult', async () => {
+    const { hold, released } = holdFixture();
+    hold.take(message(1));
+
+    hold.linksChanged();
+    await flush();
+
+    expect(released).toEqual([]);
+  });
+
+  // Breaks if a dispose releases a held result, leaves a cap armed, or holds a result sent after it.
+  it('dispose_ReleasesNothing', async () => {
+    const { hold, released, clock } = holdFixture();
+    hold.take(message(1));
+
+    hold.dispose();
+    clock.advance(RESULT_HOLD_CAP_MS);
+    hold.stopped('row-w', REPORT_BLOCK);
+    await flush();
+
+    expect({
+      released,
+      armed: clock.armed.size,
+      takesAfter: hold.take(message(2)),
+    }).toEqual({ released: [], armed: 0, takesAfter: false });
+  });
+
+  // Breaks if the hold takes anything but a real linked worker's main-agent result to its own manager.
+  it.each<{ given: string; message: MailMessage }>([
+    { given: 'a session with no manager', message: message(1, { rowId: 'row-x' }) },
+    // The demo step's links stay out of the real state the hold reads.
+    { given: 'a demo-linked worker', message: message(1, { rowId: 'row-demo' }) },
+    { given: "a worker's subagent", message: message(1, { agentId: 'sub-1' }) },
+    { given: 'a blocker', message: message(1, { kind: 'blocker' }) },
+    { given: 'a result to another session', message: message(1, { to: ['row-n'] }) },
+  ])('take_PassesOver: $given', ({ message: sent }) => {
+    const { hold } = holdFixture();
+
+    expect(hold.take(sent)).toBe(false);
+  });
+
+  // Breaks if the follow-ups block lists more than ten, misses the count of the rest, keeps a title's line breaks,
+  // leaves a long name uncut, or a failed read strands the result.
+  it.each<{
+    given: string;
+    cards: () => Promise<readonly Initiative[]>;
+    block: string;
+  }>([
+    {
+      given: 'more than ten follow-ups',
+      cards: async () =>
+        Array.from({ length: 12 }, (_, index) =>
+          card(`managers/I${index + 1}`, { rank: index + 1 }),
+        ),
+      block: [
+        'Follow-ups not started:',
+        ...Array.from(
+          { length: 10 },
+          (_, index) =>
+            `- managers/I${index + 1} · rank ${index + 1} · Request managers/I${index + 1}`,
+        ),
+        '- and 2 more',
+      ].join('\n'),
+    },
+    {
+      given: 'a title on two lines and a long request',
+      cards: async () => [
+        card('managers/I1', { rank: 1, title: 'Fix\n  the   dock' }),
+        card('managers/I2', { text: 'x'.repeat(130) }),
+      ],
+      block: [
+        'Follow-ups not started:',
+        '- managers/I1 · rank 1 · Fix the dock',
+        `- managers/I2 · unranked · ${'x'.repeat(119)}…`,
+      ].join('\n'),
+    },
+    {
+      given: 'a read that fails',
+      cards: () => Promise.reject(new Error('intake missing')),
+      block: 'Follow-ups not started: unavailable (intake missing)',
+    },
+  ])('stopped_AddsTheFollowUps: $given', async ({ cards, block }) => {
+    const { hold, fake, released } = holdFixture();
+    fake.cards = cards;
+    hold.take(message(1));
+
+    hold.stopped('row-w', REPORT_BLOCK);
+    await flush();
+
+    expect(released).toEqual([[1, `${REPORT_BLOCK}\n\n${block}`]]);
+  });
+});
+
+describe('unstartedFollowUps', () => {
+  // Breaks if a started, parked or worker-route card is listed, or the order is not rank, unranked last, then id
+  // number, then the ledgers' root-first order.
+  it.each<{ given: string; cards: Initiative[]; listed: string[] }>([
+    {
+      given: 'cards of every kind',
+      cards: [
+        card('managers/I3', { state: 'routed', rank: 2 }),
+        card('managers/I5'),
+        card('managers/I7', { state: 'routed', rank: 1, rows: ['row-w'] }),
+        card('managers/I8', { state: 'parked', rank: 1 }),
+        card('managers/I9', { state: 'routed', route: 'worker' }),
+      ],
+      listed: ['managers/I3', 'managers/I5'],
+    },
+    {
+      given: 'two ledgers, the same rank and the same id number',
+      cards: [
+        card('managers/I4', { rank: 1 }),
+        card('managers/I2'),
+        card('harness/I4', { rank: 1 }),
+        card('harness/I1', { rank: 1 }),
+      ],
+      listed: ['harness/I1', 'managers/I4', 'harness/I4', 'managers/I2'],
+    },
+  ])('unstartedFollowUps_FiltersAndOrders: $given', ({ cards, listed }) => {
+    expect(unstartedFollowUps(cards).map(({ id }) => id)).toEqual(listed);
+  });
+});

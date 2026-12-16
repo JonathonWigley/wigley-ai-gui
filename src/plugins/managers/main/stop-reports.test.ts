@@ -523,6 +523,8 @@ function reportsFixture(
   }
   const requests: SendRequest[] = [];
   const log: string[] = [];
+  // Each `stopped` call: the worker and its block.
+  const stops: [string, string][] = [];
   const titles: Record<string, string> = {
     'row-m': 'Boss',
     'row-n': 'Lead',
@@ -649,6 +651,7 @@ function reportsFixture(
       },
     },
     runStartOf: (workerId) => runStarts.of(workerId),
+    stopped: (workerId, block) => stops.push([workerId, block]),
     log: (line) => log.push(line),
   });
   // A turn start and a forget reach the run starts too, as the part wires them.
@@ -672,7 +675,7 @@ function reportsFixture(
     }
   };
   const sends = (): SendCall[] => requests.map(callOf);
-  return { reports, requests, sends, log, fake, fireTimers, setFlow };
+  return { reports, requests, sends, log, stops, fake, fireTimers, setFlow };
 }
 
 const NOTHING_NEW_LINE =
@@ -2121,6 +2124,146 @@ describe('createStopReports', () => {
       { needsManager: false, terminal: RESULT_41, waitingOn: 'own-work' },
       { needsManager: false, terminal: RESULT_41, waitingOn: null },
     ]);
+  });
+
+  // Breaks if a turn end's handling ends without telling `stopped`, tells it twice, or tells it a block other than the
+  // pinned one: a sent report's fact lines and its own flag, or the one line of a stop with no report.
+  it.each<{
+    given: string;
+    options?: Parameters<typeof reportsFixture>[0];
+    act(fixture: ReturnType<typeof reportsFixture>): Promise<void>;
+    stops: string[];
+  }>([
+    {
+      given: 'a report sent for a finished turn',
+      async act({ reports, fake }) {
+        fake.facts = testsFacts('passed');
+        reports.finished(WORKER_IDLE);
+        await flush();
+      },
+      stops: ['Stop of this turn:\nChecks: tests passed 14:02.\nFlagged: no'],
+    },
+    {
+      given: 'a flagged report sent for a finished turn',
+      async act({ reports, fake }) {
+        fake.facts = testsFacts('failed');
+        fake.gate = LET_THROUGH;
+        reports.finished(WORKER_IDLE);
+        await flush();
+      },
+      stops: [
+        [
+          'Stop of this turn:',
+          'Checks: tests failed 14:02.',
+          'Stop gate: let through after 2 nudges; missing: tests failed: the last `npm test` in app failed at 14:01. (and 1 more)',
+          'Flagged stops in a row: 1.',
+          'Flagged: yes',
+        ].join('\n'),
+      ],
+    },
+    {
+      given: 'a report whose facts were not read',
+      async act({ reports, fake }) {
+        fake.factsWait = Promise.reject(new Error('git gone'));
+        reports.finished(WORKER_IDLE);
+        await flush();
+      },
+      stops: ['Stop of this turn:\nFacts not read: git gone.\nFlagged: no'],
+    },
+    {
+      given: 'a repeat of the last report',
+      async act({ reports }) {
+        reports.finished(WORKER_IDLE);
+        await flush();
+        reports.finished(WORKER_IDLE);
+        await flush();
+      },
+      stops: [
+        'Stop of this turn:\nFlagged: no',
+        'Stop of this turn: not reported (nothing new since the last report)',
+      ],
+    },
+    {
+      given: 'a report the mailbox refuses',
+      options: { result: 'refused' },
+      async act({ reports }) {
+        reports.finished(WORKER_IDLE);
+        await flush();
+      },
+      stops: ['Stop of this turn: not reported (no row row-m)'],
+    },
+    {
+      given: 'a worker held for its manager\'s review',
+      options: { flow: HELD_FLOW },
+      async act({ reports }) {
+        reports.finished(WORKER_IDLE);
+        await flush();
+      },
+      stops: ['Stop of this turn: not reported (held for review)'],
+    },
+    {
+      given: 'an unlinked worker',
+      async act({ reports, fake }) {
+        fake.managerId = null;
+        reports.finished(WORKER_IDLE);
+        await flush();
+      },
+      stops: ['Stop of this turn: not reported (unlinked)'],
+    },
+    {
+      given: 'a worker unlinked while its stop was read',
+      async act({ reports, fake }) {
+        let readFacts = (_facts: SessionFacts): void => undefined;
+        fake.factsWait = new Promise((resolve) => {
+          readFacts = resolve;
+        });
+        reports.finished(WORKER_IDLE);
+        fake.managerId = null;
+        readFacts(NO_FACTS_FOUND);
+        await flush();
+      },
+      stops: ['Stop of this turn: not reported (forgotten or unlinked)'],
+    },
+    {
+      given: 'a process end',
+      async act({ reports }) {
+        reports.finished({ sessionId: 'row-w', how: 'rested' });
+        await flush();
+      },
+      stops: ['Stop of this turn: worker-ended'],
+    },
+    {
+      given: 'a stall mark after a turn that waits on its own work',
+      async act({ reports, fake, fireTimers }) {
+        fake.background = 2;
+        reports.finished(WORKER_IDLE);
+        await flush();
+        fireTimers();
+        await flush();
+      },
+      stops: ['Stop of this turn:\nFlagged: no', 'Stop of this turn: worker-stalled'],
+    },
+    {
+      given: 'a stall mark of a worker that owns an open form',
+      options: { held: [HELD_ROUND] },
+      async act({ reports, fake, fireTimers }) {
+        fake.background = 2;
+        reports.finished(WORKER_IDLE);
+        await flush();
+        fireTimers();
+        await flush();
+      },
+      stops: [
+        'Stop of this turn:\nFlagged: no',
+        'Stop of this turn: not reported (owns an open form)',
+      ],
+    },
+  ])('finished_TellsStoppedItsBlock: $given', async ({ options, act, stops }) => {
+    const fixture = reportsFixture(options);
+
+    await act(fixture);
+
+    expect(fixture.stops).toEqual(stops.map((block) => ['row-w', block]));
   });
 });
 

@@ -57,6 +57,11 @@ export interface MailboxService {
 export interface MailboxCore extends MailboxService {
   // Stores, emits and shows a receipt the delivery made.
   writeReceipt(receipt: Receipt): void;
+  // Owes a message `holdsBack` took at its send, `suffix` added at delivery; a
+  // recipient no longer live gets it `dropped`. Nothing for a message not held.
+  releaseMessage(id: number, suffix: string | null): void;
+  // Every message still held back, owed with no suffix.
+  releaseHeld(): void;
   // Owes the loaded mail again once chat's restore settled.
   restore(): void;
   openDeadlines(): readonly QuestionDeadline[];
@@ -81,6 +86,9 @@ export interface MailboxServiceDeps {
   viewsChanged(rowIds: readonly string[]): void;
   // Hears each message once it is stored and owed.
   sent(message: MailMessage): void;
+  // Whether a message just stored is held back from delivery until
+  // `releaseMessage`: its recipients get `held` and are owed nothing yet.
+  holdsBack(message: MailMessage): boolean;
   log: PluginLog;
 }
 
@@ -132,6 +140,12 @@ export function createMailboxService(deps: MailboxServiceDeps): MailboxCore {
   const receiptsById = new Map<number, Receipt[]>();
   const keys = new Map<string, number>();
   const waiters = new Map<number, FinalsWaiter[]>();
+  // Each message `holdsBack` took, by id, with the recipients it is owed to
+  // once released.
+  const heldBack = new Map<
+    number,
+    { message: MailMessage; recipients: readonly Recipient[] }
+  >();
   const sends = createSerialQueue();
 
   const indexReceipt = (receipt: Receipt): void => {
@@ -225,18 +239,25 @@ export function createMailboxService(deps: MailboxServiceDeps): MailboxCore {
     reason: state === 'dropped' ? 'closed' : null,
   });
 
-  const owedMailOf = (message: MailMessage, copy: boolean): OwedMail => ({
+  const owedMailOf = (
+    message: MailMessage,
+    copy: boolean,
+    suffix: string | null = null,
+  ): OwedMail => ({
     message,
     copy,
     forwarded:
       message.forwardOf === null ? null : (byId.get(message.forwardOf) ?? null),
+    ...(suffix === null ? {} : { suffix }),
   });
 
-  // The first receipt a recipient gets at the send.
+  // The first receipt a recipient gets at the send; `isHeldBack` for a message
+  // `holdsBack` took.
   const sendStateOf = (
     message: MailMessage,
     { rowId, copy }: Recipient,
     live: ReadonlySet<string>,
+    isHeldBack: boolean,
   ): ReceiptState => {
     if (deliveryOf(message, copy) === 'record') {
       return 'recorded';
@@ -244,7 +265,8 @@ export function createMailboxService(deps: MailboxServiceDeps): MailboxCore {
     if (!live.has(rowId)) {
       return 'dropped';
     }
-    return delivery.heldCount(rowId) !== null ? 'held' : 'queued';
+    const isHeld = isHeldBack || delivery.heldCount(rowId) !== null;
+    return isHeld ? 'held' : 'queued';
   };
 
   const refusalFor = (
@@ -329,17 +351,45 @@ export function createMailboxService(deps: MailboxServiceDeps): MailboxCore {
     messages.push(message);
     indexMessage(message);
     const live = new Set(deps.liveRows());
+    const isHeldBack = deps.holdsBack(message);
+    const heldRecipients: Recipient[] = [];
     for (const recipient of recipientsOf(message)) {
-      const state = sendStateOf(message, recipient, live);
+      const state = sendStateOf(message, recipient, live, isHeldBack);
       appendReceipt(receiptFor(message, recipient, state));
       const isOwed = state === 'queued' || state === 'held';
-      if (isOwed) {
+      if (isOwed && isHeldBack) {
+        heldRecipients.push(recipient);
+      } else if (isOwed) {
         delivery.owe(recipient.rowId, owedMailOf(message, recipient.copy));
       }
+    }
+    if (heldRecipients.length > 0) {
+      heldBack.set(message.id, { message, recipients: heldRecipients });
     }
     deps.viewsChanged(rowsShowing(message, lines));
     deps.sent(message);
     return { ok: true, id: message.id, receipts: finalReceiptsOf(message) };
+  };
+
+  const releaseMessage = (id: number, suffix: string | null): void => {
+    const held = heldBack.get(id);
+    if (held === undefined) {
+      return;
+    }
+    heldBack.delete(id);
+    const { message, recipients } = held;
+    const live = new Set(deps.liveRows());
+    for (const recipient of recipients) {
+      if (live.has(recipient.rowId)) {
+        delivery.owe(
+          recipient.rowId,
+          owedMailOf(message, recipient.copy, suffix),
+        );
+      } else {
+        appendReceipt(receiptFor(message, recipient, 'dropped'));
+      }
+    }
+    deps.viewsChanged(rowsShowing(message, deps.lines()));
   };
 
   const isFromSender = (
@@ -407,6 +457,12 @@ export function createMailboxService(deps: MailboxServiceDeps): MailboxCore {
       const message = byId.get(receipt.messageId);
       if (message !== undefined) {
         deps.viewsChanged(rowsShowing(message, deps.lines()));
+      }
+    },
+    releaseMessage,
+    releaseHeld() {
+      for (const id of [...heldBack.keys()]) {
+        releaseMessage(id, null);
       }
     },
     restore() {

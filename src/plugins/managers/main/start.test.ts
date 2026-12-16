@@ -731,6 +731,8 @@ async function startPart(options: PartOptions = {}) {
             },
             heldCount: (rowId: string) => options.held?.[rowId] ?? null,
             messagesOf: async (): Promise<readonly RowMail[]> => mail,
+            holdResults: () => ({ dispose: () => undefined }),
+            releaseMessage: () => undefined,
           }) as unknown as MailboxMainExports,
       ),
     ],
@@ -5206,6 +5208,32 @@ describe('managersMainPart', () => {
       ],
     },
     {
+      given:
+        'a pushed result held for its stop, then delivered once the stop landed',
+      outcomes: [[closeArgs('I1', INSTALL_TEXT), 'written']],
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', INSTALL_TEXT, [
+            receiptOf('held', 5),
+            receiptOf('delivered', 6),
+          ]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('held', 5));
+        await settleRuns();
+        await part.emit('mailbox.receipt', receiptOf('delivered', 6));
+      },
+      writes: [
+        closeArgs('I1', INSTALL_TEXT),
+        installArgs('install the app', 'Install the app'),
+      ],
+      notices: [
+        [
+          'm',
+          completionText([CARD], 'Fix login', INSTALL_TEXT, 'install the app'),
+        ],
+      ],
+    },
+    {
       given: "a pushed result's second receipt",
       outcomes: [[closeArgs('I1', RESULT_TEXT), 'written']],
       act: async (part) => {
@@ -6546,6 +6574,8 @@ describe('managersMainPart', () => {
               origin: null,
               closed: null,
               unrouted: false,
+              route: null,
+              rank: null,
             },
           ],
         ],

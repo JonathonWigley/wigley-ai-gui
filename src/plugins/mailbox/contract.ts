@@ -316,11 +316,13 @@ export interface RowMail {
 }
 
 // A message a row is owed; `forwarded` is the `forwardOf` message, null when
-// it names none or it is not loaded.
+// it names none or it is not loaded. `suffix` is text the delivery adds under
+// the body after a blank line, the stored body staying the sender's own.
 export interface OwedMail {
   message: MailMessage;
   copy: boolean;
   forwarded: MailMessage | null;
+  suffix?: string;
 }
 
 // A message on its way out. `inConversation`: the row's conversation already
@@ -389,13 +391,20 @@ export interface MailView {
 // before `until`, oldest first, with all its receipts. `release` resolves with
 // the count that was waiting, null when the row was not held. `heldCount` is
 // the count waiting while the row is held, null while it is not or before the
-// store loaded.
+// store loaded. `holdResults` registers the one test a sent message is held
+// back by: a message it passes at the send is stored and logged as sent, its
+// recipients get a `held` receipt, and it is owed to none until
+// `releaseMessage` owes it with `suffix` added at delivery; disposing the
+// registration owes every message still held with no suffix, and so does a
+// restart. `releaseMessage` does nothing for a message not held back.
 export interface MailboxMainExports {
   send(request: SendRequest): Promise<SendResult>;
   messagesOf(rowId: string, until: number): Promise<readonly RowMail[]>;
   hold(rowId: string): void;
   release(rowId: string): Promise<number | null>;
   heldCount(rowId: string): number | null;
+  holdResults(test: (message: MailMessage) => boolean): Disposable;
+  releaseMessage(id: number, suffix: string | null): void;
 }
 
 // Heard as `mailbox.receipt`: every receipt as it is written.

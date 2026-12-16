@@ -63,14 +63,16 @@ function request(fields: Partial<SendRequest> = {}): SendRequest {
 }
 
 // A service over the memory store and a real delivery queue whose transport
-// finds every row `idle` and answers each deliver with `outcome`, taken with
-// `TURN` by default.
+// finds every row `idle`, keeps each delivered body by row in `delivered`, and
+// answers each deliver with `outcome`, taken with `TURN` by default; `live`
+// are the live rows and `holdsBack` the hold test.
 function startService(
   options: {
     loaded?: readonly MailMessage[];
     loadedReceipts?: readonly Receipt[];
     holds?: readonly string[];
     store?: MailStore;
+    holdsBack?: (message: MailMessage) => boolean;
   } = {},
 ) {
   const store = options.store ?? createMemoryMailStore();
@@ -79,10 +81,17 @@ function startService(
       taken: true,
       turn: TURN,
     }),
+    live: LIVE,
+    delivered: [] as string[],
   };
   const transport: Transport = {
     stateOf: () => 'idle',
-    deliver: () => fake.outcome(),
+    deliver: (rowId, batch) => {
+      for (const { message } of batch) {
+        fake.delivered.push(`${rowId}: ${message.body}`);
+      }
+      return fake.outcome();
+    },
     addLead: () => ({ dispose() {} }),
     onTurnEnd: () => ({ dispose() {} }),
     onProcessStart: () => ({ dispose() {} }),
@@ -113,10 +122,11 @@ function startService(
     limits: () => ({ bodyCap: 1000, sendsPerMinute: 10 }),
     lines: () => LINES,
     titleOf: (rowId) => rowId,
-    liveRows: () => LIVE,
+    liveRows: () => fake.live,
     emitReceipt: (receipt) => emitted.push(receipt),
     viewsChanged: () => undefined,
     sent: () => undefined,
+    holdsBack: options.holdsBack ?? (() => false),
     log: () => undefined,
   });
   return { service, store, delivery, fake, emitted, endWait: waits.fireAll };
@@ -491,6 +501,138 @@ describe('createMailboxService', () => {
         .map(({ messageId, rowId, state }) => `${messageId} ${rowId} ${state}`)
         .sort(),
     ).toEqual(['1 row-b delivered', '2 row-gone dropped', '3 row-b recorded']);
+  });
+
+  describe('a message held back', () => {
+    const RESULT = RESULT_LINES.join('\n');
+    const workersResult = (body = RESULT) =>
+      request({ from: agent('row-w1'), to: ['row-m'], kind: 'result', body });
+    const isResult = (message: MailMessage) => message.kind === 'result';
+    const statesOf = (emitted: readonly Receipt[]) =>
+      emitted.map(({ rowId, state }) => `${rowId} ${state}`);
+
+    const STOP = 'Stop of this turn: worker-ended';
+
+    // Breaks if a held-back message is owed at the send, its receipt is not
+    // `held`, the suffix is missing or stored, a second release delivers
+    // again, or a message the test passes over is held.
+    it('is held at the send and delivered with its suffix once released', async () => {
+      const { service, fake, emitted } = startService({ holdsBack: isResult });
+
+      await service.send(workersResult());
+      await service.send(
+        request({
+          from: agent('row-w1'),
+          to: ['row-m'],
+          kind: 'question',
+          body: 'later?',
+        }),
+      );
+      await settle();
+      const beforeRelease = [...fake.delivered];
+      service.releaseMessage(1, STOP);
+      await settle();
+      service.releaseMessage(1, 'again');
+      await settle();
+      const stored = service
+        .messagesOf('row-m', NOW)
+        .map(({ message }) => message.body);
+
+      expect({
+        beforeRelease,
+        delivered: fake.delivered,
+        states: statesOf(emitted),
+        stored,
+      }).toEqual({
+        beforeRelease: ['row-m: later?'],
+        delivered: ['row-m: later?', `row-m: ${RESULT}\n\n${STOP}`],
+        states: [
+          'row-m held',
+          'row-m queued',
+          'row-m delivered',
+          'row-m delivered',
+        ],
+        stored: [RESULT, 'later?'],
+      });
+    });
+
+    // Breaks if a release with no suffix adds a blank line, or `releaseHeld`
+    // misses a message still held.
+    it('releaseHeld owes every message still held, with no suffix', async () => {
+      const { service, fake } = startService({ holdsBack: isResult });
+
+      await service.send(workersResult());
+      await service.send(workersResult(`${RESULT}\nSecond.`));
+      service.releaseHeld();
+      await settle();
+
+      expect(fake.delivered).toEqual([
+        `row-m: ${RESULT}`,
+        `row-m: ${RESULT}\nSecond.`,
+      ]);
+    });
+
+    // Breaks if a released message skips the user's stop hold on its
+    // recipient.
+    it("waits on the recipient's stop hold after its release", async () => {
+      const { service, delivery, fake } = startService({
+        holdsBack: isResult,
+        holds: ['row-m'],
+      });
+
+      await service.send(workersResult());
+      service.releaseMessage(1, STOP);
+      await settle();
+      const whileHeld = [...fake.delivered];
+      await delivery.release('row-m');
+      await settle();
+
+      expect({ whileHeld, delivered: fake.delivered }).toEqual({
+        whileHeld: [],
+        delivered: [`row-m: ${RESULT}\n\n${STOP}`],
+      });
+    });
+
+    // Breaks if a release owes a recipient whose row closed while it was
+    // held.
+    it('drops a recipient that closed while held', async () => {
+      const { service, fake, emitted } = startService({ holdsBack: isResult });
+
+      await service.send(workersResult());
+      fake.live = LIVE.filter((rowId) => rowId !== 'row-m');
+      service.releaseMessage(1, null);
+      await settle();
+
+      expect({ delivered: fake.delivered, states: statesOf(emitted) }).toEqual({
+        delivered: [],
+        states: ['row-m held', 'row-m dropped'],
+      });
+    });
+
+    // Breaks if the restore leaves a message held back before the restart
+    // unowed, or adds a suffix to it.
+    it('is owed again with no suffix at the restore', async () => {
+      const { service, fake } = startService({
+        holdsBack: isResult,
+        loaded: [
+          mailMessage({
+            id: 1,
+            from: agent('row-w1'),
+            kind: 'result',
+            to: ['row-m'],
+            body: RESULT,
+          }),
+        ],
+        loadedReceipts: [
+          receipt({ messageId: 1, rowId: 'row-m', state: 'held' }),
+        ],
+      });
+
+      service.restore();
+      await settle();
+
+      expect(fake.delivered).toEqual([`row-m: ${RESULT}`]);
+    });
   });
 
   it('owedDays lists the days of mail owed to a live row', () => {

@@ -136,6 +136,7 @@ import { ownsOpenForm } from './owns-open-form';
 import { RESEARCH_INDEX } from './research-index';
 import { createResearchLedgerWatch } from './research-watch';
 import { createResetList } from './reset-list';
+import { createResultHold } from './result-hold';
 import { createReviewReminder } from './review-reminder';
 import { createRoleNotes } from './role-notes';
 import { createRouteGate, ROUTE_GATE_HOOK } from './route-gate';
@@ -1148,6 +1149,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       route.changed();
       readManagerNodes();
       followDomainStatus();
+      resultHold.linksChanged();
     };
 
     const commit = (state: ManagersState): void => {
@@ -1746,6 +1748,17 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
     });
     sessions.addHookHandler(STOP_GATE_HOOK, stopGate.handler);
+    // A linked worker's result reaches its manager once the stop of its turn has landed, that stop under it.
+    const resultHold = createResultHold({
+      state: () => real,
+      mailbox,
+      cards: freshDomainCardsOf,
+      timers: services.timers,
+      log,
+    });
+    const resultsHeld = mailbox.holdResults((message) =>
+      resultHold.take(message),
+    );
     const reports = createStopReports({
       state: () => real,
       mailbox,
@@ -1761,6 +1774,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       factsOf: (sessionId, since) => checks.factsOf(sessionId, since),
       gate: stopGate,
       runStartOf: (workerId) => runStarts.of(workerId),
+      stopped: (workerId, block) => resultHold.stopped(workerId, block),
       log,
     });
     sessions.addHookHandler(
@@ -2106,6 +2120,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         flowReviewsHeard.dispose();
         formsCardsHeard.dispose();
         reports.dispose();
+        resultHold.dispose();
+        resultsHeld.dispose();
         reminder.dispose();
         resetList?.dispose();
         await seeds.settled();

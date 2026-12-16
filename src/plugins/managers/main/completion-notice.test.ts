@@ -53,6 +53,8 @@ function card(id: CardId, overrides: Partial<Initiative> = {}): Initiative {
     origin: null,
     closed: null,
     unrouted: false,
+    route: null,
+    rank: null,
     ...overrides,
   };
 }

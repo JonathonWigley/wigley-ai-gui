@@ -1155,6 +1155,8 @@ function initiative(card: CardId): Initiative {
     origin: null,
     closed: null,
     unrouted: false,
+    route: null,
+    rank: null,
   };
 }
 

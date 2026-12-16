@@ -103,6 +103,9 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
     let isStopped = false;
     // The holds and releases that came before the mailbox loaded, in order.
     const untilLoaded: (() => void)[] = [];
+    // The test `holdResults` registered: the real mailbox holds back each
+    // message it passes until `releaseMessage`.
+    let resultTest: ((message: MailMessage) => boolean) | null = null;
     const replies = createReplyKeeper();
 
     const titleOf = (rowId: string): string => {
@@ -171,6 +174,7 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
       liveRows(): readonly string[];
       emitReceipt(receipt: Receipt): void;
       sent(message: MailMessage): void;
+      holdsBack(message: MailMessage): boolean;
     }): Mailbox => {
       const delivery = createDeliveryQueue({
         transport,
@@ -193,6 +197,7 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
         emitReceipt: options.emitReceipt,
         viewsChanged: publishViews,
         sent: options.sent,
+        holdsBack: options.holdsBack,
         log,
       });
       return { service, delivery };
@@ -214,6 +219,7 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
           releaseForManager(message);
           sent.tell(message);
         },
+        holdsBack: (message) => resultTest?.(message) ?? false,
       });
       real = mailbox;
       untilLoaded.splice(0).forEach((act) => act());
@@ -419,6 +425,7 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
           liveRows: () => [...new Set([...liveRows(), ...rows])],
           emitReceipt: () => undefined,
           sent: () => undefined,
+          holdsBack: () => false,
         });
         const held: Stage = { rows, mailbox };
         stage = held;
@@ -445,6 +452,20 @@ export const mailboxMainPart: MainPart<typeof mailboxManifest> = {
         release: releaseRow,
         heldCount: (rowId) =>
           mailboxOf(rowId)?.delivery.heldCount(rowId) ?? null,
+        holdResults(test) {
+          resultTest = test;
+          return {
+            dispose() {
+              if (resultTest === test) {
+                resultTest = null;
+              }
+              real?.service.releaseHeld();
+            },
+          };
+        },
+        releaseMessage: (id, suffix) => {
+          real?.service.releaseMessage(id, suffix);
+        },
       }),
       async dispose() {
         isStopped = true;

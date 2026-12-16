@@ -34,6 +34,8 @@ function card(id: CardId, fields: Partial<Initiative> = {}): Initiative {
     origin: null,
     closed: null,
     unrouted: false,
+    route: null,
+    rank: null,
     ...fields,
   };
 }

@@ -90,11 +90,12 @@ export function readLedgers(stdout: string): LedgersRead {
 }
 
 // Reads `intake show <ledger> --json`, version 3 only: each item in the tool's order, closed ones included, its card id
-// `<ledger>/<id>`, its `request` as the text, an empty or missing `owner` or `title` as null, a missing or null `waits`
-// as none, a missing or empty waits text as null, missing `rows` as none, and a missing or null `until`, `origin` or
-// `closed` as null. The waits entries read back in `INITIATIVE_WAITS_KINDS` order, an entry of an unknown kind word
-// and a second entry of one kind dropped. An item with an unknown state word, an `open` that is no boolean, a request
-// that is no string, an owner or title that is neither null nor a string, a `waits` that is neither null nor a list of
+// `<ledger>/<id>`, its `request` as the text, an empty or missing `owner`, `title` or `route` as null, a `rank` that is
+// missing or no positive whole number as null, a missing or null `waits` as none, a missing or empty waits text as null,
+// missing `rows` as none, and a missing or null `until`, `origin` or `closed` as null. The waits entries read back in
+// `INITIATIVE_WAITS_KINDS` order, an entry of an unknown kind word and a second entry of one kind dropped. An item with
+// an unknown state word, an `open` that is no boolean, a request that is no string, an owner, title or route that is
+// neither null nor a string, a `waits` that is neither null nor a list of
 // objects of a string kind and a string or null text, `rows` that are no array of strings, an `until` other than
 // `reset`, an `origin` that is no object of string `ledger`, `id` and `words`, a `closed` that is no time, or an id or
 // update time that is no string is skipped.
@@ -220,7 +221,7 @@ function readItem(
   if (!isJsonObject(value)) {
     return unread(value, at, 'an object');
   }
-  const { id, request, title, state, open, owner, updated } = value;
+  const { id, request, title, route, state, open, owner, updated } = value;
   const word = STATES.find((each) => each === state);
   if (typeof id !== 'string') {
     return unread(id, `${at}.id`, 'a string');
@@ -230,6 +231,9 @@ function readItem(
   }
   if (title !== undefined && title !== null && typeof title !== 'string') {
     return unread(title, `${at}.title`, 'a string or null');
+  }
+  if (route !== undefined && route !== null && typeof route !== 'string') {
+    return unread(route, `${at}.route`, 'a string or null');
   }
   if (word === undefined) {
     return unread(state, `${at}.state`, `one of ${STATES.join(', ')}`);
@@ -267,6 +271,8 @@ function readItem(
     id: cardIdOf(ledger, id),
     text: request,
     title: typeof title === 'string' && title !== '' ? title : null,
+    route: typeof route === 'string' && route !== '' ? route : null,
+    rank: rankOf(value.rank),
     state: word,
     open,
     owner: typeof owner === 'string' && owner !== '' ? owner : null,
@@ -278,6 +284,13 @@ function readItem(
     closed,
     unrouted: word === 'captured' && waits.some(isUnroutedWaits),
   };
+}
+
+// The item's rank: null when missing or no positive whole number.
+function rankOf(value: unknown): number | null {
+  const isRank =
+    typeof value === 'number' && Number.isInteger(value) && value >= 1;
+  return isRank ? value : null;
 }
 
 // The item's waits in `INITIATIVE_WAITS_KINDS` order, none for null or missing, or the reason it is skipped. The first

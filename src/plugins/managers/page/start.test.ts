@@ -110,6 +110,8 @@ function initiative(
     origin: null,
     closed: null,
     unrouted: false,
+    route: null,
+    rank: null,
     ...fields,
   };
 }
