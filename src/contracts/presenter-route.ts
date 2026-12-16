@@ -29,6 +29,26 @@ export type PresenterHook = {
   };
 }[PresenterHookPoint];
 
+// One item of a form as a `before-user` hand-off names it: its `<noun> <n> "<title>"` label, its review text with
+// the title once, and the research findings it cites.
+export interface HandOffItem {
+  label: string;
+  text: string;
+  cited: readonly string[];
+}
+
+// A block a presenter route adds to the `before-user` hand-off, written under `heading` between the Research and
+// Images blocks. `lines` is called only with a `before-user` event; `signal` aborts once the hand-off stops waiting
+// for it, at the sections' deadline or when the hold ends.
+export interface PresenterSection {
+  heading: string;
+  lines(
+    event: PresenterFormStop,
+    items: readonly HandOffItem[],
+    signal: AbortSignal,
+  ): Promise<readonly string[]>;
+}
+
 // Which session presents an owning session's forms, as a presenter route answers it.
 export interface PresenterRoute {
   // The app row id of the session whose popup presents the owner's forms.
@@ -37,4 +57,6 @@ export interface PresenterRoute {
   reviews: boolean;
   // The behaviours that add lines to the hand-off message at each hook point, in order.
   hooks: readonly PresenterHook[];
+  // The sections the `before-user` hand-off writes, in order.
+  sections?: readonly PresenterSection[];
 }

@@ -5,7 +5,14 @@ import type {
   AgentFormListener,
   AgentFormPresenter,
 } from '../../../contracts/agent-forms';
-import type { PresenterRoute } from '../../../contracts/presenter-route';
+import type { Timers } from '../../../contracts/ambient';
+import type {
+  HandOffItem,
+  PresenterFormStop,
+  PresenterRoute,
+  PresenterSection,
+} from '../../../contracts/presenter-route';
+import { fakeTimers } from '../../../shared/fake-timers.test-support';
 import type { ChatMainExports, ChatSessionInfo } from '../../chat/contract';
 import type {
   Receipt,
@@ -35,6 +42,7 @@ import {
   answerPartsOrNull,
   answersHandOffText,
   createReviewHold,
+  handOffItemsOf,
   handOffText,
   ownerTitle,
 } from './review';
@@ -154,6 +162,12 @@ function questionLine(n: number, title: string): string {
   return `- question ${n}: "${title}" — choices: 1) A 2) B; recommended 2: B fits.`;
 }
 
+// A written hand-off section.
+interface WrittenSection {
+  heading: string;
+  lines: readonly string[];
+}
+
 // The hand-off of `round` from `Worker title`'s row `row-w` as round `r-1`.
 function handOff(
   round: Round,
@@ -161,6 +175,7 @@ function handOff(
     hookLines?: readonly string[];
     kinds?: readonly MainItemKind[];
     sendBacksUsed?: ReadonlyMap<string, number>;
+    sections?: readonly WrittenSection[];
   } = {},
 ): string {
   return handOffText(options.kinds ?? BUILT_IN_KINDS, {
@@ -169,6 +184,7 @@ function handOff(
     roundId: 'r-1',
     round,
     hookLines: options.hookLines ?? [HOOK_LINE],
+    sections: options.sections ?? [],
     savedPath: HAND_OFF_SAVED_PATH,
     homeDir: '/home/user',
     sendBacksUsed: options.sendBacksUsed ?? new Map(),
@@ -181,6 +197,37 @@ const HAND_OFF_HEAD = [
   'Items:',
   '- finding 1: "Stale cache" (caused, important) — choices: 1) [fix_now] Fix it 2) [follow_up] Later; recommended 1 (fix_now)',
   '- question 1: "Name" — choices: 1) A 2) B; recommended 2: B fits.; approves: choice 1 → push main',
+];
+
+const CACHE_RESEARCH_LINE =
+  '- question 2 "Cache key": findings R30.4 · searches "cache key per profile" · forked: two viable choices';
+
+// A round with a research block and an images block.
+function sectionRound(): Round {
+  return roundOf({
+    questions: [
+      question({ context: '![render](/r/name.png)' }),
+      question({ title: 'Cache key', research: CACHE_RESEARCH }),
+    ],
+  });
+}
+
+// `sectionRound`'s hand-off through its Research block.
+const SECTION_ROUND_HEAD = [
+  HAND_OFF_FIRST_LINE,
+  'Items:',
+  questionLine(1, 'Name'),
+  questionLine(2, 'Cache key'),
+  'Research:',
+  CACHE_RESEARCH_LINE,
+];
+
+// `sectionRound`'s hand-off from its Images block on.
+const SECTION_ROUND_TAIL = [
+  'Images:',
+  '- question 1 "Name": render /r/name.png',
+  HOOK_LINE,
+  NEXT_LINE,
 ];
 
 describe('handOffText', () => {
@@ -199,14 +246,16 @@ describe('handOffText', () => {
   // writes a title, a look round or a round with a memory review keeps the
   // answer_round Next line, a memory review is left out of the recommend-only
   // tail, a question with no research writes a research line, empty findings or searches
-  // write nothing in place of `none`, or a line break in research text
-  // splits its line.
+  // write nothing in place of `none`, a line break in research text
+  // splits its line, a section lands outside the Research and Images blocks
+  // or out of route order, or a section with no lines writes its heading.
   it.each<{
     case: string;
     round: () => Round;
     kinds?: readonly MainItemKind[];
     hookLines: readonly string[];
     sendBacksUsed?: ReadonlyMap<string, number>;
+    sections?: readonly WrittenSection[];
     lines: readonly string[];
   }>([
     {
@@ -457,11 +506,50 @@ describe('handOffText', () => {
         LOOK_NEXT_LINE,
       ],
     },
+    {
+      case: 'a section with two lines',
+      round: sectionRound,
+      hookLines: [HOOK_LINE],
+      sections: [{ heading: 'Decisions:', lines: ['- d1', '- d2'] }],
+      lines: [
+        ...SECTION_ROUND_HEAD,
+        'Decisions:',
+        '- d1',
+        '- d2',
+        ...SECTION_ROUND_TAIL,
+      ],
+    },
+    {
+      case: 'a section with no lines',
+      round: sectionRound,
+      hookLines: [HOOK_LINE],
+      sections: [{ heading: 'Decisions:', lines: [] }],
+      lines: [...SECTION_ROUND_HEAD, ...SECTION_ROUND_TAIL],
+    },
+    {
+      case: 'two sections',
+      round: sectionRound,
+      hookLines: [HOOK_LINE],
+      sections: [
+        { heading: 'Decisions:', lines: ['- d1'] },
+        { heading: 'Standing:', lines: ['- s1'] },
+      ],
+      lines: [
+        ...SECTION_ROUND_HEAD,
+        'Decisions:',
+        '- d1',
+        'Standing:',
+        '- s1',
+        ...SECTION_ROUND_TAIL,
+      ],
+    },
   ])(
     'handOffText_Round_WritesEachItem: $case',
-    ({ round, kinds, hookLines, sendBacksUsed, lines }) => {
+    ({ round, kinds, hookLines, sendBacksUsed, sections, lines }) => {
       expect(
-        handOff(round(), { kinds, hookLines, sendBacksUsed }).split('\n'),
+        handOff(round(), { kinds, hookLines, sendBacksUsed, sections }).split(
+          '\n',
+        ),
       ).toEqual(lines);
     },
   );
@@ -576,6 +664,228 @@ describe('handOffText', () => {
       LOOK_NEXT_LINE,
     ]);
     expect(Array.from(text).length).toBeLessThanOrEqual(4000);
+  });
+
+  // Breaks if images are cut while a section line is left, the cut starts
+  // anywhere but the last line of the last section with lines, a cut section
+  // loses its heading or its closing line, or miscounts its cut lines.
+  it.each([
+    {
+      case: 'the last section, then the one before it',
+      round: () =>
+        roundOf({
+          questions: [
+            question({
+              title: 'Banner',
+              context: `![render](/r/${'b'.repeat(800)}.png)`,
+            }),
+          ],
+        }),
+      sections: [
+        {
+          heading: 'First:',
+          lines: [`- ${'f'.repeat(1500)}`, `- ${'g'.repeat(1500)}`],
+        },
+        { heading: 'Second:', lines: [`- ${'s'.repeat(1500)}`] },
+      ],
+      lines: [
+        HAND_OFF_FIRST_LINE,
+        `Items: 1 item; read them in the saved round ${HAND_OFF_SAVED_PATH}.`,
+        'First:',
+        `- ${'f'.repeat(1500)}`,
+        '- 1 more line not shown',
+        'Second:',
+        '- 1 more line not shown',
+        'Images:',
+        `- question 1 "Banner": render /r/${'b'.repeat(800)}.png`,
+        HOOK_LINE,
+        NEXT_LINE,
+      ],
+    },
+    {
+      case: 'every section line, then images',
+      round: () =>
+        roundOf({
+          questions: [
+            question({
+              title: 'Banner',
+              context: `![render](/r/${'b'.repeat(2000)}.png)`,
+            }),
+            question({
+              title: 'Badge',
+              context: `![render](/r/${'c'.repeat(2000)}.png)`,
+            }),
+          ],
+        }),
+      sections: [
+        {
+          heading: 'First:',
+          lines: [`- ${'f'.repeat(100)}`, `- ${'g'.repeat(100)}`],
+        },
+      ],
+      lines: [
+        HAND_OFF_FIRST_LINE,
+        `Items: 2 items; read them in the saved round ${HAND_OFF_SAVED_PATH}.`,
+        'First:',
+        '- 2 more lines not shown',
+        'Images:',
+        `- question 1 "Banner": render /r/${'b'.repeat(2000)}.png`,
+        `- 1 more item with images: read them in the saved round ${HAND_OFF_SAVED_PATH}.`,
+        HOOK_LINE,
+        NEXT_LINE,
+      ],
+    },
+  ])(
+    'handOffText_OverCap_CutsSectionLinesBeforeImages: $case',
+    ({ round, sections, lines }) => {
+      const text = handOff(round(), { sections });
+
+      expect(text.split('\n')).toEqual(lines);
+      expect(Array.from(text).length).toBeLessThanOrEqual(4000);
+    },
+  );
+
+  // Breaks if the cap counts UTF-16 units, is off by one, or a cut adds no
+  // closing line.
+  it.each([
+    {
+      case: 'at the cap',
+      over: 0,
+      lines: (last: string) => [
+        HAND_OFF_FIRST_LINE,
+        'Items:',
+        questionLine(1, 'Name'),
+        'Decisions:',
+        `- ${'a'.repeat(100)}`,
+        last,
+        HOOK_LINE,
+        NEXT_LINE,
+      ],
+    },
+    {
+      case: 'one point over',
+      over: 1,
+      lines: () => [
+        HAND_OFF_FIRST_LINE,
+        `Items: 1 item; read them in the saved round ${HAND_OFF_SAVED_PATH}.`,
+        'Decisions:',
+        `- ${'a'.repeat(100)}`,
+        '- 1 more line not shown',
+        HOOK_LINE,
+        NEXT_LINE,
+      ],
+    },
+  ])('handOffText_CapBoundary_CutsPastIt: $case', ({ over, lines }) => {
+    const round = roundOf({ questions: [question()] });
+    const withLastLine = (last: string) =>
+      handOff(round, {
+        sections: [
+          { heading: 'Decisions:', lines: [`- ${'a'.repeat(100)}`, last] },
+        ],
+      });
+    const fill = 4000 - Array.from(withLastLine('')).length + over;
+    const last = '😀'.repeat(fill);
+
+    expect(withLastLine(last).split('\n')).toEqual(lines(last));
+  });
+});
+
+// Breaks if an item's label differs from the Research and Images blocks',
+// its text repeats or drops the title, its findings are not cited, or an item
+// is dropped or reordered.
+describe('handOffItemsOf', () => {
+  // The built-in kinds with the finding kind's review text `reviewText`.
+  const findingReviewing = (reviewText: MainItemKind['reviewText']) =>
+    BUILT_IN_KINDS.map((kind) =>
+      kind.spec.id === 'finding' ? { ...kind, reviewText } : kind,
+    );
+
+  it.each<{
+    case: string;
+    round: () => Round;
+    kinds?: readonly MainItemKind[];
+    items: readonly HandOffItem[];
+  }>([
+    {
+      case: 'questions, one with research',
+      round: () =>
+        roundOf({
+          questions: [
+            question(),
+            question({ title: 'Cache key', research: CACHE_RESEARCH }),
+          ],
+        }),
+      items: [
+        {
+          label: 'question 1 "Name"',
+          text: '"Name" — choices: 1) A 2) B; recommended 2: B fits.',
+          cited: [],
+        },
+        {
+          label: 'question 2 "Cache key"',
+          text: '"Cache key" — choices: 1) A 2) B; recommended 2: B fits.',
+          cited: ['R30.4'],
+        },
+      ],
+    },
+    {
+      case: 'a finding with a string title and no research, before a question',
+      round: () => roundOf({ questions: [question()], findings: [finding()] }),
+      items: [
+        {
+          label: 'finding 1 "Stale cache"',
+          text: '"Stale cache" (caused, important) — choices: 1) [fix_now] Fix it 2) [follow_up] Later; recommended 1 (fix_now)',
+          cited: [],
+        },
+        {
+          label: 'question 1 "Name"',
+          text: '"Name" — choices: 1) A 2) B; recommended 2: B fits.',
+          cited: [],
+        },
+      ],
+    },
+    {
+      case: 'an item with no title',
+      round: () =>
+        parseRound([...BUILT_IN_KINDS, sketchKind], {
+          heading: 'Pick',
+          sketches: [{ caption: 'A sketch.' }],
+        }),
+      kinds: [...BUILT_IN_KINDS, sketchKind],
+      items: [{ label: 'sketch 1', text: '', cited: [] }],
+    },
+    {
+      case: 'a review text that leaves out the title',
+      round: () => roundOf({ findings: [finding()] }),
+      kinds: findingReviewing(() => 'fix it now'),
+      items: [
+        {
+          label: 'finding 1 "Stale cache"',
+          text: 'Stale cache fix it now',
+          cited: [],
+        },
+      ],
+    },
+    {
+      case: 'a review text that starts with the bare title',
+      round: () => roundOf({ findings: [finding()] }),
+      kinds: findingReviewing(() => 'Stale cache: fix it now'),
+      items: [
+        {
+          label: 'finding 1 "Stale cache"',
+          text: 'Stale cache: fix it now',
+          cited: [],
+        },
+      ],
+    },
+    {
+      case: 'a kind with no review text',
+      round: () => roundOf({ findings: [finding()] }),
+      kinds: findingReviewing(undefined),
+      items: [{ label: 'finding 1 "Stale cache"', text: 'Stale cache', cited: [] }],
+    },
+  ])('handOffItemsOf_ $case', ({ round, kinds, items }) => {
+    expect(handOffItemsOf(kinds ?? BUILT_IN_KINDS, round())).toEqual(items);
   });
 });
 
@@ -870,6 +1180,7 @@ describe('answersHandOffText', () => {
         body,
         returned: returned ?? [],
         hookLines,
+        sections: [],
         savedPath: SAVED_PATH,
         homeDir: '/home/user',
         sendBacksUsed: new Map(),
@@ -959,6 +1270,8 @@ function receiptOf(
 // `refusal`, or takes it and settles its receipts with `handOffReceipt`'s,
 // null for none, by default `delivered` at turn 1 for each recipient.
 // `sendBacksOf` reads send-backs used, 0 by default; `kinds` are registered.
+// `sections` are the route's, none by default, and `timers` run their
+// deadline, fake timers no test fires by default.
 // `presenter` sets whether OWNER has the route, whether the route reviews,
 // whether PRESENT_IN's process runs and whether chat has a profile for it: by
 // default routed, reviewing, not running, with a profile.
@@ -967,6 +1280,8 @@ interface ReviewHoldOptions {
   refusal?: string;
   sendBacksOf?: (workerRow: string, look: string) => Promise<number>;
   kinds?: readonly MainItemKind[];
+  sections?: readonly PresenterSection[];
+  timers?: Timers;
   presenter?: {
     routed: boolean;
     running: boolean;
@@ -1014,6 +1329,7 @@ function reviewHoldOf(
     presentIn: PRESENT_IN,
     reviews: presenter.reviews ?? true,
     hooks: [],
+    sections: options.sections,
   };
   const holds = {
     heldForm: (formId: string) => ({
@@ -1082,6 +1398,7 @@ function reviewHoldOf(
         copiesSent: copies.length,
       });
     },
+    timers: options.timers ?? fakeTimers().timers,
     log: (message) => logs.push(message),
   });
   const holdRound = (
@@ -1146,6 +1463,41 @@ function lookRound(): Round {
 
 function settle(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+// A section headed `heading` that answers each call with `answer()`;
+// `calls` records each call's event, items and signal.
+function sectionOf(
+  heading: string,
+  answer: () => Promise<readonly string[]>,
+): {
+  section: PresenterSection;
+  calls: {
+    event: PresenterFormStop;
+    items: readonly HandOffItem[];
+    signal: AbortSignal;
+  }[];
+} {
+  const calls: {
+    event: PresenterFormStop;
+    items: readonly HandOffItem[];
+    signal: AbortSignal;
+  }[] = [];
+  return {
+    section: {
+      heading,
+      lines: (event, items, signal) => {
+        calls.push({ event, items, signal });
+        return answer();
+      },
+    },
+    calls,
+  };
+}
+
+// A section headed `heading` that never settles.
+function hangingSection(heading: string) {
+  return sectionOf(heading, () => new Promise(() => undefined));
 }
 
 describe('createReviewHold', () => {
@@ -1687,6 +2039,268 @@ describe('createReviewHold', () => {
 
     expect(reads).toEqual([]);
     expect(hold.requests.map(({ to }) => to)).toEqual([[PRESENT_IN]]);
+  });
+
+  // Breaks if a section is not called with the hold's before-user event and
+  // the round's items, or its lines miss the hand-off or land outside the
+  // Research and Images blocks.
+  it('hold_SectionLines_ReachTheHandOff', async () => {
+    const decisions = sectionOf('Decisions:', () =>
+      Promise.resolve(['- d1', '- d2']),
+    );
+    const hold = reviewHoldOf({}, { sections: [decisions.section] });
+
+    hold.holdRound(
+      'f-1',
+      roundOf({
+        questions: [
+          question({
+            context: '![render](/r/name.png)',
+            research: CACHE_RESEARCH,
+          }),
+        ],
+      }),
+    );
+    await settle();
+
+    expect(
+      decisions.calls.map(({ event, items }) => ({ event, items })),
+    ).toEqual([
+      {
+        event: {
+          stop: 'before-user',
+          ownerSessionId: OWNER,
+          presentIn: PRESENT_IN,
+          formId: 'f-1',
+          heading: 'Pick',
+        },
+        items: [
+          {
+            label: 'question 1 "Name"',
+            text: '"Name" — choices: 1) A 2) B; recommended 2: B fits.',
+            cited: ['R30.4'],
+          },
+        ],
+      },
+    ]);
+    expect(hold.requests).toHaveLength(1);
+    expect(hold.requests[0]?.body).toContain(
+      [
+        'Research:',
+        '- question 1 "Name": findings R30.4 · searches "cache key per profile" · forked: two viable choices',
+        'Decisions:',
+        '- d1',
+        '- d2',
+        'Images:',
+      ].join('\n'),
+    );
+  });
+
+  // Breaks if a route with no sections waits a tick before it sends.
+  it.each([
+    { case: 'no sections', sections: undefined },
+    { case: 'an empty list', sections: [] },
+  ])('hold_NoSections_SendsSynchronously: $case', ({ sections }) => {
+    const hold = reviewHoldOf({}, { sections });
+
+    hold.holdRound('f-1');
+
+    expect(hold.requests.map(({ to }) => to)).toEqual([[PRESENT_IN]]);
+  });
+
+  // Breaks if a section past its deadline holds the hand-off, writes its
+  // heading, goes unlogged, or keeps its signal live.
+  it('hold_SectionPastDeadline_SendsWithoutItAndAborts', async () => {
+    const clock = fakeTimers();
+    const late = hangingSection('Decisions:');
+    const hold = reviewHoldOf(
+      {},
+      { sections: [late.section], timers: clock.timers },
+    );
+    hold.holdRound('f-1');
+    await settle();
+
+    expect(hold.requests).toEqual([]);
+    expect(late.calls[0]?.signal.aborted).toBe(false);
+
+    clock.runAfter(5000);
+    await settle();
+
+    expect(hold.requests).toHaveLength(1);
+    expect(hold.requests[0]?.body).not.toContain('Decisions:');
+    expect(late.calls[0]?.signal.aborted).toBe(true);
+    expect(
+      hold.logs.filter((line) => line.startsWith('hand-off section')),
+    ).toEqual(['hand-off section Decisions: skipped for f-1: timed out']);
+  });
+
+  // Breaks if a rejecting section stops the hand-off, writes its heading, or
+  // goes unlogged.
+  it('hold_SectionRejects_SendsWithoutItAndLogs', async () => {
+    const failing = sectionOf('Decisions:', () =>
+      Promise.reject(new Error('search failed')),
+    );
+    const hold = reviewHoldOf({}, { sections: [failing.section] });
+
+    hold.holdRound('f-1');
+    await settle();
+
+    expect(hold.requests).toHaveLength(1);
+    expect(hold.requests[0]?.body).not.toContain('Decisions:');
+    expect(
+      hold.logs.filter((line) => line.startsWith('hand-off section')),
+    ).toEqual(['hand-off section Decisions: skipped for f-1: search failed']);
+  });
+
+  // Breaks if one section's timeout drops another section's lines or logs
+  // for the section that answered.
+  it('hold_SectionTimesOut_OtherSectionKept', async () => {
+    const clock = fakeTimers();
+    const late = hangingSection('Decisions:');
+    const standing = sectionOf('Standing:', () => Promise.resolve(['- s1']));
+    const hold = reviewHoldOf(
+      {},
+      { sections: [late.section, standing.section], timers: clock.timers },
+    );
+    hold.holdRound('f-1');
+    await settle();
+
+    clock.runAfter(5000);
+    await settle();
+
+    expect(hold.requests).toHaveLength(1);
+    expect(hold.requests[0]?.body).toContain('Standing:\n- s1');
+    expect(hold.requests[0]?.body).not.toContain('Decisions:');
+    expect(
+      hold.logs.filter((line) => line.startsWith('hand-off section')),
+    ).toEqual(['hand-off section Decisions: skipped for f-1: timed out']);
+  });
+
+  // Breaks if a hold that ended or moved while its sections ran still sends
+  // to the old session, leaves its sections' signal live, or the moved hold
+  // sends twice or not at all.
+  it.each([
+    {
+      case: 'the form closes',
+      end: (hold: ReturnType<typeof reviewHoldOf>) =>
+        hold.review.presenter({ show() {}, close() {} }).close('f-1'),
+      aborted: [true],
+      sentTo: [],
+    },
+    {
+      case: 'the hold moves',
+      end: (hold: ReturnType<typeof reviewHoldOf>) => {
+        hold.moveTo('row-mgr-2');
+        hold.holdRound('f-1');
+      },
+      aborted: [true, false],
+      sentTo: [['row-mgr-2']],
+    },
+  ])(
+    'hold_SectionStillPending_HoldEnds_SendsNothingAndAborts: $case',
+    async ({ end, aborted, sentTo }) => {
+      const answers: PromiseWithResolvers<readonly string[]>[] = [];
+      const pending = sectionOf('Decisions:', () => {
+        const answer = Promise.withResolvers<readonly string[]>();
+        answers.push(answer);
+        return answer.promise;
+      });
+      const hold = reviewHoldOf({}, { sections: [pending.section] });
+      hold.holdRound('f-1');
+
+      end(hold);
+      for (const answer of answers) {
+        answer.resolve(['- d1']);
+      }
+      await settle();
+
+      expect(pending.calls.map(({ signal }) => signal.aborted)).toEqual(
+        aborted,
+      );
+      expect(hold.requests.map(({ to }) => to)).toEqual(sentTo);
+    },
+  );
+
+  // Breaks if a look round with sections sends before both its count and its
+  // sections settle, or starts its sections only after the count.
+  it.each([
+    { case: 'the count settles last', countFirst: false },
+    { case: 'the sections settle last', countFirst: true },
+  ])(
+    'hold_LookRound_WaitsForSectionsAndCount: $case',
+    async ({ countFirst }) => {
+      const count = Promise.withResolvers<number>();
+      const answer = Promise.withResolvers<readonly string[]>();
+      const decisions = sectionOf('Decisions:', () => answer.promise);
+      const hold = reviewHoldOf(
+        {},
+        { sections: [decisions.section], sendBacksOf: () => count.promise },
+      );
+      const settleCount = () => count.resolve(1);
+      const settleSections = () => answer.resolve(['- d1']);
+      hold.holdRound('f-1', lookRound());
+
+      expect(decisions.calls).toHaveLength(1);
+
+      (countFirst ? settleCount : settleSections)();
+      await settle();
+
+      expect(hold.requests).toEqual([]);
+
+      (countFirst ? settleSections : settleCount)();
+      await settle();
+
+      expect(hold.requests).toHaveLength(1);
+      expect(hold.requests[0]?.body).toContain('Decisions:\n- d1');
+      expect(hold.requests[0]?.body).toContain(lookLine(1, 'Shop popup', 1));
+    },
+  );
+
+  // Breaks if the after-user stop runs a section or waits to send.
+  it('hold_AfterUser_RunsNoSection', () => {
+    const decisions = sectionOf('Decisions:', () => Promise.resolve(['- d1']));
+    const hold = reviewHoldOf({}, { sections: [decisions.section] });
+
+    hold.holdAnswers('f-1');
+
+    expect(decisions.calls).toEqual([]);
+    expect(hold.requests.map(({ to }) => to)).toEqual([[PRESENT_IN]]);
+  });
+
+  // Breaks if items that throw while built escape unlogged, start a section,
+  // log twice, send, or leave the round held with no hand-off.
+  it.each([
+    {
+      case: 'a look round',
+      holdIt: (hold: ReturnType<typeof reviewHoldOf>) =>
+        hold.holdRound('f-1', lookRound()),
+    },
+    {
+      case: 'a round with no look',
+      holdIt: (hold: ReturnType<typeof reviewHoldOf>) => hold.holdRound('f-1'),
+    },
+  ])('hold_ItemBuildThrows_LogsAndReleases: $case', async ({ holdIt }) => {
+    const released: string[] = [];
+    const decisions = sectionOf('Decisions:', () => Promise.resolve(['- d1']));
+    const hold = reviewHoldOf(
+      {
+        present: (formId) => {
+          released.push(formId);
+          return 'shown';
+        },
+      },
+      { kinds: throwingKinds(), sections: [decisions.section] },
+    );
+
+    holdIt(hold);
+    await settle();
+
+    expect(
+      hold.logs.filter((line) => line.startsWith('review hand-off')),
+    ).toEqual(['review hand-off of f-1 not built: bad item']);
+    expect(decisions.calls).toEqual([]);
+    expect(hold.requests).toEqual([]);
+    expect(released).toEqual(['f-1']);
   });
 
   // Questions A and B returned to the user with B called out, A's answer and

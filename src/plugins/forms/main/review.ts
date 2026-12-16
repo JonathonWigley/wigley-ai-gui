@@ -7,10 +7,16 @@ import type {
   HeldAgentForm,
   PresentedAgentForm,
 } from '../../../contracts/agent-forms';
+import type { Timers } from '../../../contracts/ambient';
 import type { Disposable } from '../../../contracts/disposable';
 import type { PluginLog } from '../../../contracts/log';
 import type { PluginEvents } from '../../../contracts/plugin';
-import type { PresenterRoute } from '../../../contracts/presenter-route';
+import type {
+  HandOffItem,
+  PresenterFormStop,
+  PresenterRoute,
+  PresenterSection,
+} from '../../../contracts/presenter-route';
 import type {
   KeyedSlotReader,
   KeyedSlotWriter,
@@ -19,6 +25,7 @@ import { presenterRouting } from '../../../shared/agent-forms/presenter-routing'
 import { errorText } from '../../../shared/error-text';
 import { isJsonObject } from '../../../shared/json';
 import { hookLines } from '../../../shared/presenter-hooks';
+import { TIMED_OUT, withinDeadline } from '../../../shared/within-deadline';
 import type { ChatMainExports, ChatSessionInfo } from '../../chat/contract';
 import {
   type MailboxMainExports,
@@ -62,9 +69,12 @@ import {
 } from './round';
 
 // The most code points a hand-off message writes with its item lines; a
-// longer one points to the saved round instead, then drops image lines of
-// items that are not look questions.
+// longer one points to the saved round instead, then cuts section lines, then
+// drops image lines of items that are not look questions.
 const HAND_OFF_MAX_POINTS = 4000;
+
+// How long a `before-user` hand-off waits on its route's sections.
+const SECTION_DEADLINE_MS = 5000;
 
 // The session's title as main reads it: its editable title, else its row
 // label, else its id.
@@ -77,15 +87,23 @@ export function ownerTitle(
   return title || sessions.label(sessionId) || sessionId;
 }
 
+// One section a route's `before-user` hand-off writes: its heading and lines.
+interface HandOffSection {
+  heading: string;
+  lines: readonly string[];
+}
+
 // What a hand-off message names: the owner, the round, the route's hook lines
-// for the stop, the saved round a long message points to, the home its image
-// paths expand `~` against, and each look's send-backs used by look title.
+// for the stop, the route's written sections, the saved round a long message
+// points to, the home its image paths expand `~` against, and each look's
+// send-backs used by look title.
 interface HandOff {
   ownerTitle: string;
   ownerId: string;
   roundId: string;
   round: Round;
   hookLines: readonly string[];
+  sections: readonly HandOffSection[];
   savedPath: string;
   homeDir: string;
   sendBacksUsed: ReadonlyMap<string, number>;
@@ -95,6 +113,67 @@ interface HandOff {
 interface ImageLine {
   text: string;
   isLook: boolean;
+}
+
+// An item's title as a hand-off names it: its research title for a kind with
+// research, else its `title` when that is text, else none.
+function handOffTitleOf(
+  kind: MainItemKind,
+  item: unknown,
+): string | undefined {
+  if (kind.research !== undefined) {
+    return kind.research(item).title;
+  }
+  return isJsonObject(item) && typeof item.title === 'string'
+    ? item.title
+    : undefined;
+}
+
+// Item `n` of `kind` as a hand-off names it: `<noun> <n>`, then `"<title>"`
+// when it has one.
+function handOffLabelOf(
+  kind: MainItemKind,
+  n: number,
+  title: string | undefined,
+): string {
+  return title === undefined
+    ? `${kind.noun} ${n}`
+    : `${kind.noun} ${n} "${title}"`;
+}
+
+// An item's text for a section: its review text, else its title, else empty,
+// with the title prefixed to a review text that does not start with it.
+function handOffItemText(
+  reviewText: string | undefined,
+  title: string | undefined,
+): string {
+  if (title === undefined) {
+    return reviewText ?? '';
+  }
+  if (reviewText === undefined) {
+    return title;
+  }
+  const startsWithTitle =
+    reviewText.startsWith(`"${title}"`) || reviewText.startsWith(title);
+  return startsWithTitle ? reviewText : `${title} ${reviewText}`;
+}
+
+// One HandOffItem per item of every kind, in kind then item order: its label,
+// its text and the findings its research cites.
+export function handOffItemsOf(
+  kinds: readonly MainItemKind[],
+  round: Round,
+): HandOffItem[] {
+  return kinds.flatMap((kind) =>
+    itemsOf(round, kind).map((item, i) => {
+      const title = handOffTitleOf(kind, item);
+      return {
+        label: handOffLabelOf(kind, i + 1, title),
+        text: handOffItemText(kind.reviewText?.(item), title),
+        cited: kind.research?.(item).research?.findings ?? [],
+      };
+    }),
+  );
 }
 
 // One line per item that shows images, in kind then item order: each image's
@@ -114,11 +193,7 @@ function imageLinesOf(
         (image) =>
           `${image.isReference ? 'reference' : 'render'} ${image.path}`,
       );
-      const title = isJsonObject(item) ? item.title : undefined;
-      const label =
-        typeof title === 'string'
-          ? `${kind.noun} ${i + 1} "${title}"`
-          : `${kind.noun} ${i + 1}`;
+      const label = handOffLabelOf(kind, i + 1, handOffTitleOf(kind, item));
       return [
         {
           text: `- ${label}: ${parts.join(' · ')}`,
@@ -152,7 +227,7 @@ function researchLinesOf(
               .map((search) => `"${oneLine(search)}"`)
               .join('; ');
       return [
-        `- ${kind.noun} ${i + 1} "${title}": findings ${findings} · ` +
+        `- ${handOffLabelOf(kind, i + 1, title)}: findings ${findings} · ` +
           `searches ${searches} · forked: ${oneLine(research.forked)}`,
       ];
     }),
@@ -161,10 +236,11 @@ function researchLinesOf(
 
 // The message a reviewing session gets when the owner's round is held for it,
 // the `before-user` hand-off: the round, its items through each kind's
-// `reviewText`, each item's research, the items' images by path, each
-// look question's sign-off and send-backs used, the route's `before-user` hook
-// lines and the tools to call next, leaving out answer_round and naming each
-// user-only item as recommend-only on a round that holds one.
+// `reviewText`, each item's research, the route's sections that have lines,
+// the items' images by path, each look question's sign-off and send-backs
+// used, the route's `before-user` hook lines and the tools to call next,
+// leaving out answer_round and naming each user-only item as recommend-only on
+// a round that holds one.
 export function handOffText(
   kinds: readonly MainItemKind[],
   hand: HandOff,
@@ -210,13 +286,18 @@ export function handOffText(
         'each carrying its research.') + recommendOnly;
   const block = (heading: string, lines: readonly string[]) =>
     lines.length === 0 ? [] : [heading, ...lines];
-  const write = (items: readonly string[], images: readonly string[]) =>
+  const write = (
+    items: readonly string[],
+    images: readonly string[],
+    sections: readonly HandOffSection[],
+  ) =>
     [
       `A form from "${hand.ownerTitle}" (row ${hand.ownerId}) waits for your ` +
         `review: round ${hand.roundId}, "${round.heading}".`,
       ...(round.overview === '' ? [] : [round.overview]),
       ...items,
       ...block('Research:', researchLines),
+      ...sections.flatMap((section) => block(section.heading, section.lines)),
       ...block('Images:', images),
       ...block('Looks:', lookLines),
       ...hand.hookLines,
@@ -225,7 +306,7 @@ export function handOffText(
   const isUnderCap = (text: string) =>
     Array.from(text).length <= HAND_OFF_MAX_POINTS;
   const allImages = imageLines.map((line) => line.text);
-  const full = write(['Items:', ...itemLines], allImages);
+  const full = write(['Items:', ...itemLines], allImages, hand.sections);
   if (isUnderCap(full)) {
     return full;
   }
@@ -234,36 +315,71 @@ export function handOffText(
     `Items: ${count} item${count !== 1 ? 's' : ''}; read them in the saved ` +
       `round ${hand.savedPath}.`,
   ];
-  return pointerText(imageLines, hand.savedPath, isUnderCap, (images) =>
-    write(pointer, images),
+  return pointerText(
+    imageLines,
+    hand.sections,
+    hand.savedPath,
+    isUnderCap,
+    (images, sections) => write(pointer, images, sections),
   );
 }
 
-// The pointer form of a hand-off: with every image line while it fits, else
-// with the last image lines of items that are not look questions dropped, one
-// at a time, until it fits or only look questions' lines are left, and a line
-// counting the dropped items last in the `Images:` block.
+// The pointer form of a hand-off, cut one line at a time until it fits: first
+// the last line of the last section that has lines, each cut section closing
+// on a line counting its cut lines, until every section holds only that line;
+// then the last image line of an item that is not a look question, with a
+// line counting the dropped items last in the `Images:` block, until only look
+// questions' lines are left.
 function pointerText(
   imageLines: readonly ImageLine[],
+  sections: readonly HandOffSection[],
   savedPath: string,
   fits: (text: string) => boolean,
-  write: (images: readonly string[]) => string,
+  write: (
+    images: readonly string[],
+    sections: readonly HandOffSection[],
+  ) => string,
 ): string {
-  const kept = [...imageLines];
-  let dropped = 0;
-  let text = write(kept.map((line) => line.text));
+  const sectionCuts = sections.map((section) => ({
+    heading: section.heading,
+    kept: [...section.lines],
+    cut: 0,
+  }));
+  const keptImages = [...imageLines];
+  let droppedImages = 0;
+  const textNow = () =>
+    write(
+      [
+        ...keptImages.map((line) => line.text),
+        ...(droppedImages === 0
+          ? []
+          : [
+              `- ${droppedImages} more item${droppedImages === 1 ? '' : 's'} ` +
+                `with images: read them in the saved round ${savedPath}.`,
+            ]),
+      ],
+      sectionCuts.map(({ heading, kept, cut }) => ({
+        heading,
+        lines:
+          cut === 0
+            ? kept
+            : [...kept, `- ${cut} more line${cut === 1 ? '' : 's'} not shown`],
+      })),
+    );
+  let text = textNow();
   while (!fits(text)) {
-    const last = kept.findLastIndex((line) => !line.isLook);
-    if (last === -1) {
+    const section = sectionCuts.findLast((cuts) => cuts.kept.length > 0);
+    const image = keptImages.findLastIndex((line) => !line.isLook);
+    if (section !== undefined) {
+      section.kept.pop();
+      section.cut += 1;
+    } else if (image !== -1) {
+      keptImages.splice(image, 1);
+      droppedImages += 1;
+    } else {
       break;
     }
-    kept.splice(last, 1);
-    dropped += 1;
-    text = write([
-      ...kept.map((line) => line.text),
-      `- ${dropped} more item${dropped === 1 ? '' : 's'} with images: read ` +
-        `them in the saved round ${savedPath}.`,
-    ]);
+    text = textNow();
   }
   return text;
 }
@@ -489,6 +605,44 @@ function handOffFailure(formId: string): string {
   return `review hand-off of ${formId} not built`;
 }
 
+// Each of `sections`' lines for `event` and `items`, in route order, once
+// each settles or `SECTION_DEADLINE_MS` passes: a section that times out or
+// rejects gives none and logs once, and a timeout aborts `controller`.
+function sectionLinesOf(
+  sections: readonly PresenterSection[],
+  event: PresenterFormStop,
+  items: readonly HandOffItem[],
+  controller: AbortController,
+  timers: Timers,
+  log: PluginLog,
+): Promise<HandOffSection[]> {
+  return Promise.all(
+    sections.map(async (section): Promise<HandOffSection> => {
+      const skipped = (why: string) => {
+        log(
+          `hand-off section ${section.heading} skipped for ${event.formId}: ` +
+            why,
+        );
+        return { heading: section.heading, lines: [] };
+      };
+      try {
+        const lines = await withinDeadline(
+          section.lines(event, items, controller.signal),
+          timers,
+          SECTION_DEADLINE_MS,
+        );
+        if (lines === TIMED_OUT) {
+          controller.abort();
+          return skipped('timed out');
+        }
+        return { heading: section.heading, lines };
+      } catch (error: unknown) {
+        return skipped(errorText(error));
+      }
+    }),
+  );
+}
+
 // One held round or held answers: its owner, the session it is held for, and
 // its stop.
 interface Hold {
@@ -564,9 +718,13 @@ async function handOffOutcome(
 // to that session, with no hand-off turn yet). A held round with a look
 // question sends its hand-off once `sendBacksOf` read each look's send-backs
 // used, and only while its hold is still the same; a read that rejects logs
-// and counts 0. Any hand-off that throws while it is built or sent, a held
-// round's or held answers', logs and releases its hold while the hold is
-// still the same. `homeDir` expands `~` in the hand-off's image paths.
+// and counts 0. A held round whose route has sections starts them with the
+// round's items as the hold starts, alongside that read, and sends once both
+// settle, while its hold is still the same; the hold's end, or a new hold of
+// the form, aborts the sections' signal. Any hand-off that throws while it,
+// or its sections' items, are built or sent, a held round's or held answers',
+// logs and releases its hold while the hold is still the same. `homeDir`
+// expands `~` in the hand-off's image paths.
 // `presenter` wraps the service's presenter: a round leaves `held` when it
 // shows or closes, and a routed round the user submits whose answers are not
 // held sends the presenting session the answer copy, as the user's; a copy
@@ -599,6 +757,7 @@ export function createReviewHold(deps: {
     listener: (sessionId: string, turn: number) => void,
   ): Disposable;
   emit: PluginEvents<FormsMainEvents>['emit'];
+  timers: Timers;
   log: PluginLog;
 }): {
   routing: AgentFormRouting<Round, FormBody>;
@@ -610,6 +769,8 @@ export function createReviewHold(deps: {
 } & Disposable {
   const { sessions, chat, chatSessions, log } = deps;
   const holds = new Map<string, Hold>();
+  // Each held form's sections' abort, by form id, until its hand-off is sent.
+  const sectionAborts = new Map<string, AbortController>();
   const listeners = new Set<() => void>();
   const running = new Map<string, boolean>();
   const latestTurns = new Map<string, number>();
@@ -641,6 +802,8 @@ export function createReviewHold(deps: {
     chat.profileOf(route.presentIn) !== null;
 
   const leave = (formId: string) => {
+    sectionAborts.get(formId)?.abort();
+    sectionAborts.delete(formId);
     const hold = holds.get(formId);
     if (hold === undefined) {
       return;
@@ -731,13 +894,16 @@ export function createReviewHold(deps: {
     );
   };
 
-  // Holds `form` at `stop` for its route's presenting session: writes its
-  // `held` entry and its Hold, and returns the Hold with `sendHandOff`, which
-  // sends that session the hand-off `write` makes with the route's hook lines
-  // for `stop` and the send-backs used it is given; a hand-off that throws
-  // logs and releases the hold while it is still the same, and a `write`
-  // that returns null, having logged, releases it the same way. An owner with
-  // no route logs `noRoute`, holds nothing and returns null.
+  // Holds `form` at `stop` for its route's presenting session: aborts the
+  // sections of the form's last hold, writes its `held` entry and its Hold,
+  // and returns the Hold with the route's sections, `writeSections`, which
+  // starts them for this stop with the round's items, and `sendHandOff`,
+  // which sends that session the hand-off `write` makes with the route's hook
+  // lines for `stop` and the send-backs used and written sections it is
+  // given. A hand-off or items build that throws logs and releases the hold
+  // while it is still the same, `writeSections` then returning null, and a
+  // `write` that returns null, having logged, releases it the same way. An
+  // owner with no route logs `noRoute`, holds nothing and returns null.
   const holdAt = (
     form: HeldAgentForm<Round>,
     stop: HoldStop,
@@ -745,7 +911,12 @@ export function createReviewHold(deps: {
     write: (hand: HandOff) => string | null,
   ): {
     hold: Hold;
-    sendHandOff(sendBacksUsed: ReadonlyMap<string, number>): void;
+    sections: readonly PresenterSection[];
+    writeSections(): Promise<readonly HandOffSection[]> | null;
+    sendHandOff(
+      sendBacksUsed: ReadonlyMap<string, number>,
+      sections: readonly HandOffSection[],
+    ): void;
   } | null => {
     const owner = form.ownerSessionId;
     const route = sessions.presenterOf(owner);
@@ -767,32 +938,69 @@ export function createReviewHold(deps: {
       },
     ]);
     const hold: Hold = { ownerSessionId: owner, presentIn, stop };
+    sectionAborts.get(form.formId)?.abort();
+    const sectionAbort = new AbortController();
+    sectionAborts.set(form.formId, sectionAbort);
     holds.set(form.formId, hold);
     const title = ownerTitle(sessions, owner);
-    const lines = hookLines(
-      route.hooks,
-      {
-        stop,
-        ownerSessionId: owner,
-        presentIn,
-        formId: form.formId,
-        heading: form.form.heading,
-      },
-      log,
-    );
+    const event: PresenterFormStop = {
+      stop,
+      ownerSessionId: owner,
+      presentIn,
+      formId: form.formId,
+      heading: form.form.heading,
+    };
+    const lines = hookLines(route.hooks, event, log);
+    const sections = route.sections ?? [];
     const releaseIfStillHeld = () => {
       if (holds.get(form.formId) === hold) {
         release(form.formId, hold);
       }
     };
-    const sendHandOff = (sendBacksUsed: ReadonlyMap<string, number>) => {
+    const stopWaiting = () => {
+      if (sectionAborts.get(form.formId) === sectionAbort) {
+        sectionAborts.delete(form.formId);
+      }
+    };
+    // `build`'s value; a throw logs, releases the hold while it is still the
+    // same, and gives null.
+    const guarded = <T>(build: () => T): T | null => {
       try {
+        return build();
+      } catch (error: unknown) {
+        log(`${handOffFailure(form.formId)}: ${errorText(error)}`);
+        releaseIfStillHeld();
+        return null;
+      }
+    };
+    const writeSections = () => {
+      const items = guarded(() => handOffItemsOf(deps.kinds(), form.form));
+      if (items === null) {
+        stopWaiting();
+        return null;
+      }
+      return sectionLinesOf(
+        sections,
+        event,
+        items,
+        sectionAbort,
+        deps.timers,
+        log,
+      );
+    };
+    const sendHandOff = (
+      sendBacksUsed: ReadonlyMap<string, number>,
+      written: readonly HandOffSection[],
+    ) => {
+      stopWaiting();
+      guarded(() => {
         const text = write({
           ownerTitle: title,
           ownerId: owner,
           roundId: form.formId,
           round: form.form,
           hookLines: lines,
+          sections: written,
           savedPath: deps.savedPath(form.formId),
           homeDir: deps.homeDir,
           sendBacksUsed,
@@ -802,12 +1010,9 @@ export function createReviewHold(deps: {
           return;
         }
         handOff(form.formId, hold, text);
-      } catch (error: unknown) {
-        log(`${handOffFailure(form.formId)}: ${errorText(error)}`);
-        releaseIfStillHeld();
-      }
+      });
     };
-    return { hold, sendHandOff };
+    return { hold, sections, writeSections, sendHandOff };
   };
 
   // Each title's send-backs used by `owner`; a read that rejects logs and
@@ -846,18 +1051,25 @@ export function createReviewHold(deps: {
     const titles = lookQuestions(deps.kinds(), form.form).map(
       (look) => look.title,
     );
-    if (titles.length === 0) {
-      holding.sendHandOff(new Map());
+    const hasSections = holding.sections.length > 0;
+    if (titles.length === 0 && !hasSections) {
+      holding.sendHandOff(new Map(), []);
       return;
     }
+    const written = hasSections ? holding.writeSections() : [];
+    if (written === null) {
+      return;
+    }
+    const sendBacksUsed =
+      titles.length === 0
+        ? new Map<string, number>()
+        : sendBacksUsedOf(form.formId, form.ownerSessionId, titles);
     const isStillHeld = () => holds.get(form.formId) === holding.hold;
-    void sendBacksUsedOf(form.formId, form.ownerSessionId, titles).then(
-      (sendBacksUsed) => {
-        if (isStillHeld()) {
-          holding.sendHandOff(sendBacksUsed);
-        }
-      },
-    );
+    void Promise.all([sendBacksUsed, written]).then(([used, sections]) => {
+      if (isStillHeld()) {
+        holding.sendHandOff(used, sections);
+      }
+    });
   };
 
   const answersHeld = (answers: HeldAgentAnswers<Round, FormBody>) =>
@@ -885,7 +1097,7 @@ export function createReviewHold(deps: {
               returned: answers.form.returned?.callouts ?? [],
             });
       },
-    )?.sendHandOff(new Map());
+    )?.sendHandOff(new Map(), []);
 
   // The service holds a submit for review inside `finish`, before it
   // returns; the after-user hand-off then carries the answers in the copy's
@@ -1081,6 +1293,10 @@ export function createReviewHold(deps: {
         subscription.dispose();
       }
       listeners.clear();
+      for (const sectionAbort of sectionAborts.values()) {
+        sectionAbort.abort();
+      }
+      sectionAborts.clear();
       awaitingNotes.clear();
       publishedNotes.clear();
     },
