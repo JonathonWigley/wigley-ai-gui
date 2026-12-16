@@ -107,7 +107,7 @@ export interface ResultHold {
   // one held for a null `turn`, a process end.
   stopped(workerRow: string, turn: number | null, block: string): void;
   // Run after every change to the real state: releases the results of each worker no longer linked to the manager it
-  // sent them to.
+  // sent them to, and forgets the turn of each worker no longer linked.
   linksChanged(): void;
   // Clears every cap timer and releases nothing: what the mailbox still holds is owed again without its stop.
   dispose(): void;
@@ -129,7 +129,7 @@ interface HeldResults {
 export function createResultHold(deps: ResultHoldDeps): ResultHold {
   const { log } = deps;
   const held = new Map<string, HeldResults>();
-  // Each worker's turn in progress, or its last one, by worker row.
+  // Each linked worker's turn in progress, or its last one, by worker row.
   const turns = new Map<string, number>();
   // Releases run one at a time, so results reach the mailbox in the order they were held.
   const releases = createSerialQueue();

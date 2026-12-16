@@ -801,6 +801,8 @@ async function startPart(options: PartOptions = {}) {
     sentData,
     // Whether the latest `holdResults` test holds `message` back, as the mailbox asks it at a send.
     holdsBack: (message: MailMessage) => holdTests.at(-1)?.(message) ?? false,
+    // How many `holdResults` registrations are live.
+    holdRegistrations: () => holdTests.length,
     releasedMessages,
     // Each mailbox send, as [to, kind, body].
     mailed: () =>
@@ -2312,19 +2314,13 @@ describe('managersMainPart', () => {
       file: JSON.stringify(LINKED),
     });
     await flush();
-    const result = {
-      id: 7,
-      kind: 'result',
-      from: { agent: { rowId: 'w', agentId: null } },
-      to: ['m'],
-    } as unknown as MailMessage;
-    const isHeldBefore = part.holdsBack(result);
+    const before = part.holdRegistrations();
 
     await part.harness.stop();
 
-    expect({ isHeldBefore, isHeldAfter: part.holdsBack(result) }).toEqual({
-      isHeldBefore: true,
-      isHeldAfter: false,
+    expect({ before, after: part.holdRegistrations() }).toEqual({
+      before: 1,
+      after: 0,
     });
   });
 

@@ -730,7 +730,8 @@ row shows it. The demo step's managers are not chat-only.
   (round id, heading, owner row, presenter row, the form note first, then each shown item's notes). Managers'
   `capture.formNotes` writes one `captured` card in the first domain ledger of the presenting manager, else the
   owner's, with the source `form:<round id>@<ISO time>`, and counts it in `settled` so the route gate waits on it as on
-  a typed message. `notesSubmitted` carries only notes that differ from the draft the form opened with, and at most once per shown form. A
+  a typed message. `notesSubmitted` carries only notes its form id has not already published, a held submit and its return included,
+  and fires at most once per shown form. A
   reviewer's fill, a cancel, a draft, a headless answer and a submit with no changed note capture nothing.
 - **The answers switch** (`Answers forms`, per manager): one line in the `before-user` hand-off says whether the manager
   may also answer items from its own judgement. It covers only those: a settle that rests on a source by the settle
