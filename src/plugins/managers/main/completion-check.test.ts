@@ -90,8 +90,9 @@ const TURN_FINISHED: CompletionCheckEvent = { type: 'turnFinished' };
 
 describe('createCompletionCheck', () => {
   // Breaks if a reminder skips its manager, mail-only, untold or completion-kind test, matches mail by kind alone,
-  // misses mail read in the turn or counts mail read before it, counts a subagent's call, a failed call or a tool not marked as reaching the user, misses a
-  // marked tool, keeps a turn past its end or a forget, or reminds or logs nothing when the mailbox read fails.
+  // counts a held receipt, misses mail read in the turn or counts mail read before it, counts a subagent's call, a
+  // failed call or a tool not marked as reaching the user, misses a marked tool, keeps a turn past its end or a forget,
+  // or reminds or logs nothing when the mailbox read fails.
   it.each<{
     given: string;
     steps: (CompletionCheckEvent | typeof FORGET)[];
@@ -160,6 +161,12 @@ describe('createCompletionCheck', () => {
       steps: [...takenIn(4)],
       mail: [rowMail(4, 'worker-stopped')],
       remind: true,
+    },
+    {
+      given: 'a result whose manager receipt is held only, not yet delivered',
+      steps: [...takenIn(7)],
+      mail: [rowMail(7, 'result', [receipt(7, 'held', null)])],
+      remind: false,
     },
     {
       given: 'a result read with read_messages in this turn',

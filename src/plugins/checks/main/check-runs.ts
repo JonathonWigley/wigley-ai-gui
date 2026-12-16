@@ -105,6 +105,8 @@ interface RootRecord {
   // A read found a main tree, or a read after a good one rejected with the
   // root's folder gone: no later read can change its live state.
   isFinished: boolean;
+  // A failed read was logged and no good read came back since.
+  isReadFailureLogged: boolean;
   // The root's latest live read, which the next one waits on.
   liveRead: Promise<void>;
 }
@@ -218,7 +220,7 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
     track(sessionId, record, `root of ${folder} not joined`, async () => {
       const root = await git.topLevel(folder);
       if (root !== null) {
-        await joinRoot(deps, record, root, order);
+        await joinRoot(deps, sessionId, record, root, order);
       }
     });
   };
@@ -232,7 +234,7 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
     record.doneCalls.add(toolUseId);
     for (const known of record.roots.values()) {
       if (!known.isFinished) {
-        hold(record, readLiveState(deps, known));
+        hold(record, readLiveState(deps, sessionId, known));
       }
     }
     const command = bashCommandOf(input);
@@ -278,12 +280,12 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
       const contentIds = new Map<string, string | null>();
       for (const { root } of counted.values()) {
         if (!contentIds.has(root)) {
-          contentIds.set(root, await contentIdOf(deps, root));
-          await joinRoot(deps, record, root, order);
+          contentIds.set(root, await contentIdOf(deps, sessionId, root));
+          await joinRoot(deps, sessionId, record, root, order);
         }
       }
       for (const { one } of uncounted.values()) {
-        await joinRoot(deps, record, one.root, order);
+        await joinRoot(deps, sessionId, record, one.root, order);
       }
       for (const { command: checkCommand, root } of counted.values()) {
         const run: CheckRun = {
@@ -411,6 +413,7 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
 // live state; a root already there keeps its HEAD and takes the earlier order.
 async function joinRoot(
   deps: Pick<CheckRunsDeps, 'git' | 'paths' | 'files' | 'log'>,
+  sessionId: string,
   record: SessionRecord,
   root: string,
   order: number,
@@ -428,22 +431,24 @@ async function joinRoot(
     lastHead: null,
     lastBranch: null,
     isFinished: false,
+    isReadFailureLogged: false,
     liveRead: Promise.resolve(),
   };
   record.roots.set(root, joined);
   joined.firstHead = await deps.git.resolveCommit(root, 'HEAD');
-  await readLiveState(deps, joined);
+  await readLiveState(deps, sessionId, joined);
 }
 
 // Reads the root's live state once its previous read is done, so reads apply
 // in call order. Never rejects: a read that fails, or finds no HEAD, keeps the
 // values before it, so the read in the call that removes a worktree's folder
-// leaves the last good one. A failed read is logged while the folder is there;
-// with the folder gone it is silent, and finishes a root that had a good read,
+// leaves the last good one. A failed read is logged while the folder is there,
+// once until a read succeeds again; with the folder gone it is silent, and finishes a root that had a good read,
 // so a removed worktree is not read again. A root with no good read yet keeps
 // being read, since its folder may come back.
 function readLiveState(
   deps: Pick<CheckRunsDeps, 'git' | 'paths' | 'files' | 'log'>,
+  sessionId: string,
   known: RootRecord,
 ): Promise<void> {
   const read = known.liveRead.then(async () => {
@@ -461,6 +466,7 @@ function readLiveState(
           ? mainTree
           : null;
       known.isFinished = mainClone === null;
+      known.isReadFailureLogged = false;
       if (head !== null) {
         known.mainClone = mainClone;
         known.lastHead = head;
@@ -468,7 +474,12 @@ function readLiveState(
       }
     } catch (error) {
       if (!(await isFolderGone(deps.files, known.root))) {
-        deps.log(`live state of ${known.root} not read: ${errorText(error)}`);
+        if (!known.isReadFailureLogged) {
+          known.isReadFailureLogged = true;
+          deps.log(
+            `${sessionId}: live state of ${known.root} not read: ${errorText(error)}`,
+          );
+        }
       } else if (known.lastHead !== null) {
         known.isFinished = true;
       }
@@ -565,12 +576,13 @@ function fullPathOf(
 
 async function contentIdOf(
   deps: Pick<CheckRunsDeps, 'git' | 'log'>,
+  sessionId: string,
   root: string,
 ): Promise<string | null> {
   try {
     return await deps.git.worktreeContentId(root);
   } catch (error) {
-    deps.log(`content of ${root} not read: ${errorText(error)}`);
+    deps.log(`${sessionId}: content of ${root} not read: ${errorText(error)}`);
     return null;
   }
 }

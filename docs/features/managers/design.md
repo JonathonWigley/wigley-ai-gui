@@ -332,9 +332,10 @@ domain's aliases, so the sync knows where every card it holds stands:
   for any reader; a row the app no longer wants on a card, its worker closed, is unlinked. `cardsOf(row)` and
   `rowsOf(card)` answer both ways, from the wants, never from a read.
 - **A worker start names its cards**: the managers plugin's launch check (`addLaunchCheck` in `start.ts`) refuses a real
-  manager's `start_session` of a worker with no `cards`, with `CARDS_REFUSAL` (`domain-status.ts`), so every worker
-  is tied to a card at its start. A worker launch names no role or chat's default role; a launch naming any other role,
-  such as `artifact-publisher`, needs no cards.
+  manager's `start_session` in the default worker role (no role, or chat's default role) with no `cards`, with
+  `CARDS_REFUSAL` (`domain-status.ts`). A launch naming another role, such as `artifact-publisher`, needs no cards, but
+  the session is still linked as the manager's worker (`launched` in `managers-state.ts` links every non-manager row a
+  manager starts), so it may start tied to no card.
 - **Ledger links**: a link a manager adds later with `intake link --row` counts like a launch link. Each fresh ledger
   read (`readDomainLedgers` in `start.ts`) hands the cards to `CardWants.takeLedgerLinks`, which links each open card to
   each of its `rows` that is a live worker of the reading manager, skipping a card a pending unlink of that row holds. A
@@ -414,7 +415,7 @@ notes of a submitted form the same way (the "Form notes become a card" bullet in
   `docs/features/worker-stop-gates/design.md` § Worker facts). A `partial` or `blocked` result, one owing the user a `/clear`, a push approval or a
   check, and one with an unpushed commit close no card: the manager closes those by hand once the work is done
   (`agent-plugin/rules/manager.md`). A card another open row still works on stays open: one the wants link to another
-  open row, or one the result's fresh ledger read shows linked to another live worker of the manager. The ledger read
+  open row, the links the result's fresh ledger read took in included. The ledger read
   and the facts read run together, each within its 5 s deadline. A worker with cards whose result is not done or owes
   the user more than installs logs `result of <worker title>: cards left open: not done or owes the user`, and an
   unpushed one logs `result of <worker title>: cards left open: not pushed` (`install card not opened: not pushed` for

@@ -4793,7 +4793,7 @@ describe('managersMainPart', () => {
   });
 
   // Breaks if a real manager's worker start with no cards goes on, a start with cards, with the managers role or another
-  // named non-worker role, or by a worker is refused, or a pending manager's start gets the cards refusal or its log line.
+  // named role, or by a worker is refused, or a pending manager's start gets the cards refusal or its log line.
   it.each<{
     given: string;
     // The domain ledger's manager session: `Docs` binds `m`, `Other` leaves it pending.

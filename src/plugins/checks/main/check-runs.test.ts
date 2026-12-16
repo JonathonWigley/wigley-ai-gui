@@ -434,22 +434,21 @@ describe('createCheckRuns', () => {
 
   // Breaks when a root's live state is not read at its join or at a settled
   // call, a failed or HEAD-less read overwrites the last good one, a failed
-  // read with the folder there goes unlogged or one with it gone logs, a
-  // failed join read is never read again, a main tree is read again, or a
-  // removed root that had a good read is read again.
+  // read with the folder there goes unlogged, logs again before a good read or
+  // stays silent after one, one with the folder gone logs, a failed join read
+  // is never read again, a main tree is read again, or a removed root that had
+  // a good read is read again.
   it.each<{
     given: string;
     folder: string;
     joinReadFails?: boolean;
     joinFolderGone?: boolean;
-    // The git state Bash calls settle in after the join, one call unless
-    // `calls` says; no call when absent.
-    call?: {
+    // The git state each Bash call after the join settles in, in order.
+    calls?: {
       head: string | null;
       readFails?: boolean;
       folderGone?: boolean;
-      calls?: number;
-    };
+    }[];
     expected: Pick<SessionRoot, 'mainClone' | 'lastBranch' | 'lastHead'>;
     worktreeReads: number;
     logged?: string[];
@@ -463,31 +462,53 @@ describe('createCheckRuns', () => {
     {
       given: 'a Bash call settling after HEAD moved',
       folder: LINKED,
-      call: { head: 'head-2' },
+      calls: [{ head: 'head-2' }],
       expected: { mainClone: APP, lastBranch: 'feat', lastHead: 'head-2' },
       worktreeReads: 2,
     },
     {
-      given: 'a read that rejects with the folder there',
+      given: 'two reads that reject with the folder there',
       folder: LINKED,
-      call: { head: 'head-2', readFails: true },
+      calls: [
+        { head: 'head-2', readFails: true },
+        { head: 'head-2', readFails: true },
+      ],
       expected: { mainClone: APP, lastBranch: 'feat', lastHead: 'head-1' },
-      worktreeReads: 2,
+      worktreeReads: 3,
       logged: [
-        `live state of ${LINKED} not read: git worktree list exited 128`,
+        `${SESSION}: live state of ${LINKED} not read: git worktree list exited 128`,
+      ],
+    },
+    {
+      given:
+        'a read that rejects with the folder there, a good read, then another that rejects',
+      folder: LINKED,
+      calls: [
+        { head: 'head-2', readFails: true },
+        { head: 'head-2' },
+        { head: 'head-3', readFails: true },
+      ],
+      expected: { mainClone: APP, lastBranch: 'feat', lastHead: 'head-2' },
+      worktreeReads: 4,
+      logged: [
+        `${SESSION}: live state of ${LINKED} not read: git worktree list exited 128`,
+        `${SESSION}: live state of ${LINKED} not read: git worktree list exited 128`,
       ],
     },
     {
       given: 'a read that rejects with the folder gone, then another Bash call',
       folder: LINKED,
-      call: { head: null, readFails: true, folderGone: true, calls: 2 },
+      calls: [
+        { head: null, readFails: true, folderGone: true },
+        { head: null, readFails: true, folderGone: true },
+      ],
       expected: { mainClone: APP, lastBranch: 'feat', lastHead: 'head-1' },
       worktreeReads: 2,
     },
     {
       given: 'a read that finds no HEAD',
       folder: LINKED,
-      call: { head: null },
+      calls: [{ head: null }],
       expected: { mainClone: APP, lastBranch: 'feat', lastHead: 'head-1' },
       worktreeReads: 2,
     },
@@ -495,11 +516,11 @@ describe('createCheckRuns', () => {
       given: 'a linked worktree whose join read rejected, then a Bash call',
       folder: LINKED,
       joinReadFails: true,
-      call: { head: 'head-1' },
+      calls: [{ head: 'head-1' }],
       expected: { mainClone: APP, lastBranch: 'feat', lastHead: 'head-1' },
       worktreeReads: 2,
       logged: [
-        `live state of ${LINKED} not read: git worktree list exited 128`,
+        `${SESSION}: live state of ${LINKED} not read: git worktree list exited 128`,
       ],
     },
     {
@@ -508,14 +529,14 @@ describe('createCheckRuns', () => {
       folder: LINKED,
       joinReadFails: true,
       joinFolderGone: true,
-      call: { head: 'head-1' },
+      calls: [{ head: 'head-1' }],
       expected: { mainClone: APP, lastBranch: 'feat', lastHead: 'head-1' },
       worktreeReads: 2,
     },
     {
       given: 'a main tree, then a Bash call',
       folder: APP,
-      call: { head: 'head-2' },
+      calls: [{ head: 'head-2' }],
       expected: { mainClone: null, lastBranch: 'main', lastHead: 'head-1' },
       worktreeReads: 1,
     },
@@ -525,7 +546,7 @@ describe('createCheckRuns', () => {
       folder,
       joinReadFails,
       joinFolderGone,
-      call,
+      calls = [],
       expected,
       worktreeReads,
       logged = [],
@@ -555,14 +576,12 @@ describe('createCheckRuns', () => {
       live.folderGone = joinFolderGone === true;
       const { runs, runCall, logs } = setUp(COMMANDS, { git, files, folder });
       await runs.recorded(SESSION);
-      if (call !== undefined) {
+      for (const [index, call] of calls.entries()) {
         live.head = call.head;
         live.readFails = call.readFails === true;
         live.folderGone = call.folderGone === true;
-        for (let n = 1; n <= (call.calls ?? 1); n += 1) {
-          runCall(n, 'ls');
-          await runs.recorded(SESSION);
-        }
+        runCall(index + 1, 'ls');
+        await runs.recorded(SESSION);
       }
 
       const { roots } = await runs.recorded(SESSION);
