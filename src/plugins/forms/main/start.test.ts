@@ -2794,6 +2794,20 @@ describe('presenter route', () => {
     return { kind, index, entry, research: RESEARCH };
   }
 
+  // A release_round fill case: the round, the pass, the user's submit, the
+  // fills, and the results, saved review and filled list they give.
+  interface FillRow {
+    case: string;
+    args?: ReviewedRoundArgs;
+    items?: object[];
+    note?: string;
+    body: FormBody;
+    answers?: object[];
+    results: Record<string, Record<string, unknown>[]>;
+    filled: object[] | undefined;
+    review: object;
+  }
+
   // Question 1 settled by SETTLE_D58, question 2 researched.
   const SETTLE_FIRST_ITEMS = [
     { kind: 'question', index: 1, settle: SETTLE_D58, research: RESEARCH },
@@ -2806,17 +2820,7 @@ describe('presenter route', () => {
   // number either in the shown round's space past a settled item, or wipe
   // pass_round's items and note; or if a release without answers marks
   // anything.
-  it.each<{
-    case: string;
-    args?: ReviewedRoundArgs;
-    items?: object[];
-    note?: string;
-    body: FormBody;
-    answers?: object[];
-    results: Record<string, Record<string, unknown>[]>;
-    filled: object[] | undefined;
-    review: object;
-  }>([
+  it.each<FillRow>([
     {
       case: 'an untouched item',
       body: blankSecondBody(''),
@@ -2926,6 +2930,8 @@ describe('presenter route', () => {
             index: 1,
             choice: 0,
             action: '',
+            action_label: '',
+            recommend_action_label: 'Fix now',
             not_applicable: false,
             notes: '',
             dont_ask: false,
@@ -2972,7 +2978,16 @@ describe('presenter route', () => {
     },
   ])(
     'releaseRound_Answers_FillsTheBlankItems: $case',
-    async ({ args, items, note, body, answers, results, filled, review }) => {
+    async ({
+      args,
+      items,
+      note,
+      body,
+      answers,
+      results,
+      filled,
+      review,
+    }: FillRow) => {
       const routed = startRouted();
       const { asked, roundId } = await submitHeldAnswers(
         routed,
