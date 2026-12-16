@@ -325,6 +325,9 @@ export const PRIMITIVE_CLIPPING_SELECTORS: readonly string[] = [
   '.ui-collapsible-summary',
   '.ui-h-scroller-track',
   '.ui-split-handle',
+  '.ui-tool-row-input',
+  '.ui-tool-row-result',
+  '.ui-finding-card-diff',
 ];
 
 // A script's `scrollsItself` followed by each primitive clipping selector it
