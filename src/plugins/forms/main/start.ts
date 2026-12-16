@@ -38,6 +38,7 @@ import {
   type ChatMainEvents,
   chatMainKey,
   type ChatMainExports,
+  chatEntriesSlot,
   chatSessionSlot,
 } from '../../chat/contract';
 import {
@@ -628,6 +629,7 @@ function startOverOrigins(
     held,
     cards,
   );
+  const chatEntries = api.state.read(chatEntriesSlot);
   const reviewTools = createReviewTools({
     service: agents,
     sessions,
@@ -636,6 +638,13 @@ function startOverOrigins(
     formSendBacks,
     homeDir: api.services.homeDir,
     clock: api.services.clock,
+    callsSince: (hostSessionId, sinceSeconds) =>
+      chatEntries
+        .get(hostSessionId)
+        .filter(
+          (entry) => entry.kind === 'tool' && entry.at / 1000 >= sinceSeconds,
+        )
+        .map((entry) => (entry.kind === 'tool' ? entry.name : '')),
   });
   api.channel.handle('openPreview', () => preview.open());
   registerDemoSteps(api.services, {

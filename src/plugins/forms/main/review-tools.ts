@@ -1,5 +1,6 @@
 import type {
   AgentFormHolds,
+  AgentFormReleaseTrail,
   AgentFormReview,
   AgentFormReviewAnswer,
   AgentFormSettle,
@@ -1111,10 +1112,29 @@ export function createReviewTools(deps: {
   formSendBacks: FormSendBacks;
   homeDir: string;
   clock: Clock;
+  // The names of a session's tool calls made at or after `sinceSeconds`.
+  callsSince(hostSessionId: string, sinceSeconds: number): readonly string[];
 }): {
   start(session: AgentSession): ToolSession;
 } {
   const { service, sessions } = deps;
+
+  // What a release saves of the reviewer's work since the answers were held:
+  // its tool calls in that span, this release call left out. A service with
+  // no clock holds no time to count from, so the span is empty.
+  const trailOf = (
+    caller: AgentSession,
+    answeredAt: number | null,
+  ): AgentFormReleaseTrail => {
+    const sessionId = caller.info.sessionId;
+    const calls =
+      sessionId === null || answeredAt === null
+        ? []
+        : deps
+            .callsSince(sessionId, answeredAt)
+            .filter((name) => !name.endsWith(ROUND_RELEASE_TOOL));
+    return { reviewer: sessionId, calls };
+  };
 
   // The held round when it is held for `callerId`, else the refusal.
   const reach = (
@@ -1638,7 +1658,14 @@ export function createReviewTools(deps: {
         fillReviewAnswer(held.form, body, checked),
       ),
     );
-    if (service.releaseAnswersWith(roundId, body, review) === 'not-held') {
+    if (
+      service.releaseAnswersWith(
+        roundId,
+        body,
+        review,
+        trailOf(caller, held.answeredAt),
+      ) === 'not-held'
+    ) {
       return errorResult(noAnswersText(roundId));
     }
     return textResult(
@@ -1663,7 +1690,12 @@ export function createReviewTools(deps: {
     if (fills.length > 0) {
       return releaseFilled(caller, roundId, reached.answers, fills, title);
     }
-    if (service.releaseAnswers(roundId) === 'not-held') {
+    if (
+      service.releaseAnswers(
+        roundId,
+        trailOf(caller, reached.answers.answeredAt),
+      ) === 'not-held'
+    ) {
       return errorResult(noAnswersText(roundId));
     }
     return textResult(

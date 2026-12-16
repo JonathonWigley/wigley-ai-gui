@@ -100,6 +100,7 @@ describe('presenterRouting', () => {
       ownerSessionId: 'worker',
       form: 'form',
       body: 'picked',
+      answeredAt: null,
     };
 
     routing.answersHeld(answers);

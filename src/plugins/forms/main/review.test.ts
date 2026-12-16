@@ -1097,6 +1097,7 @@ function reviewHoldOf(
       ownerSessionId: OWNER,
       form,
       body: body([answer({ choice: 1 })]),
+      answeredAt: null,
     });
   const moveTo = (presentIn: string) => {
     route = { ...route, presentIn };

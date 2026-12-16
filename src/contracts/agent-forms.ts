@@ -104,6 +104,16 @@ export interface HeldAgentForm<Form> {
 // A form whose user's submit waits for review, with the submitted answers.
 export interface HeldAgentAnswers<Form, Body> extends HeldAgentForm<Form> {
   body: Body;
+  // Epoch seconds the user's submit was held; null in a service with no clock.
+  answeredAt: number | null;
+}
+
+// What a release records in the saved form's `released` field: the reviewing
+// session's host session id and the names of its tool calls made after the
+// answers were held and before the release, the release call itself left out.
+export interface AgentFormReleaseTrail {
+  reviewer: string | null;
+  calls: readonly string[];
 }
 
 // Which session presents an owner's forms. `routeOf` is asked as each form
@@ -232,8 +242,13 @@ export interface AgentFormHolds<Form, Body> {
   // The form whose submit waits for review, with the submitted body, while it
   // is open and its session live, else null.
   heldAnswers(formId: string): HeldAgentAnswers<Form, Body> | null;
-  // Ends the form submitted with the held body, answered by the user.
-  releaseAnswers(formId: string): 'released' | 'not-held';
+  // Ends the form submitted with the held body, answered by the user. A
+  // `trail` is saved as the form's `released` field with the release's time
+  // and the time the answers were held.
+  releaseAnswers(
+    formId: string,
+    trail?: AgentFormReleaseTrail,
+  ): 'released' | 'not-held';
   // Saves `review`'s answers and reviewer in the form's file, keeping the
   // review's saved items and note, then ends the form submitted with
   // `body` in place of the held body, answered by the user: `body` is the
@@ -242,6 +257,7 @@ export interface AgentFormHolds<Form, Body> {
     formId: string,
     body: Body,
     review: AgentFormReview,
+    trail?: AgentFormReleaseTrail,
   ): 'released' | 'not-held';
   // Records `callouts` with the held body in the saved form, then shows
   // `form` where its route says now, with the held body, as the saved file
