@@ -435,7 +435,7 @@ snapshot lacks, on a read ledger, reads as unread, and the sync sends every move
 ## Relay and pick
 
 Work one manager hands another becomes a card in the owner's domain, never a write into the other manager's ledger
-by the sender (R54.2: one owner per store; other sessions relay to the owner).
+by the sender (managers/D43: one owner per store; other sessions relay to the owner).
 
 - **Relay**: `intake relay <from-ledger> <id> --to <domain> --words <text>` makes a card in the owner domain's
   ledger, owned by that domain's manager, in state `offered`. It carries the user's exact words and its `origin`
@@ -1226,7 +1226,7 @@ rows are its workers (`docs/features/board/design.md` § The board).
 - **Only silence wakes a manager** (R46.4): 89 of 98 worker-stop wakes in 3 days needed nothing, at $0.20–0.30 each.
   A stop after a terminal action moves the card and rides the manager's next turn; only a worker that ends with none
   after its two nudges, or dies mid-turn, wakes it.
-- **Relay to the owner** (R54.2, managers/D43): one owner per store, so work for another domain becomes a card in
+- **Relay to the owner** (managers/D43): one owner per store, so work for another domain becomes a card in
   that domain's ledger, owned by its manager, carrying the user's words, and it starts only on the user's
   now-or-backlog pick.
 - **The reset list is the app's** (managers/D44, D41): the app already knows the reset time, and a model cannot wait
