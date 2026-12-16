@@ -1,6 +1,5 @@
 import {
   type AnswerEntry,
-  approvalLine,
   type ItemAnswer,
   type PageKind,
   type Question,
@@ -93,10 +92,6 @@ export const questionPageKind: PageKind<
         choices: [...question.choices],
         recommend: question.recommend,
         rationale: question.rationale,
-        approvals: question.approves.map(({ choice, action }) => ({
-          choice,
-          line: approvalLine(action),
-        })),
         choiceReasons:
           question.choice_reasons === undefined
             ? null

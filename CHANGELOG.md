@@ -11,6 +11,12 @@ changes for the user.
 - The Factory tab draws a retro or watch finding as the slim card the review form shows: What changes with the build line, the one-home line and each exact edit under it, then Why, without Performance, Confidence or Risk and revert.
 - A look that fails after its two send-backs reaches you with the look critic's own lines leading the item, word for word: the manager now hands over the critic's whole report, and the app refuses a summary in its place.
 
+## 1.92.0 — 2026-12-15
+
+### Removed
+
+- A form no longer draws the "Posts as you" line under a choice that approves an action; picking that choice still posts the approval as before.
+
 ## 1.91.1 — 2026-12-15
 
 ### Fixed

@@ -719,11 +719,6 @@ function buildQuestionKit(
           }),
         );
       }
-      for (const { choice, line } of input.approvals) {
-        entries[choice - 1]?.append(
-          element('div', 'choice-posts', `Posts as you: ${line}`),
-        );
-      }
       return answerArea;
     },
   };

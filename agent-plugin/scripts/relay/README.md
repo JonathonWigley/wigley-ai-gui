@@ -78,8 +78,7 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   a line the CLI already holds may still fold in after a timeout, or run as its own turn after
   an interrupt. A form finished while no call waits on it posts its `Approved in form:` lines in the wake instead
   (The wake, under [Outcomes](#outcomes)), and its answers carry `approval_posted`: true once a turn of the session takes the wake in. A cancel sends none. An action must be one line, and a
-  choice number outside the question's choices fails the call. Each tagged choice's card shows
-  `Posts as you: Approved in form: <action>` under it. The card draws the summary, the context, then the choices with the rationale under the
+  choice number outside the question's choices fails the call. The card draws the summary, the context, then the choices with the rationale under the
   recommended one, and labels none of them, unless the app draws it as a probe ([Probes](#probes)).
 
   The call fails, once per question per forms session, for a question with no `approves` entry whose `kind` is
