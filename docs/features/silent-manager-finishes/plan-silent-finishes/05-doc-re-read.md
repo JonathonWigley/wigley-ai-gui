@@ -7,7 +7,6 @@ Wave: 4 · Depends on: 01, 02, 03 (its CHANGELOG and design lines are this task'
 Plan: [plan.md](plan.md)
 
 Files:     modify `CHANGELOG.md` · modify `agent-plugin/rules/manager.md` · modify `docs/features/managers/design.md` · modify `docs/features/worker-stop-gates/design.md` · modify `AGENTS.md` · modify `README.md` (only when its hook or tool coverage names the changed hooks or tools)
-Trees:     wigley-ai-gui@silent-finishes
 Consumes:  the code of 01–04 as committed
 Produces:  nothing another task consumes
 Decisions:
