@@ -1046,6 +1046,26 @@ describe('re-sending a form', () => {
     expect(presenter.latest().formId).not.toBe(first.formId);
     expect(presenter.latest().draft).toEqual(body('finished: stop here'));
   });
+
+  // Breaks if a presenter cannot tell a draft pre-filled from submitted
+  // answers, whose notes went out already, from one the user only typed.
+  it('flags the opening draft only when it comes from a submitted save', async () => {
+    store.markReturned(saveEarlier(NAMING_ARGS, 'submitted', HALF_BODY));
+    void startSession().open(NAMING_ARGS, null, live());
+    expect(presenter.latest().draftIsSubmitted).toBe(true);
+
+    saveEarlier(PLACEMENT_ARGS, 'open', HALF_BODY);
+    void startSession().open(PLACEMENT_ARGS, null, live());
+    expect(presenter.latest().draft).not.toBeNull();
+    expect(presenter.latest().draftIsSubmitted).toBeUndefined();
+
+    const pending = startSession().open(SCOPE_ARGS, null, live());
+    presenter.cancel(presenter.latest().formId, body('stop'));
+    await pending;
+    void startSession().open(SCOPE_ARGS, null, live());
+    expect(presenter.latest().draft).not.toBeNull();
+    expect(presenter.latest().draftIsSubmitted).toBeUndefined();
+  });
 });
 
 describe('hand-back', () => {

@@ -104,6 +104,9 @@ interface OpenForm<Form, Body> {
   // The draft the form opened with, which a held form shows when it moves to
   // shown.
   openedDraft: Body | null;
+  // Whether `openedDraft` was pre-filled from a save the user or the reviewer
+  // submitted, so its notes were published when that save was submitted.
+  openedDraftIsSubmitted: boolean;
   // The session whose popup shows the form; null while it or its answers are
   // held.
   shownIn: string | null;
@@ -1272,6 +1275,7 @@ function showIn<Form, Body, Payload>(
   open: OpenForm<Form, Body>,
   place: FormPlace,
   draft: Body | null,
+  draftIsSubmitted = false,
 ): void {
   open.shownIn = place.presentIn;
   open.heldFor = null;
@@ -1284,6 +1288,7 @@ function showIn<Form, Body, Payload>(
       ownerLabel: ownLabel(session, open.form),
       form: open.form,
       draft,
+      ...(draftIsSubmitted && draft !== null ? { draftIsSubmitted: true } : {}),
     },
     formListener(session, open),
   );
@@ -1368,12 +1373,14 @@ function openForm<Form, Body, Payload>(
   form: Form,
   record: SavedAgentForm,
   draft: Body | null,
+  draftIsSubmitted = false,
 ): OpenForm<Form, Body> {
   const open: OpenForm<Form, Body> = {
     form,
     record,
     latestBody: draft ?? session.type.readBody(form, {}),
     openedDraft: draft,
+    openedDraftIsSubmitted: draftIsSubmitted,
     shownIn: null,
     heldFor: null,
     heldSubmit: null,
@@ -1392,7 +1399,13 @@ function openForm<Form, Body, Payload>(
   if (route !== null && route.hold && !isPassedEarlier) {
     holdFor(session, open, route.presentIn);
   } else {
-    showIn(session, open, placeOf(session, form, route), draft);
+    showIn(
+      session,
+      open,
+      placeOf(session, form, route),
+      draft,
+      draftIsSubmitted,
+    );
   }
   return open;
 }
@@ -1428,6 +1441,7 @@ function followRoute<Form, Body, Payload>(
         open,
         placeOf(session, open.form, route),
         open.openedDraft,
+        open.openedDraftIsSubmitted,
       );
     } else if (route.presentIn !== heldFor) {
       holdFor(session, open, route.presentIn);
@@ -1459,11 +1473,8 @@ function openNewForm<Form, Body, Payload>(
     store.newestOwnedFor(session.info, formFingerprint)?.fields ?? null;
   const resentForm =
     resent === null ? form : shownFormOf(session, form, resent);
-  const draft = prefillDraft(
-    session.type,
-    resentForm,
-    store.newestFor(formFingerprint),
-  );
+  const newest = store.newestFor(formFingerprint);
+  const draft = prefillDraft(session.type, resentForm, newest);
   const fields = openFieldsOf(session, form, resent, draft);
   const record = store.create(
     session.info,
@@ -1474,7 +1485,13 @@ function openNewForm<Form, Body, Payload>(
     fields,
     atOnce,
   );
-  return openForm(session, shownFormOf(session, form, fields), record, draft);
+  return openForm(
+    session,
+    shownFormOf(session, form, fields),
+    record,
+    draft,
+    draft !== null && newest?.outcome === 'submitted',
+  );
 }
 
 function isOpenInLiveSession<Form, Body, Payload>(
@@ -2350,6 +2367,7 @@ function presentHeld<Form, Body, Payload>(
     open,
     placeOf(session, form, routeOf(session, form)),
     shownDraft === null ? null : open.latestBody,
+    open.openedDraftIsSubmitted,
   );
 }
 

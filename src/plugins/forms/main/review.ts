@@ -996,6 +996,27 @@ export function createReviewHold(deps: {
     });
   };
 
+  // Records the notes of the submitted `draft` a form opened with as
+  // published: they went out when that save was submitted, so a re-send of the
+  // form pre-filled from it, then submitted, does not publish them again.
+  const seedPublishedNotes = (
+    form: PresentedAgentForm<Round, FormBody>,
+    draft: FormBody,
+  ) => {
+    try {
+      publishedNotes.set(
+        form.formId,
+        new Map(
+          formNotesOf(deps.kinds(), form.form, draft).map(
+            (note) => [note.label, note.text] as const,
+          ),
+        ),
+      );
+    } catch (error: unknown) {
+      log(`form notes of ${form.formId} not read: ${errorText(error)}`);
+    }
+  };
+
   const subscriptions: Disposable[] = [
     chatSessions.on((key, info) => {
       const isNowRunning = info?.running === true;
@@ -1029,6 +1050,9 @@ export function createReviewHold(deps: {
     presenter: (inner) => ({
       show: (form, listener) => {
         leave(form.formId);
+        if (form.draftIsSubmitted === true && form.draft !== null) {
+          seedPublishedNotes(form, form.draft);
+        }
         inner.show(
           form,
           withNotesEvent(

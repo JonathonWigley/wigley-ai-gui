@@ -1723,6 +1723,8 @@ describe('createReviewHold', () => {
     earlier?: FormBody;
     form: () => Round;
     draft?: FormBody;
+    // The draft was pre-filled from a save the user submitted.
+    draftIsSubmitted?: true;
     end:
       | 'submit'
       | 'submit twice'
@@ -1840,6 +1842,17 @@ describe('createReviewHold', () => {
       copies: 1,
     },
     {
+      case: 'a re-sent form pre-filled from a submitted save, resubmitted as it was',
+      presenterRowId: PRESENT_IN,
+      form: () => roundOf({ questions: [question()] }),
+      draft: body([answer({ choice: 1, notes: 'Sent last time.' })]),
+      draftIsSubmitted: true,
+      end: 'submit',
+      body: body([answer({ choice: 1, notes: 'Sent last time.' })]),
+      notes: null,
+      copies: 1,
+    },
+    {
       case: 'an unheld worker form with an answer copy',
       presenterRowId: PRESENT_IN,
       form: () => roundOf({ questions: [question()] }),
@@ -1947,6 +1960,9 @@ describe('createReviewHold', () => {
       ownerLabel: 'Pick',
       form: round,
       draft,
+      ...(row.draftIsSubmitted === true
+        ? { draftIsSubmitted: true as const }
+        : {}),
     });
     const { earlier } = row;
     if (earlier !== undefined) {

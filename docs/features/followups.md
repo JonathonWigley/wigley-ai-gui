@@ -1590,3 +1590,9 @@ because the earlier items rewrite many of these tests anyway.
 - **Layout preview form lost its tree and changes samples** — *agent-ready*: `PREVIEW_ROUND_ARGS`
   (`src/plugins/forms/main/preview/preview-round.ts`) carried its `:::tree` and `:::changes` blocks in the notices it
   dropped, so the layout preview no longer draws either block. Put one of each in a question or finding context.
+- **Disposing a replaced `holdResults` registration releases the later one's mail** — *later*: in
+  `src/plugins/mailbox/main/start.ts` (`holdResults`, lines 458-463) disposing a registration that a later
+  `holdResults` call replaced still calls `releaseHeld`, so mail the later registration holds goes out. Release only
+  when the disposed registration is still the current one.
+- **The forms self-test's first run exited 1 once with no captured cause** — *later*: seen in the `mgr-retro-1216` run
+  (2026-12-16); no output was kept. Watch for a flake, and keep the run's output if it fails again.

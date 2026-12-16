@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- A form you re-send after submitting it no longer shows your already-submitted notes as a second card when you submit it again.
+
 ## 1.96.0 — 2026-12-16
 
 ### Added
