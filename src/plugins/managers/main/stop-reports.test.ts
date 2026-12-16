@@ -1563,8 +1563,18 @@ describe('createStopReports', () => {
   // Breaks if a turn end that waits on own work wakes the manager before the flagged streak reaches the
   // `flaggedWakeStreak` setting, stays held once it has, or wakes when the setting is 0.
   it.each([
-    { given: 'two flagged stops', flaggedStops: 2, wakeStreak: 3, wakes: false },
-    { given: 'three flagged stops', flaggedStops: 3, wakeStreak: 3, wakes: true },
+    {
+      given: 'two flagged stops',
+      flaggedStops: 2,
+      wakeStreak: 3,
+      wakes: false,
+    },
+    {
+      given: 'three flagged stops',
+      flaggedStops: 3,
+      wakeStreak: 3,
+      wakes: true,
+    },
     {
       given: 'three flagged stops, wake off',
       flaggedStops: 3,

@@ -729,7 +729,9 @@ export function createStopReports(deps: StopReportsDeps): {
         stall: stop.how === 'stalled' ? stop : undefined,
         wait: stop.how === 'idle' ? (stop.wait ?? undefined) : undefined,
         terminal:
-          run?.needsManager === true ? run.terminal : (run?.terminal ?? undefined),
+          run?.needsManager === true
+            ? run.terminal
+            : (run?.terminal ?? undefined),
         flow,
         lines: stopped.replyLines,
         hookLines: stopped.hookLines,
