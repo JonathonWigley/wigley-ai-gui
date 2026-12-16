@@ -137,7 +137,7 @@ Critical path: 01 → 05 → 04 → 06
 ### Wave 1
 - [x] [Intake rank](01-intake-rank.md)
 - [x] [Retire domain follow-ups docs](02-retire-domain-followups.md)
-- [ ] [Release with the manager's answers for blank items](03-release-blank-answers.md)
+- [x] [Release with the manager's answers for blank items](03-release-blank-answers.md)
 
 ### Wave 2
 - [ ] [Result carries its stop and the unstarted follow-ups](05-result-with-stop.md) — after 01
@@ -156,11 +156,18 @@ Review base: 34e0d9952
 ### Groups
 - 02 · standard · 09ff2914f · diff read: Charter drops followups, create writes two files, brief drops follow-ups line, 11 charters edited, 4 empty docs deleted; py parse ok; tests at the gate · concerns: tests unrun by the implementer
 - 01 · standard · 28384e6a7 · diff read: rank in ITEM/MOVED/UPDATE_FIELDS, add/update --rank with house error form, Rank column, README rows; py parse ok; tests at the gate · concerns: new tests unrun: -1 as argparse value, captured-item refusal text assumed
+- 03 · hard · 687d35ee6 · diff read: release_round answers schema, releaseAnswersWith in contract and service, reviewer_filled body key through read/whole/saved/shown, settled_by on filled results; tsc --noEmit clean at 687d35ee6 · concerns: golden file hand-written (first mcp-wording test run checks it); long release_round description sentence; answerEntries/roundRefusal split for reuse; readFormBody now always returns a fresh object; mcp-wording.ts untouched
 ### Contract changes
 ### Rulings
 - Review base per repo: app wigley-ai-gui 34e0d9952; ai 63551321a (mgr-retro-1216 rebased onto origin/main 1372ff13a at preflight, no tool or domain file moved) — the base line holds one sha — none · main agent
 - Execution order contents line reads 'the open follow-up cards in the intake ledger' — the plan said only 'follows' — none · group 02 · group 02
 - add --rank refuses none (only update clears) — none means nothing on a new item — a caller passing none to add gets exit 2 · group 01 · group 01
+- Manager handoff #5001 (managers/D55): hill-climb and agent-learning merge into software-factory on main. At push: rebase onto main, drop the followups key from whatever charters exist then, keep software-factory's merged followups.md (it holds items), and name the commit landing --rank on main in the result — the manager's instruction — a stale charter key would only be ignored · main agent
+- answers table tests live in start.test.ts, not review.test.ts — only its routed harness has the real service and payload — tests move, no behaviour · group 03 · group 03
+- reviewer_filled key exported from round.ts (contract.ts outside Files) — none · group 03 · group 03
+- shownBodyOf keeps filled entries visible as picks with the cite in notes (user's note and Don't-ask live in the same entry) — a reopened saved form shows the manager's pick as filled · group 03 · group 03
+- saved review's answers[].index is the saved body's index, not the Answers number — the contract keeps entries as the body holds them · group 03 · group 03
+- look/user-only round refusal says: call release_round without answers, or return_round — answerRound's text points at pass_round · group 03 · group 03
 ### Review rounds
 ### Test gate
 

@@ -1,6 +1,6 @@
 # 03 — Release with the manager's answers for blank items
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · extends a tool contract and the form service's held-answers path, which the saved round and the worker's payload both read
 Wave: 1 · Depends on: none
@@ -97,3 +97,5 @@ Commit:    one commit for the group
 | `npm run typecheck` exists | wigley-ai-gui@mgr-retro-1216 | tree | holds | `package.json` 22 (`tsc --noEmit`) |
 
 ## Proof
+
+Commit 687d35ee6 · proof: diff read: release_round answers schema, releaseAnswersWith in contract and service, reviewer_filled body key through read/whole/saved/shown, settled_by on filled results; tsc --noEmit clean at 687d35ee6 · concerns: golden file hand-written (first mcp-wording test run checks it); long release_round description sentence; answerEntries/roundRefusal split for reuse; readFormBody now always returns a fresh object; mcp-wording.ts untouched
