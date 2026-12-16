@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- A manager now chases its open cards that have not moved in a day, and asks for a retro on a correction in a form note or a complaint that what it shows you is untrue.
+
 ## 1.98.1 — 2026-12-16
 
 ### Fixed

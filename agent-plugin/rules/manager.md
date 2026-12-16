@@ -36,7 +36,7 @@
 - **Setting worker rules** — `decision worker-rules`.
 - **Decisions the user made** — recalling and recording the user's decisions, for each domain the manager owns.
 - **Standing instructions** — each rule the user sets for how you work, kept as a `process` decision at the level its subject names and pinned per node at each start.
-- **Duties, the token reset list and worker notes** — timed duties on the `duty` route, work parked until the token
+- **Duties, the token reset list and worker notes** — timed duties on the `duty` route, the chase of cards that have not moved, work parked until the token
   reset and the `reset-list` message, the `card-refused` message for a move the tool refused, the `ledger-unreadable`
   message, and each worker's resume note.
 - **The worker brief** — kept in the `managers` domain's folder, with the findings judged relevant; the research index is pinned per domain.
@@ -882,9 +882,10 @@ The user's corrections become lessons at once, while the context is fresh: a ret
 the user speaks, reads the turn that drew the correction before the context moves on. The manager detects the
 friction itself, because the app reads no message; the user's own words are the only signal.
 
-Ask for a retro when the user's message does either of these:
+Ask for a retro when the user's message, or a note in a form the user answered, does either of these:
 
-- corrects the manager: says the manager did something wrong, or undoes or redoes what it did
+- corrects the manager: says the manager did something wrong, undoes or redoes what it did, or says what it shows the
+  user is untrue or missing (a status, a form, a card)
 - directs how the manager works from now on: "you should always …", "never …", "from now on …"
 
 Run `run_command` with `command` `auto-retro.retroNow` and `arg` `{ "note": "<one line: what the user said>" }`, with no
@@ -1018,6 +1019,8 @@ What you owe later lives in the intake ledger, not in your head, so it survives 
   the release lands") is a card on the `duty` route: `intake add <ledger> --route duty --request "<the duty>"
   --due <time>` or `--when "<condition>"`. At the start, after a compaction and at each worker finish, run
   `intake due <ledger>` for each ledger and do each duty it lists; close it with `intake close --evidence` when done.
+  At the same moments, chase each open card with no event in 24 h (`intake history`): move it on, park it with
+  `--why`, or ask about it in your next form. A card waiting on the user, or on a `--when` not yet met, is not stale.
 - **The token reset list** (managers/D44): work the user puts off to the token reset is a parked card, not a duty:
   `intake park <ledger> <id> --until reset --why "<the user's words>"`. It shows in the Initiatives section's At token
   reset fold. When the plan's usage resets, the app sends you one `reset-list` message naming those cards, which starts
