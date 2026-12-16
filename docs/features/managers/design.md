@@ -30,6 +30,8 @@
 - **Worker stop events** — the mailbox event a manager gets when a worker stops, ends or stalls, and the wake rule:
   only a silent or dead worker wakes its manager.
 - **The stop hold** — the user's stop of a manager, held in the mailbox until Move on.
+- **The completion check** — the Stop hook that sends a manager back once when a turn took in a worker's finished
+  result and told the user nothing.
 - **The manager's chat** — only the user and the manager in its chat; its workers' traffic in Messages.
 - **Sessions and workflow with no Allow** — the sessions and workflow commands a manager runs on its worker without
   asking.
@@ -925,6 +927,28 @@ matter the user stopped it on is closed, call `move_on` itself, say so and ask w
 it: the user's next message may be on another thread, so it is no verdict. The hold and what waits survive an app quit and a process end of the manager, kept in the
 mailbox's `holds.json`. A close of the manager ends the hold (`docs/features/mailbox/design.md` § The stop hold).
 
+## The completion check
+
+A manager tells the user once when work the user asked for finishes (`agent-plugin/rules/manager.md` § Speaking for
+your workers). The completion check is the manager's Stop hook behind that rule, `managers.completionCheck`
+(`createCompletionCheck` in `completion-check.ts`, script `agent-plugin/scripts/completion-check/`). Per row it tracks
+the chat turn numbers since the last turn end (`chat.turnStarted`'s `turn`) and whether a live main-agent call of an
+app tool the sessions plugin marks `reachesUser` (`tell_user`, `ask_round`, `pass_round`) finished ok in them. A stop
+is sent back once when all of these hold:
+
+- the row is a real manager (a demo manager is out)
+- no main-agent call reaching the user finished ok in the tracked turns
+- mail alone started those turns (chat's `isMailOnlyTurn`)
+- the mailbox holds a `result` or `worker-stopped` message with a `delivered` receipt for the manager whose `turn` is
+  one of the tracked turns
+
+The reminder asks the manager to call `tell_user` with what finished and what the user owes next when the work was
+the user's, or failed, stopped for good or changed scope, and to end the turn otherwise. The check keys on the
+`delivered` receipt, never on the send: the result hold (`result-hold.ts`) keeps a worker's `result` until the
+worker's stop, so the manager has only a `held` receipt at the send, and the `delivered` one carries the turn that
+took the result in. A `held` receipt never counts. The script skips a stop with `stop_hook_active`, so it blocks once
+per stop chain, and a mailbox read that fails is logged and reminds of nothing.
+
 ## The manager's chat
 
 The user talks to the manager, and the manager speaks for its workers as extensions of itself. A manager's chat holds
@@ -951,9 +975,8 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   non-manager; a subagent's call does nothing, since chat's `mainAgentOnly` guard answers it with a success that
   changes nothing. Chat learns which tools draw as messages through a page seam (`addMessageTool`), so it
   still knows no manager.
-- **No completion check**: the Stop hook that reminded a manager to tell the user of a finished result is gone, since
-  the app posts the completion notice itself. The manager has two Stop hooks: the route gate (Capture and the route
-  gate) and the hold reminder (The stop hold), each its own hook and script.
+- **Stop hooks**: the manager has three Stop hooks, each its own hook and script: the completion check (The
+  completion check), the route gate (Capture and the route gate) and the hold reminder (The stop hold).
 - **The agent guard**: a PreToolUse hook on `Agent` (`agent-plugin/scripts/agent-guard/hook.py`, Claude Code only)
   asks the `managers` handler `managers.agentGuard` before a main agent's Agent call that would run in the foreground.
   For a real manager the handler answers `background: true`, and the hook rewrites the call to

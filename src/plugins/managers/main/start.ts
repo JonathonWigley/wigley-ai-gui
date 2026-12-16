@@ -81,6 +81,10 @@ import {
   type WorkerWaitsSource,
 } from './card-moves';
 import { type BoardRead, createCardSync, type LedgerState } from './card-sync';
+import {
+  COMPLETION_CHECK_HOOK,
+  createCompletionCheck,
+} from './completion-check';
 import { createCompletionNotice } from './completion-notice';
 import { registerDemoSteps } from './demo-steps';
 import { createDomainBlocks, type DomainBlocks } from './domain-blocks';
@@ -1608,6 +1612,15 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         heldCount: (rowId) => mailbox.heldCount(rowId),
       }),
     );
+    const completionCheck = createCompletionCheck({
+      isManager: isRealManager,
+      isMailOnlyTurn: (sessionId) => chat.isMailOnlyTurn(sessionId),
+      messagesOf: (rowId, until) => mailbox.messagesOf(rowId, until),
+      now: () => services.clock.now(),
+      reachesUser: (appTool) => sessions.reachesUser(appTool),
+      log,
+    });
+    sessions.addHookHandler(COMPLETION_CHECK_HOOK, completionCheck.handler);
     const capture = createCapture({
       isManager: isRealManager,
       ledgerOf: (rowId) => realDomainsOf(rowId)[0] ?? null,
@@ -1832,6 +1845,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     );
     api.events.on('chat.turnStarted', ({ sessionId, turn }) => {
       resultHold.turnStarted(sessionId, turn);
+      completionCheck.note(sessionId, { type: 'turnStarted', turn });
       runStarts.turnStarted(sessionId);
       stopGate.note(sessionId, { type: 'turnStarted' });
       reports.started(sessionId);
@@ -1844,16 +1858,18 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     api.events.on('chat.agentEvent', ({ sessionId, event, replayed }) => {
       if (!replayed) {
         runStarts.agentEvent(sessionId, event);
+        completionCheck.note(sessionId, { type: 'agentEvent', event });
         stopGate.note(sessionId, { type: 'agentEvent', event });
         if (event.type === 'toolFinished') {
           followFormWithUser(sessionId);
         }
       }
     });
-    // Claude Code runs Stop hooks before the turn's result line, so the stop gate, the route gate and the hold reminder
-    // answer before this event, and a block continues the same turn. The stop gate hears it before stop reports, which
-    // read its outcome for the turn's event.
+    // Claude Code runs Stop hooks before the turn's result line, so the completion check, the stop gate, the route gate
+    // and the hold reminder answer before this event, and a block continues the same turn. The stop gate hears it
+    // before stop reports, which read its outcome for the turn's event.
     api.events.on('chat.turnFinished', (event) => {
+      completionCheck.note(event.sessionId, { type: 'turnFinished' });
       stopGate.note(event.sessionId, { type: 'turnFinished' });
       routeGate.turnFinished(event.sessionId);
       followFormWithUser(event.sessionId);
@@ -1869,6 +1885,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     });
     const forgetTurns = ({ sessionId }: { sessionId: string }): void => {
       reports.forget(sessionId);
+      completionCheck.forget(sessionId);
       stopGate.forget(sessionId);
       runStarts.forget(sessionId);
     };

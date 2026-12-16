@@ -153,11 +153,13 @@ Critical path: 01 → 02 → 04 → 05 → 06
 
 ## Run log
 
-Review base: <sha, written by wigley:make at preflight>
+Review base: d2afb1f2a760f5249ac02f4793aab5ecda166da0
 
 ### Groups
 ### Contract changes
 ### Rulings
+- Task 01 Decisions: the managers turnStarted handler already reads turn (result hold), so 01 adds only the note call; the hook tests copy three of hold-reminder's four, not the reply test — premise check after the rebase — none, wording only · main agent
+- Task 04 Decision 5/7: takeLedgerLinks goes in readDomainLedgers, the shared read under freshDomainCardsOf and heldResultCardsOf, since mgr-retro-1216 split the result hold's read off — else the result hold's read takes no links — a missed hand link on that path · main agent
 ### Review rounds
 ### Test gate
 
