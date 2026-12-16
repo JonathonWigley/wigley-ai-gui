@@ -175,6 +175,7 @@ Review base: 34e0d9952
 - one linksChanged sweep at the end of setReal; gone manager reads 'manager closed', else 'worker closed' — none · group 05 · group 05
 - follow-ups read capped at 10 s; timeout reads 'unavailable (timed out)'; every release carries the follow-ups block — none · group 05 · group 05
 - every recipient of a held message is held, not only the manager — a split receipt line otherwise — none · group 05 · group 05
+- 04's premise re-check found a false row: a re-sent form prefilled from a round 03 released with fills carries the manager's cite as the user's note, which 04 would capture. Ruled: shownBodyOf (and so the prefill) gives a reviewer-filled item back as the user left it — no pick, the user's own note, Don't-ask kept — reversing 03's shownBodyOf ruling; round.ts and round.test.ts join 04's Files — matches how shownBodyOf already hides reviewer-settled picks and the plan's 'only the user's own notes' intent — if wrong, a reopened saved form hides the manager's pick from the user's view · main agent
 ### Review rounds
 ### Test gate
 
