@@ -145,7 +145,7 @@ Critical path: 01 → 02 → 04 → 05 → 06
 - [x] [Card closer](02-card-closer.md) — after 01 (both edit `src/plugins/managers/main/start.ts`)
 
 ### Wave 3
-- [ ] [Card links](04-card-links.md) — after 02 (both edit `src/plugins/managers/main/start.ts`)
+- [x] [Card links](04-card-links.md) — after 02 (both edit `src/plugins/managers/main/start.ts`)
 
 ### Wave 4
 - [ ] [Doc re-read](05-doc-re-read.md)
@@ -159,6 +159,7 @@ Review base: d2afb1f2a760f5249ac02f4793aab5ecda166da0
 - 01 · deep · b503fd3db · diff read: every Produces present; wave 1 typecheck passed · concerns: managers manifest.ts header comment does not name the completion check; hook.py duplicates hook_client logic (a once option on run_stop_hook would remove it); the held receipt's state clause has no isolating test; CHANGELOG line 126 in an old release section still says the completion check was replaced (left as history)
 - 03 · deep · 697a01ec2 · diff read: SessionRoot mainClone/lastHead/lastBranch and SessionFactsDeps.files present; wave 1 typecheck passed · concerns: a main-tree root whose join read failed is re-read (2 failing git spawns) on every settled Bash call until forget; worker-stop-gates design.md § Worker facts and AGENTS.md checks/ entry now untrue for a removed worktree (task 05); lines hand-formatted, oxfmt --check may want layout changes
 - 02 · hard · 5cc6c0dcc · diff read: finalResultFields, FinalResultLabel, createResultCards, ResultCards, installNeededOf, closesCards present; wave 2 typecheck passed · concerns: Done-when grep still matches completionTexts in docs/page/docs-dialogs.ts (unrelated); docs/features/followups.md ~1017 names completion-notice.ts and the Finished line (stale, for task 05); ResultCards.result's workerRow and managerRow are now unused but pinned by Produces; status word done—x with no space reads not done; an unpushed result with an install item logs no cards-left-open line
+- 04 · deep (compile failed once: a test call missing cards; retried on deep) · 6dd48ee6a · diff read: LaunchCheckInput.cards, CARDS_REFUSAL, takeLedgerLinks, takeLinks, isWorkerOf, RESULT_LINKS_DEADLINE_MS present; wave 3 typecheck passed after one retry · concerns: existing boardWiring_MovesCards result rows now expect RELINK_W before their close, predicted not run; facts-never and fresh-show-never rows rely on one setImmediate flush before advance(5000); a partial result from a worker with no cards now logs cards left open; managers manifest.ts header says the launch check refuses only a domain-pending manager (stale, task 05); a hand unlink while the worker row is open is written back by a taken ledger link
 ### Contract changes
 ### Rulings
 - Task 01 Decisions: the managers turnStarted handler already reads turn (result hold), so 01 adds only the note call; the hook tests copy three of hold-reminder's four, not the reply test — premise check after the rebase — none, wording only · main agent
@@ -168,6 +169,9 @@ Review base: d2afb1f2a760f5249ac02f4793aab5ecda166da0
 - Rebased onto mgr-retro-1216 e66b53720 after wave 1: its new commits add result-hold linksChanged turn pruning and resultHold rows/resultHold_Stop_DropsTheRegistration in managers start.test.ts. The premise-moved lines for 02 and 04 (start.test.ts) were checked inline against that diff: no 02 or 04 premise row reads those tests; only line numbers drift, so no fresh premise reader ran.
 - 02: with close false resultHeard passes the worker's full card list and the install card takes cards[0] as its source · group 02
 - 02: installNeededOf's list-marked bold row rewritten to a line-start label rather than dropped · group 02
+- 04: isWorkerOf helper also replaces the inline test in linkLaunchCards and resultHeard · group 04
+- 04: start_session cards description tells a manager it must name at least one card · group 04
+- 04: the fresh-show-unreadable row scripts exit 1 (the watch's kept path); exit 2 would publish docs unreadable and hold the close · group 04
 ### Review rounds
 ### Test gate
 

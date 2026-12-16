@@ -1,6 +1,6 @@
 # 04 — Card links
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: deep · adds a deadline-raced async ledger read ahead of the close decision and writes the saved wants
 Wave: 3 · Depends on: 02
@@ -185,3 +185,5 @@ Commit:    one commit for the group
 | Task 02's close-rule return (`closesCards` false and `installNeededOf` null) sits after the cards read and before the facts | plan | sibling | holds | `02-card-closer.md` Produces (`closesCards`, `installNeededOf`) and Decisions (`resultHeard`: returns when `closesCards(message.body)` is false and `installNeededOf(message.body)` is null, after the cards read, before the facts) |
 
 ## Proof
+
+Commit 6dd48ee6a · proof: diff read: LaunchCheckInput.cards, CARDS_REFUSAL, takeLedgerLinks, takeLinks, isWorkerOf, RESULT_LINKS_DEADLINE_MS present; wave 3 typecheck passed after one retry · concerns: existing boardWiring_MovesCards result rows now expect RELINK_W before their close, predicted not run; facts-never and fresh-show-never rows rely on one setImmediate flush before advance(5000); a partial result from a worker with no cards now logs cards left open; managers manifest.ts header says the launch check refuses only a domain-pending manager (stale, task 05); a hand unlink while the worker row is open is written back by a taken ledger link
