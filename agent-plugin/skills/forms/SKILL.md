@@ -284,7 +284,8 @@ but never settle it with `pass_round` or answer it with `answer_round`, and the 
 - A correction in a note applies to the work already done as well as the work ahead.
 - Never answer a form's items with one default for the whole set.
 - An answer carrying `settled_by: "reviewer"` is a manager's settle, not the user's pick: the manager took the item
-  off the form by the settle test, and the user never saw it. Its `notes` hold the cite. Act on it as on any answer.
+  off the form by the settle test, or filled it with `release_round` after the user left it blank. The user never
+  picked it. Its `notes` hold the cite, after the user's own note when the user left one. Act on it as on any answer.
 - A manager that returned the form to the user with callouts showed the user only the items it questioned; the
   answers still cover every item, each held-back one as the user first gave it.
 

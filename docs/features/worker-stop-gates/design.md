@@ -224,6 +224,27 @@ each flag, with what the worker said, unless the worker's own message accounts f
 the worker accounted for goes neither back to the worker nor to the user, so a test deleted on purpose, which flags
 every event while it stays deleted, never reaches the user.
 
+## The result hold
+
+A linked worker's `result` to its manager is held until the stop report of the turn that sent it, so the manager reads
+the result and its stop in one message (`managers/main/result-hold.ts`; the mailbox's `holdResults` and
+`releaseMessage`).
+
+- **When it holds**: a main-agent `result` from a real worker row to the manager it is linked to. The message is stored
+  and logged as sent and its cards close at send, on the worker's own text; only delivery waits.
+- **The release**: each turn end of the worker tells the hold once its stop report is handled, whether a report was sent
+  or not, and the hold releases every result held of that worker in send order. The last carries `Stop of this turn:`
+  with the fact lines and `Flagged: yes|no` (`not reported (<reason>)` when none was sent), then `Follow-ups not
+  started:`, a fresh read of the manager's cards on the `follow-up` route in state `new` or `routed` with no worker
+  row, by `rank`, unranked last, ties by id number. A gate-blocked turn is no stop, so it waits for the final one.
+- **The cap**: 60 s from the first held result. A result still held then releases with `Stop of this turn: not landed
+  after 60 s`.
+- **Other releases**: a worker unlinked, or a manager closed, releases at once with `worker closed` or `manager
+  closed` as the stop line; disposing the hold, on a hot reload or quit, owes each held message with no block.
+- **The appended blocks**: the follow-ups list shows ten cards, `- <id> · rank <n>|unranked · <name>`, then `- and <n>
+  more`. The read waits 10 s; past that or on an error the block reads `Follow-ups not started: unavailable (<why>)`;
+  with no card, `Follow-ups not started: none`.
+
 ## Out of scope
 
 - The look sign-off gate (V6), the subagent finish seam (G5), commit and push events (G3), the close-time check

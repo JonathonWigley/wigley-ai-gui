@@ -6,6 +6,16 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- A manager can call `release_round` with its own answers for the items you left blank; the worker gets those items marked as the manager's, and the rest as you gave them.
+- The notes of each form you answer through a manager become one intake card for the manager to route, so a note no longer depends on the manager reading it.
+
+### Changed
+
+- A worker's result reaches its manager after the worker's stop, with that stop's facts and flags and the manager's follow-up cards not yet started; a stop that has not landed within 60 seconds is reported as such.
+- The manager rules route form notes, fill blank items on `release_round`, read the stop under a result and rank follow-ups as intake cards.
+
 ## 1.93.0 — 2026-12-15
 
 ### Changed

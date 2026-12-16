@@ -720,6 +720,16 @@ row shows it. The demo step's managers are not chat-only.
   (held until reviewed, above). When the answers are not held (the manager is not running), the manager gets a one-line
   copy of them. The copy carries the user's answers, so it stays on chat's user path, by `chat.send`, not the mailbox,
   and it starts a resting manager.
+- **Blank items filled by the manager**: `release_round` takes `answers` for items whose user status is `untouched`:
+  one entry per item with the manager's pick, its `research` and a cite line, checked as `answer_round`'s entries are,
+  and refused whole on a look sign-off or a memory review. Each fill is saved `settled_by: reviewer` with the cite
+  after the user's own note in its notes, and `answered_by` stays `user`. A reopened form shows a filled item as the
+  user left it, with no pick, so the fill never reads back as the user's own.
+- **Form notes become a card**: when the user submits a form holding any note, the forms plugin emits `notesSubmitted`
+  (round id, heading, owner row, presenter row, the form note first, then each shown item's notes). Managers'
+  `capture.formNotes` writes one `captured` card in the first domain ledger of the presenting manager, else the
+  owner's, with the source `form:<round id>@<ISO time>`, and counts it in `settled` so the route gate waits on it as on
+  a typed message. A reviewer's fill, a cancel, a draft, a headless answer and a note-less submit capture nothing.
 - **The answers switch** (`Answers forms`, per manager): one line in the `before-user` hand-off says whether the manager
   may also answer items from its own judgement. It covers only those: a settle that rests on a source by the settle
   test, in `pass_round` or in a full `answer_round`, goes ahead with the switch off. `answer_round` answers every

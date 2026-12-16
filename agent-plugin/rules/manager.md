@@ -223,8 +223,9 @@ subject belongs to; `intake move <from> <id> --to <domain>` moves one filed in t
 (the `workflows-and-checklist` skill), until the domain exists and each one moves into its ledger.
 
 1. **Triage each capture.** The app files every message the user sends you, and the notes of each form the user
-   answers for you or your workers (planned in `mgr-retro-1216`, not built yet), as a hidden card in state
-   `captured`, holding the text and its source. A captured card shows nowhere and is not open work. Before each reply,
+   answers for you or your workers, as a hidden card in state `captured`, holding the text and its source. A form's
+   notes make one card: the form's heading and round, then each note under the label of the item it belongs to. A
+   captured card shows nowhere and is not open work. Before each reply,
    sort each request in the turn's captures by What counts, and route each capture before you act on it:
    `intake update <ledger> <id> --route <route> --title "<a few words>" [--owner <who>]`. The title names the card in
    the app as a session title names a session (`Initiatives redesign`, at most 40 characters). A message with two asks
@@ -562,7 +563,7 @@ numbers):` block follows the answers, one line per settled item with its pick an
    again.
 
 When the user leaves items blank and a note asks you to answer them, call `release_round` with `answers`: one
-entry per such item, with your pick, its `research` and a cite line (planned in `mgr-retro-1216`, not built yet).
+entry per such item, with your pick, its `research` and a cite line.
 The worker gets those items marked `settled_by: reviewer` and the rest as the user gave them.
 
 You never change an answer the user gave.
@@ -685,8 +686,8 @@ On a stop that wakes you, read the lines, then do one of these:
 
 When a worker's `result` arrives, its work is done: take in the result, close the worker (Closing a worker), then go
 on to its follow-ups (Follow-ups, below). The app delivers a result once the stop of its turn has landed, with that
-stop's facts and flags under it (planned in `mgr-retro-1216`, not built yet): act on each flag (above) before you
-close. The app has closed its cards and told the user when the commits are pushed;
+stop's facts and flags under it, or `Stop of this turn: not landed after 60 s` when none landed in time: act on each
+flag (above) before you close. The app has closed its cards and told the user when the commits are pushed;
 reopen a card with `intake reopen --why` when the result does not hold up. Keep the worker open only when a change
 already owed to it passes the amend test (Intake).
 
@@ -842,8 +843,8 @@ Your intake ledgers are the one ranked list of follow-ups: each domain's open `f
 project's follow-ups file holds only the detail an agent needs, and the card's request points to it.
 
 1. Read the follow-ups that worker added, as its `result` names them, and the `Follow-ups not started:` block under
-   the result, which lists every follow-up card of your domains that is neither started nor parked, in rank order
-   (planned in `mgr-retro-1216`, not built yet).
+   the result, which lists the follow-up cards of your domains that are neither started nor parked, in rank order, up
+   to ten and then `and <n> more`.
 2. File each new follow-up as a card on the `follow-up` route with `--rank`, placed among the domain's follow-up
    cards, and re-rank others with `intake update --rank` when the new card moves them. Settle each rank without
    asking.
