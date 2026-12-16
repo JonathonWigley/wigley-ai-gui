@@ -1129,6 +1129,45 @@ describe('createClaudeCodeHarness', () => {
     ]);
   });
 
+  it.each([
+    {
+      name: 'RoleOverride_BeatsProfile',
+      roleSettings: '{"env":{"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE":"20"}}',
+      configured: 200000,
+    },
+    {
+      name: 'RoleWithoutOverride_KeepsProfile',
+      roleSettings: '{"enableArtifact":false}',
+      configured: 300000,
+    },
+    { name: 'NoRoleFile_KeepsProfile', roleSettings: null, configured: 300000 },
+  ])('start_$name', async ({ roleSettings, configured }) => {
+    const files = createMemoryFiles();
+    await files.write(
+      '/Users/u/.claude/settings.json',
+      '{"env":{"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE":"30"}}',
+    );
+    if (roleSettings !== null) {
+      await files.write('/roles/manager/claude.settings.json', roleSettings);
+    }
+    const run = started(fakeChild(), files, clock, {
+      ...request,
+      role: { name: 'manager', folder: '/roles/manager' },
+    });
+    await settle();
+    run.stdout.write(`${CONTEXT_REPLY_LINE}\n`);
+    await settle();
+
+    const usages = run.heard
+      .filter(([name]) => name === 'agentEvent')
+      .map(([, event]) => event as { type: string; autocompact?: unknown })
+      .filter((event) => event.type === 'usage');
+    expect(usages.at(-1)?.autocompact).toEqual({
+      configured,
+      reported: 967000,
+    });
+  });
+
   describe('usage reads', () => {
     const SAVED_USER_LINE = JSON.stringify({
       type: 'user',

@@ -273,8 +273,10 @@ interface ClaudeSession {
   // refusal for each unanswered host request, then the context request, then the
   // settings request.
   answerOwed(): void;
-  // Starts the `settings.json` read no pipe line records.
-  readConfiguredPercent(): void;
+  // Starts the read of the autocompact override no pipe line records, from
+  // `roleSettings` (the role's settings file, or null) and the profile's
+  // `settings.json`.
+  readConfiguredPercent(roleSettings: Promise<string | null>): void;
   foldSavedReplies(replies: readonly SavedReply[]): void;
   // Asks the user about the row's `permission_prompt` calls through this
   // process.
@@ -612,9 +614,10 @@ function createClaudeSession(
     },
   };
 
-  const readConfiguredPercent = () => {
-    // The profile's autocompact override, read once: a change applies to the
-    // next session.
+  const readConfiguredPercent = (roleSettings: Promise<string | null>) => {
+    // The autocompact override, read once: a change applies to the next
+    // session. The role's settings file outranks the profile's `settings.json`,
+    // as `--settings` does in Claude.
     const settingsPath = deps.paths.join(
       claudeConfigFolder(
         request.profileDir,
@@ -624,18 +627,22 @@ function createClaudeSession(
       ),
       'settings.json',
     );
-    void readIfPresent(deps.files, settingsPath).then(
-      (text) => {
+    const roleText = roleSettings.then((file) =>
+      file === null ? null : readIfPresent(deps.files, file),
+    );
+    void Promise.all([roleText, readIfPresent(deps.files, settingsPath)]).then(
+      ([role, profile]) => {
+        const percent = configuredPercent(role) ?? configuredPercent(profile);
         runStep(
           foldUsageInput(
             state,
-            (usage) => withConfiguredPercent(usage, configuredPercent(text)),
+            (usage) => withConfiguredPercent(usage, percent),
             deps.clock.now(),
           ),
         );
       },
       (error: unknown) =>
-        deps.log('claude', `settings.json not read: ${errorText(error)}`),
+        deps.log('claude', `settings not read: ${errorText(error)}`),
     );
   };
 
@@ -915,7 +922,8 @@ function startClaudeProcess(
     (program): ProgramCandidate | string => program,
     (error: unknown) => errorText(error),
   );
-  void Promise.all([finding, roleSettingsOf(deps, started)]).then(
+  const roleSettingsFile = roleSettingsOf(deps, started);
+  void Promise.all([finding, roleSettingsFile]).then(
     ([found, roleSettings]) => {
       const stoppedBy = pending.stoppedBy();
       if (stoppedBy === 'detach') {
@@ -953,7 +961,7 @@ function startClaudeProcess(
   );
   session.open(started.sessionId);
   forwarder.goLive(session.pipeEvents);
-  session.readConfiguredPercent();
+  session.readConfiguredPercent(roleSettingsFile);
   // A resumed session seeds its context from the saved main replies, unless a
   // live reply came first.
   void readSessionReplies(deps, started).then((replies) => {
@@ -1129,7 +1137,7 @@ async function attachClaudeProcess(
     forwarder.goLive(session.pipeEvents);
     session.syncGraceTimer();
     session.answerOwed();
-    session.readConfiguredPercent();
+    session.readConfiguredPercent(roleSettingsOf(deps, started));
     settleTarget(session.permissions);
     return session.process;
   } catch (error) {

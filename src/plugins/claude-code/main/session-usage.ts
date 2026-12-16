@@ -37,7 +37,7 @@ export interface SavedReply {
 }
 
 // One process's usage so far. `isContextKnown` is false until the state knows the context; `cacheTtlMs` is the last
-// lifetime a reply wrote; `configuredPercent` is the profile's autocompact override, `reported` the harness's limit.
+// lifetime a reply wrote; `configuredPercent` is the role's or else the profile's autocompact override, `reported` the harness's limit.
 export interface SessionUsageState {
   isContextKnown: boolean;
   contextTokens: number;

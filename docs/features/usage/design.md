@@ -32,9 +32,11 @@ extra-usage credits.
 - **Extra usage** — the plan's overage credits: on or off, spent and monthly limit in minor units of a currency.
 - **Session usage** — one session's context tokens, its window, its autocompact limit, its cache expiry and its
   spend. It rides the agent event `usage` (`agent-tower/design.md` § Agent events).
-- **Autocompact limit** — the token count the context bar measures against: the profile's configured limit when one
-  is set, otherwise the limit Claude reports. The configured limit is `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` from the
-  profile's `settings.json` `env`, as a percent of the context window (30 → 300,000 on a 1,000,000 window).
+- **Autocompact limit** — the token count the context bar measures against: the configured limit when one is set,
+  otherwise the limit Claude reports. The configured limit is `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` from the `env` of the
+  session's role settings file (`roles/<role>/claude.settings.json`, passed with `--settings`), else from the profile's
+  `settings.json`, as a percent of the context window (30 → 300,000 on a 1,000,000 window). The role's value wins, as
+  `--settings` outranks the profile's file in Claude: the manager role sets 20, so managers compact near 200,000.
 - **Cache expiry** — when the session's prompt cache goes cold: its last model reply plus the TTL that reply wrote
   (1 hour for `ephemeral_1h_input_tokens`, 5 minutes for `ephemeral_5m_input_tokens`; a reply that wrote both counts
   5 minutes, since part of its context goes cold then). A reply that only read the cache restarts the expiry with the
@@ -55,7 +57,7 @@ Only `src/plugins/claude-code/main/` knows any of these shapes.
 | Context window | the `get_context_usage` control request's `maxTokens`, and the `result` line's `modelUsage.<model>.contextWindow` | session start and every turn |
 | Session spend | the `result` line's `total_cost_usd` | every turn |
 | Reported autocompact limit | the `get_context_usage` control request's `autoCompactThreshold` | session start and after every turn |
-| Configured autocompact limit | the profile's `settings.json` `env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`, read when a session starts | session start |
+| Configured autocompact limit | `env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` of the role's settings file, else of the profile's `settings.json`, read when a session starts | session start |
 | Cache expiry | the reply's `usage.cache_creation` bucket (or a cache read) and the adapter's clock; none from a compaction's after-size to the next reply | every reply |
 
 Measured 2026-10-30 on 2.1.314: `get_context_usage` reported `autoCompactThreshold: 967000`,
@@ -71,7 +73,9 @@ limit on those models is unconfirmed.
 
 The launch strips `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` from the child's environment (`claude-launch.ts`,
 `NESTED_SESSION_ENV` in `src/shared/session-env.ts`) because a parent Claude session sets it for its own children; Claude still reads it from the
-profile's `settings.json`, which is why the configured limit is read there.
+profile's `settings.json` and from the role's `--settings` file, which is why the configured limit is read there.
+Measured 2026-12-16: a child started with `--settings` holding `env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` 20 saw 20 in its
+shell, against the profile's 30 without it.
 
 ## Flow
 
