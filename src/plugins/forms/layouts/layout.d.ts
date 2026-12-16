@@ -30,9 +30,6 @@ export interface QuestionCard {
   choices: string[];
   recommend: number;
   rationale: string;
-  // Each choice the agent tagged as approving an action, with the exact line the app posts as the user's own message
-  // when the user submits that choice; `choiceList` draws it under the choice. In the order sent.
-  approvals: { choice: number; line: string }[];
   // One line per choice, in the choices' order, saying why one would pick it; null when the agent sent none.
   // `choiceList` draws them only on a format probe's 'reasons_all' arm.
   choiceReasons: string[] | null;
@@ -140,8 +137,7 @@ export interface AnswerKit extends Kit {
 export interface QuestionKit extends AnswerKit {
   // `div.answer` holding the Clear button row and `ol.choices`, with no label; returns the `div.answer`, which
   // `answerControls` may be appended to. 'recommended' and 'all': the rationale under the recommended choice, with no
-  // label; 'none': no reason. A blank rationale draws nothing. In every mode, each of `approvals` draws under its
-  // choice as `div.choice-posts`: `Posts as you: ` and the line. A probed card overrides `reasons`: a format arm
+  // label; 'none': no reason. A blank rationale draws nothing. A probed card overrides `reasons`: a format arm
   // takes its place ('reasons_recommended' draws as 'recommended'; 'reasons_all' draws each choice's `choiceReasons`
   // line under it, the recommended choice's line before the rationale), and a blind card draws no Recommended tag and
   // no reason until the first pick, then reveals the agent's pick with its rationale (a settle audit: its rule under
