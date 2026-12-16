@@ -11248,6 +11248,50 @@ describe('createChatSessions send gate and hold', () => {
     expect(test.marked).toEqual([]);
   });
 
+  it('hold_IdleWithNoCompaction_ClearsTheDeadline', async () => {
+    const fake = createFakeAgentHarness(
+      { now: () => 1000 },
+      createMemoryFiles(),
+      FAKE_MICROTASK_TIMERS,
+    );
+    const test = setUp({
+      harnesses: [
+        {
+          ...fake,
+          start: (request, events) => ({
+            ...fake.start(request, events),
+            compact: () => undefined,
+          }),
+        },
+      ],
+    });
+    await test.chat.start({
+      harness: FAKE_HARNESS_ID,
+      projectDir: PROJECT_DIR,
+      profile: 'personal',
+      role: null,
+    });
+    await flush();
+    const { calls, events } = fake.processes[0];
+    test.chat.addSendGate(() => ({
+      action: 'compact',
+      reason: 'a',
+      deadlineMs: DEADLINE_MS,
+    }));
+    await test.chat.send(ROW_ID, IDLE_SEND);
+    events.activity('working');
+    events.activity('idle');
+
+    test.retryTimers.runAfter(DEADLINE_MS);
+
+    expect(calls).toEqual([sendCall(IDLE_SEND)]);
+    expect(
+      [...test.retryTimers.armed.values()].filter(
+        (timer) => timer.ms === DEADLINE_MS,
+      ),
+    ).toEqual([]);
+  });
+
   it('hold_IdleWithNoCompaction_WritesTheRowAndALaterEndReleasesNothing', async () => {
     const fake = createFakeAgentHarness(
       { now: () => 1000 },

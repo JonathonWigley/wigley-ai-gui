@@ -5,7 +5,8 @@ import { definePlugin } from '../../shared/define-plugin';
 // compacts a workflow session whose main turn ended while its subagents run,
 // when its context is above `agentWaitMinTokens`, through chat's `compact`.
 // Either compaction still running after `deadlineMinutes` is interrupted by
-// chat, so the messages queued behind it go out. It has no surface and no layout; its page part only registers the demo step.
+// chat, so the messages queued behind it go out. It has no surface and no
+// layout; its page part only registers the demo step.
 export const autoCompactManifest = definePlugin({
   id: 'auto-compact',
   label: 'Auto compact',

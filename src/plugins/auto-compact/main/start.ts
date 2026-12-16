@@ -37,8 +37,8 @@ type AutoCompactApi = MainApi<
 // each `chat.turnFinished`: the flow's turn end folds after chat's idle, and an
 // idle can come after the flow's last change. Each compaction carries the
 // `deadlineMinutes` read at its start, past which chat interrupts it. It
-// registers the auto compact
-// demo step's main half, which launches its cold sessions on the demo harness.
+// registers the auto compact demo step's main half, which launches its cold
+// sessions on the demo harness.
 export const autoCompactMainPart: MainPart<typeof autoCompactManifest> = {
   manifest: autoCompactManifest,
   start(api: AutoCompactApi) {

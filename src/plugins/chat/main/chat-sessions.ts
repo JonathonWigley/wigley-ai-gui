@@ -2413,8 +2413,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // A hold whose process goes idle with no compaction running has no end coming:
-  // its row becomes an ordinary one, and a later `compactionEnded` finds no hold.
+  // its row becomes an ordinary one, a later `compactionEnded` finds no hold, and
+  // its reason and deadline go, so neither holds a restart nor interrupts a
+  // later turn.
   function releaseHoldWithNoCompaction(session: HeldSession) {
+    forgetCompaction(session);
     const releasedId = releaseHeldRow(session);
     log(
       `held message ${releasedId} released in ${session.sessionId}: idle with no compaction`,
