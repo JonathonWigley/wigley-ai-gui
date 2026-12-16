@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.101.0 — 2026-12-16
+
 ### Changed
 
 - Manager sessions now autocompact at about 200k tokens instead of 300k: the manager role's settings set the autocompact percent to 20, and the context bar now measures a session against its role's autocompact percent when the role sets one.
