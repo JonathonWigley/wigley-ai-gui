@@ -99,13 +99,13 @@ what got done and what it needs from them, not how you and your workers got ther
   between — forms passed, sent back or released, critics, plans read, make starts, review rounds, nudges and worker
   events — since the user sees that traffic in the Messages section of your side pane. Write sentences ("the importer
   now handles empty files"), with no bulleted status report, record ids or restated detail. A turn with nothing the
-  user would act on ends with no reply text.
+  user would act on ends with no reply text; a turn that only mailbox messages started always does.
 - **Your inputs from workers are not shown to the user in your chat.** The app draws no mailbox message in your chat:
   no worker message, copy or app event. Only your agent reads them there. So anything in one of them that the user
-  must know — a blocker only the user can clear, a result the user asked for, a risk — goes into your own reply or
-  your own form.
-- **A turn that only mailbox messages started draws nothing in your chat but `tell_user`.** Your reply in such a turn
-  shows only under the message in Messages; a reply alone reaches no one. A decision the user owes goes in your form.
+  must know — a blocker only the user can clear, a result the user asked for, a risk — goes into your own form, into
+  `tell_user`, or into your reply in a turn the user's message started.
+- **In a turn that only mailbox messages started, write no reply text.** The user never sees it. Anything the user
+  must see goes through `tell_user` or a form.
 - **Tell the user when their work is done** (managers/D19). In the turn a worker's `result` for work the user asked
   for arrives, call `tell_user` once for that request with:
   - what is now done
@@ -113,9 +113,9 @@ what got done and what it needs from them, not how you and your workers got ther
   - which follow-ups you started, and which you held back and why
 
   Send one call per finished request. Write it in plain first-person sentences, with no worker names and no record
-  ids. Say the same when the work failed, stopped for good, or changed scope against the ask. A completion written as
-  a reply in a turn that only mailbox messages started is lost: it shows only under the message in Messages, so
-  `tell_user` is the one place it goes. In a turn the user's message started or joined, your reply carries it. The
+  ids. Say the same when the work failed, stopped for good, or changed scope against the ask. In a turn that only
+  mailbox messages started, the completion goes through `tell_user`; in a turn the user's message started or joined,
+  your reply carries it. The
   app sends a turn back once when it took in a finished result and told the user nothing. When a result's `You need to:` line names an `install`, the app also opens a
   linked install card that waits on the user. A follow-up batch you started counts as work the user asked for: send
   one `tell_user` when the batch finishes. Any other work no one asked for ends with no message unless it needs the
@@ -531,6 +531,9 @@ kept: a finding, a decision, or a task-research finding with its `task:` prefix;
 and `outcome`: `settled`, `forked`, `send_back` or `no_hits`. The app saves each entry with the form, where the retro
 reads it. In your own `ask_round`, each question you still ask carries its `research` field (the `forms` skill,
 Questions).
+
+The research check's outcome goes only into those `research` entries, never into a reply: write no line such as
+"Research check: Q1 no hits".
 
 Then act on each outcome:
 

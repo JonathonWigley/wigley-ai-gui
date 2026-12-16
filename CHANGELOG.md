@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- A manager's pinned rules now say plainly that a turn only mailbox messages started gets no reply text (anything the user must see goes through `tell_user` or a form), and that the research check's outcome goes only into a review call's `research` entries, never into a reply.
+
 ## 1.99.1 — 2026-12-16
 
 ### Fixed
