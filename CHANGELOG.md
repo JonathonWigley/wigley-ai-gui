@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.97.0 — 2026-12-16
+
 ### Added
 
 - A manager cannot start a worker without naming its cards, and a card you link by hand with `intake link --row` counts like one the manager linked at the start.
