@@ -78,7 +78,7 @@ export interface NeedsYouReasonInput {
 // A card that needs the user: `id` its item id (`I52`); `title` its short title, the request itself when it has none;
 // `request` the user's request in full; `reasons` each thing it waits on, at least one, in the tool's order of kinds
 // (answer, review, input, install, pick), an unrouted card's `unrouted` in its `input`'s place; `from` the line naming
-// the manager a relayed card came from (`from Agent Learning`), null for none.
+// the manager a relayed card came from (`from Software Factory`), null for none.
 export interface NeedsYouCardInput {
   id: string;
   title: string;
