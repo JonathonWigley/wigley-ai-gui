@@ -40,10 +40,13 @@ function cardInput(
   overrides: Partial<FindingCardInput> = {},
 ): FindingCardInput {
   return {
+    shape: 'whole',
     headline: 'Ask the user before a push.',
     changes: {
       today: ['push rules'],
       after: [{ text: 'push rules, asked first', isNew: false }],
+      build: null,
+      oneHome: null,
     },
     why: { problem: 'A push went out unasked.', seen: '2 sessions, 1 (new)' },
     performance: trial([trialRow()]),
@@ -466,7 +469,12 @@ describe('findingCard', () => {
       sources: {
         decision: 'approved 2026-11-25',
         edits: [
-          { path: '~/rules/push.md', old: 'push\n', new: 'ask, then push\n' },
+          {
+            path: '~/rules/push.md',
+            section: 'Push',
+            old: 'push\n',
+            new: 'ask, then push\n',
+          },
         ],
         draftText: 'Watch the next push.',
         occurrences: [
@@ -566,7 +574,7 @@ describe('findingCard', () => {
         cardInput({
           sources: {
             ...NO_SOURCES,
-            edits: [{ path: 'rules.md', old, new: added }],
+            edits: [{ path: 'rules.md', section: '', old, new: added }],
           },
         }),
       );
@@ -594,6 +602,8 @@ describe('findingCard', () => {
           changes: {
             today: ['rules'],
             after: [{ text: 'rules, asked first', isNew }],
+            build: null,
+            oneHome: null,
           },
         }),
       );
@@ -615,7 +625,9 @@ describe('findingCard', () => {
     },
     { case: 'empty After', today: ['rules'], after: [], none: [false, true] },
   ])('emptyPanel_ReadsNone: $case', ({ today, after, none }) => {
-    const root = drawn(cardInput({ changes: { today, after } }));
+    const root = drawn(
+      cardInput({ changes: { today, after, build: null, oneHome: null } }),
+    );
 
     const panels = findAll(root, 'ui-finding-card-panel');
     expect(
@@ -625,4 +637,170 @@ describe('findingCard', () => {
       panels.map((panel) => findAll(panel, 'ui-finding-card-lines').length),
     ).toEqual(none.map((isNone) => (isNone ? 0 : 1)));
   });
+
+  it('slim_DrawsWhatChangesThenWhyAndNoAssessedBlocks', () => {
+    const root = drawn(cardInput({ shape: 'slim' }));
+
+    expect(
+      findAll(root, 'ui-finding-card-block').map((node) =>
+        node.className.replace('ui-finding-card-block ', ''),
+      ),
+    ).toEqual(['ui-finding-card-block--changes', 'ui-finding-card-block--why']);
+  });
+
+  it.each([
+    {
+      case: 'a build beside edits',
+      build: 'B',
+      oneHome: null,
+      edits: [edit('a.md', 'Push')],
+      draftText: null,
+      stale: false,
+      lines: [
+        [
+          'ui-finding-card-build-lead',
+          'Needs a build too, beside the doc lines below.',
+        ],
+        ['ui-finding-card-build', 'B'],
+        ['ui-finding-card-edit', 'Exact edit · a.md § Push-x\n+y\n'],
+      ],
+    },
+    {
+      case: 'a build with no edits',
+      build: 'B',
+      oneHome: null,
+      edits: [],
+      draftText: 'D',
+      stale: false,
+      lines: [
+        ['ui-finding-card-build-lead', 'No doc line: this is a build.'],
+        ['ui-finding-card-build', 'B'],
+      ],
+    },
+    {
+      case: 'a draft that is no set of edits',
+      build: null,
+      oneHome: null,
+      edits: [],
+      draftText: 'D',
+      stale: false,
+      lines: [
+        [
+          'ui-finding-card-unassessed',
+          'No exact edit: the proposal is not a set of edits; its text is under Sources.',
+        ],
+      ],
+    },
+    {
+      case: 'two edits with their one-home line',
+      build: null,
+      oneHome: 'Distinct lines.',
+      edits: [edit('a.md', ''), edit('b.md', 'Push')],
+      draftText: null,
+      stale: false,
+      lines: [
+        ['ui-finding-card-one-home', 'Distinct lines.'],
+        ['ui-finding-card-edit', 'Exact edit · a.md-x\n+y\n'],
+        ['ui-finding-card-edit', 'Exact edit · b.md § Push-x\n+y\n'],
+      ],
+    },
+    {
+      case: 'two edits with no one-home line',
+      build: null,
+      oneHome: null,
+      edits: [edit('a.md', ''), edit('b.md', '')],
+      draftText: null,
+      stale: false,
+      lines: [
+        [
+          'ui-finding-card-unassessed',
+          'Not checked yet: whether these places state one rule that one home should hold.',
+        ],
+        ['ui-finding-card-edit', 'Exact edit · a.md-x\n+y\n'],
+        ['ui-finding-card-edit', 'Exact edit · b.md-x\n+y\n'],
+      ],
+    },
+    {
+      case: 'a stale draft',
+      build: null,
+      oneHome: null,
+      edits: [],
+      draftText: null,
+      stale: true,
+      lines: [
+        [
+          'ui-finding-card-stale',
+          'Draft is stale: its target changed since it was drafted, or it is not a set of edits.',
+        ],
+      ],
+    },
+  ])(
+    'slimChanges_DrawTheBuildOneHomeAndEachExactEdit: $case',
+    ({ build, oneHome, edits, draftText, stale, lines }) => {
+      const root = drawn(
+        cardInput({
+          shape: 'slim',
+          changes: { today: ['t'], after: [], build, oneHome },
+          performance: trial([], stale),
+          sources: { ...NO_SOURCES, edits, draftText },
+        }),
+      );
+
+      const [head, ...body] = blockOf(root, 'changes').children;
+      expect(texts(findAll(head, 'ui-tag'))).toEqual(
+        stale ? ['stale draft'] : [],
+      );
+      expect(
+        body
+          .filter((node) => node.className !== 'ui-finding-card-compare')
+          .map((node) => [node.className, node.textContent]),
+      ).toEqual(lines);
+    },
+  );
+
+  it.each([
+    {
+      case: 'edits sit under What changes',
+      edits: [edit('a.md', '')],
+      items: [
+        '2026-11-24 (new): pushed again',
+        'Not checked: N',
+        'Disprove: X',
+      ],
+    },
+    {
+      case: 'with no edits the draft text shows',
+      edits: [],
+      items: [
+        'Draft:D',
+        '2026-11-24 (new): pushed again',
+        'Not checked: N',
+        'Disprove: X',
+      ],
+    },
+  ])('slimSources_LeaveOutTheDecisionAndCounts: $case', ({ edits, items }) => {
+    const root = drawn(
+      cardInput({
+        shape: 'slim',
+        sources: {
+          decision: 'approved',
+          edits,
+          draftText: 'D',
+          occurrences: [
+            { date: '2026-11-24', note: 'pushed again', isNew: true },
+          ],
+          notChecked: ['N'],
+          disprove: 'X',
+          counts: ['3 sessions read'],
+        },
+      }),
+    );
+
+    const list = only(root, 'ui-finding-card-source-list');
+    expect(list.children.map((item) => item.textContent)).toEqual(items);
+  });
 });
+
+function edit(path: string, section: string) {
+  return { path, section, old: 'x', new: 'y' };
+}

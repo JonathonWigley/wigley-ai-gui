@@ -4,8 +4,10 @@ import { element } from '../dom';
 import { tag, type TagTone } from './tag';
 
 // One finding a factory or hill-climb track offers the user. An empty string
-// counts as absent in every text field.
+// counts as absent in every text field. A `slim` card reads only `stale` from
+// `performance`, and ignores `confidence` and `risk`.
 export interface FindingCardInput {
+  shape: FindingCardShape;
   headline: string;
   changes: FindingChanges;
   why: FindingWhy;
@@ -15,9 +17,17 @@ export interface FindingCardInput {
   sources: FindingSources;
 }
 
+// `whole`: a hill-climb track's card. `slim`: every other factory's, What
+// changes with its exact edits, then Why.
+export type FindingCardShape = 'whole' | 'slim';
+
+// `build`: what a build builds. `oneHome`: whether the edits' places state one
+// rule. Only a slim card draws them.
 export interface FindingChanges {
   today: readonly string[];
   after: readonly FindingAfterLine[];
+  build: string | null;
+  oneHome: string | null;
 }
 
 export interface FindingAfterLine {
@@ -77,8 +87,10 @@ export interface FindingSources {
   counts: readonly string[];
 }
 
+// `section`: the heading above the edit in its file, `''` when none.
 export interface FindingEdit {
   path: string;
+  section: string;
   old: string;
   new: string;
 }
@@ -93,18 +105,36 @@ type BlockKind = 'changes' | 'why' | 'performance' | 'confidence' | 'risk';
 
 type RunArm = readonly [number, number] | null;
 
+const STALE_DRAFT_LINE =
+  'Draft is stale: its target changed since it was drafted, or it is not a set of edits.';
+const BUILD_LINE = 'No doc line: this is a build.';
+const BUILD_WITH_EDITS_LINE = 'Needs a build too, beside the doc lines below.';
+const NO_EXACT_EDIT_LINE =
+  'No exact edit: the proposal is not a set of edits; its text is under Sources.';
+const NO_ONE_HOME_LINE =
+  'Not checked yet: whether these places state one rule that one home should hold.';
+
 const CONFIDENCE_TONES: Record<FindingConfidence['level'], TagTone> = {
   low: 'warning',
   medium: 'info',
   high: 'success',
 };
 
-// `article.ui-finding-card`: the headline, then the What changes, Why,
-// Performance beside Confidence, and Risk blocks, then the folded Sources.
+// `article.ui-finding-card`: the headline, then the shape's blocks, then the
+// folded Sources.
 export function findingCard(input: FindingCardInput): HTMLElement {
   const root = element('article', 'ui-finding-card');
   root.append(
     ...textParagraph('ui-finding-card-headline', input.headline),
+    ...(input.shape === 'slim' ? slimBlocks(input) : wholeBlocks(input)),
+    sourcesDetails(input.sources, input.shape),
+  );
+  return root;
+}
+
+// What changes, Why, Performance beside Confidence, and Risk.
+function wholeBlocks(input: FindingCardInput): HTMLElement[] {
+  return [
     changesBlock(input.changes),
     whyBlock(input.why),
     pair(
@@ -112,9 +142,15 @@ export function findingCard(input: FindingCardInput): HTMLElement {
       confidenceBlock(input.confidence),
     ),
     riskBlock(input.risk),
-    sourcesDetails(input.sources),
-  );
-  return root;
+  ];
+}
+
+// What changes with the exact edits under it, then Why.
+function slimBlocks(input: FindingCardInput): HTMLElement[] {
+  return [
+    slimChangesBlock(input.changes, input.sources, input.performance.stale),
+    whyBlock(input.why),
+  ];
 }
 
 // A `p` reading `text`, or nothing for an empty text.
@@ -140,6 +176,30 @@ function block(
 }
 
 function changesBlock(changes: FindingChanges): HTMLElement {
+  return block('changes', blockHead('What changes'), [compareOf(changes)]);
+}
+
+// The stale draft Tag and line, the panels, the build lines, the one-home
+// line when the edits touch more than one place, then each exact edit.
+function slimChangesBlock(
+  changes: FindingChanges,
+  sources: FindingSources,
+  isStale: boolean,
+): HTMLElement {
+  const head = blockHead('What changes');
+  if (isStale) {
+    head.append(tag('stale draft', 'warning'));
+  }
+  return block('changes', head, [
+    ...textParagraph('ui-finding-card-stale', isStale ? STALE_DRAFT_LINE : ''),
+    compareOf(changes),
+    ...buildOrNoEditLines(changes.build, sources),
+    ...oneHomeLines(changes.oneHome, sources.edits.length),
+    ...sources.edits.map(exactEdit),
+  ]);
+}
+
+function compareOf(changes: FindingChanges): HTMLElement {
   const compare = element('div', 'ui-finding-card-compare');
   const today = changes.today.map((text) => ({ text, isNew: false }));
   compare.append(
@@ -147,7 +207,54 @@ function changesBlock(changes: FindingChanges): HTMLElement {
     element('span', 'ui-finding-card-arrow', '→'),
     panel('After', changes.after),
   );
-  return block('changes', blockHead('What changes'), [compare]);
+  return compare;
+}
+
+// The build's two lines when one is named; else, with no edits but a draft's
+// text, the line that the proposal is no set of edits.
+function buildOrNoEditLines(
+  build: string | null,
+  sources: FindingSources,
+): HTMLElement[] {
+  const hasEdits = sources.edits.length > 0;
+  if (build !== null && build !== '') {
+    const lead = hasEdits ? BUILD_WITH_EDITS_LINE : BUILD_LINE;
+    return [
+      element('p', 'ui-finding-card-build-lead', lead),
+      element('p', 'ui-finding-card-build', build),
+    ];
+  }
+  const hasDraftText = sources.draftText !== null && sources.draftText !== '';
+  return !hasEdits && hasDraftText
+    ? [element('p', 'ui-finding-card-unassessed', NO_EXACT_EDIT_LINE)]
+    : [];
+}
+
+function oneHomeLines(
+  oneHome: string | null,
+  editCount: number,
+): HTMLElement[] {
+  if (editCount < 2) {
+    return [];
+  }
+  return oneHome === null || oneHome === ''
+    ? [element('p', 'ui-finding-card-unassessed', NO_ONE_HOME_LINE)]
+    : [element('p', 'ui-finding-card-one-home', oneHome)];
+}
+
+// One edit alone: `Exact edit · <path> § <section>` over its diff.
+function exactEdit(edit: FindingEdit): HTMLElement {
+  const node = element('div', 'ui-finding-card-edit');
+  const section = edit.section === '' ? '' : ` § ${edit.section}`;
+  node.append(
+    element(
+      'p',
+      'ui-finding-card-edit-head',
+      `Exact edit · ${edit.path}${section}`,
+    ),
+    diffOf(edit),
+  );
+  return node;
 }
 
 // One side of the compare: its head over a line per file or place, or `None`.
@@ -330,12 +437,16 @@ function unassessed(): HTMLElement {
 }
 
 // The folded Sources list; its summary never takes focus.
-function sourcesDetails(sources: FindingSources): HTMLElement {
+function sourcesDetails(
+  sources: FindingSources,
+  shape: FindingCardShape,
+): HTMLElement {
   const details = element('details', 'ui-finding-card-sources');
   const summary = element('summary', 'ui-finding-card-sources-head', 'Sources');
   summary.addEventListener('mousedown', (event) => event.preventDefault());
   const list = element('ul', 'ui-finding-card-source-list');
-  const items = sourceItems(sources);
+  const items =
+    shape === 'slim' ? slimSourceItems(sources) : sourceItems(sources);
   list.append(
     ...(items.length === 0
       ? [element('li', 'ui-finding-card-sources-none', 'No sources recorded.')]
@@ -350,6 +461,23 @@ function sourceItems(sources: FindingSources): HTMLElement[] {
     ...optionalItem('decision: ', sources.decision),
     ...sources.edits.map(editItem),
     ...draftItem(sources.draftText),
+    ...checkItems(sources),
+    ...sources.counts.map((count) => element('li', '', count)),
+  ];
+}
+
+// A slim card's sources: its edits sit under What changes, so the draft's
+// text shows only when it has none; no decision line or counts.
+function slimSourceItems(sources: FindingSources): HTMLElement[] {
+  return [
+    ...(sources.edits.length === 0 ? draftItem(sources.draftText) : []),
+    ...checkItems(sources),
+  ];
+}
+
+// The occurrences, the claims not checked and the disprove pass.
+function checkItems(sources: FindingSources): HTMLElement[] {
+  return [
     ...sources.occurrences.map((occurrence) =>
       element('li', '', occurrenceText(occurrence)),
     ),
@@ -357,7 +485,6 @@ function sourceItems(sources: FindingSources): HTMLElement[] {
       element('li', '', `Not checked: ${item}`),
     ),
     ...optionalItem('Disprove: ', sources.disprove),
-    ...sources.counts.map((count) => element('li', '', count)),
   ];
 }
 
@@ -370,6 +497,12 @@ function optionalItem(prefix: string, text: string | null): HTMLElement[] {
 
 function editItem(edit: FindingEdit): HTMLElement {
   const item = element('li');
+  item.append(element('p', 'ui-finding-card-path', edit.path), diffOf(edit));
+  return item;
+}
+
+// The edit's old lines as `-` and new lines as `+`, in a `pre.md-diff`.
+function diffOf(edit: FindingEdit): HTMLElement {
   const diff = element('pre', 'md-diff ui-finding-card-diff');
   const code = element('code');
   code.append(
@@ -381,8 +514,7 @@ function editItem(edit: FindingEdit): HTMLElement {
     ),
   );
   diff.append(code);
-  item.append(element('p', 'ui-finding-card-path', edit.path), diff);
-  return item;
+  return diff;
 }
 
 // The lines of `text`, one trailing newline dropped; none for an empty text.

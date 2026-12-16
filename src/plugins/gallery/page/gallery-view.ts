@@ -867,9 +867,12 @@ function findingCardSample(): HTMLElement {
 // Two models, a stale result and every Sources part.
 function trialFindingCard(): HTMLElement {
   return findingCard({
+    shape: 'whole',
     headline:
       'Ask the user before handing work to a peer, so a question the user owns never waits in another session.',
     changes: {
+      build: null,
+      oneHome: null,
       today: [
         'rules: hand work to a peer when one is free',
         'forms: one question per item',
@@ -932,6 +935,7 @@ function trialFindingCard(): HTMLElement {
       edits: [
         {
           path: 'rules/hand-off.md',
+          section: 'Peers',
           old: 'Hand work to a peer when one is free.\nAsk the peer before the user.\n',
           new: 'Hand work to a peer when one is free.\nAsk the user first when the answer is theirs.\nAsk the peer before the user otherwise.\n',
         },
@@ -953,15 +957,19 @@ function trialFindingCard(): HTMLElement {
   });
 }
 
-// No trial ran, nothing assessed and no sources.
+// A slim card: a build beside two exact edits, then Why.
 function untestedFindingCard(): HTMLElement {
   return findingCard({
+    shape: 'slim',
     headline: 'Name the clone in every pool notice.',
     changes: {
       today: ['pool notice: names the holder'],
       after: [
         { text: 'pool notice: names the holder and the clone', isNew: false },
       ],
+      build: 'The pool tool names the clone in each notice it writes.',
+      oneHome:
+        'These are distinct lines; each needs the change: one says what the notice holds, one what the session does with it.',
     },
     why: {
       problem:
@@ -978,9 +986,24 @@ function untestedFindingCard(): HTMLElement {
     risk: null,
     sources: {
       decision: null,
-      edits: [],
+      edits: [
+        {
+          path: 'pool/README.md',
+          section: 'Notices',
+          old: 'A notice names the holder.',
+          new: 'A notice names the holder and the clone.',
+        },
+        {
+          path: 'rules/pool.md',
+          section: 'Held clones',
+          old: 'Name the holder in the reply.',
+          new: 'Name the holder and the clone in the reply.',
+        },
+      ],
       draftText: null,
-      occurrences: [],
+      occurrences: [
+        { date: '2026-11-24', note: 'wrote to the wrong clone', isNew: true },
+      ],
       notChecked: [],
       disprove: null,
       counts: [],
@@ -991,8 +1014,11 @@ function untestedFindingCard(): HTMLElement {
 // A pairwise track: wins and ties over runs.
 function pairwiseFindingCard(): HTMLElement {
   return findingCard({
+    shape: 'whole',
     headline: 'Lead each reply with its answer.',
     changes: {
+      build: null,
+      oneHome: null,
       today: ['reply rules: open on the substance'],
       after: [
         { text: 'reply rules: the answer in the first line', isNew: true },

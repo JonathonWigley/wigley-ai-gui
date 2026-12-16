@@ -80,7 +80,9 @@
 
 .ui-finding-card-none,
 .ui-finding-card-seen,
-.ui-finding-card-would-show {
+.ui-finding-card-would-show,
+.ui-finding-card-stale,
+.ui-finding-card-build-lead {
   color: var(--wg-fg-secondary);
 }
 
@@ -155,6 +157,24 @@
   border-radius: var(--wg-radius-md);
   background: var(--wg-block-background);
   font-family: var(--wg-font-mono);
+}
+
+/* A slim card's exact edit: its head over its diff, a step smaller. */
+.ui-finding-card-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-1);
+  min-width: 0;
+}
+
+.ui-finding-card-edit-head {
+  font-family: var(--wg-font-mono);
+  font-size: var(--wg-text-12);
+  color: var(--wg-fg-tertiary);
+}
+
+.ui-finding-card-edit .ui-finding-card-diff {
+  font-size: var(--wg-text-12);
 }
 
 .ui-finding-card-draft {

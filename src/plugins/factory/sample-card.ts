@@ -4,7 +4,7 @@ import type { FactoryCard } from './contract';
 export function untestedCard(headline: string): FactoryCard {
   return {
     headline,
-    changes: { today: [], after: [] },
+    changes: { today: [], after: [], build: null, one_home: null },
     why: { problem: headline, seen: '' },
     performance: {
       kind: 'untested',

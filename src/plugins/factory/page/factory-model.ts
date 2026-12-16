@@ -396,6 +396,7 @@ function reportFindings(data: FactoryState): FactoryFinding[] {
     factory.candidates.map((candidate) => ({
       key: decisionKey(factory.name, candidate.slug),
       factory: factory.name,
+      factoryKind: factory.kind,
       candidate,
     })),
   );
@@ -565,10 +566,15 @@ function performanceOf(
 }
 
 // The report's card in the kit's shape: its snake-case fields camel-cased and
-// each `new` read as `isNew`; every other value passes unchanged.
-function findingCardOf(card: FactoryCard): FindingCardInput {
+// each `new` read as `isNew`; every other value passes unchanged. A track's
+// card is whole and every other factory's slim, as the review form's.
+function findingCardOf(
+  card: FactoryCard,
+  factoryKind: FactoryReportFactory['kind'],
+): FindingCardInput {
   const { sources } = card;
   return {
+    shape: factoryKind === 'track' ? 'whole' : 'slim',
     headline: card.headline,
     changes: {
       today: card.changes.today,
@@ -576,6 +582,8 @@ function findingCardOf(card: FactoryCard): FindingCardInput {
         text: line.text,
         isNew: line.new,
       })),
+      build: card.changes.build,
+      oneHome: card.changes.one_home,
     },
     why: card.why,
     performance: performanceOf(card.performance),
@@ -614,7 +622,10 @@ function memoryReviewCardOf(
 
 // The finding's card: its kind line, and the Memory Review card when the
 // candidate carries one, else its title and findings card.
-export function cardOf(candidate: FactoryCandidate): CardInput {
+export function cardOf(
+  candidate: FactoryCandidate,
+  factoryKind: FactoryReportFactory['kind'],
+): CardInput {
   const sessionCount = candidate.sessions.length;
   const sessionsText =
     sessionCount === 1 ? '1 session' : `${String(sessionCount)} sessions`;
@@ -631,7 +642,7 @@ export function cardOf(candidate: FactoryCandidate): CardInput {
     kind: 'findings',
     title: candidate.title,
     kindLine,
-    card: findingCardOf(candidate.card),
+    card: findingCardOf(candidate.card, factoryKind),
   };
 }
 

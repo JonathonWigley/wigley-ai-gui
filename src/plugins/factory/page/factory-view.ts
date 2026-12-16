@@ -567,7 +567,8 @@ export function createFactoryView(deps: FactoryViewDeps): FactoryView {
   // the top for another finding, at its scroll for the same.
   const drawCard = (state: FactoryPageState) => {
     const finding = cursorFinding(state);
-    const card = finding === null ? null : cardOf(finding.candidate);
+    const card =
+      finding === null ? null : cardOf(finding.candidate, finding.factoryKind);
     const decision = finding === null ? null : decisionOf(finding, state.data);
     const drawKey = JSON.stringify([finding?.key, card, decision]);
     if (drawKey === cardDrawKey) {

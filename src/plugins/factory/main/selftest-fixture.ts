@@ -26,6 +26,8 @@ function fallbackChanges(paths: string[]): FactoryCard['changes'] {
   return {
     today: paths,
     after: paths.map((path) => ({ text: `${path}: edited`, new: false })),
+    build: null,
+    one_home: null,
   };
 }
 
@@ -79,6 +81,7 @@ function retroCandidates(): FactoryCandidate[] {
           edits: [
             {
               path: PLAN_READER_TARGET,
+              section: 'Checks',
               old: 'Each Produces matches a Consumes word for word.',
               new: 'Each Produces matches a Consumes word for word.\nA rename lists every name it reaches: call sites, serialized keys, config, docs and string lookups.',
             },
@@ -114,6 +117,8 @@ function retroCandidates(): FactoryCandidate[] {
               new: false,
             },
           ],
+          build: null,
+          one_home: null,
         },
         why: { problem: notesFinding, seen: '1 session' },
         performance: {
@@ -155,6 +160,7 @@ function retroCandidates(): FactoryCandidate[] {
           edits: [
             {
               path: NOTES_TARGET,
+              section: 'Who reads it',
               old: 'shared by its agent sessions, their subagents and the user, who reads all of it.',
               new: "shared by its agent sessions and their subagents. The user does not read it,\nso anything the user must answer goes in the session's reply or a form.",
             },
@@ -205,6 +211,9 @@ function harnessCandidates(): FactoryCandidate[] {
               new: false,
             },
           ],
+          build:
+            'The approval card escapes hidden characters in the command it shows.',
+          one_home: null,
         },
         why: { problem: finding, seen: '1 session' },
         performance: {

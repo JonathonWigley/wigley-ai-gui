@@ -116,6 +116,7 @@ export interface PromptActionInput {
 // settles. An empty string counts as absent in every text field; `before` and `after` are `[passed, runs]`, null for an
 // arm with no result.
 export interface FindingCardInput {
+  shape: FindingCardShape;
   headline: string;
   changes: FindingChanges;
   why: FindingWhy;
@@ -124,9 +125,15 @@ export interface FindingCardInput {
   risk: string | null;
   sources: FindingSources;
 }
+// `whole`: a hill-climb track's card. `slim`: every other factory's, What changes with its exact edits, then Why;
+// it reads only `stale` from `performance` and ignores `confidence` and `risk`.
+export type FindingCardShape = 'whole' | 'slim';
+// `build` and `oneHome` are drawn on a slim card only.
 export interface FindingChanges {
   today: readonly string[];
   after: readonly FindingAfterLine[];
+  build: string | null;
+  oneHome: string | null;
 }
 export interface FindingAfterLine {
   text: string;
@@ -178,6 +185,7 @@ export interface FindingSources {
 }
 export interface FindingEdit {
   path: string;
+  section: string;
   old: string;
   new: string;
 }

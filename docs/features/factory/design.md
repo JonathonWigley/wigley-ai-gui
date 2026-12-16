@@ -152,7 +152,11 @@ empty, and is never overwritten.
   text as a diff, the occurrences, the claims not checked, the disprove pass and the counts. Performance is a table of
   each case's runs passed Before and After, a model column only when the rows name more than one model, or the
   untested line and what would show it working, or a pairwise track's wins. A null confidence or risk reads `not
-  assessed yet`. The app derives none of it: every section is the report's.
+  assessed yet`. That is a track's whole card; every other factory's card (the retro's, a watch's) is slim, as the
+  review form's: **What changes**, with its build lines (`changes.build`), its one-home line (`changes.one_home`, when
+  the edits touch more than one place) and each exact edit under the panels, then **Why**; no Performance, Confidence
+  or Risk and revert, and Sources keeps only the occurrences, the claims not checked and the disprove pass. The app
+  derives none of it: every section is the report's, and the shape follows the factory's `kind`.
 - On a findings card, Approve, Reject and Keep watching save the decision and open the next finding; an optional reason goes with it.
 - **A Memory Review card** draws in place of the findings card for a candidate that carries a `memory_review` object
   (a stale recorded rule, from the decisions-review factory; `FactoryMemoryReview` in `contract.ts`, read through

@@ -53,6 +53,7 @@ function finding(slug: string): FactoryFinding {
   return {
     key: `retro/${slug}`,
     factory: 'retro',
+    factoryKind: 'retro',
     candidate: candidate(slug),
   };
 }
@@ -398,6 +399,7 @@ describe('summaryLine', () => {
       {
         key: 'retro/f',
         factory: 'retro',
+        factoryKind: 'retro' as const,
         candidate: candidate('f', { memory_review: memoryReview() }),
       },
       ...['e', 'd', 'c', 'b', 'a'].map((slug) => finding(slug)),
@@ -688,16 +690,33 @@ describe('cardOf', () => {
       case: 'an edit path in ~ form passes unchanged',
       card: card({
         sources: sources({
-          edits: [{ path: '~/x/AGENTS.md', old: 'a', new: 'b' }],
+          edits: [
+            { path: '~/x/AGENTS.md', old: 'a', new: 'b', section: 'Push' },
+          ],
         }),
       }),
       read: (input) => input.card.sources.edits,
-      expected: [{ path: '~/x/AGENTS.md', old: 'a', new: 'b' }],
+      expected: [
+        { path: '~/x/AGENTS.md', old: 'a', new: 'b', section: 'Push' },
+      ],
+    },
+    {
+      case: 'build and one_home read as build and oneHome',
+      card: card({
+        changes: { today: [], after: [], build: 'B', one_home: 'O' },
+      }),
+      read: (input) => [input.card.changes.build, input.card.changes.oneHome],
+      expected: ['B', 'O'],
     },
     {
       case: 'each `new` reads as isNew',
       card: card({
-        changes: { today: ['t'], after: [{ text: 'a', new: true }] },
+        changes: {
+          today: ['t'],
+          after: [{ text: 'a', new: true }],
+          build: null,
+          one_home: null,
+        },
         sources: sources({
           occurrences: [{ date: '2026-11-26', note: 'n', new: true }],
         }),
@@ -724,8 +743,19 @@ describe('cardOf', () => {
     },
   ])('$case', ({ card: reportCard, read, expected }) => {
     expect(
-      read(findingsInput(cardOf(candidate('c', { card: reportCard })))),
+      read(
+        findingsInput(cardOf(candidate('c', { card: reportCard }), 'track')),
+      ),
     ).toStrictEqual(expected);
+  });
+
+  it.each([
+    { factoryKind: 'track' as const, shape: 'whole' },
+    { factoryKind: 'retro' as const, shape: 'slim' },
+    { factoryKind: 'watch' as const, shape: 'slim' },
+  ])("draws a $factoryKind factory's card $shape", ({ factoryKind, shape }) => {
+    const input = findingsInput(cardOf(candidate('c'), factoryKind));
+    expect(input.card.shape).toBe(shape);
   });
 
   const reviewCard = {
@@ -785,7 +815,7 @@ describe('cardOf', () => {
   ])(
     'reads a memory review into the memory review card: $case',
     ({ overrides, expected }) => {
-      const input = cardOf(candidate('c', overrides));
+      const input = cardOf(candidate('c', overrides), 'retro');
       expect(
         input.kind === 'memoryReview'
           ? { kind: input.kind, card: input.card }
@@ -803,6 +833,7 @@ describe('cardOf', () => {
           { id: 'fedcba9876543210', date: '2026-11-27', note: 'again' },
         ],
       }),
+      'retro',
     );
     expect(input.kindLine).toBe('Skill fix · from 2 sessions');
   });
@@ -831,6 +862,7 @@ describe('decisionOf', () => {
     const reviewed: FactoryFinding = {
       key: 'retro/r',
       factory: 'retro',
+      factoryKind: 'retro',
       candidate: candidate('r', overrides),
     };
     expect(decisionOf(reviewed, null).memoryReview).toEqual(expected);

@@ -604,8 +604,14 @@ describe('createBaseKit', () => {
 
     const node = asFake(
       kit.findingCard(asHtml(parent), {
+        shape: 'whole',
         headline: 'Ask before pushing.',
-        changes: { today: ['push rules'], after: [] },
+        changes: {
+          today: ['push rules'],
+          after: [],
+          build: null,
+          oneHome: null,
+        },
         why: { problem: 'A push went out unasked.', seen: '2 sessions' },
         performance: {
           kind: 'untested',

@@ -71,7 +71,12 @@ export interface FactorySession {
 
 export interface FactoryCard {
   headline: string;
-  changes: { today: string[]; after: { text: string; new: boolean }[] };
+  changes: {
+    today: string[];
+    after: { text: string; new: boolean }[];
+    build: string | null;
+    one_home: string | null;
+  };
   why: { problem: string; seen: string };
   performance: FactoryCardPerformance;
   confidence: { level: 'low' | 'medium' | 'high'; why: string } | null;
@@ -140,7 +145,7 @@ export interface FactoryCardTrialRow {
 // `edits[].path` holds the home folder as `~`.
 export interface FactoryCardSources {
   decision: string | null;
-  edits: { path: string; old: string; new: string }[];
+  edits: { path: string; old: string; new: string; section: string }[];
   draft_text: string | null;
   occurrences: { date: string; note: string; new: boolean }[];
   not_checked: string[];

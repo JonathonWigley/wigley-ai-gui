@@ -371,6 +371,12 @@ The primitives, each a builder in `src/shared/page/ui/`:
     checked, the disprove pass and the counts; with edits set, the draft's text follows them. The summary never
     takes focus.
 
+  That is the `whole` shape, a hill-climb track's. The `slim` shape, every other factory's, draws only What changes
+  and Why: What changes adds, under its panels, a `warning` `stale draft` Tag and line on a stale draft, the build
+  lines (what kind of build, then the build) in `fg-secondary` and `fg`, the one-home line when the edits touch more
+  than one place, and each exact edit alone, its `Exact edit · <path> § <section>` head in `font-mono` `text-12`
+  `fg-tertiary` over its diff in `text-12`. Its Sources leave out the decision line, the edits and the counts.
+
   A missing confidence or risk reads `not assessed yet` in `fg-tertiary`. The fixed empty-state texts are `None` (an
   empty Today or After), `No cases ran.` (a trial or pairwise with no rows) and `No sources recorded.`. In a container narrower than `480px` the
   Today and After panels stack, the arrow turning down, and Confidence drops under Performance.

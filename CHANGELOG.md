@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- The Factory tab draws a retro or watch finding as the slim card the review form shows: What changes with the build line, the one-home line and each exact edit under it, then Why, without Performance, Confidence or Risk and revert.
+
 ## 1.91.1 — 2026-12-15
 
 ### Fixed

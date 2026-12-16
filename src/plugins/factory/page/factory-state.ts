@@ -3,6 +3,7 @@ import {
   decisionKey,
   type FactoryCandidate,
   type FactoryDecision,
+  type FactoryReportFactory,
   type FactoryState,
   type FactoryTaskRow,
 } from '../contract';
@@ -63,6 +64,7 @@ export type FactoryPageAction =
 export interface FactoryFinding {
   key: DecisionKey;
   factory: string;
+  factoryKind: FactoryReportFactory['kind'];
   candidate: FactoryCandidate;
 }
 
@@ -105,6 +107,7 @@ export function findingsOf(
   return factory.candidates.map((candidate) => ({
     key: decisionKey(factoryName, candidate.slug),
     factory: factoryName,
+    factoryKind: factory.kind,
     candidate,
   }));
 }
