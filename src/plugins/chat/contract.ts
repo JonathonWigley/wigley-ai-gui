@@ -310,11 +310,13 @@ export interface SendGateVerdict {
 export type SendGate = (input: SendGateInput) => SendGateVerdict | null;
 
 // What a launch check reads about a `start_session` call whose arguments are
-// valid: `callerRowId` is the calling session's row, and `role` the role the
-// call named, null when it named none and the default role applies.
+// valid: `callerRowId` is the calling session's row, `role` the role the call
+// named, null when it named none and the default role applies, and `cards` the
+// card ids the call named, [] when it named none.
 export interface LaunchCheckInput {
   callerRowId: string;
   role: string | null;
+  cards: readonly string[];
 }
 
 // A rule run before `start_session` launches: a text refuses the launch, the
@@ -973,6 +975,10 @@ export interface ChatMainExports {
   // Whether a session chat owns is unattended (launched with `unattended`
   // true); false for any other session id.
   isUnattended(sessionId: string): boolean;
+  // Whether mail alone started the turns of a session chat owns since its
+  // last turn end, read mid-turn as `turnFinished`'s `mailOnly` reads them at
+  // the end; false for any other session id.
+  isMailOnlyTurn(sessionId: string): boolean;
   // The name a session goes by in a quoted line another plugin writes, by
   // `senderDisplayName`, escaped: its title as a rename starts from, else its
   // side-bar label, else its id.
@@ -1048,11 +1054,6 @@ export interface ChatMainExports {
   // than USER_TYPED_MAX_LENGTH and messages other plugins send, `byUser` ones
   // included, are not in it.
   userTyped(sessionId: string): readonly string[];
-  // Adds a notice entry to the chat of a session chat holds, as the channel's
-  // `notice` does, and saves it with the row: after an app restart it shows
-  // again, placed by time in the conversation the row reads back, until a
-  // clear. Logs and adds nothing for any other session id.
-  notice(sessionId: string, text: string, tone: 'info' | 'error'): void;
   // Sets a control of a session chat holds as the user's pick in the chat picker does. A row whose process runs:
   // as the channel's setControl, its throws included, and the pick is the user's once a controls report holds it.
   // A row with no running process: sets the control's value in chat.controls and keeps the value as a confirmed

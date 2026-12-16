@@ -3,6 +3,7 @@ import type {
   ChecksContribution,
   TestFiles,
 } from '../../../contracts/contributions';
+import type { Files } from '../../../contracts/files';
 import type { Git, GitChange, GitPushedCommit } from '../../../contracts/git';
 import { errorText } from '../../../shared/error-text';
 import { matchesGlob } from '../../../shared/path-glob';
@@ -35,7 +36,9 @@ export interface SessionFactsDeps {
     | 'addedLines'
     | 'fileAt'
     | 'commitsBetween'
+    | 'isAncestor'
   >;
+  files: Pick<Files, 'stat'>;
   runs: Pick<CheckRuns, 'recorded'>;
   // The installed plugins' checks, read on each `factsOf`.
   checks(): ChecksContribution;
@@ -46,9 +49,11 @@ type FactsGit = SessionFactsDeps['git'];
 // Answers `factsOf` from the session's recorded roots and runs, each root read
 // from git as it is now. A root's `base` is the merge base of HEAD with the
 // clone's default remote branch, else the HEAD first read there in this
-// session, else, when that HEAD was unborn, the empty tree. A check command or
-// test files entry applies to a root when it has no `repo` or the root's
-// origin repo name is its `repo`.
+// session, else, when that HEAD was unborn, the empty tree. A linked worktree
+// whose folder is gone reads its commits in its main clone, from the last
+// live read the runs kept (`readRoot`). A check command or test files entry
+// applies to a root when it has no `repo` or the root's origin repo name is
+// its `repo`.
 export function createSessionFacts(deps: SessionFactsDeps): ChecksMainExports {
   return {
     async factsOf(sessionId, since) {
@@ -57,7 +62,7 @@ export function createSessionFacts(deps: SessionFactsDeps): ChecksMainExports {
       const read = await Promise.all(
         roots.map((root) =>
           readRoot(
-            deps.git,
+            deps,
             root,
             runs.filter((run) => run.root === root.root),
             uncounted.filter((run) => run.root === root.root),
@@ -75,15 +80,20 @@ export function createSessionFacts(deps: SessionFactsDeps): ChecksMainExports {
 }
 
 // One root's facts and check states; a read that rejects gives the root
-// `unknown` and no check states.
+// `unknown` and no check states, unless the root is a removed linked worktree
+// whose main clone answers (`failedRootFacts`). A commit made in the same
+// Bash call that removes the worktree and deletes its branch is on no ref, so
+// it is not read.
 async function readRoot(
-  git: FactsGit,
-  { root, firstHead }: SessionRoot,
+  deps: Pick<SessionFactsDeps, 'git' | 'files'>,
+  sessionRoot: SessionRoot,
   runs: readonly CheckRun[],
   uncounted: readonly UncountedCheckRun[],
   since: ReadonlyMap<string, string>,
   checks: ChecksContribution,
 ): Promise<{ facts: RootFacts; states: CheckState[] }> {
+  const { git } = deps;
+  const { root, firstHead } = sessionRoot;
   try {
     const [contentId, head, branch, repo] = await Promise.all([
       git.worktreeContentId(root),
@@ -91,7 +101,7 @@ async function readRoot(
       git.currentBranch(root),
       git.originRepoName(root),
     ]);
-    const base = await baseOf(git, root, firstHead);
+    const base = await baseOf(git, root, firstHead, 'HEAD');
     const changes = await git.changes(root, base.sha, contentId);
     const testFiles = checks.testFiles.filter((entry) =>
       appliesTo(entry, repo),
@@ -100,7 +110,7 @@ async function readRoot(
     const [diff, skippedTests, commits, states] = await Promise.all([
       git.diffStat(root, base.sha, contentId),
       skippedTestsOf(git, root, base.sha, contentId, changes, testFiles),
-      head === null ? [] : commitsOf(git, root, since.get(root), base),
+      head === null ? [] : commitsOf(git, root, since.get(root), base, 'HEAD'),
       checkStatesOf(git, root, contentId, changes, commands, runs, uncounted),
     ]);
     const facts: RootFacts = {
@@ -117,8 +127,89 @@ async function readRoot(
     };
     return { facts, states };
   } catch (error) {
-    return { facts: unknownRoot(root, errorText(error)), states: [] };
+    return {
+      facts: await failedRootFacts(
+        deps,
+        sessionRoot,
+        since.get(root),
+        errorText(error),
+      ),
+      states: [],
+    };
   }
+}
+
+// True only when nothing is at `root`; a stat that fails tells nothing. A git
+// exit code cannot tell: git exits 128 for a missing folder and other faults.
+async function isFolderGone(
+  files: SessionFactsDeps['files'],
+  root: string,
+): Promise<boolean> {
+  try {
+    return (await files.stat(root)) === null;
+  } catch {
+    return false;
+  }
+}
+
+// The facts of a root whose read rejected with `reason`: `unknown`, unless
+// its folder is gone and the runs kept a main clone and a last HEAD for it, a
+// linked worktree removed. Then its commits are read in the main clone, which
+// shares the worktree's objects and refs, and it has no content, diff or
+// check states; a main clone read that rejects leaves it `unknown`, naming
+// the main clone.
+async function failedRootFacts(
+  { git, files }: Pick<SessionFactsDeps, 'git' | 'files'>,
+  { root, firstHead, mainClone, lastHead, lastBranch }: SessionRoot,
+  since: string | undefined,
+  reason: string,
+): Promise<RootFacts> {
+  if (
+    mainClone === null ||
+    lastHead === null ||
+    !(await isFolderGone(files, root))
+  ) {
+    return unknownRoot(root, reason);
+  }
+  try {
+    const head = await removedTipOf(git, mainClone, lastHead, lastBranch);
+    const base = await baseOf(git, mainClone, firstHead, head);
+    return {
+      root,
+      branch: lastBranch,
+      head,
+      base: base.sha,
+      contentId: null,
+      diff: null,
+      deletedTests: [],
+      skippedTests: [],
+      commits: await commitsOf(git, mainClone, since, base, head),
+      unknown: null,
+    };
+  } catch (error) {
+    return unknownRoot(
+      root,
+      `${reason}; main clone ${mainClone} not read: ${errorText(error)}`,
+    );
+  }
+}
+
+// The branch's tip when the branch still holds `lastHead`, which finds a
+// commit made after the last live read; else `lastHead`.
+async function removedTipOf(
+  git: FactsGit,
+  mainClone: string,
+  lastHead: string,
+  lastBranch: string | null,
+): Promise<string> {
+  const branchTip =
+    lastBranch === null
+      ? null
+      : await git.resolveCommit(mainClone, `refs/heads/${lastBranch}`);
+  const holdsLastHead =
+    branchTip !== null &&
+    (await git.isAncestor(mainClone, lastHead, branchTip));
+  return holdsLastHead ? branchTip : lastHead;
 }
 
 // A root's base: `isCommit` false for the empty tree.
@@ -131,30 +222,32 @@ async function baseOf(
   git: FactsGit,
   root: string,
   firstHead: string | null,
+  head: string,
 ): Promise<Base> {
   const remoteBranch = await git.defaultRemoteBranch(root);
   const mergeBase =
     remoteBranch === null
       ? null
-      : await git.mergeBase(root, 'HEAD', remoteBranch);
+      : await git.mergeBase(root, head, remoteBranch);
   const commit = mergeBase ?? firstHead;
   return commit === null
     ? { sha: await git.emptyTree(root), isCommit: false }
     : { sha: commit, isCommit: true };
 }
 
-// The commits HEAD reaches past `since` when it names a commit, else past
-// `base`; every commit of HEAD when `base` is the empty tree.
+// The commits `head` reaches past `since` when it names a commit, else past
+// `base`; every commit of `head` when `base` is the empty tree.
 async function commitsOf(
   git: FactsGit,
   root: string,
   since: string | undefined,
   base: Base,
+  head: string,
 ): Promise<GitPushedCommit[]> {
   const sinceCommit =
     since === undefined ? null : await git.resolveCommit(root, since);
   const baseCommit = base.isCommit ? base.sha : null;
-  return git.commitsBetween(root, sinceCommit ?? baseCommit, 'HEAD');
+  return git.commitsBetween(root, sinceCommit ?? baseCommit, head);
 }
 
 function appliesTo(

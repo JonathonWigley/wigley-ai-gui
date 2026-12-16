@@ -50,6 +50,7 @@ export const checksMainPart: MainPart<typeof checksManifest> = {
 
     const runs = createCheckRuns({
       git: services.git,
+      files: services.files,
       entries: api.state.read(chatEntriesSlot),
       paths: services.paths,
       homeDir: services.homeDir,
@@ -59,6 +60,7 @@ export const checksMainPart: MainPart<typeof checksManifest> = {
     });
     const facts = createSessionFacts({
       git: services.git,
+      files: services.files,
       runs,
       checks: () => checks,
     });

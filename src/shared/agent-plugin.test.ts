@@ -183,6 +183,13 @@ describe('the agent plugin folder', () => {
     {
       event: 'Stop',
       matcher: undefined,
+      script: 'scripts/completion-check/hook.py',
+      mode: 'stop',
+      timeout: 5,
+    },
+    {
+      event: 'Stop',
+      matcher: undefined,
       script: 'scripts/route-gate/hook.py',
       mode: 'stop',
       timeout: 5,

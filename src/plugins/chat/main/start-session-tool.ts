@@ -63,7 +63,7 @@ export const START_SESSION_TOOL: ToolDefinition = {
         type: 'array',
         items: { type: 'string' },
         description:
-          "Ids of the Initiatives cards the new session works on, each `<ledger>/I<n>` (managers/I29), `<ledger>` being the ledger name `intake ledgers` lists, not an alias; a manager's worker is linked to them.",
+          "Ids of the Initiatives cards the new session works on, each `<ledger>/I<n>` (managers/I29), `<ledger>` being the ledger name `intake ledgers` lists, not an alias; a manager's worker is linked to them, and a manager starting a session other than a manager must name at least one.",
       },
     },
     required: ['prompt'],
@@ -402,6 +402,7 @@ async function startSession(
   const refusal = deps.launchRefusal({
     callerRowId: session.id,
     role: role.role,
+    cards: cards.cards,
   });
   if (refusal !== null) {
     return errorResult(refusal);

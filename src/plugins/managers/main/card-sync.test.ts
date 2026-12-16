@@ -30,6 +30,8 @@ const G = 'gone/I4';
 const H = 'harness/I5';
 const F = 'auri-engine/I5';
 const MANAGER = 'row-m';
+// The one live worker of MANAGER.
+const WORKER = 'w';
 const REASONS = ['managers/I12 is done'];
 const EVIDENCE = 'Pushed the fix.';
 const REFUSED_LINE =
@@ -81,6 +83,7 @@ function setUp(saved: WantsRecord = NONE) {
       },
     },
     managerOf: (card) => (card.startsWith('auri/') ? null : MANAGER),
+    isWorkerOf: (row, managerRow) => row === WORKER && managerRow === MANAGER,
     mailbox: {
       send: async (request): Promise<SendResult> => {
         if (request.data === null) {
@@ -395,6 +398,66 @@ describe('createCardSync', () => {
       writes: row.writes,
       isSaved: row.isSaved,
     });
+  });
+
+  // Breaks if a ledger link is taken for a row that is no live worker of the manager or from a closed card, is not
+  // saved, or is written back to the ledger that already shows it.
+  it.each<{
+    given: string;
+    // The card `w` holds before the read, none by default.
+    held?: CardId;
+    row: string;
+    open: boolean;
+    cardsOf: CardId[];
+    isSaved: boolean;
+  }>([
+    {
+      given: 'a live worker of the manager on an open card',
+      row: WORKER,
+      open: true,
+      cardsOf: [A],
+      isSaved: true,
+    },
+    {
+      given: 'a row that is no live worker of the manager',
+      row: 'v',
+      open: true,
+      cardsOf: [],
+      isSaved: false,
+    },
+    {
+      given: 'a closed card',
+      row: WORKER,
+      open: false,
+      cardsOf: [],
+      isSaved: false,
+    },
+    {
+      given: 'a card the wants already hold',
+      held: A,
+      row: WORKER,
+      open: true,
+      cardsOf: [A],
+      isSaved: false,
+    },
+  ])('takeLedgerLinks_TakesOpenCardsOfLiveWorkers: $given', async (row) => {
+    const setup = setUp();
+    if (row.held !== undefined) {
+      setup.sync.link(WORKER, [row.held]);
+    }
+    await started(setup);
+    const card = { ...shown(A, { rows: [row.row] }), open: row.open };
+    await setup.read({ [A]: card });
+    setup.forgetCalls();
+
+    setup.sync.takeLedgerLinks(MANAGER, [card]);
+    await flush();
+
+    expect({
+      cardsOf: setup.sync.cardsOf(row.row),
+      isSaved: setup.saves.length > 0,
+      writes: setup.writes,
+    }).toEqual({ cardsOf: row.cardsOf, isSaved: row.isSaved, writes: [] });
   });
 
   // Breaks if the sync sends only on a want change, trusting the first answer over a read that lags it, or clears a

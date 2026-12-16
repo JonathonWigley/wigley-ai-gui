@@ -98,10 +98,11 @@ class StopHookTests(unittest.TestCase):
         (self.dir / "endpoint.json").write_text(json.dumps(endpoint_file), encoding="utf-8")
         return app
 
-    def run_stop(self, hook_id: str, argv: list[str], stdin_text: str, env: dict) -> tuple[int, str]:
+    def run_stop(self, hook_id: str, argv: list[str], stdin_text: str, env: dict,
+                 once: bool = False) -> tuple[int, str]:
         stdout = io.StringIO()
         with mock.patch("sys.stderr", io.StringIO()):
-            code = hook_client.run_stop_hook(hook_id, "label", argv, io.StringIO(stdin_text), stdout, env)
+            code = hook_client.run_stop_hook(hook_id, "label", argv, io.StringIO(stdin_text), stdout, env, once=once)
         return code, stdout.getvalue()
 
     # Breaks if a stop hook blocks on anything but `remind: true` with text, skips a stop that continues a block,
@@ -127,21 +128,23 @@ class StopHookTests(unittest.TestCase):
                     self.assertEqual((hello["hook"], hello["row_id"]), (hook_id, "row-7"))
                     self.assertEqual(request, {"mode": "stop"})
 
-    # Breaks if a subagent's stop, another mode or a session with no app row or endpoint asks the app.
+    # Breaks if a subagent's stop, another mode, a session with no app row or endpoint, or a repeated stop under
+    # `once` asks the app.
     def test_stops_that_ask_no_app(self):
         app = self.start_app("app", REMIND)
         rows = [
-            ("subagent", ["stop"], self.env, {**STOP_INPUT, "agent_id": "agent-1"}),
-            ("no session row", ["stop"], {"WIGLEY_AI_GUI_ENDPOINT_DIR": str(self.dir)}, STOP_INPUT),
+            ("subagent", ["stop"], self.env, {**STOP_INPUT, "agent_id": "agent-1"}, False),
+            ("no session row", ["stop"], {"WIGLEY_AI_GUI_ENDPOINT_DIR": str(self.dir)}, STOP_INPUT, False),
             ("no app endpoint", ["stop"], {**ROW_ENV, "WIGLEY_AI_GUI_ENDPOINT_DIR": str(self.dir / "gone")},
-             STOP_INPUT),
-            ("unknown mode", ["other"], self.env, STOP_INPUT),
-            ("no mode", [], self.env, STOP_INPUT),
+             STOP_INPUT, False),
+            ("unknown mode", ["other"], self.env, STOP_INPUT, False),
+            ("no mode", [], self.env, STOP_INPUT, False),
+            ("repeated stop with once", ["stop"], self.env, {**STOP_INPUT, "stop_hook_active": True}, True),
         ]
         for _, hook_id in STOP_HOOKS:
-            for name, argv, env, hook_input in rows:
+            for name, argv, env, hook_input, once in rows:
                 with self.subTest(f"{hook_id} {name}"):
-                    self.assertEqual(self.run_stop(hook_id, argv, json.dumps(hook_input), env), (0, ""))
+                    self.assertEqual(self.run_stop(hook_id, argv, json.dumps(hook_input), env, once), (0, ""))
         self.assertTrue(app.received.empty())
 
     # Breaks if a bad stdin or an exception in the app call makes a stop hook exit non-zero or print.

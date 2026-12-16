@@ -81,11 +81,15 @@ import {
   type WorkerWaitsSource,
 } from './card-moves';
 import { type BoardRead, createCardSync, type LedgerState } from './card-sync';
-import { createCompletionNotice } from './completion-notice';
+import {
+  COMPLETION_CHECK_HOOK,
+  createCompletionCheck,
+} from './completion-check';
 import { registerDemoSteps } from './demo-steps';
 import { createDomainBlocks, type DomainBlocks } from './domain-blocks';
 import {
   attachRefusal,
+  CARDS_REFUSAL,
   type DomainStatus,
   domainPendingNote,
   LAUNCH_REFUSAL,
@@ -99,7 +103,6 @@ import { createFormCardWaits } from './form-card-waits';
 import { createManagerHooks } from './hooks';
 import {
   createInitiativesWatch,
-  initiativeOf,
   type InitiativesSnapshot,
   initiativesByRow,
   ledgerByRow,
@@ -137,6 +140,11 @@ import { ownsOpenForm } from './owns-open-form';
 import { RESEARCH_INDEX } from './research-index';
 import { createResearchLedgerWatch } from './research-watch';
 import { createResetList } from './reset-list';
+import {
+  closesCards,
+  createResultCards,
+  installNeededOf,
+} from './result-cards';
 import { type CardsRead, createResultHold } from './result-hold';
 import { createReviewReminder } from './review-reminder';
 import { createRoleNotes } from './role-notes';
@@ -180,6 +188,9 @@ const HOST_SESSION_ID_WAIT_MS = 10_000;
 
 // How long a worker's result waits for its git facts before it counts as not pushed.
 const RESULT_FACTS_DEADLINE_MS = 5_000;
+
+// How long a worker's result waits for its manager's fresh ledger read before it closes only the cards already linked.
+const RESULT_LINKS_DEADLINE_MS = 5_000;
 
 // The drive run's switch to the `intake` on `PATH`, which takes effect only beside a non-empty `DECISION_DOMAINS_ROOT`.
 const DRIVE_REAL_INTAKE_ENV = 'MANAGERS_DRIVE_REAL_INTAKE';
@@ -355,6 +366,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // A row in the real state's managers; demo managers are left out.
     const isRealManager = (rowId: string): boolean =>
       Object.hasOwn(real.managers, rowId);
+    // Whether `row` is a live real worker of `managerRow`; a closed row has lost its link.
+    const isWorkerOf = (row: string, managerRow: string): boolean =>
+      Object.hasOwn(real.workers, row) && real.workers[row] === managerRow;
 
     const forms = api.dependency(formsMainKey);
 
@@ -648,16 +662,26 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }),
     );
 
-    // A manager with no domain starts no worker with `start_session`; a session with the managers role, such as a
-    // hand-over's successor, is never its worker, so it still starts.
-    const launchCheck = chat.addLaunchCheck(({ callerRowId, role }) => {
-      const isManagerLaunch =
-        (role ?? chat.defaultRole()) === api.settings().role;
-      if (!isDomainPending(callerRowId) || isManagerLaunch) {
+    // A manager with no domain starts no worker with `start_session`, and a manager's worker start, in the default
+    // role, names its cards; a session with the managers role, such as a hand-over's successor, is never its worker,
+    // so it still starts, and one in another named role, such as an artifact publisher, needs no cards though it is
+    // still linked as the manager's worker.
+    const launchCheck = chat.addLaunchCheck(({ callerRowId, role, cards }) => {
+      const launchedRole = role ?? chat.defaultRole();
+      const isManagerLaunch = launchedRole === api.settings().role;
+      if (isManagerLaunch) {
         return null;
       }
-      log(`start_session refused: ${titleOf(callerRowId)} has no domain`);
-      return LAUNCH_REFUSAL;
+      if (isDomainPending(callerRowId)) {
+        log(`start_session refused: ${titleOf(callerRowId)} has no domain`);
+        return LAUNCH_REFUSAL;
+      }
+      const isWorkerLaunch = launchedRole === chat.defaultRole();
+      if (isRealManager(callerRowId) && isWorkerLaunch && cards.length === 0) {
+        log(`start_session refused: ${titleOf(callerRowId)} named no cards`);
+        return CARDS_REFUSAL;
+      }
+      return null;
     });
 
     const processRuns = (rowId: string): boolean =>
@@ -948,6 +972,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       writer,
       store,
       managerOf: managerOfCard,
+      isWorkerOf,
       mailbox,
       log,
     });
@@ -1422,7 +1447,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       { mainAgentOnly: true, turnRoles: { [MOVE_ON]: 'reports' } },
     );
 
-    // Marks a manager's row as holding a message for the user: its `tell_user` call, or the app's completion notice.
+    // Marks a manager's row as holding a message for the user: its `tell_user` call.
     const markManager = (rowId: string): void =>
       sessions.mark(rowId, {
         text: `Message from ${sessions.label(rowId) ?? 'a manager'}`,
@@ -1480,8 +1505,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       startedBy: string,
       cards: readonly CardId[],
     ): void => {
-      const isLaunchersWorker =
-        Object.hasOwn(real.workers, rowId) && real.workers[rowId] === startedBy;
+      const isLaunchersWorker = isWorkerOf(rowId, startedBy);
       if (!isLaunchersWorker) {
         log(`cards not linked: ${titleOf(rowId)} has no manager`);
         return;
@@ -1608,6 +1632,15 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         heldCount: (rowId) => mailbox.heldCount(rowId),
       }),
     );
+    const completionCheck = createCompletionCheck({
+      isManager: isRealManager,
+      isMailOnlyTurn: (sessionId) => chat.isMailOnlyTurn(sessionId),
+      messagesOf: (rowId, until) => mailbox.messagesOf(rowId, until),
+      now: () => services.clock.now(),
+      reachesUser: (appTool) => sessions.reachesUser(appTool),
+      log,
+    });
+    sessions.addHookHandler(COMPLETION_CHECK_HOOK, completionCheck.handler);
     const capture = createCapture({
       isManager: isRealManager,
       ledgerOf: (rowId) => realDomainsOf(rowId)[0] ?? null,
@@ -1627,7 +1660,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }
     });
     // A fresh read of a real manager's own ledgers: their cards, root first, and each ledger the snapshot holds no
-    // read of, unreadable or not listed.
+    // read of, unreadable or not listed. The card wants take in each open card's links to the manager's live workers.
     const readDomainLedgers = async (
       managerId: string,
     ): Promise<{ cards: readonly Initiative[]; unread: readonly string[] }> => {
@@ -1640,8 +1673,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         ledger,
         read: snapshot.ledgers.find((read) => read.ledger === ledger),
       }));
+      const cards = reads.flatMap(({ read }) => read?.initiatives ?? []);
+      cardSync.takeLedgerLinks(managerId, cards);
       return {
-        cards: reads.flatMap(({ read }) => read?.initiatives ?? []),
+        cards,
         unread: reads.flatMap(({ ledger, read }) =>
           read === undefined ? [ledger] : [],
         ),
@@ -1670,11 +1705,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
     });
     sessions.addHookHandler(ROUTE_GATE_HOOK, routeGate.handler);
-    const completionNotice = createCompletionNotice({
-      initiative: (card) => initiativeOf(initiatives, card) ?? undefined,
-      workerTitle: titleOf,
-      post: (managerRow, text) => chat.notice(managerRow, text, 'info'),
-      mark: markManager,
+    const resultCards = createResultCards({
       isStopping: () => isStopped,
       sync: cardSync,
       log,
@@ -1711,8 +1742,34 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       return isAllPushed(facts);
     };
 
-    // A linked worker's pushed `result` to its real manager, at the manager's first receipt of it, closes its cards
-    // through the completion notice, which posts a card's notice once its close is written.
+    // A fresh read of the manager's ledgers within the deadline, so the worker's ledger links reach the card wants; a
+    // deadline or a failed read is logged and takes in none.
+    const takeResultLedgerLinks = async (
+      workerRow: string,
+      managerRow: string,
+    ): Promise<void> => {
+      let read: readonly Initiative[] | typeof TIMED_OUT;
+      try {
+        read = await withinDeadline(
+          freshDomainCardsOf(managerRow),
+          services.timers,
+          RESULT_LINKS_DEADLINE_MS,
+        );
+      } catch (error) {
+        log(
+          `result of ${titleOf(workerRow)}: ledger links not read: ${errorText(error)}`,
+        );
+        return;
+      }
+      if (read === TIMED_OUT) {
+        log(
+          `result of ${titleOf(workerRow)}: ledger links not read: timed out`,
+        );
+      }
+    };
+
+    // A linked worker's `result` to its real manager, at the manager's first receipt of it, closes its cards, launch
+    // and ledger links both, when the result is done, owes the user nothing beyond installs, and is pushed.
     const resultHeard = async (receipt: Receipt): Promise<void> => {
       const managerRow = receipt.rowId;
       const isManagersOwnReceipt =
@@ -1739,32 +1796,59 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       if (workerRow === null) {
         return;
       }
-      const isManagersWorker =
-        Object.hasOwn(real.workers, workerRow) &&
-        real.workers[workerRow] === managerRow;
+      const isManagersWorker = isWorkerOf(workerRow, managerRow);
       if (!isManagersWorker) {
         return;
       }
-      // Read before the facts, so a worker that closes while they are read still has these cards closed.
-      const cards = cardSync.cardsOf(workerRow);
+      // Read before the ledger read and the facts, so a worker that closes meanwhile still has these cards closed.
+      const heldCards = cardSync.cardsOf(workerRow);
+      const close = closesCards(message.body);
+      const install = installNeededOf(message.body);
+      const leftOpen = `result of ${titleOf(workerRow)}: cards left open: not done or owes the user`;
+      if (!close && install === null) {
+        if (heldCards.length > 0) {
+          log(leftOpen);
+        }
+        return;
+      }
+      const [, pushed] = await Promise.all([
+        takeResultLedgerLinks(workerRow, managerRow),
+        resultPushed(workerRow),
+      ]);
+      const cards = [
+        ...new Set([...heldCards, ...cardSync.cardsOf(workerRow)]),
+      ];
       if (cards.length === 0) {
         return;
       }
-      const pushed = await resultPushed(workerRow);
-      if (isStopped || !pushed) {
+      if (!close) {
+        log(leftOpen);
+      }
+      if (isStopped) {
         return;
       }
-      // A card another open row still works on stays open.
-      const closing = cards.filter((card) =>
-        cardSync
-          .rowsOf(card)
-          .every((row) => row === workerRow || rows.get(row) === undefined),
+      if (!pushed) {
+        const kept = close ? 'cards left open' : 'install card not opened';
+        log(`result of ${titleOf(workerRow)}: ${kept}: not pushed`);
+        return;
+      }
+      if (!close) {
+        resultCards.openInstall(cards[0], message.body);
+        return;
+      }
+      // A card another open row still works on stays open; the wants hold the fresh ledger read's links too.
+      const isOtherOpenRow = (row: string) =>
+        row !== workerRow && rows.get(row) !== undefined;
+      const closing = cards.filter(
+        (card) => !cardSync.rowsOf(card).some(isOtherOpenRow),
       );
-      await completionNotice.result(workerRow, {
-        text: message.body,
-        managerRow,
-        cards: closing,
-      });
+      const closes = resultCards.close(closing, message.body);
+      if (install !== null) {
+        void closes.firstWritten.then((written) => {
+          resultCards.openInstall(written ?? cards[0], message.body);
+        });
+      }
+      await closes.settled;
     };
     api.events.on('mailbox.receipt', (receipt) => {
       void resultHeard(receipt);
@@ -1832,6 +1916,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     );
     api.events.on('chat.turnStarted', ({ sessionId, turn }) => {
       resultHold.turnStarted(sessionId, turn);
+      completionCheck.note(sessionId, { type: 'turnStarted', turn });
       runStarts.turnStarted(sessionId);
       stopGate.note(sessionId, { type: 'turnStarted' });
       reports.started(sessionId);
@@ -1844,16 +1929,18 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     api.events.on('chat.agentEvent', ({ sessionId, event, replayed }) => {
       if (!replayed) {
         runStarts.agentEvent(sessionId, event);
+        completionCheck.note(sessionId, { type: 'agentEvent', event });
         stopGate.note(sessionId, { type: 'agentEvent', event });
         if (event.type === 'toolFinished') {
           followFormWithUser(sessionId);
         }
       }
     });
-    // Claude Code runs Stop hooks before the turn's result line, so the stop gate, the route gate and the hold reminder
-    // answer before this event, and a block continues the same turn. The stop gate hears it before stop reports, which
-    // read its outcome for the turn's event.
+    // Claude Code runs Stop hooks before the turn's result line, so the completion check, the stop gate, the route gate
+    // and the hold reminder answer before this event, and a block continues the same turn. The stop gate hears it
+    // before stop reports, which read its outcome for the turn's event.
     api.events.on('chat.turnFinished', (event) => {
+      completionCheck.note(event.sessionId, { type: 'turnFinished' });
       stopGate.note(event.sessionId, { type: 'turnFinished' });
       routeGate.turnFinished(event.sessionId);
       followFormWithUser(event.sessionId);
@@ -1869,6 +1956,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     });
     const forgetTurns = ({ sessionId }: { sessionId: string }): void => {
       reports.forget(sessionId);
+      completionCheck.forget(sessionId);
       stopGate.forget(sessionId);
       runStarts.forget(sessionId);
     };

@@ -42,14 +42,6 @@ const TWO_SESSIONS: SavedSessions = {
       headless: true,
       instructions: ['own note'],
       typed: ['yes'],
-      keptNotices: [
-        {
-          id: 'app-kept-notice-4000-1',
-          at: 4000,
-          text: 'Finished',
-          tone: 'info',
-        },
-      ],
       owner: 'practice',
       unblockedAt: 5000,
     },
@@ -81,7 +73,6 @@ const TWO_SESSIONS: SavedSessions = {
       headless: false,
       instructions: [],
       typed: [],
-      keptNotices: [],
       owner: null,
       unblockedAt: null,
     },
@@ -116,7 +107,6 @@ const ONE_SESSION: SavedSessions = {
       headless: false,
       instructions: [],
       typed: [],
-      keptNotices: [],
       owner: null,
       unblockedAt: null,
     },
@@ -190,7 +180,6 @@ describe('createOpenSessions', () => {
             headless: false,
             instructions: [],
             typed: [],
-            keptNotices: [],
             owner: null,
             unblockedAt: null,
           },
@@ -269,16 +258,6 @@ describe('createOpenSessions', () => {
       text: withSessions([{ ...TWO_SESSIONS.sessions[0], typed: undefined }]),
       expected: {
         sessions: [{ ...TWO_SESSIONS.sessions[0], typed: [] }],
-        selectedHostSessionId: null,
-      },
-    },
-    {
-      file: 'a session without keptNotices',
-      text: withSessions([
-        { ...TWO_SESSIONS.sessions[0], keptNotices: undefined },
-      ]),
-      expected: {
-        sessions: [{ ...TWO_SESSIONS.sessions[0], keptNotices: [] }],
         selectedHostSessionId: null,
       },
     },
@@ -549,15 +528,6 @@ describe('createOpenSessions', () => {
     {
       file: 'typed holding a number',
       text: withSessions([{ ...TWO_SESSIONS.sessions[0], typed: [1] }]),
-    },
-    {
-      file: 'a kept notice with an unknown tone',
-      text: withSessions([
-        {
-          ...TWO_SESSIONS.sessions[0],
-          keptNotices: [{ id: 'n1', at: 1, text: 'Done', tone: 'loud' }],
-        },
-      ]),
     },
     {
       file: 'instructions a string',

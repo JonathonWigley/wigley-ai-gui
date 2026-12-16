@@ -20,9 +20,15 @@ export const WAITS_SOURCES = [
 ] as const;
 export type WaitsSource = (typeof WAITS_SOURCES)[number];
 
-// Each source holds one waits want per card; the reads answer from the wants, never from a ledger read.
+// Each source holds one waits want per card; the reads answer from the wants, never from a ledger read, and a ledger
+// read's links reach the wants only through `takeLedgerLinks`.
 export interface CardWants {
   link(row: string, cards: readonly CardId[]): void;
+  // Links each open card to each of its `rows` that is a live worker of `managerRow`, as a launch link.
+  takeLedgerLinks(
+    managerRow: string,
+    cards: readonly Pick<Initiative, 'id' | 'rows' | 'open'>[],
+  ): void;
   forget(row: string): void;
   cardsOf(row: string): readonly CardId[];
   rowsOf(card: CardId): readonly string[];
@@ -38,6 +44,8 @@ export type ReadCard = Pick<Initiative, 'rows' | 'waits'>;
 // The wants with no writer: a change returns the cards it changed, an outcome's call whether the record changed.
 export interface WantsState {
   link(row: string, cards: readonly CardId[]): CardId[];
+  // `link` for links a ledger shows, skipping each card a pending unlink of `row` holds.
+  takeLinks(row: string, cards: readonly CardId[]): CardId[];
   forget(row: string): CardId[];
   setWaits(
     source: WaitsSource,
@@ -139,6 +147,20 @@ export function createWantsState(log: PluginLog): WantsState {
   const isWanted = (card: CardId, kind: HeldWaitsKind) =>
     wantedOf(card).some((want) => want.kind === kind);
 
+  // The cards of `linked` that `row` does not hold, each once, in order; an id `cardRefOf` cannot read is logged.
+  const newLinksOf = (row: string, linked: readonly CardId[]): CardId[] => {
+    const held = rows.get(row) ?? [];
+    const added: CardId[] = [];
+    for (const card of linked) {
+      if (cardRefOf(card) === null) {
+        log(`card link skipped: ${card} is no card id`);
+      } else if (!held.includes(card) && !added.includes(card)) {
+        added.push(card);
+      }
+    }
+    return added;
+  };
+
   const cards = (): CardId[] => {
     const named = [
       ...[...rows.values()].flat(),
@@ -151,18 +173,20 @@ export function createWantsState(log: PluginLog): WantsState {
 
   return {
     link(row, linked) {
-      const held = rows.get(row) ?? [];
-      const added: CardId[] = [];
-      for (const card of linked) {
-        if (cardRefOf(card) === null) {
-          log(`card link skipped: ${card} is no card id`);
-        } else if (!held.includes(card) && !added.includes(card)) {
-          added.push(card);
-        }
-      }
+      const added = newLinksOf(row, linked);
       if (added.length > 0) {
-        rows.set(row, [...held, ...added]);
+        rows.set(row, [...(rows.get(row) ?? []), ...added]);
         removeFrom(unlinks, row, added);
+      }
+      return added;
+    },
+    takeLinks(row, linked) {
+      const unlinking = unlinks.get(row) ?? [];
+      const added = newLinksOf(row, linked).filter(
+        (card) => !unlinking.includes(card),
+      );
+      if (added.length > 0) {
+        rows.set(row, [...(rows.get(row) ?? []), ...added]);
       }
       return added;
     },

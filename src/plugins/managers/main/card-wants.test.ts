@@ -187,6 +187,61 @@ describe('createWantsState', () => {
     });
   });
 
+  // Breaks if a ledger link re-adds a held card, brings back a link the app is removing, or takes a bad id.
+  it.each<{
+    given: string;
+    act: (wants: WantsState) => readonly CardId[];
+    changed: CardId[];
+    record: Partial<WantsRecord>;
+    logs?: string[];
+  }>([
+    {
+      given: 'a card the row does not hold',
+      act: (wants) => {
+        wants.link('w', [A]);
+        return wants.takeLinks('w', [B]);
+      },
+      changed: [B],
+      record: { rows: { w: [A, B] } },
+    },
+    {
+      given: 'a card the row holds',
+      act: (wants) => {
+        wants.link('w', [A]);
+        return wants.takeLinks('w', [A]);
+      },
+      changed: [],
+      record: { rows: { w: [A] } },
+    },
+    {
+      given: 'a card a pending unlink of the row holds',
+      act: (wants) => {
+        wants.link('w', [A]);
+        wants.forget('w');
+        return wants.takeLinks('w', [A]);
+      },
+      changed: [],
+      record: { unlinks: { w: [A] } },
+    },
+    {
+      given: 'no card id',
+      act: (wants) => wants.takeLinks('w', ['bad']),
+      changed: [],
+      record: {},
+      logs: ['card link skipped: bad is no card id'],
+    },
+  ])('takeLinks_AddsOnlyNewLinks: $given', (row) => {
+    const { wants, logs } = setUp();
+
+    const changed = row.act(wants);
+
+    expect({ changed, record: wants.record(), logs }).toEqual({
+      changed: row.changed,
+      record: { ...NONE, ...row.record },
+      logs: row.logs ?? [],
+    });
+  });
+
   it.each<{
     case: string;
     act: (wants: WantsState) => readonly CardId[];

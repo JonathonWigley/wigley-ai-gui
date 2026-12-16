@@ -37,6 +37,7 @@ import type { CheckState, ChecksMainExports } from '../contract';
 import {
   type CheckRun,
   createCheckRuns,
+  type SessionRoot,
   type UncountedCheckRun,
 } from './check-runs';
 import { createSessionFacts, type SessionFactsDeps } from './session-facts';
@@ -51,6 +52,20 @@ const BASE = 'base-sha';
 const EMPTY_TREE = 'empty-tree';
 const CONTENT_NOW = 'tree-now';
 const RUN_AT = 1_700_000_000_000;
+// The main tree of the clone a linked worktree at ROOT belongs to.
+const MAIN = '/r/main';
+// A recorded linked worktree at ROOT, with the last live read the runs kept.
+const LINKED_ROOT: SessionRoot = {
+  root: ROOT,
+  firstHead: 'first-head',
+  mainClone: MAIN,
+  lastHead: 'last-head',
+  lastBranch: 'feat',
+};
+const NOT_A_CLONE = new Error('git exited 128: not a git repository');
+const failedRead = async (): Promise<string> => {
+  throw NOT_A_CLONE;
+};
 
 const COMMANDS: CheckCommand[] = [
   {
@@ -82,18 +97,20 @@ const COMMAND_OF: Readonly<Record<string, string>> = {
   live: 'npm run drive',
 };
 
-// Every git read the facts and the runs make, answering for clones at ROOT
-// and OTHER whose working tree reads CONTENT_NOW.
+// Every git read the facts and the runs make, answering for main clones at
+// ROOT and OTHER whose working tree reads CONTENT_NOW.
 function fakeGit(
   overrides: Partial<SessionFactsDeps['git']> = {},
-): SessionFactsDeps['git'] & Pick<Git, 'topLevel'> {
+): SessionFactsDeps['git'] & Pick<Git, 'topLevel' | 'worktrees'> {
   return {
     topLevel: async (folder) =>
       [ROOT, OTHER].find(
         (root) => folder === root || folder.startsWith(`${root}/`),
       ) ?? null,
+    worktrees: async (root) => [{ path: root, branch: 'main', isMain: true }],
     originRepoName: async () => 'acme-app',
     resolveCommit: async () => 'head-sha',
+    isAncestor: async () => true,
     worktreeContentId: async () => CONTENT_NOW,
     currentBranch: async () => 'main',
     defaultRemoteBranch: async () => 'origin/main',
@@ -105,6 +122,22 @@ function fakeGit(
     fileAt: async () => null,
     commitsBetween: async () => [],
     ...overrides,
+  };
+}
+
+// A stat that finds every root's folder there.
+const foldersThere: SessionFactsDeps['files'] = {
+  stat: async () => ({ isFolder: true, isLink: false }),
+};
+
+// A recorded main tree root at ROOT.
+function mainRoot(firstHead: string | null): SessionRoot {
+  return {
+    root: ROOT,
+    firstHead,
+    mainClone: null,
+    lastHead: null,
+    lastBranch: null,
   };
 }
 
@@ -307,9 +340,10 @@ describe('createSessionFacts', () => {
             return sinceRun ?? [];
           },
         }),
+        files: foldersThere,
         runs: {
           recorded: async () => ({
-            roots: [{ root: ROOT, firstHead: 'first-head' }],
+            roots: [mainRoot('first-head')],
             runs,
             uncounted: uncounted ?? [],
           }),
@@ -380,9 +414,10 @@ describe('createSessionFacts', () => {
             return [];
           },
         }),
+        files: foldersThere,
         runs: {
           recorded: async () => ({
-            roots: [{ root: ROOT, firstHead }],
+            roots: [mainRoot(firstHead)],
             runs: [],
             uncounted: [],
           }),
@@ -420,6 +455,7 @@ describe('createSessionFacts', () => {
     const entries = store.publish(chatEntriesSlot);
     const runs = createCheckRuns({
       git,
+      files: foldersThere,
       entries: store.read(chatEntriesSlot, 'checks'),
       paths: posixPaths,
       homeDir: '/home/u',
@@ -427,7 +463,12 @@ describe('createSessionFacts', () => {
       log: () => {},
       commands: () => COMMANDS,
     });
-    const facts = createSessionFacts({ git, runs, checks: () => CHECKS });
+    const facts = createSessionFacts({
+      git,
+      files: foldersThere,
+      runs,
+      checks: () => CHECKS,
+    });
     runs.sessionOpened(SESSION, ROOT);
     const entry = (result: ToolEntry['result']) =>
       ({
@@ -472,6 +513,191 @@ describe('createSessionFacts', () => {
     expect((await answer).checks).toEqual([
       stateOf('tests', 'passed', ['src/a.ts']),
     ]);
+  });
+
+  // Breaks when a root whose read failed is read in its main clone though its
+  // folder is there, the stat failed, or the runs kept no main clone or HEAD.
+  it.each<{
+    given: string;
+    root: SessionRoot;
+    stat: SessionFactsDeps['files']['stat'];
+  }>([
+    {
+      given: 'a folder still there',
+      root: LINKED_ROOT,
+      stat: foldersThere.stat,
+    },
+    {
+      given: 'a gone folder with no main clone kept',
+      root: { ...LINKED_ROOT, mainClone: null },
+      stat: async () => null,
+    },
+    {
+      given: 'a gone folder with no last HEAD kept',
+      root: { ...LINKED_ROOT, lastHead: null },
+      stat: async () => null,
+    },
+    {
+      given: 'a stat that rejects',
+      root: LINKED_ROOT,
+      stat: async () => {
+        throw new Error('EACCES: permission denied');
+      },
+    },
+  ])(
+    'keeps a root whose read failed unknown: $given',
+    async ({ root, stat }) => {
+      const facts = createSessionFacts({
+        git: fakeGit({ worktreeContentId: failedRead }),
+        files: { stat },
+        runs: {
+          recorded: async () => ({ roots: [root], runs: [], uncounted: [] }),
+        },
+        checks: () => CHECKS,
+      });
+
+      const { roots } = await facts.factsOf(SESSION, new Map());
+
+      expect(roots).toEqual([
+        {
+          root: ROOT,
+          branch: null,
+          head: null,
+          base: null,
+          contentId: null,
+          diff: null,
+          deletedTests: [],
+          skippedTests: [],
+          commits: [],
+          unknown: NOT_A_CLONE.message,
+        },
+      ]);
+    },
+  );
+
+  // Breaks when a removed worktree's commits are read anywhere but its main
+  // clone, past a branch tip that no longer holds the last HEAD, or from the
+  // base when a `since` sha names a commit.
+  it.each<{
+    given: string;
+    lastBranch: string | null;
+    holdsLastHead?: boolean;
+    since?: string;
+    head: string;
+    commitsFrom: string;
+  }>([
+    {
+      given: 'its branch still holding the last HEAD',
+      lastBranch: 'feat',
+      holdsLastHead: true,
+      head: 'branch-tip',
+      commitsFrom: BASE,
+    },
+    {
+      given: 'its branch rewound past the last HEAD',
+      lastBranch: 'feat',
+      holdsLastHead: false,
+      head: 'last-head',
+      commitsFrom: BASE,
+    },
+    {
+      given: 'a detached HEAD',
+      lastBranch: null,
+      head: 'last-head',
+      commitsFrom: BASE,
+    },
+    {
+      given: 'a since sha',
+      lastBranch: 'feat',
+      holdsLastHead: true,
+      since: 'since-sha',
+      head: 'branch-tip',
+      commitsFrom: 'since-sha',
+    },
+  ])(
+    "reads a removed worktree's commits in its main clone: $given",
+    async ({ lastBranch, holdsLastHead, since, head, commitsFrom }) => {
+      const mergeBases: string[][] = [];
+      const commitsReads: (string | null)[][] = [];
+      const commits = [{ sha: head, subject: 'work', pushed: true }];
+      const facts = createSessionFacts({
+        git: fakeGit({
+          worktreeContentId: failedRead,
+          resolveCommit: async (_root, ref) =>
+            ref.startsWith('refs/heads/') ? 'branch-tip' : ref,
+          isAncestor: async () => holdsLastHead === true,
+          mergeBase: async (root, a, b) => {
+            mergeBases.push([root, a, b]);
+            return BASE;
+          },
+          commitsBetween: async (root, from, to) => {
+            commitsReads.push([root, from, to]);
+            return commits;
+          },
+        }),
+        files: { stat: async () => null },
+        runs: {
+          recorded: async () => ({
+            roots: [{ ...LINKED_ROOT, lastBranch }],
+            runs: [],
+            uncounted: [],
+          }),
+        },
+        checks: () => CHECKS,
+      });
+      const sinceOf = new Map<string, string>(
+        since === undefined ? [] : [[ROOT, since]],
+      );
+
+      const { roots } = await facts.factsOf(SESSION, sinceOf);
+
+      expect(roots).toEqual([
+        {
+          root: ROOT,
+          branch: lastBranch,
+          head,
+          base: BASE,
+          contentId: null,
+          diff: null,
+          deletedTests: [],
+          skippedTests: [],
+          commits,
+          unknown: null,
+        },
+      ]);
+      expect(mergeBases).toEqual([[MAIN, head, 'origin/main']]);
+      expect(commitsReads).toEqual([[MAIN, commitsFrom, head]]);
+    },
+  );
+
+  it('names an unreadable main clone of a removed worktree', async () => {
+    const mainCloneGone = new Error('git exited 128: cannot change to it');
+    const facts = createSessionFacts({
+      git: fakeGit({
+        worktreeContentId: failedRead,
+        resolveCommit: async (root, ref) => {
+          if (root === MAIN) {
+            throw mainCloneGone;
+          }
+          return ref;
+        },
+      }),
+      files: { stat: async () => null },
+      runs: {
+        recorded: async () => ({
+          roots: [LINKED_ROOT],
+          runs: [],
+          uncounted: [],
+        }),
+      },
+      checks: () => CHECKS,
+    });
+
+    const [root] = (await facts.factsOf(SESSION, new Map())).roots;
+
+    expect(root?.unknown).toContain(NOT_A_CLONE.message);
+    expect(root?.unknown).toContain(MAIN);
+    expect(root?.unknown).toContain(mainCloneGone.message);
   });
 });
 
@@ -543,14 +769,11 @@ describe('createSessionFacts over real clones', () => {
   const processes = hostNodeProcesses();
   const os = osPlatform(process.platform);
   const paths = os === 'windows' ? windowsPaths : posixPaths;
-  const git = createProcessGit({
-    processes,
-    files: createNodeFiles({
-      trashItem: () => Promise.reject(new Error('no checks test trashes')),
-      os,
-    }),
-    paths,
+  const files = createNodeFiles({
+    trashItem: () => Promise.reject(new Error('no checks test trashes')),
+    os,
   });
+  const git = createProcessGit({ processes, files, paths });
   const TEST_FILES: ChecksContribution = {
     commands: [],
     testFiles: [{ files: ['**/*.test.ts'], skipMarkers: ['it.skip('] }],
@@ -605,6 +828,7 @@ describe('createSessionFacts over real clones', () => {
     store.publish(chatEntriesSlot);
     const runs = createCheckRuns({
       git,
+      files,
       entries: store.read(chatEntriesSlot, 'checks'),
       paths,
       homeDir: tmpdir(),
@@ -613,8 +837,32 @@ describe('createSessionFacts over real clones', () => {
       commands: () => [],
     });
     runs.sessionOpened(SESSION, folder);
-    const facts = createSessionFacts({ git, runs, checks: () => TEST_FILES });
+    const facts = createSessionFacts({
+      git,
+      files,
+      runs,
+      checks: () => TEST_FILES,
+    });
     return { runs, facts };
+  }
+
+  // A main clone whose one commit `first` origin/main holds, and a linked
+  // worktree of it on branch `feat` with commits `one` and `two`; `shas`
+  // maps each subject to its commit.
+  async function cloneWithWorktree() {
+    const main = await newClone();
+    const first = await commit(main, 'first', { 'a.ts': 'a\n' });
+    await run(main, 'update-ref', 'refs/remotes/origin/main', first);
+    const parent = realpathSync(mkdtempSync(path.join(tmpdir(), 'checks-')));
+    clones.push(parent);
+    const worktree = path.join(parent, 'feat');
+    await run(main, 'worktree', 'add', '--quiet', '-b', 'feat', worktree);
+    const shas = {
+      first,
+      one: await commit(worktree, 'one', { 'b.ts': 'b\n' }),
+      two: await commit(worktree, 'two', { 'b.ts': 'c\n' }),
+    };
+    return { main, worktree, shas };
   }
 
   it.skipIf(!gitOnPath)(
@@ -800,6 +1048,112 @@ describe('createSessionFacts over real clones', () => {
         { root: kept, unknown: null },
         { root: removed, unknown: expect.stringContaining('git') },
       ]);
+    },
+  );
+
+  // Breaks when a removed linked worktree reads unknown, its commits' pushed
+  // state is not read in its main clone, a commit made after the last live
+  // read is missed while its branch stands, the commits are lost with the
+  // branch, or a gone main clone reads as known.
+  it.skipIf(!gitOnPath).each<{
+    given: string;
+    remoteFeatAt?: 'one' | 'two';
+    commitAfterOpen?: boolean;
+    deleteBranch?: boolean;
+    deleteMainClone?: boolean;
+    // Each commit read, newest first, as its subject and pushed state; null
+    // when the main clone cannot be read.
+    commits: [subject: string, pushed: boolean][] | null;
+  }>([
+    {
+      given: 'every commit on a remote branch',
+      remoteFeatAt: 'two',
+      commits: [
+        ['two', true],
+        ['one', true],
+      ],
+    },
+    {
+      given: 'the last commit on no remote branch',
+      remoteFeatAt: 'one',
+      commits: [
+        ['two', false],
+        ['one', true],
+      ],
+    },
+    {
+      given: 'a commit made after the last live read, its branch kept',
+      commitAfterOpen: true,
+      commits: [
+        ['three', false],
+        ['two', false],
+        ['one', false],
+      ],
+    },
+    {
+      given: 'its branch deleted after the removal',
+      deleteBranch: true,
+      commits: [
+        ['two', false],
+        ['one', false],
+      ],
+    },
+    {
+      given: 'its main clone deleted too',
+      deleteMainClone: true,
+      commits: null,
+    },
+  ])(
+    'reads a removed worktree in its main clone: $given',
+    async ({
+      remoteFeatAt,
+      commitAfterOpen,
+      deleteBranch,
+      deleteMainClone,
+      commits,
+    }) => {
+      const { main, worktree, shas } = await cloneWithWorktree();
+      const shaOf = new Map<string, string>(Object.entries(shas));
+      if (remoteFeatAt !== undefined) {
+        const tip = shas[remoteFeatAt];
+        await run(main, 'update-ref', 'refs/remotes/origin/feat', tip);
+      }
+      const { runs, facts } = sessionIn(worktree);
+      await runs.recorded(SESSION);
+      if (commitAfterOpen === true) {
+        shaOf.set('three', await commit(worktree, 'three', { 'b.ts': 'd\n' }));
+      }
+      await run(main, 'worktree', 'remove', '--force', worktree);
+      if (deleteBranch === true) {
+        await run(main, 'branch', '--quiet', '-D', 'feat');
+      }
+      if (deleteMainClone === true) {
+        rmSync(main, { recursive: true, force: true });
+      }
+
+      const [root] = (await facts.factsOf(SESSION, new Map())).roots;
+
+      if (commits === null) {
+        expect(root?.unknown).toContain(`main clone ${main} not read`);
+        return;
+      }
+      const read = commits.map(([subject, pushed]) => ({
+        sha: shaOf.get(subject),
+        subject,
+        pushed,
+      }));
+      expect(root).toEqual({
+        root: worktree,
+        branch: 'feat',
+        head: read[0]?.sha,
+        base: shas.first,
+        contentId: null,
+        diff: null,
+        deletedTests: [],
+        skippedTests: [],
+        commits: read,
+        unknown: null,
+      });
     },
   );
 });

@@ -33,7 +33,6 @@ import {
   FAKE_LIMIT_ERROR,
   FAKE_LIMIT_RESET_MS,
   FAKE_LIMIT_TEXT,
-  FAKE_HISTORY_AT,
   FAKE_MICROTASK_TIMERS,
   FAKE_PAST_SESSIONS,
   type FakeAgentCall,
@@ -350,7 +349,6 @@ function record(
     headless: false,
     instructions: [],
     typed: [],
-    keptNotices: [],
     owner: null,
     unblockedAt: null,
     ...fields,
@@ -2782,6 +2780,61 @@ describe('createChatSessions', () => {
     },
   );
 
+  // Breaks if the mid-turn read is not of the running turn alone, since the row's last turn end, or reads a row chat
+  // does not hold.
+  it.each<{
+    given: string;
+    ended: ChatEntry[];
+    running: ChatEntry[];
+    sessionId: string;
+    mailOnly: boolean;
+  }>([
+    {
+      given: 'a running mail turn with an entry after its message',
+      ended: [],
+      running: [userEntry('u2', WORKER_STOPPED), assistant('a2', 'noted')],
+      sessionId: ROW_ID,
+      mailOnly: true,
+    },
+    {
+      given: "a running turn the user's message started",
+      ended: [],
+      running: [userEntry('u2', 'go on'), assistant('a2', 'on it')],
+      sessionId: ROW_ID,
+      mailOnly: false,
+    },
+    {
+      given: "a running mail turn after a turn the user's message started",
+      ended: [userEntry('u1', 'go on'), assistant('a1', 'on it')],
+      running: [userEntry('u2', WORKER_STOPPED), assistant('a2', 'noted')],
+      sessionId: ROW_ID,
+      mailOnly: true,
+    },
+    {
+      given: 'a row chat does not hold',
+      ended: [],
+      running: [userEntry('u2', WORKER_STOPPED), assistant('a2', 'noted')],
+      sessionId: 'row-unknown',
+      mailOnly: false,
+    },
+  ])('isMailOnlyTurn_ReadsTheRunningTurn ($given)', async (row) => {
+    const test = await started();
+    if (row.ended.length > 0) {
+      test.activity('working');
+      for (const entry of row.ended) {
+        test.process.events.entry(entry);
+      }
+      test.activity('idle');
+    }
+
+    test.activity('working');
+    for (const entry of row.running) {
+      test.process.events.entry(entry);
+    }
+
+    expect(test.chat.isMailOnlyTurn(row.sessionId)).toBe(row.mailOnly);
+  });
+
   it.each([
     { label: null, text: 'Turn finished in app' },
     { label: 'gamma 2', text: 'Turn finished in gamma 2' },
@@ -4820,7 +4873,6 @@ describe('createChatSessions saved sessions', () => {
         headless: false,
         instructions: [],
         typed: [],
-        keptNotices: [],
         owner: null,
         unblockedAt: null,
       },
@@ -6511,7 +6563,6 @@ describe('createChatSessions clear', () => {
           headless: false,
           instructions: [],
           typed: [],
-          keptNotices: [],
           owner: null,
           unblockedAt: null,
         },
@@ -13455,137 +13506,6 @@ describe('createChatSessions restored entries', () => {
     expect(replaced.entries.length).toBeGreaterThan(1);
     expect(replaced.entries.at(-1)?.id).toBe('replayed');
     expect(test.chat.sessions()[0].entries).toEqual(replaced.entries);
-  });
-
-  // Breaks if a kept notice is not saved with its row, or an app restart's restored conversation loses it or places
-  // it out of time order: a restart rebuilds the chat from the harness's history, which holds no app notice.
-  it.each<{
-    given: string;
-    at: number;
-    order: string[];
-    isSameRun?: true;
-  }>([
-    {
-      given: 'kept before the history',
-      at: FAKE_HISTORY_AT - 1,
-      order: ['kept', 'user', 'assistant'],
-    },
-    {
-      given: 'kept between two history entries',
-      at: FAKE_HISTORY_AT + 500,
-      order: ['user', 'kept', 'assistant'],
-    },
-    {
-      given: 'kept after the history',
-      at: FAKE_HISTORY_AT + 5000,
-      order: ['user', 'assistant', 'kept'],
-    },
-    {
-      given: 'kept, then the first history read in the same app run',
-      at: FAKE_HISTORY_AT + 500,
-      order: ['user', 'assistant', 'kept'],
-      isSameRun: true,
-    },
-  ])('keptNotice_RestartRestoresItInTimeOrder: $given', async (row) => {
-    const before = setUp();
-    restoreOne(before, record(PAST_ONE.sessionId, { sent: true }), []);
-    await flush();
-    before.setNow(row.at);
-    before.chat.keptNotice(ROW_ID, 'Finished: Dock fix', 'info');
-    const saved = before.saved.last();
-    const after = row.isSameRun ? before : setUp();
-
-    if (!row.isSameRun) {
-      after.chat.restore(saved ?? NOTHING_SAVED, []);
-      await flush();
-    }
-    await after.chat.loadHistory(ROW_ID);
-
-    const keptId = `app-kept-notice-${row.at}-1`;
-    const names: Record<string, string> = {
-      [keptId]: 'kept',
-      [`history:${PAST_ONE.sessionId}-user`]: 'user',
-      [`history:${PAST_ONE.sessionId}-assistant`]: 'assistant',
-    };
-    const entries = after.chat.sessions()[0].entries;
-    expect({
-      order: entries.map((entry) => names[entry.id] ?? entry.id),
-      kept: entries.find((entry) => entry.id === keptId),
-    }).toEqual({
-      order: row.order,
-      kept: {
-        kind: 'notice',
-        id: keptId,
-        at: row.at,
-        text: 'Finished: Dock fix',
-        tone: 'info',
-        raw: [],
-      },
-    });
-  });
-
-  // Breaks if a skipped record's kept notices are dropped when a row takes over its host id: the row would lose the
-  // notices its earlier run kept.
-  it('keptNotice_SkippedRecordCarriesOntoTheRowThatTakesOver', async () => {
-    const test = setUp();
-    const hostId = PAST_ONE.sessionId;
-    const kept = {
-      id: 'app-kept-notice-7-1',
-      at: 7,
-      text: 'Finished: Dock fix',
-      tone: 'info' as const,
-    };
-    test.chat.recordOpenHostId(connected('row-relay', hostId));
-    test.chat.restore(
-      {
-        // A skipped record stays saved only while it holds a queued message.
-        sessions: [
-          record(hostId, {
-            queued: [{ text: 'saved', images: [] }],
-            keptNotices: [kept],
-          }),
-        ],
-        selectedHostSessionId: null,
-      },
-      [],
-    );
-    test.chat.sessionEnded('row-relay');
-
-    await test.chat.resume({
-      projectDir: '/w/app',
-      profile: 'work',
-      hostSessionId: hostId,
-      title: PAST_ONE.title,
-    });
-    test.chat.keptNotice(test.chat.sessions()[0].sessionId, 'Later', 'info');
-
-    expect(test.saved.last()?.sessions[0].keptNotices).toEqual([
-      kept,
-      expect.objectContaining({ text: 'Later' }),
-    ]);
-  });
-
-  // Breaks if a clear keeps the old conversation's kept notices, which a restart would then show in the new one.
-  it('keptNotice_ClearDropsThem', async () => {
-    const test = setUp();
-    test.chat.restore(NOTHING_SAVED, []);
-    await test.chat.start({
-      harness: FAKE_HARNESS_ID,
-      projectDir: PROJECT_DIR,
-      profile: 'personal',
-      role: null,
-    });
-    await flush();
-    test.chat.keptNotice(ROW_ID, 'Finished: Dock fix', 'info');
-    const keptBefore = test.saved.last()?.sessions[0].keptNotices.length;
-
-    await test.chat.clear(ROW_ID);
-    await flush();
-
-    expect({
-      keptBefore,
-      keptAfter: test.saved.last()?.sessions[0].keptNotices,
-    }).toEqual({ keptBefore: 1, keptAfter: [] });
   });
 });
 
