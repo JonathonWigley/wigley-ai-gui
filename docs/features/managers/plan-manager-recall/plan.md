@@ -33,8 +33,12 @@ Systems touched:
 ## Preconditions
 
 - App worktree `/Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-manager-recall` on branch `manager-recall`,
-  tip `c3d6742d9`, parent `a103d608a` = `origin/main` at plan time (`git log --oneline -2`). The peer branch
-  `wake-triage` had landed: `git merge-base --is-ancestor wake-triage origin/main` passed.
+  based on `a103d608a` = `origin/main` at plan time. The peer branch `wake-triage` (Scripted Manager Wakes, row
+  5ded1900) holds 5 unlanded commits `72cfdf477..353428eaa` on `a103d608a`, in review at plan time. They change
+  `mailbox/main/policy.ts` (`worker-stalled` delivery) and wire `review-reminder.ts`'s `isBusy` in managers
+  `start.ts`, beside this plan's lines. Before the first task: when `git merge-base --is-ancestor wake-triage
+  origin/main` passes, rebase `manager-recall` onto `origin/main`; else rebase it onto the local `wake-triage` tip
+  (managers/D27) and rebase onto `origin/main` again before landing.
 - ai worktree `/Users/jonathonwigley/Documents/.worktrees/ai-manager-recall` on branch `manager-recall`, tip
   `1e048f2c3`, parent `068bba7d6` = `origin/main` at plan time.
 - App worktree `node_modules` is a symlink to the clone's (`ls -l node_modules`).
@@ -162,3 +166,29 @@ Review base: <sha, written by wigley:make at preflight>
 ### Rulings
 ### Review rounds
 ### Test gate
+
+## Hand-off
+
+Cold read: four plan reviewers and six premise readers. Every gap below is closed in its task document; every premise
+table is written and `plan.py waves --check --premises` is clean.
+
+- Test runner (01, 05): pytest is not installed; Done when now runs `python3 -m unittest discover`.
+- 01: `hit_json` and `UNDOUBLED_CONSONANTS` move with the ranking; `research` imports the names into its namespace;
+  the searched texts (key, decision, why), the ranking set, `--limit` cut after ranking, negative `--limit`, `--`
+  before the words, and the missing tests are pinned. The README edit adds a line.
+- 02: the process-scoped test lives in `delivery.test.ts`; `agent-plugin/skills/mailbox/SKILL.md` and
+  `send-event.ts` join Files; `trimEnd`; a `start.test.ts` table over every compaction outcome; after-turn, `forget`
+  and refused-send tests. Accepted: the refresh cost, and a process-scoped mail lost at a process end.
+- 03: rung raised to deep; one `handOffItemsOf` helper builds every label; a route with no sections sends
+  synchronously as now; abort controller per form, aborted at `leave`, at a moved hold and at the deadline; items
+  built inside the guarded path; the over-cap cut order is pinned line by line; forms `start.ts` passes `timers`.
+- 04: rung raised to deep; the shown id is always `<domain>/<id>`, and the GIVEN uses a child domain; bare cited ids
+  resolve root first; runs go through a pool of 6 with the call's signal and a 4000 ms timeout; failures are per
+  item and domain; hits merge by score; `realDomainsOf` is read through a lambda.
+- 05: `GIT_VALUE_FLAGS` on the git lookup patterns; a per-row `{count, nudged}` record; `lookup` handled before the
+  `other` branch; `agent-plugin.test.ts` `HOOK_ROWS` joins Files; hook docstring and guard comments updated. Accepted:
+  one hook round trip for every Read-family and lookup Bash call in every app session.
+- 06: the `Initiative` builders list is corrected (demo-steps and about 11 test fixtures); stale cards include a card
+  a live worker holds and every owner; an unparseable `due` counts as ahead; one cards read feeds both blocks.
+- Docs written ahead: `docs/features/managers/design.md` now names the presenter-route seam and the Bash lookup mode.
+- Base: `wake-triage` has 5 unlanded commits beside this plan's lines; Preconditions says how make bases the run.

@@ -1019,8 +1019,9 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   permission decision, so auto mode refuses the moved call once and the manager re-sends it with the quoted input,
   which then runs in the background: the user chose to keep auto mode's review of the launch over saving that retry.
   The same hook, on `Bash` and on `Edit`, `Write`, `MultiEdit` and `NotebookEdit`, asks for a real manager's main
-  agent too, and denies the call with the handler's `refuse` text. On `Read`, `Grep`, `Glob`, `WebSearch`, `WebFetch`
-  and a Bash run of a lookup program, the hook asks in `lookup` mode; the handler counts a real manager's lookups per
+  agent too, and denies the call with the handler's `refuse` text. On `Read`, `Grep`, `Glob`, `WebSearch` and `WebFetch`
+  the hook asks in `lookup` mode, and a Bash run of a lookup program asks in `bash` mode, so its refusal check still
+  runs; the handler counts a real manager's lookups per
   turn (reset at `chat.turnStarted`) and, on the first past the managers `lookupNudgeAfter` setting (default 6, 0
   off), answers `nudge` once per turn: the hook adds it as `additionalContext` and the call runs (planned in
   `manager-recall`, not built yet). Refused in every folder: a git run that writes
@@ -1187,12 +1188,13 @@ The app does three things:
   root first; a domain not read yet gets a line telling the manager to run `decision show <domain>`. The event is
   `next-turn`, sent `important` while the row's turn runs, so a compaction inside a turn reaches that turn. A hook
   cannot carry it: Claude Code caps a hook's added context at 10,000 characters, and one domain's block runs past it.
-- **Decisions in the hand-off** (planned in `manager-recall`, not built yet): forms asks its hand-off sections
-  (`FormsMainExports.addHandOffSection`) for blocks under the items before it sends a `form-handoff`. Managers
-  registers one for a reviewing manager: per question, each decision id its research findings cite, then the top 3
-  hits of `decision search <domain> <the item's title, summary and choices> --limit 3 --json` over each of the
-  manager's domains, deduplicated, each line `- question <n> "<title>": <id> [<key>] <decision cut to 100 code
-  points>…`. The section waits 5 s at most; past that, or on an error, it gives no block, and the hand-off goes on.
+- **Decisions in the hand-off** (planned in `manager-recall`, not built yet): a presenter route may carry hand-off sections
+  (`PresenterRoute.sections`), which forms runs before it sends a `before-user` `form-handoff`, writing each
+  section's lines between the Research and Images blocks. Managers adds one to its route (`decision-section.ts`): per
+  item, each decision id its research findings cite, then the 3 best-scored hits of `decision search <domain> --
+  <the item's text> --limit 3 --json` across the manager's domains, deduplicated, each line `- question <n>
+  "<title>": <domain>/<id> [<key>] <decision cut to 100 code points>`. Each section has 5 s; past that, or on an
+  error, it gives no lines, and the hand-off goes on.
 - **The standing note** (`standing-notes.ts`): the app records what each manager row's pin held for each node. When a
   node's block changes, a first read included, it sends a running manager one `standing-changed` event through the
   mailbox, `Standing instructions changed (<node>):` with the new block, or that none are left. A manager whose

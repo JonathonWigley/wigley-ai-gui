@@ -10,8 +10,9 @@ unit test, so the live checks are few.
 
 Checks, run by `wigley:make` after its test gate:
 
-1. `decision search managers form notes answer --brief --limit 3` on the real ledgers prints up to 3 lines, the first
-   about answering in forms. Expected.
+1. `decision search managers form notes answer --brief --limit 3` on the real ledgers prints up to 3 lines. At plan
+   time the first was `[forms.answer-in-form]`; a different first line after ledger edits is recorded, not a
+   failure. Expected.
 2. `npm run selftest -- --plugin managers` passes (the plugin's script touches the agent guard's foreground move and
    the presenter route). Expected.
 3. Drive run (`.agents/skills/drive/SKILL.md`) with a fake manager and worker: a worker form held for the manager

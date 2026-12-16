@@ -20,6 +20,8 @@ Decisions:
 - Read each doc written ahead (plan.md § Docs written ahead) line by line against the committed code. Fix each stale
   line. Drop every "planned in `manager-recall`, not built yet" mark. Keep manager.md edits direct and brief
   (managers/D50, `wigley:writing-for-agents`).
+- `docs/features/managers/design.md` was corrected at the cold read for the presenter-route seam and the Bash
+  lookup mode; re-read those two paragraphs against 03, 04 and 05 as built.
 - README: name the settings `managers.lookupNudgeAfter` and `managers.staleCardHours`, the agent-guard hook's new
   `PreToolUse` matcher, and the `decisions-pinned` kind where the README lists mailbox kinds, each in backticks
   (`scripts/readme-coverage.test.mts`).
