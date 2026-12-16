@@ -130,10 +130,7 @@ describe('finalResultFields', () => {
 describe('the pinned worker rules', () => {
   it.each(FINAL_RESULT_LABELS)('hold the label %s', (label) => {
     const rules = readFileSync(
-      new URL(
-        '../../agent-plugin/rules/worker-of-manager.md',
-        import.meta.url,
-      ),
+      new URL('../../agent-plugin/rules/worker-of-manager.md', import.meta.url),
       'utf8',
     );
     expect(rules).toContain(label);
