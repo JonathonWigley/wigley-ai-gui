@@ -162,6 +162,9 @@ Review base: d2afb1f2a760f5249ac02f4793aab5ecda166da0
 - 04 · deep (compile failed once: a test call missing cards; retried on deep) · 6dd48ee6a · diff read: LaunchCheckInput.cards, CARDS_REFUSAL, takeLedgerLinks, takeLinks, isWorkerOf, RESULT_LINKS_DEADLINE_MS present; wave 3 typecheck passed after one retry · concerns: existing boardWiring_MovesCards result rows now expect RELINK_W before their close, predicted not run; facts-never and fresh-show-never rows rely on one setImmediate flush before advance(5000); a partial result from a worker with no cards now logs cards left open; managers manifest.ts header says the launch check refuses only a domain-pending manager (stale, task 05); a hand unlink while the worker row is open is written back by a taken ledger link
 - 05 · standard · 232d8094e · diff read: stale-name greps clean outside history and the plan; CHANGELOG Unreleased holds the four lines · concerns: the edited lines in agent-plugin/rules/manager.md (~119, ~708) and the managers manifest.ts comment are no longer wrapped at the files' width; followups.md item kept and reworded to the install card
 ### Contract changes
+- ResultCards.result(workerRow, {text, managerRow, cards, close}) -> close(cards, text): ResultCloses and openInstall(card, text) (review fix)
+- relay hook_client run_stop_hook and is_gated_stop gain once=False; run_stop_hook gains request_of (review fix)
+- CheckRunsDeps gains files: Pick<Files,'stat'>; chat main export notice removed (review fix)
 ### Rulings
 - Task 01 Decisions: the managers turnStarted handler already reads turn (result hold), so 01 adds only the note call; the hook tests copy three of hold-reminder's four, not the reply test — premise check after the rebase — none, wording only · main agent
 - Task 04 Decision 5/7: takeLedgerLinks goes in readDomainLedgers, the shared read under freshDomainCardsOf and heldResultCardsOf, since mgr-retro-1216 split the result hold's read off — else the result hold's read takes no links — a missed hand link on that path · main agent
@@ -177,6 +180,7 @@ Review base: d2afb1f2a760f5249ac02f4793aab5ecda166da0
 - 05: two CHANGELOG lines the rebase left under 1.96.0 moved to Unreleased › Changed · group 05
 - Review base d2afb1f2a was rewritten by the rebases; its equivalent on the branch is 0b81c10d5 (Plan silent-finishes: hand-off), so the review range is 0b81c10d5..HEAD.
 ### Review rounds
+- Round 1: review at 02c9da071, NEEDS FIXES (22 findings: 5 Important, 17 Minor; review-02c9da071….md in the scratchpad). Lead-applied 08bd48cab; fix range 99bbbf84a..0b6e5b141 (checks, hooks and chat, managers). Finding 3 (hand unlinks rewritten) dismissed: 04 Decision 3 accepts it. Finding 11 (re-wrap) skipped: the files already hold longer lines. Risk tier: Medium — behaviour changes in the launch check, result cards, completion check and live reads, each covered by test rows; re-review, correctness lane.
 ### Test gate
 
 ## Hand-off
