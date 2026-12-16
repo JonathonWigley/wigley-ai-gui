@@ -5,6 +5,7 @@ import {
   type Question,
   type Round,
   RoundError,
+  combinedRoundError,
 } from '../contract';
 import { eitherList } from './kinds/fields';
 import { findingKind } from './kinds/finding/finding-format';
@@ -35,8 +36,8 @@ export function itemKey<Item>(
   return `${kind.spec.id}:${JSON.stringify(kind.fingerprintContent(item))}`;
 }
 
-// Rejects, before the service sees the call, an open that a rule refuses: the
-// rules run in order and the first one to refuse answers the call. Each rule
+// Rejects, before the service sees the call, an open that a rule refuses: every
+// rule runs, and one error answers the call with all their refusals. Each rule
 // keeps its own memory for the forms session. An open whose args do not parse
 // passes on, so the service words its own error.
 export function withAskRoundRules(
@@ -67,8 +68,8 @@ export function withAskRoundRules(
   };
 }
 
-// The first refusal of the first rule that refuses `args`, or null when none
-// does or `args` do not parse.
+// Every rule's refusals of `args` as one error, or null when none refuses or
+// `args` do not parse.
 function firstRefusal(
   kinds: readonly MainItemKind[],
   args: unknown,
@@ -80,13 +81,9 @@ function firstRefusal(
   } catch {
     return null;
   }
-  for (const { rule, memory } of checks) {
-    const refusal = rule.refusals(round, memory).at(0);
-    if (refusal !== undefined) {
-      return refusal;
-    }
-  }
-  return null;
+  return combinedRoundError(
+    checks.flatMap(({ rule, memory }) => rule.refusals(round, memory)),
+  );
 }
 
 // Each word whole, in any case, with any whitespace inside a phrase.

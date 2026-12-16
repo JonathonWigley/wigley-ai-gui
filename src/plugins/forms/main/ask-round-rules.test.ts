@@ -409,22 +409,27 @@ describe('withAskRoundRules', () => {
     expect(fromSecond).toEqual([SHIP_SENT_BACK]);
   });
 
-  // Breaks if a later rule runs after an earlier one refused, so it would
-  // record a call it never refused.
-  it('withAskRoundRules_ a first refusal stops the next rule', async () => {
-    const headings: string[] = [];
-    const recording: AskRoundRule = {
-      refusals: (round) => {
-        headings.push(round.heading);
-        return [];
-      },
+  // Breaks if a later rule is skipped once an earlier one refused, so the
+  // caller fixes one rule's refusal per round trip.
+  it('withAskRoundRules_ every rule that refuses is reported at once', async () => {
+    const second: AskRoundRule = {
+      refusals: () => [
+        new RoundError({ path: { at: 'call' }, problem: 'second rule.' }),
+      ],
     };
-    const service = wrapped([approvalWithoutApproves, recording]);
+    const service = wrapped([approvalWithoutApproves, second]);
 
-    const problems = await outcomes(service.start('row-w'), [argsOf([SHIP])]);
+    const caught: unknown = await service
+      .start('row-w')
+      .open(argsOf([SHIP]), null, new AbortController().signal)
+      .catch((error: unknown) => error);
 
-    expect(problems).toEqual([SHIP_SENT_BACK]);
-    expect(headings).toEqual([]);
+    expect(caught).toBeInstanceOf(RoundError);
+    const error = caught as RoundError;
+    expect([error.problem, ...error.also.map((each) => each.problem)]).toEqual([
+      SHIP_SENT_BACK,
+      'second rule.',
+    ]);
     expect(service.opened).toEqual([]);
   });
 });

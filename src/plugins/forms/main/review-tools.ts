@@ -574,7 +574,7 @@ function refusalText(kinds: readonly MainItemKind[], error: unknown): string {
   if (roundError === null) {
     throw error;
   }
-  if (roundError.path.at !== 'call') {
+  if (roundError.path.at !== 'call' || roundError.also.length > 0) {
     return roundErrorText(kinds, roundError);
   }
   const { problem, detail } = roundError;

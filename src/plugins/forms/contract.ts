@@ -577,6 +577,8 @@ export interface RoundErrorFields {
   path: RoundErrorPath;
   problem: string;
   detail?: string;
+  // The call's other violations, found in the same pass.
+  also?: readonly RoundError[];
 }
 
 // A malformed round call, thrown by every kind's `parse`, built-in or
@@ -590,6 +592,8 @@ export class RoundError extends Error {
   readonly problem: string;
   // '' when there is none.
   readonly detail: string;
+  // The call's other violations; [] when this is the only one.
+  readonly also: readonly RoundError[];
 
   constructor(fields: RoundErrorFields) {
     const detail = fields.detail ?? '';
@@ -598,7 +602,27 @@ export class RoundError extends Error {
     this.path = fields.path;
     this.problem = fields.problem;
     this.detail = detail;
+    this.also = fields.also ?? [];
   }
+}
+
+// One error for a call's violations, in the order found: the first with the
+// rest in `also`; null when there are none.
+export function combinedRoundError(
+  errors: readonly RoundError[],
+): RoundError | null {
+  const [first, ...rest] = errors.flatMap((error) => [error, ...error.also]);
+  if (first === undefined) {
+    return null;
+  }
+  return rest.length === 0
+    ? first
+    : new RoundError({
+        path: first.path,
+        problem: first.problem,
+        detail: first.detail,
+        also: rest,
+      });
 }
 
 // `error` as a RoundError: itself when it is one, a RoundError over its

@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- A malformed `ask_round` call now returns every problem at once, numbered, instead of one per attempt: bad fields across items, the heading, the overview and the cards, and every ask-round rule that sends items back.
+
 ## 1.96.1 — 2026-12-16
 
 ### Fixed
