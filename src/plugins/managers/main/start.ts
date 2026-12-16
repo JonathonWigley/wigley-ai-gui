@@ -86,6 +86,7 @@ import {
   createCompletionCheck,
 } from './completion-check';
 import { createDecisionPins, DECISIONS_IN_FORCE } from './decision-pins';
+import { createDecisionSection } from './decision-section';
 import { registerDemoSteps } from './demo-steps';
 import { createDomainBlocks, type DomainBlocks } from './domain-blocks';
 import {
@@ -378,12 +379,23 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       answersForms: (managerId) =>
         published.managers[managerId]?.answersForms ?? false,
     });
+    // `realDomainsOf` is declared below; the section reads it only when a hand-off is written.
+    const decisionSection = createDecisionSection({
+      processes,
+      log,
+      domainsOf: (rowId) => realDomainsOf(rowId),
+    });
     const route = sessions.addPresenterRoute((ownerSessionId) => {
       if (!Object.hasOwn(published.workers, ownerSessionId)) {
         return null;
       }
       const managerId = published.workers[ownerSessionId];
-      return { presentIn: managerId, reviews: true, hooks };
+      return {
+        presentIn: managerId,
+        reviews: true,
+        hooks,
+        sections: [decisionSection],
+      };
     });
 
     // The row's title now, else the last one read, else its id.

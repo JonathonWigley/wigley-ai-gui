@@ -1,6 +1,6 @@
 # 03 — Presenter route hand-off sections
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · adds the `PresenterSection` contract that 04 consumes, with an async wait and an abort lifecycle across a
 hold that can end or move
@@ -106,3 +106,5 @@ Commit:    one commit: "Forms: a presenter route may add sections to the form ha
 | `PresenterSection` and `HandOffItem` are consumed by task 04 with this shape | plan | sibling | holds | `plan.md` File Structure, Shared names: "`PresenterSection` and `HandOffItem` in `src/contracts/presenter-route.ts` (03 produces, 04 consumes)" |
 
 ## Proof
+
+Commit app 4e0f60ba2 · proof: diff read: HandOffItem, PresenterSection, PresenterRoute.sections present in presenter-route.ts; wave 1 typecheck passed; tests run at the test gate · concerns: a section rejecting after its hold ended still logs skipped (withinDeadline has no cancel); a sibling section may log its abort error rather than timed out; AGENTS.md presenter route entry and managers design.md line 1185 now stale (task 07)

@@ -3147,7 +3147,12 @@ describe('managersMainPart', () => {
         expect.stringMatching(/^Answers forms switch: off\./),
         expect.stringMatching(/^Answers forms switch: on\./),
       ],
-      worker: { presentIn: 'm', reviews: true, hooks: expect.any(Array) },
+      worker: {
+        presentIn: 'm',
+        reviews: true,
+        hooks: expect.any(Array),
+        sections: [expect.objectContaining({ heading: 'Decisions:' })],
+      },
       manager: null,
       plain: null,
     });

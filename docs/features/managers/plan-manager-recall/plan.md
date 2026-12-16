@@ -141,8 +141,8 @@ Critical path: 02 → 04 → 05 → 06 → 07
 
 ### Wave 1
 - [x] [decision search and the shared word ranking](01-decision-search.md)
-- [ ] [Decisions re-pinned after a compaction](02-decision-pins.md)
-- [ ] [Presenter route hand-off sections](03-handoff-sections.md)
+- [x] [Decisions re-pinned after a compaction](02-decision-pins.md)
+- [x] [Presenter route hand-off sections](03-handoff-sections.md)
 
 ### Wave 2
 - [ ] [Decisions block in the form hand-off](04-decision-section.md) — after 01, 02, 03
@@ -163,12 +163,21 @@ Review base: 06ea25f9d
 
 ### Groups
 - 01 · hard · ai 64b1e4b51 · diff read: Produces present (search subcommand, word_search names); research --help and a live decision search over managers run; tests written, run at the test gate · concerns: research now imports word_search at module load, so hook fails if tools/word-search is missing (README lines 22/144 promise hook needs no shared module); verify-gates.py names still resolve
+- 02 · deep · app 41accf800 · diff read: Produces present (decision-pins.ts, send-event important, decisions-pinned kind and policy); wave 1 typecheck passed; tests run at the test gate · concerns: chat.turnStarted also fires for an app compaction of an idle manager, so the pin goes out important; mailbox design.md § Delivery's process-start drop list lacks decisions-pinned; start.test lines() filter keeps the decisions-in-force changed line; a domain read as empty gets the not-read line
+- 03 · deep · app 4e0f60ba2 · diff read: HandOffItem, PresenterSection, PresenterRoute.sections present in presenter-route.ts; wave 1 typecheck passed; tests run at the test gate · concerns: a section rejecting after its hold ended still logs skipped (withinDeadline has no cancel); a sibling section may log its abort error rather than timed out; AGENTS.md presenter route entry and managers design.md line 1185 now stale (task 07)
 ### Contract changes
 ### Rulings
 - Review base for ai worktree is 1e048f2c3 (branch manager-recall); app rebased onto local wake-triage tip 353428eaa since wake-triage is not yet on origin/main — main agent
 - premise moved lines for 02–06 come from wake-triage's 5 commits (policy.ts worker-stalled delivery, manifest flaggedWakeStreak, start.ts isBusy wiring, stop-reports streak wake); read by diff, each a line shift beside the tasks' lines with no premise made false, so no fresh premise reader ran; each implementer re-checks its rows before its first edit — main agent
 - negative --limit refused through InputError (exit 2), checked before the stopwords check — group 01 · group 01
 - show and search share print_records; show output unchanged — group 01 · group 01
+- decisions-pinned body joins its lead line and domain sections with blank lines — group 02 · group 02
+- three start.test tests now expect the decision show runs; new table test decisionPins_CompactionEnded_PinsAManagersDecisions — group 02 · group 02
+- mailbox SKILL.md next-turn row also gained worker-stalled, which it lacked — group 02 · group 02
+- one label rule through handOffTitleOf/handOffLabelOf, shared by items, research and image blocks — group 03 · group 03
+- cut section closes on '- 1 more line not shown' singular, plural otherwise — group 03 · group 03
+- plugin dispose aborts every pending section — group 03 · group 03
+- an items build that throws logs, releases the hold and sends nothing — group 03 · group 03
 ### Review rounds
 ### Test gate
 

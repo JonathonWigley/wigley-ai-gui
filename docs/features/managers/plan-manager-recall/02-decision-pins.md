@@ -1,6 +1,6 @@
 # 02 — Decisions re-pinned after a compaction
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses chat's compaction events, the mailbox's delivery and the managers turn lifecycle
 Wave: 1 · Depends on: none
@@ -113,3 +113,5 @@ Commit:    one commit: "Managers: send the decisions in force after each compact
 | `decision show <domain> --brief` on an unknown domain exits 2 with `decision: unknown domain` on stderr, so `decisionKnowsNoDomain` applies | wigley-ai-gui@main | tree | holds | `src/plugins/managers/main/decision-exit.ts` 3–6; `standing-instructions.ts` 20 relies on it for `show`; the refusal comes from `decision`'s `main` for every command (premise-01 check) |
 
 ## Proof
+
+Commit app 41accf800 · proof: diff read: Produces present (decision-pins.ts, send-event important, decisions-pinned kind and policy); wave 1 typecheck passed; tests run at the test gate · concerns: chat.turnStarted also fires for an app compaction of an idle manager, so the pin goes out important; mailbox design.md § Delivery's process-start drop list lacks decisions-pinned; start.test lines() filter keeps the decisions-in-force changed line; a domain read as empty gets the not-read line

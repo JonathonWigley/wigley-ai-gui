@@ -1,6 +1,6 @@
 # 04 — Decisions block in the form hand-off
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: deep · runs outside programs in parallel under an abort signal and a deadline, and merges two sources
 Wave: 2 · Depends on: 01, 02, 03
