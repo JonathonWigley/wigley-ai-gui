@@ -1,6 +1,6 @@
 # 02 — Card closer: close a result's cards only when the work is done and owes nothing, and post no chat line
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · adds the shared `finalResultFields` parser and the close rule that decide when cards close
 Wave: 2 · Depends on: 01 (both edit `src/plugins/managers/main/start.ts`)

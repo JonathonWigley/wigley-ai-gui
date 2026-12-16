@@ -164,6 +164,7 @@ Review base: d2afb1f2a760f5249ac02f4793aab5ecda166da0
 - Task 04 Decision 5/7: takeLedgerLinks goes in readDomainLedgers, the shared read under freshDomainCardsOf and heldResultCardsOf, since mgr-retro-1216 split the result hold's read off — else the result hold's read takes no links — a missed hand link on that path · main agent
 - 03: SessionFactsDeps.git picks isAncestor but not worktrees (session-facts never calls worktrees); the test fake types worktrees through its own return type · group 03
 - 03: no stop-gate.test.ts row added; a gone root's null contentId hits the existing moved rule, and unknown null is already tested in stop-reports · group 03
+- Rebased onto mgr-retro-1216 e66b53720 after wave 1: its new commits add result-hold linksChanged turn pruning and resultHold rows/resultHold_Stop_DropsTheRegistration in managers start.test.ts. The premise-moved lines for 02 and 04 (start.test.ts) were checked inline against that diff: no 02 or 04 premise row reads those tests; only line numbers drift, so no fresh premise reader ran.
 ### Review rounds
 ### Test gate
 
