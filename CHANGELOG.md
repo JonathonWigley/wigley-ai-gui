@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.98.0 — 2026-12-16
+
 ### Added
 
 - A round a manager releases with `release_round` now records, in its saved file, when the answers were held and released and the names of the manager's tool calls in between, so a retro can tell a reviewed release from a blind one.
