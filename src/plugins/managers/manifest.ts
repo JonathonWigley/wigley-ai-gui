@@ -172,7 +172,7 @@ export const managersManifest = definePlugin({
   scopes: { picker: 'In the manager picker' },
   settings: {
     layout: 'default',
-    model: 'fable',
+    model: 'opus',
     effort: 'medium',
     stallMinutes: 30,
     role: 'manager',

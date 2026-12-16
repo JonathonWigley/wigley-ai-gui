@@ -793,12 +793,12 @@ unlink. The pinned rules are `agent-plugin/rules/manager.md` § Moving a worker 
 
 ## Model and effort
 
-A manager runs on its own model and effort: the settings `managers.model` (default `fable`, the value of the Fable choice in a Claude session's model picker) and
+A manager runs on its own model and effort: the settings `managers.model` (default `opus`, the value of the Opus choice in a Claude session's model picker) and
 `managers.effort` (default `medium`). Tagging a session, running or not, sets its model and effort controls to them
 through chat's per-session controls, as the user's own pick would, so a running session takes them on its next turn.
 A session with no controls yet (never started, resumed from the session host, or still attaching) takes them when
 its process first reports its controls; that waiting pick is not saved, so a relaunch before then drops it. When a
-process's model choices hold no `fable`, the tag leaves the model as it is and logs why; the user then sets
+process's model choices hold no `opus`, the tag leaves the model as it is and logs why; the user then sets
 `managers.model` to one of its values. The user then changes them per manager with the normal pickers; the row keeps
 them. Untagging leaves them as they are. A session `start_session` started with a `model` or `effort` keeps the one it
 named at its tag: chat's `sessionOpened` carries the launch's picks (`launchPicks`), and the tag skips each role whose

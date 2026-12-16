@@ -2773,7 +2773,7 @@ describe('managersMainPart', () => {
       given: 'a plain row tagged',
       run: (part) => part.call('toggleManager', 'p'),
       picks: [
-        ['p', 'model', 'fable'],
+        ['p', 'model', 'opus'],
         ['p', 'effort', 'medium'],
       ],
     },
@@ -2817,7 +2817,7 @@ describe('managersMainPart', () => {
       picks: [],
       publish: 'live',
       picksAfterPublish: [
-        ['p', 'model', 'fable'],
+        ['p', 'model', 'opus'],
         ['p', 'effort', 'medium'],
       ],
     },
@@ -3082,7 +3082,7 @@ describe('managersMainPart', () => {
         ended: {},
       },
       picks: [
-        ['p', 'model', 'fable'],
+        ['p', 'model', 'opus'],
         ['p', 'effort', 'medium'],
       ],
     });
@@ -3288,7 +3288,7 @@ describe('managersMainPart', () => {
       role: 'worker',
       toggle: true,
       picks: [
-        ['n', 'model', 'fable'],
+        ['n', 'model', 'opus'],
         ['n', 'effort', 'medium'],
       ],
     },
