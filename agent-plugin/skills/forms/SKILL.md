@@ -142,7 +142,9 @@ question it only informs the recommendation. Run this test on every question bef
 a manager reviews. A question it settles is settled without asking.
 
 1. **Size.** A question is **big** when it is design, architecture or user-facing, or when its answer has a widespread
-   or long-term impact or is hard to change. Every other question is **small**: a functional, low-level choice.
+   or long-term impact or is hard to change. Every other question is **small**: a functional, low-level choice. A
+   widening of what the user asked for is small when it stays inside the ask's intent and changes only the internals
+   of the user's own tools; any other widening is big.
 2. **Sources.** Gather what bears on the question. When the `research` command is on PATH, run `research search
    "<the question's title and summary>"`, then once for each choice label that names something the first search did
    not. Keep only sources in scope: the same product, version and case as the question. Each kept source settles
