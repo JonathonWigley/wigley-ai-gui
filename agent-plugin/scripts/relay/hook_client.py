@@ -99,21 +99,30 @@ def decide_stop(reply) -> dict | None:
     return {"decision": "block", "reason": text}
 
 
-def is_gated_stop(hook_input: dict, env) -> bool:
-    """Whether a stop asks the app at all: an app session's main agent."""
+def is_gated_stop(hook_input: dict, env, once: bool = False) -> bool:
+    """Whether a stop asks the app at all: an app session's main agent, and with `once` only on a stop that does not
+    continue a block (`stop_hook_active` not true)."""
     is_app_session = bool(env.get("WIGLEY_SESSION_ROW"))
     agent_id = hook_input.get("agent_id")
     is_subagent = isinstance(agent_id, str) and bool(agent_id)
-    return is_app_session and not is_subagent
+    is_skipped_repeat = once and hook_input.get("stop_hook_active") is True
+    return is_app_session and not is_subagent and not is_skipped_repeat
 
 
-def run_stop_hook(hook_id: str, label: str, argv: list[str], stdin, stdout, env) -> int:
+def stop_request(hook_input: dict) -> dict:
+    """The Stop request line `run_stop_hook` sends by default: the stop mode alone."""
+    return {"mode": "stop"}
+
+
+def run_stop_hook(hook_id: str, label: str, argv: list[str], stdin, stdout, env, once: bool = False,
+                  request_of=stop_request) -> int:
     """Runs a Stop hook for `argv[0]` (`stop`) on the JSON input in `stdin` (text or bytes): asks the app's `hook_id`
-    handler and prints the block its reply makes, one JSON line or nothing. Always returns 0; an exception is
-    reported on stderr as `label hook: ...` only."""
+    handler with the request `request_of(hook_input)` builds and prints the block its reply makes, one JSON line or
+    nothing. With `once`, a stop that continues a block (`stop_hook_active` true) asks nothing. Always returns 0; an
+    exception is reported on stderr as `label hook: ...` only."""
     deadline = time.monotonic() + HOOK_DEADLINE_SECONDS
     try:
-        output = _stop_output(hook_id, argv, stdin, env, deadline)
+        output = _stop_output(hook_id, argv, stdin, env, deadline, once, request_of)
     except Exception as error:
         print(f"{label} hook: {error!r}", file=sys.stderr)
         return 0
@@ -122,17 +131,17 @@ def run_stop_hook(hook_id: str, label: str, argv: list[str], stdin, stdout, env)
     return 0
 
 
-def _stop_output(hook_id: str, argv: list[str], stdin, env, deadline: float) -> dict | None:
+def _stop_output(hook_id: str, argv: list[str], stdin, env, deadline: float, once: bool, request_of) -> dict | None:
     if not argv or argv[0] != "stop":
         return None
     try:
         hook_input = json.loads(stdin.read())
     except ValueError:
         return None
-    if not isinstance(hook_input, dict) or not is_gated_stop(hook_input, env):
+    if not isinstance(hook_input, dict) or not is_gated_stop(hook_input, env, once):
         return None
     channel = app_channel(env)
     if channel is None:
         return None
     hello = session_hello(hook_id, hook_input, env)
-    return decide_stop(ask_app_reply(channel, hello, {"mode": "stop"}, deadline))
+    return decide_stop(ask_app_reply(channel, hello, request_of(hook_input), deadline))

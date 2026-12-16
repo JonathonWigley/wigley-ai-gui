@@ -13,6 +13,7 @@ import {
   type AgentFormOwnerInfo,
   type AgentFormPayloadContext,
   type AgentFormPresenter,
+  type AgentFormReleaseTrail,
   type AgentFormReview,
   type AgentFormRoute,
   type AgentFormRouting,
@@ -92,6 +93,8 @@ interface FormFinish<Body> {
 interface HeldSubmit<Body> {
   presentIn: string;
   body: Body;
+  // Epoch seconds the submit was held; null with no clock.
+  at: number | null;
 }
 
 // A form shown in the window, held for review, or whose user's submit is held
@@ -1297,9 +1300,13 @@ function showIn<Form, Body, Payload>(
 function heldAnswersOf<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   open: OpenForm<Form, Body>,
-  body: Body,
+  held: HeldSubmit<Body>,
 ): HeldAgentAnswers<Form, Body> {
-  return { ...heldFormOf(session, open), body };
+  return {
+    ...heldFormOf(session, open),
+    body: held.body,
+    answeredAt: held.at,
+  };
 }
 
 // The session where the user's `kind` end of the shown form waits for review
@@ -1330,7 +1337,11 @@ function holdSubmit<Form, Body, Payload>(
   body: Body,
 ): void {
   open.latestBody = body;
-  open.heldSubmit = { presentIn, body };
+  open.heldSubmit = {
+    presentIn,
+    body,
+    at: session.clock === null ? null : session.clock.now() / 1000,
+  };
   open.shownIn = null;
   // Answers never released (an app quit, or the session ending, while they are
   // held) would otherwise be lost with no trace.
@@ -1341,7 +1352,9 @@ function holdSubmit<Form, Body, Payload>(
     );
   });
   session.presenter.close(open.record.id);
-  session.routing?.answersHeld(heldAnswersOf(session, open, body));
+  session.routing?.answersHeld(
+    heldAnswersOf(session, open, { presentIn, body, at: open.heldSubmit.at }),
+  );
 }
 
 // Ends the form submitted with the held answers, as the user's submit would.
@@ -1349,9 +1362,20 @@ function releaseSubmit<Form, Body, Payload>(
   session: SessionContext<Form, Body, Payload>,
   open: OpenForm<Form, Body>,
   held: HeldSubmit<Body>,
+  trail?: AgentFormReleaseTrail,
 ): void {
   open.heldSubmit = null;
   endForm(session, open, 'submitted', held.body, 'user');
+  if (trail !== undefined && session.clock !== null) {
+    session.store.saveFields(open.record, {
+      released: {
+        at: session.clock.now() / 1000,
+        answered_at: held.at,
+        reviewer: trail.reviewer,
+        calls: trail.calls,
+      },
+    });
+  }
 }
 
 // Holds the open form for `presentIn` and tells the routing.
@@ -2521,17 +2545,17 @@ export function createAgentFormService<Form, Body, Payload>(
       const owned = findHeldSubmit(liveSessions, formId);
       return owned === null
         ? null
-        : heldAnswersOf(owned.session, owned.open, owned.held.body);
+        : heldAnswersOf(owned.session, owned.open, owned.held);
     },
-    releaseAnswers: (formId) => {
+    releaseAnswers: (formId, trail) => {
       const owned = heldSubmitUnlessDetached(formId);
       if (owned === null) {
         return 'not-held';
       }
-      releaseSubmit(owned.session, owned.open, owned.held);
+      releaseSubmit(owned.session, owned.open, owned.held, trail);
       return 'released';
     },
-    releaseAnswersWith: (formId, body, review) => {
+    releaseAnswersWith: (formId, body, review, trail) => {
       const owned = heldSubmitUnlessDetached(formId);
       if (owned === null) {
         return 'not-held';
@@ -2541,10 +2565,12 @@ export function createAgentFormService<Form, Body, Payload>(
         open.record,
         answersOverSavedReview(open.record.review, review),
       );
-      releaseSubmit(session, open, {
-        ...owned.held,
-        body: session.type.readBody(open.form, body),
-      });
+      releaseSubmit(
+        session,
+        open,
+        { ...owned.held, body: session.type.readBody(open.form, body) },
+        trail,
+      );
       return 'released';
     },
     returnAnswers: (formId, form, callouts) => {

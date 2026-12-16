@@ -6,7 +6,8 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // Its main part keeps the roles and links in `managers.json` and the `managers.state` slot, ends a link at the close of
 // either row or the end of a connected session, sends a manager a stop, stall or end event through the mailbox each
 // time one of its workers stops or ends, the mailbox holding a stop that needs no manager for the manager's next turn
-// instead of waking it, blocks a worker's stop at most twice in a row through the `stop-gate` Stop hook while the work
+// instead of waking it, sends a manager back once through the `completion-check` Stop hook
+// (`managers.completionCheck`) when its turn took in a worker's result or stop and told the user nothing, blocks a worker's stop at most twice in a row through the `stop-gate` Stop hook while the work
 // since its last stop that went through changed a clone and reported nothing to its manager, or left a check the change
 // needs failed, stale or never run, or that ended with no result, blocker, question, open form or plan hold (the silent
 // stop, whose let-through wakes the manager), forwards into a manager's own worker, as the user's own message, an
@@ -30,8 +31,8 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // also reads each tagged manager's initiatives from the intake tool's ledgers (`intake ledgers` and `intake show`, read
 // only) into the `managers.initiatives` keyed slot, every ledger of the manager's domains root first, writes the board
 // through `intake` alone (a card per message the user typed to a manager and per form's notes, a card's waits, worker links and moves, the
-// install card of a finished worker run, a form's card waits), posts a completion notice in the manager's chat when a
-// linked worker's pushed result closes a card, keeps in `managers.json` each worker row's cards (`cards`), the last
+// install card of a finished worker run, a form's card waits), closes a linked worker's cards on a done, pushed result
+// that owes the user nothing beyond installs, keeps in `managers.json` each worker row's cards (`cards`), the last
 // renumber of each ledger it passed on (`renamedSeq`) and each plan row's resets (`resets`: the latest `resetsAt` seen
 // and the latest handled), blocks a manager's stop through the `route-gate` Stop hook while a message the user typed or a form's notes are
 // unrouted, sends a manager the cards it parked until a plan usage reset as a `reset-list` event (the reset times read
@@ -58,9 +59,9 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // `chat.session`, the end of chat's restore, a worker's replies, a manager's controls and their pick, the row
 // instructions that carry a worker's note and a manager's rules and standing instructions, the agent that called
 // `move_on`, the chat-only manager rows, the launch check that refuses a domain-pending manager's `start_session` of a
-// non-manager (`addLaunchCheck`), a row's role, its change and its rules, the messages the user typed in a manager's
+// non-manager and a real manager's worker start that names no cards (`addLaunchCheck`), a row's role, its change and its rules, the messages the user typed in a manager's
 // chat (`userTyped`) and each one's write to the agent (`typedSent`, which captures it), a worker's transcript entries
-// (`entries`), the notice line in a manager's chat (`notice`), the send of a forwarded approval (`sendIntoTurn`, else
+// (`entries`), the send of a forwarded approval (`sendIntoTurn`, else
 // `send`), the close of the manager a takeover ends (`close`), and the profile a hand-off launches its successor on and
 // a manager's close records (`launch`, `profileOf`). Main names `mailbox` for the stop, stall, end, role, link,
 // standing, domain pending and review reminder events it sends (`send`), the mail a manager took in and a worker sent

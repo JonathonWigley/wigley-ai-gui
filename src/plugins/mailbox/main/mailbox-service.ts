@@ -1,6 +1,7 @@
 import type { Clock } from '../../../contracts/ambient';
 import type { PluginLog } from '../../../contracts/log';
 import { errorText } from '../../../shared/error-text';
+import { finalResultRefusal } from '../../../shared/final-result';
 import { mailSubject } from '../../../shared/mail-envelope';
 import { createSerialQueue } from '../../../shared/serial-queue';
 import {
@@ -18,7 +19,6 @@ import {
   type Sender,
 } from '../contract';
 import type { DeliveryQueue } from './delivery';
-import { finalResultRefusal } from './final-result';
 import { type GuardLimits, guardRefusal } from './guards';
 import { dayOf, type MailStore } from './mail-store';
 import { owedOf, type Recipient, recipientsOf } from './owed';

@@ -984,10 +984,10 @@ Duplication and drift with no user-visible defect.
 - **Agent hooks share `decide` and `is_gated` through hook_client** — *agent-ready*: `agent-plugin/scripts/agent-guard`,
   `approval-stop` and their siblings each carry a copy of the same request and gating helpers; move them into the
   shared hook client.
-- **`hold-reminder` and `approval-stop` keep their own Stop hook runner** — *agent-ready*: `route-gate`, `stale-list-gate`
-  and `stop-gate` run through `run_stop_hook` in `agent-plugin/relay/hook_client.py`, while
-  `agent-plugin/scripts/hold-reminder/hook.py` and `approval-stop/hook.py` each keep a copy of the same runner. Let
-  `run_stop_hook` take a request builder and a repeated-stop flag, then move both onto it.
+- **`approval-stop` keeps its own Stop hook runner** — *agent-ready*: `route-gate`, `stale-list-gate`, `stop-gate`,
+  `hold-reminder` and `completion-check` run through `run_stop_hook` in `agent-plugin/scripts/relay/hook_client.py`
+  (which takes a request builder and a `once` flag), while `agent-plugin/scripts/approval-stop/hook.py` keeps a copy of
+  the same runner for its `stop` mode beside its `denied` mode. Move its `stop` mode onto `run_stop_hook`.
 - **The retro fold reads a ledger item's text, not `intake show --json`** — *agent-ready*: the managers retro fold
   should read the intake item through `intake show --json` (as a ledger item such as managers #61 is read), so it takes
   the item's fields as data and not by parsing its printed text.
@@ -1014,12 +1014,12 @@ Duplication and drift with no user-visible defect.
 Defects with no path to the user today, checks waiting on a live window, and test cleanup. Test cleanup goes last
 because the earlier items rewrite many of these tests anyway.
 
-- **A result pushed before the first board read can hold the Finished line through an outage** — *agent-ready*: the
-  completion notice (`src/plugins/managers/main/completion-notice.ts`) skips waiting on a close only when
-  `isLedgerHeld` says its ledger is unread or unreadable, and before the first read no ledger state is known, so it
-  waits on that close's first try. When that first read then shows the ledger unreadable, the batched Finished line and
-  its install card wait for the whole outage. Take the batch cut-off from the sync (the first read after the result)
-  rather than one look at the ledger. Source: the card-outcome-ledger-read re-review.
+- **A result pushed before the first board read can hold the install card through an outage** — *agent-ready*: the
+  result cards (`src/plugins/managers/main/result-cards.ts`) skip waiting on a close only when `isLedgerHeld` says its
+  ledger is unread or unreadable, and before the first read no ledger state is known, so they wait on that close's
+  first try. When that first read then shows the ledger unreadable, the install card waits for the whole outage. Take
+  the batch cut-off from the sync (the first read after the result) rather than one look at the ledger. Source: the
+  card-outcome-ledger-read re-review.
 - **A queued typed message loses its typed flag across an app restart** — *agent-ready*: a message typed while a turn
   runs is queued with a typed flag, but the flag is not saved with the queue, so after an app restart the message sends
   as not typed (chat, `src/plugins/chat/main/chat-sessions.ts`). Save the flag with the queued message.
@@ -1033,10 +1033,6 @@ because the earlier items rewrite many of these tests anyway.
   (`src/plugins/workflow/main/start.ts:812`) before the worktree roots and the pool provider have loaded, so a replayed
   write is judged outside the work folder (chat's replay, `chat-sessions.ts`). Judge after the roots load, or re-judge
   the replayed event.
-- **A kept completion notice is not shown on a row restored with `sent: false`** — *agent-ready*: chat's kept notices
-  (`src/plugins/chat/main/chat-sessions.ts`) do not draw on a row restored with `sent: false`, and the `at` times of
-  replayed entries are unchecked for the notice's place, so a notice may sit in the wrong spot. Check both against a
-  restored row.
 - **An install card made before the board change keeps its old "Install: …" title** — *agent-ready*: cards created
   before the enforced-board run carry the old title; nothing rewrites them. Retitle them at the next board write, or
   leave them to age out (the user's call if it shows in use).
@@ -1579,9 +1575,8 @@ because the earlier items rewrite many of these tests anyway.
   the fake harness cannot stage a background task holding the turn, a live usage reset with a past `resetsAt`, a file
   write that moves the step chip to Make, or the "wrote with every task pending" nudge. Each was left as a code-read
   check only. Add a fake mode for each so a live check can run them.
-- **Enforced-board tests not shown failing without their fix** — *agent-ready*: the new `chat-sessions` and `start` rows
-  for kept notices were not run against the code before the fix, and check 3c's second result was driven only after a
-  restart. Revert each fix in turn, show the row fail, and drive 3c's second result before a restart too.
+- **Enforced-board check 3c driven only after a restart** — *agent-ready*: check 3c's second result was driven only
+  after a restart. Drive it before a restart too.
 - **Gallery fails its minimum-width fit check** — *agent-ready*: `npm run selftest -- --plugin forms`, group
   `forms: gallery`, step `␣zg fits the minimum width`, fails: the tool-row input and result samples overflow 168px
   and the finding card's diff sample overflows 294px (`pre.ui-tool-row-input`, `pre.ui-tool-row-result`,

@@ -210,8 +210,11 @@ and `Flagged stops in a row: <n>.` when `flagged`
 is past 0.
 
 A root that fails to read (git missing, a root deleted) shows as `Facts unknown for <root>: <reason>.` and never holds
-back the event. A failed read of one fact is narrower: a check run whose tree git can no longer read is `stale`, and a
-`since` commit git no longer holds falls back to `base`. When facts are null the body says why in place of the fact
+back the event. A removed linked worktree whose last live read the runs kept (`SessionRoot` in `check-runs.ts`) reads
+its commits from its main clone instead (`session-facts.ts`): its commits and their push state show, with no diff,
+tests or check states. The runs stop reading such a root once a read after a good one fails with its folder gone, and
+log a failed read only while the folder is there. A failed read of one fact is narrower: a check run whose tree git can no longer read is
+`stale`, and a `since` commit git no longer holds falls back to `base`. When facts are null the body says why in place of the fact
 lines, `Facts not read: timed out.` or `Facts not read: <error>.`, and the log carries `stop report: facts of <title>
 timed out` or `stop report: facts of <title> not read: <error>`.
 

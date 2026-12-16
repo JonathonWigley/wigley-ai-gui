@@ -521,11 +521,40 @@ const ROWS: Row[] = [
     name: 'the check reads the caller and the named role',
     args: { prompt: 'go', role: 'manager' },
     roles: ['worker', 'manager'],
-    checked: { callerRowId: 'caller', role: 'manager' },
+    checked: { callerRowId: 'caller', role: 'manager', cards: [] },
     launched: {
       projectDir: '/caller',
       profile: 'home',
       role: 'manager',
+      message: message('go'),
+      headless: false,
+      startedBy: 'caller',
+    },
+    success:
+      'Launched session row-7 in /caller under profile home. A failure to start shows on its row.',
+  },
+  {
+    name: 'the check reads the named cards',
+    args: { prompt: 'go', cards: ['managers/I29'] },
+    checked: { callerRowId: 'caller', role: null, cards: ['managers/I29'] },
+    launched: {
+      projectDir: '/caller',
+      profile: 'home',
+      message: message('go'),
+      headless: false,
+      startedBy: 'caller',
+      cards: ['managers/I29'],
+    },
+    success:
+      'Launched session row-7 in /caller under profile home. A failure to start shows on its row.',
+  },
+  {
+    name: 'the check reads no cards as []',
+    args: { prompt: 'go' },
+    checked: { callerRowId: 'caller', role: null, cards: [] },
+    launched: {
+      projectDir: '/caller',
+      profile: 'home',
       message: message('go'),
       headless: false,
       startedBy: 'caller',
@@ -781,7 +810,11 @@ describe('start_session', () => {
       handles[index].dispose();
     }
 
-    const refusal = checks.refusal({ callerRowId: 'caller', role: null });
+    const refusal = checks.refusal({
+      callerRowId: 'caller',
+      role: null,
+      cards: [],
+    });
 
     expect({
       refusal,

@@ -512,7 +512,10 @@ which read it as plain JSON. Each file holds `id` (`<epoch>-<8 hex>`),
 `answer_round`, which answers every item or none; a file saved before the field existed
 reads `user`. `reviewed_by` and
 `review` record the last `pass_round`, `send_back_round` or `answer_round` call the app accepted for the form,
-a later one replacing them; `release_round` and `return_round` leave them as they are.
+a later one replacing them; `release_round` and `return_round` leave them as they are. `release_round` adds `released`
+instead: `at` and `answered_at` (epoch seconds the call released and the user's submit was held), `reviewer` (the
+releasing session's id, `null` when it had none) and `calls` (the names of that session's tool calls made at or after
+`answered_at`, this release call left out, oldest first); a form released any other way has no `released`.
 `reviewed_by` is the reviewing session's id, the same kind as `session_id`, or `null` when
 that session had none yet. `review` holds `items` (from `pass_round`, the call's `items`, each with `kind`,
 `index`, its `research` as sent (`searches`, `findings`, `outcome`) and the `recommend`, `rationale` and
@@ -841,6 +844,11 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
     `{"decision": "block", "reason": <text>}` so the held manager's turn continues once to name the stop hold. It asks
     only for an app session's main agent (`WIGLEY_SESSION_ROW` set, no `agent_id`) on a stop that is not already the
     continuation of a block (`stop_hook_active` not true).
+  - the completion-check hook (`scripts/completion-check/hook.py stop`, hook `managers.completionCheck`, request
+    `{ "mode": "stop" }`), which reads the reply `{ "remind": bool, "text"?: str }` and, for `remind: true` with a
+    non-blank `text`, prints `{"decision": "block", "reason": <text>}` so the manager's turn continues once to tell
+    the user of a finished result. It asks only for an app session's main agent (`WIGLEY_SESSION_ROW` set, no
+    `agent_id`) on a stop that is not already the continuation of a block (`stop_hook_active` not true).
   - the route-gate hook (`scripts/route-gate/hook.py stop`, hook `managers.routeGate`, request `{ "mode": "stop" }`),
     which reads the reply `{ "remind": bool, "text"?: str }` and prints the same block as the hold-reminder hook. It
     asks only for an app session's main agent, never for a subagent, and asks even when `stop_hook_active` is true,

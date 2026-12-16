@@ -1,4 +1,5 @@
 import { MAIN_AGENT_ID } from '../../../contracts/agent';
+import { FINAL_RESULT_LABELS } from '../../../shared/final-result';
 import {
   isJsonObject,
   isStringArray,
@@ -21,7 +22,6 @@ import {
   type MailRef,
 } from '../contract';
 import { deliveredText } from './delivered-text';
-import { FINAL_RESULT_LABELS } from './final-result';
 import type { MailboxService } from './mailbox-service';
 import { type RecipientRow, resolveRecipients } from './recipients';
 

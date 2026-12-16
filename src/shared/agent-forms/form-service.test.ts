@@ -2664,6 +2664,7 @@ describe('routing', () => {
       ownerSessionId: 'app-1',
       form: parse(NAMING_ARGS),
       body: body(note),
+      answeredAt: null,
     };
   }
 
@@ -2772,6 +2773,39 @@ describe('routing', () => {
       'not-held',
     );
     expect(service.heldAnswers(id)).toBeNull();
+  });
+
+  // Breaks if a release with a trail leaves the saved form without the time of
+  // the release, the time the answers were held, the reviewer or its calls, or
+  // a release with no trail writes a `released` field.
+  it('answersHold_ReleaseAnswersWithTrail_SavesWhenAndWhatTheReviewerDid', async () => {
+    const routed = startRouted(ANSWERS_ROUTE, {
+      clock: { now: () => nowMs },
+    });
+    const { service } = routed;
+    void routed.session.open(NAMING_ARGS, null, live());
+    const id = presenter.latest().formId;
+    presenter.submit(id, body('user pick'));
+    const heldAt = nowMs / 1000;
+    nowMs += 5_000;
+
+    service.releaseAnswers(id, { reviewer: 'host-1', calls: ['Bash', 'Read'] });
+
+    expect(await savedFile(id)).toHaveProperty('released', {
+      at: heldAt + 5,
+      answered_at: heldAt,
+      reviewer: 'host-1',
+      calls: ['Bash', 'Read'],
+    });
+  });
+
+  it('answersHold_ReleaseAnswersWithoutTrail_SavesNoReleasedField', async () => {
+    const { service, id } = openShownForReview();
+    presenter.submit(id, body('user pick'));
+
+    service.releaseAnswers(id);
+
+    expect(await savedFile(id)).not.toHaveProperty('released');
   });
 
   // Breaks if the release loses the body, marks it the reviewer's, or leaves

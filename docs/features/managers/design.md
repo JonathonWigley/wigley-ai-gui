@@ -12,8 +12,8 @@
 - **Card links and moves** — which workers hold a card, and the card states the app moves on worker events.
 - **Capture and the route gate** — every user message to a manager and every submitted form note as a hidden card,
   and the Stop gate that makes the manager route it.
-- **The completion notice and install cards** — the app's own line when a card closes on a worker's result, and the
-  card an install or restart opens.
+- **Result cards and install cards** — which worker results close their cards, and the card an install or restart
+  opens.
 - **Relay and pick** — work one manager hands another, waiting on the user's now-or-backlog pick (D43).
 - **The reset list** — work put off to a token reset, and the mail that brings it back at the reset (D44).
 - **The Manager flow** — the base flow on a manager row: its stages and its tag.
@@ -30,6 +30,8 @@
 - **Worker stop events** — the mailbox event a manager gets when a worker stops, ends or stalls, and the wake rule:
   only a silent or dead worker wakes its manager.
 - **The stop hold** — the user's stop of a manager, held in the mailbox until Move on.
+- **The completion check** — the Stop hook that sends a manager back once when a turn took in a worker's finished
+  result and told the user nothing.
 - **The manager's chat** — only the user and the manager in its chat; its workers' traffic in Messages.
 - **Sessions and workflow with no Allow** — the sessions and workflow commands a manager runs on its worker without
   asking.
@@ -238,7 +240,7 @@ prints a typed outcome (the `ai` repo's `wigley-agents/tools/intake/README.md`, 
 
 | Outcome | Meaning | What the app does |
 |---|---|---|
-| `written` | the tool wrote it | nothing more; an event's follow-on runs (The completion notice) |
+| `written` | the tool wrote it | nothing more; an event's follow-on runs (Result cards and install cards) |
 | `unchanged` | the card already held it | nothing |
 | `not-yet` | the card's state refuses it for now: captured, offered, or parked for a waits kind | holds the move and sends it again at the first read that shows the card changed |
 | `refused` | the card can never take it: closed, moved, unknown | drops the move; a link, close or install also sends the manager one `card-refused` event (Refused moves), and any other move is logged |
@@ -272,10 +274,10 @@ and holds the app's one write queue for 20 s at most.
   `written`, `unchanged` or `refused` (`failed` only when the app stops, which ends every open stream). Only the
   sender's first try is marked `isFirst`; a refusal on that first try, on a card no listed ledger names, is one record
   marked both. Records wait in each caller's buffer, so a caller that never reads loses nothing and blocks nothing:
-  `start.ts` ignores the stream, and the completion notice reads each close's first try and its later ones from it,
-  so a `close` written on a later try still decides the notice. A second caller that joins an event not yet running —
+  `start.ts` ignores the stream, and the result cards read each close's first try and its later ones from it, so a
+  `close` written on a later try can still open the install card. A second caller that joins an event not yet running —
   waiting on its ledger, held or failed — gets a stream that starts at the next try, with no record marked first, and
-  reads `unchanged` for a `written`, so one written close posts one completion line, and the `start` of each worker
+  reads `unchanged` for a `written`, so one written close opens at most one install card, and the `start` of each worker
   turn and a repeated `close` sent through a ledger outage go out once at its first good read.
 
 - **Why the tool and not the file**: the tool checks each state change, keeps the ledger append-only and commits each
@@ -329,6 +331,16 @@ domain's aliases, so the sync knows where every card it holds stands:
   records each link on the card as `intake link <ledger> <id> --row <rowId>`, so the card's `rows` names its workers
   for any reader; a row the app no longer wants on a card, its worker closed, is unlinked. `cardsOf(row)` and
   `rowsOf(card)` answer both ways, from the wants, never from a read.
+- **A worker start names its cards**: the managers plugin's launch check (`addLaunchCheck` in `start.ts`) refuses a real
+  manager's `start_session` in the default worker role (no role, or chat's default role) with no `cards`, with
+  `CARDS_REFUSAL` (`domain-status.ts`). A launch naming another role, such as `artifact-publisher`, needs no cards, but
+  the session is still linked as the manager's worker (`launched` in `managers-state.ts` links every non-manager row a
+  manager starts), so it may start tied to no card.
+- **Ledger links**: a link a manager adds later with `intake link --row` counts like a launch link. Each fresh ledger
+  read (`readDomainLedgers` in `start.ts`) hands the cards to `CardWants.takeLedgerLinks`, which links each open card to
+  each of its `rows` that is a live worker of the reading manager, skipping a card a pending unlink of that row holds. A
+  result reads the ledger afresh before it closes cards (`takeResultLedgerLinks`, 5 s at most), so a hand link made
+  just before the result closes with the rest.
 - **Moves**: `cardChangesOf(event, cards)` (`card-moves.ts`) folds one worker event into wants and events for that
   worker's cards. It is pure: the wiring hears the events, the fold decides, and the card sync writes.
 
@@ -338,9 +350,10 @@ domain's aliases, so the sync knows where every card it holds stands:
   | its plan-ready stage is held for review (§ The plan-ready hold) | wants waits `review` |
   | a form of its reaches the user | wants waits `answer`; the want ends when the form is answered |
   | its held stage is sent back | the `review` want ends; event `start` |
-  | a `result` whose commits are all pushed (at least one root, none unknown, no unpushed commit since the merge base) | event `close`, the result as the evidence; once it is `written`, on the first try or a later one, the completion notice. A parked card closes too |
+  | a `result` whose `Status:` is `done`, whose `You need to:` holds only `install` items or `nothing`, and whose commits are all pushed (at least one root, none unknown, no unpushed commit since the merge base) | event `close`, the result as the evidence (Result cards and install cards). A parked card closes too |
   | a `result` with an unpushed commit, or with no commits named | nothing: the card stays `in progress` until the manager closes it with `intake close --evidence` once the push lands |
-  | a `result` whose `You need to:` line holds an item beginning `install` | also an install card (The completion notice and install cards) |
+  | a `partial` or `blocked` `result`, or one whose `You need to:` owes the user anything but installs | nothing: the card stays open until the manager closes it by hand |
+  | a pushed `result` whose `You need to:` line holds an item beginning `install` | also an install card, whether its cards close or stay open (Result cards and install cards) |
   | it is closed with no result | nothing: the card stays open for the manager |
 
   A card several workers hold follows every one of them: it waits `answer` while any of their forms is with the user
@@ -390,24 +403,36 @@ notes of a submitted form the same way (the "Form notes become a card" bullet in
 - **A free script**: the gate is a Stop hook script asking the app, with no model call (managers/D41: nothing polls
   through a model).
 
-## The completion notice and install cards
+## Result cards and install cards
 
-- **The completion notice** (`completion-notice.ts`): it sends each card's `close`, and when cards close on their
-  worker's result — the `close` event settles `written`, so a card the manager or an earlier result already closed
-  posts nothing — the app posts a notice of up to three lines in the manager's chat (`Finished: <card>; <card> —
-  <worker>.`, the result's first line, and on the first notice posted `An install card is being opened: <item>.` when
-  the result asks for one), drawn through chat's notice entry (an app notice, not a `tell_user` message) with
-  `sessions.mark` on the manager's row, and kept across an app restart. One notice names every card whose close was
-  written on its first try; a card written on a later try, after a `not-yet` or a failed run, gets a notice of its
-  own when it is written. A close on an unread or unreadable ledger has no first try until that ledger reads, so the
-  first notice, and the install card on it, goes out without it, and its card gets a notice of its own when it is
-  written. While the app stops, a close written still posts its notice and mark, but opens no install
-  card and names none. The app sees the result arrive, so the notice no longer rests on the manager remembering
-  `tell_user` in a turn that worker mail alone started.
+- **Which results close** (`closesCards(text)` in `result-cards.ts`, over `finalResultFields` in
+  `src/shared/final-result.ts`, the labels the mailbox already requires on a worker's result): a linked worker's
+  `result` to its real manager, at the manager's first receipt of it, closes its cards when all of these hold: the
+  `Status:` value's first word, its leading letters, is `done` (`done — <outcome>`, `done—<outcome>`, `done.`, a bold
+  `**done**`); the `You need to:` value is `nothing` or every non-empty `;` item of it starts with the word `install`;
+  and the facts show every commit pushed
+  (`resultPushed` in `start.ts`; a removed linked worktree reads in its main clone, so its commits count, per
+  `docs/features/worker-stop-gates/design.md` § Worker facts). A `partial` or `blocked` result, one owing the user a `/clear`, a push approval or a
+  check, and one with an unpushed commit close no card: the manager closes those by hand once the work is done
+  (`agent-plugin/rules/manager.md`). A card another open row still works on stays open: one the wants link to another
+  open row, the links the result's fresh ledger read took in included. The ledger read
+  and the facts read run together, each within its 5 s deadline. A worker with cards whose result is not done or owes
+  the user more than installs logs `result of <worker title>: cards left open: not done or owes the user`, and an
+  unpushed one logs `result of <worker title>: cards left open: not pushed` (`install card not opened: not pushed` for
+  a result that keeps its cards open but names an install).
+- **Result cards** (`createResultCards` in `result-cards.ts`): `close(cards, text)` sends each closing card's `close`,
+  the result as the evidence, and posts nothing to chat; the manager tells the user with `tell_user` (The completion
+  check). It returns `firstWritten`, the first card whose close is written (null when none is), and `settled`. A close
+  on an unread or unreadable ledger has no first try until that ledger reads, so it waits for that read.
+  `openInstall(card, text)` opens the install card.
 - **Install cards** (managers/D42): a result whose `You need to:` line holds an item beginning with the word
-  `install` (items separated by `;`; `installNeededOf(text)` in `completion-notice.ts` reads it, so no other line or
-  message field carries an install) opens a new card linked to the one it finished, waiting on the user (`install`), on
-  the first card of the first notice posted.
+  `install` (items separated by `;`; `installNeededOf(text)` in `result-cards.ts` reads it, so no other line or
+  message field carries an install) opens a new card linked to the one it finished, waiting on the user (`install`).
+  When the cards close, it opens once, on the first card whose close is written, on its first try or a later one;
+  when no close is written, or every card stays open for another row, it opens on the worker's first card once the
+  closes settle. When a pushed result keeps its cards open, it opens at once on the worker's
+  first card, since the user hears of every install; an unpushed result opens none, since an install builds from
+  `main`. While the app stops, none opens.
   The app adds it as `intake add <ledger> --request <text> --title <text> --route follow-up --source <card id> --waits install <text> --actor app`, the title being the item with its first letter capitalized (`Install Auri 1.79.0`). It stays in Needs you until the user installs or restarts
   and the manager closes it. A chat line alone was missed once, and an old build ran overnight for about $98.
 
@@ -512,7 +537,7 @@ step, `start_session`'s `role`, `managers.toggleManager`) and whether it was tag
   is `domainPendingNote(title)`, which points to the manager rules' § Setting up a domain. The same note is pinned at
   each of the manager's process starts while it is pending, so a cleared or restarted session knows it.
 - **What it blocks**: the chat plugin's `addLaunchCheck` seam lets managers refuse `start_session` from a pending
-  manager (`LAUNCH_REFUSAL`) unless the new session has the manager role, so a pending manager may still start a
+  manager (`LAUNCH_REFUSAL`; a real manager's worker start, in no role or chat's default role, that names no cards gets `CARDS_REFUSAL`, Card links and moves) unless the new session has the manager role, so a pending manager may still start a
   hand-over's successor. The page's `managers.attach` of a worker to a pending manager is refused with
   `attachRefusal(title)`, which the page toasts. `LAUNCH_REFUSAL` tells the manager to set up its domain and, when it
   was just bound, to wait until `managers.domainPending` no longer lists its row; `attachRefusal` says only that the
@@ -925,6 +950,29 @@ matter the user stopped it on is closed, call `move_on` itself, say so and ask w
 it: the user's next message may be on another thread, so it is no verdict. The hold and what waits survive an app quit and a process end of the manager, kept in the
 mailbox's `holds.json`. A close of the manager ends the hold (`docs/features/mailbox/design.md` § The stop hold).
 
+## The completion check
+
+A manager tells the user once when work the user asked for finishes (`agent-plugin/rules/manager.md` § Speaking for
+your workers). The completion check is the manager's Stop hook behind that rule, `managers.completionCheck`
+(`createCompletionCheck` in `completion-check.ts`, script `agent-plugin/scripts/completion-check/`). Per row it tracks
+the chat turn numbers since the last turn end (`chat.turnStarted`'s `turn`) and whether a live main-agent call of an
+app tool the sessions plugin marks `reachesUser` (`tell_user`, `ask_round`, `pass_round`, `open_primer`) finished ok in them. A stop
+is sent back once when all of these hold:
+
+- the row is a real manager (a demo manager is out)
+- no main-agent call reaching the user finished ok in the tracked turns
+- mail alone started those turns (chat's `isMailOnlyTurn`)
+- the mailbox holds a `result` or `worker-stopped` message the manager took in during the tracked turns: a
+  `delivered` receipt whose `turn` is one of them, or a `read` receipt (`read_messages`) made since the first of them
+  started, the mailbox contract's `takenInTurn`
+
+The reminder asks the manager to call `tell_user` with what finished and what the user owes next when the work was
+the user's, or failed, stopped for good or changed scope, and to end the turn otherwise. The check keys on the
+receipt that took the mail in, never on the send: the result hold (`result-hold.ts`) keeps a worker's `result` until
+the worker's stop, so the manager has only a `held` receipt at the send, which takes nothing in. The script skips a
+stop with `stop_hook_active`, so it blocks once per stop chain, and a mailbox read that fails is logged and reminds of
+nothing.
+
 ## The manager's chat
 
 The user talks to the manager, and the manager speaks for its workers as extensions of itself. A manager's chat holds
@@ -941,19 +989,17 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   its sender tag (`docs/features/mailbox/design.md` § What the user sees). A hiding row also draws nothing of a turn
   that mailbox messages alone started, and its end marks nothing, so a worker message that needs nothing of the user
   leaves nothing in the manager's chat. The manager answers its workers with `send_message`, so its answers show in
-  Messages. The app's completion notice (The completion notice and install cards) and a `tell_user` call are the
-  exceptions.
-- **Telling the user**: the app posts a card's completion itself. A manager's main agent calls the `auri` server's
-  `tell_user` with markdown `text` for what the board cannot see: a major turn in work the user asked for, or a
-  finish no worker result carries (managers/D19). Chat draws the call as a plain assistant message of the
+  Messages. A `tell_user` call is the exception.
+- **Telling the user**: a manager's main agent calls the `auri` server's `tell_user` with markdown `text` once when
+  work the user asked for is done (The completion check), and for what the board cannot see: a major turn in that
+  work, or a finish no worker result carries (managers/D19). Chat draws the call as a plain assistant message of the
   manager, never a card, even inside a turn mailbox messages alone started, and the call marks the manager's row
   (`sessions.mark`, `Message from <label>`), which does nothing while the row is selected. The tool refuses a
   non-manager; a subagent's call does nothing, since chat's `mainAgentOnly` guard answers it with a success that
   changes nothing. Chat learns which tools draw as messages through a page seam (`addMessageTool`), so it
   still knows no manager.
-- **No completion check**: the Stop hook that reminded a manager to tell the user of a finished result is gone, since
-  the app posts the completion notice itself. The manager has two Stop hooks: the route gate (Capture and the route
-  gate) and the hold reminder (The stop hold), each its own hook and script.
+- **Stop hooks**: the manager has three Stop hooks, each its own hook and script: the completion check (The
+  completion check), the route gate (Capture and the route gate) and the hold reminder (The stop hold).
 - **The agent guard**: a PreToolUse hook on `Agent` (`agent-plugin/scripts/agent-guard/hook.py`, Claude Code only)
   asks the `managers` handler `managers.agentGuard` before a main agent's Agent call that would run in the foreground.
   For a real manager the handler answers `background: true`, and the hook rewrites the call to
@@ -1236,9 +1282,11 @@ rows are its workers (`docs/features/board/design.md` § The board).
   domain through `decision rebind` to a successor or a new manager, a domain's rules are read by every manager of it,
   and the manager's rules tool and the `managers.json` field are gone. The level follows the subject: rules for every
   manager's workers at `managers`, a domain's own at that domain.
-- **The app posts completion** (managers/D19, D38): work the user asked for that finishes reaches the user in the
-  manager's own chat as the app's completion notice, since the app sees the result arrive and a notice that rests on
-  the manager's memory can be missed. The manager's `tell_user` covers a major turn the board cannot see.
+- **The manager tells the user of completion** (managers/D19; form 1797453672-282ad1d7): work the user asked for that
+  finishes reaches the user through the manager's own `tell_user`, once per finished request, and the app posts no
+  line of its own for it. The completion check sends a manager back once when its turn took in a finished result
+  and told the user nothing, so the word no longer rests on the manager's memory alone. The app still closes the
+  cards of a done, pushed result that owes the user nothing beyond installs.
 - **Every app message goes through the mailbox, the user's word does not**: stop events, role and link notes, hand-offs,
   the reminder and the reset list share one log and one delivery (managers/D16); approval forwards, the form-submit
   wake and the answer copy carry the user's word, so they stay on chat's user path. Capture records the user's words

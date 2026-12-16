@@ -12,14 +12,6 @@ import { UNRECORDED_HARNESS_ID } from './lookups';
 
 export const OPEN_SESSIONS_FILE = 'open-sessions.json';
 
-// An app notice a plugin asked chat to keep with its row (`keptNotice`), as its chat entry holds it less `raw`.
-export interface SavedNotice {
-  id: string;
-  at: number;
-  text: string;
-  tone: 'info' | 'error';
-}
-
 export interface SavedSession {
   hostSessionId: string;
   projectDir: string;
@@ -88,10 +80,6 @@ export interface SavedSession {
   // click, oldest first, at most USER_TYPED_LIMIT. A file written without it
   // reads as [].
   typed: string[];
-  // The row's kept app notices, oldest first, at most KEPT_NOTICE_LIMIT, which a
-  // restored row places by time into the conversation it reads back. A file
-  // written without it reads as [].
-  keptNotices: SavedNotice[];
   // The plugin the row belongs to; null for a row with none, and in a file
   // written without it.
   owner: string | null;
@@ -130,7 +118,6 @@ type LaterSavedField =
   | 'headless'
   | 'instructions'
   | 'typed'
-  | 'keptNotices'
   | 'owner'
   | 'unblockedAt';
 
@@ -268,22 +255,6 @@ function isOptionalStrings(value: unknown): boolean {
   return value === undefined || isStrings(value);
 }
 
-function isSavedNotice(value: unknown): boolean {
-  return (
-    isJsonObject(value) &&
-    typeof value.id === 'string' &&
-    typeof value.at === 'number' &&
-    typeof value.text === 'string' &&
-    (value.tone === 'info' || value.tone === 'error')
-  );
-}
-
-function isOptionalNotices(value: unknown): boolean {
-  return (
-    value === undefined || (Array.isArray(value) && value.every(isSavedNotice))
-  );
-}
-
 function isOptionalActiveMs(value: unknown): boolean {
   return (
     value === undefined ||
@@ -322,7 +293,6 @@ function isStoredSession(value: unknown): value is StoredSession {
     (value.headless === undefined || typeof value.headless === 'boolean') &&
     isOptionalStrings(value.instructions) &&
     isOptionalStrings(value.typed) &&
-    isOptionalNotices(value.keptNotices) &&
     isOptionalId(value.owner) &&
     (value.unblockedAt === undefined ||
       value.unblockedAt === null ||
@@ -390,7 +360,6 @@ function parseSavedSessions(text: string, log: PluginLog): SavedSessions {
       headless: stored.headless ?? false,
       instructions: stored.instructions ?? [],
       typed: stored.typed ?? [],
-      keptNotices: stored.keptNotices ?? [],
       owner: stored.owner ?? null,
       unblockedAt: stored.unblockedAt ?? null,
     })),

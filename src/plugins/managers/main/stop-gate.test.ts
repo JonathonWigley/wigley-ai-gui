@@ -67,7 +67,11 @@ const BLOCKED_2 = 'Stop blocked 2 of 2 by the worker stop gate.';
 
 function rootFacts(
   root: string,
-  { head = 'h1', contentId = 'c1', unknown = null as string | null } = {},
+  {
+    head = 'h1',
+    contentId = 'c1' as string | null,
+    unknown = null as string | null,
+  } = {},
 ): RootFacts {
   return {
     root,
@@ -392,6 +396,23 @@ describe('createStopGate', () => {
         {
           at: at(2),
           facts: facts([rootFacts(APP, { head: 'h2' })]),
+          blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
+        },
+      ],
+      outcome: {
+        nudges: 1,
+        letThrough: false,
+        missing: [SILENT_STOP_LINE, UNREPORTED_APP],
+      },
+    },
+    {
+      given:
+        'a turn that removed a linked worktree, read from its main clone with no content, and sent nothing',
+      steps: [
+        {
+          at: at(1),
+          startFacts: APP_ONLY,
+          facts: facts([rootFacts(APP, { contentId: null })]),
           blocked: [SILENT_STOP_LINE, UNREPORTED_APP, BLOCKED_1],
         },
       ],

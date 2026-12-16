@@ -806,6 +806,7 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
           : Promise.resolve(null),
       isHeadless: (sessionId) => chat.isHeadless(sessionId),
       isUnattended: (sessionId) => chat.isUnattended(sessionId),
+      isMailOnlyTurn: (sessionId) => chat.isMailOnlyTurn(sessionId),
       senderName,
       launchedHeadless: (sessionId) => chat.launchedHeadless(sessionId),
       workFolders: (sessionId) => chat.workFoldersOf(sessionId),
@@ -826,7 +827,6 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         return chat.sendForReview(sessionId, message);
       },
       userTyped: (sessionId) => chat.userTyped(sessionId),
-      notice: (sessionId, text, tone) => chat.keptNotice(sessionId, text, tone),
       pickControl: (sessionId, controlId, value) =>
         chat.pickControl(sessionId, controlId, value),
       clear: async (sessionId) => {
