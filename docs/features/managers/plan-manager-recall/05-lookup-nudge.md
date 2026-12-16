@@ -1,6 +1,6 @@
 # 05 — Lookup nudge in the agent guard
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · changes the agent guard's hook contract on both sides and adds per-turn state
 Wave: 3 · Depends on: 04 (shares `start.ts` and `manifest.ts`)

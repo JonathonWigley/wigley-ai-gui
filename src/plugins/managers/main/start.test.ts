@@ -2166,7 +2166,8 @@ describe('managersMainPart', () => {
       effort: '',
       stallMinutes: 30,
       flaggedWakeStreak: 3,
-      role: 'manager',
+      lookupNudgeAfter: 6,
+      role:'manager',
     });
 
     await test.run(part);
@@ -3069,6 +3070,7 @@ describe('managersMainPart', () => {
         layout: 'default',
         stallMinutes: 30,
         flaggedWakeStreak: 3,
+        lookupNudgeAfter: 6,
         role: 'manager',
         ...row.settings,
       });
@@ -3329,7 +3331,8 @@ describe('managersMainPart', () => {
       effort: '',
       stallMinutes: 30,
       flaggedWakeStreak: 3,
-      role: 'manager',
+      lookupNudgeAfter: 6,
+      role:'manager',
     });
 
     await part.changeRole('p', 'manager');
@@ -3468,7 +3471,8 @@ describe('managersMainPart', () => {
       effort: '',
       stallMinutes: 30,
       flaggedWakeStreak: 3,
-      role: 'lead',
+      lookupNudgeAfter: 6,
+      role:'lead',
     });
     await flush();
 
@@ -7136,7 +7140,8 @@ describe('managersMainPart', () => {
       effort: '',
       stallMinutes: 30,
       flaggedWakeStreak: 3,
-      role: 'manager',
+      lookupNudgeAfter: 6,
+      role:'manager',
     });
     const { chatSessions } = part;
     const { processes } = part.harness;
@@ -7227,7 +7232,8 @@ describe('managersMainPart', () => {
       effort: '',
       stallMinutes: 30,
       flaggedWakeStreak: 3,
-      role: 'manager',
+      lookupNudgeAfter: 6,
+      role:'manager',
     });
     await scriptDocsLedger(part, [ledgerItem('I1', 'in progress')]);
     const initiatives = part.harness.state.read(
@@ -7422,7 +7428,8 @@ describe('managersMainPart', () => {
       effort: '',
       stallMinutes: 30,
       flaggedWakeStreak: 3,
-      role: 'manager',
+      lookupNudgeAfter: 6,
+      role:'manager',
     });
     await flush();
 
@@ -7525,7 +7532,8 @@ describe('managersMainPart', () => {
       effort: '',
       stallMinutes: 30,
       flaggedWakeStreak: 3,
-      role: 'manager',
+      lookupNudgeAfter: 6,
+      role:'manager',
     });
     await flush();
     const activities = part.state.publish(sessionsActivitySlot);

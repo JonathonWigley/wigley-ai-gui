@@ -145,7 +145,7 @@ Critical path: 02 → 04 → 05 → 06 → 07
 - [x] [Presenter route hand-off sections](03-handoff-sections.md)
 
 ### Wave 2
-- [ ] [Decisions block in the form hand-off](04-decision-section.md) — after 01, 02, 03
+- [x] [Decisions block in the form hand-off](04-decision-section.md) — after 01, 02, 03
 
 ### Wave 3
 - [ ] [Lookup nudge in the agent guard](05-lookup-nudge.md) — after 04
@@ -165,6 +165,7 @@ Review base: 06ea25f9d
 - 01 · hard · ai 64b1e4b51 · diff read: Produces present (search subcommand, word_search names); research --help and a live decision search over managers run; tests written, run at the test gate · concerns: research now imports word_search at module load, so hook fails if tools/word-search is missing (README lines 22/144 promise hook needs no shared module); verify-gates.py names still resolve
 - 02 · deep · app 41accf800 · diff read: Produces present (decision-pins.ts, send-event important, decisions-pinned kind and policy); wave 1 typecheck passed; tests run at the test gate · concerns: chat.turnStarted also fires for an app compaction of an idle manager, so the pin goes out important; mailbox design.md § Delivery's process-start drop list lacks decisions-pinned; start.test lines() filter keeps the decisions-in-force changed line; a domain read as empty gets the not-read line
 - 03 · deep · app 4e0f60ba2 · diff read: HandOffItem, PresenterSection, PresenterRoute.sections present in presenter-route.ts; wave 1 typecheck passed; tests run at the test gate · concerns: a section rejecting after its hold ended still logs skipped (withinDeadline has no cancel); a sibling section may log its abort error rather than timed out; AGENTS.md presenter route entry and managers design.md line 1185 now stale (task 07)
+- 04 · deep · app fe4948794 · diff read: createDecisionSection present in decision-section.ts, route returns sections: [decisionSection]; wave 2 typecheck passed after the rebase; tests run at the test gate · concerns: pool limit of 6 untested; other managers tests driving a before-user hold now run decision show unscripted on FakeProcesses and may log; formatting not checked (lint:fix at the gate); AGENTS.md managers/main architecture list lacks decision-section.ts (task 07); createDecisionSection comment runs five lines
 ### Contract changes
 ### Rulings
 - Review base for ai worktree is 1e048f2c3 (branch manager-recall); app rebased onto local wake-triage tip 353428eaa since wake-triage is not yet on origin/main — main agent
@@ -178,6 +179,13 @@ Review base: 06ea25f9d
 - cut section closes on '- 1 more line not shown' singular, plural otherwise — group 03 · group 03
 - plugin dispose aborts every pending section — group 03 · group 03
 - an items build that throws logs, releases the hold and sends nothing — group 03 · group 03
+- app rebased onto origin/main 5049f0660 (wake-triage landed, auri 1.102.0) with --onto 353428eaa; the one conflict, mailbox design.md's delivery table, keeps origin's rows with decisions-pinned added to next-turn; the review range is now 7e0bbcd0a^..HEAD in the app (main 5049f0660 as base) — run
+- mailbox SKILL.md next-turn row lists worker-stalled on its own, but origin now delivers it as a worker's stop (interrupt when it needs the manager): task 07 drops it from that row — run
+- search argv puts -- after the options: search <domain> --limit 3 --json -- <words> — group 04 · group 04
+- a qualified cited id matches its domain's record in any show result, since an ancestor's records arrive passed down — group 04 · group 04
+- logs once per verb and domain; an aborted run, a stopwords exit or a missing decision program logs nothing — group 04 · group 04
+- unreadable output (any element lacking id, domain, key, decision, or score for search) fails the whole run — group 04 · group 04
+- start.test.ts route expectation updated under the fixture permission (outside Files ticket answered by the main agent) — group 04 · group 04
 ### Review rounds
 ### Test gate
 

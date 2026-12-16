@@ -3,7 +3,13 @@ import type { Files } from '../../../contracts/files';
 import { createMemoryFiles } from '../../../shared/memory-files';
 import { posixPaths } from '../../../shared/paths/posix-paths';
 import type { SessionInfo } from '../../sessions/contract';
-import { createAgentGuard, GIT_REFUSAL, WRITE_REFUSAL } from './agent-guard';
+import {
+  type AgentGuard,
+  createAgentGuard,
+  GIT_REFUSAL,
+  LOOKUP_NUDGE,
+  WRITE_REFUSAL,
+} from './agent-guard';
 
 const DOMAIN = '/r/domains/d';
 // `/link` is a symlink to `/r/domains`, and `out` in the domain folder one to `/r/src`.
@@ -37,6 +43,44 @@ const THROWING_FILES: Pick<Files, 'stat' | 'realPath'> = {
 
 function write(path: string): Record<string, unknown> {
   return { mode: 'write', path };
+}
+
+const LOOKUP: Record<string, unknown> = { mode: 'lookup' };
+
+function nudge(count: number): Record<string, unknown> {
+  return { nudge: LOOKUP_NUDGE.replace('{count}', String(count)) };
+}
+
+// The guard of manager `m`, with the manager's domain listed, nudging past `lookupNudgeAfter` lookups.
+async function managerGuard(lookupNudgeAfter: number): Promise<AgentGuard> {
+  return createAgentGuard({
+    isManager: (rowId) => rowId === 'm',
+    domainFoldersOf: () => [DOMAIN],
+    files: await guardFiles(),
+    paths: posixPaths,
+    homeDir: HOME,
+    lookupNudgeAfter: () => lookupNudgeAfter,
+  });
+}
+
+// The replies to `request` asked `times` times in a row by session `sessionId`.
+async function askTimes(
+  guard: AgentGuard,
+  request: Record<string, unknown>,
+  times: number,
+  sessionId = 'm',
+): Promise<Record<string, unknown>[]> {
+  const replies: Record<string, unknown>[] = [];
+  for (let i = 0; i < times; i += 1) {
+    replies.push(
+      await guard.handler({ id: sessionId, info: {} as SessionInfo }, request),
+    );
+  }
+  return replies;
+}
+
+function passes(times: number): Record<string, unknown>[] {
+  return Array.from({ length: times }, () => ({}));
 }
 
 // `/r` a clone, `/wt` a worktree, the domain folder `/r/domains/d` holding `worker-rules.md`, and each of `LINKS`
@@ -381,13 +425,116 @@ describe('createAgentGuard', () => {
       files: row.files ?? (await guardFiles()),
       paths: posixPaths,
       homeDir: HOME,
+      lookupNudgeAfter: () => 6,
     });
 
-    const reply = await guard(
+    const reply = await guard.handler(
       { id: row.sessionId ?? 'm', info: {} as SessionInfo },
       row.request,
     );
 
     expect(reply).toEqual(row.reply);
+  });
+
+  // Breaks if a lookup tool call, a Bash lookup program or a git lookup behind `-C` goes uncounted, a Bash line with no
+  // lookup program (`intake update`, `git status`) counts, the nudge comes at the setting rather than past it, comes
+  // twice in a turn, or its text misses the count.
+  it.each<{
+    case: string;
+    request: Record<string, unknown>;
+    counted: boolean;
+  }>([
+    { case: 'Read-mode', request: LOOKUP, counted: true },
+    { case: 'Bash grep', request: bash('grep x a.ts'), counted: true },
+    { case: 'Bash git log', request: bash('git log'), counted: true },
+    { case: 'Bash git -C x log', request: bash('git -C x log'), counted: true },
+    {
+      case: 'Bash intake update',
+      request: bash('intake update I1'),
+      counted: false,
+    },
+    { case: 'Bash git status', request: bash('git status'), counted: false },
+  ])('lookup_NudgesOnceAfterSetting: $case', async (row) => {
+    const guard = await managerGuard(6);
+
+    const replies = [
+      ...(await askTimes(guard, LOOKUP, 6)),
+      ...(await askTimes(guard, row.request, 2)),
+    ];
+
+    expect(replies).toEqual([
+      ...passes(6),
+      ...(row.counted ? [nudge(7), {}] : passes(2)),
+    ]);
+    if (row.counted) {
+      expect(replies[6]).toEqual({
+        nudge: expect.stringMatching(/^Lookup 7 this turn\./),
+      });
+    }
+  });
+
+  // Breaks if a Bash line running several lookup programs counts each of them.
+  it('lookup_BashLineWithSeveralLookups_CountsOnce', async () => {
+    const guard = await managerGuard(6);
+
+    const replies = [
+      ...(await askTimes(
+        guard,
+        bash('cat a.ts | grep x && git log && ls'),
+        6,
+      )),
+      ...(await askTimes(guard, LOOKUP, 1)),
+    ];
+
+    expect(replies).toEqual([...passes(6), nudge(7)]);
+  });
+
+  // Breaks if a new turn keeps the last turn's count, or leaves the nudge spent.
+  it('lookup_TurnStarted_ResetsCountAndNudged', async () => {
+    const guard = await managerGuard(6);
+    await askTimes(guard, LOOKUP, 7);
+
+    guard.turnStarted('m');
+    const replies = await askTimes(guard, LOOKUP, 7);
+
+    expect(replies).toEqual([...passes(6), nudge(7)]);
+  });
+
+  // Breaks if a setting of 0 sends a nudge.
+  it('lookup_SettingZero_NeverNudges', async () => {
+    const guard = await managerGuard(0);
+
+    const replies = await askTimes(guard, LOOKUP, 20);
+
+    expect(replies).toEqual(passes(20));
+  });
+
+  // Breaks if a refused line counts as a lookup, though it also runs a lookup program, or its refusal is lost.
+  it('lookup_RefusedCall_NotCounted', async () => {
+    const guard = await managerGuard(6);
+
+    const replies = [
+      ...(await askTimes(guard, LOOKUP, 6)),
+      ...(await askTimes(guard, bash('git log && git push'), 1)),
+      ...(await askTimes(guard, LOOKUP, 1)),
+    ];
+
+    expect(replies).toEqual([
+      ...passes(6),
+      gitRefusal('git push'),
+      nudge(7),
+    ]);
+  });
+
+  // Breaks if a session that is no real manager is counted or nudged, or its lookup gets the `other` reply.
+  it('lookup_NonManager_Empty', async () => {
+    const guard = await managerGuard(6);
+
+    const replies = [
+      ...(await askTimes(guard, LOOKUP, 10, 'w')),
+      ...(await askTimes(guard, bash('grep x a.ts'), 10, 'w')),
+    ];
+
+    expect(replies).toEqual(passes(20));
   });
 });

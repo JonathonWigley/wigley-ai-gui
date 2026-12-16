@@ -1,6 +1,6 @@
 # 04 — Decisions block in the form hand-off
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · runs outside programs in parallel under an abort signal and a deadline, and merges two sources
 Wave: 2 · Depends on: 01, 02, 03
@@ -86,3 +86,5 @@ Commit:    one commit: "Managers: list the decisions in force that bear on each 
 | the Decisions line shape matches the docs written ahead | wigley-ai-gui@main | tree | holds | `agent-plugin/rules/manager.md` 404–406, 414–416; `docs/features/managers/design.md` 646 |
 
 ## Proof
+
+Commit app fe4948794 · proof: diff read: createDecisionSection present in decision-section.ts, route returns sections: [decisionSection]; wave 2 typecheck passed after the rebase; tests run at the test gate · concerns: pool limit of 6 untested; other managers tests driving a before-user hold now run decision show unscripted on FakeProcesses and may log; formatting not checked (lint:fix at the gate); AGENTS.md managers/main architecture list lacks decision-section.ts (task 07); createDecisionSection comment runs five lines

@@ -27,9 +27,11 @@ AGENT_INPUT = {
 }
 BASH_INPUT = {**AGENT_INPUT, "tool_name": "Bash", "tool_input": {"command": "git push"}}
 EDIT_INPUT = {**AGENT_INPUT, "tool_name": "Edit", "tool_input": {"file_path": "/r/a.ts", "old_string": "a"}}
+READ_INPUT = {**AGENT_INPUT, "tool_name": "Read", "tool_input": {"file_path": "/r/a.ts"}}
 AGENT_REQUEST = {"mode": "agent"}
 BASH_REQUEST = {"mode": "bash", "command": "git push", "cwd": "/w"}
 EDIT_REQUEST = {"mode": "write", "path": "/r/a.ts"}
+LOOKUP_REQUEST = {"mode": "lookup"}
 
 
 def denied(reason: str) -> str:
@@ -131,7 +133,7 @@ class MainTests(unittest.TestCase):
             ("tool input not an object", {**AGENT_INPUT, "tool_input": "x"}, self.env),
             ("no session row", AGENT_INPUT, {"WIGLEY_AI_GUI_ENDPOINT_DIR": str(self.dir)}),
             ("no app endpoint", AGENT_INPUT, {**ROW_ENV, "WIGLEY_AI_GUI_ENDPOINT_DIR": str(self.dir / "gone")}),
-            ("bash with no guarded word", {**BASH_INPUT, "tool_input": {"command": "ls -la && digit=1"}}, self.env),
+            ("bash with no guarded word", {**BASH_INPUT, "tool_input": {"command": "pwd && digit=1"}}, self.env),
             ("subagent's bash", {**BASH_INPUT, "agent_id": "agent-1"}, self.env),
             ("subagent's edit", {**EDIT_INPUT, "agent_id": "agent-1"}, self.env),
             ("bash with no session row", BASH_INPUT, {"WIGLEY_AI_GUI_ENDPOINT_DIR": str(self.dir)}),
@@ -141,6 +143,52 @@ class MainTests(unittest.TestCase):
         for name, hook_input, env in rows:
             with self.subTest(name):
                 self.assertEqual(self.run_main(hook_input, env), (0, ""))
+        self.assertTrue(app.received.empty())
+
+    # Breaks if a lookup tool's call does not ask the app in `lookup` mode, so a manager's reads go uncounted.
+    def test_lookup_tools_ask_lookup_mode(self):
+        for index, tool_name in enumerate(["Read", "Grep", "Glob", "WebSearch", "WebFetch"]):
+            with self.subTest(tool_name):
+                app = self.start_app(f"app-{index}", {"ok": True, "reply": {}})
+                hook_input = {**AGENT_INPUT, "tool_name": tool_name, "tool_input": {"pattern": "x"}}
+                self.assertEqual(self.run_main(hook_input, self.env), (0, ""))
+                hello, request = app.next_received()
+                self.assertEqual((hello["hook"], hello["row_id"]), ("managers.agentGuard", "row-7"))
+                self.assertEqual(request, LOOKUP_REQUEST)
+
+    # Breaks if a nudge reply is dropped, or it carries a permission decision that would allow or deny the call.
+    def test_nudge_reply_adds_context_without_decision(self):
+        expected = json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": "N"}}) + "\n"
+        rows = [("lookup tool", READ_INPUT), ("bash lookup", {**BASH_INPUT, "tool_input": {"command": "grep x a.ts"}})]
+        for index, (name, hook_input) in enumerate(rows):
+            with self.subTest(name):
+                self.start_app(f"app-{index}", {"ok": True, "reply": {"nudge": "N"}})
+                self.assertEqual(self.run_main(hook_input, self.env), (0, expected))
+
+    # Breaks if a blank or non-string nudge prints an empty reminder or crashes the hook.
+    def test_empty_or_non_string_nudge_prints_nothing(self):
+        for index, value in enumerate(["", 3, None, ["N"], {"text": "N"}]):
+            with self.subTest(repr(value)):
+                self.start_app(f"app-{index}", {"ok": True, "reply": {"nudge": value}})
+                self.assertEqual(self.run_main(READ_INPUT, self.env), (0, ""))
+
+    # Breaks if a lookup program missing from GUARDED_WORDS keeps a manager's Bash lookup from reaching the app.
+    def test_bash_lookup_word_asks_bash_mode(self):
+        commands = [
+            "cat a.ts", "head a.ts", "tail a.ts", "sed -n 1p a.ts", "grep x a.ts", "rg x", "find . -name x", "ls -la",
+            "wc -c a.ts", "jq . a.json", "transcript-recall abc", "transcript-search --text x", "research search x",
+            "decision show D1", "intake history I1",
+        ]
+        for command in commands:
+            with self.subTest(command):
+                hook_input = {**BASH_INPUT, "tool_input": {"command": command}}
+                self.assertEqual(hook.guard_request(hook_input, ROW_ENV),
+                                 {"mode": "bash", "command": command, "cwd": "/w"})
+
+    # Breaks if a subagent's lookup costs a round trip, though only a manager's main agent is counted.
+    def test_subagent_lookup_asks_nothing(self):
+        app = self.start_app("app", {"ok": True, "reply": {"nudge": "N"}})
+        self.assertEqual(self.run_main({**READ_INPUT, "agent_id": "agent-1"}, self.env), (0, ""))
         self.assertTrue(app.received.empty())
 
     # Breaks if an app that takes the call and never answers holds the call past the deadline or changes it.

@@ -1,11 +1,14 @@
-"""The manager agent guard for app sessions: `hook.py` runs before each Agent, Bash, Edit, Write, MultiEdit and
-NotebookEdit call and asks the app's `managers.agentGuard` hook handler, which guards only a real manager's main agent.
-For an Agent call that would run in the foreground (`run_in_background` not true) it rewrites the call to run in the
-background when the app says so, so a manager's turn is never held by a subagent (managers/D33). For a Bash call naming
-git, `wigley-push` or transport, and for a file edit, it denies the call with the app's `refuse` text, so a manager
-does no repo work itself. It prints one JSON line or nothing, and always exits 0; a session with no app row, a
-subagent, a call with nothing to ask about, and a session whose app is away or does not answer within
-HOOK_DEADLINE_SECONDS get nothing. relay/README.md § The relay holds the wire. Standard library only.
+"""The manager agent guard for app sessions: `hook.py` runs before each Agent, Bash, Edit, Write, MultiEdit,
+NotebookEdit, Read, Grep, Glob, WebSearch and WebFetch call and asks the app's `managers.agentGuard` hook handler, which
+guards only a real manager's main agent. For an Agent call that would run in the foreground (`run_in_background` not
+true) it rewrites the call to run in the background when the app says so, so a manager's turn is never held by a
+subagent (managers/D33). For a Bash call naming git, `wigley-push`, transport or a lookup program, and for a file edit,
+it denies the call with the app's `refuse` text, so a manager does no repo work itself. A Read, Grep, Glob, WebSearch or
+WebFetch call asks in `lookup` mode; for it and for a Bash lookup the app counts the turn's lookups, and past the
+manager's limit answers a `nudge` once per turn, which the hook adds to the agent's context without deciding the call.
+It prints one JSON line or nothing, and always exits 0; a session with no app row, a subagent, a call with nothing to
+ask about, and a session whose app is away or does not answer within HOOK_DEADLINE_SECONDS get nothing.
+relay/README.md § The relay holds the wire. Standard library only.
 """
 
 from __future__ import annotations
@@ -30,11 +33,17 @@ CONTEXT_TEXT = (
 )
 
 # A Bash command asks the app only when it holds one of these words; the app's command matcher decides. Each program
-# of agent-guard.ts GUARDED_COMMANDS must be here.
-GUARDED_WORDS = re.compile(r"\b(git|wigley-push|transport)\b")
+# of agent-guard.ts GUARDED_COMMANDS and LOOKUP_COMMANDS must be here.
+GUARDED_WORDS = re.compile(
+    r"\b(git|wigley-push|transport|cat|head|tail|sed|grep|rg|find|ls|wc|jq|transcript-recall|transcript-search"
+    r"|research|decision|intake)\b"
+)
 
 # Each file-edit tool and the `tool_input` field naming the file it writes.
 WRITE_TOOLS = {"Edit": "file_path", "Write": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
+
+# The tools whose every call is a lookup.
+LOOKUP_TOOLS = {"Read", "Grep", "Glob", "WebSearch", "WebFetch"}
 
 
 def rewrite(tool_input: dict) -> dict:
@@ -54,6 +63,11 @@ def deny(reason: str) -> dict:
                                    "permissionDecisionReason": reason}}
 
 
+def nudge(text: str) -> dict:
+    """The PreToolUse output that adds `text` to the agent's context and leaves the call to run as asked."""
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": text}}
+
+
 def foreground_input(hook_input: dict, env) -> dict | None:
     """The tool input of an app session's main-agent Agent call that would run in the foreground; None otherwise."""
     tool_input = hook_input.get("tool_input")
@@ -66,12 +80,14 @@ def foreground_input(hook_input: dict, env) -> dict | None:
 
 def guard_request(hook_input: dict, env) -> dict | None:
     """The app request for an app session's main-agent Bash call holding a guarded word, `{"mode": "bash", "command",
-    "cwd"}`, or file edit, `{"mode": "write", "path"}` with a relative path joined onto the input's `cwd`; None for any
-    other call, and for one with no command or path."""
+    "cwd"}`, file edit, `{"mode": "write", "path"}` with a relative path joined onto the input's `cwd`, or lookup tool
+    call, `{"mode": "lookup"}`; None for any other call, and for one with no command or path."""
     tool_input = hook_input.get("tool_input")
     if not isinstance(tool_input, dict) or not _is_main_agent_of_app_session(hook_input, env):
         return None
     tool_name = hook_input.get("tool_name")
+    if tool_name in LOOKUP_TOOLS:
+        return {"mode": "lookup"}
     cwd = hook_input.get("cwd")
     if tool_name == "Bash":
         command = tool_input.get("command")
@@ -128,7 +144,10 @@ def _hook_output(stdin, env, deadline: float) -> dict | None:
     if tool_input is not None:
         return rewrite(tool_input) if reply.get("background") is True else None
     refuse = reply.get("refuse")
-    return deny(refuse) if isinstance(refuse, str) and refuse.strip() else None
+    if isinstance(refuse, str) and refuse.strip():
+        return deny(refuse)
+    text = reply.get("nudge")
+    return nudge(text) if isinstance(text, str) and text else None
 
 
 if __name__ == "__main__":

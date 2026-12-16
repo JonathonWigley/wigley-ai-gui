@@ -161,6 +161,13 @@ describe('the agent plugin folder', () => {
     },
     {
       event: 'PreToolUse',
+      matcher: 'Read|Grep|Glob|WebSearch|WebFetch',
+      script: 'scripts/agent-guard/hook.py',
+      mode: '',
+      timeout: 5,
+    },
+    {
+      event: 'PreToolUse',
       matcher: 'mcp__plugin_auri_auri__ask_round',
       script: 'scripts/look-checks/hook.py',
       mode: '',

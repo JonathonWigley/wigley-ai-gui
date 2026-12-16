@@ -742,6 +742,24 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       log,
     });
 
+    const agentGuard = createAgentGuard({
+      isManager: isRealManager,
+      domainFoldersOf: (rowId) =>
+        listedInitiatives.listed
+          ? realDomainsOf(rowId).flatMap((domain) =>
+              Object.hasOwn(listedInitiatives.folders, domain)
+                ? [listedInitiatives.folders[domain]]
+                : [],
+            )
+          : initiatives.scanned
+            ? []
+            : null,
+      files: services.files,
+      paths: services.paths,
+      homeDir: services.homeDir,
+      lookupNudgeAfter: () => api.settings().lookupNudgeAfter,
+    });
+
     const linkNotes = createLinkNotes({
       mailbox,
       state: () => real,
@@ -1590,6 +1608,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         roleNotes.forget(sessionId);
         standingNotes.forget(sessionId);
         decisionPins.forget(sessionId);
+        agentGuard.forget(sessionId);
         changeCards(sessionId, { kind: 'closed' });
         cardSync.forget(sessionId);
         const ending =
@@ -1647,6 +1666,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         roleNotes.forget(rowId);
         standingNotes.forget(rowId);
         decisionPins.forget(rowId);
+        agentGuard.forget(rowId);
       }
     });
 
@@ -1932,25 +1952,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         resultHold.stopped(workerId, turn, block),
       log,
     });
-    sessions.addHookHandler(
-      AGENT_GUARD_HOOK,
-      createAgentGuard({
-        isManager: isRealManager,
-        domainFoldersOf: (rowId) =>
-          listedInitiatives.listed
-            ? realDomainsOf(rowId).flatMap((domain) =>
-                Object.hasOwn(listedInitiatives.folders, domain)
-                  ? [listedInitiatives.folders[domain]]
-                  : [],
-              )
-            : initiatives.scanned
-              ? []
-              : null,
-        files: services.files,
-        paths: services.paths,
-        homeDir: services.homeDir,
-      }),
-    );
+    sessions.addHookHandler(AGENT_GUARD_HOOK, agentGuard.handler);
     api.events.on('chat.turnStarted', ({ sessionId, turn }) => {
       resultHold.turnStarted(sessionId, turn);
       completionCheck.note(sessionId, { type: 'turnStarted', turn });
@@ -1959,6 +1961,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       reports.started(sessionId);
       reminder.started({ sessionId });
       decisionPins.turnStarted(sessionId);
+      agentGuard.turnStarted(sessionId);
       changeCards(sessionId, { kind: 'turnStarted' });
     });
     api.events.on('chat.messageSent', ({ sessionId }) => {

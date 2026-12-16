@@ -184,6 +184,7 @@ export const managersManifest = definePlugin({
     effort: 'medium',
     stallMinutes: 30,
     flaggedWakeStreak: 3,
+    lookupNudgeAfter: 6,
     role: 'manager',
   },
   settingControls: { layout: 'layout' },
@@ -212,6 +213,11 @@ export const managersManifest = definePlugin({
       label: 'Flagged stops that wake',
       description:
         "How many flagged run-ending stops in a row (a check not passing, a test deleted or skipped, or the stop gate letting the stop through) make a worker's flagged turn end wake its manager even while the worker still waits on its own subagents or background tasks. 0 never wakes for it.",
+    },
+    lookupNudgeAfter: {
+      label: 'Manager lookup nudge',
+      description:
+        "How many lookups (reads, greps, searches) a manager's main agent makes in one turn before the agent guard reminds it, once, to hand the question to a worker or a background agent. 0 sends none.",
     },
     role: {
       label: 'Manager role',
