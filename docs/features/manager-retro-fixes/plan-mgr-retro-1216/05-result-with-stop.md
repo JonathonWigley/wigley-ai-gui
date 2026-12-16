@@ -1,6 +1,6 @@
 # 05 — A worker's result carries its stop and the unstarted follow-ups
 
-Status: not started
+Status: done
 Type: Task
 Rung: deep · crosses the mailbox and managers plugins through async delivery timing: a held message released by a later stop event, a cap timer, and the stop gate's block-and-continue
 Wave: 2 · Depends on: 01
@@ -136,3 +136,5 @@ Commit:    one commit for the group
 | a result from a session with no manager is delivered at once today | wigley-ai-gui@mgr-retro-1216 | tree | holds | `src/plugins/mailbox/main/mailbox-service.ts` 331–339 (every recipient owed at the send); `src/plugins/mailbox/main/policy.ts` 8 (`result`: `interrupt`) |
 
 ## Proof
+
+Commit 9af901309 · proof: diff read: Initiative.route/rank, holdResults/releaseMessage in mailbox contract, stopBlock exported, result-hold module wired in start.ts; tsc --noEmit clean at 9af901309 · concerns: a slow stop report can release a later turn's result with the earlier stop (no turn id); release to a row closing mid-release stays owed; quit owes held results unsuffixed; cap vs stop race ruled out by inspection only; resultHold const used in setReal declared ~600 lines later (TDZ if setReal runs before it); oxfmt not run; outside Files: mailbox/main/start.ts, agent-form-fakes.test-support.ts, demo-steps.ts and nine test builders (route/rank null); policy.ts unchanged

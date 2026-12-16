@@ -140,7 +140,7 @@ Critical path: 01 → 05 → 04 → 06
 - [x] [Release with the manager's answers for blank items](03-release-blank-answers.md)
 
 ### Wave 2
-- [ ] [Result carries its stop and the unstarted follow-ups](05-result-with-stop.md) — after 01
+- [x] [Result carries its stop and the unstarted follow-ups](05-result-with-stop.md) — after 01
 
 ### Wave 3
 - [ ] [Capture form notes as cards](04-capture-form-notes.md) — after 03, 05
@@ -157,7 +157,11 @@ Review base: 34e0d9952
 - 02 · standard · 09ff2914f · diff read: Charter drops followups, create writes two files, brief drops follow-ups line, 11 charters edited, 4 empty docs deleted; py parse ok; tests at the gate · concerns: tests unrun by the implementer
 - 01 · standard · 28384e6a7 · diff read: rank in ITEM/MOVED/UPDATE_FIELDS, add/update --rank with house error form, Rank column, README rows; py parse ok; tests at the gate · concerns: new tests unrun: -1 as argparse value, captured-item refusal text assumed
 - 03 · hard · 687d35ee6 · diff read: release_round answers schema, releaseAnswersWith in contract and service, reviewer_filled body key through read/whole/saved/shown, settled_by on filled results; tsc --noEmit clean at 687d35ee6 · concerns: golden file hand-written (first mcp-wording test run checks it); long release_round description sentence; answerEntries/roundRefusal split for reuse; readFormBody now always returns a fresh object; mcp-wording.ts untouched
+- 05 · deep · 9af901309 · diff read: Initiative.route/rank, holdResults/releaseMessage in mailbox contract, stopBlock exported, result-hold module wired in start.ts; tsc --noEmit clean at 9af901309 · concerns: a slow stop report can release a later turn's result with the earlier stop (no turn id); release to a row closing mid-release stays owed; quit owes held results unsuffixed; cap vs stop race ruled out by inspection only; resultHold const used in setReal declared ~600 lines later (TDZ if setReal runs before it); oxfmt not run; outside Files: mailbox/main/start.ts, agent-form-fakes.test-support.ts, demo-steps.ts and nine test builders (route/rank null); policy.ts unchanged
 ### Contract changes
+- mailbox releaseMessage: id string → id number · why: MailMessage.id is a number · consumers: none · group 05
+- mailbox holdResults(test): void → returns Disposable (dispose owes every held message with no suffix) · why: hot reload and quit need a release · consumers: none · group 05
+- stopBlock(...) → stopBlock(stop: TurnStop), TurnStop = {factLines, flagged} | {line} · why: every block form built in one place · consumers: none · group 05
 ### Rulings
 - Review base per repo: app wigley-ai-gui 34e0d9952; ai 63551321a (mgr-retro-1216 rebased onto origin/main 1372ff13a at preflight, no tool or domain file moved) — the base line holds one sha — none · main agent
 - Execution order contents line reads 'the open follow-up cards in the intake ledger' — the plan said only 'follows' — none · group 02 · group 02
@@ -168,6 +172,9 @@ Review base: 34e0d9952
 - shownBodyOf keeps filled entries visible as picks with the cite in notes (user's note and Don't-ask live in the same entry) — a reopened saved form shows the manager's pick as filled · group 03 · group 03
 - saved review's answers[].index is the saved body's index, not the Answers number — the contract keeps entries as the body holds them · group 03 · group 03
 - look/user-only round refusal says: call release_round without answers, or return_round — answerRound's text points at pass_round · group 03 · group 03
+- one linksChanged sweep at the end of setReal; gone manager reads 'manager closed', else 'worker closed' — none · group 05 · group 05
+- follow-ups read capped at 10 s; timeout reads 'unavailable (timed out)'; every release carries the follow-ups block — none · group 05 · group 05
+- every recipient of a held message is held, not only the manager — a split receipt line otherwise — none · group 05 · group 05
 ### Review rounds
 ### Test gate
 
