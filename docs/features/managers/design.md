@@ -946,7 +946,7 @@ A manager tells the user once when work the user asked for finishes (`agent-plug
 your workers). The completion check is the manager's Stop hook behind that rule, `managers.completionCheck`
 (`createCompletionCheck` in `completion-check.ts`, script `agent-plugin/scripts/completion-check/`). Per row it tracks
 the chat turn numbers since the last turn end (`chat.turnStarted`'s `turn`) and whether a live main-agent call of an
-app tool the sessions plugin marks `reachesUser` (`tell_user`, `ask_round`, `pass_round`) finished ok in them. A stop
+app tool the sessions plugin marks `reachesUser` (`tell_user`, `ask_round`, `pass_round`, `open_primer`) finished ok in them. A stop
 is sent back once when all of these hold:
 
 - the row is a real manager (a demo manager is out)

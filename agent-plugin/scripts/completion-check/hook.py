@@ -1,5 +1,5 @@
 """The manager completion hook for app sessions: `hook.py stop` asks the app's `managers.completionCheck` hook handler
-whether a manager's turn that took in a finished result should be sent back once to tell the user, and prints the
+whether a manager's turn that took in a worker's result or stop should be sent back once to tell the user, and prints the
 block the app's reminder text makes. It prints one JSON line or nothing, and always exits 0; a session with no app
 row, a subagent, a repeated stop, and a session whose app is away or does not answer within HOOK_DEADLINE_SECONDS get
 nothing. relay/README.md § The relay holds the wire. Standard library only.

@@ -1033,10 +1033,6 @@ because the earlier items rewrite many of these tests anyway.
   (`src/plugins/workflow/main/start.ts:812`) before the worktree roots and the pool provider have loaded, so a replayed
   write is judged outside the work folder (chat's replay, `chat-sessions.ts`). Judge after the roots load, or re-judge
   the replayed event.
-- **A kept completion notice is not shown on a row restored with `sent: false`** — *agent-ready*: chat's kept notices
-  (`src/plugins/chat/main/chat-sessions.ts`) do not draw on a row restored with `sent: false`, and the `at` times of
-  replayed entries are unchecked for the notice's place, so a notice may sit in the wrong spot. Check both against a
-  restored row.
 - **An install card made before the board change keeps its old "Install: …" title** — *agent-ready*: cards created
   before the enforced-board run carry the old title; nothing rewrites them. Retitle them at the next board write, or
   leave them to age out (the user's call if it shows in use).
