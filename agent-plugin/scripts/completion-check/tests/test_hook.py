@@ -45,7 +45,7 @@ class MainTests(unittest.TestCase):
     def run_main(self, hook_input, env: dict) -> tuple[int, str]:
         stdout = io.StringIO()
         with mock.patch("sys.stderr", io.StringIO()), \
-                mock.patch.object(hook, "HOOK_DEADLINE_SECONDS", TEST_DEADLINE_SECONDS):
+                mock.patch.object(hook.hook_client, "HOOK_DEADLINE_SECONDS", TEST_DEADLINE_SECONDS):
             code = hook.main(["stop"], io.StringIO(json.dumps(hook_input)), stdout, env)
         return code, stdout.getvalue()
 

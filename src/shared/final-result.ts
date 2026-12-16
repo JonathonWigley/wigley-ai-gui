@@ -12,15 +12,10 @@ export type FinalResultLabel = (typeof FINAL_RESULT_LABELS)[number];
 
 const BOLD_MARKS = /\*\*/g;
 
-function startsALine(body: string, label: string): boolean {
-  return body.split('\n').some((line) => line.trimStart().startsWith(label));
-}
-
 // Presence only: the order of the lines is not checked.
 export function finalResultRefusal(body: string): string | null {
-  const missing = FINAL_RESULT_LABELS.filter(
-    (label) => !startsALine(body, label),
-  );
+  const fields = finalResultFields(body);
+  const missing = FINAL_RESULT_LABELS.filter((label) => !fields.has(label));
   return missing.length === 0
     ? null
     : `a worker's result needs the final result's lines, each label starting its own line: missing ${missing.join(', ')} (the pinned worker rules, \`worker-of-manager.md\`)`;
@@ -35,7 +30,10 @@ export function finalResultFields(
   for (const label of FINAL_RESULT_LABELS) {
     const line = lines.find((each) => each.startsWith(label));
     if (line !== undefined) {
-      fields.set(label, line.slice(label.length).replace(BOLD_MARKS, '').trim());
+      fields.set(
+        label,
+        line.slice(label.length).replace(BOLD_MARKS, '').trim(),
+      );
     }
   }
   return fields;

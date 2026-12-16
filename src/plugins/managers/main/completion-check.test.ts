@@ -29,12 +29,13 @@ function receipt(
   messageId: number,
   state: ReceiptState,
   turn: number | null,
+  at = NOW,
 ): Receipt {
   return {
     messageId,
     rowId: SESSION_ID,
     state,
-    at: 1,
+    at,
     turn,
     copy: false,
     reason: null,
@@ -89,7 +90,7 @@ const TURN_FINISHED: CompletionCheckEvent = { type: 'turnFinished' };
 
 describe('createCompletionCheck', () => {
   // Breaks if a reminder skips its manager, mail-only, untold or completion-kind test, matches mail by kind alone,
-  // counts a held receipt, counts a subagent's call, a failed call or a tool not marked as reaching the user, misses a
+  // misses mail read in the turn or counts mail read before it, counts a subagent's call, a failed call or a tool not marked as reaching the user, misses a
   // marked tool, keeps a turn past its end or a forget, or reminds or logs nothing when the mailbox read fails.
   it.each<{
     given: string;
@@ -161,9 +162,15 @@ describe('createCompletionCheck', () => {
       remind: true,
     },
     {
-      given: 'a result whose manager receipt is held only, not yet delivered',
+      given: 'a result read with read_messages in this turn',
       steps: [...takenIn(7)],
-      mail: [rowMail(7, 'result', [receipt(7, 'held', null)])],
+      mail: [rowMail(3, 'result', [receipt(3, 'read', null)])],
+      remind: true,
+    },
+    {
+      given: 'a result read with read_messages before this turn started',
+      steps: [...takenIn(7)],
+      mail: [rowMail(3, 'result', [receipt(3, 'read', null, NOW - 1)])],
       remind: false,
     },
     {

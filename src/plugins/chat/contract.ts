@@ -1054,11 +1054,6 @@ export interface ChatMainExports {
   // than USER_TYPED_MAX_LENGTH and messages other plugins send, `byUser` ones
   // included, are not in it.
   userTyped(sessionId: string): readonly string[];
-  // Adds a notice entry to the chat of a session chat holds, as the channel's
-  // `notice` does, and saves it with the row: after an app restart it shows
-  // again, placed by time in the conversation the row reads back, until a
-  // clear. Logs and adds nothing for any other session id.
-  notice(sessionId: string, text: string, tone: 'info' | 'error'): void;
   // Sets a control of a session chat holds as the user's pick in the chat picker does. A row whose process runs:
   // as the channel's setControl, its throws included, and the pick is the user's once a controls report holds it.
   // A row with no running process: sets the control's value in chat.controls and keeps the value as a confirmed

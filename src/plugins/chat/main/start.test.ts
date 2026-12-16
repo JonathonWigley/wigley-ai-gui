@@ -1061,33 +1061,6 @@ describe('chat main part', () => {
   );
 
   it.each([
-    { given: 'a session chat holds', target: 'row-1', added: true },
-    { given: 'a session chat does not hold', target: 'row-9', added: false },
-  ])(
-    'exports_Notice_AddsAnEntryOnlyToAHeldRow: $given',
-    async ({ target, added }) => {
-      const chat = startChatPart();
-      await chat.invoke('start', {
-        projectDir: '/p',
-        harness: 'claude',
-        profile: 'work',
-        role: null,
-      });
-
-      chat.exports.notice(target, 'Work finished.', 'info');
-
-      const notices = chat
-        .entriesInSlots(target)
-        .filter(
-          (entry) => entry.kind === 'notice' && entry.text === 'Work finished.',
-        );
-      const ignored = `notice for unknown session ${target} ignored`;
-      expect(notices).toHaveLength(added ? 1 : 0);
-      expect(chat.logged.includes(ignored)).toBe(!added);
-    },
-  );
-
-  it.each([
     {
       given: 'a session chat holds',
       profiles: ['first', 'second'],
@@ -1338,40 +1311,55 @@ describe('chat main part', () => {
     expect(chat.exports.isHeadless('row-1')).toBe(true);
   });
 
-  // Breaks if the export does not read the row's running turn.
-  it('exports_IsMailOnlyTurn_ReadsTheRunningTurn', async () => {
-    const chat = startChatPart();
-    await chat.invoke('start', {
-      projectDir: '/p',
-      harness: 'claude',
-      profile: 'work',
-      role: null,
-    });
-    await settle();
-    const mail = envelopeLine({
-      id: 7,
-      kind: 'result',
-      copy: false,
-      app: false,
-      from: 'Fix login',
-      to: [],
-      time: '14:02',
-      forwarding: false,
-    });
-
-    chat.processEvents[0].activity('working');
-    chat.processEvents[0].entry({
-      kind: 'user',
-      id: 'u1',
-      at: 1000,
-      text: `${mail}\ndone`,
-      images: [],
-      delivery: null,
-      raw: [],
-    });
-
-    expect(chat.exports.isMailOnlyTurn('row-1')).toBe(true);
+  const RESULT_MAIL = envelopeLine({
+    id: 7,
+    kind: 'result',
+    copy: false,
+    app: false,
+    from: 'Fix login',
+    to: [],
+    time: '14:02',
+    forwarding: false,
   });
+
+  // Breaks if the export does not read the row's running turn.
+  it.each([
+    {
+      given: 'mail started the turn',
+      text: `${RESULT_MAIL}\ndone`,
+      mailOnly: true,
+    },
+    {
+      given: "the user's message started the turn",
+      text: 'Fix the login',
+      mailOnly: false,
+    },
+  ])(
+    'exports_IsMailOnlyTurn_ReadsTheRunningTurn: $given',
+    async ({ text, mailOnly }) => {
+      const chat = startChatPart();
+      await chat.invoke('start', {
+        projectDir: '/p',
+        harness: 'claude',
+        profile: 'work',
+        role: null,
+      });
+      await settle();
+
+      chat.processEvents[0].activity('working');
+      chat.processEvents[0].entry({
+        kind: 'user',
+        id: 'u1',
+        at: 1000,
+        text,
+        images: [],
+        delivery: null,
+        raw: [],
+      });
+
+      expect(chat.exports.isMailOnlyTurn('row-1')).toBe(mailOnly);
+    },
+  );
 
   it.each([{ tool: 'start_session', offline: undefined }])(
     'offlineAnswers_EachChatContribution_AnswersAsPinned: $tool',

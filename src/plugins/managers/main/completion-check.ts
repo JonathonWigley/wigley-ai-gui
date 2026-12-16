@@ -1,7 +1,12 @@
 import { type AgentEvent, MAIN_AGENT_ID } from '../../../contracts/agent';
 import type { PluginLog } from '../../../contracts/log';
 import { errorText } from '../../../shared/error-text';
-import type { MailKind, RowMail } from '../../mailbox/contract';
+import {
+  type MailKind,
+  type Receipt,
+  type RowMail,
+  takenInTurn,
+} from '../../mailbox/contract';
 import { type HookHandler, modeOf } from '../../sessions/contract';
 
 export const COMPLETION_CHECK_HOOK = 'managers.completionCheck';
@@ -44,6 +49,9 @@ export interface CompletionCheck {
 interface SessionTurn {
   // The row's turn numbers since the last turn end; mail delivered in one of them was taken in by this turn.
   turnNumbers: Set<number>;
+  // The last of `turnNumbers` to start, and when the first of them started: mail read since then was read in it.
+  latestTurn: number | null;
+  startedAt: number;
   // The main agent's calls that reach the user and have not finished yet.
   tellingCallIds: Set<string>;
   toldUser: boolean;
@@ -60,6 +68,8 @@ export function createCompletionCheck(
     if (turn === undefined) {
       turn = {
         turnNumbers: new Set(),
+        latestTurn: null,
+        startedAt: deps.now(),
         tellingCallIds: new Set(),
         toldUser: false,
       };
@@ -71,9 +81,12 @@ export function createCompletionCheck(
   return {
     note(sessionId, event) {
       switch (event.type) {
-        case 'turnStarted':
-          turnOf(sessionId).turnNumbers.add(event.turn);
+        case 'turnStarted': {
+          const turn = turnOf(sessionId);
+          turn.turnNumbers.add(event.turn);
+          turn.latestTurn = event.turn;
           break;
+        }
         case 'agentEvent': {
           // The turn told the user once a main-agent call that reaches the user finishes ok.
           const agentEvent = event.event;
@@ -119,8 +132,9 @@ function isMainCallReachingUser(
 }
 
 // A stop of a real manager's mail-only turn that took in a worker's result or stop and reached the user by no tool
-// that finished ok. Mail counts as taken in by its `delivered` receipt for the row in one of the turn's numbers; a
-// `held` receipt never counts. A `messagesOf` that rejects is logged and reminds of nothing.
+// that finished ok. Mail counts as taken in by the row's receipt that `takenInTurn` places in one of the turn's
+// numbers: a `delivered` one by its own turn, a `read` one made since the turn started. A `messagesOf` that rejects
+// is logged and reminds of nothing.
 async function isReminderDue(
   deps: CompletionCheckDeps,
   turn: SessionTurn | undefined,
@@ -136,7 +150,6 @@ async function isReminderDue(
   if (!isStop || !isManagersMailOnlyTurn) {
     return false;
   }
-  const { turnNumbers } = turn;
   let mail: readonly RowMail[];
   try {
     mail = await deps.messagesOf(sessionId, deps.now());
@@ -151,10 +164,14 @@ async function isReminderDue(
       COMPLETION_KINDS.has(message.kind) &&
       receipts.some(
         (receipt) =>
-          receipt.rowId === sessionId &&
-          receipt.state === 'delivered' &&
-          receipt.turn !== null &&
-          turnNumbers.has(receipt.turn),
+          receipt.rowId === sessionId && isTakenInTurn(receipt, turn),
       ),
   );
+}
+
+function isTakenInTurn(receipt: Receipt, turn: SessionTurn): boolean {
+  // A receipt made before the turn started belongs to an earlier turn.
+  const latestTurn = receipt.at >= turn.startedAt ? turn.latestTurn : null;
+  const takenTurn = takenInTurn(receipt, latestTurn)?.turn ?? null;
+  return takenTurn !== null && turn.turnNumbers.has(takenTurn);
 }

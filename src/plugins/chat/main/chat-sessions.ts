@@ -99,7 +99,6 @@ import {
 import {
   NO_TITLES,
   type OpenSessions,
-  type SavedNotice,
   type SavedSession,
   type SavedSessions,
 } from './open-sessions';
@@ -455,10 +454,6 @@ export interface ChatSessions {
   userTyped(sessionId: string): readonly string[];
   // Adds an app notice to the session's entries, as harness entries travel.
   notice(sessionId: string, text: string, tone: 'info' | 'error'): void;
-  // `notice`, the notice also saved with the row, the newest KEPT_NOTICE_LIMIT
-  // kept, so a restart places it by time into the conversation the restored
-  // row reads back. A clear drops the row's kept notices.
-  keptNotice(sessionId: string, text: string, tone: 'info' | 'error'): void;
   // Returns every queued message not sent now, then interrupts the process;
   // messages sent now stay queued. While a hold is up it interrupts and returns
   // nothing, so the compaction ends and the rows go out in order. During an
@@ -698,9 +693,6 @@ export const USER_TYPED_LIMIT = 50;
 
 // The longest text, in UTF-16 code units, `recordTyped` records.
 export const USER_TYPED_MAX_LENGTH = 2000;
-
-// How many of a row's kept notices (`keptNotice`) chat saves, the newest.
-export const KEPT_NOTICE_LIMIT = 50;
 
 export const UNATTENDED_REASON =
   'This session runs unattended: nobody answers its permission prompts, so the app denied this tool call. Work without it, and report what it would have done.';
@@ -946,9 +938,6 @@ interface HeldSession {
   // (`recordTyped`), oldest first, at most USER_TYPED_LIMIT. Saved with the
   // row, kept across a clear.
   typed: readonly string[];
-  // The row's `keptNotice` notices, oldest first, at most KEPT_NOTICE_LIMIT.
-  // Saved with the row; a clear drops them.
-  keptNotices: readonly SavedNotice[];
   // The plugin the row belongs to, passed to sessions at open; null for none.
   // Saved with the row, kept across a clear.
   owner: string | null;
@@ -1219,7 +1208,6 @@ function adoptedRecordOf(
     headless: run.headless,
     instructions: [...run.instructions],
     typed: [],
-    keptNotices: [],
     owner: run.owner,
     unblockedAt: null,
   };
@@ -1324,24 +1312,6 @@ function processEndReasonOf(
   return isCleanExit ? 'clean' : 'crash';
 }
 
-// `entries` with each kept notice they do not hold yet placed by time, after
-// every entry at or before it: a restored row's conversation holds no app notice.
-function withKeptNotices(
-  entries: readonly ChatEntry[],
-  kept: readonly SavedNotice[],
-): ChatEntry[] {
-  const heldIds = new Set(entries.map((entry) => entry.id));
-  const merged = [...entries];
-  for (const notice of kept) {
-    if (heldIds.has(notice.id)) {
-      continue;
-    }
-    const before = merged.findLastIndex((entry) => entry.at <= notice.at);
-    merged.splice(before + 1, 0, { kind: 'notice', ...notice, raw: [] });
-  }
-  return merged;
-}
-
 // The `ephemeral` key a row's events carry: present only for an ephemeral row.
 function ephemeralKeyOf(ephemeral: boolean): { ephemeral?: true } {
   return ephemeral ? { ephemeral: true } : {};
@@ -1394,7 +1364,6 @@ function savedSessionOf(
     headless: session.headless,
     instructions: [...session.instructions],
     typed: [...session.typed],
-    keptNotices: [...session.keptNotices],
     owner: session.owner,
     unblockedAt: session.unblockedAt,
   };
@@ -3069,7 +3038,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       headless: boolean;
       instructions: readonly string[];
       typed: readonly string[];
-      keptNotices: readonly SavedNotice[];
       owner: string | null;
       unblockedAt: number | null;
       recordsRecentFolder: boolean;
@@ -3215,7 +3183,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       launchHeadless: opening.launchHeadless,
       instructions: opening.instructions,
       typed: [...opening.typed],
-      keptNotices: [...opening.keptNotices],
       owner,
       unblockedAt: opening.unblockedAt,
       recordsRecentFolder: opening.recordsRecentFolder,
@@ -3321,8 +3288,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // The row's own record replaces any skipped one for its host id, and the row
-  // takes over the active time, messages, typed texts and kept notices that
-  // record held.
+  // takes over the active time, messages and typed texts that record held.
   function takeOverSkipped(session: HeldSession) {
     const { hostId } = session;
     const records = skippedRecords.filter(
@@ -3334,10 +3300,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     takeSavedActiveTime(session, records);
     takeSavedMessages(session, records);
     takeSavedTyped(session, records);
-    const savedNotices = records.flatMap((record) => record.keptNotices);
-    session.keptNotices = [...savedNotices, ...session.keptNotices].slice(
-      -KEPT_NOTICE_LIMIT,
-    );
   }
 
   // Adds the typed texts `records` saved ahead of the session's own, keeping
@@ -4300,7 +4262,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         headless: opening.headless,
         instructions: opening.instructions,
         typed: [],
-        keptNotices: [],
         owner: opening.owner,
         unblockedAt: null,
         recordsRecentFolder: opening.recordsRecentFolder,
@@ -4380,7 +4341,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         headless: opening.headless,
         instructions: opening.instructions,
         typed: [],
-        keptNotices: [],
         owner: opening.owner,
         unblockedAt: null,
         recordsRecentFolder: true,
@@ -5516,7 +5476,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           headless: record.headless,
           instructions: record.instructions,
           typed: record.typed,
-          keptNotices: record.keptNotices,
           owner: record.owner,
           unblockedAt: record.unblockedAt,
           recordsRecentFolder: true,
@@ -5902,12 +5861,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         );
       }
     }
-    session.slots.replaceEntries(
-      withKeptNotices(
-        [...history, ...session.slots.entries()],
-        session.keptNotices,
-      ),
-    );
+    session.slots.replaceEntries([...history, ...session.slots.entries()]);
   }
 
   async function loadHistory(sessionId: string): Promise<void> {
@@ -6233,7 +6187,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.sent = false;
     session.historyPending = false;
     session.historyBefore = null;
-    session.keptNotices = [];
     // A history try that listed the host while the clear dropped the row's
     // unheld process returned pending: the cleared row pends no more.
     historyMayBeReadable();
@@ -6789,26 +6742,6 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         return;
       }
       addNotice(session, text, tone);
-    },
-    keptNotice(sessionId, text, tone) {
-      const session = held.get(sessionId);
-      if (session === undefined) {
-        log(`notice for unknown session ${sessionId} ignored`);
-        return;
-      }
-      // The notice count starts again at a restart, so the id carries the time.
-      const shown = nextNotice(session, text, tone);
-      const kept: SavedNotice = {
-        id: `app-kept-notice-${shown.at}-${session.noticeCount}`,
-        at: shown.at,
-        text,
-        tone,
-      };
-      session.slots.putEntry({ ...shown, id: kept.id });
-      session.keptNotices = [...session.keptNotices, kept].slice(
-        -KEPT_NOTICE_LIMIT,
-      );
-      save();
     },
     interrupt(sessionId) {
       const session = liveFor('interrupt', sessionId);
