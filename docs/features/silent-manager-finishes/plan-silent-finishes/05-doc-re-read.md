@@ -1,6 +1,6 @@
 # 05 — Doc re-read
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: standard · a doc-only task that edits existing docs against settled code
 Wave: 4 · Depends on: 01, 02, 03 (its CHANGELOG and design lines are this task's), 04 (its CHANGELOG and design lines are this task's)

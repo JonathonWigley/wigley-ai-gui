@@ -172,6 +172,7 @@ Review base: d2afb1f2a760f5249ac02f4793aab5ecda166da0
 - 04: isWorkerOf helper also replaces the inline test in linkLaunchCards and resultHeard · group 04
 - 04: start_session cards description tells a manager it must name at least one card · group 04
 - 04: the fresh-show-unreadable row scripts exit 1 (the watch's kept path); exit 2 would publish docs unreadable and hold the close · group 04
+- Rebased onto origin/main 4f704661d (mgr-retro-1216 landed as 1.96.0) after wave 3; typecheck passed.
 ### Review rounds
 ### Test gate
 
