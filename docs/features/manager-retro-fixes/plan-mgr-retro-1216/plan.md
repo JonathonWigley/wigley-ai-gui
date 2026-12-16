@@ -143,7 +143,7 @@ Critical path: 01 → 05 → 04 → 06
 - [x] [Result carries its stop and the unstarted follow-ups](05-result-with-stop.md) — after 01
 
 ### Wave 3
-- [ ] [Capture form notes as cards](04-capture-form-notes.md) — after 03, 05
+- [x] [Capture form notes as cards](04-capture-form-notes.md) — after 03, 05
 
 ### Wave 4
 - [ ] [Doc re-read](06-doc-re-read.md) — after 01, 02, 03, 04, 05
@@ -158,6 +158,7 @@ Review base: 34e0d9952
 - 01 · standard · 28384e6a7 · diff read: rank in ITEM/MOVED/UPDATE_FIELDS, add/update --rank with house error form, Rank column, README rows; py parse ok; tests at the gate · concerns: new tests unrun: -1 as argparse value, captured-item refusal text assumed
 - 03 · hard · 687d35ee6 · diff read: release_round answers schema, releaseAnswersWith in contract and service, reviewer_filled body key through read/whole/saved/shown, settled_by on filled results; tsc --noEmit clean at 687d35ee6 · concerns: golden file hand-written (first mcp-wording test run checks it); long release_round description sentence; answerEntries/roundRefusal split for reuse; readFormBody now always returns a fresh object; mcp-wording.ts untouched
 - 05 · deep · 9af901309 · diff read: Initiative.route/rank, holdResults/releaseMessage in mailbox contract, stopBlock exported, result-hold module wired in start.ts; tsc --noEmit clean at 9af901309 · concerns: a slow stop report can release a later turn's result with the earlier stop (no turn id); release to a row closing mid-release stays owed; quit owes held results unsuffixed; cap vs stop race ruled out by inspection only; resultHold const used in setReal declared ~600 lines later (TDZ if setReal runs before it); oxfmt not run; outside Files: mailbox/main/start.ts, agent-form-fakes.test-support.ts, demo-steps.ts and nine test builders (route/rank null); policy.ts unchanged
+- 04 · hard · afeb6e86c · diff read: notesSubmitted in forms contract, capture.formNotes in capture.ts, shownBodyOf reviewer-filled restore; wave compile passed · concerns: manager.md 225-226 still says planned (task 06); captureInto reorders typed checks (slash/blank before isManager); review.test before-hand-off proof relies on synchronous mailbox.send in finish; asTheUserLeftIt drops only the last line, so a multi-line cite leaks into the note
 ### Contract changes
 - mailbox releaseMessage: id string → id number · why: MailMessage.id is a number · consumers: none · group 05
 - mailbox holdResults(test): void → returns Disposable (dispose owes every held message with no suffix) · why: hot reload and quit need a release · consumers: none · group 05
@@ -176,6 +177,9 @@ Review base: 34e0d9952
 - follow-ups read capped at 10 s; timeout reads 'unavailable (timed out)'; every release carries the follow-ups block — none · group 05 · group 05
 - every recipient of a held message is held, not only the manager — a split receipt line otherwise — none · group 05 · group 05
 - 04's premise re-check found a false row: a re-sent form prefilled from a round 03 released with fills carries the manager's cite as the user's note, which 04 would capture. Ruled: shownBodyOf (and so the prefill) gives a reviewer-filled item back as the user left it — no pick, the user's own note, Don't-ask kept — reversing 03's shownBodyOf ruling; round.ts and round.test.ts join 04's Files — matches how shownBodyOf already hides reviewer-settled picks and the plan's 'only the user's own notes' intent — if wrong, a reopened saved form hides the manager's pick from the user's view · main agent
+- 04: FormNote named type in forms contract; formNotesManager and formNotesText exported beside capture · group 04
+- 04: a reviewer-filled item's user note is the saved notes minus the last line (the cite) · group 04
+- 04: whitespace-only notes count as none; order is kind registration then item order · group 04
 ### Review rounds
 ### Test gate
 

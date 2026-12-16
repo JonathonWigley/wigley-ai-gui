@@ -1,6 +1,6 @@
 # 04 — Capture form notes as intake cards
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · adds a cross-plugin event from forms to managers, which the route gate's wait depends on
 Wave: 3 · Depends on: 03 (both edit `src/plugins/forms/main/review.ts`), 05 (both edit `src/plugins/managers/main/start.ts`)
@@ -106,3 +106,5 @@ Commit:    one commit for the group
 | task 05 edits `src/plugins/managers/main/start.ts` | plan | sibling | holds | `05-result-with-stop.md` Files; landed in 9af901309 |
 
 ## Proof
+
+Commit afeb6e86c · proof: diff read: notesSubmitted in forms contract, capture.formNotes in capture.ts, shownBodyOf reviewer-filled restore; wave compile passed · concerns: manager.md 225-226 still says planned (task 06); captureInto reorders typed checks (slash/blank before isManager); review.test before-hand-off proof relies on synchronous mailbox.send in finish; asTheUserLeftIt drops only the last line, so a multi-line cite leaks into the note
