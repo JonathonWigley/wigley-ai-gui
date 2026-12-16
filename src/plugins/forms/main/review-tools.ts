@@ -717,7 +717,8 @@ function checkedFill(
   if (Object.hasOwn(fill.entry, 'notes')) {
     throw new RoundError({
       path: at,
-      problem: 'sends entry.notes: your cite is the note the asking agent reads.',
+      problem:
+        'sends entry.notes: your cite is the note the asking agent reads.',
       detail: 'Leave notes out of entry.',
     });
   }

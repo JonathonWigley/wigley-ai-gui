@@ -168,10 +168,16 @@ describe('createResultHold', () => {
       steps: [
         { started: 1 },
         { take: 1 },
-        { stopped: 1, block: stopBlock({ line: 'not reported (held for review)' }) },
+        {
+          stopped: 1,
+          block: stopBlock({ line: 'not reported (held for review)' }),
+        },
       ],
       released: [
-        [1, managerSuffix(stopBlock({ line: 'not reported (held for review)' }))],
+        [
+          1,
+          managerSuffix(stopBlock({ line: 'not reported (held for review)' })),
+        ],
       ],
     },
     {
@@ -214,22 +220,25 @@ describe('createResultHold', () => {
         [2, managerSuffix(stopBlock({ line: 'worker-ended' }))],
       ],
     },
-  ])('stopped_ReleasesTheHeldResultsOfItsTurn: $given', async ({ steps, released: expected }) => {
-    const { hold, released } = holdFixture();
+  ])(
+    'stopped_ReleasesTheHeldResultsOfItsTurn: $given',
+    async ({ steps, released: expected }) => {
+      const { hold, released } = holdFixture();
 
-    for (const step of steps) {
-      if ('started' in step) {
-        hold.turnStarted('row-w', step.started);
-      } else if ('take' in step) {
-        hold.take(message(step.take));
-      } else {
-        hold.stopped('row-w', step.stopped, step.block ?? REPORT_BLOCK);
+      for (const step of steps) {
+        if ('started' in step) {
+          hold.turnStarted('row-w', step.started);
+        } else if ('take' in step) {
+          hold.take(message(step.take));
+        } else {
+          hold.stopped('row-w', step.stopped, step.block ?? REPORT_BLOCK);
+        }
+        await flush();
       }
-      await flush();
-    }
 
-    expect(released).toEqual(expected);
-  });
+      expect(released).toEqual(expected);
+    },
+  );
 
   // Breaks if the cap releases early or late, a second result of the turn moves it, it releases without its line, or
   // a stop after it releases its results again.
@@ -250,30 +259,38 @@ describe('createResultHold', () => {
       steps: ['take', 60_000, 'stop'],
       released: true,
     },
-  ])('capReached_ReleasesWithoutTheStop: $given', async ({ steps, released: isReleased }) => {
-    const { hold, released, clock } = holdFixture();
-    let nextId = 1;
+  ])(
+    'capReached_ReleasesWithoutTheStop: $given',
+    async ({ steps, released: isReleased }) => {
+      const { hold, released, clock } = holdFixture();
+      let nextId = 1;
 
-    for (const step of steps) {
-      if (step === 'take') {
-        hold.take(message(nextId++));
-      } else if (step === 'stop') {
-        await flush();
-        hold.stopped('row-w', 0, REPORT_BLOCK);
-      } else {
-        clock.advance(step);
+      for (const step of steps) {
+        if (step === 'take') {
+          hold.take(message(nextId++));
+        } else if (step === 'stop') {
+          await flush();
+          hold.stopped('row-w', 0, REPORT_BLOCK);
+        } else {
+          clock.advance(step);
+        }
       }
-    }
-    await flush();
+      await flush();
 
-    const capSuffix = managerSuffix('Stop of this turn: not landed after 60 s');
-    const ids = Array.from({ length: nextId - 1 }, (_, index) => index + 1);
-    expect(released).toEqual(
-      isReleased
-        ? ids.map((id, index) => [id, index === ids.length - 1 ? capSuffix : null])
-        : [],
-    );
-  });
+      const capSuffix = managerSuffix(
+        'Stop of this turn: not landed after 60 s',
+      );
+      const ids = Array.from({ length: nextId - 1 }, (_, index) => index + 1);
+      expect(released).toEqual(
+        isReleased
+          ? ids.map((id, index) => [
+              id,
+              index === ids.length - 1 ? capSuffix : null,
+            ])
+          : [],
+      );
+    },
+  );
 
   // Breaks if a release leaves its cap timer armed, so a later cap releases a later turn's result early.
   it('stopped_ClearsTheCap', async () => {
@@ -314,7 +331,9 @@ describe('createResultHold', () => {
     hold.linksChanged();
     await flush();
 
-    expect(released).toEqual([[1, managerSuffix(`Stop of this turn: ${line}`)]]);
+    expect(released).toEqual([
+      [1, managerSuffix(`Stop of this turn: ${line}`)],
+    ]);
   });
 
   // Breaks if a link change releases a worker still linked to the manager it sent to.
@@ -347,10 +366,16 @@ describe('createResultHold', () => {
 
   // Breaks if the hold takes anything but a real linked worker's main-agent result to its own manager.
   it.each<{ given: string; message: MailMessage }>([
-    { given: 'a session with no manager', message: message(1, { rowId: 'row-x' }) },
+    {
+      given: 'a session with no manager',
+      message: message(1, { rowId: 'row-x' }),
+    },
     { given: "a worker's subagent", message: message(1, { agentId: 'sub-1' }) },
     { given: 'a blocker', message: message(1, { kind: 'blocker' }) },
-    { given: 'a result to another session', message: message(1, { to: ['row-n'] }) },
+    {
+      given: 'a result to another session',
+      message: message(1, { to: ['row-n'] }),
+    },
   ])('take_PassesOver: $given', ({ message: sent }) => {
     const { hold } = holdFixture();
 

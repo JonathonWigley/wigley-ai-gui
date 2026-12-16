@@ -3173,10 +3173,7 @@ describe('presenter route', () => {
         { ...FIRST_ROUND_ARGS.questions[0], title: 'Owner' },
       ],
     };
-    const { asked, roundId } = await submitHeldAnswers(
-      routed,
-      threeQuestions,
-    );
+    const { asked, roundId } = await submitHeldAnswers(routed, threeQuestions);
     // The user's first answers (DENY_BODY): question 1 → 2, questions 2 and 3
     // left blank; the return calls out question 3 alone.
     await callTool(routed.presenter, 'return_round', {

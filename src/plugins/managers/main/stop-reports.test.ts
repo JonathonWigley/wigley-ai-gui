@@ -2200,7 +2200,7 @@ describe('createStopReports', () => {
       stops: ['Stop of this turn: not reported (no row row-m)'],
     },
     {
-      given: 'a worker held for its manager\'s review',
+      given: "a worker held for its manager's review",
       options: { flow: HELD_FLOW },
       async act({ reports }) {
         reports.finished(WORKER_IDLE);
@@ -2263,19 +2263,22 @@ describe('createStopReports', () => {
       },
       stops: ['Stop of this turn:\nFlagged: no'],
     },
-  ])('finished_TellsStoppedItsBlock: $given', async ({ options, act, turn, stops }) => {
-    const fixture = reportsFixture(options);
+  ])(
+    'finished_TellsStoppedItsBlock: $given',
+    async ({ options, act, turn, stops }) => {
+      const fixture = reportsFixture(options);
 
-    await act(fixture);
+      await act(fixture);
 
-    expect(fixture.stops).toEqual(
-      stops.map((block) => [
-        'row-w',
-        turn === undefined ? WORKER_IDLE.turn : turn,
-        block,
-      ]),
-    );
-  });
+      expect(fixture.stops).toEqual(
+        stops.map((block) => [
+          'row-w',
+          turn === undefined ? WORKER_IDLE.turn : turn,
+          block,
+        ]),
+      );
+    },
+  );
 });
 
 // A `worker-stopped` request's flagged count, gate, facts and the body's fact lines, which follow the hook line.

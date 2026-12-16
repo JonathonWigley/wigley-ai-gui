@@ -2233,7 +2233,11 @@ describe('managersMainPart', () => {
     {
       given: 'a turn finish',
       act: (part) =>
-        part.emit('chat.turnFinished', { sessionId: 'w', how: 'idle', turn: 1 }),
+        part.emit('chat.turnFinished', {
+          sessionId: 'w',
+          how: 'idle',
+          turn: 1,
+        }),
       block: /^Stop of this turn:/,
     },
     {
@@ -2244,31 +2248,38 @@ describe('managersMainPart', () => {
       },
       block: /^Stop of this turn: worker closed\n/,
     },
-  ])('resultHold_LinkedWorkersResult_ReleasesAtItsStop: $given', async ({ act, block }) => {
-    const part = await startPart({
-      rows: ['m', 'w'],
-      file: JSON.stringify(LINKED),
-    });
-    await flush();
-    await part.emit('chat.turnStarted', { sessionId: 'w', turn: 1 });
+  ])(
+    'resultHold_LinkedWorkersResult_ReleasesAtItsStop: $given',
+    async ({ act, block }) => {
+      const part = await startPart({
+        rows: ['m', 'w'],
+        file: JSON.stringify(LINKED),
+      });
+      await flush();
+      await part.emit('chat.turnStarted', { sessionId: 'w', turn: 1 });
 
-    const isHeld = part.holdsBack({
-      id: 7,
-      kind: 'result',
-      from: { agent: { rowId: 'w', agentId: null } },
-      to: ['m'],
-    } as unknown as MailMessage);
-    const beforeTheStop = [...part.releasedMessages];
-    await act(part);
-    await flush();
-    await flush();
+      const isHeld = part.holdsBack({
+        id: 7,
+        kind: 'result',
+        from: { agent: { rowId: 'w', agentId: null } },
+        to: ['m'],
+      } as unknown as MailMessage);
+      const beforeTheStop = [...part.releasedMessages];
+      await act(part);
+      await flush();
+      await flush();
 
-    expect({ isHeld, beforeTheStop, released: part.releasedMessages }).toEqual({
-      isHeld: true,
-      beforeTheStop: [],
-      released: [[7, { rowId: 'm', text: expect.stringMatching(block) }]],
-    });
-  });
+      expect({
+        isHeld,
+        beforeTheStop,
+        released: part.releasedMessages,
+      }).toEqual({
+        isHeld: true,
+        beforeTheStop: [],
+        released: [[7, { rowId: 'm', text: expect.stringMatching(block) }]],
+      });
+    },
+  );
 
   // Breaks if the stop report's run is not the one chat's events mark: a result sent mid-turn, or with no turn start
   // heard since the app started, is missed, one from before the turn counts, a plan hold the run began is missed, or an

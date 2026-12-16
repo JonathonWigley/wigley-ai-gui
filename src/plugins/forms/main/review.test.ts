@@ -1885,87 +1885,84 @@ describe('createReviewHold', () => {
       body: body([answer({ notes: 'Half done.' })], [], 'Later.'),
       notes: null,
     },
-  ])(
-    'presenterSubmit_Notes_PublishesNotesSubmitted: $case',
-    (row) => {
-      const hold = reviewHoldOf(
-        {},
-        {
-          presenter: {
-            routed: true,
-            running: false,
-            profiled: row.profiled ?? true,
-          },
+  ])('presenterSubmit_Notes_PublishesNotesSubmitted: $case', (row) => {
+    const hold = reviewHoldOf(
+      {},
+      {
+        presenter: {
+          routed: true,
+          running: false,
+          profiled: row.profiled ?? true,
         },
-      );
-      const form = row.form();
-      const shown: { listener?: AgentFormListener<FormBody> } = {};
-      const presenter = hold.review.presenter({
-        show: (_form, listener) => {
-          shown.listener = listener;
+      },
+    );
+    const form = row.form();
+    const shown: { listener?: AgentFormListener<FormBody> } = {};
+    const presenter = hold.review.presenter({
+      show: (_form, listener) => {
+        shown.listener = listener;
+      },
+      close() {},
+    });
+    presenter.show(
+      {
+        formId: 'f-1',
+        sessionId: row.presenterRowId,
+        ownerSessionId: OWNER,
+        label: 'Form from Worker title',
+        ownerLabel: 'Pick',
+        form,
+        draft: row.draft ?? null,
+      },
+      {
+        draft: () => Promise.resolve(),
+        cancel() {},
+        finish: () => {
+          if (row.holdsOnSubmit === true) {
+            hold.holdAnswers('f-1', form);
+          }
         },
-        close() {},
-      });
-      presenter.show(
-        {
-          formId: 'f-1',
-          sessionId: row.presenterRowId,
-          ownerSessionId: OWNER,
-          label: 'Form from Worker title',
-          ownerLabel: 'Pick',
-          form,
-          draft: row.draft ?? null,
-        },
-        {
-          draft: () => Promise.resolve(),
-          cancel() {},
-          finish: () => {
-            if (row.holdsOnSubmit === true) {
-              hold.holdAnswers('f-1', form);
-            }
-          },
-        },
-      );
+      },
+    );
 
-      const { listener } = shown;
-      if (row.end === 'cancel') {
-        listener?.cancel();
-      } else if (row.end === 'draft') {
-        void listener?.draft(row.body);
-      } else if (row.end === 'cancelled') {
-        listener?.finish({ kind: 'cancelled', body: row.body });
-      } else {
-        if (row.end === 'close, then submit') {
-          presenter.close('f-1');
-        }
-        const submits = row.end === 'submit twice' ? 2 : 1;
-        for (let i = 0; i < submits; i++) {
-          listener?.finish({ kind: 'submitted', body: row.body });
-        }
+    const { listener } = shown;
+    if (row.end === 'cancel') {
+      listener?.cancel();
+    } else if (row.end === 'draft') {
+      void listener?.draft(row.body);
+    } else if (row.end === 'cancelled') {
+      listener?.finish({ kind: 'cancelled', body: row.body });
+    } else {
+      if (row.end === 'close, then submit') {
+        presenter.close('f-1');
       }
+      const submits = row.end === 'submit twice' ? 2 : 1;
+      for (let i = 0; i < submits; i++) {
+        listener?.finish({ kind: 'submitted', body: row.body });
+      }
+    }
 
-      expect(hold.events).toEqual(
-        row.notes === null
-          ? []
-          : [
-              {
-                event: 'notesSubmitted',
-                data: {
-                  roundId: 'f-1',
-                  heading: 'Pick',
-                  ownerRowId: OWNER,
-                  presenterRowId: row.presenterRowId,
-                  notes: row.notes,
-                },
-                requestsSent: 0,
-                copiesSent: 0,
+    expect(hold.events).toEqual(
+      row.notes === null
+        ? []
+        : [
+            {
+              event: 'notesSubmitted',
+              data: {
+                roundId: 'f-1',
+                heading: 'Pick',
+                ownerRowId: OWNER,
+                presenterRowId: row.presenterRowId,
+                notes: row.notes,
               },
-            ],
-      );
-      expect(hold.requests).toHaveLength(row.holdsOnSubmit === true ? 1 : 0);
-      if (row.copies !== undefined) {
-        expect(hold.copies).toHaveLength(row.copies);
-      }
-    },
-  );
+              requestsSent: 0,
+              copiesSent: 0,
+            },
+          ],
+    );
+    expect(hold.requests).toHaveLength(row.holdsOnSubmit === true ? 1 : 0);
+    if (row.copies !== undefined) {
+      expect(hold.copies).toHaveLength(row.copies);
+    }
+  });
 });

@@ -27,9 +27,7 @@ export type CardsRead =
 
 // Every follow-up card not started: on the `follow-up` route, new or routed, with no worker row; by rank, unranked
 // last, then by id number, then in `cards`' order, which is the ledgers' root-first order.
-export function unstartedFollowUps(
-  cards: readonly Initiative[],
-): Initiative[] {
+export function unstartedFollowUps(cards: readonly Initiative[]): Initiative[] {
   return cards
     .filter(
       (card) =>
@@ -38,8 +36,7 @@ export function unstartedFollowUps(
         card.rows.length === 0,
     )
     .sort(
-      (a, b) =>
-        rankOrder(a) - rankOrder(b) || idNumberOf(a) - idNumberOf(b),
+      (a, b) => rankOrder(a) - rankOrder(b) || idNumberOf(a) - idNumberOf(b),
     );
 }
 
@@ -195,7 +192,11 @@ export function createResultHold(deps: ResultHoldDeps): ResultHold {
 
   const capReached = (workerRow: string, turn: number): void => {
     const seconds = RESULT_HOLD_CAP_MS / 1000;
-    release(workerRow, turn, stopBlock({ line: `not landed after ${seconds} s` }));
+    release(
+      workerRow,
+      turn,
+      stopBlock({ line: `not landed after ${seconds} s` }),
+    );
   };
 
   return {

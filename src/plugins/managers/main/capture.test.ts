@@ -315,38 +315,35 @@ describe('createCapture', () => {
       call: null,
       log: 'capture: row-m has no domain ledger; form notes not captured',
     },
-  ])(
-    'formNotes_CapturesTheNotesAndJoinsTheSettleWait: $given',
-    async (row) => {
-      const write = deferred<CardId>();
-      const calls: [string, string, string][] = [];
-      const { deps, logs } = captureFor({
-        isManager: (rowId) => row.isManager && rowId === ROW,
-        ledgerOf: () => row.ledger,
-        board: {
-          capture: (ledger, text, source) => {
-            calls.push([ledger, text, source]);
-            return write.promise;
-          },
+  ])('formNotes_CapturesTheNotesAndJoinsTheSettleWait: $given', async (row) => {
+    const write = deferred<CardId>();
+    const calls: [string, string, string][] = [];
+    const { deps, logs } = captureFor({
+      isManager: (rowId) => row.isManager && rowId === ROW,
+      ledgerOf: () => row.ledger,
+      board: {
+        capture: (ledger, text, source) => {
+          calls.push([ledger, text, source]);
+          return write.promise;
         },
-      });
-      const capture = createCapture(deps);
+      },
+    });
+    const capture = createCapture(deps);
 
-      capture.formNotes(ROW, formNotesText(FORM_NOTES), 'r-1');
-      let settled = false;
-      const settling = capture.settled(ROW).then(() => {
-        settled = true;
-      });
-      await flush();
-      const settledWhileInFlight = settled;
-      write.resolve(CARD);
-      await settling;
+    capture.formNotes(ROW, formNotesText(FORM_NOTES), 'r-1');
+    let settled = false;
+    const settling = capture.settled(ROW).then(() => {
+      settled = true;
+    });
+    await flush();
+    const settledWhileInFlight = settled;
+    write.resolve(CARD);
+    await settling;
 
-      expect(calls).toEqual(row.call === null ? [] : [row.call]);
-      expect(logs).toEqual(row.log === null ? [] : [row.log]);
-      expect(settledWhileInFlight).toBe(row.call === null);
-    },
-  );
+    expect(calls).toEqual(row.call === null ? [] : [row.call]);
+    expect(logs).toEqual(row.log === null ? [] : [row.log]);
+    expect(settledWhileInFlight).toBe(row.call === null);
+  });
 
   // Breaks if the owner's manager wins over the presenting manager, the owner
   // is passed over when the presenter is no manager, or a form with no
@@ -360,8 +357,9 @@ describe('createCapture', () => {
     'formNotesManager_PicksThePresenterThenTheOwner: $given',
     ({ managers, picked }) => {
       expect(
-        formNotesManager({ presenterRowId: ROW, ownerRowId: OTHER_ROW }, (rowId) =>
-          managers.includes(rowId),
+        formNotesManager(
+          { presenterRowId: ROW, ownerRowId: OTHER_ROW },
+          (rowId) => managers.includes(rowId),
         ),
       ).toBe(picked);
     },

@@ -872,10 +872,10 @@ export function shownBodyOf(
   }
   const raw = isJsonObject(saved) ? saved : {};
   const settled = round.settled ?? [];
-  const { [REVIEWER_FILLED_BODY_KEY]: _filled, ...shown }: Record<
-    string,
-    unknown
-  > = raw;
+  const {
+    [REVIEWER_FILLED_BODY_KEY]: _filled,
+    ...shown
+  }: Record<string, unknown> = raw;
   const filled = new Set(
     entriesOf(raw[REVIEWER_FILLED_BODY_KEY]).map(
       (each) => `${String(each.kind)} ${each.index}`,
