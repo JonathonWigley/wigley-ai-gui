@@ -184,9 +184,11 @@ Review base: 34e0d9952
 - 06: manager.md follow-ups block says up to ten then 'and <n> more', and names the 'not landed after 60 s' stop line · group 06
 - Review 3: held results stamped with the worker's turn; a stop releases only ids of its turn or earlier; stall marks no longer tell the hold (the 60 s cap covers a stalled worker) · main agent
 - Review 9: notesSubmitted publishes only notes that differ from the draft the form opened with · main agent
+- Re-review 1 #1 is a repeat of R1#9; the repo takes every recommendation, so it takes the recommended fix (filter against notes already published per form id) in cycle 2 instead of a triage form; the repeat is reported in the result
 ### Review rounds
 - Round 1 · implementation review at 747fd1695 · 5 lanes · NEEDS FIXES · 26 findings (report scratchpad review-747fd1695.md); open items take the recommendation (repo takes every recommendation); 7 (retro M24) → follow-up per plan Out of scope; 8 moot after the rebase keeps software-factory/followups.md; 6 applied at push
 - Fix cycle 1 range app e34d4016c..101b2b8eb + ai 6b7e82394: risk High (forms release keeps saved review, notes publish rule, result hold per turn, mailbox suffix routing); re-review: correctness on e3f709340, 80c4e0efd, 101b2b8eb
+- Re-review 1 (correctness, e3f709340 80c4e0efd 101b2b8eb): NEEDS FIXES, 2 Important (1 repeat of R1#9: notes filtered against the opening draft miss unsubmitted notes on reopen/route move; 2 unread-ledger mapping untested), 5 Minor; pre-existing 8 (mailbox dispose of a replaced holdResults registration releases its held mail) deferred to follow-up. Fix cycle 2 started: forms (F1,F5,F6,F7), managers (M2,M3,M4 + 2 recommendations)
 ### Test gate
 
 ## Hand-off
