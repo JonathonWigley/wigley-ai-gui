@@ -183,6 +183,7 @@ Review base: d2afb1f2a760f5249ac02f4793aab5ecda166da0
 - Round 1: review at 02c9da071, NEEDS FIXES (22 findings: 5 Important, 17 Minor; review-02c9da071….md in the scratchpad). Lead-applied 08bd48cab; fix range 99bbbf84a..0b6e5b141 (checks, hooks and chat, managers). Finding 3 (hand unlinks rewritten) dismissed: 04 Decision 3 accepts it. Finding 11 (re-wrap) skipped: the files already hold longer lines. Risk tier: Medium — behaviour changes in the launch check, result cards, completion check and live reads, each covered by test rows; re-review, correctness lane.
 - Round 2: correctness re-review of 99bbbf84a..0b6e5b141, NEEDS FIXES (4 Minor, 1 recommendation, all taken); fixes 03958cd73. Risk tier: Low — a log cap, wording and a redundant filter removed; closed by commit and compile. Two cycles used.
 ### Test gate
+- At e0be4a91e: npm test (full, 1033 files) passed; npm run typecheck passed; npm run lint passed (warnings only, none from this run); python unittest passed in completion-check (3), hold-reminder (4), relay (121, 3 skipped).
 
 ## Hand-off
 
