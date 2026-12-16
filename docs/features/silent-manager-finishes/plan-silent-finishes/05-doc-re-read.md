@@ -3,7 +3,7 @@
 Status: not started
 Type: Task
 Rung: standard · a doc-only task that edits existing docs against settled code
-Wave: 4 · Depends on: 01, 02, 03, 04
+Wave: 4 · Depends on: 01, 02, 03 (its CHANGELOG and design lines are this task's), 04 (its CHANGELOG and design lines are this task's)
 Plan: [plan.md](plan.md)
 
 Files:     modify `CHANGELOG.md` · modify `agent-plugin/rules/manager.md` · modify `docs/features/managers/design.md` · modify `AGENTS.md` · modify `README.md` (only when its hook or tool coverage names the changed hooks or tools)

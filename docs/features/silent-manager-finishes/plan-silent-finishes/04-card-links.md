@@ -2,7 +2,7 @@
 
 Status: not started
 Type: Batch
-Rung: hard · adds to the chat launch-check contract and the card wants, and orders a fresh ledger read inside `resultHeard`'s async path
+Rung: deep · adds a deadline-raced async ledger read ahead of the close decision and writes the saved wants
 Wave: 3 · Depends on: 02
 Plan: [plan.md](plan.md)
 
@@ -71,7 +71,8 @@ Decisions:
    `wants.takeLinks(row, [card.id])`. It passes every added card to the sync's existing `changed(cards)`. That saves
    the wants, and its `lacking` read sends no link that the ledger already shows. A closed card is never taken.
 3. **No card event.** A taken link sends no `turnStarted` card change. `linkLaunchCards` sends one, but a hand link is
-   the manager's own move on a card it already routed.
+   the manager's own move on a card it already routed. A taken link is held like a launch link until the worker row
+   closes: a hand unlink the manager makes later is written back by the sync, as a launch link's is today (accepted).
 4. **`isWorkerOf`** in `start.ts` is `Object.hasOwn(real.workers, row) && real.workers[row] === managerRow`. This is the
    same test `resultHeard` names `isManagersWorker`. A closed row has lost its link, so it is not live.
 5. **When the read runs.** `freshDomainCardsOf(managerId)` in `start.ts` calls
@@ -80,6 +81,10 @@ Decisions:
 6. **Before `resultHeard` reads `cardsOf`.** The result hold's own fresh read can time out or be skipped. So
    `resultHeard` runs its own read:
    1. It reads `cardSync.cardsOf(workerRow)` first, as now, so a worker that closes during the read keeps its cards.
+      Then task 02's close-rule return (`closesCards` false and no install item) runs, before the fresh read, so a
+      partial or blocked result waits on no ledger read. The `cards.length === 0` return moves after step 3: a worker
+      with only hand links has no launch cards. A result with no cards after the merge returns there, install item
+      or not, as today.
    2. It awaits `freshDomainCardsOf(managerRow)` within `RESULT_LINKS_DEADLINE_MS = 5_000`, through `withinDeadline`
       as `resultPushed` does. A timeout or a rejection writes the log line
       `result of <title>: ledger links not read: <reason>` and goes on.
@@ -103,7 +108,7 @@ GIVEN a card whose `rows` names a row that is no live worker of M THEN `cardsOf`
   - `startSession_PassesItsCardsToTheLaunchChecks: $given` — no `cards` → `cards: []`; `cards: ['managers/I29']` → the same list.
   - Existing `checked` expectations gain `cards`.
 - `src/plugins/chat/main/start.test.ts`: the `addLaunchCheck` row gets an input with `cards: []` where it builds one.
-- `src/plugins/managers/main/start.test.ts`, beside `launchCheck_PendingManagerStartsNoWorker`, which gains `cards: []` in its `launchRefusal` input:
+- `src/plugins/managers/main/start.test.ts`, beside `launchCheck_PendingManagerStartsNoWorker`, whose rows gain `cards` in their `launchRefusal` input: one card for the `a bound manager` and `intake unread` rows (callers that are real managers with no role, which the new rule would otherwise refuse), `[]` for the rest:
   - `launchCheck_ManagerWorkerStartNeedsCards: $given`, a table with expected refusal and log lines:
     - a bound manager, no role, `cards: []` → `CARDS_REFUSAL`, log `start_session refused: <title> named no cards`
     - a bound manager, no role, one card → null
@@ -112,7 +117,10 @@ GIVEN a card whose `rows` names a row that is no live worker of M THEN `cardsOf`
     - a worker, `cards: []` → null
     - a domain-pending manager, `cards: []` → `LAUNCH_REFUSAL`, the cards line not logged
   - `boardWiring_ResultClosesLedgerLinkedCards`: a worker launched with [A], the scripted ledger shows it on open card B, a result that closes cards (task 02's rule) → closes for A and B are written.
-  - `boardWiring_ResultLedgerReadFails_ClosesLaunchCards`: the fresh show fails → A closes, and the line `ledger links not read` is logged.
+  - `boardWiring_ResultLedgerReadFails_ClosesLaunchCards: $given`: the fresh show is unreadable (`initiativesWatch.refresh` drops that ledger and never rejects) → A closes, nothing logged; the show never settles and 5 s of fake time pass → A closes, and `result of <title>: ledger links not read: timed out` is logged.
+  - `boardWiring_ResultWithOnlyHandLinks`: a worker launched with no cards, the ledger shows it on open card B → B closes.
+  - `boardWiring_RouteGateTakesLedgerLinks`: a route-gate fresh read with the ledger showing a worker on card B → `cardsOf(worker)` holds B.
+  - `boardWiring_ClosedRowTakesNoLinks`: the ledger shows a closed worker row on card B → no link taken.
 - `src/plugins/managers/main/card-wants.test.ts`:
   - `takeLinks_AddsOnlyNewLinks: $given`, a table: a card not held → added and returned; a held card → `[]`; a card with a pending unlink for that row → `[]` and unlink kept; no card id → `[]` and logged.
 - `src/plugins/managers/main/card-sync.test.ts`:

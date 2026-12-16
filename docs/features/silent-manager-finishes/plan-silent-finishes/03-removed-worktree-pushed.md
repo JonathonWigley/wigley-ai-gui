@@ -47,9 +47,14 @@ state: it reads each `SessionRoot` from git at every `factsOf`.
    - In `joinRoot`, after `firstHead` is read. A failed live read leaves the three fields null and does not undo the
      join or reject the recording.
    - At each settled Bash call of the session (the start of `settle`, before its early returns), for every root
-     whose `mainClone` is not null. Each read runs through `track`, so `recorded()` waits for it.
-   - A failed refresh keeps the previous values and writes no log line. The call that removes the worktree fails
-     its own refresh by design.
+     whose `mainClone` is not null, and for every root whose join-time read failed (`lastHead` null and no read
+     has yet found it a main tree), which retries the full live read. Each read runs through `track`, so
+     `recorded()` waits for it.
+   - Refreshes of one root apply in call order: chain them per root (each waits on the root's previous refresh),
+     so an older HEAD never overwrites a newer `lastHead`. The cost, two git spawns per settled Bash call per
+     linked root, is accepted.
+   - A failed refresh, or one that resolves HEAD to null, keeps the previous values and writes no log line. The
+     call that removes the worktree fails its own refresh by design.
    - A main tree root (`mainClone` null) is never refreshed: only a linked worktree is removed in this flow.
 6. **How a read tells "the folder is gone".** In `readRoot`'s catch, call `deps.files.stat(root)`. The folder is
    gone only when `stat` resolves null. A non-null `stat`, or a `stat` that rejects, keeps today's `unknownRoot`
@@ -113,7 +118,12 @@ Test-double git, in `session-facts.test.ts` with its `fakeGit` (add `worktrees` 
 takes) and a fake `files.stat`:
 
 - `readRoot_FailedReadOfAPresentFolder_StaysUnknown`: `worktreeContentId` rejects, `stat` resolves a folder → `unknown` holds the original error; no `commitsBetween` call in the main clone.
-- `readRoot_GoneRootWithNoRecord_StaysUnknown: $given`, a table: `mainClone` null; `lastHead` null; `stat` rejects.
+- `readRoot_GoneRootWithNoRecord_StaysUnknown: $given`, a table: `mainClone` null; `lastHead` null.
+- `readRoot_StatRejects_StaysUnknown`: a record present, `worktreeContentId` rejects, `stat` rejects → `unknown` holds the original error; no main clone read.
+- `readRoot_GoneRootTip: $given`, a table over the fallback's tip: `refs/heads/<lastBranch>` resolves and `isAncestor(lastHead, it)` is true → the branch tip; it resolves but `isAncestor` is false (branch rewound) → `lastHead`; `lastBranch` null (detached HEAD) → `lastHead`.
+- `readRoot_FallbackThrows`: the folder is gone and the main clone read rejects → `unknown` is `<original error>; main clone <mainClone> not read: <error>`.
+- `readRoot_GoneRootSince`: a root with a `since` entry → the fallback's `commitsOf` reads from that `since` sha.
+- In `stop-gate.test.ts`: a gone linked worktree root with a record → it counts as moved and its stop report lists its commits, with no `Facts unknown` line.
 
 Test-double git, in `check-runs.test.ts` with its `fakeGit` (add `worktrees`):
 
@@ -121,6 +131,8 @@ Test-double git, in `check-runs.test.ts` with its `fakeGit` (add `worktrees`):
   - a linked worktree root at join → `mainClone` the main tree, `lastBranch` and `lastHead` as read
   - a Bash call settles after HEAD moved → `lastHead` the new sha
   - a refresh whose reads reject → the previous values kept, no log line
+  - a linked worktree whose join-time read rejected, then a Bash call settles → the fields filled
+  - two refreshes whose reads resolve in reverse order → `lastHead` from the later call
   - a main tree root → `mainClone` null and no refresh read after join
 - Existing `recorded` expectations that list `{ root, firstHead }` gain the three fields.
 
