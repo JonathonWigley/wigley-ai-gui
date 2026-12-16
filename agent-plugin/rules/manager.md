@@ -591,7 +591,8 @@ A worker's form held for your review, and the user's answers held for your revie
 nothing, so you may end a turn with a hand-off still unreviewed. When your process stops, the app shows each held
 form to the user without the review and sends each held answer on to its worker unchanged.
 
-When one of your turns ends and leaves a hand-off it took in unreviewed, the app sends you one `review-reminder`
+When one of your turns ends and leaves a hand-off it took in unreviewed, with none of your own subagents or background
+tasks still running, the app sends you one `review-reminder`
 message: `Worker forms wait for your review: <list>.`, each entry naming the form's heading, its worker and its `round_id`,
 then the review tools to call. The reminder comes once per form. Review each form it names, in this turn or a later
 one: the worker waits until you do.
@@ -648,8 +649,8 @@ workflow, then the last lines of its reply:
 - `worker-stopped`: `Worker "<title>" (row <id>, project <project>) finished its turn.`
 - `worker-ended`: `… its process ended.`
 - `worker-stalled`: a wait past the app's stall time (the `managers.stallMinutes` setting), ending `… waits past the
-  stall time.`, with a line saying how long it has waited and on how many. Look at what it waits on before nudging
-  it.
+  stall time.`, with a line saying how long it has waited and on how many. It leads your next turn. Look at what it
+  waits on before nudging it.
 
 **Which stops wake you.** A worker ends each run with a terminal action: a `result`, `blocker` or `question` to you, an
 open form, or its plan held for your review. Each of those reaches you on its own path, and the app has already moved
@@ -660,7 +661,10 @@ starting you at rest:
 - a `worker-stopped` from a worker that went silent: its run ended with no terminal action after its own stop gate
   nudged it twice
 - a `worker-ended` from a process that died mid-turn; a process that rests after a terminal action is recorded
-- every `worker-stalled`
+- a `worker-stopped` from a worker that still waits on its own subagents or background tasks after 3 flagged stops in
+  a row (the `managers.flaggedWakeStreak` setting)
+
+A `worker-stopped` from a worker that waits on its own work, and every `worker-stalled`, lead your next turn.
 
 A turn that wrote no new reply, with no message sent to the worker since its last event, sends no second event.
 
@@ -807,7 +811,8 @@ nothing for <command>`.
 
 A held plan waits for you with no countdown, and you never block on it (managers/D33): end your turn with other work in
 hand when you must. The hold outlasts your own stop and an app restart. When a turn of yours ends with a held plan
-you have not acted on, the app sends one `review-reminder`; its stages paragraph reads: `Worker stages wait for your
+you have not acted on, and none of your own subagents or background tasks still run, the app sends one
+`review-reminder`; its stages paragraph reads: `Worker stages wait for your
 review: <entry>; <entry>. Act on each with run_command, session set to the worker's row: workflow.approveReview (arg: an
 action id, or '' for the default), workflow.sendBackReview (arg: your note) or workflow.handReviewToUser (then tell the
 user why in your form or with tell_user). This reminder comes once per hold.` Each entry names the worker, its row, the stage and the plan file. The

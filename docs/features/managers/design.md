@@ -671,7 +671,9 @@ row shows it. The demo step's managers are not chat-only.
   reminder comes once per form.`, each entry of `<list>` being
   `"<heading>" from <worker title> (round_id <id>)`, joined with `; `. A form is named again only after it left
   `forms.held` and came back, after its reminder failed to send, or when its hold moved to another manager; a turn end
-  with no newly unreviewed hold sends nothing.
+  with no newly unreviewed hold sends nothing. Nothing is sent while the manager's own subagents or background tasks
+  run (chat's `ChatSessionInfo.background` above 0), since the reminder wakes it: the turn their finish starts sends
+  what is due at its end (managers/D58).
 - **The reminder's stages**: the same `review-reminder` event also names the manager's held stages
   (`§ The plan-ready hold`): its `data.stages` holds `{ workerRowId, stage, subject }` per stage, `rounds` is `[]` when
   only stages are due, and one message carries both paragraphs when both are due. A stage is due once per hold, keyed
@@ -887,12 +889,14 @@ each event is delivered (§ Delivery there).
     `interrupt`, so it starts a resting manager.
   - A turn end while the worker's own subagents or background tasks run (chat's
     `ChatSessionInfo.background` above 0) needs nothing: that wait ends in a turn of the worker's own, whose end is
-    heard.
+    heard. The one exception is a worker whose `flagged` streak has reached the `managers.flaggedWakeStreak` setting
+    (3 by default, 0 for never): its waiting stop needs the manager, since a worker failing its checks while it
+    starts more work needs a look now (managers/D58).
   - A turn end whose mail to the manager could not be read (the read failed or took over 5 s): the run's terminal
     action is unknown, so the `worker-stopped` leads the manager's next turn and never starts one. It names no
     terminal action and its body adds `Mail not read: <reason>.`
   - `worker-ended`: a process that died mid-turn with no terminal action wakes the manager (`interrupt`); any other
-    process end leads its next turn. `worker-stalled` stays `interrupt`.
+    process end leads its next turn. `worker-stalled` is `next-turn` (managers/D58).
 - **Why so few wakes**: in 3 days managers took 98 worker-stop wakes for $27; 89 needed nothing, at $0.20–0.30 each,
   since manager contexts run 150–175k (R46.4; R26.3 found the same shape earlier at lower cost). A stop that moves a
   card tells the manager nothing the board does not already show. The mailbox's policy delivers each kind
