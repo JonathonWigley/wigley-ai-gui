@@ -323,6 +323,12 @@ survives an app quit and a process end, and ends when the manager is closed. The
 `mailbox.views` reads the row `held`, and the managers plugin reads `heldCount` to tell the held manager how many
 wait (`docs/features/managers/design.md` § The stop hold).
 
+A second hold works per message: `holdResults` keeps a worker's `result` to its manager as stored and logged but
+undelivered, and `releaseMessage` delivers it. Every recipient of the message waits for the same release. At delivery
+the managers plugin's suffix, the stop line and the follow-ups block, is appended to the manager's copy only. The
+suffix and the `held` state live in memory only, so a restart re-owes the message without the suffix
+(`docs/features/worker-stop-gates/design.md` § The result hold).
+
 ## The agent's tools
 
 Both are on the `auri` MCP server. A subagent calls them as itself, through chat's tool caller.
@@ -380,6 +386,7 @@ A demo stage uses an in-memory store, so nothing of a demo reaches the files.
 - `messagesOf(rowId, until)` — every message a row sent or was sent, up to a time, with its receipts: auto-retro's
   feed.
 - `hold(rowId)`, `release(rowId)`, `heldCount(rowId)` (the count waiting while held, null while not).
+- `holdResults`, `releaseMessage` — the per-message result hold (The stop hold).
 - Event `mailbox.receipt`; slot `mailbox.views` (what the Messages section draws).
 
 ## Guards

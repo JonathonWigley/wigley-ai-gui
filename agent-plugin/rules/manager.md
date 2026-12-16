@@ -686,8 +686,17 @@ On a stop that wakes you, read the lines, then do one of these:
 
 When a worker's `result` arrives, its work is done: take in the result, close the worker (Closing a worker), then go
 on to its follow-ups (Follow-ups, below). The app delivers a result once the stop of its turn has landed, with that
-stop's facts and flags under it, or `Stop of this turn: not landed after 60 s` when none landed in time: act on each
-flag (above) before you close. The app has closed its cards and told the user when the commits are pushed;
+stop's facts and flags under it: act on each flag (above) before you close. The line after `Stop of this turn:` is one
+of these:
+
+- the stop's fact lines with `Flagged: yes|no`
+- `not reported (<reason>)`: the turn ended and no stop report was sent
+- `worker-ended`: the worker process ended
+- `worker closed`: the worker was closed or unlinked
+- `manager closed`
+- `not landed after 60 s`: no stop landed in time
+
+Only the first form carries facts and flags; read the others as a result with no stop facts. The app has closed its cards and told the user when the commits are pushed;
 reopen a card with `intake reopen --why` when the result does not hold up. Keep the worker open only when a change
 already owed to it passes the amend test (Intake).
 
@@ -844,7 +853,8 @@ project's follow-ups file holds only the detail an agent needs, and the card's r
 
 1. Read the follow-ups that worker added, as its `result` names them, and the `Follow-ups not started:` block under
    the result, which lists the follow-up cards of your domains that are neither started nor parked, in rank order, up
-   to ten and then `and <n> more`.
+   to ten and then `and <n> more`. `Follow-ups not started: unavailable (<why>)` means your ledger could not be read:
+   it does not mean none, so read the follow-up cards yourself with `intake`.
 2. File each new follow-up as a card on the `follow-up` route with `--rank`, placed among the domain's follow-up
    cards, and re-rank others with `intake update --rank` when the new card moves them. Settle each rank without
    asking.

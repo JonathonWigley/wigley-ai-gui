@@ -233,17 +233,28 @@ the result and its stop in one message (`managers/main/result-hold.ts`; the mail
 - **When it holds**: a main-agent `result` from a real worker row to the manager it is linked to. The message is stored
   and logged as sent and its cards close at send, on the worker's own text; only delivery waits.
 - **The release**: each turn end of the worker tells the hold once its stop report is handled, whether a report was sent
-  or not, and the hold releases every result held of that worker in send order. The last carries `Stop of this turn:`
-  with the fact lines and `Flagged: yes|no` (`not reported (<reason>)` when none was sent), then `Follow-ups not
-  started:`, a fresh read of the manager's cards on the `follow-up` route in state `new` or `routed` with no worker
+  or not. A held result is tied to its turn: the stop releases only the results sent in that turn or earlier, in send
+  order. A stall mark releases nothing; only the stop or the cap does. The last result released carries `Stop of this
+  turn:` and one of these lines:
+  - the fact lines with `Flagged: yes|no`
+  - `not reported (<reason>)`: the turn ended and no report was sent
+  - `worker-ended`: the worker process ended
+  - `worker closed`: the worker was unlinked
+  - `manager closed`
+  - `not landed after 60 s`: the cap
+
+  Then comes `Follow-ups not started:`, a fresh read of the manager's cards on the `follow-up` route in state `new` or `routed` with no worker
   row, by `rank`, unranked last, ties by id number. A gate-blocked turn is no stop, so it waits for the final one.
 - **The cap**: 60 s from the first held result. A result still held then releases with `Stop of this turn: not landed
   after 60 s`.
+- **Every recipient waits, one gets the blocks**: each recipient of a held result waits for the same release, but only
+  the manager's copy carries the appended blocks.
 - **Other releases**: a worker unlinked, or a manager closed, releases at once with `worker closed` or `manager
-  closed` as the stop line; disposing the hold, on a hot reload or quit, owes each held message with no block.
+  closed` as the stop line; disposing the hold, on a hot reload or quit, owes each held message with no block. The suffix lives in memory only, so
+  an app restart re-owes a held or released result without its blocks.
 - **The appended blocks**: the follow-ups list shows ten cards, `- <id> · rank <n>|unranked · <name>`, then `- and <n>
   more`. The read waits 10 s; past that or on an error the block reads `Follow-ups not started: unavailable (<why>)`;
-  with no card, `Follow-ups not started: none`.
+  with no card, `Follow-ups not started: none`. A ledger that cannot be read never reads `none`.
 
 ## Out of scope
 

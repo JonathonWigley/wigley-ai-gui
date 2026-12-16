@@ -10,8 +10,8 @@
 - **The board writer** — the one place the app writes cards, always through the intake tool, and which fields it
   owns.
 - **Card links and moves** — which workers hold a card, and the card states the app moves on worker events.
-- **Capture and the route gate** — every user message to a manager as a hidden card, and the Stop gate that makes
-  the manager route it.
+- **Capture and the route gate** — every user message to a manager and every submitted form note as a hidden card,
+  and the Stop gate that makes the manager route it.
 - **The completion notice and install cards** — the app's own line when a card closes on a worker's result, and the
   card an install or restart opens.
 - **Relay and pick** — work one manager hands another, waiting on the user's now-or-backlog pick (D43).
@@ -368,7 +368,8 @@ message is written to the agent, not when chat accepts the send: a queued messag
 pulled back or returned to the box never does. A captured card is hidden: it
 shows nowhere, in the hub or in chat, until the manager routes it. Routed, it is open work and shows like any card; a
 capture the manager closes as answered or drops never shows. The manager routes each capture with `intake update
---route …`, the manager rules' § Intake steps.
+--route …`, the manager rules' § Intake steps. Forms' `notesSubmitted` event is the second source: it captures the
+notes of a submitted form the same way (the "Form notes become a card" bullet in Forms through a manager).
 
 - **Why hidden**: the user called a visible card per message "extremely noisy" and asked for this shape instead:
   "can we build it, but then only an initiative that isn't dropped or marked done by the manager actually gets added
@@ -729,7 +730,8 @@ row shows it. The demo step's managers are not chat-only.
   (round id, heading, owner row, presenter row, the form note first, then each shown item's notes). Managers'
   `capture.formNotes` writes one `captured` card in the first domain ledger of the presenting manager, else the
   owner's, with the source `form:<round id>@<ISO time>`, and counts it in `settled` so the route gate waits on it as on
-  a typed message. A reviewer's fill, a cancel, a draft, a headless answer and a note-less submit capture nothing.
+  a typed message. `notesSubmitted` carries only notes that differ from the draft the form opened with, and at most once per shown form. A
+  reviewer's fill, a cancel, a draft, a headless answer and a submit with no changed note capture nothing.
 - **The answers switch** (`Answers forms`, per manager): one line in the `before-user` hand-off says whether the manager
   may also answer items from its own judgement. It covers only those: a settle that rests on a source by the settle
   test, in `pass_round` or in a full `answer_round`, goes ahead with the switch off. `answer_round` answers every

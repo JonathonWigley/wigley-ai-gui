@@ -29,11 +29,11 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // Every manager row is chat-only, so its chat draws only the user and the manager and its composer only the box. Main
 // also reads each tagged manager's initiatives from the intake tool's ledgers (`intake ledgers` and `intake show`, read
 // only) into the `managers.initiatives` keyed slot, every ledger of the manager's domains root first, writes the board
-// through `intake` alone (a card per message the user typed to a manager, a card's waits, worker links and moves, the
+// through `intake` alone (a card per message the user typed to a manager and per form's notes, a card's waits, worker links and moves, the
 // install card of a finished worker run, a form's card waits), posts a completion notice in the manager's chat when a
 // linked worker's pushed result closes a card, keeps in `managers.json` each worker row's cards (`cards`), the last
 // renumber of each ledger it passed on (`renamedSeq`) and each plan row's resets (`resets`: the latest `resetsAt` seen
-// and the latest handled), blocks a manager's stop through the `route-gate` Stop hook while a message the user typed is
+// and the latest handled), blocks a manager's stop through the `route-gate` Stop hook while a message the user typed or a form's notes are
 // unrouted, sends a manager the cards it parked until a plan usage reset as a `reset-list` event (the reset times read
 // from the `usage` snapshot), pins at each manager row's process start, after the manager rules, one standing
 // instructions block per node on its domains' chains, root first (`decision show <node> --own --kind process --brief`
@@ -68,7 +68,7 @@ import { LIST_PICKER_COMMANDS } from '../../shared/list-picker-commands';
 // `checks` for a worker's check runs and git facts at its stop (`factsOf`). It names `agent-commands` for the
 // exemptions that let a manager run its worker's stage action, and close its idle worker, with no Allow. Main names
 // `workflow` for a manager's Manager flow base and a worker's stage and its workflow's declared stages, and `forms` for
-// the actions the user approved in a manager's form (`approvedActions`), and the `forms.held` slot: the held rounds of
+// the actions the user approved in a manager's form (`approvedActions`) and its `notesSubmitted` event, and the `forms.held` slot: the held rounds of
 // a worker and of a manager's review, which the reminder reads, and the `forms.cards` slot: the cards each open form
 // names, which the card waits read; the page names `sessions` too for the rows' slim parts that draw a worker's chip in
 // the hub (`drawSlimParts`), `workflow` for the demo step's sample flows on the workers, and `chat` for the hub
