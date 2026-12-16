@@ -207,6 +207,20 @@ describe('createResultHold', () => {
       ],
     },
     {
+      given: 'the stop of turn 2 with the stop of turn 1 lost',
+      steps: [
+        { started: 1 },
+        { take: 1 },
+        { started: 2 },
+        { take: 2 },
+        { stopped: 2 },
+      ],
+      released: [
+        [1, null],
+        [2, managerSuffix(REPORT_BLOCK)],
+      ],
+    },
+    {
       given: 'a process end with results of two turns held',
       steps: [
         { started: 1 },
@@ -292,6 +306,31 @@ describe('createResultHold', () => {
     },
   );
 
+  // Breaks if the cap of turn 1 releases the result of turn 2, or the cap of turn 2 does not stay armed after it.
+  it('capReached_ReleasesItsTurnAlone', async () => {
+    const { hold, released, clock } = holdFixture();
+    const capSuffix = managerSuffix('Stop of this turn: not landed after 60 s');
+
+    hold.turnStarted('row-w', 1);
+    hold.take(message(1));
+    clock.advance(30_000);
+    hold.turnStarted('row-w', 2);
+    hold.take(message(2));
+    clock.advance(30_000);
+    await flush();
+    const afterTurn1Cap = [...released];
+    clock.advance(30_000);
+    await flush();
+
+    expect({ afterTurn1Cap, released }).toEqual({
+      afterTurn1Cap: [[1, capSuffix]],
+      released: [
+        [1, capSuffix],
+        [2, capSuffix],
+      ],
+    });
+  });
+
   // Breaks if a release leaves its cap timer armed, so a later cap releases a later turn's result early.
   it('stopped_ClearsTheCap', async () => {
     const { hold, released, clock } = holdFixture();
@@ -334,6 +373,27 @@ describe('createResultHold', () => {
     expect(released).toEqual([
       [1, managerSuffix(`Stop of this turn: ${line}`)],
     ]);
+  });
+
+  // Breaks if a worker unlinked keeps the turn it last started, so a result it sends after it is linked again waits
+  // on that old turn.
+  it('linksChanged_ForgetsAnUnlinkedWorkersTurn', async () => {
+    const { hold, fake, released } = holdFixture();
+    const linked = fake.state;
+    hold.turnStarted('row-w', 3);
+
+    fake.state = {
+      managers: { 'row-m': { answersForms: false } },
+      workers: {},
+      ended: {},
+    };
+    hold.linksChanged();
+    fake.state = linked;
+    hold.take(message(1));
+    hold.stopped('row-w', 0, REPORT_BLOCK);
+    await flush();
+
+    expect(released).toEqual([[1, managerSuffix(REPORT_BLOCK)]]);
   });
 
   // Breaks if a link change releases a worker still linked to the manager it sent to.

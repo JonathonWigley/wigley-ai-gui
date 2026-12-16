@@ -244,6 +244,12 @@ export function createResultHold(deps: ResultHoldDeps): ResultHold {
     },
     linksChanged() {
       const state = deps.state();
+      // A worker no longer linked keeps no turn, whether or not it holds a result.
+      for (const workerRow of [...turns.keys()]) {
+        if (!Object.hasOwn(state.workers, workerRow)) {
+          turns.delete(workerRow);
+        }
+      }
       for (const [workerRow, { managerRow }] of [...held]) {
         const isStillLinked =
           Object.hasOwn(state.workers, workerRow) &&

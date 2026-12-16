@@ -2228,8 +2228,27 @@ describe('managersMainPart', () => {
   });
 
   // Breaks if the result hold is not registered with the mailbox, a turn start, a turn finish or a worker's close
-  // does not reach it, or its release does not reach the mailbox.
-  it.each<{ given: string; act(part: Part): Promise<void>; block: RegExp }>([
+  // does not reach it, its release does not reach the mailbox, or a manager's ledger the app could not read does not
+  // show in the follow-ups block.
+  it.each<{
+    given: string;
+    // Scripts the manager's ledger as listed but unreadable when true.
+    isLedgerUnreadable?: true;
+    act(part: Part): Promise<void>;
+    block: RegExp;
+  }>([
+    {
+      given: 'a turn finish with the manager ledger listed but not read',
+      isLedgerUnreadable: true,
+      act: (part) =>
+        part.emit('chat.turnFinished', {
+          sessionId: 'w',
+          how: 'idle',
+          turn: 1,
+        }),
+      block:
+        /^Stop of this turn:[\s\S]*Follow-ups not started: unavailable \(docs not read\)$/,
+    },
     {
       given: 'a turn finish',
       act: (part) =>
@@ -2250,12 +2269,17 @@ describe('managersMainPart', () => {
     },
   ])(
     'resultHold_LinkedWorkersResult_ReleasesAtItsStop: $given',
-    async ({ act, block }) => {
+    async ({ isLedgerUnreadable, act, block }) => {
       const part = await startPart({
         rows: ['m', 'w'],
         file: JSON.stringify(LINKED),
       });
       await flush();
+      if (isLedgerUnreadable === true) {
+        await scriptLedgers(part, [
+          { ledger: 'docs', managerSession: 'Docs', items: 'unreadable' },
+        ]);
+      }
       await part.emit('chat.turnStarted', { sessionId: 'w', turn: 1 });
 
       const isHeld = part.holdsBack({
@@ -2266,8 +2290,7 @@ describe('managersMainPart', () => {
       } as unknown as MailMessage);
       const beforeTheStop = [...part.releasedMessages];
       await act(part);
-      await flush();
-      await flush();
+      await vi.waitFor(() => expect(part.releasedMessages).toHaveLength(1));
 
       expect({
         isHeld,
@@ -2280,6 +2303,30 @@ describe('managersMainPart', () => {
       });
     },
   );
+
+  // Breaks if the stop of the managers part leaves its result hold registered with the mailbox, so a later send is
+  // still held back with no release to come.
+  it('resultHold_Stop_DropsTheRegistration', async () => {
+    const part = await startPart({
+      rows: ['m', 'w'],
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    const result = {
+      id: 7,
+      kind: 'result',
+      from: { agent: { rowId: 'w', agentId: null } },
+      to: ['m'],
+    } as unknown as MailMessage;
+    const isHeldBefore = part.holdsBack(result);
+
+    await part.harness.stop();
+
+    expect({ isHeldBefore, isHeldAfter: part.holdsBack(result) }).toEqual({
+      isHeldBefore: true,
+      isHeldAfter: false,
+    });
+  });
 
   // Breaks if the stop report's run is not the one chat's events mark: a result sent mid-turn, or with no turn start
   // heard since the app started, is missed, one from before the turn counts, a plan hold the run began is missed, or an
