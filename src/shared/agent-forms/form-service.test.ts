@@ -2724,6 +2724,36 @@ describe('routing', () => {
     },
   );
 
+  // Breaks if the release with a body ends the form with the held body, marks
+  // it the reviewer's, skips the review, leaves the answers held, or releases
+  // a form whose answers are not held.
+  it('answersHold_ReleaseAnswersWith_ReturnsTheGivenBodyAsTheUsers', async () => {
+    const { service, asking, id } = openShownForReview();
+    presenter.submit(id, body('user pick'));
+
+    expect(service.releaseAnswersWith(id, body('filled'), REVIEW)).toBe(
+      'released',
+    );
+
+    expect(await asking).toEqual({
+      outcome: 'submitted',
+      heading: 'Naming decisions',
+      note: 'filled',
+      formId: id,
+      finishedWaiting: 0,
+    });
+    expect(await savedFile(id)).toMatchObject({
+      outcome: 'submitted',
+      answered_by: 'user',
+      body: body('filled'),
+      ...SAVED_REVIEW,
+    });
+    expect(service.releaseAnswersWith(id, body('again'), REVIEW)).toBe(
+      'not-held',
+    );
+    expect(service.heldAnswers(id)).toBeNull();
+  });
+
   // Breaks if the release loses the body, marks it the reviewer's, or leaves
   // the answers held.
   it('answersHold_ReleaseAnswers_ReturnsTheUsersAnswers', async () => {

@@ -58,6 +58,7 @@ import { findingOrigins } from '../finding-origins';
 import type { formsManifest } from '../manifest';
 import { memoryReview } from './kinds/memory-review/memory-review.test-support';
 import { POLL, pollKind } from './kinds/poll-kind.test-support';
+import { REVIEWER_FILLED_BODY_KEY } from './round';
 import {
   addDriveActions,
   formsMainPart,
@@ -1692,11 +1693,14 @@ function shownIn(routed: ReturnType<typeof startRouted>): string[] {
 // The worker `owner` asks `args`, the presenter passes it, and the user
 // submits it with DENY_BODY in the presenter's popup; `sentBefore` counts
 // chat's sends and `requestsBefore` the mailbox's ahead of the submit.
+// `submit` swaps in the body the user submits, and the look critic's reports
+// the pass sends.
 async function submitHeldAnswers(
   routed: ReturnType<typeof startRouted>,
   args: ReviewedRoundArgs = FIRST_ROUND_ARGS,
   signal?: AbortSignal,
   owner: string = WORKER,
+  submit: { body?: FormBody; looks?: readonly object[] } = {},
 ) {
   const worker = owner === WORKER_2 ? routed.worker2 : routed.worker;
   const asked = callAskRound(worker, args, signal);
@@ -1705,6 +1709,7 @@ async function submitHeldAnswers(
   await callTool(routed.presenter, 'pass_round', {
     round_id: roundId,
     items: researchedItemsOf(args),
+    ...(submit.looks === undefined ? {} : { looks: submit.looks }),
   });
   await flush();
   const sentBefore = routed.sent.length;
@@ -1712,7 +1717,7 @@ async function submitHeldAnswers(
   routed.harness.invoke(
     'finish',
     shownRounds(routed.harness.sent).at(-1)?.formId,
-    { kind: 'submitted', body: DENY_BODY },
+    { kind: 'submitted', body: submit.body ?? DENY_BODY },
   );
   await flush();
   return { asked, roundId, sentBefore, requestsBefore };
@@ -2022,6 +2027,42 @@ const SETTLED_ANSWERS = [
   }),
   expect.objectContaining({ index: 2, status: 'answered', choice: 1 }),
 ];
+
+// The user's answers to TWO_QUESTIONS_ARGS: question 1 → 2, question 2 left
+// blank with `notes`.
+function blankSecondBody(notes: string): FormBody {
+  return {
+    ...DENY_BODY,
+    answers: [
+      ...DENY_BODY.answers,
+      {
+        index: 2,
+        choice: 0,
+        not_applicable: false,
+        notes,
+        dont_ask: false,
+        dont_ask_reason: '',
+      },
+    ],
+  };
+}
+
+// A release_round answer for question `index`.
+function fillOf(index: number, entry: object = { choice: 1 }, cite = 'D12') {
+  return { kind: 'question', index, entry, research: RESEARCH, cite };
+}
+
+// TWO_QUESTIONS_ARGS with question 2's first choice approving an action.
+const APPROVES_SECOND_ARGS = {
+  ...TWO_QUESTIONS_ARGS,
+  questions: [
+    TWO_QUESTIONS_ARGS.questions[0],
+    {
+      ...TWO_QUESTIONS_ARGS.questions[1],
+      approves: [{ choice: 1, action: 'push main' }],
+    },
+  ],
+};
 
 describe('presenter route', () => {
   it('heldRound_RunningPresenter_SendsHandOffAndShowsNothing', async () => {
@@ -2675,7 +2716,10 @@ describe('presenter route', () => {
       caller: PRESENTER,
       args: () => ({}),
       releasesFirst: false,
-      expected: () => errorResult('release_round takes round_id (string).'),
+      expected: () =>
+        errorResult(
+          'release_round takes round_id (string) and optional answers (list of {kind, index, entry, research, cite}).',
+        ),
       ownerAnswered: false,
     },
   ])(
@@ -2738,6 +2782,263 @@ describe('presenter route', () => {
       await routed.harness.stop();
     },
   );
+
+  // Breaks if release_round's answers miss the blank item, mark the user's
+  // answer or the round the reviewer's, drop the user's note or the cite,
+  // save no review or no list of the filled items; or if a release without
+  // answers marks anything.
+  it.each([
+    {
+      case: 'an untouched item',
+      notes: '',
+      answers: [fillOf(2)],
+      second: { index: 2, status: 'answered', choice: 1, notes: 'D12' },
+      marked: true,
+      filled: [{ kind: 'question', index: 2 }],
+    },
+    {
+      case: 'an untouched item with a user note',
+      notes: 'You pick.',
+      answers: [fillOf(2)],
+      second: { index: 2, choice: 1, notes: 'You pick.\nD12' },
+      marked: true,
+      filled: [{ kind: 'question', index: 2 }],
+    },
+    {
+      case: 'no answers',
+      notes: '',
+      answers: undefined,
+      second: { index: 2, status: 'untouched' },
+      marked: false,
+      filled: undefined,
+    },
+  ])(
+    'releaseRound_Answers_FillsTheBlankItems: $case',
+    async ({ notes, answers, second, marked, filled }) => {
+      const routed = startRouted();
+      const { asked, roundId } = await submitHeldAnswers(
+        routed,
+        TWO_QUESTIONS_ARGS,
+        undefined,
+        WORKER,
+        { body: blankSecondBody(notes) },
+      );
+
+      const result = await callTool(routed.presenter, 'release_round', {
+        round_id: roundId,
+        ...(answers === undefined ? {} : { answers }),
+      });
+      await flush();
+
+      expect(result.isError).toBeFalsy();
+      const payload = payloadOf(await asked.result);
+      expect(payload).not.toHaveProperty('answered_by');
+      const [first, other] = payload.answers as Record<string, unknown>[];
+      expect(first).toMatchObject({ index: 1, choice: 2 });
+      expect(first).not.toHaveProperty('settled_by');
+      expect(other).toMatchObject(second);
+      expect(other?.settled_by).toBe(marked ? 'reviewer' : undefined);
+      const saved = await savedRound(routed, roundId);
+      expect(saved).toMatchObject({ answered_by: 'user' });
+      expect(
+        (saved.body as Record<string, unknown>)[REVIEWER_FILLED_BODY_KEY],
+      ).toEqual(filled);
+      if (marked) {
+        expect(saved.review).toMatchObject({
+          answers: [
+            {
+              kind: 'question',
+              index: 2,
+              entry: { choice: 1, notes: second.notes },
+              research: RESEARCH,
+            },
+          ],
+        });
+      }
+      await routed.harness.stop();
+    },
+  );
+
+  // Breaks if release_round fills an item it must not, releases part of a
+  // refused call, or names only the first refused item.
+  it.each<{
+    case: string;
+    args?: ReviewedRoundArgs;
+    looks?: object[];
+    polls?: boolean;
+    repeat?: boolean;
+    answers: object[];
+    error: string;
+    unnamed?: string;
+  }>([
+    {
+      case: 'an answered item',
+      answers: [fillOf(1)],
+      error: "Question 1: holds the user's answer, which you never change.",
+    },
+    {
+      case: 'a duplicate',
+      answers: [fillOf(2), fillOf(2)],
+      error: 'Question 2: is listed twice in answers.',
+    },
+    {
+      case: 'an approving choice',
+      args: APPROVES_SECOND_ARGS,
+      answers: [fillOf(2)],
+      error: 'Question 2: has a choice that approves an action',
+    },
+    {
+      case: 'a kind that takes no answer',
+      args: withPoll(TWO_QUESTIONS_ARGS),
+      polls: true,
+      answers: [{ ...fillOf(1), kind: 'poll' }],
+      error: 'Poll 1: takes no answer.',
+    },
+    {
+      case: 'the repeat question',
+      repeat: true,
+      answers: [fillOf(3)],
+      error: "Question 3: is the app's repeat question",
+    },
+    {
+      case: 'a blank cite',
+      answers: [fillOf(2, { choice: 1 }, '  ')],
+      error: 'Question 2: has a blank cite.',
+    },
+    {
+      case: 'an index out of range',
+      answers: [fillOf(3)],
+      error: 'Question 3: is not in the round, which has 2 questions.',
+    },
+    {
+      case: 'entry notes',
+      answers: [fillOf(2, { choice: 1, notes: 'Mine.' })],
+      error: 'Question 2: sends entry.notes',
+    },
+    {
+      case: 'a pick of nothing',
+      answers: [fillOf(2, { choice: 0 })],
+      error: 'Question 2: answers nothing',
+    },
+    {
+      case: 'a look round',
+      args: LOOK_ROUND_ARGS,
+      looks: [passOf(1)],
+      answers: [fillOf(2)],
+      error: 'holds a look sign-off (question 1',
+    },
+    {
+      case: 'one valid and one answered',
+      answers: [fillOf(2), fillOf(1)],
+      error: "Question 1: holds the user's answer",
+      unnamed: 'Question 2',
+    },
+    {
+      case: 'two refused',
+      answers: [fillOf(1), fillOf(3)],
+      error:
+        "Question 1: holds the user's answer, which you never change. Leave it out of answers. Question 3: is not in the round",
+    },
+  ])(
+    'releaseRound_Answers_RefusesWholeAndReleasesNothing: $case',
+    async ({ args, looks, polls, repeat, answers, error, unnamed }) => {
+      const routed = startRouted({
+        unansweredPoll: polls === true,
+        ...(repeat === true ? { settings: REPEAT_SETTINGS } : {}),
+      });
+      if (repeat === true) {
+        await seedRepeatSource(routed);
+      }
+      const { asked, roundId } = await submitHeldAnswers(
+        routed,
+        args ?? TWO_QUESTIONS_ARGS,
+        undefined,
+        WORKER,
+        looks === undefined ? {} : { looks },
+      );
+
+      const result = await callTool(routed.presenter, 'release_round', {
+        round_id: roundId,
+        answers,
+      });
+      await flush();
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain(error);
+      if (unnamed !== undefined) {
+        expect(result.content[0]?.text).not.toContain(unnamed);
+      }
+      expect(asked.settled()).toBe(false);
+      expect(routed.held.get(WORKER)).toHaveLength(1);
+      await routed.harness.stop();
+    },
+  );
+
+  // Breaks if a fill on a returned round is not mapped from its Answers
+  // number to the item the user answered again, or one on an item the
+  // return held back goes through.
+  it('releaseRound_AnswersOnAReturnedRound_FillsByAnswersNumber', async () => {
+    const routed = startRouted();
+    const threeQuestions = {
+      ...TWO_QUESTIONS_ARGS,
+      questions: [
+        ...TWO_QUESTIONS_ARGS.questions,
+        { ...FIRST_ROUND_ARGS.questions[0], title: 'Owner' },
+      ],
+    };
+    const { asked, roundId } = await submitHeldAnswers(
+      routed,
+      threeQuestions,
+    );
+    // The user's first answers (DENY_BODY): question 1 → 2, questions 2 and 3
+    // left blank; the return calls out question 3 alone.
+    await callTool(routed.presenter, 'return_round', {
+      round_id: roundId,
+      callouts: [{ kind: 'question', index: 3, text: 'Pick one.' }],
+    });
+    await flush();
+    const returned = shownRounds(routed.harness.sent).at(-1);
+    routed.harness.invoke('finish', returned?.formId, {
+      kind: 'submitted',
+      body: {
+        ...DENY_BODY,
+        answers: [{ ...DENY_BODY.answers[0], index: 1, choice: 0 }],
+      },
+    });
+    await flush();
+
+    const heldBack = await callTool(routed.presenter, 'release_round', {
+      round_id: roundId,
+      answers: [fillOf(2)],
+    });
+    const result = await callTool(routed.presenter, 'release_round', {
+      round_id: roundId,
+      answers: [fillOf(3)],
+    });
+    await flush();
+
+    expect(heldBack.content[0]?.text).toContain(
+      'Question 2: was not returned to the user this time',
+    );
+    expect(result.isError).toBeFalsy();
+    const payload = payloadOf(await asked.result);
+    expect(payload.answers).toEqual([
+      expect.objectContaining({ index: 1, choice: 2 }),
+      expect.objectContaining({ index: 2, status: 'untouched' }),
+      expect.objectContaining({
+        index: 3,
+        choice: 1,
+        notes: 'D12',
+        settled_by: 'reviewer',
+      }),
+    ]);
+    expect(
+      ((await savedRound(routed, roundId)).body as Record<string, unknown>)[
+        REVIEWER_FILLED_BODY_KEY
+      ],
+    ).toEqual([{ kind: 'question', index: 3 }]);
+    await routed.harness.stop();
+  });
 
   // Breaks if return_round shows an item it does not call out, or the shown
   // item without its callout renumbered to the shown round, keeps untrimmed

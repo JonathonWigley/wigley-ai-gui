@@ -39,6 +39,7 @@ import {
   requireKnownLayouts,
   returnedRound,
   type ReviewedItem,
+  REVIEWER_FILLED_BODY_KEY,
   reviewedRound,
   savedBodyOf,
   savedReturnedRound,
@@ -2381,6 +2382,54 @@ describe('saved bodies of a settled round', () => {
     ]);
     expect(saved.answers[0]).not.toHaveProperty('settled_by');
     expect(saved[PROBE_PICKS_BODY_KEY]).toEqual([{ index: 2, first_pick: 2 }]);
+  });
+
+  // Breaks if an item the reviewer answered at the release loses settled_by,
+  // another item gains it, the saved list keeps the shown index, or the
+  // user's view of the saved body keeps the list.
+  it('answersResult_ savedBodyOf_ReviewerFilled_MarksOnlyTheFilledItem', () => {
+    const shown = settledRound(
+      BUILT_IN_KINDS,
+      heldRound(),
+      [SETTLE_B],
+      LIVE_CALL,
+    );
+    const shownBody = body(
+      [
+        answer({ index: 1, choice: 1 }),
+        answer({ index: 2, choice: 1, notes: 'R7' }),
+      ],
+      { [REVIEWER_FILLED_BODY_KEY]: [{ kind: 'question', index: 2 }] },
+    );
+
+    const { results } = answersResult(
+      BUILT_IN_KINDS,
+      shown,
+      'submitted',
+      shownBody,
+      false,
+      'user',
+    );
+    const saved = savedBodyOf(BUILT_IN_KINDS, shown, shownBody);
+
+    expect(
+      results.question?.map((each) => [
+        (each as Question).title,
+        Object.hasOwn(each as object, 'settled_by'),
+      ]),
+    ).toEqual([
+      ['A', false],
+      ['B', true],
+      ['C', true],
+    ]);
+    expect(results.question?.[2]).toMatchObject({ choice: 1, notes: 'R7' });
+    expect(results.finding?.[0]).not.toHaveProperty('settled_by');
+    expect(saved[REVIEWER_FILLED_BODY_KEY]).toEqual([
+      { kind: 'question', index: 3 },
+    ]);
+    expect(shownBodyOf(BUILT_IN_KINDS, shown, saved)).not.toHaveProperty(
+      REVIEWER_FILLED_BODY_KEY,
+    );
   });
 
   it('savedBodyOf_NoSettle_ReturnsTheBody', () => {

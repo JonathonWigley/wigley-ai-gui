@@ -84,6 +84,12 @@ export function answerResult(
   return result;
 }
 
+// The notes of an item a reviewer answered for the user: the user's own note,
+// then the reviewer's cite on a line of its own.
+export function notesWithCite(userNotes: string, cite: string): string {
+  return userNotes === '' ? cite : `${userNotes}\n${cite}`;
+}
+
 // Notes appear only when the user wrote some; `dont_ask` only on a pressed
 // answer, with its reason when the box held text.
 export function addNotesAndDontAsk(

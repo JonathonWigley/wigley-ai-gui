@@ -230,6 +230,14 @@ export interface AgentFormHolds<Form, Body> {
   heldAnswers(formId: string): HeldAgentAnswers<Form, Body> | null;
   // Ends the form submitted with the held body, answered by the user.
   releaseAnswers(formId: string): 'released' | 'not-held';
+  // Saves `review` in the form's file, then ends the form submitted with
+  // `body` in place of the held body, answered by the user: `body` is the
+  // user's answers with the reviewer's answers to items the user left blank.
+  releaseAnswersWith(
+    formId: string,
+    body: Body,
+    review: AgentFormReview,
+  ): 'released' | 'not-held';
   // Records `callouts` with the held body in the saved form, then shows
   // `form` where its route says now, with the held body, as the saved file
   // holds it, read for `form` as its draft.

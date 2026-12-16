@@ -665,7 +665,7 @@ const ANSWERS_HEAD =
   'The user answered the form from "Worker title" (row row-w): round r-1, "Pick".';
 
 const ANSWERS_NEXT =
-  'Next: call release_round with round_id r-1 to send the answers on unchanged, or return_round with round_id r-1 and one callout per item you question.';
+  'Next: call release_round with round_id r-1 to send the answers on unchanged, release_round with answers for items the user left blank and handed to you in a note, or return_round with round_id r-1 and one callout per item you question.';
 
 const SETTLED_HEAD =
   "Settled (numbers are the asking agent's, not the Answers numbers):";
@@ -1016,6 +1016,7 @@ function reviewHoldOf(
     }),
     present: () => 'shown' as const,
     releaseAnswers: () => 'released' as const,
+    releaseAnswersWith: () => 'released' as const,
     ...service,
   } as AgentFormHolds<Round, FormBody>;
   const review = createReviewHold({

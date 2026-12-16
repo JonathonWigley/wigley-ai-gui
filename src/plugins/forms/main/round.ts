@@ -44,6 +44,10 @@ const ROUND_OWN_FIELDS = ['heading', 'overview', 'layout', 'cards'];
 
 const CARD_ID = /^[^/\s]+\/I[1-9][0-9]*$/;
 
+// The body key listing the items a reviewer answered for the user at the
+// release of the user's answers, each an ItemRef in the body's index space.
+export const REVIEWER_FILLED_BODY_KEY = 'reviewer_filled';
+
 export type FinishedOutcome = RoundEnd['kind'];
 
 // The outcomes a round that ran can report.
@@ -303,8 +307,8 @@ function bodyOf(
 // entry per item of each registered kind, in order, each read against its
 // item (a finding entry's action labels come from the pick, never the saved
 // body), then the round's valid blind first picks at PROBE_PICKS_BODY_KEY
-// when it holds any. Never throws: a field of the wrong type reads as its
-// empty value.
+// and the items a reviewer answered at REVIEWER_FILLED_BODY_KEY, each when it
+// holds any. Never throws: a field of the wrong type reads as its empty value.
 export function readFormBody(
   kinds: readonly MainItemKind[],
   round: Round,
@@ -318,9 +322,45 @@ export function readFormBody(
     );
   });
   const probePicks = normalizeProbePicks(round, body[PROBE_PICKS_BODY_KEY]);
-  return probePicks.length === 0
-    ? read
-    : { ...read, [PROBE_PICKS_BODY_KEY]: probePicks };
+  const filled = reviewerFilledOf(kinds, round, body[REVIEWER_FILLED_BODY_KEY]);
+  return {
+    ...read,
+    ...(probePicks.length === 0 ? {} : { [PROBE_PICKS_BODY_KEY]: probePicks }),
+    ...(filled.length === 0 ? {} : { [REVIEWER_FILLED_BODY_KEY]: filled }),
+  };
+}
+
+// The `{ kind, index }` entries of `raw` that name an item of `round`, each
+// once, in order; [] for anything but a list.
+function reviewerFilledOf(
+  kinds: readonly MainItemKind[],
+  round: Round,
+  raw: unknown,
+): ItemRef[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const filled: ItemRef[] = [];
+  for (const each of raw) {
+    if (!isIndexedEntry(each)) {
+      continue;
+    }
+    const kind = kinds.find((candidate) => candidate.spec.id === each.kind);
+    const namesAnItem =
+      kind !== undefined &&
+      each.index >= 1 &&
+      each.index <= itemsOf(round, kind).length;
+    if (!namesAnItem) {
+      continue;
+    }
+    const key = `${kind.spec.id} ${each.index}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      filled.push({ kind: kind.spec.id, index: each.index });
+    }
+  }
+  return filled;
 }
 
 // The 1-based indexes, ascending, that the items of kind `kindId` the
@@ -372,6 +412,22 @@ export function sentItemIndex(
     return sentItemIndex(returned.whole, kindId, whole);
   }
   return sentIndexOf(settledIndexesOf(round.settled ?? [], kindId), shown);
+}
+
+// The 1-based index in `round` of its whole round's item `whole` of kind
+// `kindId`: `whole` itself unless `round` is a returned round, which shows
+// only the items its callouts name; null for an item it holds back.
+export function shownItemIndex(
+  round: Round,
+  kindId: string,
+  whole: number,
+): number | null {
+  const { returned } = round;
+  if (returned === undefined) {
+    return whole;
+  }
+  const at = returnedIndexesOf(returned, kindId).indexOf(whole);
+  return at < 0 ? null : at + 1;
 }
 
 // The 1-based indexes, ascending, in the whole round of the items of kind
@@ -507,8 +563,8 @@ export interface AnsweredRound {
 
 // `round` and `body` as the whole round and its answers: for a returned
 // round, its whole round with the answers held back at their own indexes and
-// `body`'s answers to the items it shows, and `body`'s form note; any other
-// round as it is.
+// `body`'s answers to the items it shows, `body`'s form note, and the items a
+// reviewer answered at their whole indexes; any other round as it is.
 export function wholeOf(
   kinds: readonly MainItemKind[],
   round: Round,
@@ -534,6 +590,13 @@ export function wholeOf(
       entries[index - 1] = isJsonObject(entry) ? { ...entry, index } : entry;
     });
     merged[kind.spec.bodyKey] = entries;
+  }
+  const filled = reviewerFilledOf(kinds, round, read[REVIEWER_FILLED_BODY_KEY]);
+  if (filled.length > 0) {
+    merged[REVIEWER_FILLED_BODY_KEY] = filled.map((each) => ({
+      kind: each.kind,
+      index: returnedIndexesOf(returned, each.kind)[each.index - 1],
+    }));
   }
   return {
     round: returned.whole,
@@ -566,7 +629,11 @@ function returnedBodyOf(
 // The settled item's answer as the asking agent gets it: its kind's result
 // for the settled entry, then `settled_by`.
 function settledResult(kind: MainItemKind, settled: SettledItem): unknown {
-  const result = kind.result(settled.item, settled.entry);
+  return settledByReviewer(kind.result(settled.item, settled.entry));
+}
+
+// `result` with `settled_by: "reviewer"` last.
+function settledByReviewer(result: unknown): unknown {
   return isJsonObject(result) ? { ...result, settled_by: 'reviewer' } : result;
 }
 
@@ -595,7 +662,8 @@ function withSettledResults(
 
 // The result for a round that ran, its reason read from `outcome`;
 // `answeredBy` is who gave `body`. A question the round draws blind carries
-// its probe and first pick (withBlindProbe). The repeat question gets no
+// its probe and first pick (withBlindProbe), and an item `body` lists at
+// REVIEWER_FILLED_BODY_KEY carries `settled_by`. The repeat question gets no
 // result, and each item the reviewer settled gets its settled answer at its
 // sent index, so each kind's results stay index-parallel with the items the
 // agent sent. A returned round answers for its whole round (wholeOf).
@@ -620,6 +688,7 @@ export function answersResult(
   }
   const read = readFormBody(kinds, round, body);
   const picks = normalizeProbePicks(round, read[PROBE_PICKS_BODY_KEY]);
+  const filled = reviewerFilledOf(kinds, round, read[REVIEWER_FILLED_BODY_KEY]);
   const settled = round.settled ?? [];
   const results: Record<string, readonly unknown[]> = {};
   for (const kind of kinds) {
@@ -628,9 +697,17 @@ export function answersResult(
     const items = isQuestion
       ? itemsOf(round, kind).slice(0, round.repeat?.index)
       : itemsOf(round, kind);
+    const filledIndexes = new Set(
+      filled
+        .filter((each) => each.kind === kind.spec.id)
+        .map((each) => each.index),
+    );
     const shown = items.map((item, i) => {
       const result = withApprovalPosted(kind, item, entries[i], approvalPosted);
-      return isQuestion ? withBlindProbe(result, round, i, picks) : result;
+      const probed = isQuestion
+        ? withBlindProbe(result, round, i, picks)
+        : result;
+      return filledIndexes.has(i + 1) ? settledByReviewer(probed) : probed;
     });
     results[kind.spec.id] = withSettledResults(kind, shown, settled);
   }
@@ -713,9 +790,9 @@ function movedProbePicks(
 // `body`, given for the shown `round`, as the saved file holds it: in the index
 // space of the round the agent sent. Each kind's entries move to their sent
 // indexes, each settled item's answer sits at its sent index as answersResult
-// gives it, and the blind first picks name the sent questions. `body` itself
-// when the reviewer settled nothing. A returned round saves its whole round's
-// answers (wholeOf).
+// gives it, and the blind first picks and the items a reviewer answered name
+// the sent items. `body` itself when the reviewer settled nothing. A returned
+// round saves its whole round's answers (wholeOf).
 export function savedBodyOf(
   kinds: readonly MainItemKind[],
   round: Round,
@@ -762,14 +839,25 @@ export function savedBodyOf(
       (index) => sentIndexOf(questionIndexes, index + 1) - 1,
     );
   }
+  if (Object.hasOwn(body, REVIEWER_FILLED_BODY_KEY)) {
+    saved[REVIEWER_FILLED_BODY_KEY] = reviewerFilledOf(
+      kinds,
+      round,
+      body[REVIEWER_FILLED_BODY_KEY],
+    ).map((each) => ({
+      kind: each.kind,
+      index: sentIndexOf(settledIndexesOf(settled, each.kind), each.index),
+    }));
+  }
   return saved as FormBody;
 }
 
 // A saved body, in the index space of the round the agent sent, read for the
 // shown `round`: every entry carrying `settled_by`, and every entry of an item
 // `round` settles, dropped (so a reviewer's settle never shows as a filled
-// pick), and the rest moved to their shown indexes. A returned round reads it
-// for its whole round, then keeps the entries of the items it shows.
+// pick), the list of items a reviewer answered dropped, and the rest moved to
+// their shown indexes. A returned round reads it for its whole round, then
+// keeps the entries of the items it shows.
 export function shownBodyOf(
   kinds: readonly MainItemKind[],
   round: Round,
@@ -782,7 +870,10 @@ export function shownBodyOf(
   }
   const raw = isJsonObject(saved) ? saved : {};
   const settled = round.settled ?? [];
-  const shown: Record<string, unknown> = { ...raw };
+  const { [REVIEWER_FILLED_BODY_KEY]: _filled, ...shown }: Record<
+    string,
+    unknown
+  > = raw;
   for (const kind of kinds) {
     const { id, bodyKey } = kind.spec;
     const indexes = settledIndexesOf(settled, id);

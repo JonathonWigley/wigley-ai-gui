@@ -32,6 +32,7 @@ import {
   RoundError,
   type RoundErrorPath,
   roundErrorOf,
+  type RoundItemPath,
   type RoundRework,
   type RoundReworkItem,
 } from '../contract';
@@ -43,6 +44,7 @@ import {
   lookQuestions,
   questionKindOf,
 } from './kinds/question/question-look';
+import { notesWithCite } from './kinds/answer-results';
 import { parseReviewResearch } from './kinds/research-field';
 import {
   type LookVerdictLine,
@@ -61,6 +63,7 @@ import {
 } from './mcp-wording';
 import { ownerTitle } from './review';
 import {
+  type AnsweredRound,
   approvesAnyChoice,
   bodyEntries,
   heldBackCount,
@@ -69,11 +72,15 @@ import {
   itemsNamed,
   itemsOf,
   itemTitleOf,
+  type NamedItem,
   readFormBody,
   type ReviewedItem,
+  REVIEWER_FILLED_BODY_KEY,
   returnedRound,
   reviewedRound,
+  sentItemIndex,
   settledRound,
+  shownItemIndex,
   userOnlyItemNames,
   wholeOf,
 } from './round';
@@ -114,7 +121,9 @@ const FORM_NOTE_TEXT =
 const ANSWER_ARGS_TEXT =
   `${ROUND_ANSWER_TOOL} takes round_id (string) and answers (list of {kind, ` +
   'index, entry, research}).';
-const RELEASE_ARGS_TEXT = `${ROUND_RELEASE_TOOL} takes round_id (string).`;
+const RELEASE_ARGS_TEXT =
+  `${ROUND_RELEASE_TOOL} takes round_id (string) and optional answers (list ` +
+  'of {kind, index, entry, research, cite}).';
 const RETURN_ARGS_TEXT =
   `${ROUND_RETURN_TOOL} takes round_id (string) and callouts (a list of ` +
   '{kind, index, text}, at least one).';
@@ -216,6 +225,23 @@ interface CountedLook extends JudgedLook {
 // One `answers` entry of an answer_round call.
 interface AnswerRef extends SentResearch {
   entry: JsonObject;
+}
+
+// One `answers` entry of a release_round call: the reviewer's answer to an
+// item the user left blank, numbered as the whole round (wholeOf) numbers it,
+// with the cite that becomes its notes.
+interface FillRef extends AnswerRef {
+  research: unknown;
+  cite: string;
+}
+
+// A FillRef past its checks, with its item's kind, its index in the held
+// body and its research parsed.
+interface CheckedFill {
+  fill: FillRef;
+  kind: MainItemKind;
+  heldIndex: number;
+  research: ReviewResearch;
 }
 
 // The entry's `research` as sent, or nothing when it sent none.
@@ -399,6 +425,39 @@ function readAnswers(args: unknown): AnswerRef[] | null {
   return answers;
 }
 
+// A release_round call's answers, [] when it sent none, or null when they are
+// not a list of entries each with a string kind, an index, an object entry,
+// a research and a string cite.
+function readFills(args: unknown): FillRef[] | null {
+  if (!isJsonObject(args)) {
+    return null;
+  }
+  if (!Object.hasOwn(args, 'answers')) {
+    return [];
+  }
+  if (!Array.isArray(args.answers)) {
+    return null;
+  }
+  const fills: FillRef[] = [];
+  for (const raw of args.answers) {
+    if (!isJsonObject(raw)) {
+      return null;
+    }
+    const { kind, index, entry, cite } = raw;
+    const isWellFormed =
+      typeof kind === 'string' &&
+      isIndex(index) &&
+      isJsonObject(entry) &&
+      Object.hasOwn(raw, 'research') &&
+      typeof cite === 'string';
+    if (!isWellFormed) {
+      return null;
+    }
+    fills.push({ kind, index, entry, research: raw.research, cite });
+  }
+  return fills;
+}
+
 // The call's round_id, or null when it is missing or not a string.
 function readRoundId(args: unknown): string | null {
   return isJsonObject(args) && typeof args.round_id === 'string'
@@ -507,74 +566,218 @@ function partialAnswerText(left: number): string {
   );
 }
 
-// A RoundError as the tool's error: an item's text with its prefix, a call's
-// as its problem and detail alone, since `roundErrorText` names ask_round.
-function roundRefusal(
-  kinds: readonly MainItemKind[],
-  error: unknown,
-): ToolResult {
+// A RoundError's text for the tool's error: an item's text with its prefix,
+// a call's as its problem and detail alone, since `roundErrorText` names
+// ask_round. Throws `error` when it is no RoundError.
+function refusalText(kinds: readonly MainItemKind[], error: unknown): string {
   const roundError = roundErrorOf(error);
   if (roundError === null) {
     throw error;
   }
   if (roundError.path.at !== 'call') {
-    return errorResult(roundErrorText(kinds, roundError));
+    return roundErrorText(kinds, roundError);
   }
   const { problem, detail } = roundError;
-  return errorResult(detail === '' ? problem : `${problem} ${detail}`);
+  return detail === '' ? problem : `${problem} ${detail}`;
+}
+
+// A RoundError as the tool's error, worded by `refusalText`.
+function roundRefusal(
+  kinds: readonly MainItemKind[],
+  error: unknown,
+): ToolResult {
+  return errorResult(refusalText(kinds, error));
 }
 
 // The answers' entries under each kind's body key, refusing with a RoundError
-// an answer to a kind that takes none, to the app's repeat question, to an
-// item with a choice that approves an action, or that answers nothing.
+// an answer `itemsNamed` or `checkedAnswerEntry` refuses.
 function answerEntries(
   kinds: readonly MainItemKind[],
   round: Round,
   answers: readonly AnswerRef[],
 ): Record<string, unknown[]> {
   const entries: Record<string, unknown[]> = {};
-  for (const { entry, kind, item } of itemsNamed(
-    kinds,
-    round,
-    answers,
-    'answers',
-  )) {
-    const at: RoundErrorPath = {
-      at: 'item',
-      kind: kind.spec.id,
-      number: entry.index,
-    };
-    if (!kind.spec.answerable) {
-      throw new RoundError({ path: at, problem: 'takes no answer.' });
-    }
-    if (isRepeatQuestion(round, kind, entry.index)) {
-      throw new RoundError({
-        path: at,
-        problem: "is the app's repeat question, which only the user answers.",
-        detail: 'Leave it out of answers: it stays unanswered.',
-      });
-    }
-    if (approvesAnyChoice(kind, item, entry.index)) {
-      throw new RoundError({
-        path: at,
-        problem:
-          'has a choice that approves an action, so only the user may ' +
-          'answer it.',
-        detail: `Pass the round with ${ROUND_PASS_TOOL}, your pick as its recommend.`,
-      });
-    }
-    const built = answerEntryOf(entry);
-    const read = kind.readEntry(entry.index, built, item);
-    if (kind.status?.(kind.result(item, read)) === 'untouched') {
-      throw new RoundError({
-        path: at,
-        problem: 'answers nothing: pick a choice, or set not_applicable true.',
-      });
-    }
-    const key = kind.spec.bodyKey;
-    entries[key] = [...(entries[key] ?? []), built];
+  for (const named of itemsNamed(kinds, round, answers, 'answers')) {
+    const key = named.kind.spec.bodyKey;
+    entries[key] = [...(entries[key] ?? []), checkedAnswerEntry(round, named)];
   }
   return entries;
+}
+
+// The answer's entry with the reviewer's fields only, refusing with a
+// RoundError an answer to a kind that takes none, to the app's repeat
+// question, to an item with a choice that approves an action, or that answers
+// nothing.
+function checkedAnswerEntry(
+  round: Round,
+  named: NamedItem<AnswerRef>,
+): Record<string, unknown> {
+  const { entry, kind, item } = named;
+  const at: RoundErrorPath = {
+    at: 'item',
+    kind: kind.spec.id,
+    number: entry.index,
+  };
+  if (!kind.spec.answerable) {
+    throw new RoundError({ path: at, problem: 'takes no answer.' });
+  }
+  if (isRepeatQuestion(round, kind, entry.index)) {
+    throw new RoundError({
+      path: at,
+      problem: "is the app's repeat question, which only the user answers.",
+      detail: 'Leave it out of answers: it stays unanswered.',
+    });
+  }
+  if (approvesAnyChoice(kind, item, entry.index)) {
+    throw new RoundError({
+      path: at,
+      problem:
+        'has a choice that approves an action, so only the user may ' +
+        'answer it.',
+      detail: `Pass the round with ${ROUND_PASS_TOOL}, your pick as its recommend.`,
+    });
+  }
+  const built = answerEntryOf(entry);
+  const read = kind.readEntry(entry.index, built, item);
+  if (kind.status?.(kind.result(item, read)) === 'untouched') {
+    throw new RoundError({
+      path: at,
+      problem: 'answers nothing: pick a choice, or set not_applicable true.',
+    });
+  }
+  return built;
+}
+
+// The fills checked against the held answers `held` and their whole round
+// `whole`, or the refusal text of each fill refused: one `itemsNamed`
+// refuses, or `checkedFill`.
+function checkedFills(
+  kinds: readonly MainItemKind[],
+  held: HeldAgentAnswers<Round, FormBody>,
+  whole: AnsweredRound,
+  fills: readonly FillRef[],
+): { checked: CheckedFill[] } | { refusals: string[] } {
+  const named: FillRef[] = [];
+  const checked: CheckedFill[] = [];
+  const refusals: string[] = [];
+  for (const fill of fills) {
+    try {
+      // Named with the fills named before it, so a repeat of one is refused.
+      const [last] = itemsNamed(
+        kinds,
+        whole.round,
+        [...named, fill],
+        'answers',
+      ).slice(-1);
+      named.push(fill);
+      checked.push(checkedFill(held.form, whole, last as NamedItem<FillRef>));
+    } catch (error) {
+      refusals.push(refusalText(kinds, error));
+    }
+  }
+  return refusals.length > 0 ? { refusals } : { checked };
+}
+
+// The fill with its index in the held body and its research parsed, refusing
+// with a RoundError a fill on an item a returned round `shown` holds back, on
+// an item the user answered, one `checkedAnswerEntry` refuses, one whose
+// entry carries notes, one with a blank cite, or one whose research
+// `parseReviewResearch` refuses.
+function checkedFill(
+  shown: Round,
+  whole: AnsweredRound,
+  named: NamedItem<FillRef>,
+): CheckedFill {
+  const { entry: fill, kind, item } = named;
+  const at: RoundItemPath = {
+    at: 'item',
+    kind: kind.spec.id,
+    number: fill.index,
+  };
+  const heldIndex = shownItemIndex(shown, kind.spec.id, fill.index);
+  if (heldIndex === null) {
+    throw new RoundError({
+      path: at,
+      problem:
+        'was not returned to the user this time: its answer is held back ' +
+        'as the user gave it.',
+    });
+  }
+  const userEntry = bodyEntries(whole.body, kind)[fill.index - 1];
+  const userStatus = kind.status?.(kind.result(item, userEntry)) ?? 'untouched';
+  if (userStatus !== 'untouched') {
+    throw new RoundError({
+      path: at,
+      problem: "holds the user's answer, which you never change.",
+      detail: 'Leave it out of answers.',
+    });
+  }
+  if (Object.hasOwn(fill.entry, 'notes')) {
+    throw new RoundError({
+      path: at,
+      problem: 'sends entry.notes: your cite is the note the asking agent reads.',
+      detail: 'Leave notes out of entry.',
+    });
+  }
+  checkedAnswerEntry(whole.round, named);
+  if (fill.cite.trim() === '') {
+    throw new RoundError({ path: at, problem: 'has a blank cite.' });
+  }
+  const research = parseReviewResearch(fill.research, at);
+  return { fill, kind, heldIndex, research };
+}
+
+// The held answers `held` with each fill's pick in its item's entry, the
+// item's notes the user's note then the cite (the user's Don't ask press
+// kept), and the filled items listed at REVIEWER_FILLED_BODY_KEY, read for
+// the held round.
+function filledBody(
+  kinds: readonly MainItemKind[],
+  held: HeldAgentAnswers<Round, FormBody>,
+  checked: readonly CheckedFill[],
+): FormBody {
+  const body: Record<string, unknown> = {
+    ...readFormBody(kinds, held.form, held.body),
+  };
+  for (const { fill, kind, heldIndex } of checked) {
+    const key = kind.spec.bodyKey;
+    const entries = [...bodyEntries(body as FormBody, kind)];
+    const userEntry = entries[heldIndex - 1];
+    const userFields: Record<string, unknown> = isJsonObject(userEntry)
+      ? userEntry
+      : {};
+    const userNotes =
+      typeof userFields.notes === 'string' ? userFields.notes : '';
+    entries[heldIndex - 1] = {
+      ...userFields,
+      ...answerEntryOf(fill),
+      index: heldIndex,
+      notes: notesWithCite(userNotes, fill.cite.trim()),
+    };
+    body[key] = entries;
+  }
+  body[REVIEWER_FILLED_BODY_KEY] = checked.map(({ fill, heldIndex }) => ({
+    kind: fill.kind,
+    index: heldIndex,
+  }));
+  return readFormBody(kinds, held.form, body);
+}
+
+// The fill as the saved review records it: numbered as the saved body numbers
+// its item (sentItemIndex), its entry exactly as `body` holds it, with its
+// research.
+function fillReviewAnswer(
+  shown: Round,
+  body: FormBody,
+  checked: CheckedFill,
+): AgentFormReviewAnswer {
+  const { fill, kind, heldIndex, research } = checked;
+  return {
+    kind: fill.kind,
+    index: sentItemIndex(shown, fill.kind, heldIndex),
+    entry: bodyEntries(body, kind)[heldIndex - 1] as Record<string, unknown>,
+    research,
+  };
 }
 
 // The callouts with their text trimmed, refusing with a RoundError a callout
@@ -882,9 +1085,11 @@ function sentAnswerableCount(
 // else a form send-back with the reviewer's note, at most `MAX_SEND_BACKS` per
 // owner and heading as `formSendBacks` counts them; and on the user's answers
 // held for it: `release_round` sends them to the owner's waiting call
-// unchanged, and `return_round` shows the user only the items the reviewer
-// questions, each with its callout and the user's answer as its draft, the
-// rest held back with their answers (returnedRound). `pass_round`,
+// unchanged, or with its `answers` to items the user left blank, each marked
+// `settled_by: reviewer` with its cite as notes, refusing the whole call on
+// any item it may not fill; and `return_round` shows the user only the items
+// the reviewer questions, each with its callout and the user's answer as its
+// draft, the rest held back with their answers (returnedRound). `pass_round`,
 // `answer_round` and `send_back_round` each take a `research` entry per item
 // but a look sign-off and the app's repeat question, refuse a call that
 // leaves one out, and save each entry with the review. A round holding
@@ -1388,19 +1593,77 @@ export function createReviewTools(deps: {
     );
   };
 
-  const releaseRound = (callerId: string, args: unknown): ToolResult => {
+  // The release of `held` with the reviewer's `fills` for items the user left
+  // blank, refusing the whole call, every refused fill named, on a round
+  // holding a look sign-off or a user-only item, or on any refused fill.
+  const releaseFilled = (
+    caller: AgentSession,
+    roundId: string,
+    held: HeldAgentAnswers<Round, FormBody>,
+    fills: readonly FillRef[],
+    title: string,
+  ): ToolResult => {
+    const kinds = deps.kinds();
+    const whole = wholeOf(kinds, held.form, held.body);
+    const [firstLook] = roundLooks(kinds, whole.round).looks;
+    if (firstLook !== undefined) {
+      return errorResult(
+        `Round ${roundId} holds a look sign-off (question ${firstLook.index} ` +
+          `"${firstLook.title}"), which only the user may answer: call ` +
+          `${ROUND_RELEASE_TOOL} without answers, or ${ROUND_RETURN_TOOL}.`,
+      );
+    }
+    const [firstUserOnly] = userOnlyItemNames(kinds, whole.round);
+    if (firstUserOnly !== undefined) {
+      return errorResult(
+        `Round ${roundId} holds ${firstUserOnly}, which only the user may ` +
+          `answer: call ${ROUND_RELEASE_TOOL} without answers, or ` +
+          `${ROUND_RETURN_TOOL}.`,
+      );
+    }
+    const result = checkedFills(kinds, held, whole, fills);
+    if ('refusals' in result) {
+      return errorResult(
+        `${ROUND_RELEASE_TOOL} released nothing; round ${roundId}'s answers ` +
+          `stay held. ${result.refusals.join(' ')}`,
+      );
+    }
+    const body = filledBody(kinds, held, result.checked);
+    const review = reviewOf(
+      caller,
+      { items: [], note: '' },
+      result.checked.map((checked) =>
+        fillReviewAnswer(held.form, body, checked),
+      ),
+    );
+    if (service.releaseAnswersWith(roundId, body, review) === 'not-held') {
+      return errorResult(noAnswersText(roundId));
+    }
+    return textResult(
+      `Round ${roundId}'s answers went to "${title}"'s waiting call: your ` +
+        `answers to ${countOf(fills.length, 'item')}, marked settled_by: ` +
+        'reviewer with your cite as their notes, and the rest as the user ' +
+        'gave them.',
+    );
+  };
+
+  const releaseRound = (caller: AgentSession, args: unknown): ToolResult => {
     const roundId = readRoundId(args);
-    if (roundId === null) {
+    const fills = readFills(args);
+    if (roundId === null || fills === null) {
       return errorResult(RELEASE_ARGS_TEXT);
     }
-    const reached = reachAnswers(callerId, roundId);
+    const reached = reachAnswers(caller.id, roundId);
     if ('refusal' in reached) {
       return reached.refusal;
+    }
+    const title = ownerTitle(sessions, reached.answers.ownerSessionId);
+    if (fills.length > 0) {
+      return releaseFilled(caller, roundId, reached.answers, fills, title);
     }
     if (service.releaseAnswers(roundId) === 'not-held') {
       return errorResult(noAnswersText(roundId));
     }
-    const title = ownerTitle(sessions, reached.answers.ownerSessionId);
     return textResult(
       `Round ${roundId}'s answers went to "${title}"'s waiting call ` +
         'unchanged.',
@@ -1451,7 +1714,7 @@ export function createReviewTools(deps: {
       case ROUND_ANSWER_TOOL:
         return answerRound(caller, args);
       case ROUND_RELEASE_TOOL:
-        return releaseRound(caller.id, args);
+        return releaseRound(caller, args);
       case ROUND_RETURN_TOOL:
         return returnRound(caller.id, args);
       default:

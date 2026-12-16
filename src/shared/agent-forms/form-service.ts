@@ -2500,6 +2500,19 @@ export function createAgentFormService<Form, Body, Payload>(
       releaseSubmit(owned.session, owned.open, owned.held);
       return 'released';
     },
+    releaseAnswersWith: (formId, body, review) => {
+      const owned = heldSubmitUnlessDetached(formId);
+      if (owned === null) {
+        return 'not-held';
+      }
+      const { session, open } = owned;
+      session.store.reviewed(open.record, review);
+      releaseSubmit(session, open, {
+        ...owned.held,
+        body: session.type.readBody(open.form, body),
+      });
+      return 'released';
+    },
     returnAnswers: (formId, form, callouts) => {
       const owned = heldSubmitUnlessDetached(formId);
       if (owned === null) {

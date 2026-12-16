@@ -421,7 +421,9 @@ export function answersHandOffText(
           ]),
       ...hand.hookLines,
       `Next: call ${ROUND_RELEASE_TOOL} with round_id ${hand.roundId} to ` +
-        `send the answers on unchanged, or ${ROUND_RETURN_TOOL} with ` +
+        `send the answers on unchanged, ${ROUND_RELEASE_TOOL} with answers ` +
+        'for items the user left blank and handed to you in a note, or ' +
+        `${ROUND_RETURN_TOOL} with ` +
         `round_id ${hand.roundId} and one callout per item you question.`,
     ].join('\n');
   const full = write([
