@@ -2677,6 +2677,25 @@ describe('managersMainPart', () => {
     expect(part.picks).toEqual([['w', 'model', 'opus']]);
   });
 
+  // Breaks if the command is not wired, refuses a caller that is no manager, or picks on a row that is no manager.
+  it('setManagerModel_RunsFromAnyCaller', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      file: JSON.stringify(LINKED),
+    });
+    await flush();
+    publishChat(part, { m: BOTH_ROLES, w: BOTH_ROLES });
+    const run = (manager: string) =>
+      part.harness.started().commands.setManagerModel({
+        arg: { manager, model: 'opus', effort: '' },
+      });
+
+    expect(() => run('w')).toThrow('w is not a manager');
+    await run('m');
+
+    expect(part.picks).toEqual([['m', 'model', 'opus']]);
+  });
+
   // Breaks if the command is not wired, works on other state than the real links, closes or retitles the wrong row, or
   // leaves the worker with the closed manager, so its close releases it.
   it('takeOver_RunsFromTheManagersCommands', async () => {
@@ -2888,7 +2907,7 @@ describe('managersMainPart', () => {
       given: 'a plain row tagged',
       run: (part) => part.call('toggleManager', 'p'),
       picks: [
-        ['p', 'model', 'fable'],
+        ['p', 'model', 'opus'],
         ['p', 'effort', 'medium'],
       ],
     },
@@ -2932,7 +2951,7 @@ describe('managersMainPart', () => {
       picks: [],
       publish: 'live',
       picksAfterPublish: [
-        ['p', 'model', 'fable'],
+        ['p', 'model', 'opus'],
         ['p', 'effort', 'medium'],
       ],
     },
@@ -3197,7 +3216,7 @@ describe('managersMainPart', () => {
         ended: {},
       },
       picks: [
-        ['p', 'model', 'fable'],
+        ['p', 'model', 'opus'],
         ['p', 'effort', 'medium'],
       ],
     });
@@ -3403,7 +3422,7 @@ describe('managersMainPart', () => {
       role: 'worker',
       toggle: true,
       picks: [
-        ['n', 'model', 'fable'],
+        ['n', 'model', 'opus'],
         ['n', 'effort', 'medium'],
       ],
     },

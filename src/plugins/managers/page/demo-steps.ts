@@ -85,8 +85,8 @@ function sampleInitiatives(
     sampleInitiative('I52', 'Retro build: stop-hook check', 'offered', {
       waits: [{ kind: 'pick', text: null }],
       origin: {
-        ledger: 'agent-learning',
-        id: cardIdOf('agent-learning', 'I12'),
+        ledger: 'software-factory',
+        id: cardIdOf('software-factory', 'I12'),
         words: 'check the stop hook in the retro build',
       },
     }),

@@ -15,7 +15,7 @@
 - **Decisions** — what was settled, and why.
 - **Out of scope** — what this work leaves alone.
 
-Status: built in `hill-climb`.
+Status: built in `software-factory`.
 
 ## Intent
 

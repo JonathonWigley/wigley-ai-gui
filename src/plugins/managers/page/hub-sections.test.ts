@@ -451,7 +451,7 @@ describe('createHubSections', () => {
     {
       case: "the from line names the origin's manager, else its ledger, over the waits text",
       world: worldOf({
-        managerTitles: new Map([['agent-learning', 'Agent Learning']]),
+        managerTitles: new Map([['software-factory', 'Software Factory']]),
         initiatives: new Map([
           [
             'm1',
@@ -459,8 +459,8 @@ describe('createHubSections', () => {
               initiative('I1', 'offered', {
                 ...waiting('pick', 'before the retro'),
                 origin: {
-                  ledger: 'agent-learning',
-                  id: 'agent-learning/I7',
+                  ledger: 'software-factory',
+                  id: 'software-factory/I7',
                   words: 'w',
                 },
               }),
@@ -481,7 +481,7 @@ describe('createHubSections', () => {
               body: [
                 'head Needs you 2',
                 'card I1 ask I1 [Pick now or backlog] (ask I1)',
-                'from Agent Learning',
+                'from Software Factory',
                 'line before the retro',
                 'card I2 ask I2 [Pick now or backlog] (ask I2)',
                 'from builds',

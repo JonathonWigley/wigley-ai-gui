@@ -1077,13 +1077,13 @@ describe('managersPagePart', () => {
       workers: {},
       ended: {},
     });
-    test.domains.set('m2', ['agent-learning']);
+    test.domains.set('m2', ['software-factory']);
     test.initiatives.set('m1', [
       initiative('a', 'offered', null, [], {
         waits: [{ kind: 'pick', text: null }],
         origin: {
-          ledger: 'agent-learning',
-          id: 'agent-learning/I7',
+          ledger: 'software-factory',
+          id: 'software-factory/I7',
           words: 'w',
         },
       }),
@@ -1095,13 +1095,13 @@ describe('managersPagePart', () => {
     const lines = [fromText()];
     test.domains.set('m2', []);
     lines.push(fromText());
-    test.domains.set('m2', ['agent-learning']);
-    test.domains.set('m1', ['managers', 'agent-learning']);
+    test.domains.set('m2', ['software-factory']);
+    test.domains.set('m1', ['managers', 'software-factory']);
     lines.push(fromText());
 
     expect(lines).toEqual([
       ['from Alpha'],
-      ['from agent-learning'],
+      ['from software-factory'],
       ['from Docs'],
     ]);
   });

@@ -16,6 +16,18 @@ changes for the user.
 - A worker's result reaches its manager after the worker's stop, with that stop's facts and flags and the manager's follow-up cards not yet started; a stop that has not landed within 60 seconds is reported as such.
 - The manager rules route form notes, fill blank items on `release_round`, read the stop under a result and rank follow-ups as intake cards.
 
+## 1.95.0 — 2026-12-16
+
+### Added
+
+- The command `managers.setManagerModel` sets the model and effort of any manager row from any session, so a manager's model can be changed without its own picker.
+
+## 1.94.0 — 2026-12-16
+
+### Changed
+
+- The `managers.model` setting defaults to Opus, so a session tagged a manager takes Opus unless the setting says otherwise.
+
 ## 1.93.0 — 2026-12-15
 
 ### Changed

@@ -806,12 +806,12 @@ unlink. The pinned rules are `agent-plugin/rules/manager.md` § Moving a worker 
 
 ## Model and effort
 
-A manager runs on its own model and effort: the settings `managers.model` (default `fable`, the value of the Fable choice in a Claude session's model picker) and
+A manager runs on its own model and effort: the settings `managers.model` (default `opus`, the value of the Opus choice in a Claude session's model picker) and
 `managers.effort` (default `medium`). Tagging a session, running or not, sets its model and effort controls to them
 through chat's per-session controls, as the user's own pick would, so a running session takes them on its next turn.
 A session with no controls yet (never started, resumed from the session host, or still attaching) takes them when
 its process first reports its controls; that waiting pick is not saved, so a relaunch before then drops it. When a
-process's model choices hold no `fable`, the tag leaves the model as it is and logs why; the user then sets
+process's model choices hold no `opus`, the tag leaves the model as it is and logs why; the user then sets
 `managers.model` to one of its values. The user then changes them per manager with the normal pickers; the row keeps
 them. Untagging leaves them as they are. A session `start_session` started with a `model` or `effort` keeps the one it
 named at its tag: chat's `sessionOpened` carries the launch's picks (`launchPicks`), and the tag skips each role whose
@@ -821,7 +821,8 @@ Workers start on the profile's default unless the manager names `model` and `eff
 changes a running worker's with the main command `managers.setWorkerModel` `{ worker, model, effort }` (`''` leaves
 one as it is), run from the worker's own manager's session: it checks each value against the worker's picker when its
 controls are known, then picks them as the tag does, waiting for a running turn to end or for the controls to come.
-That wait holds whether or not the row is a manager.
+That wait holds whether or not the row is a manager. The main command `managers.setManagerModel` `{ manager, model,
+effort }` does the same for a manager row, from any caller, and refuses a row that is no manager.
 
 ## Worker stop events
 

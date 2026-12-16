@@ -3,7 +3,11 @@ import type { SessionControl } from '../../../contracts/agent';
 import type { KeyedSlotReader } from '../../../contracts/state';
 import type { ManagersState } from '../contract';
 import type { ModelAndEffort } from './manager-controls';
-import { setWorkerModel, type SetWorkerModelArg } from './set-worker-model';
+import {
+  setManagerModel,
+  setWorkerModel,
+  type SetWorkerModelArg,
+} from './set-worker-model';
 
 function control(id: string, role: string, values: string[]): SessionControl {
   return {
@@ -133,5 +137,60 @@ describe('setWorkerModel', () => {
     }
     run();
     expect(sets).toEqual([['row-w', row.set]]);
+  });
+});
+
+describe('setManagerModel', () => {
+  const MANAGERS_STATE = {
+    managers: { 'row-w': { answersForms: false } },
+    workers: {},
+  } as unknown as ManagersState;
+
+  // Breaks if a non-manager row takes a manager pick, a caller is required, or a typo reaches the picker.
+  it.each<{
+    given: string;
+    manager: string;
+    model: string;
+    set?: ModelAndEffort;
+    error?: string;
+  }>([
+    {
+      given: 'a manager row and a model of its picker',
+      manager: 'row-w',
+      model: 'opus',
+      set: { model: 'opus', effort: 'low' },
+    },
+    {
+      given: 'a row that is no manager',
+      manager: 'row-x',
+      model: 'opus',
+      error: 'managers.setManagerModel: row-x is not a manager',
+    },
+    {
+      given: 'a model its picker lacks',
+      manager: 'row-w',
+      model: 'gpt',
+      error: 'unknown model "gpt". Choices: opus, sonnet.',
+    },
+  ])('setManagerModel_ChecksThenSets: $given', (row) => {
+    const sets: [string, ModelAndEffort][] = [];
+    const run = () =>
+      setManagerModel(
+        {
+          state: () => MANAGERS_STATE,
+          controls: controlsReader(CONTROLS),
+          isHeld: () => true,
+          set: (rowId, values) => sets.push([rowId, values]),
+        },
+        { arg: { manager: row.manager, model: row.model, effort: 'low' } },
+      );
+
+    if (row.error !== undefined) {
+      expect(run).toThrow(row.error);
+      expect(sets).toEqual([]);
+      return;
+    }
+    run();
+    expect(sets).toEqual([[row.manager, row.set]]);
   });
 });
