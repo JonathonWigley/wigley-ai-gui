@@ -160,3 +160,31 @@ Review base: <sha, written by wigley:make at preflight>
 ### Rulings
 ### Review rounds
 ### Test gate
+
+## Hand-off
+
+The cold read (two reviewers) and the premise check (one reader per code task, plus a re-check of every row that came
+back false) found these gaps; each is closed in the task named.
+
+- 01: the hook drops its `reply` field, which nothing reads now; a `copy` receipt counts, as before; the managers
+  `turnStarted` handler reads `turn`. The `delivered`-before-Stop ordering is proved live in 06 step 3.
+- 02: `scripts/check-layers.mts` joins Files (the moved test's exemption); `close` is in the `ResultCards.result`
+  signature; the install card opens with `close` false with no card needed; `closesCards`' first-word rule and exact
+  label match are pinned; new test rows for partial-with-install, unpushed and `close: false`; the case-variant
+  `installNeededOf` row is rewritten; design.md's completion passages are listed by grep.
+- 03: a failed join-time read retries; refreshes of one root apply in call order; a refresh catches its own error so
+  `track` logs nothing; `SessionFactsDeps.git` picks `worktrees` and `isAncestor`; the restart claim is corrected and
+  its window accepted; test rows for a rewound branch, detached HEAD, a throwing fallback, `since`, a rejecting `stat`
+  and the stop-gate effect.
+- 04: rung raised to deep; `resultHeard`'s order is pinned (02's close-rule return, then the fresh read, then the
+  empty-cards return); a hand unlink is written back until the row closes (accepted); the ledger-read test rows match
+  the watch, which never rejects; existing launch-check rows gain a card; rows for hand-only links, the route gate and
+  a closed row.
+- 05: owns 03's and 04's CHANGELOG, design.md and AGENTS.md lines, and `docs/features/worker-stop-gates/design.md`.
+
+Known before make: `npm run lint` fails at the base on formatting in 8 files from `mgr-retro-1216` (forms/main
+`review-tools.ts`, `review.test.ts`, `round.ts`, `start.test.ts`; managers/main `capture.test.ts`, `result-hold.ts`,
+`result-hold.test.ts`, `stop-reports.test.ts`). They are that branch's; make treats them as known unless that branch
+fixes them first. `npm run typecheck` passes at the base.
+
+No premise is left unverifiable.
