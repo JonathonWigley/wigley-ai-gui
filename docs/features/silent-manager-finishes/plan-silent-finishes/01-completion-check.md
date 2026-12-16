@@ -1,6 +1,6 @@
 # 01 — Completion check: send back a manager turn that took in a finished result and told the user nothing
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses the Stop hook timing of chat (turn numbers, mail-only turns), mailbox (delivered receipts of held results) and managers
 Wave: 1 · Depends on: none
@@ -180,3 +180,5 @@ Commit:    one commit for the group
 | the branch sits on `mgr-retro-1216`'s code (`9fb08c427`); its later docs-only tip commit is rebased in by the main agent at a clean tree | wigley-ai-gui@silent-finishes | tree | holds | `docs/features/silent-manager-finishes/plan-silent-finishes/plan.md` 51–53; `git merge-base --is-ancestor mgr-retro-1216 d2afb1f2a` exits 1: `mgr-retro-1216` is at `201436e94`, merge-base `9fb08c427`; the one missing commit adds a line to `docs/features/manager-retro-fixes/plan-mgr-retro-1216/plan.md` only, and plan.md 52–53 says to rebase onto the moved tip first |
 
 ## Proof
+
+Commit b503fd3db · proof: diff read: every Produces present; wave 1 typecheck passed · concerns: managers manifest.ts header comment does not name the completion check; hook.py duplicates hook_client logic (a once option on run_stop_hook would remove it); the held receipt's state clause has no isolating test; CHANGELOG line 126 in an old release section still says the completion check was replaced (left as history)

@@ -1,6 +1,6 @@
 # 03 — Removed worktree pushed state
 
-Status: in progress
+Status: done
 Type: Task
 Rung: deep · crosses the session's async check-run recordings and git state that a worker removes mid-turn; a wrong guess closes cards on unpushed commits
 Wave: 1 · Depends on: none
@@ -197,3 +197,5 @@ Commit:    one commit for the group
 | The fake `recorded` results in `session-facts.test.ts` that list `{ root, firstHead }` are two; `check-runs.test.ts` needs no such change | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/checks/main/session-facts.test.ts` 312 and 385 are the only `roots: [` lines; `src/plugins/checks/main/check-runs.test.ts` has no `firstHead` |
 
 ## Proof
+
+Commit 697a01ec2 · proof: diff read: SessionRoot mainClone/lastHead/lastBranch and SessionFactsDeps.files present; wave 1 typecheck passed · concerns: a main-tree root whose join read failed is re-read (2 failing git spawns) on every settled Bash call until forget; worker-stop-gates design.md § Worker facts and AGENTS.md checks/ entry now untrue for a removed worktree (task 05); lines hand-formatted, oxfmt --check may want layout changes
