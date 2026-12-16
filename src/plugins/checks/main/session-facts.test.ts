@@ -455,6 +455,7 @@ describe('createSessionFacts', () => {
     const entries = store.publish(chatEntriesSlot);
     const runs = createCheckRuns({
       git,
+      files: foldersThere,
       entries: store.read(chatEntriesSlot, 'checks'),
       paths: posixPaths,
       homeDir: '/home/u',
@@ -827,6 +828,7 @@ describe('createSessionFacts over real clones', () => {
     store.publish(chatEntriesSlot);
     const runs = createCheckRuns({
       git,
+      files,
       entries: store.read(chatEntriesSlot, 'checks'),
       paths,
       homeDir: tmpdir(),

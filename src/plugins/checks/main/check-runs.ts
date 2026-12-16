@@ -1,5 +1,6 @@
 import type { ChatEntry } from '../../../contracts/agent';
 import type { CheckCommand } from '../../../contracts/contributions';
+import type { Files } from '../../../contracts/files';
 import type { Git } from '../../../contracts/git';
 import type { PluginLog } from '../../../contracts/log';
 import type { Paths } from '../../../contracts/paths';
@@ -65,6 +66,8 @@ export interface CheckRunsDeps {
     | 'resolveCommit'
     | 'worktrees'
   >;
+  // Tells a removed root's failed read from any other.
+  files: Pick<Files, 'stat'>;
   entries: ListSlotReader<ChatEntry>;
   paths: Pick<
     Paths,
@@ -91,7 +94,7 @@ export interface CheckRuns {
 
 // A root, the order of the first event that named it, and its last good live
 // read (`SessionRoot`), read at its join and again at each settled Bash call
-// until a read finds it a main tree.
+// until it is finished.
 interface RootRecord {
   readonly root: string;
   firstHead: string | null;
@@ -99,7 +102,9 @@ interface RootRecord {
   mainClone: string | null;
   lastHead: string | null;
   lastBranch: string | null;
-  isMainTree: boolean;
+  // A read found a main tree, or a read after a good one rejected with the
+  // root's folder gone: no later read can change its live state.
+  isFinished: boolean;
   // The root's latest live read, which the next one waits on.
   liveRead: Promise<void>;
 }
@@ -155,8 +160,9 @@ interface LocatedMatch {
 // keeps its last good live read: its main clone when it is a linked worktree,
 // and its HEAD and branch. The read runs when the root joins and again at
 // every settled Bash call of the session, whatever its command, until a read
-// finds the root a main tree; a read that fails or finds no HEAD keeps the
-// values before it. Only `sessionOpened` starts a session's record, which
+// finds the root a main tree, or a read after a good one fails with the root's
+// folder gone; a read that fails or finds no HEAD keeps the values before it,
+// and a failed read is logged unless the folder is gone. Only `sessionOpened` starts a session's record, which
 // lives in memory: an event for a session never opened, or forgotten, is
 // dropped, so a session chat opened before this plugin started has no record.
 export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
@@ -183,17 +189,23 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
 
   // The record is held, not looked up again, so a session forgotten
   // meanwhile takes none of the work.
+  const hold = (record: SessionRecord, recording: Promise<void>): void => {
+    record.pending.add(recording);
+    void recording.finally(() => record.pending.delete(recording));
+  };
+
   const track = (
     sessionId: string,
     record: SessionRecord,
     failure: string,
     work: () => Promise<void>,
   ): void => {
-    const recording = work().catch((error: unknown) => {
-      log(`${sessionId}: ${failure}: ${errorText(error)}`);
-    });
-    record.pending.add(recording);
-    void recording.finally(() => record.pending.delete(recording));
+    hold(
+      record,
+      work().catch((error: unknown) => {
+        log(`${sessionId}: ${failure}: ${errorText(error)}`);
+      }),
+    );
   };
 
   const joinFolder = (
@@ -219,10 +231,8 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
     record.liveCalls.delete(toolUseId);
     record.doneCalls.add(toolUseId);
     for (const known of record.roots.values()) {
-      if (!known.isMainTree) {
-        track(sessionId, record, `live state of ${known.root} not read`, () =>
-          readLiveState(deps, known),
-        );
+      if (!known.isFinished) {
+        hold(record, readLiveState(deps, known));
       }
     }
     const command = bashCommandOf(input);
@@ -400,7 +410,7 @@ export function createCheckRuns(deps: CheckRunsDeps): CheckRuns {
 // Adds `root` to the session's roots with the HEAD it has now, then reads its
 // live state; a root already there keeps its HEAD and takes the earlier order.
 async function joinRoot(
-  deps: Pick<CheckRunsDeps, 'git' | 'paths'>,
+  deps: Pick<CheckRunsDeps, 'git' | 'paths' | 'files' | 'log'>,
   record: SessionRecord,
   root: string,
   order: number,
@@ -417,7 +427,7 @@ async function joinRoot(
     mainClone: null,
     lastHead: null,
     lastBranch: null,
-    isMainTree: false,
+    isFinished: false,
     liveRead: Promise.resolve(),
   };
   record.roots.set(root, joined);
@@ -428,9 +438,12 @@ async function joinRoot(
 // Reads the root's live state once its previous read is done, so reads apply
 // in call order. Never rejects: a read that fails, or finds no HEAD, keeps the
 // values before it, so the read in the call that removes a worktree's folder
-// leaves the last good one.
+// leaves the last good one. A failed read is logged while the folder is there;
+// with the folder gone it is silent, and finishes a root that had a good read,
+// so a removed worktree is not read again. A root with no good read yet keeps
+// being read, since its folder may come back.
 function readLiveState(
-  deps: Pick<CheckRunsDeps, 'git' | 'paths'>,
+  deps: Pick<CheckRunsDeps, 'git' | 'paths' | 'files' | 'log'>,
   known: RootRecord,
 ): Promise<void> {
   const read = known.liveRead.then(async () => {
@@ -447,18 +460,35 @@ function readLiveState(
         mainTree !== null && !deps.paths.samePath(mainTree, known.root)
           ? mainTree
           : null;
-      known.isMainTree = mainClone === null;
+      known.isFinished = mainClone === null;
       if (head !== null) {
         known.mainClone = mainClone;
         known.lastHead = head;
         known.lastBranch = own?.branch ?? null;
       }
-    } catch {
-      // Kept as they were: no log line, since a removed worktree fails here.
+    } catch (error) {
+      if (!(await isFolderGone(deps.files, known.root))) {
+        deps.log(`live state of ${known.root} not read: ${errorText(error)}`);
+      } else if (known.lastHead !== null) {
+        known.isFinished = true;
+      }
     }
   });
   known.liveRead = read;
   return read;
+}
+
+// True only when nothing is at `root`; a stat that fails tells nothing. A git
+// exit code cannot tell: git exits 128 for a missing folder and other faults.
+async function isFolderGone(
+  files: CheckRunsDeps['files'],
+  root: string,
+): Promise<boolean> {
+  try {
+    return (await files.stat(root)) === null;
+  } catch {
+    return false;
+  }
 }
 
 // Each segment of `command` that runs a check command applying to the clone

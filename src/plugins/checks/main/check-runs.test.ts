@@ -70,8 +70,14 @@ const fakeGit: CheckRunsDeps['git'] = {
       : [{ path: root, branch: 'main', isMain: true }],
 };
 
+// Every folder is there.
+const foldersThere: CheckRunsDeps['files'] = {
+  stat: async () => ({ isFolder: true, isLink: false }),
+};
+
 interface SetUpOptions {
   git?: CheckRunsDeps['git'];
+  files?: CheckRunsDeps['files'];
   folder?: string;
 }
 
@@ -96,6 +102,7 @@ function setUp(commands: readonly CheckCommand[], options: SetUpOptions = {}) {
   const logs: string[] = [];
   const runs = createCheckRuns({
     git: options.git ?? fakeGit,
+    files: options.files ?? foldersThere,
     entries: store.read(chatEntriesSlot, 'checks'),
     paths: posixPaths,
     homeDir: '/home/u',
@@ -426,16 +433,26 @@ describe('createCheckRuns', () => {
   });
 
   // Breaks when a root's live state is not read at its join or at a settled
-  // call, a failed or HEAD-less read overwrites the last good one or logs, a
-  // failed join read is never read again, or a main tree is read again.
+  // call, a failed or HEAD-less read overwrites the last good one, a failed
+  // read with the folder there goes unlogged or one with it gone logs, a
+  // failed join read is never read again, a main tree is read again, or a
+  // removed root that had a good read is read again.
   it.each<{
     given: string;
     folder: string;
     joinReadFails?: boolean;
-    // The git state a Bash call settles in after the join; no call when absent.
-    call?: { head: string | null; readFails?: boolean };
+    joinFolderGone?: boolean;
+    // The git state Bash calls settle in after the join, one call unless
+    // `calls` says; no call when absent.
+    call?: {
+      head: string | null;
+      readFails?: boolean;
+      folderGone?: boolean;
+      calls?: number;
+    };
     expected: Pick<SessionRoot, 'mainClone' | 'lastBranch' | 'lastHead'>;
     worktreeReads: number;
+    logged?: string[];
   }>([
     {
       given: 'a linked worktree at its join',
@@ -451,9 +468,19 @@ describe('createCheckRuns', () => {
       worktreeReads: 2,
     },
     {
-      given: 'a read that rejects',
+      given: 'a read that rejects with the folder there',
       folder: LINKED,
       call: { head: 'head-2', readFails: true },
+      expected: { mainClone: APP, lastBranch: 'feat', lastHead: 'head-1' },
+      worktreeReads: 2,
+      logged: [
+        `live state of ${LINKED} not read: git worktree list exited 128`,
+      ],
+    },
+    {
+      given: 'a read that rejects with the folder gone, then another Bash call',
+      folder: LINKED,
+      call: { head: null, readFails: true, folderGone: true, calls: 2 },
       expected: { mainClone: APP, lastBranch: 'feat', lastHead: 'head-1' },
       worktreeReads: 2,
     },
@@ -471,6 +498,19 @@ describe('createCheckRuns', () => {
       call: { head: 'head-1' },
       expected: { mainClone: APP, lastBranch: 'feat', lastHead: 'head-1' },
       worktreeReads: 2,
+      logged: [
+        `live state of ${LINKED} not read: git worktree list exited 128`,
+      ],
+    },
+    {
+      given:
+        'a linked worktree whose join read rejected with the folder gone, then a Bash call',
+      folder: LINKED,
+      joinReadFails: true,
+      joinFolderGone: true,
+      call: { head: 'head-1' },
+      expected: { mainClone: APP, lastBranch: 'feat', lastHead: 'head-1' },
+      worktreeReads: 2,
     },
     {
       given: 'a main tree, then a Bash call',
@@ -481,8 +521,20 @@ describe('createCheckRuns', () => {
     },
   ])(
     "keeps a root's last good live read: $given",
-    async ({ folder, joinReadFails, call, expected, worktreeReads }) => {
-      const live = { head: 'head-1' as string | null, readFails: false };
+    async ({
+      folder,
+      joinReadFails,
+      joinFolderGone,
+      call,
+      expected,
+      worktreeReads,
+      logged = [],
+    }) => {
+      const live = {
+        head: 'head-1' as string | null,
+        readFails: false,
+        folderGone: false,
+      };
       let reads = 0;
       const git: CheckRunsDeps['git'] = {
         ...fakeGit,
@@ -495,13 +547,22 @@ describe('createCheckRuns', () => {
           return fakeGit.worktrees(root);
         },
       };
+      const files: CheckRunsDeps['files'] = {
+        stat: async () =>
+          live.folderGone ? null : { isFolder: true, isLink: false },
+      };
       live.readFails = joinReadFails === true;
-      const { runs, runCall, logs } = setUp(COMMANDS, { git, folder });
+      live.folderGone = joinFolderGone === true;
+      const { runs, runCall, logs } = setUp(COMMANDS, { git, files, folder });
       await runs.recorded(SESSION);
       if (call !== undefined) {
         live.head = call.head;
         live.readFails = call.readFails === true;
-        runCall(1, 'ls');
+        live.folderGone = call.folderGone === true;
+        for (let n = 1; n <= (call.calls ?? 1); n += 1) {
+          runCall(n, 'ls');
+          await runs.recorded(SESSION);
+        }
       }
 
       const { roots } = await runs.recorded(SESSION);
@@ -510,7 +571,7 @@ describe('createCheckRuns', () => {
         { root: folder, firstHead: 'head-1', ...expected },
       ]);
       expect(reads).toBe(worktreeReads);
-      expect(logs).toEqual([]);
+      expect(logs).toEqual(logged);
     },
   );
 
