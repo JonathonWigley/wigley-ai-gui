@@ -855,9 +855,10 @@ export function savedBodyOf(
 // A saved body, in the index space of the round the agent sent, read for the
 // shown `round`: every entry carrying `settled_by`, and every entry of an item
 // `round` settles, dropped (so a reviewer's settle never shows as a filled
-// pick), the list of items a reviewer answered dropped, and the rest moved to
-// their shown indexes. A returned round reads it for its whole round, then
-// keeps the entries of the items it shows.
+// pick), each item a reviewer answered for the user as the user left it
+// (asTheUserLeftIt) and their list dropped, and the rest moved to their shown
+// indexes. A returned round reads it for its whole round, then keeps the
+// entries of the items it shows.
 export function shownBodyOf(
   kinds: readonly MainItemKind[],
   round: Round,
@@ -874,6 +875,11 @@ export function shownBodyOf(
     string,
     unknown
   > = raw;
+  const filled = new Set(
+    entriesOf(raw[REVIEWER_FILLED_BODY_KEY]).map(
+      (each) => `${String(each.kind)} ${each.index}`,
+    ),
+  );
   for (const kind of kinds) {
     const { id, bodyKey } = kind.spec;
     const indexes = settledIndexesOf(settled, id);
@@ -882,7 +888,11 @@ export function shownBodyOf(
         return [];
       }
       const index = shownIndexOf(indexes, entry.index);
-      return index === null ? [] : [{ ...entry, index }];
+      if (index === null) {
+        return [];
+      }
+      const isFilled = filled.has(`${id} ${entry.index}`);
+      return [{ ...(isFilled ? asTheUserLeftIt(entry) : entry), index }];
     });
   }
   const questionIndexes = settledIndexesOf(
@@ -897,6 +907,19 @@ export function shownBodyOf(
     },
   );
   return readFormBody(kinds, round, shown);
+}
+
+// The saved entry of an item a reviewer answered for the user, as the user
+// left it: no pick, the user's own note with the reviewer's cite line
+// (notesWithCite) taken off, and the user's Don't ask press.
+function asTheUserLeftIt(entry: JsonObject): JsonObject {
+  const notes = typeof entry.notes === 'string' ? entry.notes : '';
+  const citeLine = notes.lastIndexOf('\n');
+  return {
+    notes: citeLine < 0 ? '' : notes.slice(0, citeLine),
+    dont_ask: entry.dont_ask ?? false,
+    dont_ask_reason: entry.dont_ask_reason ?? '',
+  };
 }
 
 // The body entries of `list` with an integer `index`; [] for anything but a

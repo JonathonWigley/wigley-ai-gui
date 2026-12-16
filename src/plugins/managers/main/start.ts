@@ -22,6 +22,7 @@ import {
   formsCardsSlot,
   formsHeldSlot,
   formsMainKey,
+  type FormsMainEvents,
 } from '../../forms/contract';
 import {
   type MailboxMainEvents,
@@ -70,7 +71,7 @@ import layoutTypes from '../layouts/layout.d.ts?raw';
 import { managersManifest } from '../manifest';
 import { AGENT_GUARD_HOOK, createAgentGuard } from './agent-guard';
 import { createBoardWriter } from './board-writer';
-import { createCapture } from './capture';
+import { createCapture, formNotesManager, formNotesText } from './capture';
 import {
   type BoardEvent,
   cardChangesOf,
@@ -164,7 +165,8 @@ type ManagersApi = MainApi<
   ManagersMainEvents,
   QualifiedEvents<'chat', ChatMainEvents> &
     QualifiedEvents<'sessions', SessionsMainEvents> &
-    QualifiedEvents<'mailbox', MailboxMainEvents>
+    QualifiedEvents<'mailbox', MailboxMainEvents> &
+    QualifiedEvents<'forms', FormsMainEvents>
 >;
 
 type ManagersMethod = keyof ManagersChannel['invoke'] & string;
@@ -1603,6 +1605,13 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     });
     api.events.on('chat.typedSent', ({ sessionId, text, images }) => {
       void capture.typed(sessionId, text, images);
+    });
+    // Forms publishes before it hands the answers on, so the capture joins the manager's settle wait before it wakes.
+    api.events.on('forms.notesSubmitted', (event) => {
+      const manager = formNotesManager(event, isRealManager);
+      if (manager !== null) {
+        capture.formNotes(manager, formNotesText(event), event.roundId);
+      }
     });
     // A fresh read of the cards in a real manager's own ledgers, root first; `[]` for a manager with no ledger.
     const freshDomainCardsOf = async (

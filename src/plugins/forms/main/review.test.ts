@@ -38,7 +38,7 @@ import {
   handOffText,
   ownerTitle,
 } from './review';
-import { parseRound } from './round';
+import { parseRound, returnedRound, settledRound } from './round';
 
 useBuiltInFindingOrigins();
 
@@ -977,7 +977,8 @@ interface ReviewHoldOptions {
 
 // A review hold over one route from OWNER to PRESENT_IN, over `service`'s
 // holds, settling as `options` says; `requests` records each hand-off's mail,
-// `copies` each answer copy's session and text, `moveTo` moves the route, and
+// `copies` each answer copy's session and text, `events` each published event
+// with the hand-offs sent before it, `moveTo` moves the route, and
 // `startTurn` fires chat's `turnStarted` for a row.
 function reviewHoldOf(
   service: Partial<AgentFormHolds<Round, FormBody>>,
@@ -1001,6 +1002,7 @@ function reviewHoldOf(
   };
   const presenter = options.presenter ?? { routed: true, running: false };
   const copies: { sessionId: string; text: string }[] = [];
+  const events: { event: string; data: unknown; requestsSent: number }[] = [];
   const logs: string[] = [];
   const turnListeners: ((sessionId: string, turn: number) => void)[] = [];
   let route: PresenterRoute = {
@@ -1067,6 +1069,9 @@ function reviewHoldOf(
       turnListeners.push(listener);
       return { dispose() {} };
     },
+    emit: (event, data) => {
+      events.push({ event, data, requestsSent: requests.length });
+    },
     log: (message) => logs.push(message),
   });
   const holdRound = (
@@ -1096,6 +1101,7 @@ function reviewHoldOf(
     held,
     requests,
     copies,
+    events,
     logs,
     holdRound,
     holdAnswers,
@@ -1671,4 +1677,217 @@ describe('createReviewHold', () => {
     expect(reads).toEqual([]);
     expect(hold.requests.map(({ to }) => to)).toEqual([[PRESENT_IN]]);
   });
+
+  // Breaks if a submit's notes go unpublished on any of the three paths, go
+  // after the hand-off, name the wrong rows or heading, are labelled, ordered
+  // or numbered wrong, carry a held-back or reviewer-settled item's note, or
+  // publish on a submit with no note, a cancel or a draft.
+  it.each<{
+    case: string;
+    presenterRowId: string;
+    profiled?: boolean;
+    holdsOnSubmit?: boolean;
+    form: () => Round;
+    end: 'submit' | 'cancelled' | 'cancel' | 'draft';
+    body: FormBody;
+    notes: { label: string; text: string }[] | null;
+  }>([
+    {
+      case: "a manager's own form",
+      presenterRowId: OWNER,
+      form: () => roundOf({ questions: [question()] }),
+      end: 'submit',
+      body: body([answer({ choice: 1, notes: 'Name it after the file.' })]),
+      notes: [{ label: 'Question 1 "Name"', text: 'Name it after the file.' }],
+    },
+    {
+      case: 'a held worker form: every kind, labelled in kind then item order',
+      presenterRowId: PRESENT_IN,
+      holdsOnSubmit: true,
+      form: () =>
+        roundOf({
+          questions: [question({ title: 'A' }), question({ title: 'B' })],
+          findings: [finding()],
+          memory_reviews: [memoryReview()],
+        }),
+      end: 'submit',
+      body: {
+        ...body(
+          [answer({ index: 1, choice: 1 }), answer({ index: 2, notes: 'B?' })],
+          [findingAnswer({ notes: 'Not now.' })],
+          'Overall:\nfine',
+        ),
+        memory_review_answers: [answer({ notes: 'Keep it.' })],
+      },
+      notes: [
+        { label: 'Form note', text: 'Overall:\nfine' },
+        { label: 'Finding 1 "Stale cache"', text: 'Not now.' },
+        { label: 'Memory review 1 "Ask before every push"', text: 'Keep it.' },
+        { label: 'Question 2 "B"', text: 'B?' },
+      ],
+    },
+    {
+      case: 'an unheld worker form whose presenter has no chat profile',
+      presenterRowId: PRESENT_IN,
+      profiled: false,
+      form: () => roundOf({ questions: [question()] }),
+      end: 'submit',
+      body: body([answer({ choice: 1 })], [], 'Ship it.'),
+      notes: [{ label: 'Form note', text: 'Ship it.' }],
+    },
+    {
+      case: "a returned form's second submit",
+      presenterRowId: PRESENT_IN,
+      form: () =>
+        returnedRound(
+          BUILT_IN_KINDS,
+          roundOf({
+            questions: [question({ title: 'A' }), question({ title: 'B' })],
+          }),
+          body(
+            [
+              answer({ index: 1, choice: 1, notes: 'First time.' }),
+              answer({ index: 2, choice: 1 }),
+            ],
+            [],
+            'Earlier note.',
+          ),
+          [{ kind: 'question', index: 2, text: 'Check B.' }],
+        ),
+      end: 'submit',
+      body: body([answer({ choice: 2, notes: 'B after all.' })], [], 'Again.'),
+      notes: [
+        { label: 'Form note', text: 'Again.' },
+        { label: 'Question 2 "B"', text: 'B after all.' },
+      ],
+    },
+    {
+      case: 'a round with a reviewer-settled item',
+      presenterRowId: PRESENT_IN,
+      form: () =>
+        settledRound(
+          BUILT_IN_KINDS,
+          roundOf({
+            questions: [question({ title: 'A' }), question({ title: 'B' })],
+          }),
+          [
+            {
+              kind: 'question',
+              index: 1,
+              settle: { choice: 2, cite: 'R9', reason: 'Research backed.' },
+            },
+          ],
+          { requireReason: true },
+        ),
+      end: 'submit',
+      body: body([answer({ choice: 1, notes: 'B fits.' })]),
+      notes: [{ label: 'Question 1 "B"', text: 'B fits.' }],
+    },
+    {
+      case: 'no notes',
+      presenterRowId: PRESENT_IN,
+      form: () => roundOf({ questions: [question()] }),
+      end: 'submit',
+      body: body([answer({ choice: 1, notes: '  ' })], [], ' '),
+      notes: null,
+    },
+    {
+      case: 'a cancel through finish',
+      presenterRowId: PRESENT_IN,
+      form: () => roundOf({ questions: [question()] }),
+      end: 'cancelled',
+      body: body([answer({ notes: 'Never mind.' })], [], 'Stop.'),
+      notes: null,
+    },
+    {
+      case: 'a cancel',
+      presenterRowId: OWNER,
+      form: () => roundOf({ questions: [question()] }),
+      end: 'cancel',
+      body: body([answer({ notes: 'Never mind.' })]),
+      notes: null,
+    },
+    {
+      case: 'a draft',
+      presenterRowId: PRESENT_IN,
+      form: () => roundOf({ questions: [question()] }),
+      end: 'draft',
+      body: body([answer({ notes: 'Half done.' })], [], 'Later.'),
+      notes: null,
+    },
+  ])(
+    'presenterSubmit_Notes_PublishesNotesSubmitted: $case',
+    (row) => {
+      const hold = reviewHoldOf(
+        {},
+        {
+          presenter: {
+            routed: true,
+            running: false,
+            profiled: row.profiled ?? true,
+          },
+        },
+      );
+      const form = row.form();
+      const shown: { listener?: AgentFormListener<FormBody> } = {};
+      hold.review
+        .presenter({
+          show: (_form, listener) => {
+            shown.listener = listener;
+          },
+          close() {},
+        })
+        .show(
+          {
+            formId: 'f-1',
+            sessionId: row.presenterRowId,
+            ownerSessionId: OWNER,
+            label: 'Form from Worker title',
+            ownerLabel: 'Pick',
+            form,
+            draft: null,
+          },
+          {
+            draft: () => Promise.resolve(),
+            cancel() {},
+            finish: () => {
+              if (row.holdsOnSubmit === true) {
+                hold.holdAnswers('f-1', form);
+              }
+            },
+          },
+        );
+
+      const { listener } = shown;
+      if (row.end === 'cancel') {
+        listener?.cancel();
+      } else if (row.end === 'draft') {
+        void listener?.draft(row.body);
+      } else {
+        listener?.finish({
+          kind: row.end === 'submit' ? 'submitted' : 'cancelled',
+          body: row.body,
+        });
+      }
+
+      expect(hold.events).toEqual(
+        row.notes === null
+          ? []
+          : [
+              {
+                event: 'notesSubmitted',
+                data: {
+                  roundId: 'f-1',
+                  heading: 'Pick',
+                  ownerRowId: OWNER,
+                  presenterRowId: row.presenterRowId,
+                  notes: row.notes,
+                },
+                requestsSent: 0,
+              },
+            ],
+      );
+      expect(hold.requests).toHaveLength(row.holdsOnSubmit === true ? 1 : 0);
+    },
+  );
 });

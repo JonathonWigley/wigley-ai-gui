@@ -1,13 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import { deferred } from '../../../shared/plugin-part-harness.test-support';
 import type { CardId } from '../contract';
-import { type CaptureDeps, createCapture } from './capture';
+import {
+  type CaptureDeps,
+  createCapture,
+  formNotesManager,
+  formNotesText,
+} from './capture';
 
 const ROW = 'row-m';
 const OTHER_ROW = 'row-n';
 const NOW = Date.parse('2026-12-14T10:00:00.000Z');
 const SOURCE = 'chat:host-1@2026-12-14T10:00:00.000Z';
 const CARD = 'managers/I7';
+const FORM_NOTES = {
+  roundId: 'r-1',
+  heading: 'Ship plan',
+  notes: [
+    { label: 'Form note', text: 'Go ahead.' },
+    { label: 'Question 2 "Name"', text: 'Use B:\nit reads better.' },
+  ],
+};
+const FORM_NOTES_TEXT =
+  'Notes on the form "Ship plan" (round r-1):\n' +
+  'Form note: Go ahead.\n' +
+  'Question 2 "Name": Use B:\nit reads better.';
 
 const flush = () => new Promise<void>((settle) => setImmediate(settle));
 
@@ -264,6 +281,89 @@ describe('createCapture', () => {
 
       expect(settledWhileInFlight).toBe(settledBefore);
       expect(settled).toBe(true);
+    },
+  );
+
+  // Breaks if the card's text loses its head line, a note or their order, the
+  // source loses its round or time, a demo manager or a pending domain gets a
+  // card, or the capture is left out of `settled`.
+  it.each<{
+    given: string;
+    isManager: boolean;
+    ledger: string | null;
+    call: [string, string, string] | null;
+    log: string | null;
+  }>([
+    {
+      given: "a real manager's form",
+      isManager: true,
+      ledger: 'managers',
+      call: ['managers', FORM_NOTES_TEXT, 'form:r-1@2026-12-14T10:00:00.000Z'],
+      log: null,
+    },
+    {
+      given: 'a demo manager',
+      isManager: false,
+      ledger: 'managers',
+      call: null,
+      log: null,
+    },
+    {
+      given: 'domain pending',
+      isManager: true,
+      ledger: null,
+      call: null,
+      log: 'capture: row-m has no domain ledger; form notes not captured',
+    },
+  ])(
+    'formNotes_CapturesTheNotesAndJoinsTheSettleWait: $given',
+    async (row) => {
+      const write = deferred<CardId>();
+      const calls: [string, string, string][] = [];
+      const { deps, logs } = captureFor({
+        isManager: (rowId) => row.isManager && rowId === ROW,
+        ledgerOf: () => row.ledger,
+        board: {
+          capture: (ledger, text, source) => {
+            calls.push([ledger, text, source]);
+            return write.promise;
+          },
+        },
+      });
+      const capture = createCapture(deps);
+
+      capture.formNotes(ROW, formNotesText(FORM_NOTES), 'r-1');
+      let settled = false;
+      const settling = capture.settled(ROW).then(() => {
+        settled = true;
+      });
+      await flush();
+      const settledWhileInFlight = settled;
+      write.resolve(CARD);
+      await settling;
+
+      expect(calls).toEqual(row.call === null ? [] : [row.call]);
+      expect(logs).toEqual(row.log === null ? [] : [row.log]);
+      expect(settledWhileInFlight).toBe(row.call === null);
+    },
+  );
+
+  // Breaks if the owner's manager wins over the presenting manager, the owner
+  // is passed over when the presenter is no manager, or a form with no
+  // manager on either side picks a row.
+  it.each<{ given: string; managers: string[]; picked: string | null }>([
+    { given: 'both managers', managers: [ROW, OTHER_ROW], picked: ROW },
+    { given: 'only the presenter', managers: [ROW], picked: ROW },
+    { given: 'only the owner', managers: [OTHER_ROW], picked: OTHER_ROW },
+    { given: 'neither', managers: [], picked: null },
+  ])(
+    'formNotesManager_PicksThePresenterThenTheOwner: $given',
+    ({ managers, picked }) => {
+      expect(
+        formNotesManager({ presenterRowId: ROW, ownerRowId: OTHER_ROW }, (rowId) =>
+          managers.includes(rowId),
+        ),
+      ).toBe(picked);
     },
   );
 });

@@ -909,6 +909,31 @@ export const formsMainKey: DependencyKey<FormsMainExports, 'main', 'forms'> = {
   process: 'main',
 };
 
+// One note the user wrote in a form: `label` names where it sits — `Form note`
+// for the form note, else `<Kind> <n> "<title>"`, the kind's noun capitalized
+// and `n` the item's number in the whole round — and `text` is as written.
+export interface FormNote {
+  label: string;
+  text: string;
+}
+
+// `notesSubmitted`: the user submitted an agents' form holding a note, by the
+// round `roundId` of the whole round's `heading`, its owner `ownerRowId` and
+// the session `presenterRowId` that showed it (the owner's own row for a form
+// it shows itself), both app row ids. `notes` holds the form note first, then
+// each shown item's notes in kind then item order. It fires once per submit,
+// before a review hold hands the answers on; never on a cancel, a draft, a
+// headless answer, a reviewer's answer, or a submit with no note.
+export interface FormsMainEvents extends EventShape {
+  notesSubmitted: {
+    roundId: string;
+    heading: string;
+    ownerRowId: string;
+    presenterRowId: string;
+    notes: FormNote[];
+  };
+}
+
 // An open confirm round's caller, by its app session id, and the call the
 // confirm stands for.
 export interface OpenConfirm {

@@ -57,6 +57,7 @@ import {
   formsCardsSlot,
   type FormsChannel,
   formsConfirmsSlot,
+  type FormsMainEvents,
   type FormsMainExports,
   FORM_SEND_BACKS_FILE,
   formsHeldSlot,
@@ -129,7 +130,7 @@ import {
 type FormsApi = MainApi<
   typeof formsManifest,
   FormsChannel,
-  Record<never, never>,
+  FormsMainEvents,
   QualifiedEvents<'sessions', SessionsMainEvents> &
     QualifiedEvents<'chat', ChatMainEvents>
 >;
@@ -167,7 +168,8 @@ const ASK_ROUND_RULES: readonly AskRoundRule[] = [
 // agents' or the confirm service shows a round of the session, by its app id,
 // after the call, until `signal` aborts. Only the agents' service routes its
 // rounds through `hold`, the review hold over sessions' presenter routes,
-// which writes the rounds and the answers it holds into `held`; it shows
+// which writes the rounds and the answers it holds into `held` and publishes
+// forms' `notesSubmitted` for each submit holding a note; it shows
 // through `withRoundCards`, which writes each shown round's cards into
 // `cards`; `forms` is
 // that service behind the load wait, the layout check, the ask_round rules
@@ -260,6 +262,7 @@ function createForms(
       api.events.on('chat.turnStarted', ({ sessionId, turn }) =>
         listener(sessionId, turn),
       ),
+    emit: (event, data) => api.events.emit(event, data),
     log: services.log,
   });
   const agentsShows = withShownWaits(tracker.presenter(presenter));

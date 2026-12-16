@@ -2440,8 +2440,9 @@ describe('saved bodies of a settled round', () => {
   });
 
   // Breaks if a settled answer reaches the shown form as a filled pick, an
-  // entry stays at its sent index, a first pick is not moved back, or a
-  // re-sent form pre-fills a reviewer's settle.
+  // entry stays at its sent index, a first pick is not moved back, a re-sent
+  // form pre-fills a reviewer's settle, or an item a reviewer answered at the
+  // release shows its pick or cite, or loses the user's note or press.
   it.each<{
     case: string;
     shownBody: FormBody;
@@ -2471,6 +2472,50 @@ describe('saved bodies of a settled round', () => {
       }),
       readAgainst: 'shown',
       expected: { [PROBE_PICKS_BODY_KEY]: [{ index: 1, first_pick: 2 }] },
+    },
+    {
+      case: "a reviewer's answers at the release, back as the user left them",
+      shownBody: body(
+        [
+          answer({ index: 1, choice: 1 }),
+          answer({
+            index: 2,
+            choice: 1,
+            notes: 'Ask the lead.\nR7',
+            dont_ask: true,
+            dont_ask_reason: 'Same each time.',
+          }),
+        ],
+        {
+          finding_answers: [
+            findingAnswer({
+              index: 1,
+              choice: 1,
+              action: 'fix_now',
+              notes: 'R8',
+            }),
+          ],
+          [REVIEWER_FILLED_BODY_KEY]: [
+            { kind: 'question', index: 2 },
+            { kind: 'finding', index: 1 },
+          ],
+        },
+      ),
+      readAgainst: 'shown',
+      expected: {
+        answers: [
+          { index: 1, choice: 1 },
+          {
+            index: 2,
+            choice: 0,
+            notes: 'Ask the lead.',
+            dont_ask: true,
+            dont_ask_reason: 'Same each time.',
+          },
+          { index: 3, choice: 0 },
+        ],
+        finding_answers: [{ index: 1, choice: 0, action: '', notes: '' }],
+      },
     },
     {
       case: 'a pre-fill read against the sent round, the settle dropped',

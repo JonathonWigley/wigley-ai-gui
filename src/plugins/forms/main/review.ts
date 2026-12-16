@@ -9,6 +9,7 @@ import type {
 } from '../../../contracts/agent-forms';
 import type { Disposable } from '../../../contracts/disposable';
 import type { PluginLog } from '../../../contracts/log';
+import type { PluginEvents } from '../../../contracts/plugin';
 import type { PresenterRoute } from '../../../contracts/presenter-route';
 import type {
   KeyedSlotReader,
@@ -31,6 +32,8 @@ import {
 } from '../../sessions/contract';
 import type {
   FormBody,
+  FormNote,
+  FormsMainEvents,
   HeldRound,
   MainItemKind,
   Round,
@@ -53,6 +56,7 @@ import {
   itemsOf,
   itemTitleOf,
   readFormBody,
+  shownItemIndex,
   userOnlyItemNames,
   wholeOf,
 } from './round';
@@ -344,6 +348,41 @@ export function answerCopyText(
   return parts.length === 0 ? `${head}.` : `${head}: ${parts.join(', ')}.`;
 }
 
+// The notes the user wrote in `body`, given for the shown `round`: the form
+// note first, as `Form note`, then the notes of each item `round` shows, in
+// kind then item order, each labelled `<Kind> <n> "<title>"` with `n` its
+// number in the whole round (wholeOf). A note of only whitespace counts as
+// none.
+export function formNotesOf(
+  kinds: readonly MainItemKind[],
+  round: Round,
+  body: FormBody,
+): FormNote[] {
+  const whole = wholeOf(kinds, round, body);
+  const read = readFormBody(kinds, whole.round, whole.body);
+  const hasText = (text: unknown): text is string =>
+    typeof text === 'string' && text.trim() !== '';
+  const itemNotes = kinds
+    .filter((kind) => kind.spec.answerable)
+    .flatMap((kind) => {
+      const entries = bodyEntries(read, kind);
+      const noun = kind.noun.charAt(0).toUpperCase() + kind.noun.slice(1);
+      return itemsOf(whole.round, kind).flatMap((item, i) => {
+        const isShown = shownItemIndex(round, kind.spec.id, i + 1) !== null;
+        const { notes } = resultFields(kind.result(item, entries[i]));
+        if (!isShown || !hasText(notes)) {
+          return [];
+        }
+        const title = itemTitleOf(kind, item, i + 1);
+        return [{ label: `${noun} ${i + 1} "${title}"`, text: notes }];
+      });
+    });
+  return [
+    ...(hasText(read.note) ? [{ label: 'Form note', text: read.note }] : []),
+    ...itemNotes,
+  ];
+}
+
 // One `Settled:` line per item the reviewer settled, in sent order: the
 // item's number and title in the round the owner sent, its pick and its
 // source.
@@ -531,9 +570,13 @@ async function handOffOutcome(
 // `presenter` wraps the service's presenter: a round leaves `held` when it
 // shows or closes, and a routed round the user submits whose answers are not
 // held sends the presenting session the answer copy, as the user's; a copy
-// a kind throws on while it is built logs and sends nothing. A release that
-// throws logs and leaves the other holds to release. `held` starts empty;
-// `holds` is read only when a hand-off settles or throws.
+// a kind throws on while it is built logs and sends nothing. Every round it
+// shows that the user submits holding a note publishes `notesSubmitted`
+// through `emit` (formNotesOf), before the submit reaches the service, so
+// before any hold or hand-off of it; notes a kind throws on while they are
+// read log and publish nothing. A release that throws logs and leaves the
+// other holds to release. `held` starts empty; `holds` is read only when a
+// hand-off settles or throws.
 export function createReviewHold(deps: {
   sessions: Pick<
     SessionsMainExports,
@@ -551,6 +594,7 @@ export function createReviewHold(deps: {
   onTurnStarted(
     listener: (sessionId: string, turn: number) => void,
   ): Disposable;
+  emit: PluginEvents<FormsMainEvents>['emit'];
   log: PluginLog;
 }): {
   routing: AgentFormRouting<Round, FormBody>;
@@ -869,6 +913,45 @@ export function createReviewHold(deps: {
     },
   });
 
+  // Publishes the notes of a submit before the service sees it: the service
+  // holds a submit for review, and sends its hand-off, inside `finish`.
+  const withNotesEvent = (
+    form: PresentedAgentForm<Round, FormBody>,
+    listener: AgentFormListener<FormBody>,
+  ): AgentFormListener<FormBody> => ({
+    draft: (body) => listener.draft(body),
+    cancel: () => listener.cancel(),
+    finish: (end) => {
+      if (end.kind === 'submitted') {
+        publishNotes(form, end.body);
+      }
+      listener.finish(end);
+    },
+  });
+
+  const publishNotes = (
+    form: PresentedAgentForm<Round, FormBody>,
+    body: FormBody,
+  ) => {
+    let notes: FormNote[];
+    try {
+      notes = formNotesOf(deps.kinds(), form.form, body);
+    } catch (error: unknown) {
+      log(`form notes of ${form.formId} not read: ${errorText(error)}`);
+      return;
+    }
+    if (notes.length === 0) {
+      return;
+    }
+    deps.emit('notesSubmitted', {
+      roundId: form.formId,
+      heading: (form.form.returned?.whole ?? form.form).heading,
+      ownerRowId: form.ownerSessionId,
+      presenterRowId: form.sessionId,
+      notes,
+    });
+  };
+
   const subscriptions: Disposable[] = [
     chatSessions.on((key, info) => {
       const isNowRunning = info?.running === true;
@@ -904,9 +987,12 @@ export function createReviewHold(deps: {
         leave(form.formId);
         inner.show(
           form,
-          form.sessionId === form.ownerSessionId
-            ? listener
-            : withAnswerCopy(form, listener),
+          withNotesEvent(
+            form,
+            form.sessionId === form.ownerSessionId
+              ? listener
+              : withAnswerCopy(form, listener),
+          ),
         );
       },
       close: (formId) => {
