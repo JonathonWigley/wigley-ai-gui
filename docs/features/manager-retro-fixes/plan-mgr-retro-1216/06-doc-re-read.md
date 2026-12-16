@@ -1,6 +1,6 @@
 # 06 — Doc re-read, changelog and design docs
 
-Status: in progress
+Status: done
 Type: Task
 Rung: standard · doc-only edits against settled code
 Wave: 4 · Depends on: 01, 02 (its README marks name 02's code), 03 (its changelog line reads 03's tool), 04 (its changelog line reads 04's capture), 05 (its design section reads 05's hold)
@@ -21,3 +21,5 @@ Done when: `npm run lint:changelog` and `npm run lint:boundary` pass in the app 
 Commit:    one commit per repo
 
 ## Proof
+
+Commit d06d70567 (app), acc9aa142 (ai) · proof: diff read: planned marks gone from both trees, changelog Added/Changed lines, result-hold and capture design sections; lint:changelog and lint:boundary passed · concerns: design text claims read from code, not tests; other domain READMEs mentioning followups.md belong to domains whose docs remain
