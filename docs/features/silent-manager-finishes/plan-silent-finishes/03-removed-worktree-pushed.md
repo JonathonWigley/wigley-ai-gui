@@ -31,9 +31,12 @@ state: it reads each `SessionRoot` from git at every `factsOf`.
    `SessionRoot`. plan.md puts it in `session-facts.ts`; that module keeps no per-root state, so the record goes
    where the roots are kept.
 2. **In memory only.** The record lives with the session's other check-run state and is dropped with it at `forget`.
-   It is not saved across restarts. Nothing in check-runs persists: after an app restart a session has no roots at
-   all (`sessionOpened` alone starts a record), so `isAllPushed` is already false. Saving this record alone buys
-   nothing.
+   It is not saved across restarts. Nothing in check-runs persists. After an app restart chat reopens each saved
+   row and `sessionOpened` joins its folder's clone again, so a worker whose own folder was the removed worktree has
+   no root (`topLevel` is null for a missing folder) and `isAllPushed` is false. A worker started elsewhere that
+   removed a worktree before the restart loses that root and its commits from the record; its result after the
+   restart may then read pushed from its remaining roots. That window (a restart between the removal and the
+   result) is accepted: saving the record is not in this plan.
 3. **What the record holds.** `mainClone`, `lastHead` and `lastBranch` — not a list of commit shas. A linked worktree
    shares the main clone's object store and refs, so the main clone reads the same commits from `lastHead` with the
    same `pushed` test (`commitsBetween` runs `rev-list --not --remotes`). This gives the plan's rule "a sha some
@@ -81,7 +84,9 @@ state: it reads each `SessionRoot` from git at every `factsOf`.
     Change no managers file.
 11. **Wiring.** `checksMainPart` in `src/plugins/checks/main/start.ts` passes `files: services.files` to
     `createSessionFacts`. `CheckRunsDeps.git` adds `'worktrees'` to its `Pick`. `CheckRunsDeps.paths` adds
-    `'samePath'`.
+    `'samePath'`. `SessionFactsDeps.git` adds `'worktrees'` and `'isAncestor'` to its `Pick`, so the test fake can
+    override them. `track` logs every failed read (`check-runs.ts`, the `track` catch), so the refresh catches its own
+    error before `track` sees it, to write no log line.
 12. **Comments.** Update the `RootRecord`, `SessionRoot` and `createCheckRuns` comments, and the `readRoot` and
     `createSessionFacts` comments, to say what the record holds, when it refreshes and when the main clone answers.
 13. **Docs and changelog.** This task edits no doc and no `CHANGELOG.md`. The changelog line and the managers design
@@ -134,7 +139,8 @@ Test-double git, in `check-runs.test.ts` with its `fakeGit` (add `worktrees`):
   - a linked worktree whose join-time read rejected, then a Bash call settles → the fields filled
   - two refreshes whose reads resolve in reverse order → `lastHead` from the later call
   - a main tree root → `mainClone` null and no refresh read after join
-- Existing `recorded` expectations that list `{ root, firstHead }` gain the three fields.
+- The fake `recorded` results in `session-facts.test.ts` that list `{ root, firstHead }` (two at plan time, re-verify) gain the three fields. `check-runs.test.ts` checks roots by `root` alone and needs no such change.
+- `check-runs.test.ts`'s fake git is a fixed constant and its `setUp` takes no git: give `setUp` an optional git override, so the rejecting-refresh and out-of-order rows can swap one in.
 
 Done when: `npm run typecheck` passes; the test gate runs `src/plugins/checks/main/session-facts.test.ts` and
 `src/plugins/checks/main/check-runs.test.ts`.
@@ -157,5 +163,35 @@ Commit:    one commit for the group
 - `services.files` exists on the main services (used by `src/plugins/claude-code/main/start.ts`).
 
 ## Premises
+
+| Premise | Tree | Kind | Verdict | Evidence |
+|---|---|---|---|---|
+| `readRoot` in `session-facts.ts` returns `unknownRoot` on any throw (lines 87–121) | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/checks/main/session-facts.ts` 79–121: one `try` from 87, `catch` 119–121 returns `unknownRoot(root, errorText(error))` |
+| `RootRecord` and `SessionRoot` live in `check-runs.ts`; `joinRoot` sets `firstHead` from `resolveCommit(root, 'HEAD')` | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/checks/main/check-runs.ts` 37–40 (`SessionRoot`), 78–82 (`RootRecord`), 362–376 (`joinRoot`, line 375) |
+| `recorded()` maps each root to `{ root, firstHead }`, so new fields must be added there | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/checks/main/check-runs.ts` 337–339 |
+| `settle` runs for every live Bash call's result, check command or not, with early returns after its first two lines | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/checks/main/check-runs.ts` 187–205 (early returns at 195–197 and 204–206), called from 269–281 and 311–313 |
+| `liveCalls` takes every non-replayed Bash `toolStarted` | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/checks/main/check-runs.ts` 299–316: a call already done is skipped, one whose entry already holds its result is settled at once, every other is added |
+| A read run through `track` is awaited by `recorded()` | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/checks/main/check-runs.ts` 159–170 (adds to `pending`), 330 (`await Promise.all(record.pending)`); note `track` logs every rejection (166), so a refresh that must write no log line has to catch its own error |
+| Check-run records are in memory only (`sessions` map); no file is written | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/checks/main/check-runs.ts` 137, 323–324; no file write in the module |
+| After an app restart a session has no roots at all, so `isAllPushed` is already false (Decision 2) | wigley-ai-gui@silent-finishes | tree | false | `src/plugins/chat/main/chat-sessions.ts` 5565–5568 and `src/plugins/chat/main/start.ts` 716: restored rows open with origin `restored`, and `src/plugins/checks/main/start.ts` 67–74 calls `runs.sessionOpened` for them, so the record joins the session folder's clone again (and replayed writes' clones, `check-runs.ts` 292–297). It is empty only when the folder itself was the removed worktree (`topLevel` of a missing folder is null) |
+| `Git.worktrees` lists the main tree first with `isMain` true, `branch` without `refs/heads/`, null on a detached HEAD | wigley-ai-gui@silent-finishes | tree | holds | `src/contracts/git.ts` 26–34, 90–92; `src/main/git/process-git.ts` 883–906 (`worktreeRecords`); probe: `worktree list --porcelain` from a linked worktree lists the main tree first |
+| `Git.commitsBetween` marks `pushed` by `rev-list <range> --not --remotes` | wigley-ai-gui@silent-finishes | tree | holds | `src/main/git/process-git.ts` 579–600 |
+| `Git.resolveCommit` returns null for a ref that names no commit and rejects for a folder that is no clone | wigley-ai-gui@silent-finishes | tree | holds | `src/contracts/git.ts` 107–110; `src/main/git/process-git.ts` 70–95 (exit 1 → null, above 1 throws); probe: missing folder and non-repo folder both exit 128, a deleted `refs/heads/feat` exits 1 |
+| `Git.isAncestor` rejects when either sha names no commit | wigley-ai-gui@silent-finishes | tree | holds | `src/contracts/git.ts` 111–117; `src/main/git/process-git.ts` 253–268; probe: unknown sha exits 128 |
+| `Git.mergeBase` and `Git.defaultRemoteBranch` exist; with no `origin/HEAD` the default falls back to `origin/main` | wigley-ai-gui@silent-finishes | tree | holds | `src/contracts/git.ts` 181–190; `src/main/git/process-git.ts` 504–536 |
+| `Files.stat` resolves null when nothing is at the path | wigley-ai-gui@silent-finishes | tree | holds | `src/contracts/files.ts` 72–74; `src/main/files/node-files.ts` 158–172 (ENOENT and ENOTDIR → null, other errors rethrown) |
+| `services.files` exists on the main services (used by `src/plugins/claude-code/main/start.ts`) | wigley-ai-gui@silent-finishes | tree | holds | `src/contracts/plugin.ts` 1211–1212 (`MainServices.files`); `src/plugins/claude-code/main/start.ts` 50 |
+| `Paths.samePath` exists, and `CheckRunsDeps.paths` and `CheckRunsDeps.git` do not yet pick `samePath` and `worktrees` | wigley-ai-gui@silent-finishes | tree | holds | `src/contracts/paths.ts` 21; `src/plugins/checks/main/check-runs.ts` 52–58 |
+| `checksMainPart` builds `createSessionFacts` from `services` with no `files` today | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/checks/main/start.ts` 60–64 |
+| Git exits 128 both for a missing folder and for other faults, so the exit code cannot tell "folder gone" | world | world | holds | probe under `/private/tmp/claude-502/premise03-probe`: `rev-parse` in a removed worktree folder and in a non-repo folder both exit 128 |
+| A linked worktree shares the main clone's objects and refs, so its commits and branch stay readable in the main clone after `git worktree remove` | world | world | holds | probe: after `git worktree remove --force`, the main clone resolves `refs/heads/feat` to the worktree's head, `rev-list <head> --not --remotes` lists only the unpushed commit, `merge-base` with `origin/main` and `merge-base --is-ancestor` work |
+| After `git branch -D feat` the commits up to `lastHead` still read in the main clone | world | world | holds | probe: `log` and `rev-list --not --remotes` from the old head still answer after the branch delete (objects kept until gc) |
+| `isAllPushed` in `src/plugins/managers/main/start.ts` needs roots, every `unknown` null and every commit `pushed`, and `resultHeard` closes cards only through it | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/managers/main/start.ts` 202–210; `resultPushed` 1661–1680; used in `resultHeard` at 1721 |
+| `changedRootsOf` in `stop-gate.ts` treats a changed `contentId` as moved; `readRoots` keeps roots with `unknown` null | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/managers/main/stop-gate.ts` 489–503, 591–592 |
+| `stop-reports.ts` writes "Facts unknown" for an unknown root and a commits line for a read root | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/managers/main/stop-reports.ts` 296–303 (commits line), 373–376 ("Facts unknown") |
+| `session-facts.test.ts` has a `createSessionFacts over real clones` suite with `newClone`, `commit`, `run` and `sessionIn` | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/checks/main/session-facts.test.ts` 542–618 |
+| `session-facts.test.ts` `fakeGit` takes overrides | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/checks/main/session-facts.test.ts` 87–108: overrides typed `Partial<SessionFactsDeps['git']>`, so `isAncestor` (and `worktrees`) only fit once added to the `SessionFactsDeps.git` pick, which Decision 11 does not list |
+| `check-runs.test.ts` has a `fakeGit` to add `worktrees` to | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/checks/main/check-runs.test.ts` 52–59: a fixed `const`, and `setUp` passes it with no git parameter, so the reject-refresh row needs a way to swap it |
+| Existing `recorded` expectations that list `{ root, firstHead }` gain the three fields | wigley-ai-gui@silent-finishes | tree | false | `src/plugins/checks/main/check-runs.test.ts` has no `firstHead` expectation (roots are checked only by `root`, line 402); the `{ root, firstHead }` literals are fake `recorded` results in `src/plugins/checks/main/session-facts.test.ts` 312 and 385, which need the three fields once `SessionRoot` requires them |
 
 ## Proof

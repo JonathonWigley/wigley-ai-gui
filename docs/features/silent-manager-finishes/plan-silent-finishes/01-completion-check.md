@@ -56,12 +56,12 @@ Decisions:
   - no main-agent call of an app tool that `reachesUser` marks has finished with `ok` true in those turns
   - `chat.isMailOnlyTurn(row)` is true
   - `messagesOf(row, now())` holds a message of kind `result` or `worker-stopped` with a receipt whose `rowId` is the row, whose `state` is `delivered`, and whose `turn` is one of the tracked turn numbers. A `copy` receipt counts as the old module counted it: it is filtered by `rowId` alone
-- The check keys on the `delivered` receipt, never on the send time. Since `mgr-retro-1216`, `result-hold.ts` holds a worker's `result` until the worker's stop: the manager gets a `held` receipt at the send, and a `delivered` receipt with the taking turn when `releaseMessage` owes it and a turn takes it in. A `held` receipt never counts. (plan.md, Architecture)
+- The check keys on the `delivered` receipt, never on the send time. Since `mgr-retro-1216`, `src/plugins/managers/main/result-hold.ts` holds a worker's `result` until the worker's stop: the manager gets a `held` receipt at the send, and a `delivered` receipt with the taking turn when `releaseMessage` owes it and a turn takes it in. A `held` receipt never counts. (plan.md, Architecture)
 - A `messagesOf` that rejects is logged as `completion check: mail of <rowId> not read: <error text>` and reminds of nothing.
 - Wiring in `src/plugins/managers/main/start.ts`, as at `a23009c4f~1`:
   - create the check next to the hold reminder's `addHookHandler`, with `isManager: isRealManager`, `isMailOnlyTurn` from `chat.isMailOnlyTurn`, `messagesOf` from `mailbox.messagesOf`, `now` from `services.clock.now`, `reachesUser` from `sessions.reachesUser`, and `log`
   - register `completionCheck.handler` under `COMPLETION_CHECK_HOOK`
-  - `chat.turnStarted`: `note(sessionId, { type: 'turnStarted', turn })`
+  - `chat.turnStarted`: `note(sessionId, { type: 'turnStarted', turn })`; today's managers handler reads only `sessionId`, so it reads `turn` from the event too
   - `chat.agentEvent`, only when `replayed` is false: `note(sessionId, { type: 'agentEvent', event })`
   - `chat.turnFinished`: `note(event.sessionId, { type: 'turnFinished' })`
   - `forgetTurns` (closed, ended, chat closed, chat cleared): `completionCheck.forget(sessionId)`
@@ -124,5 +124,58 @@ Done when: `npm run typecheck` passes; the test gate runs the tests above; `grep
 Commit:    one commit for the group
 
 ## Premises
+
+| Premise | Tree | Kind | Verdict | Evidence |
+|---|---|---|---|---|
+| `a23009c4f~1:src/plugins/managers/main/completion-check.ts` exists, 7380 bytes | wigley-ai-gui@a23009c4f~1 | tree | holds | `src/plugins/managers/main/completion-check.ts`: `git show` prints 7380 bytes; `a23009c4f` deletes it (213 lines) |
+| the old module holds `holdReminderText`, `holdReminderOf`, `NAMES_THE_HOLD`, a `heldCount` dep, `replyOf` and a local `modeOf` | wigley-ai-gui@a23009c4f~1 | tree | holds | `src/plugins/managers/main/completion-check.ts`: all six present; the handler joins both reminder texts |
+| the old `CompletionCheckEvent` aliases `StopGateEvent` | wigley-ai-gui@a23009c4f~1 | tree | holds | `src/plugins/managers/main/completion-check.ts`: `export type CompletionCheckEvent = StopGateEvent;` |
+| old `CompletionCheckDeps` holds `isManager`, `isMailOnlyTurn`, `messagesOf`, `heldCount`, `now`, `reachesUser`, `log` | wigley-ai-gui@a23009c4f~1 | tree | holds | `src/plugins/managers/main/completion-check.ts` interface `CompletionCheckDeps` |
+| old `isReminderDue` holds each part of the due rule (stop mode, manager, tracked turn numbers, no ok main-agent reaching call, mail-only, `result`/`worker-stopped` with a `delivered` receipt for the row whose `turn` is tracked) | wigley-ai-gui@a23009c4f~1 | tree | holds | `src/plugins/managers/main/completion-check.ts` `isReminderDue`, `isMainCallReachingUser`, `COMPLETION_KINDS` |
+| old log line `completion check: mail of <rowId> not read: <error text>` | wigley-ai-gui@a23009c4f~1 | tree | holds | `src/plugins/managers/main/completion-check.ts` `isReminderDue` catch |
+| `REMINDER_TEXT` verbatim as pinned | wigley-ai-gui@a23009c4f~1 | tree | holds | `src/plugins/managers/main/completion-check.ts` `REMINDER_TEXT` matches the pinned string word for word |
+| `a23009c4f~1:agent-plugin/scripts/completion-check/hook.py` exists, gated on `WIGLEY_SESSION_ROW`, no `agent_id`, `stop_hook_active` not true; posts `reply` from `last_assistant_message`; prints the block on `remind: true` with non-blank `text` | wigley-ai-gui@a23009c4f~1 | tree | holds | `agent-plugin/scripts/completion-check/hook.py` `is_gated`, `request_of`, `decide`; constant `COMPLETION_CHECK_HOOK = "managers.completionCheck"`, `MODES = ("stop",)` |
+| old hook docstring says "or to name a stop hold" | wigley-ai-gui@a23009c4f~1 | tree | holds | `agent-plugin/scripts/completion-check/hook.py` 2–3 |
+| `hold-reminder/hook.py` is gated the same way | wigley-ai-gui@silent-finishes | tree | holds | `agent-plugin/scripts/hold-reminder/hook.py` 38–41, 77 |
+| `completion-check.ts` and `scripts/completion-check/` do not exist yet | wigley-ai-gui@silent-finishes | tree | holds | `git cat-file -e` fails for both at `0862f9020`; `agent-plugin/hooks/hooks.json` has no `completion-check` |
+| `tookInMailOnly(entries, sinceId)` in `src/plugins/chat/mail-turns.ts` | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/chat/mail-turns.ts` 113–123 |
+| `modeOf(request)` in `src/plugins/sessions/contract.ts` | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/sessions/contract.ts` 164–168, same body as the old local copy |
+| `sessions.reachesUser(appTool)` and `sessions.addHookHandler(name, handler)` on the sessions main exports | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/sessions/contract.ts` 346, 448; `src/plugins/sessions/main/start.ts` 363, 368 |
+| `HookHandler` is `(session, request)` with `session.id` | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/sessions/contract.ts` 158–161 |
+| `mailbox.messagesOf(rowId, until)` and `Receipt` with `state`, `rowId`, `turn` | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/mailbox/contract.ts` 285–293, 402; `turn` set on `delivered` (284) |
+| mail kinds `result` and `worker-stopped` exist | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/mailbox/contract.ts` 12, 21 |
+| `AgentEvent` `toolStarted` carries `agentId`, `toolUseId`, `appTool?`; `toolFinished` carries `toolUseId`, `ok`; `MAIN_AGENT_ID` exists | wigley-ai-gui@silent-finishes | tree | holds | `src/contracts/agent.ts` 323, 425–441 |
+| `chat.turnStarted` event is `{ sessionId: string; turn: number }` | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/chat/contract.ts` 895 |
+| today's `StopGateEvent` `turnStarted` carries no `turn` | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/managers/main/stop-gate.ts` 79–82 |
+| `createHoldReminder` in `hold-note.ts`, registered as `HOLD_REMINDER_HOOK` | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/managers/main/hold-note.ts` 5, 76; `src/plugins/managers/main/start.ts` 1591–1597 |
+| `isRealManager` in managers `start.ts`, demo managers out | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/managers/main/start.ts` 351–353 (`Object.hasOwn(real.managers, rowId)`) |
+| managers `start.ts` has `chat`, `mailbox`, `sessions` deps and `services.clock.now` | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/managers/main/start.ts` 313–316, 1588 |
+| `chat.turnStarted`, `chat.agentEvent` (with `replayed`), `chat.turnFinished` handlers and `forgetTurns` on closed, ended, chat closed, chat cleared | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/managers/main/start.ts` 1808–1852; `turnStarted` handler destructures only `sessionId` today |
+| a comment above `chat.turnFinished` names the Stop hooks that answer before it | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/managers/main/start.ts` 1827–1829 (stop gate, route gate, hold reminder) |
+| `result-hold.ts` holds a worker's `result` until its stop and releases it through `releaseMessage` | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/managers/main/result-hold.ts` 88, 153 (path is managers, not mailbox) |
+| a held-back message gives the manager a `held` receipt at the send | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/mailbox/main/mailbox-service.ts` 260–269, 354–366 |
+| a released held result reaches the manager through `delivery.owe` | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/mailbox/main/mailbox-service.ts` 374–392 |
+| its receipt becomes `delivered` with the taking turn (`settle`, `onTakenLate`) | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/mailbox/main/delivery.ts` 251–268, 395–404; late takes in `returnBatch` 237–239 |
+| the `delivered` receipt's `turn` uses `chat.turnStarted`'s numbers, written before the Stop hook | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/chat/main/chat-sessions.ts` 1935–1942 (`turnCount` emitted and `settleReviewsAwaitingTurn` at turn start); `src/plugins/mailbox/main/chat-transport.ts` 83, 110–111; settle writes the receipt synchronously |
+| `session.lastFinishedEntryId` moves only in `readTurnEnd` | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/chat/main/chat-sessions.ts` 1890–1898; only other write is the initial `null` at 3183 |
+| `0181fb12f` removed `isMailOnlyTurn` (contract with the quoted comment, `ChatSessions`, chat `start.ts` pass-through, `start.test.ts` assertion) | wigley-ai-gui@silent-finishes | tree | holds | `0181fb12f` diff of `src/plugins/chat/contract.ts`, `src/plugins/chat/main/chat-sessions.ts`, `src/plugins/chat/main/start.ts`, `src/plugins/chat/main/start.test.ts`; comment text matches |
+| `isMailOnlyTurn_ReadsTheRunningTurn ($given)` with the four named rows at `0181fb12f~1` | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/chat/main/chat-sessions.test.ts` at `0181fb12f~1` 2793–2820 |
+| `chat.exports.isMailOnlyTurn('row-1')` assertion at `0181fb12f~1` | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/chat/main/start.test.ts` at `0181fb12f~1` 1267 |
+| `forms` marks `ask_round` and `pass_round` with `reachesUser`; managers mark `tell_user` | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/forms/main/start.ts` 655, 680; `src/plugins/forms/main/mcp-wording.ts` 19, 21; `src/plugins/managers/main/start.ts` 1428; `src/plugins/managers/contract.ts` 34 |
+| `completionCheck_HearsChatsTurn: $given` at `a23009c4f~1` with the six named rows | wigley-ai-gui@a23009c4f~1 | tree | holds | `src/plugins/managers/main/start.test.ts` 4151–4183; old fake chat had `isMailOnlyTurn: () => true` (540) |
+| today's managers `start.test.ts` fake sessions answers `reachesUser` from contributions, with `ask_round` as another plugin's tool; the hold-reminder `askHook(HOLD_REMINDER_HOOK, …)` test exists | wigley-ai-gui@silent-finishes | tree | holds | `src/plugins/managers/main/start.test.ts` 260, 549–553, 4734 |
+| old `completion-check.test.ts` table holds the restored rows (hold-reminder rows in a second table) | wigley-ai-gui@a23009c4f~1 | tree | holds | `src/plugins/managers/main/completion-check.test.ts` 92–183, second table 227–281; old title is `'$given → remind $remind'` |
+| `hold-reminder/tests/test_hook.py` holds the four named tests, beside a `tests/__init__.py` | wigley-ai-gui@silent-finishes | tree | holds | `agent-plugin/scripts/hold-reminder/tests/test_hook.py` 46, 63, 75, 88 |
+| `hooks.json` hold-reminder Stop command in the named shape, `timeout: 5`, and a `description` string | wigley-ai-gui@silent-finishes | tree | holds | `agent-plugin/hooks/hooks.json` 2, 117–121 |
+| `src/shared/agent-plugin.test.ts` has a hold-reminder Stop row of the named shape | wigley-ai-gui@silent-finishes | tree | holds | `src/shared/agent-plugin.test.ts` 176–182 |
+| `scripts/readme-coverage.test.mts` reads the hook events and `scripts/<folder>/` from `hooks.json` | wigley-ai-gui@silent-finishes | tree | holds | `scripts/readme-coverage.test.mts` 124–134, 168–173 |
+| `README.md` hook table has a `scripts/hold-reminder/` Stop row | wigley-ai-gui@silent-finishes | tree | holds | `README.md` 393 |
+| old relay README completion-check entry gives request `{ "mode": "stop", "reply"?: str }` | wigley-ai-gui@a23009c4f~1 | tree | false | `agent-plugin/scripts/relay/README.md` 850–854: the old entry gives request `{ "mode": "stop" }` only, though the old `hook.py` sent `reply`; the current hold-reminder entry (836–841) carries the `reply` wording to copy |
+| relay README has a hold-reminder entry to follow | wigley-ai-gui@silent-finishes | tree | holds | `agent-plugin/scripts/relay/README.md` 836–841 |
+| `AGENTS.md` folder map lists the Stop hook scripts; the managers paragraph has a hold reminder clause | wigley-ai-gui@silent-finishes | tree | holds | `AGENTS.md` 97–99, 751 |
+| `docs/features/managers/design.md` exists for a new section | wigley-ai-gui@silent-finishes | tree | holds | `docs/features/managers/design.md` (§ The stop hold at 898) |
+| `CHANGELOG.md` has `## Unreleased` › `### Changed` | wigley-ai-gui@silent-finishes | tree | holds | `CHANGELOG.md` 7, 14 |
+| `chat.isMailOnlyTurn` on `ChatMainExports` / `ChatSessions` | plan | sibling | holds | `01-completion-check.md` Produces (this task makes it); absent at `0862f9020` |
+| the branch sits on `mgr-retro-1216` (plan precondition `merge-base --is-ancestor mgr-retro-1216 HEAD`) | wigley-ai-gui@silent-finishes | tree | false | local `mgr-retro-1216` is at `e34d4016c`, two commits past `747fd1695` (`42acd5a65`, `e34d4016c`: docs, `agent-plugin/rules/manager.md` and `src/plugins/managers/manifest.ts` only), so the check exits 1; no code this task reads changed |
 
 ## Proof

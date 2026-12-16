@@ -49,7 +49,8 @@ ends (`result-hold.ts`), so the manager's agent takes a result in up to 60 s aft
 Each re-run by `wigley:make` before the first subagent starts.
 
 - `git -C /Users/jonathonwigley/Documents/.worktrees/wigley-ai-gui-silent-finishes merge-base --is-ancestor mgr-retro-1216 HEAD`
-  exits 0. Plan written over `mgr-retro-1216` at `747fd1695`. When `mgr-retro-1216` has landed on `origin/main`,
+  exits 0. Plan written over `mgr-retro-1216` at `e34d4016c`; the branch moves while its own review runs, so rebase
+  onto its local tip first when it has moved. When `mgr-retro-1216` has landed on `origin/main`,
   rebase this branch onto `origin/main` first (the Auri Engine manager says when).
 - `git -C /Users/jonathonwigley/Documents/wigley-ai-gui show a23009c4f~1:src/plugins/managers/main/completion-check.ts`
   prints the old check (7380 bytes, measured at plan time, re-verify): task 01 restores from it.
@@ -59,7 +60,7 @@ Each re-run by `wigley:make` before the first subagent starts.
 
 ## Docs written ahead
 
-- `ff4baf50c`: `agent-plugin/rules/manager.md` — Speaking for your workers ("Tell the user when their work is
+- `f89bb229b`: `agent-plugin/rules/manager.md` — Speaking for your workers ("Tell the user when their work is
   done"), the Intent close line, the result paragraph, Closing a worker, Follow-ups step 6, and Starting and linking
   workers. Wording confirmed by the Managers manager (message #5139). Lines for unbuilt behaviour carry "planned in
   `silent-finishes`, not built yet"; task 05 drops those marks.
