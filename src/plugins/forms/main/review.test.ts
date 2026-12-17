@@ -162,7 +162,6 @@ function questionLine(n: number, title: string): string {
   return `- question ${n}: "${title}" — choices: 1) A 2) B; recommended 2: B fits.`;
 }
 
-// A written hand-off section.
 interface WrittenSection {
   heading: string;
   lines: readonly string[];
@@ -666,12 +665,13 @@ describe('handOffText', () => {
     expect(Array.from(text).length).toBeLessThanOrEqual(4000);
   });
 
-  // Breaks if images are cut while a section line is left, the cut starts
-  // anywhere but the last line of the last section with lines, a cut section
-  // loses its heading or its closing line, or miscounts its cut lines.
+  // Breaks if the items fall back to the pointer, or images are cut, while a
+  // section line is left, the cut starts anywhere but the last line of the
+  // last section with lines, a cut section loses its heading or its closing
+  // line, or miscounts its cut lines.
   it.each([
     {
-      case: 'the last section, then the one before it',
+      case: 'sections alone over the cap: items inline, last section first',
       round: () =>
         roundOf({
           questions: [
@@ -690,7 +690,8 @@ describe('handOffText', () => {
       ],
       lines: [
         HAND_OFF_FIRST_LINE,
-        `Items: 1 item; read them in the saved round ${HAND_OFF_SAVED_PATH}.`,
+        'Items:',
+        questionLine(1, 'Banner'),
         'First:',
         `- ${'f'.repeat(1500)}`,
         '- 1 more line not shown',
@@ -703,7 +704,7 @@ describe('handOffText', () => {
       ],
     },
     {
-      case: 'every section line, then images',
+      case: 'every section line, then the pointer, then images',
       round: () =>
         roundOf({
           questions: [
@@ -736,7 +737,7 @@ describe('handOffText', () => {
       ],
     },
   ])(
-    'handOffText_OverCap_CutsSectionLinesBeforeImages: $case',
+    'handOffText_OverCap_CutsSectionLinesBeforeItemsAndImages: $case',
     ({ round, sections, lines }) => {
       const text = handOff(round(), { sections });
 
@@ -767,7 +768,8 @@ describe('handOffText', () => {
       over: 1,
       lines: () => [
         HAND_OFF_FIRST_LINE,
-        `Items: 1 item; read them in the saved round ${HAND_OFF_SAVED_PATH}.`,
+        'Items:',
+        questionLine(1, 'Name'),
         'Decisions:',
         `- ${'a'.repeat(100)}`,
         '- 1 more line not shown',
@@ -2176,6 +2178,67 @@ describe('createReviewHold', () => {
     expect(
       hold.logs.filter((line) => line.startsWith('hand-off section')),
     ).toEqual(['hand-off section Decisions: skipped for f-1: timed out']);
+  });
+
+  // Breaks if a section logs a skip once its hold stopped waiting on it: a
+  // late timeout after the hold ended, or a sibling's error from the abort.
+  it.each([
+    {
+      case: 'the hold ends before the deadline',
+      sections: () => [hangingSection('Decisions:').section],
+      end: (hold: ReturnType<typeof reviewHoldOf>) =>
+        hold.review.presenter({ show() {}, close() {} }).close('f-1'),
+      logged: [],
+    },
+    {
+      case: 'a sibling rejects on the deadline abort',
+      sections: (): PresenterSection[] => [
+        hangingSection('Decisions:').section,
+        {
+          heading: 'Standing:',
+          lines: (_event, _items, signal) =>
+            new Promise((_resolve, reject) =>
+              signal.addEventListener('abort', () =>
+                reject(new Error('aborted')),
+              ),
+            ),
+        },
+      ],
+      end: () => undefined,
+      logged: ['hand-off section Decisions: skipped for f-1: timed out'],
+    },
+  ])(
+    'hold_SectionSkippedAfterTheHoldStoppedWaiting_LogsNothing: $case',
+    async ({ sections, end, logged }) => {
+      const clock = fakeTimers();
+      const hold = reviewHoldOf(
+        {},
+        { sections: sections(), timers: clock.timers },
+      );
+      hold.holdRound('f-1');
+      await settle();
+
+      end(hold);
+      clock.runAfter(5000);
+      await settle();
+
+      expect(
+        hold.logs.filter((line) => line.startsWith('hand-off section')),
+      ).toEqual(logged);
+    },
+  );
+
+  // Breaks if a hand-off still waiting on its count is sent after dispose.
+  it('dispose_HandOffStillWaiting_SendsNothing', async () => {
+    const count = Promise.withResolvers<number>();
+    const hold = reviewHoldOf({}, { sendBacksOf: () => count.promise });
+    hold.holdRound('f-1', lookRound());
+
+    hold.review.dispose();
+    count.resolve(0);
+    await settle();
+
+    expect(hold.requests).toEqual([]);
   });
 
   // Breaks if a hold that ended or moved while its sections ran still sends

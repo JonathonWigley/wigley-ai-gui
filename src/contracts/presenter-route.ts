@@ -37,9 +37,7 @@ export interface HandOffItem {
   cited: readonly string[];
 }
 
-// A block a presenter route adds to the `before-user` hand-off, written under `heading` between the Research and
-// Images blocks. `lines` is called only with a `before-user` event; `signal` aborts once the hand-off stops waiting
-// for it, at the sections' deadline or when the hold ends.
+// A block the `before-user` hand-off writes under `heading`, between Research and Images; `signal` aborts once it stops waiting.
 export interface PresenterSection {
   heading: string;
   lines(

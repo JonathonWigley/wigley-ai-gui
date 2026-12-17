@@ -68,9 +68,7 @@ import {
   wholeOf,
 } from './round';
 
-// The most code points a hand-off message writes with its item lines; a
-// longer one points to the saved round instead, then cuts section lines, then
-// drops image lines of items that are not look questions.
+// The most code points a hand-off message writes before it cuts lines (cutToFit).
 const HAND_OFF_MAX_POINTS = 4000;
 
 // How long a `before-user` hand-off waits on its route's sections.
@@ -231,13 +229,7 @@ function researchLinesOf(
   );
 }
 
-// The message a reviewing session gets when the owner's round is held for it,
-// the `before-user` hand-off: the round, its items through each kind's
-// `reviewText`, each item's research, the route's sections that have lines,
-// the items' images by path, each look question's sign-off and send-backs
-// used, the route's `before-user` hook lines and the tools to call next,
-// leaving out answer_round and naming each user-only item as recommend-only on
-// a round that holds one.
+// The `before-user` hand-off: the message a reviewing session gets when the owner's round is held for it.
 export function handOffText(
   kinds: readonly MainItemKind[],
   hand: HandOff,
@@ -302,36 +294,39 @@ export function handOffText(
     ].join('\n');
   const isUnderCap = (text: string) =>
     Array.from(text).length <= HAND_OFF_MAX_POINTS;
-  const allImages = imageLines.map((line) => line.text);
-  const full = write(['Items:', ...itemLines], allImages, hand.sections);
-  if (isUnderCap(full)) {
-    return full;
+  const withItems = cutToFit(
+    imageLines,
+    hand.sections,
+    hand.savedPath,
+    isUnderCap,
+    () => false,
+    (images, sections) => write(['Items:', ...itemLines], images, sections),
+  );
+  if (isUnderCap(withItems)) {
+    return withItems;
   }
   const count = itemLines.length;
   const pointer = [
     `Items: ${count} item${count !== 1 ? 's' : ''}; read them in the saved ` +
       `round ${hand.savedPath}.`,
   ];
-  return pointerText(
+  return cutToFit(
     imageLines,
     hand.sections,
     hand.savedPath,
     isUnderCap,
+    (line) => !line.isLook,
     (images, sections) => write(pointer, images, sections),
   );
 }
 
-// The pointer form of a hand-off, cut one line at a time until it fits: first
-// the last line of the last section that has lines, each cut section closing
-// on a line counting its cut lines, until every section holds only that line;
-// then the last image line of an item that is not a look question, with a
-// line counting the dropped items last in the `Images:` block, until only look
-// questions' lines are left.
-function pointerText(
+// What `write` makes, cut until it fits: last section lines first, each closing on a count, then cuttable images.
+function cutToFit(
   imageLines: readonly ImageLine[],
   sections: readonly HandOffSection[],
   savedPath: string,
   fits: (text: string) => boolean,
+  isCuttableImage: (line: ImageLine) => boolean,
   write: (
     images: readonly string[],
     sections: readonly HandOffSection[],
@@ -366,7 +361,7 @@ function pointerText(
   let text = textNow();
   while (!fits(text)) {
     const section = sectionCuts.findLast((cuts) => cuts.kept.length > 0);
-    const image = keptImages.findLastIndex((line) => !line.isLook);
+    const image = keptImages.findLastIndex(isCuttableImage);
     if (section !== undefined) {
       section.kept.pop();
       section.cut += 1;
@@ -602,9 +597,7 @@ function handOffFailure(formId: string): string {
   return `review hand-off of ${formId} not built`;
 }
 
-// Each of `sections`' lines for `event` and `items`, in route order, once
-// each settles or `SECTION_DEADLINE_MS` passes: a section that times out or
-// rejects gives none and logs once, and a timeout aborts `controller`.
+// Each section's lines in route order once it settles or the deadline passes; a skip logs only while the hold waits on it.
 function sectionLinesOf(
   sections: readonly PresenterSection[],
   event: PresenterFormStop,
@@ -616,10 +609,12 @@ function sectionLinesOf(
   return Promise.all(
     sections.map(async (section): Promise<HandOffSection> => {
       const skipped = (why: string) => {
-        log(
-          `hand-off section ${section.heading} skipped for ${event.formId}: ` +
-            why,
-        );
+        if (!controller.signal.aborted) {
+          log(
+            `hand-off section ${section.heading} skipped for ${event.formId}: ` +
+              why,
+          );
+        }
         return { heading: section.heading, lines: [] };
       };
       try {
@@ -629,8 +624,11 @@ function sectionLinesOf(
           SECTION_DEADLINE_MS,
         );
         if (lines === TIMED_OUT) {
-          controller.abort();
-          return skipped('timed out');
+          const timedOut = skipped('timed out');
+          if (!controller.signal.aborted) {
+            controller.abort();
+          }
+          return timedOut;
         }
         return { heading: section.heading, lines };
       } catch (error: unknown) {
@@ -646,6 +644,16 @@ interface Hold {
   ownerSessionId: string;
   presentIn: string;
   stop: HoldStop;
+}
+
+// One hold's hand-off: its route's sections, started with the round's items, and its send while the hold stays the same.
+interface HoldHandOff {
+  sections: readonly PresenterSection[];
+  startSections(): Promise<readonly HandOffSection[]> | null;
+  sendWhileHeld(
+    sendBacksUsed: ReadonlyMap<string, number>,
+    sections: readonly HandOffSection[],
+  ): void;
 }
 
 // The `form-handoff` mail from forms to the presenting session of `hold` that
@@ -696,46 +704,7 @@ async function handOffOutcome(
   };
 }
 
-// Forms' review hold: the agents' service's routing over sessions' presenter
-// routes, holding an owner's round, and the user's submit of it, while its
-// route reviews and the presenting session has a chat profile and its process
-// runs; each held round or held answers go into `held` under its owner with
-// their stop, and the presenting session gets that stop's hand-off as a
-// `form-handoff` mail from forms. A hold ends on a review tool, on the process
-// stop of the presenting session, which releases every hold it presents, or on
-// a hand-off the mailbox refused or whose final receipt for the presenting
-// session is neither `delivered` nor `read`, which releases its hold at once;
-// a hand-off delivered into a turn writes that turn into its `held` entry's
-// `handedOffTurn`, and one read with `read_messages` writes the presenting
-// session's latest turn `onTurnStarted` heard, leaving null when it heard
-// none. A released round shows in the presenting
-// session's popup with the draft it opened with, and released answers go to
-// the owner's waiting call unchanged. A hold also ends when its owner's route
-// stops reviewing (the hold goes) or moves to another session (the hold moves
-// to that session, with no hand-off turn yet). A held round with a look
-// question sends its hand-off once `sendBacksOf` read each look's send-backs
-// used, and only while its hold is still the same; a read that rejects logs
-// and counts 0. A held round whose route has sections starts them with the
-// round's items as the hold starts, alongside that read, and sends once both
-// settle, while its hold is still the same; the hold's end, or a new hold of
-// the form, aborts the sections' signal. Any hand-off that throws while it,
-// or its sections' items, are built or sent, a held round's or held answers',
-// logs and releases its hold while the hold is still the same. `homeDir`
-// expands `~` in the hand-off's image paths.
-// `presenter` wraps the service's presenter: a round leaves `held` when it
-// shows or closes, and a routed round the user submits whose answers are not
-// held sends the presenting session the answer copy, as the user's; a copy
-// a kind throws on while it is built logs and sends nothing. Every round it
-// shows that the user submits holding a note not already published for that
-// round publishes `notesSubmitted` through `emit` (formNotesOf), once per
-// show, before the submit reaches the service, so before any hold or
-// hand-off of it; an end after the first, or after the round closed,
-// publishes nothing; notes a kind throws on while they are read log and
-// publish nothing. A round's published notes are kept while it is open, a
-// submit held for review and its return to the user included, and dropped
-// when it closes otherwise. A release that throws logs and leaves the other
-// holds to release. `held` starts empty; `holds` is read only when a
-// hand-off settles or throws.
+// Forms' review hold: holds an owner's round, and the user's answers to it, for its presenting session's review.
 export function createReviewHold(deps: {
   sessions: Pick<
     SessionsMainExports,
@@ -781,6 +750,7 @@ export function createReviewHold(deps: {
   // form whose submit it holds for review inside `finish`, and that close
   // keeps the form's published notes.
   let finishingFormId: string | null = null;
+  let isDisposed = false;
   for (const [key, info] of chatSessions.all()) {
     running.set(key, info.running);
   }
@@ -842,6 +812,9 @@ export function createReviewHold(deps: {
   };
 
   const handOff = (formId: string, hold: Hold, text: string) => {
+    if (isDisposed) {
+      return;
+    }
     const { presentIn } = hold;
     const isStillHeld = () => holds.get(formId) === hold;
     const request = handOffRequest(formId, hold, text, deps.savedPath(formId));
@@ -891,30 +864,13 @@ export function createReviewHold(deps: {
     );
   };
 
-  // Holds `form` at `stop` for its route's presenting session: aborts the
-  // sections of the form's last hold, writes its `held` entry and its Hold,
-  // and returns the Hold with the route's sections, `writeSections`, which
-  // starts them for this stop with the round's items, and `sendHandOff`,
-  // which sends that session the hand-off `write` makes with the route's hook
-  // lines for `stop` and the send-backs used and written sections it is
-  // given. A hand-off or items build that throws logs and releases the hold
-  // while it is still the same, `writeSections` then returning null, and a
-  // `write` that returns null, having logged, releases it the same way. An
-  // owner with no route logs `noRoute`, holds nothing and returns null.
+  // Holds `form` at `stop` for its route's presenting session; an owner with no route logs `noRoute` and gets null.
   const holdAt = (
     form: HeldAgentForm<Round>,
     stop: HoldStop,
     noRoute: string,
     write: (hand: HandOff) => string | null,
-  ): {
-    hold: Hold;
-    sections: readonly PresenterSection[];
-    writeSections(): Promise<readonly HandOffSection[]> | null;
-    sendHandOff(
-      sendBacksUsed: ReadonlyMap<string, number>,
-      sections: readonly HandOffSection[],
-    ): void;
-  } | null => {
+  ): HoldHandOff | null => {
     const owner = form.ownerSessionId;
     const route = sessions.presenterOf(owner);
     if (route === null) {
@@ -949,19 +905,18 @@ export function createReviewHold(deps: {
     };
     const lines = hookLines(route.hooks, event, log);
     const sections = route.sections ?? [];
+    const isStillHeld = () => holds.get(form.formId) === hold;
     const releaseIfStillHeld = () => {
-      if (holds.get(form.formId) === hold) {
+      if (isStillHeld()) {
         release(form.formId, hold);
       }
     };
-    const stopWaiting = () => {
+    const stopWaitingOnSections = () => {
       if (sectionAborts.get(form.formId) === sectionAbort) {
         sectionAborts.delete(form.formId);
       }
     };
-    // `build`'s value; a throw logs, releases the hold while it is still the
-    // same, and gives null.
-    const guarded = <T>(build: () => T): T | null => {
+    const buildOrRelease = <T>(build: () => T): T | null => {
       try {
         return build();
       } catch (error: unknown) {
@@ -970,10 +925,12 @@ export function createReviewHold(deps: {
         return null;
       }
     };
-    const writeSections = () => {
-      const items = guarded(() => handOffItemsOf(deps.kinds(), form.form));
+    const startSections = () => {
+      const items = buildOrRelease(() =>
+        handOffItemsOf(deps.kinds(), form.form),
+      );
       if (items === null) {
-        stopWaiting();
+        stopWaitingOnSections();
         return null;
       }
       return sectionLinesOf(
@@ -985,12 +942,15 @@ export function createReviewHold(deps: {
         log,
       );
     };
-    const sendHandOff = (
+    const sendWhileHeld = (
       sendBacksUsed: ReadonlyMap<string, number>,
       written: readonly HandOffSection[],
     ) => {
-      stopWaiting();
-      guarded(() => {
+      if (!isStillHeld()) {
+        return;
+      }
+      stopWaitingOnSections();
+      buildOrRelease(() => {
         const text = write({
           ownerTitle: title,
           ownerId: owner,
@@ -1009,7 +969,7 @@ export function createReviewHold(deps: {
         handOff(form.formId, hold, text);
       });
     };
-    return { hold, sections, writeSections, sendHandOff };
+    return { sections, startSections, sendWhileHeld };
   };
 
   // Each title's send-backs used by `owner`; a read that rejects logs and
@@ -1050,10 +1010,10 @@ export function createReviewHold(deps: {
     );
     const hasSections = holding.sections.length > 0;
     if (titles.length === 0 && !hasSections) {
-      holding.sendHandOff(new Map(), []);
+      holding.sendWhileHeld(new Map(), []);
       return;
     }
-    const written = hasSections ? holding.writeSections() : [];
+    const written = hasSections ? holding.startSections() : [];
     if (written === null) {
       return;
     }
@@ -1061,12 +1021,9 @@ export function createReviewHold(deps: {
       titles.length === 0
         ? new Map<string, number>()
         : sendBacksUsedOf(form.formId, form.ownerSessionId, titles);
-    const isStillHeld = () => holds.get(form.formId) === holding.hold;
-    void Promise.all([sendBacksUsed, written]).then(([used, sections]) => {
-      if (isStillHeld()) {
-        holding.sendHandOff(used, sections);
-      }
-    });
+    void Promise.all([sendBacksUsed, written]).then(([used, sections]) =>
+      holding.sendWhileHeld(used, sections),
+    );
   };
 
   const answersHeld = (answers: HeldAgentAnswers<Round, FormBody>) =>
@@ -1094,7 +1051,7 @@ export function createReviewHold(deps: {
               returned: answers.form.returned?.callouts ?? [],
             });
       },
-    )?.sendHandOff(new Map(), []);
+    )?.sendWhileHeld(new Map(), []);
 
   // The service holds a submit for review inside `finish`, before it
   // returns; the after-user hand-off then carries the answers in the copy's
@@ -1286,6 +1243,7 @@ export function createReviewHold(deps: {
       return route !== null && holdsFor(route);
     },
     dispose: () => {
+      isDisposed = true;
       for (const subscription of subscriptions) {
         subscription.dispose();
       }
