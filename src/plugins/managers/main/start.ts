@@ -1228,6 +1228,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       mailbox,
       cards: (managerRow) => heldResultCardsOf(managerRow),
       timers: services.timers,
+      now: () => services.clock.now(),
+      staleCardHours: () => api.settings().staleCardHours,
       log,
     });
 

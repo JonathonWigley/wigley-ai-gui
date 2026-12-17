@@ -2167,6 +2167,7 @@ describe('managersMainPart', () => {
       stallMinutes: 30,
       flaggedWakeStreak: 3,
       lookupNudgeAfter: 6,
+      staleCardHours: 24,
       role:'manager',
     });
 
@@ -2323,7 +2324,7 @@ describe('managersMainPart', () => {
 
   // Breaks if the result hold is not registered with the mailbox, a turn start, a turn finish or a worker's close
   // does not reach it, its release does not reach the mailbox, or a manager's ledger the app could not read does not
-  // show in the follow-ups block.
+  // show in the follow-ups and stale cards blocks.
   it.each<{
     given: string;
     // Scripts the manager's ledger as listed but unreadable when true.
@@ -2341,7 +2342,7 @@ describe('managersMainPart', () => {
           turn: 1,
         }),
       block:
-        /^Stop of this turn:[\s\S]*Follow-ups not started: unavailable \(docs not read\)$/,
+        /^Stop of this turn:[\s\S]*Follow-ups not started: unavailable \(docs not read\)\n\nStale cards: unavailable \(docs not read\)$/,
     },
     {
       given: 'a turn finish',
@@ -3071,6 +3072,7 @@ describe('managersMainPart', () => {
         stallMinutes: 30,
         flaggedWakeStreak: 3,
         lookupNudgeAfter: 6,
+        staleCardHours: 24,
         role: 'manager',
         ...row.settings,
       });
@@ -3332,6 +3334,7 @@ describe('managersMainPart', () => {
       stallMinutes: 30,
       flaggedWakeStreak: 3,
       lookupNudgeAfter: 6,
+      staleCardHours: 24,
       role:'manager',
     });
 
@@ -3472,6 +3475,7 @@ describe('managersMainPart', () => {
       stallMinutes: 30,
       flaggedWakeStreak: 3,
       lookupNudgeAfter: 6,
+      staleCardHours: 24,
       role:'lead',
     });
     await flush();
@@ -7141,6 +7145,7 @@ describe('managersMainPart', () => {
       stallMinutes: 30,
       flaggedWakeStreak: 3,
       lookupNudgeAfter: 6,
+      staleCardHours: 24,
       role:'manager',
     });
     const { chatSessions } = part;
@@ -7233,6 +7238,7 @@ describe('managersMainPart', () => {
       stallMinutes: 30,
       flaggedWakeStreak: 3,
       lookupNudgeAfter: 6,
+      staleCardHours: 24,
       role:'manager',
     });
     await scriptDocsLedger(part, [ledgerItem('I1', 'in progress')]);
@@ -7266,6 +7272,8 @@ describe('managersMainPart', () => {
               unrouted: false,
               route: null,
               rank: null,
+              when: null,
+              due: null,
             },
           ],
         ],
@@ -7429,6 +7437,7 @@ describe('managersMainPart', () => {
       stallMinutes: 30,
       flaggedWakeStreak: 3,
       lookupNudgeAfter: 6,
+      staleCardHours: 24,
       role:'manager',
     });
     await flush();
@@ -7533,6 +7542,7 @@ describe('managersMainPart', () => {
       stallMinutes: 30,
       flaggedWakeStreak: 3,
       lookupNudgeAfter: 6,
+      staleCardHours: 24,
       role:'manager',
     });
     await flush();

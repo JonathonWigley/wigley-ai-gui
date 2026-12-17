@@ -1157,6 +1157,8 @@ function initiative(card: CardId): Initiative {
     unrouted: false,
     route: null,
     rank: null,
+    when: null,
+    due: null,
   };
 }
 

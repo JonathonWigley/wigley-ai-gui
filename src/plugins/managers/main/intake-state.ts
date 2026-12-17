@@ -221,7 +221,8 @@ function readItem(
   if (!isJsonObject(value)) {
     return unread(value, at, 'an object');
   }
-  const { id, request, title, route, state, open, owner, updated } = value;
+  const { id, request, title, route, state, open, owner, updated, when, due } =
+    value;
   const word = STATES.find((each) => each === state);
   if (typeof id !== 'string') {
     return unread(id, `${at}.id`, 'a string');
@@ -267,6 +268,12 @@ function readItem(
   if (typeof closed === 'string') {
     return closed;
   }
+  if (when !== undefined && when !== null && typeof when !== 'string') {
+    return unread(when, `${at}.when`, 'a string or null');
+  }
+  if (due !== undefined && due !== null && typeof due !== 'string') {
+    return unread(due, `${at}.due`, 'a string or null');
+  }
   return {
     id: cardIdOf(ledger, id),
     text: request,
@@ -283,6 +290,8 @@ function readItem(
     origin,
     closed,
     unrouted: word === 'captured' && waits.some(isUnroutedWaits),
+    when: typeof when === 'string' ? when : null,
+    due: typeof due === 'string' ? due : null,
   };
 }
 

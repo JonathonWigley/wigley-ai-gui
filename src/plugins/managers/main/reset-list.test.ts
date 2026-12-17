@@ -36,6 +36,8 @@ function card(id: CardId, fields: Partial<Initiative> = {}): Initiative {
     unrouted: false,
     route: null,
     rank: null,
+    when: null,
+    due: null,
     ...fields,
   };
 }

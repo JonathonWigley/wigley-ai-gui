@@ -185,6 +185,7 @@ export const managersManifest = definePlugin({
     stallMinutes: 30,
     flaggedWakeStreak: 3,
     lookupNudgeAfter: 6,
+    staleCardHours: 24,
     role: 'manager',
   },
   settingControls: { layout: 'layout' },
@@ -218,6 +219,11 @@ export const managersManifest = definePlugin({
       label: 'Manager lookup nudge',
       description:
         "How many lookups (reads, greps, searches) a manager's main agent makes in one turn before the agent guard reminds it, once, to hand the question to a worker or a background agent. 0 sends none.",
+    },
+    staleCardHours: {
+      label: 'Stale card hours',
+      description:
+        "How many hours an open card may go with no event before the Stale cards block under a worker's result lists it. 0 leaves the block out.",
     },
     role: {
       label: 'Manager role',

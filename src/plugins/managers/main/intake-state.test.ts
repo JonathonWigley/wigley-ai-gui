@@ -70,6 +70,8 @@ function initiative(
     unrouted: false,
     route: 'worker',
     rank: null,
+    when: null,
+    due: null,
     ...fields,
   };
 }
@@ -678,6 +680,46 @@ describe('readLedgerShow', () => {
       read: shown(
         [card('I2')],
         ['items.0.route is not a string or null'],
+        'managers',
+      ),
+    },
+    {
+      case: 'a when and a due read as given',
+      stdout: managers([
+        item('I7', { when: 'after the build', due: '2026-12-20T00:00:00Z' }),
+      ]),
+      read: shown(
+        [
+          card('I7', {
+            when: 'after the build',
+            due: '2026-12-20T00:00:00Z',
+          }),
+        ],
+        [],
+        'managers',
+      ),
+    },
+    {
+      case: 'a null or missing when and due read null',
+      stdout: managers([
+        item('I7', { when: null, due: null }),
+        item('I8', { when: undefined, due: undefined }),
+      ]),
+      read: shown([card('I7'), card('I8')], [], 'managers'),
+    },
+    {
+      case: 'a when or due that is no string is skipped',
+      stdout: managers([
+        item('I1', { when: 3 }),
+        item('I2', { due: true }),
+        item('I3'),
+      ]),
+      read: shown(
+        [card('I3')],
+        [
+          'items.0.when is not a string or null',
+          'items.1.due is not a string or null',
+        ],
         'managers',
       ),
     },

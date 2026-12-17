@@ -1,6 +1,6 @@
 # 06 — Stale cards under a result
 
-Status: not started
+Status: in progress
 Type: Task
 Rung: hard · extends the shared `Initiative` record every card reader takes
 Wave: 4 · Depends on: 05 (shares `start.ts` and `manifest.ts`)

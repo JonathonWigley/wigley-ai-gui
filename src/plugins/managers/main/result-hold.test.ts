@@ -11,6 +11,7 @@ import {
   createResultHold,
   FOLLOW_UPS_WAIT_MS,
   RESULT_HOLD_CAP_MS,
+  staleCards,
   unstartedFollowUps,
 } from './result-hold';
 import { stopBlock } from './stop-reports';
@@ -24,12 +25,26 @@ const REPORT_BLOCK = stopBlock({
 
 const NO_FOLLOW_UPS = 'Follow-ups not started: none';
 
-// The suffix the manager `row-m` gets under a released result: `block`, then `followUps`.
+const NO_STALE_CARDS = 'Stale cards: none';
+
+// The time every card's `updated` defaults to, and the fixture's `now`.
+const NOW = Date.parse('2026-12-16T09:00:00Z');
+
+const HOUR_MS = 3_600_000;
+
+// The ISO time `ms` before `NOW`.
+function before(ms: number): string {
+  return new Date(NOW - ms).toISOString();
+}
+
+// The suffix the manager `row-m` gets under a released result: `block`, then `followUps`, then `stale` unless null.
 function managerSuffix(
   block: string,
   followUps = NO_FOLLOW_UPS,
+  stale: string | null = NO_STALE_CARDS,
 ): MessageSuffix {
-  return { rowId: 'row-m', text: `${block}\n\n${followUps}` };
+  const blocks = [block, followUps, ...(stale === null ? [] : [stale])];
+  return { rowId: 'row-m', text: blocks.join('\n\n') };
 }
 
 // Card `id` (`<ledger>/I<n>`), a new follow-up with no rank and no row, `fields` over it.
@@ -50,9 +65,38 @@ function card(id: string, fields: Partial<Initiative> = {}): Initiative {
     origin: null,
     closed: null,
     unrouted: false,
+    when: null,
+    due: null,
     ...fields,
   };
 }
+
+// A worker card quiet for `hours`, `fields` over it.
+function quietCard(
+  id: string,
+  hours: number,
+  fields: Partial<Initiative> = {},
+): Initiative {
+  return card(id, {
+    route: 'worker',
+    state: 'in progress',
+    updated: before(hours * HOUR_MS),
+    ...fields,
+  });
+}
+
+// Cards 30 h, 10 h and 50 h quiet, then a parked one, one waiting on the user and a follow-up not started, each 50 h
+// quiet.
+const STALE_MIX: Initiative[] = [
+  quietCard('managers/I1', 30),
+  quietCard('managers/I2', 10),
+  quietCard('managers/I3', 50),
+  quietCard('managers/I4', 50, { state: 'parked', open: false }),
+  quietCard('managers/I5', 50, {
+    waits: [{ kind: 'answer', text: 'which look' }],
+  }),
+  card('managers/I6', { updated: before(50 * HOUR_MS) }),
+];
 
 // Message `id` of `kind` from `rowId`'s agent `agentId` to `to`.
 function message(
@@ -104,8 +148,8 @@ function clockTimers() {
   return { timers, advance, armed };
 }
 
-// A result hold over a real state of manager `row-m` and its worker `row-w`, cards the test sets, and a mailbox
-// recording each release as [id, suffix].
+// A result hold over a real state of manager `row-m` and its worker `row-w`, cards and a `staleCardHours` the test
+// sets, `now` at `NOW`, and a mailbox recording each release as [id, suffix].
 function holdFixture() {
   const fake = {
     state: {
@@ -114,6 +158,7 @@ function holdFixture() {
       ended: {},
     } as ManagersState,
     cards: (): Promise<CardsRead> => Promise.resolve({ cards: [] }),
+    staleCardHours: 24,
   };
   const released: [number, MessageSuffix | null][] = [];
   const clock = clockTimers();
@@ -124,6 +169,8 @@ function holdFixture() {
     },
     cards: () => fake.cards(),
     timers: clock.timers,
+    now: () => NOW,
+    staleCardHours: () => fake.staleCardHours,
     log: () => undefined,
   });
   return { hold, fake, released, clock };
@@ -443,13 +490,18 @@ describe('createResultHold', () => {
   });
 
   // Breaks if the follow-ups block lists more than ten, misses the count of the rest, keeps a title's line breaks,
-  // leaves a long name uncut, says none for a ledger not read, or a failed or stalled read strands the result.
+  // leaves a long name uncut, says none for a ledger not read, or a failed or stalled read strands the result; or if
+  // the stale cards block lists a card it skips, misorders them, says none for a read that failed, or shows with the
+  // setting at 0.
   it.each<{
     given: string;
     cards: () => Promise<CardsRead>;
     // How long the test waits after the stop.
     waits?: number;
+    hours?: number;
     block: string;
+    // The stale cards block, `NO_STALE_CARDS` when missing, null for none.
+    stale?: string | null;
   }>([
     {
       given: 'more than ten follow-ups',
@@ -486,29 +538,203 @@ describe('createResultHold', () => {
       given: 'a ledger listed but not read',
       cards: async () => ({ unavailable: 'managers not read' }),
       block: 'Follow-ups not started: unavailable (managers not read)',
+      stale: 'Stale cards: unavailable (managers not read)',
     },
     {
       given: 'a read that fails',
       cards: () => Promise.reject(new Error('intake missing')),
       block: 'Follow-ups not started: unavailable (intake missing)',
+      stale: 'Stale cards: unavailable (intake missing)',
     },
     {
       given: 'a read past the wait',
       cards: () => new Promise<CardsRead>(() => undefined),
       waits: FOLLOW_UPS_WAIT_MS,
       block: 'Follow-ups not started: unavailable (timed out)',
+      stale: 'Stale cards: unavailable (timed out)',
     },
-  ])('stopped_AddsTheFollowUps: $given', async ({ cards, waits, block }) => {
-    const { hold, fake, released, clock } = holdFixture();
-    fake.cards = cards;
-    hold.take(message(1));
+    {
+      given: 'cards 30 h, 10 h and 50 h quiet, one parked, one waiting, one follow-up not started',
+      cards: async () => ({ cards: STALE_MIX }),
+      block: [
+        'Follow-ups not started:',
+        '- managers/I6 · unranked · Request managers/I6',
+      ].join('\n'),
+      stale: [
+        'Stale cards:',
+        '- managers/I3 · in progress · 50 h since its last event · Request managers/I3',
+        '- managers/I1 · in progress · 30 h since its last event · Request managers/I1',
+      ].join('\n'),
+    },
+    {
+      given: 'the same cards with the setting at 0',
+      cards: async () => ({ cards: STALE_MIX }),
+      hours: 0,
+      block: [
+        'Follow-ups not started:',
+        '- managers/I6 · unranked · Request managers/I6',
+      ].join('\n'),
+      stale: null,
+    },
+    {
+      given: 'a failed read with the setting at 0',
+      cards: () => Promise.reject(new Error('intake missing')),
+      hours: 0,
+      block: 'Follow-ups not started: unavailable (intake missing)',
+      stale: null,
+    },
+  ])(
+    'stopped_AddsTheCardBlocks: $given',
+    async ({ cards, waits, hours, block, stale }) => {
+      const { hold, fake, released, clock } = holdFixture();
+      fake.cards = cards;
+      fake.staleCardHours = hours ?? 24;
+      hold.take(message(1));
 
-    hold.stopped('row-w', 0, REPORT_BLOCK);
-    await flush();
-    clock.advance(waits ?? 0);
-    await flush();
+      hold.stopped('row-w', 0, REPORT_BLOCK);
+      await flush();
+      clock.advance(waits ?? 0);
+      await flush();
 
-    expect(released).toEqual([[1, managerSuffix(REPORT_BLOCK, block)]]);
+      expect(released).toEqual([
+        [1, managerSuffix(REPORT_BLOCK, block, stale)],
+      ]);
+    },
+  );
+});
+
+describe('staleCards', () => {
+  // Breaks if a card any skip rule names is listed, a quiet card is missed, the hour boundary is off by one, a setting
+  // of 0 or below lists anything, or the order is not oldest `updated` first, then id number.
+  it.each<{
+    given: string;
+    cards: Initiative[];
+    hours?: number;
+    listed: string[];
+  }>([
+    {
+      given: 'a card 30 h quiet',
+      cards: [quietCard('managers/I1', 30)],
+      listed: ['managers/I1'],
+    },
+    {
+      given: 'a card a worker holds',
+      cards: [quietCard('managers/I1', 30, { rows: ['row-w'] })],
+      listed: ['managers/I1'],
+    },
+    {
+      given: 'parked',
+      cards: [quietCard('managers/I1', 30, { state: 'parked' })],
+      listed: [],
+    },
+    {
+      given: 'captured',
+      cards: [quietCard('managers/I1', 30, { state: 'captured' })],
+      listed: [],
+    },
+    {
+      given: 'waiting on the user',
+      cards: [
+        quietCard('managers/I1', 30, {
+          waits: [{ kind: 'review', text: null }],
+        }),
+      ],
+      listed: [],
+    },
+    {
+      given: 'a when set, its due come',
+      cards: [
+        quietCard('managers/I1', 30, {
+          when: 'after the build',
+          due: before(HOUR_MS),
+        }),
+      ],
+      listed: [],
+    },
+    {
+      given: 'a due come',
+      cards: [quietCard('managers/I1', 30, { due: before(0) })],
+      listed: ['managers/I1'],
+    },
+    {
+      given: 'a due ahead',
+      cards: [quietCard('managers/I1', 30, { due: before(-HOUR_MS) })],
+      listed: [],
+    },
+    {
+      given: 'a due that does not parse',
+      cards: [quietCard('managers/I1', 30, { due: 'soon' })],
+      listed: [],
+    },
+    {
+      given: 'an updated that does not parse',
+      cards: [quietCard('managers/I1', 30, { updated: 'yesterday' })],
+      listed: [],
+    },
+    {
+      given: 'a follow-up not started',
+      cards: [
+        quietCard('managers/I1', 30, { route: 'follow-up', state: 'new' }),
+      ],
+      listed: [],
+    },
+    {
+      given: 'a started follow-up',
+      cards: [
+        quietCard('managers/I1', 30, {
+          route: 'follow-up',
+          state: 'routed',
+          rows: ['row-w'],
+        }),
+      ],
+      listed: ['managers/I1'],
+    },
+    {
+      given: 'closed',
+      cards: [quietCard('managers/I1', 30, { state: 'done', open: false })],
+      listed: [],
+    },
+    {
+      given: 'exactly 24 h quiet',
+      cards: [quietCard('managers/I1', 24)],
+      listed: ['managers/I1'],
+    },
+    {
+      given: '23 h 59 min quiet',
+      cards: [
+        card('managers/I1', {
+          route: 'worker',
+          updated: before(24 * HOUR_MS - 60_000),
+        }),
+      ],
+      listed: [],
+    },
+    {
+      given: 'hours 0',
+      cards: [quietCard('managers/I1', 30)],
+      hours: 0,
+      listed: [],
+    },
+    {
+      given: 'hours negative',
+      cards: [quietCard('managers/I1', 30)],
+      hours: -1,
+      listed: [],
+    },
+    {
+      given: 'oldest first, then id number',
+      cards: [
+        quietCard('managers/I5', 30),
+        quietCard('managers/I9', 50),
+        quietCard('harness/I1', 30),
+        quietCard('managers/I2', 50),
+      ],
+      listed: ['managers/I2', 'managers/I9', 'harness/I1', 'managers/I5'],
+    },
+  ])('staleCards_FiltersAndOrders: $given', ({ cards, hours, listed }) => {
+    expect(staleCards(cards, NOW, hours ?? 24).map(({ id }) => id)).toEqual(
+      listed,
+    );
   });
 });
 

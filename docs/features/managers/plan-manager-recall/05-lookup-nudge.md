@@ -1,6 +1,6 @@
 # 05 — Lookup nudge in the agent guard
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · changes the agent guard's hook contract on both sides and adds per-turn state
 Wave: 3 · Depends on: 04 (shares `start.ts` and `manifest.ts`)
@@ -115,3 +115,5 @@ Commit:    one commit: "Managers: the agent guard reminds a manager once per tur
 | `cd agent-plugin/scripts/agent-guard && python3 -m unittest discover` runs the hook tests (Done when, corrected from pytest) | wigley-ai-gui@main | tree | holds | `agent-plugin/scripts/relay/README.md` 1084–1089; `agent-plugin/scripts/docs-index/README.md` 684; `test_hook.py` does `import hook` |
 
 ## Proof
+
+Commit app 82606860d · proof: diff read: AgentGuard {handler, turnStarted, forget}, LOOKUP_NUDGE, lookupNudgeAfter setting present; wave 3 typecheck passed; agent-guard unittest passed (10); TS tests at the test gate · concerns: relay/README.md agent-guard section, managers design.md ~1014 and README.md hook table now stale (task 07); GUARDED_WORDS now matches common words anywhere in a Bash line, a round trip each (accepted cost)

@@ -148,7 +148,7 @@ Critical path: 02 → 04 → 05 → 06 → 07
 - [x] [Decisions block in the form hand-off](04-decision-section.md) — after 01, 02, 03
 
 ### Wave 3
-- [ ] [Lookup nudge in the agent guard](05-lookup-nudge.md) — after 04
+- [x] [Lookup nudge in the agent guard](05-lookup-nudge.md) — after 04
 
 ### Wave 4
 - [ ] [Stale cards under a result](06-stale-cards.md) — after 05
@@ -166,6 +166,7 @@ Review base: 06ea25f9d
 - 02 · deep · app 41accf800 · diff read: Produces present (decision-pins.ts, send-event important, decisions-pinned kind and policy); wave 1 typecheck passed; tests run at the test gate · concerns: chat.turnStarted also fires for an app compaction of an idle manager, so the pin goes out important; mailbox design.md § Delivery's process-start drop list lacks decisions-pinned; start.test lines() filter keeps the decisions-in-force changed line; a domain read as empty gets the not-read line
 - 03 · deep · app 4e0f60ba2 · diff read: HandOffItem, PresenterSection, PresenterRoute.sections present in presenter-route.ts; wave 1 typecheck passed; tests run at the test gate · concerns: a section rejecting after its hold ended still logs skipped (withinDeadline has no cancel); a sibling section may log its abort error rather than timed out; AGENTS.md presenter route entry and managers design.md line 1185 now stale (task 07)
 - 04 · deep · app fe4948794 · diff read: createDecisionSection present in decision-section.ts, route returns sections: [decisionSection]; wave 2 typecheck passed after the rebase; tests run at the test gate · concerns: pool limit of 6 untested; other managers tests driving a before-user hold now run decision show unscripted on FakeProcesses and may log; formatting not checked (lint:fix at the gate); AGENTS.md managers/main architecture list lacks decision-section.ts (task 07); createDecisionSection comment runs five lines
+- 05 · hard · app 82606860d · diff read: AgentGuard {handler, turnStarted, forget}, LOOKUP_NUDGE, lookupNudgeAfter setting present; wave 3 typecheck passed; agent-guard unittest passed (10); TS tests at the test gate · concerns: relay/README.md agent-guard section, managers design.md ~1014 and README.md hook table now stale (task 07); GUARDED_WORDS now matches common words anywhere in a Bash line, a round trip each (accepted cost)
 ### Contract changes
 ### Rulings
 - Review base for ai worktree is 1e048f2c3 (branch manager-recall); app rebased onto local wake-triage tip 353428eaa since wake-triage is not yet on origin/main — main agent
@@ -186,6 +187,10 @@ Review base: 06ea25f9d
 - logs once per verb and domain; an aborted run, a stopwords exit or a missing decision program logs nothing — group 04 · group 04
 - unreadable output (any element lacking id, domain, key, decision, or score for search) fails the whole run — group 04 · group 04
 - start.test.ts route expectation updated under the fixture permission (outside Files ticket answered by the main agent) — group 04 · group 04
+- start.test.ts's 8 settings fixtures gain lookupNudgeAfter: 6; test_hook.py's no-guarded-word row now uses pwd since ls is guarded — group 05 · group 05
+- the guard is built beside decisionPins so both forget sites reach it; not added to forgetTurns or forgetClosedRow — group 05 · group 05
+- a Read-family lookup counts for a real manager even before the first ledger scan; a Bash lookup counts only with domains read — group 05 · group 05
+- hook.py: refuse wins over nudge; an empty nudge prints nothing, a whitespace one prints — group 05 · group 05
 ### Review rounds
 ### Test gate
 

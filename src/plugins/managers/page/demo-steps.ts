@@ -70,6 +70,8 @@ function sampleInitiative(
     unrouted: false,
     route: null,
     rank: null,
+    when: null,
+    due: null,
     ...fields,
   };
 }
