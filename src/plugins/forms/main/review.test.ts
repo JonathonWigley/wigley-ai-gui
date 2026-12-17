@@ -2191,7 +2191,7 @@ describe('createReviewHold', () => {
       logged: [],
     },
     {
-      case: 'a sibling rejects on the deadline abort',
+      case: 'a sibling that rejects on the deadline abort also times out',
       sections: (): PresenterSection[] => [
         hangingSection('Decisions:').section,
         {
@@ -2205,7 +2205,22 @@ describe('createReviewHold', () => {
         },
       ],
       end: () => undefined,
-      logged: ['hand-off section Decisions: skipped for f-1: timed out'],
+      logged: [
+        'hand-off section Decisions: skipped for f-1: timed out',
+        'hand-off section Standing: skipped for f-1: timed out',
+      ],
+    },
+    {
+      case: 'two sections time out at the same deadline',
+      sections: () => [
+        hangingSection('Decisions:').section,
+        hangingSection('Standing:').section,
+      ],
+      end: () => undefined,
+      logged: [
+        'hand-off section Decisions: skipped for f-1: timed out',
+        'hand-off section Standing: skipped for f-1: timed out',
+      ],
     },
   ])(
     'hold_SectionSkippedAfterTheHoldStoppedWaiting_LogsNothing: $case',

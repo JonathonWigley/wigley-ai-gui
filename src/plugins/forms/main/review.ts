@@ -74,6 +74,9 @@ const HAND_OFF_MAX_POINTS = 4000;
 // How long a `before-user` hand-off waits on its route's sections.
 const SECTION_DEADLINE_MS = 5000;
 
+// The abort reason of a section deadline, which tells it from the hold's end.
+const DEADLINE_ABORT = Symbol('section deadline');
+
 // The session's title as main reads it: its editable title, else its row
 // label, else its id.
 export function ownerTitle(
@@ -608,8 +611,12 @@ function sectionLinesOf(
 ): Promise<HandOffSection[]> {
   return Promise.all(
     sections.map(async (section): Promise<HandOffSection> => {
-      const skipped = (why: string) => {
-        if (!controller.signal.aborted) {
+      const skipped = (why: string, atDeadline = false) => {
+        const { signal } = controller;
+        if (
+          !signal.aborted ||
+          (atDeadline && signal.reason === DEADLINE_ABORT)
+        ) {
           log(
             `hand-off section ${section.heading} skipped for ${event.formId}: ` +
               why,
@@ -624,9 +631,9 @@ function sectionLinesOf(
           SECTION_DEADLINE_MS,
         );
         if (lines === TIMED_OUT) {
-          const timedOut = skipped('timed out');
+          const timedOut = skipped('timed out', true);
           if (!controller.signal.aborted) {
-            controller.abort();
+            controller.abort(DEADLINE_ABORT);
           }
           return timedOut;
         }

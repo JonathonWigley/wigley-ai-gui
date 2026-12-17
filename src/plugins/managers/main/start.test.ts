@@ -4289,6 +4289,31 @@ describe('managersMainPart', () => {
     });
   });
 
+  // Breaks if the guard's nudge threshold is a fixed number rather than the managers setting.
+  it('agentGuard_SettingChanged_NudgesAtTheSettingsLookup', async () => {
+    const part = await startPinnedManager();
+    part.harness.pushSettings({
+      layout: 'default',
+      model: '',
+      effort: '',
+      stallMinutes: 30,
+      flaggedWakeStreak: 3,
+      lookupNudgeAfter: 3,
+      staleCardHours: 24,
+      role: 'manager',
+    });
+
+    const replies = await lookupReplies(part, 'm', 5);
+
+    expect(replies).toEqual([
+      {},
+      {},
+      {},
+      { nudge: expect.stringContaining('Lookup 4 this turn.') },
+      {},
+    ]);
+  });
+
   // Breaks if a manager's process end leaves its turn state: the next process's first compaction outside a turn is sent
   // important, or its lookups never nudge because the ended process's turn was nudged.
   it('processEnd_ForgetsPinTurnAndLookupCount', async () => {
