@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.104.0 — 2026-12-16
+
 ### Changed
 
 - A long form hand-off now drops the images of non-look items first, before its decision and research lines, and names the saved round in place of the items only last.
