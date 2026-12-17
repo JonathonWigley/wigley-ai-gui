@@ -554,7 +554,10 @@ describe('createAgentGuard', () => {
 
   // Breaks if hook.py's GUARDED_WORDS pre-filter lacks a program the app guards or counts, so the app never hears it.
   it('hookGuardedWords_HoldEveryGuardedAndLookupProgram', () => {
-    const hook = readFileSync('agent-plugin/scripts/agent-guard/hook.py', 'utf8');
+    const hook = readFileSync(
+      'agent-plugin/scripts/agent-guard/hook.py',
+      'utf8',
+    );
     const words = /GUARDED_WORDS = re\.compile\(([\s\S]*?)\n\)/.exec(hook)?.[1];
     const hookPrograms = new Set((words ?? '').match(/[\w-]{2,}/g));
     const programs = new Set(

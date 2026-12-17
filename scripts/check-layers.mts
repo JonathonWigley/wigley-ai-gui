@@ -248,6 +248,17 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
   },
   managers: {
     sublayers: {
+      // Reads `agent-plugin/scripts/agent-guard/hook.py` with `node:fs` to check its pre-filter against the guard's lists.
+      'src/plugins/managers/main/agent-guard.test.ts': {
+        layers: [
+          'src/contracts',
+          'src/shared',
+          'src/shared/paths',
+          'src/plugins/sessions/contract.ts',
+          'src/plugins/managers/main',
+        ],
+        packages: ['node:'],
+      },
       // Runs the fixture's stand-in intake with the machine's Python through the real process and file adapters.
       'src/plugins/managers/main/selftest-fixture.test.ts': {
         layers: [

@@ -512,7 +512,12 @@ describe('createDomainBlocks', () => {
       isRead: true,
       isEmpty: false,
     },
-    { case: 'after an empty read', steps: [ok('')], isRead: true, isEmpty: true },
+    {
+      case: 'after an empty read',
+      steps: [ok('')],
+      isRead: true,
+      isEmpty: true,
+    },
     {
       case: 'after a read once empty',
       steps: [ok(''), ok(TWO_LINES)],
@@ -568,9 +573,12 @@ describe('recordCount', () => {
       block: `Standing instructions (harness)\n${PUSH_LINE}\n\n${MERGE_LINE}`,
       count: 2,
     },
-  ])('recordCount_CountsNonBlankLinesBelowTheHeading ($case)', ({ block, count }) => {
-    expect(recordCount(block)).toBe(count);
-  });
+  ])(
+    'recordCount_CountsNonBlankLinesBelowTheHeading ($case)',
+    ({ block, count }) => {
+      expect(recordCount(block)).toBe(count);
+    },
+  );
 });
 
 // One `refresh(['harness'])` answered by a result; `away`, a `refresh([])` that forgets it; `disposedMidRun`, a
