@@ -3,7 +3,11 @@ import type { ProcessResult } from '../../../contracts/processes';
 import { FakeProcesses } from '../../../shared/fake-processes';
 import { deferred } from '../../../shared/plugin-part-harness.test-support';
 import { programNotFoundMessage } from '../../../shared/program-lookup';
-import { createDomainBlocks, type DomainBlockSource } from './domain-blocks';
+import {
+  createDomainBlocks,
+  type DomainBlockSource,
+  recordCount,
+} from './domain-blocks';
 import { RESEARCH_INDEX, researchIndexBlock } from './research-index';
 import { STANDING_INSTRUCTIONS } from './standing-instructions';
 import { WORKER_RULES } from './worker-rules';
@@ -498,23 +502,74 @@ describe('createDomainBlocks', () => {
     });
   });
 
-  // Breaks if a domain counts as read before it holds a value, after a failed first read, or once forgotten.
-  it.each<{ case: string; steps: Step[]; isRead: boolean }>([
-    { case: 'before a read', steps: [], isRead: false },
-    { case: 'after a read', steps: [ok(TWO_LINES)], isRead: true },
-    { case: 'after a dropped', steps: [UNKNOWN_DOMAIN], isRead: true },
-    { case: 'after a first kept failure', steps: [BAD_LINE], isRead: false },
+  // Breaks if a domain counts as read before it holds a value, after a failed first read, or once forgotten; or counts
+  // as empty when its read held records, the source knew no such domain, or it was forgotten.
+  it.each<{ case: string; steps: Step[]; isRead: boolean; isEmpty: boolean }>([
+    { case: 'before a read', steps: [], isRead: false, isEmpty: false },
+    {
+      case: 'after a read',
+      steps: [ok(TWO_LINES)],
+      isRead: true,
+      isEmpty: false,
+    },
+    { case: 'after an empty read', steps: [ok('')], isRead: true, isEmpty: true },
+    {
+      case: 'after a read once empty',
+      steps: [ok(''), ok(TWO_LINES)],
+      isRead: true,
+      isEmpty: false,
+    },
+    {
+      case: 'after an empty read then a kept failure',
+      steps: [ok(''), BAD_LINE],
+      isRead: true,
+      isEmpty: true,
+    },
+    {
+      case: 'after a dropped',
+      steps: [ok(''), UNKNOWN_DOMAIN],
+      isRead: true,
+      isEmpty: false,
+    },
+    {
+      case: 'after a first kept failure',
+      steps: [BAD_LINE],
+      isRead: false,
+      isEmpty: false,
+    },
     {
       case: 'after a refresh that forgets it',
-      steps: [ok(TWO_LINES), 'away'],
+      steps: [ok(''), 'away'],
       isRead: false,
+      isEmpty: false,
     },
-  ])('isRead_TrueOnceHeld ($case)', async ({ steps, isRead }) => {
-    const started = startBlocks();
+  ])(
+    'isReadAndIsEmpty_FollowTheHeldValue ($case)',
+    async ({ steps, isRead, isEmpty }) => {
+      const started = startBlocks();
 
-    await runSteps(started, steps);
+      await runSteps(started, steps);
 
-    expect(started.blocks.isRead('harness')).toBe(isRead);
+      expect({
+        isRead: started.blocks.isRead('harness'),
+        isEmpty: started.blocks.isEmpty('harness'),
+      }).toEqual({ isRead, isEmpty });
+    },
+  );
+});
+
+describe('recordCount', () => {
+  // Breaks if the heading or a blank line counts as a record, or no block counts any.
+  it.each<{ case: string; block: string | null; count: number }>([
+    { case: 'no block', block: null, count: 0 },
+    { case: 'two records', block: HARNESS_BLOCK, count: 2 },
+    {
+      case: 'a blank line between records',
+      block: `Standing instructions (harness)\n${PUSH_LINE}\n\n${MERGE_LINE}`,
+      count: 2,
+    },
+  ])('recordCount_CountsNonBlankLinesBelowTheHeading ($case)', ({ block, count }) => {
+    expect(recordCount(block)).toBe(count);
   });
 });
 

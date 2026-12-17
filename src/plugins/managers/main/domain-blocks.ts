@@ -21,6 +21,26 @@ export interface DomainBlockSource {
   changedLine(domain: string, block: string | null): string;
 }
 
+// A source's `block`: `<heading> (<domain>)`, then a run's stdout verbatim, its trailing whitespace trimmed; null when
+// nothing is left.
+export function headedBlock(heading: string): DomainBlockSource['block'] {
+  return (domain, output) => {
+    const records = output.trimEnd();
+    return records === '' ? null : `${heading} (${domain})\n${records}`;
+  };
+}
+
+// The block's record lines, its heading and blank lines left out; 0 for no block.
+export function recordCount(block: string | null): number {
+  if (block === null) {
+    return 0;
+  }
+  return block
+    .split('\n')
+    .slice(1)
+    .filter((line) => line.trim() !== '').length;
+}
+
 // Holds each domain's block, read by running the source's program, so a synchronous reader can pin it at a process
 // start. `refresh` runs every listed domain again and forgets each domain not listed; `ensure` runs only listed
 // domains with no run started since they were last forgotten, or whose every run so far failed. One run per domain at
@@ -36,6 +56,9 @@ export interface DomainBlocks {
   textOf(domain: string): string | null;
   // Whether the domain holds a value, null included: false before its first read and once it is forgotten.
   isRead(domain: string): boolean;
+  // Whether the domain's last good read knew the domain and built no block: false before a read, after one the source
+  // reads as an unknown domain or no program, and once it is forgotten.
+  isEmpty(domain: string): boolean;
   dispose(): void;
 }
 
@@ -60,6 +83,8 @@ export function createDomainBlocks(deps: {
   const stopRuns = new AbortController();
   // Each domain's last good block, by domain; a domain whose read built no block holds null.
   const blocks = new Map<string, string | null>();
+  // Each held domain whose last good read built no block.
+  const empty = new Set<string>();
   // Each domain with a run started since it was last forgotten, but for one whose every run failed: `ensure` leaves
   // these be.
   const started = new Set<string>();
@@ -136,6 +161,11 @@ export function createDomainBlocks(deps: {
   const hold = (domain: string, outcome: RunOutcome) => {
     switch (outcome.kind) {
       case 'read':
+        if (outcome.block === null) {
+          empty.add(domain);
+        } else {
+          empty.delete(domain);
+        }
         setHeld(
           domain,
           outcome.block,
@@ -144,6 +174,7 @@ export function createDomainBlocks(deps: {
         return;
       case 'dropped':
         logOnce(outcome.line);
+        empty.delete(domain);
         setHeld(domain, null, null);
         return;
       case 'kept':
@@ -196,6 +227,7 @@ export function createDomainBlocks(deps: {
         if (!listed.has(domain)) {
           started.delete(domain);
           blocks.delete(domain);
+          empty.delete(domain);
         }
       }
       for (const domain of listed) {
@@ -214,6 +246,7 @@ export function createDomainBlocks(deps: {
     },
     textOf: (domain) => blocks.get(domain) ?? null,
     isRead: (domain) => blocks.has(domain),
+    isEmpty: (domain) => empty.has(domain),
     dispose() {
       disposed = true;
       stopRuns.abort();

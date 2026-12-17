@@ -736,7 +736,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       isManager: isRealManager,
       domainsOf: realDomainsOf,
       blockOf: (domain) => decisionsInForce.textOf(domain),
-      isRead: (domain) => decisionsInForce.isRead(domain),
+      isEmpty: (domain) => decisionsInForce.isEmpty(domain),
       processRuns,
       title: titleOf,
       log,
@@ -1645,9 +1645,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     api.events.on('chat.sessionClosed', closed);
 
     // A row whose process ended rests, and its next process start carries its current note, role and standing
-    // instructions: the mailbox drops the `link-changed`, `role-changed`, `standing-changed` and `decisions-pinned` mail
-    // it still owes the row at that start, and here what the row was told of its link and its standing instructions,
-    // and its turn state, are forgotten and a tag's note still reading its rules is dropped. Heard as the row's
+    // instructions: the mailbox drops the `link-changed`, `role-changed` and `standing-changed` mail it still owes the
+    // row at that start, a `decisions-pinned` pin still reaching it, and here what the row was told of its link and its
+    // standing instructions, and its turn state, are forgotten and a tag's note still reading its rules is dropped. Heard as the row's
     // `chat.session` turning from running, which chat writes at every process end, one with no host session id included
     // and a clear's old process too. A clear's fresh process hears what changes after it starts, so `chat.sessionCleared`
     // forgets nothing.
@@ -1978,7 +1978,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           followFormWithUser(sessionId);
         }
         if (event.type === 'compactionEnded' && event.outcome === 'done') {
-          decisionPins.compacted(sessionId);
+          decisionPins.compacted(sessionId, event.trigger);
         }
       }
     });

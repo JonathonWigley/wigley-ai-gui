@@ -535,11 +535,11 @@ describe('createDeliveryQueue', () => {
     expect(delivery.written()).toEqual(['1 returned']);
   });
 
-  // Breaks if role, link, standing or decisions notes reach a new process,
-  // whose instructions carry them or which reads them itself, whatever started
-  // it, or are dropped at a write into a running one or from a lead already in
-  // flight. `started` fires the transport's
-  // process start before or after the lead is read.
+  // Breaks if role, link or standing notes reach a new process, whose
+  // instructions carry them, whatever started it, or are dropped at a write
+  // into a running one or from a lead already in flight; or if a decisions pin,
+  // which nothing else carries, is dropped at a new process's start. `started`
+  // fires the transport's process start before or after the lead is read.
   it.each<{
     name: string;
     state: RecipientState;
@@ -553,12 +553,11 @@ describe('createDeliveryQueue', () => {
       state: 'idle',
       via: 'lead',
       started: 'before-lead',
-      carried: [5],
+      carried: [4, 5],
       written: [
         `1 dropped ${NEW_PROCESS_REASON}`,
         `2 dropped ${NEW_PROCESS_REASON}`,
         `3 dropped ${NEW_PROCESS_REASON}`,
-        `4 dropped ${NEW_PROCESS_REASON}`,
       ],
     },
     {
@@ -580,12 +579,12 @@ describe('createDeliveryQueue', () => {
       name: 'an interrupt starting a resting row',
       state: 'resting',
       via: 'interrupt',
-      carried: [5, 6],
+      carried: [4, 5, 6],
       written: [
         `1 dropped ${NEW_PROCESS_REASON}`,
         `2 dropped ${NEW_PROCESS_REASON}`,
         `3 dropped ${NEW_PROCESS_REASON}`,
-        `4 dropped ${NEW_PROCESS_REASON}`,
+        `4 delivered ${TURN}`,
         `5 delivered ${TURN}`,
         `6 delivered ${TURN}`,
       ],
@@ -598,7 +597,7 @@ describe('createDeliveryQueue', () => {
       written: [1, 2, 3, 4, 5, 6].map((id) => `${id} delivered ${TURN}`),
     },
   ])(
-    'drops role, link, standing and decisions notes only at $name',
+    'drops role, link and standing notes, never a decisions pin, only at $name',
     async ({ state, via, started, carried, written }) => {
       const delivery = startQueue();
       delivery.fake.state = state;

@@ -1,14 +1,12 @@
 import { decisionKnowsNoDomain } from './decision-exit';
-import type { DomainBlockSource } from './domain-blocks';
+import {
+  type DomainBlockSource,
+  headedBlock,
+  recordCount,
+} from './domain-blocks';
 
-const HEADING = 'Standing instructions';
-
-// The pinned block of a domain's standing instructions: `Standing instructions (<domain>)`, then `output` verbatim,
-// its trailing whitespace trimmed; null when nothing is left.
-export function standingBlock(domain: string, output: string): string | null {
-  const records = output.trimEnd();
-  return records === '' ? null : `${HEADING} (${domain})\n${records}`;
-}
+// The pinned block of a domain's standing instructions, headed `Standing instructions (<domain>)`.
+export const standingBlock = headedBlock('Standing instructions');
 
 // The standing instructions of a node a manager owns, its own records alone, read with
 // `decision show <domain> --own --kind process --brief`; a read logs `standing instructions <domain>: <n> records`
@@ -43,8 +41,3 @@ export const PASSED_DOWN_INSTRUCTIONS: DomainBlockSource = {
   changedLine: (domain, block) =>
     `standing instructions ${domain} passed down: ${recordCount(block)} records`,
 };
-
-// The block's record lines, its heading left out; 0 for no block.
-function recordCount(block: string | null): number {
-  return block === null ? 0 : block.split('\n').length - 1;
-}

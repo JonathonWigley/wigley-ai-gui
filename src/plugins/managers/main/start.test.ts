@@ -16,7 +16,11 @@ import {
 import { hookLines } from '../../../shared/presenter-hooks';
 import { createSlotStore } from '../../../shared/state/slot-store';
 import { checksMainKey, type ChecksMainExports } from '../../checks/contract';
-import { MAIN_AGENT_ID, type SessionControl } from '../../../contracts/agent';
+import {
+  type CompactionTrigger,
+  MAIN_AGENT_ID,
+  type SessionControl,
+} from '../../../contracts/agent';
 import {
   agentCommandsMainKey,
   type AgentCommandsMainExports,
@@ -465,12 +469,13 @@ const RESTING = { running: false, activity: 'idle' } as ChatSessionInfo;
 // The fake sessions keeps each hook handler for `askHook`, the fake chat's `notice` records each call in `notices` and
 // its `isMailOnlyTurn` is true for every row, the fake forms' `hasOpenForm` reads `openForms`, and the fake mailbox's
 // `messagesOf` lists one `result` message from the app, `RESULT_MAIL_ID`, delivered to `m` in turn 1, for every row
-// until `setMail`, and records each send's `data` by its row in `sentData`.
+// until `setMail`, and records each send's `data` by its row in `sentData` and each important send in `importantSent`.
 // `enterDemo` enters the live `managers.section` step, its launches handing out `d1`, `d2`, …. `lines` leaves out the
 // initiatives watch's `intake` lines, which a start with no `intake` run scripted logs, the standing instructions'
 // `decision` lines, which a manager whose ledger is scripted with no `decision` run logs, the research index's
-// `research` lines, which a manager whose ledger is scripted with no `research` program logs, and the manager
-// controls' wait line, which a tagged row with no published controls logs.
+// `research` lines, which a manager whose ledger is scripted with no `research` program logs, the decisions in force
+// and decision pin lines, which a manager's reads and compactions log, and the manager controls' wait line, which a
+// tagged row with no published controls logs.
 async function startPart(options: PartOptions = {}) {
   const state = createSlotStore(() => undefined);
   const rows = state.publish(sessionsRowsSlot);
@@ -492,6 +497,8 @@ async function startPart(options: PartOptions = {}) {
   const mailbox: MailboxCall[] = [];
   // Each send's `data`, as [to, data].
   const sentData: [string, unknown][] = [];
+  // Each send marked important, as [to, kind].
+  const importantSent: [string, MailKind][] = [];
   // The live `holdResults` tests, oldest first, and each `releaseMessage` call, as [id, suffix].
   const holdTests: ((message: MailMessage) => boolean)[] = [];
   const releasedMessages: [number, MessageSuffix | null][] = [];
@@ -761,6 +768,9 @@ async function startPart(options: PartOptions = {}) {
             send: async (request: SendRequest) => {
               mailbox.push(['send', request.to[0], request.kind, request.body]);
               sentData.push([request.to[0], request.data]);
+              if (request.important) {
+                importantSent.push([request.to[0], request.kind]);
+              }
               return {
                 ok: true,
                 id: mailbox.length,
@@ -840,6 +850,7 @@ async function startPart(options: PartOptions = {}) {
     intoTurn,
     mailbox,
     sentData,
+    importantSent,
     // Whether the latest `holdResults` test holds `message` back, as the mailbox asks it at a send.
     holdsBack: (message: MailMessage) => holdTests.at(-1)?.(message) ?? false,
     // How many `holdResults` registrations are live.
@@ -992,6 +1003,8 @@ async function startPart(options: PartOptions = {}) {
             !message.startsWith('decision ') &&
             !message.startsWith('standing instructions ') &&
             !message.startsWith('research ') &&
+            !message.startsWith('decisions in force ') &&
+            !message.startsWith('decisions pinned: ') &&
             !message.startsWith('pinned rules ') &&
             !message.startsWith('model and effort wait for the controls'),
         ),
@@ -1305,6 +1318,83 @@ function decisionPinsMailed(part: Part): [string, string][] {
       kind === 'decisions-pinned' ? [[to, body] as [string, string]] : [],
     );
 }
+
+// Each row a decisions pin was sent to as important.
+function importantPins(part: Part): string[] {
+  return part.importantSent.flatMap(([to, kind]) =>
+    kind === 'decisions-pinned' ? [to] : [],
+  );
+}
+
+// A part whose real managers `m` and `p` own their domains, `m` owning `tiki-smash`, whose `decision show` reads
+// `OWN_T` as its decision in force; `m` and its worker `w` run.
+async function startPinnedManager(): Promise<Part> {
+  const part = await startPart({
+    rows: ROWS,
+    roles: { m: 'manager', p: 'manager' },
+    file: JSON.stringify(TWO_MANAGERS),
+  });
+  await flush();
+  scriptTreeDecisions(part);
+  part.harness.processes.script(
+    'decision',
+    decisionsArgs('tiki-smash'),
+    exitedZero(`${OWN_T}\n`),
+  );
+  await scriptTree(part, TIKI_TREE);
+  for (const rowId of ['m', 'w']) {
+    part.chatSessions.set(rowId, { running: true } as ChatSessionInfo);
+  }
+  return part;
+}
+
+// Emits the row's `compactionEnded` with `trigger` and `outcome`, live unless `replayed`.
+function emitCompactionEnded(
+  part: Part,
+  rowId: string,
+  trigger: CompactionTrigger,
+  outcome: 'done' | 'failed' | 'interrupted' = 'done',
+  replayed = false,
+): Promise<void> {
+  return part.emit('chat.agentEvent', {
+    sessionId: rowId,
+    event: {
+      type: 'compactionEnded',
+      at: 0,
+      trigger,
+      outcome,
+      beforeTokens: null,
+      durationMs: null,
+    },
+    replayed,
+  });
+}
+
+// The agent guard's replies to `count` lookups of the row, in order.
+async function lookupReplies(
+  part: Part,
+  rowId: string,
+  count: number,
+): Promise<unknown[]> {
+  const replies: unknown[] = [];
+  for (let lookup = 0; lookup < count; lookup++) {
+    replies.push(
+      await part.askHook(AGENT_GUARD_HOOK, rowId, { mode: 'lookup' }),
+    );
+  }
+  return replies;
+}
+
+// The pin body naming `tiki-smash`'s decision in force.
+const PINNED_TIKI = expect.stringContaining(
+  `Decisions in force (tiki-smash)\n${OWN_T}`,
+);
+
+// The replies to seven lookups of one turn at the default `lookupNudgeAfter` of 6: the seventh alone nudges.
+const NUDGED_AT_SEVENTH = [
+  ...Array.from({ length: 6 }, () => ({})),
+  { nudge: expect.stringContaining('Lookup 7 this turn.') },
+];
 // What the part tells the domain's watchers: `managers.domainPending`, each `domain-pending` event as [to, body] with
 // each one's data as [to, data], each manager row's `managers.domains`, and each `domain ` line logged.
 function domainView(part: Part) {
@@ -4088,25 +4178,43 @@ describe('managersMainPart', () => {
   });
 
   // Breaks if a manager's finished compaction goes without its domains' decisions in force, read through their own
-  // source, or a failed, interrupted or replayed compaction, or a worker's, sends them.
+  // source, or a failed, interrupted or replayed compaction, or a worker's, sends them; or if the turn events miss the
+  // pins, so a compaction other than the app's inside a turn is not sent important, or one after the turn finished is.
   it.each<{
     case: string;
     rowId: string;
     outcome: 'done' | 'failed' | 'interrupted';
     replayed: boolean;
+    trigger?: CompactionTrigger;
+    turn?: 'started' | 'finished';
     mailed: [string, unknown][];
+    important?: string[];
   }>([
     {
       case: 'done on a manager',
       rowId: 'm',
       outcome: 'done',
       replayed: false,
-      mailed: [
-        [
-          'm',
-          expect.stringContaining(`Decisions in force (tiki-smash)\n${OWN_T}`),
-        ],
-      ],
+      mailed: [['m', PINNED_TIKI]],
+    },
+    {
+      case: 'a harness compaction inside a turn',
+      rowId: 'm',
+      outcome: 'done',
+      replayed: false,
+      trigger: 'harness',
+      turn: 'started',
+      mailed: [['m', PINNED_TIKI]],
+      important: ['m'],
+    },
+    {
+      case: 'a harness compaction after the turn finished',
+      rowId: 'm',
+      outcome: 'done',
+      replayed: false,
+      trigger: 'harness',
+      turn: 'finished',
+      mailed: [['m', PINNED_TIKI]],
     },
     {
       case: 'failed',
@@ -4139,39 +4247,72 @@ describe('managersMainPart', () => {
   ])(
     'decisionPins_CompactionEnded_PinsAManagersDecisions ($case)',
     async (test) => {
-      const part = await startPart({
-        rows: ROWS,
-        roles: { m: 'manager', p: 'manager' },
-        file: JSON.stringify(TWO_MANAGERS),
-      });
-      await flush();
-      scriptTreeDecisions(part);
-      part.harness.processes.script(
-        'decision',
-        decisionsArgs('tiki-smash'),
-        exitedZero(`${OWN_T}\n`),
-      );
-      await scriptTree(part, TIKI_TREE);
-      for (const rowId of ['m', 'w']) {
-        part.chatSessions.set(rowId, { running: true } as ChatSessionInfo);
+      const part = await startPinnedManager();
+      if (test.turn !== undefined) {
+        await part.emit('chat.turnStarted', { sessionId: test.rowId, turn: 2 });
+      }
+      if (test.turn === 'finished') {
+        await part.emit('chat.turnFinished', {
+          sessionId: test.rowId,
+          how: 'idle',
+          turn: 2,
+          stopped: false,
+        });
       }
 
-      await part.emit('chat.agentEvent', {
-        sessionId: test.rowId,
-        event: {
-          type: 'compactionEnded',
-          at: 0,
-          trigger: 'app',
-          outcome: test.outcome,
-          beforeTokens: null,
-          durationMs: null,
-        },
-        replayed: test.replayed,
-      });
+      await emitCompactionEnded(
+        part,
+        test.rowId,
+        test.trigger ?? 'app',
+        test.outcome,
+        test.replayed,
+      );
 
-      expect(decisionPinsMailed(part)).toEqual(test.mailed);
+      expect({
+        mailed: decisionPinsMailed(part),
+        important: importantPins(part),
+      }).toEqual({ mailed: test.mailed, important: test.important ?? [] });
     },
   );
+
+  // Breaks if a manager's turn start leaves its lookup count, so no later turn's lookups nudge it.
+  it('agentGuard_TurnStarted_ResetsTheLookupCount', async () => {
+    const part = await startPinnedManager();
+
+    const first = await lookupReplies(part, 'm', 7);
+    await part.emit('chat.turnStarted', { sessionId: 'm', turn: 2 });
+    const second = await lookupReplies(part, 'm', 7);
+
+    expect({ first, second }).toEqual({
+      first: NUDGED_AT_SEVENTH,
+      second: NUDGED_AT_SEVENTH,
+    });
+  });
+
+  // Breaks if a manager's process end leaves its turn state: the next process's first compaction outside a turn is sent
+  // important, or its lookups never nudge because the ended process's turn was nudged.
+  it('processEnd_ForgetsPinTurnAndLookupCount', async () => {
+    const part = await startPinnedManager();
+    await part.emit('chat.turnStarted', { sessionId: 'm', turn: 2 });
+    await lookupReplies(part, 'm', 7);
+
+    part.chatSessions.set('m', RESTING);
+    await flush();
+    part.chatSessions.set('m', { running: true } as ChatSessionInfo);
+    await flush();
+    await emitCompactionEnded(part, 'm', 'harness');
+    const lookups = await lookupReplies(part, 'm', 7);
+
+    expect({
+      mailed: decisionPinsMailed(part),
+      important: importantPins(part),
+      lookups,
+    }).toEqual({
+      mailed: [['m', PINNED_TIKI]],
+      important: [],
+      lookups: NUDGED_AT_SEVENTH,
+    });
+  });
 
   // Breaks if the notes' wiring counts a row attached to a process no `chat.processStarted` announced as a process this
   // app run started, so its first read after an app restart is worded as a change.
