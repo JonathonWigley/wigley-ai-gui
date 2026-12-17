@@ -882,7 +882,9 @@ describe('handOffItemsOf', () => {
       case: 'a kind with no review text',
       round: () => roundOf({ findings: [finding()] }),
       kinds: findingReviewing(undefined),
-      items: [{ label: 'finding 1 "Stale cache"', text: 'Stale cache', cited: [] }],
+      items: [
+        { label: 'finding 1 "Stale cache"', text: 'Stale cache', cited: [] },
+      ],
     },
   ])('handOffItemsOf_ $case', ({ round, kinds, items }) => {
     expect(handOffItemsOf(kinds ?? BUILT_IN_KINDS, round())).toEqual(items);

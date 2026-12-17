@@ -230,9 +230,11 @@ export function createResultHold(deps: ResultHoldDeps): ResultHold {
   ): Promise<string> => {
     const read = await cardsReadOf(managerRow);
     const stale = staleCardsBlock(read, deps.now(), deps.staleCardHours());
-    return [block, followUpsBlock(read), ...(stale === null ? [] : [stale])].join(
-      '\n\n',
-    );
+    return [
+      block,
+      followUpsBlock(read),
+      ...(stale === null ? [] : [stale]),
+    ].join('\n\n');
   };
 
   // Releases the results of `workerRow` held from turn `upTo` or earlier, `block` under the last.

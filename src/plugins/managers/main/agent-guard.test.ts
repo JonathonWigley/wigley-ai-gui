@@ -478,11 +478,7 @@ describe('createAgentGuard', () => {
     const guard = await managerGuard(6);
 
     const replies = [
-      ...(await askTimes(
-        guard,
-        bash('cat a.ts | grep x && git log && ls'),
-        6,
-      )),
+      ...(await askTimes(guard, bash('cat a.ts | grep x && git log && ls'), 6)),
       ...(await askTimes(guard, LOOKUP, 1)),
     ];
 
@@ -519,11 +515,7 @@ describe('createAgentGuard', () => {
       ...(await askTimes(guard, LOOKUP, 1)),
     ];
 
-    expect(replies).toEqual([
-      ...passes(6),
-      gitRefusal('git push'),
-      nudge(7),
-    ]);
+    expect(replies).toEqual([...passes(6), gitRefusal('git push'), nudge(7)]);
   });
 
   // Breaks if a session that is no real manager is counted or nudged, or its lookup gets the `other` reply.

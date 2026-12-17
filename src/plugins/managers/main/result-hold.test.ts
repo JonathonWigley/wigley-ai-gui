@@ -554,7 +554,8 @@ describe('createResultHold', () => {
       stale: 'Stale cards: unavailable (timed out)',
     },
     {
-      given: 'cards 30 h, 10 h and 50 h quiet, one parked, one waiting, one follow-up not started',
+      given:
+        'cards 30 h, 10 h and 50 h quiet, one parked, one waiting, one follow-up not started',
       cards: async () => ({ cards: STALE_MIX }),
       block: [
         'Follow-ups not started:',

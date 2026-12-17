@@ -73,8 +73,7 @@ export function createDecisionPins(deps: DecisionPinsDeps): {
   const domainSection = (domain: string): string => {
     const block = deps.isRead(domain) ? deps.blockOf(domain) : null;
     return (
-      block ??
-      `${HEADING} (${domain}): not read; run decision show ${domain}.`
+      block ?? `${HEADING} (${domain}): not read; run decision show ${domain}.`
     );
   };
 

@@ -117,10 +117,7 @@ interface ImageLine {
 
 // An item's title as a hand-off names it: its research title for a kind with
 // research, else its `title` when that is text, else none.
-function handOffTitleOf(
-  kind: MainItemKind,
-  item: unknown,
-): string | undefined {
+function handOffTitleOf(kind: MainItemKind, item: unknown): string | undefined {
   if (kind.research !== undefined) {
     return kind.research(item).title;
   }

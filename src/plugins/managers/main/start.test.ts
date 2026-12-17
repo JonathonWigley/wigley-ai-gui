@@ -2168,7 +2168,7 @@ describe('managersMainPart', () => {
       flaggedWakeStreak: 3,
       lookupNudgeAfter: 6,
       staleCardHours: 24,
-      role:'manager',
+      role: 'manager',
     });
 
     await test.run(part);
@@ -3335,7 +3335,7 @@ describe('managersMainPart', () => {
       flaggedWakeStreak: 3,
       lookupNudgeAfter: 6,
       staleCardHours: 24,
-      role:'manager',
+      role: 'manager',
     });
 
     await part.changeRole('p', 'manager');
@@ -3476,7 +3476,7 @@ describe('managersMainPart', () => {
       flaggedWakeStreak: 3,
       lookupNudgeAfter: 6,
       staleCardHours: 24,
-      role:'lead',
+      role: 'lead',
     });
     await flush();
 
@@ -7146,7 +7146,7 @@ describe('managersMainPart', () => {
       flaggedWakeStreak: 3,
       lookupNudgeAfter: 6,
       staleCardHours: 24,
-      role:'manager',
+      role: 'manager',
     });
     const { chatSessions } = part;
     const { processes } = part.harness;
@@ -7239,7 +7239,7 @@ describe('managersMainPart', () => {
       flaggedWakeStreak: 3,
       lookupNudgeAfter: 6,
       staleCardHours: 24,
-      role:'manager',
+      role: 'manager',
     });
     await scriptDocsLedger(part, [ledgerItem('I1', 'in progress')]);
     const initiatives = part.harness.state.read(
@@ -7438,7 +7438,7 @@ describe('managersMainPart', () => {
       flaggedWakeStreak: 3,
       lookupNudgeAfter: 6,
       staleCardHours: 24,
-      role:'manager',
+      role: 'manager',
     });
     await flush();
 
@@ -7543,7 +7543,7 @@ describe('managersMainPart', () => {
       flaggedWakeStreak: 3,
       lookupNudgeAfter: 6,
       staleCardHours: 24,
-      role:'manager',
+      role: 'manager',
     });
     await flush();
     const activities = part.state.publish(sessionsActivitySlot);

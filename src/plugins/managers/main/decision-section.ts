@@ -274,9 +274,7 @@ function citedRecords(
             .find((record) => record !== undefined)
         : shown
             .flat()
-            .find(
-              (record) => record.domain === qualifier && record.id === id,
-            );
+            .find((record) => record.domain === qualifier && record.id === id);
     if (found !== undefined) {
       records.push(found);
     }
