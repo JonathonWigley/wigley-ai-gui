@@ -1607,3 +1607,9 @@ because the earlier items rewrite many of these tests anyway.
   under a paused parent card still counts as stale, since no ledger field marks the pause; check X3 misreads peer
   manager titles; and M7 times a mail that was never delivered from its post time, as it has no delivery receipt to
   time from.
+- **A last good `auri.json` copy keeps its old install folder** — *later*: when the app refuses a plugin's section, the
+  contributions registry (`src/plugins/contributions/main/registry.ts`) serves the section it last accepted, with the
+  source it was read from. After the plugin updates into a new install folder with a section the app refuses, a
+  strategy that resolves files against `source.root` (the live-view probe) points at the old folder, which may be gone.
+  `docs/features/feature-contributions/design.md` § Validation names it. Fix by serving the held section with the
+  current scan's source when the plugin is still scanned.
