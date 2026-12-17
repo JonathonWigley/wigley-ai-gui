@@ -141,13 +141,14 @@ A pure policy decides, per kind and recipient, how a message is delivered:
 A message its sender marks `important` is delivered as `interrupt` whatever its kind, to its recipient and to the
 manager a copy goes to; `progress` stays `record`.
 
-`role-changed`, `link-changed`, `standing-changed` and `decisions-pinned` are owed only to the process they were sent to. When a row's new
+`role-changed`, `link-changed` and `standing-changed` are owed only to the process they were sent to. When a row's new
 process starts — a mailbox write starting a resting row, a clear's fresh process, a restart, the user's own send to a
 resting row — the mailbox drops the ones it still owes the row, each receipt `dropped` with reason `new-process`: the
 new process starts with the current role and link in its instructions. Chat's `processStarted` event tells the mailbox
 of a start no mailbox write made; a starting write's own lead is read with them already dropped. A batch out to the old
 process that comes back unread after the row started a new one drops its `role-changed`, `link-changed` and
-`standing-changed` the same way, whatever order the return and the start arrive in.
+`standing-changed` the same way, whatever order the return and the start arrive in. A `decisions-pinned` is not
+process-scoped: a new process's start does not drop it, and a batch returned unread keeps it owed.
 
 A worker's stop needs its manager only when the worker went silent (managers/D38; `docs/features/managers/design.md`
 § Worker stop events). A **terminal action** is a message the worker already sends that hands the work on: a `result`,

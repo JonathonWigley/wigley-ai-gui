@@ -198,7 +198,10 @@ Review base: 06ea25f9d
 - stopped_AddsTheFollowUps renamed stopped_AddsTheCardBlocks with hours and stale columns; start.test release regex now expects the stale block — group 06 · group 06
 - mailbox design.md needed no edit; README lists no mailbox kinds, so decisions-pinned is not named there — group 07 · group 07
 - oxfmt run by the main agent over 8 code files of groups 03–06 as an editor-tooling-only commit 974411ede — run · group 07
+- Fix pass 1: the forms fix implementer stopped at the same-file soft bound on review.ts with review.test.ts and presenter-route.ts untouched; resumed on the same rung for those files only, since the bound measures one file's edits and no other file had been edited.
 ### Review rounds
+- Review 1 at 47cbc28f4: NEEDS FIXES — 5 Important, 17 Minor across lanes C1–C4, P1, P2; report /private/tmp/claude-scratch/manager-recall/review-47cbc28f4b0283e5d9cd7a536439d593380ccac4.md. Open findings taken at the lanes' recommendations (WigleyRepos § Review).
+- Fix range 1 (app 612697326..417b2aae7, ai 4cb842533): risk Medium — behaviour moves in the forms hold's cut order and send guard, the pin's importance and process scope, the empty-domain line, and the guard's Bash count; re-review, correctness only.
 ### Test gate
 
 ## Hand-off

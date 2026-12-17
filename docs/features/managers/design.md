@@ -1024,7 +1024,7 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   runs; the handler counts a real manager's lookups per
   turn (reset at `chat.turnStarted`) and, on the first past the managers `lookupNudgeAfter` setting (default 6, 0
   off), answers `nudge` once per turn: the hook adds it as `additionalContext` and the call runs. A Bash line
-  counts once, a refused line not at all, and none count before the first ledger scan. Refused in every folder: a git run that writes
+  counts once and a refused line not at all; a Bash lookup and a Read-family lookup both count from the start. Refused in every folder: a git run that writes
   history or moves a branch (commit, push, merge, rebase, pull, cherry-pick, reset, revert, am, checkout, switch),
   `wigley-push` and transport, read by the shared command matcher; the one exception is a `git commit` whose `--`
   pathspecs all lie in the manager's domain folders, so the manager can commit its worker brief and rules. The
@@ -1184,14 +1184,21 @@ The app does three things:
 - **Decisions after a compaction** (`decision-pins.ts`): main also reads
   each real manager's domains with `decision show <domain> --brief` through the domain block source, headed `Decisions
   in force (<domain>)`, refreshed with the standing instructions. When chat reports a manager's compaction ended
-  (`compactionEnded`, not `interrupted`), it sends that row one `decisions-pinned` event holding each domain's block,
-  root first; a domain not read yet gets a line telling the manager to run `decision show <domain>`. The event is
-  `next-turn`, sent `important` while the row's turn runs, so a compaction inside a turn reaches that turn. A hook
+  (`compactionEnded` with outcome `done`), it sends that row one `decisions-pinned` event holding each domain's block,
+  root first; a domain read with no decisions gets `Decisions in force (<domain>): none.`, and one not read yet a line
+  telling the manager to run `decision show <domain>`. The event is `next-turn`, sent `important` for a compaction
+  other than the app's own (`trigger` not `app`) that ends while the row's turn runs, so that turn reads it; an app
+  compaction runs only on an idle process, and its pin waits for the next turn. A hook
   cannot carry it: Claude Code caps a hook's added context at 10,000 characters, and one domain's block runs past it.
 - **Decisions in the hand-off**: a presenter route may carry hand-off sections
   (`PresenterRoute.sections`), which forms runs before it sends a `before-user` `form-handoff`, writing each
-  section's lines between the Research and Images blocks. Managers adds one to its route (`decision-section.ts`): per
-  item, each decision id its research findings cite, then the 3 best-scored hits of `decision search <domain> --limit 3 --json -- <the first 40 words of the item's text>`
+  section's lines between the Research and Images blocks. Over the 4,000-code-point cap, the hand-off cuts section
+  lines first (each section closing on a `- <n> more lines not shown` count), with the items inline; if it is still over,
+  it names the saved round in place of the items and cuts section lines again, then the image lines of items that are not
+  looks. Managers adds one to its route (`decision-section.ts`): per
+  item, each decision id its research findings cite (read with `decision show <domain> --json`, run only when an item cites
+  one, and resolved only within the manager's own domains' output, passed-down records included; a cited id of another
+  domain is left out), then the 3 best-scored hits of `decision search <domain> --limit 3 --json -- <the first 40 words of the item's text>`
   across the manager's domains, each record once, each line `- <label>: <domain>/<id> [<key>] <decision cut to 100
   code points>`, the label being the item's hand-off label (`question <n> "<title>"`). Each `decision` run has 4 s and
   each section 5 s; past that, or on an error, it gives no lines, and the hand-off goes on.

@@ -882,8 +882,8 @@ project's follow-ups file holds only the detail an agent needs, and the card's r
    to ten and then `and <n> more`. `Follow-ups not started: unavailable (<why>)` means your ledger could not be read:
    it does not mean none, so read the follow-up cards yourself with `intake`. The `Stale cards:` block after it lists
    your domains' other open cards with no event in the managers `staleCardHours` setting (24 h), oldest first, in the
-   same shape; chase each one (Duties). It skips a parked card, one waiting on the user, and one with a `--when` or a
-   `--due` not yet reached.
+   same shape; chase each one (Duties). It skips a parked or captured card, one waiting on the user, and one with a
+   `--when` or a `--due` not yet reached.
 2. File each new follow-up as a card on the `follow-up` route with `--rank`, placed among the domain's follow-up
    cards, and re-rank others with `intake update --rank` when the new card moves them. Settle each rank without
    asking.
@@ -972,8 +972,9 @@ ledger holds its decisions, and each step below runs for each domain:
 
 1. At the manager's start, run `decision show <domain>` and keep its output: the decisions in force. After each
    compaction the app sends you a `decisions-pinned` message holding one `Decisions in force (<domain>)` block per
-   domain, the `decision show <domain> --brief` output: keep it in place of a re-run, and run `decision show` only for
-   a domain the message says it could not read. `decision show` prints the records an ancestor passes down under qualified ids (`managers/D<n>`) before the domain's
+   domain, the `decision show <domain> --brief` output: keep it in place of a re-run. A block reading `Decisions in
+   force (<domain>): none.` means the domain has none; run `decision show` only for a domain the message says it has
+   not read. `decision show` prints the records an ancestor passes down under qualified ids (`managers/D<n>`) before the domain's
    own bare `D<n>`. When the `research` command is on PATH, run `research cards --domain <domain>` beside it and keep
    its output too: one line per research report, its conclusion and key finding ids, so you know what the domain has
    already researched before a question reaches the user.
