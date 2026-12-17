@@ -151,7 +151,7 @@ Critical path: 02 → 04 → 05 → 06 → 07
 - [x] [Lookup nudge in the agent guard](05-lookup-nudge.md) — after 04
 
 ### Wave 4
-- [ ] [Stale cards under a result](06-stale-cards.md) — after 05
+- [x] [Stale cards under a result](06-stale-cards.md) — after 05
 
 ### Wave 5
 - [ ] [Doc re-read, README and changelog](07-doc-re-read.md) — after 01–06
@@ -167,6 +167,7 @@ Review base: 06ea25f9d
 - 03 · deep · app 4e0f60ba2 · diff read: HandOffItem, PresenterSection, PresenterRoute.sections present in presenter-route.ts; wave 1 typecheck passed; tests run at the test gate · concerns: a section rejecting after its hold ended still logs skipped (withinDeadline has no cancel); a sibling section may log its abort error rather than timed out; AGENTS.md presenter route entry and managers design.md line 1185 now stale (task 07)
 - 04 · deep · app fe4948794 · diff read: createDecisionSection present in decision-section.ts, route returns sections: [decisionSection]; wave 2 typecheck passed after the rebase; tests run at the test gate · concerns: pool limit of 6 untested; other managers tests driving a before-user hold now run decision show unscripted on FakeProcesses and may log; formatting not checked (lint:fix at the gate); AGENTS.md managers/main architecture list lacks decision-section.ts (task 07); createDecisionSection comment runs five lines
 - 05 · hard · app 82606860d · diff read: AgentGuard {handler, turnStarted, forget}, LOOKUP_NUDGE, lookupNudgeAfter setting present; wave 3 typecheck passed; agent-guard unittest passed (10); TS tests at the test gate · concerns: relay/README.md agent-guard section, managers design.md ~1014 and README.md hook table now stale (task 07); GUARDED_WORDS now matches common words anywhere in a Bash line, a round trip each (accepted cost)
+- 06 · hard · app fa071af8f · diff read: Initiative.when/due, staleCards, staleCardHours present; wave 4 typecheck passed; tests at the test gate · concerns: worker-stop-gates design.md 261 still marks Stale cards planned (task 07); demo-steps has one Initiative builder, not two; start.test ledgerItem builds item JSON, not an Initiative
 ### Contract changes
 ### Rulings
 - Review base for ai worktree is 1e048f2c3 (branch manager-recall); app rebased onto local wake-triage tip 353428eaa since wake-triage is not yet on origin/main — main agent
@@ -191,6 +192,9 @@ Review base: 06ea25f9d
 - the guard is built beside decisionPins so both forget sites reach it; not added to forgetTurns or forgetClosedRow — group 05 · group 05
 - a Read-family lookup counts for a real manager even before the first ledger scan; a Bash lookup counts only with domains read — group 05 · group 05
 - hook.py: refuse wins over nudge; an empty nudge prints nothing, a whitespace one prints — group 05 · group 05
+- one cards read feeds both blocks through suffixOf; the stale block is left out at setting 0 even when the read failed — group 06 · group 06
+- list shape shared as cappedList, name cut as cardName — group 06 · group 06
+- stopped_AddsTheFollowUps renamed stopped_AddsTheCardBlocks with hours and stale columns; start.test release regex now expects the stale block — group 06 · group 06
 ### Review rounds
 ### Test gate
 

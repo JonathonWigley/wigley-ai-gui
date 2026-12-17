@@ -1011,7 +1011,7 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   still knows no manager.
 - **Stop hooks**: the manager has three Stop hooks, each its own hook and script: the completion check (The
   completion check), the route gate (Capture and the route gate) and the hold reminder (The stop hold).
-- **The agent guard**: a PreToolUse hook on `Agent` (`agent-plugin/scripts/agent-guard/hook.py`, Claude Code only)
+- **The agent guard**: a PreToolUse hook on `Agent`, `Bash`, the file-edit tools and the lookup tools (`agent-plugin/scripts/agent-guard/hook.py`, Claude Code only)
   asks the `managers` handler `managers.agentGuard` before a main agent's Agent call that would run in the foreground.
   For a real manager the handler answers `background: true`, and the hook rewrites the call to
   `run_in_background: true`, so no subagent holds the manager's turn (managers/D33). A worker, a demo manager and an
@@ -1023,8 +1023,8 @@ worker directly. The pinned manager rules hold the other half: its replies carry
   the hook asks in `lookup` mode, and a Bash run of a lookup program asks in `bash` mode, so its refusal check still
   runs; the handler counts a real manager's lookups per
   turn (reset at `chat.turnStarted`) and, on the first past the managers `lookupNudgeAfter` setting (default 6, 0
-  off), answers `nudge` once per turn: the hook adds it as `additionalContext` and the call runs (planned in
-  `manager-recall`, not built yet). Refused in every folder: a git run that writes
+  off), answers `nudge` once per turn: the hook adds it as `additionalContext` and the call runs. A Bash line
+  counts once, a refused line not at all, and none count before the first ledger scan. Refused in every folder: a git run that writes
   history or moves a branch (commit, push, merge, rebase, pull, cherry-pick, reset, revert, am, checkout, switch),
   `wigley-push` and transport, read by the shared command matcher; the one exception is a `git commit` whose `--`
   pathspecs all lie in the manager's domain folders, so the manager can commit its worker brief and rules. The
@@ -1181,20 +1181,20 @@ The app does three things:
   A `process` record passes down by default, and `--no-inherit` keeps it to its node. Main reads them with the
   `decision` tool on PATH, again at each change the initiatives watch hears in a domain folder, and keeps the last good
   read, so the row-instructions reader stays synchronous; a node with no `process` record has no block.
-- **Decisions after a compaction** (`decision-pins.ts`; planned in `manager-recall`, not built yet): main also reads
+- **Decisions after a compaction** (`decision-pins.ts`): main also reads
   each real manager's domains with `decision show <domain> --brief` through the domain block source, headed `Decisions
   in force (<domain>)`, refreshed with the standing instructions. When chat reports a manager's compaction ended
   (`compactionEnded`, not `interrupted`), it sends that row one `decisions-pinned` event holding each domain's block,
   root first; a domain not read yet gets a line telling the manager to run `decision show <domain>`. The event is
   `next-turn`, sent `important` while the row's turn runs, so a compaction inside a turn reaches that turn. A hook
   cannot carry it: Claude Code caps a hook's added context at 10,000 characters, and one domain's block runs past it.
-- **Decisions in the hand-off** (planned in `manager-recall`, not built yet): a presenter route may carry hand-off sections
+- **Decisions in the hand-off**: a presenter route may carry hand-off sections
   (`PresenterRoute.sections`), which forms runs before it sends a `before-user` `form-handoff`, writing each
   section's lines between the Research and Images blocks. Managers adds one to its route (`decision-section.ts`): per
-  item, each decision id its research findings cite, then the 3 best-scored hits of `decision search <domain> --
-  <the item's text> --limit 3 --json` across the manager's domains, deduplicated, each line `- question <n>
-  "<title>": <domain>/<id> [<key>] <decision cut to 100 code points>`. Each section has 5 s; past that, or on an
-  error, it gives no lines, and the hand-off goes on.
+  item, each decision id its research findings cite, then the 3 best-scored hits of `decision search <domain> --limit 3 --json -- <the first 40 words of the item's text>`
+  across the manager's domains, each record once, each line `- <label>: <domain>/<id> [<key>] <decision cut to 100
+  code points>`, the label being the item's hand-off label (`question <n> "<title>"`). Each `decision` run has 4 s and
+  each section 5 s; past that, or on an error, it gives no lines, and the hand-off goes on.
 - **The standing note** (`standing-notes.ts`): the app records what each manager row's pin held for each node. When a
   node's block changes, a first read included, it sends a running manager one `standing-changed` event through the
   mailbox, `Standing instructions changed (<node>):` with the new block, or that none are left. A manager whose

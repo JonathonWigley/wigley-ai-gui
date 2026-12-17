@@ -1,6 +1,6 @@
 # 07 — Doc re-read, README and changelog
 
-Status: not started
+Status: in progress
 Type: Batch
 Rung: standard · edits existing docs against settled code
 Wave: 5 · Depends on: 01 (re-reads its code), 02 (re-reads its code), 03 (re-reads its code), 04 (re-reads its code), 05 (re-reads its code), 06 (re-reads its code)

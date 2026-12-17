@@ -1,6 +1,6 @@
 # 06 — Stale cards under a result
 
-Status: in progress
+Status: done
 Type: Task
 Rung: hard · extends the shared `Initiative` record every card reader takes
 Wave: 4 · Depends on: 05 (shares `start.ts` and `manifest.ts`)
@@ -94,3 +94,5 @@ Commit:    one commit: "Managers: list stale open cards under a finished worker'
 | design doc's Stale cards entry matches the task | wigley-ai-gui@main | tree | holds | `docs/features/worker-stop-gates/design.md` 261–265: same skips, order, line shape, `staleCardHours` 24 |
 
 ## Proof
+
+Commit app fa071af8f · proof: diff read: Initiative.when/due, staleCards, staleCardHours present; wave 4 typecheck passed; tests at the test gate · concerns: worker-stop-gates design.md 261 still marks Stale cards planned (task 07); demo-steps has one Initiative builder, not two; start.test ledgerItem builds item JSON, not an Initiative

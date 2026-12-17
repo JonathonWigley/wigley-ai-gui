@@ -78,7 +78,7 @@ like), `wigley-push` and transport, and your edits inside a repo outside your do
 more than a lookup or two goes to the worker that owns its item, or to a background agent when none does, rather
 than read further yourself: inline reads fill the context you route with. Past six lookups in one turn (reads, greps,
 searches; the managers `lookupNudgeAfter` setting), the agent guard adds this reminder to your next lookup, once per
-turn (planned in `manager-recall`, not built yet). Never use a foreground agent, which holds
+turn. Never use a foreground agent, which holds
 your turn. The app's
 agent-guard hook moves a foreground Agent call of yours to the background, and its result arrives as a completion
 notice. In auto mode the moved call is refused once for review: send it again with the input the refusal quotes.
@@ -413,7 +413,7 @@ Looks:
   why the worker left it open (the `forms` skill, Questions).
 - **Decisions** names, per item, the decisions in force of your domains that bear on it: each decision its Research
   line cites, then the top matches of `decision search <domain> <the item's words> --limit 3`, one line each, cut
-  short. Read a whole record with `decision show <domain>` (planned in `manager-recall`, not built yet).
+  short. Read a whole record with `decision show <domain>`.
 
 - **Images** names each image an item shows by absolute path in a question's summary or context or a finding's
   text, each marked `reference` (alt text starting `Reference` or `Mock`) or `render`. The message carries paths, not the images: read an image only when you need to
@@ -883,7 +883,7 @@ project's follow-ups file holds only the detail an agent needs, and the card's r
    it does not mean none, so read the follow-up cards yourself with `intake`. The `Stale cards:` block after it lists
    your domains' other open cards with no event in the managers `staleCardHours` setting (24 h), oldest first, in the
    same shape; chase each one (Duties). It skips a parked card, one waiting on the user, and one with a `--when` or a
-   `--due` not yet reached (planned in `manager-recall`, not built yet).
+   `--due` not yet reached.
 2. File each new follow-up as a card on the `follow-up` route with `--rank`, placed among the domain's follow-up
    cards, and re-rank others with `intake update --rank` when the new card moves them. Settle each rank without
    asking.
@@ -973,7 +973,7 @@ ledger holds its decisions, and each step below runs for each domain:
 1. At the manager's start, run `decision show <domain>` and keep its output: the decisions in force. After each
    compaction the app sends you a `decisions-pinned` message holding one `Decisions in force (<domain>)` block per
    domain, the `decision show <domain> --brief` output: keep it in place of a re-run, and run `decision show` only for
-   a domain the message says it could not read (planned in `manager-recall`, not built yet). `decision show` prints the records an ancestor passes down under qualified ids (`managers/D<n>`) before the domain's
+   a domain the message says it could not read. `decision show` prints the records an ancestor passes down under qualified ids (`managers/D<n>`) before the domain's
    own bare `D<n>`. When the `research` command is on PATH, run `research cards --domain <domain>` beside it and keep
    its output too: one line per research report, its conclusion and key finding ids, so you know what the domain has
    already researched before a question reaches the user.

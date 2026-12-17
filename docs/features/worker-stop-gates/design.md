@@ -258,11 +258,11 @@ the result and its stop in one message (`managers/main/result-hold.ts`; the mail
 - **The appended blocks**: the follow-ups list shows ten cards, `- <id> · rank <n>|unranked · <name>`, then `- and <n>
   more`. The read waits 10 s; past that or on an error the block reads `Follow-ups not started: unavailable (<why>)`;
   with no card, `Follow-ups not started: none`. A ledger that cannot be read never reads `none`.
-- **Stale cards** (planned in `manager-recall`, not built yet): after the follow-ups block, from the same read,
+- **Stale cards**: after the follow-ups block, from the same read,
   `Stale cards:` lists the manager's open cards whose `updated` is older than the managers `staleCardHours` setting
   (default 24), oldest first: ten lines `- <id> · <state> · <n> h since its last event · <name>`, then `- and <n>
   more`. It skips a card in the follow-ups block, a parked or captured card, a card with `waits`, a card with a
-  `when`, and a card whose `due` is still ahead. The same `unavailable (<why>)` and `none` forms apply.
+  `when`, and a card whose `due` is still ahead. The same `unavailable (<why>)` and `none` forms apply; a `staleCardHours` of 0 leaves the block out.
 
 ## Out of scope
 

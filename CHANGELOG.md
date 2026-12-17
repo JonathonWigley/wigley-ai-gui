@@ -6,6 +6,17 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- A manager now gets the decisions in force of its domains again after each compaction, in one `decisions-pinned` message, so it no longer re-runs `decision show` to recall them.
+- A worker's form handed to its manager now lists, per item, the decisions in force that bear on it (the ones its research cites and the best `decision search` matches).
+- A manager's agent guard now reminds it once per turn to hand a question to a worker or a background agent after its lookups pass the new `managers.lookupNudgeAfter` setting (default 6, 0 for none).
+- A worker's result now carries a `Stale cards:` block listing the manager's open cards with no event for the new `managers.staleCardHours` setting (default 24 hours, 0 for none).
+
+### Changed
+
+- A presenter route may now add its own sections to a worker's form hand-off.
+
 ## 1.102.0 — 2026-12-16
 
 ### Added
