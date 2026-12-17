@@ -37,7 +37,7 @@ export interface HandOffItem {
   cited: readonly string[];
 }
 
-// A block the `before-user` hand-off writes under `heading`, between Research and Images; `signal` aborts once it stops waiting.
+// A block the `before-user` hand-off writes under `heading`, after Research; `signal` aborts once it stops waiting.
 export interface PresenterSection {
   heading: string;
   lines(

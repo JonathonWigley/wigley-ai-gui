@@ -5,7 +5,8 @@ true) it rewrites the call to run in the background when the app says so, so a m
 subagent (managers/D33). A Bash call running git, `wigley-push` or transport, and a file edit, can be denied with the
 app's `refuse` text, so a manager does no repo work itself; a Bash line naming a lookup program is sent to the app to be
 counted. A Read, Grep, Glob, WebSearch or WebFetch call asks in `lookup` mode; for it and for a Bash lookup the app
-counts the turn's lookups, and past the manager's limit answers a `nudge` once per turn, which the hook adds to the agent's context without deciding the call.
+counts the turn's lookups, and past the manager's limit answers a `nudge` once per turn, which the hook adds to the
+agent's context without deciding the call.
 It prints one JSON line or nothing, and always exits 0; a session with no app row, a subagent, a call with nothing to
 ask about, and a session whose app is away or does not answer within HOOK_DEADLINE_SECONDS get nothing.
 relay/README.md § The relay holds the wire. Standard library only.

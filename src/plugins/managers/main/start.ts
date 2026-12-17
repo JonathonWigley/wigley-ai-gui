@@ -1647,9 +1647,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // A row whose process ended rests, and its next process start carries its current note, role and standing
     // instructions: the mailbox drops the `link-changed`, `role-changed` and `standing-changed` mail it still owes the
     // row at that start, a `decisions-pinned` pin still reaching it, and here what the row was told of its link and its
-    // standing instructions, and its turn state, are forgotten and a tag's note still reading its rules is dropped. Heard as the row's
-    // `chat.session` turning from running, which chat writes at every process end, one with no host session id included
-    // and a clear's old process too. A clear's fresh process hears what changes after it starts, so `chat.sessionCleared`
+    // standing instructions, and its turn state, are forgotten and a tag's note still reading its rules is dropped.
+    // Heard as the row's `chat.session` turning from running, which chat writes at every process end, one with no host
+    // session id included and a clear's old process too. A clear's fresh process hears what changes after it starts, so `chat.sessionCleared`
     // forgets nothing.
     const runningRows = new Set<string>();
     for (const [rowId, session] of chatSessions.all()) {

@@ -49,8 +49,8 @@ export interface DecisionPinsDeps {
 // one not read a line telling the manager to run `decision show` itself. The event leads the row's next turn, and is
 // sent `important` for a compaction other than the app's own inside a turn of the row, between `turnStarted` and
 // `turnFinished`, so that turn reads it; an app compaction runs only on an idle process, and its pin waits for the next
-// turn rather than waking the row. A refusal is logged and not sent again. `forget` drops the row's turn state: a closed
-// row, or one whose process ended.
+// turn rather than waking the row. A refusal is logged and not sent again. `forget` drops the row's turn state: a
+// closed row, or one whose process ended.
 export function createDecisionPins(deps: DecisionPinsDeps): {
   compacted(rowId: string, trigger: CompactionTrigger): void;
   turnStarted(rowId: string): void;

@@ -597,7 +597,7 @@ function handOffFailure(formId: string): string {
   return `review hand-off of ${formId} not built`;
 }
 
-// Each section's lines in route order once it settles or the deadline passes; a skip logs only while the hold waits on it.
+// Each section's lines in route order once it settles or the deadline passes; a skip logs while the hold waits on it.
 function sectionLinesOf(
   sections: readonly PresenterSection[],
   event: PresenterFormStop,
@@ -646,7 +646,7 @@ interface Hold {
   stop: HoldStop;
 }
 
-// One hold's hand-off: its route's sections, started with the round's items, and its send while the hold stays the same.
+// One hold's hand-off: its route's sections, started with the round's items, and its send while the hold stands.
 interface HoldHandOff {
   sections: readonly PresenterSection[];
   startSections(): Promise<readonly HandOffSection[]> | null;

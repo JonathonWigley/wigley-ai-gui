@@ -248,7 +248,7 @@ const PLUGIN_EXTRAS: Record<string, PluginExtra> = {
   },
   managers: {
     sublayers: {
-      // Reads `agent-plugin/scripts/agent-guard/hook.py` with `node:fs` to check its pre-filter against the guard's lists.
+      // Reads the agent guard's `hook.py` with `node:fs` to check its pre-filter against the guard's lists.
       'src/plugins/managers/main/agent-guard.test.ts': {
         layers: [
           'src/contracts',
