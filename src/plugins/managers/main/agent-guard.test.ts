@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Files } from '../../../contracts/files';
 import { createMemoryFiles } from '../../../shared/memory-files';
@@ -7,6 +8,8 @@ import {
   type AgentGuard,
   createAgentGuard,
   GIT_REFUSAL,
+  GUARDED_COMMANDS,
+  LOOKUP_COMMANDS,
   LOOKUP_NUDGE,
   WRITE_REFUSAL,
 } from './agent-guard';
@@ -528,5 +531,37 @@ describe('createAgentGuard', () => {
     ];
 
     expect(replies).toEqual(passes(20));
+  });
+
+  // Breaks if a Bash lookup stops counting while the domain folders are still null, before the first ledger scan.
+  it('lookup_DomainFoldersNull_StillCounts', async () => {
+    const guard = createAgentGuard({
+      isManager: (rowId) => rowId === 'm',
+      domainFoldersOf: () => null,
+      files: await guardFiles(),
+      paths: posixPaths,
+      homeDir: HOME,
+      lookupNudgeAfter: () => 6,
+    });
+
+    const replies = [
+      ...(await askTimes(guard, LOOKUP, 6)),
+      ...(await askTimes(guard, bash('grep x a.ts'), 1)),
+    ];
+
+    expect(replies).toEqual([...passes(6), nudge(7)]);
+  });
+
+  // Breaks if hook.py's GUARDED_WORDS pre-filter lacks a program the app guards or counts, so the app never hears it.
+  it('hookGuardedWords_HoldEveryGuardedAndLookupProgram', () => {
+    const hook = readFileSync('agent-plugin/scripts/agent-guard/hook.py', 'utf8');
+    const words = /GUARDED_WORDS = re\.compile\(([\s\S]*?)\n\)/.exec(hook)?.[1];
+    const hookPrograms = new Set((words ?? '').match(/[\w-]{2,}/g));
+    const programs = new Set(
+      [...GUARDED_COMMANDS, ...LOOKUP_COMMANDS].map((c) => c.program),
+    );
+
+    expect(words).toBeDefined();
+    expect([...programs].filter((p) => !hookPrograms.has(p))).toEqual([]);
   });
 });

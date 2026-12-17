@@ -97,7 +97,7 @@ const COMMIT_SHORT_JOINED_VALUE_FLAGS = ['S', 'u'];
 
 // hook.py's GUARDED_WORDS pre-filter must hold each program here and in LOOKUP_COMMANDS, or the app never hears the
 // call.
-const GUARDED_COMMANDS: readonly CommandPattern[] = [
+export const GUARDED_COMMANDS: readonly CommandPattern[] = [
   ...GUARDED_GIT_SUBCOMMANDS.map((subcommand) => ({
     program: 'git',
     words: [subcommand],
@@ -108,7 +108,7 @@ const GUARDED_COMMANDS: readonly CommandPattern[] = [
 ];
 
 // The programs whose run makes a Bash call a lookup.
-const LOOKUP_COMMANDS: readonly CommandPattern[] = [
+export const LOOKUP_COMMANDS: readonly CommandPattern[] = [
   ...[
     'cat',
     'head',
@@ -152,9 +152,8 @@ type GuardRequest =
 // a git working tree outside the manager's domain folders is refused, both sides resolved through symlinks. A refusal
 // answers `{ refuse }` and a pass `{}`; a malformed request or a failing file lookup passes, and so do every commit and
 // edit before the first ledger scan has run. `lookup` (a Read, Grep, Glob, WebSearch or WebFetch call), and a `bash`
-// line that runs a lookup program and is not refused, count one lookup of the row's turn, but not before the first
-// ledger scan or when the refusal check failed; the first lookup past `lookupNudgeAfter` answers `{ nudge }`, once per
-// turn.
+// line that runs a lookup program and is not refused, count one lookup of the row's turn, but not when the refusal
+// check failed; the first lookup past `lookupNudgeAfter` answers `{ nudge }`, once per turn.
 export function createAgentGuard(deps: AgentGuardDeps): AgentGuard {
   const lookups = new Map<string, { count: number; nudged: boolean }>();
 
@@ -198,7 +197,6 @@ export function createAgentGuard(deps: AgentGuardDeps): AgentGuard {
     }
     const isCountedLookup =
       request.mode === 'bash' &&
-      domains !== null &&
       matchAllCommands(request.command, LOOKUP_COMMANDS).length > 0;
     return isCountedLookup ? countedLookup(session.id) : {};
   };
