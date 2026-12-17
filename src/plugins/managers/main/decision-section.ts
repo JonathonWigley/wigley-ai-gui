@@ -17,8 +17,9 @@ const MAX_RUNS_IN_FLIGHT = 6;
 const SEARCH_LIMIT = 3;
 const MAX_SEARCH_WORDS = 40;
 const DECISION_POINTS = 100;
-// `decision search`'s exit when every word is a stopword.
-const STOPWORDS_EXIT = 2;
+const INPUT_ERROR_EXIT = 2;
+// The stderr `decision search` prints, with exit 2, when every word is a stopword or a single letter.
+const NO_SEARCH_WORDS = 'decision: no search words';
 const CITED_ID = /^(?:([a-z0-9-]+)\/)?(D\d+)$/;
 const UNREADABLE_OUTPUT = 'output is not a JSON array of decision records';
 
@@ -56,11 +57,7 @@ export interface DecisionSectionDeps {
   domainsOf(rowId: string): readonly string[];
 }
 
-// The `Decisions:` section of a manager's form hand-off: per item, each decision its research cites, then the best
-// `decision search` hits from the manager's domains, one line each as `- <label>: <domain>/<id> [<key>] <decision>`.
-// Every `decision` run of a call starts at once, at most `MAX_RUNS_IN_FLIGHT` at a time, each under the call's signal
-// and `RUN_TIMEOUT_MS`; a failed run gives no lines and logs once per verb and domain per call, a search of only
-// stopwords nothing. No domain or no `decision` program gives no lines.
+// The `Decisions:` section of a manager's form hand-off: per item, the decisions it cites, then its best search hits.
 export function createDecisionSection(
   deps: DecisionSectionDeps,
 ): PresenterSection {
@@ -97,8 +94,13 @@ export function createDecisionSection(
           }
           return [];
         });
+      const citesDecision = items.some((item) =>
+        item.cited.some((citedId) => CITED_ID.test(citedId)),
+      );
       const shows = domains.map((domain) =>
-        read('show', domain, ['show', domain, '--json'], decisionRecordOf),
+        citesDecision
+          ? read('show', domain, ['show', domain, '--json'], decisionRecordOf)
+          : Promise.resolve([]),
       );
       const searches = items.map((item) => {
         const words = searchWordsOf(item);
@@ -179,7 +181,10 @@ async function runDecision<T>(
     };
   }
   const isOnlyStopwords =
-    verb === 'search' && !result.timedOut && result.code === STOPWORDS_EXIT;
+    verb === 'search' &&
+    !result.timedOut &&
+    result.code === INPUT_ERROR_EXIT &&
+    result.stderr.startsWith(NO_SEARCH_WORDS);
   if (isOnlyStopwords) {
     return { kind: 'failed', text: null };
   }
@@ -240,7 +245,6 @@ function searchHitOf(value: unknown): SearchHit | null {
   return typeof score === 'number' ? { record, score } : null;
 }
 
-// The item's text split on whitespace, the first `MAX_SEARCH_WORDS` words.
 function searchWordsOf(item: HandOffItem): string[] {
   return item.text
     .split(/\s+/)

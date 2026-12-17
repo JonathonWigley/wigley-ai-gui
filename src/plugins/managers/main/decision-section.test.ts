@@ -323,19 +323,71 @@ describe('createDecisionSection', () => {
     expect(section.logs[0]).toMatch(/^decision search managers failed: /);
   });
 
-  it('lines_SearchExit2_NoLog', async () => {
+  it.each<{ case: string; stderr: string; logs: number }>([
+    {
+      case: 'no search words: quiet',
+      stderr:
+        'decision: no search words: every word is a stopword or a single letter\n',
+      logs: 0,
+    },
+    {
+      case: 'another input error: logged',
+      stderr:
+        'decision: bad --limit -1: a count of 0 or more, 0 keeping every hit\n',
+      logs: 1,
+    },
+  ])('lines_SearchExit2_LoggedUnlessNoSearchWords: $case', async (row) => {
     const section = startSection(['auri-engine']);
     section.showAnswers('auri-engine', ok([D45]));
-    section.searchAnswers(
-      'auri-engine',
-      'the a of',
-      exited(2, 'decision: no search words: every word is a stopword\n'),
-    );
+    section.searchAnswers('auri-engine', 'the a of', exited(2, row.stderr));
 
     const lines = await section.lines([item(1, 'the a of', ['managers/D45'])]);
 
     expect(lines).toEqual([lineOf(1, D45)]);
+    expect(section.logs).toHaveLength(row.logs);
+  });
+
+  it('lines_NothingCitesADecision_RunsNoShow', async () => {
+    const section = startSection(['managers', 'auri-engine']);
+    section.searchAnswers('managers', 'cache', ok(hits([D12, 2])));
+    section.searchAnswers('auri-engine', 'cache', ok([]));
+
+    const lines = await section.lines([item(1, 'cache', ['R30.4'])]);
+
+    expect(lines).toEqual([lineOf(1, D12)]);
+    expect(section.processes.runs.map(({ args }) => args[0])).toEqual([
+      'search',
+      'search',
+    ]);
     expect(section.logs).toEqual([]);
+  });
+
+  it('lines_SixRunsInFlight_SeventhWaitsForOne', async () => {
+    const section = startSection(['auri-engine']);
+    const runs = Array.from({ length: 7 }, (_, index) => {
+      const hung = deferred<ProcessResult>();
+      section.searchAnswers('auri-engine', `word${index}`, hung.promise);
+      return hung;
+    });
+
+    const pending = section.lines(
+      runs.map((_, index) => item(index + 1, `word${index}`)),
+    );
+    await settled();
+    const startedBeforeRelease = section.processes.runs.length;
+    runs[0].resolve(ok([]));
+    await settled();
+    const startedAfterRelease = section.processes.runs.length;
+    for (const run of runs) {
+      run.resolve(ok([]));
+    }
+    await pending;
+
+    expect(startedBeforeRelease).toBe(6);
+    expect(startedAfterRelease).toBe(7);
+    expect(
+      section.processes.runs.every(({ timeoutMs }) => timeoutMs === 4000),
+    ).toBe(true);
   });
 
   it.each<{
