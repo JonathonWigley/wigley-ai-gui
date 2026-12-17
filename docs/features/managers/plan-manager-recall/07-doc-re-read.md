@@ -1,6 +1,6 @@
 # 07 — Doc re-read, README and changelog
 
-Status: in progress
+Status: done
 Type: Batch
 Rung: standard · edits existing docs against settled code
 Wave: 5 · Depends on: 01 (re-reads its code), 02 (re-reads its code), 03 (re-reads its code), 04 (re-reads its code), 05 (re-reads its code), 06 (re-reads its code)
@@ -34,3 +34,5 @@ nothing.
 Commit:    one commit per repo: "Docs: manager-recall mechanisms as built"
 
 ## Proof
+
+Commit app c60d1e7fe, ai c43d809e0 · proof: diff read; readme-coverage test passes; npm run lint passes after the format commit 974411ede; no planned-in-manager-recall mark left outside the plan folder · concerns: none

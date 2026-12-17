@@ -154,7 +154,7 @@ Critical path: 02 → 04 → 05 → 06 → 07
 - [x] [Stale cards under a result](06-stale-cards.md) — after 05
 
 ### Wave 5
-- [ ] [Doc re-read, README and changelog](07-doc-re-read.md) — after 01–06
+- [x] [Doc re-read, README and changelog](07-doc-re-read.md) — after 01–06
 - [ ] [Final verification](08-final-verification.md)
 
 ## Run log
@@ -168,6 +168,7 @@ Review base: 06ea25f9d
 - 04 · deep · app fe4948794 · diff read: createDecisionSection present in decision-section.ts, route returns sections: [decisionSection]; wave 2 typecheck passed after the rebase; tests run at the test gate · concerns: pool limit of 6 untested; other managers tests driving a before-user hold now run decision show unscripted on FakeProcesses and may log; formatting not checked (lint:fix at the gate); AGENTS.md managers/main architecture list lacks decision-section.ts (task 07); createDecisionSection comment runs five lines
 - 05 · hard · app 82606860d · diff read: AgentGuard {handler, turnStarted, forget}, LOOKUP_NUDGE, lookupNudgeAfter setting present; wave 3 typecheck passed; agent-guard unittest passed (10); TS tests at the test gate · concerns: relay/README.md agent-guard section, managers design.md ~1014 and README.md hook table now stale (task 07); GUARDED_WORDS now matches common words anywhere in a Bash line, a round trip each (accepted cost)
 - 06 · hard · app fa071af8f · diff read: Initiative.when/due, staleCards, staleCardHours present; wave 4 typecheck passed; tests at the test gate · concerns: worker-stop-gates design.md 261 still marks Stale cards planned (task 07); demo-steps has one Initiative builder, not two; start.test ledgerItem builds item JSON, not an Initiative
+- 07 · standard · app c60d1e7fe, ai c43d809e0 · diff read; readme-coverage test passes; npm run lint passes after the format commit 974411ede; no planned-in-manager-recall mark left outside the plan folder · concerns: none
 ### Contract changes
 ### Rulings
 - Review base for ai worktree is 1e048f2c3 (branch manager-recall); app rebased onto local wake-triage tip 353428eaa since wake-triage is not yet on origin/main — main agent
@@ -195,6 +196,8 @@ Review base: 06ea25f9d
 - one cards read feeds both blocks through suffixOf; the stale block is left out at setting 0 even when the read failed — group 06 · group 06
 - list shape shared as cappedList, name cut as cardName — group 06 · group 06
 - stopped_AddsTheFollowUps renamed stopped_AddsTheCardBlocks with hours and stale columns; start.test release regex now expects the stale block — group 06 · group 06
+- mailbox design.md needed no edit; README lists no mailbox kinds, so decisions-pinned is not named there — group 07 · group 07
+- oxfmt run by the main agent over 8 code files of groups 03–06 as an editor-tooling-only commit 974411ede — run · group 07
 ### Review rounds
 ### Test gate
 
