@@ -848,17 +848,9 @@ User-facing features, those other work builds on first.
   decision id itself any more (a settle's notice shows its plain `reason`, the Memory Review card hides `record`), but
   an agent can still write one into a question, finding or notice. `ask_round` could send back a form whose visible
   fields hold an id; what counts as an id needs the user's word, since file names such as `R2.png` would match.
-- **A worker's agent guard skips the app round trip** — *agent-ready*: every app session's Read, Grep, Glob, WebSearch,
-  WebFetch and lookup-Bash call asks `managers.agentGuard`, though only a real manager's main agent is counted. A
-  manager flag in the session env (set at process start) would let `agent-plugin/scripts/agent-guard/hook.py` ask only
-  for a manager.
 - **The lookup count reaches more Bash forms** — *agent-ready*: `isCountedLookup` in
   `src/plugins/managers/main/agent-guard.ts` misses `command grep`, `xargs grep` and `sudo cat`; count them, with rows
   in its table test.
-- **`decision search --own` for a child domain** — *agent-ready*: the form hand-off's Decisions block searches each of
-  the manager's domains, and a child domain's search returns the records its ancestors pass down, so a record can show
-  twice. An `--own` flag on `decision search` (ai repo, `tools/decision`) would let `decision-section.ts` search only a
-  domain's own records below the root.
 - **A late hand-off section keeps what it computed** — *needs a feature plan*: a section past its 5 s deadline
   (`SECTION_DEADLINE_MS`, `src/plugins/forms/main/review.ts`) drops every line, even ones already found; keeping the
   partial lines needs a section contract that streams lines.
@@ -867,10 +859,6 @@ User-facing features, those other work builds on first.
   and context only.
 - **A cut hand-off section names its command** — *agent-ready*: a section cut to fit closes on `- <n> more lines not
   shown`; naming the command that prints them in full (`decision show <domain>`) lets the manager reach them.
-- **Non-look images cut before a hand-off falls back to the saved round** — *needs a feature plan*: over the
-  4,000-code-point cap, `cutToFit` in `src/plugins/forms/main/review.ts` cuts section lines, then names the saved round in
-  place of the items, and only then drops image lines of non-look items; a round whose overflow is image paths loses
-  its inline items first. Which to keep first is the user's call.
 
 ## Code cleanup
 

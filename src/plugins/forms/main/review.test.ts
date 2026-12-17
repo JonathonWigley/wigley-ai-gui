@@ -626,9 +626,10 @@ describe('handOffText', () => {
   });
 
   // Breaks if the cut drops the first non-look line before the last, drops a
-  // look question's line, misplaces or miscounts the `more items` line, or
+  // look question's line, misplaces or miscounts the `more items` line, falls
+  // back to the saved round while cutting images would fit the items, or
   // stops while the message is still over the cap.
-  it('handOffText_ImageBlockOverCap_CutsNonLookLines', () => {
+  it('handOffText_ImageBlockOverCap_CutsNonLookLinesBeforeTheItems', () => {
     const many = roundOf({
       findings: [
         finding({
@@ -652,7 +653,11 @@ describe('handOffText', () => {
 
     expect(text.split('\n')).toEqual([
       HAND_OFF_FIRST_LINE,
-      `Items: 4 items; read them in the saved round ${HAND_OFF_SAVED_PATH}.`,
+      'Items:',
+      '- finding 1: "Stale cache" (caused, important) — choices: 1) [fix_now] Fix it 2) [follow_up] Later; recommended 1 (fix_now)',
+      questionLine(1, 'Shop popup'),
+      questionLine(2, 'Banner'),
+      questionLine(3, 'Badge'),
       'Images:',
       '- finding 1 "Stale cache": render /r/cache.png',
       '- question 1 "Shop popup": reference /r/ref.png · render /r/whole.png',
@@ -665,13 +670,13 @@ describe('handOffText', () => {
     expect(Array.from(text).length).toBeLessThanOrEqual(4000);
   });
 
-  // Breaks if the items fall back to the pointer, or images are cut, while a
-  // section line is left, the cut starts anywhere but the last line of the
-  // last section with lines, a cut section loses its heading or its closing
-  // line, or miscounts its cut lines.
+  // Breaks if the items fall back to the pointer, or a section line is cut,
+  // while a non-look image line is left, the section cut starts anywhere but
+  // the last line of the last section with lines, a cut section loses its
+  // heading or its closing line, or miscounts its cut lines.
   it.each([
     {
-      case: 'sections alone over the cap: items inline, last section first',
+      case: 'image first, then the last section, items inline',
       round: () =>
         roundOf({
           questions: [
@@ -694,29 +699,28 @@ describe('handOffText', () => {
         questionLine(1, 'Banner'),
         'First:',
         `- ${'f'.repeat(1500)}`,
-        '- 1 more line not shown',
+        `- ${'g'.repeat(1500)}`,
         'Second:',
         '- 1 more line not shown',
         'Images:',
-        `- question 1 "Banner": render /r/${'b'.repeat(800)}.png`,
+        `- 1 more item with images: read them in the saved round ${HAND_OFF_SAVED_PATH}.`,
         HOOK_LINE,
         NEXT_LINE,
       ],
     },
     {
-      case: 'every section line, then the pointer, then images',
+      case: 'every image and section line, then the pointer',
       round: () =>
         roundOf({
-          questions: [
+          questions: Array.from({ length: 60 }, (_, i) =>
             question({
-              title: 'Banner',
-              context: `![render](/r/${'b'.repeat(2000)}.png)`,
+              title: `Question ${i + 1}`,
+              choices: ['a'.repeat(80), 'b'.repeat(80)],
+              ...(i === 0
+                ? { context: `![render](/r/${'b'.repeat(100)}.png)` }
+                : {}),
             }),
-            question({
-              title: 'Badge',
-              context: `![render](/r/${'c'.repeat(2000)}.png)`,
-            }),
-          ],
+          ),
         }),
       sections: [
         {
@@ -726,18 +730,18 @@ describe('handOffText', () => {
       ],
       lines: [
         HAND_OFF_FIRST_LINE,
-        `Items: 2 items; read them in the saved round ${HAND_OFF_SAVED_PATH}.`,
+        `Items: 60 items; read them in the saved round ${HAND_OFF_SAVED_PATH}.`,
         'First:',
-        '- 2 more lines not shown',
+        `- ${'f'.repeat(100)}`,
+        `- ${'g'.repeat(100)}`,
         'Images:',
-        `- question 1 "Banner": render /r/${'b'.repeat(2000)}.png`,
-        `- 1 more item with images: read them in the saved round ${HAND_OFF_SAVED_PATH}.`,
+        `- question 1 "Question 1": render /r/${'b'.repeat(100)}.png`,
         HOOK_LINE,
         NEXT_LINE,
       ],
     },
   ])(
-    'handOffText_OverCap_CutsSectionLinesBeforeItemsAndImages: $case',
+    'handOffText_OverCap_CutsImagesThenSectionLinesBeforeItems: $case',
     ({ round, sections, lines }) => {
       const text = handOff(round(), { sections });
 

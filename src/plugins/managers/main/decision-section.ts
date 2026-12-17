@@ -113,6 +113,7 @@ export function createDecisionSection(
                 [
                   'search',
                   domain,
+                  '--own',
                   '--limit',
                   String(SEARCH_LIMIT),
                   '--json',

@@ -1192,14 +1192,14 @@ The app does three things:
   cannot carry it: Claude Code caps a hook's added context at 10,000 characters, and one domain's block runs past it.
 - **Decisions in the hand-off**: a presenter route may carry hand-off sections
   (`PresenterRoute.sections`), which forms runs before it sends a `before-user` `form-handoff`, writing each
-  section's lines between the Research and Images blocks. Over the 4,000-code-point cap, the hand-off cuts section
-  lines first (each section closing on a `- <n> more lines not shown` count), with the items inline; if it is still over,
-  it names the saved round in place of the items and cuts section lines again, then the image lines of items that are not
-  looks. Managers adds one to its route (`decision-section.ts`): per
+  section's lines between the Research and Images blocks. Over the 4,000-code-point cap, the hand-off cuts the image
+  lines of items that are not looks first (closing on a `more items with images` line naming the saved round), then
+  section lines (each section closing on a `- <n> more lines not shown` count), with the items inline; if it is still
+  over, it names the saved round in place of the items and cuts again in the same order. Managers adds one to its route (`decision-section.ts`): per
   item, each decision id its research findings cite (read with `decision show <domain> --json`, run only when an item cites
   one, and resolved only within the manager's own domains' output, passed-down records included; a cited id of another
-  domain is left out), then the 3 best-scored hits of `decision search <domain> --limit 3 --json -- <the first 40 words of the item's text>`
-  across the manager's domains, each record once, each line `- <label>: <domain>/<id> [<key>] <decision cut to 100
+  domain is left out), then the 3 best-scored hits of `decision search <domain> --own --limit 3 --json -- <the first 40 words of the item's text>`
+  across the manager's domains (each searches only its own records, so a passed-down record shows once, from its owner), each record once, each line `- <label>: <domain>/<id> [<key>] <decision cut to 100
   code points>`, the label being the item's hand-off label (`question <n> "<title>"`). Each `decision` run has 4 s and
   each section 5 s; past that, or on an error, it gives no lines, and the hand-off goes on.
 - **The standing note** (`standing-notes.ts`): the app records what each manager row's pin held for each node. When a

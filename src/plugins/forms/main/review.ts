@@ -302,7 +302,7 @@ export function handOffText(
     hand.sections,
     hand.savedPath,
     isUnderCap,
-    () => false,
+    (line) => !line.isLook,
     (images, sections) => write(['Items:', ...itemLines], images, sections),
   );
   if (isUnderCap(withItems)) {
@@ -323,7 +323,8 @@ export function handOffText(
   );
 }
 
-// What `write` makes, cut until it fits: last section lines first, each closing on a count, then cuttable images.
+// What `write` makes, cut until it fits: cuttable images first, the last first and closing on a count, then last section
+// lines first, each section closing on a count.
 function cutToFit(
   imageLines: readonly ImageLine[],
   sections: readonly HandOffSection[],
@@ -363,14 +364,14 @@ function cutToFit(
     );
   let text = textNow();
   while (!fits(text)) {
-    const section = sectionCuts.findLast((cuts) => cuts.kept.length > 0);
     const image = keptImages.findLastIndex(isCuttableImage);
-    if (section !== undefined) {
-      section.kept.pop();
-      section.cut += 1;
-    } else if (image !== -1) {
+    const section = sectionCuts.findLast((cuts) => cuts.kept.length > 0);
+    if (image !== -1) {
       keptImages.splice(image, 1);
       droppedImages += 1;
+    } else if (section !== undefined) {
+      section.kept.pop();
+      section.cut += 1;
     } else {
       break;
     }

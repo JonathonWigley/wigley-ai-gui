@@ -102,6 +102,7 @@ function searchArgs(domain: string, text: string): string[] {
   return [
     'search',
     domain,
+    '--own',
     '--limit',
     '3',
     '--json',
@@ -478,6 +479,7 @@ describe('createDecisionSection', () => {
       [
         'search',
         'auri-engine',
+        '--own',
         '--limit',
         '3',
         '--json',
