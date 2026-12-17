@@ -384,6 +384,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       processes,
       log,
       domainsOf: (rowId) => realDomainsOf(rowId),
+      parentOf: (domain) => listedInitiatives.parents[domain] ?? null,
     });
     const route = sessions.addPresenterRoute((ownerSessionId) => {
       if (!Object.hasOwn(published.workers, ownerSessionId)) {

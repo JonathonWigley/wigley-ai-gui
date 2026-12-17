@@ -9,8 +9,8 @@ changes for the user.
 ### Changed
 
 - A long form hand-off now drops the images of non-look items first, before its decision and research lines, and names the saved round in place of the items only last.
-- A worker's agent-guard hook no longer calls the app: only a session carrying the manager role's `WIGLEY_SESSION_MANAGER` flag asks.
-- A manager's hand-off decisions are searched per domain with `decision search --own`, so a decision a parent domain passes down shows once.
+- A worker's agent-guard hook no longer calls the app: a session started in the worker role, which carries the `WIGLEY_SESSION_WORKER` flag, asks nothing.
+- A manager's hand-off decisions are searched with `decision search --own` for each domain whose parent is also searched, so a decision a parent passes down is not found twice.
 
 ## 1.103.0 — 2026-12-16
 

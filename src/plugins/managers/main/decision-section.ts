@@ -55,6 +55,8 @@ export interface DecisionSectionDeps {
   log: PluginLog;
   // The manager row's domains, root first; `[]` for a row with none, or a demo manager.
   domainsOf(rowId: string): readonly string[];
+  // The domain's parent; null for a root or an unknown domain.
+  parentOf(domain: string): string | null;
 }
 
 // The `Decisions:` section of a manager's form hand-off: per item, the decisions it cites, then its best search hits.
@@ -97,6 +99,11 @@ export function createDecisionSection(
       const citesDecision = items.some((item) =>
         item.cited.some((citedId) => CITED_ID.test(citedId)),
       );
+      // A domain whose parent is searched too needs only its own records: the parent's search finds the rest.
+      const isParentSearched = (domain: string): boolean => {
+        const parent = deps.parentOf(domain);
+        return parent !== null && domains.includes(parent);
+      };
       const shows = domains.map((domain) =>
         citesDecision
           ? read('show', domain, ['show', domain, '--json'], decisionRecordOf)
@@ -113,7 +120,7 @@ export function createDecisionSection(
                 [
                   'search',
                   domain,
-                  '--own',
+                  ...(isParentSearched(domain) ? ['--own'] : []),
                   '--limit',
                   String(SEARCH_LIMIT),
                   '--json',

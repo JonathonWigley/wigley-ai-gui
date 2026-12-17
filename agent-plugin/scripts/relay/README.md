@@ -869,8 +869,8 @@ open live in `endpoint.py`, which `relay.py` and `hook_client.py` (the hook scri
     hold-reminder hook. It asks only for an app session's main agent (`WIGLEY_SESSION_ROW` set, no `agent_id`), and
     asks even when `stop_hook_active` is true, since the app keeps the two-block streak.
   - the agent-guard hook (`scripts/agent-guard/hook.py`, hook `managers.agentGuard`), one script on four PreToolUse
-    matchers that picks its request by `tool_name`, and asks only in a session whose environment holds
-    `WIGLEY_SESSION_MANAGER` (the manager role's `claude.settings.json` sets it):
+    matchers that picks its request by `tool_name`, and asks nothing in a session whose environment holds
+    `WIGLEY_SESSION_WORKER` (the worker role's `claude.settings.json` sets it):
     - on `Agent`, request `{ "mode": "agent" }`, reply `{ "background": bool }`: for `background: true` it prints a
       PreToolUse `updatedInput` holding the call's input with `run_in_background: true`. It asks only on an Agent
       call whose `run_in_background` is not already true.

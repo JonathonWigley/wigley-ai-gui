@@ -98,11 +98,11 @@ function hits(...scored: [ShownRecord, number][]) {
   }));
 }
 
-function searchArgs(domain: string, text: string): string[] {
+function searchArgs(domain: string, text: string, isOwn: boolean): string[] {
   return [
     'search',
     domain,
-    '--own',
+    ...(isOwn ? ['--own'] : []),
     '--limit',
     '3',
     '--json',
@@ -119,6 +119,7 @@ function startSection(domains: readonly string[]) {
     processes,
     log: (line) => logs.push(line),
     domainsOf: (rowId) => (rowId === MANAGER ? domains : []),
+    parentOf: (domain) => (domain === 'auri-engine' ? 'managers' : null),
   });
   return {
     processes,
@@ -131,7 +132,9 @@ function startSection(domains: readonly string[]) {
       text: string,
       result: ProcessResult | Error | Promise<ProcessResult>,
     ) {
-      processes.script('decision', searchArgs(domain, text), result);
+      // 'auri-engine' is the child of 'managers': it searches its own records only when its parent is searched too.
+      const isOwn = domain === 'auri-engine' && domains.includes('managers');
+      processes.script('decision', searchArgs(domain, text, isOwn), result);
     },
     lines: (
       items: readonly HandOffItem[],
@@ -479,7 +482,6 @@ describe('createDecisionSection', () => {
       [
         'search',
         'auri-engine',
-        '--own',
         '--limit',
         '3',
         '--json',

@@ -412,7 +412,7 @@ Looks:
 - **Research** names each question's `research` field: the findings it rests on, the searches the worker ran and
   why the worker left it open (the `forms` skill, Questions).
 - **Decisions** names, per item, the decisions in force of your domains that bear on it: each decision its Research
-  line cites, then the top matches of `decision search <domain> <the item's words> --limit 3`, one line each, cut
+  line cites, then the top matches of `decision search <domain> --own <the item's words> --limit 3`, one line each, cut
   short. Read a whole record with `decision show <domain>`.
 
 - **Images** names each image an item shows by absolute path in a question's summary or context or a finding's

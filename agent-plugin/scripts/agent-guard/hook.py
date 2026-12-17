@@ -1,7 +1,8 @@
 """The manager agent guard for app sessions: `hook.py` runs before each Agent, Bash, Edit, Write, MultiEdit,
 NotebookEdit, Read, Grep, Glob, WebSearch and WebFetch call and asks the app's `managers.agentGuard` hook handler, which
-guards only a real manager's main agent, and asks only in a session whose environment carries `WIGLEY_SESSION_MANAGER`
-(the manager role's `claude.settings.json` `env` sets it), so a worker's call never makes the round trip. For an Agent call that would run in the foreground (`run_in_background` not
+guards only a real manager's main agent. A session whose environment carries `WIGLEY_SESSION_WORKER` (the worker
+role's `claude.settings.json` `env` sets it) asks nothing, so a worker's call makes no round trip; a session without
+the flag asks, so a missing role file leaves a manager guarded. For an Agent call that would run in the foreground (`run_in_background` not
 true) it rewrites the call to run in the background when the app says so, so a manager's turn is never held by a
 subagent (managers/D33). A Bash call running git, `wigley-push` or transport, and a file edit, can be denied with the
 app's `refuse` text, so a manager does no repo work itself; a Bash line naming a lookup program is sent to the app to be
@@ -29,8 +30,8 @@ from hook_client import HOOK_DEADLINE_SECONDS  # noqa: E402
 
 AGENT_GUARD_HOOK = "managers.agentGuard"
 
-# Set, by the manager role's settings, in every session that may be a manager; the guard acts on no other.
-MANAGER_ENV = "WIGLEY_SESSION_MANAGER"
+# Set, by the worker role's settings, in every session that is never a manager; the guard asks nothing there.
+WORKER_ENV = "WIGLEY_SESSION_WORKER"
 
 CONTEXT_TEXT = (
     "This Agent call was moved to the background: a manager never blocks on a subagent (managers/D33). Its result "
@@ -125,7 +126,7 @@ def main(stdin, stdout, env) -> int:
 def _is_main_agent_of_app_session(hook_input: dict, env) -> bool:
     agent_id = hook_input.get("agent_id")
     is_subagent = isinstance(agent_id, str) and bool(agent_id)
-    return bool(env.get("WIGLEY_SESSION_ROW")) and bool(env.get(MANAGER_ENV)) and not is_subagent
+    return bool(env.get("WIGLEY_SESSION_ROW")) and not env.get(WORKER_ENV) and not is_subagent
 
 
 def _hook_output(stdin, env, deadline: float) -> dict | None:

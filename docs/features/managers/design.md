@@ -1198,8 +1198,9 @@ The app does three things:
   over, it names the saved round in place of the items and cuts again in the same order. Managers adds one to its route (`decision-section.ts`): per
   item, each decision id its research findings cite (read with `decision show <domain> --json`, run only when an item cites
   one, and resolved only within the manager's own domains' output, passed-down records included; a cited id of another
-  domain is left out), then the 3 best-scored hits of `decision search <domain> --own --limit 3 --json -- <the first 40 words of the item's text>`
-  across the manager's domains (each searches only its own records, so a passed-down record shows once, from its owner), each record once, each line `- <label>: <domain>/<id> [<key>] <decision cut to 100
+  domain is left out), then the 3 best-scored hits of `decision search <domain> [--own] --limit 3 --json -- <the first 40 words of the item's text>`
+  across the manager's domains (`--own` for a domain whose parent is also one of them, so a passed-down record is found
+  once, from its owner), each record once, each line `- <label>: <domain>/<id> [<key>] <decision cut to 100
   code points>`, the label being the item's hand-off label (`question <n> "<title>"`). Each `decision` run has 4 s and
   each section 5 s; past that, or on an error, it gives no lines, and the hand-off goes on.
 - **The standing note** (`standing-notes.ts`): the app records what each manager row's pin held for each node. When a

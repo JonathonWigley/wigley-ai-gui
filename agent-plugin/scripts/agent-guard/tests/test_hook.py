@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "relay" / "tests"))
 from fake_hook_app import FakeHookApp  # noqa: E402
 
 TEST_DEADLINE_SECONDS = 0.5
-ROW_ENV = {"WIGLEY_SESSION_ROW": "row-7", "WIGLEY_SESSION_MANAGER": "1"}
+ROW_ENV = {"WIGLEY_SESSION_ROW": "row-7"}
 TOOL_INPUT = {"description": "Read research", "prompt": "P", "subagent_type": "Explore", "run_in_background": False}
 AGENT_INPUT = {
     "session_id": "session-1",
@@ -185,15 +185,16 @@ class MainTests(unittest.TestCase):
                 self.assertEqual(hook.guard_request(hook_input, ROW_ENV),
                                  {"mode": "bash", "command": command, "cwd": "/w"})
 
-    # Breaks if a subagent's lookup costs a round trip, though only a manager's main agent is counted.
-    def test_session_without_the_manager_flag_asks_nothing(self):
+    # Breaks if a worker-role session's call costs a round trip, or a session without the flag goes unguarded.
+    def test_session_with_the_worker_flag_asks_nothing(self):
         app = self.start_app("app", {"ok": True, "reply": {"nudge": "N"}})
-        worker_env = {key: value for key, value in self.env.items() if key != "WIGLEY_SESSION_MANAGER"}
+        worker_env = {**self.env, "WIGLEY_SESSION_WORKER": "1"}
         for name, hook_input in [("lookup", READ_INPUT), ("agent", AGENT_INPUT), ("bash", BASH_INPUT), ("edit", EDIT_INPUT)]:
             with self.subTest(name):
                 self.assertEqual(self.run_main(hook_input, worker_env), (0, ""))
         self.assertTrue(app.received.empty())
 
+    # Breaks if a subagent's lookup costs a round trip, though only a manager's main agent is counted.
     def test_subagent_lookup_asks_nothing(self):
         app = self.start_app("app", {"ok": True, "reply": {"nudge": "N"}})
         self.assertEqual(self.run_main({**READ_INPUT, "agent_id": "agent-1"}, self.env), (0, ""))
