@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.103.0 — 2026-12-16
+
 ### Added
 
 - A manager now gets the decisions in force of its domains again after each compaction, in one `decisions-pinned` message, so it no longer re-runs `decision show` to recall them.
