@@ -15,10 +15,10 @@ export const RESULT_HOLD_CAP_MS = 60_000;
 export const FOLLOW_UPS_WAIT_MS = 10_000;
 
 // The most card lines a released result lists in each of its card blocks.
-const FOLLOW_UPS_MAX = 10;
+const CARD_LINES_MAX = 10;
 
 // The most code points of one card's name in a card line.
-const FOLLOW_UP_NAME_MAX = 120;
+const CARD_NAME_MAX = 120;
 
 const HOUR_MS = 3_600_000;
 
@@ -82,10 +82,10 @@ function isStale(card: Initiative, now: number, hours: number): boolean {
   return isLive && waitsOnNobody && isDue && isQuiet;
 }
 
-// The card's title, or its request when it has none, on one line and cut to `FOLLOW_UP_NAME_MAX` code points.
+// The card's title, or its request when it has none, on one line and cut to `CARD_NAME_MAX` code points.
 function cardName(card: Initiative): string {
   const name = (card.title ?? card.text).replace(/\s+/g, ' ').trim();
-  return cutToCodePoints(name, FOLLOW_UP_NAME_MAX);
+  return cutToCodePoints(name, CARD_NAME_MAX);
 }
 
 function followUpLine(card: Initiative): string {
@@ -98,12 +98,12 @@ function staleCardLine(card: Initiative, now: number): string {
   return `- ${card.id} · ${card.state} · ${hours} h since its last event · ${cardName(card)}`;
 }
 
-// `heading` and its first `FOLLOW_UPS_MAX` lines, then the count of the rest.
+// `heading` and its first `CARD_LINES_MAX` lines, then the count of the rest.
 function cappedList(heading: string, lines: readonly string[]): string {
-  const more = lines.length - FOLLOW_UPS_MAX;
+  const more = lines.length - CARD_LINES_MAX;
   return [
     `${heading}:`,
-    ...lines.slice(0, FOLLOW_UPS_MAX),
+    ...lines.slice(0, CARD_LINES_MAX),
     ...(more > 0 ? [`- and ${more} more`] : []),
   ].join('\n');
 }
