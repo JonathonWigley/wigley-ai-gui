@@ -4,6 +4,7 @@ import {
   MODEL_TIERS,
   type ModelTier,
 } from '../manifest';
+import { asJson, type Json } from './json-fields';
 import { CONTEXT_SUFFIX } from './model-prices';
 
 // Where a model's tier comes from. The settings' family rules fill it today; a
@@ -48,18 +49,26 @@ export function settingsModelKey(model: string): string {
   return model.replace(CONTEXT_SUFFIX, '');
 }
 
-// The flag settings giving each model in `windows` (by `settingsModelKey`) its
-// auto-compact window. The whole map goes every time, since Claude Code merges
-// the flag layer by top-level key.
-export function compactWindowSettings(windows: ReadonlyMap<string, number>): {
-  modelSettings: Record<string, { autoCompactWindow: number }>;
-} {
-  return {
-    modelSettings: Object.fromEntries(
-      [...windows].map(([model, window]) => [
-        model,
-        { autoCompactWindow: window },
-      ]),
-    ),
-  };
+// The settings a launch passes Claude Code: `role`, the role's own settings
+// (empty for none), with `unplaced` as the top-level auto-compact window and
+// each of `models` given `windowOf` its name in `modelSettings`, beside the
+// role's other entries. Claude Code reads the window only at launch, and picks
+// the running model's entry at each use, so a model switch takes its window and
+// a model with no entry takes `unplaced`.
+export function launchSettings(
+  role: Json,
+  models: readonly string[],
+  windowOf: (model: string) => number,
+  unplaced: number,
+): Json {
+  const roleModels = asJson(role.modelSettings);
+  const modelSettings: Json = { ...roleModels };
+  for (const model of models) {
+    const key = settingsModelKey(model);
+    modelSettings[key] = {
+      ...asJson(roleModels[key]),
+      autoCompactWindow: windowOf(model),
+    };
+  }
+  return { ...role, autoCompactWindow: unplaced, modelSettings };
 }

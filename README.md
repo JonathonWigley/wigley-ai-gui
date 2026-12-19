@@ -232,8 +232,8 @@ Settings worth setting first:
   or a full model name.
 - `claude-code.compactWindows` — the auto-compact window each session gets by its model's strength tier (`tiers`:
   weakest 150000, weak 200000, strong 300000, strongest 300000), the window of a model no rule places (`unplaced`,
-  200000), and the `families` rules that place a model in a tier by its name (Haiku, Sonnet, Opus, Fable). The app
-  pushes the running model's window into the session and again after a model switch.
+  200000), and the `families` rules that place a model in a tier by its name (Haiku, Sonnet, Opus, Fable). Each session
+  starts with every model's window and keeps it through a model switch; a change applies to sessions started after it.
 - `chat.projects` — the projects the start prompt offers: a name and a folder or a `unity-pool` pool each, and an
   optional profile every session of the project runs under.
 - `chat.rolesFolder` — the folder of role folders a new session can start as, each holding an optional `rules.md`

@@ -1788,31 +1788,6 @@ describe('session-fold', () => {
     expect(state.pendingRequests.size).toBe(0);
   });
 
-  it.each([
-    {
-      case: 'a success',
-      response: { subtype: 'success', request_id: 'wigley-9' },
-      effects: [],
-    },
-    {
-      case: 'an error',
-      response: { subtype: 'error', request_id: 'wigley-9', error: 'bad' },
-      effects: [{ kind: 'log', text: 'apply_flag_settings failed: bad' }],
-    },
-  ])('foldPipeLine_ApplyFlagSettingsReply_StaysOutOfTheChat: $case', (row) => {
-    const state = foldedState([
-      inLine(controlRequest('wigley-9', 'apply_flag_settings')),
-    ]);
-
-    const { effects } = foldPipeLine(
-      state,
-      outLine({ type: 'control_response', response: row.response }),
-    );
-
-    expect(effects).toEqual(row.effects);
-    expect(state.pendingRequests.size).toBe(0);
-  });
-
   it('foldPipeLine_InitializeError_LogsAndEmitsNothing', () => {
     const { step } = answered(initializeError('wigley-1', 'boom'));
 

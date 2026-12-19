@@ -139,8 +139,7 @@ export type PendingRequest =
   | { kind: 'stopTask'; taskId: string }
   | { kind: 'contextUsage' }
   | { kind: 'initialize' }
-  | { kind: 'appliedSettings' }
-  | { kind: 'flagSettings' };
+  | { kind: 'appliedSettings' };
 
 // A `/compact` written and not yet taken by a compaction or ended.
 interface ArmedCompact {
@@ -249,16 +248,15 @@ export interface FoldStep {
 export function createSessionFoldState(request: AgentStart): SessionFoldState {
   const pendingRequests = new Map<string, PendingRequest>();
   const state: SessionFoldState = {
-    // The adapter's own `get_context_usage`, `get_settings`, `initialize` and
-    // `apply_flag_settings` replies stay out of the chat.
+    // The adapter's own `get_context_usage`, `get_settings` and `initialize` replies
+    // stay out of the chat.
     decoder: createStreamDecoder(
       (requestId) => {
         const kind = pendingRequests.get(requestId)?.kind;
         return (
           kind === 'contextUsage' ||
           kind === 'appliedSettings' ||
-          kind === 'initialize' ||
-          kind === 'flagSettings'
+          kind === 'initialize'
         );
       },
       (agentType) => state.definitions.get(agentType) ?? null,
@@ -887,8 +885,6 @@ function foldRequestLine(
     state.isSettingsRequestOwed = false;
   } else if (request.subtype === 'initialize') {
     state.pendingRequests.set(requestId, { kind: 'initialize' });
-  } else if (request.subtype === 'apply_flag_settings') {
-    state.pendingRequests.set(requestId, { kind: 'flagSettings' });
   } else if (request.subtype === 'stop_task') {
     state.pendingRequests.set(requestId, {
       kind: 'stopTask',
@@ -1255,15 +1251,7 @@ function answerControlResponse(
     foldAppliedSettings(state, response, effects);
     return;
   }
-  if (pending.kind === 'flagSettings') {
-    if (response.error !== null) {
-      effects.push({
-        kind: 'log',
-        text: `apply_flag_settings failed: ${response.error}`,
-      });
-    }
-    return;
-  }
+
   if (pending.kind === 'stopTask') {
     if (response.error !== null) {
       effects.push({

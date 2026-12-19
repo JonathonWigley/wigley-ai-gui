@@ -151,13 +151,13 @@ describe('claudeLaunch', () => {
   it.each<{
     name: string;
     resume: boolean;
-    roleSettings: string | null;
+    settings: string | null;
     expected: string[];
   }>([
     {
       name: 'new conversation',
       resume: false,
-      roleSettings: '/roles/manager/claude.settings.json',
+      settings: '/roles/manager/claude.settings.json',
       expected: [
         '--settings',
         '/roles/manager/claude.settings.json',
@@ -168,7 +168,7 @@ describe('claudeLaunch', () => {
     {
       name: 'resumed conversation',
       resume: true,
-      roleSettings: '/roles/manager/claude.settings.json',
+      settings: '/roles/manager/claude.settings.json',
       expected: [
         '--settings',
         '/roles/manager/claude.settings.json',
@@ -179,12 +179,12 @@ describe('claudeLaunch', () => {
     {
       name: 'no settings file',
       resume: false,
-      roleSettings: null,
+      settings: null,
       expected: ['--model', 'sonnet'],
     },
   ])(
     'claudeLaunch_RoleSettings_FollowThePluginDir ($name)',
-    ({ resume, roleSettings, expected }) => {
+    ({ resume, settings, expected }) => {
       const launch = claudeLaunch(
         {
           processId: 'p-1',
@@ -203,7 +203,7 @@ describe('claudeLaunch', () => {
         '/h',
         posixPaths,
         '/app/agent-plugin',
-        roleSettings,
+        settings,
       );
 
       const afterPluginDir = launch.args.indexOf('--plugin-dir') + 2;
@@ -575,7 +575,7 @@ describe('claudeSpawn', () => {
       homeDir: '/h',
       paths: posixPaths,
       pluginDir: '/app/agent-plugin',
-      roleSettings: '/roles/r/claude.settings.json',
+      settings: '/roles/r/claude.settings.json',
       stdin: ['line-1'],
       inheritEnv: true,
     });

@@ -33,7 +33,7 @@ extra-usage credits.
 - **Session usage** — one session's context tokens, its window, its autocompact limit, its cache expiry and its
   spend. It rides the agent event `usage` (`agent-tower/design.md` § Agent events).
 - **Autocompact limit** — the token count the context bar measures against: the limit Claude reports running with,
-  otherwise the configured window. The configured window is the one the app pushes for the session's model by its
+  otherwise the configured window. The configured window is the one the app's launch gives the session's model by its
   strength tier (`claude-code.compactWindows`: Haiku 150,000, Sonnet 200,000, Opus and Fable 300,000, any model no
   family rule places 200,000), capped at the model's context window.
 - **Cache expiry** — when the session's prompt cache goes cold: its last model reply plus the TTL that reply wrote
@@ -56,23 +56,25 @@ Only `src/plugins/claude-code/main/` knows any of these shapes.
 | Context window | the `get_context_usage` control request's `maxTokens`, and the `result` line's `modelUsage.<model>.contextWindow` | session start and every turn |
 | Session spend | the `result` line's `total_cost_usd` | every turn |
 | Reported autocompact limit | the `get_context_usage` control request's `autoCompactThreshold` | session start and after every turn |
-| Configured autocompact window | the window the adapter pushes with `apply_flag_settings` as `modelSettings.<model>.autoCompactWindow`, for the model each `get_settings` reply names | session start and every turn |
+| Configured autocompact window | the window `claude-code.compactWindows` gives the model each `get_settings` reply names, which the launch passed as `modelSettings.<model>.autoCompactWindow` | session start and every turn |
 | Cache expiry | the reply's `usage.cache_creation` bucket (or a cache read) and the adapter's clock; none from a compaction's after-size to the next reply | every reply |
 
 Measured 2026-12-19 on 2.1.327: with a 300,000 `autoCompactWindow` setting, `get_context_usage` reports
 `maxTokens: 300000`, `autoCompactThreshold: 267000` and `autocompactSource: "settings"`, so the reported limit
 follows the window and the context bar reads it first. Claude Code's `CLAUDE_CODE_AUTO_COMPACT_WINDOW` environment
-variable outranks every setting, the pushed window included; the reported limit shows the window then in force.
+variable outranks every setting, the launch's window included; the reported limit shows the window then in force.
 
-The push goes through the flag settings layer, which outranks the profile's `settings.json`, as
-`modelSettings.<model>` entries keyed by the canonical model name. Claude Code picks the entry of whichever model
-runs, so a `/model` switch takes its window at once; the adapter pushes the new model's entry at the turn's end,
-keeping every earlier model's entry in the map, since the flag layer merges by top-level key. Family rules place a
-model in a tier by its name; `ModelTierSource` (`compact-window.ts`) is the seam a shared model-to-tier map file
+The launch passes the windows in its one `--settings` value, the role's settings file merged in, since Claude Code
+takes only the last `--settings` it is given. The value holds a `modelSettings.<model>` entry for each model the price
+table names and for the launch model, keyed by the canonical model name, and the unplaced window as the top-level
+`autoCompactWindow`, which a model with no entry takes. The flag layer outranks the profile's `settings.json`. Claude
+Code picks the entry of whichever model runs, so a `/model` switch takes its window at once. Measured 2026-12-19 on
+2.1.327: Claude Code reads the window only at launch, so `apply_flag_settings` mid-session changes nothing, and a
+settings change applies to sessions started after it. Family rules place a model in a tier by its name; `ModelTierSource` (`compact-window.ts`) is the seam a shared model-to-tier map file
 fills later.
 
 A subagent has no `get_context_usage` reply, so its limit is the window it inherits from the session (the main
-model's pushed window), capped at its own model's window, and its agent-strip box measures against that, else the
+model's window), capped at its own model's window, and its agent-strip box measures against that, else the
 window. An agent definition's own `autoCompactWindow`, which only lowers the inherited window, is not read.
 
 The launch strips `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` from the child's environment (`claude-launch.ts`,

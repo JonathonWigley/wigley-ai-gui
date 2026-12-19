@@ -23,8 +23,9 @@ function flatRate(
   ];
 }
 
-// https://platform.claude.com/docs/en/about-claude/pricing § Model pricing, fetched 2026-11-02.
+// https://platform.claude.com/docs/en/about-claude/pricing § Model pricing, fetched 2026-11-02; Fable 5.2 read there 2026-12-13.
 const MODEL_PRICES: Readonly<Record<string, readonly PriceRow[]>> = {
+  'claude-fable-5-2': flatRate(8, 10, 16, 0.2, 40),
   'claude-fable-5-1': flatRate(10, 12.5, 20, 0.25, 50),
   'claude-fable-5': flatRate(10, 12.5, 20, 1, 50),
   'claude-opus-5-5': flatRate(4, 5, 8, 0.2, 20),
@@ -59,6 +60,9 @@ const MODEL_PRICES: Readonly<Record<string, readonly PriceRow[]>> = {
 };
 
 // A context-size suffix such as `[1m]`, and a dated snapshot's `-YYYYMMDD`.
+// Every model the price table names, by its full name.
+export const PRICED_MODELS: readonly string[] = Object.keys(MODEL_PRICES);
+
 export const CONTEXT_SUFFIX = /\[[^\]]*\]$/;
 const SNAPSHOT_DATE = /-\d{8}$/;
 

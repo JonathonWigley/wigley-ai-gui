@@ -86,32 +86,32 @@ export const claudeCodeManifest = definePlugin({
     'compactWindows.tiers.weakest': {
       label: 'Compact window: weakest tier',
       description:
-        'The auto-compact window, in tokens, of a session on a weakest-tier model (Haiku by default). At least 100000. Applies at the next turn end.',
+        'The auto-compact window, in tokens, of a session on a weakest-tier model (Haiku by default). At least 100000. Applies to sessions started after the change.',
     },
     'compactWindows.tiers.weak': {
       label: 'Compact window: weak tier',
       description:
-        'The auto-compact window, in tokens, of a session on a weak-tier model (Sonnet by default). At least 100000. Applies at the next turn end.',
+        'The auto-compact window, in tokens, of a session on a weak-tier model (Sonnet by default). At least 100000. Applies to sessions started after the change.',
     },
     'compactWindows.tiers.strong': {
       label: 'Compact window: strong tier',
       description:
-        'The auto-compact window, in tokens, of a session on a strong-tier model (Opus by default). At least 100000. Applies at the next turn end.',
+        'The auto-compact window, in tokens, of a session on a strong-tier model (Opus by default). At least 100000. Applies to sessions started after the change.',
     },
     'compactWindows.tiers.strongest': {
       label: 'Compact window: strongest tier',
       description:
-        'The auto-compact window, in tokens, of a session on a strongest-tier model (Fable by default). At least 100000. Applies at the next turn end.',
+        'The auto-compact window, in tokens, of a session on a strongest-tier model (Fable by default). At least 100000. Applies to sessions started after the change.',
     },
     'compactWindows.unplaced': {
       label: 'Compact window: unplaced model',
       description:
-        'The auto-compact window, in tokens, of a session on a model no family rule places in a tier. Applies at the next turn end.',
+        'The auto-compact window, in tokens, of a session on a model no family rule places in a tier. Applies to sessions started after the change.',
     },
     'compactWindows.families': {
       label: 'Model family tiers',
       description:
-        'Which tier a model is in: the first rule whose match the model name holds (any case) gives its tier, one of weakest, weak, strong or strongest. Applies at the next turn end.',
+        'Which tier a model is in: the first rule whose match the model name holds (any case) gives its tier, one of weakest, weak, strong or strongest. Applies to sessions started after the change.',
     },
   },
   themeTokens: {},

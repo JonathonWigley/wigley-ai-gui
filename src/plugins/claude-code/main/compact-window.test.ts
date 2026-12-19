@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { CompactWindowSettings } from '../manifest';
 import {
   compactWindowOf,
-  compactWindowSettings,
   familyTierSource,
+  launchSettings,
   settingsModelKey,
 } from './compact-window';
 
@@ -42,17 +42,35 @@ describe('compactWindowOf', () => {
   });
 });
 
-describe('compactWindowSettings', () => {
-  it('everyModelPushedSoFar_KeyedByModelName', () => {
-    const windows = new Map([
-      ['claude-sonnet-5-5', 300_000],
-      ['claude-haiku-4-5', 150_000],
-    ]);
-
-    expect(compactWindowSettings(windows)).toEqual({
+// Breaks if the launch drops a role setting or a role's own model entry, keys a
+// model by its suffixed name, or leaves an unlisted model the profile's window.
+describe('launchSettings', () => {
+  it('roleSettingsKept_EachModelGetsItsWindow_UnplacedAtTopLevel', () => {
+    const role = {
+      env: { A: '1' },
+      autoCompactWindow: 999_000,
       modelSettings: {
-        'claude-sonnet-5-5': { autoCompactWindow: 300_000 },
-        'claude-haiku-4-5': { autoCompactWindow: 150_000 },
+        'claude-haiku-4-5': { effortLevel: 'low' },
+        'claude-fable-5-2': { effortLevel: 'medium' },
+      },
+    };
+    const windowOf = (model: string) =>
+      model.includes('haiku') ? 150_000 : 300_000;
+
+    expect(
+      launchSettings(
+        role,
+        ['claude-haiku-4-5', 'claude-opus-5-5[1m]'],
+        windowOf,
+        200_000,
+      ),
+    ).toEqual({
+      env: { A: '1' },
+      autoCompactWindow: 200_000,
+      modelSettings: {
+        'claude-haiku-4-5': { effortLevel: 'low', autoCompactWindow: 150_000 },
+        'claude-fable-5-2': { effortLevel: 'medium' },
+        'claude-opus-5-5': { autoCompactWindow: 300_000 },
       },
     });
   });

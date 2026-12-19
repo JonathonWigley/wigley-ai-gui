@@ -341,27 +341,6 @@ const settingsRequest = (requestId: string) => ({
   request: { subtype: 'get_settings' },
 });
 
-// The `apply_flag_settings` request that gives each model in `windows` its
-// auto-compact window.
-const applyCompactWindowRequest = (
-  requestId: string,
-  windows: Record<string, number>,
-) => ({
-  type: 'control_request',
-  request_id: requestId,
-  request: {
-    subtype: 'apply_flag_settings',
-    settings: {
-      modelSettings: Object.fromEntries(
-        Object.entries(windows).map(([model, window]) => [
-          model,
-          { autoCompactWindow: window },
-        ]),
-      ),
-    },
-  },
-});
-
 // A `get_settings` reply to `requestId`, its values nested as the CLI nests them.
 const settingsReply = (
   requestId: string,
@@ -421,6 +400,7 @@ function started(
     profiles: () => [],
     askModel: () => 'sonnet',
     compactWindow: (model) => (model.includes('haiku') ? 150_000 : 300_000),
+    unplacedCompactWindow: () => 200_000,
     tempFolders: [],
     env: {},
     log,
@@ -581,6 +561,7 @@ function idleHarness(
     profiles,
     askModel: () => 'sonnet',
     compactWindow: () => 300_000,
+    unplacedCompactWindow: () => 200_000,
     tempFolders: [],
     env: { CLAUDE_CONFIG_DIR: '/c' },
     log,
@@ -1126,7 +1107,7 @@ describe('createClaudeCodeHarness', () => {
     for (const text of [REPLY_LINE, RESULT_LINE]) {
       run.stdout.write(`${text}\n`);
     }
-    writeLine(run.stdout, contextReply('wigley-5', 200_000, 167_000));
+    writeLine(run.stdout, contextReply('wigley-4', 200_000, 167_000));
     await settle();
 
     // A new session knows its context from the start: the start's
@@ -1167,77 +1148,9 @@ describe('createClaudeCodeHarness', () => {
       contextUsageRequest('wigley-2'),
       settingsRequest('wigley-3'),
       userMessage({ text: 'hi', images: [] }, 'uuid-1'),
-      applyCompactWindowRequest('wigley-4', { 'claude-opus-5-5': 300_000 }),
-      contextUsageRequest('wigley-5'),
-      settingsRequest('wigley-6'),
+      contextUsageRequest('wigley-4'),
+      settingsRequest('wigley-5'),
     ]);
-  });
-
-  describe('compact window push', () => {
-    const subtypeOf = (line: unknown) =>
-      (line as { request?: { subtype?: string } }).request?.subtype;
-    const appliedWindows = (written: readonly unknown[]) =>
-      written.filter((line) => subtypeOf(line) === 'apply_flag_settings');
-
-    // A session whose first `get_settings` reply names `models[0]`; a turn
-    // ends, and the settings request it asks answers with each later model.
-    async function runOnModels(models: readonly string[]) {
-      const run = started(fakeChild());
-      await settle();
-      const reply = (requestId: string, model: string) =>
-        writeLine(
-          run.stdout,
-          settingsReply(requestId, { model, effort: null }),
-        );
-      reply('wigley-3', models[0]);
-      await settle();
-      for (const model of models.slice(1)) {
-        run.agent.send({ text: 'hi', images: [] });
-        for (const text of [REPLY_LINE, RESULT_LINE]) {
-          run.stdout.write(`${text}\n`);
-        }
-        await settle();
-        const asked = run.written.filter(
-          (line) => subtypeOf(line) === 'get_settings',
-        ) as { request_id: string }[];
-        reply(asked[asked.length - 1].request_id, model);
-        await settle();
-      }
-      return run;
-    }
-
-    it('start_SettingsReplyNamingAModel_WritesItsWindowOnce', async () => {
-      const run = await runOnModels(['claude-sonnet-5-5']);
-
-      expect(appliedWindows(run.written)).toEqual([
-        applyCompactWindowRequest('wigley-4', { 'claude-sonnet-5-5': 300_000 }),
-      ]);
-    });
-
-    it('turn_SettingsReplyForTheSameModel_WritesNothing', async () => {
-      const run = await runOnModels(['claude-sonnet-5-5', 'claude-sonnet-5-5']);
-
-      expect(appliedWindows(run.written)).toHaveLength(1);
-    });
-
-    it('turn_SettingsReplyForAnotherModel_WritesTheMapHoldingBoth', async () => {
-      const run = await runOnModels([
-        'claude-sonnet-5-5',
-        'claude-haiku-5[1m]',
-      ]);
-
-      expect(appliedWindows(run.written)[1]).toMatchObject({
-        request: {
-          settings: {
-            modelSettings: {
-              'claude-sonnet-5-5': { autoCompactWindow: 300_000 },
-              'claude-haiku-5': { autoCompactWindow: 150_000 },
-            },
-          },
-        },
-      });
-      expect(appliedWindows(run.written)).toHaveLength(2);
-    });
   });
 
   describe('usage reads', () => {
@@ -1982,12 +1895,12 @@ describe('createClaudeCodeHarness', () => {
     await step(() => run.agent.setControl('mode', 'plan'));
     await out({
       type: 'control_response',
-      response: { subtype: 'success', request_id: 'wigley-7' },
+      response: { subtype: 'success', request_id: 'wigley-6' },
     });
     await step(() => run.agent.setControl('effort', 'high'));
     await out(successResult('Set effort level to high', ['00000000-2']));
     await out(
-      settingsReply('wigley-9', { model: 'claude-opus-5-5', effort: 'high' }),
+      settingsReply('wigley-8', { model: 'claude-opus-5-5', effort: 'high' }),
     );
     await step(() => run.agent.send({ text: 'two', images: [] }));
     await out(lifecycleInit);
@@ -3032,6 +2945,7 @@ describe('createClaudeCodeHarness past sessions', () => {
       profiles: () => [],
       askModel: () => 'sonnet',
       compactWindow: () => 300_000,
+      unplacedCompactWindow: () => 200_000,
       tempFolders: [],
       env,
       log: () => {},
@@ -3077,6 +2991,7 @@ describe('createClaudeCodeHarness past sessions', () => {
         profiles: () => [],
         askModel: () => 'sonnet',
         compactWindow: () => 300_000,
+        unplacedCompactWindow: () => 200_000,
         tempFolders: [],
         env: { CLAUDE_CONFIG_DIR: '/c' },
         log: () => {},
@@ -3154,6 +3069,7 @@ describe('createClaudeCodeHarness accounts', () => {
       profiles: () => [],
       askModel: () => 'sonnet',
       compactWindow: () => 300_000,
+      unplacedCompactWindow: () => 200_000,
       tempFolders: [],
       env: { HOME: '/Users/u', CLAUDECODE: '1' },
       log: () => {},
@@ -3653,6 +3569,7 @@ describe('createClaudeCodeHarness on the session host', () => {
       profiles: () => [],
       askModel: () => 'sonnet',
       compactWindow: () => 300_000,
+      unplacedCompactWindow: () => 200_000,
       tempFolders: [],
       env: overrides.env ?? {},
       log: overrides.log ?? (() => {}),
@@ -3741,6 +3658,8 @@ describe('createClaudeCodeHarness on the session host', () => {
         CLAUDE_PERMISSION_TOOL,
         '--plugin-dir',
         '/app/agent-plugin',
+        '--settings',
+        expect.stringContaining('"autoCompactWindow":200000') as unknown,
       ],
       cwd: '/proj',
       env: { WIGLEY_SESSION_ROW: 'row-1' },
@@ -4270,73 +4189,46 @@ describe('createClaudeCodeHarness on the session host', () => {
     expect(host.processes).toEqual([]);
   });
 
-  // Breaks if either spawn site drops the role's settings file, passes one
-  // the role's folder lacks, or fails the launch or logs nothing when the
-  // file cannot be read.
-  const UNREAD_SETTINGS: [string, string] = [
-    'claude',
-    '/roles/manager/claude.settings.json not read: denied',
-  ];
-  it.each<{
-    name: string;
-    site: 'start' | 'prepareRun';
-    settings: 'present' | 'missing' | 'unreadable';
-    expected: string[];
-    logged: [string, string][];
-  }>([
+  // Breaks if either spawn site drops the role's settings or the session's
+  // compact windows from its one `--settings` value, or fails the launch or
+  // logs nothing when the role's file cannot be read or parsed.
+  const ROLE_FILE = '/roles/manager/claude.settings.json';
+  const roleCases = [
+    { settings: 'present', role: { env: { A: '1' } }, logged: [] },
+    { settings: 'missing', role: {}, logged: [] },
     {
-      name: 'start, settings file present',
-      site: 'start',
-      settings: 'present',
-      expected: ['--settings', '/roles/manager/claude.settings.json'],
-      logged: [],
-    },
-    {
-      name: 'start, no settings file',
-      site: 'start',
-      settings: 'missing',
-      expected: [],
-      logged: [],
-    },
-    {
-      name: 'start, settings file unreadable',
-      site: 'start',
       settings: 'unreadable',
-      expected: [],
-      logged: [UNREAD_SETTINGS],
+      role: {},
+      logged: [['claude', `${ROLE_FILE} not read: denied`]],
     },
     {
-      name: 'prepareRun, settings file present',
-      site: 'prepareRun',
-      settings: 'present',
-      expected: ['--settings', '/roles/manager/claude.settings.json'],
-      logged: [],
+      settings: 'not JSON',
+      role: {},
+      logged: [['claude', `${ROLE_FILE} not read: not JSON`]],
     },
-    {
-      name: 'prepareRun, no settings file',
-      site: 'prepareRun',
-      settings: 'missing',
-      expected: [],
-      logged: [],
-    },
-    {
-      name: 'prepareRun, settings file unreadable',
-      site: 'prepareRun',
-      settings: 'unreadable',
-      expected: [],
-      logged: [UNREAD_SETTINGS],
-    },
-  ])(
-    'roleSettings_RoleFolder_PassesItsSettingsFileWhenPresent ($name)',
-    async ({ site, settings, expected, logged }) => {
+  ] as const;
+  it.each(
+    (['start', 'prepareRun'] as const).flatMap((site) =>
+      roleCases.map((row) => ({
+        ...row,
+        site,
+        name: `${site}, ${row.settings}`,
+      })),
+    ),
+  )(
+    'launchSettings_RoleFolder_PassesRoleSettingsWithWindows ($name)',
+    async ({ site, settings, role, logged }) => {
       const host = createFakeSessionHost(clock);
       const memoryFiles = createMemoryFiles();
       if (settings === 'present') {
-        await memoryFiles.write('/roles/manager/claude.settings.json', '{}');
+        await memoryFiles.write(ROLE_FILE, JSON.stringify(role));
+      }
+      if (settings === 'not JSON') {
+        await memoryFiles.write(ROLE_FILE, 'nope');
       }
       const files: Files =
         settings === 'unreadable'
-          ? { ...memoryFiles, stat: () => Promise.reject(new Error('denied')) }
+          ? { ...memoryFiles, read: () => Promise.reject(new Error('denied')) }
           : memoryFiles;
       const heard: [string, string][] = [];
       const harness = hostHarness(host, clock, {
@@ -4357,7 +4249,16 @@ describe('createClaudeCodeHarness on the session host', () => {
         args = (await harness.prepareRun(roleRequest, RUN_IT, {})).args;
       }
 
-      expect(args.slice(args.indexOf('--plugin-dir') + 2)).toEqual(expected);
+      expect(
+        JSON.parse(args[args.indexOf('--settings') + 1]) as unknown,
+      ).toEqual({
+        ...role,
+        autoCompactWindow: 200_000,
+        modelSettings: expect.objectContaining({
+          'claude-opus-5-5': { autoCompactWindow: 300_000 },
+          'claude-haiku-4-5': { autoCompactWindow: 300_000 },
+        }) as unknown,
+      });
       expect(
         heard.filter(([, message]) => message.includes('claude.settings')),
       ).toEqual(logged);
@@ -4570,12 +4471,12 @@ describe('createClaudeCodeHarness on the session host', () => {
     await step(() => agent.setControl('mode', 'plan'));
     await out({
       type: 'control_response',
-      response: { subtype: 'success', request_id: 'wigley-7' },
+      response: { subtype: 'success', request_id: 'wigley-6' },
     });
     await step(() => agent.setControl('effort', 'high'));
     await out(successResult('Set effort level to high', ['00000000-2']));
     await out(
-      settingsReply('wigley-9', { model: 'claude-opus-5-5', effort: 'high' }),
+      settingsReply('wigley-8', { model: 'claude-opus-5-5', effort: 'high' }),
     );
     await step(() => agent.send({ text: 'two', images: [] }));
     await out(lifecycleInit);

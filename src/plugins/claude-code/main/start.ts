@@ -18,8 +18,8 @@ import {
 // too. A `.cmd` or `.bat` command set on Windows reaches the session host's
 // spawn unwrapped, so it starts the one-shots, the ask included, but no
 // session. A settings change refreshes the registration, so the registry
-// re-reads the `profiles` setting. Each session reads the `compactWindows`
-// setting whenever it learns its model, at start and each turn's end. An ask reads the `askModel` setting at each
+// re-reads the `profiles` setting. Each launch reads the `compactWindows`
+// setting into its `--settings`. An ask reads the `askModel` setting at each
 // ask and runs in a folder of its own inside the first of
 // `services.tempFolders`. Contributes `permission_prompt` to every session,
 // routed by the row id to the row's process, denying while the app is closed
@@ -65,6 +65,7 @@ export const claudeCodeMainPart: MainPart<typeof claudeCodeManifest> = {
           windows,
         );
       },
+      unplacedCompactWindow: () => api.settings().compactWindows.unplaced,
       tempFolders: services.tempFolders,
     });
     const registration = services.agentHarnesses.register(harness);

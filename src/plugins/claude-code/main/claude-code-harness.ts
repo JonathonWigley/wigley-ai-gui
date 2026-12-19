@@ -44,7 +44,7 @@ import {
 } from './agent-definitions';
 import { askClaude } from './claude-ask';
 import { readAccountStatus, signInLink } from './claude-auth';
-import { compactWindowSettings, settingsModelKey } from './compact-window';
+import { launchSettings } from './compact-window';
 import {
   CLAUDE_CARRIED_ENV,
   type ClaudeStart,
@@ -69,6 +69,8 @@ import {
   userMessage,
 } from './claude-controls';
 import { readExtraFolders } from './extra-folders';
+import { asJson, type Json, parsed } from './json-fields';
+import { PRICED_MODELS } from './model-prices';
 import {
   installedPluginsFile,
   readInstalledPlugins,
@@ -146,6 +148,8 @@ export interface ClaudeCodeHarnessDeps {
   // The auto-compact window a session gives the main conversation on `model`,
   // a full model name.
   compactWindow(model: string): number;
+  // The auto-compact window of a model no tier rule places.
+  unplacedCompactWindow(): number;
   tempFolders: readonly string[];
   permissions: PermissionRoute;
   env: Readonly<Record<string, string>>;
@@ -408,7 +412,7 @@ function createClaudeSession(
         break;
       case 'appliedModel':
         if (!isEndCalled && !hasClosed) {
-          applyCompactWindow(effect.model);
+          noteCompactWindow(effect.model);
         }
         break;
       case 'refuseHostRequest':
@@ -468,27 +472,10 @@ function createClaudeSession(
     writeMessage(controlRequest('get_settings', nextRequestId()));
   };
 
-  // The auto-compact window of each model the session has run on, by
-  // `settingsModelKey`, as last pushed.
-  const compactWindows = new Map<string, number>();
-
-  // Gives `model` the window `deps.compactWindow` names for it, read each time
-  // so a settings change applies at the next turn's end. Pushed only when it
-  // changed; a model switch keeps the windows of the models before it.
-  const applyCompactWindow = (model: string) => {
+  // Records the window `deps.compactWindow` names for `model` as the session's
+  // configured window, which the launch gave the model (`launchSettingsOf`).
+  const noteCompactWindow = (model: string) => {
     const window = deps.compactWindow(model);
-    const key = settingsModelKey(model);
-    if (compactWindows.get(key) !== window) {
-      compactWindows.set(key, window);
-      writeMessage({
-        type: 'control_request',
-        request_id: nextRequestId(),
-        request: {
-          subtype: 'apply_flag_settings',
-          settings: compactWindowSettings(compactWindows),
-        },
-      });
-    }
     runStep(
       foldUsageInput(
         state,
@@ -924,40 +911,38 @@ function startClaudeProcess(
     (program): ProgramCandidate | string => program,
     (error: unknown) => errorText(error),
   );
-  const roleSettingsFile = roleSettingsOf(deps, started);
-  void Promise.all([finding, roleSettingsFile]).then(
-    ([found, roleSettings]) => {
-      const stoppedBy = pending.stoppedBy();
-      if (stoppedBy === 'detach') {
-        return;
-      }
-      if (stoppedBy !== null) {
-        forwarder.events.closed({ code: null, signal: stoppedBy, error: null });
-        return;
-      }
-      if (typeof found === 'string') {
-        forwarder.events.closed({ code: null, signal: null, error: found });
-        return;
-      }
-      const spec = claudeSpawn({
-        request: started,
-        program: found,
-        env: deps.env,
-        homeDir: deps.homeDir,
-        paths: deps.paths,
-        pluginDir: deps.agentPluginDir,
-        roleSettings,
-        stdin: [],
-        inheritEnv: false,
-      });
-      pending.attach(
-        deps.host.spawn(
-          spec,
-          withSpawnHint(forwarder.events, spec.command, spec.cwd),
-        ),
-      );
-    },
-  );
+  const settingsOf = launchSettingsOf(deps, started);
+  void Promise.all([finding, settingsOf]).then(([found, settings]) => {
+    const stoppedBy = pending.stoppedBy();
+    if (stoppedBy === 'detach') {
+      return;
+    }
+    if (stoppedBy !== null) {
+      forwarder.events.closed({ code: null, signal: stoppedBy, error: null });
+      return;
+    }
+    if (typeof found === 'string') {
+      forwarder.events.closed({ code: null, signal: null, error: found });
+      return;
+    }
+    const spec = claudeSpawn({
+      request: started,
+      program: found,
+      env: deps.env,
+      homeDir: deps.homeDir,
+      paths: deps.paths,
+      pluginDir: deps.agentPluginDir,
+      settings,
+      stdin: [],
+      inheritEnv: false,
+    });
+    pending.attach(
+      deps.host.spawn(
+        spec,
+        withSpawnHint(forwarder.events, spec.command, spec.cwd),
+      ),
+    );
+  });
   session.keepRoute(
     deps.permissions.route(started.rowId, Promise.resolve(session.permissions)),
   );
@@ -976,25 +961,55 @@ function startClaudeProcess(
   return session.process;
 }
 
-// The file in a role's folder a launch passes with `--settings`.
+// The file in a role's folder whose settings a launch passes.
 const ROLE_SETTINGS_FILE = 'claude.settings.json';
 
-// The request role's settings file when its folder holds one; null for no
-// role, a missing file, and a stat that rejects, which is logged.
+// The `--settings` JSON a launch of `request` passes: its role's settings with
+// the session's auto-compact windows (`launchSettings`), one entry for each
+// priced model and the launch model. One value holds both, since Claude Code
+// takes only the last `--settings` it is given.
+async function launchSettingsOf(
+  deps: ClaudeCodeHarnessDeps,
+  request: AgentStart,
+): Promise<string> {
+  const role = await roleSettingsOf(deps, request);
+  const { model } = request.controls;
+  const models =
+    model === undefined ? PRICED_MODELS : [...PRICED_MODELS, model];
+  return JSON.stringify(
+    launchSettings(
+      role,
+      models,
+      deps.compactWindow,
+      deps.unplacedCompactWindow(),
+    ),
+  );
+}
+
+// The request role's settings file's settings; empty for no role, a missing
+// file, and a file that does not read or parse, which is logged.
 async function roleSettingsOf(
   deps: ClaudeCodeHarnessDeps,
   request: AgentStart,
-): Promise<string | null> {
+): Promise<Json> {
   if (request.role === null) {
-    return null;
+    return {};
   }
   const file = deps.paths.join(request.role.folder, ROLE_SETTINGS_FILE);
   try {
-    return (await deps.files.stat(file)) === null ? null : file;
+    const text = await readIfPresent(deps.files, file);
+    if (text === null) {
+      return {};
+    }
+    const json = parsed(text);
+    if (json.ok) {
+      return asJson(json.value);
+    }
+    deps.log('claude', `${file} not read: not JSON`);
   } catch (error) {
     deps.log('claude', `${file} not read: ${errorText(error)}`);
-    return null;
   }
+  return {};
 }
 
 // The controls whose values a launch passes to a flag Claude checks only at
@@ -1034,9 +1049,9 @@ async function prepareClaudeRun(
       return value === undefined ? [] : [[name, value]];
     }),
   );
-  const [program, roleSettings] = await Promise.all([
+  const [program, settings] = await Promise.all([
     claudeProgram(deps),
-    roleSettingsOf(deps, request),
+    launchSettingsOf(deps, request),
   ]);
   const spec = claudeSpawn({
     request: { ...request, sessionId },
@@ -1045,7 +1060,7 @@ async function prepareClaudeRun(
     homeDir: deps.homeDir,
     paths: deps.paths,
     pluginDir: deps.agentPluginDir,
-    roleSettings,
+    settings,
     stdin: claudeOpeningLines(firstMessage, deps.randomUuid()),
     inheritEnv: true,
   });
