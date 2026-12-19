@@ -92,7 +92,7 @@
                   "properties": {
                     "text": {
                       "type": "string",
-                      "description": "Opens with one plain sentence saying what the user gets, before any symbol name or term of art. Never opens with an action label. Inline markdown only."
+                      "description": "Opens with one plain sentence saying what the user gets, with a code name or term of art only where the user needs it to act. Never opens with an action label. Inline markdown only."
                     },
                     "reason": {
                       "type": "string",
@@ -296,7 +296,7 @@
               },
               "context": {
                 "type": "string",
-                "description": "The rundown: what the user needs to know to answer, in a few short paragraphs of plain prose with no headings and no labelled parts. Add a visual only when the question is about a shape, such as a flow or a layout. Put the evidence last, in a `:::details Sources` block. A question about concrete changes opens instead with a `:::changes` block for a few changes, or a `:::tree` block when they span several places. Close each block with a line holding only `:::`. Markdown. Wording: the auri:forms skill."
+                "description": "Only what the answer turns on, for a reader coming back cold: how the thing works in one plain sentence, then each choice's gain and cost in one sentence each. Why it needs deciding now is in the summary. Plain prose with no headings and no labelled parts. Add a visual only when the question is about a shape, such as a flow or a layout. Put the evidence last, in a `:::details Sources` block. A question about concrete changes opens instead with a `:::changes` block for a few changes, or a `:::tree` block when they span several places. Close each block with a line holding only `:::`. Markdown. Wording: the auri:forms skill."
               },
               "choices": {
                 "type": "array",
@@ -305,7 +305,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "2 to 9 choices, one per number key. Each choice opens with one plain sentence saying what the user would get, before any symbol name or term of art."
+                "description": "2 to 9 choices, one per number key. Each choice opens with one plain sentence saying what the user would get, with a code name or term of art only where the user needs it to act."
               },
               "recommend": {
                 "type": "integer",

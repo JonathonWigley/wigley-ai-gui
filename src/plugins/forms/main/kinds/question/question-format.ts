@@ -83,8 +83,10 @@ const QUESTION_SUMMARY_DESCRIPTION =
   'stands alone; the context does not repeat it. Inline markdown.';
 
 const QUESTION_CONTEXT_DESCRIPTION =
-  'The rundown: what the user needs to know to answer, in a few short ' +
-  'paragraphs of plain prose with no headings and no labelled parts. Add a ' +
+  'Only what the answer turns on, for a reader coming back cold: how the ' +
+  "thing works in one plain sentence, then each choice's gain and cost in " +
+  'one sentence each. Why it needs deciding now is in the summary. Plain ' +
+  'prose with no headings and no labelled parts. Add a ' +
   'visual only when the question is about a shape, such as a flow or a ' +
   'layout. Put the evidence last, in a `:::details Sources` block. A ' +
   'question about concrete changes opens instead with a `:::changes` block ' +
@@ -655,7 +657,8 @@ export const questionKind: MainItemKind<Question, AnswerEntry, AnswerResult> = {
           description:
             `${MIN_CHOICES} to ${MAX_ENTRIES} choices, one per number key. ` +
             'Each choice opens with one plain sentence saying what the ' +
-            'user would get, before any symbol name or term of art.',
+            'user would get, with a code name or term of art only where the ' +
+            'user needs it to act.',
         },
         recommend: {
           type: 'integer',

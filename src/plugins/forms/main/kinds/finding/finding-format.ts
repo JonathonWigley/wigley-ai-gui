@@ -158,8 +158,9 @@ function severityDescription(): string {
 }
 
 const CHOICE_TEXT_DESCRIPTION =
-  'Opens with one plain sentence saying what the user gets, before any ' +
-  'symbol name or term of art. Never opens with an action label. Inline ' +
+  'Opens with one plain sentence saying what the user gets, with a code ' +
+  'name or term of art only where the user needs it to act. Never opens ' +
+  'with an action label. Inline ' +
   'markdown only.';
 
 function choicesDescription(): string {
