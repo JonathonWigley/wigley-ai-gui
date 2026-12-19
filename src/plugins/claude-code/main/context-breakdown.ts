@@ -151,9 +151,8 @@ function splitMessages(source: ContextSource, reply: Json): ContextSource[] {
 }
 
 // The `contextBreakdown` event a `get_context_usage` reply's data makes: each `used` category a source, Messages split
-// into its parts, `deferred` categories counted apart, and `free` and `buffer` left out. `configuredLimit` is the
-// profile's own autocompact limit, which the reply does not show; the reply's limit stands when it is null. Null when
-// the reply has no categories.
+// into its parts, `deferred` categories counted apart, and `free` and `buffer` left out. The autocompact limit is the
+// reply's own, else `configuredLimit`, the window the app set. Null when the reply has no categories.
 export function contextBreakdownOf(
   reply: Json,
   at: number,
@@ -189,7 +188,7 @@ export function contextBreakdownOf(
     at,
     totalTokens: numberOrNull(reply.totalTokens) ?? sum,
     contextWindow: numberOrNull(reply.maxTokens),
-    autocompactAt: configuredLimit ?? numberOrNull(reply.autoCompactThreshold),
+    autocompactAt: numberOrNull(reply.autoCompactThreshold) ?? configuredLimit,
     deferredTokens,
     sources: byTokens(sources),
   };

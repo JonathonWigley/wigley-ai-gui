@@ -44,6 +44,7 @@ import {
 } from './agent-definitions';
 import { askClaude } from './claude-ask';
 import { readAccountStatus, signInLink } from './claude-auth';
+import { compactWindowSettings, settingsModelKey } from './compact-window';
 import {
   CLAUDE_CARRIED_ENV,
   type ClaudeStart,
@@ -104,9 +105,8 @@ import {
   type SessionFoldState,
 } from './session-fold';
 import {
-  configuredPercent,
   type SavedReply,
-  withConfiguredPercent,
+  withConfiguredWindow,
   withSavedReplies,
 } from './session-usage';
 import { projectFolderName } from './transcripts';
@@ -143,6 +143,9 @@ export interface ClaudeCodeHarnessDeps {
   command(): Promise<ProgramCandidate | null>;
   profiles(): readonly HarnessProfile[];
   askModel(): string;
+  // The auto-compact window a session gives the main conversation on `model`,
+  // a full model name.
+  compactWindow(model: string): number;
   tempFolders: readonly string[];
   permissions: PermissionRoute;
   env: Readonly<Record<string, string>>;
@@ -252,6 +255,7 @@ function reportEffect(events: AgentProcessEvents, effect: FoldEffect) {
       break;
     case 'requestContextUsage':
     case 'requestAppliedSettings':
+    case 'appliedModel':
     case 'refuseHostRequest':
     case 'log':
       break;
@@ -273,10 +277,6 @@ interface ClaudeSession {
   // refusal for each unanswered host request, then the context request, then the
   // settings request.
   answerOwed(): void;
-  // Starts the read of the autocompact override no pipe line records, from
-  // `roleSettings` (the role's settings file, or null) and the profile's
-  // `settings.json`.
-  readConfiguredPercent(roleSettings: Promise<string | null>): void;
   foldSavedReplies(replies: readonly SavedReply[]): void;
   // Asks the user about the row's `permission_prompt` calls through this
   // process.
@@ -406,6 +406,11 @@ function createClaudeSession(
           requestAppliedSettings();
         }
         break;
+      case 'appliedModel':
+        if (!isEndCalled && !hasClosed) {
+          applyCompactWindow(effect.model);
+        }
+        break;
       case 'refuseHostRequest':
         refuseHostRequest(effect.requestId, effect.subtype);
         break;
@@ -461,6 +466,36 @@ function createClaudeSession(
 
   const requestAppliedSettings = () => {
     writeMessage(controlRequest('get_settings', nextRequestId()));
+  };
+
+  // The auto-compact window of each model the session has run on, by
+  // `settingsModelKey`, as last pushed.
+  const compactWindows = new Map<string, number>();
+
+  // Gives `model` the window `deps.compactWindow` names for it, read each time
+  // so a settings change applies at the next turn's end. Pushed only when it
+  // changed; a model switch keeps the windows of the models before it.
+  const applyCompactWindow = (model: string) => {
+    const window = deps.compactWindow(model);
+    const key = settingsModelKey(model);
+    if (compactWindows.get(key) !== window) {
+      compactWindows.set(key, window);
+      writeMessage({
+        type: 'control_request',
+        request_id: nextRequestId(),
+        request: {
+          subtype: 'apply_flag_settings',
+          settings: compactWindowSettings(compactWindows),
+        },
+      });
+    }
+    runStep(
+      foldUsageInput(
+        state,
+        (usage) => withConfiguredWindow(usage, window),
+        deps.clock.now(),
+      ),
+    );
   };
 
   const answerOwed = () => {
@@ -612,38 +647,6 @@ function createClaudeSession(
         emit(() => events.pid(pid));
       }
     },
-  };
-
-  const readConfiguredPercent = (roleSettings: Promise<string | null>) => {
-    // The autocompact override, read once: a change applies to the next
-    // session. The role's settings file outranks the profile's `settings.json`,
-    // as `--settings` does in Claude.
-    const settingsPath = deps.paths.join(
-      claudeConfigFolder(
-        request.profileDir,
-        deps.env,
-        deps.homeDir,
-        deps.paths,
-      ),
-      'settings.json',
-    );
-    const roleText = roleSettings.then((file) =>
-      file === null ? null : readIfPresent(deps.files, file),
-    );
-    void Promise.all([roleText, readIfPresent(deps.files, settingsPath)]).then(
-      ([role, profile]) => {
-        const percent = configuredPercent(role) ?? configuredPercent(profile);
-        runStep(
-          foldUsageInput(
-            state,
-            (usage) => withConfiguredPercent(usage, percent),
-            deps.clock.now(),
-          ),
-        );
-      },
-      (error: unknown) =>
-        deps.log('claude', `settings not read: ${errorText(error)}`),
-    );
   };
 
   const foldSavedReplies = (replies: readonly SavedReply[]) => {
@@ -804,7 +807,6 @@ function createClaudeSession(
     open,
     syncGraceTimer,
     answerOwed,
-    readConfiguredPercent,
     foldSavedReplies,
     permissions,
     keepRoute(record) {
@@ -961,7 +963,6 @@ function startClaudeProcess(
   );
   session.open(started.sessionId);
   forwarder.goLive(session.pipeEvents);
-  session.readConfiguredPercent(roleSettingsFile);
   // A resumed session seeds its context from the saved main replies, unless a
   // live reply came first.
   void readSessionReplies(deps, started).then((replies) => {
@@ -1137,7 +1138,6 @@ async function attachClaudeProcess(
     forwarder.goLive(session.pipeEvents);
     session.syncGraceTimer();
     session.answerOwed();
-    session.readConfiguredPercent(roleSettingsOf(deps, started));
     settleTarget(session.permissions);
     return session.process;
   } catch (error) {

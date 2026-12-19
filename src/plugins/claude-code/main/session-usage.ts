@@ -1,12 +1,9 @@
 import { MAIN_AGENT_ID, type UsageAgentEvent } from '../../../contracts/agent';
-import { asJson, type Json, numberOrNull, parsed } from './json-fields';
+import { asJson, type Json, numberOrNull } from './json-fields';
 
 // The prompt cache's two lifetimes, by the `usage.cache_creation` bucket a reply wrote.
 const CACHE_TTL_5M_MS = 300_000;
 const CACHE_TTL_1H_MS = 3_600_000;
-
-// The `settings.json` `env` variable that sets autocompact as a percent of the context window.
-const AUTOCOMPACT_OVERRIDE = 'CLAUDE_AUTOCOMPACT_PCT_OVERRIDE';
 
 // What one main-conversation reply says of the context: its size in tokens, the cache lifetime it wrote (null when
 // it wrote none) and whether it read the cache.
@@ -37,7 +34,8 @@ export interface SavedReply {
 }
 
 // One process's usage so far. `isContextKnown` is false until the state knows the context; `cacheTtlMs` is the last
-// lifetime a reply wrote; `configuredPercent` is the role's or else the profile's autocompact override, `reported` the harness's limit.
+// lifetime a reply wrote; `configuredWindow` is the auto-compact window the app set for the main model, `reported` the
+// limit the harness reports.
 export interface SessionUsageState {
   isContextKnown: boolean;
   contextTokens: number;
@@ -45,7 +43,7 @@ export interface SessionUsageState {
   cacheTtlMs: number | null;
   cacheExpiresAt: number | null;
   spendUsd: number | null;
-  configuredPercent: number | null;
+  configuredWindow: number | null;
   reported: number | null;
 }
 
@@ -56,7 +54,7 @@ export const EMPTY_SESSION_USAGE: SessionUsageState = {
   cacheTtlMs: null,
   cacheExpiresAt: null,
   spendUsd: null,
-  configuredPercent: null,
+  configuredWindow: null,
   reported: null,
 };
 
@@ -142,21 +140,23 @@ export function withCompactedContext(
   };
 }
 
-export function withConfiguredPercent(
+export function withConfiguredWindow(
   state: SessionUsageState,
-  percent: number | null,
+  window: number | null,
 ): SessionUsageState {
-  return { ...state, configuredPercent: percent };
+  return { ...state, configuredWindow: window };
 }
 
-// The tokens `percent` of `contextWindow` comes to; null when either is unknown.
+// The limit an auto-compact `window` gives a model whose context window is `contextWindow`: Claude Code caps it at the
+// model's window. Null when `window` is.
 export function configuredAutocompactLimit(
-  percent: number | null,
+  window: number | null,
   contextWindow: number | null,
 ): number | null {
-  return percent === null || contextWindow === null
-    ? null
-    : Math.round((percent / 100) * contextWindow);
+  if (window === null) {
+    return null;
+  }
+  return contextWindow === null ? window : Math.min(window, contextWindow);
 }
 
 // The main agent's `usage` event at `at`; null while the state does not know the context.
@@ -169,7 +169,7 @@ export function usageEvent(
   }
   const { contextWindow } = state;
   const configured = configuredAutocompactLimit(
-    state.configuredPercent,
+    state.configuredWindow,
     contextWindow,
   );
   return {
@@ -232,24 +232,6 @@ export function turnUsageOf(result: Json, model: string | null): TurnUsage {
     contextWindow: contextWindowOf(asJson(result.modelUsage), model),
     spendUsd: numberOrNull(result.total_cost_usd),
   };
-}
-
-// The autocompact percent a profile's `settings.json` text sets: a number in (0, 100], else null.
-export function configuredPercent(settingsText: string | null): number | null {
-  if (settingsText === null) {
-    return null;
-  }
-  const json = parsed(settingsText);
-  if (!json.ok) {
-    return null;
-  }
-  const override = asJson(asJson(json.value).env)[AUTOCOMPACT_OVERRIDE];
-  if (typeof override !== 'string' && typeof override !== 'number') {
-    return null;
-  }
-  const percent = Number(override);
-  const isPercent = Number.isFinite(percent) && percent > 0 && percent <= 100;
-  return isPercent ? percent : null;
 }
 
 // What a `get_context_usage` reply's data says.

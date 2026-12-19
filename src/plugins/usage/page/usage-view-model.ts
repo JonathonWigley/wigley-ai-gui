@@ -285,10 +285,10 @@ function lineCache(cacheExpiresAt: number | null, now: number): string | null {
     : `cache ${formatDuration(cacheExpiresAt - now)}`;
 }
 
-// The limit the context meter measures against: the configured autocompact
-// limit, else the reported one.
+// The limit the context meter measures against: the one the harness reports
+// running with, else the configured one.
 function contextLimit(usage: UsageAgentEvent): number | null {
-  return usage.autocompact.configured ?? usage.autocompact.reported;
+  return usage.autocompact.reported ?? usage.autocompact.configured;
 }
 
 function contextMeter(usage: UsageAgentEvent): MeterInput {

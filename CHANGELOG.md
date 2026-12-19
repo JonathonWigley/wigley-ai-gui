@@ -6,6 +6,17 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- Sessions the app starts compact by model strength: 150k on Haiku, 200k on Sonnet, 300k on Opus and Fable, and 200k on
+  any other model, following a mid-session model switch. The windows and the family rules that place a model in a tier
+  are the `claude-code.compactWindows` setting.
+
+### Changed
+
+- The context bar measures against the compact point Claude Code reports running with, and no longer reads
+  `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` from the profile's or role's settings.
+
 ## 1.104.0 — 2026-12-16
 
 ### Changed

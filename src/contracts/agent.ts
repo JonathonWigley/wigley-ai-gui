@@ -300,7 +300,8 @@ export interface PlanRowUpdate {
   at: number;
 }
 
-// `configured` is the profile's own autocompact limit, `reported` the harness's; tokens, each null when unknown.
+// `configured` is the autocompact window the app set for the session's model, `reported` the limit the harness runs
+// with; tokens, each null when unknown.
 export interface AutocompactLimits {
   configured: number | null;
   reported: number | null;
@@ -393,8 +394,8 @@ export type AgentEvent =
       spendUsd: number | null;
       contextTokens: number | null;
       contextWindow: number | null;
-      // The configured autocompact limit for this window (the role's override, else the profile's), in tokens; null
-      // when neither sets one or the window is unknown.
+      // The autocompact window this subagent inherits from the session, capped at its own window, in tokens; null
+      // when the app set none.
       autocompactLimit: number | null;
     }
   // A subagent now runs in the background: its Agent call returned at launch, and it runs on until its `agentFinished`.

@@ -32,11 +32,10 @@ extra-usage credits.
 - **Extra usage** — the plan's overage credits: on or off, spent and monthly limit in minor units of a currency.
 - **Session usage** — one session's context tokens, its window, its autocompact limit, its cache expiry and its
   spend. It rides the agent event `usage` (`agent-tower/design.md` § Agent events).
-- **Autocompact limit** — the token count the context bar measures against: the configured limit when one is set,
-  otherwise the limit Claude reports. The configured limit is `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` from the `env` of the
-  session's role settings file (`roles/<role>/claude.settings.json`, passed with `--settings`), else from the profile's
-  `settings.json`, as a percent of the context window (30 → 300,000 on a 1,000,000 window). The role's value wins, as
-  `--settings` outranks the profile's file in Claude: the manager role sets 20, so managers compact near 200,000.
+- **Autocompact limit** — the token count the context bar measures against: the limit Claude reports running with,
+  otherwise the configured window. The configured window is the one the app pushes for the session's model by its
+  strength tier (`claude-code.compactWindows`: Haiku 150,000, Sonnet 200,000, Opus and Fable 300,000, any model no
+  family rule places 200,000), capped at the model's context window.
 - **Cache expiry** — when the session's prompt cache goes cold: its last model reply plus the TTL that reply wrote
   (1 hour for `ephemeral_1h_input_tokens`, 5 minutes for `ephemeral_5m_input_tokens`; a reply that wrote both counts
   5 minutes, since part of its context goes cold then). A reply that only read the cache restarts the expiry with the
@@ -57,25 +56,27 @@ Only `src/plugins/claude-code/main/` knows any of these shapes.
 | Context window | the `get_context_usage` control request's `maxTokens`, and the `result` line's `modelUsage.<model>.contextWindow` | session start and every turn |
 | Session spend | the `result` line's `total_cost_usd` | every turn |
 | Reported autocompact limit | the `get_context_usage` control request's `autoCompactThreshold` | session start and after every turn |
-| Configured autocompact limit | `env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` of the role's settings file, else of the profile's `settings.json`, read when a session starts | session start |
+| Configured autocompact window | the window the adapter pushes with `apply_flag_settings` as `modelSettings.<model>.autoCompactWindow`, for the model each `get_settings` reply names | session start and every turn |
 | Cache expiry | the reply's `usage.cache_creation` bucket (or a cache read) and the adapter's clock; none from a compaction's after-size to the next reply | every reply |
 
-Measured 2026-10-30 on 2.1.314: `get_context_usage` reported `autoCompactThreshold: 967000`,
-`autocompactSource: "model-default"` on Opus, Sonnet and Haiku with the override at 30 in both the environment and
-`settings.json`. Claude applies the override only under conditions its code does not expose, so the details input
-carries both limits and flags a session whose two differ.
+Measured 2026-12-19 on 2.1.327: with a 300,000 `autoCompactWindow` setting, `get_context_usage` reports
+`maxTokens: 300000`, `autoCompactThreshold: 267000` and `autocompactSource: "settings"`, so the reported limit
+follows the window and the context bar reads it first. Claude Code's `CLAUDE_CODE_AUTO_COMPACT_WINDOW` environment
+variable outranks every setting, the pushed window included; the reported limit shows the window then in force.
 
-A subagent has no `get_context_usage` reply, so its limit is the configured percent of its model's window, and its
-agent-strip box measures against that, else the window. Read 2026-11-04 from this machine's saved subagent transcripts
-with the override at 30: 12 automatic compactions, all on `claude-opus-5-5`, at 291,616–308,204 tokens, against the
-967000 the main session reports. No Sonnet or Haiku subagent there has compacted (peaks 218,620 and 141,262), so the
-limit on those models is unconfirmed.
+The push goes through the flag settings layer, which outranks the profile's `settings.json`, as
+`modelSettings.<model>` entries keyed by the canonical model name. Claude Code picks the entry of whichever model
+runs, so a `/model` switch takes its window at once; the adapter pushes the new model's entry at the turn's end,
+keeping every earlier model's entry in the map, since the flag layer merges by top-level key. Family rules place a
+model in a tier by its name; `ModelTierSource` (`compact-window.ts`) is the seam a shared model-to-tier map file
+fills later.
+
+A subagent has no `get_context_usage` reply, so its limit is the window it inherits from the session (the main
+model's pushed window), capped at its own model's window, and its agent-strip box measures against that, else the
+window. An agent definition's own `autoCompactWindow`, which only lowers the inherited window, is not read.
 
 The launch strips `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` from the child's environment (`claude-launch.ts`,
-`NESTED_SESSION_ENV` in `src/shared/session-env.ts`) because a parent Claude session sets it for its own children; Claude still reads it from the
-profile's `settings.json` and from the role's `--settings` file, which is why the configured limit is read there.
-Measured 2026-12-16: a child started with `--settings` holding `env.CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` 20 saw 20 in its
-shell, against the profile's 30 without it.
+`NESTED_SESSION_ENV` in `src/shared/session-env.ts`) because a parent Claude session sets it for its own children.
 
 ## Flow
 

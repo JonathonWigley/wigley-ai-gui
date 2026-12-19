@@ -139,7 +139,8 @@ export type PendingRequest =
   | { kind: 'stopTask'; taskId: string }
   | { kind: 'contextUsage' }
   | { kind: 'initialize' }
-  | { kind: 'appliedSettings' };
+  | { kind: 'appliedSettings' }
+  | { kind: 'flagSettings' };
 
 // A `/compact` written and not yet taken by a compaction or ended.
 interface ArmedCompact {
@@ -231,6 +232,8 @@ export type FoldEffect =
   | { kind: 'messageKept'; entryId: string; message: UserMessage }
   | { kind: 'requestContextUsage' }
   | { kind: 'requestAppliedSettings' }
+  // The model a `get_settings` reply says the main conversation runs on, by its full name.
+  | { kind: 'appliedModel'; model: string }
   | { kind: 'refuseHostRequest'; requestId: string; subtype: string }
   | { kind: 'log'; text: string };
 
@@ -246,15 +249,16 @@ export interface FoldStep {
 export function createSessionFoldState(request: AgentStart): SessionFoldState {
   const pendingRequests = new Map<string, PendingRequest>();
   const state: SessionFoldState = {
-    // The adapter's own `get_context_usage`, `get_settings` and `initialize` replies
-    // stay out of the chat.
+    // The adapter's own `get_context_usage`, `get_settings`, `initialize` and
+    // `apply_flag_settings` replies stay out of the chat.
     decoder: createStreamDecoder(
       (requestId) => {
         const kind = pendingRequests.get(requestId)?.kind;
         return (
           kind === 'contextUsage' ||
           kind === 'appliedSettings' ||
-          kind === 'initialize'
+          kind === 'initialize' ||
+          kind === 'flagSettings'
         );
       },
       (agentType) => state.definitions.get(agentType) ?? null,
@@ -336,7 +340,7 @@ function pushAgentEvent(
   });
 }
 
-// An `agentReplied` with the limit the profile's override gives its model's window.
+// An `agentReplied` with the auto-compact window it inherits from the session, capped at its model's window.
 function withAutocompactLimit(
   draft: AgentEventDraft,
   usage: SessionUsageState,
@@ -345,7 +349,7 @@ function withAutocompactLimit(
     ? {
         ...draft,
         autocompactLimit: configuredAutocompactLimit(
-          usage.configuredPercent,
+          usage.configuredWindow,
           draft.contextWindow,
         ),
       }
@@ -883,6 +887,8 @@ function foldRequestLine(
     state.isSettingsRequestOwed = false;
   } else if (request.subtype === 'initialize') {
     state.pendingRequests.set(requestId, { kind: 'initialize' });
+  } else if (request.subtype === 'apply_flag_settings') {
+    state.pendingRequests.set(requestId, { kind: 'flagSettings' });
   } else if (request.subtype === 'stop_task') {
     state.pendingRequests.set(requestId, {
       kind: 'stopTask',
@@ -1104,6 +1110,7 @@ function foldAppliedSettings(
     return;
   }
   const { model, effort } = applied;
+  effects.push({ kind: 'appliedModel', model });
   const hasModelChanged = setControlValue(
     state,
     'model',
@@ -1231,7 +1238,7 @@ function answerControlResponse(
     }
     pushUsage(state, at, effects);
     const configuredLimit = configuredAutocompactLimit(
-      state.usage.configuredPercent,
+      state.usage.configuredWindow,
       state.usage.contextWindow,
     );
     const breakdown = contextBreakdownOf(
@@ -1246,6 +1253,15 @@ function answerControlResponse(
   }
   if (pending.kind === 'appliedSettings') {
     foldAppliedSettings(state, response, effects);
+    return;
+  }
+  if (pending.kind === 'flagSettings') {
+    if (response.error !== null) {
+      effects.push({
+        kind: 'log',
+        text: `apply_flag_settings failed: ${response.error}`,
+      });
+    }
     return;
   }
   if (pending.kind === 'stopTask') {

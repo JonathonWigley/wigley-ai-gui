@@ -3,6 +3,7 @@ import { agentPluginDir } from '../../../shared/agent-plugin';
 import { sessionsMainKey } from '../../sessions/contract';
 import { claudeCodeManifest } from '../manifest';
 import { createClaudeCodeHarness } from './claude-code-harness';
+import { compactWindowOf, familyTierSource } from './compact-window';
 import {
   createPermissionRoute,
   PERMISSION_OFFLINE,
@@ -17,7 +18,8 @@ import {
 // too. A `.cmd` or `.bat` command set on Windows reaches the session host's
 // spawn unwrapped, so it starts the one-shots, the ask included, but no
 // session. A settings change refreshes the registration, so the registry
-// re-reads the `profiles` setting. An ask reads the `askModel` setting at each
+// re-reads the `profiles` setting. Each session reads the `compactWindows`
+// setting whenever it learns its model, at start and each turn's end. An ask reads the `askModel` setting at each
 // ask and runs in a folder of its own inside the first of
 // `services.tempFolders`. Contributes `permission_prompt` to every session,
 // routed by the row id to the row's process, denying while the app is closed
@@ -55,6 +57,14 @@ export const claudeCodeMainPart: MainPart<typeof claudeCodeManifest> = {
       randomUuid: services.randomUuid,
       profiles: () => api.settings().profiles,
       askModel: () => api.settings().askModel,
+      compactWindow: (model) => {
+        const windows = api.settings().compactWindows;
+        return compactWindowOf(
+          model,
+          familyTierSource(windows.families),
+          windows,
+        );
+      },
       tempFolders: services.tempFolders,
     });
     const registration = services.agentHarnesses.register(harness);
