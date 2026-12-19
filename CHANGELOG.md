@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.105.0 — 2026-12-19
+
 ### Changed
 
 - The form tool and the forms skill now ask for only the context a question's answer turns on (how it works in one sentence, each choice's gain and cost in one sentence each), in place of a few short paragraphs, and let a choice use a code name only where the user needs it to act.
