@@ -65,7 +65,7 @@ function usageEvent(overrides: Partial<UsageAgentEvent> = {}): UsageAgentEvent {
     at: NOW,
     contextTokens: 180_000,
     contextWindow: 1_000_000,
-    autocompact: { configured: 300_000, reported: 967_000 },
+    autocompact: { configured: 300_000, reported: 300_000 },
     cacheExpiresAt: null,
     spendUsd: null,
     ...overrides,
@@ -269,8 +269,10 @@ describe('statusLineInput', () => {
 describe('sessionLineInput', () => {
   it.each([
     {
-      case: 'ConfiguredWinsOverReported',
-      usage: usageEvent(),
+      case: 'ReportedWinsOverConfigured',
+      usage: usageEvent({
+        autocompact: { configured: 967_000, reported: 300_000 },
+      }),
       expected: {
         context: meter('180k/300k', 60, 'normal'),
         cache: null,
@@ -560,7 +562,9 @@ describe('detailsInput', () => {
   it.each([
     {
       case: 'LimitsDiffer',
-      usage: usageEvent(),
+      usage: usageEvent({
+        autocompact: { configured: 300_000, reported: 967_000 },
+      }),
       expected: {
         configuredLimit: '300k',
         reportedLimit: '967k',

@@ -151,13 +151,18 @@ describe('contextBreakdownOf', () => {
   });
 
   it.each([
-    ['no configured limit', null, 9000],
-    ['a configured limit', 3000, 3000],
-  ])('autocompactAt_%s_IsThatLimit', (_case, configured, autocompactAt) => {
-    expect(contextBreakdownOf(REPLY, AT, configured)?.autocompactAt).toBe(
-      autocompactAt,
-    );
-  });
+    ['a reply threshold', 9000, 3000, 9000],
+    ['no reply threshold', undefined, 3000, 3000],
+  ])(
+    'autocompactAt_%s_ReplyFirstThenConfigured',
+    (_case, threshold, configured, autocompactAt) => {
+      const reply = { ...REPLY, autoCompactThreshold: threshold };
+
+      expect(contextBreakdownOf(reply, AT, configured)?.autocompactAt).toBe(
+        autocompactAt,
+      );
+    },
+  );
 
   it('categoryWithNoId_TakesItsNameAsId', () => {
     const reply = {

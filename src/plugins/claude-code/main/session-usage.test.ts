@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  configuredPercent,
   contextUsageOf,
   EMPTY_SESSION_USAGE,
   foldContextUsage,
@@ -10,7 +9,7 @@ import {
   replyUsageOf,
   type SessionUsageState,
   usageEvent,
-  withConfiguredPercent,
+  withConfiguredWindow,
   withSavedReplies,
 } from './session-usage';
 
@@ -149,27 +148,39 @@ describe('session usage', () => {
     }).toEqual(expected);
   });
 
-  // A state with one reply folded, then `percent` and `window` set.
+  // A state with one reply folded, then the model's context window and the
+  // configured compact window set.
   function repliedState(
-    percent: number | null,
-    window: number | null,
+    configured: number | null,
+    contextWindow: number | null,
   ): SessionUsageState {
     const replied = foldReply(EMPTY_SESSION_USAGE, reply(null, false), 1000);
-    const turned = foldTurn(replied, { contextWindow: window, spendUsd: 0.25 });
-    return withConfiguredPercent(turned, percent);
+    const turned = foldTurn(replied, { contextWindow, spendUsd: 0.25 });
+    return withConfiguredWindow(turned, configured);
   }
 
   it.each([
     {
-      name: 'PercentAndWindow',
-      percent: 30,
-      window: 1_000_000,
-      configured: 300000,
+      name: 'WindowUnderContext',
+      window: 300_000,
+      context: 1_000_000,
+      configured: 300_000,
     },
-    { name: 'NoWindow', percent: 30, window: null, configured: null },
-    { name: 'NoPercent', percent: null, window: 1_000_000, configured: null },
-  ])('usageEvent_Configured_$name', ({ percent, window, configured }) => {
-    const event = usageEvent(repliedState(percent, window), 4000);
+    {
+      name: 'WindowOverContext_CappedAtContext',
+      window: 300_000,
+      context: 200_000,
+      configured: 200_000,
+    },
+    {
+      name: 'NoContextWindow_KeepsWindow',
+      window: 300_000,
+      context: null,
+      configured: 300_000,
+    },
+    { name: 'NoWindow', window: null, context: 1_000_000, configured: null },
+  ])('usageEvent_Configured_$name', ({ window, context, configured }) => {
+    const event = usageEvent(repliedState(window, context), 4000);
 
     expect(event?.autocompact.configured).toBe(configured);
   });
@@ -239,9 +250,9 @@ describe('session usage', () => {
   });
 
   it('usageEvent_ContextNotKnown_Null', () => {
-    const state = withConfiguredPercent(
+    const state = withConfiguredWindow(
       foldTurn(EMPTY_SESSION_USAGE, { contextWindow: 1_000_000, spendUsd: 1 }),
-      30,
+      300_000,
     );
 
     expect(usageEvent(state, 4000)).toBeNull();
@@ -254,7 +265,7 @@ describe('session usage', () => {
       2000,
     );
     const turned = foldTurn(replied, { contextWindow: 200_000, spendUsd: 0.4 });
-    const state = foldContextUsage(withConfiguredPercent(turned, 45), {
+    const state = foldContextUsage(withConfiguredWindow(turned, 90_000), {
       contextWindow: null,
       reported: 193_000,
       totalTokens: null,
@@ -270,39 +281,6 @@ describe('session usage', () => {
       cacheExpiresAt: 3_602_000,
       spendUsd: 0.4,
     });
-  });
-
-  it.each([
-    {
-      name: 'String',
-      text: '{"env":{"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE":"30"}}',
-      percent: 30,
-    },
-    {
-      name: 'Number',
-      text: '{"env":{"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE":30}}',
-      percent: 30,
-    },
-    { name: 'NoOverride', text: '{"env":{}}', percent: null },
-    {
-      name: 'NotANumber',
-      text: '{"env":{"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE":"abc"}}',
-      percent: null,
-    },
-    {
-      name: 'Zero',
-      text: '{"env":{"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE":"0"}}',
-      percent: null,
-    },
-    {
-      name: 'OverHundred',
-      text: '{"env":{"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE":"150"}}',
-      percent: null,
-    },
-    { name: 'NotJson', text: 'not json', percent: null },
-    { name: 'NoFile', text: null, percent: null },
-  ])('configuredPercent_$name', ({ text, percent }) => {
-    expect(configuredPercent(text)).toBe(percent);
   });
 
   it.each([

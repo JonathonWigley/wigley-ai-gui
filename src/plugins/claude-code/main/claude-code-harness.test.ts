@@ -341,6 +341,27 @@ const settingsRequest = (requestId: string) => ({
   request: { subtype: 'get_settings' },
 });
 
+// The `apply_flag_settings` request that gives each model in `windows` its
+// auto-compact window.
+const applyCompactWindowRequest = (
+  requestId: string,
+  windows: Record<string, number>,
+) => ({
+  type: 'control_request',
+  request_id: requestId,
+  request: {
+    subtype: 'apply_flag_settings',
+    settings: {
+      modelSettings: Object.fromEntries(
+        Object.entries(windows).map(([model, window]) => [
+          model,
+          { autoCompactWindow: window },
+        ]),
+      ),
+    },
+  },
+});
+
 // A `get_settings` reply to `requestId`, its values nested as the CLI nests them.
 const settingsReply = (
   requestId: string,
@@ -362,6 +383,26 @@ const initializeRequest = (requestId: string) => ({
 
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
+// `events` as a replay of the pipe log reports them. A replay folds the log
+// alone, and the configured compact window is the harness's own push, so
+// replayed usage events hold no configured window and the event that only
+// set it is absent.
+const withoutConfiguredWindow = (events: readonly AgentEvent[]) =>
+  events
+    .filter(
+      (event) =>
+        !(
+          event.type === 'usage' &&
+          event.autocompact.configured !== null &&
+          event.contextTokens === 0
+        ),
+    )
+    .map((event) =>
+      event.type === 'usage'
+        ? { ...event, autocompact: { ...event.autocompact, configured: null } }
+        : event,
+    );
+
 const CLAUDE_NOT_FOUND =
   'claude was not found on PATH or in ~/.local/bin; set claude-code.command';
 
@@ -379,6 +420,7 @@ function started(
     permissions: createPermissionRoute(),
     profiles: () => [],
     askModel: () => 'sonnet',
+    compactWindow: (model) => (model.includes('haiku') ? 150_000 : 300_000),
     tempFolders: [],
     env: {},
     log,
@@ -538,6 +580,7 @@ function idleHarness(
     permissions: createPermissionRoute(),
     profiles,
     askModel: () => 'sonnet',
+    compactWindow: () => 300_000,
     tempFolders: [],
     env: { CLAUDE_CONFIG_DIR: '/c' },
     log,
@@ -1071,40 +1114,40 @@ describe('createClaudeCodeHarness', () => {
   });
 
   it('start_Turn_EmitsUsageEventsAndAsksContextUsage', async () => {
-    const files = createMemoryFiles();
-    await files.write(
-      '/Users/u/.claude/settings.json',
-      '{"env":{"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE":"30"}}',
-    );
-    const run = started(fakeChild(), files);
+    const run = started(fakeChild());
     await settle();
     run.agent.send({ text: 'hi', images: [] });
 
-    for (const text of [CONTEXT_REPLY_LINE, REPLY_LINE, RESULT_LINE]) {
+    run.stdout.write(`${CONTEXT_REPLY_LINE}\n`);
+    writeLine(
+      run.stdout,
+      settingsReply('wigley-3', { model: 'claude-opus-5-5', effort: null }),
+    );
+    for (const text of [REPLY_LINE, RESULT_LINE]) {
       run.stdout.write(`${text}\n`);
     }
-    writeLine(run.stdout, contextReply('wigley-4', 200_000, 167_000));
+    writeLine(run.stdout, contextReply('wigley-5', 200_000, 167_000));
     await settle();
 
-    // A new session knows its context from the start: the settings read and
-    // the start's `get_context_usage` reply each report 0 tokens.
-    const settingsRead = {
+    // A new session knows its context from the start: the start's
+    // `get_context_usage` reply reports 0 tokens, and the model's window
+    // arrives with the settings reply.
+    const contextReplied = {
       type: 'usage',
       agentId: 'main',
       at: 1000,
       contextTokens: 0,
-      contextWindow: null,
-      autocompact: { configured: null, reported: null },
+      contextWindow: 1000000,
+      autocompact: { configured: null, reported: 967000 },
       cacheExpiresAt: null,
       spendUsd: null,
     };
-    const contextReplied = {
-      ...settingsRead,
-      contextWindow: 1000000,
+    const windowed = {
+      ...contextReplied,
       autocompact: { configured: 300000, reported: 967000 },
     };
     const first = {
-      ...contextReplied,
+      ...windowed,
       contextTokens: 42123,
       cacheExpiresAt: 3601000,
     };
@@ -1112,59 +1155,88 @@ describe('createClaudeCodeHarness', () => {
     const third = {
       ...second,
       contextWindow: 200000,
-      autocompact: { configured: 60000, reported: 167000 },
+      autocompact: { configured: 200000, reported: 167000 },
     };
     expect(
       run.heard
         .filter(([name]) => name === 'agentEvent')
         .map(([, event]) => event),
-    ).toEqual([settingsRead, contextReplied, first, second, third]);
+    ).toEqual([contextReplied, windowed, first, second, third]);
     expect(run.written).toEqual([
       initializeRequest('wigley-1'),
       contextUsageRequest('wigley-2'),
       settingsRequest('wigley-3'),
       userMessage({ text: 'hi', images: [] }, 'uuid-1'),
-      contextUsageRequest('wigley-4'),
-      settingsRequest('wigley-5'),
+      applyCompactWindowRequest('wigley-4', { 'claude-opus-5-5': 300_000 }),
+      contextUsageRequest('wigley-5'),
+      settingsRequest('wigley-6'),
     ]);
   });
 
-  it.each([
-    {
-      name: 'RoleOverride_BeatsProfile',
-      roleSettings: '{"env":{"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE":"20"}}',
-      configured: 200000,
-    },
-    {
-      name: 'RoleWithoutOverride_KeepsProfile',
-      roleSettings: '{"enableArtifact":false}',
-      configured: 300000,
-    },
-    { name: 'NoRoleFile_KeepsProfile', roleSettings: null, configured: 300000 },
-  ])('start_$name', async ({ roleSettings, configured }) => {
-    const files = createMemoryFiles();
-    await files.write(
-      '/Users/u/.claude/settings.json',
-      '{"env":{"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE":"30"}}',
-    );
-    if (roleSettings !== null) {
-      await files.write('/roles/manager/claude.settings.json', roleSettings);
-    }
-    const run = started(fakeChild(), files, clock, {
-      ...request,
-      role: { name: 'manager', folder: '/roles/manager' },
-    });
-    await settle();
-    run.stdout.write(`${CONTEXT_REPLY_LINE}\n`);
-    await settle();
+  describe('compact window push', () => {
+    const subtypeOf = (line: unknown) =>
+      (line as { request?: { subtype?: string } }).request?.subtype;
+    const appliedWindows = (written: readonly unknown[]) =>
+      written.filter((line) => subtypeOf(line) === 'apply_flag_settings');
 
-    const usages = run.heard
-      .filter(([name]) => name === 'agentEvent')
-      .map(([, event]) => event as { type: string; autocompact?: unknown })
-      .filter((event) => event.type === 'usage');
-    expect(usages.at(-1)?.autocompact).toEqual({
-      configured,
-      reported: 967000,
+    // A session whose first `get_settings` reply names `models[0]`; a turn
+    // ends, and the settings request it asks answers with each later model.
+    async function runOnModels(models: readonly string[]) {
+      const run = started(fakeChild());
+      await settle();
+      const reply = (requestId: string, model: string) =>
+        writeLine(
+          run.stdout,
+          settingsReply(requestId, { model, effort: null }),
+        );
+      reply('wigley-3', models[0]);
+      await settle();
+      for (const model of models.slice(1)) {
+        run.agent.send({ text: 'hi', images: [] });
+        for (const text of [REPLY_LINE, RESULT_LINE]) {
+          run.stdout.write(`${text}\n`);
+        }
+        await settle();
+        const asked = run.written.filter(
+          (line) => subtypeOf(line) === 'get_settings',
+        ) as { request_id: string }[];
+        reply(asked[asked.length - 1].request_id, model);
+        await settle();
+      }
+      return run;
+    }
+
+    it('start_SettingsReplyNamingAModel_WritesItsWindowOnce', async () => {
+      const run = await runOnModels(['claude-sonnet-5-5']);
+
+      expect(appliedWindows(run.written)).toEqual([
+        applyCompactWindowRequest('wigley-4', { 'claude-sonnet-5-5': 300_000 }),
+      ]);
+    });
+
+    it('turn_SettingsReplyForTheSameModel_WritesNothing', async () => {
+      const run = await runOnModels(['claude-sonnet-5-5', 'claude-sonnet-5-5']);
+
+      expect(appliedWindows(run.written)).toHaveLength(1);
+    });
+
+    it('turn_SettingsReplyForAnotherModel_WritesTheMapHoldingBoth', async () => {
+      const run = await runOnModels([
+        'claude-sonnet-5-5',
+        'claude-haiku-5[1m]',
+      ]);
+
+      expect(appliedWindows(run.written)[1]).toMatchObject({
+        request: {
+          settings: {
+            modelSettings: {
+              'claude-sonnet-5-5': { autoCompactWindow: 300_000 },
+              'claude-haiku-5': { autoCompactWindow: 150_000 },
+            },
+          },
+        },
+      });
+      expect(appliedWindows(run.written)).toHaveLength(2);
     });
   });
 
@@ -1910,12 +1982,12 @@ describe('createClaudeCodeHarness', () => {
     await step(() => run.agent.setControl('mode', 'plan'));
     await out({
       type: 'control_response',
-      response: { subtype: 'success', request_id: 'wigley-6' },
+      response: { subtype: 'success', request_id: 'wigley-7' },
     });
     await step(() => run.agent.setControl('effort', 'high'));
     await out(successResult('Set effort level to high', ['00000000-2']));
     await out(
-      settingsReply('wigley-8', { model: 'claude-opus-5-5', effort: 'high' }),
+      settingsReply('wigley-9', { model: 'claude-opus-5-5', effort: 'high' }),
     );
     await step(() => run.agent.send({ text: 'two', images: [] }));
     await out(lifecycleInit);
@@ -1967,26 +2039,11 @@ describe('createClaudeCodeHarness', () => {
     const liveEvents = run.timeline.flatMap(([name, payload]) =>
       name === 'agentEvent' ? [payload as AgentEvent] : [],
     );
-    const settingsRead: AgentEvent = {
-      type: 'usage',
-      agentId: 'main',
-      at: startedAt,
-      contextTokens: 0,
-      contextWindow: null,
-      autocompact: { configured: null, reported: null },
-      cacheExpiresAt: null,
-      spendUsd: null,
-    };
-    expect(liveEvents).toContainEqual(settingsRead);
     expect(
       replay.flatMap((effect) =>
         effect.kind === 'agentEvent' ? [effect.event] : [],
       ),
-    ).toEqual(
-      liveEvents.filter(
-        (event) => JSON.stringify(event) !== JSON.stringify(settingsRead),
-      ),
-    );
+    ).toEqual(withoutConfiguredWindow(liveEvents));
 
     const liveControls = run.heard
       .filter(([name]) => name === 'controls')
@@ -2974,6 +3031,7 @@ describe('createClaudeCodeHarness past sessions', () => {
       permissions: createPermissionRoute(),
       profiles: () => [],
       askModel: () => 'sonnet',
+      compactWindow: () => 300_000,
       tempFolders: [],
       env,
       log: () => {},
@@ -3018,6 +3076,7 @@ describe('createClaudeCodeHarness past sessions', () => {
         permissions: createPermissionRoute(),
         profiles: () => [],
         askModel: () => 'sonnet',
+        compactWindow: () => 300_000,
         tempFolders: [],
         env: { CLAUDE_CONFIG_DIR: '/c' },
         log: () => {},
@@ -3094,6 +3153,7 @@ describe('createClaudeCodeHarness accounts', () => {
       permissions: createPermissionRoute(),
       profiles: () => [],
       askModel: () => 'sonnet',
+      compactWindow: () => 300_000,
       tempFolders: [],
       env: { HOME: '/Users/u', CLAUDECODE: '1' },
       log: () => {},
@@ -3592,6 +3652,7 @@ describe('createClaudeCodeHarness on the session host', () => {
       permissions: overrides.permissions ?? createPermissionRoute(),
       profiles: () => [],
       askModel: () => 'sonnet',
+      compactWindow: () => 300_000,
       tempFolders: [],
       env: overrides.env ?? {},
       log: overrides.log ?? (() => {}),
@@ -4509,12 +4570,12 @@ describe('createClaudeCodeHarness on the session host', () => {
     await step(() => agent.setControl('mode', 'plan'));
     await out({
       type: 'control_response',
-      response: { subtype: 'success', request_id: 'wigley-6' },
+      response: { subtype: 'success', request_id: 'wigley-7' },
     });
     await step(() => agent.setControl('effort', 'high'));
     await out(successResult('Set effort level to high', ['00000000-2']));
     await out(
-      settingsReply('wigley-8', { model: 'claude-opus-5-5', effort: 'high' }),
+      settingsReply('wigley-9', { model: 'claude-opus-5-5', effort: 'high' }),
     );
     await step(() => agent.send({ text: 'two', images: [] }));
     await out(lifecycleInit);
@@ -4548,16 +4609,6 @@ describe('createClaudeCodeHarness on the session host', () => {
       );
     const lastOf = (name: string) =>
       a.timeline.filter(([heardName]) => heardName === name).at(-1);
-    const settingsRead: AgentEvent = {
-      type: 'usage',
-      agentId: 'main',
-      at: startedAt,
-      contextTokens: 0,
-      contextWindow: null,
-      autocompact: { configured: null, reported: null },
-      cacheExpiresAt: null,
-      spendUsd: null,
-    };
 
     expect(replayedTimeline[0]).toEqual([
       'agentEvent',
@@ -4566,11 +4617,8 @@ describe('createClaudeCodeHarness on the session host', () => {
     expect(entriesOf(replayedTimeline)).toEqual(
       lastVersions(entriesOf(a.timeline)),
     );
-    expect(agentEventsOf(a.timeline)).toContainEqual(settingsRead);
     expect(agentEventsOf(replayedTimeline)).toEqual(
-      agentEventsOf(a.timeline).filter(
-        (event) => JSON.stringify(event) !== JSON.stringify(settingsRead),
-      ),
+      withoutConfiguredWindow(agentEventsOf(a.timeline)),
     );
     expect(replayedTimeline.slice(-3)).toEqual([
       lastOf('controls'),
@@ -4962,14 +5010,13 @@ describe('createClaudeCodeHarness on the session host', () => {
       await settle();
       vi.advanceTimersByTime(10000);
       await settle();
-      // The log holds no usage event, so the settings read reports its first.
       expect(
         timeline
           .slice(heardAtResolve)
           .map(([name, payload]) =>
             name === 'agentEvent' ? (payload as AgentEvent).type : name,
           ),
-      ).toEqual(['usage']);
+      ).toEqual([]);
     });
 
     it('attach_GraceAcrossTheBoundary (still pending)', async () => {

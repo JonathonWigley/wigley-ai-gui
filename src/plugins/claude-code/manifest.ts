@@ -1,6 +1,5 @@
 import type { HarnessProfile } from '../../contracts/agent';
 import { definePlugin } from '../../shared/define-plugin';
-import type { CompactWindowSettings } from './main/compact-window';
 
 // Each profile names a Claude config folder; a leading `~/` means the home
 // folder.
@@ -9,10 +8,33 @@ export const DEFAULT_PROFILES: HarnessProfile[] = [
   { name: 'personal', configDir: '~/.claude-personal' },
 ];
 
+// Model strength tiers, weakest first. Each tier holds one auto-compact window.
+export const MODEL_TIERS = ['weakest', 'weak', 'strong', 'strongest'] as const;
+export type ModelTier = (typeof MODEL_TIERS)[number];
+
+// Places every model whose name holds `match`, in any case, in `tier`.
+export interface FamilyRule {
+  match: string;
+  tier: string;
+}
+
+// The `compactWindows` setting: the window of each tier, the window of a model
+// no source places, and the family rules that place models.
+export interface CompactWindowSettings {
+  tiers: Readonly<Record<ModelTier, number>>;
+  unplaced: number;
+  families: readonly FamilyRule[];
+}
+
 // The auto-compact window of each model strength tier, and the family rules
 // that place a model in one by its name.
 export const DEFAULT_COMPACT_WINDOWS: CompactWindowSettings = {
-  tiers: { weakest: 150_000, weak: 200_000, strong: 300_000, strongest: 300_000 },
+  tiers: {
+    weakest: 150_000,
+    weak: 200_000,
+    strong: 300_000,
+    strongest: 300_000,
+  },
   unplaced: 200_000,
   families: [
     { match: 'haiku', tier: 'weakest' },

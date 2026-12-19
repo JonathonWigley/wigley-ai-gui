@@ -17,7 +17,11 @@ import {
   type ToolDefinition,
   type ToolSession,
 } from '../../sessions/contract';
-import { claudeCodeManifest, DEFAULT_PROFILES } from '../manifest';
+import {
+  claudeCodeManifest,
+  DEFAULT_COMPACT_WINDOWS,
+  DEFAULT_PROFILES,
+} from '../manifest';
 import { NO_PROCESS_TEXT, PERMISSION_TOOLS } from './permission-route';
 import { claudeCodeMainPart } from './start';
 
@@ -198,6 +202,7 @@ describe('claudeCodeMainPart', () => {
         command: '~/bin/claude',
         profiles: DEFAULT_PROFILES,
         askModel: 'sonnet',
+        compactWindows: DEFAULT_COMPACT_WINDOWS,
       },
       agentHomeDir: '/Users/u',
       agentEnvironment: { PATH: '/bin', WIGLEY_AI_GUI_ENDPOINT_DIR: '/e' },
@@ -214,6 +219,7 @@ describe('claudeCodeMainPart', () => {
       command: '',
       profiles: DEFAULT_PROFILES,
       askModel: 'sonnet',
+      compactWindows: DEFAULT_COMPACT_WINDOWS,
     });
     void registered.accountStatus(null);
     await settle();
@@ -236,7 +242,12 @@ describe('claudeCodeMainPart', () => {
     expect(registered.info().profiles).toEqual(DEFAULT_PROFILES);
     const lab = [{ name: 'lab', configDir: '~/.lab' }];
 
-    harness.pushSettings({ command: '', profiles: lab, askModel: 'sonnet' });
+    harness.pushSettings({
+      command: '',
+      profiles: lab,
+      askModel: 'sonnet',
+      compactWindows: DEFAULT_COMPACT_WINDOWS,
+    });
 
     expect(counts.refreshes).toBe(1);
     expect(registered.info().profiles).toEqual(lab);
@@ -244,7 +255,12 @@ describe('claudeCodeMainPart', () => {
 
   it('ask_RunsOnTheAskModelSettingInTheFirstTempFolder', async () => {
     const { harness, harnesses } = started({
-      settings: { command: '', profiles: DEFAULT_PROFILES, askModel: 'haiku' },
+      settings: {
+        command: '',
+        profiles: DEFAULT_PROFILES,
+        askModel: 'haiku',
+        compactWindows: DEFAULT_COMPACT_WINDOWS,
+      },
       tempFolders: ['/tmp/a', '/tmp/b'],
     });
     const [registered] = harnesses;

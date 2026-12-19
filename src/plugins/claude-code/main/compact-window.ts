@@ -1,22 +1,10 @@
+import {
+  type CompactWindowSettings,
+  type FamilyRule,
+  MODEL_TIERS,
+  type ModelTier,
+} from '../manifest';
 import { CONTEXT_SUFFIX } from './model-prices';
-
-// Model strength tiers, weakest first. Each tier holds one auto-compact window.
-export const MODEL_TIERS = ['weakest', 'weak', 'strong', 'strongest'] as const;
-export type ModelTier = (typeof MODEL_TIERS)[number];
-
-// Places every model whose name holds `match`, in any case, in `tier`.
-export interface FamilyRule {
-  match: string;
-  tier: string;
-}
-
-// The `compactWindows` setting: the window of each tier, the window of a model
-// no source places, and the family rules that place models.
-export interface CompactWindowSettings {
-  tiers: Readonly<Record<ModelTier, number>>;
-  unplaced: number;
-  families: readonly FamilyRule[];
-}
 
 // Where a model's tier comes from. The settings' family rules fill it today; a
 // shared model-to-tier map file can fill it later without touching its callers.
@@ -63,9 +51,9 @@ export function settingsModelKey(model: string): string {
 // The flag settings giving each model in `windows` (by `settingsModelKey`) its
 // auto-compact window. The whole map goes every time, since Claude Code merges
 // the flag layer by top-level key.
-export function compactWindowSettings(
-  windows: ReadonlyMap<string, number>,
-): { modelSettings: Record<string, { autoCompactWindow: number }> } {
+export function compactWindowSettings(windows: ReadonlyMap<string, number>): {
+  modelSettings: Record<string, { autoCompactWindow: number }>;
+} {
   return {
     modelSettings: Object.fromEntries(
       [...windows].map(([model, window]) => [

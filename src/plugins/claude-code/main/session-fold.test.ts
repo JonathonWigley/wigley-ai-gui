@@ -12,7 +12,7 @@ import {
   replayPipeLog,
   type SessionFoldState,
 } from './session-fold';
-import { withConfiguredPercent } from './session-usage';
+import { withConfiguredWindow } from './session-usage';
 
 const request: AgentStart = {
   processId: 'p-1',
@@ -516,7 +516,7 @@ describe('session-fold', () => {
       reply: settingsReply({
         applied: { model: 'claude-opus-5-5', effort: 'medium' },
       }),
-      kinds: ['controls'],
+      kinds: ['appliedModel', 'controls'],
       controls: { model: 'opus', effort: 'medium' },
     },
     {
@@ -525,7 +525,7 @@ describe('session-fold', () => {
       reply: settingsReply({
         applied: { model: 'claude-haiku-4-5', effort: null },
       }),
-      kinds: ['controls'],
+      kinds: ['appliedModel', 'controls'],
       controls: { model: 'haiku', effort: null },
     },
     {
@@ -534,7 +534,7 @@ describe('session-fold', () => {
       reply: settingsReply({
         applied: { model: 'claude-sonnet-5-5', effort: 'low' },
       }),
-      kinds: ['controls'],
+      kinds: ['appliedModel', 'controls'],
       controls: { model: 'sonnet', effort: 'low' },
     },
     {
@@ -543,7 +543,7 @@ describe('session-fold', () => {
       reply: settingsReply({
         applied: { model: 'claude-opus-5-5', effort: 'medium' },
       }),
-      kinds: [],
+      kinds: ['appliedModel'],
       controls: { model: 'opus', effort: 'medium' },
     },
     {
@@ -573,7 +573,7 @@ describe('session-fold', () => {
       reply: settingsReply({
         applied: { model: 'claude-opus-5-5', effort: 'ultra' },
       }),
-      kinds: ['controls'],
+      kinds: ['appliedModel', 'controls'],
       controls: { model: 'opus', effort: 'ultra' },
     },
   ])(
@@ -723,11 +723,11 @@ describe('session-fold', () => {
   });
 
   it.each([
-    { name: 'WithAnOverride', percent: 30, limit: 300_000 },
-    { name: 'WithNoOverride', percent: null, limit: null },
+    { name: 'WithAWindow', window: 300_000, limit: 300_000 },
+    { name: 'WithNoWindow', window: null, limit: null },
   ])(
     'foldPipeLine_SubagentReply_AutocompactLimit_$name',
-    ({ percent, limit }) => {
+    ({ window, limit }) => {
       const state = foldedState([
         outLine({
           type: 'result',
@@ -737,7 +737,7 @@ describe('session-fold', () => {
       ]);
       foldUsageInput(
         state,
-        (usage) => withConfiguredPercent(usage, percent),
+        (usage) => withConfiguredWindow(usage, window),
         200,
       );
 
@@ -1463,13 +1463,13 @@ describe('session-fold', () => {
 
   it.each<{
     case: string;
-    configuredPercent: number | null;
+    configuredWindow: number | null;
     response: object;
     breakdowns: object[];
   }>([
     {
       case: 'a reply',
-      configuredPercent: null,
+      configuredWindow: null,
       response: {
         subtype: 'success',
         request_id: 'wigley-2',
@@ -1478,28 +1478,28 @@ describe('session-fold', () => {
       breakdowns: [expect.objectContaining({ at: 3100, autocompactAt: 900 })],
     },
     {
-      case: "a reply under the profile's own limit",
-      configuredPercent: 30,
+      case: 'a reply with no threshold falls back to the configured window',
+      configuredWindow: 300,
       response: {
         subtype: 'success',
         request_id: 'wigley-2',
-        response: CONTEXT_USAGE_DATA,
+        response: { ...CONTEXT_USAGE_DATA, autoCompactThreshold: undefined },
       },
       breakdowns: [expect.objectContaining({ autocompactAt: 300 })],
     },
     {
       case: 'a failed reply',
-      configuredPercent: null,
+      configuredWindow: null,
       response: { subtype: 'error', request_id: 'wigley-2', error: 'no' },
       breakdowns: [],
     },
   ])(
     'foldPipeLine_ContextUsage_SendsItsBreakdown ($case)',
-    ({ configuredPercent, response, breakdowns }) => {
+    ({ configuredWindow, response, breakdowns }) => {
       const state = foldedState([
         inLine(contextUsageRequest('wigley-2'), 3000),
       ]);
-      state.usage = withConfiguredPercent(state.usage, configuredPercent);
+      state.usage = withConfiguredWindow(state.usage, configuredWindow);
 
       const { effects } = foldPipeLine(
         state,
@@ -1785,6 +1785,31 @@ describe('session-fold', () => {
     const { state, step } = answered(reply);
 
     expect(step.effects.map((effect) => effect.kind)).not.toContain('entry');
+    expect(state.pendingRequests.size).toBe(0);
+  });
+
+  it.each([
+    {
+      case: 'a success',
+      response: { subtype: 'success', request_id: 'wigley-9' },
+      effects: [],
+    },
+    {
+      case: 'an error',
+      response: { subtype: 'error', request_id: 'wigley-9', error: 'bad' },
+      effects: [{ kind: 'log', text: 'apply_flag_settings failed: bad' }],
+    },
+  ])('foldPipeLine_ApplyFlagSettingsReply_StaysOutOfTheChat: $case', (row) => {
+    const state = foldedState([
+      inLine(controlRequest('wigley-9', 'apply_flag_settings')),
+    ]);
+
+    const { effects } = foldPipeLine(
+      state,
+      outLine({ type: 'control_response', response: row.response }),
+    );
+
+    expect(effects).toEqual(row.effects);
     expect(state.pendingRequests.size).toBe(0);
   });
 

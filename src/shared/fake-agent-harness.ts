@@ -550,7 +550,7 @@ export function fakeUsageEvent(turn: number, at: number): UsageAgentEvent {
     at,
     contextTokens: 42_000 * turn,
     contextWindow: 1_000_000,
-    autocompact: { configured: 300_000, reported: 967_000 },
+    autocompact: { configured: 300_000, reported: 267_000 },
     cacheExpiresAt: at + 3_600_000,
     spendUsd: 0.25 * turn,
   };
@@ -571,7 +571,7 @@ export function fakeContextBreakdownEvent(
     at,
     totalTokens: 128_000,
     contextWindow: 1_000_000,
-    autocompactAt: 967_000,
+    autocompactAt: 267_000,
     deferredTokens: 23_000,
     sources: [
       {
