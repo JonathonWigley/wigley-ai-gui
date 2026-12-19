@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.107.0 — 2026-12-19
+
 ### Added
 
 - `/restart-all`, typed in any session's chat, runs `/restart` on every open manager session at once; the session it
