@@ -160,8 +160,8 @@ export function withStderr(message: string, stderr: string): string {
 // `CLAUDE_PERMISSION_TOOL`, its `model` and `effort` controls as
 // `--model` and `--effort`, the app's `auri` plugin as `--plugin-dir`, the
 // session's settings (a file or JSON) as `--settings` when `settings` is not
-// null, and the request's `instructions`, when there are any, as one `--append-system-prompt` joined with a blank line, and
-// `claudeEnv`'s environment, plus the request's `idleCompactMinTokens` when it
+// null, and the request's `instructions`, when there are any, as one
+// `--append-system-prompt` joined with a blank line, and `claudeEnv`'s environment, plus the request's `idleCompactMinTokens` when it
 // is not null and its `rowId` as `WIGLEY_SESSION_ROW`, and `claudeUnsetEnv`'s
 // names.
 export function claudeLaunch(

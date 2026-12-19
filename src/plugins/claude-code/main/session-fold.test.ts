@@ -12,7 +12,6 @@ import {
   replayPipeLog,
   type SessionFoldState,
 } from './session-fold';
-import { withConfiguredWindow } from './session-usage';
 
 const request: AgentStart = {
   processId: 'p-1',
@@ -737,7 +736,7 @@ describe('session-fold', () => {
       ]);
       foldUsageInput(
         state,
-        (usage) => withConfiguredWindow(usage, window),
+        (usage) => ({ ...usage, configuredWindow: window }),
         200,
       );
 
@@ -1463,23 +1462,57 @@ describe('session-fold', () => {
 
   it.each<{
     case: string;
-    configuredWindow: number | null;
+    resultWindow: number | null;
     response: object;
     breakdowns: object[];
   }>([
     {
       case: 'a reply',
-      configuredWindow: null,
+      resultWindow: null,
       response: {
         subtype: 'success',
         request_id: 'wigley-2',
         response: CONTEXT_USAGE_DATA,
       },
-      breakdowns: [expect.objectContaining({ at: 3100, autocompactAt: 900 })],
+      breakdowns: [
+        expect.objectContaining({
+          at: 3100,
+          autocompactAt: 900,
+          contextWindow: 1000,
+        }),
+      ],
+    },
+    {
+      case: 'a window-setting reply before any result leaves the window unknown',
+      resultWindow: null,
+      response: {
+        subtype: 'success',
+        request_id: 'wigley-2',
+        response: {
+          ...CONTEXT_USAGE_DATA,
+          autocompactSource: 'settings',
+          maxTokens: 300,
+        },
+      },
+      breakdowns: [expect.objectContaining({ contextWindow: null })],
+    },
+    {
+      case: 'a window-setting reply after a result keeps the result window',
+      resultWindow: 1_000_000,
+      response: {
+        subtype: 'success',
+        request_id: 'wigley-2',
+        response: {
+          ...CONTEXT_USAGE_DATA,
+          autocompactSource: 'settings',
+          maxTokens: 300,
+        },
+      },
+      breakdowns: [expect.objectContaining({ contextWindow: 1_000_000 })],
     },
     {
       case: 'a reply with no threshold falls back to its window setting',
-      configuredWindow: null,
+      resultWindow: null,
       response: {
         subtype: 'success',
         request_id: 'wigley-2',
@@ -1494,17 +1527,17 @@ describe('session-fold', () => {
     },
     {
       case: 'a failed reply',
-      configuredWindow: null,
+      resultWindow: null,
       response: { subtype: 'error', request_id: 'wigley-2', error: 'no' },
       breakdowns: [],
     },
   ])(
     'foldPipeLine_ContextUsage_SendsItsBreakdown ($case)',
-    ({ configuredWindow, response, breakdowns }) => {
+    ({ resultWindow, response, breakdowns }) => {
       const state = foldedState([
         inLine(contextUsageRequest('wigley-2'), 3000),
       ]);
-      state.usage = withConfiguredWindow(state.usage, configuredWindow);
+      state.usage = { ...state.usage, contextWindow: resultWindow };
 
       const { effects } = foldPipeLine(
         state,

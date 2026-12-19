@@ -35,8 +35,8 @@ export interface SavedReply {
 }
 
 // One process's usage so far. `isContextKnown` is false until the state knows the context; `cacheTtlMs` is the last
-// lifetime a reply wrote; `configuredWindow` is the auto-compact window the main model runs with by a setting, `reported`
-// the limit the harness reports.
+// lifetime a reply wrote; `configuredWindow` is the auto-compact window the main model runs with by a setting,
+// `reported` the limit the harness reports.
 export interface SessionUsageState {
   isContextKnown: boolean;
   contextTokens: number;
@@ -142,13 +142,6 @@ export function withCompactedContext(
   };
 }
 
-export function withConfiguredWindow(
-  state: SessionUsageState,
-  window: number | null,
-): SessionUsageState {
-  return { ...state, configuredWindow: window };
-}
-
 // The limit an auto-compact `window` gives a model whose context window is `contextWindow`: Claude Code caps it at the
 // model's window. Null when `window` is.
 export function configuredAutocompactLimit(
@@ -236,11 +229,15 @@ export function turnUsageOf(result: Json, model: string | null): TurnUsage {
   };
 }
 
-// What a `get_context_usage` reply's data says. With an `autoCompactWindow` setting in force (`autocompactSource`
-// `settings`), `maxTokens` is that window, not the model's context window, which the `result` line still gives.
+// The `autocompactSource` values of a window set by an `autoCompactWindow` setting or by the
+// `CLAUDE_CODE_AUTO_COMPACT_WINDOW` environment variable, measured 2026-12-19 on 2.1.327.
+const WINDOW_SOURCES: readonly unknown[] = ['settings', 'env'];
+
+// What a `get_context_usage` reply's data says. With a window set (`WINDOW_SOURCES`), `maxTokens` is that window, not
+// the model's context window, which the `result` line still gives.
 export function contextUsageOf(response: Json): ContextUsage {
   const maxTokens = numberOrNull(response.maxTokens);
-  const isWindowSet = response.autocompactSource === 'settings';
+  const isWindowSet = WINDOW_SOURCES.includes(response.autocompactSource);
   return {
     contextWindow: isWindowSet ? null : maxTokens,
     configuredWindow: isWindowSet ? maxTokens : null,

@@ -62,8 +62,9 @@ Only `src/plugins/claude-code/main/` knows any of these shapes.
 Measured 2026-12-19 on 2.1.327: with a 300,000 `autoCompactWindow` setting, `get_context_usage` reports
 `maxTokens: 300000`, `rawMaxTokens: 300000`, `autoCompactThreshold: 267000` and `autocompactSource: "settings"`, so
 the reported limit follows the window and the context bar reads it first. Under a window setting `maxTokens` is the
-window, not the model's context window, which then comes from the `result` line alone. Claude Code's `CLAUDE_CODE_AUTO_COMPACT_WINDOW` environment
-variable outranks every setting, the launch's window included; the reported limit shows the window then in force.
+window, not the model's context window, which then comes from the `result` line alone. Claude Code's
+`CLAUDE_CODE_AUTO_COMPACT_WINDOW` environment variable outranks every setting, the launch's window included; its reply
+then names `autocompactSource: "env"`, read the same way, and the reported limit shows the window then in force.
 
 The launch passes the windows in its one `--settings` value, the role's settings file merged in, since Claude Code
 takes only the last `--settings` it is given. The value holds a `modelSettings.<model>` entry for each model the price

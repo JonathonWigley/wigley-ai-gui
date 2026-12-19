@@ -9,7 +9,6 @@ import {
   replyUsageOf,
   type SessionUsageState,
   usageEvent,
-  withConfiguredWindow,
   withSavedReplies,
 } from './session-usage';
 
@@ -156,7 +155,7 @@ describe('session usage', () => {
   ): SessionUsageState {
     const replied = foldReply(EMPTY_SESSION_USAGE, reply(null, false), 1000);
     const turned = foldTurn(replied, { contextWindow, spendUsd: 0.25 });
-    return withConfiguredWindow(turned, configured);
+    return { ...turned, configuredWindow: configured };
   }
 
   it.each([
@@ -250,10 +249,13 @@ describe('session usage', () => {
   });
 
   it('usageEvent_ContextNotKnown_Null', () => {
-    const state = withConfiguredWindow(
-      foldTurn(EMPTY_SESSION_USAGE, { contextWindow: 1_000_000, spendUsd: 1 }),
-      300_000,
-    );
+    const state = {
+      ...foldTurn(EMPTY_SESSION_USAGE, {
+        contextWindow: 1_000_000,
+        spendUsd: 1,
+      }),
+      configuredWindow: 300_000,
+    };
 
     expect(usageEvent(state, 4000)).toBeNull();
   });
@@ -314,6 +316,23 @@ describe('session usage', () => {
         contextWindow: null,
         configuredWindow: 300000,
         reported: 267000,
+        totalTokens: 47190,
+      },
+    },
+    {
+      // Measured 2026-12-19 on 2.1.327 with CLAUDE_CODE_AUTO_COMPACT_WINDOW=250000.
+      name: 'WindowEnvVar_MaxTokensIsTheWindow',
+      response: {
+        autocompactSource: 'env',
+        autoCompactThreshold: 217000,
+        maxTokens: 250000,
+        rawMaxTokens: 250000,
+        totalTokens: 47190,
+      },
+      expected: {
+        contextWindow: null,
+        configuredWindow: 250000,
+        reported: 217000,
         totalTokens: 47190,
       },
     },

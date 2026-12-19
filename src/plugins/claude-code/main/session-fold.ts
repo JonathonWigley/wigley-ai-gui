@@ -1240,12 +1240,11 @@ function answerControlResponse(
       configuredLimit,
     );
     if (breakdown !== null) {
-      // The kept window: a reply under a window setting reports that window as its `maxTokens`.
-      const contextWindow =
-        state.usage.contextWindow ?? breakdown.contextWindow;
+      // The kept window: a reply under a window setting reports that window as its `maxTokens`, so the model's window
+      // stays unknown until a `result` line gives it.
       effects.push({
         kind: 'agentEvent',
-        event: { ...breakdown, contextWindow },
+        event: { ...breakdown, contextWindow: state.usage.contextWindow },
       });
     }
     return;
