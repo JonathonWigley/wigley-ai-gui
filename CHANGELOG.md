@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.106.0 — 2026-12-19
+
 ### Added
 
 - Sessions the app starts compact by model strength: 150k on Haiku, 200k on Sonnet, 300k on Opus and Fable, and 200k on
