@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.107.1 — 2026-12-19
+
 ### Fixed
 
 - A burst of ledger writes sends each running manager one standing-instructions note, and each running worker one
