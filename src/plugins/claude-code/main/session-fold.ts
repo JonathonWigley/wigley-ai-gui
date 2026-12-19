@@ -231,8 +231,6 @@ export type FoldEffect =
   | { kind: 'messageKept'; entryId: string; message: UserMessage }
   | { kind: 'requestContextUsage' }
   | { kind: 'requestAppliedSettings' }
-  // The model a `get_settings` reply says the main conversation runs on, by its full name.
-  | { kind: 'appliedModel'; model: string }
   | { kind: 'refuseHostRequest'; requestId: string; subtype: string }
   | { kind: 'log'; text: string };
 
@@ -1106,7 +1104,6 @@ function foldAppliedSettings(
     return;
   }
   const { model, effort } = applied;
-  effects.push({ kind: 'appliedModel', model });
   const hasModelChanged = setControlValue(
     state,
     'model',
@@ -1243,7 +1240,13 @@ function answerControlResponse(
       configuredLimit,
     );
     if (breakdown !== null) {
-      effects.push({ kind: 'agentEvent', event: breakdown });
+      // The kept window: a reply under a window setting reports that window as its `maxTokens`.
+      const contextWindow =
+        state.usage.contextWindow ?? breakdown.contextWindow;
+      effects.push({
+        kind: 'agentEvent',
+        event: { ...breakdown, contextWindow },
+      });
     }
     return;
   }
@@ -1251,7 +1254,6 @@ function answerControlResponse(
     foldAppliedSettings(state, response, effects);
     return;
   }
-
   if (pending.kind === 'stopTask') {
     if (response.error !== null) {
       effects.push({

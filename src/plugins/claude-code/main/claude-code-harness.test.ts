@@ -362,26 +362,6 @@ const initializeRequest = (requestId: string) => ({
 
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-// `events` as a replay of the pipe log reports them. A replay folds the log
-// alone, and the configured compact window is the harness's own push, so
-// replayed usage events hold no configured window and the event that only
-// set it is absent.
-const withoutConfiguredWindow = (events: readonly AgentEvent[]) =>
-  events
-    .filter(
-      (event) =>
-        !(
-          event.type === 'usage' &&
-          event.autocompact.configured !== null &&
-          event.contextTokens === 0
-        ),
-    )
-    .map((event) =>
-      event.type === 'usage'
-        ? { ...event, autocompact: { ...event.autocompact, configured: null } }
-        : event,
-    );
-
 const CLAUDE_NOT_FOUND =
   'claude was not found on PATH or in ~/.local/bin; set claude-code.command';
 
@@ -1123,12 +1103,8 @@ describe('createClaudeCodeHarness', () => {
       cacheExpiresAt: null,
       spendUsd: null,
     };
-    const windowed = {
-      ...contextReplied,
-      autocompact: { configured: 300000, reported: 967000 },
-    };
     const first = {
-      ...windowed,
+      ...contextReplied,
       contextTokens: 42123,
       cacheExpiresAt: 3601000,
     };
@@ -1136,13 +1112,13 @@ describe('createClaudeCodeHarness', () => {
     const third = {
       ...second,
       contextWindow: 200000,
-      autocompact: { configured: 200000, reported: 167000 },
+      autocompact: { configured: null, reported: 167000 },
     };
     expect(
       run.heard
         .filter(([name]) => name === 'agentEvent')
         .map(([, event]) => event),
-    ).toEqual([contextReplied, windowed, first, second, third]);
+    ).toEqual([contextReplied, first, second, third]);
     expect(run.written).toEqual([
       initializeRequest('wigley-1'),
       contextUsageRequest('wigley-2'),
@@ -1956,7 +1932,7 @@ describe('createClaudeCodeHarness', () => {
       replay.flatMap((effect) =>
         effect.kind === 'agentEvent' ? [effect.event] : [],
       ),
-    ).toEqual(withoutConfiguredWindow(liveEvents));
+    ).toEqual(liveEvents);
 
     const liveControls = run.heard
       .filter(([name]) => name === 'controls')
@@ -4518,9 +4494,7 @@ describe('createClaudeCodeHarness on the session host', () => {
     expect(entriesOf(replayedTimeline)).toEqual(
       lastVersions(entriesOf(a.timeline)),
     );
-    expect(agentEventsOf(replayedTimeline)).toEqual(
-      withoutConfiguredWindow(agentEventsOf(a.timeline)),
-    );
+    expect(agentEventsOf(replayedTimeline)).toEqual(agentEventsOf(a.timeline));
     expect(replayedTimeline.slice(-3)).toEqual([
       lastOf('controls'),
       lastOf('commands'),

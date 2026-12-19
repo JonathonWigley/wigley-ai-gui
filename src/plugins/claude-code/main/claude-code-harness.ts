@@ -106,11 +106,7 @@ import {
   replayPipeLog,
   type SessionFoldState,
 } from './session-fold';
-import {
-  type SavedReply,
-  withConfiguredWindow,
-  withSavedReplies,
-} from './session-usage';
+import { type SavedReply, withSavedReplies } from './session-usage';
 import { projectFolderName } from './transcripts';
 
 // The harness id relay hellos and saved sessions carry for Claude Code.
@@ -259,7 +255,6 @@ function reportEffect(events: AgentProcessEvents, effect: FoldEffect) {
       break;
     case 'requestContextUsage':
     case 'requestAppliedSettings':
-    case 'appliedModel':
     case 'refuseHostRequest':
     case 'log':
       break;
@@ -410,11 +405,6 @@ function createClaudeSession(
           requestAppliedSettings();
         }
         break;
-      case 'appliedModel':
-        if (!isEndCalled && !hasClosed) {
-          noteCompactWindow(effect.model);
-        }
-        break;
       case 'refuseHostRequest':
         refuseHostRequest(effect.requestId, effect.subtype);
         break;
@@ -470,19 +460,6 @@ function createClaudeSession(
 
   const requestAppliedSettings = () => {
     writeMessage(controlRequest('get_settings', nextRequestId()));
-  };
-
-  // Records the window `deps.compactWindow` names for `model` as the session's
-  // configured window, which the launch gave the model (`launchSettingsOf`).
-  const noteCompactWindow = (model: string) => {
-    const window = deps.compactWindow(model);
-    runStep(
-      foldUsageInput(
-        state,
-        (usage) => withConfiguredWindow(usage, window),
-        deps.clock.now(),
-      ),
-    );
   };
 
   const answerOwed = () => {

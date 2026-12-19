@@ -33,9 +33,9 @@ extra-usage credits.
 - **Session usage** — one session's context tokens, its window, its autocompact limit, its cache expiry and its
   spend. It rides the agent event `usage` (`agent-tower/design.md` § Agent events).
 - **Autocompact limit** — the token count the context bar measures against: the limit Claude reports running with,
-  otherwise the configured window. The configured window is the one the app's launch gives the session's model by its
-  strength tier (`claude-code.compactWindows`: Haiku 150,000, Sonnet 200,000, Opus and Fable 300,000, any model no
-  family rule places 200,000), capped at the model's context window.
+  otherwise the configured window. The configured window is the auto-compact window Claude reports its model running
+  with by a setting; the app's launch sets one per model by its strength tier (`claude-code.compactWindows`: Haiku
+  150,000, Sonnet 200,000, Opus and Fable 300,000, any model no family rule places 200,000).
 - **Cache expiry** — when the session's prompt cache goes cold: its last model reply plus the TTL that reply wrote
   (1 hour for `ephemeral_1h_input_tokens`, 5 minutes for `ephemeral_5m_input_tokens`; a reply that wrote both counts
   5 minutes, since part of its context goes cold then). A reply that only read the cache restarts the expiry with the
@@ -53,25 +53,27 @@ Only `src/plugins/claude-code/main/` knows any of these shapes.
 | Plan rows, extra usage | `claude -p /usage --output-format stream-json --verbose`: the `assistant` line's `usage_report.rate_limits` (`limits[]`, `extra_usage`) | every poll, per profile; 0 tokens, about 3 s; killed and failed after 20 s (`PLAN_USAGE_TIMEOUT_MS`) |
 | Session and weekly rows between polls | `rate_limit_event.rate_limit_info.unifiedWindows` (`five_hour` → `session`, `seven_day` → `weekly_all`; `status` `allowed` / `allowed_warning` / `rejected` → `normal` / `warning` / `critical`) | after every model message |
 | Context tokens | each `assistant` message's `usage`: `input_tokens + cache_read_input_tokens + cache_creation_input_tokens + output_tokens`; after a compaction, the `get_context_usage` control request's `totalTokens` until the next reply | every reply, and the turn end after a compaction |
-| Context window | the `get_context_usage` control request's `maxTokens`, and the `result` line's `modelUsage.<model>.contextWindow` | session start and every turn |
+| Context window | the `get_context_usage` control request's `maxTokens` when no window setting is in force, and the `result` line's `modelUsage.<model>.contextWindow` | session start and every turn |
 | Session spend | the `result` line's `total_cost_usd` | every turn |
 | Reported autocompact limit | the `get_context_usage` control request's `autoCompactThreshold` | session start and after every turn |
-| Configured autocompact window | the window `claude-code.compactWindows` gives the model each `get_settings` reply names, which the launch passed as `modelSettings.<model>.autoCompactWindow` | session start and every turn |
+| Configured autocompact window | the `get_context_usage` control request's `maxTokens` when its `autocompactSource` is `settings` | session start and after every turn |
 | Cache expiry | the reply's `usage.cache_creation` bucket (or a cache read) and the adapter's clock; none from a compaction's after-size to the next reply | every reply |
 
 Measured 2026-12-19 on 2.1.327: with a 300,000 `autoCompactWindow` setting, `get_context_usage` reports
-`maxTokens: 300000`, `autoCompactThreshold: 267000` and `autocompactSource: "settings"`, so the reported limit
-follows the window and the context bar reads it first. Claude Code's `CLAUDE_CODE_AUTO_COMPACT_WINDOW` environment
+`maxTokens: 300000`, `rawMaxTokens: 300000`, `autoCompactThreshold: 267000` and `autocompactSource: "settings"`, so
+the reported limit follows the window and the context bar reads it first. Under a window setting `maxTokens` is the
+window, not the model's context window, which then comes from the `result` line alone. Claude Code's `CLAUDE_CODE_AUTO_COMPACT_WINDOW` environment
 variable outranks every setting, the launch's window included; the reported limit shows the window then in force.
 
 The launch passes the windows in its one `--settings` value, the role's settings file merged in, since Claude Code
 takes only the last `--settings` it is given. The value holds a `modelSettings.<model>` entry for each model the price
-table names and for the launch model, keyed by the canonical model name, and the unplaced window as the top-level
-`autoCompactWindow`, which a model with no entry takes. The flag layer outranks the profile's `settings.json`. Claude
+table names and for the launch model as the request names it, and the unplaced window as the top-level
+`autoCompactWindow`, which a model with no entry takes: a model missing from the price table runs at the unplaced
+window, whatever its tier, until it gets a price row. The flag layer outranks the profile's `settings.json`. Claude
 Code picks the entry of whichever model runs, so a `/model` switch takes its window at once. Measured 2026-12-19 on
 2.1.327: Claude Code reads the window only at launch, so `apply_flag_settings` mid-session changes nothing, and a
-settings change applies to sessions started after it. Family rules place a model in a tier by its name; `ModelTierSource` (`compact-window.ts`) is the seam a shared model-to-tier map file
-fills later.
+settings change applies to sessions started after it. Family rules place a model in a tier by its name;
+`ModelTierSource` (`compact-window.ts`) is the seam a shared model-to-tier map file fills later.
 
 A subagent has no `get_context_usage` reply, so its limit is the window it inherits from the session (the main
 model's window), capped at its own model's window, and its agent-strip box measures against that, else the

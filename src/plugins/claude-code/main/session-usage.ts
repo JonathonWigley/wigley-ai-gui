@@ -19,10 +19,11 @@ export interface TurnUsage {
   spendUsd: number | null;
 }
 
-// What one `get_context_usage` reply says: the main model's context window, the autocompact limit the harness reports
-// and the context's size now, each null when the reply carries none.
+// What one `get_context_usage` reply says: the main model's context window, the auto-compact window a setting gives
+// it, the autocompact limit the harness reports and the context's size now, each null when the reply carries none.
 export interface ContextUsage {
   contextWindow: number | null;
+  configuredWindow: number | null;
   reported: number | null;
   totalTokens: number | null;
 }
@@ -34,8 +35,8 @@ export interface SavedReply {
 }
 
 // One process's usage so far. `isContextKnown` is false until the state knows the context; `cacheTtlMs` is the last
-// lifetime a reply wrote; `configuredWindow` is the auto-compact window the app set for the main model, `reported` the
-// limit the harness reports.
+// lifetime a reply wrote; `configuredWindow` is the auto-compact window the main model runs with by a setting, `reported`
+// the limit the harness reports.
 export interface SessionUsageState {
   isContextKnown: boolean;
   contextTokens: number;
@@ -115,7 +116,7 @@ export function foldTurn(
   };
 }
 
-// The reply's limit replaces the kept one; a null window keeps the kept one.
+// The reply's limit and configured window replace the kept ones; a null context window keeps the kept one.
 export function foldContextUsage(
   state: SessionUsageState,
   usage: ContextUsage,
@@ -123,6 +124,7 @@ export function foldContextUsage(
   return {
     ...state,
     contextWindow: usage.contextWindow ?? state.contextWindow,
+    configuredWindow: usage.configuredWindow,
     reported: usage.reported,
   };
 }
@@ -234,10 +236,14 @@ export function turnUsageOf(result: Json, model: string | null): TurnUsage {
   };
 }
 
-// What a `get_context_usage` reply's data says.
+// What a `get_context_usage` reply's data says. With an `autoCompactWindow` setting in force (`autocompactSource`
+// `settings`), `maxTokens` is that window, not the model's context window, which the `result` line still gives.
 export function contextUsageOf(response: Json): ContextUsage {
+  const maxTokens = numberOrNull(response.maxTokens);
+  const isWindowSet = response.autocompactSource === 'settings';
   return {
-    contextWindow: numberOrNull(response.maxTokens),
+    contextWindow: isWindowSet ? null : maxTokens,
+    configuredWindow: isWindowSet ? maxTokens : null,
     reported: numberOrNull(response.autoCompactThreshold),
     totalTokens: numberOrNull(response.totalTokens),
   };

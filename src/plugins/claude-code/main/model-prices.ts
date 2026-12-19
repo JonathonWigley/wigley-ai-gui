@@ -59,10 +59,10 @@ const MODEL_PRICES: Readonly<Record<string, readonly PriceRow[]>> = {
   'claude-haiku-4-5': flatRate(1, 1.25, 2, 0.1, 5),
 };
 
-// A context-size suffix such as `[1m]`, and a dated snapshot's `-YYYYMMDD`.
 // Every model the price table names, by its full name.
 export const PRICED_MODELS: readonly string[] = Object.keys(MODEL_PRICES);
 
+// A context-size suffix such as `[1m]`, and a dated snapshot's `-YYYYMMDD`.
 export const CONTEXT_SUFFIX = /\[[^\]]*\]$/;
 const SNAPSHOT_DATE = /-\d{8}$/;
 

@@ -86,22 +86,22 @@ export const claudeCodeManifest = definePlugin({
     'compactWindows.tiers.weakest': {
       label: 'Compact window: weakest tier',
       description:
-        'The auto-compact window, in tokens, of a session on a weakest-tier model (Haiku by default). At least 100000. Applies to sessions started after the change.',
+        'The auto-compact window, in tokens, of a session on a weakest-tier model (Haiku by default). Applies to sessions started after the change.',
     },
     'compactWindows.tiers.weak': {
       label: 'Compact window: weak tier',
       description:
-        'The auto-compact window, in tokens, of a session on a weak-tier model (Sonnet by default). At least 100000. Applies to sessions started after the change.',
+        'The auto-compact window, in tokens, of a session on a weak-tier model (Sonnet by default). Applies to sessions started after the change.',
     },
     'compactWindows.tiers.strong': {
       label: 'Compact window: strong tier',
       description:
-        'The auto-compact window, in tokens, of a session on a strong-tier model (Opus by default). At least 100000. Applies to sessions started after the change.',
+        'The auto-compact window, in tokens, of a session on a strong-tier model (Opus by default). Applies to sessions started after the change.',
     },
     'compactWindows.tiers.strongest': {
       label: 'Compact window: strongest tier',
       description:
-        'The auto-compact window, in tokens, of a session on a strongest-tier model (Fable by default). At least 100000. Applies to sessions started after the change.',
+        'The auto-compact window, in tokens, of a session on a strongest-tier model (Fable by default). Applies to sessions started after the change.',
     },
     'compactWindows.unplaced': {
       label: 'Compact window: unplaced model',

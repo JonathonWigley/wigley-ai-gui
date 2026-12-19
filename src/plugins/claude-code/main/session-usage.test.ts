@@ -265,8 +265,9 @@ describe('session usage', () => {
       2000,
     );
     const turned = foldTurn(replied, { contextWindow: 200_000, spendUsd: 0.4 });
-    const state = foldContextUsage(withConfiguredWindow(turned, 90_000), {
+    const state = foldContextUsage(turned, {
       contextWindow: null,
+      configuredWindow: 90_000,
       reported: 193_000,
       totalTokens: null,
     });
@@ -294,14 +295,37 @@ describe('session usage', () => {
       },
       expected: {
         contextWindow: 1000000,
+        configuredWindow: null,
         reported: 967000,
         totalTokens: 37102,
       },
     },
     {
+      // Measured 2026-12-19 on 2.1.327 with a 300k window setting.
+      name: 'WindowSetting_MaxTokensIsTheWindow',
+      response: {
+        autocompactSource: 'settings',
+        autoCompactThreshold: 267000,
+        maxTokens: 300000,
+        rawMaxTokens: 300000,
+        totalTokens: 47190,
+      },
+      expected: {
+        contextWindow: null,
+        configuredWindow: 300000,
+        reported: 267000,
+        totalTokens: 47190,
+      },
+    },
+    {
       name: 'Missing',
       response: {},
-      expected: { contextWindow: null, reported: null, totalTokens: null },
+      expected: {
+        contextWindow: null,
+        configuredWindow: null,
+        reported: null,
+        totalTokens: null,
+      },
     },
   ])('contextUsageOf_$name', ({ response, expected }) => {
     expect(contextUsageOf(response)).toEqual(expected);
@@ -310,17 +334,36 @@ describe('session usage', () => {
   it.each([
     {
       name: 'WindowReplaces',
-      usage: { contextWindow: 200_000, reported: 167_000, totalTokens: null },
-      expected: { contextWindow: 200_000, reported: 167_000 },
+      usage: {
+        contextWindow: 200_000,
+        configuredWindow: null,
+        reported: 167_000,
+        totalTokens: null,
+      },
+      expected: {
+        contextWindow: 200_000,
+        configuredWindow: null,
+        reported: 167_000,
+      },
     },
     {
-      name: 'NullWindowKeepsWindow',
-      usage: { contextWindow: null, reported: null, totalTokens: null },
-      expected: { contextWindow: 1_000_000, reported: null },
+      name: 'NullWindowKeepsWindow_SettingReplaces',
+      usage: {
+        contextWindow: null,
+        configuredWindow: 300_000,
+        reported: 267_000,
+        totalTokens: null,
+      },
+      expected: {
+        contextWindow: 1_000_000,
+        configuredWindow: 300_000,
+        reported: 267_000,
+      },
     },
   ])('foldContextUsage_$name', ({ usage, expected }) => {
     const kept = foldContextUsage(EMPTY_SESSION_USAGE, {
       contextWindow: 1_000_000,
+      configuredWindow: 200_000,
       reported: 967_000,
       totalTokens: null,
     });
@@ -329,6 +372,7 @@ describe('session usage', () => {
 
     expect({
       contextWindow: state.contextWindow,
+      configuredWindow: state.configuredWindow,
       reported: state.reported,
     }).toEqual(expected);
   });

@@ -516,7 +516,7 @@ describe('session-fold', () => {
       reply: settingsReply({
         applied: { model: 'claude-opus-5-5', effort: 'medium' },
       }),
-      kinds: ['appliedModel', 'controls'],
+      kinds: ['controls'],
       controls: { model: 'opus', effort: 'medium' },
     },
     {
@@ -525,7 +525,7 @@ describe('session-fold', () => {
       reply: settingsReply({
         applied: { model: 'claude-haiku-4-5', effort: null },
       }),
-      kinds: ['appliedModel', 'controls'],
+      kinds: ['controls'],
       controls: { model: 'haiku', effort: null },
     },
     {
@@ -534,7 +534,7 @@ describe('session-fold', () => {
       reply: settingsReply({
         applied: { model: 'claude-sonnet-5-5', effort: 'low' },
       }),
-      kinds: ['appliedModel', 'controls'],
+      kinds: ['controls'],
       controls: { model: 'sonnet', effort: 'low' },
     },
     {
@@ -543,7 +543,7 @@ describe('session-fold', () => {
       reply: settingsReply({
         applied: { model: 'claude-opus-5-5', effort: 'medium' },
       }),
-      kinds: ['appliedModel'],
+      kinds: [],
       controls: { model: 'opus', effort: 'medium' },
     },
     {
@@ -573,7 +573,7 @@ describe('session-fold', () => {
       reply: settingsReply({
         applied: { model: 'claude-opus-5-5', effort: 'ultra' },
       }),
-      kinds: ['appliedModel', 'controls'],
+      kinds: ['controls'],
       controls: { model: 'opus', effort: 'ultra' },
     },
   ])(
@@ -1478,12 +1478,17 @@ describe('session-fold', () => {
       breakdowns: [expect.objectContaining({ at: 3100, autocompactAt: 900 })],
     },
     {
-      case: 'a reply with no threshold falls back to the configured window',
-      configuredWindow: 300,
+      case: 'a reply with no threshold falls back to its window setting',
+      configuredWindow: null,
       response: {
         subtype: 'success',
         request_id: 'wigley-2',
-        response: { ...CONTEXT_USAGE_DATA, autoCompactThreshold: undefined },
+        response: {
+          ...CONTEXT_USAGE_DATA,
+          autoCompactThreshold: undefined,
+          autocompactSource: 'settings',
+          maxTokens: 300,
+        },
       },
       breakdowns: [expect.objectContaining({ autocompactAt: 300 })],
     },
