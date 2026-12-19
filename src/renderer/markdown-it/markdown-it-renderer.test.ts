@@ -191,6 +191,41 @@ describe('escaping and disabled syntax', () => {
     },
   );
 
+  const link =
+    '<a class="md-link" href="#" data-href="https://example.com" title="https://example.com">';
+  const picture =
+    '<img class="md-picture" src="local:/Users/me/a.png" alt="shot" title="shot">';
+
+  it.each([
+    [
+      'a linked picture before its address as the link',
+      '[![shot](/Users/me/a.png)](https://example.com)',
+      `${picture}${link}https://example.com</a>`,
+    ],
+    [
+      'two pictures in one link before one address',
+      '[![shot](/Users/me/a.png) ![shot](/Users/me/a.png)](https://example.com)',
+      `${picture} ${picture}${link}https://example.com</a>`,
+    ],
+    [
+      'a picture amid the text of a link with only the text linked',
+      '[see ![shot](/Users/me/a.png) here](https://example.com)',
+      `${link}see </a>${picture}${link} here</a>`,
+    ],
+    [
+      'a bold picture in a link with only the text linked',
+      '[**![shot](/Users/me/a.png)** here](https://example.com)',
+      `<strong>${picture}</strong>${link} here</a>`,
+    ],
+    [
+      'a linked web image as its alt text, linked',
+      '[![badge](https://example.com/b.png)](https://example.com)',
+      `${link}<span class="md-image">badge</span></a>`,
+    ],
+  ])('draws %s', (_case, text, html) => {
+    expect(block(text)).toBe(`<p>${html}</p>\n`);
+  });
+
   it('escapes the alt text of a local image', () => {
     expect(block('![a "b" <c>](/a.png)')).toContain(
       'alt="a &quot;b&quot; &lt;c&gt;"',

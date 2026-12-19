@@ -62,7 +62,9 @@ points at the `wigley:visuals` skill in wigley-ai-marketplace, which holds the h
   `<img src="/Users/me/a.png">` or `<video src="/Users/me/a.mp4">` resolves to that URL against the document's own,
   so the agent writes the bare path. In markdown, `![alt](/Users/me/a.png)` draws an `img.md-picture` on the same
   URL (`localMediaOf`, which also says whether the file is an image or a video), handed to the markdown adapter by
-  the composition root, so chat, forms, the primer and the docs browser show images with no change of their own. In chat, forms
+  the composition root, so chat, forms, the primer and the docs browser show images with no change of their own. A link
+  around a picture is drawn around its text, or as its address after the picture when it has no text: the user clicks a
+  picture to look closer, and a link shows as a link, so nobody lands on a website by surprise. In chat, forms
   and the primer, a relative image and a link to a local file stay their markdown source, since `block` has no
   folder to resolve a relative path against and a link's path is worth keeping. The answer carries no CORS header,
   so a frame's canvas taints on such an image and its scripts cannot read the pixels. A visual's scripts can still
