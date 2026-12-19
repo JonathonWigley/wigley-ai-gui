@@ -6,7 +6,7 @@ description: "Asking the user through a form in the Auri app: the `auri` server'
 **Contents**
 
 - **The form** — what a form holds, the two tools, the full contract's place, and where calls made alone go.
-- **Questions** — the summary, the rundown in `context`, mocks and visuals, the `look` field of a look sign-off, sources, change lists, choices, the rationale, `approves`, `kind`, `choice_reasons` and `research`, and the settle test run on every question before a form goes
+- **Questions** — the summary, the `context`, mocks and visuals, the `look` field of a look sign-off, sources, change lists, choices, the rationale, `approves`, `kind`, `choice_reasons` and `research`, and the settle test run on every question before a form goes
   out.
 - **Findings** — the text of each finding field.
 - **Memory reviews** — when to send one, each field, the fixed choices, and the `record` and `verdict` in the result.
@@ -72,9 +72,10 @@ a fact in a choice in the rationale.
 
 - **`summary`** — one or two sentences: what the user is asked to decide, and why it needs deciding now. It
   stands alone: a user who reads only the summary knows what the question is.
-- **`context`** — the rundown: what the user needs to know to answer.
-  - Paragraphs, with no headings and no labelled parts ("Why:", "Risk:"): the card draws none.
-  - It covers what the thing is, why it exists, who uses it, and what the agent already found in the code.
+- **`context`** — only what the answer turns on, for a user coming back to the topic cold.
+  - How the thing works in one plain sentence, then each choice's gain and cost in one sentence each. Why it needs
+    deciding now is in the `summary`.
+  - Plain prose, with no headings and no labelled parts ("Why:", "Risk:"): the card draws none.
   - A question that decides anything a person will see — a screen, a layout, a placement, a colour, an icon, an
     animation, the copy on a button — shows each option as a **mock** in its `context`, beside the look today when
     one exists. Build each mock per the `visuals` skill's Mocking a decision.
@@ -96,9 +97,9 @@ a fact in a choice in the rationale.
     the order of the choices. The app draws it in place.
   - Put each mock or visual in the `context`, never in the chat: the open form covers the chat. An image on disk goes in by its absolute path (`visuals` skill, Images).
   - Put the evidence last, in a `:::details Sources` block: paths, lines, quotes, command output. It stays
-    collapsed, so the rundown above it names a place in words. Research stays out of it: the rundown says the point
+    collapsed, so the context above it names a place in words. Research stays out of it: the context says the point
     is research backed, and the ids go in `research`.
-  - A question about concrete changes — a diff to review, edits to approve — opens its rundown with a `:::changes`
+  - A question about concrete changes — a diff to review, edits to approve — opens its context with a `:::changes`
     block, or a `:::tree` block grouped by place when the changes span several places.
 - **`choices`** — 2 to 9. Each opens with one sentence saying what the user would get.
 - **`recommend`** and **`rationale`** — the choice the agent would pick, and why, in a sentence or two. The rationale
@@ -357,7 +358,7 @@ wording the popup would show. Say once, in one line, that the popup was unavaila
 ❓ **Q1 — <title>**
 <summary>
 
-<context: the rundown, with tables or a visual where the popup would hold one>
+<context, with tables or a visual where the popup would hold one>
 
 1. <choice>
 2. <choice>
