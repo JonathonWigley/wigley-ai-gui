@@ -673,6 +673,13 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
     });
     chat.addSidePart(hub.initiatives);
     chat.addMessageTool(claudePluginToolName('auri', 'auri', TELL_USER));
+    chat.addSlashCommand({
+      name: 'restart-all',
+      description:
+        'Restart every open manager session and load the current rules',
+      run: ({ sessionId }) =>
+        invoked(api.channel.invoke('restartAll', sessionId)),
+    });
 
     // Shows `samples` in the manager's hub from `byManager` in place of the slot's until the dispose.
     const showSamples = <T>(

@@ -6,6 +6,11 @@ changes for the user.
 
 ## Unreleased
 
+### Added
+
+- `/restart-all`, typed in any session's chat, runs `/restart` on every open manager session at once; the session it
+  was typed in names the managers restarting, and a manager mid-turn restarts when its turn ends.
+
 ## 1.106.0 — 2026-12-19
 
 ### Added

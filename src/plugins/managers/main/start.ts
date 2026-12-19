@@ -1520,6 +1520,31 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       },
     );
 
+    api.channel.handle('restartAll', async (callerRowId) => {
+      const managerIds = Object.keys(real.managers).filter(
+        (rowId) => rows.get(rowId) !== undefined && !isDemoRow(rowId),
+      );
+      const names = managerIds.map(titleOf);
+      const text =
+        managerIds.length === 0
+          ? 'No manager sessions to restart'
+          : `Restarting ${managerIds.length} manager${managerIds.length === 1 ? '' : 's'}: ${names.join(', ')}`;
+      log(`restart all: ${names.join(', ') || 'none'}`);
+      chat.notice(callerRowId, text, 'info');
+      const results = await Promise.allSettled(
+        managerIds.map((rowId) => chat.restart(rowId)),
+      );
+      results.forEach((result, index) => {
+        if (result.status === 'rejected') {
+          chat.notice(
+            callerRowId,
+            `Restart failed for ${names[index]}: ${errorText(result.reason)}`,
+            'error',
+          );
+        }
+      });
+    });
+
     api.channel.handle('moveOn', async (rowId) => {
       if (!isRealManager(rowId)) {
         refuse('moveOn', `${titleOf(rowId)} is not a manager`);

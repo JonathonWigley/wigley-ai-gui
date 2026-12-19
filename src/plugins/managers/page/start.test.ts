@@ -196,6 +196,7 @@ function startOnHarness(
               return consumer.track({ dispose() {} });
             },
             showHubForNow: () => consumer.track({ dispose() {} }),
+            addSlashCommand: () => consumer.track({ dispose() {} }),
             addMessageTool(toolName: string) {
               messageTools.add(toolName);
               return consumer.track({

@@ -269,13 +269,17 @@ export interface ManagersMainEvents extends EventShape {
 // no chat role and so is never a manager, and an untag whose default role is the `role` setting's, naming the clash.
 // `attach` links the row to the manager `managerId`, or detaches it for null. `toggleAnswers` flips a manager's answers
 // switch. `moveOn` ends the hold a user's stop put on a real manager, as its `move_on` tool does; nothing for a manager
-// not held. `released` tells the page each manager that ended, as the main event does.
+// not held. `restartAll` runs chat's restart on every open manager row at once, the caller's own included, and puts
+// an info notice in the caller's chat naming them (or saying there are none), then an error notice for each restart
+// that rejects; a manager mid-turn restarts at its turn's end, by chat's own wait. `released` tells the page each
+// manager that ended, as the main event does.
 export interface ManagersChannel extends ChannelShape {
   invoke: {
     toggleManager(rowId: string): Promise<void>;
     attach(rowId: string, managerId: string | null): Promise<void>;
     toggleAnswers(rowId: string): Promise<void>;
     moveOn(rowId: string): Promise<void>;
+    restartAll(callerRowId: string): Promise<void>;
   };
   messages: { released: ManagersReleased };
 }

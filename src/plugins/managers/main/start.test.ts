@@ -517,6 +517,8 @@ async function startPart(options: PartOptions = {}) {
   const setRoles: [string, string | null][] = [];
   // Each chat `close` call, and each sessions `setTitle` call, in call order.
   const closes: [string, string][] = [];
+  // Each chat `restart` call's row, in call order; the fake's restart of `p` rejects.
+  const restarts: string[] = [];
   const titlesSet: [string, string, string | null][] = [];
   // Each sessions `mark` call, as [session id, options].
   const marks: [string, MarkOptions][] = [];
@@ -662,6 +664,12 @@ async function startPart(options: PartOptions = {}) {
               sessionId === 'm' ? ['yes, push it to origin'] : [],
             notice: (sessionId: string, text: string, tone: string) => {
               notices.push([sessionId, text, tone]);
+            },
+            restart: async (sessionId: string) => {
+              restarts.push(sessionId);
+              if (sessionId === 'p') {
+                throw new Error('the row is waiting on its harness');
+              }
             },
             isMailOnlyTurn: () => true,
             addSendPrefix(read: (row: { rowId: string }) => SendPrefix | null) {
@@ -868,6 +876,7 @@ async function startPart(options: PartOptions = {}) {
     picks,
     setRoles,
     closes,
+    restarts,
     titlesSet,
     marks,
     notices,
@@ -7298,6 +7307,56 @@ describe('managersMainPart', () => {
       releases: row.releases,
     });
   });
+
+  // Breaks if `/restart-all` restarts a closed manager or a worker, misses an open manager, or tells the caller nothing
+  // of the restarts or of one that failed.
+  it.each<{
+    given: string;
+    managers: string[];
+    restarts: string[];
+    notices: string[][];
+  }>([
+    {
+      given: 'two open managers and a closed one, one restart failing',
+      managers: ['m', 'p', 'gone'],
+      restarts: ['m', 'p'],
+      notices: [
+        ['w', 'Restarting 2 managers: Docs, Plain', 'info'],
+        [
+          'w',
+          'Restart failed for Plain: the row is waiting on its harness',
+          'error',
+        ],
+      ],
+    },
+    {
+      given: 'no manager',
+      managers: [],
+      restarts: [],
+      notices: [['w', 'No manager sessions to restart', 'info']],
+    },
+  ])(
+    'restartAll_RestartsEveryOpenManagerAndTellsTheCaller: $given',
+    async (row) => {
+      const state: ManagersState = {
+        managers: Object.fromEntries(
+          row.managers.map((rowId) => [rowId, { answersForms: false }]),
+        ),
+        workers: {},
+        ended: {},
+      };
+      const part = await startPart({ rows: ROWS, file: JSON.stringify(state) });
+      await flush();
+      part.notices.length = 0;
+
+      await part.call('restartAll', 'w');
+
+      expect({ restarts: part.restarts, notices: part.notices }).toEqual({
+        restarts: row.restarts,
+        notices: row.notices,
+      });
+    },
+  );
 
   // Breaks if a change does not reach the link notes, the launch link sends the note its start already carried, a
   // changed worker-rules file misses a running worker, an idle worker is not sent its note, or a closed worker, running
