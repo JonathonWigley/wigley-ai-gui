@@ -104,6 +104,7 @@ import {
 import { MANAGERS_FILE } from './managers-store';
 import { taggedNote, UNTAGGED_NOTE } from './role-notes';
 import { standingChangedNote, standingRereadNote } from './standing-notes';
+import { COALESCE_QUIET_MS } from './coalesced';
 import { ROUTE_GATE_HOOK } from './route-gate';
 import { managersMainPart } from './start';
 import { SILENT_STOP_LINE, STOP_GATE_HOOK } from './stop-gate';
@@ -1220,6 +1221,13 @@ async function settleRuns() {
   for (let round = 0; round < 5; round++) {
     await flush();
   }
+}
+
+// Settles the runs, then the coalesced standing and worker-rules checks they requested, then the notes those send.
+async function settleChecks(part: Part) {
+  await settleRuns();
+  part.harness.advance(COALESCE_QUIET_MS);
+  await settleRuns();
 }
 
 // The standing instructions records `scriptTreeDecisions` prints: `managers`' own and passed down (a second passed-down
@@ -3820,7 +3828,7 @@ describe('managersMainPart', () => {
     // The rebind's `domain.json` writes, which list the ledgers again.
     await part.harness.files.write('/domains/tiki-smash/domain.json', '{}\n');
     await part.harness.files.write('/domains/ng-framework/domain.json', '{}\n');
-    await settleRuns();
+    await settleChecks(part);
 
     expect(linkNotesMailed(part)).toEqual([
       ['w', docsNote(`${MANAGERS_BLOCK}\n\n${NG_BLOCK}`)],
@@ -3847,7 +3855,7 @@ describe('managersMainPart', () => {
     ]);
     // The rebind's `domain.json` write, which lists the ledgers again.
     await part.harness.files.write('/domains/tiki-smash/domain.json', '{}\n');
-    await settleRuns();
+    await settleChecks(part);
 
     expect(linkNotesMailed(part)).toEqual([['w', docsNote('')]]);
   });
@@ -3873,14 +3881,14 @@ describe('managersMainPart', () => {
     const startedBefore = part.rowNote({ rowId: 'w', startedBy: null });
 
     tikiRead.resolve(exitedZero(`${TIKI_RULES}\n`));
-    await settleRuns();
+    await settleChecks(part);
     part.chatSessions.set('n', { running: true } as ChatSessionInfo);
     part.rowNote({ rowId: 'n', startedBy: null });
     await part.harness.files.write(
       '/domains/ng-framework/decisions.jsonl',
       '{}\n',
     );
-    await settleRuns();
+    await settleChecks(part);
 
     expect({ startedBefore, mailed: linkNotesMailed(part) }).toEqual({
       startedBefore: docsNote(MANAGERS_BLOCK),
@@ -4104,7 +4112,7 @@ describe('managersMainPart', () => {
       exitedZero(`${DOWN_M}\n${DOWN_M2}\n`),
     );
     await part.harness.files.write('/domains/managers/decisions.jsonl', '{}\n');
-    await settleRuns();
+    await settleChecks(part);
 
     expect(standingNotesMailed(part)).toEqual([
       [
@@ -4132,7 +4140,7 @@ describe('managersMainPart', () => {
     part.rowNote({ rowId: 'm', startedBy: null });
 
     part.rows.set('m', sessionRow('m', 'Plain'));
-    await flush();
+    await settleChecks(part);
 
     expect(standingNotesMailed(part)).toEqual([
       [
@@ -4166,14 +4174,14 @@ describe('managersMainPart', () => {
     part.rowNote({ rowId: 'm', startedBy: null });
 
     tikiRead.resolve(exitedZero(`${OWN_T}\n`));
-    await settleRuns();
+    await settleChecks(part);
     part.chatSessions.set('p', { running: true } as ChatSessionInfo);
     part.rowNote({ rowId: 'p', startedBy: null });
     await part.harness.files.write(
       '/domains/ng-framework/decisions.jsonl',
       '{}\n',
     );
-    await settleRuns();
+    await settleChecks(part);
 
     expect(standingNotesMailed(part)).toEqual([
       [
@@ -4379,7 +4387,7 @@ describe('managersMainPart', () => {
 
     tikiRead.resolve(exitedZero(`${OWN_T}\n`));
     tikiRulesRead.resolve(exitedZero(`${TIKI_RULES}\n`));
-    await settleRuns();
+    await settleChecks(part);
 
     expect({
       standing: standingNotesMailed(part),
@@ -4418,11 +4426,12 @@ describe('managersMainPart', () => {
     });
     part.restored.resolve();
     part.harness.advance(60_000);
-    await settleRuns();
+    await settleChecks(part);
     part.chatSessions.set('w', { running: true } as ChatSessionInfo);
     part.rowNote({ rowId: 'w', startedBy: null }, { attached: true });
 
     await scriptTree(part, TIKI_TREE);
+    await settleChecks(part);
 
     expect(linkNotesMailed(part)).toEqual([
       ['w', workerRereadNote(docsNote(`${MANAGERS_BLOCK}\n\n${TIKI_BLOCK}`))],
@@ -7431,7 +7440,7 @@ describe('managersMainPart', () => {
       timedOut: false,
     });
     await scriptLedger(part, 'harness', 'Docs', []);
-    await settleRuns();
+    await settleChecks(part);
     part.rowNote({ rowId: 'w', startedBy: null });
 
     processes.script(
@@ -7440,7 +7449,7 @@ describe('managersMainPart', () => {
       exitedZero(`${HARNESS_RULES}\n`),
     );
     await part.harness.files.write('/domains/harness/worker-rules.md', 'x\n');
-    await settleRuns();
+    await settleChecks(part);
 
     expect(part.mailed().at(-1)).toEqual([
       'w',

@@ -6,6 +6,11 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- A burst of ledger writes sends each running manager one standing-instructions note, and each running worker one
+  rules note, once the burst settles (2 s quiet, 10 s at most), rather than one note per write.
+
 ## 1.107.0 — 2026-12-19
 
 ### Added

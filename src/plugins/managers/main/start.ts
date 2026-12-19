@@ -161,6 +161,7 @@ import {
   STANDING_INSTRUCTIONS,
 } from './standing-instructions';
 import { createStandingNotes } from './standing-notes';
+import { createCoalesced } from './coalesced';
 import { createStopGate, STOP_GATE_HOOK } from './stop-gate';
 import { createStopReports } from './stop-reports';
 import {
@@ -495,12 +496,20 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // `standingNotes`. Each owned domain's decisions in force as last read, which `decisionPins` sends a manager after
     // its compaction. Each owned domain's research index as last read, which nothing pushes to a running session.
     // Each node's worker rules as last read, owned or not, whose change reaches each running worker through
-    // `linkNotes`.
+    // `linkNotes`. Both checks run once a burst of ledger writes and re-reads settles (`coalesced.ts`).
+    const standingCheck = createCoalesced({
+      run: () => standingNotes.check(),
+      timers: services.timers,
+    });
+    const rulesCheck = createCoalesced({
+      run: () => linkNotes.checkRules(),
+      timers: services.timers,
+    });
     const standing = createDomainBlocks({
       processes,
       log,
       source: STANDING_INSTRUCTIONS,
-      changed: () => standingNotes.check(),
+      changed: () => standingCheck.request(),
     });
     const decisionsInForce = createDomainBlocks({
       processes,
@@ -511,7 +520,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       processes,
       log,
       source: PASSED_DOWN_INSTRUCTIONS,
-      changed: () => standingNotes.check(),
+      changed: () => standingCheck.request(),
     });
     const researchIndex = createDomainBlocks({
       processes,
@@ -522,7 +531,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       processes,
       log,
       source: WORKER_RULES,
-      changed: () => linkNotes.checkRules(),
+      changed: () => rulesCheck.request(),
     });
     // The watch's last snapshot, which the Initiatives view and each manager's base show as it is.
     let initiatives: InitiativesSnapshot = {
@@ -1073,8 +1082,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         passedDown.refresh(nodes.passedDown);
         researchIndex.refresh(nodes.owned);
         workerRulesBlocks.refresh(allNodesOf(nodes));
-        standingNotes.check();
-        linkNotes.checkRules();
+        standingCheck.request();
+        rulesCheck.request();
         followDomainStatus();
         settleFirstShows();
       },
@@ -1091,8 +1100,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // change of the nodes a manager holds may add no read, so no `changed` callback would run.
     const readManagerNodes = (): void => {
       ensureManagerNodes();
-      standingNotes.check();
-      linkNotes.checkRules();
+      standingCheck.request();
+      rulesCheck.request();
     };
 
     // A renamed manager's domains move to its new title (`domain-rebind.ts`); one with no move may have a domain now,
@@ -2330,6 +2339,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         passedDown.dispose();
         researchIndex.dispose();
         workerRulesBlocks.dispose();
+        standingCheck.dispose();
+        rulesCheck.dispose();
         controlsHeard.dispose();
         processesHeard.dispose();
         rowInstructions.dispose();
