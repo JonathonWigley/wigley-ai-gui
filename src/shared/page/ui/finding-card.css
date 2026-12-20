@@ -217,6 +217,7 @@
 }
 
 /* A challenge name stays on one line; its note takes the rest. */
+.ui-finding-card-block--proof th:first-child,
 .ui-finding-card-block--proof td:first-child {
   white-space: nowrap;
 }
