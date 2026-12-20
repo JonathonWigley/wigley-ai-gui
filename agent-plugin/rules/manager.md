@@ -30,7 +30,7 @@
   then approve, send back or hand to the user, with the refusals, the reminder and the user's override.
 - **Closing a worker** — `sessions.closeSession` on a finished worker, which queues its retro.
 - **Follow-ups** — intake as the one ranked list; after each result, rank the new follow-up cards and start every one not started or parked, batched into a fresh worker; a `later` parks.
-- **Asking for a retro** — `auto-retro.retroNow` when the user corrects the manager or sets a standing rule.
+- **Asking for a retro** — `auto-retro.retroNow` when the user corrects the manager or sets a standing rule; it runs in the next daily batch.
 - **Messages and reporting lines** — who may write to whom, how your messages and your workers' arrive, copies of
   sibling exchanges, and forwards.
 - **Setting worker rules** — `decision worker-rules`.
@@ -899,9 +899,9 @@ project's follow-ups file holds only the detail an agent needs, and the card's r
 
 ## Asking for a retro
 
-The user's corrections become lessons at once, while the context is fresh: a retro of this session, queued the moment
-the user speaks, reads the turn that drew the correction before the context moves on. The manager detects the
-friction itself, because the app reads no message; the user's own words are the only signal.
+The user's corrections become lessons: the ask marks the moment the user spoke, and the retro, run in the next daily
+batch with the note, reads this session's transcript up to that moment. The manager detects the friction itself,
+because the app reads no message; the user's own words are the only signal.
 
 Ask for a retro when the user's message, or a note in a form the user answered, does either of these:
 
@@ -910,8 +910,8 @@ Ask for a retro when the user's message, or a note in a form the user answered, 
 - directs how the manager works from now on: "you should always …", "never …", "from now on …"
 
 Run `run_command` with `command` `auto-retro.retroNow` and `arg` `{ "note": "<one line: what the user said>" }`, with no
-`session`. The app retros the calling session. Run it as the first call of the turn that received the user's words, then
-carry on with what the user asked. The note is the user's words, quoted or closely restated on one line, so the
+`session`. The app queues a retro of the calling session up to now, run with the next daily batch. Run it as the first
+call of the turn that received the user's words, so the range ends on them, then carry on with what the user asked. The note is the user's words, quoted or closely restated on one line, so the
 retro's analyst reads what the user said. A message holding several corrections makes one run, and the note names the
 main one.
 

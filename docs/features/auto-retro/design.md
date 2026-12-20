@@ -6,8 +6,9 @@
 - **Flow** — from the user's close or `/clear` to the retro row closing itself.
 - **The queue** — which closes, clears, compactions and asks queue a retro, one run at a time, and what survives a
   restart.
-- **The batch** — when queued retros launch: asks at once, the rest together before the scheduled retro, held while
-  it is paused or missing.
+- **The batch** — when queued retros launch: every item, asks included, together before the scheduled retro, held
+  while it is paused or missing.
+- **The run log** — `runs.jsonl`, each launched run's sessions and the trigger that queued each, kept past the run.
 - **The request file** — the JSON each launch hands the strategy's command: each session's range, trigger, note and
   mailbox messages.
 - **The Retro section** — where a retro row shows and how it looks.
@@ -39,8 +40,8 @@ manager asks      ──► run_command auto-retro.retroNow { note }
                           │
                           ▼
               auto-retro queue (plugin data) ──► one run at a time
-                          │   asked: at once, alone
-                          │   the rest: one run per profile, once the batch is due, never while held
+                          │   every item, asked ones with their notes: one run per profile, once the batch is
+                          │   due, never while held
                           │   (scheduling.state: the scheduled retro's next occurrence − batchLeadMinutes)
                           │
                           ▼
@@ -49,6 +50,9 @@ manager asks      ──► run_command auto-retro.retroNow { note }
                           ▼
    chat.launch({ projectDir: <strategy folder>, profile, unattended: true,
                  message: <strategy command, {sessions} = every batched host id, {request} = path> })
+                          │
+                          ▼
+   run log <plugin data>/runs.jsonl ◄── one line: the run's host id, each session's trigger
                           │
                           ▼
      retro row in the Retro section ── turn ends, nothing running ──►
@@ -72,7 +76,9 @@ manager asks      ──► run_command auto-retro.retroNow { note }
   - `asked`, the `auto-retro.retroNow` command with `{ note: string }`, run through `run_command` by any session that
     has a profile, on the user's direct word: a correction, or directing language. It refuses with no calling session,
     no host session id yet, an empty or multi-line note, no profile, no picked strategy, a strategy whose `on` lacks
-    `asked`, or a retro row. It queues a retro of the calling session up to now; the note, one line of what the user said, rides in the request file.
+    `asked`, or a retro row. It queues a retro of the calling session up to now, which waits for the batch like any
+    other item; the note, one line of what the user said, rides in the request file. The analyst reads the saved
+    transcript up to the ask's time, so the wait loses nothing of the moment.
 
   A worker's close joins its manager. The managers plugin fires
   `managers.workerClosed { workerRowId, managerRowId, managerTitle }` before it unlinks a closing worker, whether the
@@ -97,7 +103,8 @@ manager asks      ──► run_command auto-retro.retroNow { note }
 - **When it launches** is The batch, below: an item waits in the queue until then.
 - **On disk.** The queue, the running retro and every retro the plugin launched live in `queue.json` in the plugin's
   data: `queued` items, `launched` (the host ids of every open retro row), `running: { items, hostSessionId }` (the
-  host id of the batch's row, null until its launch resolves) and `served`. Each item is keyed by its host session id: a restored row comes back under a new row id when another session holds
+  host id of the batch's row, null until its launch resolves) and `served`. An item keeps its `trigger`, `until`,
+  `note` and `manager` until its run launches, an asked item's note included. Each item is keyed by its host session id: a restored row comes back under a new row id when another session holds
   its saved one, and only the host id always survives a restart. A close just before a quit runs on the next start;
   a retro row restored at start is still known as one, so closing it queues nothing. A running row that is gone at
   start (its profile was removed) is dropped and the next item launches.
@@ -107,13 +114,13 @@ manager asks      ──► run_command auto-retro.retroNow { note }
 The user wants the retros batched, not run at each close: the queue runs an hour before the scheduled retro session, so
 the daily run finds every closed session already analyzed.
 
-- **Asked retros run at once.** An `asked` item launches as soon as none runs, alone, ahead of the batch: the analyst
-  reads the user's correction while it is fresh. A compaction or ask merged into a queued close or clear item makes it
-  a close or clear item, which waits for the batch.
+- **Asked retros batch too.** An `asked` item waits for its profile's batch with every other item and runs in it with
+  its note. The analyst reads the saved transcript up to the ask's `until`, so it needs no fresh context, and the run
+  shares its start-up cost with the rest of the batch.
 - **The scheduled retro** is the scheduled task (`scheduling.state`) whose prompt, trimmed, is the picked strategy's
   command up to its first space (`/wigley:retro` for `/wigley:retro auto {sessions} --request {request}`). Of several, an
   active one wins over a paused one, then the soonest next run, then the lowest id.
-- **Held.** With no such task, or with it paused, the batch is held: every non-asked item stays queued, and
+- **Held.** With no such task, or with it paused, the batch is held: every item, asked ones included, stays queued, and
   `retro batch held: <reason>` is logged once per reason while an item waits. The reasons are `no scheduled task runs
   <word>` (`<word>` is the strategy command's first word), `the scheduled retro "<name>" is paused` and `the
   scheduled retro "<name>" has no next run`. Pausing the scheduled retro pauses the batch; once it is resumed, the held
@@ -128,7 +135,7 @@ the daily run finds every closed session already analyzed.
   occurrence's batch time. A due batch with nothing queued marks `O` served at once. A batch time passed while the app was closed is due at the next start; one passed while the task was paused
   is due once it is resumed. A timer wakes the queue at the next batch time, and every change of `scheduling.state` or
   of the settings checks again.
-- **One run per profile.** A batch is every queued non-asked item of the head item's profile, oldest first: the run
+- **One run per profile.** A batch is every queued item of the head item's profile, oldest first: the run
   reads its transcripts from that profile's config folder. Each profile's batch is its own run, one after another.
 - **The batch's row** is titled `Retro: <n> sessions`, or by its one session's title when it holds one. Its request
   file holds one entry per batched host id.
@@ -180,6 +187,20 @@ the sweep at start of every file no queued or running item keeps. The shape is t
   carries the user's word, so the file has no `fromUser` field.
 - The version stays 1: the message fields only grew, and `fromUser`, the one field dropped, reads as false when
   absent, so a digest of either side of the change reads the file.
+
+## The run log
+
+The request file goes with its run, so `runs.jsonl` in the plugin data keeps what each run analyzed: one JSON line,
+appended once the launch's row has its host id. It is what measures the batching's saving: a run's cost comes from
+its retro row's transcript, found by `retroHostId`, and the triggers say which retros it shared that cost between.
+A failed append logs `retro run <host id> not recorded: <error>` and the run goes on.
+
+```json
+{ "at": "<launch, ISO 8601 UTC>", "retroHostId": "<retro row's host session id>", "profile": "<profile>",
+  "sessions": [{ "hostId": "<host session id>", "trigger": "close | clear | managerCompaction | asked" }] }
+```
+
+A launch that fails, or whose row is gone before it has a host id, writes no line. The file is never pruned.
 
 ## Dependency on mailbox
 
@@ -280,8 +301,9 @@ sessions seen, so the next manual retro's backfill analyzes them and its report 
   earlier build wrote is never dropped. A running entry an earlier build wrote with one `item` reads as a batch of
   that item, and a missing `served` reads as null.
 - **Batched before the scheduled retro, not run at each close** R46.7 counted 342 auto-retros a week at a median
-  $1.71, most of it each run's start-up. One run per profile per day pays it once. Asked retros keep running at once,
-  since reading a correction while it is fresh is why the command exists.
+  $1.71, most of it each run's start-up. One run per profile per day pays it once. Asked retros batch too: 34 of 38
+  finished runs from 2026-12-17 to 12-19 read one session, most of them asks, and the analyst reads a saved
+  transcript, so running one at once bought no fresher read for its own start-up cost (about $145 a week).
 - **Held while the scheduled retro is paused** The user's word: pausing the scheduled retro pauses the retros it would
   analyze, and they run once it is resumed.
 - **The batch's split is the strategy's** The app sends every batched host id in one launch; the `wigley` retro

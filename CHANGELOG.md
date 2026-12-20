@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- Auto-retro runs an asked retro (`auto-retro.retroNow`) in its profile's next daily batch with its note, instead of at once and alone, and records each launched run's sessions and triggers in `runs.jsonl` in its plugin data.
+
 ## 1.107.2 — 2026-12-19
 
 ### Fixed
