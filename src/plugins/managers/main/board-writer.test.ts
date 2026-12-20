@@ -205,8 +205,7 @@ describe('createBoardWriter', () => {
         'close',
         'managers',
         'I7',
-        '--evidence',
-        'Shipped the fix',
+        '--evidence=Shipped the fix',
         '--actor',
         'app',
         '--since-renumber',
@@ -247,14 +246,32 @@ describe('createBoardWriter', () => {
         'I7',
         '--verdict',
         'changed',
-        '--measured',
-        '2.5x',
-        '--source',
-        'metrics/x/report.md item 3',
+        '--measured=2.5x',
+        '--source=metrics/x/report.md item 3',
         '--actor',
         'app',
         '--since-renumber',
         '3',
+        '--json',
+      ],
+    },
+    {
+      case: 'verdict whose measured value starts with a dash, as one argument',
+      move: {
+        card: I7,
+        kind: 'verdict',
+        verdict: { kind: 'changed', measured: '-40%', source: '-r.md' },
+      },
+      args: [
+        'verdict',
+        'managers',
+        'I7',
+        '--verdict',
+        'changed',
+        '--measured=-40%',
+        '--source=-r.md',
+        '--actor',
+        'app',
         '--json',
       ],
     },
@@ -285,14 +302,11 @@ describe('createBoardWriter', () => {
       args: [
         'add',
         'managers',
-        '--request',
-        'install Auri 1.79.0',
-        '--title',
-        'Install Auri 1.79.0',
+        '--request=install Auri 1.79.0',
+        '--title=Install Auri 1.79.0',
         '--route',
         'follow-up',
-        '--source',
-        I7,
+        `--source=${I7}`,
         '--waits',
         'install',
         'install Auri 1.79.0',
@@ -318,7 +332,9 @@ describe('createBoardWriter', () => {
 
     await writer.write({ card: I7, kind: 'install', text });
 
-    const title = runs[0]?.[runs[0].indexOf('--title') + 1] ?? '';
+    const title =
+      runs[0]?.find((arg) => arg.startsWith('--title='))?.slice('--title='.length) ??
+      '';
     expect({
       starts: title.startsWith('Install Auri 1.79.0 from the release'),
       oneLine: !title.includes('\n') && !title.includes('  '),
@@ -577,10 +593,8 @@ describe('createBoardWriter', () => {
         [
           'capture',
           'managers',
-          '--text',
-          'hello',
-          '--source',
-          'chat:m1',
+          '--text=hello',
+          '--source=chat:m1',
           '--actor',
           'app',
           '--json',
@@ -634,7 +648,7 @@ describe('createBoardWriter', () => {
       all: [
         'update managers I7 --state in progress --actor app --json',
         'update managers I8 --state in progress --actor app --json',
-        'capture managers --text hello --source chat:m1 --actor app --json',
+        'capture managers --text=hello --source=chat:m1 --actor app --json',
       ],
     });
   });

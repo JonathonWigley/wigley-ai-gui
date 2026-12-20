@@ -66,7 +66,7 @@ mailbox's own terms.
   `note`. The app sends typed events: `worker-stopped`, `worker-ended`, `worker-stalled`, `form-handoff`,
   `review-reminder`, `stage-held`, `stage-sent-back`, `stage-released`, `role-changed`, `link-changed`, `standing-changed`, `decisions-pinned`, `domain-pending`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list`, `card-refused`, `ledger-unreadable`, `verdict-refused`. Each event kind has a typed `data` record
   (the worker's row and stage for a stop, the round id for a hand-off, the build and outcome for a build, the cards
-  for a reset list, the card and move for a refused card move, the ledger and reason for an unreadable ledger), so a check joins events by field rather than by reading text.
+  for a reset list, the card and move for a refused card move, the ledger and reason for an unreadable ledger, the entry and reasons for a refused verdict), so a check joins events by field rather than by reading text.
 - **Message.** `{ id, at, from, to, kind, subject, body, refs, important, replyTo?, forwardOf?, answerBy?, onNoAnswer?, key?, data? }`.
   `important` is the sender's mark that a message needs its recipient, or the manager a copy goes to, now.
   `subject` is the body's first line, cut to 200 characters, and is what a list shows. `refs` name files, branches,

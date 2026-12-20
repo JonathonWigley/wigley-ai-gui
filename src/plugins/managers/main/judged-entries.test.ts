@@ -67,6 +67,25 @@ describe('judgedEntriesOf', () => {
       },
     },
     {
+      case: 'none leading a reason',
+      text: result('none — no proof ran'),
+      read: { entries: [], unread: [] },
+    },
+    {
+      case: 'an id in backticks, and an em dash with no spaces',
+      text: result('`managers/I3` changed—2.5x (r.md)'),
+      read: {
+        entries: [
+          {
+            card: 'managers/I3',
+            verdict: { kind: 'changed', measured: '2.5x', source: 'r.md' },
+            text: '`managers/I3` changed—2.5x (r.md)',
+          },
+        ],
+        unread: [],
+      },
+    },
+    {
       case: 'each bad shape, read apart',
       text: result(
         'I3 confirmed — x (r.md); managers/I3 ok — x (r.md); managers/I3 confirmed x (r.md); managers/I3 confirmed — x; managers/I3 confirmed — (r.md); managers/I3 confirmed — x ()',

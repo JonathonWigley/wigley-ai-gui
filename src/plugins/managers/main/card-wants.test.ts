@@ -546,19 +546,35 @@ describe('createWantsState', () => {
     },
   );
 
-  // Breaks if the answer wait a changed or disproved verdict set is cleared as a stray, which would take the card out
-  // of Needs you before the user decides it, or if the exemption reaches another stray.
-  it('lacking_LeavesTheVerdictsAnswer', () => {
+  // Breaks if the answer wait a changed or disproved verdict set is cleared as a stray or by an ended want, or replaced
+  // by a form's answer, which would take the card out of Needs you before the user decides it, or if the exemption
+  // reaches another kind.
+  it.each<{
+    case: string;
+    card: CardId;
+    act?: (wants: WantsState) => void;
+    moves: CardMove[];
+  }>([
+    { case: 'a stray', card: B, moves: [clear(B, 'review')] },
+    { case: "a form's answer want", card: A, moves: [clear(A, 'review')] },
+    {
+      case: "an ended form's answer clear",
+      card: A,
+      act: (wants) => wants.setWaits('managerForm', A, null),
+      moves: [clear(A, 'review')],
+    },
+  ])('lacking_LeavesTheVerdictsAnswer ($case)', ({ card, act, moves }) => {
     const wants = wantsOnA();
+    act?.(wants);
     const read: ReadCard = {
-      rows: [],
+      rows: ['w'],
       waits: [
         entry('answer', 'verdict disproved: keep, re-scope or drop'),
         entry('review', 'R'),
       ],
     };
 
-    expect(wants.lacking(B, read, true)).toEqual([clear(B, 'review')]);
+    expect(wants.lacking(card, read, true)).toEqual(moves);
   });
 
   // Breaks if a pending unlink or clear is left out, or a link or waits want is taken for one.

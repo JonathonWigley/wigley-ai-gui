@@ -430,11 +430,13 @@ notes of a submitted form the same way (the "Form notes become a card" bullet in
   `openInstall(card, text)` opens the install card. `judge(managerRow, text)` records the verdicts (next).
 - **Verdicts** (`judgedEntriesOf(text)` in `judged-entries.ts`): every linked worker's `result` to its real manager,
   at the manager's first receipt, whatever its status or push, has each entry of its `Judged:` line recorded as that
-  card's verdict, before its closes go, since intake takes no verdict on a closed card. The line is `none` or entries
-  separated by `;`, each `<ledger>/I<n> confirmed|changed|disproved — <measured> (<source>)`: the source is the
+  card's verdict, its event sent before the closes, since intake takes no verdict on a closed card; a verdict whose
+  first try fails or waits on an unread ledger is retried after the close and comes back refused. The line is `none`
+  (alone or leading a reason) or entries separated by `;`, each
+  `<ledger>/I<n> confirmed|changed|disproved — <measured> (<source>)`, the id read in backticks too: the source is the
   parenthesised group that ends the entry, nested groups kept, the measured value the text between the dash (an em
-  dash, an en dash or a spaced hyphen) and it. Each entry goes through the card sync as a `verdict` event,
-  `intake verdict <ledger> <id> --verdict <kind> --measured <text> --source <text> --actor app`, the card any card on a
+  dash or an en dash, spaced or not, or a spaced hyphen) and it. Each entry goes through the card sync as a `verdict`
+  event, `intake verdict <ledger> <id> --verdict <kind> --measured=<text> --source=<text> --actor app`, the card any card on a
   listed ledger, the run's own or another. An entry that does not read, or that the tool refuses, sends the manager one
   `verdict-refused` event naming the entry and why; the result itself is never refused for it. A changed or disproved
   verdict puts the card in Needs you through the `answer` wait intake sets.
@@ -467,7 +469,8 @@ managers own: the ledgers whose domain's manager is one of its real manager rows
 listed snapshot, not only the cards the wants name. Once it has started, a read entry of one of those kinds on an owned
 ledger that no part wants is cleared like any other lacked move, so a mark an older app left on a card, or one whose
 part ended while the app was down, does not stay in Needs you. The `answer` a changed or disproved verdict sets,
-whose text starts `verdict ` (`isVerdictWaits`), is intake's and never cleared as a stray. A mark on a ledger no own
+whose text starts `verdict ` (`isVerdictWaits`), is intake's until the user decides the card: while a read shows it,
+the sync sends that card no `answer` clear, stray or pending, and no part's `answer` want, a form's included. A mark on a ledger no own
 manager owns is left alone:
 the stable and dev apps share the ledgers but not their managers, and each would clear the other's marks. A card the
 snapshot lacks, on a read ledger, reads as unread, and the sync sends every move wanted on it.
@@ -599,16 +602,21 @@ which every session's hub draws. A manager draws no workflow pane, and Skills an
   nothing in it is left out. Each card, in ledger order, is a `block-background` card with a subtle border and
   `radius-md`: a first line of the card's id (`I<n>`, the part of the card id after the ledger name) in mono
   `fg-tertiary`, then its title (its request while it has none) in body text, one line, cut with an ellipsis, the full
-  request as its tooltip, and a quiet `text-12` line under it inside the card. The groups, in order:
+  request as its tooltip, and a quiet `text-12` line under it inside the card. A card with a verdict has a verdict
+  line under its first line (a Needs you card's under its `from` line): `<kind> <day>: <measured>`, the day its local
+  `YYYY-MM-DD`, the kind word alone coloured (`confirmed` in `status-success`, `changed` in `status-warning`,
+  `disproved` in `status-error`), the rest quiet, the source the line's tooltip. The groups, in order:
   - **Needs you**: first, while the manager is held (The stop hold), a `Held messages` card with the waiting count:
     `<n> messages wait since your stop` over the quiet line `The manager takes them up once it has dealt with what
     you stopped`; the hold counts as one in the summary. Then every card that needs you, each with one warning
     tag per thing it waits on, in the tool's order of kinds, ending its first line (`Answer`, `Review`, `Input`,
     `Install`, `Pick now or backlog`, or `Unrouted` in place of an unrouted card's `Input`), a `from <manager title>`
-    line when the card came from another manager's ledger (the ledger's name when no manager row owns it), and each
+    line when the card came from another manager's ledger (the ledger's name when no manager row owns it), its verdict
+    line (below), and each
     waits text on a quiet line of its own, led by its tag's word (`Review: plan ready`) when the card waits on more than
     one thing. With no hold and no such card, a dim `Nothing needs you` line.
-  - **In progress**: every other open card, a new or routed card that waits on nothing included. Its quiet line lists each worker in its `rows` as the worker's status
+  - **In progress**: every other open card, a new or routed card that waits on nothing included. Its verdict line
+    (below) comes first, then its quiet line lists each worker in its `rows` as the worker's status
     dot, title and compact workflow chip (`L Make 4/9`, the chip's `slimBuild`, drawn through sessions'
     `drawSlimParts`, so managers never imports workflow), a click on it running `sessions.selectRow` for it.
   - Three dim folds, each left out at 0, folded at first, opened by a click (`managers.toggleHubFold`) and kept open

@@ -63,8 +63,8 @@ export interface WantsState {
   movesOf(card: CardId): CardMove[];
   // The pending unlink and clear moves of `card`.
   endsOf(card: CardId): CardMove[];
-  // With `clearsStrays`, also a clear of each held-kind entry `read` shows that no want names, apart from the answer a
-  // verdict set, which is intake's.
+  // With `clearsStrays`, also a clear of each held-kind entry `read` shows that no want names. While `read` shows the
+  // answer a verdict set, which is intake's, no answer want or answer clear is sent.
   lacking(
     card: CardId,
     read: ReadCard | undefined,
@@ -307,6 +307,10 @@ export function createWantsState(log: PluginLog): WantsState {
       }
       const wanted = wantedOf(card);
       const pending = clears.get(card) ?? [];
+      // The answer a verdict set is intake's until the user decides the card: no want, pending clear or stray takes
+      // its place.
+      const isVerdictsAnswer = (kind: HeldWaitsKind): boolean =>
+        kind === 'answer' && read.waits.some(isVerdictWaits);
       const strays = read.waits
         .filter((entry) => !isVerdictWaits(entry))
         .map(({ kind }) => kind)
@@ -318,7 +322,9 @@ export function createWantsState(log: PluginLog): WantsState {
             !pending.includes(kind),
         );
       const lackedClears = [
-        ...pending.filter((kind) => readHoldsKind(read, kind)),
+        ...pending.filter(
+          (kind) => readHoldsKind(read, kind) && !isVerdictsAnswer(kind),
+        ),
         ...new Set(strays),
       ];
       return [
@@ -329,7 +335,9 @@ export function createWantsState(log: PluginLog): WantsState {
           .filter((row) => read.rows.includes(row))
           .map((row): CardMove => ({ card, kind: 'unlink', row })),
         ...wanted
-          .filter((want) => !readHoldsWant(read, want))
+          .filter(
+            (want) => !readHoldsWant(read, want) && !isVerdictsAnswer(want.kind),
+          )
           .map((want) => waitsMove(card, want)),
         ...lackedClears.map((kind): CardMove => ({
           card,

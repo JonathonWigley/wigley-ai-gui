@@ -294,6 +294,11 @@ async function started(setup: Setup) {
   await flush();
 }
 
+// A confirmed verdict event on `card`.
+function verdictOn(card: CardId, measured: string, source: string): CardEvent {
+  return { card, kind: 'verdict', verdict: { kind: 'confirmed', measured, source } };
+}
+
 describe('createCardSync', () => {
   // Breaks if a want change or an event writes before the wiring's restore and first reconcile are done, the start sends
   // anything ahead of the first read, or a waiting event goes out ahead of that read's wants.
@@ -1000,6 +1005,48 @@ describe('createCardSync', () => {
       tries: [[firstTry(refused(A), true)]],
       writes: [{ card: A, kind: 'install', text: 'install Auri 1.79.0' }],
       sends: [refusal(A, 'open an install card')],
+    },
+    {
+      case: 'a refused verdict is logged, its refusal left to its sender',
+      event: verdictOn(A, '2x', 'r.md'),
+      script: [refused(A)],
+      tries: [[firstTry(refused(A), true)]],
+      writes: [verdictOn(A, '2x', 'r.md')],
+      logs: [`card sync: verdict on ${A} refused: ${REASONS[0]}`],
+    },
+    {
+      case: 'a second verdict with another measured value is its own event',
+      event: verdictOn(A, '2x', 'r.md'),
+      script: [notYet(A), written(A), written(A)],
+      second: verdictOn(A, '3x', 'r.md'),
+      after: ({ read }) => read({ [A]: shown(A, { updated: 't1' }) }),
+      tries: [
+        [firstTry(notYet(A), false), laterTry(written(A), true)],
+        [firstTry(written(A), true)],
+      ],
+      writes: [
+        verdictOn(A, '2x', 'r.md'),
+        verdictOn(A, '3x', 'r.md'),
+        verdictOn(A, '2x', 'r.md'),
+      ],
+      logs: [`card sync: verdict on ${A} later written`],
+    },
+    {
+      case: 'a second verdict with another source is its own event',
+      event: verdictOn(A, '2x', 'r.md'),
+      script: [notYet(A), written(A), written(A)],
+      second: verdictOn(A, '2x', 's.md'),
+      after: ({ read }) => read({ [A]: shown(A, { updated: 't1' }) }),
+      tries: [
+        [firstTry(notYet(A), false), laterTry(written(A), true)],
+        [firstTry(written(A), true)],
+      ],
+      writes: [
+        verdictOn(A, '2x', 'r.md'),
+        verdictOn(A, '2x', 's.md'),
+        verdictOn(A, '2x', 'r.md'),
+      ],
+      logs: [`card sync: verdict on ${A} later written`],
     },
     {
       case: 'a refused start is logged',

@@ -1596,8 +1596,7 @@ const closeArgs = (id: string, evidence: string) => [
   'close',
   'docs',
   id,
-  '--evidence',
-  evidence,
+  `--evidence=${evidence}`,
   '--actor',
   'app',
   ...writeTail(0),
@@ -1606,14 +1605,11 @@ const closeArgs = (id: string, evidence: string) => [
 const installArgs = (text: string, title: string) => [
   'add',
   'docs',
-  '--request',
-  text,
-  '--title',
-  title,
+  `--request=${text}`,
+  `--title=${title}`,
   '--route',
   'follow-up',
-  '--source',
-  CARD,
+  `--source=${CARD}`,
   '--waits',
   'install',
   text,
@@ -1716,6 +1712,21 @@ function finalResult(status: string, youNeedTo: string): string {
 const RESULT_TEXT = finalResult('done — Fixed the login.', 'nothing');
 const INSTALL_TEXT = finalResult('done — Fixed the login.', 'install the app');
 const PARTIAL_TEXT = finalResult('partial — Fixed half the login.', 'nothing');
+const JUDGED_LINE = 'Judged: docs/I1 confirmed — 12 of 12 runs (r.md)';
+const JUDGED_TEXT = RESULT_TEXT.replace('Judged: none', JUDGED_LINE);
+const PARTIAL_JUDGED_TEXT = PARTIAL_TEXT.replace('Judged: none', JUDGED_LINE);
+const VERDICT_I1 = [
+  'verdict',
+  'docs',
+  'I1',
+  '--verdict',
+  'confirmed',
+  '--measured=12 of 12 runs',
+  '--source=r.md',
+  '--actor',
+  'app',
+  ...writeTail(0),
+];
 const BLOCKED_TEXT = finalResult(
   'blocked — The login server is down.',
   'nothing',
@@ -5941,6 +5952,34 @@ describe('managersMainPart', () => {
       writes: [RELINK_W, closeArgs('I1', RESULT_TEXT)],
     },
     {
+      given: "a pushed result's first receipt with a Judged entry",
+      outcomes: [
+        [VERDICT_I1, 'written'],
+        [closeArgs('I1', JUDGED_TEXT), 'written'],
+      ],
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', JUDGED_TEXT, [receiptOf('delivered', 5)]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [VERDICT_I1, RELINK_W, closeArgs('I1', JUDGED_TEXT)],
+    },
+    {
+      given: "a partial result's first receipt with a Judged entry",
+      outcomes: [[VERDICT_I1, 'written']],
+      act: async (part) => {
+        part.setMail(
+          resultMail('w', 'm', PARTIAL_JUDGED_TEXT, [
+            receiptOf('delivered', 5),
+          ]),
+        );
+        await part.emit('mailbox.receipt', receiptOf('delivered', 5));
+      },
+      writes: [VERDICT_I1],
+      lines: [LEFT_OPEN_LINE],
+    },
+    {
       given:
         'a pushed result whose ledger shows the worker on another open card',
       items: [HAND_LINKED_I2],
@@ -6472,10 +6511,8 @@ describe('managersMainPart', () => {
         [
           'capture',
           'docs',
-          '--text',
-          'Ship the docs',
-          '--source',
-          expect.stringMatching(/^chat:m@/),
+          '--text=Ship the docs',
+          expect.stringMatching(/^--source=chat:m@/),
           '--actor',
           'app',
           '--json',

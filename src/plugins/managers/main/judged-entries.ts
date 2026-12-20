@@ -30,10 +30,13 @@ const NONE: JudgedRead = { entries: [], unread: [] };
 const DASH = /^\s*(?:—|–|-\s)\s*/;
 const SHAPE = `<ledger>/I<n> ${VERDICT_KINDS.join('|')} — <measured> (<source>)`;
 
-// The entries of the result's `Judged:` line, separated by `;`: none for no line, an empty one or `none`.
+// `none` alone or leading a reason (`none — no proof ran`), but not a ledger named `none`.
+const NONE_LINE = /^none(?![\w/-])/i;
+
+// The entries of the result's `Judged:` line, separated by `;`: none for no line, an empty one or one led by `none`.
 export function judgedEntriesOf(text: string): JudgedRead {
   const line = finalResultFields(text).get('Judged:');
-  if (line === undefined || line === '' || /^none\.?$/i.test(line)) {
+  if (line === undefined || line === '' || NONE_LINE.test(line)) {
     return NONE;
   }
   const entries: JudgedEntry[] = [];
@@ -53,16 +56,19 @@ export function judgedEntriesOf(text: string): JudgedRead {
   return { entries, unread };
 }
 
-// The entry, or why it does not read.
+// The entry, or why it does not read. The id may sit in backticks, and the word may meet its dash with no space.
 function readEntry(text: string): JudgedEntry | string {
-  const [card = '', word = ''] = text.split(/\s+/, 2);
+  const written = /^\S*/.exec(text)?.[0] ?? '';
+  const card = written.replace(/^`(.*)`$/, '$1');
   if (cardRefOf(card) === null) {
     return `"${card}" is no card id (${SHAPE})`;
   }
+  const after = text.slice(written.length).trimStart();
+  const word = /^[^\s—–]*/.exec(after)?.[0] ?? '';
   if (!isVerdictKind(word)) {
     return `"${word}" is not ${VERDICT_KINDS.join(', ')} (${SHAPE})`;
   }
-  const rest = text.slice(card.length).trimStart().slice(word.length);
+  const rest = after.slice(word.length);
   const dash = DASH.exec(rest);
   if (dash === null) {
     return `no dash after "${word}" (${SHAPE})`;

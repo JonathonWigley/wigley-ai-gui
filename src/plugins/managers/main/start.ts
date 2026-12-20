@@ -1894,8 +1894,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     // A linked worker's `result` to its real manager, at the manager's first receipt of it, records the verdicts its
     // `Judged:` line holds, whatever its status or push, and closes its cards, launch and ledger links both, when the
-    // result is done, owes the user nothing beyond installs, and is pushed. The verdicts go first, since intake takes no
-    // verdict on a closed card.
+    // result is done, owes the user nothing beyond installs, and is pushed. The verdicts are sent first, since intake takes
+    // no verdict on a closed card; one whose first try fails or waits on its ledger is retried after the close, and its
+    // refusal reaches the manager.
     const resultHeard = async (receipt: Receipt): Promise<void> => {
       const managerRow = receipt.rowId;
       const isManagersOwnReceipt =
