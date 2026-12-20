@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.114.0 — 2026-12-20
+
 ### Changed
 
 - A manager now shows each standing instruction to the user on a change card and records it only once the user approves; handing over and taking over show unrecorded ones on a change card the same way.
