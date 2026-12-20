@@ -10,8 +10,10 @@ import {
 import { sendEvent } from './send-event';
 
 const HEADING = 'Decisions in force';
-const LEAD_LINE =
-  'Decisions in force after the compaction, as `decision show <domain> --brief` prints them now:';
+// The event's first line, after a compaction or a restart.
+function leadLine(after: 'compaction' | 'restart'): string {
+  return `Decisions in force after the ${after}, as \`decision show <domain> --brief\` prints them now:`;
+}
 
 // The block of a domain's decisions in force, headed `Decisions in force (<domain>)`.
 export const decisionsBlock = headedBlock(HEADING);
@@ -49,10 +51,12 @@ export interface DecisionPinsDeps {
 // one not read a line telling the manager to run `decision show` itself. The event leads the row's next turn, and is
 // sent `important` for a compaction other than the app's own inside a turn of the row, between `turnStarted` and
 // `turnFinished`, so that turn reads it; an app compaction runs only on an idle process, and its pin waits for the next
-// turn rather than waking the row. A refusal is logged and not sent again. `forget` drops the row's turn state: a
-// closed row, or one whose process ended.
+// turn rather than waking the row. `restarted` sends the same event, for the next turn, at a restart that loaded no
+// rules by a compaction. A refusal is logged and not sent again. `forget` drops the row's turn state: a closed row, or
+// one whose process ended.
 export function createDecisionPins(deps: DecisionPinsDeps): {
   compacted(rowId: string, trigger: CompactionTrigger): void;
+  restarted(rowId: string): void;
   turnStarted(rowId: string): void;
   turnFinished(rowId: string): void;
   forget(rowId: string): void;
@@ -71,25 +75,36 @@ export function createDecisionPins(deps: DecisionPinsDeps): {
       : `${HEADING} (${domain}): not read; run decision show ${domain}.`;
   };
 
+  const pin = (
+    rowId: string,
+    after: 'compaction' | 'restart',
+    isImportant: boolean,
+  ): void => {
+    const domains = deps.domainsOf(rowId);
+    const isPinned =
+      deps.isManager(rowId) && deps.processRuns(rowId) && domains.length > 0;
+    if (!isPinned) {
+      return;
+    }
+    const title = deps.title(rowId);
+    log(`decisions pinned: ${title}`);
+    sendEvent(
+      deps.mailbox,
+      rowId,
+      [leadLine(after), ...domains.map(domainSection)].join('\n\n'),
+      { kind: 'decisions-pinned', domains },
+      (reason) => log(`decisions not pinned to ${title}: ${reason}`),
+      undefined,
+      isImportant,
+    );
+  };
+
   return {
     compacted(rowId, trigger) {
-      const domains = deps.domainsOf(rowId);
-      const isPinned =
-        deps.isManager(rowId) && deps.processRuns(rowId) && domains.length > 0;
-      if (!isPinned) {
-        return;
-      }
-      const title = deps.title(rowId);
-      log(`decisions pinned: ${title}`);
-      sendEvent(
-        deps.mailbox,
-        rowId,
-        [LEAD_LINE, ...domains.map(domainSection)].join('\n\n'),
-        { kind: 'decisions-pinned', domains },
-        (reason) => log(`decisions not pinned to ${title}: ${reason}`),
-        undefined,
-        trigger !== 'app' && inTurn.has(rowId),
-      );
+      pin(rowId, 'compaction', trigger !== 'app' && inTurn.has(rowId));
+    },
+    restarted(rowId) {
+      pin(rowId, 'restart', false);
     },
     turnStarted(rowId) {
       inTurn.add(rowId);

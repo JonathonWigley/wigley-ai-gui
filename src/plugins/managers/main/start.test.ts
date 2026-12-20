@@ -955,7 +955,8 @@ async function startPart(options: PartOptions = {}) {
       }
       const texts = readers
         .map((read) => read(row))
-        .filter((text) => text !== null);
+        .filter((text) => text !== null)
+        .flatMap((text) => (typeof text === 'string' ? [text] : text));
       if (!attached) {
         harness.emit('chat.processStarted', { sessionId: row.rowId });
       }

@@ -840,6 +840,9 @@ export type HistoryLoad =
 // send an agent's command run started.
 // `turnInterrupted`: the user's interrupt of the row's running turn, before
 // the harness hears it.
+// `sessionRestarted`: the row's restart finished, its process running;
+// `compacted` is true when a compaction loaded the current pinned blocks, false
+// when it ran none or its compaction failed, so the next turn carries them.
 // `unblocked`: the row's `blocked` ended with no turn of its own, at its reset
 // time or a sign-in to its profile. Every other end of it comes with a
 // `userSent`, a `contextReset` or a turn.
@@ -895,6 +898,7 @@ export interface ChatMainEvents extends EventShape {
   typedSent: { sessionId: string; text: string; images: number };
   turnInterrupted: { sessionId: string };
   unblocked: { sessionId: string };
+  sessionRestarted: { sessionId: string; compacted: boolean };
   sessionArchived: { hostSessionId: string; archived: boolean };
   messageSent: { sessionId: string; entryId: string };
   turnStarted: { sessionId: string; turn: number };
@@ -1095,11 +1099,15 @@ export interface ChatMainExports {
   addInstructions(text: string): Disposable;
   // Asked at each of a row's process starts — a launch, a resume or relaunch, a `/clear` and a Clear & make
   // included — for text that row carries to its harness, after the global `addInstructions` texts and before
-  // the row's own. `startedBy` is the launching row during a launch's first start, else null. A reader that
-  // throws is logged and counts as null. A running process keeps what it started with. Disposing it leaves
+  // the row's own: one block, or a list of separate blocks, which the changed-pins note a resumed or compacted
+  // conversation gets compares one by one. `startedBy` is the launching row during a launch's first start, else
+  // null. A reader that throws is logged and counts as null. A running process keeps what it started with. Disposing it leaves
   // later starts without it.
   addRowInstructions(
-    read: (row: { rowId: string; startedBy: string | null }) => string | null,
+    read: (row: {
+      rowId: string;
+      startedBy: string | null;
+    }) => string | readonly string[] | null,
   ): Disposable;
   // Hears each `addInstructions` and `addRowInstructions` registration and
   // each disposal of one, so a prepared run can be prepared again with the
@@ -1141,6 +1149,14 @@ export interface ChatMainExports {
   // running process keeps what it started with. Disposing the handle removes the
   // reader.
   addIdleCompactThreshold(read: () => number | null): Disposable;
+  // A restart compacts its row once the new process is idle when any gate
+  // still registered returns true for it; otherwise it compacts nothing, and
+  // the row's next turn carries the pinned blocks that changed since its
+  // conversation's system prompt was written. A gate that throws is logged
+  // and counts as false. Disposing the handle removes the gate.
+  addRestartCompactGate(
+    gate: (row: { rowId: string; hostSessionId: string }) => boolean,
+  ): Disposable;
   // Compacts an idle session chat holds (trigger `app`), its dock showing
   // `reason` from the call until the compaction ends; messages sent meanwhile
   // queue behind it, and a working stretch that ran only it raises no

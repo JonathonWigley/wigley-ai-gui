@@ -6,6 +6,14 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- `/restart` and `/restart-all` compact a session only when its context is above the auto-compact threshold (`auto-compact.minTokens`); any other restart posts the pinned rules that changed at the head of the session's next turn, and a manager also gets its decisions in force. A failed compaction no longer reads as a failed restart: the notice says the restart finished and the changed rules go with the next message.
+
+### Fixed
+
+- A stopped session woken by a new message, or one compacted after its rules changed, now gets the pinned rules that changed since its conversation began, at the head of its next turn; a resumed Claude process otherwise kept its first system prompt.
+
 ## 1.108.1 — 2026-12-19
 
 ### Fixed

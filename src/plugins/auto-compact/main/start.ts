@@ -18,6 +18,7 @@ import { registerDemoSteps } from './demo-steps';
 import {
   compactionDeadlineMs,
   type LatestUsage,
+  restartCompacts,
   sendGateVerdict,
   withAgentEvent,
 } from './send-gate';
@@ -30,8 +31,9 @@ type AutoCompactApi = MainApi<
 >;
 
 // Folds `chat.agentEvent` into each host session's last main usage, and gives
-// chat a send gate over it and the threshold for the harness's own idle
-// compaction. Both read `minTokens` at each ask, so a settings change applies at
+// chat a send gate over it, the threshold for the harness's own idle
+// compaction, and a restart gate that compacts a restarted session above the
+// same threshold. Both read `minTokens` at each ask, so a settings change applies at
 // the next send or process start. It also compacts a session waiting on its
 // subagents through chat's `compact`, asked at each `workflow.flows` change and
 // each `chat.turnFinished`: the flow's turn end folds after chat's idle, and an
@@ -97,6 +99,12 @@ export const autoCompactMainPart: MainPart<typeof autoCompactManifest> = {
       const { minTokens } = api.settings();
       return minTokens > 0 ? minTokens : null;
     });
+    chat.addRestartCompactGate(({ hostSessionId }) =>
+      restartCompacts(
+        latest.get(hostSessionId) ?? null,
+        api.settings().minTokens,
+      ),
+    );
     registerDemoSteps(api.services, {
       chat,
       onTurnFinished: (listener) =>

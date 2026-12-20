@@ -658,8 +658,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     // A manager row carries the app's manager rules at each process start, after its role's own rules, then the
     // standing instructions of each node on its domains' chains, root first, which `standingNotes` records as what the
-    // row was given, then the domain pending note while no domain charter names it; a row the published state does not
-    // hold yet has no domain.
+    // row was given, then the domain pending note while no domain charter names it, each its own block so a resumed
+    // row's changed-pins note carries only the blocks that changed; a row the published state does not hold yet has no
+    // domain.
     const managerRulesInstructions = chat.addRowInstructions(({ rowId }) => {
       if (!isManagerRole(rowId)) {
         return null;
@@ -677,7 +678,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         ...nodes.map(({ text }) => text),
         isDomainPending(rowId) ? domainPendingNote(titleOf(rowId)) : null,
       ].filter((text) => text !== null);
-      return texts.length === 0 ? null : texts.join('\n\n');
+      return texts.length === 0 ? null : texts;
     });
 
     // Every real manager's row is chat-only; `publish` re-asks each row.
@@ -2015,6 +2016,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         if (event.type === 'compactionEnded' && event.outcome === 'done') {
           decisionPins.compacted(sessionId, event.trigger);
         }
+      }
+    });
+    // A restart that loaded no rules by a compaction gets the decisions in force as a finished compaction does.
+    api.events.on('chat.sessionRestarted', ({ sessionId, compacted }) => {
+      if (!compacted) {
+        decisionPins.restarted(sessionId);
       }
     });
     // Claude Code runs Stop hooks before the turn's result line, so the completion check, the stop gate, the route gate

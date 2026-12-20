@@ -9,6 +9,7 @@ import { isJsonObject } from '../../../shared/json';
 import { type SessionTitles, TITLE_SOURCES } from '../../sessions/contract';
 import { carriesMail } from '../contract';
 import { UNRECORDED_HARNESS_ID } from './lookups';
+import { isRowPins, NO_PINS, type RowPins } from './row-pins';
 
 export const OPEN_SESSIONS_FILE = 'open-sessions.json';
 
@@ -87,6 +88,11 @@ export interface SavedSession {
   // from before it blocks nothing. Null for never, and in a file written
   // without it.
   unblockedAt: number | null;
+  // The pinned blocks the row's conversation holds, the ones its last process
+  // start passed, and whether its next turn compares them (`row-pins.ts`). A
+  // file written without it reads as NO_PINS, so the first resume carries
+  // every current block.
+  pins: RowPins;
 }
 
 // The titles of a session that has none.
@@ -119,7 +125,8 @@ type LaterSavedField =
   | 'instructions'
   | 'typed'
   | 'owner'
-  | 'unblockedAt';
+  | 'unblockedAt'
+  | 'pins';
 
 type StoredSession = Omit<SavedSession, LaterSavedField> &
   Partial<Pick<SavedSession, LaterSavedField>>;
@@ -296,7 +303,8 @@ function isStoredSession(value: unknown): value is StoredSession {
     isOptionalId(value.owner) &&
     (value.unblockedAt === undefined ||
       value.unblockedAt === null ||
-      typeof value.unblockedAt === 'number')
+      typeof value.unblockedAt === 'number') &&
+    (value.pins === undefined || isRowPins(value.pins))
   );
 }
 
@@ -362,6 +370,7 @@ function parseSavedSessions(text: string, log: PluginLog): SavedSessions {
       typed: stored.typed ?? [],
       owner: stored.owner ?? null,
       unblockedAt: stored.unblockedAt ?? null,
+      pins: stored.pins ?? NO_PINS,
     })),
     selectedHostSessionId,
   };

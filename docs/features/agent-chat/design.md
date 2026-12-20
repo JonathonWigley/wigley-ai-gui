@@ -606,12 +606,22 @@ interview on 2026-10-23; this file is the record of both.
   Claude: Claude's own clear (measured on 2.1.314) keeps the same process, so its plugins and settings stay as loaded,
   and it moves the conversation to a new session id the row would not follow.
 - **Restart**: `/restart` (registered by the page's `restart-command.ts`, calling chat's `restart` channel call) starts
-  the row's process again on the same conversation and then compacts it, so the session loads the current pinned
-  rules (`addRowInstructions`), role settings, plugins, skills, MCP servers and settings. A resume alone keeps the
-  system prompt of the conversation's first start, from the `prompt_snapshot` Claude Code stores in the transcript;
-  a compaction on the resumed process takes the new text, and over stream-json the same process follows it from
-  then on (R36.1, R36.2, R36.4). Only the user runs it: it has no palette command,
-  menu item or agent tool. It works on every row, a manager's or a worker's.
+  the row's process again on the same conversation, so the session loads the current role settings, plugins,
+  skills, MCP servers and settings, and the current pinned rules (`addRowInstructions`) reach it by a compaction or
+  by the changed-pins note. A resume alone keeps the system prompt of the conversation's first start, from the
+  `prompt_snapshot` Claude Code stores in the transcript; a compaction on the resumed process takes the new text,
+  and over stream-json the same process follows it from then on (R36.1, R36.2, R36.4). Only the user runs it: it has
+  no palette command, menu item or agent tool. It works on every row, a manager's or a worker's.
+- **Changed pins**: each row keeps the pinned blocks its conversation holds (`row-pins.ts`, saved with the row): a
+  start on a new conversation holds what it passed; a resumed start keeps what the conversation held and marks the
+  row due; a finished compaction holds what the running process started with and marks it due. While due, chat's own
+  send prefix, read before every `addSendPrefix` reader, compares the held blocks with the current ones (one
+  block per global text, role rules, row-reader text or list item, and own text) and leads the next turn with the
+  note `Pinned instructions changed since your system prompt was written`, carrying each current block the
+  conversation lacks and a `No longer in force` line naming the first line of each held block gone. Once a turn
+  takes it in, the conversation holds the current blocks and the row is due no more; a returned note stays due. A
+  row saved without them holds unknown blocks, so its first due turn gets every current block. This covers every
+  resume, a resting row woken by a send included, not only `/restart`.
   - **When**: typed while the row is busy, it waits, and runs at the row's next idle point at which nothing keeps
     the row busy, before any queued message. Busy is a turn or a compaction running or asked for, an attach or a
     resting start running, a written message the process has not taken in yet, background work (subagents, tasks)
@@ -633,10 +643,15 @@ interview on 2026-10-23; this file is the record of both.
     clear pending, or nothing sent yet) shows `Nothing to restart: this session's next start loads the current rules`.
   - **Steps**: the old process is ended and its end awaited, so two processes never write one transcript; the roles
     are read again; the process starts with the row's host id as a resume, with the row's mode and the model and
-    effort the user picked; then, at the new process's first idle, chat starts an app compaction with the reason
-    `Restart: loading current rules`. When the compaction ends done, the row shows the info notice `Session
-    restarted: current rules loaded`. Messages written that the old process never took in return to the box. Chat
-    logs `session <id> restarted` as the restart starts.
+    effort the user picked; then, at the new process's first idle, chat asks the `addRestartCompactGate` gates.
+    When one answers true (auto-compact's, for a context above its `minTokens`), chat starts an app compaction with
+    the reason `Restart: loading current rules`, and when it ends done the row shows the info notice `Session
+    restarted: current rules loaded`. When none does, the restart ends there with the info notice `Session
+    restarted: rule changes go with your next message`, or `Session restarted: rules already current` when no
+    pinned block changed, and the queue's first message goes. Each end emits `sessionRestarted` with `compacted`,
+    on which managers sends a manager row the decisions in force when no compaction loaded the rules. Messages
+    written that the old process never took in return to the box. Chat logs `session <id> restarted` as the
+    restart starts and `session <id> restart ended (compaction <outcome or none>)` as it ends.
   - **One continuous process**: the row's `running` stays true across the swap, and the old process's events are no
     longer live: its exit fires no `processEnded`, shows no exit notice and raises no turn-finished mark, and its
     `sessionEnded` reaches no listener, though the host id is the same. So the forms review hold keeps a manager's
@@ -648,15 +663,16 @@ interview on 2026-10-23; this file is the record of both.
     reach listeners, since no process goes on with the host id; one already passed over is not sent again, as the
     idle swap leaves listeners nothing open.
   - **Writes and refusals**: a restart blocks writes only while its new process starts, from its start until its
-    compaction begins: a send then queues and nothing writes, and `clear` and `compact` are refused. A restart
+    compaction begins or it ends without one: a send then queues and nothing writes, and `clear` and `compact` are refused. A restart
     waiting blocks neither, though no queued message goes ahead of it at an idle point unless background work
     or a card keeps it waiting.
   - **Failure**: a start that throws leaves the row resting with the error notice `Restart failed: <reason>`, sends
     `sessionRested` with the reason, and, for a row that was running, fires `processEnded` as a `crash` carrying
-    the reason (code null), so the job runner, session log and factory hear the end; a
-    compaction that ends other than done shows `Restarted, but the compaction failed: the old rules are still
-    loaded (<outcome>)`. A compaction that does not start shows the same notice with `(not started)`, and chat then
-    writes the queue's first message at once, unless an interrupt holds the queue.
+    the reason (code null), so the job runner, session log and factory hear the end. A compaction that ends other
+    than done, or does not start (`not started`), still counts as a finished restart: the info notice reads
+    `Session restarted. The compaction failed (<outcome>), so rule changes go with your next message`, or `…;
+    rules already current` when no pinned block changed, and the changed-pins note carries the rules. A compaction
+    that does not start then writes the queue's first message at once, unless an interrupt holds the queue.
 - **Sign-in identity**: main runs one sign-in at a time. The page names each sign-in by an id it picks, since the
   sign-in's link can reach the page before `logIn` answers; the link, the end, the code and the cancel all carry it,
   and the dialog ignores a message for any other id. A cancel stops the sign-in at once, so another may start, and

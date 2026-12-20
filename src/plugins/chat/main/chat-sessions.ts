@@ -104,6 +104,14 @@ import {
   type SavedSessions,
 } from './open-sessions';
 import type { RecentFolders } from './recent-folders';
+import {
+  NO_PINS,
+  pinsAtCompaction,
+  pinsAtStart,
+  pinsChangedNote,
+  pinsTaken,
+  type RowPins,
+} from './row-pins';
 import type { ResolvedRole, RoleCatalog } from './roles';
 import type { ToolCallers } from './tool-callers';
 import { blockNoticeText, createBlockResets, isResetOver } from './turn-blocks';
@@ -179,7 +187,16 @@ export interface InstructionsRow {
   startedBy: string | null;
 }
 
-export type RowInstructionsReader = (row: InstructionsRow) => string | null;
+// A reader's text for a row: one block, separate blocks, or null for none.
+export type RowInstructions = string | readonly string[] | null;
+
+export type RowInstructionsReader = (row: InstructionsRow) => RowInstructions;
+
+// What a restart compaction gate reads about a restarted row.
+export type RestartCompactGate = (row: {
+  rowId: string;
+  hostSessionId: string;
+}) => boolean;
 
 export type SendPrefixReader = (row: { rowId: string }) => SendPrefix | null;
 
@@ -616,8 +633,9 @@ export interface ChatSessions {
   // Registers `read`, asked at every process start from now on for the
   // starting row's text, in registration order after the `addInstructions`
   // texts and before the row's own; `startedBy` is the launching row while the
-  // launch's first start has not yet opened. A reader that throws is logged
-  // and counts as null. Disposing the registration drops it from later starts;
+  // launch's first start has not yet opened. A list's texts are separate
+  // blocks, which a conversation's changed-pins note compares one by one. A
+  // reader that throws is logged and counts as null. Disposing the registration drops it from later starts;
   // a second dispose does nothing.
   addRowInstructions(read: RowInstructionsReader): Disposable;
   // Calls `listener` after each `addInstructions` or `addRowInstructions`
@@ -651,6 +669,11 @@ export interface ChatSessions {
   // throws, which is logged. Its handle removes only this registration; a second
   // `dispose` does nothing.
   addIdleCompactThreshold(read: () => number | null): Disposable;
+  // Registers `gate`; a restart compacts its row once the new process is idle
+  // when any gate still registered returns true, and a gate that throws is
+  // logged and counts as false. Its handle removes only this registration; a
+  // second `dispose` does nothing.
+  addRestartCompactGate(gate: RestartCompactGate): Disposable;
   // Starts an app compaction in an idle session chat holds, its process
   // running, with no compaction running and no hold up; the session's
   // `compaction` shows `reason` from now until the compaction ends, and a
@@ -954,6 +977,10 @@ interface HeldSession {
   // When `unblock` last ended the row's block, epoch ms: a replayed refusal
   // from before it blocks nothing. Saved with the row.
   unblockedAt: number | null;
+  // The pinned blocks the row's conversation holds, the ones its last process
+  // start passed, and whether its next turn compares them with the current
+  // ones (`row-pins.ts`). Saved with the row.
+  pins: RowPins;
   // A process start records the row's folder in the recent folders; false for
   // a row started from a project, whose folder the Project step already offers,
   // and for an ephemeral row.
@@ -1037,8 +1064,37 @@ const RESTART_DROPPED_TEXT =
 
 // The error notice of a restart whose compaction ended `reason`, or did not
 // start.
-function restartCompactionFailedText(reason: string): string {
-  return `Restarted, but the compaction failed: the old rules are still loaded (${reason})`;
+type CompactionOutcome = Extract<
+  AgentEvent,
+  { type: 'compactionEnded' }
+>['outcome'];
+
+// The info notice of a finished restart: `compaction` is how its compaction
+// ended, 'not started' when it could not start one, and null when it ran none;
+// `hasPinChanges` whether the next turn carries changed pinned blocks.
+export function restartedText(
+  compaction: CompactionOutcome | 'not started' | null,
+  hasPinChanges: boolean,
+): string {
+  if (compaction === 'done') {
+    return RESTARTED_TEXT;
+  }
+  if (compaction === null) {
+    return hasPinChanges
+      ? 'Session restarted: rule changes go with your next message'
+      : 'Session restarted: rules already current';
+  }
+  return hasPinChanges
+    ? `Session restarted. The compaction failed (${compaction}), so rule changes go with your next message`
+    : `Session restarted. The compaction failed (${compaction}); rules already current`;
+}
+
+// A row reader's text as blocks.
+function blocksOf(text: RowInstructions): readonly string[] {
+  if (text === null) {
+    return [];
+  }
+  return typeof text === 'string' ? [text] : text;
 }
 
 // The notice a row waiting on the harness labelled `harnessLabel` shows.
@@ -1220,6 +1276,7 @@ function adoptedRecordOf(
     typed: [],
     owner: run.owner,
     unblockedAt: null,
+    pins: NO_PINS,
   };
 }
 
@@ -1376,6 +1433,7 @@ function savedSessionOf(
     typed: [...session.typed],
     owner: session.owner,
     unblockedAt: session.unblockedAt,
+    pins: session.pins,
   };
 }
 
@@ -1527,8 +1585,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }>();
   // One object per `addSendGate` call, in registration order.
   const sendGateRegistrations = new Set<{ gate: SendGate }>();
-  // One object per `addSendPrefix` call, in registration order.
-  const sendPrefixReaders = new Set<{ read: SendPrefixReader }>();
+  // Chat's own changed-pins reader first, then one object per `addSendPrefix`
+  // call, in registration order.
+  const sendPrefixReaders = new Set<{ read: SendPrefixReader }>([
+    { read: ({ rowId }) => pinsPrefixOf(rowId) },
+  ]);
+  // One object per `addRestartCompactGate` call still registered.
+  const restartCompactGates = new Set<{ gate: RestartCompactGate }>();
   // One object per `addChatOnly` call still registered.
   const chatOnlyReaders = new Set<{ read: ChatOnlyReader }>();
   // One object per `addIdleCompactThreshold` call, in registration order.
@@ -2399,8 +2462,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     if (releasedId !== null) {
       log(`held message ${releasedId} released in ${sessionId} (${outcome})`);
     }
+    if (!isReplaying && outcome === 'done') {
+      session.pins = pinsAtCompaction(session.pins);
+      save();
+    }
     if (isRestartCompaction && !isReplaying) {
-      endRestartCompaction(session, outcome);
+      finishRestart(session, outcome);
     }
     const writesNext =
       !isReplaying &&
@@ -3055,6 +3122,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       typed: readonly string[];
       owner: string | null;
       unblockedAt: number | null;
+      pins: RowPins;
       recordsRecentFolder: boolean;
       ephemeral: boolean;
     },
@@ -3201,6 +3269,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       typed: [...opening.typed],
       owner,
       unblockedAt: opening.unblockedAt,
+      pins: opening.pins,
       recordsRecentFolder: opening.recordsRecentFolder,
       ephemeral: opening.ephemeral,
     };
@@ -3571,6 +3640,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.forgottenEntryIds.clear();
     session.hostIdRefusal = null;
     const role = startRoleOf(session.role, true);
+    const instructions = currentInstructions(session, role);
     const process = harness.start(
       {
         processId: session.processId,
@@ -3579,7 +3649,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         projectDir,
         profileDir,
         controls: session.launchControls,
-        instructions: currentInstructions(session, role),
+        instructions,
         idleCompactMinTokens: currentIdleCompactMinTokens(sessionId),
         rowId: sessionId,
         permissions: session.permissions,
@@ -3596,6 +3666,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     );
     started.process = process;
     session.process = process;
+    session.pins = pinsAtStart(session.pins, instructions, resume);
     session.exit = null;
     running.add(process);
     session.slots.setInfo({ running: true, pid: null });
@@ -3641,10 +3712,9 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     const texts = [
       ...[...instructionRegistrations].map((registration) => registration.text),
       ...(rules === null ? [] : [rules]),
-      ...[...rowInstructionReaders].flatMap(({ read }) => {
-        const text = readRowInstructions(read, row);
-        return text === null ? [] : [text];
-      }),
+      ...[...rowInstructionReaders].flatMap(({ read }) =>
+        blocksOf(readRowInstructions(read, row)),
+      ),
       ...own,
     ];
     return headless ? [...texts, HEADLESS_NOTE] : texts;
@@ -3654,7 +3724,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   function readRowInstructions(
     read: RowInstructionsReader,
     row: InstructionsRow,
-  ): string | null {
+  ): RowInstructions {
     try {
       return read(row);
     } catch (error) {
@@ -4280,6 +4350,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         typed: [],
         owner: opening.owner,
         unblockedAt: null,
+        pins: NO_PINS,
         recordsRecentFolder: opening.recordsRecentFolder,
         ephemeral: opening.ephemeral,
       },
@@ -4359,6 +4430,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         typed: [],
         owner: opening.owner,
         unblockedAt: null,
+        pins: NO_PINS,
         recordsRecentFolder: true,
         ephemeral: false,
       },
@@ -5534,6 +5606,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           typed: record.typed,
           owner: record.owner,
           unblockedAt: record.unblockedAt,
+          pins: record.pins,
           recordsRecentFolder: true,
           ephemeral: false,
         },
@@ -6354,14 +6427,19 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   }
 
   // At a live idle of the row's `processStart`th process: the restart's own
-  // process starts the restart's compaction, and any other idle runs a
-  // waiting restart.
+  // process compacts when a gate asks for it and otherwise ends the restart,
+  // and any other idle runs a waiting restart.
   function restartAtIdle(session: HeldSession, processStart: number) {
     const run = session.restart;
     const isRestartsProcess =
       run?.stage === 'starting' && run.processStart === processStart;
-    if (isRestartsProcess) {
+    if (isRestartsProcess && restartCompacts(session)) {
       startRestartCompaction(session, run);
+      return;
+    }
+    if (isRestartsProcess) {
+      finishRestart(session, null);
+      writeAfterRestart(session);
       return;
     }
     runPendingRestart(session);
@@ -6485,17 +6563,61 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     }
   }
 
-  // Sends write again behind the compaction; one that does not start writes
-  // the queue's first message at once, unless a user's interrupt holds the
-  // queue.
+  // Whether any restart compaction gate asks the row's restart to compact; a
+  // gate that throws is logged and counts as false.
+  function restartCompacts(session: HeldSession): boolean {
+    const { hostId } = session;
+    if (hostId === null) {
+      return false;
+    }
+    return [...restartCompactGates].some(({ gate }) => {
+      try {
+        return gate({ rowId: session.sessionId, hostSessionId: hostId });
+      } catch (error) {
+        log(`restart compact gate threw: ${errorText(error)}`);
+        return false;
+      }
+    });
+  }
+
+  // The restart wrote nothing while its process started: the queue's first
+  // message goes now, unless a user's interrupt holds the queue.
+  function writeAfterRestart(session: HeldSession) {
+    if (session.interruptHold === null) {
+      writeFirstQueued(session);
+    }
+  }
+
+  // Ends the row's restart with its info notice and `sessionRestarted`:
+  // `compaction` is how its compaction ended, 'not started' when it could not
+  // start one, null when it ran none. A restart that loaded no rules by a
+  // compaction leaves the changed blocks to the next turn's pins note.
+  function finishRestart(
+    session: HeldSession,
+    compaction: CompactionOutcome | 'not started' | null,
+  ) {
+    const { sessionId } = session;
+    forgetRestart(session);
+    addNotice(
+      session,
+      restartedText(compaction, pinsNoteOf(session) !== null),
+      'info',
+    );
+    log(
+      `session ${sessionId} restart ended (compaction ${compaction ?? 'none'})`,
+    );
+    deps.emit('sessionRestarted', {
+      sessionId,
+      compacted: compaction === 'done',
+    });
+  }
+
+  // Sends write again behind the compaction; one that does not start ends the
+  // restart and writes the queue's first message at once.
   function startRestartCompaction(session: HeldSession, run: RestartRun) {
     if (!startAppCompaction(session, RESTART_COMPACTION_REASON, null)) {
-      addNotice(session, restartCompactionFailedText('not started'), 'error');
-      log(`session ${session.sessionId} restart compaction not started`);
-      forgetRestart(session);
-      if (session.interruptHold === null) {
-        writeFirstQueued(session);
-      }
+      finishRestart(session, 'not started');
+      writeAfterRestart(session);
       return;
     }
     setCompaction(session, {
@@ -6507,17 +6629,46 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     run.callSettled.resolve();
   }
 
-  function endRestartCompaction(
+  // The note of the changed pinned blocks the row's conversation lacks while
+  // its pins are due, with the current blocks it was read against; null when
+  // none are due or none changed.
+  function pinsNoteOf(
     session: HeldSession,
-    outcome: Extract<AgentEvent, { type: 'compactionEnded' }>['outcome'],
-  ) {
-    forgetRestart(session);
-    if (outcome === 'done') {
-      addNotice(session, RESTARTED_TEXT, 'info');
-    } else {
-      addNotice(session, restartCompactionFailedText(outcome), 'error');
+  ): { text: string; current: readonly string[] } | null {
+    if (!session.pins.due) {
+      return null;
     }
-    log(`session ${session.sessionId} restart compaction ended (${outcome})`);
+    const current = currentInstructions(
+      session,
+      startRoleOf(session.role, false),
+    );
+    const text = pinsChangedNote(session.pins.held, current);
+    return text === null ? null : { text, current };
+  }
+
+  // Chat's own send prefix: the changed pinned blocks lead the row's next turn
+  // while its pins are due, and once that turn takes them in the conversation
+  // holds the blocks read here. A due row whose blocks all match is due no
+  // more. A returned note stays due for the next turn.
+  function pinsPrefixOf(rowId: string): SendPrefix | null {
+    const session = held.get(rowId);
+    if (session === undefined || !session.pins.due) {
+      return null;
+    }
+    const note = pinsNoteOf(session);
+    if (note === null) {
+      session.pins = pinsTaken(session.pins, session.pins.held ?? []);
+      save();
+      return null;
+    }
+    return {
+      text: note.text,
+      delivered: () => {
+        session.pins = pinsTaken(session.pins, note.current);
+        log(`session ${rowId} took in its changed pins`);
+        save();
+      },
+    };
   }
 
   // Drops the row's restart, waiting or running; its `restart` call resolves.
@@ -7088,6 +7239,15 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       return {
         dispose() {
           idleCompactRegistrations.delete(registration);
+        },
+      };
+    },
+    addRestartCompactGate(gate) {
+      const registration = { gate };
+      restartCompactGates.add(registration);
+      return {
+        dispose() {
+          restartCompactGates.delete(registration);
         },
       };
     },
