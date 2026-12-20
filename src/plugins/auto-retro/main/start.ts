@@ -132,10 +132,12 @@ type RetroPick = StrategyPick<RetroContribution>;
 // as a manager, and each `retroNow` run, when the picked retro strategy's `on` holds that trigger, in `queue.json` in
 // the plugin data. A closing worker's item carries its manager, from `managers.workerClosed` or the link in
 // `managers.state`, whichever the close finds. It launches one unattended row at a time, in the picked strategy's
-// folder with its command: the queued items, asked ones included, as one row per profile once the batch is due, `batchLeadMinutes` before the scheduled retro task in `scheduling.state` runs, held while that task is paused or
+// folder with its command: the queued items, asked ones included, as one row per profile once the batch is due,
+// `batchLeadMinutes` before the scheduled retro task in `scheduling.state` runs, held while that task is paused or
 // missing. A timer wakes it at the next batch time. It first writes the run's request file in `requests/` when the
 // command holds `{request}`; the file is deleted when its run closes or is dropped, and every other one at start.
-// Each launched run appends its retro host id and each session's trigger to `runs.jsonl`, kept past the run. It
+// Each launched run appends its retro host id and each session's trigger and asked mark to `runs.jsonl`, kept past
+// the run. It
 // claims each retro row (launched, or restored with any installed strategy's command as its first message),
 // and closes it `settleSeconds` after it reads done (`finished`) or lost, resting with no first turn run
 // (`start-failed`). With no pick it queues nothing and logs why once per pick; a queued retro waits at the head until

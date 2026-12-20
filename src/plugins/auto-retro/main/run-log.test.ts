@@ -15,12 +15,17 @@ function item(hostIds: string[], trigger?: RetroItem['trigger']): RetroItem {
 }
 
 describe('runRecord', () => {
-  // Breaks: a session's trigger lost or swapped, an earlier build's item read as anything but a close, or the
-  // sessions out of run order.
+  // Breaks: a session's trigger lost or swapped, an earlier build's item read as anything but a close, an ask a close
+  // took over counted as no ask, or the sessions out of run order.
   it('runRecord_Items_KeepsEachSessionsTriggerInRunOrder', () => {
     expect(
       runRecord(
-        [item(['h1'], 'asked'), item(['h2', 'h3']), item(['h4'], 'clear')],
+        [
+          item(['h1'], 'asked'),
+          item(['h2', 'h3']),
+          item(['h4'], 'clear'),
+          { ...item(['h5'], 'close'), asked: true },
+        ],
         'retro-host',
         LAUNCHED_AT,
       ),
@@ -29,10 +34,11 @@ describe('runRecord', () => {
       retroHostId: 'retro-host',
       profile: 'work',
       sessions: [
-        { hostId: 'h1', trigger: 'asked' },
-        { hostId: 'h2', trigger: 'close' },
-        { hostId: 'h3', trigger: 'close' },
-        { hostId: 'h4', trigger: 'clear' },
+        { hostId: 'h1', trigger: 'asked', asked: true },
+        { hostId: 'h2', trigger: 'close', asked: false },
+        { hostId: 'h3', trigger: 'close', asked: false },
+        { hostId: 'h4', trigger: 'clear', asked: false },
+        { hostId: 'h5', trigger: 'close', asked: true },
       ],
     });
   });

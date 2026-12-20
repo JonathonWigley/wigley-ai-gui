@@ -2257,8 +2257,8 @@ describe('autoRetroMainPart', () => {
         retroHostId: 'retro-host-1',
         profile: 'work',
         sessions: [
-          { hostId: 'h1', trigger: 'close' },
-          { hostId: 'hm', trigger: 'asked' },
+          { hostId: 'h1', trigger: 'close', asked: false },
+          { hostId: 'hm', trigger: 'asked', asked: true },
         ],
       },
     ]);
@@ -2468,6 +2468,7 @@ describe('autoRetroMainPart', () => {
     expect(part.messages()).toContain(
       'retro launch failed for h1 h2: unknown profile',
     );
+    expect(await readIfPresent(part.harness.files, RUNS_PATH)).toBeNull();
     const saved = await part.queueFile();
     expect({ queued: saved?.queued, running: saved?.running }).toEqual({
       queued: [],

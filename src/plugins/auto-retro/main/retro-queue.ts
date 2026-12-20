@@ -18,8 +18,9 @@ export interface ManagerRef {
 
 // One retro to run: the host ids of the conversation it reads, the profile it ran under and the title its retro row
 // takes, null for none. `rowId` is the row the host ran in, `until` (ISO 8601 UTC) the moment the range ends, `note`
-// an asked retro's note and `manager` a closed worker's manager. An item an earlier build queued has none of these,
-// and its trigger reads as `close`.
+// an asked retro's note and `manager` a closed worker's manager. `asked` marks an item an ask queued or merged into,
+// kept when a later close or clear takes its trigger over. An item an earlier build queued has none of these, and its
+// trigger reads as `close`.
 export interface RetroItem {
   hostIds: string[];
   profile: string;
@@ -29,6 +30,7 @@ export interface RetroItem {
   until?: string;
   note?: string;
   manager?: ManagerRef;
+  asked?: true;
 }
 
 // Every row is keyed by its host session id, which a restored row keeps. `running.items` are the items one retro row
@@ -300,7 +302,10 @@ function afterStretch(
     event.profile,
     event.titles,
   );
-  const item = event.kind === 'asked' ? { ...range, note: event.note } : range;
+  const item =
+    event.kind === 'asked'
+      ? { ...range, note: event.note, asked: true as const }
+      : range;
   return withRetroQueued(item, queue, (stretch) =>
     mergedStretch(stretch, item),
   );
@@ -320,6 +325,7 @@ function mergedStretch(stretch: RetroItem, later: RangeItem): RetroItem {
     trigger: isAsked ? 'asked' : 'managerCompaction',
     until: movesUntil ? later.until : stretch.until,
     ...(notes.length > 0 ? { note: notes.join('; ') } : {}),
+    ...(isAsked ? { asked: true as const } : {}),
   };
 }
 
@@ -530,7 +536,8 @@ function isRetroItem(value: unknown): value is RetroItem {
       RETRO_TRIGGERS.includes(value.trigger as RetroTrigger)) &&
     isOptionalString(value.until) &&
     isOptionalString(value.note) &&
-    (value.manager === undefined || isManagerRef(value.manager))
+    (value.manager === undefined || isManagerRef(value.manager)) &&
+    (value.asked === undefined || value.asked === true)
   );
 }
 

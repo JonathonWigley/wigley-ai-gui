@@ -6,8 +6,8 @@ import { strategyControlKind } from '../contributions/contract';
 // launched one at a time as an unattended chat row in that strategy's folder with a request file in its plugin data,
 // shown in the side bar's Retro section and closed once its work ends or it ends before its first turn. Every queued
 // retro, asks included, runs batched, one row per profile, `batchLeadMinutes` before the scheduled retro task's run,
-// and each launched run's triggers are appended to `runs.jsonl`. It names `chat` for the close, clear, process-end and agent events, the profiles, the launch, the session
-// state and entries, a restored row's history read and the close, `sessions` for the rows, their titles and the Retro
+// and each launched run's triggers are appended to `runs.jsonl`. It names `chat` for the close, clear, process-end
+// and agent events, the profiles, the launch, the session state and entries, a restored row's history read and the close, `sessions` for the rows, their titles and the Retro
 // section, `contributions` for the retro strategies and `mailbox` for a row's messages; it reads `managers` for its
 // managers, links and `workerClosed`, `scheduling` for the scheduled retro task, and the profiles from
 // `core.agentHarnesses`.

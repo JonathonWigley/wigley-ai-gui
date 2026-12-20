@@ -7,12 +7,13 @@ import type { RetroItem } from './retro-queue';
 export const RUNS_FILE = 'runs.jsonl';
 
 // One launched retro run: `at` (ISO 8601 UTC) its launch, `retroHostId` the retro row's host session id, and each
-// session it reads with the trigger that queued it.
+// session it reads with the trigger that queued it and `asked`, whether an ask queued it or merged into it, a close or
+// clear that took the ask's trigger over included.
 export interface RetroRunRecord {
   at: string;
   retroHostId: string;
   profile: string;
-  sessions: { hostId: string; trigger: RetroTrigger }[];
+  sessions: { hostId: string; trigger: RetroTrigger; asked: boolean }[];
 }
 
 // The record of the run of `items` launched at `at` (epoch ms) as `retroHostId`. An item an earlier build queued has
@@ -30,6 +31,7 @@ export function runRecord(
       item.hostIds.map((hostId) => ({
         hostId,
         trigger: item.trigger ?? 'close',
+        asked: item.asked === true || item.trigger === 'asked',
       })),
     ),
   };

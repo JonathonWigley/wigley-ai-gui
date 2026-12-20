@@ -900,7 +900,7 @@ project's follow-ups file holds only the detail an agent needs, and the card's r
 ## Asking for a retro
 
 The user's corrections become lessons: the ask marks the moment the user spoke, and the retro, run in the next daily
-batch with the note, reads this session's transcript up to that moment. The manager detects the friction itself,
+batch with the note, reads this session's transcript at least up to that moment. The manager detects the friction itself,
 because the app reads no message; the user's own words are the only signal.
 
 Ask for a retro when the user's message, or a note in a form the user answered, does either of these:
@@ -911,7 +911,7 @@ Ask for a retro when the user's message, or a note in a form the user answered, 
 
 Run `run_command` with `command` `auto-retro.retroNow` and `arg` `{ "note": "<one line: what the user said>" }`, with no
 `session`. The app queues a retro of the calling session up to now, run with the next daily batch. Run it as the first
-call of the turn that received the user's words, so the range ends on them, then carry on with what the user asked. The note is the user's words, quoted or closely restated on one line, so the
+call of the turn that received the user's words, so the range reaches them, then carry on with what the user asked. The note is the user's words, quoted or closely restated on one line, so the
 retro's analyst reads what the user said. A message holding several corrections makes one run, and the note names the
 main one.
 

@@ -53,7 +53,8 @@ const A: RetroItem = { hostIds: ['a1'], profile: 'work', title: 'Alpha' };
 const B: RetroItem = { hostIds: ['b0', 'b1'], profile: 'work', title: null };
 const OLD_A: RetroItem = { ...A, profile: 'old' };
 
-// The item an event on row `row-<host>` titled `Fix login` queues for `host`, up to `at`.
+// The item an event on row `row-<host>` titled `Fix login` queues for `host`, up to `at`; an ask's item is marked
+// asked.
 function queuedItem(
   host: string,
   trigger: RetroTrigger = 'close',
@@ -66,6 +67,7 @@ function queuedItem(
     rowId: `row-${host}`,
     trigger,
     until: new Date(at).toISOString(),
+    ...(trigger === 'asked' ? { asked: true as const } : {}),
   };
 }
 
@@ -578,7 +580,7 @@ describe('nextQueue', () => {
       }),
     },
     {
-      case: 'a close of a host with a queued stretch makes it a close item, keeping the note',
+      case: 'a close of a host with a queued ask makes it a close item, keeping the note and the asked mark',
       start: EMPTY_QUEUE,
       events: [
         asked('hm', T1, 'a'),
@@ -587,7 +589,12 @@ describe('nextQueue', () => {
       policy: EVERY_TRIGGER,
       expected: queueOf({
         queued: [
-          { ...queuedItem('hm', 'close', T4), note: 'a', manager: MANAGER },
+          {
+            ...queuedItem('hm', 'close', T4),
+            note: 'a',
+            manager: MANAGER,
+            asked: true,
+          },
         ],
       }),
     },
@@ -597,6 +604,19 @@ describe('nextQueue', () => {
       events: [compacted('hm', T1), { ...cleared('hm', 'hm2'), at: T4 }],
       policy: EVERY_TRIGGER,
       expected: queueOf({ queued: [queuedItem('hm', 'clear', T4)] }),
+    },
+    {
+      case: 'a compaction, then an ask, then a clear keeps the asked mark',
+      start: EMPTY_QUEUE,
+      events: [
+        compacted('hm', T1),
+        asked('hm', T2, 'a'),
+        { ...cleared('hm', 'hm2'), at: T4 },
+      ],
+      policy: EVERY_TRIGGER,
+      expected: queueOf({
+        queued: [{ ...queuedItem('hm', 'clear', T4), note: 'a', asked: true }],
+      }),
     },
     {
       case: 'a close of a host whose stretch is running queues its own item',

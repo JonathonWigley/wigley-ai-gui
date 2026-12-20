@@ -8,9 +8,10 @@
   restart.
 - **The batch** — when queued retros launch: every item, asks included, together before the scheduled retro, held
   while it is paused or missing.
-- **The run log** — `runs.jsonl`, each launched run's sessions and the trigger that queued each, kept past the run.
 - **The request file** — the JSON each launch hands the strategy's command: each session's range, trigger, note and
   mailbox messages.
+- **The run log** — `runs.jsonl`, each launched run's sessions, the trigger that queued each and whether it was
+  asked, kept past the run.
 - **The Retro section** — where a retro row shows and how it looks.
 - **Unattended sessions** — how a launched row runs with nobody to answer it.
 - **Done** — when a retro row counts as finished.
@@ -96,7 +97,7 @@ manager asks      ──► run_command auto-retro.retroNow { note }
 - **A queued host's later stretch coalesces.** A compaction or ask for a host that already has a queued
   `managerCompaction` or `asked` item merges into it rather than adding a second: its `until` moves later, the notes
   join in arrival order, and the trigger reads `asked` when either side was. A close or clear of that host turns the
-  item into a close or clear item. Other items stay one per ended conversation, so a host can have several queued.
+  item into a close or clear item, which keeps the notes and the item's `asked` mark. Other items stay one per ended conversation, so a host can have several queued.
 - **One at a time.** The ledger and its commits in `~/wigley-agents` take one writer, and two Opus retros at once spend
   the plan for nothing. The skill's ledger lock also keeps a manual run and a background run apart; an `auto` run takes
   it only around its ledger writes, after its analysis.
@@ -104,7 +105,7 @@ manager asks      ──► run_command auto-retro.retroNow { note }
 - **On disk.** The queue, the running retro and every retro the plugin launched live in `queue.json` in the plugin's
   data: `queued` items, `launched` (the host ids of every open retro row), `running: { items, hostSessionId }` (the
   host id of the batch's row, null until its launch resolves) and `served`. An item keeps its `trigger`, `until`,
-  `note` and `manager` until its run launches, an asked item's note included. Each item is keyed by its host session id: a restored row comes back under a new row id when another session holds
+  `note`, `manager` and `asked` until its run launches, an asked item's note included. Each item is keyed by its host session id: a restored row comes back under a new row id when another session holds
   its saved one, and only the host id always survives a restart. A close just before a quit runs on the next start;
   a retro row restored at start is still known as one, so closing it queues nothing. A running row that is gone at
   start (its profile was removed) is dropped and the next item launches.
@@ -115,7 +116,8 @@ The user wants the retros batched, not run at each close: the queue runs an hour
 the daily run finds every closed session already analyzed.
 
 - **Asked retros batch too.** An `asked` item waits for its profile's batch with every other item and runs in it with
-  its note. The analyst reads the saved transcript up to the ask's `until`, so it needs no fresh context, and the run
+  its note. The analyst reads the saved transcript up to the item's `until`, which a later ask, compaction, close or
+  clear of that host moves on, so it needs no fresh context, and the run
   shares its start-up cost with the rest of the batch.
 - **The scheduled retro** is the scheduled task (`scheduling.state`) whose prompt, trimmed, is the picked strategy's
   command up to its first space (`/wigley:retro` for `/wigley:retro auto {sessions} --request {request}`). Of several, an
@@ -193,11 +195,13 @@ the sweep at start of every file no queued or running item keeps. The shape is t
 The request file goes with its run, so `runs.jsonl` in the plugin data keeps what each run analyzed: one JSON line,
 appended once the launch's row has its host id. It is what measures the batching's saving: a run's cost comes from
 its retro row's transcript, found by `retroHostId`, and the triggers say which retros it shared that cost between.
+`asked` counts an ask whose session a close or clear ended before the batch, which then carries that trigger.
 A failed append logs `retro run <host id> not recorded: <error>` and the run goes on.
 
 ```json
 { "at": "<launch, ISO 8601 UTC>", "retroHostId": "<retro row's host session id>", "profile": "<profile>",
-  "sessions": [{ "hostId": "<host session id>", "trigger": "close | clear | managerCompaction | asked" }] }
+  "sessions": [{ "hostId": "<host session id>", "trigger": "close | clear | managerCompaction | asked",
+                  "asked": true | false }] }
 ```
 
 A launch that fails, or whose row is gone before it has a host id, writes no line. The file is never pruned.
