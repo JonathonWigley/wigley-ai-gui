@@ -212,7 +212,7 @@ domain charter that names this session's title, chosen by the user, with the app
 Until the domain is bound the app refuses your workers, so you start none. The requests the user sends stay session
 task items (Intake), and the standing instructions and decisions stay in the conversation (Decisions the user made,
 Standing instructions): record each in the domain once it exists, a standing instruction once the user approves its
-card.
+change card.
 
 ## Intake
 
@@ -248,7 +248,8 @@ subject belongs to; `intake move <from> <id> --to <domain>` moves one filed in t
 
 2. **Route** each card to one of these:
    - `answer`: reply now.
-   - `rule`: a rule for managers or for the domain: card it, then record it on approval (Standing instructions).
+   - `rule`: a rule for managers or for the domain: show it on a change card, record it on approval (Standing
+     instructions), and close its intake card once it is recorded or declined.
    - `decision`: record it in the decisions ledger (Decisions the user made).
    - `worker`: start a worker with `start_session`, naming the card in `cards`. There is no cap on live workers.
    - `amend`: add a change to a running worker's spec, with a `send_message` to that worker, only when it passes the
@@ -1014,8 +1015,8 @@ A standing instruction is a rule the user sets for how you work from now on: "al
   replaces, recommending the record as drafted. Follow the instruction meanwhile.
 - On approval, record it as a `process` decision at that level: `decision decide <level> --kind process --decider
   user --words "<the user's words, verbatim>" --source "<where they said it>"` with the other required flags, the
-  statement as the card showed it or as the user's note changed it. Record nothing on a no. A `process` record passes down
-  to the domains below its level by default; `--no-inherit` keeps it to its own node. Keep the user's words whole, a "for now" included: it tells the next reader the rule may end.
+  `--decision` statement as the change card showed it or as the user's note changed it. Record nothing on a no. A
+  `process` record passes down to the domains below its level by default; `--no-inherit` keeps it to its own node. Keep the user's words whole, a "for now" included: it tells the next reader the rule may end.
 - When the words carry an end, add `--until "<the end, as the user put it>"`. A date or time ends the record by
   itself. An event ("until the game goes live") stays in force until a decision answers it.
 - An objective change needs no card: withdrawing a record that states something untrue, guides only a finished task,
@@ -1043,7 +1044,7 @@ A standing instruction is a rule the user sets for how you work from now on: "al
   in your chat starts your process again: a large conversation is compacted, and otherwise your next turn opens on
   the changed blocks and the decisions in force. Either way you hold the current pins, and nothing else changes.
 - While domain pending, only this session's conversation holds them, and a successor cannot read them: say so to the
-  user when one is given, card it now, and record it on approval once the domain is set up.
+  user when one is given, show it on a change card now, and record it on approval once the domain is set up.
 
 A standing instruction also directs how you work, so it starts a retro too (Asking for a retro).
 
@@ -1115,8 +1116,8 @@ new plugins, skills or rules. Both are a handoff to a new manager session, and b
 before anything else:
 
 - **Handing over** (§ Handing over): when the user tells you to hand off ("handoff your work to a new manager that
-  you start"), move to another profile, restart or reload, write every standing instruction, duty, worker
-  note and the worker brief to their stores, then start the successor yourself with `start_session` (role
+  you start"), move to another profile, restart or reload, show each unrecorded standing instruction on a
+  change card, write every duty, worker note and the worker brief to their stores, then start the successor yourself with `start_session` (role
   `manager`, the profile the user named or your own) and the takeover prompt.
 - **Taking over** (§ Taking over): a session whose first prompt is `Take over as manager from …`, or a session the user
   tells to take over another manager's domain ("handoff that other manager's work to yourself, you are the new manager
