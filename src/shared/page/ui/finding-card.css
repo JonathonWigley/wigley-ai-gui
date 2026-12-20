@@ -46,16 +46,32 @@
   border-left: var(--wg-indicator-width) solid var(--wg-status-info);
 }
 
+/* Proof's edge and each row's bar and mark take the result's colour; the
+   edge takes the worst shown row's. */
 .ui-finding-card-block--proof {
-  border-left: var(--wg-indicator-width) solid var(--wg-status-success);
+  --finding-card-result: var(--wg-status-success);
+  border-left: var(--wg-indicator-width) solid var(--finding-card-result);
 }
 
-.ui-finding-card-passed {
-  color: var(--wg-status-success);
+.ui-finding-card .is-pass {
+  --finding-card-result: var(--wg-status-success);
 }
 
-.ui-finding-card-failed {
-  color: var(--wg-status-warning);
+.ui-finding-card .is-caution {
+  --finding-card-result: var(--wg-status-warning);
+}
+
+.ui-finding-card .is-fail {
+  --finding-card-result: var(--wg-status-error);
+}
+
+.ui-finding-card-block--proof .ui-finding-card-table tbody td:first-child {
+  padding-left: var(--wg-space-2);
+  border-left: var(--wg-indicator-width) solid var(--finding-card-result);
+}
+
+.ui-finding-card-mark {
+  color: var(--finding-card-result);
 }
 
 /* A large card's exact edits, folded shut in a block of their own. */
@@ -211,6 +227,19 @@
   font-size: var(--wg-text-12);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* An exact line is plain; only its changed words take a colour. */
+.ui-finding-card-word {
+  font-weight: var(--wg-weight-semibold);
+}
+
+.ui-finding-card-exact-line.is-del .ui-finding-card-word {
+  color: var(--wg-status-error);
+}
+
+.ui-finding-card-exact-line.is-add .ui-finding-card-word {
+  color: var(--wg-status-success);
 }
 
 /* A challenge name stays on one line; its note takes the rest. */

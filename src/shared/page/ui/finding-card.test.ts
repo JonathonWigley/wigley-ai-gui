@@ -5,6 +5,7 @@ import {
   type FindingPerformance,
   type FindingSources,
   type FindingTrialRow,
+  exactLineMarks,
   findingCard,
 } from './finding-card';
 
@@ -20,6 +21,12 @@ const NO_SOURCES: FindingSources = {
 
 const PASSED = { challenge: 'General', ok: true, note: 'Fits every case.' };
 const FAILED = { challenge: 'No clash', ok: false, note: 'Clashes with D1.' };
+const CAUTION = {
+  challenge: 'One home',
+  ok: false,
+  caution: true as const,
+  note: 'Said twice, alike.',
+};
 
 function trialRow(overrides: Partial<FindingTrialRow> = {}): FindingTrialRow {
   return {
@@ -674,11 +681,8 @@ describe('findingCard', () => {
       const root = drawn(cardInput({ shape: 'slim', size, challenges }));
 
       expect(
-        findAll(root, 'ui-finding-card-block').map((node) =>
-          node.className.replace(
-            'ui-finding-card-block ui-finding-card-block--',
-            '',
-          ),
+        findAll(root, 'ui-finding-card-block').map(
+          (node) => /ui-finding-card-block--(\w+)/.exec(node.className)?.[1],
         ),
       ).toEqual(blocks);
       expect(findAll(root, 'ui-finding-card-exact-lines')).toHaveLength(folds);
@@ -694,13 +698,20 @@ describe('findingCard', () => {
         'Not checked yet against the edit challenges (decisions.md § Docs).',
       ],
       rows: [],
+      results: [],
+      edge: null,
     },
     {
       case: 'small shows only the failed rows',
       size: 'small' as const,
-      challenges: [PASSED, FAILED],
+      challenges: [PASSED, CAUTION, FAILED],
       unassessed: [],
-      rows: [['! No clash', 'Clashes with D1.']],
+      rows: [
+        ['! One home', 'Said twice, alike.'],
+        ['✗ No clash', 'Clashes with D1.'],
+      ],
+      results: ['is-caution', 'is-fail'],
+      edge: 'is-fail',
     },
     {
       case: 'large shows every row',
@@ -709,12 +720,35 @@ describe('findingCard', () => {
       unassessed: [],
       rows: [
         ['✓ General', 'Fits every case.'],
-        ['! No clash', 'Clashes with D1.'],
+        ['✗ No clash', 'Clashes with D1.'],
       ],
+      results: ['is-pass', 'is-fail'],
+      edge: 'is-fail',
+    },
+    {
+      case: 'a caution edges the block in its colour',
+      size: 'large' as const,
+      challenges: [PASSED, CAUTION],
+      unassessed: [],
+      rows: [
+        ['✓ General', 'Fits every case.'],
+        ['! One home', 'Said twice, alike.'],
+      ],
+      results: ['is-pass', 'is-caution'],
+      edge: 'is-caution',
+    },
+    {
+      case: 'every row passing edges it green',
+      size: 'large' as const,
+      challenges: [PASSED],
+      unassessed: [],
+      rows: [['✓ General', 'Fits every case.']],
+      results: ['is-pass'],
+      edge: 'is-pass',
     },
   ])(
     'proof_DrawsTheRowsItsSizeShows: $case',
-    ({ size, challenges, unassessed, rows }) => {
+    ({ size, challenges, unassessed, rows, results, edge }) => {
       const proof = blockOf(
         drawn(cardInput({ shape: 'slim', size, challenges })),
         'proof',
@@ -729,11 +763,98 @@ describe('findingCard', () => {
           ? []
           : bodyCells(proof).map((cells) => texts(cells)),
       ).toEqual(rows);
-      expect(findAll(proof, 'ui-finding-card-failed')).toHaveLength(
-        rows.filter(([cell]) => cell.startsWith('!')).length,
-      );
+      const bodyRows = tables.length === 0 ? [] : tables[0].children;
+      expect(bodyRows.map((row) => row.className)).toEqual(results);
+      expect(
+        findAll(proof, 'ui-finding-card-mark').map((mark) => mark.className),
+      ).toEqual(results.map((result) => `ui-finding-card-mark ${result}`));
+      expect(
+        ['is-pass', 'is-caution', 'is-fail'].filter((result) =>
+          proof.classList.contains(result),
+        ),
+      ).toEqual(edge === null ? [] : [edge]);
     },
   );
+
+  it.each([
+    {
+      case: 'a kept line shows no colour',
+      old: ['Keep this.'],
+      new: ['Keep this.'],
+      removed: [[['Keep this.', false]]],
+      added: [[['Keep this.', false]]],
+    },
+    {
+      case: 'mostly matching lines colour the words that differ',
+      old: ['Push when the work is done.'],
+      new: ['Push only when the user asks.'],
+      // As Python's difflib marks the same two lines.
+      removed: [
+        [
+          ['Push', false],
+          [' when the ', false],
+          ['work', true],
+          [' ', false],
+          ['is done', true],
+          ['.', false],
+        ],
+      ],
+      added: [
+        [
+          ['Push', false],
+          [' only', true],
+          [' when the ', false],
+          ['user', true],
+          [' ', false],
+          ['asks', true],
+          ['.', false],
+        ],
+      ],
+    },
+    {
+      case: 'lines sharing under half are coloured whole',
+      old: ['Ask first.'],
+      new: ['Never push without a word from the user.'],
+      removed: [[['Ask first.', true]]],
+      added: [[['Never push without a word from the user.', true]]],
+    },
+    {
+      case: 'an added line with no removed partner is coloured whole',
+      old: ['a b'],
+      new: ['a b', 'c d'],
+      removed: [[['a b', false]]],
+      added: [[['a b', false]], [['c d', true]]],
+    },
+  ])(
+    'exactLineMarks_ColourOnlyTheChangedText: $case',
+    ({ old, new: added, removed, added: addedPieces }) => {
+      const pieces = (lines: { text: string; changed: boolean }[][]) =>
+        lines.map((line) => line.map((piece) => [piece.text, piece.changed]));
+      const marks = exactLineMarks(old, added);
+      expect(pieces(marks.removed)).toEqual(removed);
+      expect(pieces(marks.added)).toEqual(addedPieces);
+    },
+  );
+
+  it('exactEdit_DrawsPlainLinesWithTheChangedWordsMarked', () => {
+    const root = drawn(
+      cardInput({
+        shape: 'slim',
+        sources: {
+          ...NO_SOURCES,
+          edits: [{ path: 'a.md', section: '', old: 'x y\n', new: 'x z\n' }],
+        },
+      }),
+    );
+
+    const edit = only(blockOf(root, 'changes'), 'ui-finding-card-edit');
+    const lines = findAll(edit, 'ui-finding-card-exact-line');
+    expect(lines.map((line) => [line.className, line.textContent])).toEqual([
+      ['ui-finding-card-exact-line is-del', '-x y\n'],
+      ['ui-finding-card-exact-line is-add', '+x z\n'],
+    ]);
+    expect(texts(findAll(edit, 'ui-finding-card-word'))).toEqual(['y', 'z']);
+  });
 
   it('largeFold_HoldsEachExactEditUnderItsPlacesCount', () => {
     const root = drawn(

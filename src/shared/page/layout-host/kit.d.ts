@@ -130,14 +130,18 @@ export interface FindingCardInput {
 // `whole`: a hill-climb track's card. `slim`: every other factory's, What changes, Why, then Proof, its `size`
 // setting where the exact edits go; it reads only `stale` from `performance` and ignores `confidence` and `risk`.
 export type FindingCardShape = 'whole' | 'slim';
-// A slim card's size: `large` folds its exact edits under Proof's every row, `small` shows them and only the failed
-// rows. A whole card ignores it, and `challenges` too.
+// A slim card's size, `large` past 20 lines added or rewritten in all, as the report's `size` reads: `large` folds
+// its exact edits under Proof's every row, `small` shows them and only the failed rows. A whole card ignores it, and
+// `challenges` too.
 export type FindingCardSize = 'small' | 'large';
-// One edit challenge's row; `ok` false when the edit fails it or names a clash. Null `challenges`: not checked yet.
+// One edit challenge's row; `ok` false when the edit fails it or names a clash, with `caution` when the edit still
+// passes it. Each row draws a bar and mark by its result (✓ pass, ! caution, ✗ fail), and Proof's edge takes its
+// worst shown row's. Null `challenges`: not checked yet.
 export interface FindingChallenge {
   challenge: string;
   ok: boolean;
   note: string;
+  caution?: true;
 }
 // `build` is drawn on a slim card only.
 export interface FindingChanges {
