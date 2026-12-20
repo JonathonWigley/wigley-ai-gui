@@ -1014,8 +1014,8 @@ A standing instruction is a rule the user sets for how you work from now on: "al
   replaces, recommending the record as drafted. Follow the instruction meanwhile.
 - On approval, record it as a `process` decision at that level: `decision decide <level> --kind process --decider
   user --words "<the user's words, verbatim>" --source "<where they said it>"` with the other required flags, the
-  statement as the card showed it or as the user's note changed it. Record nothing on a no. A `process` record passes down to the domains below its level by default; `--no-inherit` keeps it
-  to its own node. Keep the user's words whole, a "for now" included: it tells the next reader the rule may end.
+  statement as the card showed it or as the user's note changed it. Record nothing on a no. A `process` record passes down
+  to the domains below its level by default; `--no-inherit` keeps it to its own node. Keep the user's words whole, a "for now" included: it tells the next reader the rule may end.
 - When the words carry an end, add `--until "<the end, as the user put it>"`. A date or time ends the record by
   itself. An event ("until the game goes live") stays in force until a decision answers it.
 - An objective change needs no card: withdrawing a record that states something untrue, guides only a finished task,
