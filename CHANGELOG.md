@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.116.0 — 2026-12-20
+
 ### Changed
 
 - A manager sends back, never passes, a worker's form item that rests on a broken or oversized test of agent docs or agent behaviour: the check moves to step 1 of the manager rules' form hand-off, every hand-off's Next line names it, and `send_back_round` takes `broken_run: true` to send such a form back past its two send-backs.
