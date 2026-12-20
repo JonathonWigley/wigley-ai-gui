@@ -154,9 +154,14 @@ empty, and is never overwritten.
   untested line and what would show it working, or a pairwise track's wins. A null confidence or risk reads `not
   assessed yet`. That is a track's whole card; every other factory's card (the retro's, a watch's) is slim, as the
   review form's: **What changes**, with its build lines (`changes.build`), then **Why**, then **Proof**, the card's
-  `challenges` rows (each `{challenge, ok, note}`, or `null` while not checked, which reads a not-checked line). The
-  card's `size` sets the rest: a `small` card shows each exact edit under the panels and only Proof's failed rows; a
-  `large` card (edits in more than one place, or over 10 lines in one) heads What changes as an overview, shows every
+  `challenges` rows (each `{challenge, ok, note}`, plus `caution: true` on a failed row the edit still passes, or
+  `null` while not checked, which reads a not-checked line). Each row carries a bar and a mark by its result — ✓ pass
+  in the success colour, ! caution in the warning colour, ✗ fail in the error colour — and Proof's edge takes its
+  worst shown row's. An exact edit shows its removed and added lines in plain text with only the changed words
+  coloured, red removed and green added: a removed line and its added line sharing at least half their words and
+  spaces colour the words that differ, and any other removed or added line is coloured whole, as `report.py` draws
+  it. The card's `size` sets the rest: a `small` card shows each exact edit under the panels and only Proof's failed
+  rows; a `large` card (more than 20 lines added or rewritten in all) heads What changes as an overview, shows every
   Proof row, and folds its exact edits shut under `Exact lines`. No Performance, Confidence or Risk and revert, and
   Sources keeps only the occurrences, the claims not checked and the disprove pass. The app derives none of it: every
   section is the report's, and the shape follows the factory's `kind`.

@@ -1,5 +1,6 @@
 import './finding-card.css';
 import '../markdown.css';
+import { matchSequences } from '../../sequence-matcher';
 import { element } from '../dom';
 import { tag, type TagTone } from './tag';
 
@@ -23,16 +24,18 @@ export interface FindingCardInput {
 // changes, Why, then Proof; its size sets where the exact edits go.
 export type FindingCardShape = 'whole' | 'slim';
 
-// A slim card's size: `large` when its edits touch more than one place or
-// add more than 10 lines in one place. A whole card ignores it.
+// A slim card's size: `large` when its edits add or rewrite more than 20
+// lines in all, as the report's `size` reads. A whole card ignores it.
 export type FindingCardSize = 'small' | 'large';
 
 // One edit challenge's row; `ok` false when the edit fails it or names a
-// clash. A whole card draws none.
+// clash, and `caution` beside a false `ok` when the edit still passes it.
+// A whole card draws none.
 export interface FindingChallenge {
   challenge: string;
   ok: boolean;
   note: string;
+  caution?: true;
 }
 
 // `build`: what a build builds. Only a slim card draws it.
@@ -123,6 +126,15 @@ type BlockKind =
 
 type RunArm = readonly [number, number] | null;
 
+// A challenge row's result, in rising concern.
+type ChallengeResult = 'pass' | 'caution' | 'fail';
+
+// One stretch of an exact line, `changed` when it is coloured.
+export interface LinePiece {
+  text: string;
+  changed: boolean;
+}
+
 const STALE_DRAFT_LINE =
   'Draft is stale: its target changed since it was drafted, or it is not a set of edits.';
 const BUILD_LINE = 'No doc line: this is a build.';
@@ -131,8 +143,17 @@ const NO_EXACT_EDIT_LINE =
   'No exact edit: the proposal is not a set of edits; its text is under Sources.';
 const NO_CHALLENGES_LINE =
   'Not checked yet against the edit challenges (decisions.md § Docs).';
-const PASSED_MARK = '✓';
-const FAILED_MARK = '!';
+const RESULT_MARKS: Record<ChallengeResult, string> = {
+  pass: '✓',
+  caution: '!',
+  fail: '✗',
+};
+const RESULT_ORDER: readonly ChallengeResult[] = ['pass', 'caution', 'fail'];
+// A removed line and its added line get only their differing words coloured
+// when they share at least this share of their words and spaces.
+const WORD_MARK_MIN_SHARE = 0.5;
+// Python's `\s+|\w+|[^\w\s]`, its Unicode `\w` included.
+const WORD_PATTERN = /\s+|[\p{L}\p{N}_]+|[^\p{L}\p{N}_\s]/gu;
 
 const CONFIDENCE_TONES: Record<FindingConfidence['level'], TagTone> = {
   low: 'warning',
@@ -239,7 +260,8 @@ function placesText(edits: readonly FindingEdit[]): string {
   return count === 1 ? '1 place' : `${String(count)} places`;
 }
 
-// A small card's Proof shows only its failed rows.
+// A small card's Proof shows only its failed rows. Each row is barred and
+// marked by its result, and the block's edge takes its worst row's.
 function proofBlock(
   challenges: readonly FindingChallenge[] | null,
   isLarge: boolean,
@@ -255,24 +277,44 @@ function proofBlock(
   if (rows.length === 0) {
     return [];
   }
-  return [
-    block('proof', blockHead('Proof'), [
-      table(
-        ['Challenge', 'Note'],
-        rows.map((row) => [challengeCell(row), element('td', '', row.note)]),
-      ),
+  const results = rows.map(challengeResult);
+  const proof = table(
+    ['Challenge', 'Note'],
+    rows.map((row, index) => [
+      challengeCell(row, results[index]),
+      element('td', '', row.note),
     ]),
-  ];
+    results.map((result) => `is-${result}`),
+  );
+  const section = block('proof', blockHead('Proof'), [proof]);
+  section.classList.add(`is-${worstResult(results)}`);
+  return [section];
 }
 
-function challengeCell(row: FindingChallenge): HTMLElement {
+function challengeResult(row: FindingChallenge): ChallengeResult {
+  if (row.ok) {
+    return 'pass';
+  }
+  return row.caution === true ? 'caution' : 'fail';
+}
+
+function worstResult(results: readonly ChallengeResult[]): ChallengeResult {
+  return results.reduce<ChallengeResult>(
+    (worst, result) =>
+      RESULT_ORDER.indexOf(result) > RESULT_ORDER.indexOf(worst)
+        ? result
+        : worst,
+    'pass',
+  );
+}
+
+function challengeCell(
+  row: FindingChallenge,
+  result: ChallengeResult,
+): HTMLElement {
   const cell = element('td');
   cell.append(
-    element(
-      'span',
-      row.ok ? 'ui-finding-card-passed' : 'ui-finding-card-failed',
-      row.ok ? PASSED_MARK : FAILED_MARK,
-    ),
+    element('span', `ui-finding-card-mark is-${result}`, RESULT_MARKS[result]),
     ` ${row.challenge}`,
   );
   return cell;
@@ -323,7 +365,8 @@ function buildOrNoEditLines(
     : [];
 }
 
-// One edit alone: `Exact edit · <path> § <section>` over its diff.
+// One edit alone: `Exact edit · <path> § <section>` over its removed then
+// added lines, plain but for their changed words.
 function exactEdit(edit: FindingEdit): HTMLElement {
   const node = element('div', 'ui-finding-card-edit');
   const section = edit.section === '' ? '' : ` § ${edit.section}`;
@@ -333,9 +376,127 @@ function exactEdit(edit: FindingEdit): HTMLElement {
       'ui-finding-card-edit-head',
       `Exact edit · ${edit.path}${section}`,
     ),
-    diffOf(edit),
+    exactLines(edit),
   );
   return node;
+}
+
+function exactLines(edit: FindingEdit): HTMLElement {
+  const diff = element('pre', 'ui-finding-card-diff');
+  const code = element('code');
+  const { removed, added } = exactLineMarks(
+    exactLinesOf(edit.old),
+    exactLinesOf(edit.new),
+  );
+  code.append(
+    ...removed.map((pieces) => exactLine('-', pieces, 'is-del')),
+    ...added.map((pieces) => exactLine('+', pieces, 'is-add')),
+  );
+  diff.append(code);
+  return diff;
+}
+
+// Python's line breaks: `\r\n` and every single character `str.splitlines`
+// splits on.
+const LINE_BREAK = /\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/;
+
+// The lines of `text` as Python's `str.splitlines` gives them, so an exact
+// edit splits as `report.py`'s `edit_blocks` splits it: a trailing break ends
+// the last line rather than starting an empty one.
+export function exactLinesOf(text: string): string[] {
+  if (text === '') {
+    return [];
+  }
+  const lines = text.split(LINE_BREAK);
+  if (lines.at(-1) === '') {
+    lines.pop();
+  }
+  return lines;
+}
+
+// Each line's pieces, as `report.py`'s `edit_blocks` marks them: a line kept
+// as it was has none changed, a removed line and its added line that mostly
+// match have the words that differ, and any other line is changed whole.
+export function exactLineMarks(
+  oldLines: readonly string[],
+  newLines: readonly string[],
+): { removed: LinePiece[][]; added: LinePiece[][] } {
+  const removed = oldLines.map((text) => [{ text, changed: true }]);
+  const added = newLines.map((text) => [{ text, changed: true }]);
+  const { opcodes } = matchSequences(oldLines, newLines);
+  for (const [kind, oldStart, oldEnd, newStart, newEnd] of opcodes) {
+    if (kind !== 'equal' && kind !== 'replace') {
+      continue;
+    }
+    const pairs = Math.min(oldEnd - oldStart, newEnd - newStart);
+    for (let offset = 0; offset < pairs; offset += 1) {
+      const oldLine = oldLines[oldStart + offset];
+      const newLine = newLines[newStart + offset];
+      const [oldPieces, newPieces] =
+        kind === 'equal'
+          ? [
+              [{ text: oldLine, changed: false }],
+              [{ text: newLine, changed: false }],
+            ]
+          : wordMarks(oldLine, newLine);
+      removed[oldStart + offset] = oldPieces;
+      added[newStart + offset] = newPieces;
+    }
+  }
+  return { removed, added };
+}
+
+// The two lines' differing words, when they share at least
+// WORD_MARK_MIN_SHARE of their words and spaces; else each line whole.
+function wordMarks(
+  oldLine: string,
+  newLine: string,
+): [LinePiece[], LinePiece[]] {
+  const oldWords = oldLine.match(WORD_PATTERN) ?? [];
+  const newWords = newLine.match(WORD_PATTERN) ?? [];
+  const match = matchSequences(oldWords, newWords);
+  if (match.ratio < WORD_MARK_MIN_SHARE) {
+    return [
+      [{ text: oldLine, changed: true }],
+      [{ text: newLine, changed: true }],
+    ];
+  }
+  const oldPieces: LinePiece[] = [];
+  const newPieces: LinePiece[] = [];
+  for (const [kind, oldStart, oldEnd, newStart, newEnd] of match.opcodes) {
+    const changed = kind !== 'equal';
+    oldPieces.push({
+      text: oldWords.slice(oldStart, oldEnd).join(''),
+      changed,
+    });
+    newPieces.push({
+      text: newWords.slice(newStart, newEnd).join(''),
+      changed,
+    });
+  }
+  return [
+    oldPieces.filter((piece) => piece.text !== ''),
+    newPieces.filter((piece) => piece.text !== ''),
+  ];
+}
+
+// `span.ui-finding-card-exact-line`: the mark, then the line with each
+// changed piece in `span.ui-finding-card-word`.
+function exactLine(
+  mark: string,
+  pieces: readonly LinePiece[],
+  side: string,
+): HTMLElement {
+  const line = element('span', `ui-finding-card-exact-line ${side}`, mark);
+  line.append(
+    ...pieces.map((piece) =>
+      piece.changed
+        ? element('span', 'ui-finding-card-word', piece.text)
+        : piece.text,
+    ),
+    '\n',
+  );
+  return line;
 }
 
 // One side of the compare: its head over a line per file or place, or `None`.
@@ -475,9 +636,11 @@ function pairwiseTable(rows: readonly FindingPairwiseRow[]): HTMLElement {
   );
 }
 
+// `rowClasses[i]`, when given, is body row i's class.
 function table(
   headers: readonly string[],
   rows: readonly HTMLElement[][],
+  rowClasses: readonly string[] = [],
 ): HTMLElement {
   const node = element('table', 'ui-finding-card-table');
   const head = element('thead');
@@ -485,8 +648,8 @@ function table(
   headRow.append(...headers.map((text) => element('th', '', text)));
   head.append(headRow);
   const body = element('tbody');
-  for (const cells of rows) {
-    const bodyRow = element('tr');
+  for (const [index, cells] of rows.entries()) {
+    const bodyRow = element('tr', rowClasses[index] ?? '');
     bodyRow.append(...cells);
     body.append(bodyRow);
   }

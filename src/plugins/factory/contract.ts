@@ -69,9 +69,9 @@ export interface FactorySession {
   note: string;
 }
 
-// `size`: `large` when the draft's edits touch more than one place or add
-// more than 10 lines in one place. `challenges`: one row per edit challenge,
-// null while the card is not checked against them.
+// `size`: `large` when the draft's edits add or rewrite more than 20 lines
+// in all, however many places they touch. `challenges`: one row per edit
+// challenge, null while the card is not checked against them.
 export interface FactoryCard {
   headline: string;
   size: 'small' | 'large';
@@ -89,11 +89,12 @@ export interface FactoryCard {
 }
 
 // One edit challenge's row: `ok` false when the edit fails it or names a
-// clash.
+// clash. `caution`, only on a row whose `ok` is false: the edit still passes.
 export interface FactoryCardChallenge {
   challenge: string;
   ok: boolean;
   note: string;
+  caution?: true;
 }
 
 // The Memory Review card's fields, snake case as `report.py` prints them.
