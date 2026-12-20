@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.108.2 — 2026-12-19
+
 ### Fixed
 
 - The manager rules' § Standing instructions name both arguments `decision decide --coexists` now takes: the id and what each record covers that the other does not.
