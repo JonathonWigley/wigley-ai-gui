@@ -10,6 +10,12 @@ changes for the user.
 
 - Auto-retro marks the day's retro batch done when it launches it, so a retro queued while the batch runs waits for the next day's batch instead of launching right after it, and no session is retro'd twice in one day.
 
+## 1.117.0 — 2026-12-20
+
+### Changed
+
+- The manager rules no longer send routine reviews of standing instructions to the Factory tab: the manager that owns the weekly decisions review brings them to the user in a form.
+
 ## 1.116.0 — 2026-12-20
 
 ### Changed
