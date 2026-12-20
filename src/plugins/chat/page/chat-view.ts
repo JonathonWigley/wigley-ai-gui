@@ -1526,8 +1526,19 @@ function boxCompletions(
     completionCommands(deps.slashCommands(), tab.state.commands);
   return {
     prefix: '/',
-    items: () =>
-      commands().map(({ name, aliases }) => ({ word: name, aliases })),
+    items: () => {
+      const leading = new Set(
+        deps
+          .slashCommands()
+          .filter((command) => command.leadsIn?.(tab.sessionId) === true)
+          .map(({ name }) => name),
+      );
+      return commands().map(({ name, aliases }) => ({
+        word: name,
+        aliases,
+        leads: leading.has(name),
+      }));
+    },
     drawRow: (word, row) => {
       const command = commands().find(({ name }) => name === word);
       if (command !== undefined) {

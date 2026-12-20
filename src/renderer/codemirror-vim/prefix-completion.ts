@@ -34,9 +34,9 @@ function shortestTextLength(item: CompletionItem): number {
 
 // The words of the items that `matcher` matches, by word or alias, against
 // what follows `prefix` in `textBeforeCursor`, best first and each once, the
-// item with the shorter text first among equal matches; every item in input
-// order with nothing typed. Null when the text does not start with `prefix`,
-// holds whitespace after it, or no item matches.
+// `leads` item, then the item with the shorter text, first among equal
+// matches; every item in input order with nothing typed. Null when the text
+// does not start with `prefix`, holds whitespace after it, or no item matches.
 export function prefixMatch(
   textBeforeCursor: string,
   prefix: string,
@@ -54,7 +54,9 @@ export function prefixMatch(
     typed === ''
       ? items
       : [...items].sort(
-          (a, b) => shortestTextLength(a) - shortestTextLength(b),
+          (a, b) =>
+            Number(b.leads === true) - Number(a.leads === true) ||
+            shortestTextLength(a) - shortestTextLength(b),
         );
   const ranked = matcher.rank(candidates, typed, (item) => [
     [item.word, ...item.aliases],

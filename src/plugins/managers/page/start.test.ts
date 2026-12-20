@@ -17,6 +17,7 @@ import {
 } from '../../../shared/plugin-part-harness.test-support';
 import { chatRow } from '../../agent-form-fakes.test-support';
 import {
+  type AppSlashCommand,
   type ChatPageExports,
   type ChatSidePart,
   chatControlsSlot,
@@ -142,6 +143,7 @@ function startOnHarness(
   const parts = new Map<string, SessionPart>();
   const sideParts = new Map<string, ChatSidePart>();
   const messageTools = new Set<string>();
+  const slashCommands = new Map<string, AppSlashCommand>();
   const opened: ListPickerRequest<unknown>[] = [];
   const invoked: unknown[][] = [];
   const fake = { focus: null as string | null, profile: 'p' as string | null };
@@ -196,7 +198,10 @@ function startOnHarness(
               return consumer.track({ dispose() {} });
             },
             showHubForNow: () => consumer.track({ dispose() {} }),
-            addSlashCommand: () => consumer.track({ dispose() {} }),
+            addSlashCommand(command: AppSlashCommand) {
+              slashCommands.set(command.name, command);
+              return consumer.track({ dispose() {} });
+            },
             addMessageTool(toolName: string) {
               messageTools.add(toolName);
               return consumer.track({
@@ -241,6 +246,7 @@ function startOnHarness(
     sections,
     sideParts,
     messageTools,
+    slashCommands,
     initiatives,
     domains,
     domainPending,
@@ -404,6 +410,19 @@ describe('managersPagePart', () => {
       started: ['mcp__plugin_auri_auri__tell_user'],
       stopped: [],
     });
+  });
+
+  // Breaks if Tab on `/rest` in a manager row picks chat's one-row /restart over /restart-all (the user restarted only
+  // the manager they typed in), or /restart-all leads in a row that is no manager.
+  it('restartAll_LeadsTheCompletionOnlyInManagerRows', () => {
+    const test = startOnHarness();
+    test.setRows(['m1', 'w1', 'p1']);
+    test.setState(LINKED);
+    const restartAll = test.slashCommands.get('restart-all');
+
+    expect(
+      ['m1', 'w1', 'p1'].map((rowId) => restartAll?.leadsIn?.(rowId)),
+    ).toEqual([true, false, false]);
   });
 
   // Breaks if the page adds a part that draws on a plain row or a slim worker row, or a second part onto the card.

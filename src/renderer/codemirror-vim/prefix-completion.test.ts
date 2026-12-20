@@ -102,6 +102,23 @@ describe('prefixMatch', () => {
     ]);
   });
 
+  // Breaks if a leading item loses a tie to a shorter word, or a word leads that was not marked.
+  it.each([
+    { leads: true, words: ['restart-all', 'reset', 'restart'] },
+    { leads: false, words: ['reset', 'restart', 'restart-all'] },
+  ])(
+    'prefixMatch_LeadingItem_FirstAmongEqualMatches leads $leads',
+    ({ leads, words }) => {
+      const named = [
+        { word: 'restart', aliases: [] },
+        { word: 'restart-all', aliases: [], leads },
+        { word: 'reset', aliases: [] },
+      ];
+
+      expect(prefixMatch('/res', '/', named, matcher)?.words).toEqual(words);
+    },
+  );
+
   it('prefixMatch_RepeatedWord_KeptOnce', () => {
     expect(
       prefixMatch('/m', '/', items('mcp', 'model', 'model'), matcher)?.words,

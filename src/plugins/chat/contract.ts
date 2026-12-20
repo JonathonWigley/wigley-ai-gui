@@ -1200,10 +1200,13 @@ export interface SlashCommandContext {
 
 // A `/name` the app runs itself in place of sending it to the agent. `name`
 // has no leading `/` and no whitespace; a registered name wins over the
-// agent's command of the same name.
+// agent's command of the same name. `leadsIn` answers true for a session
+// whose `/` completion ranks the command first among the commands the typed
+// text matches equally, so Tab on a shared prefix picks it.
 export interface AppSlashCommand {
   name: string;
   description: string;
+  leadsIn?(sessionId: string): boolean;
   run(context: SlashCommandContext): Promise<void> | void;
 }
 

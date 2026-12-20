@@ -140,10 +140,12 @@ export interface SightTop {
 }
 
 // One completion: `word` is what the row shows and inserts after the prefix;
-// `aliases` also match the typed text, and are never shown or inserted.
+// `aliases` also match the typed text, and are never shown or inserted. A
+// `leads` item ranks ahead of the items its match ties with.
 export interface CompletionItem {
   word: string;
   aliases: readonly string[];
+  leads?: boolean;
 }
 
 // While the editor is in insert mode and the text from the document's start to the cursor is `prefix`

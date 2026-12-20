@@ -677,6 +677,9 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       name: 'restart-all',
       description:
         'Restart every open manager session and load the current rules',
+      // Ahead of chat's /restart in a manager row, so Tab on `/rest` restarts
+      // every manager rather than this row alone.
+      leadsIn: (sessionId) => Object.hasOwn(state().managers, sessionId),
       run: ({ sessionId }) =>
         invoked(api.channel.invoke('restartAll', sessionId)),
     });

@@ -663,7 +663,7 @@ interview on 2026-10-23; this file is the record of both.
   the cancelled one's later link and end reach no page. Main cancels the running sign-in when the page loads again
   (the page's `loaded` message, sent once on each load) and when chat's main part is disposed, so a reload never
   leaves one running that refuses every later `/login`.
-- **App slash commands**: chat's page exports `addSlashCommand({ name, description, run })`, returning a
+- **App slash commands**: chat's page exports `addSlashCommand({ name, description, leadsIn?, run })`, returning a
   `Disposable`. Sending a box whose trimmed text is `/name` or `/name <args>` with `name` registered runs
   `run({ sessionId, profile, args })` in place of sending, and clears the box; attached images stay. A registered
   name wins over the agent's command of the same name. The `/` completion offers the registered commands and the
@@ -710,7 +710,9 @@ interview on 2026-10-23; this file is the record of both.
 - **Slash completion**: typing `/` at the start of the box offers the app slash commands and the session's commands
   and skills (§ Agent harness seam, Commands), and Tab accepts. The typed word fuzzy-matches each command's name
   and aliases through the app's fuzzy matcher (fzf), best match first; with text typed, the completion hands the
-  matcher the commands shortest text first, so the shorter text and then the list's own order break ties. A row shows
+  matcher the commands shortest text first, so the shorter text and then the list's own order break ties; an app
+  command whose `leadsIn(sessionId)` answers true for the row goes ahead of the shorter ones, as managers' `/restart-all`
+  does in a manager row, so Tab on `/rest` there restarts every manager rather than the row alone. A row shows
   and inserts the full name, so `/feature` offers `/wigley:feature` first. It runs through CodeMirror's completion
   (`@codemirror/autocomplete` 6.20.3, already on disk, added as a direct dependency) inside the editor adapter,
   behind an option on the editor contract. While the popup is open its keys (`Ctrl+n` and `Ctrl+p` among them) run

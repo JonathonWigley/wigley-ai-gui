@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- In a manager row, `/rest` + Tab now completes `/restart-all` ahead of `/restart`, so it restarts every manager rather than only the row typed in.
+
 ## 1.108.0 — 2026-12-19
 
 ### Changed
