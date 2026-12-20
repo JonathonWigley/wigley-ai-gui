@@ -60,6 +60,9 @@ Core seams that most items below assume.
 
 Defects seen in a drive run, a transcript or the user's own use.
 
+- **App-written text draws as the user's message** — *agent-ready*: the restart pins note, form wake and settle-audit
+  lines, the forms answer copy, and launch and `start_session` briefs draw in chat as the user's own bubble. The design
+  is settled in `docs/features/injected-text-not-user/design.md`, with every path listed.
 - **A drive run starts the user's real scheduled and auto-retro sessions** — *agent-ready*: a drive run's `/clear` sets off the
   auto-retro plugin, which launches a real `wigley:retro auto` session under the user's real HOME and takes the lock on
   the user's learning ledger. A `--user-config --harness claude` run also fires every scheduled task copied in:

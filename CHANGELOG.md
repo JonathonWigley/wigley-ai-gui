@@ -10,6 +10,12 @@ changes for the user.
 
 - The Factory tab's change card colours each proof row by its result — a green bar and ✓ for a pass, an amber bar and ! for a caution, a red bar and ✗ for a fail — and edges the Proof block in its worst row's colour. Exact edit lines read as plain text with only the changed words coloured, red where removed and green where added.
 
+## 1.112.0 — 2026-12-20
+
+### Changed
+
+- A manager reviewing a worker's form sends back any item asking you to expand, stop or judge a test when a run it rests on failed to give its proof, or when the test is larger than the smallest one that gives it, so the worker fixes the cause and re-runs before you are asked.
+
 ## 1.111.0 — 2026-12-19
 
 ### Changed
