@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.112.0 — 2026-12-20
+
 ### Changed
 
 - A manager reviewing a worker's form sends back any item asking you to expand, stop or judge a test when a run it rests on failed to give its proof, or when the test is larger than the smallest one that gives it, so the worker fixes the cause and re-runs before you are asked.
