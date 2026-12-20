@@ -267,7 +267,10 @@ export function createCardSync(deps: {
       }
       switch (ledger.kind) {
         case 'read':
-          send([...lackingOf(card, ledger.isOwned), ...wants.endsOf(card)]);
+          send([
+            ...lackingOf(card, ledger.isOwned),
+            ...wants.endsOf(card, shownOf(card)),
+          ]);
           break;
         case 'unread':
         case 'unreadable':
@@ -541,7 +544,7 @@ export function createCardSync(deps: {
       switch (ledger.kind) {
         case 'read':
           if (changedWhileHeld.delete(card)) {
-            send(wants.endsOf(card));
+            send(wants.endsOf(card, shownOf(card)));
           }
           if (wants.dropSettled(card, shownOf(card), isSending)) {
             isRecordChanged = true;

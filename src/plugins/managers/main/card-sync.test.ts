@@ -377,6 +377,27 @@ describe('createCardSync', () => {
       isSaved: true,
     },
     {
+      case: "an ended form's answer clear is held while the last read shows a verdict's answer",
+      given: ({ sync }) => {
+        sync.link('w', [A]);
+        sync.setWaits('managerForm', A, { kind: 'answer', text: 'Q' });
+      },
+      read: {
+        [A]: shown(A, {
+          rows: ['w'],
+          waits: [
+            {
+              kind: 'answer',
+              text: 'verdict disproved: keep, re-scope or drop',
+            },
+          ],
+        }),
+      },
+      act: ({ sync }) => sync.setWaits('managerForm', A, null),
+      writes: [],
+      isSaved: true,
+    },
+    {
       case: 'a held not-yet move is not resent',
       given: ({ sync, script }) => {
         script.push(notYet(A));

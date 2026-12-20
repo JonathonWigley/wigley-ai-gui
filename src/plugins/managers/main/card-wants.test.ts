@@ -577,11 +577,27 @@ describe('createWantsState', () => {
     expect(wants.lacking(card, read, true)).toEqual(moves);
   });
 
+  // Breaks if an ended form's pending answer clear goes out while the read shows the answer a verdict set, or if a
+  // pending clear of another kind is held back with it.
+  it('endsOf_HoldsTheAnswerClearWhileAVerdictWaits', () => {
+    const wants = wantsOnA();
+    wants.setWaits('managerForm', A, null);
+    const read: ReadCard = {
+      rows: ['w'],
+      waits: [entry('answer', 'verdict disproved: keep, re-scope or drop')],
+    };
+
+    expect(wants.endsOf(A, read)).toEqual([unlink(A, 'g'), clear(A, 'input')]);
+  });
+
   // Breaks if a pending unlink or clear is left out, or a link or waits want is taken for one.
   it('endsOf_IsThePendingUnlinksAndClears', () => {
     const wants = wantsOnA();
 
-    expect(wants.endsOf(A)).toEqual([unlink(A, 'g'), clear(A, 'input')]);
+    expect(wants.endsOf(A, undefined)).toEqual([
+      unlink(A, 'g'),
+      clear(A, 'input'),
+    ]);
   });
 
   it.each<{

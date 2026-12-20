@@ -61,8 +61,8 @@ export interface WantsState {
   // Every card the wants name, in the order first named.
   cards(): CardId[];
   movesOf(card: CardId): CardMove[];
-  // The pending unlink and clear moves of `card`.
-  endsOf(card: CardId): CardMove[];
+  // The pending unlink and clear moves of `card`, but no `answer` clear while `read` shows the answer a verdict set.
+  endsOf(card: CardId, read: ReadCard | undefined): CardMove[];
   // With `clearsStrays`, also a clear of each held-kind entry `read` shows that no want names. While `read` shows the
   // answer a verdict set, which is intake's, no answer want or answer clear is sent.
   lacking(
@@ -300,17 +300,19 @@ export function createWantsState(log: PluginLog): WantsState {
         .map(([card]) => card),
     cards,
     movesOf,
-    endsOf: (card) => [...unlinksOf(card), ...clearsOf(card)],
+    endsOf: (card, read) => [
+      ...unlinksOf(card),
+      ...clearsOf(card).filter(
+        (move) =>
+          move.kind !== 'clearWaits' || !isVerdictsAnswer(move.clears, read),
+      ),
+    ],
     lacking(card, read, clearsStrays) {
       if (read === undefined) {
         return movesOf(card);
       }
       const wanted = wantedOf(card);
       const pending = clears.get(card) ?? [];
-      // The answer a verdict set is intake's until the user decides the card: no want, pending clear or stray takes
-      // its place.
-      const isVerdictsAnswer = (kind: HeldWaitsKind): boolean =>
-        kind === 'answer' && read.waits.some(isVerdictWaits);
       const strays = read.waits
         .filter((entry) => !isVerdictWaits(entry))
         .map(({ kind }) => kind)
@@ -323,7 +325,7 @@ export function createWantsState(log: PluginLog): WantsState {
         );
       const lackedClears = [
         ...pending.filter(
-          (kind) => readHoldsKind(read, kind) && !isVerdictsAnswer(kind),
+          (kind) => readHoldsKind(read, kind) && !isVerdictsAnswer(kind, read),
         ),
         ...new Set(strays),
       ];
@@ -337,7 +339,7 @@ export function createWantsState(log: PluginLog): WantsState {
         ...wanted
           .filter(
             (want) =>
-              !readHoldsWant(read, want) && !isVerdictsAnswer(want.kind),
+              !readHoldsWant(read, want) && !isVerdictsAnswer(want.kind, read),
           )
           .map((want) => waitsMove(card, want)),
         ...lackedClears.map((kind): CardMove => ({
@@ -414,6 +416,17 @@ function normalisedWaits(want: HeldWaits): HeldWaits {
 
 function waitsMove(card: CardId, want: HeldWaits): CardMove {
   return { card, kind: 'waits', waits: { kind: want.kind, text: want.text } };
+}
+
+// Whether `kind` is the `answer` a verdict set and `read` still shows: intake's until the user decides the card, so no
+// want, pending clear or stray clear takes its place.
+function isVerdictsAnswer(
+  kind: HeldWaitsKind,
+  read: ReadCard | undefined,
+): boolean {
+  return (
+    kind === 'answer' && read !== undefined && read.waits.some(isVerdictWaits)
+  );
 }
 
 function readHoldsKind(read: ReadCard, kind: HeldWaitsKind): boolean {
