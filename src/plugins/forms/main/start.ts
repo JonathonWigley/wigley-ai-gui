@@ -78,6 +78,7 @@ import {
   approvalWithoutApproves,
   type AskRoundRule,
   determinedFixFinding,
+  rawHtmlPage,
   withAskRoundRules,
 } from './ask-round-rules';
 import {
@@ -142,6 +143,7 @@ const PREVIEW_SAVED_ROUNDS = 20;
 const ASK_ROUND_RULES: readonly AskRoundRule[] = [
   approvalWithoutApproves,
   determinedFixFinding,
+  rawHtmlPage,
 ];
 
 // The agents' FormsService over the saved-round folder, its calls waiting for

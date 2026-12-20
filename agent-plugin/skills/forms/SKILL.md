@@ -48,7 +48,9 @@ look. This skill gives each item's fields and what each holds; the agent's own s
   again.
 - `ask_round` also sends some items back by their shape. An approval question with no `approves` comes back once:
   fix what the error names, or send it again unchanged when it was right as it was. A determined-fix finding comes
-  back on every send: apply the fix, or send it with `kept_in_form` (below).
+  back on every send: apply the fix, or send it with `kept_in_form` (below). A raw HTML page (`<!doctype html>` or
+  an `<html>` tag opening a line) in any field comes back on every send: wrap it in a ` ```html ` fence in a
+  block-markdown field such as `context`, since form text renders no raw HTML.
 - The full contract — every field, limit, layout, the saved form files and the relay — is
   [`../../scripts/relay/README.md`](../../scripts/relay/README.md). Read it before using a field this skill does not
   name.
