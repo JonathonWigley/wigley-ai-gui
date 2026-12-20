@@ -432,7 +432,10 @@ The worker's slim row draws no `at manager` label: its dot goes idle, and your f
    goals and every decision on the item's subject: its Decisions lines and your `decision show` output (Decisions the user made), or, while
    domain pending, the user's earlier answers in this conversation, not only the ones its Research line cites: an
    item that breaks one asks the user to settle it again. Send such an item back naming the decision. An item that asks the user to judge a look gets the critic first (A form with a look); the
-   critic compares a render with its reference only, so a mock the worker drew is checked here.
+   critic compares a render with its reference only, so a mock the worker drew is checked here. An item that asks the
+   user to expand, stop or judge a test goes back when a run it rests on failed to give its proof, even when the item
+   names the flaw and recommends around it: the worker fixes the cause and re-runs first. So does a test proposed larger
+   than the smallest one that gives its proof.
 4. Change a recommendation or its rationale only for a reason the user can read in the rationale. Leave the others.
 5. End the review by the outcomes of the check:
    - Any item `send_back`: call `send_back_round` with `round_id` and a `note` naming what to research, settle or
