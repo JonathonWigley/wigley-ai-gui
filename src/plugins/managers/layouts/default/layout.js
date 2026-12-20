@@ -120,8 +120,8 @@ function drawCard(parent, item, headClassName, kit) {
 }
 
 /**
- * A reason tag per reason ends the first line; the from line, then a line
- * per reason with a waits text, under it.
+ * A reason tag per reason ends the first line; the from line, the verdict
+ * line, then a line per reason with a waits text, under it.
  * @param {HTMLElement} parent
  * @param {import('../layout').NeedsYouCardInput} item
  * @param {import('../layout').InitiativesKit} kit
@@ -139,6 +139,7 @@ function drawNeedsYouCard(parent, item, kit) {
   if (item.from !== null) {
     kit.el(card, 'div', 'managers-initiative-from', item.from);
   }
+  drawVerdict(card, item.verdict, kit);
   const isLed = item.reasons.length > 1;
   for (const reason of item.reasons) {
     if (reason.waitsText !== null) {
@@ -150,6 +151,32 @@ function drawNeedsYouCard(parent, item, kit) {
       );
     }
   }
+}
+
+/**
+ * The card's verdict line, when it has one: its kind word in the kind's
+ * colour, then ` <day>: <measured>` dim, its source as the line's tooltip.
+ * @param {HTMLElement} card
+ * @param {import('../layout').VerdictInput | null} verdict
+ * @param {import('../layout').InitiativesKit} kit
+ */
+function drawVerdict(card, verdict, kit) {
+  if (verdict === null) {
+    return;
+  }
+  const line = kit.el(
+    card,
+    'div',
+    'managers-initiative-line managers-initiative-verdict',
+  );
+  line.title = verdict.source;
+  kit.el(
+    line,
+    'span',
+    `managers-verdict-kind managers-verdict-${verdict.kind}`,
+    verdict.kind,
+  );
+  kit.el(line, 'span', '', ` ${verdict.day}: ${verdict.measured}`);
 }
 
 /**
@@ -168,14 +195,15 @@ function waitsLine(reasonText, waitsText, isLed) {
 }
 
 /**
- * A row per worker under the first line: its dot, title and chip, a click
- * opening its row.
+ * The verdict line, then a row per worker, under the first line: its dot,
+ * title and chip, a click opening its row.
  * @param {HTMLElement} parent
  * @param {import('../layout').InProgressCardInput} item
  * @param {import('../layout').InitiativesKit} kit
  */
 function drawInProgressCard(parent, item, kit) {
   const { card } = drawCard(parent, item, 'managers-initiative-head', kit);
+  drawVerdict(card, item.verdict, kit);
   for (const worker of item.workers) {
     const line = kit.el(card, 'div', 'managers-initiative-worker');
     kit.statusDot(line, worker.tone);

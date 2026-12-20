@@ -121,7 +121,13 @@ const NEEDS_YOU_CARDS: NeedsYouCardInput[] = [
       },
     ],
     from: 'from Software Factory',
-    verdict: null,
+    verdict: {
+      kind: 'disproved',
+      day: '2026-12-20',
+      measured: 'saves $19/wk',
+      source: 'metrics/x/report.md item 2',
+      text: 'disproved 2026-12-20: saves $19/wk',
+    },
   },
   {
     id: 'I47',
@@ -169,7 +175,13 @@ const IN_PROGRESS_CARDS: InProgressCardInput[] = [
     id: 'I29',
     title: 'Board plan',
     request: 'Build the enforced board',
-    verdict: null,
+    verdict: {
+      kind: 'confirmed',
+      day: '2026-12-19',
+      measured: '12 of 12 runs',
+      source: 'r.md',
+      text: 'confirmed 2026-12-19: 12 of 12 runs',
+    },
     workers: [{ rowId: 'w1', title: 'Board Plan', tone: 'running' }],
   },
   {
@@ -224,7 +236,8 @@ describe('default managers layout', () => {
   // Breaks if the stop hold is not drawn first, a group head joins its label and count or counts wrong, a card loses
   // its id, title, request tooltip or a reason tag (or the tag's warning tone), a Needs you head loses its wrapping
   // class, the from line or a waits line goes or swaps, a lone reason's line is led by its tag's word, one of several
-  // is not, or a line already led is led twice, a worker row loses its dot, title, chip or click, the empty line goes
+  // is not, or a line already led is led twice, a verdict line loses its place under the from line and over the waits
+  // and worker lines, its kind's class, its dim rest or its source tooltip, a worker row loses its dot, title, chip or click, the empty line goes
   // or draws beside the hold or a Needs you card, an empty group draws a head, a fold starts open, a zero-count fold draws, or an open fold's items land
   // anywhere but under its own row.
   it.each<{ case: string; input: InitiativesInput; expected: string[] }>([
@@ -247,6 +260,9 @@ describe('default managers layout', () => {
         '      managers-initiative-title span:Retro build',
         '       tag:warning:Pick now or backlog',
         '    managers-initiative-from div:from Software Factory',
+        '    managers-initiative-line managers-initiative-verdict div: title=metrics/x/report.md item 2',
+        '      managers-verdict-kind managers-verdict-disproved span:disproved',
+        '       span: 2026-12-20: saves $19/wk',
         '    managers-initiative-line div:before the weekly retro',
         '  managers-initiative div: title=Install the app 1.77.0',
         '    managers-initiative-head managers-needs-you-head div:',
@@ -261,6 +277,9 @@ describe('default managers layout', () => {
         '    managers-initiative-head div:',
         '      managers-initiative-id span:I29',
         '      managers-initiative-title span:Board plan',
+        '    managers-initiative-line managers-initiative-verdict div: title=r.md',
+        '      managers-verdict-kind managers-verdict-confirmed span:confirmed',
+        '       span: 2026-12-19: 12 of 12 runs',
         '    managers-initiative-worker div: (open w1)',
         '       dot:running',
         '      managers-initiative-worker-title span:Board Plan',

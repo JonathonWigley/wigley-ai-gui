@@ -79,7 +79,7 @@ export interface NeedsYouReasonInput {
 export type VerdictKind = 'confirmed' | 'changed' | 'disproved';
 
 // A card's last verdict: `kind`; `day` the local date it was recorded (`2026-12-20`); `measured` the measured value;
-// `source` the report that measured it; and `text` the line `default` draws, `<kind> <day>: <measured>`.
+// `source` the report that measured it; and `text` the whole line as plain text, `<kind> <day>: <measured>`.
 export interface VerdictInput {
   kind: VerdictKind;
   day: string;
