@@ -31,9 +31,10 @@ function fallbackChanges(paths: string[]): FactoryCard['changes'] {
 }
 
 // One row per edit challenge, each passed but those `failed` names, with its
-// note.
+// note, and a caution on those `cautions` names.
 function challengeRows(
   failed: Record<string, string> = {},
+  cautions: readonly string[] = [],
 ): NonNullable<FactoryCard['challenges']> {
   const passed: [string, string][] = [
     ['General', 'Fits every message the log carries, not only the one seen.'],
@@ -49,6 +50,7 @@ function challengeRows(
     challenge,
     ok: !(challenge in failed),
     note: failed[challenge] ?? note,
+    ...(cautions.includes(challenge) ? { caution: true as const } : {}),
   }));
 }
 
@@ -133,10 +135,15 @@ function retroCandidates(): FactoryCandidate[] {
       card: {
         headline: notesFinding,
         size: 'large',
-        challenges: challengeRows({
-          'No clash':
-            'The notes README still says the user skims the log weekly; this card names the clash.',
-        }),
+        challenges: challengeRows(
+          {
+            'One home':
+              'The notes README repeats the who-reads line; the two agree, so the edit still passes.',
+            'No clash':
+              'The notes README still says the user skims the log weekly; this card names the clash.',
+          },
+          ['One home'],
+        ),
         changes: {
           today: [
             'notes/SKILL.md § Who reads it: entries go to every session',
