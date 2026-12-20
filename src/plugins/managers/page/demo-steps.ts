@@ -109,9 +109,21 @@ function sampleInitiatives(
         { kind: 'answer', text: 'Board card moves: who decides' },
         { kind: 'review', text: 'plan ready for review' },
       ],
+      verdict: {
+        kind: 'disproved',
+        measured: 'saves $19/wk, not $200',
+        source: 'metrics/board-moves/report.md item 2',
+        at: now,
+      },
     }),
     sampleInitiative('I48', 'Worker status fix', 'in progress', {
       rows: rowsAt(0),
+      verdict: {
+        kind: 'confirmed',
+        measured: 'status matches on 12 of 12 runs',
+        source: 'metrics/worker-status/report.md item 1',
+        at: now,
+      },
     }),
     sampleInitiative('I31', 'Follow-up rules revisit', 'routed', {
       rows: rowsAt(1),

@@ -4,6 +4,7 @@ import type { ActivityTone } from '../../../contracts/contributions';
 import type { Disposable } from '../../../contracts/disposable';
 import type { PluginLog } from '../../../contracts/log';
 import { callEach } from '../../../shared/call-each';
+import { isoDayText } from '../../../shared/clock-text';
 import { errorText } from '../../../shared/error-text';
 import {
   createBaseKit,
@@ -28,6 +29,7 @@ import type {
   InitiativeWorkerInput,
   Layout,
   ManagersPart,
+  VerdictInput,
 } from '../layouts/layout';
 import { managersManifest } from '../manifest';
 import {
@@ -177,6 +179,22 @@ function cardItemId(initiative: Initiative): string {
   return initiative.id.slice(initiative.id.lastIndexOf('/') + 1);
 }
 
+// The card's last verdict as the hub draws it, null for none.
+export function verdictInputOf(initiative: Initiative): VerdictInput | null {
+  const { verdict } = initiative;
+  if (verdict === null) {
+    return null;
+  }
+  const day = isoDayText(verdict.at);
+  return {
+    kind: verdict.kind,
+    day,
+    measured: verdict.measured,
+    source: verdict.source,
+    text: `${verdict.kind} ${day}: ${verdict.measured}`,
+  };
+}
+
 function foldCardsOf(
   model: InitiativesModel,
 ): Record<HubFoldId, readonly Initiative[]> {
@@ -243,6 +261,7 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
             waitsText: text,
           })),
           from: fromOf(initiative),
+          verdict: verdictInputOf(initiative),
         })),
       },
       inProgress: {
@@ -251,6 +270,7 @@ export function createHubSections(deps: HubSectionsDeps): HubSections {
           id: cardItemId(initiative),
           title: initiativeTitle(initiative),
           request: initiative.text,
+          verdict: verdictInputOf(initiative),
           workers: workerRowIds.map(workerOf),
         })),
       },

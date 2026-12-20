@@ -121,6 +121,7 @@ const NEEDS_YOU_CARDS: NeedsYouCardInput[] = [
       },
     ],
     from: 'from Software Factory',
+    verdict: null,
   },
   {
     id: 'I47',
@@ -128,6 +129,7 @@ const NEEDS_YOU_CARDS: NeedsYouCardInput[] = [
     request: 'Install the app 1.77.0',
     reasons: [{ reason: 'install', reasonText: 'Install', waitsText: null }],
     from: null,
+    verdict: null,
   },
 ];
 
@@ -142,6 +144,7 @@ const SEVERAL_REASONS_CARDS: NeedsYouCardInput[] = [
       { reason: 'review', reasonText: 'Review', waitsText: 'plan ready' },
     ],
     from: 'from Software Factory',
+    verdict: null,
   },
   {
     id: 'I53',
@@ -156,6 +159,7 @@ const SEVERAL_REASONS_CARDS: NeedsYouCardInput[] = [
       },
     ],
     from: null,
+    verdict: null,
   },
 ];
 
@@ -165,12 +169,14 @@ const IN_PROGRESS_CARDS: InProgressCardInput[] = [
     id: 'I29',
     title: 'Board plan',
     request: 'Build the enforced board',
+    verdict: null,
     workers: [{ rowId: 'w1', title: 'Board Plan', tone: 'running' }],
   },
   {
     id: 'I31',
     title: 'Rules revisit',
     request: 'Revisit the follow-up rules',
+    verdict: null,
     workers: [],
   },
 ];

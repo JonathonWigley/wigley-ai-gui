@@ -21,7 +21,11 @@ import { intakeOpen } from '../contract.test-support';
 import defaultLayout from '../layouts/default/layout.js';
 import type { CompleteLayout, Layout } from '../layouts/layout';
 import { managersManifest } from '../manifest';
-import { createHubSections, type HubFoldId } from './hub-sections';
+import {
+  createHubSections,
+  type HubFoldId,
+  verdictInputOf,
+} from './hub-sections';
 import { nextLocalMidnightOf } from './initiatives-model';
 
 // The fakes' clock: 15:30 local on 2026-12-14.
@@ -757,4 +761,32 @@ describe('createHubSections', () => {
       expect(captures).toMatchObject(expected);
     },
   );
+});
+
+describe('verdictInputOf', () => {
+  // Breaks if a card with no verdict draws a line, or the line is not `<kind> <local day>: <measured>` with the source
+  // kept apart for the hover.
+  it.each<{ case: string; fields: Partial<Initiative>; input: unknown }>([
+    { case: 'no verdict', fields: {}, input: null },
+    {
+      case: 'a verdict',
+      fields: {
+        verdict: {
+          kind: 'changed',
+          measured: '2.5x',
+          source: 'metrics/x/report.md item 3',
+          at: NOW,
+        },
+      },
+      input: {
+        kind: 'changed',
+        day: '2026-12-14',
+        measured: '2.5x',
+        source: 'metrics/x/report.md item 3',
+        text: 'changed 2026-12-14: 2.5x',
+      },
+    },
+  ])('verdictInputOf ($case)', ({ fields, input }) => {
+    expect(verdictInputOf(initiative('I1', 'routed', fields))).toEqual(input);
+  });
 });

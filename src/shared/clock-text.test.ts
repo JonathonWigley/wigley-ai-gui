@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   clockTime,
   dayText,
+  isoDayText,
   monthDayText,
   resetTimeText,
   rootLabel,
@@ -61,6 +62,27 @@ describe('clock text', () => {
     { case: 'later than now', at: localAt(12, 3, 1, 0), day: 'Today' },
   ])('dayText ($case)', ({ at, day }) => {
     expect(dayText(at, localAt(12, 2, 9, 30))).toBe(day);
+  });
+
+  // Breaks on an unpadded or zero-based month or day, or the UTC date in place of the local one near midnight.
+  it.each<{ case: string; at: number; day: string }>([
+    {
+      case: 'one-digit month and day',
+      at: localAt(1, 5, 9),
+      day: '2026-01-05',
+    },
+    {
+      case: 'just before midnight',
+      at: localAt(12, 20, 23, 59),
+      day: '2026-12-20',
+    },
+    {
+      case: 'just after midnight',
+      at: localAt(12, 21, 0, 1),
+      day: '2026-12-21',
+    },
+  ])('isoDayText ($case)', ({ at, day }) => {
+    expect(isoDayText(at)).toBe(day);
   });
 
   it.each<{ case: string; at: number; text: string }>([

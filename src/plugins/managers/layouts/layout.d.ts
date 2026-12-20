@@ -75,24 +75,40 @@ export interface NeedsYouReasonInput {
   waitsText: string | null;
 }
 
+// What the last proof, measurement or trial found about a card's estimate or claim.
+export type VerdictKind = 'confirmed' | 'changed' | 'disproved';
+
+// A card's last verdict: `kind`; `day` the local date it was recorded (`2026-12-20`); `measured` the measured value;
+// `source` the report that measured it; and `text` the line `default` draws, `<kind> <day>: <measured>`.
+export interface VerdictInput {
+  kind: VerdictKind;
+  day: string;
+  measured: string;
+  source: string;
+  text: string;
+}
+
 // A card that needs the user: `id` its item id (`I52`); `title` its short title, the request itself when it has none;
 // `request` the user's request in full; `reasons` each thing it waits on, at least one, in the tool's order of kinds
 // (answer, review, input, install, pick), an unrouted card's `unrouted` in its `input`'s place; `from` the line naming
-// the manager a relayed card came from (`from Software Factory`), null for none.
+// the manager a relayed card came from (`from Software Factory`), null for none; `verdict` its last verdict, null for
+// none.
 export interface NeedsYouCardInput {
   id: string;
   title: string;
   request: string;
   reasons: readonly NeedsYouReasonInput[];
   from: string | null;
+  verdict: VerdictInput | null;
 }
 
-// An open card that waits on nothing: `id`, `title` and `request` as a Needs you card's; `workers` the manager's
-// present workers linked to it, in link order, none when no one has it.
+// An open card that waits on nothing: `id`, `title`, `request` and `verdict` as a Needs you card's; `workers` the
+// manager's present workers linked to it, in link order, none when no one has it.
 export interface InProgressCardInput {
   id: string;
   title: string;
   request: string;
+  verdict: VerdictInput | null;
   workers: readonly InitiativeWorkerInput[];
 }
 

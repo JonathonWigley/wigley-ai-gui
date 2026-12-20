@@ -36,6 +36,12 @@ export function monthDayText(at: number): string {
   return `${MONTHS[date.getMonth()]} ${date.getDate()}`;
 }
 
+// `at` (epoch ms) as the local date, `2026-12-01`.
+export function isoDayText(at: number): string {
+  const date = new Date(at);
+  return `${date.getFullYear()}-${twoDigits(date.getMonth() + 1)}-${twoDigits(date.getDate())}`;
+}
+
 function isSameDay(a: Date, b: Date): boolean {
   return (
     a.getFullYear() === b.getFullYear() &&
