@@ -20,7 +20,7 @@ export interface FindingCardInput {
 }
 
 // `whole`: a hill-climb track's card. `slim`: every other factory's, What
-// changes with its exact edits, then Why.
+// changes, Why, then Proof; its size sets where the exact edits go.
 export type FindingCardShape = 'whole' | 'slim';
 
 // A slim card's size: `large` when its edits touch more than one place or
@@ -165,9 +165,6 @@ function wholeBlocks(input: FindingCardInput): HTMLElement[] {
   ];
 }
 
-// A small card: What changes with its exact edits, Why, then Proof's failed
-// rows when it has any. A large card: What changes as an overview, Why, Proof's
-// every row, then the exact edits folded shut.
 function slimBlocks(input: FindingCardInput): HTMLElement[] {
   const isLarge = input.size === 'large';
   const { edits } = input.sources;
@@ -242,9 +239,7 @@ function placesText(edits: readonly FindingEdit[]): string {
   return count === 1 ? '1 place' : `${String(count)} places`;
 }
 
-// Proof: the not-checked line while `challenges` is null, else a table of
-// every row when `isLarge` and of the failed rows otherwise; nothing for a
-// small card whose rows all pass.
+// A small card's Proof shows only its failed rows.
 function proofBlock(
   challenges: readonly FindingChallenge[] | null,
   isLarge: boolean,
@@ -552,8 +547,8 @@ function sourceItems(sources: FindingSources): HTMLElement[] {
   ];
 }
 
-// A slim card's sources: its edits sit under What changes, so the draft's
-// text shows only when it has none; no decision line or counts.
+// A slim card's sources: its edits show on the card, so the draft's text
+// shows only when it has none; no decision line or counts.
 function slimSourceItems(sources: FindingSources): HTMLElement[] {
   return [
     ...(sources.edits.length === 0 ? draftItem(sources.draftText) : []),

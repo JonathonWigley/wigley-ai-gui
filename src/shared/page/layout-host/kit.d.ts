@@ -127,8 +127,8 @@ export interface FindingCardInput {
   risk: string | null;
   sources: FindingSources;
 }
-// `whole`: a hill-climb track's card. `slim`: every other factory's, What changes with its exact edits, then Why;
-// it reads only `stale` from `performance` and ignores `confidence` and `risk`.
+// `whole`: a hill-climb track's card. `slim`: every other factory's, What changes, Why, then Proof, its `size`
+// setting where the exact edits go; it reads only `stale` from `performance` and ignores `confidence` and `risk`.
 export type FindingCardShape = 'whole' | 'slim';
 // A slim card's size: `large` folds its exact edits under Proof's every row, `small` shows them and only the failed
 // rows. A whole card ignores it, and `challenges` too.

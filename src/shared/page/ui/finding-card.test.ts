@@ -255,8 +255,8 @@ describe('findingCard', () => {
     },
   );
 
-  it('blocks_ComeInTheirOrder', () => {
-    const root = drawn(cardInput());
+  it('blocks_ComeInTheirOrderWhateverTheSizeAndChallenges', () => {
+    const root = drawn(cardInput({ size: 'large', challenges: [FAILED] }));
 
     expect(root.tagName).toBe('ARTICLE');
     expect(root.children.map((child) => child.className)).toEqual([
@@ -658,6 +658,13 @@ describe('findingCard', () => {
       case: 'large, every row passed',
       size: 'large' as const,
       challenges: [PASSED],
+      blocks: ['changes', 'why', 'proof'],
+      folds: 1,
+    },
+    {
+      case: 'large, not checked',
+      size: 'large' as const,
+      challenges: null,
       blocks: ['changes', 'why', 'proof'],
       folds: 1,
     },
