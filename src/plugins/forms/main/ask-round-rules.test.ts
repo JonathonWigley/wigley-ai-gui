@@ -10,6 +10,7 @@ import {
   approvalWithoutApproves,
   type AskRoundRule,
   determinedFixFinding,
+  rawHtmlPage,
   withAskRoundRules,
 } from './ask-round-rules';
 import { BUILT_IN_KINDS } from './kinds/formats';
@@ -267,6 +268,139 @@ describe('determinedFixFinding', () => {
     const round = parseRound(BUILT_IN_KINDS, { heading: 'Pick', findings });
 
     const refusals = determinedFixFinding.refusals(round, new Set<string>());
+
+    expect(refusals.map((refusal) => refusal.problem)).toEqual(
+      problem === null ? [] : [problem],
+    );
+  });
+});
+
+const PAGE =
+  '<!doctype html><html><body><div>Today</div></body></html>\n\n' +
+  ':::details Sources\n- a trial\n:::';
+
+// The problem naming `list`.
+function rawHtml(list: string): string {
+  return (
+    `sent back ${list}: the text holds a raw HTML page (\`<!doctype ` +
+    'html>` or an `<html>` tag) outside a code fence. Form text is ' +
+    'markdown with raw HTML off, so the page would show as its source.'
+  );
+}
+
+describe('rawHtmlPage', () => {
+  // Breaks if a field the user reads is not walked (the round's heading or
+  // overview, a list entry, a nested object, a kind's items), research is
+  // walked, a fenced page or a mid-line tag is refused, a closing fence of
+  // the wrong kind ends the fence, the match is case-sensitive, or one
+  // refusal is sent per field.
+  it.each<{
+    case: string;
+    args: Record<string, unknown>;
+    problem: string | null;
+  }>([
+    {
+      case: 'a page in a question context',
+      args: { heading: 'Pick', questions: [question({ context: PAGE })] },
+      problem: rawHtml('question 1 "Pick a name" context'),
+    },
+    {
+      case: 'an <html> tag in upper case after a paragraph',
+      args: {
+        heading: 'Pick',
+        questions: [question({ context: 'Look:\n\n<HTML lang="en">' })],
+      },
+      problem: rawHtml('question 1 "Pick a name" context'),
+    },
+    {
+      case: 'the page inside a ```html fence',
+      args: {
+        heading: 'Pick',
+        questions: [question({ context: '```html\n' + PAGE + '\n```' })],
+      },
+      problem: null,
+    },
+    {
+      case: 'a ~~~ line does not close a ``` fence',
+      args: {
+        heading: 'Pick',
+        questions: [question({ context: '```html\n~~~\n<html>\n```' })],
+      },
+      problem: null,
+    },
+    {
+      case: 'a page after a closed fence',
+      args: {
+        heading: 'Pick',
+        questions: [question({ context: '```\nx\n```\n<html>' })],
+      },
+      problem: rawHtml('question 1 "Pick a name" context'),
+    },
+    {
+      case: 'a tag named mid-line',
+      args: {
+        heading: 'Pick',
+        questions: [
+          question({ context: 'It opens with `<html>` and <html>.' }),
+        ],
+      },
+      problem: null,
+    },
+    {
+      case: 'a page in research only',
+      args: {
+        heading: 'Pick',
+        questions: [
+          question({
+            research: { findings: [PAGE], searches: [], forked: 'open' },
+          }),
+        ],
+      },
+      problem: null,
+    },
+    {
+      case: 'the overview, a choice and a choice reason',
+      args: {
+        heading: 'Pick',
+        overview: PAGE,
+        questions: [
+          question({ choices: ['A', PAGE], choice_reasons: ['a', PAGE] }),
+        ],
+      },
+      problem: rawHtml(
+        'overview, question 1 "Pick a name" choices[2], ' +
+          'question 1 "Pick a name" choice_reasons[2]',
+      ),
+    },
+    {
+      case: "a finding choice's reason",
+      args: {
+        heading: 'Pick',
+        findings: [
+          defect({
+            choices: [{ text: 'Clear it', reason: PAGE }, TWO_WAYS[1]],
+          }),
+        ],
+      },
+      problem: rawHtml('finding 1 "Stale cache" choices[1].reason'),
+    },
+    {
+      case: "a memory review's evidence",
+      args: {
+        heading: 'Pick',
+        memory_reviews: [
+          memoryReview({
+            title: 'Old rule',
+            evidence: [{ lead: 'Built', text: PAGE }],
+          }),
+        ],
+      },
+      problem: rawHtml('memory_review 1 "Old rule" evidence[1].text'),
+    },
+  ])('rawHtmlPage_ $case', ({ args, problem }) => {
+    const round = parseRound(BUILT_IN_KINDS, args);
+
+    const refusals = rawHtmlPage.refusals(round, new Set<string>());
 
     expect(refusals.map((refusal) => refusal.problem)).toEqual(
       problem === null ? [] : [problem],

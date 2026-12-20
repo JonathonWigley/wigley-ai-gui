@@ -183,3 +183,102 @@ export const determinedFixFinding: AskRoundRule = {
     ];
   },
 };
+
+// A line that opens an HTML page: `<!doctype html>` or an `<html>` tag, at
+// most three spaces in, as markdown reads a block's start.
+const HTML_PAGE_START = /^ {0,3}<(?:!doctype\s+html|html)(?=[\s>])/i;
+
+// A fenced code block's opening or closing line: three or more backticks or
+// tildes, at most three spaces in.
+const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})/;
+
+// Whether `text` holds an HTML page start outside a fenced code block. Form
+// text is markdown with raw HTML off, so such a page shows as its source;
+// only a ```html fence draws it as a visual.
+export function holdsRawHtmlPage(text: string): boolean {
+  let fence: string | null = null;
+  for (const line of text.split('\n')) {
+    const marker = FENCE_LINE.exec(line)?.[1] ?? null;
+    if (fence === null) {
+      if (marker !== null) {
+        fence = marker;
+      } else if (HTML_PAGE_START.test(line)) {
+        return true;
+      }
+    } else if (
+      marker !== null &&
+      marker[0] === fence[0] &&
+      marker.length >= fence.length &&
+      line.trim() === marker
+    ) {
+      fence = null;
+    }
+  }
+  return false;
+}
+
+// Fields the user never sees as markdown: the reviewer's research notes.
+const UNSHOWN_FIELDS: readonly string[] = ['research'];
+
+// The path of every string under `value` that holds a raw HTML page, each
+// named as `field`, `field[2]` or `field.sub`, 1-based in lists.
+function rawHtmlPaths(value: unknown, path: string): string[] {
+  if (typeof value === 'string') {
+    return holdsRawHtmlPage(value) ? [path] : [];
+  }
+  if (Array.isArray(value)) {
+    return value.flatMap((entry, i) =>
+      rawHtmlPaths(entry, `${path}[${i + 1}]`),
+    );
+  }
+  if (typeof value === 'object' && value !== null) {
+    return Object.entries(value).flatMap(([key, entry]) =>
+      UNSHOWN_FIELDS.includes(key)
+        ? []
+        : rawHtmlPaths(entry, path === '' ? key : `${path}.${key}`),
+    );
+  }
+  return [];
+}
+
+function titleOf(item: unknown): string | null {
+  const title = (item as { title?: unknown } | null)?.title;
+  return typeof title === 'string' ? title : null;
+}
+
+// Keeps no memory: a raw HTML page is refused on every send, in every text
+// field of the round and of every kind's items, until it is fenced.
+export const rawHtmlPage: AskRoundRule = {
+  refusals: (round) => {
+    const roundFields = (['heading', 'overview'] as const).flatMap((field) =>
+      holdsRawHtmlPage(round[field]) ? [field] : [],
+    );
+    const itemFields = Object.entries(round.items).flatMap(([kind, items]) =>
+      items.flatMap((item, i) => {
+        const title = titleOf(item);
+        const name = `${kind} ${i + 1}${title === null ? '' : ` "${title}"`}`;
+        return rawHtmlPaths(item, '').map((path) => `${name} ${path}`);
+      }),
+    );
+    const sentBack = [...roundFields, ...itemFields];
+    if (sentBack.length === 0) {
+      return [];
+    }
+    return [
+      new RoundError({
+        path: { at: 'call' },
+        problem:
+          `sent back ${sentBack.join(', ')}: the text holds a raw HTML page ` +
+          '(`<!doctype html>` or an `<html>` tag) outside a code fence. Form ' +
+          'text is markdown with raw HTML off, so the page would show as its ' +
+          'source.',
+        detail:
+          'Wrap the page in a ```html fenced code block, which the form draws ' +
+          'as a live visual, in a field that takes block markdown such as a ' +
+          "question's context or a finding's finding; one-line fields such " +
+          'as a summary or a choice cannot draw a visual, so say it in words ' +
+          'there.',
+      }),
+    ];
+  },
+};

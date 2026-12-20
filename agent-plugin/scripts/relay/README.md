@@ -89,6 +89,13 @@ own way — Claude Code as `mcp__plugin_auri_auri__<tool>`, Codex as
   only, and forgets it when the forms session ends or the app restarts. The check runs for every session, a headless
   one included, after the research check: a call missing research for a reviewer is refused for that first.
 
+  The call also fails, on every send, for a raw HTML page in any text the user reads: the `heading`, the `overview`,
+  and every string field of every item, its lists and nested objects included (a finding choice's `reason`, a memory
+  review's evidence `text`), every field but `research`. A raw page is a line that opens with `<!doctype html>` or an
+  `<html>` tag, at most three spaces in, outside a fenced code block. Form text is markdown with raw HTML off, so such a
+  page would show as its source; a page goes in a ` ```html ` fence, which the card draws as a live visual. The error
+  names each field at fault.
+
   A question may also carry three optional fields that feed the probes. A question without them is drawn, saved
   and fingerprinted exactly as one sent before they existed.
 
