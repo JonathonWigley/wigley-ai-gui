@@ -1450,6 +1450,33 @@ describe('chat main part', () => {
     expect(chat.clearedTo()).toEqual(['host-2']);
   });
 
+  // Breaks if chat's exports lose `restart` or `notice`, which another plugin's `/restart-all` calls: a dependent's
+  // fake chat cast to the exports type hides the loss from its own tests.
+  it('restartAndNotice_Exports_AddTheNoticeAndRunTheRowsRestart', async () => {
+    const chat = startChatPart();
+    await chat.invoke('start', {
+      projectDir: '/p',
+      harness: 'claude',
+      profile: 'work',
+      role: null,
+    });
+    await chat.exports.send('row-1', { text: 'hi', images: [] });
+    await settle();
+
+    chat.exports.notice('row-1', 'Restarting 1 manager: row-1', 'info');
+    await chat.exports.restart('row-1');
+
+    // The fake's turn is still running, so the restart waits for its end.
+    expect(
+      chat
+        .entriesInSlots('row-1')
+        .flatMap((entry) => (entry.kind === 'notice' ? [entry.text] : [])),
+    ).toEqual([
+      'Restarting 1 manager: row-1',
+      'Restart waits for the turn to end',
+    ]);
+  });
+
   it('toolCallGuard_SubagentCall_SkipsUntilTheRowEnds', async () => {
     const chat = startChatPart();
     await chat.invoke('start', {

@@ -1069,6 +1069,12 @@ export interface ChatMainExports {
   // `/restart` starts the row's process, or for a session chat does not hold.
   // `sessions.hostSessionChanged` is emitted before it resolves.
   clear(sessionId: string): Promise<void>;
+  // The `/restart` command's restart, as the page channel's `restart` runs it: settles and adds notices as
+  // `ChatSessions.restart` says, and logs and does nothing for a session chat does not hold.
+  restart(sessionId: string): Promise<void>;
+  // Adds a notice entry to the session's chat, kept across a page reload; logs and adds nothing for a session chat
+  // does not hold.
+  notice(sessionId: string, text: string, tone: 'info' | 'error'): void;
   // Drops every session chat holds in `projectDir` (compared as samePath
   // does), a resting one included, as a `sessions.closed` would, without
   // asking the close guards: for a self-test that starts its project over.

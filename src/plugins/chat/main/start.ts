@@ -834,6 +834,8 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
         await chat.clear(sessionId);
         await chat.hostSessionIdSettled(sessionId);
       },
+      restart: (sessionId) => chat.restart(sessionId),
+      notice: (sessionId, text, tone) => chat.notice(sessionId, text, tone),
       closeSessionsIn: async (projectDir) => {
         requireRunning('closeSessionsIn');
         const closing = chat
