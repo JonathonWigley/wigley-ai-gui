@@ -336,7 +336,8 @@ export function createWantsState(log: PluginLog): WantsState {
           .map((row): CardMove => ({ card, kind: 'unlink', row })),
         ...wanted
           .filter(
-            (want) => !readHoldsWant(read, want) && !isVerdictsAnswer(want.kind),
+            (want) =>
+              !readHoldsWant(read, want) && !isVerdictsAnswer(want.kind),
           )
           .map((want) => waitsMove(card, want)),
         ...lackedClears.map((kind): CardMove => ({

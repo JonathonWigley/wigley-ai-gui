@@ -296,7 +296,11 @@ async function started(setup: Setup) {
 
 // A confirmed verdict event on `card`.
 function verdictOn(card: CardId, measured: string, source: string): CardEvent {
-  return { card, kind: 'verdict', verdict: { kind: 'confirmed', measured, source } };
+  return {
+    card,
+    kind: 'verdict',
+    verdict: { kind: 'confirmed', measured, source },
+  };
 }
 
 describe('createCardSync', () => {

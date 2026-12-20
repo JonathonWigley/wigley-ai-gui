@@ -333,8 +333,9 @@ describe('createBoardWriter', () => {
     await writer.write({ card: I7, kind: 'install', text });
 
     const title =
-      runs[0]?.find((arg) => arg.startsWith('--title='))?.slice('--title='.length) ??
-      '';
+      runs[0]
+        ?.find((arg) => arg.startsWith('--title='))
+        ?.slice('--title='.length) ?? '';
     expect({
       starts: title.startsWith('Install Auri 1.79.0 from the release'),
       oneLine: !title.includes('\n') && !title.includes('  '),
