@@ -95,6 +95,27 @@ async function importantAfter(
 }
 
 describe('createDecisionPins', () => {
+  // Breaks if a restart that loaded no rules by a compaction sends no decisions, wakes the row, or keeps the
+  // compaction's lead line.
+  it('restarted_SendsEachDomainBlockForTheNextTurn', async () => {
+    const pins = pinsOver();
+    pins.block('managers', ROOT_BLOCK);
+    pins.block('tiki-smash', CHILD_BLOCK);
+    pins.pins.turnStarted(ROW);
+
+    pins.pins.restarted(ROW);
+    await settle();
+
+    expect(pins.sent).toEqual([
+      {
+        to: ROW,
+        body: `${LEAD.replace('compaction', 'restart')}\n\n${ROOT_BLOCK}\n\n${CHILD_BLOCK}`,
+        domains: ['managers', 'tiki-smash'],
+        important: false,
+      },
+    ]);
+  });
+
   // Breaks if a domain's block is left out, the domains go out of root-first order, the lead line is dropped, or the
   // event's data names other domains.
   it('compacted_SendsEachDomainBlockRootFirst', async () => {

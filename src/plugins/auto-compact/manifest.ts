@@ -1,7 +1,8 @@
 import { definePlugin } from '../../shared/define-plugin';
 
 // Holds a send to an idle session whose prompt cache is cold and whose context
-// is above `minTokens`, and compacts first, through chat's send gate; and
+// is above `minTokens`, and compacts first, through chat's send gate; has a
+// restart compact a session whose context is above `minTokens`; and
 // compacts a workflow session whose main turn ended while its subagents run,
 // when its context is above `agentWaitMinTokens`, through chat's `compact`.
 // Either compaction still running after `deadlineMinutes` is interrupted by
@@ -25,7 +26,7 @@ export const autoCompactManifest = definePlugin({
     minTokens: {
       label: 'Auto-compact threshold',
       description:
-        'Compact a session before a message when its prompt cache is cold and its context is above this many tokens; 0 turns it off.',
+        'Compact a session before a message when its prompt cache is cold and its context is above this many tokens, and at a /restart whatever the cache; 0 turns it off.',
     },
     agentWaitMinTokens: {
       label: 'Agent-wait compact threshold',

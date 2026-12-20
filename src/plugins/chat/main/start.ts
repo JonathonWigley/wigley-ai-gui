@@ -878,6 +878,8 @@ export const chatMainPart: MainPart<typeof chatManifest> = {
       addChatOnly: (read) => consumer.track(chat.addChatOnly(read)),
       addIdleCompactThreshold: (read) =>
         consumer.track(chat.addIdleCompactThreshold(read)),
+      addRestartCompactGate: (gate) =>
+        consumer.track(chat.addRestartCompactGate(gate)),
       compact: (sessionId, reason, deadlineMs) =>
         chat.compact(sessionId, reason, deadlineMs),
       addResumeSection: (section) =>

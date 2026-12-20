@@ -97,6 +97,7 @@ import type {
   SavedSessions,
 } from './open-sessions';
 import { chatHarnessesOfRegistry } from './lookups.test-support';
+import { NO_PINS, pinsChangedNote } from './row-pins';
 import { createRecentFolders, RECENT_FOLDERS_FILE } from './recent-folders';
 import { createChatSlots } from './chat-slots';
 
@@ -351,6 +352,7 @@ function record(
     typed: [],
     owner: null,
     unblockedAt: null,
+    pins: NO_PINS,
     ...fields,
   };
 }
@@ -481,6 +483,9 @@ function setUp(
     // name; the catalog reads them at setup and at each refresh.
     rolesFolder?: string;
     roles?: Record<string, string | null>;
+    // Whether a restart compacts: a gate answering it is registered unless
+    // false, as auto-compact's does for a large session.
+    restartCompacts?: boolean;
   } = {},
 ) {
   let clockNow = options.clockNow ?? 1000;
@@ -684,6 +689,9 @@ function setUp(
     paths: posixPaths,
     roles,
   });
+  if (options.restartCompacts !== false) {
+    chat.addRestartCompactGate(() => true);
+  }
   return {
     chat,
     harness,
@@ -1213,7 +1221,8 @@ describe('createChatSessions', () => {
   it('addRowInstructions_EachStartAsksTheReaders', async () => {
     const test = setUp();
     test.chat.addInstructions('global note');
-    const asked: { rowId: string; startedBy: string | null }[] = [];
+    const asked: { rowId: string; startedBy: string | null; start: boolean }[] =
+      [];
     test.chat.addRowInstructions((row) => {
       asked.push(row);
       return `note of ${row.rowId}`;
@@ -1247,17 +1256,19 @@ describe('createChatSessions', () => {
         (line) => line === 'row instructions failed: state gone',
       ).length,
     }).toEqual({
+      // The resumed start's send reads them again for its changed-pins note.
       asked: [
-        { rowId: launchedId, startedBy: 'row-starter' },
-        { rowId: launchedId, startedBy: null },
-        { rowId: launchedId, startedBy: null },
+        { rowId: launchedId, startedBy: 'row-starter', start: true },
+        { rowId: launchedId, startedBy: null, start: true },
+        { rowId: launchedId, startedBy: null, start: false },
+        { rowId: launchedId, startedBy: null, start: true },
       ],
       instructions: [
         ['global note', rowNote, 'own note'],
         ['global note', rowNote, 'own note'],
         ['global note', rowNote, 'own note'],
       ],
-      failures: 3,
+      failures: 4,
     });
   });
 
@@ -4875,6 +4886,7 @@ describe('createChatSessions saved sessions', () => {
         typed: [],
         owner: null,
         unblockedAt: null,
+        pins: { held: [], launch: [], due: false },
       },
     ]);
   });
@@ -6565,6 +6577,7 @@ describe('createChatSessions clear', () => {
           typed: [],
           owner: null,
           unblockedAt: null,
+          pins: { held: [], launch: [], due: false },
         },
       ],
       selectedHostSessionId: 'fake-session-2',
@@ -6872,6 +6885,32 @@ function runningWrites(timeline: readonly TimelineItem[]): boolean[] {
   );
 }
 
+// Starts `test`'s row and sends its first message, whose turn ends.
+async function startWithSend(test: ReturnType<typeof setUp>) {
+  await test.chat.start({
+    harness: FAKE_HARNESS_ID,
+    projectDir: PROJECT_DIR,
+    profile: 'personal',
+    role: null,
+  });
+  await flush();
+  await test.chat.send(ROW_ID, IDLE_SEND);
+  await flush();
+}
+
+// The texts `process` was sent, in order.
+function sentTexts(process: { calls: readonly FakeAgentCall[] }): string[] {
+  return process.calls.flatMap((call) =>
+    call.method === 'send' ? [call.text] : [],
+  );
+}
+
+// The changed-pins note of a conversation holding `gone` where `added` is in
+// force now.
+function pinsNote(added: string, gone: string): string {
+  return pinsChangedNote([gone], [added]) ?? '';
+}
+
 // A running row whose first message's turn has ended.
 async function startedAndSent(options?: Parameters<typeof setUp>[0]) {
   const test = await started(options);
@@ -7008,6 +7047,11 @@ describe('createChatSessions restart', () => {
     );
     const emitted = test.emitted.slice(emittedFrom);
     expect(emitted.filter((each) => each.event === 'processEnded')).toEqual([]);
+    expect(
+      emitted
+        .filter((each) => each.event === 'sessionRestarted')
+        .map((each) => each.data),
+    ).toEqual([{ sessionId: ROW_ID, compacted: true }]);
     expect(
       emitted.filter(
         (each) =>
@@ -7680,8 +7724,8 @@ describe('createChatSessions restart', () => {
 
     expect(noticesOf(test)).toContainEqual({
       kind: 'notice',
-      tone: 'error',
-      text: 'Restarted, but the compaction failed: the old rules are still loaded (not started)',
+      tone: 'info',
+      text: 'Session restarted. The compaction failed (not started); rules already current',
     });
     expect(noticesOf(test)).not.toContainEqual(RESTARTED_NOTICE);
     expect(
@@ -7691,24 +7735,194 @@ describe('createChatSessions restart', () => {
     ).toEqual([LATER.text]);
   });
 
-  // Breaks if a compaction that did not finish still reports the new rules
-  // loaded.
-  it('restart_CompactionInterrupted_SaysTheOldRulesAreStillLoaded', async () => {
-    const test = await startedAndSent();
+  // Breaks if a compaction that did not finish reports the new rules loaded,
+  // counts the restart as failed, or leaves the changed rules off the next
+  // turn.
+  it('restart_CompactionInterrupted_RestartsAndCarriesTheChangedRules', async () => {
+    let rules = 'rules v1';
+    const test = setUp();
+    test.chat.addRowInstructions(() => rules);
+    await startWithSend(test);
+    rules = 'rules v2';
     test.harness.holdCompactions();
+    const emittedFrom = test.emitted.length;
     await test.chat.restart(ROW_ID);
     await flush();
 
     test.harness.processes[1].events.agentEvent(
       compactionEndedEvent('interrupted'),
     );
+    test.harness.processes[1].events.activity('idle');
+    await flush();
+    await test.chat.send(ROW_ID, LATER);
     await flush();
 
-    expect(noticesOf(test).at(-1)).toEqual({
-      kind: 'notice',
-      tone: 'error',
-      text: 'Restarted, but the compaction failed: the old rules are still loaded (interrupted)',
+    expect({
+      notice: noticesOf(test).at(-1),
+      restarted: test.emitted
+        .slice(emittedFrom)
+        .filter((each) => each.event === 'sessionRestarted')
+        .map((each) => each.data),
+      sent: sentTexts(test.harness.processes[1]),
+    }).toEqual({
+      notice: {
+        kind: 'notice',
+        tone: 'info',
+        text: 'Session restarted. The compaction failed (interrupted), so rule changes go with your next message',
+      },
+      restarted: [{ sessionId: ROW_ID, compacted: false }],
+      sent: [`${pinsNote('rules v2', 'rules v1')}\n\n${LATER.text}`],
     });
+  });
+
+  // Breaks if a restart with no gate asking compacts anyway, holds the queue,
+  // or leaves the changed rules off the next turn; or if a turn after the one
+  // that took them in carries them again.
+  it('restart_NoGateAsks_SkipsTheCompactionAndCarriesTheChangedRules', async () => {
+    let rules = 'rules v1';
+    const test = setUp({ restartCompacts: false });
+    test.chat.addRowInstructions(() => rules);
+    await startWithSend(test);
+    rules = 'rules v2';
+    const emittedFrom = test.emitted.length;
+
+    await test.chat.restart(ROW_ID);
+    await flushRestart();
+    await test.chat.send(ROW_ID, LATER);
+    await flush();
+    await test.chat.send(ROW_ID, { text: 'after', images: [] });
+    await flush();
+
+    const restarted = test.harness.processes[1];
+    expect({
+      compacts: restarted.calls.filter((call) => call.method === 'compact'),
+      notice: noticesOf(test).at(-1),
+      restarted: test.emitted
+        .slice(emittedFrom)
+        .filter((each) => each.event === 'sessionRestarted')
+        .map((each) => each.data),
+      sent: sentTexts(restarted),
+    }).toEqual({
+      compacts: [],
+      notice: {
+        kind: 'notice',
+        tone: 'info',
+        text: 'Session restarted: rule changes go with your next message',
+      },
+      restarted: [{ sessionId: ROW_ID, compacted: false }],
+      sent: [`${pinsNote('rules v2', 'rules v1')}\n\n${LATER.text}`, 'after'],
+    });
+  });
+
+  // Breaks if a restart whose rules did not change says changes are coming or
+  // posts a note.
+  it('restart_NoGateAsksAndNothingChanged_SaysTheRulesAreCurrent', async () => {
+    const test = setUp({ restartCompacts: false });
+    test.chat.addRowInstructions(() => 'rules v1');
+    await startWithSend(test);
+
+    await test.chat.restart(ROW_ID);
+    await flushRestart();
+    await test.chat.send(ROW_ID, LATER);
+    await flush();
+
+    expect({
+      notice: noticesOf(test).at(-1),
+      sent: sentTexts(test.harness.processes[1]),
+    }).toEqual({
+      notice: {
+        kind: 'notice',
+        tone: 'info',
+        text: 'Session restarted: rules already current',
+      },
+      sent: [LATER.text],
+    });
+  });
+
+  // Breaks if a resting row a send resumes keeps its old rules, the note
+  // names a block that is still in force, or the note survives a reload of
+  // the saved row.
+  it('resume_RestingRowWithChangedRules_NextTurnCarriesThem', async () => {
+    let rules = ['rules v1', 'standing v1'];
+    const test = setUp({ restartCompacts: false });
+    test.chat.restore(NOTHING_SAVED, []);
+    test.chat.addRowInstructions(() => rules);
+    await startWithSend(test);
+    test.harness.processes[0].events.ended({ code: 0, error: null });
+    await flush();
+    rules = ['rules v1', 'standing v2'];
+
+    await test.chat.send(ROW_ID, LATER);
+    await flushRestart();
+
+    expect({
+      sent: sentTexts(test.harness.processes[1]),
+      pins: test.saved.last()?.sessions[0].pins,
+    }).toEqual({
+      sent: [`${pinsNote('standing v2', 'standing v1')}\n\n${LATER.text}`],
+      pins: {
+        held: ['rules v1', 'standing v2'],
+        launch: ['rules v1', 'standing v2'],
+        due: false,
+      },
+    });
+  });
+
+  // Breaks if a note goes out while a reader has not read its blocks, naming
+  // its block gone, or if the row stops being due before the read lands.
+  it('resume_ReaderNotReadYet_NoteWaitsForTheRead', async () => {
+    let rules: string | undefined = 'rules v1';
+    const test = setUp({ restartCompacts: false });
+    test.chat.addRowInstructions(({ start }) => (start ? 'rules v1' : rules));
+    await startWithSend(test);
+    test.harness.processes[0].events.ended({ code: 0, error: null });
+    await flush();
+    rules = undefined;
+
+    await test.chat.send(ROW_ID, LATER);
+    await flushRestart();
+    rules = 'rules v2';
+    await test.chat.send(ROW_ID, { text: 'after', images: [] });
+    await flush();
+
+    expect(sentTexts(test.harness.processes[1])).toEqual([
+      LATER.text,
+      `${pinsNote('rules v2', 'rules v1')}\n\nafter`,
+    ]);
+  });
+
+  // Breaks if a compaction the harness ran leaves the row's conversation on
+  // the blocks its process started with and no note follows.
+  it('compaction_HarnessCompactedAfterRulesChanged_NextTurnCarriesThem', async () => {
+    let rules = 'rules v1';
+    const test = setUp({ restartCompacts: false });
+    test.chat.addRowInstructions(() => rules);
+    await startWithSend(test);
+    rules = 'rules v2';
+
+    test.harness.processes[0].events.agentEvent(compactionEndedEvent('done'));
+    await flush();
+    await test.chat.send(ROW_ID, LATER);
+    await flush();
+
+    expect(sentTexts(test.harness.processes[0]).at(-1)).toBe(
+      `${pinsNote('rules v2', 'rules v1')}\n\n${LATER.text}`,
+    );
+  });
+
+  // Breaks if a row saved before pins were kept is trusted to hold the
+  // current blocks at its first resume.
+  it('resume_SavedWithoutPins_NextTurnCarriesEveryBlock', async () => {
+    const test = setUp({ restartCompacts: false });
+    test.chat.addRowInstructions(() => ['rules', 'standing']);
+    restoreOne(test, record('host-a', { sent: true }), []);
+
+    await test.chat.send(ROW_ID, LATER);
+    await flushRestart();
+
+    expect(sentTexts(test.harness.processes[0])).toEqual([
+      `${pinsChangedNote(null, ['rules', 'standing'])}\n\n${LATER.text}`,
+    ]);
   });
 
   // Breaks if the swap drops the row's owner, role or headless flag.

@@ -624,6 +624,19 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       };
     };
 
+    // Whether the ledgers are listed, or none can be, and every worker-rules node and research index the manager's
+    // published domains pin has ended a run.
+    const workerBlocksSettled = (managerId: string): boolean => {
+      const domains = publishedDomainsOf(managerId);
+      return (
+        (listedInitiatives.listed || initiatives.scanned) &&
+        nodesOfDomains(listedInitiatives.parents, domains).every(({ node }) =>
+          workerRulesBlocks.isSettled(node),
+        ) &&
+        domains.every((domain) => researchIndex.isSettled(domain))
+      );
+    };
+
     // The research index blocks of the manager's published domains as last read, root first; null when none holds one.
     const researchIndexOf = (managerId: string): string | null => {
       const texts = publishedDomainsOf(managerId)
@@ -634,51 +647,68 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     // Read from the published state: a demo worker shows the note in a demo, and the note grants nothing. A row that
     // starts with the manager role is never a worker, so a manager's launch of one carries no note. The note carries
-    // the research index and the worker rules as last read, and `linkNotes` records the rules a real manager's worker
-    // was given.
-    const rowInstructions = chat.addRowInstructions(({ rowId, startedBy }) => {
-      const managerId = managerAtStart(published, rowId, startedBy);
-      if (managerId === null || isManagerRole(rowId)) {
-        return null;
-      }
-      const rules = composedRulesOf(published, managerId).text;
-      if (isRealManager(managerId)) {
-        linkNotes.pinned(rowId, managerId, rules);
-      }
-      return workerNote(
-        {
-          title: titleOf(managerId),
-          rowId: managerId,
-          rules,
-        },
-        pinned.workerOfManager,
-        researchIndexOf(managerId),
-      );
-    });
+    // the research index and the worker rules as last read, and at a start `linkNotes` records the rules a real
+    // manager's worker was given. A changed-pins read waits until every block is read.
+    const rowInstructions = chat.addRowInstructions(
+      ({ rowId, startedBy, start }) => {
+        const managerId = managerAtStart(published, rowId, startedBy);
+        if (managerId === null || isManagerRole(rowId)) {
+          return null;
+        }
+        const composed = composedRulesOf(published, managerId);
+        const rules = composed.text;
+        if (!start && !workerBlocksSettled(managerId)) {
+          return undefined;
+        }
+        if (start && isRealManager(managerId)) {
+          linkNotes.pinned(rowId, managerId, rules);
+        }
+        return workerNote(
+          {
+            title: titleOf(managerId),
+            rowId: managerId,
+            rules,
+          },
+          pinned.workerOfManager,
+          researchIndexOf(managerId),
+        );
+      },
+    );
 
     // A manager row carries the app's manager rules at each process start, after its role's own rules, then the
-    // standing instructions of each node on its domains' chains, root first, which `standingNotes` records as what the
-    // row was given, then the domain pending note while no domain charter names it; a row the published state does not
-    // hold yet has no domain.
-    const managerRulesInstructions = chat.addRowInstructions(({ rowId }) => {
-      if (!isManagerRole(rowId)) {
-        return null;
-      }
-      const nodes = nodesOfDomains(
-        listedInitiatives.parents,
-        publishedDomainsOf(rowId),
-      ).map((node) => ({
-        node: node.node,
-        text: blocksOf(node).textOf(node.node),
-      }));
-      standingNotes.pinned(rowId, nodes);
-      const texts = [
-        pinned.manager,
-        ...nodes.map(({ text }) => text),
-        isDomainPending(rowId) ? domainPendingNote(titleOf(rowId)) : null,
-      ].filter((text) => text !== null);
-      return texts.length === 0 ? null : texts.join('\n\n');
-    });
+    // standing instructions of each node on its domains' chains, root first, which at a start `standingNotes` records
+    // as what the row was given, then the domain pending note while no domain charter names it, each its own block; a
+    // row the published state does not hold yet has no domain. A changed-pins read waits until every node is read.
+    const managerRulesInstructions = chat.addRowInstructions(
+      ({ rowId, start }) => {
+        if (!isManagerRole(rowId)) {
+          return null;
+        }
+        const rowNodes = nodesOfDomains(
+          listedInitiatives.parents,
+          publishedDomainsOf(rowId),
+        );
+        if (
+          !start &&
+          !rowNodes.every((node) => blocksOf(node).isSettled(node.node))
+        ) {
+          return undefined;
+        }
+        const nodes = rowNodes.map((node) => ({
+          node: node.node,
+          text: blocksOf(node).textOf(node.node),
+        }));
+        if (start) {
+          standingNotes.pinned(rowId, nodes);
+        }
+        const texts = [
+          pinned.manager,
+          ...nodes.map(({ text }) => text),
+          isDomainPending(rowId) ? domainPendingNote(titleOf(rowId)) : null,
+        ].filter((text) => text !== null);
+        return texts.length === 0 ? null : texts;
+      },
+    );
 
     // Every real manager's row is chat-only; `publish` re-asks each row.
     const chatOnlyRows = chat.addChatOnly(({ rowId }) => isRealManager(rowId));
@@ -2015,6 +2045,12 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         if (event.type === 'compactionEnded' && event.outcome === 'done') {
           decisionPins.compacted(sessionId, event.trigger);
         }
+      }
+    });
+    // A restart that loaded no rules by a compaction gets the decisions in force as a finished compaction does.
+    api.events.on('chat.sessionRestarted', ({ sessionId, compacted }) => {
+      if (!compacted) {
+        decisionPins.restarted(sessionId);
       }
     });
     // Claude Code runs Stop hooks before the turn's result line, so the completion check, the stop gate, the route gate

@@ -954,13 +954,17 @@ async function startPart(options: PartOptions = {}) {
         throw new Error('managers added no row instructions');
       }
       const texts = readers
-        .map((read) => read(row))
-        .filter((text) => text !== null);
+        .map((read) => read({ ...row, start: true }))
+        .filter((text) => text !== null && text !== undefined)
+        .flatMap((text) => (typeof text === 'string' ? [text] : text));
       if (!attached) {
         harness.emit('chat.processStarted', { sessionId: row.rowId });
       }
       return texts.length === 0 ? null : texts.join('\n\n');
     },
+    // Each live row reader's value for the row as chat's changed-pins read asks it.
+    noteRead: (rowId: string) =>
+      readers.map((read) => read({ rowId, startedBy: null, start: false })),
     callTool: (rowId: string, name: string, args: unknown) => {
       const contribution = contributed.findLast(({ tools }) =>
         tools.some((tool) => tool.name === name),
@@ -4194,6 +4198,43 @@ describe('managersMainPart', () => {
     ]);
   });
 
+  // Breaks if a changed-pins read gives a manager's blocks before its node's first read ends, so the note names the
+  // standing block gone, or records them as given, so the manager never hears the block that read brings.
+  it('rowInstructions_NoteRead_WaitsForTheFirstReadAndRecordsNothing', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager', p: 'manager' },
+      file: JSON.stringify(TWO_MANAGERS),
+    });
+    await flush();
+    scriptTreeDecisions(part);
+    const tikiRead = deferred<ProcessResult>();
+    part.harness.processes.script(
+      'decision',
+      ownArgs('tiki-smash'),
+      tikiRead.promise,
+    );
+    await scriptTree(part, TIKI_TREE);
+    part.chatSessions.set('m', { running: true } as ChatSessionInfo);
+    part.rowNote({ rowId: 'm', startedBy: null });
+
+    const beforeRead = part.noteRead('m');
+    tikiRead.resolve(exitedZero(`${OWN_T}\n`));
+    await flush();
+    const afterRead = part.noteRead('m');
+    await settleChecks(part);
+
+    expect({
+      beforeRead: beforeRead.includes(undefined),
+      afterRead: afterRead.some(
+        (value) =>
+          Array.isArray(value) &&
+          value.includes(`Standing instructions (tiki-smash)\n${OWN_T}`),
+      ),
+      mailed: standingNotesMailed(part).map(([to]) => to),
+    }).toEqual({ beforeRead: true, afterRead: true, mailed: ['m'] });
+  });
+
   // Breaks if a manager's finished compaction goes without its domains' decisions in force, read through their own
   // source, or a failed, interrupted or replayed compaction, or a worker's, sends them; or if the turn events miss the
   // pins, so a compaction other than the app's inside a turn is not sent important, or one after the turn finished is.
@@ -4289,6 +4330,30 @@ describe('managersMainPart', () => {
         mailed: decisionPinsMailed(part),
         important: importantPins(part),
       }).toEqual({ mailed: test.mailed, important: test.important ?? [] });
+    },
+  );
+
+  // Breaks if a restart that loaded no rules by a compaction leaves a manager without its decisions in force, or one
+  // that compacted, or a worker's, sends them again.
+  it.each([
+    {
+      case: 'a manager, no compaction',
+      rowId: 'm',
+      compacted: false,
+      to: ['m'],
+    },
+    { case: 'a manager, compacted', rowId: 'm', compacted: true, to: [] },
+    { case: 'a worker', rowId: 'w', compacted: false, to: [] },
+  ])(
+    'decisionPins_SessionRestarted_PinsWhenNotCompacted ($case)',
+    async ({ rowId, compacted, to }) => {
+      const part = await startPinnedManager();
+
+      await part.emit('chat.sessionRestarted', { sessionId: rowId, compacted });
+
+      expect(decisionPinsMailed(part).map(([recipient]) => recipient)).toEqual(
+        to,
+      );
     },
   );
 

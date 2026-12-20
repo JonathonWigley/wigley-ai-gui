@@ -5,6 +5,7 @@ import {
   type SavedSessions,
   createOpenSessions,
 } from './open-sessions';
+import { NO_PINS } from './row-pins';
 
 const UNREADABLE = OPEN_SESSIONS_FILE;
 
@@ -44,6 +45,7 @@ const TWO_SESSIONS: SavedSessions = {
       typed: ['yes'],
       owner: 'practice',
       unblockedAt: 5000,
+      pins: { held: ['rules v1'], launch: ['rules v2'], due: true },
     },
     {
       hostSessionId: 's-beta',
@@ -75,6 +77,7 @@ const TWO_SESSIONS: SavedSessions = {
       typed: [],
       owner: null,
       unblockedAt: null,
+      pins: NO_PINS,
     },
   ],
   selectedHostSessionId: 's-beta',
@@ -109,6 +112,7 @@ const ONE_SESSION: SavedSessions = {
       typed: [],
       owner: null,
       unblockedAt: null,
+      pins: NO_PINS,
     },
   ],
   selectedHostSessionId: null,
@@ -182,6 +186,7 @@ describe('createOpenSessions', () => {
             typed: [],
             owner: null,
             unblockedAt: null,
+            pins: NO_PINS,
           },
         ],
         selectedHostSessionId: null,
@@ -266,6 +271,14 @@ describe('createOpenSessions', () => {
       text: withSessions([{ ...TWO_SESSIONS.sessions[0], owner: undefined }]),
       expected: {
         sessions: [{ ...TWO_SESSIONS.sessions[0], owner: null }],
+        selectedHostSessionId: null,
+      },
+    },
+    {
+      file: 'a session without pins',
+      text: withSessions([{ ...TWO_SESSIONS.sessions[0], pins: undefined }]),
+      expected: {
+        sessions: [{ ...TWO_SESSIONS.sessions[0], pins: NO_PINS }],
         selectedHostSessionId: null,
       },
     },
@@ -520,6 +533,15 @@ describe('createOpenSessions', () => {
     {
       file: 'headless a string',
       text: withSessions([{ ...TWO_SESSIONS.sessions[0], headless: 'yes' }]),
+    },
+    {
+      file: 'pins holding a number block',
+      text: withSessions([
+        {
+          ...TWO_SESSIONS.sessions[0],
+          pins: { held: [1], launch: null, due: false },
+        },
+      ]),
     },
     {
       file: 'unblockedAt a string',

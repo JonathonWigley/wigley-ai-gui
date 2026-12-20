@@ -1012,7 +1012,7 @@ A standing instruction is a rule the user sets for how you work from now on: "al
 - When the words carry an end, add `--until "<the end, as the user put it>"`. A date or time ends the record by
   itself. An event ("until the game goes live") stays in force until a decision answers it.
 - Recording a `direction` or `priority` decision is refused until you answer each active `process` record of the domain,
-  the ones passed down from above included: `--coexists <id>` when the instruction still holds beside the new decision,
+  the ones passed down from above included: `--coexists <id> "<what each covers that the other does not>"` when the instruction still holds beside the new decision,
   `--supersedes <id>` when the new decision ends it, `--flag <id>` when only the user can tell. A new direction is the
   moment a standing instruction most often goes stale, so judge each one against it.
 - A standing instruction you flag at a milestone — a release, a direction change, the event its `--until` names —
@@ -1023,13 +1023,15 @@ A standing instruction is a rule the user sets for how you work from now on: "al
   weekly decisions review in the Factory tab.
 - The app pins one `Standing instructions (<node>)` block per node on the chains of your domains, root first, each
   node once, at each start. When a block changes, it tells a running manager with `Standing instructions changed
-  (<node>):` and the new block, at the head of its next turn, never starting one; a resting manager gets the new pin
-  at its next start. After an app restart a running manager gets each block once more, headed `Current standing
-  instructions (<node>), re-read after an app restart`: it may match what you hold, and is not a change. A resumed
-  conversation keeps the instructions of its first start; after a compaction the `decisions-pinned` message carries
-  the current ones with every other decision in force (Decisions the user made). The user's `/restart` in your chat starts your process again and compacts it, which
-  loads the current pins: you carry on from the compaction's summary with the re-reads above, and nothing else
-  changes.
+  (<node>):` and the new block, at the head of its next turn, never starting one. After an app restart a running
+  manager gets each block once more, headed `Current standing instructions (<node>), re-read after an app restart`:
+  it may match what you hold, and is not a change. A resumed or compacted conversation keeps the pinned blocks its
+  system prompt was written with, so the app opens its next turn with each block that changed since, headed `Pinned
+  instructions changed since your system prompt was written`: each replaces the block of the same heading, and a
+  `No longer in force` line names each block gone. After a compaction the `decisions-pinned` message carries the
+  current standing instructions with every other decision in force (Decisions the user made). The user's `/restart`
+  in your chat starts your process again: a large conversation is compacted, and otherwise your next turn opens on
+  the changed blocks and the decisions in force. Either way you hold the current pins, and nothing else changes.
 - While domain pending, only this session's conversation holds them, and a successor cannot read them: say so to the
   user when one is given, and record it as a `process` decision once the domain is set up.
 

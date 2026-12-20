@@ -14,6 +14,8 @@ import {
 import { type SessionFlow, workflowFlowsSlot } from '../../workflow/contract';
 import { autoCompactMainPart } from './start';
 
+type RestartGate = Parameters<ChatMainExports['addRestartCompactGate']>[0];
+
 const ASK = {
   sessionId: 's1',
   hostSessionId: 'h1',
@@ -76,6 +78,7 @@ function startPart() {
   };
   const gates = new Set<SendGate>();
   const readers = new Set<() => number | null>();
+  const restartGates = new Set<RestartGate>();
   const compacts: [string, string][] = [];
   const compactDeadlines: (number | null)[] = [];
   const answers = { compact: true };
@@ -93,6 +96,12 @@ function startPart() {
             addIdleCompactThreshold(read: () => number | null) {
               readers.add(read);
               return consumer.track({ dispose: () => readers.delete(read) });
+            },
+            addRestartCompactGate(gate: RestartGate) {
+              restartGates.add(gate);
+              return consumer.track({
+                dispose: () => restartGates.delete(gate),
+              });
             },
             compact(
               sessionId: string,
@@ -112,6 +121,7 @@ function startPart() {
     setting,
     gates,
     readers,
+    restartGates,
     compacts,
     compactDeadlines,
     answers,
@@ -160,6 +170,20 @@ describe('autoCompactMainPart', () => {
     expect(part.harness.counts()).toEqual(noCounts);
     expect(part.gates.size).toBe(0);
     expect(part.readers.size).toBe(0);
+    expect(part.restartGates.size).toBe(0);
+  });
+
+  it('restartGate_ComparesTheHostsContextWithTheSetting', () => {
+    const part = startPart();
+    const [gate] = part.restartGates;
+    const row = { rowId: 'row-1', hostSessionId: ASK.hostSessionId };
+
+    expect(gate(row)).toBe(false);
+    part.harness.emit('chat.agentEvent', usageOf(160_000));
+    expect(gate(row)).toBe(true);
+    expect(gate({ ...row, hostSessionId: 'other-host' })).toBe(false);
+    part.setting.minTokens = 0;
+    expect(gate(row)).toBe(false);
   });
 
   it('stopThenStart_StartsAgain', async () => {
@@ -171,6 +195,7 @@ describe('autoCompactMainPart', () => {
     expect(part.harness.counts()).toEqual(before);
     expect(part.gates.size).toBe(1);
     expect(part.readers.size).toBe(1);
+    expect(part.restartGates.size).toBe(1);
   });
 
   it('agentWait_FlowWaitsAboveThreshold_CompactsOncePerWait', () => {
