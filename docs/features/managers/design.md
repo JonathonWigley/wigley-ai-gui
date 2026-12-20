@@ -466,7 +466,9 @@ The wants are the whole truth for the waits the app holds (`answer`, `review`, `
 managers own: the ledgers whose domain's manager is one of its real manager rows. The sync takes every item of a
 listed snapshot, not only the cards the wants name. Once it has started, a read entry of one of those kinds on an owned
 ledger that no part wants is cleared like any other lacked move, so a mark an older app left on a card, or one whose
-part ended while the app was down, does not stay in Needs you. A mark on a ledger no own manager owns is left alone:
+part ended while the app was down, does not stay in Needs you. The `answer` a changed or disproved verdict sets,
+whose text starts `verdict ` (`isVerdictWaits`), is intake's and never cleared as a stray. A mark on a ledger no own
+manager owns is left alone:
 the stable and dev apps share the ledgers but not their managers, and each would clear the other's marks. A card the
 snapshot lacks, on a read ledger, reads as unread, and the sync sends every move wanted on it.
 

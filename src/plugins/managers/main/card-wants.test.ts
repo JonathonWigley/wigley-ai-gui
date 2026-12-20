@@ -546,6 +546,21 @@ describe('createWantsState', () => {
     },
   );
 
+  // Breaks if the answer wait a changed or disproved verdict set is cleared as a stray, which would take the card out
+  // of Needs you before the user decides it, or if the exemption reaches another stray.
+  it('lacking_LeavesTheVerdictsAnswer', () => {
+    const wants = wantsOnA();
+    const read: ReadCard = {
+      rows: [],
+      waits: [
+        entry('answer', 'verdict disproved: keep, re-scope or drop'),
+        entry('review', 'R'),
+      ],
+    };
+
+    expect(wants.lacking(B, read, true)).toEqual([clear(B, 'review')]);
+  });
+
   // Breaks if a pending unlink or clear is left out, or a link or waits want is taken for one.
   it('endsOf_IsThePendingUnlinksAndClears', () => {
     const wants = wantsOnA();

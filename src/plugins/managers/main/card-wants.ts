@@ -8,6 +8,7 @@ import {
   type HeldWaitsKind,
   type Initiative,
   isHeldWaitsKind,
+  isVerdictWaits,
 } from '../contract';
 import type { WantsRecord } from './managers-store';
 
@@ -62,7 +63,8 @@ export interface WantsState {
   movesOf(card: CardId): CardMove[];
   // The pending unlink and clear moves of `card`.
   endsOf(card: CardId): CardMove[];
-  // With `clearsStrays`, also a clear of each held-kind entry `read` shows that no want names.
+  // With `clearsStrays`, also a clear of each held-kind entry `read` shows that no want names, apart from the answer a
+  // verdict set, which is intake's.
   lacking(
     card: CardId,
     read: ReadCard | undefined,
@@ -306,6 +308,7 @@ export function createWantsState(log: PluginLog): WantsState {
       const wanted = wantedOf(card);
       const pending = clears.get(card) ?? [];
       const strays = read.waits
+        .filter((entry) => !isVerdictWaits(entry))
         .map(({ kind }) => kind)
         .filter(isHeldWaitsKind)
         .filter(

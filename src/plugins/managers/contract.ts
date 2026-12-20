@@ -84,6 +84,18 @@ export function isHeldWaitsKind(kind: string): kind is HeldWaitsKind {
   return (HELD_WAITS_KINDS as readonly string[]).includes(kind);
 }
 
+// The text that starts the `answer` wait intake sets for a changed or disproved verdict (`verdict disproved: keep,
+// re-scope or drop`) and clears for a confirmed one: that entry is intake's, never one the app clears as a stray.
+const VERDICT_WAITS_PREFIX = 'verdict ';
+
+export function isVerdictWaits(waits: InitiativeWaits): boolean {
+  return (
+    waits.kind === 'answer' &&
+    waits.text !== null &&
+    waits.text.startsWith(VERDICT_WAITS_PREFIX)
+  );
+}
+
 // A waits entry of a kind the app holds.
 export interface HeldWaits {
   kind: HeldWaitsKind;
