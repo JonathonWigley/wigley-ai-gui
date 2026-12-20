@@ -186,11 +186,38 @@ export const determinedFixFinding: AskRoundRule = {
 
 // A line that opens an HTML page: `<!doctype html>` or an `<html>` tag, at
 // most three spaces in, as markdown reads a block's start.
-const HTML_PAGE_START = /^ {0,3}<(?:!doctype\s+html|html)(?=[\s>])/i;
+const HTML_PAGE_START = /^ {0,3}<(?:!doctype\s+html|html)(?=[\s/>]|$)/i;
 
 // A fenced code block's opening or closing line: three or more backticks or
-// tildes, at most three spaces in.
-const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})/;
+// tildes, after any list item or block quote markers, then the rest of the
+// line.
+const FENCE_LINE = /^(?:\s*(?:>|[-*+]\s|\d+[.)]\s))*\s*(`{3,}|~{3,})(.*)$/;
+
+// The fence a line opens, or null. A backtick run whose rest holds a backtick
+// is inline code, not a fence, as markdown reads it.
+function fenceOpenedBy(line: string): string | null {
+  const match = FENCE_LINE.exec(line);
+  if (match === null) {
+    return null;
+  }
+  const [, marker, rest] = match;
+  return marker[0] === '`' && rest.includes('`') ? null : marker;
+}
+
+// Whether `line` closes the fence `fence` opened: a run of its character at
+// least as long, with nothing after it.
+function closesFence(line: string, fence: string): boolean {
+  const match = FENCE_LINE.exec(line);
+  if (match === null) {
+    return false;
+  }
+  const [, marker, rest] = match;
+  return (
+    marker[0] === fence[0] &&
+    marker.length >= fence.length &&
+    rest.trim() === ''
+  );
+}
 
 // Whether `text` holds an HTML page start outside a fenced code block. Form
 // text is markdown with raw HTML off, so such a page shows as its source;
@@ -198,23 +225,24 @@ const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})/;
 export function holdsRawHtmlPage(text: string): boolean {
   let fence: string | null = null;
   for (const line of text.split('\n')) {
-    const marker = FENCE_LINE.exec(line)?.[1] ?? null;
-    if (fence === null) {
-      if (marker !== null) {
-        fence = marker;
-      } else if (HTML_PAGE_START.test(line)) {
-        return true;
+    if (fence !== null) {
+      if (closesFence(line, fence)) {
+        fence = null;
       }
-    } else if (
-      marker !== null &&
-      marker[0] === fence[0] &&
-      marker.length >= fence.length &&
-      line.trim() === marker
-    ) {
-      fence = null;
+      continue;
+    }
+    fence = fenceOpenedBy(line);
+    if (fence === null && HTML_PAGE_START.test(line)) {
+      return true;
     }
   }
   return false;
+}
+
+// A parsed field's name as the ask_round call sends it: `actionReasons` is
+// `action_reasons`.
+function wireName(key: string): string {
+  return key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
 }
 
 // Fields the user never sees as markdown: the reviewer's research notes.
@@ -235,7 +263,10 @@ function rawHtmlPaths(value: unknown, path: string): string[] {
     return Object.entries(value).flatMap(([key, entry]) =>
       UNSHOWN_FIELDS.includes(key)
         ? []
-        : rawHtmlPaths(entry, path === '' ? key : `${path}.${key}`),
+        : rawHtmlPaths(
+            entry,
+            path === '' ? wireName(key) : `${path}.${wireName(key)}`,
+          ),
     );
   }
   return [];

@@ -8,7 +8,7 @@ changes for the user.
 
 ### Changed
 
-- `ask_round` refuses a form whose text holds a raw HTML page (`<!doctype html>` or an `<html>` tag) outside a code fence, in the heading, the overview or any text field of a question, finding or memory review, with an error naming each field and the ` ```html ` fence; such a page used to open and show as its source.
+- `ask_round` refuses a form whose text holds a raw HTML page (`<!doctype html>` or an `<html>` tag) outside a code fence, in the heading, the overview or any text field of an item of any kind (a question, finding, memory review or a plugin's kind), with an error naming each field and the ` ```html ` fence; such a page used to open and show as its source.
 
 ## 1.109.0 — 2026-12-19
 

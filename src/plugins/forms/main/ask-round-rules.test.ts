@@ -321,6 +321,50 @@ describe('rawHtmlPage', () => {
       problem: null,
     },
     {
+      case: 'the page inside a ```html fence in a list item',
+      args: {
+        heading: 'Pick',
+        questions: [
+          question({ context: '- Today:\n- ```html\n  <html>\n  ```' }),
+        ],
+      },
+      problem: null,
+    },
+    {
+      case: 'inline code of three backticks opens no fence',
+      args: {
+        heading: 'Pick',
+        questions: [question({ context: '```html <b>``` then\n<html>' })],
+      },
+      problem: rawHtml('question 1 "Pick a name" context'),
+    },
+    {
+      case: 'an upper-case doctype in the heading',
+      args: { heading: '<!DOCTYPE html>', questions: [question()] },
+      problem: rawHtml('heading'),
+    },
+    {
+      case: 'an <html> tag ending its line',
+      args: {
+        heading: 'Pick',
+        questions: [question({ context: '<html\n  lang="en">' })],
+      },
+      problem: rawHtml('question 1 "Pick a name" context'),
+    },
+    {
+      case: "a finding's action reason, by its wire name",
+      args: {
+        heading: 'Pick',
+        findings: [
+          defect({
+            choices: TWO_WAYS,
+            action_reasons: { follow_up: PAGE },
+          }),
+        ],
+      },
+      problem: rawHtml('finding 1 "Stale cache" action_reasons.follow_up'),
+    },
+    {
       case: 'a ~~~ line does not close a ``` fence',
       args: {
         heading: 'Pick',
