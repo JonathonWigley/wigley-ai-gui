@@ -620,7 +620,7 @@ interview on 2026-10-23; this file is the record of both.
   note `Pinned instructions changed since your system prompt was written`, carrying each current block the
   conversation lacks and a `No longer in force` line naming the first line of each held block gone with no current
   block opening on that line. The readers are asked with `start` false, so they record nothing as given; a reader
-  that has not read its blocks yet returns undefined, and the row stays due with no note until it has. Once a turn
+  whose blocks have not ended a first read yet returns undefined, and the row stays due with no note until they have. Once a turn
   takes the note in, the conversation holds the current blocks and the row is due no more; a returned note stays
   due. A row saved without them holds unknown blocks, so its first due turn gets every current block. This covers
   every resume, a resting row woken by a send included, not only `/restart`.

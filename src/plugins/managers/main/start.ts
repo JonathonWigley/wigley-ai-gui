@@ -624,6 +624,19 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       };
     };
 
+    // Whether the ledgers are listed, or none can be, and every worker-rules node and research index the manager's
+    // published domains pin has ended a run.
+    const workerBlocksSettled = (managerId: string): boolean => {
+      const domains = publishedDomainsOf(managerId);
+      return (
+        (listedInitiatives.listed || initiatives.scanned) &&
+        nodesOfDomains(listedInitiatives.parents, domains).every(({ node }) =>
+          workerRulesBlocks.isSettled(node),
+        ) &&
+        domains.every((domain) => researchIndex.isSettled(domain))
+      );
+    };
+
     // The research index blocks of the manager's published domains as last read, root first; null when none holds one.
     const researchIndexOf = (managerId: string): string | null => {
       const texts = publishedDomainsOf(managerId)
@@ -644,13 +657,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         }
         const composed = composedRulesOf(published, managerId);
         const rules = composed.text;
-        if (
-          !start &&
-          (!composed.settled ||
-            !publishedDomainsOf(managerId).every((domain) =>
-              researchIndex.isRead(domain),
-            ))
-        ) {
+        if (!start && !workerBlocksSettled(managerId)) {
           return undefined;
         }
         if (start && isRealManager(managerId)) {
@@ -683,7 +690,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         );
         if (
           !start &&
-          !rowNodes.every((node) => blocksOf(node).isRead(node.node))
+          !rowNodes.every((node) => blocksOf(node).isSettled(node.node))
         ) {
           return undefined;
         }

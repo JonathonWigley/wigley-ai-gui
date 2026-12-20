@@ -502,55 +502,75 @@ describe('createDomainBlocks', () => {
     });
   });
 
-  // Breaks if a domain counts as read before it holds a value, after a failed first read, or once forgotten; or counts
-  // as empty when its read held records, the source knew no such domain, or it was forgotten.
-  it.each<{ case: string; steps: Step[]; isRead: boolean; isEmpty: boolean }>([
-    { case: 'before a read', steps: [], isRead: false, isEmpty: false },
+  // Breaks if a domain counts as read before it holds a value, after a failed first read, or once forgotten; counts
+  // as empty when its read held records, the source knew no such domain, or it was forgotten; or counts as settled
+  // before its first run ends or once forgotten.
+  it.each<{
+    case: string;
+    steps: Step[];
+    isRead: boolean;
+    isEmpty: boolean;
+    isSettled: boolean;
+  }>([
+    {
+      case: 'before a read',
+      steps: [],
+      isRead: false,
+      isEmpty: false,
+      isSettled: false,
+    },
     {
       case: 'after a read',
       steps: [ok(TWO_LINES)],
       isRead: true,
       isEmpty: false,
+      isSettled: true,
     },
     {
       case: 'after an empty read',
       steps: [ok('')],
       isRead: true,
       isEmpty: true,
+      isSettled: true,
     },
     {
       case: 'after a read once empty',
       steps: [ok(''), ok(TWO_LINES)],
       isRead: true,
       isEmpty: false,
+      isSettled: true,
     },
     {
       case: 'after an empty read then a kept failure',
       steps: [ok(''), BAD_LINE],
       isRead: true,
       isEmpty: true,
+      isSettled: true,
     },
     {
       case: 'after a dropped',
       steps: [ok(''), UNKNOWN_DOMAIN],
       isRead: true,
       isEmpty: false,
+      isSettled: true,
     },
     {
       case: 'after a first kept failure',
       steps: [BAD_LINE],
       isRead: false,
       isEmpty: false,
+      isSettled: true,
     },
     {
       case: 'after a refresh that forgets it',
       steps: [ok(''), 'away'],
       isRead: false,
       isEmpty: false,
+      isSettled: false,
     },
   ])(
     'isReadAndIsEmpty_FollowTheHeldValue ($case)',
-    async ({ steps, isRead, isEmpty }) => {
+    async ({ steps, isRead, isEmpty, isSettled }) => {
       const started = startBlocks();
 
       await runSteps(started, steps);
@@ -558,7 +578,8 @@ describe('createDomainBlocks', () => {
       expect({
         isRead: started.blocks.isRead('harness'),
         isEmpty: started.blocks.isEmpty('harness'),
-      }).toEqual({ isRead, isEmpty });
+        isSettled: started.blocks.isSettled('harness'),
+      }).toEqual({ isRead, isEmpty, isSettled });
     },
   );
 });

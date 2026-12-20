@@ -962,6 +962,9 @@ async function startPart(options: PartOptions = {}) {
       }
       return texts.length === 0 ? null : texts.join('\n\n');
     },
+    // Each live row reader's value for the row as chat's changed-pins read asks it.
+    noteRead: (rowId: string) =>
+      readers.map((read) => read({ rowId, startedBy: null, start: false })),
     callTool: (rowId: string, name: string, args: unknown) => {
       const contribution = contributed.findLast(({ tools }) =>
         tools.some((tool) => tool.name === name),
@@ -4193,6 +4196,43 @@ describe('managersMainPart', () => {
         ),
       ],
     ]);
+  });
+
+  // Breaks if a changed-pins read gives a manager's blocks before its node's first read ends, so the note names the
+  // standing block gone, or records them as given, so the manager never hears the block that read brings.
+  it('rowInstructions_NoteRead_WaitsForTheFirstReadAndRecordsNothing', async () => {
+    const part = await startPart({
+      rows: ROWS,
+      roles: { m: 'manager', p: 'manager' },
+      file: JSON.stringify(TWO_MANAGERS),
+    });
+    await flush();
+    scriptTreeDecisions(part);
+    const tikiRead = deferred<ProcessResult>();
+    part.harness.processes.script(
+      'decision',
+      ownArgs('tiki-smash'),
+      tikiRead.promise,
+    );
+    await scriptTree(part, TIKI_TREE);
+    part.chatSessions.set('m', { running: true } as ChatSessionInfo);
+    part.rowNote({ rowId: 'm', startedBy: null });
+
+    const beforeRead = part.noteRead('m');
+    tikiRead.resolve(exitedZero(`${OWN_T}\n`));
+    await flush();
+    const afterRead = part.noteRead('m');
+    await settleChecks(part);
+
+    expect({
+      beforeRead: beforeRead.includes(undefined),
+      afterRead: afterRead.some(
+        (value) =>
+          Array.isArray(value) &&
+          value.includes(`Standing instructions (tiki-smash)\n${OWN_T}`),
+      ),
+      mailed: standingNotesMailed(part).map(([to]) => to),
+    }).toEqual({ beforeRead: true, afterRead: true, mailed: ['m'] });
   });
 
   // Breaks if a manager's finished compaction goes without its domains' decisions in force, read through their own

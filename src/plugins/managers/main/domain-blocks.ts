@@ -59,6 +59,8 @@ export interface DomainBlocks {
   // Whether the domain's last good read knew the domain and built no block: false before a read, after one the source
   // reads as an unknown domain or no program, and once it is forgotten.
   isEmpty(domain: string): boolean;
+  // Whether a run for the domain has ended, failed or not: false before its first run ends and once it is forgotten.
+  isSettled(domain: string): boolean;
   dispose(): void;
 }
 
@@ -90,6 +92,8 @@ export function createDomainBlocks(deps: {
   const started = new Set<string>();
   // Each domain whose run is in flight, true once a request asked for one more run after it.
   const running = new Map<string, boolean>();
+  // Each domain with a run ended since it was last forgotten.
+  const settled = new Set<string>();
   const logged = new Set<string>();
   let disposed = false;
 
@@ -210,6 +214,7 @@ export function createDomainBlocks(deps: {
     const runsAgain = running.get(domain) === true;
     running.delete(domain);
     if (started.has(domain)) {
+      settled.add(domain);
       hold(domain, outcome);
     }
     if (runsAgain) {
@@ -223,6 +228,11 @@ export function createDomainBlocks(deps: {
         return;
       }
       const listed = new Set(domains);
+      for (const domain of [...settled]) {
+        if (!listed.has(domain)) {
+          settled.delete(domain);
+        }
+      }
       for (const domain of [...started]) {
         if (!listed.has(domain)) {
           started.delete(domain);
@@ -247,6 +257,7 @@ export function createDomainBlocks(deps: {
     textOf: (domain) => blocks.get(domain) ?? null,
     isRead: (domain) => blocks.has(domain),
     isEmpty: (domain) => empty.has(domain),
+    isSettled: (domain) => settled.has(domain),
     dispose() {
       disposed = true;
       stopRuns.abort();

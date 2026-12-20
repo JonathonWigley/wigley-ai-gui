@@ -35,6 +35,12 @@ describe('pinsChangedNote', () => {
       expected: `${LEAD}\n\nStanding (a)\nnew`,
     },
     {
+      name: 'one of two blocks under one heading gone',
+      held: ['H\na', 'H\nb'],
+      current: ['H\na'],
+      expected: null,
+    },
+    {
       name: 'one block gone',
       held: ['rules', 'Standing (a)\nold'],
       current: ['rules'],

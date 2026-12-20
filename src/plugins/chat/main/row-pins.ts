@@ -44,18 +44,17 @@ const GONE_LINE =
   'No longer in force: the blocks of your system prompt that open with these lines.';
 
 // The note telling a conversation holding `held` which of the `current` blocks it lacks, and the opening line of each
-// held block gone with no current block opening on the same line; null when the two hold the same blocks. An unknown
+// held block with no current block opening on the same line; null when the two hold the same blocks. An unknown
 // `held` gets every current block.
 export function pinsChangedNote(
   held: readonly string[] | null,
   current: readonly string[],
 ): string | null {
   const heldSet = new Set(held ?? []);
-  const currentSet = new Set(current);
   const added = current.filter((block) => !heldSet.has(block));
-  const addedHeads = new Set(added.map(firstLineOf));
+  const currentHeads = new Set(current.map(firstLineOf));
   const gone = (held ?? []).filter(
-    (block) => !currentSet.has(block) && !addedHeads.has(firstLineOf(block)),
+    (block) => !currentHeads.has(firstLineOf(block)),
   );
   if (added.length === 0 && gone.length === 0) {
     return null;
