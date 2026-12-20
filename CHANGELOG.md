@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.107.2 — 2026-12-19
+
 ### Fixed
 
 - `/restart-all` restarts every open manager session; it failed with `chat.notice is not a function` and restarted
