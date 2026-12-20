@@ -1490,7 +1490,8 @@ old path for one release, a script that exits 0 and prints nothing, and the next
 
 ## Review
 
-The user takes every recommendation in a review of this repo, with no forms round. The rule's one home is
+The user takes every recommendation in a review of this repo, apart from the findings that stop for the user: only
+those go out in a forms round. The rule's one home is
 `~/wigley-agents/WigleyRepos.md` § Review, which holds it for every wigley repo.
 
 ## README, changelog and boundary
