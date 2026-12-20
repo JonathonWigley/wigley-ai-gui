@@ -132,11 +132,18 @@ const sketchKind: MainItemKind<Sketch, object, object> = {
 
 const HOOK_LINE = 'Read the review guide first.';
 
-const NEXT_LINE =
-  'Next: call pass_round with round_id r-1, with one items entry per answerable item, each carrying its research, settling each item a source answers; answer_round when every item settles or you are sure of every item; or send_back_round with a note naming what to research, settle or re-ask.';
+// The sentence that ends every form hand-off's Next line.
+const BROKEN_RUN_TAIL =
+  ' An item whose choices or evidence rest on a test of agent docs or agent behaviour (a doc-trial or an agent eval) goes back when a run it rests on failed to give its proof, whatever its Research line or recommendation says (step 1).';
 
-const LOOK_NEXT_LINE =
+const NEXT_LINE =
+  'Next: call pass_round with round_id r-1, with one items entry per answerable item, each carrying its research, settling each item a source answers; answer_round when every item settles or you are sure of every item; or send_back_round with a note naming what to research, settle or re-ask.' +
+  BROKEN_RUN_TAIL;
+
+const LOOK_NEXT_BASE =
   "Next: call pass_round or send_back_round with round_id r-1, with the look critic's report for each look in looks and one items entry per answerable item but a look, each carrying its research.";
+
+const LOOK_NEXT_LINE = LOOK_NEXT_BASE + BROKEN_RUN_TAIL;
 
 // The tail a round's Next line gets for its user-only items `names`.
 function userOnlyTail(names: string): string {
@@ -145,7 +152,8 @@ function userOnlyTail(names: string): string {
 
 const MEMORY_NEXT_LINE =
   'Next: call pass_round with round_id r-1, with one items entry per answerable item, each carrying its research, settling each item a source answers; or send_back_round with a note naming what to research, settle or re-ask.' +
-  userOnlyTail('memory review 1');
+  userOnlyTail('memory review 1') +
+  BROKEN_RUN_TAIL;
 
 const HAND_OFF_SAVED_PATH = '/home/user/.agents/wigley-forms/rounds/r-1.json';
 
@@ -427,7 +435,9 @@ describe('handOffText', () => {
         '- question 1 "Shop popup": reference /r/ref.png · render /r/whole.png',
         'Looks:',
         lookLine(1, 'Shop popup', 0),
-        LOOK_NEXT_LINE + userOnlyTail('memory review 1, memory review 2'),
+        LOOK_NEXT_BASE +
+          userOnlyTail('memory review 1, memory review 2') +
+          BROKEN_RUN_TAIL,
       ],
     },
     {

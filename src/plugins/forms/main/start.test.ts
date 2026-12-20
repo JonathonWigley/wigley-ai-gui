@@ -4487,7 +4487,7 @@ describe('presenter route', () => {
       seeded: 0,
       readFails: null,
       expected: () =>
-        "send_back_round takes round_id (string), looks (a list of {index, report}, report the look critic's final report whole, one per look question, on a form with a look question), items (a list of {kind, index, research, note?}, one per answerable item) and optional note (string).",
+        "send_back_round takes round_id (string), looks (a list of {index, report}, report the look critic's final report whole, one per look question, on a form with a look question), items (a list of {kind, index, research, note?}, one per answerable item), optional note (string) and optional broken_run (boolean).",
     },
     {
       case: 'answer_round, a look round answered whole',
@@ -4828,11 +4828,40 @@ describe('presenter route', () => {
       textResult(formSentBackText(first, 1)),
       textResult(formSentBackText(second, 2)),
       errorResult(
-        `Round ${third} "Pick a name" has used its 2 send-backs: call pass_round with the findings cited, and the user decides.`,
+        `Round ${third} "Pick a name" has used its 2 send-backs: call pass_round with the findings cited, and the user decides. An item that rests on a broken or oversized test of agent docs or agent behaviour (A form hand-off, step 1) never passes: call send_back_round again with broken_run: true.`,
       ),
     ]);
     expect(heldRoundId(routed)).toBe(third);
     expect(await storedLines(routed, FORM_SEND_BACKS_PATH)).toHaveLength(2);
+    await routed.harness.stop();
+  });
+
+  // Breaks if broken_run does not lift the form send-back cap, or the rework
+  // hides that the limit was lifted, or the send-back goes unrecorded.
+  it('sendBackRound_BrokenRun_SendsBackPastTheCap', async () => {
+    const routed = startRouted();
+    let third: Promise<ToolResult> = Promise.resolve(textResult(''));
+    let thirdId = '';
+    let result: ToolResult = textResult('');
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const asked = callAskRound(routed.worker, TWO_QUESTIONS_ARGS);
+      await flush();
+      thirdId = heldRoundId(routed);
+      third = asked.result;
+      result = await callTool(routed.presenter, 'send_back_round', {
+        round_id: thirdId,
+        note: 'Fix the trial run.',
+        items: researchedItemsOf(TWO_QUESTIONS_ARGS),
+        broken_run: attempt === 2,
+      });
+      await flush();
+    }
+    const payload = payloadOf(await third);
+
+    expect(result).toEqual(textResult(formSentBackText(thirdId, 3)));
+    expect(payload.rework).toMatchObject({ send_backs: { used: 3, of: 2 } });
+    expect(await storedLines(routed, FORM_SEND_BACKS_PATH)).toHaveLength(3);
     await routed.harness.stop();
   });
 

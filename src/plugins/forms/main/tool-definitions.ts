@@ -235,7 +235,9 @@ const SEND_BACK_ROUND_DESCRIPTION =
   `${ROUND_PASS_TOOL} takes it, and a note on each item to research, ` +
   'settle or re-ask. A form is sent back at most ' +
   `${MAX_SEND_BACKS} times per asking session and form heading; past them, ` +
-  `pass the form with ${ROUND_PASS_TOOL}. Either way the asking agent's ` +
+  `pass the form with ${ROUND_PASS_TOOL}, unless an item rests on a broken ` +
+  'or oversized test of agent docs or agent behaviour: send that form back ' +
+  `with broken_run true. Either way the asking agent's ` +
   "call returns outcome 'rework', and its new form comes back to you for " +
   'review.';
 
@@ -590,6 +592,11 @@ export function reviewToolDefinitions(): ToolDefinition[] {
             type: 'string',
             description:
               'What the asking agent should research, settle or re-ask; required when no look fails.',
+          },
+          broken_run: {
+            type: 'boolean',
+            description:
+              "true when an item goes back because it rests on a test of agent docs or agent behaviour that failed to give its proof or ran larger than needed (manager rules, A form hand-off step 1); lifts the form's two-send-back limit for this call.",
           },
           items: {
             type: 'array',

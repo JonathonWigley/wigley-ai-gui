@@ -232,6 +232,14 @@ function researchLinesOf(
   );
 }
 
+// The Next line's last sentence on every form hand-off: a manager often picks its review tool from this message before
+// it reads any rule, so the broken test check (manager rules, A form hand-off step 1) rides here too.
+const BROKEN_RUN_SENTENCE =
+  ' An item whose choices or evidence rest on a test of agent docs or agent ' +
+  'behaviour (a doc-trial or an agent eval) goes back when a run it rests on ' +
+  'failed to give its proof, whatever its Research line or recommendation ' +
+  'says (step 1).';
+
 // The `before-user` hand-off: the message a reviewing session gets when the owner's round is held for it.
 export function handOffText(
   kinds: readonly MainItemKind[],
@@ -275,7 +283,9 @@ export function handOffText(
       : `Next: call ${ROUND_PASS_TOOL} or ${ROUND_SEND_BACK_TOOL} with ` +
         `round_id ${hand.roundId}, with the look critic's report for each ` +
         'look in looks and one items entry per answerable item but a look, ' +
-        'each carrying its research.') + recommendOnly;
+        'each carrying its research.') +
+    recommendOnly +
+    BROKEN_RUN_SENTENCE;
   const block = (heading: string, lines: readonly string[]) =>
     lines.length === 0 ? [] : [heading, ...lines];
   const write = (

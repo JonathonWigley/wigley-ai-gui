@@ -95,7 +95,8 @@ const SEND_BACK_ARGS_TEXT =
   `${ROUND_SEND_BACK_TOOL} takes round_id (string), looks (a list of ` +
   "{index, report}, report the look critic's final report whole, one per look question, on a form " +
   'with a look question), items (a list of {kind, index, research, note?}, ' +
-  'one per answerable item) and optional note (string).';
+  'one per answerable item), optional note (string) and optional broken_run ' +
+  '(boolean).';
 const RESEARCH_FIELDS_TEXT =
   'searches the research searches you ran, findings the finding and ' +
   'decision ids you kept (at least one search when findings is empty), and ' +
@@ -191,6 +192,10 @@ interface SendBackArgs {
   items: NoteRef[];
   // '' when the call sent none.
   note: string;
+  // True when the item goes back for a broken or oversized test of agent docs
+  // or behaviour, which lifts the form send-back cap; false when the call sent
+  // none.
+  brokenRun: boolean;
 }
 
 // A send_back_round call past its checks: the held round, the call's looks
@@ -367,10 +372,16 @@ function readSendBackArgs(args: unknown): SendBackArgs | null {
   const note = Object.hasOwn(args, 'note') ? args.note : '';
   const looks = readLooks(Object.hasOwn(args, 'looks') ? args.looks : []);
   const items = readNoteRefs(Object.hasOwn(args, 'items') ? args.items : []);
-  if (typeof note !== 'string' || looks === null || items === null) {
+  const brokenRun = Object.hasOwn(args, 'broken_run') ? args.broken_run : false;
+  if (
+    typeof note !== 'string' ||
+    looks === null ||
+    items === null ||
+    typeof brokenRun !== 'boolean'
+  ) {
     return null;
   }
-  return { roundId: args.round_id, looks, items, note };
+  return { roundId: args.round_id, looks, items, note, brokenRun };
 }
 
 // The `items` list with each entry's known fields, its research as sent, or
@@ -1454,11 +1465,14 @@ export function createReviewTools(deps: {
     if ('refusal' in again) {
       return again.refusal;
     }
-    if (count >= MAX_SEND_BACKS) {
+    if (count >= MAX_SEND_BACKS && !read.brokenRun) {
       return errorResult(
         `Round ${roundId} "${heading}" has used its ${MAX_SEND_BACKS} ` +
           `send-backs: call ${ROUND_PASS_TOOL} with the findings cited, and ` +
-          'the user decides.',
+          'the user decides. An item that rests on a broken or oversized ' +
+          'test of agent docs or agent behaviour (A form hand-off, step 1) ' +
+          `never passes: call ${ROUND_SEND_BACK_TOOL} again with ` +
+          'broken_run: true.',
       );
     }
     const used = count + 1;

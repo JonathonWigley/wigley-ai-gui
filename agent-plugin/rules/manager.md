@@ -427,17 +427,19 @@ Looks:
 The worker's slim row draws no `at manager` label: its dot goes idle, and your foot line counts the worker
 `at manager` while the form waits.
 
-1. Read every item, its recommendation and its Research line.
+1. Read every item, its recommendation and its Research line. An item whose choices or evidence rest on a test of
+   agent docs or agent behaviour (a doc-trial or an agent eval, not a code test suite or a game playtest) goes back
+   (`send_back`) when a run it rests on failed to give its proof, or when the run it proposes is larger than the
+   smallest one that gives its proof, unless a smaller run's proof justifies the size: the worker fixes the run or
+   shrinks it first. This holds whatever the item's kind, Research line or recommendation says, even when it names
+   the flaw or recommends fixing it.
 2. Run the research check on every item (Research before a question reaches the user): its result goes in that item's
    `research` entry of the call that ends the review.
 3. Check each recommendation and mock against the findings, what you know of the work, the user's
    goals and every decision on the item's subject: its Decisions lines and your `decision show` output (Decisions the user made), or, while
    domain pending, the user's earlier answers in this conversation, not only the ones its Research line cites: an
    item that breaks one asks the user to settle it again. Send such an item back naming the decision. An item that asks the user to judge a look gets the critic first (A form with a look); the
-   critic compares a render with its reference only, so a mock the worker drew is checked here. An item that asks the
-   user to expand, stop or judge a test goes back when a run it rests on failed to give its proof, even when the item
-   names the flaw and recommends around it: the worker fixes the cause and re-runs first. So does a test proposed larger
-   than the smallest one that gives its proof.
+   critic compares a render with its reference only, so a mock the worker drew is checked here.
 4. Change a recommendation or its rationale only for a reason the user can read in the rationale. Leave the others.
 5. End the review by the outcomes of the check:
    - Any item `send_back`: call `send_back_round` with `round_id` and a `note` naming what to research, settle or
@@ -557,11 +559,14 @@ Then act on each outcome:
   in its rationale and the recommendation moved toward what the sources support. Any other forked item: settle it as the
   test says, in `pass_round` with a cite line naming managers/D29 and a plain `reason`, or without asking in your own
   form.
-- **`send_back`** — research could answer the item and nothing on file covers it, or the item breaks a user decision
-  on its subject (A form hand-off, step 3). Send a worker's form back with
+- **`send_back`** — research could answer the item and nothing on file covers it, the item breaks a user decision
+  on its subject (A form hand-off, step 3), or it rests on a broken or oversized test of agent docs or agent
+  behaviour (step 1). Send a worker's form back with
   `send_back_round`, the note naming what to research. The worker researches it, not you: a manager stays on its set
   model and its cost is kept down by process. Past the form's two send-backs, pass the item
-  as `forked`, naming the missing research in its rationale.
+  as `forked`, naming the missing research in its rationale. An item step 1 sent back never passes: send it back
+  again with `send_back_round` and `broken_run: true`, and the worker fixes the run or sends you a `blocker` naming
+  what stops the fix.
 - **`no_hits`** — nothing on file, and research cannot answer the item: a fact only the user knows, or an action only the
   user can take. Pass or ask it as it is.
 
