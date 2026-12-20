@@ -8,7 +8,13 @@ changes for the user.
 
 ### Changed
 
-- A manager now shows each standing instruction to the user on a change card and records it only once the user approves; handing over and taking over card unrecorded ones the same way.
+- A manager now shows each standing instruction to the user on a change card and records it only once the user approves; handing over and taking over show unrecorded ones on a change card the same way.
+
+## 1.113.0 — 2026-12-20
+
+### Changed
+
+- The Factory tab's change card colours each proof row by its result — a green bar and ✓ for a pass, an amber bar and ! for a caution, a red bar and ✗ for a fail — and edges the Proof block in its worst row's colour. Exact edit lines read as plain text with only the changed words coloured, red where removed and green where added.
 
 ## 1.112.0 — 2026-12-20
 

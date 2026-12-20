@@ -852,7 +852,8 @@ function collapsibleCells(): SampleCell[][] {
 }
 
 // The findings card's three performance kinds, then a small slim card with a
-// failed proof row and one not checked yet, each in its own frame.
+// caution and a failed proof row and one not checked yet, each in its own
+// frame.
 function findingCardSample(): HTMLElement {
   const cards = element('div', 'gallery-finding-cards');
   const frame = (card: HTMLElement) => {
@@ -867,6 +868,12 @@ function findingCardSample(): HTMLElement {
     frame(
       smallFindingCard([
         { challenge: 'General', ok: true, note: 'Every push a session makes.' },
+        {
+          challenge: 'One home',
+          ok: false,
+          caution: true,
+          note: 'The release checklist says it too; the two lines agree, so the edit still passes.',
+        },
         {
           challenge: 'No clash',
           ok: false,
@@ -917,8 +924,8 @@ function smallFindingCard(
         {
           path: 'rules/git.md',
           section: 'Push',
-          old: 'Push when the work is done.',
-          new: 'Push only when the user asks in the current turn; finished commits wait unpushed until then.',
+          old: 'Commit each piece of work when it is finished.\nPush when the work is done.\n',
+          new: 'Commit each piece of work when it is finished.\nPush only when the user asks.\nFinished commits wait unpushed until then.\n',
         },
       ],
       draftText: null,
