@@ -1035,8 +1035,9 @@ A standing instruction is a rule the user sets for how you work from now on: "al
   goes to the user as a question in your next form, while the milestone is fresh: the instruction in the user's
   words, what changed, and your recommendation to keep, change or end it. Record the answer: a keep with `decision review
   <domain> <id> --result pass --note "<the user's words>"`, an end with `decision withdraw`, a change, with its new
-  wording shown in the question, as a new `decide` that supersedes it. Routine interval reviews are not yours to ask: they go to the
-  weekly decisions review in the Factory tab.
+  wording shown in the question, as a new `decide` that supersedes it. Routine interval reviews are not yours to ask: the manager of the
+  domain that owns the weekly decisions review brings them to the user in its own form, since the user reads change
+  cards and reviews only in a manager's form.
 - The app pins one `Standing instructions (<node>)` block per node on the chains of your domains, root first, each
   node once, at each start. When a block changes, it tells a running manager with `Standing instructions changed
   (<node>):` and the new block, at the head of its next turn, never starting one. After an app restart a running

@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- The manager rules no longer send routine reviews of standing instructions to the Factory tab: the manager that owns the weekly decisions review brings them to the user in a form.
+
 ## 1.116.0 — 2026-12-20
 
 ### Changed
