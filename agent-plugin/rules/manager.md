@@ -1012,7 +1012,7 @@ A standing instruction is a rule the user sets for how you work from now on: "al
 - When the words carry an end, add `--until "<the end, as the user put it>"`. A date or time ends the record by
   itself. An event ("until the game goes live") stays in force until a decision answers it.
 - Recording a `direction` or `priority` decision is refused until you answer each active `process` record of the domain,
-  the ones passed down from above included: `--coexists <id>` when the instruction still holds beside the new decision,
+  the ones passed down from above included: `--coexists <id> "<what each covers that the other does not>"` when the instruction still holds beside the new decision,
   `--supersedes <id>` when the new decision ends it, `--flag <id>` when only the user can tell. A new direction is the
   moment a standing instruction most often goes stale, so judge each one against it.
 - A standing instruction you flag at a milestone — a release, a direction change, the event its `--until` names —

@@ -14,6 +14,12 @@ changes for the user.
 
 - A stopped session woken by a new message, or one compacted after its rules changed, now gets the pinned rules that changed since its conversation began, at the head of its next turn; a resumed Claude process otherwise kept its first system prompt.
 
+## 1.108.2 — 2026-12-19
+
+### Fixed
+
+- The manager rules' § Standing instructions name both arguments `decision decide --coexists` now takes: the id and what each record covers that the other does not.
+
 ## 1.108.1 — 2026-12-19
 
 ### Fixed
