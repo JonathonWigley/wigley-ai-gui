@@ -105,7 +105,8 @@ manager asks      ──► run_command auto-retro.retroNow { note }
 - **On disk.** The queue, the running retro and every retro the plugin launched live in `queue.json` in the plugin's
   data: `queued` items, `launched` (the host ids of every open retro row), `running: { items, hostSessionId }` (the
   host id of the batch's row, null until its launch resolves) and `served`. An item keeps its `trigger`, `until`,
-  `note`, `manager` and `asked` until its run launches, an asked item's note included. Each item is keyed by its host session id: a restored row comes back under a new row id when another session holds
+  `note`, `manager`, `asked` and `batched` (set once a due batch takes it) until its run launches, an asked item's
+  note included. Each item is keyed by its host session id: a restored row comes back under a new row id when another session holds
   its saved one, and only the host id always survives a restart. A close just before a quit runs on the next start;
   a retro row restored at start is still known as one, so closing it queues nothing. A running row that is gone at
   start (its profile was removed) is dropped and the next item launches.
@@ -132,12 +133,15 @@ the daily run finds every closed session already analyzed.
   batch time is `batchLeadMinutes` minutes before it (the setting, 60 by default; label `Batch lead minutes`). The first time the queue finds the scheduled
   retro, held or not, `served` starts at the task's latest occurrence whose batch time has passed (none within 31
   days: now). The batch is due when an occurrence after `served` has a batch time that has passed, and it then serves
-  the latest such occurrence `O`, so missed occurrences collapse into one batch. While it is due, the queue launches
-  every queued item as batches, then marks `O` served once none is left; an item queued after that waits for the next
-  occurrence's batch time. A due batch with nothing queued marks `O` served at once. A batch time passed while the app was closed is due at the next start; one passed while the task was paused
+  the latest such occurrence `O`, so missed occurrences collapse into one batch. Once it is due and no run is going,
+  the queue marks every queued item `batched`, launches the first profile's batch and marks `O` served in the same
+  step; the other profiles' batched items launch one run after another while the batch waits for its next
+  occurrence. An item queued after that launch, a close of a session whose ask the batch is analyzing included, waits
+  for the next occurrence's batch time, so no session is retro'd twice in one day. A due batch with nothing queued
+  marks `O` served at once. A held batch launches nothing, batched items included. A batch time passed while the app was closed is due at the next start; one passed while the task was paused
   is due once it is resumed. A timer wakes the queue at the next batch time, and every change of `scheduling.state` or
   of the settings checks again.
-- **One run per profile.** A batch is every queued item of the head item's profile, oldest first: the run
+- **One run per profile.** A batch is every batched item of the first batched item's profile, oldest first: the run
   reads its transcripts from that profile's config folder. Each profile's batch is its own run, one after another.
 - **The batch's row** is titled `Retro: <n> sessions`, or by its one session's title when it holds one. Its request
   file holds one entry per batched host id.

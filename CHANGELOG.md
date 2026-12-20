@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- Auto-retro marks the day's retro batch done when it launches it, so a retro queued while the batch runs waits for the next day's batch instead of launching right after it, and no session is retro'd twice in one day.
+
 ## 1.116.0 — 2026-12-20
 
 ### Changed

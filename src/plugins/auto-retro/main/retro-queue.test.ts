@@ -163,6 +163,8 @@ const ASKED_B: RetroItem = { ...queuedItem('hb', 'asked'), profile: 'p' };
 const CLEAR_C: RetroItem = { ...queuedItem('hc', 'clear'), profile: 'q' };
 const CLOSE_D: RetroItem = { ...queuedItem('hd'), profile: 'p' };
 
+const batched = (item: RetroItem): RetroItem => ({ ...item, batched: true });
+
 describe('nextQueue', () => {
   it.each<{
     case: string;
@@ -280,51 +282,78 @@ describe('nextQueue', () => {
         queued: [ASKED_B, CLOSE_A, CLEAR_C, CLOSE_D],
         served: SERVED,
       }),
-      events: [{ kind: 'launching', batchDue: false }],
+      events: [{ kind: 'launching', batch: 'waits' }],
       expected: queueOf({
         queued: [ASKED_B, CLOSE_A, CLEAR_C, CLOSE_D],
         served: SERVED,
       }),
     },
     {
-      case: "a due batch runs every item of the head's profile, oldest first",
+      case: "a due batch marks every item batched and runs the head's profile, oldest first",
       start: queueOf({ queued: [CLOSE_A, CLEAR_C, CLOSE_D], served: SERVED }),
-      events: [{ kind: 'launching', batchDue: true }],
+      events: [{ kind: 'launching', batch: 'due' }],
       expected: queueOf({
-        running: { items: [CLOSE_A, CLOSE_D], hostSessionId: null },
-        queued: [CLEAR_C],
+        running: {
+          items: [batched(CLOSE_A), batched(CLOSE_D)],
+          hostSessionId: null,
+        },
+        queued: [batched(CLEAR_C)],
         served: SERVED,
       }),
     },
     {
       case: 'a due batch runs an asked item with the rest of its profile, in order',
       start: queueOf({ queued: [CLOSE_A, ASKED_B, CLEAR_C] }),
-      events: [{ kind: 'launching', batchDue: true }],
+      events: [{ kind: 'launching', batch: 'due' }],
       expected: queueOf({
-        running: { items: [CLOSE_A, ASKED_B], hostSessionId: null },
-        queued: [CLEAR_C],
+        running: {
+          items: [batched(CLOSE_A), batched(ASKED_B)],
+          hostSessionId: null,
+        },
+        queued: [batched(CLEAR_C)],
       }),
     },
     {
-      case: "once a batch's row closes, the next profile's batch runs",
+      case: "once a batch's row closes, the next profile's batched items run with the batch no longer due",
       start: queueOf({ queued: [CLOSE_A, CLEAR_C, CLOSE_D], served: SERVED }),
       events: [
-        { kind: 'launching', batchDue: true },
+        { kind: 'launching', batch: 'due' },
         { kind: 'launched', hostSessionId: 'r1' },
         closed('r1'),
-        { kind: 'launching', batchDue: true },
+        { kind: 'launching', batch: 'waits' },
       ],
       expected: queueOf({
-        running: { items: [CLEAR_C], hostSessionId: null },
+        running: { items: [batched(CLEAR_C)], hostSessionId: null },
         served: SERVED,
       }),
     },
     {
+      case: 'an item queued after the batch launched waits for the next due batch',
+      start: queueOf({ queued: [CLOSE_A], served: SERVED }),
+      events: [
+        { kind: 'launching', batch: 'due' },
+        { kind: 'launched', hostSessionId: 'r1' },
+        closed('hd'),
+        closed('r1'),
+        { kind: 'launching', batch: 'waits' },
+      ],
+      expected: queueOf({ queued: [queuedItem('hd')], served: SERVED }),
+    },
+    {
+      case: 'a held batch runs nothing, a batched item included',
+      start: queueOf({ queued: [batched(CLEAR_C)], served: SERVED }),
+      events: [{ kind: 'launching', batch: 'held' }],
+      expected: queueOf({ queued: [batched(CLEAR_C)], served: SERVED }),
+    },
+    {
       case: "an earlier build's trigger-less item batches as a close",
       start: queueOf({ queued: [A, queuedItem('h1')] }),
-      events: [{ kind: 'launching', batchDue: true }],
+      events: [{ kind: 'launching', batch: 'due' }],
       expected: queueOf({
-        running: { items: [A, queuedItem('h1')], hostSessionId: null },
+        running: {
+          items: [batched(A), batched(queuedItem('h1'))],
+          hostSessionId: null,
+        },
       }),
     },
     {
@@ -335,7 +364,7 @@ describe('nextQueue', () => {
         queued: [ASKED_B],
         served: SERVED,
       }),
-      events: [{ kind: 'launching', batchDue: true }],
+      events: [{ kind: 'launching', batch: 'due' }],
       expected: queueOf({
         running: { items: [A], hostSessionId: 'r1' },
         launched: ['r1'],
@@ -758,7 +787,7 @@ describe('nextQueue', () => {
     {
       case: 'a launch adds none',
       start: queueOf({ queued: [A] }),
-      event: { kind: 'launching', batchDue: true },
+      event: { kind: 'launching', batch: 'due' },
       expected: null,
     },
     {
@@ -884,6 +913,7 @@ describe('parseQueue', () => {
     ...queuedItem('w', 'asked', T2),
     note: 'stop guessing',
     manager: MANAGER,
+    batched: true,
   };
 
   it.each([
@@ -916,6 +946,13 @@ describe('parseQueue', () => {
       text: JSON.stringify({
         ...FULL,
         queued: [{ ...queuedItem('w'), until: T1 }],
+      }),
+    },
+    {
+      case: 'an item whose batched is false',
+      text: JSON.stringify({
+        ...FULL,
+        queued: [{ ...queuedItem('w'), batched: false }],
       }),
     },
     {

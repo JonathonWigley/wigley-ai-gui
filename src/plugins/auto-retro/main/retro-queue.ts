@@ -19,8 +19,9 @@ export interface ManagerRef {
 // One retro to run: the host ids of the conversation it reads, the profile it ran under and the title its retro row
 // takes, null for none. `rowId` is the row the host ran in, `until` (ISO 8601 UTC) the moment the range ends, `note`
 // an asked retro's note and `manager` a closed worker's manager. `asked` marks an item an ask queued or merged into,
-// kept when a later close or clear takes its trigger over. An item an earlier build queued has none of these, and its
-// trigger reads as `close`.
+// kept when a later close or clear takes its trigger over. `batched` marks an item queued before a due batch launched:
+// it runs in that batch, whose occurrence is already served. An item an earlier build queued has none of these, and
+// its trigger reads as `close`.
 export interface RetroItem {
   hostIds: string[];
   profile: string;
@@ -31,6 +32,7 @@ export interface RetroItem {
   note?: string;
   manager?: ManagerRef;
   asked?: true;
+  batched?: true;
 }
 
 // Every row is keyed by its host session id, which a restored row keeps. `running.items` are the items one retro row
@@ -57,6 +59,9 @@ export interface RetroPolicy {
   on: readonly RetroTrigger[];
 }
 
+// The scheduled retro's batch: `due` once its batch time passed, `waits` before it, `held` with no task or a paused one.
+export type BatchKind = 'due' | 'waits' | 'held';
+
 export const EMPTY_QUEUE: RetroQueue = {
   queued: [],
   running: null,
@@ -67,8 +72,8 @@ export const EMPTY_QUEUE: RetroQueue = {
 // `sessionId` is the app row id and `at` epoch ms. `managerCompacted` is a manager row's finished compaction, `asked`
 // a row's `auto-retro.retroNow`, and `workerClosed` a closing worker's manager. `started` carries the names of every
 // registered harness's profiles at the part's start; `restoreMissed` drops a running retro whose row did not come
-// back after a start, or whose restored row's history chat can never read. `launching`'s `batchDue` is whether the
-// batch may run, and `served` marks the occurrence at `at` served.
+// back after a start, or whose restored row's history chat can never read. `launching`'s `batch` is the scheduled
+// retro's batch state, and `served` marks the occurrence at `at` served.
 export type QueueEvent =
   | {
       kind: 'closed';
@@ -109,7 +114,7 @@ export type QueueEvent =
       titles: SessionTitles;
     }
   | { kind: 'workerClosed'; sessionId: string; manager: ManagerRef }
-  | { kind: 'launching'; batchDue: boolean }
+  | { kind: 'launching'; batch: BatchKind }
   | { kind: 'launched'; hostSessionId: string }
   | { kind: 'launchFailed' }
   | { kind: 'started'; profiles: readonly string[] }
@@ -122,8 +127,10 @@ export type QueueEvent =
 // `policy.prefixes`, which covers a retro row `launched` lost. A compaction or an ask for the host of a queued stretch
 // (a `managerCompaction` or `asked` item) merges into it, and a close or clear of that host turns it into a close or
 // clear item. `workerClosed` sets the manager of a queued close item of that row that has none. One retro runs at a
-// time: `launching`, with `batchDue`, runs every queued item of the first one's profile as one batch, asked items
-// with their notes included. Only `closed`, `cleared`, `managerCompacted` and `asked` read the policy.
+// time: `launching` with a `due` batch marks every queued item batched, and with a `due` or `waits` batch it runs the
+// batched items of the first batched one's profile as one batch, asked items with their notes included. So a batch
+// spanning profiles finishes after its occurrence is served, an item queued after the batch launched waits for the
+// next one, and a `held` batch runs nothing. Only `closed`, `cleared`, `managerCompacted` and `asked` read the policy.
 export function nextQueue(
   queue: RetroQueue,
   event: QueueEvent,
@@ -164,7 +171,7 @@ export function nextQueueStep(
         afterWorkerClosed(queue, event.sessionId, event.manager),
       );
     case 'launching':
-      return addingNone(afterLaunching(queue, event.batchDue));
+      return addingNone(afterLaunching(queue, event.batch));
     case 'launched':
       return addingNone(afterLaunched(queue, event.hostSessionId));
     case 'launchFailed':
@@ -442,12 +449,22 @@ function withRetroQueued(
   };
 }
 
-function afterLaunching(queue: RetroQueue, batchDue: boolean): RetroQueue {
-  const head = queue.queued[0];
-  if (queue.running !== null || !batchDue || head === undefined) {
+function afterLaunching(queue: RetroQueue, batch: BatchKind): RetroQueue {
+  if (queue.running !== null || batch === 'held') {
     return { ...queue };
   }
-  return withRunning(queue, (item) => item.profile === head.profile);
+  const queued =
+    batch === 'due'
+      ? queue.queued.map((item): RetroItem => ({ ...item, batched: true }))
+      : queue.queued;
+  const head = queued.find((item) => item.batched === true);
+  if (head === undefined) {
+    return { ...queue };
+  }
+  return withRunning(
+    { ...queue, queued },
+    (item) => item.batched === true && item.profile === head.profile,
+  );
 }
 
 // `queue` running the queued items `runs` picks, oldest first; the rest stay queued in their order.
@@ -537,7 +554,8 @@ function isRetroItem(value: unknown): value is RetroItem {
     isOptionalString(value.until) &&
     isOptionalString(value.note) &&
     (value.manager === undefined || isManagerRef(value.manager)) &&
-    (value.asked === undefined || value.asked === true)
+    (value.asked === undefined || value.asked === true) &&
+    (value.batched === undefined || value.batched === true)
   );
 }
 

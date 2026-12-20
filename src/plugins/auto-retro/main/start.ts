@@ -490,8 +490,10 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       loggedHeldReason = reason;
     };
 
-    // `next` under `pick`: its `served` saved, a due batch with nothing to run marked served, and, when none runs, the
-    // next run moved from the queue. Logs a held batch and sets the batch timer.
+    // `next` under `pick`: its `served` saved and, when none runs, the next run moved from the queue. A due batch with
+    // no run going launches every queued retro and marks its occurrence served at that launch, so a retro queued
+    // during the batch's run waits for the next batch and no session is retro'd twice in one day. Logs a held batch
+    // and sets the batch timer.
     const launchingQueue = (
       next: RetroQueue,
       pick: Extract<RetroPick, { kind: 'picked' }>,
@@ -500,24 +502,22 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       const { command } = pick.strategy.value;
       const state = batchStateOf(next.served, command);
       const withStateServed = withServed(next, state.served, policy);
-      const isDueWithNothingToRun =
-        state.kind === 'due' &&
-        withStateServed.queued.length === 0 &&
-        withStateServed.running === null;
-      const served = isDueWithNothingToRun
-        ? withServed(withStateServed, state.occurrence, policy)
-        : withStateServed;
-      const batch = isDueWithNothingToRun
-        ? batchStateOf(served.served, command)
-        : state;
       const launching = nextQueue(
-        served,
-        { kind: 'launching', batchDue: batch.kind === 'due' },
+        withStateServed,
+        { kind: 'launching', batch: state.kind },
         policy,
       );
-      logBatchHeld(batch, launching);
+      const servesOccurrence =
+        state.kind === 'due' && withStateServed.running === null;
+      const served = servesOccurrence
+        ? withServed(launching, state.occurrence, policy)
+        : launching;
+      const batch = servesOccurrence
+        ? batchStateOf(served.served, command)
+        : state;
+      logBatchHeld(batch, served);
       setBatchTimer(batch);
-      return launching;
+      return served;
     };
 
     // Takes `next` as the queue and, while a strategy is picked, keeps the batch's `served` and moves the next run to

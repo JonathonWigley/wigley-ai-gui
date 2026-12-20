@@ -633,6 +633,12 @@ async function withDueBatch(part: ReturnType<typeof startPart>) {
   return part;
 }
 
+// `part` a day on, past the next occurrence's batch time: a retro queued after the due batch launched runs now.
+async function nextBatch(part: ReturnType<typeof startPart>) {
+  part.harness.advance(DAY);
+  await settled();
+}
+
 describe('autoRetroMainPart', () => {
   it('sessionClosed_UserClose_LaunchesUnattendedAndTitlesTheRow', async () => {
     const part = await withDueBatch(startPart());
@@ -653,7 +659,8 @@ describe('autoRetroMainPart', () => {
     expect(part.messages()).toContain('launched retro retro-1 for h1');
   });
 
-  it('sessionClosed_TwoCloses_LaunchesOneAtATime', async () => {
+  // Breaks: a retro queued during the batch's run launched the same day, so a session is retro'd twice in one day.
+  it('sessionClosed_SecondCloseDuringTheRun_WaitsForTheNextBatch', async () => {
     const part = await withDueBatch(startPart());
     let resolveFirst = (_rowId: string) => undefined as void;
     part.answerLaunch = () => {
@@ -672,6 +679,11 @@ describe('autoRetroMainPart', () => {
     resolveFirst('retro-1');
     await settled();
     await part.close('retro-host-1', 'finished');
+
+    expect(part.texts()).toEqual(['/wigley:retro auto h1']);
+    expect(part.state()?.queued).toBe(1);
+
+    await nextBatch(part);
 
     expect(part.texts()).toEqual([
       '/wigley:retro auto h1',
@@ -697,6 +709,7 @@ describe('autoRetroMainPart', () => {
     expect(part.closes).toEqual([['retro-1', 'finished']]);
 
     await part.close('retro-host-1', 'finished');
+    await nextBatch(part);
     await part.startedThenIdle('retro-2');
     part.harness.advance(3000);
     part.sessions.set('retro-2', sessionInfo('retro-2', 'working'));
@@ -769,6 +782,7 @@ describe('autoRetroMainPart', () => {
           ? ['retro retro-1 closed before done; h1 not analyzed']
           : [],
       );
+      await nextBatch(part);
       expect(part.texts()).toEqual([
         '/wigley:retro auto h1',
         '/wigley:retro auto h2',
@@ -965,6 +979,7 @@ describe('autoRetroMainPart', () => {
     expect(part.messages()).toContain(
       'dropped retro retro-host-1: its row did not come back',
     );
+    await nextBatch(part);
     expect(part.texts()).toEqual([
       '/wigley:retro auto h1',
       '/wigley:retro auto h2',
@@ -999,6 +1014,7 @@ describe('autoRetroMainPart', () => {
         'retro retro-1 closed before done; h1 not analyzed',
       ]),
     );
+    await nextBatch(part);
     expect(part.texts()).toEqual([
       '/wigley:retro auto h1',
       '/wigley:retro auto h2',
@@ -1239,6 +1255,7 @@ describe('autoRetroMainPart', () => {
       await act(part);
       part.harness.advance(SETTLE_MS);
       await settled();
+      await nextBatch(part);
 
       expect(
         part.messages().filter((message) => message.includes('left open')),
@@ -1464,6 +1481,7 @@ describe('autoRetroMainPart', () => {
     await settled();
     part.harness.pushSettings({ ...SETTINGS, strategy: 'acme' });
     await settled();
+    await nextBatch(part);
 
     expect(part.texts()).toEqual(['/wigley:retro auto h1', '/acme:retro h2']);
     expect(part.state()?.queued).toBe(0);
@@ -1509,7 +1527,7 @@ describe('autoRetroMainPart', () => {
     expect(part.state()).toEqual({ rows: [], queued: 0 });
   });
 
-  // h1's launch rejects once h2 is queued: a due batch emptied by the rejection marks its occurrence served.
+  // h1's launch rejects once h2 is queued; h2, queued after the batch launched, runs in the next batch.
   it('launchRejected_LogsAndLaunchesTheNext', async () => {
     const part = await withDueBatch(startPart());
     const autoRow = part.answerLaunch;
@@ -1525,6 +1543,7 @@ describe('autoRetroMainPart', () => {
     await part.close('h2');
     rejectFirst(new Error('unknown profile'));
     await settled();
+    await nextBatch(part);
 
     expect(part.messages()).toContain(
       'retro launch failed for h1: unknown profile',
@@ -1922,6 +1941,7 @@ describe('autoRetroMainPart', () => {
         part.harness.emit('managers.workerClosed', WORKER_CLOSED);
         await settled();
         await part.close('retro-host-1', 'finished');
+        await nextBatch(part);
       },
     },
     {
@@ -2014,14 +2034,15 @@ describe('autoRetroMainPart', () => {
         sessionId: 'retro-1',
       });
       await settled();
+      await nextBatch(part);
 
       expect(part.texts()).toHaveLength(2);
       expect(await part.requestFiles()).toEqual(['h2.json']);
     },
   );
 
-  // Breaks: a launch that points at a request file that was never written. h1's write fails once h2 is queued: a due
-  // batch emptied by the failure marks its occurrence served.
+  // Breaks: a launch that points at a request file that was never written. h1's write fails once h2 is queued; h2,
+  // queued after the batch launched, runs in the next batch.
   it('requestFile_WriteFails_DropsTheItemAndLaunchesTheNext', async () => {
     const part = await withDueBatch(await startWithManager());
     const write = part.harness.files.write.bind(part.harness.files);
@@ -2043,6 +2064,7 @@ describe('autoRetroMainPart', () => {
     await part.close('h2');
     failWrite();
     await settled();
+    await nextBatch(part);
 
     expect(part.messages()).toContain(
       'retro request not written for h1: disk full',
@@ -2264,9 +2286,9 @@ describe('autoRetroMainPart', () => {
     ]);
   });
 
-  // Breaks: a batch mixing profiles, the second profile's batch never launching, or `served` advanced while a
-  // batchable item is still queued.
-  it('batch_TwoProfiles_LaunchesOneRowPerProfileThenMarksServed', async () => {
+  // Breaks: a batch mixing profiles, the second profile's batch never launching once its occurrence is served, or
+  // `served` left behind once the batch launched.
+  it('batch_TwoProfiles_MarksServedAtLaunchAndLaunchesOneRowPerProfile', async () => {
     const part = startPart();
     await seedServed(part, DUE_SERVED);
     await part.close('h1');
@@ -2283,6 +2305,9 @@ describe('autoRetroMainPart', () => {
     await settled();
 
     expect(runs()).toEqual([['work', '/wigley:retro auto h1 h3']]);
+    expect((await part.queueFile())?.served).toBe(
+      new Date(30 * MINUTE).toISOString(),
+    );
 
     await part.close('retro-host-1', 'finished');
 
@@ -2290,15 +2315,6 @@ describe('autoRetroMainPart', () => {
       ['work', '/wigley:retro auto h1 h3'],
       ['home', '/wigley:retro auto h2'],
     ]);
-    expect((await part.queueFile())?.served).toBe(
-      new Date(DUE_SERVED).toISOString(),
-    );
-
-    await part.close('retro-host-2', 'finished');
-
-    expect((await part.queueFile())?.served).toBe(
-      new Date(30 * MINUTE).toISOString(),
-    );
   });
 
   // Breaks: a due batch with nothing queued left unserved, so the next close launches at once, or `served` not saved.
