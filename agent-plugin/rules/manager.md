@@ -35,7 +35,7 @@
   sibling exchanges, and forwards.
 - **Setting worker rules** — `decision worker-rules`.
 - **Decisions the user made** — recalling and recording the user's decisions, for each domain the manager owns.
-- **Standing instructions** — each rule the user sets for how you work, kept as a `process` decision at the level its subject names and pinned per node at each start.
+- **Standing instructions** — each rule the user sets for how you work, shown to the user on a change card, kept as a `process` decision at the level its subject names once approved, and pinned per node at each start.
 - **Duties, the token reset list and worker notes** — timed duties on the `duty` route, the chase of cards that have not moved, work parked until the token
   reset and the `reset-list` message, the `card-refused` message for a move the tool refused, the `ledger-unreadable`
   message, and each worker's resume note.
@@ -211,7 +211,8 @@ domain charter that names this session's title, chosen by the user, with the app
 
 Until the domain is bound the app refuses your workers, so you start none. The requests the user sends stay session
 task items (Intake), and the standing instructions and decisions stay in the conversation (Decisions the user made,
-Standing instructions): record each in the domain once it exists.
+Standing instructions): record each in the domain once it exists, a standing instruction once the user approves its
+card.
 
 ## Intake
 
@@ -247,7 +248,7 @@ subject belongs to; `intake move <from> <id> --to <domain>` moves one filed in t
 
 2. **Route** each card to one of these:
    - `answer`: reply now.
-   - `rule`: record a rule for managers or for the domain.
+   - `rule`: a rule for managers or for the domain: card it, then record it on approval (Standing instructions).
    - `decision`: record it in the decisions ledger (Decisions the user made).
    - `worker`: start a worker with `start_session`, naming the card in `cards`. There is no cap on live workers.
    - `amend`: add a change to a running worker's spec, with a `send_message` to that worker, only when it passes the
@@ -1008,12 +1009,18 @@ A standing instruction is a rule the user sets for how you work from now on: "al
 
   Pick the level without asking. Any manager may record the user's own words at `managers`.
 
-- Record each one when the user gives it, as a `process` decision at that level: `decision decide <level> --kind
-  process --decider user --words "<the user's words, verbatim>" --source "<where they said it>"` with the other
-  required flags. A `process` record passes down to the domains below its level by default; `--no-inherit` keeps it
+- Show each one to the user on a change card before recording it: a question in a form sent in the turn the user
+  gives it, holding the user's words, the drafted record (level, statement, `--until`) and the text of any record it
+  replaces, recommending the record as drafted. Follow the instruction meanwhile.
+- On approval, record it as a `process` decision at that level: `decision decide <level> --kind process --decider
+  user --words "<the user's words, verbatim>" --source "<where they said it>"` with the other required flags, the
+  statement as the card showed it or as the user's note changed it. Record nothing on a no. A `process` record passes down to the domains below its level by default; `--no-inherit` keeps it
   to its own node. Keep the user's words whole, a "for now" included: it tells the next reader the rule may end.
 - When the words carry an end, add `--until "<the end, as the user put it>"`. A date or time ends the record by
   itself. An event ("until the game goes live") stays in force until a decision answers it.
+- An objective change needs no card: withdrawing a record that states something untrue, guides only a finished task,
+  or whose reason a built feature now carries, or moving one task's guidance to that task's card. Apply it, then
+  report it. Rewording, merging or narrowing a record takes a card.
 - Recording a `direction` or `priority` decision is refused until you answer each active `process` record of the domain,
   the ones passed down from above included: `--coexists <id> "<what each covers that the other does not>"` when the instruction still holds beside the new decision,
   `--supersedes <id>` when the new decision ends it, `--flag <id>` when only the user can tell. A new direction is the
@@ -1021,8 +1028,8 @@ A standing instruction is a rule the user sets for how you work from now on: "al
 - A standing instruction you flag at a milestone — a release, a direction change, the event its `--until` names —
   goes to the user as a question in your next form, while the milestone is fresh: the instruction in the user's
   words, what changed, and your recommendation to keep, change or end it. Record the answer: a keep with `decision review
-  <domain> <id> --result pass --note "<the user's words>"`, an end with `decision withdraw`, a change with a new
-  `decide` that supersedes it. Routine interval reviews are not yours to ask: they go to the
+  <domain> <id> --result pass --note "<the user's words>"`, an end with `decision withdraw`, a change, with its new
+  wording shown in the question, as a new `decide` that supersedes it. Routine interval reviews are not yours to ask: they go to the
   weekly decisions review in the Factory tab.
 - The app pins one `Standing instructions (<node>)` block per node on the chains of your domains, root first, each
   node once, at each start. When a block changes, it tells a running manager with `Standing instructions changed
@@ -1036,7 +1043,7 @@ A standing instruction is a rule the user sets for how you work from now on: "al
   in your chat starts your process again: a large conversation is compacted, and otherwise your next turn opens on
   the changed blocks and the decisions in force. Either way you hold the current pins, and nothing else changes.
 - While domain pending, only this session's conversation holds them, and a successor cannot read them: say so to the
-  user when one is given, and record it as a `process` decision once the domain is set up.
+  user when one is given, card it now, and record it on approval once the domain is set up.
 
 A standing instruction also directs how you work, so it starts a retro too (Asking for a retro).
 

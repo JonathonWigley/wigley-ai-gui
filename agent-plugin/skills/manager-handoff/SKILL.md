@@ -113,10 +113,8 @@ order; each one writes a store the successor reads.
    a domain with the user first (§ A manager still domain pending), so steps 1 to 4 have stores to write.
 1. **Standing instructions.** Find every standing instruction the user gave this session that has no `process`
    record: a rule for how you work from now on, in a message or a form note. `decision show <domain> --kind process`
-   lists the recorded ones. Record each missing one at the level its subject names (the manager rules, Standing
-   instructions) with `decision decide <level> --kind process --decider user
-   --words "<the user's words, verbatim>" --source "<where they said it>"` and the other required flags, adding
-   `--until "<the end, as the user put it>"` when the words carry one.
+   lists the recorded ones. Card each missing one and record it on approval, as the manager rules' Standing
+   instructions say.
 2. **Duties and relays.** Record each timed duty you hold as `intake add <ledger> --route duty --request "<the duty>"
    --due <time>` or `--when "<condition>"`. Record each relay you owe another manager as a `relay` item. Skip each
    one the ledger already holds.
@@ -293,9 +291,8 @@ none yet is domain pending and sets one up first, as the manager rules' § Setti
   its own, and wait
   until `managers.domainPending` no longer lists your row. Then skip step 3, and read the old manager's asks with
   `transcript-recall <old host session id> --all --kind prompts --kind forms`. Audit them as step 4 does, against
-  your new ledger: add each ask no item tracks, re-ask each open one in your first form, and record each standing
-  instruction the old chat holds with `decision decide <level> --kind process --decider user --words "<the user's
-  words, verbatim>" --source "<where they said it>"` and the other required flags. Your title is the one your domain
+  your new ledger: add each ask no item tracks, re-ask each open one in your first form, and card and record each
+  standing instruction the old chat holds, as Handing over step 1 does. Your title is the one your domain
   names, so run `managers.takeOver` in step 6 with `title` your own current title, not `""`: an empty title would
   give you the old manager's title, which no charter names. Workers come from the takeover in steps 5 and 6, and
   their resume points from `handoff worker`.
