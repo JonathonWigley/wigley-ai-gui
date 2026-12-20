@@ -27,8 +27,29 @@ function fallbackChanges(paths: string[]): FactoryCard['changes'] {
     today: paths,
     after: paths.map((path) => ({ text: `${path}: edited`, new: false })),
     build: null,
-    one_home: null,
   };
+}
+
+// One row per edit challenge, each passed but those `failed` names, with its
+// note.
+function challengeRows(
+  failed: Record<string, string> = {},
+): NonNullable<FactoryCard['challenges']> {
+  const passed: [string, string][] = [
+    ['General', 'Fits every message the log carries, not only the one seen.'],
+    ['One home', 'Stated once in the notes skill; the README points there.'],
+    ['In place', 'Narrows the line on who reads the log.'],
+    ['Brief and clear', 'Two sentences, each changing where a question goes.'],
+    ['Fits its scope', 'A skill rule for every session that writes notes.'],
+    ['Still true', 'The notes log and its readers work this way today.'],
+    ['No clash', 'No recorded decision says the user reads the log.'],
+    ["The user's intent", 'Says the log is agent traffic, as the user put it.'],
+  ];
+  return passed.map(([challenge, note]) => ({
+    challenge,
+    ok: !(challenge in failed),
+    note: failed[challenge] ?? note,
+  }));
 }
 
 function retroCandidates(): FactoryCandidate[] {
@@ -65,6 +86,8 @@ function retroCandidates(): FactoryCandidate[] {
       commit: null,
       card: {
         headline: planReaderFinding,
+        size: 'small',
+        challenges: null,
         changes: fallbackChanges([PLAN_READER_TARGET]),
         why: { problem: planReaderFinding, seen: '2 sessions, 1 (new)' },
         performance: {
@@ -109,16 +132,27 @@ function retroCandidates(): FactoryCandidate[] {
       commit: null,
       card: {
         headline: notesFinding,
+        size: 'large',
+        challenges: challengeRows({
+          'No clash':
+            'The notes README still says the user skims the log weekly; this card names the clash.',
+        }),
         changes: {
-          today: ['notes/SKILL.md: entries go to every session'],
+          today: [
+            'notes/SKILL.md § Who reads it: entries go to every session',
+            'notes/SKILL.md § Blockers: a blocker names the user',
+          ],
           after: [
             {
-              text: 'notes/SKILL.md: a question for the user goes to the user only',
+              text: 'notes/SKILL.md § Who reads it: a question for the user goes to the user only',
+              new: false,
+            },
+            {
+              text: 'notes/SKILL.md § Blockers: a blocker names the session that can act',
               new: false,
             },
           ],
           build: null,
-          one_home: null,
         },
         why: { problem: notesFinding, seen: '1 session' },
         performance: {
@@ -164,6 +198,12 @@ function retroCandidates(): FactoryCandidate[] {
               old: 'shared by its agent sessions, their subagents and the user, who reads all of it.',
               new: "shared by its agent sessions and their subagents. The user does not read it,\nso anything the user must answer goes in the session's reply or a form.",
             },
+            {
+              path: NOTES_TARGET,
+              section: 'Blockers',
+              old: 'A blocker names the user, who picks it up from the log.',
+              new: 'A blocker names the session that can act on it.',
+            },
           ],
           draft_text: null,
           occurrences: [
@@ -203,6 +243,11 @@ function harnessCandidates(): FactoryCandidate[] {
       commit: null,
       card: {
         headline: finding,
+        size: 'small',
+        challenges: challengeRows({
+          'No clash':
+            'The approval card design says it shows the command verbatim; this card names the clash.',
+        }),
         changes: {
           today: ['wigley-ai-gui: the approval card shows raw text'],
           after: [
@@ -213,7 +258,6 @@ function harnessCandidates(): FactoryCandidate[] {
           ],
           build:
             'The approval card escapes hidden characters in the command it shows.',
-          one_home: null,
         },
         why: { problem: finding, seen: '1 session' },
         performance: {

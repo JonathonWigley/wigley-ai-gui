@@ -25,7 +25,10 @@ import {
   type DragReorder,
 } from '../../../shared/page/ui/drag-reorder';
 import { emptyState } from '../../../shared/page/ui/empty-state';
-import { findingCard } from '../../../shared/page/ui/finding-card';
+import {
+  type FindingChallenge,
+  findingCard,
+} from '../../../shared/page/ui/finding-card';
 import { floatingPanel } from '../../../shared/page/ui/floating-panel';
 import { createHScroller } from '../../../shared/page/ui/h-scroller';
 import { icon } from '../../../shared/page/ui/icon';
@@ -848,7 +851,8 @@ function collapsibleCells(): SampleCell[][] {
   ];
 }
 
-// The findings card's three performance kinds, each in its own frame.
+// The findings card's three performance kinds, then a small slim card with a
+// failed proof row and one not checked yet, each in its own frame.
 function findingCardSample(): HTMLElement {
   const cards = element('div', 'gallery-finding-cards');
   const frame = (card: HTMLElement) => {
@@ -860,8 +864,72 @@ function findingCardSample(): HTMLElement {
     frame(trialFindingCard()),
     frame(untestedFindingCard()),
     frame(pairwiseFindingCard()),
+    frame(
+      smallFindingCard([
+        { challenge: 'General', ok: true, note: 'Every push a session makes.' },
+        {
+          challenge: 'No clash',
+          ok: false,
+          note: 'The release checklist still pushes without asking; this card names the clash.',
+        },
+      ]),
+    ),
+    frame(smallFindingCard(null)),
   );
   return cards;
+}
+
+// A small slim card: one exact edit shown whole, then Proof's failed rows, or
+// its not-checked line when `challenges` is null.
+function smallFindingCard(
+  challenges: readonly FindingChallenge[] | null,
+): HTMLElement {
+  return findingCard({
+    shape: 'slim',
+    headline: 'Ask the user before a push.',
+    size: 'small',
+    challenges,
+    changes: {
+      today: ['rules/git.md § Push: push when the work is done'],
+      after: [
+        {
+          text: 'rules/git.md § Push: push only when the user asks',
+          isNew: false,
+        },
+      ],
+      build: null,
+    },
+    why: {
+      problem: 'A session pushed finished work the user had not asked to push.',
+      seen: '1 session',
+    },
+    performance: {
+      kind: 'untested',
+      stale: false,
+      line: 'untested',
+      wouldShow: null,
+    },
+    confidence: null,
+    risk: null,
+    sources: {
+      decision: null,
+      edits: [
+        {
+          path: 'rules/git.md',
+          section: 'Push',
+          old: 'Push when the work is done.',
+          new: 'Push only when the user asks in the current turn; finished commits wait unpushed until then.',
+        },
+      ],
+      draftText: null,
+      occurrences: [
+        { date: '2026-12-01', note: 'pushed unasked', isNew: true },
+      ],
+      notChecked: [],
+      disprove: null,
+      counts: [],
+    },
+  });
 }
 
 // Two models, a stale result and every Sources part.
@@ -870,9 +938,10 @@ function trialFindingCard(): HTMLElement {
     shape: 'whole',
     headline:
       'Ask the user before handing work to a peer, so a question the user owns never waits in another session.',
+    size: 'small',
+    challenges: null,
     changes: {
       build: null,
-      oneHome: null,
       today: [
         'rules: hand work to a peer when one is free',
         'forms: one question per item',
@@ -957,19 +1026,32 @@ function trialFindingCard(): HTMLElement {
   });
 }
 
-// A slim card: a build beside two exact edits, then Why.
+// A large slim card: a build beside two places, Why, every proof row, then
+// the exact edits folded.
 function untestedFindingCard(): HTMLElement {
   return findingCard({
     shape: 'slim',
     headline: 'Name the clone in every pool notice.',
+    size: 'large',
+    challenges: [
+      { challenge: 'General', ok: true, note: 'Every notice the pool writes.' },
+      {
+        challenge: 'One home',
+        ok: true,
+        note: 'Distinct lines: one says what the notice holds, one what the session does with it.',
+      },
+      {
+        challenge: 'No clash',
+        ok: false,
+        note: 'The pool README still says a notice names only the holder; this card names the clash.',
+      },
+    ],
     changes: {
       today: ['pool notice: names the holder'],
       after: [
         { text: 'pool notice: names the holder and the clone', isNew: false },
       ],
       build: 'The pool tool names the clone in each notice it writes.',
-      oneHome:
-        'These are distinct lines; each needs the change: one says what the notice holds, one what the session does with it.',
     },
     why: {
       problem:
@@ -1016,9 +1098,10 @@ function pairwiseFindingCard(): HTMLElement {
   return findingCard({
     shape: 'whole',
     headline: 'Lead each reply with its answer.',
+    size: 'small',
+    challenges: null,
     changes: {
       build: null,
-      oneHome: null,
       today: ['reply rules: open on the substance'],
       after: [
         { text: 'reply rules: the answer in the first line', isNew: true },

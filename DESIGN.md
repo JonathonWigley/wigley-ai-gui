@@ -371,11 +371,22 @@ The primitives, each a builder in `src/shared/page/ui/`:
     checked, the disprove pass and the counts; with edits set, the draft's text follows them. The summary never
     takes focus.
 
-  That is the `whole` shape, a hill-climb track's. The `slim` shape, every other factory's, draws only What changes
-  and Why: What changes adds, under its panels, a `warning` `stale draft` Tag and line on a stale draft, the build
-  lines (what kind of build, then the build) in `fg-secondary` and `fg`, the one-home line when the edits touch more
-  than one place, and each exact edit alone, its `Exact edit · <path> § <section>` head in `font-mono` `text-12`
-  `fg-tertiary` over its diff in `text-12`. Its Sources leave out the decision line, the edits and the counts.
+  That is the `whole` shape, a hill-climb track's. The `slim` shape, every other factory's, draws What changes, Why
+  and Proof, and its `size` sets how much of each shows. What changes adds, under its panels, a `warning` `stale
+  draft` Tag and line on a stale draft and the build lines (what kind of build, then the build) in `fg-secondary` and
+  `fg`. Each exact edit is its `Exact edit · <path> § <section>` head in `font-mono` `text-12` `fg-tertiary` over its
+  diff in `text-12`, its lines wrapping. **Proof**, with a `status-success` left border at `indicator-width`, is a
+  `text-12` table of Challenge and Note, each challenge on one line after its mark: `✓` in `status-success` for a
+  row passed, `!` in `status-warning` for one failed. With no challenges it reads `Not checked yet against the edit
+  challenges (decisions.md § Docs).` in `fg-tertiary`.
+  - A `small` card shows each exact edit under the panels and only Proof's failed rows; with none failed it draws no
+    Proof.
+  - A `large` card heads What changes `What changes · overview (<n> places)`, the edits' distinct path and section
+    pairs, and leaves its edits out; Proof shows every row; then a `<details>` block folded shut, a `card-background`
+    box with `radius-md`, its summary `Exact lines · <n> places` in `text-12` semibold `fg-secondary`, holds each
+    exact edit. Its summary never takes focus.
+
+  A slim card's Sources leave out the decision line, the edits and the counts.
 
   A missing confidence or risk reads `not assessed yet` in `fg-tertiary`. The fixed empty-state texts are `None` (an
   empty Today or After), `No cases ran.` (a trial or pairwise with no rows) and `No sources recorded.`. In a container narrower than `480px` the

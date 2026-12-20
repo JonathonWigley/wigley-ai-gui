@@ -576,14 +576,15 @@ function findingCardOf(
   return {
     shape: factoryKind === 'track' ? 'whole' : 'slim',
     headline: card.headline,
+    size: card.size,
+    challenges: card.challenges,
     changes: {
       today: card.changes.today,
       after: card.changes.after.map((line) => ({
         text: line.text,
         isNew: line.new,
       })),
-      build: card.changes.build ?? null,
-      oneHome: card.changes.one_home ?? null,
+      build: card.changes.build,
     },
     why: card.why,
     performance: performanceOf(card.performance),

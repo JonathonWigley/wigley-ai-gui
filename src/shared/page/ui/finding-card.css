@@ -46,6 +46,43 @@
   border-left: var(--wg-indicator-width) solid var(--wg-status-info);
 }
 
+.ui-finding-card-block--proof {
+  border-left: var(--wg-indicator-width) solid var(--wg-status-success);
+}
+
+.ui-finding-card-passed {
+  color: var(--wg-status-success);
+}
+
+.ui-finding-card-failed {
+  color: var(--wg-status-warning);
+}
+
+/* A large card's exact edits, folded shut in a block of their own. */
+.ui-finding-card-exact-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wg-space-2);
+  padding: var(--wg-space-2) var(--wg-space-3);
+  border-radius: var(--wg-radius-md);
+  background: var(--wg-card-background);
+}
+
+.ui-finding-card-exact-lines[open] {
+  padding-bottom: var(--wg-space-3);
+}
+
+.ui-finding-card-exact-lines-head {
+  font-size: var(--wg-text-12);
+  font-weight: var(--wg-weight-semibold);
+  color: var(--wg-fg-secondary);
+  cursor: pointer;
+}
+
+.ui-finding-card-exact-lines .ui-finding-card-edit {
+  margin-top: var(--wg-space-2);
+}
+
 .ui-finding-card-compare {
   display: flex;
   gap: var(--wg-space-3);
@@ -175,6 +212,13 @@
 
 .ui-finding-card-edit .ui-finding-card-diff {
   font-size: var(--wg-text-12);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A challenge name stays on one line; its note takes the rest. */
+.ui-finding-card-block--proof td:first-child {
+  white-space: nowrap;
 }
 
 .ui-finding-card-draft {

@@ -9,6 +9,8 @@ import { tag, type TagTone } from './tag';
 export interface FindingCardInput {
   shape: FindingCardShape;
   headline: string;
+  size: FindingCardSize;
+  challenges: readonly FindingChallenge[] | null;
   changes: FindingChanges;
   why: FindingWhy;
   performance: FindingPerformance;
@@ -21,13 +23,23 @@ export interface FindingCardInput {
 // changes with its exact edits, then Why.
 export type FindingCardShape = 'whole' | 'slim';
 
-// `build`: what a build builds. `oneHome`: whether the edits' places state one
-// rule. Only a slim card draws them.
+// A slim card's size: `large` when its edits touch more than one place or
+// add more than 10 lines in one place. A whole card ignores it.
+export type FindingCardSize = 'small' | 'large';
+
+// One edit challenge's row; `ok` false when the edit fails it or names a
+// clash. A whole card draws none.
+export interface FindingChallenge {
+  challenge: string;
+  ok: boolean;
+  note: string;
+}
+
+// `build`: what a build builds. Only a slim card draws it.
 export interface FindingChanges {
   today: readonly string[];
   after: readonly FindingAfterLine[];
   build: string | null;
-  oneHome: string | null;
 }
 
 export interface FindingAfterLine {
@@ -101,7 +113,13 @@ export interface FindingOccurrence {
   isNew: boolean;
 }
 
-type BlockKind = 'changes' | 'why' | 'performance' | 'confidence' | 'risk';
+type BlockKind =
+  | 'changes'
+  | 'why'
+  | 'proof'
+  | 'performance'
+  | 'confidence'
+  | 'risk';
 
 type RunArm = readonly [number, number] | null;
 
@@ -111,8 +129,10 @@ const BUILD_LINE = 'No doc line: this is a build.';
 const BUILD_WITH_EDITS_LINE = 'Needs a build too, beside the doc lines below.';
 const NO_EXACT_EDIT_LINE =
   'No exact edit: the proposal is not a set of edits; its text is under Sources.';
-const NO_ONE_HOME_LINE =
-  'Not checked yet: whether these places state one rule that one home should hold.';
+const NO_CHALLENGES_LINE =
+  'Not checked yet against the edit challenges (decisions.md § Docs).';
+const PASSED_MARK = '✓';
+const FAILED_MARK = '!';
 
 const CONFIDENCE_TONES: Record<FindingConfidence['level'], TagTone> = {
   low: 'warning',
@@ -145,11 +165,22 @@ function wholeBlocks(input: FindingCardInput): HTMLElement[] {
   ];
 }
 
-// What changes with the exact edits under it, then Why.
+// A small card: What changes with its exact edits, Why, then Proof's failed
+// rows when it has any. A large card: What changes as an overview, Why, Proof's
+// every row, then the exact edits folded shut.
 function slimBlocks(input: FindingCardInput): HTMLElement[] {
+  const isLarge = input.size === 'large';
+  const { edits } = input.sources;
   return [
-    slimChangesBlock(input.changes, input.sources, input.performance.stale),
+    slimChangesBlock(
+      input.changes,
+      input.sources,
+      input.performance.stale,
+      isLarge,
+    ),
     whyBlock(input.why),
+    ...proofBlock(input.challenges, isLarge),
+    ...(isLarge ? [exactLinesFold(edits)] : []),
   ];
 }
 
@@ -179,14 +210,19 @@ function changesBlock(changes: FindingChanges): HTMLElement {
   return block('changes', blockHead('What changes'), [compareOf(changes)]);
 }
 
-// The stale draft Tag and line, the panels, the build lines, the one-home
-// line when the edits touch more than one place, then each exact edit.
+// The stale draft Tag and line, the panels, the build lines, then each exact
+// edit unless `isLarge`, which heads the block as an overview of its places.
 function slimChangesBlock(
   changes: FindingChanges,
   sources: FindingSources,
   isStale: boolean,
+  isLarge: boolean,
 ): HTMLElement {
-  const head = blockHead('What changes');
+  const head = blockHead(
+    isLarge
+      ? `What changes · overview (${placesText(sources.edits)})`
+      : 'What changes',
+  );
   if (isStale) {
     head.append(tag('stale draft', 'warning'));
   }
@@ -194,9 +230,71 @@ function slimChangesBlock(
     ...textParagraph('ui-finding-card-stale', isStale ? STALE_DRAFT_LINE : ''),
     compareOf(changes),
     ...buildOrNoEditLines(changes.build, sources),
-    ...oneHomeLines(changes.oneHome, sources.edits.length),
-    ...sources.edits.map(exactEdit),
+    ...(isLarge ? [] : sources.edits.map(exactEdit)),
   ]);
+}
+
+// `1 place` or `<n> places`: the edits' distinct path and section pairs.
+function placesText(edits: readonly FindingEdit[]): string {
+  const count = new Set(
+    edits.map((edit) => JSON.stringify([edit.path, edit.section])),
+  ).size;
+  return count === 1 ? '1 place' : `${String(count)} places`;
+}
+
+// Proof: the not-checked line while `challenges` is null, else a table of
+// every row when `isLarge` and of the failed rows otherwise; nothing for a
+// small card whose rows all pass.
+function proofBlock(
+  challenges: readonly FindingChallenge[] | null,
+  isLarge: boolean,
+): HTMLElement[] {
+  if (challenges === null) {
+    return [
+      block('proof', blockHead('Proof'), [
+        element('p', 'ui-finding-card-unassessed', NO_CHALLENGES_LINE),
+      ]),
+    ];
+  }
+  const rows = challenges.filter((row) => isLarge || !row.ok);
+  if (rows.length === 0) {
+    return [];
+  }
+  return [
+    block('proof', blockHead('Proof'), [
+      table(
+        ['Challenge', 'Note'],
+        rows.map((row) => [challengeCell(row), element('td', '', row.note)]),
+      ),
+    ]),
+  ];
+}
+
+function challengeCell(row: FindingChallenge): HTMLElement {
+  const cell = element('td');
+  cell.append(
+    element(
+      'span',
+      row.ok ? 'ui-finding-card-passed' : 'ui-finding-card-failed',
+      row.ok ? PASSED_MARK : FAILED_MARK,
+    ),
+    ` ${row.challenge}`,
+  );
+  return cell;
+}
+
+// A large card's exact edits, folded shut under `Exact lines · <n> places`;
+// its summary never takes focus.
+function exactLinesFold(edits: readonly FindingEdit[]): HTMLElement {
+  const details = element('details', 'ui-finding-card-exact-lines');
+  const summary = element(
+    'summary',
+    'ui-finding-card-exact-lines-head',
+    `Exact lines · ${placesText(edits)}`,
+  );
+  summary.addEventListener('mousedown', (event) => event.preventDefault());
+  details.append(summary, ...edits.map(exactEdit));
+  return details;
 }
 
 function compareOf(changes: FindingChanges): HTMLElement {
@@ -228,18 +326,6 @@ function buildOrNoEditLines(
   return !hasEdits && hasDraftText
     ? [element('p', 'ui-finding-card-unassessed', NO_EXACT_EDIT_LINE)]
     : [];
-}
-
-function oneHomeLines(
-  oneHome: string | null,
-  editCount: number,
-): HTMLElement[] {
-  if (editCount < 2) {
-    return [];
-  }
-  return oneHome === null || oneHome === ''
-    ? [element('p', 'ui-finding-card-unassessed', NO_ONE_HOME_LINE)]
-    : [element('p', 'ui-finding-card-one-home', oneHome)];
 }
 
 // One edit alone: `Exact edit · <path> § <section>` over its diff.

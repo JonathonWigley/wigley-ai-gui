@@ -58,7 +58,7 @@ function factoryGroups(): SelfTestGroup[] {
         /^\[factory\] finding 2 of 2 The notes log carries agent traffic only$/,
       ],
       screenshot: 'walk',
-      why: "Deciding opens the next undecided finding; the screenshot shows its slim findings card: What changes with its exact edit under it, then Why, and the last apply's failure.",
+      why: "Deciding opens the next undecided finding; the screenshot shows its large slim findings card: What changes as an overview, Why, every proof row, the exact lines folded shut, and the last apply's failure.",
     },
     {
       keys: ['<C-h>'],

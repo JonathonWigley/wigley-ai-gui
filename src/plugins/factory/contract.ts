@@ -69,20 +69,31 @@ export interface FactorySession {
   note: string;
 }
 
+// `size`: `large` when the draft's edits touch more than one place or add
+// more than 10 lines in one place. `challenges`: one row per edit challenge,
+// null while the card is not checked against them.
 export interface FactoryCard {
   headline: string;
+  size: 'small' | 'large';
+  challenges: FactoryCardChallenge[] | null;
   changes: {
     today: string[];
     after: { text: string; new: boolean }[];
-    // Absent in a report written before the slim card.
-    build?: string | null;
-    one_home?: string | null;
+    build: string | null;
   };
   why: { problem: string; seen: string };
   performance: FactoryCardPerformance;
   confidence: { level: 'low' | 'medium' | 'high'; why: string } | null;
   risk: string | null;
   sources: FactoryCardSources;
+}
+
+// One edit challenge's row: `ok` false when the edit fails it or names a
+// clash.
+export interface FactoryCardChallenge {
+  challenge: string;
+  ok: boolean;
+  note: string;
 }
 
 // The Memory Review card's fields, snake case as `report.py` prints them.

@@ -153,10 +153,13 @@ empty, and is never overwritten.
   each case's runs passed Before and After, a model column only when the rows name more than one model, or the
   untested line and what would show it working, or a pairwise track's wins. A null confidence or risk reads `not
   assessed yet`. That is a track's whole card; every other factory's card (the retro's, a watch's) is slim, as the
-  review form's: **What changes**, with its build lines (`changes.build`), its one-home line (`changes.one_home`, when
-  the edits touch more than one place) and each exact edit under the panels, then **Why**; no Performance, Confidence
-  or Risk and revert, and Sources keeps only the occurrences, the claims not checked and the disprove pass. The app
-  derives none of it: every section is the report's, and the shape follows the factory's `kind`.
+  review form's: **What changes**, with its build lines (`changes.build`), then **Why**, then **Proof**, the card's
+  `challenges` rows (each `{challenge, ok, note}`, or `null` while not checked, which reads a not-checked line). The
+  card's `size` sets the rest: a `small` card shows each exact edit under the panels and only Proof's failed rows; a
+  `large` card (edits in more than one place, or over 10 lines in one) heads What changes as an overview, shows every
+  Proof row, and folds its exact edits shut under `Exact lines`. No Performance, Confidence or Risk and revert, and
+  Sources keeps only the occurrences, the claims not checked and the disprove pass. The app derives none of it: every
+  section is the report's, and the shape follows the factory's `kind`.
 - On a findings card, Approve, Reject and Keep watching save the decision and open the next finding; an optional reason goes with it.
 - **A Memory Review card** draws in place of the findings card for a candidate that carries a `memory_review` object
   (a stale recorded rule, from the decisions-review factory; `FactoryMemoryReview` in `contract.ts`, read through

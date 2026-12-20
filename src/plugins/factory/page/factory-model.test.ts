@@ -701,27 +701,32 @@ describe('cardOf', () => {
       ],
     },
     {
-      case: 'build and one_home read as build and oneHome',
+      case: 'build, size and challenges pass unchanged',
       card: card({
-        changes: { today: [], after: [], build: 'B', one_home: 'O' },
+        size: 'large',
+        challenges: [{ challenge: 'General', ok: false, note: 'N' }],
+        changes: { today: [], after: [], build: 'B' },
       }),
-      read: (input) => [input.card.changes.build, input.card.changes.oneHome],
-      expected: ['B', 'O'],
+      read: (input) => [
+        input.card.changes.build,
+        input.card.size,
+        input.card.challenges,
+      ],
+      expected: [
+        'B',
+        'large',
+        [{ challenge: 'General', ok: false, note: 'N' }],
+      ],
     },
     {
-      case: 'a report from before the slim card reads no build, one-home or section',
+      case: 'an edit with no section reads an empty section',
       card: card({
-        changes: { today: [], after: [] },
         sources: sources({
           edits: [{ path: '~/x/AGENTS.md', old: 'a', new: 'b' }],
         }),
       }),
-      read: (input) => [
-        input.card.changes.build,
-        input.card.changes.oneHome,
-        input.card.sources.edits[0]?.section,
-      ],
-      expected: [null, null, ''],
+      read: (input) => input.card.sources.edits[0]?.section,
+      expected: '',
     },
     {
       case: 'each `new` reads as isNew',
@@ -730,7 +735,6 @@ describe('cardOf', () => {
           today: ['t'],
           after: [{ text: 'a', new: true }],
           build: null,
-          one_home: null,
         },
         sources: sources({
           occurrences: [{ date: '2026-11-26', note: 'n', new: true }],

@@ -606,11 +606,12 @@ describe('createBaseKit', () => {
       kit.findingCard(asHtml(parent), {
         shape: 'whole',
         headline: 'Ask before pushing.',
+        size: 'small',
+        challenges: null,
         changes: {
           today: ['push rules'],
           after: [],
           build: null,
-          oneHome: null,
         },
         why: { problem: 'A push went out unasked.', seen: '2 sessions' },
         performance: {
