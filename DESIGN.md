@@ -712,7 +712,7 @@ each owner's parts); a user layout redraws any part, and a part keeps these rule
   nothing is left to show.
 - **Factory** (`docs/features/factory/design.md`): no side bar. The activity item's count is the factory runs that
   finished while the mode was not showing. The sheet shows one of three views, each with the bottom bar at its foot:
-  the bar's left text in `fg-tertiary` (`No decisions yet. Open a proposal to decide on it.`, `<N> decided, not
+  the bar's left text in `fg-tertiary` (`No decisions yet.`, `<N> decided, not
   applied yet` or `Applying <N> decisions…`) and at its end the `primary` Button `Apply <N> decisions` with its `⌘↩`
   control hint, disabled with no decision. The views:
   - **Overview:** plain prose at `text-13` in a sheet padded `space-4` by `space-6`. The `Factory` heading, one

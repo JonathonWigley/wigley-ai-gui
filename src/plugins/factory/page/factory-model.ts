@@ -60,7 +60,7 @@ const MONTHS = [
 ];
 
 const WEEK_LINE =
-  'Scheduled agents look for fixes to your agent docs and tools, and propose changes for you to approve.';
+  'Scheduled agents look for fixes to your agent docs and tools and propose changes. Your manager brings each one to you in a form.';
 
 // `YYYY-MM-DD` as local midnight of that day.
 function localDay(date: string): Date {
@@ -175,11 +175,11 @@ export function attentionItems(data: FactoryState): AttentionItemInput[] {
       toDecide === 1
         ? {
             strong: '1 proposal',
-            text: ' is waiting for your decision. Open a task below.',
+            text: ' is waiting for a decision. Your manager raises it with you in a form.',
           }
         : {
             strong: `${String(toDecide)} proposals`,
-            text: ' are waiting for your decision. Open a task below.',
+            text: ' are waiting for a decision. Your manager raises them with you in a form.',
           },
     );
   }
@@ -385,7 +385,7 @@ export function bottomBarOf(data: FactoryState | null): BottomBarInput {
     data?.apply.phase === 'running'
       ? `Applying ${decisionsText(data.apply.steps.length)}…`
       : count === 0
-        ? 'No decisions yet. Open a proposal to decide on it.'
+        ? 'No decisions yet.'
         : `${String(count)} decided, not applied yet`;
   return { text, applyLabel: applyLabel(count), canApply: count > 0 };
 }

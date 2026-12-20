@@ -168,7 +168,7 @@ describe('attentionItems', () => {
       items: [
         {
           strong: '2 proposals',
-          text: ' are waiting for your decision. Open a task below.',
+          text: ' are waiting for a decision. Your manager raises them with you in a form.',
         },
       ],
     },
@@ -178,7 +178,7 @@ describe('attentionItems', () => {
       items: [
         {
           strong: '1 proposal',
-          text: ' is waiting for your decision. Open a task below.',
+          text: ' is waiting for a decision. Your manager raises it with you in a form.',
         },
       ],
     },
@@ -565,7 +565,7 @@ describe('bottomBarOf', () => {
   it.each([
     {
       count: 0,
-      text: 'No decisions yet. Open a proposal to decide on it.',
+      text: 'No decisions yet.',
       label: 'Apply decisions',
       canApply: false,
     },

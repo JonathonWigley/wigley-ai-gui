@@ -15,7 +15,7 @@ export const factoryManifest = definePlugin({
   id: 'factory',
   label: 'Factory',
   description:
-    "Your scheduled factories' week: which ran, what they found, and the findings waiting on you.",
+    "Your scheduled factories' week: which ran, what they found, and the findings waiting on a decision.",
   dependsOn: {
     main: ['chat', 'sessions', 'contributions'],
     page: ['docs'],

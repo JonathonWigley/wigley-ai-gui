@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- The Factory tab no longer asks you to approve proposals there: its intro, its Needs your attention line and its plugin description say your manager brings each proposal to you in a form, and the bottom bar's empty text drops its pointer to open a proposal.
+
 ## 1.117.1 — 2026-12-20
 
 ### Fixed
