@@ -5,7 +5,6 @@ import type { SessionTitles } from '../../sessions/contract';
 import {
   commandPrefix,
   EMPTY_QUEUE,
-  hasBatchable,
   type ManagerRef,
   nextQueue,
   nextQueueStep,
@@ -274,23 +273,16 @@ describe('nextQueue', () => {
       expected: EMPTY_QUEUE,
     },
     {
-      case: 'launching runs the first asked item alone, the batch not due',
+      case: 'launching with the batch not due runs nothing, an asked item included',
       start: queueOf({
-        queued: [CLOSE_A, ASKED_B, CLEAR_C, CLOSE_D],
+        queued: [ASKED_B, CLOSE_A, CLEAR_C, CLOSE_D],
         served: SERVED,
       }),
       events: [{ kind: 'launching', batchDue: false }],
       expected: queueOf({
-        running: { items: [ASKED_B], hostSessionId: null },
-        queued: [CLOSE_A, CLEAR_C, CLOSE_D],
+        queued: [ASKED_B, CLOSE_A, CLEAR_C, CLOSE_D],
         served: SERVED,
       }),
-    },
-    {
-      case: 'launching with no asked item and the batch not due changes nothing',
-      start: queueOf({ queued: [CLOSE_A, CLEAR_C, CLOSE_D] }),
-      events: [{ kind: 'launching', batchDue: false }],
-      expected: queueOf({ queued: [CLOSE_A, CLEAR_C, CLOSE_D] }),
     },
     {
       case: "a due batch runs every item of the head's profile, oldest first",
@@ -303,12 +295,12 @@ describe('nextQueue', () => {
       }),
     },
     {
-      case: 'an asked item runs alone ahead of a due batch',
+      case: 'a due batch runs an asked item with the rest of its profile, in order',
       start: queueOf({ queued: [CLOSE_A, ASKED_B, CLEAR_C] }),
       events: [{ kind: 'launching', batchDue: true }],
       expected: queueOf({
-        running: { items: [ASKED_B], hostSessionId: null },
-        queued: [CLOSE_A, CLEAR_C],
+        running: { items: [CLOSE_A, ASKED_B], hostSessionId: null },
+        queued: [CLEAR_C],
       }),
     },
     {
@@ -811,27 +803,6 @@ describe('nextQueue', () => {
       expect(stretchRefusal(queue, policy, trigger, 'm', titles)).toBe(
         expected,
       );
-    },
-  );
-
-  // Breaks: the batch waiting on asked items only, or missing an item behind an asked one or an earlier build's.
-  it.each<{ case: string; queued: RetroItem[]; expected: boolean }>([
-    { case: 'an empty queue', queued: [], expected: false },
-    { case: 'an asked item only', queued: [ASKED_B], expected: false },
-    {
-      case: "an earlier build's trigger-less item",
-      queued: [A],
-      expected: true,
-    },
-    {
-      case: 'a close behind an asked item',
-      queued: [ASKED_B, CLOSE_D],
-      expected: true,
-    },
-  ])(
-    'hasBatchable_IsWhetherANonAskedItemIsQueued: $case',
-    ({ queued, expected }) => {
-      expect(hasBatchable(queueOf({ queued }))).toBe(expected);
     },
   );
 });

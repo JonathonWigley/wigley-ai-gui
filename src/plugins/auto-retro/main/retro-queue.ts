@@ -120,8 +120,8 @@ export type QueueEvent =
 // `policy.prefixes`, which covers a retro row `launched` lost. A compaction or an ask for the host of a queued stretch
 // (a `managerCompaction` or `asked` item) merges into it, and a close or clear of that host turns it into a close or
 // clear item. `workerClosed` sets the manager of a queued close item of that row that has none. One retro runs at a
-// time: `launching` runs the first queued asked item alone, else, with `batchDue`, every queued non-asked item of
-// the first one's profile as one batch. Only `closed`, `cleared`, `managerCompacted` and `asked` read the policy.
+// time: `launching`, with `batchDue`, runs every queued item of the first one's profile as one batch, asked items
+// with their notes included. Only `closed`, `cleared`, `managerCompacted` and `asked` read the policy.
 export function nextQueue(
   queue: RetroQueue,
   event: QueueEvent,
@@ -436,27 +436,9 @@ function withRetroQueued(
   };
 }
 
-// Whether `queue` holds an item that waits for the batch: one whose trigger is not `asked`.
-export function hasBatchable(queue: RetroQueue): boolean {
-  return queue.queued.some(isBatchable);
-}
-
-// An item an earlier build queued has no trigger and reads as a close, so it batches.
-function isBatchable(item: RetroItem): boolean {
-  return item.trigger !== 'asked';
-}
-
 function afterLaunching(queue: RetroQueue, batchDue: boolean): RetroQueue {
-  if (queue.running !== null) {
-    return { ...queue };
-  }
-  const askedIndex = queue.queued.findIndex((item) => !isBatchable(item));
-  if (askedIndex !== -1) {
-    return withRunning(queue, (_, index) => index === askedIndex);
-  }
-  // With no asked item queued, every queued item batches.
   const head = queue.queued[0];
-  if (!batchDue || head === undefined) {
+  if (queue.running !== null || !batchDue || head === undefined) {
     return { ...queue };
   }
   return withRunning(queue, (item) => item.profile === head.profile);
@@ -465,12 +447,12 @@ function afterLaunching(queue: RetroQueue, batchDue: boolean): RetroQueue {
 // `queue` running the queued items `runs` picks, oldest first; the rest stay queued in their order.
 function withRunning(
   queue: RetroQueue,
-  runs: (item: RetroItem, index: number) => boolean,
+  runs: (item: RetroItem) => boolean,
 ): RetroQueue {
   return {
     ...queue,
     running: { items: queue.queued.filter(runs), hostSessionId: null },
-    queued: queue.queued.filter((item, index) => !runs(item, index)),
+    queued: queue.queued.filter((item) => !runs(item)),
   };
 }
 

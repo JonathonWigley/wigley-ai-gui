@@ -68,10 +68,12 @@ import type { RetroRequest } from './request-file';
 import { DEFAULT_SETTLE_SECONDS, RESTORE_WAIT_MS } from './retro-done';
 import type { RetroQueue } from './retro-queue';
 import { retroReader } from './retro-reader';
+import { RUNS_FILE } from './run-log';
 import { autoRetroMainPart } from './start';
 
 const QUEUE_PATH = `/data/auto-retro/${QUEUE_FILE}`;
 const REQUESTS_PATH = '/data/auto-retro/requests';
+const RUNS_PATH = `/data/auto-retro/${RUNS_FILE}`;
 const SETTLE_MS = DEFAULT_SETTLE_SECONDS * 1000;
 
 const settled = () => new Promise((settle) => setImmediate(settle));
@@ -1789,11 +1791,18 @@ describe('autoRetroMainPart', () => {
       .started()
       .commands.retroNow({ arg: { note }, callerSessionId });
 
-  // Breaks: the command not registered, or not reading `callerSessionId`.
-  it('retroNow_Caller_LaunchesAnAskedRetro', async () => {
+  // Breaks: the command not registered, not reading `callerSessionId`, an asked retro launched ahead of the batch, or
+  // its note lost on the way to the batch's request.
+  it('retroNow_Caller_WaitsForTheBatchAndRunsWithItsNote', async () => {
     const part = await startWithManager();
+    await seedServed(part, DUE_SERVED);
 
     await runRetroNow(part, 'm', '  user said: always run the tests ');
+    await settled();
+
+    expect(part.launches).toEqual([]);
+
+    part.setTasks([retroTask(DUE_TIME)]);
     await settled();
 
     expect(part.texts()).toEqual([
@@ -2213,19 +2222,45 @@ describe('autoRetroMainPart', () => {
     expect(part.texts()).toEqual(['/wigley:retro auto h1']);
   });
 
-  // Breaks: an asked retro held with the batch, or run together with it.
-  it('retroNow_WhileTheBatchIsHeld_LaunchesTheAskedRetroAlone', async () => {
+  // Breaks: an asked retro run past a held batch or apart from it, or a run's triggers not kept once its row and
+  // request file are gone.
+  it('retroNow_WhileTheBatchIsHeld_RunsWithTheBatchAndRecordsTriggers', async () => {
     const part = await startWithManager({
       tasks: [retroTask(DUE_TIME, { paused: true })],
     });
     await seedServed(part, DUE_SERVED);
     await part.close('h1');
-
     await runRetroNow(part, 'm', 'user said: always run the tests');
     await settled();
 
+    expect(part.launches).toEqual([]);
+
+    part.setTasks([retroTask(DUE_TIME)]);
+    await settled();
+
     expect(part.texts()).toEqual([
-      '/wigley:retro auto hm --request "/data/auto-retro/requests/hm.json"',
+      '/wigley:retro auto h1 hm --request "/data/auto-retro/requests/h1.json"',
+    ]);
+
+    await part.close('retro-host-1', 'finished');
+    const runs = await readIfPresent(part.harness.files, RUNS_PATH);
+
+    expect(await part.requestFile('h1')).toBeNull();
+    expect(
+      runs
+        ?.split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line)),
+    ).toEqual([
+      {
+        at: expect.any(String),
+        retroHostId: 'retro-host-1',
+        profile: 'work',
+        sessions: [
+          { hostId: 'h1', trigger: 'close' },
+          { hostId: 'hm', trigger: 'asked' },
+        ],
+      },
     ]);
   });
 

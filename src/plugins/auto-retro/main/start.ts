@@ -55,7 +55,6 @@ import { createRequestFiles, requestFilePath } from './request-file';
 import {
   commandPrefix,
   EMPTY_QUEUE,
-  hasBatchable,
   type ManagerRef,
   nextQueue,
   nextQueueStep,
@@ -69,6 +68,7 @@ import {
   stretchRefusal,
 } from './retro-queue';
 import { retroReader } from './retro-reader';
+import { appendRunRecord, runRecord } from './run-log';
 
 type AutoRetroApi = MainApi<
   typeof autoRetroManifest,
@@ -132,10 +132,10 @@ type RetroPick = StrategyPick<RetroContribution>;
 // as a manager, and each `retroNow` run, when the picked retro strategy's `on` holds that trigger, in `queue.json` in
 // the plugin data. A closing worker's item carries its manager, from `managers.workerClosed` or the link in
 // `managers.state`, whichever the close finds. It launches one unattended row at a time, in the picked strategy's
-// folder with its command: an asked retro at once, alone; the other items as one row per profile once the batch is
-// due, `batchLeadMinutes` before the scheduled retro task in `scheduling.state` runs, held while that task is paused or
+// folder with its command: the queued items, asked ones included, as one row per profile once the batch is due, `batchLeadMinutes` before the scheduled retro task in `scheduling.state` runs, held while that task is paused or
 // missing. A timer wakes it at the next batch time. It first writes the run's request file in `requests/` when the
-// command holds `{request}`; the file is deleted when its run closes or is dropped, and every other one at start. It
+// command holds `{request}`; the file is deleted when its run closes or is dropped, and every other one at start.
+// Each launched run appends its retro host id and each session's trigger to `runs.jsonl`, kept past the run. It
 // claims each retro row (launched, or restored with any installed strategy's command as its first message),
 // and closes it `settleSeconds` after it reads done (`finished`) or lost, resting with no first turn run
 // (`start-failed`). With no pick it queues nothing and logs why once per pick; a queued retro waits at the head until
@@ -481,7 +481,7 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
     // Logs `retro batch held: <reason>` once per reason while `next` holds an item that waits for the batch.
     const logBatchHeld = (batch: BatchState, next: RetroQueue) => {
       const reason =
-        batch.kind === 'held' && hasBatchable(next) ? batch.reason : null;
+        batch.kind === 'held' && next.queued.length > 0 ? batch.reason : null;
       if (reason !== null && reason !== loggedHeldReason) {
         log(`retro batch held: ${reason}`);
       }
@@ -500,7 +500,7 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       const withStateServed = withServed(next, state.served, policy);
       const isDueWithNothingToRun =
         state.kind === 'due' &&
-        !hasBatchable(withStateServed) &&
+        withStateServed.queued.length === 0 &&
         withStateServed.running === null;
       const served = isDueWithNothingToRun
         ? withServed(withStateServed, state.occurrence, policy)
@@ -599,7 +599,8 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
     ): Promise<boolean> =>
       requests.write(items, await Promise.all(items.map(requestMessages)));
 
-    // A run of one item takes its title; a batch of several, `Retro: <n> sessions`.
+    // A run of one item takes its title; a batch of several, `Retro: <n> sessions`. Each launched run is recorded in
+    // `runs.jsonl`, which outlives its request file.
     const launched = async (items: readonly RetroItem[], rowId: string) => {
       const host = rowsSlot.get(rowId)?.hostSessionId ?? null;
       if (host === null) {
@@ -610,6 +611,11 @@ export const autoRetroMainPart: MainPart<typeof autoRetroManifest> = {
       }
       joinRow(rowId);
       await apply({ kind: 'launched', hostSessionId: host });
+      await appendRunRecord(
+        api.data,
+        log,
+        runRecord(items, host, services.clock.now()),
+      );
       const title =
         items.length === 1 ? items[0].title : `Retro: ${items.length} sessions`;
       if (title !== null) {
