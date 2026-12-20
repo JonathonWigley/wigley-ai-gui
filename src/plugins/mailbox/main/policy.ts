@@ -28,6 +28,7 @@ const DIRECT_DELIVERY: Readonly<Record<MailKind, Delivery>> = {
   'reset-list': 'interrupt',
   'card-refused': 'next-turn',
   'ledger-unreadable': 'next-turn',
+  'verdict-refused': 'next-turn',
 };
 
 const INTERRUPTING_COPY_KINDS: readonly MailKind[] = [

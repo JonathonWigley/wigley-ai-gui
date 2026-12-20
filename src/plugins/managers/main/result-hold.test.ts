@@ -67,6 +67,7 @@ function card(id: string, fields: Partial<Initiative> = {}): Initiative {
     unrouted: false,
     when: null,
     due: null,
+    verdict: null,
     ...fields,
   };
 }

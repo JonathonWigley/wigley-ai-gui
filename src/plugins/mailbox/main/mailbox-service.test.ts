@@ -32,6 +32,7 @@ const RESULT_LINES = [
   'You need to: nothing',
   'Commits: x',
   'Checks: x',
+  'Judged: none',
   'Decided alone: x',
   'Follow-ups: x',
   'Paths: x',

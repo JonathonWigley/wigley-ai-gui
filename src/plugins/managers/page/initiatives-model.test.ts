@@ -38,6 +38,7 @@ function initiative(
     rank: null,
     when: null,
     due: null,
+    verdict: null,
   };
 }
 

@@ -161,9 +161,12 @@ review tools). The manager rules are `agent-plugin/rules/manager.md`, and a work
 The manager's work sits on one board, **Initiatives**, that the app keeps (managers/D38): nothing the user asks is
 lost, and everything that waits on the user stays in front of the user until it is answered. An **initiative** is one
 card of that board, one item of an intake ledger, with the id `<ledger>/I<n>` (`CardId`, `managers/I29`):
-`Initiative { id, text, title, state, open, owner, waits, updated, rows, until, origin, closed, unrouted }`.
+`Initiative { id, text, title, state, open, owner, waits, updated, rows, until, origin, closed, unrouted, verdict }`.
 
 - `text` is the item's `request`, `title` its few-word name or null.
+- `verdict` is `{ kind, measured, source, at }`, the last verdict a proof recorded on the card (Result cards and
+  install cards), `kind` `confirmed`, `changed` or `disproved` and `at` its epoch ms, or null. An item whose verdict
+  does not read is skipped like any other unreadable field.
 - `owner` names who has it: a worker's session title, `manager`, or the owner manager on a relayed card.
 - `rows` lists the app row ids of the workers linked to the card (Card links and moves).
 - `until` is `reset` on a card parked until the token reset (The reset list), else null.
@@ -424,7 +427,17 @@ notes of a submitted form the same way (the "Form notes become a card" bullet in
   the result as the evidence, and posts nothing to chat; the manager tells the user with `tell_user` (The completion
   check). It returns `firstWritten`, the first card whose close is written (null when none is), and `settled`. A close
   on an unread or unreadable ledger has no first try until that ledger reads, so it waits for that read.
-  `openInstall(card, text)` opens the install card.
+  `openInstall(card, text)` opens the install card. `judge(managerRow, text)` records the verdicts (next).
+- **Verdicts** (`judgedEntriesOf(text)` in `judged-entries.ts`): every linked worker's `result` to its real manager,
+  at the manager's first receipt, whatever its status or push, has each entry of its `Judged:` line recorded as that
+  card's verdict, before its closes go, since intake takes no verdict on a closed card. The line is `none` or entries
+  separated by `;`, each `<ledger>/I<n> confirmed|changed|disproved — <measured> (<source>)`: the source is the
+  parenthesised group that ends the entry, nested groups kept, the measured value the text between the dash (an em
+  dash, an en dash or a spaced hyphen) and it. Each entry goes through the card sync as a `verdict` event,
+  `intake verdict <ledger> <id> --verdict <kind> --measured <text> --source <text> --actor app`, the card any card on a
+  listed ledger, the run's own or another. An entry that does not read, or that the tool refuses, sends the manager one
+  `verdict-refused` event naming the entry and why; the result itself is never refused for it. A changed or disproved
+  verdict puts the card in Needs you through the `answer` wait intake sets.
 - **Install cards** (managers/D42): a result whose `You need to:` line holds an item beginning with the word
   `install` (items separated by `;`; `installNeededOf(text)` in `result-cards.ts` reads it, so no other line or
   message field carries an install) opens a new card linked to the one it finished, waiting on the user (`install`).

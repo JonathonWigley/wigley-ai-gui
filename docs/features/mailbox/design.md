@@ -64,7 +64,7 @@ mailbox's own terms.
   never words in its body.
 - **Kinds.** An agent sends one of: `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `progress`,
   `note`. The app sends typed events: `worker-stopped`, `worker-ended`, `worker-stalled`, `form-handoff`,
-  `review-reminder`, `stage-held`, `stage-sent-back`, `stage-released`, `role-changed`, `link-changed`, `standing-changed`, `decisions-pinned`, `domain-pending`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list`, `card-refused`, `ledger-unreadable`. Each event kind has a typed `data` record
+  `review-reminder`, `stage-held`, `stage-sent-back`, `stage-released`, `role-changed`, `link-changed`, `standing-changed`, `decisions-pinned`, `domain-pending`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list`, `card-refused`, `ledger-unreadable`, `verdict-refused`. Each event kind has a typed `data` record
   (the worker's row and stage for a stop, the round id for a hand-off, the build and outcome for a build, the cards
   for a reset list, the card and move for a refused card move, the ledger and reason for an unreadable ledger), so a check joins events by field rather than by reading text.
 - **Message.** `{ id, at, from, to, kind, subject, body, refs, important, replyTo?, forwardOf?, answerBy?, onNoAnswer?, key?, data? }`.
@@ -97,7 +97,7 @@ pure module:
 - A refusal names whom to write to instead.
 
 A worker's `result` holds the final result's labelled lines: `Status:`, `You need to:`, `Commits:`,
-`Checks:`, `Decided alone:`, `Follow-ups:` and `Paths:` (the pinned worker rules give each line's content and
+`Checks:`, `Judged:`, `Decided alone:`, `Follow-ups:` and `Paths:` (the pinned worker rules give each line's content and
 order). One in which a label does not start a line is refused, naming each missing label; the order is not checked. The check runs beside the reporting-line check, since only
 the reporting lines know the sender is a worker; an app event and a subagent's message are never checked.
 
@@ -135,7 +135,7 @@ A pure policy decides, per kind and recipient, how a message is delivered:
 | Delivery | Kinds | What happens |
 |---|---|---|
 | `interrupt` | `question`, `answer`, `blocker`, `handoff`, `result`, `decision`, `worker-stopped`, `worker-ended` and `worker-stalled` (each when it needs the manager), `form-handoff`, `review-reminder`, `stage-held`, `stage-sent-back`, `build-finished`, `question-unanswered`, `claim-conflict`, `reset-list` | into the running turn; at idle, sent at once; on a resting row, its process is started with the message as the next prompt |
-| `next-turn` | `note`, `role-changed`, `link-changed`, `standing-changed`, `decisions-pinned`, `domain-pending`, `card-refused`, `ledger-unreadable`, `worker-stopped`, `worker-ended` and `worker-stalled` (each when it needs nothing) | leads the recipient's next turn, whatever starts it; never starts a turn |
+| `next-turn` | `note`, `role-changed`, `link-changed`, `standing-changed`, `decisions-pinned`, `domain-pending`, `card-refused`, `ledger-unreadable`, `verdict-refused`, `worker-stopped`, `worker-ended` and `worker-stalled` (each when it needs nothing) | leads the recipient's next turn, whatever starts it; never starts a turn |
 | `record` | `progress`, `stage-released` | kept in the log and shown to the user; never delivered to the agent |
 
 A message its sender marks `important` is delivered as `interrupt` whatever its kind, to its recipient and to the
@@ -284,6 +284,10 @@ Every message the app sends a session on its own behalf goes through the mailbox
   `move`, the move in plain words (`link worker <row>`, `close it on a worker's result`, `open an install card`); and
   `reasons`, each reason line the tool printed. It starts nothing: the card already shows what the user sees, and the
   manager decides whether to reopen it or let it be.
+  `verdict-refused` (`next-turn`) to the manager that received a worker's result, once per entry of its `Judged:` line
+  that does not read or that the intake tool refused (`docs/features/managers/design.md` § Result cards and install
+  cards). Its `data` holds `entry`, the entry as written, and `reasons`, why it does not read or each reason line the
+  tool printed. It starts nothing: the card keeps the verdict its ledger holds.
   `ledger-unreadable` (`next-turn`) to a ledger's manager, the first time the card sync holds a write for the ledger
   while its `show` cannot be read, and once more each time it turns unreadable again after a good read
   (`docs/features/managers/design.md` § Every card's ledger is read). Its `data` holds `ledger`, the ledger's folder

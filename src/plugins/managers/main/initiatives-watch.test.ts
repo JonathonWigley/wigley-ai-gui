@@ -1159,6 +1159,7 @@ function initiative(card: CardId): Initiative {
     rank: null,
     when: null,
     due: null,
+    verdict: null,
   };
 }
 

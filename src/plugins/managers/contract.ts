@@ -101,7 +101,29 @@ export type CardMove = { card: CardId } & (
   | { kind: 'link'; row: string }
   | { kind: 'unlink'; row: string }
   | { kind: 'install'; text: string }
+  | { kind: 'verdict'; verdict: CardVerdict }
 );
+
+// What a proof, measurement or trial found about a card's estimate or claim.
+export const VERDICT_KINDS = ['confirmed', 'changed', 'disproved'] as const;
+export type VerdictKind = (typeof VERDICT_KINDS)[number];
+
+export function isVerdictKind(word: unknown): word is VerdictKind {
+  return (VERDICT_KINDS as readonly unknown[]).includes(word);
+}
+
+// A verdict as the app writes it: `measured` the measured value and `source` the report that measured it, one line
+// each.
+export interface CardVerdict {
+  kind: VerdictKind;
+  measured: string;
+  source: string;
+}
+
+// A verdict as the ledger holds it, `at` the epoch ms intake recorded it.
+export interface InitiativeVerdict extends CardVerdict {
+  at: number;
+}
 
 // Where a relayed card came from: its ledger, the source card and the user's own words.
 export interface InitiativeOrigin {
@@ -145,7 +167,7 @@ export function isOpenState(state: Initiative['state']): boolean {
 // waits entries `isUnroutedWaits`. `route` is the ledger's route word (`worker`, `follow-up`, …) and `rank` the card's
 // place among its domain's follow-ups, 1 first, each null when the ledger gives none. `when` is the ledger's free-text
 // time the card is next looked at and `due` its due time (a time `Date.parse` reads), each null when the ledger gives
-// none.
+// none. `verdict` is the last verdict a proof recorded on it, null for none.
 export interface Initiative {
   id: CardId;
   text: string;
@@ -173,6 +195,7 @@ export interface Initiative {
   unrouted: boolean;
   when: string | null;
   due: string | null;
+  verdict: InitiativeVerdict | null;
 }
 
 // An initiative that is neither open nor unrouted never needs the user, whatever its `waits`.

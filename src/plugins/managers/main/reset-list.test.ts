@@ -38,6 +38,7 @@ function card(id: CardId, fields: Partial<Initiative> = {}): Initiative {
     rank: null,
     when: null,
     due: null,
+    verdict: null,
     ...fields,
   };
 }

@@ -263,6 +263,22 @@ function argsOf(
         ...sinceRenumber,
         '--json',
       ];
+    case 'verdict':
+      return [
+        'verdict',
+        ledger,
+        id,
+        '--verdict',
+        move.verdict.kind,
+        '--measured',
+        move.verdict.measured,
+        '--source',
+        move.verdict.source,
+        '--actor',
+        'app',
+        ...sinceRenumber,
+        '--json',
+      ];
     case 'install':
       return [
         'add',

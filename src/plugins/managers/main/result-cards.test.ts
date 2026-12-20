@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { EventData } from '../../mailbox/contract';
 import type { CardId } from '../contract';
 import type { WriteOutcome } from './board-writer';
 import type { CardEvent, EventTry } from './card-sync';
@@ -47,12 +48,14 @@ function install(id: CardId): CardEvent {
 
 // Result cards recording each sync event and log line in call order; `stopping` is the app's stop. Each close tries
 // as `closes` scripts for its card, `written` on its first try by default. Each install tries as `install` scripts,
-// `written` on its first try by default. `held` names the cards whose ledger the sync holds.
+// `written` on its first try by default. Each verdict tries as `verdicts` scripts for its card, `written` on its first
+// try by default. `held` names the cards whose ledger the sync holds. `sent` holds each event the mailbox took.
 function setup(
   options: {
     stopping?: true;
     closes?: ReadonlyMap<CardId, TriesScript>;
     install?: TriesScript;
+    verdicts?: ReadonlyMap<CardId, TriesScript>;
     held?: readonly CardId[];
   } = {},
 ) {
@@ -61,6 +64,7 @@ function setup(
   ];
   const events: CardEvent[] = [];
   const logs: string[] = [];
+  const sent: { to: readonly string[]; body: string; data: EventData }[] = [];
   const deps: ResultCardsDeps = {
     isStopping: () => options.stopping === true,
     sync: {
@@ -73,13 +77,32 @@ function setup(
             ],
           );
         }
+        if (move.kind === 'verdict') {
+          return triesOf(
+            options.verdicts?.get(move.card) ?? [
+              { kind: 'written', card: move.card },
+            ],
+          );
+        }
         return triesOf(installTries);
       },
       isLedgerHeld: (id) => options.held?.includes(id) === true,
     },
+    mailbox: {
+      send: (message) => {
+        if (message.data !== null) {
+          sent.push({ to: message.to, body: message.body, data: message.data });
+        }
+        return Promise.resolve({
+          ok: true,
+          id: sent.length,
+          receipts: Promise.resolve([]),
+        });
+      },
+    },
     log: (line) => logs.push(line),
   };
-  return { resultCards: createResultCards(deps), events, logs };
+  return { resultCards: createResultCards(deps), events, logs, sent };
 }
 
 describe('createResultCards', () => {
@@ -324,6 +347,103 @@ describe('createResultCards', () => {
       });
     },
   );
+});
+
+describe('createResultCards judge', () => {
+  const MANAGER = 'manager-row';
+  const judged = (line: string) =>
+    `Status: partial — x\nChecks: none\nJudged: ${line}\nDecided alone: none`;
+  const ENTRY = 'managers/I168 changed — 2.5x (metrics/x/report.md item 3)';
+  const verdict = (card: CardId): CardEvent => ({
+    card,
+    kind: 'verdict',
+    verdict: {
+      kind: 'changed',
+      measured: '2.5x',
+      source: 'metrics/x/report.md item 3',
+    },
+  });
+
+  // Breaks if `none` or a missing line writes, an entry is not sent as its card's verdict, a bad entry or a refused
+  // one does not reach the manager naming the entry, or a bad entry blocks the good ones beside it.
+  it.each<{
+    case: string;
+    text: string;
+    verdicts?: [CardId, WriteOutcome][];
+    events: CardEvent[];
+    refused: { entry: string; reasons: string[] }[];
+  }>([
+    { case: 'none', text: judged('none'), events: [], refused: [] },
+    { case: 'no Judged line', text: RESULT, events: [], refused: [] },
+    {
+      case: 'one entry written',
+      text: judged(ENTRY),
+      events: [verdict('managers/I168')],
+      refused: [],
+    },
+    {
+      case: 'a bad entry beside a good one',
+      text: judged(`managers/I168 maybe — 2x (r.md); ${ENTRY}`),
+      events: [verdict('managers/I168')],
+      refused: [
+        {
+          entry: 'managers/I168 maybe — 2x (r.md)',
+          reasons: [
+            '"maybe" is not confirmed, changed, disproved (<ledger>/I<n> confirmed|changed|disproved — <measured> (<source>))',
+          ],
+        },
+      ],
+    },
+    {
+      case: 'an entry intake refuses',
+      text: judged(ENTRY),
+      verdicts: [
+        [
+          'managers/I168',
+          {
+            kind: 'refused',
+            card: 'managers/I168',
+            reasons: ['item is closed'],
+          },
+        ],
+      ],
+      events: [verdict('managers/I168')],
+      refused: [{ entry: ENTRY, reasons: ['item is closed'] }],
+    },
+  ])(
+    'judge_RecordsEachEntry ($case)',
+    async ({ text, verdicts, events, refused }) => {
+      const {
+        resultCards,
+        events: sentEvents,
+        sent,
+      } = setup({
+        verdicts: new Map(
+          (verdicts ?? []).map(([card, outcome]) => [card, [outcome]]),
+        ),
+      });
+
+      await resultCards.judge(MANAGER, text);
+      await flush();
+
+      expect(sentEvents).toEqual(events);
+      expect(sent.map(({ data }) => data)).toEqual(
+        refused.map((each) => ({ kind: 'verdict-refused', ...each })),
+      );
+      expect(sent.every(({ to }) => to.length === 1 && to[0] === MANAGER)).toBe(
+        true,
+      );
+    },
+  );
+
+  it('judge_WritesNothingWhileStopping', async () => {
+    const { resultCards, events, sent } = setup({ stopping: true });
+
+    await resultCards.judge(MANAGER, judged(ENTRY));
+
+    expect(events).toEqual([]);
+    expect(sent).toEqual([]);
+  });
 });
 
 describe('installNeededOf', () => {

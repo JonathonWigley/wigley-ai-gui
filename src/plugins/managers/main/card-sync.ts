@@ -17,7 +17,7 @@ import { sendEvent } from './send-event';
 
 export type CardEvent = Extract<
   CardMove,
-  { kind: 'start' | 'close' | 'install' }
+  { kind: 'start' | 'close' | 'install' | 'verdict' }
 >;
 
 // A listed ledger as one snapshot holds it: its show read, its first show not settled, or its show failing.
@@ -707,7 +707,8 @@ function folderIdOf(
   return folder === undefined ? null : cardIdOf(folder, ref.id);
 }
 
-// The move in the words a `card-refused` event gives it; null for a move whose refusal is only logged.
+// The move in the words a `card-refused` event gives it; null for a move whose refusal is only logged, or, for a
+// verdict, told by its sender.
 function refusedWordsOf(move: CardMove): string | null {
   switch (move.kind) {
     case 'link':
@@ -727,6 +728,7 @@ function moveText(move: CardMove): string {
     case 'start':
     case 'close':
     case 'install':
+    case 'verdict':
       return move.kind;
     case 'waits':
       return `waits ${move.waits.kind}`;
@@ -753,18 +755,31 @@ function moveKey(move: CardMove): string {
       return `${move.kind} ${move.card} ${move.row}`;
     case 'install':
       return `${move.kind} ${move.card} ${move.text}`;
+    case 'verdict':
+      return `${move.kind} ${move.card} ${verdictKey(move)}`;
   }
+}
+
+function verdictKey(move: Extract<CardMove, { kind: 'verdict' }>): string {
+  const { kind, measured, source } = move.verdict;
+  return JSON.stringify([kind, measured, source]);
 }
 
 function isSameMove(a: CardMove, b: CardMove): boolean {
   return moveKey(a) === moveKey(b);
 }
 
-// Whether `b` is the same event as `a`: the same card and kind, an install's text included.
+// Whether `b` is the same event as `a`: the same card and kind, an install's text and a verdict's fields included.
 function isSameEvent(a: CardEvent, b: CardEvent): boolean {
   const isSameInstall =
     a.kind !== 'install' || b.kind !== 'install' || a.text === b.text;
-  return a.card === b.card && a.kind === b.kind && isSameInstall;
+  const isSameVerdict =
+    a.kind !== 'verdict' ||
+    b.kind !== 'verdict' ||
+    verdictKey(a) === verdictKey(b);
+  return (
+    a.card === b.card && a.kind === b.kind && isSameInstall && isSameVerdict
+  );
 }
 
 function renamedMove<T extends CardMove>(

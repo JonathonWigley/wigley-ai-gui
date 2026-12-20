@@ -47,10 +47,14 @@ question it did not send.
   You need to: <what only the user can do: an install, a /clear, a push approval, a check only their hands can run> | nothing
   Commits: <repo> <branch>: <count>, pushed | waiting on <what>; every clone that holds the run's commits named
   Checks: <what ran and passed>; not checked: <where the checks stopped> | none
+  Judged: <ledger>/I<n> confirmed | changed | disproved — <measured value> (<report path and section>); one entry per judged card | none
   Decided alone: <one line per decision the user never saw in a form> | none
   Follow-ups: <ranked, one line each, with its timing tag> | none
   Paths: <plan folder, spec, report> | none
   ```
+
+  A card is judged when the run's proof, measurement or trial checked the estimate or claim it carries, the run's own
+  card or any other. The app records each Judged entry as that card's verdict, so no status reads a stale estimate.
 
 - A wait on something another session holds — a ledger or tool lock, a pool clone, a working tree — is a `blocker`
   to the manager once it passes one minute, or at once when a tool refuses on it (a lock, `main is not free`). A

@@ -39,6 +39,7 @@ function card(id: string, overrides: Partial<Initiative> = {}): Initiative {
     rank: null,
     when: null,
     due: null,
+    verdict: null,
     ...overrides,
   };
 }

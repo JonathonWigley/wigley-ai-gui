@@ -244,6 +244,7 @@ function shown(
     rank: null,
     when: null,
     due: null,
+    verdict: null,
     ...fields,
   };
 }

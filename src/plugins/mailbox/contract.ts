@@ -37,6 +37,7 @@ export const EVENT_KINDS = [
   'reset-list',
   'card-refused',
   'ledger-unreadable',
+  'verdict-refused',
 ] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
@@ -224,6 +225,13 @@ export type EventData =
       ledger: string;
       // The line the board read logged for it.
       reason: string;
+    }
+  | {
+      kind: 'verdict-refused';
+      // The entry of the worker's `Judged:` line, as written.
+      entry: string;
+      // Why it was not recorded: the reason it does not read, or each reason line the intake tool printed.
+      reasons: string[];
     };
 
 // One message as stored. `to` holds row ids and `toTitles` their titles at send

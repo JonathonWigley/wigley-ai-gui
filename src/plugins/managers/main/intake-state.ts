@@ -4,6 +4,8 @@ import {
   INITIATIVE_WAITS_KINDS,
   type Initiative,
   type InitiativeOrigin,
+  type InitiativeVerdict,
+  isVerdictKind,
   type InitiativeWaits,
   type InitiativeWaitsKind,
   isUnroutedWaits,
@@ -92,13 +94,14 @@ export function readLedgers(stdout: string): LedgersRead {
 // Reads `intake show <ledger> --json`, version 3 only: each item in the tool's order, closed ones included, its card id
 // `<ledger>/<id>`, its `request` as the text, an empty or missing `owner`, `title` or `route` as null, a `rank` that is
 // missing or no positive whole number as null, a missing or null `waits` as none, a missing or empty waits text as null,
-// missing `rows` as none, and a missing or null `until`, `origin` or `closed` as null. The waits entries read back in
+// missing `rows` as none, and a missing or null `until`, `origin`, `closed` or `verdict` as null. The waits entries read back in
 // `INITIATIVE_WAITS_KINDS` order, an entry of an unknown kind word and a second entry of one kind dropped. An item with
 // an unknown state word, an `open` that is no boolean, a request that is no string, an owner, title or route that is
 // neither null nor a string, a `waits` that is neither null nor a list of
 // objects of a string kind and a string or null text, `rows` that are no array of strings, an `until` other than
-// `reset`, an `origin` that is no object of string `ledger`, `id` and `words`, a `closed` that is no time, or an id or
-// update time that is no string is skipped.
+// `reset`, an `origin` that is no object of string `ledger`, `id` and `words`, a `closed` that is no time, a `verdict`
+// that is no object of a known `kind`, string `measured` and `source` and an `at` time, or an id or update time that
+// is no string is skipped.
 export function readLedgerShow(stdout: string): LedgerShowRead {
   const output = readVersion(stdout, 3);
   if (output.kind !== 'read') {
@@ -274,6 +277,10 @@ function readItem(
   if (due !== undefined && due !== null && typeof due !== 'string') {
     return unread(due, `${at}.due`, 'a string or null');
   }
+  const verdict = readVerdict(value.verdict, `${at}.verdict`);
+  if (typeof verdict === 'string') {
+    return verdict;
+  }
   return {
     id: cardIdOf(ledger, id),
     text: request,
@@ -292,7 +299,33 @@ function readItem(
     unrouted: word === 'captured' && waits.some(isUnroutedWaits),
     when: typeof when === 'string' ? when : null,
     due: typeof due === 'string' ? due : null,
+    verdict,
   };
+}
+
+// The item's last verdict, null when missing or null, or the reason the item is skipped.
+function readVerdict(
+  value: unknown,
+  at: string,
+): InitiativeVerdict | null | string {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  const shape =
+    'an object of a verdict kind, string measured and source, and an at time';
+  if (!isJsonObject(value)) {
+    return unread(value, at, shape);
+  }
+  const { kind, measured, source } = value;
+  const time = typeof value.at === 'string' ? Date.parse(value.at) : Number.NaN;
+  const isVerdict =
+    isVerdictKind(kind) &&
+    typeof measured === 'string' &&
+    typeof source === 'string' &&
+    !Number.isNaN(time);
+  return isVerdict
+    ? { kind, measured, source, at: time }
+    : `${at} is not ${shape}`;
 }
 
 // The item's rank: null when missing or no positive whole number.

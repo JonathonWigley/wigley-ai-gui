@@ -72,6 +72,7 @@ function initiative(
     rank: null,
     when: null,
     due: null,
+    verdict: null,
     ...fields,
   };
 }
@@ -276,6 +277,44 @@ describe('readLedgerShow', () => {
         initiative('I1', { state: 'done', open: false, owner: 'Fix login' }),
         initiative('I2', { state: 'in progress' }),
       ]),
+    },
+    {
+      case: 'a verdict reads with its at time, and a bad one skips its item',
+      stdout: showText([
+        item('I1', {
+          verdict: {
+            kind: 'disproved',
+            measured: 'at most $19/wk',
+            source: 'metrics/x/report.md item 1',
+            at: '2026-12-20T09:00:00Z',
+          },
+        }),
+        item('I2', {
+          verdict: {
+            kind: 'maybe',
+            measured: 'x',
+            source: 'y',
+            at: '2026-12-20T09:00:00Z',
+          },
+        }),
+        item('I3', { verdict: null }),
+      ]),
+      read: shown(
+        [
+          initiative('I1', {
+            verdict: {
+              kind: 'disproved',
+              measured: 'at most $19/wk',
+              source: 'metrics/x/report.md item 1',
+              at: Date.parse('2026-12-20T09:00:00Z'),
+            },
+          }),
+          initiative('I3'),
+        ],
+        [
+          'items.1.verdict is not an object of a verdict kind, string measured and source, and an at time',
+        ],
+      ),
     },
     {
       case: 'not JSON',

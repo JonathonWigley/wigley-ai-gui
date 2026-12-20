@@ -1831,6 +1831,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const resultCards = createResultCards({
       isStopping: () => isStopped,
       sync: cardSync,
+      mailbox,
       log,
     });
     const formCardWaits = createFormCardWaits({
@@ -1891,8 +1892,10 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }
     };
 
-    // A linked worker's `result` to its real manager, at the manager's first receipt of it, closes its cards, launch
-    // and ledger links both, when the result is done, owes the user nothing beyond installs, and is pushed.
+    // A linked worker's `result` to its real manager, at the manager's first receipt of it, records the verdicts its
+    // `Judged:` line holds, whatever its status or push, and closes its cards, launch and ledger links both, when the
+    // result is done, owes the user nothing beyond installs, and is pushed. The verdicts go first, since intake takes no
+    // verdict on a closed card.
     const resultHeard = async (receipt: Receipt): Promise<void> => {
       const managerRow = receipt.rowId;
       const isManagersOwnReceipt =
@@ -1923,6 +1926,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       if (!isManagersWorker) {
         return;
       }
+      void resultCards.judge(managerRow, message.body);
       // Read before the ledger read and the facts, so a worker that closes meanwhile still has these cards closed.
       const heldCards = cardSync.cardsOf(workerRow);
       const close = closesCards(message.body);

@@ -3,6 +3,7 @@ export const FINAL_RESULT_LABELS = [
   'You need to:',
   'Commits:',
   'Checks:',
+  'Judged:',
   'Decided alone:',
   'Follow-ups:',
   'Paths:',
