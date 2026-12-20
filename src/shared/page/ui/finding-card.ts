@@ -385,8 +385,8 @@ function exactLines(edit: FindingEdit): HTMLElement {
   const diff = element('pre', 'ui-finding-card-diff');
   const code = element('code');
   const { removed, added } = exactLineMarks(
-    diffLines(edit.old),
-    diffLines(edit.new),
+    exactLinesOf(edit.old),
+    exactLinesOf(edit.new),
   );
   code.append(
     ...removed.map((pieces) => exactLine('-', pieces, 'is-del')),
@@ -394,6 +394,24 @@ function exactLines(edit: FindingEdit): HTMLElement {
   );
   diff.append(code);
   return diff;
+}
+
+// Python's line breaks: `\r\n` and every single character `str.splitlines`
+// splits on.
+const LINE_BREAK = /\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/;
+
+// The lines of `text` as Python's `str.splitlines` gives them, so an exact
+// edit splits as `report.py`'s `edit_blocks` splits it: a trailing break ends
+// the last line rather than starting an empty one.
+export function exactLinesOf(text: string): string[] {
+  if (text === '') {
+    return [];
+  }
+  const lines = text.split(LINE_BREAK);
+  if (lines.at(-1) === '') {
+    lines.pop();
+  }
+  return lines;
 }
 
 // Each line's pieces, as `report.py`'s `edit_blocks` marks them: a line kept

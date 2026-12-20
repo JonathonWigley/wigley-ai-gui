@@ -31,7 +31,8 @@ function fallbackChanges(paths: string[]): FactoryCard['changes'] {
 }
 
 // One row per edit challenge, each passed but those `failed` names, with its
-// note, and a caution on those `cautions` names.
+// note, and a caution on those `cautions` names that `failed` also names: the
+// contract allows a caution only on a row that did not pass.
 function challengeRows(
   failed: Record<string, string> = {},
   cautions: readonly string[] = [],
@@ -50,7 +51,9 @@ function challengeRows(
     challenge,
     ok: !(challenge in failed),
     note: failed[challenge] ?? note,
-    ...(cautions.includes(challenge) ? { caution: true as const } : {}),
+    ...(challenge in failed && cautions.includes(challenge)
+      ? { caution: true as const }
+      : {}),
   }));
 }
 

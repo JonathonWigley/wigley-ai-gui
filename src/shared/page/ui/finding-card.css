@@ -65,9 +65,15 @@
   --finding-card-result: var(--wg-status-error);
 }
 
+.ui-finding-card-block--proof .ui-finding-card-table th,
+.ui-finding-card-block--proof .ui-finding-card-table td {
+  border-bottom: 1px solid var(--wg-border-subtle);
+}
+
 .ui-finding-card-block--proof .ui-finding-card-table tbody td:first-child {
   padding-left: var(--wg-space-2);
-  border-left: var(--wg-indicator-width) solid var(--finding-card-result);
+  border-left: calc(var(--wg-indicator-width) * 2) solid
+    var(--finding-card-result);
 }
 
 .ui-finding-card-mark {
@@ -224,7 +230,7 @@
 }
 
 .ui-finding-card-edit .ui-finding-card-diff {
-  font-size: var(--wg-text-12);
+  font-size: var(--wg-text-11);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

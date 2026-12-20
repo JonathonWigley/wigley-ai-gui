@@ -6,6 +6,7 @@ import {
   type FindingSources,
   type FindingTrialRow,
   exactLineMarks,
+  exactLinesOf,
   findingCard,
 } from './finding-card';
 
@@ -819,6 +820,24 @@ describe('findingCard', () => {
       added: [[['Never push without a word from the user.', true]]],
     },
     {
+      case: 'lines sharing exactly half colour the words that differ',
+      old: ['a b'],
+      new: ['a c d'],
+      // Ratio 0.5, as Python's difflib marks the same two lines.
+      removed: [
+        [
+          ['a ', false],
+          ['b', true],
+        ],
+      ],
+      added: [
+        [
+          ['a ', false],
+          ['c d', true],
+        ],
+      ],
+    },
+    {
       case: 'an added line with no removed partner is coloured whole',
       old: ['a b'],
       new: ['a b', 'c d'],
@@ -835,6 +854,18 @@ describe('findingCard', () => {
       expect(pieces(marks.added)).toEqual(addedPieces);
     },
   );
+
+  // Each case's lines are Python's `str.splitlines` of the same text.
+  it.each([
+    { case: 'empty text', text: '', lines: [] },
+    { case: 'a lone break', text: '\n', lines: [''] },
+    { case: 'a trailing break', text: 'a\nb\n', lines: ['a', 'b'] },
+    { case: 'a blank last line', text: 'a\n\n', lines: ['a', ''] },
+    { case: 'CRLF breaks', text: 'a\r\nb\r\n', lines: ['a', 'b'] },
+    { case: 'a Unicode line separator', text: 'a\u2028b', lines: ['a', 'b'] },
+  ])('exactLinesOf_SplitsAsPythonSplitlines: $case', ({ text, lines }) => {
+    expect(exactLinesOf(text)).toEqual(lines);
+  });
 
   it('exactEdit_DrawsPlainLinesWithTheChangedWordsMarked', () => {
     const root = drawn(
