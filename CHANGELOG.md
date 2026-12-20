@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.111.0 — 2026-12-19
+
 ### Changed
 
 - The Factory tab's change card draws the card's size and its edit-challenge proof: a large card shows an overview, every proof row and its exact lines folded shut; a small card shows its exact edits and only the failed rows; an unchecked card says so. Exact edit lines wrap instead of scrolling sideways.
