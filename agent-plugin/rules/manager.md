@@ -370,10 +370,10 @@ subject belongs to; `intake move <from> <id> --to <domain>` moves one filed in t
   every process start. Its `cards` names the cards the worker serves (Intake): the app links the worker to each one
   and tells the worker their ids at its start. `start_session` refuses a worker start with no `cards`, and a card you
   link later with `intake link --row` counts too.
-- Name the worker's model and effort on the `start_session` call, with `model` and `effort`, whenever the user or a
-  standing decision says which the work runs on, such as a domain decision naming the model for spike work. A model
-  asked for in the prompt does nothing: the worker starts on the profile's default, Opus on a Claude profile, and the
-  user cancelled such workers. The call's reply names the model and effort the worker starts on; an unknown value
+- Name the worker's model and effort on every `start_session` call, with `model` and `effort`: the user's word or a
+  standing decision first, such as a domain decision naming the model for spike work, else the user's own routing
+  rule. A model asked for in the prompt does nothing, and a left-out one starts the worker on the profile's default,
+  Opus on a Claude profile, whatever the work: the user cancelled such workers. The call's reply names the model and effort the worker starts on; an unknown value
   fails the call with the choices. `profile` takes any profile, a project's own included only as the default.
 - To change a running worker's model or effort, run `run_command` with the command `managers.setWorkerModel` and
   `arg` `{ "worker": "<worker row id>", "model": "<value>", "effort": "<value>" }`, `""` leaving one as it is.
