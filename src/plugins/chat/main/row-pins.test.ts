@@ -32,7 +32,13 @@ describe('pinsChangedNote', () => {
       name: 'one block changed',
       held: ['rules', 'Standing (a)\nold'],
       current: ['rules', 'Standing (a)\nnew'],
-      expected: `${LEAD}\n\nStanding (a)\nnew\n\n${GONE}\n- Standing (a)`,
+      expected: `${LEAD}\n\nStanding (a)\nnew`,
+    },
+    {
+      name: 'one block gone',
+      held: ['rules', 'Standing (a)\nold'],
+      current: ['rules'],
+      expected: `${LEAD}\n\n${GONE}\n- Standing (a)`,
     },
     {
       name: 'one block added',

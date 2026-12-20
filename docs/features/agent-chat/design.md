@@ -618,10 +618,12 @@ interview on 2026-10-23; this file is the record of both.
   send prefix, read before every `addSendPrefix` reader, compares the held blocks with the current ones (one
   block per global text, role rules, row-reader text or list item, and own text) and leads the next turn with the
   note `Pinned instructions changed since your system prompt was written`, carrying each current block the
-  conversation lacks and a `No longer in force` line naming the first line of each held block gone. Once a turn
-  takes it in, the conversation holds the current blocks and the row is due no more; a returned note stays due. A
-  row saved without them holds unknown blocks, so its first due turn gets every current block. This covers every
-  resume, a resting row woken by a send included, not only `/restart`.
+  conversation lacks and a `No longer in force` line naming the first line of each held block gone with no current
+  block opening on that line. The readers are asked with `start` false, so they record nothing as given; a reader
+  that has not read its blocks yet returns undefined, and the row stays due with no note until it has. Once a turn
+  takes the note in, the conversation holds the current blocks and the row is due no more; a returned note stays
+  due. A row saved without them holds unknown blocks, so its first due turn gets every current block. This covers
+  every resume, a resting row woken by a send included, not only `/restart`.
   - **When**: typed while the row is busy, it waits, and runs at the row's next idle point at which nothing keeps
     the row busy, before any queued message. Busy is a turn or a compaction running or asked for, an attach or a
     resting start running, a written message the process has not taken in yet, background work (subagents, tasks)

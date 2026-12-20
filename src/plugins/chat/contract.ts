@@ -1099,15 +1099,18 @@ export interface ChatMainExports {
   addInstructions(text: string): Disposable;
   // Asked at each of a row's process starts — a launch, a resume or relaunch, a `/clear` and a Clear & make
   // included — for text that row carries to its harness, after the global `addInstructions` texts and before
-  // the row's own: one block, or a list of separate blocks, which the changed-pins note a resumed or compacted
-  // conversation gets compares one by one. `startedBy` is the launching row during a launch's first start, else
-  // null. A reader that throws is logged and counts as null. A running process keeps what it started with. Disposing it leaves
-  // later starts without it.
+  // the row's own: one block, or a list of separate blocks. It is also asked with `start` false when a resumed
+  // or compacted row's changed-pins note is read, which compares the blocks one by one; such a read must change
+  // no record of what the row was given. Undefined means what the reader pins is not read yet: the note waits
+  // for it, and a start counts it as none. `startedBy` is the launching row during a launch's first start, else
+  // null. A reader that throws is logged and counts as null. A running process keeps what it started with.
+  // Disposing it leaves later reads without it.
   addRowInstructions(
     read: (row: {
       rowId: string;
       startedBy: string | null;
-    }) => string | readonly string[] | null,
+      start: boolean;
+    }) => string | readonly string[] | null | undefined,
   ): Disposable;
   // Hears each `addInstructions` and `addRowInstructions` registration and
   // each disposal of one, so a prepared run can be prepared again with the

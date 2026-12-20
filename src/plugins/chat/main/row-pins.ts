@@ -1,8 +1,7 @@
 import { isJsonObject } from '../../../shared/json';
 
-// The pinned instruction blocks of a row's conversation. A resumed Claude Code process keeps the system prompt its
-// conversation was written with, whatever the resume passes, and a compaction rewrites it from the blocks its process
-// started with; so after either the conversation may hold older blocks than the row's process starts pass now.
+// The pinned instruction blocks of a row's conversation: a resumed Claude Code process keeps its conversation's system
+// prompt, and a compaction rewrites it from the blocks its process started with (R36.1, R36.2).
 // `held`: the blocks the conversation holds, from its system prompt and the notes posted since; null when unknown.
 // `launch`: the blocks the row's last process start passed; null before the first.
 // `due`: the conversation may hold older blocks than the current ones, so the row's next turn compares them.
@@ -45,7 +44,8 @@ const GONE_LINE =
   'No longer in force: the blocks of your system prompt that open with these lines.';
 
 // The note telling a conversation holding `held` which of the `current` blocks it lacks, and the opening line of each
-// block it holds that is gone; null when the two hold the same blocks. An unknown `held` gets every current block.
+// held block gone with no current block opening on the same line; null when the two hold the same blocks. An unknown
+// `held` gets every current block.
 export function pinsChangedNote(
   held: readonly string[] | null,
   current: readonly string[],
@@ -53,7 +53,10 @@ export function pinsChangedNote(
   const heldSet = new Set(held ?? []);
   const currentSet = new Set(current);
   const added = current.filter((block) => !heldSet.has(block));
-  const gone = (held ?? []).filter((block) => !currentSet.has(block));
+  const addedHeads = new Set(added.map(firstLineOf));
+  const gone = (held ?? []).filter(
+    (block) => !currentSet.has(block) && !addedHeads.has(firstLineOf(block)),
+  );
   if (added.length === 0 && gone.length === 0) {
     return null;
   }

@@ -954,8 +954,8 @@ async function startPart(options: PartOptions = {}) {
         throw new Error('managers added no row instructions');
       }
       const texts = readers
-        .map((read) => read(row))
-        .filter((text) => text !== null)
+        .map((read) => read({ ...row, start: true }))
+        .filter((text) => text !== null && text !== undefined)
         .flatMap((text) => (typeof text === 'string' ? [text] : text));
       if (!attached) {
         harness.emit('chat.processStarted', { sessionId: row.rowId });
@@ -4290,6 +4290,30 @@ describe('managersMainPart', () => {
         mailed: decisionPinsMailed(part),
         important: importantPins(part),
       }).toEqual({ mailed: test.mailed, important: test.important ?? [] });
+    },
+  );
+
+  // Breaks if a restart that loaded no rules by a compaction leaves a manager without its decisions in force, or one
+  // that compacted, or a worker's, sends them again.
+  it.each([
+    {
+      case: 'a manager, no compaction',
+      rowId: 'm',
+      compacted: false,
+      to: ['m'],
+    },
+    { case: 'a manager, compacted', rowId: 'm', compacted: true, to: [] },
+    { case: 'a worker', rowId: 'w', compacted: false, to: [] },
+  ])(
+    'decisionPins_SessionRestarted_PinsWhenNotCompacted ($case)',
+    async ({ rowId, compacted, to }) => {
+      const part = await startPinnedManager();
+
+      await part.emit('chat.sessionRestarted', { sessionId: rowId, compacted });
+
+      expect(decisionPinsMailed(part).map(([recipient]) => recipient)).toEqual(
+        to,
+      );
     },
   );
 

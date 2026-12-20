@@ -181,14 +181,17 @@ export interface ChatSessionsDeps {
   roles: Pick<RoleCatalog, 'refresh' | 'resolve' | 'defaultRole' | 'folder'>;
 }
 
-// The row a process start asks each `addRowInstructions` reader about.
+// The row each `addRowInstructions` reader is asked about; `start` is false
+// for a changed-pins read, which no process start follows.
 export interface InstructionsRow {
   rowId: string;
   startedBy: string | null;
+  start: boolean;
 }
 
-// A reader's text for a row: one block, separate blocks, or null for none.
-export type RowInstructions = string | readonly string[] | null;
+// A reader's text for a row: one block, separate blocks, null for none, or
+// undefined while what it pins is not read yet.
+export type RowInstructions = string | readonly string[] | null | undefined;
 
 export type RowInstructionsReader = (row: InstructionsRow) => RowInstructions;
 
@@ -633,10 +636,13 @@ export interface ChatSessions {
   // Registers `read`, asked at every process start from now on for the
   // starting row's text, in registration order after the `addInstructions`
   // texts and before the row's own; `startedBy` is the launching row while the
-  // launch's first start has not yet opened. A list's texts are separate
-  // blocks, which a conversation's changed-pins note compares one by one. A
-  // reader that throws is logged and counts as null. Disposing the registration drops it from later starts;
-  // a second dispose does nothing.
+  // launch's first start has not yet opened. It is also asked, with `start`
+  // false, when a row's changed-pins note is read: such a read changes no
+  // record of what the row was given. A list's texts are separate blocks,
+  // which the note compares one by one; undefined holds the note back until
+  // the reader has read what it pins, and counts as none at a start. A reader
+  // that throws is logged and counts as null. Disposing the registration drops
+  // it from later reads; a second dispose does nothing.
   addRowInstructions(read: RowInstructionsReader): Disposable;
   // Calls `listener` after each `addInstructions` or `addRowInstructions`
   // registration and after each disposal that drops one, until the returned
@@ -1091,7 +1097,7 @@ export function restartedText(
 
 // A row reader's text as blocks.
 function blocksOf(text: RowInstructions): readonly string[] {
-  if (text === null) {
+  if (text === null || text === undefined) {
     return [];
   }
   return typeof text === 'string' ? [text] : text;
@@ -3640,7 +3646,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     session.forgottenEntryIds.clear();
     session.hostIdRefusal = null;
     const role = startRoleOf(session.role, true);
-    const instructions = currentInstructions(session, role);
+    const instructions = currentInstructions(session, role).texts;
     const process = harness.start(
       {
         processId: session.processId,
@@ -3702,22 +3708,27 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   // In order: the global texts in registration order, then the role's `rules`
   // when it has any, then each row reader's non-null text for `row` in
   // registration order, then `own`, then the headless note when `headless`.
+  // `unread` when a reader has not read what it pins yet.
   function instructionsOf(
     row: InstructionsRow,
     role: ResolvedRole | null,
     own: readonly string[],
     headless: boolean,
-  ): string[] {
+  ): { texts: string[]; unread: boolean } {
     const rules = role?.rules ?? null;
+    const read = [...rowInstructionReaders].map(({ read }) =>
+      readRowInstructions(read, row),
+    );
     const texts = [
       ...[...instructionRegistrations].map((registration) => registration.text),
       ...(rules === null ? [] : [rules]),
-      ...[...rowInstructionReaders].flatMap(({ read }) =>
-        blocksOf(readRowInstructions(read, row)),
-      ),
+      ...read.flatMap(blocksOf),
       ...own,
     ];
-    return headless ? [...texts, HEADLESS_NOTE] : texts;
+    return {
+      texts: headless ? [...texts, HEADLESS_NOTE] : texts,
+      unread: read.includes(undefined),
+    };
   }
 
   // The reader's text for `row`, or null after logging its throw.
@@ -3738,11 +3749,13 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
   function currentInstructions(
     session: HeldSession,
     role: ResolvedRole | null,
-  ): string[] {
+    start = true,
+  ): { texts: string[]; unread: boolean } {
     return instructionsOf(
       {
         rowId: session.sessionId,
         startedBy: session.pendingOpened?.startedBy ?? null,
+        start,
       },
       role,
       session.instructions,
@@ -3803,7 +3816,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           projectDir,
           profileDir,
           controls: session.launchControls,
-          instructions: currentInstructions(session, role),
+          instructions: currentInstructions(session, role).texts,
           idleCompactMinTokens: null,
           rowId: sessionId,
           permissions: session.permissions,
@@ -5441,11 +5454,11 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       profileDir: profileDirOf(profile),
       controls,
       instructions: instructionsOf(
-        { rowId, startedBy: null },
+        { rowId, startedBy: null, start: true },
         role,
         instructions,
         headless,
-      ),
+      ).texts,
       idleCompactMinTokens: currentIdleCompactMinTokens(rowId),
       rowId,
       permissions: 'default',
@@ -6590,8 +6603,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
 
   // Ends the row's restart with its info notice and `sessionRestarted`:
   // `compaction` is how its compaction ended, 'not started' when it could not
-  // start one, null when it ran none. A restart that loaded no rules by a
-  // compaction leaves the changed blocks to the next turn's pins note.
+  // start one, null when it ran none.
   function finishRestart(
     session: HeldSession,
     compaction: CompactionOutcome | 'not started' | null,
@@ -6600,7 +6612,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     forgetRestart(session);
     addNotice(
       session,
-      restartedText(compaction, pinsNoteOf(session) !== null),
+      restartedText(compaction, rulesChangeAhead(session)),
       'info',
     );
     log(
@@ -6610,6 +6622,12 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       sessionId,
       compacted: compaction === 'done',
     });
+  }
+
+  // Whether the row's next turn may carry changed pinned blocks.
+  function rulesChangeAhead(session: HeldSession): boolean {
+    const note = pinsNoteOf(session);
+    return note === 'unread' || (note !== null && note.text !== null);
   }
 
   // Sends write again behind the compaction; one that does not start ends the
@@ -6629,35 +6647,42 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
     run.callSettled.resolve();
   }
 
-  // The note of the changed pinned blocks the row's conversation lacks while
-  // its pins are due, with the current blocks it was read against; null when
-  // none are due or none changed.
+  // The due row's note of changed pinned blocks with the blocks it was read
+  // against; 'unread' while a reader has not read its blocks; null when not
+  // due.
   function pinsNoteOf(
     session: HeldSession,
-  ): { text: string; current: readonly string[] } | null {
+  ): { text: string | null; current: readonly string[] } | 'unread' | null {
     if (!session.pins.due) {
       return null;
     }
     const current = currentInstructions(
       session,
       startRoleOf(session.role, false),
+      false,
     );
-    const text = pinsChangedNote(session.pins.held, current);
-    return text === null ? null : { text, current };
+    if (current.unread) {
+      return 'unread';
+    }
+    return {
+      text: pinsChangedNote(session.pins.held, current.texts),
+      current: current.texts,
+    };
   }
 
-  // Chat's own send prefix: the changed pinned blocks lead the row's next turn
-  // while its pins are due, and once that turn takes them in the conversation
-  // holds the blocks read here. A due row whose blocks all match is due no
-  // more. A returned note stays due for the next turn.
+  // Chat's own send prefix, read before every `addSendPrefix` reader: a due
+  // row's next turn leads with its changed pinned blocks.
   function pinsPrefixOf(rowId: string): SendPrefix | null {
     const session = held.get(rowId);
-    if (session === undefined || !session.pins.due) {
+    if (session === undefined) {
       return null;
     }
     const note = pinsNoteOf(session);
-    if (note === null) {
-      session.pins = pinsTaken(session.pins, session.pins.held ?? []);
+    if (note === null || note === 'unread') {
+      return null;
+    }
+    if (note.text === null) {
+      session.pins = pinsTaken(session.pins, note.current);
       save();
       return null;
     }
