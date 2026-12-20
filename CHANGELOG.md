@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.115.0 — 2026-12-20
+
 ### Added
 
 - A worker's result needs a `Judged:` line: `none`, or one entry per card its proof, measurement or trial checked (`<ledger>/I<n> confirmed|changed|disproved — <measured> (<source>)`). The app records each entry as that card's verdict, and tells the manager about an entry it could not record.
