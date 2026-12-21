@@ -1162,6 +1162,14 @@ const passedDownArgs = (node: string) => [
 // A domain's `decision show` args for its decisions in force.
 const decisionsArgs = (domain: string) => ['show', domain, '--brief'];
 
+// A domain's `decision show` args for the decisions in force a worker's note holds, each line led by its record id.
+const qualifiedArgs = (domain: string) => [
+  'show',
+  domain,
+  '--brief',
+  '--qualified',
+];
+
 const STANDING_ARGS = ownArgs('harness');
 
 // A node's `decision worker-rules` args.
@@ -4586,6 +4594,8 @@ describe('managersMainPart', () => {
         ownArgs('tiki-smash'),
         decisionsArgs('managers'),
         decisionsArgs('tiki-smash'),
+        qualifiedArgs('managers'),
+        qualifiedArgs('tiki-smash'),
         workerRulesArgs('managers'),
         workerRulesArgs('tiki-smash'),
       ]
@@ -4712,6 +4722,7 @@ describe('managersMainPart', () => {
       timedOut: false,
     });
     processes.script('decision', decisionsArgs('harness'), exitedZero(''));
+    processes.script('decision', qualifiedArgs('harness'), exitedZero(''));
     processes.script(
       'decision',
       workerRulesArgs('harness'),
@@ -4733,6 +4744,7 @@ describe('managersMainPart', () => {
       STANDING_ARGS,
       decisionsArgs('harness'),
       workerRulesArgs('harness'),
+      qualifiedArgs('harness'),
     ]);
   });
 
@@ -4749,6 +4761,7 @@ describe('managersMainPart', () => {
       timedOut: false,
     });
     processes.script('decision', decisionsArgs('harness'), exitedZero(''));
+    processes.script('decision', qualifiedArgs('harness'), exitedZero(''));
     processes.script(
       'decision',
       workerRulesArgs('harness'),
@@ -4767,6 +4780,7 @@ describe('managersMainPart', () => {
       STANDING_ARGS,
       decisionsArgs('harness'),
       workerRulesArgs('harness'),
+      qualifiedArgs('harness'),
     ]);
   });
 
