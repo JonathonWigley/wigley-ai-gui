@@ -164,21 +164,41 @@ async function readRoles(
   }
 }
 
-// `role.json`'s `preloadTools`, a list of bare tool names; [] after logging
-// when the text is no JSON object or that key is no list of strings.
+// `role.json`'s `preloadTools`, a list of bare tool names with empty names
+// dropped; [] with no log when the key is absent, and [] after logging when
+// the text is no JSON object or that key is no list of strings.
 function parsePreloadTools(
   text: string,
   path: string,
   log: PluginLog,
 ): readonly string[] {
-  const preloadTools = parsedObject(text)?.preloadTools;
+  const parsed = parsedObject(text);
+  const preloadTools = parsed?.preloadTools;
+  if (parsed !== null && preloadTools === undefined) {
+    return [];
+  }
   if (!isStringArray(preloadTools)) {
     log(
       `${path} ignored: it must be a JSON object whose preloadTools is a list of tool names`,
     );
     return [];
   }
-  return preloadTools;
+  return preloadTools.filter((tool) => tool !== '');
+}
+
+// The text of `role.json`, null when the file is missing; null after logging
+// when it cannot be read, so the role keeps its rules and settings.
+async function readRoleFile(
+  files: RoleCatalogDeps['files'],
+  path: string,
+  log: PluginLog,
+): Promise<string | null> {
+  try {
+    return await readIfPresent(files, path);
+  } catch (error) {
+    log(`${path} not read: ${errorText(error)}`);
+    return null;
+  }
 }
 
 // The role `name` under `rolesFolder`, its `role.json` read beside its
@@ -202,7 +222,7 @@ async function readRole(
       paths.join(roleFolder, RULES_FILE),
     );
     const roleFile = paths.join(roleFolder, ROLE_FILE);
-    const roleText = await readIfPresent(files, roleFile);
+    const roleText = await readRoleFile(files, roleFile, log);
     return {
       name,
       rules: rulesText === null ? null : parseRulesFile(rulesText),

@@ -50,6 +50,7 @@ import {
   type TitleSource,
   type ToolCallGuard,
   type ToolDefinition,
+  type ToolPreloadSource,
   type ToolSession,
 } from '../../sessions/contract';
 import {
@@ -314,7 +315,8 @@ describe('chat drive actions', () => {
 // `holdProcessEnds` keeps every process's `end` pending until the function it
 // returns is called. Paths compare equal ignoring a trailing `/`.
 // `contributions` holds each `contributeTools` call's arguments, and
-// `toolCallGuards` each guard `addToolCallGuard` got.
+// `toolCallGuards` each guard `addToolCallGuard` got, and `toolPreloads` each
+// source `addToolPreload` got.
 // `exports` is the part's main exports. `sessionHost` is a fake host whose `list`
 // is `options.list` when given, and `timers` a manual `Timers`. `options.data`
 // replaces the data folder. `holdConnects` holds each promise held, `harnessAttaches`
@@ -476,6 +478,7 @@ function startChatPart(
     options: ContributeToolsOptions | undefined;
   }[] = [];
   const toolCallGuards: ToolCallGuard[] = [];
+  const toolPreloads: ToolPreloadSource[] = [];
   const namers: ProjectNamer[] = [];
   const namerChanges = { count: 0 };
   const sessions = {
@@ -492,7 +495,10 @@ function startChatPart(
       toolCallGuards.push(guard);
       return { dispose: () => undefined };
     },
-    addToolPreload: () => ({ dispose: () => undefined }),
+    addToolPreload: (source: ToolPreloadSource) => {
+      toolPreloads.push(source);
+      return { dispose: () => undefined };
+    },
     titleProblem: () => null,
     contributeTools: (
       tools: ToolDefinition[],
@@ -663,6 +669,7 @@ function startChatPart(
     preparedRuns,
     contributions,
     toolCallGuards,
+    toolPreloads,
     settingsChange: (settings: object) => {
       currentSettings = { ...startSettings, ...settings };
       settingsListener(currentSettings);
@@ -2188,6 +2195,53 @@ describe('chat main part', () => {
 
     expect(chat.startInstructions.at(-1)).toContain('Run workers.');
   });
+
+  // Breaks if the preload source loads a role's tools for a row chat does not
+  // hold, skips a held row's saved role, or skips the default role for a row
+  // saved without one.
+  it.each([
+    { given: 'an unheld row', held: 'none', expected: [] },
+    { given: 'a row with a saved role', held: 'started', expected: ['b_tool'] },
+    {
+      given: 'a restored row with no saved role',
+      held: 'restored',
+      expected: ['w_tool'],
+    },
+  ])(
+    'toolPreload_$given_LoadsTheRightRoleTools',
+    async ({ held, expected }) => {
+      const files = createMemoryFiles();
+      await files.write(
+        '/roles/worker/role.json',
+        '{"preloadTools": ["w_tool"]}',
+      );
+      await files.write(
+        '/roles/boss/role.json',
+        '{"preloadTools": ["b_tool"]}',
+      );
+      const chat = startChatPart({
+        files,
+        data: held === 'restored' ? await dataWithSavedRow() : undefined,
+        roleSettings: { rolesFolder: '/roles', defaultRole: 'worker' },
+      });
+      await settle();
+      if (held === 'restored') {
+        await chat.heldConnects[0];
+      }
+      if (held === 'started') {
+        await chat.invoke('start', {
+          projectDir: '/p',
+          harness: 'claude',
+          profile: 'work',
+          role: 'boss',
+        });
+        await settle();
+      }
+
+      expect(chat.toolPreloads).toHaveLength(1);
+      expect(chat.toolPreloads[0]({ id: 'row-1' } as never)).toEqual(expected);
+    },
+  );
 
   it.each([
     {

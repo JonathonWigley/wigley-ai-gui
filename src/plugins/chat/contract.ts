@@ -137,7 +137,8 @@ export interface RoleEntry {
 // `title`: the row's title, set with source `agent` before the first process
 // start. The row's instructions then leave out the global name-yourself text
 // at every process start, since the row is named. Left out, the row is titled
-// as before: by the agent's own `set_session_title` or the first message.
+// as before: by the agent's own `set_session_title` or the first message. A
+// prepared launch (`prepareLaunch`) ignores it.
 // `role`: the name of the role folder the session runs as. Left out, the
 // session runs as the `defaultRole` setting, saved under that name. Kept with
 // the row across a clear and a relaunch.

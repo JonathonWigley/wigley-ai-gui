@@ -30,8 +30,10 @@ starts without:
   reaches every role until a role turns it off.
 - `codex.toml`: not read yet; the Codex adapter's file once one launches Codex (follow-up).
 - `role.json`: a JSON object. `preloadTools` lists bare names of the app's MCP tools (such as `ask_round`) that the
-  role's sessions load up front, where a session otherwise finds a tool through tool search. A file that is no JSON
-  object, or whose `preloadTools` is no list of strings, is logged and ignored.
+  role's sessions load up front, where a session otherwise finds a tool through tool search. A missing `preloadTools`
+  is an empty list, and an empty name is dropped. A file that is no JSON object, or whose `preloadTools` is present
+  but no list of strings, is logged and ignored; a file that cannot be read is logged, and the role keeps its rules
+  and settings with no preloaded tools.
 
 Each file may be missing. Chat lists every subfolder of `rolesFolder` as a role, by folder name.
 

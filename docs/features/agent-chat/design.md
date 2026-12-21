@@ -784,7 +784,7 @@ interview on 2026-10-23; this file is the record of both.
   launch Notes and Workflow use, so the row appears without taking focus. It takes `prompt`, then `folder` or
   `project` (not both), `profile`, `role`, an optional `title` (a 2 to 4 word row heading, checked through sessions'
   `titleProblem` against the session-title length setting: the row opens with it, and its starts leave out the
-  name-yourself text) and an optional `cards` list of Initiatives card ids (`<ledger>/I<n>`, such as `managers/I29`;
+  name-yourself text, also after an app restart) and an optional `cards` list of Initiatives card ids (`<ledger>/I<n>`, such as `managers/I29`;
   chat checks only that it is a list of strings, and the managers plugin links the new row, as a worker of the caller,
   to those cards) (`docs/features/projects/design.md` § Starting from an agent, which also covers the refusal of a
   folder that is another project's extra working folder). A session started before `role` landed keeps the old schema,

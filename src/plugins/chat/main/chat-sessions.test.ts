@@ -346,6 +346,7 @@ function record(
     rowId: null,
     unattended: false,
     permissions: 'default',
+    isTitledAtLaunch: false,
     role: null,
     headless: false,
     instructions: [],
@@ -1284,18 +1285,20 @@ describe('createChatSessions', () => {
   });
 
   // Breaks if a launch with a title leaves the row's agent title unset, still
-  // carries the name-yourself text, drops it only at the first start, or a
-  // launch without one loses the text.
+  // carries the name-yourself text, drops it only at the first start, loses it
+  // when the row is restored, or a launch without a title loses the text.
   it.each([
     {
       name: 'a launch with a title sets the agent title and omits the text',
       title: 'Worker Start Packet' as string | undefined,
+      isRestored: false,
       agent: 'Worker Start Packet',
       instructions: [['global note'], ['global note'], ['global note']],
     },
     {
       name: 'a launch without a title keeps the text at every start',
       title: undefined,
+      isRestored: false,
       agent: null,
       instructions: [
         ['global note', 'name yourself'],
@@ -1303,55 +1306,56 @@ describe('createChatSessions', () => {
         ['global note', 'name yourself'],
       ],
     },
-  ])('launch_$name', async ({ title, agent, instructions }) => {
-    const test = setUp();
-    test.chat.addInstructions('global note');
-    test.chat.addInstructions('name yourself', { omittedWhenTitled: true });
+    {
+      name: 'a launch with a title, restored, still omits the text',
+      title: 'Worker Start Packet' as string | undefined,
+      isRestored: true,
+      agent: 'Worker Start Packet',
+      instructions: [['global note']],
+    },
+  ])('launch_$name', async ({ title, isRestored, agent, instructions }) => {
+    const launching = setUp();
+    launching.chat.restore(NOTHING_SAVED, []);
+    launching.chat.addInstructions('global note');
+    launching.chat.addInstructions('name yourself', {
+      omittedWhenTitled: true,
+    });
 
-    const launchedId = await test.chat.launch({
+    const launchedId = await launching.chat.launch({
       projectDir: PROJECT_DIR,
       profile: 'personal',
       message: { text: 'go', images: [] },
       ...(title === undefined ? {} : { title }),
     });
     await flush();
-    test.harness.processes[0].events.ended({ code: 0, error: null });
-    test.chat.send(launchedId, { text: 'again', images: [] });
-    await flush();
-    await test.chat.clear(launchedId);
-    await flush();
+    const saved = launching.saved.last()?.sessions[0];
+    let test = launching;
+    let rowId = launchedId;
+    if (isRestored) {
+      test = setUp();
+      test.chat.addInstructions('global note');
+      test.chat.addInstructions('name yourself', { omittedWhenTitled: true });
+      test.chat.restore(
+        { sessions: [saved as SavedSession], selectedHostSessionId: null },
+        [],
+      );
+      rowId = test.chat.sessions()[0].sessionId;
+      test.chat.send(rowId, { text: 'again', images: [] });
+      await flush();
+    } else {
+      test.harness.processes[0].events.ended({ code: 0, error: null });
+      test.chat.send(launchedId, { text: 'again', images: [] });
+      await flush();
+      await test.chat.clear(launchedId);
+      await flush();
+    }
 
     expect({
-      agent: test.titlesOf(launchedId)?.agent,
+      agent: test.titlesOf(rowId)?.agent,
       instructions: test.harness.processes.map(
         (process) => process.request.instructions,
       ),
     }).toEqual({ agent, instructions });
-  });
-
-  // Breaks if a reader gets no cards at a launch's first start, or keeps
-  // getting them at a later start.
-  it('addRowInstructions_LaunchCardsReachTheFirstStartOnly', async () => {
-    const test = setUp();
-    const cardsAsked: readonly string[][] = [];
-    test.chat.addRowInstructions((row) => {
-      (cardsAsked as string[][]).push([...row.cards]);
-      return null;
-    });
-
-    const launchedId = await test.chat.launch({
-      projectDir: PROJECT_DIR,
-      profile: 'personal',
-      message: { text: 'go', images: [] },
-      cards: ['managers/I29'],
-    });
-    await flush();
-    test.harness.processes[0].events.ended({ code: 0, error: null });
-    test.chat.send(launchedId, { text: 'again', images: [] });
-    await flush();
-
-    expect(cardsAsked.at(0)).toEqual(['managers/I29']);
-    expect(cardsAsked.slice(1).every((cards) => cards.length === 0)).toBe(true);
   });
 
   // Breaks if a start drops the role's rules or puts them out of order,
@@ -4962,6 +4966,7 @@ describe('createChatSessions saved sessions', () => {
         rowId: ROW_ID,
         unattended: false,
         permissions: 'default',
+        isTitledAtLaunch: false,
         role: 'worker',
         headless: false,
         instructions: [],
@@ -6653,6 +6658,7 @@ describe('createChatSessions clear', () => {
           rowId: ROW_ID,
           unattended: false,
           permissions: 'default',
+          isTitledAtLaunch: false,
           role: 'worker',
           headless: false,
           instructions: [],

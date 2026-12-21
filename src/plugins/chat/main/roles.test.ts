@@ -209,6 +209,24 @@ describe('createRoleCatalog', () => {
 
   it.each([
     { given: 'no role.json', roleFile: null, preloadTools: [], logged: [] },
+    { given: 'an empty object', roleFile: '{}', preloadTools: [], logged: [] },
+    {
+      given: 'an empty name among names',
+      roleFile: '{"preloadTools": ["", "ask_round"]}',
+      preloadTools: ['ask_round'],
+      logged: [],
+    },
+    {
+      given: 'a file that cannot be read',
+      roleFile: '{"preloadTools": ["ask_round"]}',
+      isUnreadable: true,
+      preloadTools: [],
+      logged: [
+        expect.stringMatching(
+          /^\/roles\/worker\/role\.json not read: .*EACCES/,
+        ),
+      ],
+    },
     {
       given: 'a list of names',
       roleFile: '{"preloadTools": ["ask_round", "read_board"]}',
@@ -229,14 +247,25 @@ describe('createRoleCatalog', () => {
     },
   ])(
     'list_RoleFileHolds$given_PreloadToolsRead',
-    async ({ roleFile, preloadTools, logged }) => {
+    async ({ roleFile, isUnreadable, preloadTools, logged }) => {
       const files = createMemoryFiles();
       await files.write('/roles/worker/rules.md', 'Work.\n');
       if (roleFile !== null) {
         await files.write('/roles/worker/role.json', roleFile);
       }
 
-      const run = await refreshedCatalog(files, {
+      const readable: Pick<Files, 'list' | 'stat' | 'read'> =
+        isUnreadable === true
+          ? {
+              ...files,
+              read: (path) =>
+                path === '/roles/worker/role.json'
+                  ? Promise.reject(new Error('EACCES: permission denied'))
+                  : files.read(path),
+            }
+          : files;
+
+      const run = await refreshedCatalog(readable, {
         rolesFolder: '/roles',
         defaultRole: 'worker',
       });

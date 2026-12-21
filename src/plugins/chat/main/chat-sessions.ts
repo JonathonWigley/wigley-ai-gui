@@ -814,8 +814,7 @@ interface HeldSession {
   // it instead of waiting.
   hostIdRefusal: string | null;
   // The launch gave the row its title, so its starts carry no registration
-  // marked `omittedWhenTitled`. Held in memory only: a row restored by a later
-  // app run is untitled-at-launch again.
+  // marked `omittedWhenTitled`. Saved with the row, so a restored row keeps it.
   isTitledAtLaunch: boolean;
   process: AgentProcess | null;
   // A message was ever sent, so a start resumes the conversation.
@@ -1447,6 +1446,7 @@ function savedSessionOf(
     rowId: session.sessionId,
     unattended: session.unattended,
     permissions: session.permissions,
+    isTitledAtLaunch: session.isTitledAtLaunch,
     role: session.role,
     headless: session.headless,
     instructions: [...session.instructions],
@@ -3148,8 +3148,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       pins: RowPins;
       recordsRecentFolder: boolean;
       ephemeral: boolean;
-      // Left out for a row its launch did not title.
-      isTitledAtLaunch?: boolean;
+      isTitledAtLaunch: boolean;
     },
     options: OpenOptions,
   ): HeldSession {
@@ -3231,7 +3230,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
       pendingClear: null,
       hostIdWaiters: [],
       hostIdRefusal: null,
-      isTitledAtLaunch: opening.isTitledAtLaunch === true,
+      isTitledAtLaunch: opening.isTitledAtLaunch,
       process: null,
       sent: opening.sent,
       historyPending: opening.historyPending,
@@ -4467,6 +4466,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
         cards: [],
         unattended: false,
         permissions: 'default',
+        isTitledAtLaunch: false,
         role: opening.role,
         headless: opening.headless,
         instructions: opening.instructions,
@@ -5648,6 +5648,7 @@ export function createChatSessions(deps: ChatSessionsDeps): ChatSessions {
           cards: [],
           unattended: record.unattended,
           permissions: record.permissions,
+          isTitledAtLaunch: record.isTitledAtLaunch,
           role: record.role,
           headless: record.headless,
           instructions: record.instructions,
