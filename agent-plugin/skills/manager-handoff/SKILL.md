@@ -65,12 +65,10 @@ The memory lives in stores, not in a chat, so a successor on any profile can rea
 - **Each worker's resume point**: the `--note` on the worker's intake item.
 - **Each worker's work**: `handoff worker --from <host session id> [--tree <path>]...` reads it from the worker's
   transcript, saved forms and trees, so it needs no tokens on the worker's profile.
-- **Worker rules**: `worker-rules.md` in each domain's folder, kept by `decision worker-rules`. They follow the domain
-  through `decision rebind`; no step here copies them.
-- **The worker brief**: `worker-brief.md`, shared by every manager, in the `managers` domain's folder, the folder
-  that holds the `managers` ledger's `intake.jsonl` (`intake ledgers --json` gives its `path`). A domain's own
-  standing brief parts are in its worker rules. Never a temp folder: a temp file does not outlive the machine's cleanup
-  and is out of the successor's reach on another machine.
+- **Worker rules and brief**: `worker-rules.md` in each domain's folder, kept by `decision worker-rules`, and a
+  `worker-brief.md` where the domain keeps one. The app pins both in each worker's note, so a successor that takes the
+  domain carries them over by inheriting it: nothing is copied or pasted. They follow the domain through
+  `decision rebind`.
 
 A domain's intake ledger has the domain's name: `<ledger>` below is a domain.
 
@@ -121,8 +119,8 @@ order; each one writes a store the successor reads.
    one the ledger already holds.
 3. **Worker notes.** For every worker, in progress or not, set its resume point on its intake item before step 5:
    `intake update <ledger> <id> --note "<where it stands, its tree and plan folder, and what it does next>"`.
-4. **Worker brief.** Write the brief you give new workers to `worker-brief.md` in the `managers` domain's folder,
-   only when it needs a change. Commit it by the rules of the repo that holds that folder.
+4. **Worker rules and brief.** Nothing to write: the app pins each domain's worker rules and `worker-brief.md` in every
+   worker's note, so the successor's workers carry them by the domain.
 5. **Start the successor.** Your row id is the value of the environment variable `WIGLEY_SESSION_ROW`. Read your
    host session id from `read_state` `sessions.rows` (key: your row id, field `hostSessionId`), and your profile and
    folder from `read_state` `chat.session` (key: your row id, fields `profile` and `projectDir`). The successor's
@@ -250,9 +248,8 @@ The user moves one of a manager's several domains to a new manager, or agrees to
 one for a domain that work keeps moving into (the manager rules, Intake). The old manager keeps its row, its other
 domains and their workers. For example, the `auri-engine` domain, split out of the Managers manager.
 
-**The old manager** writes that domain's stores: Handing over steps 1 to 3 for that domain only. It skips step 4, the
-worker brief, because the brief is shared at `managers` and the old manager keeps it; a domain's own standing brief
-parts are in its worker rules. Then it starts the successor as step 5 does, with `start_session` (role `manager`),
+**The old manager** writes that domain's stores: Handing over steps 1 to 3 for that domain only. It skips step 4,
+since the app pins the worker files by domain. Then it starts the successor as step 5 does, with `start_session` (role `manager`),
 and this `prompt`, and tells the user as step 6 does:
 
 ```text

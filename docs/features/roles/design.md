@@ -29,8 +29,11 @@ starts without:
   `skillOverrides` for a non-plugin skill, `enabledPlugins` with `false`. A new skill, plugin or connector therefore
   reaches every role until a role turns it off.
 - `codex.toml`: not read yet; the Codex adapter's file once one launches Codex (follow-up).
+- `role.json`: a JSON object. `preloadTools` lists bare names of the app's MCP tools (such as `ask_round`) that the
+  role's sessions load up front, where a session otherwise finds a tool through tool search. A file that is no JSON
+  object, or whose `preloadTools` is no list of strings, is logged and ignored.
 
-Either file may be missing. Chat lists every subfolder of `rolesFolder` as a role, by folder name.
+Each file may be missing. Chat lists every subfolder of `rolesFolder` as a role, by folder name.
 
 Chat settings:
 
@@ -56,6 +59,10 @@ Chat settings:
 - At each process start chat resolves the role's folder and passes `AgentStart.role` (`{ name, folder } | null`); the
   claude-code adapter adds `--settings <folder>/claude.settings.json` when that file exists. Chat adds the role's
   `rules.md` text to `AgentStart.instructions` after the global texts and before the row readers' texts.
+- Chat reads the role's `preloadTools` with the role catalog and registers a preload source with the sessions plugin
+  (`addToolPreload`). Each `tools/list` a session's relay answers marks every tool the source names with the session's
+  harness's preload mark; the claude-code harness's mark is `anthropic/alwaysLoad: true`, which has Claude Code load the
+  tool at start. A harness with no mark leaves the list unmarked, and a name no tool has is logged and ignored.
 - A role folder that vanished, or a role name no longer in the folder, starts the session with no role and logs it.
 - A role change on a live row (`chat.setRole`) is saved at once and applies at the row's next process start. A
   resumed conversation keeps the system prompt of its first request until it compacts (`agent-chat/design.md`, the

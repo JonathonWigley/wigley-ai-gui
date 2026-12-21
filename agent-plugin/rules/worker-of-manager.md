@@ -81,10 +81,12 @@ question it did not send.
   held at a stage the manager reviews. The manager hears of the run through that action, and of the stop only at its
   next turn. A run that ends with none is sent back by the worker's stop gate, at most twice; after that the app wakes
   the manager to find out why.
-- The worker's start names its cards (`<ledger>/I<n>`): the user's requests on the manager's Initiatives board that
+- The app's note names the worker's cards (`<ledger>/I<n>`) with their titles on its `Your cards:` line: the user's requests on the manager's Initiatives board that
   its work serves. The app moves them on the worker's events: its first turn starts them, its forms and held plan mark
   them as waiting on the user, and its `result` closes them when its commits are pushed, with the result as their
   evidence. The worker writes no ledger.
+- The note carries `Decisions in force (<domain>):` blocks for its cards' domains. They bind as the note's own rules
+  do. A `Not read:` line names the `decision show` run that fills a block the app could not read.
 - A worker never closes its own session. Its final `result`'s `Commits` line names its commits and whether each is
   pushed, so the manager can close it. The app closes the worker's cards only on a result whose commits are all
   pushed; a result with unpushed commits leaves them open for the manager.
