@@ -112,11 +112,12 @@ function startSound(
     source.stop();
     finish();
   }
-  source.addEventListener('ended', () => {
+  // oxlint-disable-next-line unicorn/prefer-add-event-listener -- a one-shot source node takes one ended handler
+  source.onended = () => {
     if (!finished) {
       finish();
     }
-  });
+  };
   playing.add(stop);
 
   if (context.state === 'suspended') {
