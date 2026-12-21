@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.120.1 — 2026-12-21
+
 ### Fixed
 
 - The self-test and drive runs use Chromium's fake audio output, so the audio picker's sounds end, and its self-test passes, when the machine's speakers render nothing (a closed MacBook), and an offscreen run plays nothing aloud.
