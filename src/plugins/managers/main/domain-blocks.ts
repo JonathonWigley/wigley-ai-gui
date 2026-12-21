@@ -134,7 +134,8 @@ export function createDomainBlocks(deps: {
         }),
       ),
     name: (domain) => source.runName(domain),
-    isSame: (before, after) => before.block === after.block,
+    isSame: (before, after) =>
+      before.block === after.block && before.from === after.from,
     log,
     changed(domain, before, after) {
       if (after.from === 'run') {

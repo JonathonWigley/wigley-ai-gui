@@ -400,7 +400,7 @@ describe('createDomainBlocks', () => {
     expect(started.logs).toEqual([TWO_RECORDS]);
   });
 
-  // Breaks if a failure tells `changed`, a real change or a first read tells none, or it fires after `dispose`.
+  // Breaks if a failure tells `changed`, a move from no program to an empty read tells none, a real change or a first read tells none, or it fires after `dispose`.
   it.each<{ case: string; steps: Step[]; calls: ChangedCall[] }>([
     {
       case: 'first read',
@@ -450,6 +450,14 @@ describe('createDomainBlocks', () => {
       calls: [
         ['harness', null, HARNESS_BLOCK],
         ['harness', null, HARNESS_BLOCK],
+      ],
+    },
+    {
+      case: 'no program, then the program with no records',
+      steps: ['noProgram', ok('')],
+      calls: [
+        ['harness', null, null],
+        ['harness', null, null],
       ],
     },
     {
@@ -603,8 +611,9 @@ describe('recordCount', () => {
 });
 
 // One `refresh(['harness'])` answered by a result; `away`, a `refresh([])` that forgets it; `disposedMidRun`, a
-// `refresh(['harness'])` whose run settles with a block after `dispose`.
-type Step = ProcessResult | 'away' | 'disposedMidRun';
+// `refresh(['harness'])` whose run settles with a block after `dispose`; `noProgram`, a `refresh(['harness'])` with no
+// decision program.
+type Step = ProcessResult | 'away' | 'disposedMidRun' | 'noProgram';
 
 async function runSteps(
   started: ReturnType<typeof startBlocks>,
@@ -620,7 +629,14 @@ async function runSteps(
       await settled();
       started.blocks.dispose();
       held.resolve(ok(TWO_LINES));
+    } else if (step === 'noProgram') {
+      started.processes.scriptProgram('decision', null);
+      started.blocks.refresh(['harness']);
     } else {
+      started.processes.scriptProgram('decision', {
+        command: 'decision',
+        args: [],
+      });
       started.processes.script('decision', showArgs('harness'), step);
       started.blocks.refresh(['harness']);
     }
