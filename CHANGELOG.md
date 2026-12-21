@@ -6,6 +6,10 @@ changes for the user.
 
 ## Unreleased
 
+### Changed
+
+- `npm run lint` holds oxlint's suspicious rules and fails on any warning
+
 ## 1.118.0 — 2026-12-20
 
 ### Changed

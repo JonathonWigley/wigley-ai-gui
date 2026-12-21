@@ -87,7 +87,7 @@ function readCustomInputs(problem: Problem, text: string): CustomInput[] {
     return parseCustomCases(text, problem.signature);
   } catch (error) {
     if (error instanceof ProblemError) {
-      throw new Error(`custom-cases.json: ${error.message}`);
+      throw new Error(`custom-cases.json: ${error.message}`, { cause: error });
     }
     throw error;
   }
@@ -171,6 +171,7 @@ async function answeredByReference(
       if (error instanceof ProblemError) {
         throw new Error(
           `reference.cpp's answer to custom case ${index + 1} does not fit the signature: ${error.message}`,
+          { cause: error },
         );
       }
       throw error;

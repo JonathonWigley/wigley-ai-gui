@@ -38,6 +38,7 @@ const electron = vi.hoisted(() => {
         } catch (error) {
           throw new Error(
             `Error invoking remote method '${channel}': ${String(error)}`,
+            { cause: error },
           );
         }
       },

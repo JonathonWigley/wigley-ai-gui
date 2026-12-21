@@ -195,7 +195,9 @@ async function readProgress(
   try {
     return parseProgress(JSON.parse(text));
   } catch (error) {
-    throw new Error(`problems/${slug}/progress.json: ${errorText(error)}`);
+    throw new Error(`problems/${slug}/progress.json: ${errorText(error)}`, {
+      cause: error,
+    });
   }
 }
 

@@ -202,6 +202,7 @@ function attempt<L extends object, B, R extends { element: HTMLElement }>(
     if (undoError !== null) {
       throw new Error(
         `${errorText(error)}; rollback failed: ${errorText(undoError)}`,
+        { cause: error },
       );
     }
     throw error;

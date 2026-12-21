@@ -108,7 +108,9 @@ function readHistory(text: string): RunHistoryEntry[] {
   try {
     parsed = JSON.parse(text);
   } catch (error) {
-    throw new Error(`${HISTORY_FILE} is not JSON: ${errorText(error)}`);
+    throw new Error(`${HISTORY_FILE} is not JSON: ${errorText(error)}`, {
+      cause: error,
+    });
   }
   if (!Array.isArray(parsed)) {
     throw new Error(`${HISTORY_FILE} must be an array of run entries`);

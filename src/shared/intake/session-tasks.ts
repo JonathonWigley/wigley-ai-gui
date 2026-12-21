@@ -34,7 +34,9 @@ export function parseSessionTasks(json: string, rowId: string): SessionTask[] {
   try {
     parsed = JSON.parse(json);
   } catch (error) {
-    throw new Error(`intake task show: output is not JSON: ${String(error)}`);
+    throw new Error(`intake task show: output is not JSON: ${String(error)}`, {
+      cause: error,
+    });
   }
   if (!isJsonObject(parsed)) {
     throw new Error(

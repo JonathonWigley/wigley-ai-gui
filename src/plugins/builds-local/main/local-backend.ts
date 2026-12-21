@@ -471,7 +471,9 @@ function createLocalBackend(
       await services.files.copy(logPath, path);
     } catch (error) {
       if (isMissingFile(error)) {
-        throw new Error(`The build ${buildId} wrote no log at ${logPath}`);
+        throw new Error(`The build ${buildId} wrote no log at ${logPath}`, {
+          cause: error,
+        });
       }
       throw error;
     }
@@ -499,7 +501,9 @@ async function readRuns(dataFiles: Files): Promise<LocalRun[]> {
   try {
     parsed = JSON.parse(text);
   } catch (error) {
-    throw new Error(`${RUNS_FILE} is not valid: ${errorText(error)}`);
+    throw new Error(`${RUNS_FILE} is not valid: ${errorText(error)}`, {
+      cause: error,
+    });
   }
   const fileRuns: unknown = isJsonObject(parsed) ? parsed.runs : undefined;
   if (!Array.isArray(fileRuns)) {

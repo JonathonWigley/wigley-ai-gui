@@ -84,6 +84,7 @@ async function installOnMac(
     } catch (error) {
       throw new Error(
         `Replacing ${paths.installDir} failed: ${errorMessage(error)}`,
+        { cause: error },
       );
     }
   } finally {
@@ -350,6 +351,7 @@ function stageInstall(paths: InstallPaths): void {
   } catch (error) {
     throw new Error(
       `Staging the app at ${paths.stagingDir} failed: ${errorMessage(error)}`,
+      { cause: error },
     );
   }
 }
@@ -362,6 +364,7 @@ async function moveStagedInstall(paths: InstallPaths): Promise<void> {
   } catch (error) {
     throw new Error(
       `Moving the staged app to ${paths.installDir} failed: ${errorMessage(error)}`,
+      { cause: error },
     );
   }
 }
@@ -474,6 +477,7 @@ async function restoreOldInstall(
   } catch (restoreError) {
     throw new Error(
       `${errorMessage(swapError)}; renaming the previous app back also failed, so it is at ${oldDir}: ${errorMessage(restoreError)}`,
+      { cause: restoreError },
     );
   }
 }

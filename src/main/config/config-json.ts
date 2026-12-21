@@ -9,7 +9,9 @@ export function parseJsonObject(text: string): JsonObject {
   try {
     parsed = JSON.parse(text);
   } catch (error) {
-    throw new Error(`Not valid JSON: ${(error as SyntaxError).message}`);
+    throw new Error(`Not valid JSON: ${(error as SyntaxError).message}`, {
+      cause: error,
+    });
   }
   if (!isJsonObject(parsed)) {
     throw new Error('The top level must be a JSON object.');

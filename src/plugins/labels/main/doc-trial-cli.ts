@@ -332,6 +332,7 @@ function readReply<T>(
     if (error instanceof MissingField) {
       throw new Error(
         `doc-trial ${verb} printed a reply missing ${error.message}`,
+        { cause: error },
       );
     }
     throw error;

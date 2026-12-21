@@ -100,7 +100,7 @@ export function createProblemStore(deps: ProblemStoreDeps): ProblemStore {
       try {
         return parseProblem(JSON.parse(text), slug);
       } catch (error) {
-        throw new Error(`${name}: ${errorText(error)}`);
+        throw new Error(`${name}: ${errorText(error)}`, { cause: error });
       }
     },
     filePath,

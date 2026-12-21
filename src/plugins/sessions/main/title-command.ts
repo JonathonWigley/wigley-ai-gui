@@ -33,6 +33,8 @@ export function runSetTitle(
   try {
     deps.setUserTitle(sessionId, run.arg);
   } catch (error) {
-    throw new Error(`${SET_TITLE_COMMAND}: ${errorText(error)}`);
+    throw new Error(`${SET_TITLE_COMMAND}: ${errorText(error)}`, {
+      cause: error,
+    });
   }
 }

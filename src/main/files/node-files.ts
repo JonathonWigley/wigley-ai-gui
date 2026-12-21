@@ -242,7 +242,7 @@ async function movedByLink(from: string, to: string): Promise<boolean> {
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === 'EEXIST') {
-      throw new Error(`${to} already exists`);
+      throw new Error(`${to} already exists`, { cause: error });
     }
     if (code !== undefined && NO_HARD_LINK.has(code)) {
       return false;

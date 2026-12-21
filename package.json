@@ -14,7 +14,7 @@
     "start": "electron-forge start",
     "selftest": "node scripts/selftest.mts",
     "package": "electron-forge package",
-    "lint": "node scripts/check-layers.mts && node scripts/check-styles.mts && node scripts/check-changelog.mts && node scripts/check-boundary.mts && oxlint && oxfmt --check",
+    "lint": "node scripts/check-layers.mts && node scripts/check-styles.mts && node scripts/check-changelog.mts && node scripts/check-boundary.mts && oxlint --deny-warnings && oxfmt --check",
     "lint:changelog": "node scripts/check-changelog.mts",
     "lint:boundary": "node scripts/check-boundary.mts",
     "changelog:release": "node scripts/changelog-release.mts",

@@ -827,6 +827,7 @@ export function createSessionHostClient(
       abandonAttach(link, entry, subscriber);
       throw new Error(
         `cannot read the pipe log of ${id}: ${(error as Error).message}`,
+        { cause: error },
       );
     }
     if (link !== current) {

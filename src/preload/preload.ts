@@ -28,7 +28,7 @@ async function invokeMain<Result>(
   try {
     return (await ipcRenderer.invoke(channel, ...args)) as Result;
   } catch (error) {
-    throw new Error(mainErrorText(error));
+    throw new Error(mainErrorText(error), { cause: error });
   }
 }
 

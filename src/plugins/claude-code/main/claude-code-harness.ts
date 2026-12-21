@@ -1256,7 +1256,7 @@ async function readAuthStatus(
   try {
     return readAccountStatus(run.stdout);
   } catch (error) {
-    throw new Error(withStderr(errorText(error), run.stderr));
+    throw new Error(withStderr(errorText(error), run.stderr), { cause: error });
   }
 }
 
@@ -1282,7 +1282,7 @@ async function readProfilePlanUsage(
   try {
     return readPlanUsage(run.stdout, startedAt);
   } catch (error) {
-    throw new Error(withStderr(errorText(error), run.stderr));
+    throw new Error(withStderr(errorText(error), run.stderr), { cause: error });
   }
 }
 
