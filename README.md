@@ -98,8 +98,8 @@ Settings mode: every setting, grouped by plugin, each with its description.
 `npm start` runs the dev app beside the stable one, shown as Auri Dev, with its own user data and relay endpoint
 (`~/.agents/wigley-ai-gui-dev/`). Both share the user config folder.
 
-Checks: `npm run typecheck`, `npm run lint` (which runs `npm run lint:changelog` and `npm run lint:boundary`),
-`npm test`, `npm run selftest`. Before landing on `main`, `npm run changelog:release` moves the `## Unreleased`
+Checks: `npm run typecheck`, `npm run lint` (the layer, style, changelog and boundary scripts, `oxlint --deny-warnings`
+and `oxfmt --check`), `npm test`, `npm run selftest`. Before landing on `main`, `npm run changelog:release` moves the `## Unreleased`
 entries of `CHANGELOG.md` under a version heading and bumps the version in `package.json` and both plugin
 manifests.
 
