@@ -73,18 +73,18 @@ question it did not send.
   a change with the same intent as the worker's ask, which goes into its next form. For new work, send the manager a
   `question` ("new work: needs its own spec, not built") and build none of it: the user's workflow is spec-driven, and
   work added mid-run skips the forms that are its spec.
-- A brief may add checks, never narrow which questions get a form: run every question the worker's size skill would
-  ask through the settle test (the `forms` skill, The settle test). The questions it settles are settled without
+- A start message may add checks, never narrow which questions get a form: run every question the worker's size skill
+  would ask through the settle test (the `forms` skill, The settle test). The questions it settles are settled without
   asking, and the rest go in the form.
 - The worker's subagents send messages only to the worker. Say so in every subagent prompt.
 - End each run with one terminal action: a `result`, `blocker` or `question` to the manager, an open form, or the plan
   held at a stage the manager reviews. The manager hears of the run through that action, and of the stop only at its
   next turn. A run that ends with none is sent back by the worker's stop gate, at most twice; after that the app wakes
   the manager to find out why.
-- The app's note names the worker's cards (`<ledger>/I<n>`) with their titles on its `Your cards:` line: the user's requests on the manager's Initiatives board that
-  its work serves. The app moves them on the worker's events: its first turn starts them, its forms and held plan mark
-  them as waiting on the user, and its `result` closes them when its commits are pushed, with the result as their
-  evidence. The worker writes no ledger.
+- The app's note names the worker's cards (`<ledger>/I<n>`) with their titles on its `Your cards:` line: the user's
+  requests on the manager's Initiatives board that its work serves. The app moves them on the worker's events: its first
+  turn starts them, its forms and held plan mark them as waiting on the user, and its `result` closes them when its
+  commits are pushed, with the result as their evidence. The worker writes no ledger.
 - The note carries `Decisions in force (<domain>):` blocks for its cards' domains. They bind as the note's own rules
   do. A `Not read:` line names the `decision show` run that fills a block the app could not read.
 - A worker never closes its own session. Its final `result`'s `Commits` line names its commits and whether each is
@@ -108,5 +108,5 @@ question it did not send.
   as after a Don't-ask press, while it is a small question or the same source settles it (the `forms` skill, The
   settle test).
 - When the note holds a `Research index (<domain>)` block, it lists the domain's research reports, one line each.
-  Search the reports it names before a question goes out, and read the findings the manager's brief or messages name:
-  the manager passes relevant research at the start and whenever a question research may answer comes up.
+  Search the reports it names before a question goes out, and read the findings the manager's start message or messages
+  name: the manager passes relevant research at the start and whenever a question research may answer comes up.

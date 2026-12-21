@@ -249,8 +249,8 @@ one for a domain that work keeps moving into (the manager rules, Intake). The ol
 domains and their workers. For example, the `auri-engine` domain, split out of the Managers manager.
 
 **The old manager** writes that domain's stores: Handing over steps 1 to 3 for that domain only. It skips step 4,
-since the app pins the worker files by domain. Then it starts the successor as step 5 does, with `start_session` (role `manager`),
-and this `prompt`, and tells the user as step 6 does:
+since the app pins the worker files by domain. Then it starts the successor as step 5 does, with `start_session` (role
+`manager`), and this `prompt`, and tells the user as step 6 does:
 
 ```text
 Take over the domain "<domain>" as manager from "<your title>" (row <your row id>, session <your host session id>, profile <your profile>). Run the auri:manager-handoff skill, § Handing over one domain.
