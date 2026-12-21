@@ -326,7 +326,7 @@ function livePromptAnchors(anchors: readonly RecordedAnchor[]) {
         ),
     )
     .map(({ command, label, scope }) => ({ command, label, scope }))
-    .sort((a, b) => String(a.scope).localeCompare(String(b.scope)));
+    .toSorted((a, b) => String(a.scope).localeCompare(String(b.scope)));
 }
 
 function only(root: FakeElement, className: string): FakeElement {
@@ -451,8 +451,8 @@ describe('createSettingsView', () => {
     input.value = 'typed';
 
     setUserLayout(view, {
-      settingRow(parent, input, kit) {
-        const row = kit.el(parent, 'li', 'mine-row', input.label);
+      settingRow(parent, rowInput, kit) {
+        const row = kit.el(parent, 'li', 'mine-row', rowInput.label);
         kit.box(row).classList.add('mine-box');
         return row;
       },

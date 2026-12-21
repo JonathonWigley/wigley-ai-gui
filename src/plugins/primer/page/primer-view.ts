@@ -896,13 +896,13 @@ function createStrips(deps: PartDeps, statusLine: HTMLElement): PrimerStrips {
       deps.log,
       (builder, parent, input: TasksHeadInput, rollback) => {
         const head = createTasksHeadKit(deps, statusLine, rollback);
-        const element = paneElement(
+        const headElement = paneElement(
           parent,
           builder(parent, input, head.kit),
           'tasksHead',
         );
-        head.placeLeftOut(element);
-        return { element, noTargets: head.rowSteps };
+        head.placeLeftOut(headElement);
+        return { element: headElement, noTargets: head.rowSteps };
       },
     ),
     itemsHead: shownStrip(
@@ -912,13 +912,13 @@ function createStrips(deps: PartDeps, statusLine: HTMLElement): PrimerStrips {
       deps.log,
       (builder, parent, input: ItemsHeadInput, rollback) => {
         const head = createItemsHeadKit(deps, rollback);
-        const element = paneElement(
+        const headElement = paneElement(
           parent,
           builder(parent, input, head.kit),
           'itemsHead',
         );
-        head.placeLeftOut(element);
-        return { element, noTargets: head.rowSteps };
+        head.placeLeftOut(headElement);
+        return { element: headElement, noTargets: head.rowSteps };
       },
     ),
     tasksFoot: shownStrip(
@@ -1328,9 +1328,17 @@ function drawCardPart<Kit, Input>(
         input,
         kit.kit,
       );
-      const element = requireElementIn(buildParent, card?.element, partName);
-      kit.appendUnplacedBoxes(element);
-      return { element, card: card as PrimerLayoutCard<Input>, kit };
+      const cardElement = requireElementIn(
+        buildParent,
+        card?.element,
+        partName,
+      );
+      kit.appendUnplacedBoxes(cardElement);
+      return {
+        element: cardElement,
+        card: card as PrimerLayoutCard<Input>,
+        kit,
+      };
     },
     log: deps.log,
     partName,

@@ -180,6 +180,7 @@ export function createDomainRebind(deps: DomainRebindDeps): DomainRebind {
     },
     movingDomains: (rowId) => moves.get(rowId)?.domains ?? null,
     listed() {
+      // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
       for (const [rowId, move] of [...moves]) {
         if (move.boundTo !== move.title) {
           continue;

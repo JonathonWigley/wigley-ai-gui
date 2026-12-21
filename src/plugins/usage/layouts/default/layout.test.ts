@@ -39,7 +39,7 @@ function asHtml(element: FakeElement): HTMLElement {
 // A fake kit part's element: named after the part and its arguments
 // (`tag:compacting · auto:accent`) and appended to `parent`, as every kit part
 // appends.
-function part(parent: HTMLElement, name: string): HTMLElement {
+function fakePart(parent: HTMLElement, name: string): HTMLElement {
   const node = new FakeElement(name);
   asFake(parent).children.push(node);
   return node as unknown as HTMLElement;
@@ -47,14 +47,14 @@ function part(parent: HTMLElement, name: string): HTMLElement {
 
 const fakeKit = {
   el: (parent: HTMLElement, tag: string, className = '', text = '') => {
-    const element = part(parent, `${tag}:${text}`);
+    const element = fakePart(parent, `${tag}:${text}`);
     element.className = className;
     return element;
   },
   tag: (parent: HTMLElement, text: string, tone?: string) =>
-    part(parent, `tag:${text}:${tone}`),
+    fakePart(parent, `tag:${text}:${tone}`),
   meter: (parent: HTMLElement, percent: number, tone: string) =>
-    part(parent, `meter:${percent}:${tone}`),
+    fakePart(parent, `meter:${percent}:${tone}`),
 } as unknown as UsageKit;
 
 function lineInput(

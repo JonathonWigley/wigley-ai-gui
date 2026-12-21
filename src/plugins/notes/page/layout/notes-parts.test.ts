@@ -245,7 +245,7 @@ describe('notes parts', () => {
     const live = anchors
       .filter((anchor) => !anchor.isDisposed)
       .map((anchor) => `${anchor.command} ${anchor.scope}`)
-      .sort();
+      .toSorted();
     expect(live).toEqual([
       'notes.appendFollowup notes.popup',
       'notes.discard notes.popup',

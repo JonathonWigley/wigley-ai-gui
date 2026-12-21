@@ -480,7 +480,7 @@ function dateKey(date: Date): number {
 }
 
 function sorted(values: ReadonlySet<number>): number[] {
-  return [...values].sort((a, b) => a - b);
+  return [...values].toSorted((a, b) => a - b);
 }
 
 function isWholeNumberIn(

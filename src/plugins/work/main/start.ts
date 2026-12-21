@@ -147,6 +147,7 @@ export const workMainPart: MainPart<typeof workManifest> = {
           details.set(id, detail);
         }
       }
+      // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
       for (const id of [...details.all().keys()]) {
         if (!Object.hasOwn(file.details, id)) {
           details.delete(id);

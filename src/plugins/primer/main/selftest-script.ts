@@ -280,7 +280,7 @@ export function primerSelfTestScript(
       const result: Promise<PrimerSelfTestResult> = openFixturePrimer(
         session,
         selfTestPrimer(run),
-      ).then((result) => ({ run, result }));
+      ).then((outcome) => ({ run, result: outcome }));
       return {
         shownLine: '[primer] form shown: primer-selftest · Self-test primer',
         result,

@@ -58,7 +58,7 @@ export const unityPoolMainPart: MainPart<typeof unityPoolManifest> = {
         demoPool === null
           ? snapshot
           : {
-              pools: [...snapshot.pools, demoPool].sort((a, b) =>
+              pools: [...snapshot.pools, demoPool].toSorted((a, b) =>
                 a.pool.localeCompare(b.pool),
               ),
             },

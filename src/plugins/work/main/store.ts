@@ -103,7 +103,7 @@ export function newestMessages(
   messages: readonly DetailMessage[],
   cap: number,
 ): DetailMessage[] {
-  const sorted = [...messages].sort((left, right) => {
+  const sorted = [...messages].toSorted((left, right) => {
     const [leftTime, rightTime] = [messageTime(left), messageTime(right)];
     return leftTime === rightTime ? 0 : leftTime < rightTime ? -1 : 1;
   });

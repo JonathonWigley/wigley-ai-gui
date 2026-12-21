@@ -493,7 +493,7 @@ describe('errorSnapshot', () => {
       rows: snapshot.rows,
       error: snapshot.error,
     }).toEqual({
-      meters: Array(5).fill({ percent: null, label: '—' }),
+      meters: Array.from({ length: 5 }, () => ({ percent: null, label: '—' })),
       rows: [],
       error: 'ps exited',
     });

@@ -406,7 +406,7 @@ describe('sessions page part', () => {
     held.dispose();
 
     expect(whileHeld).toEqual(['r1', 'r2', 'r3']);
-    expect([...(claimed.get() ?? [])].sort()).toEqual(['d1', 'd2']);
+    expect([...(claimed.get() ?? [])].toSorted()).toEqual(['d1', 'd2']);
     await setup.harness.stop();
   });
 

@@ -149,7 +149,7 @@ function startTerminal() {
         .filter(({ source }) => source === 'terminal')
         .map(({ message }) => message),
     toggle: () => harness.started().commands.toggle({ arg: undefined }),
-    send: (message: string, data: unknown) => harness.send(message, data),
+    send: (message: string, payload: unknown) => harness.send(message, payload),
     // Settles the last held `open` or `restart` call with `reply`.
     answer: async (reply: TerminalOpened) => {
       replies.at(-1)?.resolve(reply);

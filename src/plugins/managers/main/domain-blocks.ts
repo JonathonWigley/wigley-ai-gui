@@ -228,11 +228,13 @@ export function createDomainBlocks(deps: {
         return;
       }
       const listed = new Set(domains);
+      // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
       for (const domain of [...settled]) {
         if (!listed.has(domain)) {
           settled.delete(domain);
         }
       }
+      // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
       for (const domain of [...started]) {
         if (!listed.has(domain)) {
           started.delete(domain);

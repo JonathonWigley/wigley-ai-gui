@@ -200,7 +200,7 @@ export const workflowPagePart: PagePart<typeof workflowManifest> = {
       }
       const added: PageWorkflow = {
         ...workflow,
-        stages: [...workflow.stages].sort((a, b) => a.order - b.order),
+        stages: [...workflow.stages].toSorted((a, b) => a.order - b.order),
       };
       workflows.set(added.id, added);
       const sidePart = chat.addSidePart(view.sidePartFor(added));
@@ -321,7 +321,7 @@ export const workflowPagePart: PagePart<typeof workflowManifest> = {
       }
       return {
         dispose: () =>
-          callEach([...handles].reverse(), (handle) => handle.dispose()),
+          callEach([...handles].toReversed(), (handle) => handle.dispose()),
       };
     };
 

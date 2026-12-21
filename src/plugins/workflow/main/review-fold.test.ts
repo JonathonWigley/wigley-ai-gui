@@ -232,12 +232,12 @@ describe('reviewAfterFold', () => {
     },
   ])(
     'reviewAfterFold_Rules: $name',
-    ({ before, after, signal, spec, reviewer, now, expected }) => {
+    ({ before, after, signal, spec: planSpec, reviewer, now, expected }) => {
       const result = reviewAfterFold(
         before,
         after,
         signal,
-        spec,
+        planSpec,
         reviewer,
         now,
       );

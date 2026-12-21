@@ -202,7 +202,7 @@ describe.skipIf(!python3OnPath)(
       expect(reply.watch).toEqual([join(home, LABELS_FIXTURE_DIR, 'suite')]);
       expect(reply.need).toBe(30);
       expect(
-        [...reply.criteria].sort((a, b) => (a.id < b.id ? -1 : 1)),
+        [...reply.criteria].toSorted((a, b) => (a.id < b.id ? -1 : 1)),
       ).toEqual([
         { id: ASKS, status: 'active', ...ASKS_BEFORE, calibration: null },
         { id: SETTLES, status: 'active', ...BEFORE, calibration: null },

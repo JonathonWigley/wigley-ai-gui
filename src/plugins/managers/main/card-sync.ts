@@ -234,6 +234,7 @@ export function createCardSync(deps: {
   // Settles every move the card wants and every event on it `refused`, as the tool refuses a ledger it cannot name.
   const refuseCard = (card: CardId, reason: string) => {
     const outcome = refusalOf(reason);
+    // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
     for (const pending of [...held]) {
       if (pending.move.card === card) {
         removeItem(held, pending);
@@ -515,6 +516,7 @@ export function createCardSync(deps: {
       const isChanged = shown !== undefined && shown.updated !== updated;
       return isChanged || gapped.has(ledger.ledger);
     };
+    // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
     for (const pending of [...held]) {
       if (isReleased(pending.move.card, pending.updated)) {
         removeItem(held, pending);

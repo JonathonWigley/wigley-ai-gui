@@ -302,7 +302,7 @@ function mergedHits(
     .flatMap((hits, domainIndex) =>
       hits.map((hit, rank) => ({ ...hit, domainIndex, rank })),
     )
-    .sort(
+    .toSorted(
       (a, b) =>
         b.score - a.score || a.domainIndex - b.domainIndex || a.rank - b.rank,
     );

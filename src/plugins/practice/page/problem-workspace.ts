@@ -1297,6 +1297,7 @@ export function createProblemWorkspace(
       const shown = store.get().problem;
       const isOtherProblem =
         shown !== null && shown.summary.slug !== problem.summary.slug;
+      // oxlint-disable-next-line no-unmodified-loop-condition -- `isOtherProblem` never changes, but the draft store the condition also reads does while the loop awaits
       while (isOtherProblem && !isEveryDraftSaved(store.get())) {
         const isSaved = await saveAllNow(DRAFT_IDS);
         if (count !== showCount || isDisposed) {

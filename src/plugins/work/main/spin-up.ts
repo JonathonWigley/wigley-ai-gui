@@ -35,7 +35,9 @@ const namesAnyKey = (item: WorkItem, keys: ReadonlySet<string>) =>
   item.ticketKeys.some((listed) => keys.has(listed.toUpperCase()));
 
 const newestFirst = (items: readonly WorkItem[]) =>
-  [...items].sort((left, right) => Date.parse(right.at) - Date.parse(left.at));
+  [...items].toSorted(
+    (left, right) => Date.parse(right.at) - Date.parse(left.at),
+  );
 
 // The part of a Jira key before its `-`, upper-cased.
 const projectKeyOf = (key: string) => key.split('-')[0].toUpperCase();

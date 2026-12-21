@@ -43,7 +43,7 @@ export function createDemoTasks(clock: Clock): DemoTasks {
 
   const rowsOf = (entries: readonly RunHistoryEntry[]): string[] => {
     const rows: string[] = [];
-    for (const entry of [...entries].sort((a, b) => a.at - b.at)) {
+    for (const entry of [...entries].toSorted((a, b) => a.at - b.at)) {
       if (entry.rowId !== null && !rows.includes(entry.rowId)) {
         rows.push(entry.rowId);
       }

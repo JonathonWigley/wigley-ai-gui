@@ -90,12 +90,12 @@ function routeGate(
       return Promise.resolve(cards);
     },
     wants: {
-      setWaits: (source, card, waits) => {
-        calls.push([source, card, waits]);
+      setWaits: (source, waitedCard, waits) => {
+        calls.push([source, waitedCard, waits]);
         if (source === 'routeGate' && waits === null) {
-          waitedBy.delete(card);
+          waitedBy.delete(waitedCard);
         } else if (source === 'routeGate') {
-          waitedBy.add(card);
+          waitedBy.add(waitedCard);
         }
       },
       cardsWaitedBy: (source) => (source === 'routeGate' ? [...waitedBy] : []),

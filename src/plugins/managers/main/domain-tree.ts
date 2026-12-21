@@ -16,7 +16,7 @@ export function chainOf(
     chain.push(parent);
     parent = parentOf(parents, parent);
   }
-  return chain.reverse();
+  return chain.toReversed();
 }
 
 // `domains` ordered root first: by chain depth, then by name.
@@ -27,7 +27,7 @@ export function rootFirst(
   const depths = new Map(
     domains.map((domain) => [domain, chainOf(parents, domain).length]),
   );
-  return [...domains].sort((a, b) => {
+  return [...domains].toSorted((a, b) => {
     const byDepth = (depths.get(a) ?? 0) - (depths.get(b) ?? 0);
     if (byDepth !== 0) {
       return byDepth;

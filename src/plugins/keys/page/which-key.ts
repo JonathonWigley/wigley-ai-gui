@@ -60,8 +60,9 @@ export function whichKeyModel(
   const sortToken =
     pending.where === 'page' ? vimTokenForPageKey : (token: string) => token;
   const groups = groupPrefixes(pending.where, keymap);
-  const nextKeys = byNextKey(candidates, pending.keys.length).sort(([a], [b]) =>
-    compareKeysUnder(sortToken(a), sortToken(b), keymap.editor.leader),
+  const nextKeys = byNextKey(candidates, pending.keys.length).toSorted(
+    ([a], [b]) =>
+      compareKeysUnder(sortToken(a), sortToken(b), keymap.editor.leader),
   );
   const entries = nextKeys.map(([key, binds]) =>
     entry(
@@ -168,13 +169,13 @@ function groupName(keys: string[], groups: GroupPrefix[]): string | undefined {
 }
 
 // A key with any bind running past it is a prefix, labelled with its
-// `groupName`, or without one its binds' command groups; otherwise it runs
+// `prefixName`, or without one its binds' command groups; otherwise it runs
 // its command.
 function entry(
   keys: string,
   binds: Candidate[],
   depth: number,
-  groupName: string | undefined,
+  prefixName: string | undefined,
   command: (id: CommandId) => CommandInfo | undefined,
   label: CommandLabel,
 ): WhichKeyEntry {
@@ -182,8 +183,8 @@ function entry(
   if (!isPrefix) {
     return { keys, label: label(binds[0].command), kind: 'command' };
   }
-  if (groupName !== undefined) {
-    return { keys, label: groupName, kind: 'prefix' };
+  if (prefixName !== undefined) {
+    return { keys, label: prefixName, kind: 'prefix' };
   }
   return {
     keys,

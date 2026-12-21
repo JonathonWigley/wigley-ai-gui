@@ -33,7 +33,7 @@ function sortedIfArray(value: JsonValue): JsonValue {
 function sortedByKey(values: JsonValue[]): JsonValue[] {
   return values
     .map((value) => ({ value, key: JSON.stringify(value) }))
-    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+    .toSorted((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
     .map((entry) => entry.value);
 }
 

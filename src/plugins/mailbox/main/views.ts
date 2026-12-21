@@ -51,7 +51,7 @@ export function viewMailOf(
 ): readonly RowMail[] {
   const shown = messages
     .filter((message) => isInView(message, rowId, lines))
-    .sort((a, b) => a.id - b.id)
+    .toSorted((a, b) => a.id - b.id)
     .slice(-VIEW_MAIL_MAX);
   const receiptsById = new Map<number, Receipt[]>(
     shown.map((message) => [message.id, []]),

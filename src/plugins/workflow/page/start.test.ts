@@ -444,16 +444,16 @@ describe('workflow page part', () => {
       ran: false,
       line: 'nothing to run for nope in b',
     },
-  ])('stageAction_RunsTheGateForTheArgsSession $case', async (row) => {
+  ])('stageAction_RunsTheGateForTheArgsSession $case', async (scenario) => {
     const { harness, commands, ran, flowOfB } = startWithSmallAction();
 
-    await commands().run(workflowStageActionCommand, row.arg);
+    await commands().run(workflowStageActionCommand, scenario.arg);
 
-    expect(ran).toEqual(row.ran ? [['b', 'go', flowOfB, null]] : []);
-    if (row.line !== undefined) {
+    expect(ran).toEqual(scenario.ran ? [['b', 'go', flowOfB, null]] : []);
+    if (scenario.line !== undefined) {
       expect(harness.logs.at(-1)).toEqual({
         source: 'workflow',
-        message: row.line,
+        message: scenario.line,
       });
     }
   });

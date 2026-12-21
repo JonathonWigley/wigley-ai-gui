@@ -528,6 +528,7 @@ async function startPart(options: PartOptions = {}) {
       return;
     }
     roles.set(rowId, role);
+    // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
     for (const listener of [...roleListeners]) {
       listener(rowId, role);
     }
@@ -595,9 +596,9 @@ async function startPart(options: PartOptions = {}) {
             contributeTools(
               tools: ToolDefinition[],
               start: (session: AgentSession) => ToolSession,
-              options?: ContributeToolsOptions,
+              toolOptions?: ContributeToolsOptions,
             ) {
-              contributed.push({ tools, start, options });
+              contributed.push({ tools, start, options: toolOptions });
               return consumer.track({ dispose: () => undefined });
             },
             reachesUser: (appTool: string) =>
@@ -4578,7 +4579,7 @@ describe('managersMainPart', () => {
       processes.runs
         .filter(({ command }) => command === 'decision')
         .map(({ args }) => args.join(' '))
-        .sort(),
+        .toSorted(),
     ).toEqual(
       [
         ownArgs('managers'),
@@ -4590,7 +4591,7 @@ describe('managersMainPart', () => {
         workerRulesArgs('tiki-smash'),
       ]
         .map((args) => args.join(' '))
-        .sort(),
+        .toSorted(),
     );
   });
 

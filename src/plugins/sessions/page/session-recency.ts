@@ -199,7 +199,9 @@ function dropOldestStamps(stamps: Map<string, number>): void {
   if (excess <= 0) {
     return;
   }
-  const oldestFirst = [...stamps].sort(([, left], [, right]) => left - right);
+  const oldestFirst = [...stamps].toSorted(
+    ([, left], [, right]) => left - right,
+  );
   for (const [key] of oldestFirst.slice(0, excess)) {
     stamps.delete(key);
   }

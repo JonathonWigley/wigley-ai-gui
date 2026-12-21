@@ -8,7 +8,7 @@ function append<T>(byDay: Map<string, T[]>, day: string, record: T): void {
 }
 
 function inDayOrder<T>(byDay: ReadonlyMap<string, readonly T[]>): T[] {
-  return [...byDay.keys()].sort().flatMap((day) => byDay.get(day) ?? []);
+  return [...byDay.keys()].toSorted().flatMap((day) => byDay.get(day) ?? []);
 }
 
 // The store held in maps by day, touching no file: the double tests use and
@@ -22,7 +22,7 @@ export function createMemoryMailStore(): MailStore {
   return {
     async load() {
       return {
-        messages: inDayOrder(messages).sort((a, b) => a.id - b.id),
+        messages: inDayOrder(messages).toSorted((a, b) => a.id - b.id),
         receipts: inDayOrder(receipts),
         holds: [...holds],
       };
@@ -44,8 +44,8 @@ export function createMemoryMailStore(): MailStore {
     },
     async days() {
       return {
-        messages: [...messages.keys()].sort(),
-        receipts: [...receipts.keys()].sort(),
+        messages: [...messages.keys()].toSorted(),
+        receipts: [...receipts.keys()].toSorted(),
       };
     },
     async deleteDays(days) {

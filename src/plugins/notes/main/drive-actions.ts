@@ -23,7 +23,7 @@ export function addDriveActions(drive: DriveHost, deps: NotesDriveDeps): void {
       const files = entries
         .filter((entry) => entry.kind === 'file')
         .map((entry) => entry.path)
-        .sort();
+        .toSorted();
       return { draft: await store.draft(), files };
     },
   });

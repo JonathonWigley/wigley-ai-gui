@@ -98,11 +98,9 @@ describe('createEndpointWriter', () => {
     expect(await readJson(files, `${dir}/endpoint.json`)).toEqual(moved);
     expect(await readJson(files, `${dir}/tools.json`)).toEqual({ tools: [] });
     expect(await readJson(files, `${dir}/offline.json`)).toEqual({ tools: {} });
-    expect((await files.list(dir)).map((entry) => entry.path).sort()).toEqual([
-      'endpoint.json',
-      'offline.json',
-      'tools.json',
-    ]);
+    expect(
+      (await files.list(dir)).map((entry) => entry.path).toSorted(),
+    ).toEqual(['endpoint.json', 'offline.json', 'tools.json']);
   });
 
   // Breaks if writes run in parallel.

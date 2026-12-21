@@ -24,6 +24,6 @@ export function noteHomes(read: BacklogRead, paths: Paths): NoteHomes {
   const homes = read.homes
     .filter((home) => home.isCreateTarget)
     .map((home) => noteHome(home, paths))
-    .sort((a, b) => a.repo.localeCompare(b.repo));
+    .toSorted((a, b) => a.repo.localeCompare(b.repo));
   return { homes, message: read.message };
 }

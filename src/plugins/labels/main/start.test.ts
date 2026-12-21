@@ -155,7 +155,7 @@ function startLabelsMain(setup: Setup = {}) {
 type Started = ReturnType<typeof startLabelsMain>;
 
 function criterionIds(state: LabelsState | undefined): string[] {
-  return (state?.criteria ?? []).map((each) => each.id).sort();
+  return (state?.criteria ?? []).map((each) => each.id).toSorted();
 }
 
 // A memory `Files` whose writes wait for `gate`, or reject with `failure`.
@@ -234,10 +234,9 @@ describe('labelsMainPart', () => {
       'stale',
       'status',
     ];
-    expect(last()?.criteria.map((each) => Object.keys(each).sort())).toEqual([
-      keys,
-      keys,
-    ]);
+    expect(
+      last()?.criteria.map((each) => Object.keys(each).toSorted()),
+    ).toEqual([keys, keys]);
   });
 
   it.each<{

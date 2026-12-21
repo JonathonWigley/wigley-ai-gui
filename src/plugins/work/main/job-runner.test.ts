@@ -164,7 +164,7 @@ function manualTime(startMs: number) {
     for (;;) {
       const due = [...pending]
         .filter(([, timer]) => timer.dueAt <= end)
-        .sort(([, a], [, b]) => a.dueAt - b.dueAt)[0];
+        .toSorted(([, a], [, b]) => a.dueAt - b.dueAt)[0];
       if (due === undefined) {
         break;
       }

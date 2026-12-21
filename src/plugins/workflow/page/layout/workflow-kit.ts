@@ -102,7 +102,7 @@ export function createWorkflowKit(
     ...base,
     actionButton(parent, action, options = {}) {
       const command = action.main ? MAIN_ACTION : action.command;
-      const button = base.button(
+      const stageButton = base.button(
         parent,
         action.label,
         workflowStageActionCommand.id,
@@ -111,13 +111,13 @@ export function createWorkflowKit(
           variant: options.variant ?? (action.main ? 'primary' : 'secondary'),
         },
       );
-      button.addEventListener('click', (event) => event.stopPropagation());
-      button.disabled = !action.enabled;
+      stageButton.addEventListener('click', (event) => event.stopPropagation());
+      stageButton.disabled = !action.enabled;
       if (options.anchor !== false) {
         const hintOwner = action.main ? workflowManifest.id : manifest.id;
-        base.keyHint(button, qualify(hintOwner, command));
+        base.keyHint(stageButton, qualify(hintOwner, command));
       }
-      return button;
+      return stageButton;
     },
     stepper(parent, steps) {
       const stepper = appended(parent, element('ol', 'workflow-stepper'));

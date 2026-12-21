@@ -161,7 +161,7 @@ export function createJsonlMailStore(deps: {
       .filter((entry) => entry.kind === 'file')
       .map((entry) => DAY_FILE.exec(entry.path)?.[1])
       .filter((day) => day !== undefined)
-      .sort();
+      .toSorted();
 
   const records = async <T>(
     folder: string,
@@ -202,7 +202,7 @@ export function createJsonlMailStore(deps: {
         byId.set(message.id, withWorkerFacts(message));
       }
     }
-    return [...byId.values()].sort((a, b) => a.id - b.id);
+    return [...byId.values()].toSorted((a, b) => a.id - b.id);
   };
 
   const loadedHolds = async (): Promise<string[]> => {

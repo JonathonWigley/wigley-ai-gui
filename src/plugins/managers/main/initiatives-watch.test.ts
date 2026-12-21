@@ -191,7 +191,7 @@ function textsOf(snapshot: InitiativesSnapshot): Record<string, string[]> {
   return Object.fromEntries(
     snapshot.ledgers.map((entry) => [
       entry.ledger,
-      entry.initiatives.map((initiative) => initiative.text),
+      entry.initiatives.map((ledgerInitiative) => ledgerInitiative.text),
     ]),
   );
 }
@@ -671,13 +671,13 @@ describe('createInitiativesWatch', () => {
         aliases: { old: 'harness' },
       },
     },
-  ])('relist_MetadataChange_Publishes: $case', async (row) => {
+  ])('relist_MetadataChange_Publishes: $case', async (scenario) => {
     const started = startWatch(scriptedProcesses());
     await settled();
     started.processes.script(
       'intake',
       LEDGERS,
-      ledgersResult(row.harness, ledgerEntry('factory')),
+      ledgersResult(scenario.harness, ledgerEntry('factory')),
     );
     started.processes.script('intake', showArgs('harness'), {
       code: 1,
@@ -694,7 +694,7 @@ describe('createInitiativesWatch', () => {
       parents: last?.parents,
       folders: last?.folders,
       aliases: last?.aliases,
-    }).toEqual(row.published);
+    }).toEqual(scenario.published);
   });
 
   // Breaks if a ledger stays unreadable after a good show, loses its line on a passing failure, keeps it after the list
@@ -759,14 +759,14 @@ describe('createInitiativesWatch', () => {
       shown: { factory: ['Request F1'] },
       publishes: 0,
     },
-  ])('unreadable_FollowsEachShow ($case)', async (row) => {
+  ])('unreadable_FollowsEachShow ($case)', async (scenario) => {
     const processes = scriptedProcesses();
     scriptShow(processes, 'harness', HARNESS_UNKNOWN);
     const started = startWatch(processes);
     await settled();
     const before = started.published.length;
 
-    row.act(started);
+    scenario.act(started);
     await settled();
 
     const held = started.watch.snapshot();
@@ -776,10 +776,10 @@ describe('createInitiativesWatch', () => {
       publishes: started.published.length - before,
       published: started.published.at(-1)?.unreadable,
     }).toEqual({
-      unreadable: row.unreadable,
-      shown: row.shown,
-      publishes: row.publishes,
-      published: row.unreadable,
+      unreadable: scenario.unreadable,
+      shown: scenario.shown,
+      publishes: scenario.publishes,
+      published: scenario.unreadable,
     });
   });
 
@@ -826,16 +826,16 @@ describe('createInitiativesWatch', () => {
       ],
       aliases: {},
     },
-  ])('aliases_MapEachAliasToItsLedger ($case)', async (row) => {
+  ])('aliases_MapEachAliasToItsLedger ($case)', async (scenario) => {
     const processes = new FakeProcesses();
-    processes.script('intake', LEDGERS, ledgersResult(...row.entries));
-    for (const { ledger } of row.entries) {
+    processes.script('intake', LEDGERS, ledgersResult(...scenario.entries));
+    for (const { ledger } of scenario.entries) {
       scriptShow(processes, ledger, showResult(ledger, 'I1'));
     }
     const { watch } = startWatch(processes);
     await settled();
 
-    expect(watch.snapshot().aliases).toEqual(row.aliases);
+    expect(watch.snapshot().aliases).toEqual(scenario.aliases);
   });
 });
 
@@ -974,28 +974,30 @@ describe('the watch around the board writer', () => {
       ],
       keptAfter: { managers: 2, harness: 6 },
     },
-  ])('renamed_AppliedBySeq ($case)', async (row) => {
+  ])('renamed_AppliedBySeq ($case)', async (scenario) => {
     const processes = new FakeProcesses();
     processes.script(
       'intake',
       LEDGERS,
-      ledgersResult(...Object.keys(row.renamed).map((l) => ledgerEntry(l))),
+      ledgersResult(
+        ...Object.keys(scenario.renamed).map((l) => ledgerEntry(l)),
+      ),
     );
-    for (const [ledger, renamed] of Object.entries(row.renamed)) {
+    for (const [ledger, renamed] of Object.entries(scenario.renamed)) {
       processes.script(
         'intake',
         showArgs(ledger),
         renamedShowResult(ledger, renamed, 'I20'),
       );
     }
-    const keptSeqs = new Map(Object.entries(row.kept));
+    const keptSeqs = new Map(Object.entries(scenario.kept));
     const started = startWatch(processes, { keptSeqs });
     await settled();
 
     expect({
       events: started.events,
       kept: Object.fromEntries(keptSeqs),
-    }).toEqual({ events: row.events, kept: row.keptAfter });
+    }).toEqual({ events: scenario.events, kept: scenario.keptAfter });
   });
 
   // Breaks if `refresh` resolves before the shows it asked for settle, shows a ledger it was not asked for or the list
@@ -1105,21 +1107,21 @@ describe('the watch around the board writer', () => {
       runs: START_RUNS,
       shown: BOTH_SHOWN,
     },
-  ])('refresh_ShowsEveryLedgerAgain ($case)', async (row) => {
+  ])('refresh_ShowsEveryLedgerAgain ($case)', async (scenario) => {
     const ready = deferred<void>();
     const started = startWatch(scriptedProcesses(), { ready: ready.promise });
-    if (row.listFirst !== false) {
+    if (scenario.listFirst !== false) {
       ready.resolve();
       await settled();
     }
 
-    const refreshed = await row.act({ ...started, ready });
+    const refreshed = await scenario.act({ ...started, ready });
     await settled();
 
     expect({
       runs: started.observed().runs,
       shown: textsOf(refreshed),
-    }).toEqual({ runs: row.runs, shown: row.shown });
+    }).toEqual({ runs: scenario.runs, shown: scenario.shown });
   });
 });
 

@@ -135,7 +135,7 @@ export function initialWorkspaceState(): WorkspaceState {
 export function submissionsNewestFirst(
   submissions: readonly SubmissionRecord[],
 ): SubmissionRecord[] {
-  return [...submissions].sort((a, b) => b.time.localeCompare(a.time));
+  return [...submissions].toSorted((a, b) => b.time.localeCompare(a.time));
 }
 
 export function workspaceReducer(

@@ -182,7 +182,7 @@ function trackedFiles(files: MemoryFiles) {
   };
   return {
     files: tracked,
-    openFolders: () => open.map((watch) => watch.folder).sort(),
+    openFolders: () => open.map((watch) => watch.folder).toSorted(),
     fail: (folder: string) => {
       for (const watch of open.filter((each) => each.folder === folder)) {
         watch.dispose();
@@ -196,7 +196,7 @@ function trackedFiles(files: MemoryFiles) {
     releaseStats: async () => {
       const held = heldStats ?? [];
       heldStats = null;
-      for (const settle of held.reverse()) {
+      for (const settle of held.toReversed()) {
         settle();
         await settled();
       }
@@ -543,7 +543,7 @@ describe('createPlanWatch', () => {
       await settled();
 
       expect(signals).toEqual(expected);
-      expect(opened.sort()).toEqual([...expectedOpened].sort());
+      expect(opened.toSorted()).toEqual([...expectedOpened].toSorted());
     },
   );
 
@@ -655,7 +655,7 @@ describe('createPlanWatch', () => {
       await settled();
 
       const errorLogs = logs.filter((line) => line.includes('watcher failed'));
-      expect(subject.openFolders()).toEqual([...open].sort());
+      expect(subject.openFolders()).toEqual([...open].toSorted());
       expect(errorLogs.every((line) => line.includes(String(failed)))).toBe(
         true,
       );

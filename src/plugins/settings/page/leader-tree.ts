@@ -177,7 +177,7 @@ function sortedEntries(
       prefix: LEADER + child.path.join(''),
     })),
   ];
-  return entries.sort((a, b) => {
+  return entries.toSorted((a, b) => {
     const byKey = compareKeysUnder(entryKey(a), entryKey(b), leader);
     if (byKey !== 0) {
       return byKey;
@@ -204,12 +204,12 @@ function commandGroupsUnder(
   nodeOf: (prefix: string) => Draft,
 ): (string | undefined)[] {
   const groups: (string | undefined)[] = [];
-  const pending: LeaderEntry[] = [...entriesOf(node)].reverse();
+  const pending: LeaderEntry[] = [...entriesOf(node)].toReversed();
   for (let entry = pending.pop(); entry !== undefined; entry = pending.pop()) {
     if (entry.type === 'item') {
       groups.push(entry.item.command.group);
     } else {
-      pending.push(...[...entriesOf(nodeOf(entry.prefix))].reverse());
+      pending.push(...[...entriesOf(nodeOf(entry.prefix))].toReversed());
     }
   }
   return groups;
@@ -273,7 +273,7 @@ export function leaderTree(
     const children = entriesOf(node).flatMap((entry) =>
       entry.type === 'group' ? [nodeOf(entry.prefix)] : [],
     );
-    pending.push(...children.reverse());
+    pending.push(...children.toReversed());
   }
   return tree;
 }

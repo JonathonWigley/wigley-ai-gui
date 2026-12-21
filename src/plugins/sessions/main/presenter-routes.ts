@@ -22,6 +22,7 @@ export function createPresenterRoutes(log: PluginLog): PresenterRoutes {
     listener: (change: PresenterChange) => void;
   }>();
   const fireListeners = (change: PresenterChange) => {
+    // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
     for (const registration of [...listeners]) {
       try {
         registration.listener(change);

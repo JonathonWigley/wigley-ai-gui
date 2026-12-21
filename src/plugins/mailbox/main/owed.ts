@@ -43,7 +43,7 @@ export function owedOf(
   const last = lastReceipts(receipts);
   const byId = new Map(messages.map((message) => [message.id, message]));
   const owed = new Map<string, OwedMail[]>();
-  const sorted = [...messages].sort((a, b) => a.id - b.id);
+  const sorted = [...messages].toSorted((a, b) => a.id - b.id);
   for (const message of sorted) {
     for (const { rowId, copy } of recipientsOf(message)) {
       const receipt = last.get(receiptKey(message.id, rowId));

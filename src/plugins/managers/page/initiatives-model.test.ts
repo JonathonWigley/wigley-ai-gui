@@ -90,8 +90,8 @@ describe('needsYou', () => {
   ])(
     'needsYou ($state, open $open, unrouted $unrouted, waits $waits)',
     ({ state, open, unrouted = false, waits, expected }) => {
-      const card = initiative('managers/I1', state, null, waits);
-      expect(needsYou({ ...card, open, unrouted })).toBe(expected);
+      const routed = initiative('managers/I1', state, null, waits);
+      expect(needsYou({ ...routed, open, unrouted })).toBe(expected);
     },
   );
 

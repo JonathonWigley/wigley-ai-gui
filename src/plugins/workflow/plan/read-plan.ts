@@ -261,13 +261,13 @@ function markVerificationTask(
 // they count toward the window, as the docs index's `status_line` reads it;
 // null when none, or when its value is not one of `statuses`.
 export function readTaskStatus(
-  taskText: string,
+  documentText: string,
   taskDocs: TaskDocsFormat,
 ): string | null {
   const statusLine = new RegExp(
     `^(\\*\\*)?${escapeRegExp(taskDocs.statusField)}:(\\*\\*)?\\s*(.+)$`,
   );
-  const searched = splitLines(taskText).slice(0, taskDocs.statusLines);
+  const searched = splitLines(documentText).slice(0, taskDocs.statusLines);
   for (const line of linesOutsideFences(searched)) {
     const match = statusLine.exec(line);
     if (match) {

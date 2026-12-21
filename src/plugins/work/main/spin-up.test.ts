@@ -216,8 +216,8 @@ describe('startFromWork', () => {
 describe('spinUpMessage', () => {
   const thread = (id: string, at: string, keys: string[]) =>
     workItem(id, { at, ticketKeys: keys });
-  const line = (item: WorkItem) =>
-    `- ${item.title}: ${item.summary} (${item.url})`;
+  const line = (forItem: WorkItem) =>
+    `- ${forItem.title}: ${forItem.summary} (${forItem.url})`;
 
   it.each<{
     name: string;
@@ -350,7 +350,7 @@ describe('spinUpMessage', () => {
 
   it('lists at most SPIN_UP_THREADS threads, newest first', () => {
     const items = threads(SPIN_UP_THREADS + 2);
-    const newest = [...items].reverse().slice(0, SPIN_UP_THREADS);
+    const newest = [...items].toReversed().slice(0, SPIN_UP_THREADS);
 
     const text = spinUpMessage(jiraCard('ABC-12', 'To Do'), items, []);
 
@@ -361,7 +361,7 @@ describe('spinUpMessage', () => {
     const others = threads(SPIN_UP_THREADS + 1);
     const target = thread('p1', '2026-11-24T00:00:00.000Z', ['ABC-12']);
     const items = [...others, target];
-    const newest = [...others].reverse().slice(0, SPIN_UP_THREADS);
+    const newest = [...others].toReversed().slice(0, SPIN_UP_THREADS);
 
     const text = spinUpMessage(target, items, []);
 

@@ -52,7 +52,7 @@ const DRIP_MS = 10;
 const cleanups: (() => Promise<void> | void)[] = [];
 
 afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) {
+  for (const cleanup of cleanups.splice(0).toReversed()) {
     await cleanup();
   }
 });
@@ -60,7 +60,7 @@ afterEach(async () => {
 function fakeSessions() {
   const started: SessionInfo[] = [];
   let ended = 0;
-  const connect = (info: SessionInfo): ConnectedSession => {
+  const connectSession = (info: SessionInfo): ConnectedSession => {
     started.push(info);
     return {
       session: { id: `app-${started.length}`, info },
@@ -70,7 +70,7 @@ function fakeSessions() {
       },
     };
   };
-  return { connect, started, ended: () => ended };
+  return { connect: connectSession, started, ended: () => ended };
 }
 
 // Echoes every byte back, so a test sees exactly what reached `serve`.
@@ -111,7 +111,7 @@ const noHook: RelayServerDeps['hook'] = async (name) => ({
 // macOS caps a socket path near 104 bytes, so the folder name stays short.
 function start(
   serve: ServeSession,
-  connect: RelayServerDeps['connect'],
+  connectSession: RelayServerDeps['connect'],
   leftover = false,
   ready: RelayServerDeps['ready'] = () => Promise.resolve(),
   log: RelayServerDeps['log'] = () => {},
@@ -126,7 +126,7 @@ function start(
   const server = startRelayServer({
     channel,
     ready,
-    connect,
+    connect: connectSession,
     serve,
     log,
     ...hooks,
@@ -211,8 +211,8 @@ function recordingHook(answer: () => Promise<HookReply>) {
 
 describe('startRelayServer', () => {
   it('answers a hello and hands every later byte to serve', async () => {
-    const { connect, started } = fakeSessions();
-    const channel = start(echoServe().serve, connect);
+    const { connect: connectSession, started } = fakeSessions();
+    const channel = start(echoServe().serve, connectSession);
     const { socket, nextLine } = await open(channel);
 
     socket.write(`${helloLine(HELLO)}first\n`);
@@ -249,8 +249,8 @@ describe('startRelayServer', () => {
       error: `a hook hello takes hook protocol ${HOOK_PROTOCOL}`,
     },
   ])('refuses a hello of $case', async ({ hello, error }) => {
-    const { connect, started } = fakeSessions();
-    const channel = start(echoServe().serve, connect);
+    const { connect: connectSession, started } = fakeSessions();
+    const channel = start(echoServe().serve, connectSession);
     const { socket, nextLine } = await open(channel);
     const ended = once(socket, 'end');
 
@@ -262,8 +262,8 @@ describe('startRelayServer', () => {
   });
 
   it('answers a hello that arrives in two chunks', async () => {
-    const { connect, started } = fakeSessions();
-    const channel = start(echoServe().serve, connect);
+    const { connect: connectSession, started } = fakeSessions();
+    const channel = start(echoServe().serve, connectSession);
     const { socket, nextLine } = await open(channel);
     const hello = helloLine(HELLO);
     const half = Math.floor(hello.length / 2);
@@ -280,8 +280,8 @@ describe('startRelayServer', () => {
   });
 
   it('refuses a first line that is not JSON and starts no session', async () => {
-    const { connect, started } = fakeSessions();
-    const channel = start(echoServe().serve, connect);
+    const { connect: connectSession, started } = fakeSessions();
+    const channel = start(echoServe().serve, connectSession);
     const { socket, nextLine } = await open(channel);
     const ended = once(socket, 'end');
 
@@ -305,8 +305,8 @@ describe('startRelayServer', () => {
   ])(
     'refuses a hello whose %s has the wrong type and starts no session',
     async (field, override) => {
-      const { connect, started } = fakeSessions();
-      const channel = start(echoServe().serve, connect);
+      const { connect: connectSession, started } = fakeSessions();
+      const channel = start(echoServe().serve, connectSession);
       const { socket, nextLine } = await open(channel);
       const ended = once(socket, 'end');
 
@@ -425,8 +425,8 @@ describe('startRelayServer', () => {
   ])(
     'starts a session from hello $hello as $expected',
     async ({ hello, expected }) => {
-      const { connect, started } = fakeSessions();
-      const channel = start(echoServe().serve, connect);
+      const { connect: connectSession, started } = fakeSessions();
+      const channel = start(echoServe().serve, connectSession);
       const { socket, nextLine } = await open(channel);
 
       socket.write(helloLine(hello));

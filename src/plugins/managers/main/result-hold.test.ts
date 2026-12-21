@@ -139,6 +139,7 @@ function clockTimers() {
   };
   const advance = (ms: number): void => {
     now += ms;
+    // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
     for (const [handle, timer] of [...armed]) {
       if (timer.due <= now) {
         armed.delete(handle);

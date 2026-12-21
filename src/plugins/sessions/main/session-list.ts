@@ -507,7 +507,7 @@ export function createSessionList(deps: SessionListDeps): SessionList {
     if (projectDir === null) {
       return null;
     }
-    for (const registration of [...projectNamers].reverse()) {
+    for (const registration of [...projectNamers].toReversed()) {
       try {
         const name = registration.namer(projectDir);
         if (name !== null) {

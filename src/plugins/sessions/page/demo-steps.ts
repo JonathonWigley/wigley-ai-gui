@@ -63,7 +63,7 @@ export function registerDemoSteps(
       async enter({ sessions }: DemoPageContext) {
         const splitPanes: string[] = [];
         const closeSplitPanes = () => {
-          for (const paneId of splitPanes.splice(0).reverse()) {
+          for (const paneId of splitPanes.splice(0).toReversed()) {
             panes.close(paneId);
           }
         };

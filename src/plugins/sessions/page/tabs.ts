@@ -100,7 +100,7 @@ export function tabsAfterAdd(
   const rank = (id: string) => orderOf(id) ?? NO_ORDER;
   return {
     ...tabs,
-    tabIds: [...tabs.tabIds, tabId].sort((a, b) => rank(a) - rank(b)),
+    tabIds: [...tabs.tabIds, tabId].toSorted((a, b) => rank(a) - rank(b)),
     selectedTabId: tabs.selectedTabId ?? tabId,
   };
 }

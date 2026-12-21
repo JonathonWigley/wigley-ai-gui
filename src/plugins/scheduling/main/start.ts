@@ -220,7 +220,7 @@ export const schedulingMainPart: MainPart<typeof schedulingManifest> = {
             entry.rowId !== null &&
             rowsSlot.get(entry.rowId) !== undefined,
         )
-        .sort((a, b) => a.at - b.at);
+        .toSorted((a, b) => a.at - b.at);
 
     const runRows = (): string[] => uniqueRows(openRunEntries());
 

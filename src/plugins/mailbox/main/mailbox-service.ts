@@ -433,7 +433,7 @@ export function createMailboxService(deps: MailboxServiceDeps): MailboxCore {
           (message) =>
             message.to.includes(rowId) && isFromSender(message, rowId, from),
         )
-        .reverse()
+        .toReversed()
         .slice(0, Math.max(0, max));
     },
     messagesOf(rowId, until) {
@@ -465,6 +465,7 @@ export function createMailboxService(deps: MailboxServiceDeps): MailboxCore {
     },
     releaseMessage,
     releaseHeld() {
+      // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
       for (const id of [...heldBack.keys()]) {
         releaseMessage(id, null);
       }

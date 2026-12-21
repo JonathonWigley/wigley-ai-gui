@@ -117,8 +117,8 @@ const message = (author: string, at: string, text: string): DetailMessage => ({
 });
 
 // A stored message as the worker sends it, `byUser` as `by_user`.
-const sent = ({ byUser, ...message }: DetailMessage) => ({
-  ...message,
+const sent = ({ byUser, ...stored }: DetailMessage) => ({
+  ...stored,
   by_user: byUser,
 });
 
@@ -1024,7 +1024,7 @@ describe('mergeRecordedTickets', () => {
       NOW,
     );
 
-    expect(merged.cards.map((card) => card.id).sort()).toEqual(ids);
+    expect(merged.cards.map((card) => card.id).toSorted()).toEqual(ids);
   });
 
   // Kept verbatim: Jira's own form, not the store's.

@@ -117,7 +117,7 @@ export function createStaleListGate(deps: StaleListGateDeps): StaleListGate {
 function staleLine(
   reply: ChecklistHookReply,
   stageFinishes: boolean,
-  wroteInRun: boolean,
+  didWriteInRun: boolean,
   didWork: boolean,
 ): string | null {
   if (stageFinishes) {
@@ -126,7 +126,7 @@ function staleLine(
   const isAllPending = reply.items.every(
     (item) => !item.done && item.running !== true,
   );
-  if (isAllPending && wroteInRun) {
+  if (isAllPending && didWriteInRun) {
     return (
       'You wrote files in this run, and every task on your list is still pending. Start the task you are on ' +
       '(`intake task start <id>`) and mark each finished one done (`intake task done <id>`).'

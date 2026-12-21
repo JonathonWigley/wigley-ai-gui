@@ -1779,8 +1779,9 @@ describe('createStopReports', () => {
       expect({
         detail: sends().at(-2)?.[3],
         flagged: eventFacts(requests[requests.length - 2]).flagged,
-        laterWakes: (sends().at(-1)?.[3] as { needsManager: boolean })
-          .needsManager,
+        laterWakes: (
+          sends().at(-1)?.[3] as { needsManager: boolean } | undefined
+        )?.needsManager,
       }).toEqual({
         detail: { ...row.expected, waitingOn: 'own-work' },
         flagged: row.flaggedStops,

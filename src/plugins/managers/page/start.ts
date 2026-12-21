@@ -149,10 +149,10 @@ function sectionShape(
   state: ManagersState,
   isPresent: (rowId: string) => boolean,
 ): SectionShape {
-  const managers = Object.keys(state.managers).sort();
+  const managers = Object.keys(state.managers).toSorted();
   const present = [...managers, ...Object.keys(state.workers)]
     .filter(isPresent)
-    .sort();
+    .toSorted();
   return { managers, workers: state.workers, present };
 }
 
@@ -473,6 +473,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
         return;
       }
       const { managers } = state();
+      // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
       for (const rowId of [...cardTagged.keys()]) {
         if (!Object.hasOwn(managers, rowId)) {
           cardTagged.delete(rowId);
@@ -804,7 +805,7 @@ export const managersPagePart: PagePart<typeof managersManifest> = {
       const managers: PickerChoice[] = Object.keys(current.managers)
         .filter((managerId) => managerId !== rowId)
         .map((managerId) => ({ managerId, label: titleOf(managerId) }))
-        .sort((a, b) => compareText(a.label, b.label));
+        .toSorted((a, b) => compareText(a.label, b.label));
       if (managers.length === 0) {
         services.toast('No manager to attach to', 'info');
         return;

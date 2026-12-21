@@ -55,7 +55,7 @@ export function recentlyClosed(
       rows.push(rowOf(candidate));
     }
   }
-  return rows.reverse();
+  return rows.toReversed();
 }
 
 // The demo's closed sessions, oldest first; `ago` is how long before now each

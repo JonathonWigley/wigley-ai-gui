@@ -213,13 +213,13 @@ function primerPopupSetup(
       },
     },
     sessions: {
-      addPopup: (sessionId, view, options) => {
-        popups.set(sessionId, asFake(view.element));
-        added.push([sessionId, view.id]);
+      addPopup: (sessionId, popupView, options) => {
+        popups.set(sessionId, asFake(popupView.element));
+        added.push([sessionId, popupView.id]);
         restoredAdds.push([sessionId, options?.restored === true]);
         const isPresented = sessionId === presented.sessionId;
         if (isPresented) {
-          view.shown();
+          popupView.shown();
         }
         return {
           setStatus: () => undefined,
@@ -1203,7 +1203,9 @@ describe('primer layout', () => {
     store.dispatch({ type: 'openReview' });
     drawn.push(layoutOf(partIn(popup, 'primer-review-body')));
 
-    expect(drawn).toEqual(Array(11).fill(['default', 'primer']));
+    expect(drawn).toEqual(
+      Array.from({ length: 11 }, () => ['default', 'primer']),
+    );
   });
 
   it('draws a part from the user layout when it defines it, the rest from default', () => {

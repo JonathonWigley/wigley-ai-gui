@@ -97,9 +97,9 @@ function reduce(
   return actions.reduce(labelsReducer, state);
 }
 
-// A page that took the slot `ready()`, its cursor on a-near, from `place`.
-function started(place: LabelsPlace | null = null): LabelsPageState {
-  return reduce(initialLabelsPageState(place), {
+// A page that took the slot `ready()`, its cursor on a-near, from `initialPlace`.
+function started(initialPlace: LabelsPlace | null = null): LabelsPageState {
+  return reduce(initialLabelsPageState(initialPlace), {
     type: 'slot',
     value: ready(),
   });
@@ -670,14 +670,14 @@ describe('labelsReducer', () => {
       example: 'e2',
       hasUserMoved: false,
     });
-    const landed = reduce(undone, read(ROWS, 'b-far'));
+    const readState = reduce(undone, read(ROWS, 'b-far'));
 
     expect([undone.criterion, undone.examples]).toEqual(['b-far', null]);
-    expect([landed.example, landed.pendingExample, landed.undoHidden]).toEqual([
-      'e2',
-      null,
-      null,
-    ]);
+    expect([
+      readState.example,
+      readState.pendingExample,
+      readState.undoHidden,
+    ]).toEqual(['e2', null, null]);
   });
 
   it('undone_SameCriterion_CursorOnTheExampleOnceRead', () => {
@@ -687,9 +687,9 @@ describe('labelsReducer', () => {
       example: 'e4',
       hasUserMoved: false,
     });
-    const landed = reduce(undone, read(ROWS));
+    const readState = reduce(undone, read(ROWS));
 
-    expect([undone.example, landed.example]).toEqual(['e1', 'e4']);
+    expect([undone.example, readState.example]).toEqual(['e1', 'e4']);
   });
 
   it('undone_ItsReadFails_TheNextReadPlacesTheCursor', () => {
@@ -817,9 +817,9 @@ describe('labelsReducer', () => {
         { type: 'move', pane: 'examples', to: 'down' },
         failed,
       );
-      const landed = reduce(failedState, reread);
+      const rereadState = reduce(failedState, reread);
 
-      expect([cursor(failedState), cursor(landed)]).toEqual([null, moved]);
+      expect([cursor(failedState), cursor(rereadState)]).toEqual([null, moved]);
     },
   );
 

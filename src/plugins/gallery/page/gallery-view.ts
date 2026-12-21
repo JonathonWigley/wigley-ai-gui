@@ -856,9 +856,9 @@ function collapsibleCells(): SampleCell[][] {
 // frame.
 function findingCardSample(): HTMLElement {
   const cards = element('div', 'gallery-finding-cards');
-  const frame = (card: HTMLElement) => {
+  const frame = (unframedCard: HTMLElement) => {
     const node = element('div', 'gallery-finding-card');
-    node.append(card);
+    node.append(unframedCard);
     return node;
   };
   cards.append(

@@ -28,7 +28,7 @@ export function daysToDelete(input: {
   );
   const oldestKept = input.messageDays
     .filter((day) => !messages.includes(day))
-    .sort()[0];
+    .toSorted()[0];
   const receipts = input.receiptDays.filter(
     (day) => isPastKeep(day) && (oldestKept === undefined || day < oldestKept),
   );

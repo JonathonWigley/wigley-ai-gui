@@ -144,7 +144,7 @@ export function wordDiff(before: string, after: string): DiffSegment[] {
 }
 
 function inOrder(evidence: readonly EvidenceItem[]): EvidenceItem[] {
-  return [...evidence].sort((a, b) => a.n - b.n);
+  return [...evidence].toSorted((a, b) => a.n - b.n);
 }
 
 function callOf(item: EvidenceItem): EvidenceCall {

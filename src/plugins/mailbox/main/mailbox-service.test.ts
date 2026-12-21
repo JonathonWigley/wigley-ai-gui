@@ -109,7 +109,7 @@ function startService(
     holds: options.holds ?? [],
     clock: { now: () => NOW },
     timers: waits.timers,
-    writeReceipt: (receipt) => service.writeReceipt(receipt),
+    writeReceipt: (writtenReceipt) => service.writeReceipt(writtenReceipt),
     log: () => undefined,
   });
   const service = createMailboxService({
@@ -124,7 +124,7 @@ function startService(
     lines: () => LINES,
     titleOf: (rowId) => rowId,
     liveRows: () => fake.live,
-    emitReceipt: (receipt) => emitted.push(receipt),
+    emitReceipt: (emittedReceipt) => emitted.push(emittedReceipt),
     viewsChanged: () => undefined,
     sent: () => undefined,
     holdsBack: options.holdsBack ?? (() => false),
@@ -500,7 +500,7 @@ describe('createMailboxService', () => {
     expect(
       emitted
         .map(({ messageId, rowId, state }) => `${messageId} ${rowId} ${state}`)
-        .sort(),
+        .toSorted(),
     ).toEqual(['1 row-b delivered', '2 row-gone dropped', '3 row-b recorded']);
   });
 
@@ -573,7 +573,7 @@ describe('createMailboxService', () => {
       service.releaseMessage(1, STOP_FOR_MANAGER);
       await settle();
 
-      expect([...fake.delivered].sort()).toEqual([
+      expect([...fake.delivered].toSorted()).toEqual([
         `row-m: ${RESULT}\n\n${STOP}`,
         `row-w2: ${RESULT}`,
       ]);

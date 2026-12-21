@@ -923,15 +923,15 @@ export function createSettingsView(deps: SettingsViewDeps): SettingsView {
       editor: deps.editor,
       quit: () => closeBox(box),
       drawMessage(parent, text) {
-        const drawn = parts.draw(
+        const drawnMessage = parts.draw(
           'boxMessage',
           parent,
           (message, at, rollback) =>
             buildEntry(message, at, { text }, 'rows', services, rollback),
         );
         return () => {
-          drawn.dispose();
-          drawn.built.element.remove();
+          drawnMessage.dispose();
+          drawnMessage.built.element.remove();
         };
       },
     });

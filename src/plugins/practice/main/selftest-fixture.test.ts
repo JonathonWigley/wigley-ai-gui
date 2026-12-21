@@ -45,7 +45,7 @@ describe('writePracticeFixture', () => {
     expect(
       (await deps.files.list(PROBLEMS, { recursive: true }))
         .map((entry) => entry.path)
-        .sort(),
+        .toSorted(),
     ).toEqual(
       PRACTICE_FIXTURE_SLUGS.flatMap((slug) => [
         slug,
@@ -56,7 +56,7 @@ describe('writePracticeFixture', () => {
           'reference.cpp',
           'solution.cpp',
         ].map((name) => `${slug}/${name}`),
-      ]).sort(),
+      ]).toSorted(),
     );
   });
 

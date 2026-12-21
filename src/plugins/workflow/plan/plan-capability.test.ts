@@ -122,7 +122,7 @@ function startCapability(
       .map((workflow) =>
         buildMainWorkflow(workflow, { planFold, paths: posixPaths }),
       )
-      .sort((a, b) => a.order - b.order);
+      .toSorted((a, b) => a.order - b.order);
   const flows = new Map<string, SessionFlow>(
     (options.held ?? []).map((flow) => [flow.sessionId, flow]),
   );

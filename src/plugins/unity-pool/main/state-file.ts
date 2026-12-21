@@ -72,7 +72,7 @@ function readPool(file: Fields): PoolState {
     updatedAt: requireTime(file.updatedAt, 'updatedAt'),
     clones: Object.entries(clones)
       .map(([key, clone]) => readClone(key, clone))
-      .sort((a, b) => a.number - b.number),
+      .toSorted((a, b) => a.number - b.number),
     queue: queue.map((ticket, index) =>
       readTicket(requireRecord(ticket, `queue.${index}`), `queue.${index}`),
     ),

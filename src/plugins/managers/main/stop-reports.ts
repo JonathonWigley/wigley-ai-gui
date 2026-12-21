@@ -486,8 +486,8 @@ function needsManagerOf(
   if (stop.wait === null) {
     return true;
   }
-  const { flagged, isFlagged, wakeStreak } = streak;
-  return isFlagged && wakeStreak > 0 && flagged >= wakeStreak;
+  const { flagged, isFlagged: isStreakFlagged, wakeStreak } = streak;
+  return isStreakFlagged && wakeStreak > 0 && flagged >= wakeStreak;
 }
 
 // The terminal action a stop's report names: a stop that needs the manager names its own, null printing the line for
@@ -994,8 +994,8 @@ export function createStopReports(deps: StopReportsDeps): {
       armStallTimer(workerId, heldAt);
       return;
     }
-    const running = info?.background ?? 0;
-    if (running === 0) {
+    const backgroundRunning = info?.background ?? 0;
+    if (backgroundRunning === 0) {
       void report(workerId, managerId, { how: 'idle', wait: null }, NO_TELL);
       return;
     }
@@ -1003,7 +1003,13 @@ export function createStopReports(deps: StopReportsDeps): {
     void report(
       workerId,
       managerId,
-      { how: 'stalled', minutes, running, heldAt, wakes: false },
+      {
+        how: 'stalled',
+        minutes,
+        running: backgroundRunning,
+        heldAt,
+        wakes: false,
+      },
       NO_TELL,
     );
     armStallTimer(workerId, heldAt);
@@ -1023,8 +1029,10 @@ export function createStopReports(deps: StopReportsDeps): {
 
   // What a finished turn waits on: the worker's own running work; null when there is none.
   function waitOf(workerId: string): StopWait | null {
-    const running = deps.chatSessions.get(workerId)?.background ?? 0;
-    return running > 0 ? { on: 'own-work', running } : null;
+    const backgroundRunning = deps.chatSessions.get(workerId)?.background ?? 0;
+    return backgroundRunning > 0
+      ? { on: 'own-work', running: backgroundRunning }
+      : null;
   }
 
   // A finished turn's stop, decided on the worker's flow as it stands and its manager read now: a worker unlinked while
@@ -1098,9 +1106,11 @@ export function createStopReports(deps: StopReportsDeps): {
       generations.set(workerId, (generations.get(workerId) ?? 0) + 1);
     },
     dispose() {
+      // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
       for (const workerId of [...settleWaits.keys()]) {
         dropSettleWait(workerId);
       }
+      // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
       for (const workerId of [...stallTimers.keys()]) {
         clearStallTimer(workerId);
       }

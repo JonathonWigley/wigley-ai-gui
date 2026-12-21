@@ -533,9 +533,13 @@ describe('session usage', () => {
   const ALSO_AT_2000 = usageEvent(97_000, 2_000);
   type Step = (state: UsageState) => UsageState;
   const event =
-    (sessionId: string, profileDir: string, event: UsageAgentEvent): Step =>
+    (
+      sessionId: string,
+      profileDir: string,
+      agentEvent: UsageAgentEvent,
+    ): Step =>
     (state) =>
-      withSessionUsage(state, sessionId, profileDir, event);
+      withSessionUsage(state, sessionId, profileDir, agentEvent);
   const opened =
     (sessionId: string, profileDir: string): Step =>
     (state) =>

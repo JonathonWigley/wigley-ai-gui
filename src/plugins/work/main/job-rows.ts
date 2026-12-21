@@ -95,7 +95,7 @@ export function createJobRows(data: Files, log: PluginLog): JobRows {
       // A record kept before the read finished is newer than every saved one.
       const keptEarly = records;
       records = saved;
-      for (const record of [...keptEarly].reverse()) {
+      for (const record of [...keptEarly].toReversed()) {
         records = withRecord(records, record);
       }
     } catch (error) {

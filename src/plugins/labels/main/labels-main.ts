@@ -244,7 +244,7 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
   // names it.
   const watchReply = async (paths: string[], runGeneration: number) => {
     const watchSet = ++watchSets;
-    const named = [...new Set(paths)].sort();
+    const named = [...new Set(paths)].toSorted();
     const folders: string[] = [];
     for (const path of named) {
       if (await isWatchableFolder(path)) {
@@ -281,7 +281,7 @@ export function createLabelsMain(deps: LabelsMainDeps): LabelsMain {
 
   const landReady = (reply: CriteriaReply, runGeneration: number) => {
     const { need } = reply;
-    const criteria = [...reply.criteria].sort(
+    const criteria = [...reply.criteria].toSorted(
       (a, b) =>
         distanceToCalibrate(a, need) - distanceToCalibrate(b, need) ||
         compareIds(a, b),

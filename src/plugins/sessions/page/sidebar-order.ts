@@ -90,7 +90,9 @@ export function sidebarSections<R extends OrderedRow, S extends RowClaim<R>>(
   const byNewest = (left: R, right: R) =>
     newestFirst(stampOf(left), stampOf(right));
   // A stable sort, so a tie keeps registration order.
-  const byOrder = [...sections].sort((left, right) => left.order - right.order);
+  const byOrder = [...sections].toSorted(
+    (left, right) => left.order - right.order,
+  );
   const claimedRows = new Map<S, R[]>(byOrder.map((section) => [section, []]));
   const rowsByProject = new Map<string, R[]>();
   for (const row of rows) {
@@ -136,7 +138,7 @@ export function sidebarSections<R extends OrderedRow, S extends RowClaim<R>>(
       section.reorderTopRows === true ? topRowOrders(section.id) : [];
     const claimed = nestedSection(
       section,
-      sectionRows.sort(byNewest),
+      sectionRows.toSorted(byNewest),
       folded,
       savedOrder,
     );
@@ -210,7 +212,7 @@ function placedFirst<R extends OrderedRow>(
   const placeOf = new Map(savedOrder.map((id, place) => [id, place]));
   const placed = rows
     .filter((row) => placeOf.has(row.sessionId))
-    .sort(
+    .toSorted(
       (left, right) =>
         (placeOf.get(left.sessionId) ?? 0) -
         (placeOf.get(right.sessionId) ?? 0),

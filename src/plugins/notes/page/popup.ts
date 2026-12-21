@@ -727,8 +727,8 @@ export function createNotePopup(deps: NotePopupDeps): NotePopup {
       label,
       name,
       selected,
-      drawRow: (list, _item, { label, trailing }) =>
-        parts.pickerRow(list, { picker: title, label }, trailing),
+      drawRow: (list, _item, { label: rowLabel, trailing }) =>
+        parts.pickerRow(list, { picker: title, label: rowLabel }, trailing),
       chosen: (item) => {
         render();
         chosen(item);
@@ -944,10 +944,10 @@ export function createNotePopup(deps: NotePopupDeps): NotePopup {
   // ── The sample note ───────────────────────────────────────────────────────
   // Ends a load in flight and closes the open popup, waiting for its save on
   // the real channel, then routes to `sample`; resolves null once routed, or
-  // why it did not route. `isDisposed` cancels the route.
+  // why it did not route. `isCancelled` cancels the route.
   const routeToSample = async (
     sample: NoteDraftChannel,
-    isDisposed: () => boolean,
+    isCancelled: () => boolean,
   ): Promise<string | null> => {
     if (inFlight !== null) {
       return `${inFlight} in flight`;
@@ -964,7 +964,7 @@ export function createNotePopup(deps: NotePopupDeps): NotePopup {
         return 'draft not saved';
       }
     }
-    if (isDisposed()) {
+    if (isCancelled()) {
       return 'view disposed';
     }
     if (phase !== 'closed' || inFlight !== null) {
@@ -978,12 +978,14 @@ export function createNotePopup(deps: NotePopupDeps): NotePopup {
   };
 
   const showSample = (sample: NoteDraftChannel): NoteSampleView => {
-    let isDisposed = false;
+    let isSampleDisposed = false;
     let isRouted = false;
-    const ready = routeToSample(sample, () => isDisposed).then((refusal) => {
-      isRouted = refusal === null;
-      return refusal;
-    });
+    const ready = routeToSample(sample, () => isSampleDisposed).then(
+      (refusal) => {
+        isRouted = refusal === null;
+        return refusal;
+      },
+    );
     return {
       async show(field) {
         const refusal = await ready;
@@ -991,7 +993,7 @@ export function createNotePopup(deps: NotePopupDeps): NotePopup {
           log(`note sample not shown: ${refusal}`);
           return;
         }
-        if (isDisposed) {
+        if (isSampleDisposed) {
           return;
         }
         if (phase === 'open') {
@@ -1002,10 +1004,10 @@ export function createNotePopup(deps: NotePopupDeps): NotePopup {
         }
       },
       dispose() {
-        if (isDisposed) {
+        if (isSampleDisposed) {
           return;
         }
-        isDisposed = true;
+        isSampleDisposed = true;
         if (!isRouted) {
           return;
         }

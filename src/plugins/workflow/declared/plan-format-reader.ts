@@ -47,7 +47,7 @@ function checkGroupHeading(groupHeading: unknown, reasons: string[]): void {
     return;
   }
   try {
-    new RegExp(heading.pattern);
+    RegExp(heading.pattern);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     reasons.push(`.groupHeading.pattern: does not compile: ${message}`);

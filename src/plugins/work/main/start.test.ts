@@ -1220,13 +1220,13 @@ describe('workMainPart', () => {
       { cardId: 'WRK-3', column: 'In QA', state: 'suggested' },
       { cardId: 'WRK-5', column: 'Done', state: 'done' },
     ]);
-    expect([...detailsOf(harness).all().keys()].sort()).toEqual(
+    expect([...detailsOf(harness).all().keys()].toSorted()).toEqual(
       [
         'WRK-1',
         'WRK-3',
         FIXTURE_ITEM_IDS.needsYou,
         FIXTURE_ITEM_IDS.around,
-      ].sort(),
+      ].toSorted(),
     );
     expect(badge.at(-1)).toBe(1);
     await harness.stop();

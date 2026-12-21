@@ -215,7 +215,7 @@ function handTime() {
       now += ms;
       const due = [...pending]
         .filter(([, timer]) => timer.dueAt <= now)
-        .sort(([, a], [, b]) => a.dueAt - b.dueAt);
+        .toSorted(([, a], [, b]) => a.dueAt - b.dueAt);
       for (const [handle, { run }] of due) {
         pending.delete(handle);
         run();
@@ -378,8 +378,8 @@ function startWorkflowPart(
       hooks.set(name, handler);
       return { dispose: () => hooks.delete(name) };
     },
-    contributeTools: (tools, start, options) => {
-      const contribution = { tools, start, options };
+    contributeTools: (tools, start, toolOptions) => {
+      const contribution = { tools, start, options: toolOptions };
       contributions.push(contribution);
       return {
         dispose: () => {
@@ -574,11 +574,11 @@ function startWorkflowPart(
       return (reply as { remind: boolean } | undefined)?.remind;
     },
     foldTasks: async (items: ChecklistItem[]) => {
-      const hooks = exported().selfTestHooks;
-      if (hooks === null) {
+      const selfTestHooks = exported().selfTestHooks;
+      if (selfTestHooks === null) {
         throw new Error('the part was started without selfTest');
       }
-      hooks.foldTasks('s1', items);
+      selfTestHooks.foldTasks('s1', items);
       await settled();
     },
     chatCalls,
@@ -1527,7 +1527,7 @@ describe('workflowMainPart', () => {
 
   it('stepTool_StageAddedByAPlugin_JoinsTheToolUntilDisposed', async () => {
     const workflow = startSmallAndMedium();
-    const stepsOffered = () => {
+    const stepsOfferedByWorkflow = () => {
       const definition = workflow.contributions
         .flatMap(({ tools }) => tools)
         .find((tool) => tool.name === SET_WORKFLOW_STEP_TOOL) as ToolDefinition;
@@ -1538,7 +1538,7 @@ describe('workflowMainPart', () => {
       ).properties.step.enum;
     };
     const contributionsAtStart = workflow.contributions.length;
-    expect(stepsOffered()).not.toContain('extra');
+    expect(stepsOfferedByWorkflow()).not.toContain('extra');
 
     const added = workflow.exported().addWorkflow(
       stubWorkflow({
@@ -1557,7 +1557,7 @@ describe('workflowMainPart', () => {
     );
 
     expect(workflow.contributions).toHaveLength(contributionsAtStart);
-    expect(stepsOffered()).toContain('extra');
+    expect(stepsOfferedByWorkflow()).toContain('extra');
     expect(
       workflow.contributions
         .filter(({ tools }) =>
@@ -1577,7 +1577,7 @@ describe('workflowMainPart', () => {
     expect(workflow.lastFlow()?.stage).toBe('extra');
 
     added.dispose();
-    expect(stepsOffered()).not.toContain('extra');
+    expect(stepsOfferedByWorkflow()).not.toContain('extra');
   });
 
   it('stepTool_LastReportableWorkflowDisposed_LeavesNoTool', () => {

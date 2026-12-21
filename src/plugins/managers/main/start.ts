@@ -839,11 +839,13 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
 
     // Reads the title of every row the published state holds and the host of every real manager, and forgets the rest.
     const rememberTitles = (): void => {
+      // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
       for (const rowId of [...titles.keys()]) {
         if (!isHeld(published, rowId)) {
           titles.delete(rowId);
         }
       }
+      // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
       for (const rowId of [...hosts.keys()]) {
         if (!isRealManager(rowId)) {
           hosts.delete(rowId);
@@ -964,6 +966,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         return;
       }
       const wanted = wantedBases();
+      // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
       for (const rowId of [...bases.keys()]) {
         if (!wanted.has(rowId)) {
           bases.delete(rowId);
@@ -2352,6 +2355,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           workflow.setBase(rowId, null);
         }
         bases.clear();
+        // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
         for (const fail of [...hostSessionIdWaits]) {
           fail(new Error('managers stopped'));
         }

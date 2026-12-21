@@ -20,7 +20,11 @@ function asFake(element: HTMLElement): FakeElement {
 
 // A fake kit part's element, named after the part and its arguments and
 // appended to `parent`, as every kit part appends.
-function part(parent: HTMLElement, name: string, className = ''): HTMLElement {
+function fakePart(
+  parent: HTMLElement,
+  name: string,
+  className = '',
+): HTMLElement {
   const node = new FakeElement(name);
   node.className = className;
   asFake(parent).children.push(node);
@@ -29,11 +33,11 @@ function part(parent: HTMLElement, name: string, className = ''): HTMLElement {
 
 const fakeKit = {
   el: (parent: HTMLElement, tag: string, className = '', text = '') =>
-    part(parent, `${tag}:${text}`, className),
+    fakePart(parent, `${tag}:${text}`, className),
   markdown: (parent: HTMLElement, text: string, className = '') =>
-    part(parent, `markdown:${text}`, className),
+    fakePart(parent, `markdown:${text}`, className),
   tag: (parent: HTMLElement, text: string, tone = 'neutral') =>
-    part(parent, `tag:${tone}:${text}`),
+    fakePart(parent, `tag:${tone}:${text}`),
   toggle(element: HTMLElement, id: number) {
     asFake(element).click = `toggle ${id}`;
   },
@@ -49,7 +53,9 @@ const fakeKit = {
 // title and click, indented two spaces per level below `root`'s children.
 function treeLines(root: FakeElement): string[] {
   const lines: string[] = [];
-  const pending = root.children.map((node) => ({ node, depth: 0 })).reverse();
+  const pending = root.children
+    .map((node) => ({ node, depth: 0 }))
+    .toReversed();
   while (pending.length > 0) {
     const { node, depth } = pending.pop()!;
     const line = `${'  '.repeat(depth)}${node.className} ${node.part}`;
@@ -59,7 +65,7 @@ function treeLines(root: FakeElement): string[] {
     pending.push(
       ...node.children
         .map((child) => ({ node: child, depth: depth + 1 }))
-        .reverse(),
+        .toReversed(),
     );
   }
   return lines;
@@ -209,12 +215,15 @@ describe('default mailbox layout', () => {
         '    mailbox-messages-subject div:subject 1',
       ],
     },
-  ])('messages_DrawsEachMessageAndMarker ($case)', ({ input, expected }) => {
-    const parent = new FakeElement('parent') as unknown as HTMLElement;
+  ])(
+    'messages_DrawsEachMessageAndMarker ($case)',
+    ({ input: messagesInput, expected }) => {
+      const parent = new FakeElement('parent') as unknown as HTMLElement;
 
-    const { element } = layout.messages(parent, input, fakeKit);
+      const { element } = layout.messages(parent, messagesInput, fakeKit);
 
-    expect(asFake(element).className).toBe('mailbox-messages');
-    expect(treeLines(asFake(element))).toEqual(expected);
-  });
+      expect(asFake(element).className).toBe('mailbox-messages');
+      expect(treeLines(asFake(element))).toEqual(expected);
+    },
+  );
 });

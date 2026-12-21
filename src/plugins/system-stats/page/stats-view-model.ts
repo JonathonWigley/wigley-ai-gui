@@ -47,12 +47,12 @@ export function visibleRows(
   processRows: number,
 ): { rows: VisibleRow[]; moreRows: number } {
   const compare = byColumn(sort);
-  const shown = [...rows].sort(compare).slice(0, Math.max(1, processRows));
+  const shown = [...rows].toSorted(compare).slice(0, Math.max(1, processRows));
   const visible: VisibleRow[] = [];
   for (const row of shown) {
     visible.push({ row, depth: 0, parentId: null });
     if (openIds.has(row.id)) {
-      for (const child of [...row.children].sort(compare)) {
+      for (const child of [...row.children].toSorted(compare)) {
         visible.push({ row: child, depth: 1, parentId: row.id });
       }
     }

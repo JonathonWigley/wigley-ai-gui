@@ -319,6 +319,7 @@ export function createInitiativesWatch(deps: {
     isListed = true;
     hasScanned = true;
     for (const held of [shown, unreadable]) {
+      // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
       for (const ledger of [...held.keys()]) {
         if (!isListedDomain(ledger)) {
           held.delete(ledger);
@@ -489,7 +490,11 @@ export function createInitiativesWatch(deps: {
     void showLedger(current, ledger, showRuns);
   };
 
-  const showLedger = async (current: Scan, ledger: string, run: number) => {
+  const showLedger = async (
+    current: Scan,
+    ledger: string,
+    runNumber: number,
+  ) => {
     const outcome = await readShow(current, ledger);
     if (scan !== current) {
       return;
@@ -502,7 +507,7 @@ export function createInitiativesWatch(deps: {
     if (runsAgain) {
       requestShow(current, ledger);
     }
-    showSettled(ledger, run);
+    showSettled(ledger, runNumber);
   };
 
   const onChange = (current: Scan, root: string, changedPath: string) => {

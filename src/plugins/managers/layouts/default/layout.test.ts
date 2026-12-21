@@ -35,7 +35,7 @@ function asFake(element: HTMLElement): FakeElement {
 
 // A fake kit part's element, named after the part and its arguments and
 // appended to `parent`, as every kit part appends.
-function part(parent: HTMLElement, name: string): HTMLElement {
+function fakePart(parent: HTMLElement, name: string): HTMLElement {
   const node = new FakeElement(name);
   asFake(parent).children.push(node);
   return node as unknown as HTMLElement;
@@ -43,16 +43,16 @@ function part(parent: HTMLElement, name: string): HTMLElement {
 
 const fakeParts = {
   el: (parent: HTMLElement, tag: string, className = '', text = '') => {
-    const element = part(parent, `${tag}:${text}`);
+    const element = fakePart(parent, `${tag}:${text}`);
     asFake(element).className = className;
     return element;
   },
   statusDot: (parent: HTMLElement, status: string) =>
-    part(parent, `dot:${status}`),
+    fakePart(parent, `dot:${status}`),
   tag: (parent: HTMLElement, text: string, tone = 'neutral') =>
-    part(parent, `tag:${tone}:${text}`),
+    fakePart(parent, `tag:${tone}:${text}`),
   workerChip: (parent: HTMLElement, rowId: string) =>
-    part(parent, `chip:${rowId}`),
+    fakePart(parent, `chip:${rowId}`),
   openWorker(element: HTMLElement, rowId: string) {
     asFake(element).click = `open ${rowId}`;
   },
@@ -66,7 +66,9 @@ const fakeKit = fakeParts as unknown as InitiativesKit;
 // indented two spaces per level below `root`'s children.
 function treeLines(root: FakeElement): string[] {
   const lines: string[] = [];
-  const pending = root.children.map((node) => ({ node, depth: 0 })).reverse();
+  const pending = root.children
+    .map((node) => ({ node, depth: 0 }))
+    .toReversed();
   while (pending.length > 0) {
     const { node, depth } = pending.pop()!;
     lines.push(
@@ -79,7 +81,7 @@ function treeLines(root: FakeElement): string[] {
     pending.push(
       ...node.children
         .map((child) => ({ node: child, depth: depth + 1 }))
-        .reverse(),
+        .toReversed(),
     );
   }
   return lines;

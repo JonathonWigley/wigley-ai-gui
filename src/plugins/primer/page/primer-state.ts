@@ -515,7 +515,7 @@ function entryOf(primer: OpenPrimer, entryId: string): PrimerEntry | null {
 function restorePrimer(presented: PresentedPrimer): OpenPrimer {
   const { formId, sessionId, ownerSessionId, label, ownerLabel, form, draft } =
     presented;
-  const edited = draft ?? form;
+  const shownForm = draft ?? form;
   return {
     formId,
     sessionId,
@@ -523,8 +523,8 @@ function restorePrimer(presented: PresentedPrimer): OpenPrimer {
     label,
     ownerLabel,
     primer: form,
-    feature: edited.feature,
-    entries: edited.entries,
+    feature: shownForm.feature,
+    entries: shownForm.entries,
     selectedTask: FEATURE_ROW,
     selectedItem: null,
     pane: 'tasks',

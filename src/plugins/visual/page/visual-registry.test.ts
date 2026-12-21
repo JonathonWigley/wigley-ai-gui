@@ -85,7 +85,7 @@ describe('createVisualRegistry', () => {
       const heldNames = registry
         .hosts()
         .map((host) => names.find((name) => asHtml(hosts[name]) === host));
-      expect(heldNames.sort()).toEqual(held);
+      expect(heldNames.toSorted()).toEqual(held);
     },
   );
 });

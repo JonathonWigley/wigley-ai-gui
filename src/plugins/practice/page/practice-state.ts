@@ -65,7 +65,7 @@ export function initialPracticeState(): PracticeState {
 export function sortedProblems(
   problems: readonly ProblemSummary[],
 ): ProblemSummary[] {
-  return [...problems].sort(
+  return [...problems].toSorted(
     (a, b) =>
       STATUS_ORDER[a.status] - STATUS_ORDER[b.status] ||
       DIFFICULTY_ORDER[a.difficulty] - DIFFICULTY_ORDER[b.difficulty] ||

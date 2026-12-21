@@ -260,7 +260,7 @@ function workChanged(
       ? undefined
       : shownBefore
           .slice(0, at)
-          .reverse()
+          .toReversed()
           .find((id) => shownAfter.has(id));
   return withCursor(pruned, next ?? previous ?? null);
 }
@@ -298,7 +298,7 @@ export function shownItems(work: WorkState, view: InboxViewState): WorkItem[] {
       section === 'all' || (item.state === 'open' && item.section === section)
     );
   };
-  return work.items.filter(isShown).sort(listOrder);
+  return work.items.filter(isShown).toSorted(listOrder);
 }
 
 // Whether the list mixes sections: All, or a ticket filter.

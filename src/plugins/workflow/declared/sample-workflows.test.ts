@@ -43,7 +43,7 @@ const WORKFLOWS: readonly MainWorkflow[] = IDS.map((id) =>
     planFold: NO_PLAN_FOLD,
     paths: posixPaths,
   }),
-).sort((a, b) => a.order - b.order);
+).toSorted((a, b) => a.order - b.order);
 
 const mainOf = (id: string): MainWorkflow => {
   const workflow = WORKFLOWS.find((each) => each.id === id);

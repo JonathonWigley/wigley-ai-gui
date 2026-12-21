@@ -1264,7 +1264,7 @@ function topOpenPopup(popups: readonly Popup[]): Popup | undefined {
 }
 
 function hiddenNewestFirst(popups: readonly Popup[]): Popup[] {
-  return popups.filter((popup) => !popup.isOpen).reverse();
+  return popups.filter((popup) => !popup.isOpen).toReversed();
 }
 
 // The ids of the frame's hidden popups, then of the saved hidden ones not yet

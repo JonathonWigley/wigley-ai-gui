@@ -631,7 +631,7 @@ describe('sample Large › a reported step', () => {
       }
     }
 
-    expect([...entered].sort()).toEqual([...registered].sort());
+    expect([...entered].toSorted()).toEqual([...registered].toSorted());
   });
 });
 

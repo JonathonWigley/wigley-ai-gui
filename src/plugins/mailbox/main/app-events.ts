@@ -70,7 +70,7 @@ export function startAppEvents(deps: AppEventsDeps): Disposable {
         ...deadline,
         due: Math.max(deadline.due, retryAt.get(deadline.questionId) ?? 0),
       }))
-      .sort((a, b) => a.due - b.due);
+      .toSorted((a, b) => a.due - b.due);
 
   const sendUnanswered = (deadline: QuestionDeadline): void => {
     const { questionId } = deadline;

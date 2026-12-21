@@ -533,7 +533,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
             );
     };
     const addWorkflow = (workflow: MainWorkflow): Disposable => {
-      const stages = [...workflow.stages].sort((a, b) => a.order - b.order);
+      const stages = [...workflow.stages].toSorted((a, b) => a.order - b.order);
       const added = workflows.add({ ...workflow, stages });
       if (!stages.some((stage) => stage.reportedAs !== undefined)) {
         return added;
@@ -1324,6 +1324,7 @@ export const workflowMainPart: MainPart<typeof workflowManifest> = {
         planReadLimits.clear();
         autoStart.stop();
         planCapability?.dispose();
+        // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
         for (const sessionId of [...ledgerWatches.keys()]) {
           closeLedgerWatch(sessionId);
         }

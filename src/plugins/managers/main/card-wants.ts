@@ -281,6 +281,7 @@ export function createWantsState(log: PluginLog): WantsState {
       const isClearsRenamed = renameKeys(clears, renamed, (into, from) => [
         ...new Set([...into, ...from]),
       ]);
+      // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
       for (const [card, kinds] of [...clears]) {
         removeFrom(
           clears,

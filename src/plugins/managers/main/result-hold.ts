@@ -37,7 +37,7 @@ export function unstartedFollowUps(cards: readonly Initiative[]): Initiative[] {
         (card.state === 'new' || card.state === 'routed') &&
         card.rows.length === 0,
     )
-    .sort(
+    .toSorted(
       (a, b) => rankOrder(a) - rankOrder(b) || idNumberOf(a) - idNumberOf(b),
     );
 }
@@ -65,7 +65,7 @@ export function staleCards(
   const unstarted = new Set(unstartedFollowUps(cards));
   return cards
     .filter((card) => isStale(card, now, hours) && !unstarted.has(card))
-    .sort(
+    .toSorted(
       (a, b) =>
         Date.parse(a.updated) - Date.parse(b.updated) ||
         idNumberOf(a) - idNumberOf(b),
@@ -332,11 +332,13 @@ export function createResultHold(deps: ResultHoldDeps): ResultHold {
     linksChanged() {
       const state = deps.state();
       // A worker no longer linked keeps no turn, whether or not it holds a result.
+      // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
       for (const workerRow of [...turns.keys()]) {
         if (!Object.hasOwn(state.workers, workerRow)) {
           turns.delete(workerRow);
         }
       }
+      // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: the body changes the collection while the loop runs
       for (const [workerRow, { managerRow }] of [...held]) {
         const isStillLinked =
           Object.hasOwn(state.workers, workerRow) &&

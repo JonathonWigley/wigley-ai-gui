@@ -50,7 +50,7 @@ export function createPoolWatch(deps: {
   let lastSummary = summaryOf([]);
 
   const snapshot = (): PoolSnapshot => ({
-    pools: [...pools.values()].sort((a, b) => a.pool.localeCompare(b.pool)),
+    pools: [...pools.values()].toSorted((a, b) => a.pool.localeCompare(b.pool)),
   });
 
   const publish = () => {

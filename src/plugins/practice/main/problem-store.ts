@@ -86,7 +86,7 @@ export function createProblemStore(deps: ProblemStoreDeps): ProblemStore {
       return entries
         .filter((entry) => entry.kind === 'folder')
         .map((entry) => entry.path)
-        .sort();
+        .toSorted();
     },
     async hasProblem(slug) {
       return (await files.stat(filePath(slug, 'problem.json'))) !== null;
@@ -140,7 +140,7 @@ export function createProblemStore(deps: ProblemStoreDeps): ProblemStore {
       );
       return records
         .filter((record) => record !== null)
-        .sort((a, b) => (a.time < b.time ? 1 : a.time > b.time ? -1 : 0));
+        .toSorted((a, b) => (a.time < b.time ? 1 : a.time > b.time ? -1 : 0));
     },
     async writeSubmission(slug, record) {
       const stamp = record.time.replace(/[:.]/g, '-');

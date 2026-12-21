@@ -178,9 +178,11 @@ describe('createResultCards', () => {
     async ({ cards, text, closes, events: expectedEvents, firstWritten }) => {
       const { resultCards, events } = setup({
         closes: new Map(
-          (closes ?? []).map(([id, close]): [CardId, TriesScript] => [
+          (closes ?? []).map(([id, closeScript]): [CardId, TriesScript] => [
             id,
-            'later' in close ? [NOT_YET, close.later] : [close],
+            'later' in closeScript
+              ? [NOT_YET, closeScript.later]
+              : [closeScript],
           ]),
         ),
       });

@@ -14,9 +14,9 @@ import {
   leaderTree,
 } from './leader-tree';
 
-function command(id: string, group: string): CommandInfo {
+function command(id: string, groupName: string): CommandInfo {
   const [plugin] = id.split('.');
-  return { id, plugin, label: `${id} label`, group, runsIn: 'page' };
+  return { id, plugin, label: `${id} label`, group: groupName, runsIn: 'page' };
 }
 
 const COMMANDS = {

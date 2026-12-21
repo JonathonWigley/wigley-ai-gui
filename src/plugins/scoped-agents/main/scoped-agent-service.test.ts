@@ -819,7 +819,7 @@ describe('scoped agent service', () => {
     const [firstId, secondId] = await asking;
 
     expect(firstId).not.toBe(secondId);
-    expect(part.launches.map((launch) => launch.owner).sort()).toEqual([
+    expect(part.launches.map((launch) => launch.owner).toSorted()).toEqual([
       'a',
       'b',
     ]);

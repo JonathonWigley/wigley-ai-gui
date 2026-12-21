@@ -43,12 +43,12 @@ interface CaseScript {
 }
 
 // A runner whose `clang++` call gives `compile`, and whose program call for
-// case k writes `cases[k].resultText` to the result file named in its args,
-// then gives `cases[k].result`. Each call's options land in `options`.
+// case k writes `scripts[k].resultText` to the result file named in its args,
+// then gives `scripts[k].result`. Each call's options land in `options`.
 function scriptedRunner(
   files: MemoryFiles,
   compile: ProcessResult | Error,
-  cases: CaseScript[],
+  scripts: CaseScript[],
   options: (ProcessRunOptions | undefined)[],
 ): Pick<ProcessRunner, 'run'> {
   return {
@@ -60,7 +60,7 @@ function scriptedRunner(
         }
         return compile;
       }
-      const script = cases[Number(args[1])];
+      const script = scripts[Number(args[1])];
       await files.write(args[2], script.resultText);
       return script.result;
     },
@@ -70,7 +70,7 @@ function scriptedRunner(
 // A judge over memory files holding `class Solution {};` at `CODE_PATH`.
 async function memoryJudge(
   compile: ProcessResult | Error,
-  cases: CaseScript[],
+  scripts: CaseScript[],
 ) {
   const files = createMemoryFiles();
   await files.write(CODE_PATH, 'class Solution {};');
@@ -78,7 +78,7 @@ async function memoryJudge(
   let now = 1000;
   const judge = createJudge({
     files,
-    processes: scriptedRunner(files, compile, cases, runOptions),
+    processes: scriptedRunner(files, compile, scripts, runOptions),
     paths: posixPaths,
     clock: { now: () => (now += 7) },
     settings: () => ({

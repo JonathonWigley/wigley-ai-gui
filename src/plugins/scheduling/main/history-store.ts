@@ -99,7 +99,7 @@ function isSameRun(
 }
 
 function newestFirst(entries: RunHistoryEntry[]): RunHistoryEntry[] {
-  return [...entries].sort((a, b) => b.at - a.at);
+  return [...entries].toSorted((a, b) => b.at - a.at);
 }
 
 // The entries `text` holds; throws naming the first bad entry and field.

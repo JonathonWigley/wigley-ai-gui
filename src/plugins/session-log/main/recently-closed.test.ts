@@ -167,7 +167,9 @@ describe('sampleRecentlyClosed', () => {
         isResumable,
       );
 
-      expect(rows.map((row) => row.hostSessionId)).toEqual(expected);
+      expect(rows.map((closedRow) => closedRow.hostSessionId)).toEqual(
+        expected,
+      );
     },
   );
 });

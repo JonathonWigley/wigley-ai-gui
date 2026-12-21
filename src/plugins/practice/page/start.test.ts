@@ -963,7 +963,7 @@ describe('practicePagePart', () => {
     commands.importStart({ arg: undefined });
     commands.showTab({ arg: 'solution' });
 
-    expect([...panels.keys()].sort()).toEqual([
+    expect([...panels.keys()].toSorted()).toEqual([
       'Import problems',
       'Open the solution?',
     ]);

@@ -387,6 +387,7 @@ describe('terminalMainPart', () => {
       return program.promise;
     };
     const opening = part.open('s1', 100, 30);
+    // oxlint-disable-next-line no-unmodified-loop-condition -- `resolveProgram` raises `resolves` while the loop awaits
     while (resolves === 0) {
       await Promise.resolve();
     }

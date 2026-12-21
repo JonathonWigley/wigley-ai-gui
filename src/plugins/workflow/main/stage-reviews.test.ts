@@ -162,9 +162,9 @@ function startReviews(
     onRun: (next: () => Promise<boolean>) => {
       runAction = next;
     },
-    receive: (receipt: Receipt) => {
+    receive: (received: Receipt) => {
       for (const listener of receiptListeners) {
-        listener(receipt);
+        listener(received);
       }
     },
     turnStarted: (rowId: string, turn: number) => {
