@@ -6,6 +6,8 @@ changes for the user.
 
 ## Unreleased
 
+## 1.120.2 — 2026-12-21
+
 ### Fixed
 
 - `npm test`, the self-test and drive runs hold a Mac awake while they run, so a closed MacBook on AC power no longer sleeps mid-run, stalling them for many minutes and timing tests out.
