@@ -496,7 +496,7 @@ async function stop(
     console.log(
       `Run ${runId} did not quit within ${QUIT_TIMEOUT_MS / 1000} s; terminating it`,
     );
-    for (const pid of pids.filter((pid) => isRunProcess(pid, runDir))) {
+    for (const pid of pids.filter((each) => isRunProcess(each, runDir))) {
       process.kill(pid, 'SIGTERM');
     }
     if (!(await waitForExit(pids))) {
@@ -561,11 +561,11 @@ function liveAppPids(runDir: string): number[] {
 // that is missing.
 function recordedPids(runDir: string): number[] {
   const startFile = path.join(runDir, 'start.json');
-  const start = existsSync(startFile)
+  const startRecord = existsSync(startFile)
     ? (JSON.parse(readFileSync(startFile, 'utf8')) as StartFile)
     : null;
   const drive = readDriveFile(runDir);
-  return [start?.pid, drive?.pid].filter((pid) => pid !== undefined);
+  return [startRecord?.pid, drive?.pid].filter((pid) => pid !== undefined);
 }
 
 // Whether every one of `pids` exits within the quit timeout.

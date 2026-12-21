@@ -174,13 +174,13 @@ export function describeFilesContract(current: () => FilesUnderTest): void {
 
       const entries = await files.list(at('top'), { recursive: true });
 
-      expect([...entries].sort((a, b) => a.path.localeCompare(b.path))).toEqual(
-        [
-          { path: 'a.txt', kind: 'file' },
-          { path: 'sub', kind: 'folder' },
-          { path: 'sub/b.txt', kind: 'file' },
-        ],
-      );
+      expect(
+        [...entries].toSorted((a, b) => a.path.localeCompare(b.path)),
+      ).toEqual([
+        { path: 'a.txt', kind: 'file' },
+        { path: 'sub', kind: 'folder' },
+        { path: 'sub/b.txt', kind: 'file' },
+      ]);
     });
 
     it('stat_MissingPath_Null', async () => {

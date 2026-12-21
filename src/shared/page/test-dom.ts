@@ -435,13 +435,13 @@ function collectUnder(
   isMatch: (node: FakeElement) => boolean,
 ): FakeElement[] {
   const found: FakeElement[] = [];
-  const pending = [...root.children].reverse();
+  const pending = [...root.children].toReversed();
   while (pending.length > 0) {
     const node = pending.pop()!;
     if (isMatch(node)) {
       found.push(node);
     }
-    pending.push(...[...node.children].reverse());
+    pending.push(...[...node.children].toReversed());
   }
   return found;
 }

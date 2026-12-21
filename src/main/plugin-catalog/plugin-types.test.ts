@@ -36,7 +36,7 @@ async function typesFolderFiles(): Promise<string[]> {
   return (await files.list(TYPES_FOLDER, { recursive: true }))
     .filter((entry) => entry.kind === 'file')
     .map((entry) => entry.path)
-    .sort();
+    .toSorted();
 }
 
 describe('writePluginTypes', () => {

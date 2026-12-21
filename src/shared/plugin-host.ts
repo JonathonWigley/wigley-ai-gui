@@ -228,7 +228,7 @@ function stopOrder(
       stopping.add(id);
     }
   }
-  return [...stopping].reverse();
+  return [...stopping].toReversed();
 }
 
 // Awaits the part's `dispose`, handed `stop`, disposes its registrations, then
@@ -568,7 +568,7 @@ export function startPlugins<
     async stopAll(kind: PartStop = 'quit') {
       stopAllBegan = true;
       const errors: unknown[] = [];
-      for (const id of [...started.keys()].reverse()) {
+      for (const id of [...started.keys()].toReversed()) {
         log?.('plugin-host', `stopping ${id}`);
         errors.push(...(await stopPart(id, kind, started, records, inFlight)));
       }

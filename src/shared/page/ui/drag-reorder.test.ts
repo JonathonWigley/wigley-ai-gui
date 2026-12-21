@@ -567,7 +567,7 @@ describe('createDragReorder', () => {
 
     row.steps(fx);
 
-    expect(fx.marks().sort()).toEqual([...row.marks].sort());
+    expect(fx.marks().toSorted()).toEqual([...row.marks].toSorted());
     expect(fx.drops).toEqual(row.drops);
     expect(fx.counts.started).toBe(row.started);
     expect(fx.counts.ended).toBe(row.ended);

@@ -191,7 +191,7 @@ export function createUserFolderSource(
           isReloadingPath(path) && !path.split('/').includes(PACKAGES_FOLDER),
       );
       const stamps: string[] = [];
-      for (const path of stamped.sort()) {
+      for (const path of stamped.toSorted()) {
         const modified = await pluginsFolder.modified(`${id}/${path}`);
         stamps.push(`${path}\t${modified}`);
       }
@@ -520,7 +520,7 @@ export function createUserFolderSource(
 
   return {
     loadAll: async () => {
-      const names = (await listPluginNames()).sort((a, b) =>
+      const names = (await listPluginNames()).toSorted((a, b) =>
         a.localeCompare(b),
       );
       const results: SourceLoad[] = [];

@@ -212,6 +212,7 @@ function installImageFlag(md: Md): { image: boolean } {
     ['image', true],
     ['link', false],
   ] as const) {
+    // oxlint-disable-next-line no-underscore-dangle -- markdown-it exposes a rule's function only through `__rules__` and `__find__`
     const stock = ruler.__rules__[ruler.__find__(name)].fn;
     const flagged: InlineRule = (state, silent) => {
       const outer = parsing.image;
@@ -231,6 +232,7 @@ function installImageFlag(md: Md): { image: boolean } {
 // whether its closing fence is present.
 function installClosedFlag(md: Md): void {
   const ruler = md.block.ruler;
+  // oxlint-disable-next-line no-underscore-dangle -- markdown-it exposes a rule's function only through `__rules__` and `__find__`
   const stock = ruler.__rules__[ruler.__find__('fence')].fn;
   const withClosedFlag: BlockRule = (state, startLine, endLine, silent) => {
     const isFence = stock(state, startLine, endLine, silent);
@@ -504,7 +506,7 @@ function pushBlockTokens(
   html: string,
   map: [number, number],
   requests: readonly BlockRequest[],
-  pushRequest: (request: BlockRequest) => void,
+  pushTokensOfRequest: (request: BlockRequest) => void,
 ): void {
   // Each marker's index lands at an odd place, its HTML around it.
   const parts = html.split(MARKER_EDGE);
@@ -514,7 +516,7 @@ function pushBlockTokens(
   for (let place = 1; place < parts.length; place += 2) {
     const request = requests[Number(parts[place])];
     if (request !== undefined) {
-      pushRequest(request);
+      pushTokensOfRequest(request);
     }
     const isLastHtml = place + 1 === parts.length - 1;
     if (!isLastHtml) {

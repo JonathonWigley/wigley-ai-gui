@@ -431,7 +431,7 @@ export function createSlotStore(log: Log): SlotStore {
       const slot = slots.get(id);
       return slot === undefined ? undefined : snapshotOfSlot(slot);
     },
-    ids: () => [...slots.keys()].sort(),
+    ids: () => [...slots.keys()].toSorted(),
     onWrite: (listener) => writes.add(listener),
   };
 }

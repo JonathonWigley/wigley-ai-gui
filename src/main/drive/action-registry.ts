@@ -44,7 +44,7 @@ export function createActionRegistry(): ActionRegistry {
     list: () =>
       [...actions]
         .map(([name, { description, args }]) => ({ name, description, args }))
-        .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+        .toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
     run: async (name, args) => {
       const action = actions.get(name);
       if (action === undefined) {

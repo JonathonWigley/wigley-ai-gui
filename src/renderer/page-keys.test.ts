@@ -360,7 +360,7 @@ describe('installPageKeys', () => {
     > & { altGraph: boolean }
   >;
 
-  // Installs the engine over stubbed page globals, with no binds; `press` sends a
+  // Installs the engine over stubbed page globals, with no binds; `pressKey` sends a
   // key, stopping at the listener that stops its propagation, and reports
   // whether a listener prevented its default.
   function installed(
@@ -402,7 +402,7 @@ describe('installPageKeys', () => {
       { where: () => 'page', onChanged: () => ({ dispose: () => {} }) },
       platformKeys,
     );
-    const press = (key: string, pressed: PressedEvent = {}) => {
+    const pressKey = (key: string, pressed: PressedEvent = {}) => {
       let isPrevented = false;
       let isStopped = false;
       const { altGraph = false, ...held } = pressed;
@@ -432,7 +432,7 @@ describe('installPageKeys', () => {
       }
       return isPrevented;
     };
-    return { engine, press, runs, logs };
+    return { engine, pressKey, runs, logs };
   }
 
   // A capture armed on `engine`, recording what it hears.
@@ -446,29 +446,29 @@ describe('installPageKeys', () => {
   }
 
   it('setBinds_FirstCall_KeysStartFiring', () => {
-    const { engine, press, runs } = installed();
+    const { engine, pressKey, runs } = installed();
 
-    press('x');
+    pressKey('x');
     expect(runs).toEqual([]);
 
     engine.setBinds(
       [{ keys: ['x'], scope: 'any', command: 'p.x' }],
       TIMEOUT_MS,
     );
-    press('x');
+    pressKey('x');
     vi.unstubAllGlobals();
 
     expect(runs).toEqual([['p.x', undefined, {}]]);
   });
 
   it('runBind_Arg_PassesItToTheRun', () => {
-    const { engine, press, runs, logs } = installed();
+    const { engine, pressKey, runs, logs } = installed();
     engine.setBinds(
       [{ keys: ['1'], scope: 'any', command: 'forms.choose', arg: 1 }],
       TIMEOUT_MS,
     );
 
-    press('1');
+    pressKey('1');
     vi.unstubAllGlobals();
 
     expect(runs).toEqual([['forms.choose', 1, {}]]);
@@ -476,13 +476,13 @@ describe('installPageKeys', () => {
   });
 
   it('runBind_RuntimeCommandGone_LogsAndRunsNothing', () => {
-    const { engine, press, runs, logs } = installed(false);
+    const { engine, pressKey, runs, logs } = installed(false);
     engine.setBinds(
       [{ keys: ['r'], scope: 'any', command: 'r.gone' }],
       TIMEOUT_MS,
     );
 
-    press('r');
+    pressKey('r');
     vi.unstubAllGlobals();
 
     expect(runs).toEqual([]);
@@ -496,7 +496,7 @@ describe('installPageKeys', () => {
   ])(
     'capture_Armed_TakesTheNextKeyAheadOfBindsAndRunsNothing %s %j',
     (key, code, held, keys) => {
-      const { engine, press, runs } = installed();
+      const { engine, pressKey, runs } = installed();
       engine.setBinds(
         [
           { keys: ['x'], scope: 'any', command: 'p.x' },
@@ -507,12 +507,12 @@ describe('installPageKeys', () => {
       );
       const { heard } = armed(engine);
 
-      const isPrevented = press(key, { code, ...held });
+      const isPrevented = pressKey(key, { code, ...held });
 
       expect(heard).toEqual([keys]);
       expect(runs).toEqual([]);
       expect(isPrevented).toBe(true);
-      press(key, { code, ...held });
+      pressKey(key, { code, ...held });
       vi.unstubAllGlobals();
       expect(heard).toEqual([keys]);
       expect(runs).toHaveLength(1);
@@ -520,20 +520,20 @@ describe('installPageKeys', () => {
   );
 
   it('capture_ArmedOverAPendingSequence_TheKeyJoinsNoSequence', () => {
-    const { engine, press, runs } = installed();
+    const { engine, pressKey, runs } = installed();
     engine.setBinds(
       [{ keys: ['g', 'g'], scope: 'any', command: 'p.top' }],
       TIMEOUT_MS,
     );
-    press('g', { code: 'KeyG' });
+    pressKey('g', { code: 'KeyG' });
     const { heard } = armed(engine);
 
-    press('g', { code: 'KeyG' });
+    pressKey('g', { code: 'KeyG' });
     expect(heard).toEqual(['g']);
     expect(runs).toEqual([]);
 
-    press('g', { code: 'KeyG' });
-    press('g', { code: 'KeyG' });
+    pressKey('g', { code: 'KeyG' });
+    pressKey('g', { code: 'KeyG' });
     vi.unstubAllGlobals();
 
     expect(runs).toEqual([['p.top', undefined, {}]]);
@@ -543,28 +543,28 @@ describe('installPageKeys', () => {
     ['Shift', { code: 'ShiftLeft', shiftKey: true }],
     ['Dead', { code: 'Backquote' }],
   ])('capture_NotAKey_WaitsForTheNext %s', (key, pressed) => {
-    const { engine, press } = installed();
+    const { engine, pressKey } = installed();
     const { heard } = armed(engine);
 
-    const isPrevented = press(key, pressed);
+    const isPrevented = pressKey(key, pressed);
     expect(heard).toEqual([]);
     expect(isPrevented).toBe(false);
 
-    press('t', { code: 'KeyT' });
+    pressKey('t', { code: 'KeyT' });
     vi.unstubAllGlobals();
 
     expect(heard).toEqual(['t']);
   });
 
   it('capture_Escape_CancelsAndIsNotCaptured', () => {
-    const { engine, press, runs } = installed();
+    const { engine, pressKey, runs } = installed();
     engine.setBinds(
       [{ keys: ['Escape'], scope: 'any', command: 'p.esc' }],
       TIMEOUT_MS,
     );
     const { heard } = armed(engine);
 
-    const isPrevented = press('Escape', { code: 'Escape' });
+    const isPrevented = pressKey('Escape', { code: 'Escape' });
     vi.unstubAllGlobals();
 
     expect(heard).toEqual(['cancel']);
@@ -573,11 +573,11 @@ describe('installPageKeys', () => {
   });
 
   it('capture_ArmedAgain_CancelsTheFirst', () => {
-    const { engine, press } = installed();
+    const { engine, pressKey } = installed();
     const first = armed(engine);
     const second = armed(engine);
 
-    press('t', { code: 'KeyT' });
+    pressKey('t', { code: 'KeyT' });
     vi.unstubAllGlobals();
 
     expect(first.heard).toEqual(['cancel']);
@@ -585,7 +585,7 @@ describe('installPageKeys', () => {
   });
 
   it('capture_ArmedInTheReplacedOnesCancel_TheLastArmedTakesTheKey', () => {
-    const { engine, press } = installed();
+    const { engine, pressKey } = installed();
     const heard: string[] = [];
     engine.capture(
       (keys) => heard.push(`first ${keys}`),
@@ -602,7 +602,7 @@ describe('installPageKeys', () => {
       () => heard.push('second cancel'),
     );
 
-    press('t', { code: 'KeyT' });
+    pressKey('t', { code: 'KeyT' });
     vi.unstubAllGlobals();
 
     expect(heard).toEqual(['first cancel', 'second cancel', 'third t']);
@@ -612,7 +612,7 @@ describe('installPageKeys', () => {
     ['x', 'KeyX'],
     ['Escape', 'Escape'],
   ])('capture_AutoRepeat_SwallowedAndStaysArmed %s', (key, code) => {
-    const { engine, press, runs } = installed();
+    const { engine, pressKey, runs } = installed();
     engine.setBinds(
       [
         { keys: ['x'], scope: 'any', command: 'p.x' },
@@ -622,19 +622,19 @@ describe('installPageKeys', () => {
     );
     const { heard } = armed(engine);
 
-    const isPrevented = press(key, { code, repeat: true });
+    const isPrevented = pressKey(key, { code, repeat: true });
     expect(heard).toEqual([]);
     expect(runs).toEqual([]);
     expect(isPrevented).toBe(true);
 
-    press('t', { code: 'KeyT' });
+    pressKey('t', { code: 'KeyT' });
     vi.unstubAllGlobals();
 
     expect(heard).toEqual(['t']);
   });
 
   it('capture_Disposed_DisarmsWithNoCallback', () => {
-    const { engine, press, runs } = installed();
+    const { engine, pressKey, runs } = installed();
     engine.setBinds(
       [{ keys: ['x'], scope: 'any', command: 'p.x' }],
       TIMEOUT_MS,
@@ -642,7 +642,7 @@ describe('installPageKeys', () => {
     const { heard, handle } = armed(engine);
 
     handle.dispose();
-    press('x', { code: 'KeyX' });
+    pressKey('x', { code: 'KeyX' });
     vi.unstubAllGlobals();
 
     expect(heard).toEqual([]);
@@ -650,7 +650,7 @@ describe('installPageKeys', () => {
   });
 
   it('capture_CallbackArmsAgain_NextKeyReachesTheNewCapture', () => {
-    const { engine, press } = installed();
+    const { engine, pressKey } = installed();
     const heard: string[] = [];
     engine.capture(
       (keys) => {
@@ -663,21 +663,21 @@ describe('installPageKeys', () => {
       () => heard.push('first cancel'),
     );
 
-    press('t', { code: 'KeyT' });
-    press('<', { code: 'Comma', shiftKey: true });
+    pressKey('t', { code: 'KeyT' });
+    pressKey('<', { code: 'Comma', shiftKey: true });
     vi.unstubAllGlobals();
 
     expect(heard).toEqual(['first t', 'second <lt>']);
   });
 
   it('capture_EditorTakesTheChord_CaptureStillTakesIt', () => {
-    const { engine, press } = installed(true, {
+    const { engine, pressKey } = installed(true, {
       takesChordKey: () => true,
       contains: () => true,
     });
     const { heard } = armed(engine);
 
-    press('n', { code: 'KeyN', ctrlKey: true });
+    pressKey('n', { code: 'KeyN', ctrlKey: true });
     vi.unstubAllGlobals();
 
     expect(heard).toEqual(['<C-n>']);
@@ -689,20 +689,25 @@ describe('installPageKeys', () => {
   ];
 
   it('keydown_AltGrTyping_RunsTheCharacterBindNotTheChord', () => {
-    const { engine, press, runs } = installed(true, {}, PC_KEYS);
+    const { engine, pressKey, runs } = installed(true, {}, PC_KEYS);
     engine.setBinds(altGraphBinds, TIMEOUT_MS);
 
-    press('@', { code: 'KeyQ', ctrlKey: true, altKey: true, altGraph: true });
+    pressKey('@', {
+      code: 'KeyQ',
+      ctrlKey: true,
+      altKey: true,
+      altGraph: true,
+    });
     vi.unstubAllGlobals();
 
     expect(runs.map(([command]) => command)).toEqual(['p.at']);
   });
 
   it('keydown_CtrlAltWithoutAltGr_RunsTheChord', () => {
-    const { engine, press, runs } = installed(true, {}, PC_KEYS);
+    const { engine, pressKey, runs } = installed(true, {}, PC_KEYS);
     engine.setBinds(altGraphBinds, TIMEOUT_MS);
 
-    press('q', { code: 'KeyQ', ctrlKey: true, altKey: true });
+    pressKey('q', { code: 'KeyQ', ctrlKey: true, altKey: true });
     vi.unstubAllGlobals();
 
     expect(runs.map(([command]) => command)).toEqual(['p.chord']);

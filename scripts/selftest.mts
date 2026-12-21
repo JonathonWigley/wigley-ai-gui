@@ -49,11 +49,11 @@ try {
   process.exitCode = 1;
 }
 
-// Spawns the self-test and releases `startLock` once `mayReleaseStartLock`
+// Spawns the self-test and releases `heldStartLock` once `mayReleaseStartLock`
 // holds for the page loads its lines report, or when it closes or fails to
 // start. `filterEnv` joins the self-test's environment.
 function runSelfTest(
-  startLock: StartLock,
+  heldStartLock: StartLock,
   filterEnv: Record<string, string>,
 ): void {
   const isWindows = process.platform === 'win32';
@@ -89,12 +89,12 @@ function runSelfTest(
     if (firstLoadAt === null) {
       firstLoadAt = Date.now();
       reloadWait = setTimeout(
-        () => startLock.release(),
+        () => heldStartLock.release(),
         STARTUP_RELOAD_WAIT_MS,
       );
     }
     if (mayReleaseStartLock(load, Date.now() - firstLoadAt)) {
-      startLock.release();
+      heldStartLock.release();
     }
   };
   for (const stream of [child.stdout, child.stderr]) {
@@ -111,14 +111,14 @@ function runSelfTest(
   }
   child.on('error', (error) => {
     clearTimeout(reloadWait);
-    startLock.release();
+    heldStartLock.release();
     removeSessionsRoot();
     console.error(`Could not start ${forge}: ${error.message}`);
     process.exitCode = 1;
   });
   child.on('close', () => {
     clearTimeout(reloadWait);
-    startLock.release();
+    heldStartLock.release();
     removeSessionsRoot();
     process.exitCode = hasPassed ? 0 : 1;
   });

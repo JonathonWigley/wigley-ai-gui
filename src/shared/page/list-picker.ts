@@ -169,16 +169,16 @@ export function createListPicker(deps: ListPickerDeps): ListPicker {
     return drawn;
   };
 
-  // Draws a heading titled `title`, appended to the list.
-  const drawHeading = (title: string): DrawnPickerRow => {
+  // Draws a heading titled `headingTitle`, appended to the list.
+  const drawHeading = (headingTitle: string): DrawnPickerRow => {
     const heading = element('li', 'ui-picker-heading');
     heading.addEventListener('mousedown', (event) => event.preventDefault());
     list.append(heading);
-    const drawn = request?.drawHeadingIn(heading, title) ?? null;
+    const drawn = request?.drawHeadingIn(heading, headingTitle) ?? null;
     if (drawn !== null) {
       return drawn;
     }
-    heading.textContent = title;
+    heading.textContent = headingTitle;
     return { element: heading, dispose: NO_DISPOSE };
   };
 
@@ -300,8 +300,8 @@ export function createListPicker(deps: ListPickerDeps): ListPicker {
         drawRowAt: (parent, index, input) =>
           next.drawRow?.(parent, next.items[index], input) ?? null,
         sectionAt: (index) => next.section?.(next.items[index]) ?? null,
-        drawHeadingIn: (parent, title) =>
-          next.drawHeading?.(parent, title) ?? null,
+        drawHeadingIn: (parent, headingTitle) =>
+          next.drawHeading?.(parent, headingTitle) ?? null,
       };
       state = openPicker(
         next.items.map(next.label),

@@ -220,8 +220,8 @@ export function createPageApi(
       },
       bind: pluginCommands.bind,
       keysFor: liveKeysFor(config),
-      anchor: (element, command, options) =>
-        track(deps.anchors.anchor(element, command, options)),
+      anchor: (target, command, options) =>
+        track(deps.anchors.anchor(target, command, options)),
       where: () => deps.boxFocus.where(),
       onWhereChanged: (listener) => track(deps.boxFocus.onChanged(listener)),
       setHintsShown: (shown) => track(deps.anchors.holdShown(shown)),
@@ -518,8 +518,8 @@ function pluginAreas(
   const tracked = <Options extends ContributeOptions>(area: {
     contribute(element: HTMLElement, options?: Options): Disposable;
   }) => ({
-    contribute: (element: HTMLElement, options?: Options) =>
-      registrations.track(area.contribute(element, options)),
+    contribute: (target: HTMLElement, options?: Options) =>
+      registrations.track(area.contribute(target, options)),
   });
   return {
     titleBar: tracked(areas.titleBar),

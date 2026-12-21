@@ -951,7 +951,7 @@ function layerOf(file: string, layers: Layers): string | undefined {
   }
   return Object.keys(layers)
     .filter((layer) => file === layer || file.startsWith(`${layer}/`))
-    .sort((a, b) => b.length - a.length)[0];
+    .toSorted((a, b) => b.length - a.length)[0];
 }
 
 // An extensionless import of a single-file layer (a composition root) names that file.

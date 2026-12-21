@@ -380,7 +380,7 @@ function insertionsMovedPastChips(
 }
 
 function mergedSpans(spans: Span[]): Span[] {
-  const sorted = [...spans].sort((a, b) => a.from - b.from);
+  const sorted = [...spans].toSorted((a, b) => a.from - b.from);
   const merged: Span[] = [];
   for (const span of sorted) {
     const last = merged.at(-1);

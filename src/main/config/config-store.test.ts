@@ -105,18 +105,18 @@ function resolveTheme(
       throw new ThemeError(file, errorText(error));
     }
   });
-  const user = parsed.find((theme) => theme.json.name === name);
+  const user = parsed.find((candidate) => candidate.json.name === name);
   if (user !== undefined) {
     if (user.json.broken) {
       throw new ThemeError(user.file, 'broken');
     }
     return checked(theme(name, user.file), user.file);
   }
-  const builtIn = builtIns.find(
+  const builtInJson = builtIns.find(
     (candidate) => (candidate as { name: string }).name === name,
   ) as { name: string; broken?: boolean } | undefined;
-  if (builtIn !== undefined) {
-    if (builtIn.broken) {
+  if (builtInJson !== undefined) {
+    if (builtInJson.broken) {
       throw new ThemeError(`built-in ${name}`, 'broken');
     }
     return checked(theme(name, 'built-in'), `built-in theme ${name}`);

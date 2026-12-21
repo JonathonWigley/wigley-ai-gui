@@ -22,8 +22,8 @@ function isSubsequence(query: string, text: string): boolean {
 
 // In-order subsequence over lower-cased text, input order kept.
 const matcher: FuzzyMatcher = {
-  rank: (items, query, tiersOf) =>
-    items.filter((item) =>
+  rank: (candidates, query, tiersOf) =>
+    candidates.filter((item) =>
       tiersOf(item).some((tier) =>
         tier.some((text) => isSubsequence(query, text)),
       ),
@@ -131,7 +131,7 @@ describe('prefixMatch', () => {
       ...matcher,
       rank: (ranked, _query, tiersOf) => {
         tiersSeen.push(...ranked.map(tiersOf));
-        return [...ranked].reverse();
+        return [...ranked].toReversed();
       },
     };
     const aliased = [

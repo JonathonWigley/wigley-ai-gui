@@ -27,11 +27,11 @@ beforeEach(() => {
 function start(
   folder: Files = files,
   layoutTypes = LAYOUT_TYPES,
-  defaultFolder: Files | null = null,
+  defaultsFolder: Files | null = null,
 ): Promise<LayoutRegistry> {
   return startLayoutRegistry({
     folder,
-    defaultFolder,
+    defaultFolder: defaultsFolder,
     send: (set) => sent.push(set),
     log: (source, message) => logLines.push(`[${source}] ${message}`),
     logSource: 'demo',
@@ -95,7 +95,7 @@ function changesIn(previous: LayoutSet, next: LayoutSet): string[] {
       changes.push(`${layout.name} left`);
     }
   }
-  return changes.sort();
+  return changes.toSorted();
 }
 
 // The changes each set in `sets` makes to the one before it, the first to

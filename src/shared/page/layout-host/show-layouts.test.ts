@@ -460,9 +460,9 @@ describe('createPageLayouts', () => {
   ])(
     'a show failing after its dispose logs nothing ($row)',
     async ({ fail }) => {
-      const script = Promise.withResolvers<unknown>();
+      const layoutScript = Promise.withResolvers<unknown>();
       const page = pageLayoutsWith(
-        () => script.promise,
+        () => layoutScript.promise,
         new Error('head gone'),
       );
       const show = showing(page, 'mine');
@@ -470,7 +470,7 @@ describe('createPageLayouts', () => {
       await settle();
 
       show.dispose();
-      fail({ show, script });
+      fail({ show, script: layoutScript });
       await settle();
 
       expect(page.logLines).toEqual([]);

@@ -459,7 +459,7 @@ describe('createSplit drawing', () => {
       const { split } = splitWithHandle(saved, { axis, sizedPane });
       const root = asFakeElement(split.element);
 
-      expect([...root.classes].sort()).toEqual(classes);
+      expect([...root.classes].toSorted()).toEqual(classes);
       expect(Object.fromEntries(root.properties)).toEqual({
         '--ui-split-end-min': '200px',
         [variable]: '300',

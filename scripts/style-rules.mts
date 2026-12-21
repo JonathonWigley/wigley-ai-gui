@@ -266,7 +266,7 @@ function valueMatches(
   if (isForbiddenBackdropFilter) {
     matches.push({ index: -1, rule: 'backdrop-filter', match: property });
   }
-  return matches.sort((a, b) => a.index - b.index);
+  return matches.toSorted((a, b) => a.index - b.index);
 }
 
 function newlinesIn(text: string, start: number, end: number): number {
@@ -436,7 +436,7 @@ export function inlineStyleViolations(
       }
     }
     // Pushed in reverse so they pop in source order.
-    pending.push(...[...node.getChildren(sourceFile)].reverse());
+    pending.push(...[...node.getChildren(sourceFile)].toReversed());
   }
   return violations;
 }

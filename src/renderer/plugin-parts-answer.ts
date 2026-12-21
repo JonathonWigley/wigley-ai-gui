@@ -203,7 +203,7 @@ async function answerPluginParts(
 
 // The ids of `startedBefore` that left `started`, newest first.
 function stoppedSince(startedBefore: readonly string[], host: PageHost) {
-  return startedBefore.filter((each) => !host.started.has(each)).reverse();
+  return startedBefore.filter((each) => !host.started.has(each)).toReversed();
 }
 
 function servedEntry(

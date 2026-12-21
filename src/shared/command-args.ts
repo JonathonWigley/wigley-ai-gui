@@ -71,7 +71,7 @@ export function commandArgLabel(arg: CommandArg): string {
     return String(arg);
   }
   return Object.entries(arg)
-    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .toSorted(([a], [b]) => (a < b ? -1 : 1))
     .map(([field, value]) => `${field} ${value}`)
     .join(', ');
 }
@@ -84,7 +84,7 @@ export function commandTarget(id: CommandId, arg: unknown): string {
   }
   const printed = isJsonObject(arg)
     ? Object.fromEntries(
-        Object.entries(arg).sort(([a], [b]) => (a < b ? -1 : 1)),
+        Object.entries(arg).toSorted(([a], [b]) => (a < b ? -1 : 1)),
       )
     : arg;
   return `${id} ${JSON.stringify(printed)}`;

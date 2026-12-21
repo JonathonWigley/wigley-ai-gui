@@ -878,13 +878,16 @@ describe('findingCard', () => {
       }),
     );
 
-    const edit = only(blockOf(root, 'changes'), 'ui-finding-card-edit');
-    const lines = findAll(edit, 'ui-finding-card-exact-line');
+    const editBlock = only(blockOf(root, 'changes'), 'ui-finding-card-edit');
+    const lines = findAll(editBlock, 'ui-finding-card-exact-line');
     expect(lines.map((line) => [line.className, line.textContent])).toEqual([
       ['ui-finding-card-exact-line is-del', '-x y\n'],
       ['ui-finding-card-exact-line is-add', '+x z\n'],
     ]);
-    expect(texts(findAll(edit, 'ui-finding-card-word'))).toEqual(['y', 'z']);
+    expect(texts(findAll(editBlock, 'ui-finding-card-word'))).toEqual([
+      'y',
+      'z',
+    ]);
   });
 
   it('largeFold_HoldsEachExactEditUnderItsPlacesCount', () => {

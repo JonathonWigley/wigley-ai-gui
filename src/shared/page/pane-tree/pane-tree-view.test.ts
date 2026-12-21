@@ -346,7 +346,7 @@ describe('createPaneTreeView divider limits', () => {
       name: 'a nudge',
       act: (view: PaneTreeView) => {
         outerSplit(view, 1504);
-        for (let press = 0; press < 20; press++) {
+        for (let nudgeCount = 0; nudgeCount < 20; nudgeCount++) {
           view.outer.resize.nudge('right');
         }
       },

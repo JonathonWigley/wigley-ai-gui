@@ -49,7 +49,7 @@ function arrangeBySuggestion(
   const groups: ActivityGroups = { top: [], bottom: [] };
   let lastKey: string | undefined;
   let current: string[] = [];
-  for (const mode of [...modes].sort(bySuggestion)) {
+  for (const mode of [...modes].toSorted(bySuggestion)) {
     const key = suggestedGroupKey(mode.place);
     if (key !== lastKey) {
       current = [];
@@ -82,7 +82,7 @@ function arrangeByGroups(
   }
   const unlisted = modes
     .filter((mode) => !placed.has(mode.id))
-    .sort(bySuggestion)
+    .toSorted(bySuggestion)
     .map((mode) => mode.id);
   if (unlisted.length > 0) {
     groups.top.push(unlisted);

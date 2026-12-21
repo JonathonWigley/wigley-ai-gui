@@ -114,7 +114,7 @@ export function canonicalAccelerator(accelerator: string): string {
     return ALIASES[lower] ?? lower;
   });
   const key = parts[parts.length - 1];
-  const modifiers = [...new Set(parts.slice(0, -1))].sort();
+  const modifiers = [...new Set(parts.slice(0, -1))].toSorted();
   return [...modifiers, key].join('+');
 }
 

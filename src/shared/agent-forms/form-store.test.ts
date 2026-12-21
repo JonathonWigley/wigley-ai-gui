@@ -64,7 +64,7 @@ async function formFiles(): Promise<string[]> {
   return (await files.list(formsDir))
     .map((entry) => entry.path)
     .filter((name) => name.endsWith('.json'))
-    .sort();
+    .toSorted();
 }
 
 async function savedForm(id: string): Promise<SavedAgentForm> {
@@ -1218,7 +1218,7 @@ describe('createFolderFormStore', () => {
       (await files.list(formsDir))
         .map((entry) => entry.path)
         .filter((name) => name.endsWith('.tmp'))
-        .sort(),
+        .toSorted(),
     ).toEqual(['.fresh.json.0000abcd.tmp', 'fresh.json.tmp']);
   });
 

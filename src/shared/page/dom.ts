@@ -91,10 +91,10 @@ const NON_TEXT_INPUT_TYPES = new Set([
   'submit',
 ]);
 
-// Whether `element` is a field the user types in: a text-taking input, a
+// Whether `target` is a field the user types in: a text-taking input, a
 // textarea, or contenteditable content such as an editor.
-export function holdsTextEntry(element: Element | null): boolean {
-  const field = element as HTMLElement | null;
+export function holdsTextEntry(target: Element | null): boolean {
+  const field = target as HTMLElement | null;
   const isTextInput =
     field?.tagName === 'INPUT' &&
     !NON_TEXT_INPUT_TYPES.has((field as HTMLInputElement).type);

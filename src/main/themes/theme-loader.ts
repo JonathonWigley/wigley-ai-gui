@@ -317,7 +317,7 @@ function mergeSet(
   key: 'tokens' | 'reduced',
 ): Map<string, SetValue> {
   const merged = new Map<string, SetValue>();
-  for (const source of [...chain].reverse()) {
+  for (const source of [...chain].toReversed()) {
     for (const [token, value] of Object.entries(optionalObject(source, key))) {
       merged.set(token, { value, file: source.file });
     }
@@ -327,7 +327,7 @@ function mergeSet(
 
 function mergePalette(chain: readonly ThemeSource[]): Map<string, string> {
   const palette = new Map<string, string>();
-  for (const source of [...chain].reverse()) {
+  for (const source of [...chain].toReversed()) {
     for (const [name, colour] of Object.entries(
       optionalObject(source, 'palette'),
     )) {
@@ -560,7 +560,7 @@ function findAliasCycle(
         continue;
       }
       path.push(token);
-      for (const target of [...(references.get(token) ?? [])].reverse()) {
+      for (const target of [...(references.get(token) ?? [])].toReversed()) {
         pending.push({ token: target, depth: depth + 1 });
       }
     }

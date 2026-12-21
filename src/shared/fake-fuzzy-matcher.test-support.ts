@@ -23,7 +23,7 @@ export const fakeFuzzyMatcher: FuzzyMatcher = {
     return items
       .map((item) => ({ item, tier: firstTier(item) }))
       .filter(({ tier }) => tier !== -1)
-      .sort((a, b) => a.tier - b.tier)
+      .toSorted((a, b) => a.tier - b.tier)
       .map(({ item }) => item);
   },
   matches: isSubsequence,

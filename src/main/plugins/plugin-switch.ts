@@ -924,7 +924,7 @@ export function createPluginSwitch(deps: PluginSwitchDeps): PluginSwitch {
     const handledOrder = dependencyOrder(
       [...handled.values()].map((entry) => entry.manifest),
     ).map((manifest) => manifest.id);
-    const removed = handledOrder.filter((id) => !byId.has(id)).reverse();
+    const removed = handledOrder.filter((id) => !byId.has(id)).toReversed();
     const reloadedEntries = entries.filter((entry) => {
       const before = handled.get(idOf(entry));
       return before !== undefined && before !== entry;
@@ -938,7 +938,7 @@ export function createPluginSwitch(deps: PluginSwitchDeps): PluginSwitch {
       const index = order.indexOf(idOf(entry));
       return index === -1 ? order.length : index;
     };
-    const reloaded = [...reloadedEntries].sort(
+    const reloaded = [...reloadedEntries].toSorted(
       (a, b) => startIndex(a) - startIndex(b),
     );
     for (const next of reloaded) {
@@ -1055,7 +1055,7 @@ export function createPluginSwitch(deps: PluginSwitchDeps): PluginSwitch {
   // Stops each of `ids` that main has started, last first; a stop that throws
   // is logged.
   const stopStarted = async (ids: readonly string[]) => {
-    for (const id of [...ids].reverse()) {
+    for (const id of [...ids].toReversed()) {
       if (!main.started.has(id)) {
         continue;
       }

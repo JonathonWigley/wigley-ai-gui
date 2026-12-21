@@ -930,10 +930,10 @@ export function mountShell(
       BAR_NAMES.find((name) => mounted[name].element.contains(node)) ?? null,
     setLayout(next) {
       replaceLayout(next);
-      const mounted = generation;
+      const mountedGeneration = generation;
       return {
         dispose() {
-          if (generation === mounted) {
+          if (generation === mountedGeneration) {
             replaceLayout(initialLayout);
           }
         },

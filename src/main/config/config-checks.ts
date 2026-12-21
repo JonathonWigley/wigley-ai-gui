@@ -341,7 +341,7 @@ export async function readUserThemes(
     .filter((entry) => entry.kind === 'file' && entry.path.endsWith('.json'))
     .filter((entry) => !entry.path.includes('/'))
     .map((entry) => `${THEMES_FOLDER}/${entry.path}`)
-    .sort();
+    .toSorted();
   const texts: ThemeFileText[] = [];
   const problems: ConfigProblem[] = [];
   for (const file of names) {
@@ -368,7 +368,7 @@ export function themeNames(
   );
   const names = [
     ...builtIn,
-    ...user.filter((name) => name !== null).sort(),
+    ...user.filter((name) => name !== null).toSorted(),
   ].filter((name) => name !== null);
   return [...new Set(names)];
 }

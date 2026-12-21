@@ -41,7 +41,7 @@ interface Shown {
 function orderedIds(builtIns: Candidates, users: Candidates): string[] {
   const userOnly = [...users.keys()]
     .filter((id) => !builtIns.has(id))
-    .sort((a, b) => a.localeCompare(b));
+    .toSorted((a, b) => a.localeCompare(b));
   return [...builtIns.keys(), ...userOnly];
 }
 

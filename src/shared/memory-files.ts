@@ -128,7 +128,7 @@ export function createMemoryFiles(clock?: Clock): MemoryFiles {
     for (const file of atOrUnder(contents.keys(), target)) {
       addAncestorsUnder(file);
     }
-    return [...folders].sort();
+    return [...folders].toSorted();
   };
 
   const removeKey = (target: string) => {

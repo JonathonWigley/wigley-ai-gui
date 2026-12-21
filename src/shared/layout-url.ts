@@ -39,7 +39,7 @@ export function layoutFilePath(
   if (parsed === null) {
     return null;
   }
-  const [encodedName, revision, ...encodedPath] = parsed.pathname
+  const [encodedName, revision, ...encodedSegments] = parsed.pathname
     .slice(1)
     .split('/');
   if (!isRevisionSegment(revision)) {
@@ -47,7 +47,7 @@ export function layoutFilePath(
   }
   const owner = plainSegment(parsed.hostname);
   const name = plainSegment(decodedSegment(encodedName));
-  const pathSegments = decodedPathSegments(encodedPath);
+  const pathSegments = decodedPathSegments(encodedSegments);
   if (owner === null || name === null || pathSegments === null) {
     return null;
   }

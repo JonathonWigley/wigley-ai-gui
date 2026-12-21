@@ -373,13 +373,13 @@ function readSectionEntries(
     const bound = headings[position + 1] ?? lines.length;
     const end = lastNonBlank(lines, start, bound);
     const heading = unstrike(lines[start].slice(3).trim());
-    const bodyLines = withoutLeadingBlanks(lines.slice(start + 1, end + 1));
+    const entryBody = withoutLeadingBlanks(lines.slice(start + 1, end + 1));
     const contentsEntry =
       contents?.entries.find((entry) =>
         isSameTitle(entry.fields.title, heading.text),
       ) ?? null;
     const firstBodyLine =
-      bodyLines
+      entryBody
         .map((line) => line.trim())
         .find((line) => line !== '' && !line.startsWith('#')) ?? '';
     return {
@@ -387,7 +387,7 @@ function readSectionEntries(
         title: heading.text,
         oneLine: contentsEntry?.fields.oneLine ?? '',
         tags: contentsEntry?.fields.tags ?? [],
-        body: bodyLines.join('\n'),
+        body: entryBody.join('\n'),
         line: start + 1,
         endLine: end + 1,
         done: heading.struck || startsWithShipped(firstBodyLine),
@@ -563,7 +563,7 @@ function applySplices(lines: string[], splices: Splice[]): string[] {
   const result = [...lines];
   const ordered = splices
     .map((splice, order) => ({ splice, order }))
-    .sort((a, b) => b.splice.at - a.splice.at || b.order - a.order);
+    .toSorted((a, b) => b.splice.at - a.splice.at || b.order - a.order);
   for (const { splice } of ordered) {
     result.splice(splice.at, splice.remove, ...splice.insert);
   }

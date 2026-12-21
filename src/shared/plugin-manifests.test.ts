@@ -1230,7 +1230,10 @@ describe('pluginSettingInfo', () => {
       }),
     ]);
 
-    expect(Object.keys(infos).sort()).toEqual(['p.fonts.ui', 'p.window.width']);
+    expect(Object.keys(infos).toSorted()).toEqual([
+      'p.fonts.ui',
+      'p.window.width',
+    ]);
   });
 });
 
@@ -1552,13 +1555,13 @@ describe('the runtime layer', () => {
   });
 
   it('withoutUnhandledRuntimeBinds_ManifestCommandStays_RuntimeWithoutHandlerGoes', () => {
-    const info = (id: string, runtime: boolean): CommandInfo => ({
+    const info = (id: string, hasRuntime: boolean): CommandInfo => ({
       id,
       plugin: 'r',
       label: id,
       group: 'g',
       runsIn: 'page',
-      ...(runtime && { runtime: true as const }),
+      ...(hasRuntime && { runtime: true as const }),
     });
     const keymap = mergeKeymap(
       noBinds,

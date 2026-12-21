@@ -289,7 +289,7 @@ export function createPendingQueue(deps: PendingQueueDeps): PendingQueue {
     const now = clock.now();
     const due = pending
       .filter(({ at }) => at <= now)
-      .sort((a, b) => a.at - b.at);
+      .toSorted((a, b) => a.at - b.at);
     let hasDropped = false;
     for (const entry of due) {
       const waitsForAnApp = entry.needsClient === true && !deps.hasClient();

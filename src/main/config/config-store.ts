@@ -239,7 +239,7 @@ function admit(
   return {
     ...checksOver(base, coreThemeTokens, manifestsOf(admitted)),
     entries: admitted,
-    problems: [...problems].sort(
+    problems: [...problems].toSorted(
       (a, b) => order.indexOf(a.id) - order.indexOf(b.id),
     ),
   };
@@ -321,7 +321,7 @@ function fileRank(problem: ConfigProblem): number {
 }
 
 function inServedOrder(problems: ConfigProblem[]): ConfigProblem[] {
-  return [...problems].sort(
+  return [...problems].toSorted(
     (a, b) =>
       fileRank(a) - fileRank(b) ||
       (fileRank(a) === 2 ? a.file.localeCompare(b.file) : 0),
@@ -629,6 +629,7 @@ export async function loadConfigStore(
           deps.log('config', `config not read: ${errorText(error)}`);
         }
         settled.forEach((resolve) => resolve());
+        // oxlint-disable-next-line no-unmodified-loop-condition -- `dispose` sets it while the rebuild awaits
       } while (isQueued && !isDisposed);
       running = null;
       const unrun = waiting;

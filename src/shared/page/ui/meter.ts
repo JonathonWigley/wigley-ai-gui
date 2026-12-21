@@ -14,13 +14,13 @@ export function meter(percent: number, tone: MeterTone): HTMLElement {
   return node;
 }
 
-// Fills a meter `meter` built to `percent` in `tone`.
+// Fills a bar `bar` built to `percent` in `tone`.
 export function setMeter(
-  meter: HTMLElement,
+  bar: HTMLElement,
   percent: number,
   tone: MeterTone,
 ): void {
-  meter.dataset.tone = tone;
-  meter.setAttribute('aria-valuenow', String(Math.round(percent)));
-  meter.style.setProperty('--ui-meter-percent', String(percent));
+  bar.dataset.tone = tone;
+  bar.setAttribute('aria-valuenow', String(Math.round(percent)));
+  bar.style.setProperty('--ui-meter-percent', String(percent));
 }

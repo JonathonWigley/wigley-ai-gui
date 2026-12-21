@@ -183,14 +183,14 @@ export function createPaneTreeView(options: PaneTreeViewOptions): PaneTreeView {
         ratioAtDragStart = drawn.split.ratio;
       },
       onMove(at) {
-        const { start, span, handle: handleSize } = measured(drawn);
+        const { start, span, handle: handleWidth } = measured(drawn);
         if (span <= 0) {
           return;
         }
         const ratio = clampedRatio(
           drawn.split,
           (at - start) / span,
-          leastShares(axis, span, handleSize),
+          leastShares(axis, span, handleWidth),
         );
         current = withSplitRatio(current, drawn.split, ratio);
         draw();

@@ -154,24 +154,27 @@ describe('createProcessGit', () => {
       revParse: exited(128, '', 'fatal: not a git repository'),
       branch: null,
     },
-  ])('currentBranch_$case', async ({ symbolicRef, revParse, branch }) => {
-    const test = setUp();
-    const shortCommit = git('rev-parse', '--short', 'HEAD');
-    test.processes.script(
-      'git',
-      git('symbolic-ref', '--short', '-q', 'HEAD'),
-      symbolicRef,
-    );
-    if (revParse !== null) {
-      test.processes.script('git', shortCommit, revParse);
-    }
+  ])(
+    'currentBranch_$case',
+    async ({ symbolicRef, revParse: revParseReply, branch }) => {
+      const test = setUp();
+      const shortCommit = git('rev-parse', '--short', 'HEAD');
+      test.processes.script(
+        'git',
+        git('symbolic-ref', '--short', '-q', 'HEAD'),
+        symbolicRef,
+      );
+      if (revParseReply !== null) {
+        test.processes.script('git', shortCommit, revParseReply);
+      }
 
-    expect(await test.git.currentBranch(ROOT)).toBe(branch);
-    const ranRevParse = test.processes.runs.some(
-      (run) => JSON.stringify(run.args) === JSON.stringify(shortCommit),
-    );
-    expect(ranRevParse).toBe(revParse !== null);
-  });
+      expect(await test.git.currentBranch(ROOT)).toBe(branch);
+      const ranRevParse = test.processes.runs.some(
+        (run) => JSON.stringify(run.args) === JSON.stringify(shortCommit),
+      );
+      expect(ranRevParse).toBe(revParseReply !== null);
+    },
+  );
 
   it('isLinkedWorktree_GitDirIsNotCommonDir_True', async () => {
     const test = setUp();
@@ -1061,7 +1064,7 @@ describe('createProcessGit', () => {
       matchingArgs('PROJ-7', since),
       exited(
         0,
-        `\0${SHA_A}\0${newer}\0Merge PROJ-7\0` + `\0${SHA_B}\0${older}\0fix\0`,
+        `\0${SHA_A}\0${newer}\0Merge PROJ-7\0\0${SHA_B}\0${older}\0fix\0`,
       ),
     );
 
@@ -1280,7 +1283,7 @@ describe('createProcessGit over a real clone', () => {
     async () => {
       isolateGitConfig();
       root = mkdtempSync(path.join(tmpdir(), 'process-git-'));
-      const commitFiles = async (
+      const commitTexts = async (
         subject: string,
         texts: Record<string, string>,
       ) => {
@@ -1291,14 +1294,14 @@ describe('createProcessGit over a real clone', () => {
         await run('commit', '--quiet', '-m', subject);
       };
       await run('init', '--quiet');
-      await commitFiles('first', { 'a.md': '', 'b.md': 'x\n', 'c.md': '' });
-      await commitFiles('item in other file', { 'b.md': 'x\n### Item\n' });
-      await commitFiles('add item', { 'a.md': '### Item\n' });
-      await commitFiles('edit other', { 'b.md': 'y\n### Item\n' });
-      await commitFiles('remove item', { 'a.md': '' });
-      await commitFiles('re-add item', { 'a.md': '### Item\n' });
-      await commitFiles('longer title', { 'c.md': '### Item two\n' });
-      await commitFiles('short title', { 'c.md': '### Item two\n### Item\n' });
+      await commitTexts('first', { 'a.md': '', 'b.md': 'x\n', 'c.md': '' });
+      await commitTexts('item in other file', { 'b.md': 'x\n### Item\n' });
+      await commitTexts('add item', { 'a.md': '### Item\n' });
+      await commitTexts('edit other', { 'b.md': 'y\n### Item\n' });
+      await commitTexts('remove item', { 'a.md': '' });
+      await commitTexts('re-add item', { 'a.md': '### Item\n' });
+      await commitTexts('longer title', { 'c.md': '### Item two\n' });
+      await commitTexts('short title', { 'c.md': '### Item two\n### Item\n' });
 
       const added = await adapter.firstAdded(root, 'a.md', '### Item');
 
@@ -1594,7 +1597,9 @@ describe('createProcessGit over a real clone', () => {
         'q t.ts',
       ]);
 
-      const sorted = [...changes].sort((x, y) => x.path.localeCompare(y.path));
+      const sorted = [...changes].toSorted((x, y) =>
+        x.path.localeCompare(y.path),
+      );
       expect(sorted).toEqual([
         { path: 'a.test.ts', status: 'deleted', from: null },
         { path: 'b.test.ts', status: 'modified', from: null },

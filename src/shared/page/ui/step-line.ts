@@ -91,7 +91,7 @@ export function toolCounts(names: readonly string[]): [string, number][] {
   for (const name of names) {
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
-  return [...counts].sort((left, right) => right[1] - left[1]);
+  return [...counts].toSorted((left, right) => right[1] - left[1]);
 }
 
 // The step count and the tools, a tool used once named alone, then the failed

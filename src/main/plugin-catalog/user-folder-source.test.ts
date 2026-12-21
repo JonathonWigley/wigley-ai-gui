@@ -102,7 +102,7 @@ describe('createUserFolderSource', () => {
     const copied = (await code.list('notes/1', { recursive: true }))
       .filter((entry) => entry.kind === 'file')
       .map((entry) => entry.path)
-      .sort();
+      .toSorted();
     expect(copied).toEqual([
       'lib/helper.js',
       'main.js',
@@ -404,7 +404,7 @@ describe('createUserFolderSource', () => {
     const copied = (await code.list('notes/1', { recursive: true }))
       .filter((entry) => entry.kind === 'file')
       .map((entry) => entry.path)
-      .sort();
+      .toSorted();
     expect(load.kind).toBe('loaded');
     expect(copied).toEqual([
       'main.js',
@@ -465,7 +465,7 @@ describe('createUserFolderSource', () => {
       },
     ])(
       'reloads a plugin once its saves settle: $written',
-      async ({ written, apartMs = 0, loadedIds }) => {
+      async ({ written, apartMs = 0, loadedIds: expectedIds }) => {
         await writePlugin('notes');
         await writePlugin('tasks');
         const source = createSource();
@@ -489,7 +489,7 @@ describe('createUserFolderSource', () => {
           loads.map((load) =>
             load.kind === 'loaded' ? load.entry.manifest.id : load.kind,
           ),
-        ).toEqual(loadedIds);
+        ).toEqual(expectedIds);
       },
     );
 

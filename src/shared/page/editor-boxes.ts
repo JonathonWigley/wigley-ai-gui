@@ -306,7 +306,7 @@ export function createEditorBoxes<Box>(
             identity.formIdOf(entry.box) === formId &&
             isShown(entry.box),
         )
-        .sort((a, b) => a.order - b.order);
+        .toSorted((a, b) => a.order - b.order);
       return first?.editor ?? null;
     },
     forgetForm(formId) {

@@ -1,1 +1,30 @@
-{"scope": "files", "checks": [{"name": "oxlint", "files": ["src/**/*.ts", "src/**/*.mts", "scripts/**/*.mts", "agent-plugin/**/*.mts"], "check": "node_modules/.bin/oxlint --deny-warnings --format json {files}", "fix": "node_modules/.bin/oxlint --fix {files}", "parse": "oxlint"}, {"name": "oxfmt", "files": ["src/**/*.ts", "src/**/*.mts", "src/**/*.css", "scripts/**/*.mts", "agent-plugin/**/*.mts"], "check": "node_modules/.bin/oxfmt --list-different {files}", "fix": "node_modules/.bin/oxfmt --write {files}", "parse": "files"}]}
+{
+  "scope": "files",
+  "checks": [
+    {
+      "name": "oxlint",
+      "files": [
+        "src/**/*.ts",
+        "src/**/*.mts",
+        "scripts/**/*.mts",
+        "agent-plugin/**/*.mts"
+      ],
+      "check": "node_modules/.bin/oxlint --deny-warnings --format json {files}",
+      "fix": "node_modules/.bin/oxlint --fix {files}",
+      "parse": "oxlint"
+    },
+    {
+      "name": "oxfmt",
+      "files": [
+        "src/**/*.ts",
+        "src/**/*.mts",
+        "src/**/*.css",
+        "scripts/**/*.mts",
+        "agent-plugin/**/*.mts"
+      ],
+      "check": "node_modules/.bin/oxfmt --list-different {files}",
+      "fix": "node_modules/.bin/oxfmt --write {files}",
+      "parse": "files"
+    }
+  ]
+}

@@ -68,6 +68,7 @@ const ACTION = record(
     label: STRING,
     text: STRING,
     event: STRING,
+    // oxlint-disable-next-line unicorn/no-thenable -- `then` is a field of the `ActionDecl` contract, not a promise hook
     then: STRING,
     keyOnly: TRUE,
     risky: TRUE,

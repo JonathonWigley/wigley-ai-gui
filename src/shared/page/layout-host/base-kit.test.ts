@@ -448,9 +448,9 @@ describe('createBaseKit', () => {
       kit.keyHint(parent, 'nope');
 
       expect(
-        anchors.map(({ command, scope, isDisposed }) => [
+        anchors.map(({ command, scope: anchoredScope, isDisposed }) => [
           command,
-          scope,
+          anchoredScope,
           isDisposed,
         ]),
       ).toEqual([['docs.open', anchoredIn, false]]);

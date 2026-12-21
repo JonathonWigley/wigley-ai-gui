@@ -256,7 +256,7 @@ describe('createVisualFrames', () => {
         height: undefined,
         leaves: false,
       },
-    ] as const)('$case', ({ from, data, height, leaves }) => {
+    ] as const)('$case', ({ from, data, height: expectedHeight, leaves }) => {
       const { frames, focusPage, send } = setup();
       const frame = frames.open('<p>a</p>');
       const iframe = iframeOf(frame);
@@ -269,7 +269,7 @@ describe('createVisualFrames', () => {
       const source = { own, other: frameWindow(), null: null }[from];
       send(source, data);
 
-      expect(iframe.style['--visual-frame-height']).toBe(height);
+      expect(iframe.style['--visual-frame-height']).toBe(expectedHeight);
       expect(focusPage.mock.calls).toEqual(leaves ? [[iframe]] : []);
     });
   });

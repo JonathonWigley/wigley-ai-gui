@@ -58,7 +58,7 @@ describe('createMemoryFiles', () => {
 
     expect(await files.read('/h/t/ref.md')).toBe('ref');
     expect(await files.stat('/h/s')).toBeNull();
-    expect(reports.sort()).toEqual([
+    expect(reports.toSorted()).toEqual([
       's',
       's/SKILL.md',
       's/ref.md',
@@ -110,7 +110,7 @@ describe('createMemoryFiles', () => {
 
     await files.rename('/h/e', '/h/f');
 
-    expect(reports.sort()).toEqual(['e', 'f']);
+    expect(reports.toSorted()).toEqual(['e', 'f']);
   });
 
   it.each(['trash', 'remove'] as const)(
@@ -122,7 +122,7 @@ describe('createMemoryFiles', () => {
 
       await files[method]('/h/s');
 
-      expect(reports.sort()).toEqual(['s', 's/sub', 's/sub/f.md']);
+      expect(reports.toSorted()).toEqual(['s', 's/sub', 's/sub/f.md']);
     },
   );
 
@@ -133,7 +133,7 @@ describe('createMemoryFiles', () => {
 
     await files.rename('/h/s', '/h/t');
 
-    expect(reports.sort()).toEqual([
+    expect(reports.toSorted()).toEqual([
       's',
       's/sub',
       's/sub/f.md',
@@ -171,7 +171,7 @@ describe('createMemoryFiles', () => {
 
     await files.rename('/h/s', '/h/t');
 
-    expect(reports.sort()).toEqual(['s', 't']);
+    expect(reports.toSorted()).toEqual(['s', 't']);
   });
 
   it('watch_NotRecursive_FolderChangeReported', async () => {

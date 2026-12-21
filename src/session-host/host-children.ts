@@ -215,6 +215,7 @@ export function createHostChildren(deps: HostChildrenDeps): HostChildren {
     const grace = timers.set(() => {
       isGraceOver = true;
     }, HOST_END_GRACE_MS);
+    // oxlint-disable-next-line no-unmodified-loop-condition -- the timer callback above sets it while the loop awaits
     while (!isGraceOver) {
       await new Promise((resolve) => {
         timers.set(() => resolve(null), LEFTOVER_POLL_MS);

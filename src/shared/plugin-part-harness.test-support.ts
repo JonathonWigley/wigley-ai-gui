@@ -1622,9 +1622,9 @@ function fakePageApi(
       cancelPending() {},
       captureKey(onKey, onCancel) {
         const capture: HarnessCapture = { onKey, onCancel };
-        const replaced = world.capture;
+        const previousCapture = world.capture;
         world.capture = capture;
-        replaced?.onCancel();
+        previousCapture?.onCancel();
         return register<Disposable>({
           dispose() {
             if (world.capture === capture) {

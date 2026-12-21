@@ -67,7 +67,7 @@ export async function checkPlacement(window: DrivenWindow): Promise<number> {
   await window.run(
     `document.dispatchEvent(new Event(${JSON.stringify(PLACEMENT_CHECK_EVENT)}))`,
   );
-  const unplaced = unplacedLines((await readLog(window)).reverse());
+  const unplaced = unplacedLines((await readLog(window)).toReversed());
   for (const line of unplaced) {
     report(false, line);
   }

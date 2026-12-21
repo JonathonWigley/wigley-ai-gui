@@ -53,7 +53,7 @@ export function prefixMatch(
   const candidates =
     typed === ''
       ? items
-      : [...items].sort(
+      : [...items].toSorted(
           (a, b) =>
             Number(b.leads === true) - Number(a.leads === true) ||
             shortestTextLength(a) - shortestTextLength(b),

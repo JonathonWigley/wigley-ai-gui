@@ -75,7 +75,7 @@ export function manualTime(start = 0) {
       for (;;) {
         const due = [...pending.entries()]
           .filter(([, timer]) => timer.at <= time)
-          .sort(([, a], [, b]) => a.at - b.at)[0];
+          .toSorted(([, a], [, b]) => a.at - b.at)[0];
         if (due === undefined) {
           break;
         }

@@ -544,7 +544,7 @@ async function readLinesSince(
   // Counted before the read, so an old log is never taken as all new.
   const navigation = window.navigationCount();
   const lines = await readLog(window);
-  return linesSince(lines, mark, navigation).reverse();
+  return linesSince(lines, mark, navigation).toReversed();
 }
 
 function waitForPageWidth(window: DrivenWindow, width: number) {

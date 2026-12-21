@@ -135,7 +135,7 @@ describe('darwinPrebuildFolders', () => {
       path.join('prebuilds', 'win32-x64'),
     ]);
 
-    expect(darwinPrebuildFolders(nodePtyDir).sort()).toEqual([
+    expect(darwinPrebuildFolders(nodePtyDir).toSorted()).toEqual([
       path.join(nodePtyDir, PREBUILD),
       path.join(nodePtyDir, 'prebuilds', 'darwin-x64'),
     ]);

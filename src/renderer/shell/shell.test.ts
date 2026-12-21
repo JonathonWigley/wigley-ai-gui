@@ -28,7 +28,7 @@ import { defaultShellLayout } from './shell-layout';
 
 function sequencesSorted(placements: Placement[]): number[] {
   return [...placements]
-    .sort(comparePlacements)
+    .toSorted(comparePlacements)
     .map((placement) => placement.sequence);
 }
 
@@ -421,7 +421,7 @@ describe('mountShell', () => {
       () => undefined,
     );
     shell.setChromeLayout('mine');
-    const mine = Array(6).fill(['mine', 'shell']);
+    const mine = Array.from({ length: 6 }, () => ['mine', 'shell']);
 
     const swap = shell.setLayout(defaultShellLayout);
     const swapped = chromeLayouts(root);
@@ -583,7 +583,7 @@ describe('mountShell', () => {
         mountedBy,
         contributionsIn: ['shell-main', 'shell-track shell-track-end'],
         handles: [true, true, true],
-        chrome: Array(6).fill(['mine', 'shell']),
+        chrome: Array.from({ length: 6 }, () => ['mine', 'shell']),
         mountsOfA,
         afterRestore: 'initial',
       });

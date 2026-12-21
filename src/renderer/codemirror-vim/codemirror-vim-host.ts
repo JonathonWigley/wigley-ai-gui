@@ -699,10 +699,10 @@ const UNMATCHED_KEY = '<Nop>';
 // neither does a count with no key after it, which vim keeps on Esc, nor an
 // operator, which vim holds outside the buffer once typed.
 function pendingKeysOf(cm: VimEditor): string[] {
-  const { vim } = cm.state;
-  const keyBuffer: string[] = vim.inputState.keyBuffer;
+  const { vim: vimState } = cm.state;
+  const keyBuffer: string[] = vimState.inputState.keyBuffer;
   const isCountOnly = COUNT_ONLY.test(keyBuffer.join(''));
-  if (vim.insertMode || vim.visualMode || isCountOnly) {
+  if (vimState.insertMode || vimState.visualMode || isCountOnly) {
     return [];
   }
   return [...keyBuffer];
@@ -722,14 +722,14 @@ function requireKeyBuffer(cm: VimEditor) {
 // buffer (an insert remap prefix such as `j` of `jk` included), a count, an
 // operator, a register, or a literal character it expects next.
 function holdsUnfinishedInput(cm: VimEditor): boolean {
-  const { vim } = cm.state;
-  const { inputState } = vim;
+  const { vim: vimState } = cm.state;
+  const { inputState } = vimState;
   const hasKeys = inputState.keyBuffer.length > 0;
   const hasCount =
     inputState.prefixRepeat.length > 0 || inputState.motionRepeat.length > 0;
   const hasOperator = inputState.operator !== null;
   const hasRegister = inputState.registerName !== undefined;
-  const expectsLiteral = vim.expectLiteralNext === true;
+  const expectsLiteral = vimState.expectLiteralNext === true;
   return hasKeys || hasCount || hasOperator || hasRegister || expectsLiteral;
 }
 
@@ -754,8 +754,8 @@ function escapeCancelsUnfinishedInput() {
           return false;
         }
         const cm = vimEditorOf(view);
-        const { vim } = cm.state;
-        const isNormalMode = !vim.insertMode && !vim.visualMode;
+        const { vim: vimState } = cm.state;
+        const isNormalMode = !vimState.insertMode && !vimState.visualMode;
         if (!isNormalMode || !holdsUnfinishedInput(cm)) {
           return false;
         }

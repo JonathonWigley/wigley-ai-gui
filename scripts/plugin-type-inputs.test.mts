@@ -70,7 +70,7 @@ describe('copyDeclarationInputs', () => {
 
       const copied = copyDeclarationInputs(SRC, OUT, files);
 
-      expect(copied.sort()).toEqual([
+      expect(copied.toSorted()).toEqual([
         path.normalize('plugins/workflow/layouts/layout.d.ts'),
         path.normalize('shared/page/layout-host/kit.d.ts'),
       ]);

@@ -398,6 +398,7 @@ function exactLines(edit: FindingEdit): HTMLElement {
 
 // Python's line breaks: `\r\n` and every single character `str.splitlines`
 // splits on.
+// oxlint-disable-next-line no-control-regex -- the control characters are the line breaks the text is split on
 const LINE_BREAK = /\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/;
 
 // The lines of `text` as Python's `str.splitlines` gives them, so an exact

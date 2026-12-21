@@ -234,7 +234,7 @@ function setup({
         const dependents = [...started.keys()].filter((each) =>
           known.get(each)?.manifest.dependsOn.main.includes(id),
         );
-        const stopped = [...dependents.reverse(), id];
+        const stopped = [...dependents.toReversed(), id];
         for (const each of stopped) {
           started.delete(each);
         }
@@ -269,14 +269,14 @@ function setup({
       if (page.startsNothing) {
         return { started: [], problems: [] };
       }
-      const problems = page.startProblems.filter(({ id }) =>
+      const startedProblems = page.startProblems.filter(({ id }) =>
         request.ids.includes(id),
       );
       return {
         started: request.ids.filter((id) =>
-          problems.every((problem) => problem.id !== id),
+          startedProblems.every((problem) => problem.id !== id),
         ),
-        problems,
+        problems: startedProblems,
       };
     },
     dropParked: (id) => {
@@ -286,9 +286,9 @@ function setup({
     },
     applied: {
       disabled: () => applied.disabled(),
-      set(disabled) {
-        calls.push(`applied ${disabled.join(',')}`);
-        applied.set(disabled);
+      set(names) {
+        calls.push(`applied ${names.join(',')}`);
+        applied.set(names);
       },
       paused: () => applied.paused(),
       setPaused(ids) {
@@ -1527,7 +1527,7 @@ describe('createPluginSwitch', () => {
       (call) => calls.indexOf(call),
     );
     expect(groupCalls.every((index) => index >= 0)).toBe(true);
-    expect(groupCalls).toEqual([...groupCalls].sort((a, b) => a - b));
+    expect(groupCalls).toEqual([...groupCalls].toSorted((a, b) => a - b));
   });
 
   it('catalogChange_DuringApply_RunsAfterIt', async () => {

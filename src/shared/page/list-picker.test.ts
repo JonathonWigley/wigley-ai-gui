@@ -369,7 +369,11 @@ describe('list picker', () => {
       ]);
 
       type('t');
-      expect(disposed.slice(2).sort()).toEqual(['one#4', 'three#3', 'two#5']);
+      expect(disposed.slice(2).toSorted()).toEqual([
+        'one#4',
+        'three#3',
+        'two#5',
+      ]);
       expect(made.slice(5)).toEqual(['two#6', 'three#7']);
 
       picker.redraw();
@@ -687,7 +691,7 @@ describe('list picker', () => {
       expect(
         rows(layer)
           .map((row) => row.textContent)
-          .sort(),
+          .toSorted(),
       ).toEqual(visible);
       expect(picker.cursorIndex()).toBe(cursor);
     },

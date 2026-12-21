@@ -246,8 +246,8 @@ async function start() {
   // Anchors use `promptKeysFor`: a prompt skips vim's own keys.
   const anchors = createAnchors({
     keysFor: (command, scope, where, arg) => {
-      const { keymap, platform } = live.current();
-      return promptKeysFor(keymap, command, scope, platform.os, where, arg);
+      const { keymap: liveKeymap, platform } = live.current();
+      return promptKeysFor(liveKeymap, command, scope, platform.os, where, arg);
     },
     label: (id) => commandLabel(live.current().commands, id),
     scope: () => scopeStack.current(),
@@ -258,7 +258,7 @@ async function start() {
     keysFor: liveKeysFor(live),
     anchor: anchors.anchor,
     onKeymapChanged: (listener) =>
-      onChangedPart(live, (served) => served.keymap, listener),
+      onChangedPart(live, (current) => current.keymap, listener),
   };
   const shell = mountShell(
     document.getElementById('app') as HTMLElement,
@@ -289,7 +289,7 @@ async function start() {
   chrome.setActivityBar(live.current().settings.shell.activityBar);
   onChangedPart(
     live,
-    (served) => served.settings.shell.activityBar,
+    (current) => current.settings.shell.activityBar,
     (setting) => chrome.setActivityBar(setting),
   );
   chrome.setActivityPinned(shell.isPinned());

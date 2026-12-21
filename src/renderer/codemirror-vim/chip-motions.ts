@@ -255,6 +255,7 @@ function findWord(
         const wordStart = pos;
         do {
           pos += dir;
+          // oxlint-disable-next-line no-unmodified-loop-condition -- `pos` moves in the body, and `inClass` and `isChip` are the loop's fixed word-class test
         } while (pos !== stop && inClass !== isChip && inClass(line, pos));
         const wordEnd = pos;
         foundWord = true;

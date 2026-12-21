@@ -28,7 +28,7 @@ function page(
     ['#log li', () => [...log]],
     [
       'keys-check-placement',
-      () => log.unshift(...[...placementLines].reverse()),
+      () => log.unshift(...[...placementLines].toReversed()),
     ],
     ['innerWidth', () => fake.window.contentSize().width],
     ['redrawFrames', () => 3],
@@ -607,11 +607,11 @@ describe('runScript', () => {
       pageLog.unshift(`[t] ${key}`);
     });
     const homeFiles = {
-      write: async (path: string) => {
-        order.push(`write ${path}`);
+      write: async (file: string) => {
+        order.push(`write ${file}`);
       },
-      trash: async (path: string) => {
-        order.push(`trash ${path}`);
+      trash: async (file: string) => {
+        order.push(`trash ${file}`);
       },
     } as unknown as Files;
 
@@ -676,8 +676,8 @@ describe('runScript', () => {
       },
     };
     const homeFiles = {
-      write: async (path: string) => {
-        order.push(`write ${path}`);
+      write: async (file: string) => {
+        order.push(`write ${file}`);
       },
     } as unknown as Files;
 

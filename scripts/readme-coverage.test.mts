@@ -102,7 +102,7 @@ function scanToolNames(): { names: string[]; unresolved: string[] } {
       }
     }
   }
-  return { names: [...names].sort(), unresolved };
+  return { names: [...names].toSorted(), unresolved };
 }
 
 const TOOLS = scanToolNames();

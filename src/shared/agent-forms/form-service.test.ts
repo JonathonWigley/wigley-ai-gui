@@ -1304,7 +1304,7 @@ describe('a send at once', () => {
   ])(
     'returns at once and opens beside the open forms: $case',
     async ({ send, expected, shownHeadings }) => {
-      const { session, call } = await send();
+      const { call } = await send();
       const state = watch(call);
       await vi.advanceTimersByTimeAsync(0);
 
@@ -1393,7 +1393,7 @@ describe('a send at once', () => {
     const namingId = presenter.latest().formId;
     const placement = await sendAtOnce(session, PLACEMENT_ARGS);
     const scoping = session.open(SCOPE_ARGS, null, live());
-    const scope = watch(scoping);
+    watch(scoping);
     await vi.advanceTimersByTimeAsync(0);
     expect(shownIds()).toEqual([namingId, placement]);
 
@@ -4372,7 +4372,7 @@ describe('auto-answer', () => {
     const names = (await files.list(formsDir))
       .map((entry) => entry.path)
       .filter((name) => name.endsWith('.json'))
-      .sort();
+      .toSorted();
     return Promise.all(
       names.map((name) => savedFile(name.slice(0, -'.json'.length))),
     );

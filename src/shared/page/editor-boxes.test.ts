@@ -61,8 +61,8 @@ function fakeHost() {
           editor.setTexts.push(value);
           text = value;
         },
-        insert: (text) => {
-          editor.inserts.push(text);
+        insert: (inserted) => {
+          editor.inserts.push(inserted);
         },
         charBeforeCursor: () => 'x',
         focus: (options) => {

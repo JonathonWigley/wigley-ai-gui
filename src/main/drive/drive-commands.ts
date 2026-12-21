@@ -278,7 +278,7 @@ export function createDriveCommands(deps: DriveCommandsDeps): DriveCommands {
       description: 'the page log lines from `since` on, oldest first',
       run: async (args) => {
         const since = optionalNumber(args, 'since') ?? 0;
-        const lines = (await readLog(window)).reverse();
+        const lines = (await readLog(window)).toReversed();
         const reloaded = lines.length < since;
         return {
           lines: reloaded ? lines : lines.slice(since),

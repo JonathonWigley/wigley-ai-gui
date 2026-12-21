@@ -1414,7 +1414,7 @@ export function createFakeAgentHarness(
     const { calls } = record;
     const events = untilDetached(record);
     let controls = startingControls(record.request.controls);
-    let turn = turns;
+    let turnCount = turns;
     let isTurnOpen = false;
     // Sends may overlap, so workflow turns are counted; `interrupt` leaves them run.
     let workflowTurnsRunning = 0;
@@ -1690,7 +1690,7 @@ export function createFakeAgentHarness(
       const isStillTheTurn =
         !record.ended &&
         isTurnOpen &&
-        turn === askedTurn &&
+        turnCount === askedTurn &&
         openCompaction === null;
       if (!isStillTheTurn) {
         return;
@@ -1928,8 +1928,8 @@ export function createFakeAgentHarness(
         });
         requireRunning();
         clearVisualHold();
-        turn += 1;
-        const sentTurn = turn;
+        turnCount += 1;
+        const sentTurn = turnCount;
         const emitUserEntryAt = (delivery: UserDelivery) => {
           emitEntry({
             kind: 'user',
@@ -2129,7 +2129,7 @@ export function createFakeAgentHarness(
         };
         if (!isTurnOpen) {
           if (runningTasks.length > 0 || runningSubagents.length > 0) {
-            const lastTurn = turn;
+            const lastTurn = turnCount;
             queueMicrotask(() => {
               finishBackgroundWork();
               emitEntry({
@@ -2145,7 +2145,7 @@ export function createFakeAgentHarness(
         }
         clearVisualHold();
         isTurnOpen = false;
-        const interruptedTurn = turn;
+        const interruptedTurn = turnCount;
         const interrupted = takeOpenCompaction();
         queueMicrotask(() => {
           // The interrupt ends the waiting tool call's ask, as Claude's ends its
@@ -2198,7 +2198,7 @@ export function createFakeAgentHarness(
           throw new Error('fake agent is running a turn');
         }
         isTurnOpen = true;
-        const compaction = openNewCompaction('app', turn);
+        const compaction = openNewCompaction('app', turnCount);
         queueMicrotask(() => {
           events.agentEvent({ type: 'turnStarted', at: clock.now() });
           events.activity('working');
@@ -2480,7 +2480,7 @@ export function createFakeAgentHarness(
       const projects: ProjectFolder[] = [...folders].map(
         ([projectDir, modified]) => ({ projectDir, modified }),
       );
-      return projects.sort((a, b) => b.modified - a.modified);
+      return projects.toSorted((a, b) => b.modified - a.modified);
     },
     async extraFolders(projectDir) {
       return [...(extraFolders.get(projectDir) ?? [])];

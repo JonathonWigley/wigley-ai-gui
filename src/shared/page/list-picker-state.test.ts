@@ -29,7 +29,7 @@ function scoredMatcher(scores: Record<string, number>): FuzzyMatcher {
       });
       return placed
         .filter(({ tier }) => tier !== -1)
-        .sort((a, b) => a.tier - b.tier || b.score - a.score)
+        .toSorted((a, b) => a.tier - b.tier || b.score - a.score)
         .map(({ item }) => item);
     },
   };

@@ -66,7 +66,7 @@ vi.mock('../shared/local-channel/local-channel', async (importOriginal) => {
 const cleanups: (() => Promise<void> | void)[] = [];
 
 afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) {
+  for (const cleanup of cleanups.splice(0).toReversed()) {
     await cleanup();
   }
   hostSockets.length = 0;
@@ -94,7 +94,7 @@ function host(
 ) {
   const { folder, channel } = existing ?? tempFolder();
   const time = manualTime();
-  const spawned: FakeChild[] = [];
+  const spawnedChildren: FakeChild[] = [];
   const ptys: FakePty[] = [];
   const childEnvs: NodeJS.ProcessEnv[] = [];
   const exits: number[] = [];
@@ -105,7 +105,7 @@ function host(
     children: {
       spawn: (_command, _args, options) => {
         const fake = fakeChild();
-        spawned.push(fake);
+        spawnedChildren.push(fake);
         childEnvs.push(options.env);
         return fake.child;
       },
@@ -123,7 +123,16 @@ function host(
     },
     exit: (code) => exits.push(code),
   });
-  return { folder, channel, time, spawned, ptys, childEnvs, exits, started };
+  return {
+    folder,
+    channel,
+    time,
+    spawned: spawnedChildren,
+    ptys,
+    childEnvs,
+    exits,
+    started,
+  };
 }
 
 type Host = ReturnType<typeof host>;
@@ -551,7 +560,7 @@ describe('host protocol', () => {
       const endings = [() => child.close(), () => shell.exit()];
       const [endFirst, endSecond] = processClosesFirst
         ? endings
-        : endings.reverse();
+        : endings.toReversed();
       endFirst();
       await settled(connection);
       expect(connection.received.some(({ type }) => type === 'stopAll')).toBe(

@@ -523,7 +523,7 @@ describe('createPageApi', () => {
 
     const api = createPageApi(manifest, deps({ areas }));
 
-    expect(Object.keys(api.areas).sort()).toEqual([
+    expect(Object.keys(api.areas).toSorted()).toEqual([
       'leftBar',
       'overlay',
       'panel',

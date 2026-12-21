@@ -162,10 +162,10 @@ export function installRootCleanup(
     entry.startsWith(APP_FOLDER_PREFIX),
   );
   return {
-    olderAppFolders: appFolders.filter((entry) => entry !== current).sort(),
+    olderAppFolders: appFolders.filter((entry) => entry !== current).toSorted(),
     leftovers: entries
       .filter((entry) => !entry.startsWith(APP_FOLDER_PREFIX))
-      .sort(),
+      .toSorted(),
   };
 }
 

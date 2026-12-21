@@ -176,7 +176,7 @@ export function nudgeFocused(
   const axis: SplitAxis =
     direction === 'left' || direction === 'right' ? 'row' : 'column';
   const onAxis = stepsTo(tree, tree.focusedId)
-    .reverse()
+    .toReversed()
     .filter((step) => step.split.axis === axis);
   const divider =
     onAxis.find((step) => step.side === 'first') ??

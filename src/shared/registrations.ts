@@ -27,7 +27,7 @@ export function createRegistrations(): Registrations & Disposable {
     dispose() {
       isDisposed = true;
       const errors: unknown[] = [];
-      for (const handle of [...handles].reverse()) {
+      for (const handle of [...handles].toReversed()) {
         try {
           handle.dispose();
         } catch (error) {

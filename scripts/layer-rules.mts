@@ -70,7 +70,7 @@ function firstDefinePluginCall(
     ts.forEachChild(node, (child) => {
       children.push(child);
     });
-    pending.push(...children.reverse());
+    pending.push(...children.toReversed());
   }
   return undefined;
 }
@@ -273,7 +273,7 @@ export function pluginLayers(
   extras: Readonly<Record<string, PluginExtra>>,
 ): Record<string, LayerRule> {
   requireKnownNames(folders, extras);
-  const sorted = [...folders].sort((a, b) => (a.id < b.id ? -1 : 1));
+  const sorted = [...folders].toSorted((a, b) => (a.id < b.id ? -1 : 1));
   const idsWithContract = new Set(
     sorted.filter((folder) => folder.hasContract).map((folder) => folder.id),
   );

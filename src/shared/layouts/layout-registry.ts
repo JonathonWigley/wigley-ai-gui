@@ -261,7 +261,7 @@ export async function startLayoutRegistry(
     }
     return userNames
       .filter((name) => name !== DEFAULT_LAYOUT_NAME)
-      .sort((a, b) => a.localeCompare(b))
+      .toSorted((a, b) => a.localeCompare(b))
       .map((name) => ({ name, hasCss: files.has(`${name}/layout.css`) }));
   };
 
