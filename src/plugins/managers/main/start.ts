@@ -171,8 +171,14 @@ import {
 } from './set-worker-model';
 import { createTakeOver } from './take-over';
 import { createTellUserTool, TELL_USER_TOOLS } from './tell-user-tool';
-import { workerNote } from './worker-note';
-import { WORKER_RULES } from './worker-rules';
+import {
+  type CardLabel,
+  cardsLine,
+  createWorkerDecisions,
+  decisionsBlocks,
+} from './worker-decisions';
+import { type WorkerPacket, workerNote } from './worker-note';
+import { createWorkerBriefs, WORKER_RULES } from './worker-rules';
 
 type ManagersApi = MainApi<
   typeof managersManifest,
@@ -495,8 +501,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     // ancestor of a manager's domain that it does not own. A change reaches each running manager through
     // `standingNotes`. Each owned domain's decisions in force as last read, which `decisionPins` sends a manager after
     // its compaction. Each owned domain's research index as last read, which nothing pushes to a running session.
-    // Each node's worker rules as last read, owned or not, whose change reaches each running worker through
-    // `linkNotes`. Both checks run once a burst of ledger writes and re-reads settles (`coalesced.ts`).
+    // Each node's worker rules and worker brief as last read, owned or not, and the decisions of each domain a worker's
+    // note may carry, whose change reaches each running worker through `linkNotes`. Both checks run once a burst of
+    // ledger writes and re-reads settles (`coalesced.ts`).
     const standingCheck = createCoalesced({
       run: () => standingNotes.check(),
       timers: services.timers,
@@ -531,6 +538,21 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       processes,
       log,
       source: WORKER_RULES,
+      changed: () => rulesCheck.request(),
+    });
+    const workerBriefs = createWorkerBriefs({
+      files: services.files,
+      paths: services.paths,
+      folderOf: (node) =>
+        Object.hasOwn(listedInitiatives.folders, node)
+          ? listedInitiatives.folders[node]
+          : null,
+      log,
+      changed: () => rulesCheck.request(),
+    });
+    const workerDecisions = createWorkerDecisions({
+      processes,
+      log,
       changed: () => rulesCheck.request(),
     });
     // The watch's last snapshot, which the Initiatives view and each manager's base show as it is.
@@ -602,9 +624,9 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
     const publishedDomainsOf = (rowId: string): readonly string[] =>
       domainsOf(published, rowId);
 
-    // The manager's worker rules in `state`: the block of each node on its domains' chains, owned or not, root first,
-    // joined with a blank line, `''` when none holds rules; `settled` once the first good list landed and every node
-    // has been read, so a manager left with no node settles on no rules.
+    // The manager's worker rules in `state`: the rules block, then the brief block, of each node on its domains' chains,
+    // owned or not, root first, joined with a blank line, `''` when none holds either; `settled` once the first good
+    // list landed and every node's rules and brief have been read, so a manager left with no node settles on no rules.
     const composedRulesOf = (
       state: ManagersState,
       managerId: string,
@@ -614,24 +636,31 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         domainsOf(state, managerId),
       );
       const texts = nodes
-        .map(({ node }) => workerRulesBlocks.textOf(node))
+        .flatMap(({ node }) => [
+          workerRulesBlocks.textOf(node),
+          workerBriefs.textOf(node),
+        ])
         .filter((text) => text !== null);
       return {
         text: texts.join('\n\n'),
         settled:
           listedInitiatives.listed &&
-          nodes.every(({ node }) => workerRulesBlocks.isRead(node)),
+          nodes.every(
+            ({ node }) =>
+              workerRulesBlocks.isRead(node) && workerBriefs.isRead(node),
+          ),
       };
     };
 
-    // Whether the ledgers are listed, or none can be, and every worker-rules node and research index the manager's
-    // published domains pin has ended a run.
+    // Whether the ledgers are listed, or none can be, and every worker-rules node, worker brief and research index the
+    // manager's published domains pin has ended a read.
     const workerBlocksSettled = (managerId: string): boolean => {
       const domains = publishedDomainsOf(managerId);
       return (
         (listedInitiatives.listed || initiatives.scanned) &&
-        nodesOfDomains(listedInitiatives.parents, domains).every(({ node }) =>
-          workerRulesBlocks.isSettled(node),
+        nodesOfDomains(listedInitiatives.parents, domains).every(
+          ({ node }) =>
+            workerRulesBlocks.isSettled(node) && workerBriefs.isSettled(node),
         ) &&
         domains.every((domain) => researchIndex.isSettled(domain))
       );
@@ -645,23 +674,72 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       return texts.length === 0 ? null : texts.join('\n\n');
     };
 
+    // The domains of the cards' ledgers, each once, in the order the cards list them.
+    const cardDomainsOf = (cards: readonly CardId[]): string[] => [
+      ...new Set(
+        cards.flatMap((card) => {
+          const ref = cardRefOf(card);
+          return ref === null ? [] : [folderOfLedger(ref.ledger)];
+        }),
+      ),
+    ];
+
+    // The card as the cards line names it, with its title and request from the last good list; with neither when the
+    // list holds no such card.
+    const cardLabelOf = (card: CardId): CardLabel => {
+      const initiative = listedInitiatives.ledgers
+        .flatMap((read) => read.initiatives)
+        .find((each) => each.id === card);
+      return {
+        id: card,
+        title: initiative?.title ?? null,
+        text: initiative?.text ?? '',
+      };
+    };
+
+    // The cards line and decisions blocks of a worker working on `cards`, as last read, and whether every card
+    // domain's decisions read has ended.
+    const workerPacketOf = (
+      cards: readonly CardId[],
+    ): { packet: WorkerPacket; settled: boolean } => {
+      const domains = cardDomainsOf(cards);
+      const reads = domains.flatMap((domain) => {
+        const read = workerDecisions.readOf(domain);
+        return read === null ? [] : [read];
+      });
+      return {
+        packet: {
+          cards: cardsLine(cards.map(cardLabelOf)),
+          decisions: decisionsBlocks(reads),
+        },
+        settled: domains.every((domain) => workerDecisions.isSettled(domain)),
+      };
+    };
+
     // Read from the published state: a demo worker shows the note in a demo, and the note grants nothing. A row that
     // starts with the manager role is never a worker, so a manager's launch of one carries no note. The note carries
-    // the research index and the worker rules as last read, and at a start `linkNotes` records the rules a real
-    // manager's worker was given. A changed-pins read waits until every block is read.
+    // the worker's packet, the research index and the worker rules as last read, and at a start `linkNotes` records
+    // the rules and packet a real manager's worker was given. A launch's cards link to its row only once the row
+    // opens, after its first start, so that start reads the cards the launch named; a card domain not read yet is
+    // read for the next start or link note. A changed-pins read waits until every block is read.
     const rowInstructions = chat.addRowInstructions(
-      ({ rowId, startedBy, start }) => {
+      ({ rowId, startedBy, cards, start }) => {
         const managerId = managerAtStart(published, rowId, startedBy);
         if (managerId === null || isManagerRole(rowId)) {
           return null;
         }
         const composed = composedRulesOf(published, managerId);
         const rules = composed.text;
-        if (!start && !workerBlocksSettled(managerId)) {
+        const linkedCards = workerCardsOf(rowId);
+        const workerCards = linkedCards.length > 0 ? linkedCards : cards;
+        workerDecisions.ensure(cardDomainsOf(workerCards));
+        const packet = workerPacketOf(workerCards);
+        const isSettled = workerBlocksSettled(managerId) && packet.settled;
+        if (!start && !isSettled) {
           return undefined;
         }
         if (start && isRealManager(managerId)) {
-          linkNotes.pinned(rowId, managerId, rules);
+          linkNotes.pinned(rowId, managerId, rules, packet.packet);
         }
         return workerNote(
           {
@@ -671,6 +749,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           },
           pinned.workerOfManager,
           researchIndexOf(managerId),
+          packet.packet,
         );
       },
     );
@@ -809,6 +888,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       pinnedRules: () => pinned.workerOfManager,
       rulesOf: composedRulesOf,
       researchIndex: researchIndexOf,
+      packetOf: (workerId) => workerPacketOf(workerCardsOf(workerId)),
       log,
     });
 
@@ -1000,6 +1080,17 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       passedDown: readonly string[];
     }): string[] => [...new Set([...nodes.owned, ...nodes.passedDown])];
 
+    // The domains whose decisions workers' notes read ahead: the `owned` domains of every real manager, then each real
+    // worker's card domains, each once.
+    const workerDecisionDomains = (owned: readonly string[]): string[] => [
+      ...new Set([
+        ...owned,
+        ...Object.keys(real.workers).flatMap((rowId) =>
+          cardDomainsOf(cardSync.cardsOf(rowId)),
+        ),
+      ]),
+    ];
+
     // Reads each real manager's nodes whose blocks have not been read.
     const ensureManagerNodes = (): void => {
       const nodes = realManagerNodes();
@@ -1008,6 +1099,15 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       passedDown.ensure(nodes.passedDown);
       researchIndex.ensure(nodes.owned);
       workerRulesBlocks.ensure(allNodesOf(nodes));
+      workerBriefs.ensure(allNodesOf(nodes));
+      workerDecisions.ensure(workerDecisionDomains(nodes.owned));
+    };
+
+    // A worker's cards changed: reads each card domain not read yet, and checks each running worker's note against its
+    // cards now.
+    const followWorkerCards = (): void => {
+      workerDecisions.ensure(workerDecisionDomains(realManagerNodes().owned));
+      rulesCheck.request();
     };
 
     const folderOfLedger = (ledger: string): string =>
@@ -1104,14 +1204,17 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         if (!snapshot.listed) {
           return;
         }
-        // Any change under a domain folder, its `decisions.jsonl` and `worker-rules.md` included, reads every node's
-        // again; a manager's chain may change with no block changing, so its workers' rules are checked here too.
+        // Any change under a domain folder, its `decisions.jsonl`, `worker-rules.md` and `worker-brief.md` included,
+        // reads every node's again; a manager's chain or a card's title may change with no block changing, so its
+        // workers' notes are checked here too.
         const nodes = realManagerNodes();
         standing.refresh(nodes.owned);
         decisionsInForce.refresh(nodes.owned);
         passedDown.refresh(nodes.passedDown);
         researchIndex.refresh(nodes.owned);
         workerRulesBlocks.refresh(allNodesOf(nodes));
+        workerBriefs.refresh(allNodesOf(nodes));
+        workerDecisions.refresh(workerDecisionDomains(nodes.owned));
         standingCheck.request();
         rulesCheck.request();
         followDomainStatus();
@@ -1628,6 +1731,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         return;
       }
       cardSync.link(rowId, cards);
+      followWorkerCards();
       changeCards(rowId, { kind: 'turnStarted' });
     };
 
@@ -1798,6 +1902,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
       }));
       const cards = reads.flatMap(({ read }) => read?.initiatives ?? []);
       cardSync.takeLedgerLinks(managerId, cards);
+      followWorkerCards();
       return {
         cards,
         unread: reads.flatMap(({ ledger, read }) =>
@@ -2221,6 +2326,7 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
           log(`dropped ${kept.dropped} links of rows gone since the last run`);
         }
         cardSync.restore(isOpenRow);
+        followWorkerCards();
         reconcile(true);
         basesSet = true;
         settleFirstShows();
@@ -2380,6 +2486,8 @@ export const managersMainPart: MainPart<typeof managersManifest> = {
         passedDown.dispose();
         researchIndex.dispose();
         workerRulesBlocks.dispose();
+        workerBriefs.dispose();
+        workerDecisions.dispose();
         standingCheck.dispose();
         rulesCheck.dispose();
         controlsHeard.dispose();

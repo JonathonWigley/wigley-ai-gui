@@ -108,4 +108,36 @@ describe('workerNote', () => {
     expect(note).toContain('research { findings, searches, forked }');
     expect(note).toContain('look: { sign_off');
   });
+
+  // Breaks if the cards line leaves its place under the head line, a node's Brief from block leaves its Rules from
+  // block, the decisions blocks move ahead of the rules, or a part loses its blank line.
+  it('workerNote_Packet_HeadCardsRulesIndexNodeBlocksThenDecisions', () => {
+    const cards = 'Your cards: hermes/I4 — Slack thread replies';
+    const nodeBlocks =
+      'Rules from managers:\nRun the tests first.\n\nRules from hermes:\nReply in the thread.\n\nBrief from hermes:\nHermes runs on the shared host.';
+    const decisions =
+      'Decisions in force (hermes):\nhermes/D2 [slack.threads] Reply in threads — why: keeps channels quiet — user 2026-12-04';
+
+    const note = workerNote(
+      { title: 'Docs', rowId: 'm', rules: nodeBlocks },
+      PINNED,
+      INDEX,
+      { cards, decisions },
+    );
+
+    expect(note).toBe(
+      [
+        'You are a worker of the manager session "Docs" (row m). These rules hold through clears and compaction:',
+        cards,
+        '',
+        PINNED,
+        '',
+        INDEX,
+        '',
+        nodeBlocks,
+        '',
+        decisions,
+      ].join('\n'),
+    );
+  });
 });

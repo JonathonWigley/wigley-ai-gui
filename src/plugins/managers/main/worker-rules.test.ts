@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { workerRulesBlock } from './worker-rules';
+import { createMemoryFiles } from '../../../shared/memory-files';
+import { posixPaths } from '../../../shared/paths/posix-paths';
+import {
+  createWorkerBriefs,
+  workerBriefBlock,
+  workerRulesBlock,
+} from './worker-rules';
+
+const settled = () => new Promise((settle) => setImmediate(settle));
+
+const BRIEF = 'Hermes runs on the shared host.\nReply in the Slack thread.';
+
+const FOLDERS: Record<string, string> = {
+  hermes: '/domains/hermes',
+  managers: '/domains/managers',
+};
 
 const FIRST_RULE = '1. Send every form with ask_round.';
 const SECOND_RULE = '2. Never post to a closed predecessor manager row.';
@@ -21,5 +36,58 @@ describe('workerRulesBlock', () => {
     { case: 'whitespace output', output: ' \n\t\n', block: null },
   ])('workerRulesBlock_HeadingThenOutput ($case)', ({ output, block }) => {
     expect(workerRulesBlock('n', output)).toBe(block);
+  });
+});
+
+describe('workerBriefBlock', () => {
+  // Breaks if a brief loses its heading, keeps its trailing newline, or an empty file pins a bare heading.
+  it.each<{ case: string; text: string; block: string | null }>([
+    {
+      case: 'the stored form, one final newline',
+      text: `${BRIEF}\n`,
+      block: `Brief from hermes:\n${BRIEF}`,
+    },
+    { case: 'empty file', text: '', block: null },
+    { case: 'whitespace file', text: ' \n\t\n', block: null },
+  ])('workerBriefBlock_HeadingThenText ($case)', ({ text, block }) => {
+    expect(workerBriefBlock('hermes', text)).toBe(block);
+  });
+});
+
+describe('createWorkerBriefs', () => {
+  // Breaks if a node's worker-brief.md is not read from its domain folder, a node with no file or no folder gets a
+  // block or never counts as read, or a node's first read is not told.
+  it('createWorkerBriefs_ReadsEachNodesFile', async () => {
+    const files = createMemoryFiles();
+    await files.write('/domains/hermes/worker-brief.md', `${BRIEF}\n`);
+    let changes = 0;
+    const briefs = createWorkerBriefs({
+      files,
+      paths: posixPaths,
+      folderOf: (node) => FOLDERS[node] ?? null,
+      log: () => {},
+      changed: () => {
+        changes += 1;
+      },
+    });
+
+    briefs.refresh(['managers', 'hermes', 'unlisted']);
+    await settled();
+
+    expect({
+      hermes: briefs.textOf('hermes'),
+      managers: briefs.textOf('managers'),
+      unlisted: briefs.textOf('unlisted'),
+      read: ['managers', 'hermes', 'unlisted'].every((node) =>
+        briefs.isRead(node),
+      ),
+      changes,
+    }).toEqual({
+      hermes: `Brief from hermes:\n${BRIEF}`,
+      managers: null,
+      unlisted: null,
+      read: true,
+      changes: 3,
+    });
   });
 });
