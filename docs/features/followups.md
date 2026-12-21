@@ -73,6 +73,12 @@ Defects seen in a drive run, a transcript or the user's own use.
 - **A drive quit leaves a run's session host running** — *agent-ready*: after a start then quit, the session host of
   a drive run (seen on `roles-e2e`, `roles-look`, `roles-look2`) kept running, and `quit` then refuses to delete the
   run because its host still runs. It took a SIGTERM.
+- **Self-test steps wait forever on a frozen page** — *agent-ready*: `markLog` (`page-driver.ts`) has no timeout, so
+  a page that stops painting hangs a self-test step with no failure. A Mac on AC power no longer sleeps under a run
+  (`scripts/keep-awake.mts`), but one on battery still does.
+- **Test, self-test and drive runs still stall on Windows and Linux sleep** — *agent-ready*: `keepAwake`
+  (`scripts/keep-awake.mts`) holds a Mac awake only; Windows needs a held `SetThreadExecutionState`
+  (`ES_CONTINUOUS | ES_SYSTEM_REQUIRED`) for the run's life, and Linux a `systemd-inhibit` or the like.
 
 - **`forms.openRound` returns an earlier round's answers for the same questions** — *needs a look call*: a round
   opened with the same questions as an earlier submitted one returns the old answers at once

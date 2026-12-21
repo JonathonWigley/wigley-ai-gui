@@ -7,7 +7,7 @@ describe('keepAwake', () => {
     {
       name: "holds the Mac awake until the run's process exits",
       platform: 'darwin' as const,
-      calls: [['caffeinate', ['-i', '-s', '-w', '1234']]],
+      calls: [['/usr/bin/caffeinate', ['-i', '-s', '-w', '1234']]],
     },
     {
       name: 'spawns nothing on Windows, which has no caffeinate',

@@ -15,7 +15,7 @@ export function keepAwake(
   if (deps.platform !== 'darwin') {
     return;
   }
-  const child = deps.spawn('caffeinate', ['-i', '-s', '-w', String(pid)], {
+  const child = deps.spawn('/usr/bin/caffeinate', ['-i', '-s', '-w', String(pid)], {
     stdio: 'ignore',
     detached: true,
   });
