@@ -43,11 +43,13 @@ export interface ManagersSeeded {
 // Below the home.
 const SEED_FOLDER = ['dev', 'managers-seed'];
 const MANAGER_FOLDER = 'boss';
-export const DRIVE_MANAGER_TITLE = 'managers seed boss';
+// Title case, as a domain charter names its manager: `intake` matches a charter's manager_session to a title exactly,
+// so a real-intake drive run's charter binds the seed's manager as written.
+export const DRIVE_MANAGER_TITLE = 'Managers Seed Boss';
 const MAX_WORKERS = 8;
 
 const SEED_DESCRIPTION =
-  "Seeds a manager and its workers: closes what an earlier managers.seed made, launches a manager chat session on profile work titled managers seed boss and tags it as Space b m does, launches owned workers (default 1) titled managers seed worker <n> and connects connected ones (default 0) as a relay would, named managers-seed-connected-<n> and each given its row, attaches each worker as Space b a does, then selects the manager. Returns { manager: { rowId, hostSessionId }, workers: [{ kind, rowId, hostSessionId }] }, owned workers first. A held round is composed after it: forms.openRound with an owned worker's hostSessionId as its sessionId, and chat.holdCompactions.";
+  "Seeds a manager and its workers: closes what an earlier managers.seed made, launches a manager chat session on profile work titled Managers Seed Boss and tags it as Space b m does, launches owned workers (default 1) titled Managers Seed Worker <n> and connects connected ones (default 0) as a relay would, named managers-seed-connected-<n> and each given its row, attaches each worker as Space b a does, then selects the manager. Returns { manager: { rowId, hostSessionId }, workers: [{ kind, rowId, hostSessionId }] }, owned workers first. A held round is composed after it: forms.openRound with an owned worker's hostSessionId as its sessionId, and chat.holdCompactions.";
 
 // What the last seed made, each recorded as it was made. The folders are also saved in `seeds`, so a seed after an
 // app restart closes them; the connected sessions end with the app process.
@@ -156,7 +158,7 @@ export function addDriveActions(
     for (const [index, workerDir] of workerDirs.entries()) {
       const rowId = await deps.launch(
         workerDir,
-        `managers seed worker ${index + 1}`,
+        `Managers Seed Worker ${index + 1}`,
       );
       const hostSessionId = await deps.hostSessionIdOf(rowId);
       await deps.attach(rowId, managerId);

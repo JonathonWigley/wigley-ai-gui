@@ -6,6 +6,12 @@ changes for the user.
 
 ## Unreleased
 
+### Fixed
+
+- The self-test and drive runs use Chromium's fake audio output, so the audio picker's sounds end, and its self-test passes, when the machine's speakers render nothing (a closed MacBook), and an offscreen run plays nothing aloud.
+- The drive's `managers.seed` titles its manager Managers Seed Boss and its workers Managers Seed Worker n, so a real-intake drive run's domain charter binds the seeded manager without a retitle.
+- The settings self-test's leader item steps and the usage self-test's context line match today's default keymap and the reported autocompact limit.
+
 ## 1.120.0 — 2026-12-20
 
 ### Changed

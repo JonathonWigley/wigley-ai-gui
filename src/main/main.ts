@@ -1653,6 +1653,11 @@ function startApp() {
     // change between starts, and a packaged drive run's profile is new. The code cache goes off once the app is ready
     // (`disableCodeCache`).
     app.commandLine.appendSwitch('disable-http-cache');
+    // Chromium's fake audio output: a timer, not the machine's device, runs
+    // the Web Audio clock. A device that renders nothing (a closed MacBook's
+    // speakers) freezes the clock and no sound ever ends, and an offscreen
+    // run plays nothing on the user's speakers.
+    app.commandLine.appendSwitch('disable-audio-output');
   }
   // A second start (a relay starting the app) shows the window without
   // taking the user's focus.

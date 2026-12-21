@@ -266,8 +266,10 @@ const LEADER_ITEMS_STEPS: SelfTestStep[] = [
   {
     keys: ['Enter'],
     expect: '[settings] leader items focused',
-    alsoExpect: [/^\[settings\] cursor item any <Leader>bd$/],
+    alsoExpect: [/^\[settings\] cursor item any <Leader>ba$/],
+    why: "Items list in key order, so managers' Space b a comes first.",
   },
+  { keys: ['j'], expect: '[settings] cursor item any <Leader>bd' },
   { keys: ['c'], expect: '[settings] recording item any <Leader>bd' },
   {
     keys: ['n'],
@@ -280,7 +282,8 @@ const LEADER_ITEMS_STEPS: SelfTestStep[] = [
     alsoExpect: [/^\[settings\] cursor item any <Leader>bq set$/],
   },
   { keys: ['r'], expect: '[config] applied a new config' },
-  { keys: ['g', 'g'], expect: '[settings] cursor item any <Leader>bd' },
+  { keys: ['g', 'g'], expect: '[settings] cursor item any <Leader>ba' },
+  { keys: ['j'], expect: '[settings] cursor item any <Leader>bd' },
   { keys: ['m'], expect: '[settings] picker shown: Group' },
   {
     keys: ['Enter'],

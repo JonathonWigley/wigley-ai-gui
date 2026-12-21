@@ -227,7 +227,7 @@ contributes to it through `api.areas.rightBar`.
   limits, cache expiry and spend, so there is one forwarding path from adapter to plugins.
 - **Profiles:** the default status bar stacks every profile, its input also carrying the shown session's profile
   for a layout that shows one; the details bar lists every profile.
-- **Autocompact limit:** the configured override wins, the reported limit rides beside it, and a difference is flagged.
+- **Autocompact limit:** the limit Claude reports wins, the configured window rides beside it, and a difference is flagged.
 - **Cache time** is the prompt-cache expiry, not an autocompact timer: autocompact fires on tokens alone.
 - **Main gains injected `timers`,** matching the page's, since the poller is main's first periodic work.
 - **Every chat shows its line.** A session with no usage draws a zero line rather than nothing. A restored or resumed

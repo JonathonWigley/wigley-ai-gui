@@ -842,10 +842,6 @@ User-facing features, those other work builds on first.
   hollow dot there, while the plain session list reads "plan approval". To decide with the rest of the Managers
   section's look: whether the worker line shows the plain activity word. Source: the plan-ready-hold live check (user:
   design it later with the section's look).
-- **The drive's managers seed attaches no workers** — *agent-ready*: `managers.seed` refuses with "managers seed boss
-  has no domain yet" since a manager needs a domain charter to attach workers. Have the seed write a stand-in
-  `domain.json` (`manager_session` the seed manager) under the run home's `wigley-agents/domains/` and point
-  `DECISION_DOMAINS_ROOT` at it, as the plan-ready-hold live check did by hand. Source: the plan-ready-hold live check.
 
 - **Forms refuse a record id in what the user reads** — *needs a feature plan*: the app draws no research or
   decision id itself any more (a settle's notice shows its plain `reason`, the Memory Review card hides `record`), but

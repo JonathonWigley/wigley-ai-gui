@@ -42,12 +42,12 @@ const TOGGLE = [' ', 'v', 'u'];
 const FRESH_DETAILS = '[usage] details shown: work fresh, personal fresh';
 const DETAILS_HIDDEN = '[usage] details hidden';
 // The fresh fixture's context line.
-const FRESH_LINE = `context line in ${SELFTEST_PROJECT_NAME}: context 180k/300k, cache 42m`;
+const FRESH_LINE = `context line in ${SELFTEST_PROJECT_NAME}: context 180k/267k, cache 42m`;
 // The same line while the fake's own compaction runs.
-const COMPACTING_LINE = `context line in ${SELFTEST_PROJECT_NAME}: compacting · autocompact, context 180k/300k, cache 42m`;
+const COMPACTING_LINE = `context line in ${SELFTEST_PROJECT_NAME}: compacting · autocompact, context 180k/267k, cache 42m`;
 const SEND_FAKE_COMPACT = ['i', ...FAKE_COMPACT_TEXT, 'Escape', 'Enter'];
 const COMPACTING_TAB_LINE =
-  /^\[usage-tab-line\] session line in usage-selftest: compacting · autocompact, context 180k\/300k, cache 42m, spend \$1\.23$/;
+  /^\[usage-tab-line\] session line in usage-selftest: compacting · autocompact, context 180k\/267k, cache 42m, spend \$1\.23$/;
 
 const GROUPS: SelfTestGroup[] = [
   {
@@ -188,7 +188,7 @@ export function usageSelfTestScript(deps: UsageSelfTestDeps): SelfTestScript {
         shownLine: `[usage] ${FRESH_LINE}`,
         alsoShown: [
           /^\[usage\] spend in usage-selftest: \$1\.23$/,
-          /^\[usage-tab-line\] session line in usage-selftest: context 180k\/300k, cache 42m, spend \$1\.23$/,
+          /^\[usage-tab-line\] session line in usage-selftest: context 180k\/267k, cache 42m, spend \$1\.23$/,
         ],
         result,
       };

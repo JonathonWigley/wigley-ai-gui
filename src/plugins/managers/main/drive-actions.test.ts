@@ -91,10 +91,10 @@ describe('managers drive actions', () => {
       calls: [
         ['makeFolder', `${ROOT}/boss`],
         ['makeFolder', `${ROOT}/worker-1`],
-        ['launch', `${ROOT}/boss`, 'managers seed boss'],
+        ['launch', `${ROOT}/boss`, 'Managers Seed Boss'],
         ['hostSessionIdOf', 'row-1'],
         ['tagManager', 'row-1'],
-        ['launch', `${ROOT}/worker-1`, 'managers seed worker 1'],
+        ['launch', `${ROOT}/worker-1`, 'Managers Seed Worker 1'],
         ['hostSessionIdOf', 'row-2'],
         ['attach', 'row-2', 'row-1'],
         ['activate', 'row-1'],
@@ -111,7 +111,7 @@ describe('managers drive actions', () => {
       calls: [
         ['makeFolder', `${ROOT}/boss`],
         ['makeFolder', `${ROOT}/connected-1`],
-        ['launch', `${ROOT}/boss`, 'managers seed boss'],
+        ['launch', `${ROOT}/boss`, 'Managers Seed Boss'],
         ['hostSessionIdOf', 'row-1'],
         ['tagManager', 'row-1'],
         [
