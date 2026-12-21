@@ -109,7 +109,7 @@ describe('usageSelfTestScript', () => {
     releaseUsage();
 
     expect(shownLine).toBe(
-      '[usage] context line in usage-selftest: context 180k/300k, cache 42m',
+      '[usage] context line in usage-selftest: context 180k/267k, cache 42m',
     );
     expect(callsBeforeUsage).toEqual([
       'hold compactions',
